@@ -203,7 +203,10 @@ const PRICE_JUMP = 5;
     .pick__title{font-size:14.5px;font-weight:700}
     .pick__count{overflow:hidden;color:var(--muted);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
     .pick__done{min-height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:650;cursor:pointer}
-    .pick__body{max-height:min(440px,52vh);padding:0 12px 12px;overflow:auto;overscroll-behavior:contain;--wk-sticky-top:0px}
+    /* The room under the table is a spacer, not padding: the closed category headers stick to the box's very bottom
+       edge (a sticky row stops at the padding), so no product row shows through below them. */
+    .pick__body{max-height:min(560px,60vh);padding:0 12px;overflow:auto;overscroll-behavior:contain;--wk-sticky-top:0px}
+    .pick__body::after{content:'';display:block;height:12px}
     .date{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
     .date__label{color:var(--ink-2);font-size:14px;font-weight:600}
     .date__value{position:relative;display:flex;align-items:center;gap:4px;min-height:40px;color:var(--rose-dark);font-size:14.5px}
@@ -249,7 +252,8 @@ const PRICE_JUMP = 5;
       .pick__head{min-height:52px}
       .pick__title{font-size:16px}
       .pick__done{min-height:40px;font-size:15px}
-      .pick__body{max-height:none;padding:0 0 8px;overflow:visible;--wk-sticky-top:var(--pp-sticky-top,0px)}
+      .pick__body{max-height:none;padding:0;overflow:visible;--wk-sticky-top:var(--pp-sticky-top,0px)}
+      .pick__body::after{height:8px}
       .date{min-height:52px;padding:0 16px;border:0;border-radius:18px}
       .date__label{font-size:15px}
       .date__value{min-height:44px;font-size:16px}

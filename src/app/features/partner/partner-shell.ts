@@ -115,7 +115,9 @@ const MELDEN: Tab = { path: '/partner/melden', label: 'Melden', icon: 'plus', ex
     </div>
   `,
   styles: `
-    :host{display:block;--pp-gutter:16px;--pp-head-h:calc(108px + var(--safe-t,0px));--pp-sticky-top:var(--pp-head-h)}
+    /* The phone's top bar as it lays out: a 44 px row (brand, name, Afmelden) and the 48 px tabs; sticky rows sit right
+       under it (108 left a 16 px strip above them). */
+    :host{display:block;--pp-gutter:16px;--pp-head-h:calc(92px + var(--safe-t,0px));--pp-sticky-top:var(--pp-head-h)}
     /* Each page keeps its own room at the bottom (the Melden bar sits on the edge itself). */
     .pt-page{min-height:100dvh;padding-bottom:0}
     .pt-side{display:none}

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import type { PartnerProductSpec, PartnerProductTile } from '../../core/api/partner-portal-api';
 import { Icon } from '../../shared/icon';
@@ -22,10 +22,23 @@ interface Section {
   key: string;
   label: string | null;
   count: number;
+  /** How many of its products are ticked (said on the header, so a closed category still shows them). */
+  chosen: number;
   blocks: Block[];
 }
 
 const NAME_ORDER = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
+
+/** The box a sticky row sticks in: the nearest ancestor that clips its overflow; null for the page itself. */
+function stickyBox(el: HTMLElement): HTMLElement | null {
+  const doc = el.ownerDocument;
+  const win = doc.defaultView;
+  for (let node = el.parentElement; node && node !== doc.body && node !== doc.documentElement; node = node.parentElement) {
+    const overflow = win?.getComputedStyle(node).overflowY ?? 'visible';
+    if (overflow !== 'visible' && overflow !== 'clip') return node;
+  }
+  return null;
+}
 
 /**
  * Tiles with their category: the server's own field when it sends one, else the category the containers answer's
@@ -47,7 +60,11 @@ export function withCategories<T extends PartnerProductTile>(tiles: readonly T[]
  * of its own (it folds too) and the products without a series as plain rows
  * (kit wk-* rows): Foto · Product · Kleur · Op voorraad (in the product's
  * default unit, with the pieces beside it) and, in `stock` mode, Melden per
- * row; in `pick` mode a tick per row (the Melden page's product choice).
+ * row; in `pick` mode a tick per row (the Melden page's product choice),
+ * where the categories start closed and open one at a time (an accordion,
+ * 2026-11-30: all open hid the other categories below the first one's rows);
+ * on a desk their headers stick above and below the open one in the scroll
+ * box, and each says how many of its products are ticked.
  * Search and "Alleen met voorraad" on top. A product whose name and colour
  * another one shares shows its code. On the phone the same rows stack to
  * photo, name with the colour (and a twin's code on a line of its own), and the figure; the
@@ -84,16 +101,21 @@ export function withCategories<T extends PartnerProductTile>(tiles: readonly T[]
           <span class="wk-th wk-th--num" role="columnheader">{{ figureLabel() }}</span>
           @if (mode() === 'stock') { <span class="wk-th pt-desk" role="columnheader"><span class="sr-only">Melden</span></span> }
         </div>
-        @for (section of sections(); track section.key) {
-          @let open = isOpen(section.key, section.label);
+        @for (section of sections(); track section.key; let i = $index, n = $count) {
+          @let open = sectionOpen(section);
           @if (section.label !== null) {
-            <div class="wk-group pt-group" role="row">
+            <!-- The whole row opens and closes it; in the product choice the headers stay in view (stacked above and
+                 below the open one), so the other categories are always one click away. -->
+            <div class="wk-group pt-group" role="row" [attr.data-section]="section.key" [class.is-open]="open"
+                 [style.--pt-i]="i" [style.--pt-n]="n">
               <span class="wk-group__label pt-group__label" role="cell">
-                <button class="wk-group__toggle pt-group__toggle" type="button" [attr.aria-expanded]="open"
-                        [attr.aria-label]="(open ? 'Dichtklappen: ' : 'Openklappen: ') + section.label" (click)="fold(section.key)">
+                <button class="pt-group__btn" type="button" [attr.aria-expanded]="open" [disabled]="sectionFixed()"
+                        (click)="toggleSection(section)">
                   <app-icon name="chevron-down" [size]="14" />
+                  <span class="pt-group__name">{{ section.label }}</span>
+                  <span class="wk-group__count">{{ section.count }} {{ section.count === 1 ? 'product' : 'producten' }}</span>
+                  @if (section.chosen) { <span class="pt-group__chosen">{{ section.chosen }} gekozen</span> }
                 </button>
-                {{ section.label }} <span class="wk-group__count">{{ section.count }} {{ section.count === 1 ? 'product' : 'producten' }}</span>
               </span>
             </div>
           }
@@ -188,9 +210,22 @@ export function withCategories<T extends PartnerProductTile>(tiles: readonly T[]
     .pt-tr[aria-selected=true]{background:var(--rose-soft)}
     .pt-tr.is-off{color:var(--muted);cursor:default}
     .pt-group{grid-template-columns:minmax(0,1fr);min-height:32px}
-    .pt-group__label{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+    .pt-group__label{align-self:stretch;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+    .pt-group__btn{display:flex;flex:1;align-items:center;gap:6px;min-width:0;margin:0 -6px;padding:0 6px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;cursor:pointer}
+    .pt-group__btn:disabled{cursor:default}
+    .pt-group__btn:disabled app-icon{visibility:hidden}
+    .pt-group__btn app-icon{flex:none;color:var(--muted);transition:transform .15s ease}
+    .pt-group__btn[aria-expanded=false] app-icon{transform:rotate(-90deg)}
+    .pt-group__btn:focus-visible{outline:2px solid var(--rose-dark);outline-offset:-2px}
+    .pt-group__name{overflow:hidden;text-overflow:ellipsis}
+    .pt-group.is-open{color:var(--ink)}
     .pt-group .wk-group__count{font-size:12px;letter-spacing:0;text-transform:none}
-    .pt-group__toggle[aria-expanded=false] app-icon{transform:rotate(-90deg)}
+    .pt-group__chosen{flex:none;height:20px;margin-left:auto;padding:0 8px;border-radius:999px;background:var(--rose-soft);color:var(--rose-dark);font-size:11.5px;font-weight:700;letter-spacing:0;line-height:20px;text-transform:none}
+    @media (hover: hover){.pt-group:has(.pt-group__btn:not(:disabled)):hover{background:color-mix(in srgb,var(--ink) 5%,var(--surface-2))}}
+    /* The product choice is one category at a time; in its scroll box the closed headers stick above and below
+       the open one (each in its own slot), so every category stays in view and one click away. */
+    .pt-table.is-pick{--pt-gh:34px}
+    .pt-table.is-pick .pt-group{height:var(--pt-gh);min-height:0;top:calc(var(--wk-sticky-top,0px) + var(--wk-head-h) + var(--pt-i,0) * var(--pt-gh));bottom:calc((var(--pt-n,1) - 1 - var(--pt-i,0)) * var(--pt-gh));box-shadow:0 -1px 0 var(--line)}
     .pt-fam{grid-template-columns:minmax(0,1fr);min-height:34px;background:var(--surface)}
     .pt-fam__label{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-2);font-size:12.5px;font-weight:700}
     .pt-fam__toggle{display:grid;flex:none;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
@@ -231,6 +266,11 @@ export function withCategories<T extends PartnerProductTile>(tiles: readonly T[]
       .pt-fig b{font-size:16px}
       .pt-check{width:22px;height:22px;border-radius:50%}
       .pt-group{top:var(--wk-sticky-top,0px)}
+      /* The phone scrolls the page: only the open category's header sticks (under the top bar), the others follow. */
+      .pt-table.is-pick .pt-group{height:auto;min-height:48px;top:var(--wk-sticky-top,0px);bottom:auto;box-shadow:none}
+      .pt-group__label{font-size:13px}
+      .pt-group .wk-group__count{font-size:13.5px}
+      .pt-group__chosen{height:24px;padding:0 10px;font-size:13px;line-height:24px}
       .pt-fam{min-height:40px}
       .pt-fam__label{font-size:14px}
       .pt-fam__toggle{width:36px;height:36px}
@@ -255,9 +295,19 @@ export class PartnerProductTable {
   readonly picked = output<TableProduct>();
   readonly report = output<TableProduct>();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   readonly query = signal('');
   readonly stockOnly = signal(true);
   private readonly folded = signal<ReadonlySet<string>>(new Set());
+  /** The product choice: the one category open (null: all closed, the categories listed one under the other). */
+  private readonly openKey = signal<string | null>(null);
+
+  readonly searching = computed(() => !!this.query().trim());
+
+  /** Every category shows (a search, or a single category): the headers do not fold then. */
+  readonly sectionFixed = computed(() => this.searching() || (this.mode() === 'pick' && this.sections().length < 2));
 
   readonly hasEmpty = computed(() => this.items().some((item) => item.quantity === 0 || (item.quantity == null && !!item.lastSoldOn)));
 
@@ -284,12 +334,13 @@ export class PartnerProductTable {
       let section = sections.get(sectionKey);
       if (!section) {
         section = {
-          key: sectionKey, label: byCategory ? name || 'Zonder categorie' : null, count: 0, blocks: [],
+          key: sectionKey, label: byCategory ? name || 'Zonder categorie' : null, count: 0, chosen: 0, blocks: [],
           order: !byCategory || !name ? Number.MAX_SAFE_INTEGER : item.categoryOrder ?? Number.MAX_SAFE_INTEGER - 1, name,
         };
         sections.set(sectionKey, section);
       }
       section.count++;
+      if (selected.has(item.productId)) section.chosen++;
       const blockKey = item.familyId != null ? `${sectionKey}:f${item.familyId}` : `${sectionKey}:p${item.productId}`;
       let block = blocks.get(blockKey);
       if (!block) {
@@ -304,8 +355,46 @@ export class PartnerProductTable {
     return [...sections.values()].sort((a, b) => a.order - b.order || NAME_ORDER.compare(a.name, b.name));
   });
 
+  /**
+   * A category's products show: always while searching or when it is the only one; in the product choice only the
+   * one opened (they all start closed, so the categories read as a short list); elsewhere unless folded.
+   */
+  sectionOpen(section: Section): boolean {
+    if (section.label === null || this.sectionFixed()) return true;
+    return this.mode() === 'pick' ? this.openKey() === section.key : !this.folded().has(section.key);
+  }
+
+  toggleSection(section: Section): void {
+    if (this.sectionFixed()) return;
+    if (this.mode() !== 'pick') { this.fold(section.key); return; }
+    const opening = this.openKey() !== section.key;
+    this.openKey.set(opening ? section.key : null);
+    afterNextRender(() => this.reveal(section.key, opening), { injector: this.injector });
+  }
+
+  /**
+   * After a category opened (the one before it closed): its header where it sticks, right above its first products,
+   * when it lies above that spot or low in the view. After one closed: back into view only when it went above.
+   */
+  private reveal(key: string, opened: boolean): void {
+    const host = this.host.nativeElement;
+    const head = [...host.querySelectorAll<HTMLElement>('.pt-group[data-section]')].find((el) => el.dataset['section'] === key);
+    const next = head?.nextElementSibling;
+    const win = host.ownerDocument.defaultView;
+    if (!head || !(next instanceof HTMLElement) || !win) return;
+    const box = stickyBox(head);
+    if (box && box.scrollHeight <= box.clientHeight + 1) return;
+    const edge = box ? box.getBoundingClientRect().top + box.clientTop : 0;
+    const view = box ? box.clientHeight : win.innerHeight;
+    const stuckAt = parseFloat(win.getComputedStyle(head).top) || 0;
+    /* Where the header lies in the flow (it may be stuck elsewhere): right above the row after it. */
+    const at = next.getBoundingClientRect().top - head.offsetHeight - edge;
+    const by = at - stuckAt;
+    if (by < -1 || (opened && at > view * 0.55)) (box ?? win).scrollBy({ top: by });
+  }
+
   isOpen(key: string, label: string | null): boolean {
-    return label === null || !!this.query().trim() || !this.folded().has(key);
+    return label === null || this.searching() || !this.folded().has(key);
   }
 
   fold(key: string): void {

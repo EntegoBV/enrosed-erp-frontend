@@ -6842,3 +6842,23 @@ arrives; the dashboard much more DESKTOP like, easier, clear and not double."
   the rail range the Inkooporders table drops its column floors below 614 px table width and `partner-entry-table`
   (shared with the staff melding page) shares the room below 718 px. Phone tabs print the rail word ("Inkoop") and the
   shell scrolls the current tab into the strip after every navigation (`revealTab`, never the page).
+
+## Partnerportaal Melden: categories as an accordion (2026-11-30)
+
+Emre: "Tabladen automatisch opengeklapt zorgt ervoor dat je die andere tablad niet ziet van de product accordion".
+All categories of the Melden product choice started open, so the first one's rows (Display, 16) filled the scroll
+box and Domes, Boxes, Foam lay out of sight below.
+
+- `partner-product-table.ts`, pick mode only: the categories start closed and open one at a time (`openKey`);
+  a single category, or a search, shows everything (headers then do not fold, `sectionFixed`). The whole header
+  row is the button; it says "n gekozen" when products of that category are ticked. Stock mode keeps its folded set.
+- Desk (scroll box): each header sticks in its own slot, above the open one (`top` = thead + i x 34 px) or below it
+  (`bottom` = (n - 1 - i) x 34 px), so every category stays visible and one click away. After a click,
+  `reveal()` puts the opened header where it sticks when it lay above that spot or low in the view (box or page).
+- `partner-entry.ts`: `.pick__body` room at the bottom is a `::after` spacer instead of padding (a sticky row stops
+  at the padding, which let rows show under the bottom headers); the box may grow to min(560px, 60vh).
+- Phone: only the open header sticks (under the top bar); the others follow in the page.
+- `partner-shell.ts`: the phone top bar is 92 px (44 + 48 tabs), not 108; `--pp-head-h` now says so, so sticky rows
+  sit flush under it instead of 16 px lower.
+- Checked locally on the prod-copy DB (partner login, 1440 / 1070 / 390, clicks with a real mouse): no console
+  errors, no horizontal overflow; `npx ng build` with the six known budget warnings only.
