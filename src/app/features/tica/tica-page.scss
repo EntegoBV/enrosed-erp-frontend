@@ -119,6 +119,9 @@ app-tica-page .tl-fcount{margin:0 calc(var(--ios-inset,16px) + 16px) 12px;color:
 app-tica-page .tl-fcount strong{color:var(--ink);font-weight:700}
 app-tica-page .tl-fdates{margin-top:12px}
 app-tica-page .tl-fdate{flex:none;max-width:52%;border:0;background:transparent;color:var(--ink-2);font:inherit;font-size:16px;text-align:right}
+/* The 24-hour time field (app-time-field) holds its own tl-fdate input: the host takes the cell's right side. */
+app-tica-page .tl-ftime{flex:none;width:84px;margin-left:auto}
+app-tica-page .tl-ftime .tl-fdate{max-width:none;width:100%;padding:0}
 app-tica-page .tl-fapply .ios-cell__title{color:var(--rose-dark);font-weight:650}
 app-tica-page .tl-fnote{margin-top:-6px}
 app-tica-page .tl-sheet-error{margin:0 calc(var(--ios-inset,16px) + 16px) 12px;color:var(--danger);font-size:13px}

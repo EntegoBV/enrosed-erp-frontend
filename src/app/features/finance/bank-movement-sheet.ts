@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DateField } from '../../shared/date-field';
+import { TimeField } from '../../shared/time-field';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
 import { FinanceState, MovementDraft } from './finance-state';
@@ -15,7 +16,7 @@ import type { PartyCandidate } from './party-suggestions';
 @Component({
   selector: 'app-bank-movement-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, DateField, Segmented, PartyField],
+  imports: [Sheet, DateField, TimeField, Segmented, PartyField],
   template: `
     @if (state.movementDraft(); as draft) {
       <app-sheet variant="ios" title="Transactie noteren" (closed)="state.closeMovement()">
@@ -47,7 +48,7 @@ import type { PartyCandidate } from './party-suggestions';
                 @if (draft.time === null) {
                   <button class="fin-inline-btn" type="button" (click)="patch({ time: nowTime() })">{{ draft.day === state.today() ? 'nu' : 'midden van de dag' }} · aanpassen</button>
                 } @else {
-                  <input class="input" type="time" step="60" [value]="draft.time" (input)="patch({ time: $any($event.target).value || null })" />
+                  <app-time-field label="Tijdstip" [value]="draft.time" (valueChange)="patch({ time: $event || null })" />
                 }
               </div>
             </div>

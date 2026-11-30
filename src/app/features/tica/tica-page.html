@@ -355,7 +355,7 @@
           <section class="ios-section">
             <div class="ios-group">
               <label class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Tijdstip dagoverzicht</span></span>
-                <input class="tl-fdate" type="time" required [disabled]="saving()" [ngModel]="draftTime()" (ngModelChange)="draftTime.set($event)" /></label>
+                <app-time-field class="tl-ftime" inputClass="tl-fdate" [disabled]="saving()" [value]="draftTime()" (valueChange)="draftTime.set($event || '')" /></label>
             </div>
             <p class="ios-section__foot">Brusselse tijd; zonder verkopen geen dagoverzicht.</p>
           </section>

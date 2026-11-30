@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { BankBalance } from '../../core/api/models';
 import { DateField } from '../../shared/date-field';
+import { TimeField } from '../../shared/time-field';
 import { EurPipe } from '../../shared/pipes';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
@@ -20,7 +21,7 @@ type Moment = 'now' | 'end' | 'moment';
 @Component({
   selector: 'app-bank-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, DateField, EurPipe, Segmented],
+  imports: [Sheet, DateField, TimeField, EurPipe, Segmented],
   template: `
     <app-sheet variant="ios" [title]="draft().id ? 'Saldo corrigeren' : 'Saldo invullen'" (closed)="state.bankDraft.set(null)">
       <div body class="fin-sheet">
@@ -53,7 +54,7 @@ type Moment = 'now' | 'end' | 'moment';
           @if (mode() !== 'now') {
             <div class="fin-field-row">
               <label class="fin-field"><span>Datum</span><app-date-field fieldId="b-date" [value]="draft().date" (valueChange)="patch({ date: $event })" /></label>
-              @if (mode() === 'moment') { <label class="fin-field"><span>Tijdstip</span><input class="input" type="time" step="60" [value]="time()" (input)="time.set($any($event.target).value)" /></label> }
+              @if (mode() === 'moment') { <label class="fin-field"><span>Tijdstip</span><app-time-field [value]="time()" (valueChange)="time.set($event || '')" /></label> }
             </div>
           }
           <label class="fin-field fin-field--stack"><span>Notities</span>

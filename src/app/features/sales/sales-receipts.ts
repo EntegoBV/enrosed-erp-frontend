@@ -9,6 +9,7 @@ import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
 import { SalesPeppolPanel } from './sales-peppol-panel';
 import { SalesApi } from '../../core/api/sales-api';
 import { DateField } from '../../shared/date-field';
+import { TimeField } from '../../shared/time-field';
 import { EurPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
 import { isPartnerDocument } from './sales-payment-state';
@@ -27,7 +28,7 @@ import { leaveInvoice } from './sales-invoice-minimum';
 @Component({
   selector: 'app-sales-receipts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, DateField, EurPipe, Sheet, BankTransactionPicker, SalesPeppolPanel],
+  imports: [FormsModule, RouterLink, DateField, TimeField, EurPipe, Sheet, BankTransactionPicker, SalesPeppolPanel],
   template: `
     @if (credit()) {
       <section class="receipts receipts--credit" aria-label="Tegoed en afhandeling">
@@ -117,7 +118,7 @@ import { leaveInvoice } from './sales-invoice-minimum';
           <div class="form-grid">
             <label class="field"><span>{{ draft.direction === 'REFUND' ? 'Terugbetaald bedrag (EUR)' : 'Ontvangen bedrag (EUR)' }}</span><input class="input" type="number" min="0.01" step="0.01" inputmode="decimal" [ngModel]="draft.amount" (ngModelChange)="patch({ amount: +$event })" /></label>
             <div class="field"><label>Bankdatum</label><app-date-field [value]="draft.day" (valueChange)="patch({ day: $event })" /></div>
-            <label class="field"><span>Tijdstip</span><input class="input" type="time" step="1" [ngModel]="draft.time" (ngModelChange)="patch({ time: $event })" /></label>
+            <label class="field"><span>Tijdstip</span><app-time-field [seconds]="true" [value]="draft.time" (valueChange)="patch({ time: $event || '' })" /></label>
             <label class="field"><span>Tijdzone van dit tijdstip</span><input class="input" list="receipt-time-zones" [ngModel]="draft.timeZone" (ngModelChange)="patch({ timeZone: $event })" /><datalist id="receipt-time-zones"><option value="Europe/Brussels"></option><option value="Europe/Amsterdam"></option><option value="UTC"></option><option value="Asia/Shanghai"></option></datalist></label>
             <div class="field span-2 receipts__account">
               <label for="receipt-bank-account">{{ draft.direction === 'REFUND' ? 'Terugbetaald vanaf rekening' : 'Ontvangen op rekening' }}</label>
