@@ -96,6 +96,18 @@ export function shipIsIn(portArrivedOn: string | null | undefined, shownDay: str
 const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
+ * The hours the two Uur fields offer: every half hour of the day on the 24-hour clock ("00:00" … "23:30"). A list,
+ * not the browser's time field, which follows the browser's language and showed "01:00 PM" (Emre, 2026-11-30:
+ * "Geen AM PM, gewoon 13u 14").
+ */
+const HALF_HOURS = Array.from({ length: 48 }, (_, index) => `${String(Math.floor(index / 2)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`);
+
+/** The half hours, plus a stored hour between them ("08:20" from before the list) so opening never changes it. */
+function hourOptions(current: string): string[] {
+  return HOUR.test(current) && !HALF_HOURS.includes(current) ? [...HALF_HOURS, current].sort() : HALF_HOURS;
+}
+
+/**
  * The ship's arrival counts for a voyage from this many days after its departure up to this many: the server's
  * TrackingDateSync.ARRIVAL_EARLIEST_DAYS / ARRIVAL_LATEST_DAYS (change both sides or neither). A departure set by
  * hand that puts the stored arrival outside makes the server forget it, so the sheet says so before the save.
@@ -161,8 +173,10 @@ function plusDays(day: string, days: number): string {
               </div>
               <div class="field arr__hour">
                 <label for="arr-container-hour">Uur <span class="opt"></span></label>
-                <input class="input" id="arr-container-hour" type="time" step="300" [value]="containerAt()"
-                       (input)="containerAt.set($any($event.target).value)" (change)="containerAt.set($any($event.target).value)" />
+                <select class="select" id="arr-container-hour" (change)="containerAt.set($any($event.target).value)">
+                  <option value="" [selected]="!hour(containerAt())">—</option>
+                  @for (option of containerHours(); track option) { <option [value]="option" [selected]="option === hour(containerAt())">{{ option }}</option> }
+                </select>
               </div>
             </div>
             @if (shipArrivedOn(); as day) { <p class="arr__note">Schip aangekomen op {{ text(day, null) }}.</p> }
@@ -185,8 +199,10 @@ function plusDays(day: string, days: number): string {
             </div>
             <div class="field arr__hour">
               <label for="arr-warehouse-hour">Uur</label>
-              <input class="input" id="arr-warehouse-hour" type="time" step="300" [value]="warehouseAt()"
-                     (input)="warehouseAt.set($any($event.target).value)" (change)="warehouseAt.set($any($event.target).value)" />
+              <select class="select" id="arr-warehouse-hour" (change)="warehouseAt.set($any($event.target).value)">
+                <option value="" [selected]="!hour(warehouseAt())">—</option>
+                @for (option of warehouseHours(); track option) { <option [value]="option" [selected]="option === hour(warehouseAt())">{{ option }}</option> }
+              </select>
             </div>
           </div>
           @if (beforePort()) { <p class="arr__note arr__note--warn">Let op: dat is vóór de aankomst van de container in {{ port() }}.</p> }
@@ -216,7 +232,7 @@ function plusDays(day: string, days: number): string {
     .arr__follow span{color:var(--muted);font-size:13px}
     .arr__switch{justify-self:start}
     .arr__pair{display:grid;grid-template-columns:minmax(0,1fr) 136px;gap:10px;align-items:end}
-    .arr__hour .input{font-variant-numeric:tabular-nums}
+    .arr__hour .select{width:100%;font-variant-numeric:tabular-nums}
     .arr__note{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
     .arr__note .linklike{font-size:13px}
     .arr__note--warn{color:#8a5a10}
@@ -263,6 +279,8 @@ export class PurchaseArrivalSheet implements OnInit {
   readonly warehouseOn = signal('');
   readonly warehouseAt = signal('');
   readonly busy = signal(false);
+  readonly containerHours = computed(() => hourOptions(this.hour(this.containerAt())));
+  readonly warehouseHours = computed(() => hourOptions(this.hour(this.warehouseAt())));
 
   readonly tracked = computed(() => {
     const saved = this.savedTrackingReference();
@@ -406,8 +424,8 @@ export class PurchaseArrivalSheet implements OnInit {
     }
   }
 
-  /** "08:30:00" from some browsers reads "08:30". */
-  private hour(value: string): string {
+  /** "08:30:00" (a stored hour with seconds) reads "08:30". */
+  hour(value: string): string {
     const text = value.trim();
     return text.length >= 5 ? text.slice(0, 5) : text;
   }
