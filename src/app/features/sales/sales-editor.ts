@@ -94,6 +94,7 @@ import { SalesPdfSheet } from './sales-pdf-sheet';
 import { containerNumberHint, containerPhrase, linkedPurchaseOrderId, salesContainerName, salesContainerNumber } from '../purchasing/container-name';
 import { advanceInvoiceBlock, billingKind, billingTag, invoiceActionLabel, invoiceConfirmOptions, isAdvanceBillingInvoice, isDeductionLine, isFinalBillingInvoice } from './sales-advance-billing';
 import { SalesAdvanceBillingCard } from './sales-advance-billing-card';
+import { SalesPaymentSplit } from './sales-payment-split';
 import { SalesAdvanceDeductions } from './sales-advance-deductions';
 import { SalesAdvanceInvoiceSheet } from './sales-advance-invoice-sheet';
 import { salesCostBuild, type SalesCostRow } from './sales-cost-build';
@@ -129,7 +130,7 @@ function layoutKey(order: SalesOrder): string {
 @Component({
   selector: 'app-sales-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill],
   template: `
@@ -634,7 +635,7 @@ function layoutKey(order: SalesOrder): string {
                 <label for="so-pay">Betaalvoorwaarden <span class="opt"></span></label>
                 <select class="select" id="so-pay" [ngModel]="paymentChoice()"
                         (ngModelChange)="pickPaymentTerms($event)">
-                  <option value="">Van de klant</option>
+                  <option value="">Van de klant{{ customerPaymentTerms() ? ' · ' + customerPaymentTerms() : '' }}</option>
                   @for (term of paymentTermsList; track term) {
                     <option [value]="term">{{ term }}</option>
                   }
@@ -645,6 +646,8 @@ function layoutKey(order: SalesOrder): string {
                          placeholder="Eigen voorwaarden…" [ngModel]="data.order.paymentTerms"
                          (ngModelChange)="patch({ paymentTerms: $event })" />
                 }
+                <app-sales-payment-split variant="ios" [terms]="effectivePaymentTerms()" [fromCustomer]="!data.order.paymentTerms" [totalEur]="paymentSplitTotal(data)"
+                                         [receivedEur]="paymentSplitReceived(data)" [editable]="canEdit()" (termsChange)="setPaymentSplit($event)" />
                 <span class="hint">
                   Standaard gebruiken we de voorwaarden uit het klantprofiel.
                 </span>
@@ -3717,6 +3720,34 @@ export class SalesEditor {
   customerVatNumber(): string | null {
     const id = this.view()?.order.customerId;
     return this.customers().find((customer) => customer.id === id)?.vatNumber?.trim() || null;
+  }
+
+  /** The customer profile's payment terms, which the document follows while it has none of its own. */
+  customerPaymentTerms(): string | null {
+    const id = this.view()?.order.customerId;
+    return this.customers().find((customer) => customer.id === id)?.paymentTerms?.trim() || null;
+  }
+
+  /** What prints on the document: its own terms, else the customer's. */
+  effectivePaymentTerms(): string | null {
+    return this.view()?.order.paymentTerms?.trim() || this.customerPaymentTerms();
+  }
+
+  /** The document total the Betaalverdeling splits, as the Prijs tab shows it. */
+  paymentSplitTotal(data: SalesOrderView): number {
+    return data.priced.totals.vatLegalMention ? data.priced.totals.total : data.priced.totals.totalInclVat;
+  }
+
+  /** Received on an issued invoice, so each part shows Ontvangen / Deels / Open; null elsewhere. */
+  paymentSplitReceived(data: SalesOrderView): number | null {
+    if (data.order.docType !== 'FACTUUR' || data.order.status === 'CONCEPT' || !data.paymentSummary) return null;
+    return data.paymentSummary.receivedEur;
+  }
+
+  /** A percentage typed in the Betaalverdeling becomes this document's own terms. */
+  setPaymentSplit(terms: string): void {
+    this.customPaymentTerms.set(!(this.paymentTermsList as readonly string[]).includes(terms));
+    this.patch({ paymentTerms: terms });
   }
 
   productName(productId: number): string {

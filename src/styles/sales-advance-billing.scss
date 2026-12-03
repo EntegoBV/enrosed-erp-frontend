@@ -76,3 +76,22 @@
 /* ============================================================ a voorschotfactuur's fixed amount (desk and phone editor) */
 .adv-lock { margin: 0; padding: 12px 13px; border: 1px solid var(--rose-line); border-radius: 12px; background: var(--rose-soft); color: var(--ink-2); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .adv-lock--desk { margin: 8px 16px 0; }
+
+/* ============================================================ Betaalverdeling (2026-12-03)
+   The payment terms as parts with amounts, under Betaalvoorwaarden (desk rail + phone editor). */
+.paysplit { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.paysplit__head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; }
+.paysplit__head b { font-size: 13px; }
+.paysplit__head small { color: var(--muted); font-size: 11px; }
+.paysplit__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.paysplit__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-height: 40px; }
+.paysplit__row .adv-pill { grid-column: 2 / -1; justify-self: end; }
+.paysplit__pct { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.paysplit__pct .input { width: 64px; min-height: 36px; padding: 4px 8px; text-align: right; }
+.paysplit__pct--fixed { min-width: 44px; }
+.paysplit__label { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.paysplit__label small { display: block; color: var(--muted); font-size: 11px; }
+.paysplit__amount { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.paysplit__hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.paysplit--ios .paysplit__pct .input { min-height: 44px; font-size: 16px; }
+.paysplit--ios .paysplit__row { min-height: 44px; }

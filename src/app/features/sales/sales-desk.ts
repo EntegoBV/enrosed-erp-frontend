@@ -43,6 +43,7 @@ import { ShippingPlanner } from './shipping-planner';
 import { OrderPallets3d } from './order-pallets-3d';
 import { SalesPdfSheet } from './sales-pdf-sheet';
 import { SalesEditor } from './sales-editor';
+import { SalesPaymentSplit } from './sales-payment-split';
 import { LinePriceSource } from './line-price-source';
 import { CustomerPriceSaveTrigger, SalesCustomerPriceSave } from './sales-customer-price-save';
 import { AuctionSettlementSheet, AuctionSheetLine } from './auction-settlement-sheet';
@@ -85,7 +86,7 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
@@ -850,7 +851,7 @@ interface JourneyStep {
                     <div class="field">
                       <label for="sd-pay">Betaalvoorwaarden <span class="opt"></span></label>
                       <select class="select" id="sd-pay" [ngModel]="paymentChoice()" (ngModelChange)="pickPaymentTerms($event)">
-                        <option value="">Van de klant</option>
+                        <option value="">Van de klant{{ customerPaymentTerms() ? ' · ' + customerPaymentTerms() : '' }}</option>
                         @for (term of paymentTermsList; track term) { <option [value]="term">{{ term }}</option> }
                         <option value="__other__">Anders…</option>
                       </select>
@@ -858,6 +859,8 @@ interface JourneyStep {
                         <input class="input mt-8" aria-label="Eigen betaalvoorwaarden" placeholder="Eigen voorwaarden…"
                                [ngModel]="data.order.paymentTerms" (ngModelChange)="patch({ paymentTerms: $event })" />
                       }
+                      <app-sales-payment-split [terms]="effectivePaymentTerms()" [fromCustomer]="!data.order.paymentTerms" [totalEur]="paymentSplitTotal(data)"
+                                               [receivedEur]="paymentSplitReceived(data)" [editable]="canEdit()" (termsChange)="setPaymentSplit($event)" />
                     </div>
                     <div class="field">
                       <label for="sd-channel">Verkoopkanaal</label>
