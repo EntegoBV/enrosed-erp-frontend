@@ -3798,8 +3798,8 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
   places from the old fields (`legacyPlaces`, weaker cards, no error).
   - Screen, top to bottom: "Waar zien klanten {kleur}?" with three fixed
     cards **Website**, **Catalogus**, **Offertes en facturen** (the photo
-    each place shows now, also when it is automatic; "Wijzig" on the
-    first two), standing notes, "Voor de hele reeks" (Productpagina,
+    each place shows now, also when it is automatic; "Wijzig" on all
+    three since 2026-12-07), standing notes, "Voor de hele reeks" (Productpagina,
     Bestelpagina, Grote / Kleine catalogusfoto), "Andere kleuren van deze
     reeks" (`product-photo-colours.ts`, looking and jumping only), then
     "Alle foto's" where a tile says in words where the photo is used. The
@@ -3812,7 +3812,7 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
     picker (the strip "Zo staat hij naast de andere kleuren"). Another
     colour's id goes to `productPhotoOverview` and to nothing else; a
     test walks every saving road to hold that.
-  - Picker `product-photo-picker.ts` (presentational, one for all five
+  - Picker `product-photo-picker.ts` (presentational, one for all six
     choosable places): bar "Nieuwe foto uploaden" (upload and use in one
     flow, the panel's `uploadAndUse`), then the candidates; a tap chooses
     and saves (`PUT …/photo-roles`), "Laat automatisch kiezen" clears,
@@ -3824,7 +3824,7 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
     family (`refreshPhotoState`) without making the form dirty. A
     product without a saved series, or an unsaved one, keeps
     `PhotoManager`.
-  - Deep link `/products/:id/edit?tab=media&kies=website|catalogus`: the
+  - Deep link `/products/:id/edit?tab=media&kies=website|catalogus|offertes`: the
     editor hands `kies` to the panel (`photoPick()` -> input `pick`), the
     panel opens that card's picker once the overview is there and emits
     `pickHandled`, and `clearPhotoPick()` removes the parameter with
@@ -3860,7 +3860,44 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
     with the member).
   - Every ERP thumbnail still follows the rule of `shared/sales-photo.ts`
     (website choice → first series projection → first photo), never
-    photos[0]; the product page carousel opens on that photo.
+    photos[0]; the product page carousel opens on that photo. The photo on
+    a sales order line is not that rule: it comes from the server with the
+    line (`photoUrl`) and is the photo of quotes and invoices.
+  - **Offertes en facturen has its own choice (2026-12-07).** Owner: quotes
+    and invoices "mogen de catalogusfoto standaard nemen, maar wij moeten
+    ook manueel kunnen wijzigen". The server (role `DOCUMENTS` on
+    `places.documents`) prints the photo chosen for them, else the colour's
+    catalogue choice, else its first own photo, else the old rule; reasons
+    `CATALOGUE_CHOICE`, `FIRST_OWN_PHOTO`, `WEBSITE_CHOICE`,
+    `FIRST_SERIES_PHOTO`. The same photo is on the pdf, on the customer's
+    quote page and on the ERP's order lines.
+    - Card: chip "Zelf gekozen" / "Automatisch gekozen", one line that says
+      where an automatic photo comes from ("Zelfde foto als de catalogus."
+      with the link glyph, "Zelfde foto als de website.", "Je catalogusfoto
+      van {kleur}.", "De eerste foto van {kleur}."), "Wijzig" (picker
+      `documents`), caption "Op de pdf en op de offertepagina van de
+      klant." No button for a colour without any photo.
+    - Picker kind `documents` (role DOCUMENTS): every photo this colour
+      shows, own or series, published or not; an inactive or demo colour
+      too, because nothing is published. "Nieuwe foto uploaden" stores a
+      series photo for the colour and uses it for documents only (active
+      colour in a series, like the other two). "Laat automatisch kiezen"
+      clears. The photo sheet has a third choice row for it.
+    - `documentsFollow(places, kind)` decides whether the Website and
+      Catalogus pickers say "Offertes en facturen krijgen dezelfde foto":
+      the catalogue picker while no own choice is stored, the website
+      picker only when nothing but the website choice would decide. The
+      toast names them only when the answer shows they moved
+      (`placeSavedMessage`).
+    - A tile carries the chip "Offertes" for an own choice, or for an
+      automatic photo no other card shows.
+    - `documentsChoosable(places)` is false against a server from before
+      this (`documents.role` MAIN): the old card stays (follows the
+      website, "Gebruik de websitefoto"), no picker, no third sheet row.
+    - `shared/photo-manager.ts` (a product without a saved series): the
+      switch "Offertes en facturen" now sets the lead `DOCUMENT` (it was
+      WEBSITE, which only meant documents there).
+    - Deep link `kies=offertes`; the product page line links all three.
 - Unit (2026-09-22): `packaging.unitKey` names what one piece is called on
   documents ("stuk", "bowl", "stolp", …; list from the cached
   `CatalogApi.unitNames()` = `GET /api/products/unit-names`, Dutch). Set in
