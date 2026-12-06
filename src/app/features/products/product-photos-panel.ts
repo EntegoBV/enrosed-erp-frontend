@@ -709,7 +709,7 @@ export class ProductPhotosPanel {
   /** The editor bumps this when something outside the panel may have changed photos. */
   readonly revision = input(0);
   /** A link asked for a picker (`?kies=`): it opens once, when the overview is there and the panel is enabled. */
-  readonly pick = input<'website' | 'catalogus' | null>(null);
+  readonly pick = input<'website' | 'catalogus' | 'offertes' | null>(null);
   /** A photo change was saved: the editor refreshes the product and the series. */
   readonly changed = output<void>();
   /** The asked picker was opened, or its card has no "Wijzig" now: the editor drops the parameter. */
@@ -1011,10 +1011,11 @@ export class ProductPhotosPanel {
     this.uploadedKey.set(null);
   }
 
-  /** `?kies=website|catalogus`: opens that card's picker when the card has a "Wijzig" now; its own sentence says why not. */
-  openRequestedPicker(pick: 'website' | 'catalogus'): void {
+  /** `?kies=website|catalogus|offertes`: opens that card's picker when the card has a "Wijzig" now; its own sentence says why not. */
+  openRequestedPicker(pick: 'website' | 'catalogus' | 'offertes'): void {
     if (this.interactionDisabled()) return;
-    const card = this.cards().find((item) => item.key === (pick === 'website' ? 'website' : 'catalogue'));
+    const key = pick === 'website' ? 'website' : pick === 'catalogus' ? 'catalogue' : 'documents';
+    const card = this.cards().find((item) => item.key === key);
     const picker = card?.actions.find((action) => action.id === 'pick')?.picker;
     if (picker) this.openPicker(picker);
     this.pickHandled.emit();
@@ -1117,7 +1118,7 @@ export class ProductPhotosPanel {
       : place.chosenKey === null && shownKey === photoKey ? 'pinned' : 'chosen';
     const change: PhotoPlaceChange = {
       kind, role, previousKey: place.chosenKey, newKey: photoKey,
-      card: role === 'MAIN' ? 'website' : role === single.role ? 'catalogue' : null,
+      card: role === 'MAIN' ? 'website' : role === 'DOCUMENTS' ? 'documents' : role === single.role ? 'catalogue' : null,
       restore: this.switchesOf([photoKey, place.chosenKey]),
     };
     this.pickerBusyKey.set(photoKey);
@@ -1148,7 +1149,7 @@ export class ProductPhotosPanel {
 
   uploadFromPicker(file: File): void {
     const kind = this.pickerKind();
-    if (kind === 'website' || kind === 'catalogue') void this.uploadAndUse(kind, file);
+    if (kind === 'website' || kind === 'catalogue' || kind === 'documents') void this.uploadAndUse(kind, file);
   }
 
   /** "Bekijk groot" opened in the picker: the Catalogus strip shows the other colours as they are now. */
@@ -1249,7 +1250,7 @@ export class ProductPhotosPanel {
    * `addedKey` is the photo a failed attempt already added ("Opnieuw
    * proberen"): for the owner it is still the new photo, not one that was there.
    */
-  async uploadAndUse(kind: 'website' | 'catalogue', file: File, addedKey: string | null = null): Promise<void> {
+  async uploadAndUse(kind: 'website' | 'catalogue' | 'documents', file: File, addedKey: string | null = null): Promise<void> {
     const overview = this.overview();
     const before = this.places();
     const familyId = overview?.familyId;
@@ -1907,6 +1908,7 @@ function placeOfRole(places: ResolvedPlaces, role: ProductPhotoRoleKey): PhotoPl
     case 'CATALOGUE_VARIANT': return places.catalogueColour;
     case 'CATALOGUE_DETAIL': return places.catalogueDetail;
     case 'CATALOGUE_OVERVIEW': return places.catalogueOverview;
+    case 'DOCUMENTS': return places.documents;
   }
 }
 
@@ -1917,6 +1919,7 @@ function kindOfRole(role: ProductPhotoRoleKey): PhotoPickerKind {
     case 'CATALOGUE_VARIANT': return 'catalogue';
     case 'CATALOGUE_DETAIL': return 'detail';
     case 'CATALOGUE_OVERVIEW': return 'overview';
+    case 'DOCUMENTS': return 'documents';
   }
 }
 

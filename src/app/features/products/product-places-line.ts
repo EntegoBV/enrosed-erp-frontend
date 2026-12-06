@@ -14,7 +14,7 @@ export interface ProductPlaceLineItem {
   /** Read out instead of a picture: "Geen foto", "Kleur staat niet aan". */
   empty: string;
   /** The picker the editor opens for this place; null = nothing to change from here. */
-  kies: 'website' | 'catalogus' | null;
+  kies: 'website' | 'catalogus' | 'offertes' | null;
   /** Accessible name of the link: "Wijzig de catalogusfoto van Kersenroze". */
   linkLabel: string | null;
 }
@@ -29,8 +29,8 @@ export interface ProductPlaceLine {
 /**
  * "Dit zien klanten bij {kleur}" on the product page: the photo the website,
  * the catalogue and quotes and invoices show for this colour, as the server
- * resolved them. Looking only; Website and Catalogus lead to the photo
- * section of the editor with that picker open (`?tab=media&kies=…`).
+ * resolved them. Looking only; each place that can be changed leads to the
+ * photo section of the editor with that picker open (`?tab=media&kies=…`).
  * Presentational: the product page builds the line from the photo overview.
  */
 @Component({

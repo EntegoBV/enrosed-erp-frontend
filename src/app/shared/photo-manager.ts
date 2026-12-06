@@ -266,14 +266,14 @@ export interface PendingPhotoUploadResult {
         <fieldset class="photo-role-settings">
           <legend>Gebruik deze foto voor</legend>
           <div class="photo-card__roles">
-            <button class="photo-role" type="button" [class.photo-role--on]="leads(photo, 'WEBSITE')"
-                    [disabled]="interactionDisabled() || productId() === null" [attr.aria-pressed]="leads(photo, 'WEBSITE')"
-                    (click)="toggleLead(photo, 'WEBSITE')"><span aria-hidden="true">{{ leads(photo, 'WEBSITE') ? '✓' : '+' }}</span> Offertes en facturen</button>
+            <button class="photo-role" type="button" [class.photo-role--on]="leads(photo, 'DOCUMENT')"
+                    [disabled]="interactionDisabled() || productId() === null" [attr.aria-pressed]="leads(photo, 'DOCUMENT')"
+                    (click)="toggleLead(photo, 'DOCUMENT')"><span aria-hidden="true">{{ leads(photo, 'DOCUMENT') ? '✓' : '+' }}</span> Offertes en facturen</button>
             <button class="photo-role" type="button" [class.photo-role--on]="leads(photo, 'CATALOGUE')"
                     [disabled]="interactionDisabled() || productId() === null" [attr.aria-pressed]="leads(photo, 'CATALOGUE')"
                     (click)="toggleLead(photo, 'CATALOGUE')"><span aria-hidden="true">{{ leads(photo, 'CATALOGUE') ? '✓' : '+' }}</span> Catalogus</button>
           </div>
-          <p>Geen voorkeur? Dan wordt de eerste beschikbare foto gebruikt.@if (!inheritedPhotos().length) { Dit product staat niet op de website: het hoort niet bij een reeks. }</p>
+          <p>Geen voorkeur? Offertes en facturen nemen dan de catalogusfoto, anders de eerste foto.@if (!inheritedPhotos().length) { Dit product staat niet op de website: het hoort niet bij een reeks. }</p>
         </fieldset>
         @if (productId() !== null) {
           <app-photo-rendition-controls [endpoint]="'/api/products/' + productId() + '/photos/' + photo.id + '/renditions'" [filename]="photo.originalFilename" [disabled]="interactionDisabled()" />
@@ -1330,8 +1330,8 @@ export class PhotoManager {
       const product = await this.catalog.setPhotoLead(productId, photo.id, role, !this.leads(photo, role));
       this.changed.emit(product);
       this.ui.toast(this.leads(photo, role)
-        ? (role === 'WEBSITE' ? 'Offertes en facturen tonen weer de eerste foto' : 'Catalogus opent weer met de eerste foto')
-        : (role === 'WEBSITE' ? 'Offertes en facturen tonen nu deze foto' : 'Deze foto opent nu de catalogus'));
+        ? (role === 'CATALOGUE' ? 'Catalogus opent weer met de eerste foto' : 'Offertes en facturen kiezen weer automatisch')
+        : (role === 'CATALOGUE' ? 'Deze foto opent nu de catalogus' : 'Offertes en facturen tonen nu deze foto'));
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Fotokeuze opslaan mislukt'), 'err');
     } finally {

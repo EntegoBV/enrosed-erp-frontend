@@ -708,8 +708,8 @@ export class ProductView {
   });
   /**
    * "Dit zien klanten bij {kleur}": the photo of Website, Catalogus and Offertes
-   * en facturen. Only a server that resolves the places can say it; Website and
-   * Catalogus link to their picker while that card has one to open.
+   * en facturen. Only a server that resolves the places can say it; a place
+   * links to its picker while that card has one to open.
    */
   readonly placeLine = computed<ProductPlaceLine | null>(() => {
     const product = this.product();
@@ -720,10 +720,13 @@ export class ProductView {
       productId: product.id,
       heading: `Dit zien klanten bij ${colour}`,
       items: placeCards(overview, colour, product).map((card) => {
-        const pick = card.key === 'documents' ? null : card.actions.find((action) => action.id === 'pick') ?? null;
+        // An older server's documents card can carry "Kies een websitefoto": that is not a picker of its own.
+        const pick = card.actions.find((action) => action.id === 'pick'
+          && (card.key !== 'documents' || action.picker === 'documents')) ?? null;
+        const kies = card.key === 'website' ? 'website' as const : card.key === 'catalogue' ? 'catalogus' as const : 'offertes' as const;
         return {
           key: card.key, name: card.name, photoUrl: card.photo?.smallUrl ?? null, alt: card.alt, empty: card.chip,
-          kies: pick ? (card.key === 'website' ? 'website' as const : 'catalogus' as const) : null,
+          kies: pick ? kies : null,
           linkLabel: pick?.ariaLabel ?? null,
         };
       }),

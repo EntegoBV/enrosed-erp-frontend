@@ -253,7 +253,8 @@ export interface PhotoDto {
   leadFor?: PhotoRole[];
 }
 
-export type PhotoRole = 'WEBSITE' | 'CATALOGUE';
+/** DOCUMENT = chosen by hand for quotes and invoices; it publishes nothing. */
+export type PhotoRole = 'WEBSITE' | 'CATALOGUE' | 'DOCUMENT';
 
 export interface PhotoRendition {
   url: string;
@@ -291,10 +292,12 @@ export type ProductPhotoKind = 'SERIES' | 'OWN';
 /** Which colours a photo applies to, seen from the product the overview was asked for. */
 export type ProductPhotoScope = 'THIS_VARIANT' | 'ALL_VARIANTS' | 'OTHER_VARIANT';
 /**
- * The choices the owner makes per colour (MAIN, CATALOGUE_VARIANT) or per series (the others).
- * MAIN is the website lead of this SKU and therefore also the photo on quotes and invoices.
+ * The choices the owner makes per colour (MAIN, CATALOGUE_VARIANT, DOCUMENTS) or per series (the others).
+ * MAIN is the website lead of this SKU. DOCUMENTS is the photo of quotes and invoices, chosen by
+ * hand; without it they take the colour's catalogue photo. A server from before 2026-12 knows no
+ * DOCUMENTS: there MAIN was also the photo on quotes and invoices.
  */
-export type ProductPhotoRoleKey = 'MAIN' | 'QUOTE' | 'CATALOGUE_VARIANT' | 'CATALOGUE_OVERVIEW' | 'CATALOGUE_DETAIL';
+export type ProductPhotoRoleKey = 'MAIN' | 'QUOTE' | 'CATALOGUE_VARIANT' | 'CATALOGUE_OVERVIEW' | 'CATALOGUE_DETAIL' | 'DOCUMENTS';
 
 /** Effective public visibility after the projection rules, not merely the selected channels. */
 export interface ProductPhotoVisibility {
@@ -340,17 +343,17 @@ export interface ProductPhotoOverviewPhoto {
   familyPosition: number | null;
   ownPosition: number | null;
   /**
-   * Every colour of the series that stored this photo as its website or
-   * catalogue choice; absent from older servers.
+   * Every colour of the series that stored this photo as its website,
+   * catalogue or documents choice; absent from older servers.
    */
   chosenFor?: PhotoChosenFor[];
 }
 
-/** A colour that stored a photo as its own choice (MAIN = website, quotes and invoices). */
+/** A colour that stored a photo as its own choice (MAIN = website, DOCUMENTS = quotes and invoices). */
 export interface PhotoChosenFor {
   productId: number;
   variantLabel: string;
-  role: 'MAIN' | 'CATALOGUE_VARIANT';
+  role: 'MAIN' | 'CATALOGUE_VARIANT' | 'DOCUMENTS';
 }
 
 /**
@@ -369,7 +372,9 @@ export type PhotoPlaceReason =
   | 'SAME_AS_LARGE_PHOTO'
   | 'NOT_PUBLISHED_FOR_WEBSITE' | 'NOT_PUBLISHED_FOR_CATALOGUE' | 'NOT_PUBLISHABLE'
   | 'ALL_COLOURS_PHOTO_NOT_USED_PER_COLOUR' | 'SINGLE_COLOUR_SERIES'
-  | 'CHOICE_NOT_AVAILABLE' | 'PHOTO_UNREADABLE';
+  | 'CHOICE_NOT_AVAILABLE' | 'PHOTO_UNREADABLE'
+  /* Documents only: the colour's catalogue choice, or its website choice, decides. */
+  | 'CATALOGUE_CHOICE' | 'WEBSITE_CHOICE';
 
 /** What one place (website, catalogue, documents) really shows, resolved by the server. */
 export interface PhotoPlace {
