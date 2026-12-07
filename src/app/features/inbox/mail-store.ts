@@ -1,6 +1,6 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import {
-  InboxApi, type InboxFilter, type InboxMailbox, type InboxParty, type InboxStateFilter, type InboxSummary,
+  InboxApi, type InboxFilter, type InboxMailbox, type InboxMailboxes, type InboxParty, type InboxStateFilter, type InboxSummary,
 } from '../../core/api/inbox-api';
 import { WorkQueue } from '../../core/api/work-queue';
 
@@ -52,7 +52,9 @@ export class MailStore {
   private readonly work = inject(WorkQueue);
 
   readonly summary = signal<InboxSummary | null>(null);
-  readonly mailboxes = signal<InboxMailbox[] | null>(null);
+  /** The mailboxes with what the server offers (Google set up or not, the example mailbox); null until read once. */
+  readonly connections = signal<InboxMailboxes | null>(null);
+  readonly mailboxes = computed<InboxMailbox[] | null>(() => this.connections()?.items ?? null);
   readonly now = signal(Date.now());
   /** Counts up each time the server says something changed. */
   readonly changes = signal(0);
@@ -96,6 +98,8 @@ export class MailStore {
       this.summary.set(summary);
       this.now.set(Date.now());
       this.work.inboxOpen.set(summary.open);
+      /* A mailbox came or went (connected in another tab, the example one added): the side list follows. */
+      if ((this.connections()?.items.length ?? summary.mailboxes) !== summary.mailboxes) void this.loadMailboxes();
       const moved = this.lastToken !== null && this.lastToken !== summary.changeToken;
       this.lastToken = summary.changeToken;
       if (moved) this.changes.update((count) => count + 1);
@@ -106,7 +110,7 @@ export class MailStore {
 
   async loadMailboxes(): Promise<void> {
     try {
-      this.mailboxes.set((await this.api.mailboxes()).items);
+      this.connections.set(await this.api.mailboxes());
     } catch { /* the settings screen reports a failure; the side list simply stays as it was */ }
   }
 

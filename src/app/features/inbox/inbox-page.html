@@ -179,6 +179,9 @@
         <span class="mail-mark"><app-icon name="mail" [size]="26" /></span>
         <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen mailbox gekoppeld</h2>
         <a [class]="desk ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--accent'" routerLink="/mail/instellingen">Mailbox koppelen</a>
+        @if (store.connections()?.demoAvailable) {
+          <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="addingDemo()" (click)="addDemo()">Voorbeeldmail bekijken</button>
+        }
       } @else if (narrowed()) {
         <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niets gevonden</h2>
         <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button>

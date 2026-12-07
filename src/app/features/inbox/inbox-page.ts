@@ -373,6 +373,23 @@ export class InboxPage {
     void this.reload();
   }
 
+  /** No mailbox yet, on a server that offers the example one (test, local): one press shows what the app does. */
+  readonly addingDemo = signal(false);
+
+  async addDemo(): Promise<void> {
+    if (this.addingDemo()) return;
+    this.addingDemo.set(true);
+    try {
+      await this.api.addDemoMailbox();
+      await Promise.all([this.store.loadMailboxes(), this.store.poll()]);
+      await this.reload();
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De voorbeeldmailbox kon niet worden toegevoegd.'), 'err');
+    } finally {
+      this.addingDemo.set(false);
+    }
+  }
+
   compose(): void {
     const scope = this.scope();
     this.store.compose([], scope ? { type: scope.type, id: scope.id, name: scope.name ?? '' } : null);
