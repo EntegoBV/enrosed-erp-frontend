@@ -6912,11 +6912,14 @@ rules (states, matching, sync, security). On the test environment only at the ti
 **Where things are** (`src/app/features/inbox/` unless said otherwise)
 - `core/api/inbox-api.ts`: the contract with the backend (types and calls). Keep the two in step.
 - `mail.routes.ts`: `/mail` is a lazy route tree; `mailListMatcher` makes `/mail` and `/mail/<id>` ONE route, so
-  the list survives opening a conversation. `/mail/instellingen` is the mailboxes. `/inbox` redirects.
+  the list survives opening a conversation. `relationsMatcher` does the same for `/mail/relaties` and
+  `/mail/relaties/<klant|leverancier|prospect>/<id>`; `/mail/opvolgen` and `/mail/instellingen` are plain routes.
+  `/inbox` redirects.
 - `mail-app.ts` + `.scss`: the shell. `app.ts` treats `/mail` as a bare route (no ERP sidebar, no ERP tab bar;
-  the staff touch policy still applies). Desk: a side bar (Nieuwe mail, the folders Open · Wacht · Afgehandeld ·
-  Alles · Met ster with counts, Meldingen, the kinds of contact, the mailboxes when there are several, Mailboxen,
-  ERP);
+  the staff touch policy still applies). Desk: a side bar (the brand "CRM", Nieuwe mail, the folders Open · Wacht ·
+  Afgehandeld · Alles · Met ster with counts, Meldingen, then "Klanten": Relaties and Opvolgen with the count of my
+  due tasks, the mailboxes when there are several, Instellingen, ERP); the kinds of contact are chips above the
+  list since the CRM round;
   under 1100 px it is a rail of glyphs. Phone: no shell chrome, the screens bring the kit's `app-ios-nav` and
   `app-ios-tabbar`. It owns the one "Nieuwe mail" form (an `app-sheet` with the composer) and swaps the manifest
   (`core/platform/app-manifest.ts` → `public/mail.webmanifest`), the home-screen title and the icons
@@ -6937,12 +6940,15 @@ rules (states, matching, sync, security). On the test environment only at the ti
   localStorage (`enrosed.inbox.owner`). Rows: name and time, subject with first words; the state pill only where
   the list mixes states (Alles, Met ster, one contact), otherwise a dot for unread. A row that leaves the folder
   through the open conversation stays until another is opened. Desk keys: J/K, R, E, C. Phone: rows swipe to
-  Wacht and Afgehandeld (undo toast), the folders are the tab bar, the pencil beside it writes a new mail.
+  Wacht and Afgehandeld (undo toast); since the CRM round the tab bar names the app's places (Inbox · Relaties ·
+  Opvolgen, `MailStore.tabs()`), the folders are a segmented control under the search (`.mail-folders`; never give
+  that host a `display`, it is the kit's `.ios-seg` grid), and the pencil beside the bar writes a new mail.
 - `inbox-thread.*`: one conversation as a chat: theirs left, ours right in the accent tint, day lines, "Nieuw"
   above the first unread mail, opening at the newest mail (or that line). Desk: sticky head with the name, the
   subject and the three states as one control (Wacht opens the follow-up days), star, "…"; the writing bar at
   the foot. Phone: a card with subject, state and who; a glass dock (Antwoord, Afgehandeld, the clock for Wacht).
-  Opening marks read. The name opens the customer's sheet in place (`app-customer-sheet`, deferred); "Koppelen"
+  Opening marks read. The name opens the relation's card (`/mail/relaties/…`, since the CRM round; the customer's
+  sheet in place, `app-customer-sheet`, deferred, is "Gegevens bewerken" in the "…"); "Koppelen"
   (`inbox-link-sheet.ts`) ties an unknown address to a customer, supplier or prospect, or makes a new customer
   with the name and address filled in (`CustomerSheet.prefill`) and links it.
 - `inbox-body.ts`: a mail's text. HTML mail is the server's sanitised HTML in an `<iframe sandbox="allow-same-origin
@@ -7012,5 +7018,56 @@ server reads the documents' history, nothing is copied). Words, glyphs, tones an
   its pictures without asking (`InboxBody.imagesShown`; our own content). The example mailbox can take it on test
   (nothing leaves; its customer answers after half a minute). Not built: the ERP's send sheet does not yet say which
   address the mail leaves from.
-- Per customer one continuous chat over all its conversations, notes and follow-up tasks on the customer, AI on a
-  click (concept answer, translation): not built.
+- Per customer one continuous chat over all its conversations, AI on a click (concept answer, translation), a
+  pipeline board of the open quotes, bulk actions in the list: not built.
+
+**The CRM round (2026-12-07, round 5).** Emre: "het moet echt een CRM systeem worden. Ik moet ook dit als aparte web
+app kunnen toevoegen op android en ios. Met meldingen voor mail etc. Alsook slimme functionaliteiten per email, enzo
+automatisch aan klant koppelen, ook goede ui ux met uitgebreide functies." The app is now called **Enrosed CRM**
+(manifest name, home-screen title "CRM", the side bar's brand); the address stays `/mail` and the ERP's door stays
+"Mail". Contract: `core/api/crm-api.ts` (relations, card, timeline, notes, tasks, proposals, templates, push test)
+beside `inbox-api.ts` (thread rows carry `topic`, `urgent`, `language`; a detail carries `insight`, `notes`, `tasks`,
+`partyContact`; the summary carries `tasksDue`). Words and small rules: `features/inbox/crm-model.ts`.
+- **Relaties** (`crm-relations.*`): every customer, prospect and supplier, the newest contact first; chips per kind
+  with counts (`?soort=`), a selection and the order behind the filter button (`?selectie=contact|open|opvolgen|stil|
+  nieuw`, `?volgorde=naam`), search, paging. A row shows what waits (a conversation on us, tasks, quotes on them).
+  Desk: list beside the card; phone: list, then the card; the unfolded Duo held sideways: both on the hinge
+  (`.crm--split`, the rule of the inbox; the card then carries its own "…", `CrmCard.ownMore`).
+- **The card** (`crm-card.*`): status pill and where/since/language, Mail · Bellen (phone) · Notitie · Taak, four
+  figures for a customer (open quotes, "Omzet 12 mnd" excl. VAT, Openstaand incl. VAT, conversations), the contact
+  facts (an address writes a mail, the telephone is a `tel:` link), open tasks with a tick, and the timeline
+  (conversations, the ERP's moments, notes, finished tasks, contact moments ticked in the ERP) with the chips Alles ·
+  Mail · Documenten · Notities and "Oudere laden". The party's own data stays the ERP's: "Gegevens bewerken" opens
+  the customer's sheet in place (a supplier's or prospect's ERP page).
+- **Opvolgen** (`crm-tasks.*`): "Voorstellen" on top (read from the ERP's documents: a quote without reaction, one
+  looked at without answer, a website request without a quote; Herinneren writes the reminder template in the
+  quote's conversation or as a new mail, Taak makes a task of it, the cross waves it away for everyone), then the
+  tasks by day (Te laat, Vandaag, Deze week, Later, Zonder dag), Mij · Iedereen, a tick with an undo toast,
+  "Afgewerkte taken tonen". `?taak=<id>` opens that task (a tapped reminder).
+- **Forms** (`crm-sheets.ts`): `app-crm-note-sheet` (Notitie · Gebeld · Gesproken, never sent; only the writer
+  changes or removes one) and `app-crm-task-sheet` (what, day chips + `app-date-field`, the hour through
+  `app-time-field` — never a native time input —, for whom, a relation by search when nothing gives one).
+- **The smart conversation** (`inbox-thread.*`): quiet chips under the head (Dringend, the topic, the language when
+  not Dutch, a telephone or website from the signature to tap); an unknown sender that resembles a party gets "Lijkt
+  op <naam> (<waarom>)" with Koppelen (links the conversation and remembers the address); "Nieuwe klant" starts with
+  the person, company, telephone and VAT number the signature gave away; internal notes (yellow) and tasks stand
+  among the mails; on a desk the row above the writing bar offers up to three answers in the mail's language (its
+  topic first; `templatesFor`, blanks filled by `fillTemplate`: `{naam}` is the signer's first name, else the ERP's
+  contact person) and Notitie · Taak; the composer has "Sjabloon" (`InboxComposer.insert`); the phone has these in
+  the "…" and as chips in the answer sheet. `MailStore.pendingInsert` carries a text from Opvolgen into the answer
+  of a conversation. Rows in the list carry one quiet word for the topic (`.ibx-row__tag`), red for Dringend.
+- **Instellingen** (`mail-settings.ts`, `crm-settings.ts`): "Deze app" (`AppInstall` in core/platform: a button where
+  the browser offers to install, the steps of Safari's Deel menu on an iPhone; `MailPush`: one switch for this
+  device, then Alle mail · Alleen relaties · Geen mail, "Taken op hun uur" and a test banner), Mailboxen (as before),
+  Sjablonen (a tab per language, a form per template).
+- **Notifications.** `public/mail-sw.js` is a second service worker, registered with scope `/mail` beside
+  `push-sw.js` (scope `/`): its own registration gives the mail app its own push subscription (`app: 'MAIL'`), so
+  the server sends it the mail app's news only. In view the worker posts `enrosed-mail-push` and the shell toasts
+  ("Openen") and polls; out of view the banner shows (tag = one per conversation) and the icon gets a dot;
+  `MailPush.badge` sets the open count while the app runs. It keeps no caches and handles no fetch. iOS: only inside
+  the Home Screen app (the row says so in Safari). `vercel.json` serves it `no-cache`.
+- **Checked** (local, own headless Chrome with real mouse and touch, no page errors; `harness/s-crm.mjs` in the
+  poses desk 1280, narrow 1070, phone 390, Duo folded/unfolded/sideways, `s-crm2.mjs`, `s-push.mjs` with a push
+  handed to the worker through the debugger, and the earlier walk-throughs): everything above. **Not checked:** a
+  real iPhone or Android phone (installing, the permission question, a banner from Apple's or Google's push
+  service), the native iOS shell, real Gmail.

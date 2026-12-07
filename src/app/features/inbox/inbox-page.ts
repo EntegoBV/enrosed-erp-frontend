@@ -15,13 +15,14 @@ import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
-import { IosTabbar, type IosTab } from '../../shared/ios-tabbar';
+import { IosTabbar } from '../../shared/ios-tabbar';
 import { keyContext } from '../../shared/key-context';
 import { LoadError } from '../../shared/load-error';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { Ui } from '../../shared/ui';
+import { TOPIC_LABEL, relationLink } from './crm-model';
 import { InboxAvatar } from './inbox-avatar';
 import {
   STATE_LABEL, STATE_TONE, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, rowTime, threadName,
@@ -93,6 +94,8 @@ export class InboxPage {
   });
 
   readonly kinds = KINDS;
+  /** The kinds a desk list narrows to with its chips; Meldingen is a place of its own in the side bar. */
+  readonly contactKinds = KINDS.filter((kind) => kind.id !== 'AUTOMATED');
   readonly ownerOptions: SegmentOption[] = [{ id: 'ME', label: 'Mij' }, { id: 'ALL', label: 'Iedereen' }];
 
   /* ------------------------------------------------------------ what is shown (from the address) */
@@ -168,15 +171,6 @@ export class InboxPage {
   });
   /** The list's heading: the folder. One contact's conversations are shown whole, whatever the folder in the address says. */
   readonly heading = computed(() => (this.scope() ? 'Gesprekken' : this.automatic() ? 'Meldingen' : FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open'));
-  /** What narrows the list besides the folder, as the desk's chips under the search: each one takes itself away. */
-  readonly narrowing = computed(() => {
-    const chips: { label: string; clear: Record<string, null> }[] = [];
-    const kind = KINDS.find((entry) => entry.id === this.kind());
-    if (kind && !this.scope() && !this.automatic()) chips.push({ label: kind.label, clear: { soort: null } });
-    const box = this.mailboxId();
-    if (box !== null) chips.push({ label: this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox', clear: { box: null } });
-    return chips;
-  });
   readonly emptyTitle = computed(() => {
     if (this.automatic()) return 'Geen meldingen';
     switch (this.folder()) {
@@ -189,16 +183,19 @@ export class InboxPage {
   });
   readonly syncTime = computed(() => rowTime(this.store.summary()?.lastSyncAt, this.store.now()));
 
-  /** The phone's tab bar: the folders, with what waits on us on Open. */
-  readonly tabs = computed<IosTab[]>(() => {
+  /** The phone's large title: the app's tabs name the place, the folders are a control under it. */
+  readonly phoneTitle = computed(() => (this.scope() ? 'Gesprekken' : this.automatic() ? 'Meldingen' : 'Inbox'));
+  /** The phone's folders: Open with what waits on us, Wacht, Afgehandeld, Alles (Met ster is a chip beside the kinds). */
+  readonly folderOptions = computed<SegmentOption[]>(() => {
     const info = this.store.summary();
-    /* A tab leaves Meldingen (no tab is lit there); any other kind stays as the list's narrowing. */
-    const automatic = this.automatic();
-    const soort = automatic ? null : KINDS.find((entry) => entry.id === this.kind())?.param ?? null;
     return FOLDERS.filter((folder) => folder.id !== 'STARRED').map((folder) => ({
-      id: folder.id, label: folder.label, icon: folder.icon, link: '/mail', query: { map: folder.param, soort },
-      active: !automatic && this.folder() === folder.id, badge: folder.id === 'OPEN' ? info?.open ?? null : null, info: { nav: 'tab' },
+      id: folder.id, label: folder.short, count: folder.id === 'OPEN' ? info?.open || null : null,
     }));
+  });
+  /** The mailbox the list is narrowed to, as a chip that takes itself away. */
+  readonly boxChip = computed(() => {
+    const box = this.mailboxId();
+    return box === null ? null : this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox';
   });
 
   constructor() {
@@ -422,6 +419,22 @@ export class InboxPage {
   private async refresh(): Promise<void> {
     void this.thread()?.refresh();
     await this.reload(true);
+  }
+
+  /** The phone's folder control: the folder goes into the address, like the desk's side bar links. */
+  setFolder(folder: MailFolder): void {
+    const param = FOLDERS.find((entry) => entry.id === folder)?.param ?? null;
+    void this.router.navigate(['/mail'], { queryParams: { map: param }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** The card of the contact whose conversations are shown. */
+  cardLink(scope: Scope): unknown[] {
+    return relationLink(scope.type, scope.id);
+  }
+
+  /** What a conversation is about, as one quiet word on its row; nothing for automatic mail. */
+  topicOf(row: InboxThreadRow): string | null {
+    return row.topic && row.kind === 'CONVERSATION' ? TOPIC_LABEL[row.topic] : null;
   }
 
   setOwner(owner: InboxOwnerFilter): void {
@@ -652,7 +665,7 @@ function scopeOf(customer: string | null, supplier: string | null, prospect: str
 /** The list's fields of a conversation, without its mails. */
 function asRow(row: InboxThreadRow | InboxThreadDetail): InboxThreadRow {
   const { id, mailboxId, mailbox, subject, snippet, lastMessageAt, lastDirection, messageCount, unread, starred, hasAttachments, state, followUpOn, assignee,
-    assigneeName, kind, party, counterpartName, counterpartEmail } = row;
+    assigneeName, kind, party, counterpartName, counterpartEmail, topic, urgent, language } = row;
   return { id, mailboxId, mailbox, subject, snippet, lastMessageAt, lastDirection, messageCount, unread, starred, hasAttachments, state, followUpOn, assignee,
-    assigneeName, kind, party, counterpartName, counterpartEmail };
+    assigneeName, kind, party, counterpartName, counterpartEmail, topic, urgent, language };
 }

@@ -19,13 +19,19 @@
           <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
         </div>
       </div>
-      @if (scope() || narrowing().length) {
-        <div class="wk-chips mail-list__chips">
+      @if (!automatic()) {
+        <div class="wk-chips mail-list__chips" role="group" aria-label="Soort contact">
           @if (scope(); as only) {
             <button class="wk-chip is-on" type="button" aria-pressed="true" (click)="clearScope()">{{ only.name || 'Eén contact' }}<app-icon name="close" [size]="13" /></button>
-          }
-          @for (chip of narrowing(); track chip.label) {
-            <a class="wk-chip is-on" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-icon name="close" [size]="13" /></a>
+            <a class="wk-chip" [routerLink]="cardLink(only)" title="De kaart van deze relatie"><app-icon name="customers" [size]="13" />Kaart</a>
+          } @else {
+            @for (option of contactKinds; track option.id) {
+              <a class="wk-chip" [class.is-on]="kind() === option.id" [attr.aria-pressed]="kind() === option.id" routerLink="/mail"
+                 [queryParams]="{ soort: kind() === option.id ? null : option.param }" queryParamsHandling="merge">{{ option.label }}</a>
+            }
+            @if (boxChip(); as chip) {
+              <a class="wk-chip is-on" routerLink="/mail" [queryParams]="{ box: null }" queryParamsHandling="merge" [attr.aria-label]="chip + ' niet meer als filter'">{{ chip }}<app-icon name="close" [size]="13" /></a>
+            }
           }
         </div>
       }
@@ -57,14 +63,14 @@
   <div class="ios-page mail-phone" [class.mail--split]="side" #box>
     @if (side || !openId) {
       <div class="mail-phone__list">
-        <app-ios-nav [title]="heading()" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
+        <app-ios-nav [title]="phoneTitle()" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
           <span trail class="ios-glass-group">
             @if (!automatic()) {
               <button class="ios-capsule ios-capsule--sm" type="button" [attr.aria-pressed]="owner() === 'ME'"
                       [attr.aria-label]="owner() === 'ME' ? 'Alleen mijn gesprekken; tik voor iedereen' : 'Alle gesprekken; tik voor alleen de mijne'"
                       (click)="setOwner(owner() === 'ME' ? 'ALL' : 'ME')">{{ owner() === 'ME' ? 'Mij' : 'Iedereen' }}</button>
             }
-            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Mailboxen"><app-icon name="settings" [size]="21" /></a>
+            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
           </span>
         </app-ios-nav>
         <div class="ios-search mail-search">
@@ -75,9 +81,13 @@
             @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
           </div>
         </div>
+        @if (!scope() && !automatic()) {
+          <app-segmented class="mail-folders" variant="ios" label="Map" [options]="folderOptions()" [value]="folder() === 'STARRED' ? 'ALL' : folder()" (changed)="setFolder($any($event))" />
+        }
         <div class="ios-chips mail-chips" role="group" aria-label="Soort contact">
           @if (scope(); as only) {
             <button class="ios-chip" type="button" aria-pressed="true" (click)="clearScope()">{{ only.name || 'Eén contact' }}<app-icon name="close" [size]="13" /></button>
+            <a class="ios-chip" [routerLink]="cardLink(only)"><app-icon name="customers" [size]="14" />Kaart</a>
           } @else {
             @if (folder() === 'STARRED') { <a class="ios-chip" aria-pressed="true" routerLink="/mail" [queryParams]="{ map: null }" queryParamsHandling="merge">Met ster<app-icon name="close" [size]="13" /></a> }
             @else { <a class="ios-chip" routerLink="/mail" [queryParams]="{ map: 'ster' }" queryParamsHandling="merge"><app-icon name="star" [size]="14" />Ster</a> }
@@ -125,7 +135,7 @@
           }
         </div>
       </div>
-      <app-ios-tabbar label="Mappen van Mail" [tabs]="tabs()" accessoryIcon="pencil" accessoryLabel="Nieuwe mail" [accessoryDisabled]="!hasMailbox()"
+      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" accessoryIcon="pencil" accessoryLabel="Nieuwe mail" [accessoryDisabled]="!hasMailbox()"
                       (accessory)="compose()" />
     }
     @if (side) {
@@ -258,6 +268,8 @@
     </span>
     <span class="ibx-row__sub">
       <span class="ibx-row__subject">@if (row.lastDirection === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }{{ row.subject }}@if (row.snippet) { <span class="ibx-row__snip"> · {{ row.snippet }}</span> }</span>
+      @if (row.urgent) { <span class="ibx-row__tag is-urgent">Dringend</span> }
+      @else if (topicOf(row); as topic) { <span class="ibx-row__tag">{{ topic }}</span> }
       @if (row.hasAttachments) { <app-icon class="ibx-row__clip" name="clip" [size]="13" /> }
       @if (showPill(row)) { <span [class]="'wk-pill ibx-row__pill ' + stateTone(row.state)">{{ stateLabel(row.state) }}</span> }
       @else if (row.unread) { <span class="ibx-row__dot" aria-label="Ongelezen"></span> }

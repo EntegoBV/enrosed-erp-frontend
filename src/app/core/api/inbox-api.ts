@@ -59,6 +59,76 @@ export interface InboxThreadRow {
   /** The person on the other side: never empty, falls back to the address. */
   counterpartName: string;
   counterpartEmail: string;
+  /** What the server read in the newest mail (plain rules, a hint): what it is about, haste, the language (nl, fr ...). */
+  topic: InboxTopic | null;
+  urgent: boolean;
+  language: string | null;
+}
+
+/** What a mail is about, as the server's rules read it. */
+export type InboxTopic = 'QUOTE' | 'ORDER' | 'INVOICE' | 'DELIVERY' | 'COMPLAINT' | 'SAMPLE';
+
+/** What the newest sender's signature gives away: for calling back, or to fill a new customer's form. */
+export interface InboxFound {
+  phones: string[];
+  websites: string[];
+  vatNumber: string | null;
+  person: string | null;
+  company: string | null;
+}
+
+/** A party an unknown sender resembles, and why. */
+export interface InboxSuggestion {
+  type: InboxPartyType;
+  id: number;
+  name: string;
+  meta: string | null;
+  reason: 'ADDRESS' | 'COMPANY' | 'CONTACT' | 'NAME' | 'DOMAIN' | 'SIGNATURE';
+}
+
+export interface InboxInsight {
+  found: InboxFound | null;
+  suggestions: InboxSuggestion[];
+}
+
+/** An internal note: on a party, in a conversation, or both. Never sent. */
+export interface InboxNote {
+  id: number;
+  party: InboxParty | null;
+  threadId: number | null;
+  kind: 'NOTE' | 'CALL' | 'MEETING';
+  body: string;
+  /** The writer's name. */
+  by: string;
+  at: string;
+  editedAt: string | null;
+  /** The caller wrote it and may change or remove it. */
+  mine: boolean;
+}
+
+export type InboxTaskDue = 'OVERDUE' | 'TODAY' | 'SOON' | 'LATER' | 'NONE' | 'DONE';
+
+/** A follow-up task; it may hang on a party, a conversation and a sales document. */
+export interface InboxTask {
+  id: number;
+  title: string;
+  detail: string | null;
+  /** yyyy-MM-dd and 24-hour HH:mm; either may be absent. */
+  dueOn: string | null;
+  dueTime: string | null;
+  assignee: string | null;
+  assigneeName: string | null;
+  party: InboxParty | null;
+  threadId: number | null;
+  threadSubject: string | null;
+  documentId: number | null;
+  documentNumber: string | null;
+  source: string;
+  createdBy: string;
+  createdAt: string;
+  doneAt: string | null;
+  doneBy: string | null;
+  due: InboxTaskDue;
 }
 
 export interface InboxThreadPage {
@@ -117,12 +187,20 @@ export interface InboxThreadDetail extends InboxThreadRow {
   /** False while the mailbox has to be connected again: reading works, sending does not. */
   canSend: boolean;
   /** How the party was found; MANUAL also when someone unlinked it by hand. */
-  linkSource: 'ADDRESS' | 'DOMAIN' | 'MANUAL' | null;
+  linkSource: 'ADDRESS' | 'DOMAIN' | 'DOCUMENT' | 'MANUAL' | null;
   /**
    * What the ERP did with this conversation's party, oldest first, to stand among the mails: the documents the
    * conversation names, and the party's moments from a week before its first mail (up to now in its newest one).
    */
   moments: InboxMoment[];
+  /** The smart reading of the newest mail from outside; null when there is nothing to say. */
+  insight: InboxInsight | null;
+  /** The internal notes written in this conversation, oldest first, to stand among the mails. */
+  notes: InboxNote[];
+  /** The follow-up tasks that hang on this conversation, open and done. */
+  tasks: InboxTask[];
+  /** The linked party's contact person as the ERP has it: whom a template's greeting names. */
+  partyContact: string | null;
 }
 
 /**
@@ -188,6 +266,8 @@ export interface InboxSummary {
   /** Changes whenever a thread the caller may see changed; compare it to decide whether to reload a list. */
   changeToken: string;
   staff: InboxStaff[];
+  /** The caller's follow-up tasks of today and earlier that are not done. */
+  tasksDue: number;
 }
 
 export type InboxMailboxStatus = 'CONNECTED' | 'NEEDS_RECONNECT';

@@ -98,6 +98,10 @@ export class InboxDrafts {
       <div class="ibx-c__foot">
         <button class="ibx-c__attach" type="button" aria-label="Bijlage toevoegen" (click)="picker.click()"><app-icon name="clip" [size]="17" /><span>Bijlage</span></button>
         <input #picker type="file" multiple hidden (change)="picked($any($event.target))" />
+        @if (templates()) {
+          <button class="ibx-c__attach ibx-c__template" type="button" aria-haspopup="menu" aria-label="Sjabloon kiezen" (click)="template.emit($event)">
+            <app-icon name="book" [size]="17" /><span>Sjabloon</span></button>
+        }
         @if (variant() !== 'sheet') {
           <span class="ibx-c__space"></span>
           @if (variant() === 'inline') { <button class="wk-btn wk-btn--ghost" type="button" [disabled]="sending()" (click)="cancelled.emit()">Annuleren</button> }
@@ -150,7 +154,7 @@ export class InboxDrafts {
     :host(.is-resting) .ibx-c__row, :host(.is-resting) .ibx-c__files, :host(.is-resting) .ibx-c__space { display: none; }
     :host(.is-resting) .ibx-c__foot { display: contents; }
     :host(.is-resting) .ibx-c__attach { grid-column: 1; grid-row: 1; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
-    :host(.is-resting) .ibx-c__attach span, :host(.is-resting) .ibx-c__send span { display: none; }
+    :host(.is-resting) .ibx-c__attach span, :host(.is-resting) .ibx-c__send span, :host(.is-resting) .ibx-c__template { display: none; }
     :host(.is-resting) .ibx-c__body { grid-column: 2; grid-row: 1; min-height: 0; height: 36px !important; padding: 7px 6px; overflow: hidden; white-space: nowrap; }
     :host(.is-resting) .ibx-c__send { grid-column: 3; grid-row: 1; min-width: 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
     /* In a sheet the form is the sheet: no frame of its own, phone sizes (16 px fields, 44 px targets), buttons in the sheet's foot. */
@@ -185,6 +189,12 @@ export class InboxComposer {
   readonly variant = input<'inline' | 'sheet' | 'chat'>('inline');
   /** The words in the empty text field; the host can name who the answer goes to. */
   readonly placeholder = input<string | null>(null);
+  /** The text and subject a new mail starts with (a reminder written from a proposal); a kept draft wins. */
+  readonly startText = input<string | null>(null);
+  readonly startSubject = input<string | null>(null);
+  /** Shows "Sjabloon": the host opens its list of answer templates and calls insert() with the chosen one. */
+  readonly templates = input(false);
+  readonly template = output<Event>();
   readonly sent = output<InboxThreadDetail>();
   readonly cancelled = output<void>();
 
@@ -242,8 +252,8 @@ export class InboxComposer {
         this.to.set(draft?.to ?? (thread ? thread.replyTo.map((address) => address.email) : [...this.startTo()]));
         this.cc.set(draft?.cc ?? (thread ? thread.replyCc.map((address) => address.email) : []));
         this.ccOpen.set(draft?.ccOpen ?? (thread ? thread.replyCc.length > 0 : false));
-        this.subject.set(draft?.subject ?? '');
-        this.body.set(draft?.body ?? '');
+        this.subject.set(draft?.subject ?? this.startSubject() ?? '');
+        this.body.set(draft?.body ?? this.startText() ?? '');
         this.mailboxId.set(draft?.mailboxId ?? senders[0]?.id ?? null);
         this.toText.set('');
         this.ccText.set('');
@@ -280,6 +290,17 @@ export class InboxComposer {
     if (!field) return;
     field.focus({ preventScroll: false });
     field.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  /** Puts a template's text in the form: alone when nothing is written yet, under what is there otherwise. */
+  insert(text: string): void {
+    const current = this.body().trimEnd();
+    this.body.set(current ? `${current}\n\n${text}` : text);
+    this.focused.set(true);
+    queueMicrotask(() => {
+      this.grow();
+      this.focus();
+    });
   }
 
   bytes(size: number): string {

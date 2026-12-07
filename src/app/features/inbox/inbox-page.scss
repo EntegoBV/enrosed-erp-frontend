@@ -142,3 +142,11 @@ app-inbox-page .mail--split .mail-pane--side{padding:8px 4px calc(var(--safe-b,0
 app-inbox-page .mail--split .ibx-row.is-current{background:var(--rose-soft)}
 /* In the side rail of a sideways phone the tab labels have 60 px: "Afgehandeld" keeps its whole word a size smaller. */
 :root[data-nav-rail] app-inbox-page .ios-tab__label{font-size:8.5px;letter-spacing:-.015em}
+
+/* ---- the CRM round: what a mail is about as one quiet word on its row, haste in red; the phone's folders as a
+   segmented control under the search (the tab bar now names the app's places: Inbox, Relaties, Opvolgen). */
+app-inbox-page .ibx-row__tag{flex:none;max-width:42%;overflow:hidden;padding:0 6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink-2);font-size:11px;font-weight:650;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
+app-inbox-page .ibx-row__tag.is-urgent{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+app-inbox-page .mail-phone .ibx-row__tag{font-size:12px;line-height:21px;padding:0 8px;border-radius:7px}
+app-inbox-page .mail-phone .mail-folders{margin:0 var(--ios-inset) 10px}
+app-inbox-page .mail-list__chips .wk-chip.is-on{font-weight:680}

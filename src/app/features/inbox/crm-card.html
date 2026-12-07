@@ -1,0 +1,151 @@
+@let desk = desktop.active();
+@let data = card();
+<div class="crm-card" [class.crm-card--phone]="!desk" [attr.aria-busy]="loading()">
+  @if (error(); as message) {
+    <div class="crm-card__state"><app-load-error title="Deze relatie kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" /></div>
+  } @else if (!data) {
+    <div class="crm-loading" role="status" aria-label="Relatie laden"><app-skeleton kind="lines" [rows]="8" /></div>
+  } @else {
+    <header class="crm-card__head">
+      <app-inbox-avatar [name]="data.name" [party]="data.type" [size]="desk ? 52 : 60" />
+      <div class="crm-card__who">
+        <h1 class="crm-card__name">{{ data.name }}</h1>
+        <p class="crm-card__meta">
+          <span [class]="'wk-pill ' + statusTone(data)">{{ statusText(data) }}</span>
+          @if (metaLine(data); as line) { <span class="crm-card__where">{{ line }}</span> }
+        </p>
+      </div>
+      @if (desk) {
+        <span class="crm-card__tools">
+          <button class="wk-btn wk-btn--primary wk-btn--sm" type="button" [disabled]="!canMail(data)" (click)="mail(data)"><app-icon name="mail" [size]="15" />Mail</button>
+          <button class="wk-btn wk-btn--sm" type="button" (click)="addNote('NOTE')"><app-icon name="note" [size]="15" />Notitie</button>
+          <button class="wk-btn wk-btn--sm" type="button" (click)="addTask()"><app-icon name="check" [size]="15" />Taak</button>
+          <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" (click)="openMore($event)">
+            <app-icon name="more" [size]="16" /></button>
+        </span>
+      } @else if (ownMore()) {
+        <button class="ios-circle crm-card__more" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
+      }
+    </header>
+
+    @if (!desk) {
+      <div class="crm-card__actions" role="toolbar" aria-label="Acties voor deze relatie">
+        <button class="crm-act" type="button" [disabled]="!canMail(data)" (click)="mail(data)"><span class="crm-act__mark"><app-icon name="mail" [size]="21" /></span>Mail</button>
+        @if (data.phone; as phone) {
+          <a class="crm-act" [attr.href]="tel(phone)"><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</a>
+        } @else {
+          <button class="crm-act" type="button" disabled><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</button>
+        }
+        <button class="crm-act" type="button" (click)="addNote('NOTE')"><span class="crm-act__mark"><app-icon name="note" [size]="21" /></span>Notitie</button>
+        <button class="crm-act" type="button" (click)="addTask()"><span class="crm-act__mark"><app-icon name="check" [size]="21" /></span>Taak</button>
+      </div>
+    }
+
+    <dl class="crm-figs" [style.--fig-n]="figures().length">
+      @for (cell of figures(); track cell.label) {
+        <div class="crm-fig" [class.is-warn]="cell.warn">
+          <dt>{{ cell.label }}</dt>
+          <dd>{{ cell.value }}</dd>
+          @if (cell.sub) { <small>{{ cell.sub }}</small> }
+        </div>
+      }
+    </dl>
+
+    <section class="crm-sec crm-card__facts" aria-label="Contactgegevens">
+      <ul class="crm-facts">
+        @if (data.contact) { <li class="crm-fact"><app-icon name="customers" [size]="16" /><span class="crm-fact__text">{{ data.contact }}</span></li> }
+        @for (address of data.emails; track address) {
+          <li class="crm-fact">
+            <app-icon name="mail" [size]="16" />
+            <button class="crm-fact__link" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + address" (click)="mail(data, address)">{{ address }}</button>
+          </li>
+        }
+        @if (data.phone; as phone) { <li class="crm-fact"><app-icon name="phone" [size]="16" /><a class="crm-fact__link" [attr.href]="tel(phone)">{{ phone }}</a></li> }
+        @if (data.website; as site) {
+          <li class="crm-fact"><app-icon name="globe" [size]="16" /><a class="crm-fact__link" [attr.href]="siteHref(site)" target="_blank" rel="noopener noreferrer">{{ site }}</a></li>
+        }
+        @if (data.address) { <li class="crm-fact"><app-icon name="home" [size]="16" /><span class="crm-fact__text">{{ data.address }}</span></li> }
+        @if (data.vatNumber) { <li class="crm-fact"><app-icon name="receipt" [size]="16" /><span class="crm-fact__text">Btw {{ data.vatNumber }}</span></li> }
+      </ul>
+      @if (data.remarks) { <p class="crm-card__remarks" [attr.title]="data.remarks">{{ data.remarks }}</p> }
+    </section>
+
+    @if (data.tasks.length) {
+      <section class="crm-sec" aria-labelledby="crm-card-tasks">
+        <h2 class="crm-sec__title" id="crm-card-tasks">Op te volgen<span class="crm-sec__count">{{ data.tasks.length }}</span></h2>
+        <ul class="crm-list">
+          @for (task of data.tasks; track task.id) {
+            <li class="crm-row crm-task">
+              <button class="crm-task__check" type="button" role="checkbox" aria-checked="false" [disabled]="busy()" [attr.aria-label]="'Klaar: ' + task.title" (click)="finish(task)">
+                <span class="ios-check"><app-icon name="tick" [size]="15" /></span></button>
+              <button class="crm-task__main" type="button" aria-haspopup="dialog" (click)="editTask(task)">
+                <span class="crm-row__title">{{ task.title }}</span>
+                @if (task.assigneeName && many()) { <span class="crm-row__sub">{{ task.assigneeName }}</span> }
+              </button>
+              @if (whenOf(task); as when) { <span [class]="'wk-pill crm-task__when ' + toneOf(task)">{{ when }}</span> }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <section class="crm-sec crm-tl" aria-labelledby="crm-card-timeline">
+      <header class="crm-tl__head">
+        <h2 class="crm-sec__title" id="crm-card-timeline">Tijdlijn</h2>
+        <div [class]="desk ? 'wk-chips crm-tl__chips' : 'ios-chips crm-tl__chips'" role="group" aria-label="Wat de tijdlijn toont">
+          @for (option of filters; track option.id) {
+            <button [class]="desk ? 'wk-chip' : 'ios-chip'" [class.is-on]="filter() === option.id" type="button" [attr.aria-pressed]="filter() === option.id" (click)="filter.set(option.id)">{{ option.label }}</button>
+          }
+        </div>
+      </header>
+      @if (shown().length) {
+        <ol class="crm-tl__list">
+          @for (item of shown(); track item.key) {
+            <li class="crm-tl__item" [attr.data-kind]="item.kind" [attr.data-tone]="item.tone">
+              <span class="crm-tl__mark" aria-hidden="true"><app-icon [name]="item.icon" [size]="desk ? 15 : 17" /></span>
+              @if (item.route; as to) {
+                <a class="crm-tl__main" [routerLink]="to.path" [queryParams]="to.query"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></a>
+              } @else if (item.note?.mine) {
+                <button class="crm-tl__main" type="button" aria-haspopup="dialog" title="Notitie wijzigen" (click)="editNote(item.note!)"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></button>
+              } @else {
+                <span class="crm-tl__main"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></span>
+              }
+            </li>
+          }
+        </ol>
+        @if (nextCursor()) {
+          <div class="crm-more"><button [class]="desk ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="loadingMore()" (click)="older()">Oudere laden</button></div>
+        }
+      } @else {
+        <p class="crm-tl__empty">{{ items().length ? 'Niets van deze soort.' : 'Nog niets gebeurd met deze relatie.' }}</p>
+      }
+    </section>
+  }
+</div>
+
+<ng-template #itemBody let-item>
+  <span class="crm-tl__top">
+    <span class="crm-tl__title">{{ item.title }}</span>
+    @if (item.pill; as pill) { <span [class]="'wk-pill crm-tl__pill ' + pill.tone">{{ pill.label }}</span> }
+    <span class="crm-tl__time">{{ item.time }}</span>
+  </span>
+  @if (item.text) { <span class="crm-tl__text" [class.is-note]="item.kind === 'NOTE'">{{ item.text }}</span> }
+</ng-template>
+
+<!-- Sheets and menus at host level, never inside the scrolling pane. -->
+@if (noteSheet(); as open) {
+  <app-crm-note-sheet [party]="partyOf()" [note]="open.note" [startKind]="open.kind" (saved)="noteSaved()" (removed)="noteSaved()" (closed)="noteSheet.set(null)" />
+}
+@if (taskSheet(); as open) {
+  <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
+                      (closed)="taskSheet.set(null)" />
+}
+@if (moreMenu() !== false) {
+  <app-context-menu [title]="card()?.name || 'Relatie'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
+}
+@if (customerSheet(); as open) {
+  @defer (on immediate) {
+    <app-customer-sheet [customer]="open.customer" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)" (saved)="customerSaved()" />
+  }
+}

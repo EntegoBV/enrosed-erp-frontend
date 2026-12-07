@@ -1,7 +1,7 @@
 {
-  "name": "Enrosed Mail",
-  "short_name": "Mail",
-  "description": "De mail van Enrosed, per klant en leverancier.",
+  "name": "Enrosed CRM",
+  "short_name": "CRM",
+  "description": "Mail, klanten en opvolging van Enrosed in één app.",
   "id": "/mail",
   "start_url": "/mail",
   "scope": "/",
@@ -10,8 +10,63 @@
   "background_color": "#f2efeb",
   "theme_color": "#f2efeb",
   "icons": [
-    { "src": "/icons/mail-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/mail-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/mail-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icons/mail-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/mail-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/mail-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "shortcuts": [
+    {
+      "name": "Nieuwe mail",
+      "short_name": "Nieuwe mail",
+      "url": "/mail?nieuw=1",
+      "icons": [
+        {
+          "src": "/icons/mail-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Opvolgen",
+      "short_name": "Opvolgen",
+      "url": "/mail/opvolgen",
+      "icons": [
+        {
+          "src": "/icons/mail-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Relaties",
+      "short_name": "Relaties",
+      "url": "/mail/relaties",
+      "icons": [
+        {
+          "src": "/icons/mail-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

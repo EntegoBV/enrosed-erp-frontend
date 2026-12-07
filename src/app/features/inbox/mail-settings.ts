@@ -4,26 +4,39 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { SettingsMailboxes } from '../settings/settings-mailboxes';
+import { CrmAppSettings, CrmTemplates } from './crm-settings';
 
 /**
- * The mail app's own settings screen (/mail/instellingen): the mailboxes it reads, inside the app's shell, so the app
- * needs nothing of the ERP to be set up. The cards themselves are SettingsMailboxes; Google's sign-in comes back to
- * this address with ?koppeling=…, which that component turns into a toast.
+ * The app's own settings (/mail/instellingen), inside its shell, so the app needs nothing of the ERP to be set up:
+ * "Deze app" (putting it on this device, its notifications here), the mailboxes it reads, and the answer templates.
+ * The mailbox cards are SettingsMailboxes; Google's sign-in comes back to this address with ?koppeling=…, which that
+ * component turns into a toast.
  */
 @Component({
   selector: 'app-mail-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon, IosNav, SettingsMailboxes],
+  imports: [RouterLink, Icon, IosNav, SettingsMailboxes, CrmAppSettings, CrmTemplates],
   template: `
     @if (desktop.active()) {
       <div class="mset">
-        <header class="mset__head"><a class="mset__back" routerLink="/mail" aria-label="Terug naar de mail"><app-icon name="chevron-left" [size]="18" /></a><h1>Mailboxen</h1></header>
-        <div class="mset__body"><app-settings-mailboxes /></div>
+        <header class="mset__head"><a class="mset__back" routerLink="/mail" aria-label="Terug naar de mail"><app-icon name="chevron-left" [size]="18" /></a><h1>Instellingen</h1></header>
+        <div class="mset__body">
+          <div class="mset__col">
+            <h2 class="mset__title">Deze app</h2>
+            <app-crm-app-settings />
+            <h2 class="mset__title">Mailboxen</h2>
+            <app-settings-mailboxes />
+            <h2 class="mset__title">Sjablonen</h2>
+            <app-crm-templates />
+          </div>
+        </div>
       </div>
     } @else {
       <div class="ios-page mset-phone">
-        <app-ios-nav title="Mailboxen" backLabel="Mail" backUrl="/mail" backAriaLabel="Terug naar de mail" />
-        <app-settings-mailboxes />
+        <app-ios-nav title="Instellingen" backLabel="Inbox" backUrl="/mail" backAriaLabel="Terug naar de inbox" />
+        <section class="ios-section"><div class="ios-section__head"><h2>Deze app</h2></div><app-crm-app-settings /></section>
+        <section class="ios-section"><div class="ios-section__head"><h2>Mailboxen</h2></div><app-settings-mailboxes /></section>
+        <section class="ios-section"><div class="ios-section__head"><h2>Sjablonen</h2></div><app-crm-templates /></section>
       </div>
     }
   `,
@@ -35,7 +48,10 @@ import { SettingsMailboxes } from '../settings/settings-mailboxes';
     .mset__back { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -8px; border-radius: 9px; color: var(--ink-2); }
     .mset__back:focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
     .mset__body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 32px; }
-    .mset__body app-settings-mailboxes { max-width: 760px; }
+    .mset__col { max-width: 760px; }
+    .mset__title { margin: 6px 2px 8px; color: var(--muted); font-size: 11.5px; font-weight: 720; letter-spacing: .04em; text-transform: uppercase; }
+    .mset__col > :not(.mset__title) + .mset__title { margin-top: 22px; }
+    .mset-phone .ios-section { margin-bottom: 10px; }
     @media (hover: hover) { .mset__back:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); } }
   `,
 })

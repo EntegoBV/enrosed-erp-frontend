@@ -162,3 +162,49 @@ app-inbox-thread .ibx-t__sheet-foot .btn{flex:1;min-height:48px}
 .mail--split app-inbox-thread .ibx-t__dock{left:calc(475.5px + 12px);right:calc(var(--safe-r,0px) + 12px);max-width:none}
 /* That column is narrow: "Antwoord" keeps its word, the state button beside it shows its glyph. */
 .mail--split app-inbox-thread .ibx-t__dock-btn:not(.ibx-t__dock-btn--icon){width:48px;padding:0;font-size:0;gap:0}
+
+/* ---- the CRM round: the smart chips under the head, a proposal for an unknown sender, internal notes and tasks
+   among the mails, and the quick answers above the writing bar. */
+app-inbox-thread .ibx-t__smart{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+app-inbox-thread .ibx-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;height:24px;padding:0 9px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,var(--surface));color:var(--ink-2);font-size:12px;font-weight:620;text-decoration:none;white-space:nowrap}
+app-inbox-thread .ibx-chip app-icon{flex:none;color:var(--muted)}
+app-inbox-thread .ibx-chip.is-urgent{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+app-inbox-thread .ibx-chip.is-urgent app-icon{color:var(--danger)}
+app-inbox-thread .ibx-chip--link{color:var(--rose-dark)}
+app-inbox-thread .ibx-chip--link app-icon{color:var(--rose-dark)}
+app-inbox-thread .ibx-chip--link:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+app-inbox-thread .ibx-t__unknown small{color:var(--muted);font-size:.92em}
+app-inbox-thread .ibx-t__unknown-tools{display:flex;flex:none;align-items:center;gap:6px}
+app-inbox-thread .ibx-n{align-self:center;width:min(100%,520px);margin:6px 0;border-radius:14px;background:color-mix(in srgb,#f5d76e 22%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,#b08900 22%,transparent)}
+app-inbox-thread .ibx-n__main{display:grid;gap:4px;width:100%;padding:9px 12px 10px;border:0;border-radius:14px;background:none;color:var(--ink);font:inherit;text-align:left}
+app-inbox-thread .ibx-n__main:not(:disabled){cursor:pointer}
+app-inbox-thread .ibx-n__main:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+app-inbox-thread .ibx-n__head{display:flex;align-items:center;gap:6px;min-width:0;color:color-mix(in srgb,#7a5d00 80%,var(--ink));font-size:11.5px;font-weight:700}
+app-inbox-thread .ibx-n__title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+app-inbox-thread .ibx-n__time{flex:none;font-weight:600;font-variant-numeric:tabular-nums;opacity:.8}
+app-inbox-thread .ibx-n__body{font-size:13.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+app-inbox-thread button.ibx-m__main{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}
+app-inbox-thread button.ibx-m__main:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+app-inbox-thread .ibx-m__title.is-done{color:var(--muted);text-decoration:line-through}
+app-inbox-thread .ibx-t__assist{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 6px}
+app-inbox-thread .ibx-t__quick{display:flex;flex:1;gap:6px;min-width:0;overflow:hidden}
+app-inbox-thread .ibx-quick{flex:0 1 auto;min-width:0;height:28px;padding:0 11px;overflow:hidden;border:1px solid color-mix(in srgb,var(--rose) 28%,var(--line));border-radius:999px;background:var(--surface);color:var(--rose-dark);font:inherit;font-size:12.5px;font-weight:640;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+app-inbox-thread .ibx-t__aside{display:inline-flex;flex:none;align-items:center;gap:5px;height:28px;padding:0 9px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,var(--surface));color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:640;cursor:pointer}
+app-inbox-thread .ibx-quick:focus-visible,app-inbox-thread .ibx-t__aside:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+app-inbox-thread .ibx-t__foot--quiet{padding-bottom:10px}
+@media (hover:hover){
+  app-inbox-thread .ibx-quick:hover{background:var(--rose-soft)}
+  app-inbox-thread .ibx-t__aside:hover{background:color-mix(in srgb,var(--ink) 10%,var(--surface));color:var(--ink)}
+  app-inbox-thread button.ibx-m__main:hover .ibx-m__title{color:var(--rose-dark)}
+  app-inbox-thread .ibx-chip--link:hover{background:var(--rose-soft)}
+}
+app-inbox-thread .ibx-t--phone .ibx-t__smart{margin:0;gap:8px}
+app-inbox-thread .ibx-t--phone .ibx-chip{height:30px;padding:0 12px;font-size:13.5px}
+app-inbox-thread .ibx-t--phone .ibx-chip--link{min-height:36px}
+app-inbox-thread .ibx-t--phone .ibx-t__unknown{flex-wrap:wrap}
+app-inbox-thread .ibx-t--phone .ibx-n{width:100%;margin:5px 0;border-radius:18px}
+app-inbox-thread .ibx-t--phone .ibx-n__main{padding:11px 14px 12px;border-radius:18px;min-height:44px}
+app-inbox-thread .ibx-t--phone .ibx-n__head{font-size:12.5px}
+app-inbox-thread .ibx-t--phone .ibx-n__body{font-size:15.5px}
+app-inbox-thread .ibx-t__sheet-body{display:grid;gap:8px;min-width:0}
+app-inbox-thread .ibx-t__sheet-quick{margin:0 0 2px}

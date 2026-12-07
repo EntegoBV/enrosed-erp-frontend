@@ -1,0 +1,159 @@
+@let desk = desktop.active();
+@let open = opened();
+
+@if (desk) {
+  <div class="crm crm-rel crm-rel--desk">
+    <section class="crm-rel__list" aria-label="Relaties">
+      <header class="crm-rel__head">
+        <h1 class="crm-rel__title">Relaties</h1>
+        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Selectie en volgorde" title="Selectie en volgorde"
+                [class.is-on]="segment() !== 'ALL' || sort() !== 'RECENT'" (click)="openFilter($event)"><app-icon name="filter" [size]="16" /></button>
+      </header>
+      <div class="crm-rel__find">
+        <div class="wk-search crm-search">
+          <app-icon name="search" [size]="16" />
+          <input type="search" data-page-search autocomplete="off" placeholder="Zoek naam, plaats of adres" aria-label="Zoek een relatie" [value]="query()"
+                 (input)="search($any($event.target).value)" (keydown.escape)="search('')" />
+          <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
+        </div>
+      </div>
+      <div class="wk-chips crm-rel__chips" role="group" aria-label="Soort relatie">
+        @for (option of types; track option.id) {
+          <a class="wk-chip" [class.is-on]="type() === option.id" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties"
+             [queryParams]="{ soort: type() === option.id ? null : option.param }" queryParamsHandling="merge">{{ option.label }}<span class="crm-chip__n">{{ countOf(option.id) }}</span></a>
+        }
+        @if (segmentLabel(); as label) {
+          <a class="wk-chip is-on" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [attr.aria-label]="label + ' niet meer als selectie'">
+            {{ label }}<app-icon name="close" [size]="13" /></a>
+        }
+      </div>
+      <div class="crm-rel__rows" [attr.aria-busy]="loading()">
+        <ng-container *ngTemplateOutlet="states" />
+        @if (rows().length) {
+          @for (row of rows(); track row.type + row.id) {
+            <a class="crm-rrow" [class.is-current]="open?.type === row.type && open?.id === row.id" [routerLink]="linkOf(row)" queryParamsHandling="preserve"
+               [attr.aria-current]="open?.type === row.type && open?.id === row.id ? 'true' : null">
+              <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
+            </a>
+          }
+          <ng-container *ngTemplateOutlet="moreRows" />
+        }
+      </div>
+    </section>
+    <section class="crm-rel__pane" [attr.aria-label]="open ? 'Relatie' : null">
+      @if (open) {
+        <app-crm-card [type]="open.type" [id]="open.id" (changed)="reload(true)" />
+      } @else {
+        <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p></div>
+      }
+    </section>
+  </div>
+} @else {
+  @let side = split();
+  <div class="ios-page crm crm-phone" [class.crm--split]="side" #box>
+    @if (side || !open) {
+      <div class="crm-phone__list">
+        <app-ios-nav title="Relaties" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
+          <span trail class="ios-glass-group">
+            <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Selectie en volgorde" [class.is-on]="segment() !== 'ALL' || sort() !== 'RECENT'" (click)="openFilter(null)">
+              <app-icon name="filter" [size]="20" /></button>
+            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
+          </span>
+        </app-ios-nav>
+        <div class="ios-search crm-search">
+          <div class="ios-search__field">
+            <app-icon name="search" [size]="17" />
+            <input type="search" data-page-search autocomplete="off" enterkeyhint="search" placeholder="Zoek naam, plaats of adres" aria-label="Zoek een relatie" [value]="query()"
+                   (input)="search($any($event.target).value)" />
+            @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
+          </div>
+        </div>
+        <div class="ios-chips crm-chips" role="group" aria-label="Soort relatie">
+          @for (option of types; track option.id) {
+            <a class="ios-chip" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties" [queryParams]="{ soort: type() === option.id ? null : option.param }"
+               queryParamsHandling="merge" [replaceUrl]="true">{{ option.label }}<span class="crm-chip__n">{{ countOf(option.id) }}</span></a>
+          }
+          @if (segmentLabel(); as label) {
+            <a class="ios-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [replaceUrl]="true">{{ label }}<app-icon name="close" [size]="13" /></a>
+          }
+        </div>
+        <div class="crm-phone__rows" [attr.aria-busy]="loading()">
+          <ng-container *ngTemplateOutlet="states" />
+          @if (rows().length) {
+            <div class="ios-group crm-rrows">
+              @for (row of rows(); track row.type + row.id) {
+                <a class="ios-cell crm-rrow" [class.is-current]="side && open?.type === row.type && open?.id === row.id" [routerLink]="linkOf(row)" queryParamsHandling="preserve">
+                  <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" /></a>
+              }
+            </div>
+            <ng-container *ngTemplateOutlet="moreRows" />
+          }
+        </div>
+      </div>
+      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('relations')" accessoryIcon="pencil" accessoryLabel="Nieuwe mail" [accessoryDisabled]="!hasMailbox()"
+                      (accessory)="store.compose()" />
+    }
+    @if (side) {
+      <!-- The unfolded iPhone Duo held sideways: the card right of the hinge, the list left of it. -->
+      <section class="crm-rel__pane crm-pane--side" [attr.aria-label]="open ? 'Relatie' : null">
+        @if (open) {
+          <app-crm-card [type]="open.type" [id]="open.id" [ownMore]="true" (changed)="reload(true)" />
+        } @else {
+          <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p></div>
+        }
+      </section>
+    } @else if (open) {
+      <app-ios-nav [title]="openName() || 'Relatie'" [largeTitle]="false" backLabel="" backAriaLabel="Terug naar de relaties" (back)="closeCard()">
+        <span trail><button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="card.openMore(null)"><app-icon name="more" [size]="22" /></button></span>
+      </app-ios-nav>
+      <app-crm-card #card [type]="open.type" [id]="open.id" (changed)="reload(true)" (named)="openName.set($event)" />
+    }
+  </div>
+}
+
+<!-- One relation, both layouts: the mark, the name with the last contact, where they are and what waits. -->
+<ng-template #rowBody let-row>
+  <app-inbox-avatar [name]="row.name" [party]="row.type" [size]="desktop.active() ? 38 : 46" />
+  <span class="crm-rrow__body">
+    <span class="crm-rrow__top">
+      <span class="crm-rrow__name">{{ row.name }}</span>
+      @if (row.lastContactAt) { <span class="crm-rrow__time">{{ timeOf(row.lastContactAt) }}</span> }
+    </span>
+    <span class="crm-rrow__sub">
+      <span class="crm-rrow__where">{{ whereOf(row) }}</span>
+      @if (row.openThreads > 0) { <span class="crm-rrow__flag is-open" [attr.title]="row.openThreads === 1 ? '1 gesprek wacht op ons' : row.openThreads + ' gesprekken wachten op ons'">
+        <app-icon name="inbox" [size]="13" />{{ row.openThreads }}</span> }
+      @if (row.openTasks > 0) { <span class="crm-rrow__flag" [attr.title]="row.openTasks === 1 ? '1 taak' : row.openTasks + ' taken'"><app-icon name="check" [size]="13" />{{ row.openTasks }}</span> }
+      @if (row.openQuotes > 0) { <span class="crm-rrow__flag" [attr.title]="row.openQuotes === 1 ? '1 offerte wacht op de klant' : row.openQuotes + ' offertes wachten op de klant'">
+        <app-icon name="sales" [size]="13" />{{ row.openQuotes }}</span> }
+    </span>
+  </span>
+</ng-template>
+
+<ng-template #states>
+  @let desk = desktop.active();
+  @if (error(); as message) {
+    @if (!rows().length) { <app-load-error title="De relaties konden niet worden geladen" [message]="message" [busy]="loading()" (retry)="reload()" /> }
+  } @else if (!ready()) {
+    <div class="crm-loading" role="status" aria-label="Relaties laden"><app-skeleton [kind]="desk ? 'list' : 'group'" [rows]="8" /></div>
+  } @else if (!rows().length) {
+    <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
+      <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niemand gevonden</h2>
+      @if (narrowed()) { <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button> }
+    </div>
+  }
+</ng-template>
+
+<ng-template #moreRows>
+  @if (nextCursor()) {
+    <div #more class="crm-more">
+      @if (loadingMore()) { <app-skeleton kind="lines" [rows]="2" /> }
+      @else { <button [class]="desktop.active() ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="loadMore()">Meer laden</button> }
+    </div>
+  }
+</ng-template>
+
+@if (filterMenu() !== false) {
+  <app-context-menu title="Selectie en volgorde" [items]="filterItems()" [anchor]="filterMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickFilter($event.id)" (closed)="filterMenu.set(false)" />
+}
