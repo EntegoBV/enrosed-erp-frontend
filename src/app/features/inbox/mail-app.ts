@@ -98,9 +98,10 @@ import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
     </div>
 
     <!-- "Nieuw bericht": to whom, above every screen; the chat itself is where the mail is written. The picker's code
-         comes in when the app is idle, so the first press opens it at once. -->
-    @defer (when !!store.picking(); prefetch on idle) {
-      @if (store.picking(); as start) {
+         comes in with the first press ("on immediate" is a trigger the ERP shell already carries; "on idle" would
+         add its scheduler to the initial bundle, which has no room to give). -->
+    @if (store.picking(); as start) {
+      @defer (on immediate) {
         <app-chat-picker (picked)="picked($event, start)" (closed)="store.picking.set(null)" />
       }
     }
