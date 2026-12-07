@@ -50,6 +50,8 @@ app-mail-app .mail-side__user{flex:none;max-width:84px;overflow:hidden;color:var
   app-mail-app .mail-side__item{justify-content:center;height:40px;padding:0}
   app-mail-app .mail-side__count{position:absolute;top:2px;right:2px;min-width:16px;padding:0 4px;font-size:10px;line-height:16px}
   app-mail-app .mail-side__nav{gap:2px}
+  /* A mailbox is only its address: without room for it the rail leaves the mailboxes to the full side bar. */
+  app-mail-app .mail-side__item--box{display:none}
   app-mail-app .mail-side__label{display:block;height:1px;margin:8px 10px;overflow:hidden;background:var(--line);font-size:0}
 }
 app-mail-app .mail-sheet-foot{display:flex;justify-content:flex-end;gap:10px;width:100%}
