@@ -21,7 +21,7 @@ import { extentOf, type BuilderBox, type BuilderItem, type Deck, type Extent, ty
  * may pass its edge (the deck's spill, 2026-11-26) a faint band on the
  * floor's level, closed by a dashed line, shows how far: around a pallet,
  * along the two long sides of a Deense kar. It renders only when something
- * changed.
+ * changed, at most once an animation frame.
  */
 
 const X_AXIS = new Vector3(1, 0, 0);
@@ -439,6 +439,10 @@ export class BuilderScene {
     const horizontal = half * this.camera.aspect;
     const distance = Math.max(top / 2 / vertical, footprint / horizontal) * 1.08 + footprint * 0.5;
     const direction = new Vector3(0.82, 0.52, 1).normalize();
+    /* Without damping one update ends what was left of the last turn's glide, so the view lands where it is put. */
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
     this.camera.position.copy(target).addScaledVector(direction, distance);
     this.controls.target.copy(target);
     this.controls.update();
@@ -470,6 +474,12 @@ export class BuilderScene {
     this.canvas.remove();
   }
 
+  /**
+   * One animation frame: the boxes on their way, the camera's glide, one draw. The next frame only while something
+   * moves, and never twice: when controls.update() moved the camera, its change event already asked for the next
+   * frame through render(). Asking here as well (until 2026-12-07) doubled the ticks every frame of a turn: tens of
+   * draws a frame while the view turned, and the camera's glide used up within a frame or two.
+   */
   private readonly tick = (): void => {
     this.frame = 0;
     if (this.disposed) return;
@@ -479,7 +489,7 @@ export class BuilderScene {
       this.dirty = false;
       this.renderer.render(this.scene, this.camera);
     }
-    if (moving) this.frame = requestAnimationFrame(this.tick);
+    if (moving && !this.frame) this.frame = requestAnimationFrame(this.tick);
   };
 
   /** One frame of the boxes on their way: eased out, the turn along the shortest arc. True while one still moves. */
