@@ -6995,7 +6995,12 @@ server reads the documents' history, nothing is copied). Words, glyphs, tones an
   without mail says "Nog geen mail met <name>" with "Mail schrijven"; the name comes from the moments page's
   `partyName` when there is no row to name it.
 - The change token includes the newest history id, so a document sent from the ERP shows up in an open
-  conversation within one poll.
+  conversation within one poll (a reader at the end follows it).
+- The "…" of a conversation has "Alles van deze klant/leverancier/prospect": the contact's view, with the
+  conversation kept open beside it where there is room (desk, the Duo held sideways), the list on a phone.
+- The Duo held sideways had no "…" for the conversation beside the list (the phone carries it in the page bar):
+  `InboxThread.ownMore` puts it in the head there, and the head drops its state pill to keep room for the name
+  (the row beside it shows the state).
 
 **Open**
 - A native iOS app: point a copy of the iOS shell at `/mail`; the ERP's own native shell does not list Mail in its

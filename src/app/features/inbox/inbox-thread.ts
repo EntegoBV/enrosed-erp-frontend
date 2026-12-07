@@ -111,6 +111,11 @@ export class InboxThread {
   readonly staff = input<readonly InboxStaff[]>([]);
   /** More than one mailbox in play: the head then says which one this conversation sits in. */
   readonly manyMailboxes = input(false);
+  /**
+   * A phone layout without a page bar for this conversation (the unfolded Duo held sideways, beside the list): its
+   * head carries the "…" that the bar carries elsewhere.
+   */
+  readonly ownMore = input(false);
   /** Every change of the conversation as a list row: read, star, state, owner, party, a new mail. */
   readonly changed = output<InboxThreadRow>();
   /** The conversation arrived from the server (the page names its phone bar after it). */
@@ -498,6 +503,7 @@ export class InboxThread {
     if (!this.desktop.active()) items.push({ id: 'star', label: detail.starred ? 'Ster weghalen' : 'Ster geven', iconName: detail.starred ? 'star-fill' : 'star' });
     items.push({ id: 'unread', label: 'Als ongelezen markeren', iconName: 'mail' });
     if (detail.party) {
+      items.push({ id: 'all', label: `Alles van deze ${PARTY_LABEL[detail.party.type].toLocaleLowerCase('nl')}`, hint: 'Gesprekken, documenten en aanvragen', iconName: 'list' });
       items.push({ id: 'party', label: `${PARTY_LABEL[detail.party.type]} openen`, hint: detail.party.name, iconName: 'customers' });
       items.push({ id: 'link', label: 'Anders koppelen', iconName: 'link' });
       items.push({ id: 'unlink', label: 'Ontkoppelen', iconName: 'unlink' });
@@ -519,10 +525,24 @@ export class InboxThread {
     this.moreMenu.set(false);
     if (id === 'star') void this.toggleStar();
     else if (id === 'unread') void this.markUnread();
+    else if (id === 'all') this.openAll();
     else if (id === 'party') this.openParty();
     else if (id === 'link') this.linkOpen.set(true);
     else if (id === 'unlink') void this.unlink();
     else if (id.startsWith('assign:')) void this.assign(id.slice('assign:'.length) || null);
+  }
+
+  /**
+   * The party's own view in the mail app: its conversations with what the ERP did with it above them. Where this
+   * conversation stands beside the list (a desk, the Duo held sideways) it stays open; a phone goes to the list.
+   */
+  private openAll(): void {
+    const detail = this.detail();
+    const party = detail?.party;
+    if (!detail || !party) return;
+    const param = party.type === 'SUPPLIER' ? 'leverancier' : party.type === 'PROSPECT' ? 'prospect' : 'klant';
+    const beside = this.desktop.active() || this.ownMore();
+    void this.router.navigate(beside ? ['/mail', detail.id] : ['/mail'], { queryParams: { [param]: party.id } });
   }
 
   /** Where a menu opens: under its button on a desk, as the phone's sheet (null) otherwise. */
