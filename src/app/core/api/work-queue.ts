@@ -6,6 +6,7 @@ import { Auth } from './auth';
 import { api } from './api.config';
 /* Type only: the rest of the partner sales client stays in the lazy screens, out of the first load. */
 import type { PartnerSalesSummary } from './partner-sales-api';
+import type { InboxSummary } from './inbox-api';
 import { AppNotification } from './models';
 import { messageOf } from './errors';
 import { QUEUE_INTERVAL_MS, reusesQueueRefresh, shouldRefreshQueue } from './work-queue-refresh';
@@ -75,6 +76,12 @@ export class WorkQueue {
   /** The count on Veilingverkopen in the nav and the host: to confirm, plus confirmed ones Factureren can take (a NavCountKey). */
   readonly partnerSalesOpen = computed(() =>
     this.partnerSalesUnconfirmed() + (this.partnerSalesInvoiceable() ? this.partnerSalesToInvoice()?.reports ?? 0 : 0));
+  /**
+   * Inbox: conversations that wait on us (GET /api/inbox/summary). A NavCountKey; the Inbox screen writes it too, each
+   * time it reads the summary, so the number in the menu follows a conversation that was just handled. 0 on a backend
+   * without the Inbox.
+   */
+  readonly inboxOpen = signal(0);
   private readonly dismissed = signal<Set<string>>(this.restore());
   private refreshVersion = 0;
   private refreshPromise: Promise<void> | null = null;
@@ -128,6 +135,10 @@ export class WorkQueue {
     const version = ++this.refreshVersion;
     this.loading.set(true);
     this.error.set(null);
+    /* The Inbox count rides along on its own: an older backend (404) or a failure leaves the last number. */
+    void firstValueFrom(this.http.get<InboxSummary>(api('/api/inbox/summary'))).then(
+      (summary) => { if (version === this.refreshVersion && typeof summary?.open === 'number') this.inboxOpen.set(summary.open); },
+      (failure: unknown) => { if ((failure as { status?: number } | null)?.status === 404) this.inboxOpen.set(0); });
     /* Asked beside the feed, never after it: the summary is cheap and must not wait for the feed's answer. */
     const partnerSales = firstValueFrom(this.http.get<PartnerSalesSummary>(api('/api/partner-sales/summary'))).then(
       (summary) => ({ summary, failure: null as unknown }),

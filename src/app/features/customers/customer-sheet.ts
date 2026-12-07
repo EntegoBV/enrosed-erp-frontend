@@ -12,6 +12,7 @@ import { CountryPicker } from '../../shared/country-picker';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { messageOf } from '../../core/api/errors';
 import { CustomerLoginBlock } from './customer-login-block';
+import { CustomerConversations } from './customer-conversations';
 import { CustomerPartnerPortalRow } from './customer-partner-portal-row';
 import { CustomerPartnerOriginRow } from './customer-partner-origin';
 import { CustomerPriceBlock } from './customer-price-block';
@@ -31,7 +32,7 @@ import {
 @Component({
   selector: 'app-customer-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices],
+  imports: [FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices],
   template: `
     <app-sheet [title]="draft().id ? 'Klant bewerken' : 'Nieuwe klant'"
                (closed)="closed.emit()">
@@ -163,6 +164,8 @@ import {
             <div class="field span-2 partner-field">
               <app-customer-login-block [customerId]="customerId" [customerEmail]="draft().email || null" />
             </div>
+            <!-- The customer's mail, read from the Inbox; hides itself while no mailbox is connected. -->
+            <app-customer-conversations class="field span-2 partner-field" [customerId]="customerId" [customerEmail]="draft().email || null" />
             <!-- A klantprijs saved above changes the pills below (klantprijs / ≠ klantprijs): the rows come again. -->
             <div class="field span-2 partner-field">
               <app-customer-price-block [customerId]="customerId" [customerName]="draft().company" (changed)="appliedPrices()?.reload()" />
@@ -232,6 +235,8 @@ import {
 export class CustomerSheet implements OnInit {
   /** The customer to edit, or null for a new one. */
   readonly customer = input<Customer | null>(null);
+  /** What a new customer starts with (the Inbox: the name and address of the person who wrote); read once, like customer. */
+  readonly prefill = input<Partial<Pick<Customer, 'company' | 'contact' | 'email'>> | null>(null);
   /** Landen & vracht: listed first in the country picker, and a country outside it gets a warning. */
   readonly countries = input<Country[]>([]);
   /** Klanten offers Verwijderen; a sales document's customer always has that document, so the server would refuse it there. */
@@ -290,7 +295,7 @@ export class CustomerSheet implements OnInit {
     /* An older server answers without the follow-up fields: the sheet treats them as "no status, nothing ticked". */
     this.draft.set(customer
       ? { ...customer, crmStatus: customer.crmStatus ?? null, touchpoints: customer.touchpoints ?? [] }
-      : blankCustomer(defaultCustomerCountry(this.countries().map((country) => country.code))));
+      : { ...blankCustomer(defaultCustomerCountry(this.countries().map((country) => country.code))), ...(this.prefill() ?? {}) });
   }
 
   paymentChoice(): string {

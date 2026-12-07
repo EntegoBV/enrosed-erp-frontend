@@ -100,6 +100,7 @@ type Link = { path: string; query: Record<string, string> | null };
           <a class="set-row" [routerLink]="companyLink.path" [queryParams]="companyLink.query"><span>Contactpersonen</span>
             <span class="set-row__val">@if (staff.value(); as accounts) { <span class="mo-fade">{{ staffNames(accounts) }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: staff.error(), retry: 'staff' }" /> }</span>
             <app-icon name="chevron-right" [size]="14" /></a>
+          <a class="set-row" routerLink="/mail/instellingen"><span>Mailboxen</span><span class="set-row__val"></span><app-icon name="chevron-right" [size]="14" /></a>
         </section>
 
         <!-- Voorwaarden & privacy -->
@@ -219,6 +220,11 @@ type Link = { path: string; query: Record<string, string> | null };
               <span class="ios-cell__lead"><span class="ios-tile tone-plum" aria-hidden="true"><app-icon name="book" [size]="17" /></span></span>
               <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">Voorwaarden &amp; privacy</span></span>
               <span class="ios-cell__trail"><span class="ios-cell__value">@if (legalShort()) { <span class="mo-fade">{{ legalShort() }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: companyStore.error(), retry: 'company' }" /> }</span></span>
+              <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+            </a>
+            <a class="ios-cell" routerLink="/mail/instellingen" [info]="push">
+              <span class="ios-cell__lead"><span class="ios-tile tone-accent" aria-hidden="true"><app-icon name="mail" [size]="17" /></span></span>
+              <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">Mailboxen</span></span>
               <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
             </a>
             <a class="ios-cell" routerLink="/settings/deleted-items" [info]="push">

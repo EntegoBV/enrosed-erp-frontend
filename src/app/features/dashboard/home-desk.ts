@@ -42,7 +42,7 @@ const LOOK: Readonly<Record<HomeSource, { icon: string; tone: string }>> = {
   'container-due': { icon: 'purchase', tone: 'danger' }, advance: { icon: 'receipt', tone: 'amber' }, 'advance-later': { icon: 'receipt', tone: 'grey' },
   'overdue-invoices': { icon: 'arrow-in', tone: 'warn' }, 'small-invoices': { icon: 'arrow-in', tone: 'grey' }, krap: { icon: 'bank', tone: 'danger' },
   'overdue-costs': { icon: 'arrow-out', tone: 'warn' }, vat: { icon: 'document', tone: 'plum' }, customers: { icon: 'customers', tone: 'blue' },
-  login: { icon: 'customers', tone: 'teal' }, planner: { icon: 'check', tone: 'grey' }, arrival: { icon: 'truck', tone: 'blue' },
+  login: { icon: 'customers', tone: 'teal' }, inbox: { icon: 'inbox', tone: 'accent' }, planner: { icon: 'check', tone: 'grey' }, arrival: { icon: 'truck', tone: 'blue' },
   'purchase-check': { icon: 'purchase', tone: 'grey' }, settlement: { icon: 'exchange', tone: 'grey' }, 'bank-lines': { icon: 'link', tone: 'grey' },
   'recurring-due': { icon: 'repeat', tone: 'grey' }, 'open-credits': { icon: 'restore', tone: 'grey' }, regimes: { icon: 'settings', tone: 'grey' },
   catalog: { icon: 'globe', tone: 'grey' }, 'partner-sales': { icon: 'arrow-in', tone: 'grey' },

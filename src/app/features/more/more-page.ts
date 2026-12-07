@@ -41,6 +41,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
                 <span class="ios-cell__title">{{ item.label }}</span>
                 <span class="ios-cell__sub">{{ item.hint }}</span>
               </span>
+              @if (countOf(item.countKey); as n) { <span class="ios-count">{{ n }}</span> }
               <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
             </a>
           }
