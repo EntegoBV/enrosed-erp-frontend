@@ -11,13 +11,26 @@ export function mailListMatcher(segments: UrlSegment[]): UrlMatchResult | null {
   return segments.length === 1 && /^\d+$/.test(segments[0].path) ? { consumed: segments, posParams: { id: segments[0] } } : null;
 }
 
-/** The mail app: its own shell (mail-app.ts) around the conversations and its own settings. A lazy chunk of its own. */
+/** /mail/relaties and /mail/relaties/<klant|leverancier|prospect>/<id>: one screen too, the list beside the card. */
+export function relationsMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length === 0 || segments[0].path !== 'relaties') return null;
+  if (segments.length === 1) return { consumed: segments };
+  return segments.length === 3 && /^(klant|leverancier|prospect)$/.test(segments[1].path) && /^\d+$/.test(segments[2].path)
+    ? { consumed: segments, posParams: { kind: segments[1], id: segments[2] } } : null;
+}
+
+/**
+ * The mail app, grown into the CRM: its own shell (mail-app.ts) around the conversations, the relations, what to
+ * follow up, and its own settings. A lazy chunk of its own.
+ */
 export const MAIL_ROUTES: Routes = [
   {
     path: '',
     component: MailApp,
     children: [
-      { path: 'instellingen', title: 'Mailboxen', loadComponent: () => import('./mail-settings').then((m) => m.MailSettings) },
+      { path: 'instellingen', title: 'Instellingen', loadComponent: () => import('./mail-settings').then((m) => m.MailSettings) },
+      { path: 'opvolgen', title: 'Opvolgen', loadComponent: () => import('./crm-tasks').then((m) => m.CrmTasks) },
+      { matcher: relationsMatcher, title: 'Relaties', loadComponent: () => import('./crm-relations').then((m) => m.CrmRelations) },
       { matcher: mailListMatcher, title: 'Mail', loadComponent: () => import('./inbox-page').then((m) => m.InboxPage) },
     ],
   },

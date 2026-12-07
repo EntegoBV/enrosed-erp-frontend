@@ -77,11 +77,11 @@ function clock(ms: number): Clock {
 }
 
 const utc = (iso: string): number => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
-const shiftDay = (iso: string, days: number): string => new Date(utc(iso) + days * 86_400_000).toISOString().slice(0, 10);
+export const shiftDay = (iso: string, days: number): string => new Date(utc(iso) + days * 86_400_000).toISOString().slice(0, 10);
 const weekdayOf = (iso: string): number => new Date(utc(iso)).getUTCDay();
 
 /** "di 13 nov", with the year once it is not this one. */
-function dayWords(day: string, today: string): string {
+export function dayWords(day: string, today: string): string {
   const words = `${WEEKDAYS[weekdayOf(day)]} ${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
   return day.slice(0, 4) === today.slice(0, 4) ? words : `${words} ${day.slice(0, 4)}`;
 }
@@ -134,7 +134,7 @@ export function todayIso(nowMs: number): string {
 }
 
 /** The next working day on or after a day. */
-function workday(day: string): string {
+export function workday(day: string): string {
   const dow = weekdayOf(day);
   return dow === 6 ? shiftDay(day, 2) : dow === 0 ? shiftDay(day, 1) : day;
 }

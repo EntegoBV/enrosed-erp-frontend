@@ -21,6 +21,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
          stroke-linejoin="round" aria-hidden="true">
       @switch (name()) {
         @case ('folder') { <path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4H10l2 3h7.5A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" /> }
+        @case ('phone') { <path d="M6.6 3.5h2.7l1.4 3.9-1.9 1.3a12.4 12.4 0 0 0 6.5 6.5l1.3-1.9 3.9 1.4v2.7a2 2 0 0 1-2.2 2A16.4 16.4 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" /> }
+        @case ('note') { <path d="M5.5 4.5h13v10.2l-4.8 4.8H5.5z" /><path d="M13.7 19.5v-4.8h4.8" /><path d="M8.5 9h7" /><path d="M8.5 12.2h4" /> }
         @case ('search') { <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /> }
         @case ('plus') { <path d="M12 5v14M5 12h14" /> }
         @case ('check') { <circle cx="12" cy="12" r="8.5" /><path d="m8 12 2.5 2.5L16 9" /> }

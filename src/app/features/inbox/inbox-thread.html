@@ -20,7 +20,7 @@
   } @else {
     <div class="ibx-t__top">
       <header class="ibx-t__head">
-        <button class="ibx-t__who" type="button" aria-haspopup="dialog" [disabled]="!thread.party" [attr.title]="thread.party ? partyTitle(thread) : null" (click)="openParty()">
+        <button class="ibx-t__who" type="button" [disabled]="!thread.party" [attr.title]="thread.party ? 'Relatiekaart openen' : null" (click)="openCard()">
           <app-inbox-avatar [name]="nameOf(thread)" [party]="thread.party?.type ?? null" [kind]="thread.kind" [size]="desk ? 40 : 44" />
           <span class="ibx-t__who-text">
             <b><span class="ibx-t__name">{{ nameOf(thread) }}</span>@if (thread.party) { <app-icon class="ibx-t__chev" name="chevron-right" [size]="14" /> }</b>
@@ -55,11 +55,36 @@
       @if (!desk) { <h2 class="ibx-t__subject">{{ thread.subject }}@if (thread.starred) { <app-icon class="ibx-t__subject-star" name="star-fill" [size]="16" /> }</h2> }
       @if (factLine(thread); as facts) { <p class="ibx-t__follow"><app-icon name="recent" [size]="14" />{{ facts }}</p> }
 
+      @let chips = smartChips(thread);
+      @if (chips.length) {
+        <!-- What the server read in the newest mail: a hint, and a telephone or website to tap. -->
+        <div class="ibx-t__smart" role="group" aria-label="Wat deze mail zegt">
+          @for (chip of chips; track chip.key) {
+            @if (chip.href) {
+              <a class="ibx-chip ibx-chip--link" [attr.href]="chip.href" [attr.target]="chip.external ? '_blank' : null" [attr.rel]="chip.external ? 'noopener noreferrer' : null">
+                <app-icon [name]="chip.icon" [size]="desk ? 13 : 15" />{{ chip.label }}</a>
+            } @else {
+              <span class="ibx-chip" [class.is-urgent]="chip.urgent"><app-icon [name]="chip.icon" [size]="desk ? 13 : 15" />{{ chip.label }}</span>
+            }
+          }
+        </div>
+      }
+
       @if (!thread.party && thread.kind === 'CONVERSATION') {
         <div class="ibx-t__unknown">
-          <span><b>{{ thread.counterpartEmail }}</b> is nog niet gekend.</span>
-          <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">
-            <app-icon name="link" [size]="15" />Koppelen</button>
+          @if (suggestion(thread); as hit) {
+            <!-- An unknown sender that resembles someone we know: one tap links the conversation and the address. -->
+            <span>Lijkt op <b>{{ hit.name }}</b> <small>({{ reasonWords(hit) }})</small></span>
+            <span class="ibx-t__unknown-tools">
+              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy()" (click)="linkSuggested(hit)">
+                <app-icon name="link" [size]="15" />Koppelen</button>
+              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--ghost' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">Andere</button>
+            </span>
+          } @else {
+            <span><b>{{ thread.counterpartEmail }}</b> is nog niet gekend.</span>
+            <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">
+              <app-icon name="link" [size]="15" />Koppelen</button>
+          }
         </div>
       }
     </div>
@@ -88,6 +113,25 @@
                       [attr.aria-label]="'PDF van ' + (item.moment.documentNumber || 'het document')" [attr.title]="'PDF van ' + (item.moment.documentNumber || 'het document')">
                 <app-icon name="pdf" [size]="desk ? 17 : 20" /></button>
             }
+          </li>
+        } @else if (item.type === 'note') {
+          <!-- An internal note: ours alone, never sent. The writer's own opens to change. -->
+          <li class="ibx-n" [attr.data-kind]="item.note.kind">
+            <button class="ibx-n__main" type="button" [disabled]="!item.note.mine" [attr.aria-haspopup]="item.note.mine ? 'dialog' : null" (click)="editNote(item.note)">
+              <span class="ibx-n__head"><app-icon [name]="item.icon" [size]="desk ? 14 : 16" /><span class="ibx-n__title">{{ item.title }}</span><span class="ibx-n__time">{{ item.time }}</span></span>
+              <span class="ibx-n__body">{{ item.note.body }}</span>
+            </button>
+          </li>
+        } @else if (item.type === 'task') {
+          <li class="ibx-m ibx-k" [attr.data-tone]="item.task.doneAt ? 'good' : item.task.due === 'OVERDUE' ? 'bad' : 'accent'">
+            <button class="ibx-m__main" type="button" aria-haspopup="dialog" (click)="editTask(item.task)">
+              <span class="ibx-m__mark" aria-hidden="true"><app-icon name="check" [size]="desk ? 15 : 17" /></span>
+              <span class="ibx-m__text">
+                <span class="ibx-m__title" [class.is-done]="item.task.doneAt !== null">{{ item.task.title }}</span>
+                @if (item.facts) { <span class="ibx-m__facts">{{ item.facts }}</span> }
+              </span>
+              <span class="ibx-m__time">{{ item.time }}</span>
+            </button>
           </li>
         } @else {
         @if (item.fresh) { <li class="ibx-day ibx-day--new" role="separator"><span>Nieuw</span></li> }
@@ -128,7 +172,26 @@
     @if (desk) {
       @if (thread.canSend) {
         <footer #foot class="ibx-t__foot">
-          <app-inbox-composer #composer variant="chat" [thread]="thread" [placeholder]="'Schrijf een antwoord aan ' + personOf(thread)" (sent)="replySent($event)" />
+          <!-- Above the writing bar: the answers this conversation offers by itself, and the two things that are not mail. -->
+          <div class="ibx-t__assist">
+            <span class="ibx-t__quick" role="group" aria-label="Snel antwoorden">
+              @for (template of quickReplies(thread); track template.id) {
+                <button class="ibx-quick" type="button" [attr.title]="'Antwoord beginnen met: ' + template.title" (click)="useTemplate(template)">{{ template.title }}</button>
+              }
+            </span>
+            <button class="ibx-t__aside" type="button" aria-haspopup="dialog" (click)="addNote()"><app-icon name="note" [size]="14" />Notitie</button>
+            <button class="ibx-t__aside" type="button" aria-haspopup="dialog" (click)="addTask()"><app-icon name="check" [size]="14" />Taak</button>
+          </div>
+          <app-inbox-composer #composer variant="chat" [thread]="thread" [placeholder]="'Schrijf een antwoord aan ' + personOf(thread)" [templates]="(store.templates()?.length ?? 0) > 0"
+                              (template)="openTemplates($event)" (sent)="replySent($event)" />
+        </footer>
+      } @else {
+        <footer class="ibx-t__foot ibx-t__foot--quiet">
+          <div class="ibx-t__assist">
+            <span class="ibx-t__quick"></span>
+            <button class="ibx-t__aside" type="button" aria-haspopup="dialog" (click)="addNote()"><app-icon name="note" [size]="14" />Notitie</button>
+            <button class="ibx-t__aside" type="button" aria-haspopup="dialog" (click)="addTask()"><app-icon name="check" [size]="14" />Taak</button>
+          </div>
         </footer>
       }
     } @else {
@@ -150,7 +213,15 @@
 <!-- Sheets and menus at host level, never inside the scrolling pane (the kit's trap rule). -->
 @if (replySheet() && detail(); as thread) {
   <app-sheet title="Antwoorden" variant="ios" (closed)="replySheet.set(false)">
-    <app-inbox-composer body #sheetComposer variant="sheet" [thread]="thread" (sent)="replySent($event)" />
+    <div body class="ibx-t__sheet-body">
+      @let quick = quickReplies(thread);
+      @if (quick.length) {
+        <div class="ios-chips ibx-t__sheet-quick" role="group" aria-label="Snel antwoorden">
+          @for (template of quick; track template.id) { <button class="ios-chip" type="button" (click)="sheetComposer.insert(fill(template, thread))">{{ template.title }}</button> }
+        </div>
+      }
+      <app-inbox-composer #sheetComposer variant="sheet" [thread]="thread" [templates]="(store.templates()?.length ?? 0) > 0" (template)="openTemplates(null)" (sent)="replySent($event)" />
+    </div>
     <div foot class="ibx-t__sheet-foot">
       <button class="btn btn--primary" type="button" [disabled]="!sheetComposer.canSend()" (click)="sheetComposer.send()">
         {{ sheetComposer.sending() ? 'Versturen…' : 'Versturen' }}</button>
@@ -167,6 +238,21 @@
 @if (moreMenu() !== false) {
   <app-context-menu [title]="detail()?.subject || 'Gesprek'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
                     (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
+}
+@if (templateMenu() !== false) {
+  <app-context-menu title="Sjabloon" [items]="templateItems()" [anchor]="templateMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickTemplate($event.id)" (closed)="templateMenu.set(false)" />
+}
+@if (noteSheet(); as open) {
+  @if (detail(); as thread) {
+    <app-crm-note-sheet [party]="thread.party" [threadId]="thread.id" [note]="open.note" (saved)="crmSaved()" (removed)="crmSaved()" (closed)="noteSheet.set(null)" />
+  }
+}
+@if (taskSheet(); as open) {
+  @if (detail(); as thread) {
+    <app-crm-task-sheet [task]="open.task" [party]="thread.party" [threadId]="open.task ? null : thread.id" [startTitle]="open.task ? '' : taskTitle(thread)" [staff]="staff()"
+                        [me]="me()" (saved)="crmSaved()" (removed)="crmSaved()" (closed)="taskSheet.set(null)" />
+  }
 }
 @if (customerSheet(); as open) {
   @defer (on immediate) {

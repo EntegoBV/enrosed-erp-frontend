@@ -2,7 +2,10 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import {
   InboxApi, type InboxFilter, type InboxMailbox, type InboxMailboxes, type InboxParty, type InboxStateFilter, type InboxSummary,
 } from '../../core/api/inbox-api';
+import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { WorkQueue } from '../../core/api/work-queue';
+import type { IosTab } from '../../shared/ios-tabbar';
+import { MailPush } from './mail-push';
 
 /** A folder of the mail app: one of the three states, everything, or the starred conversations. */
 export type MailFolder = 'OPEN' | 'WAITING' | 'DONE' | 'ALL' | 'STARRED';
@@ -23,6 +26,9 @@ export const KINDS: readonly { id: InboxFilter; label: string; icon: string; par
   { id: 'UNLINKED', label: 'Onbekend', icon: 'info', param: 'onbekend' },
   { id: 'AUTOMATED', label: 'Meldingen', icon: 'bell', param: 'meldingen' },
 ];
+
+/** The three places of the app: the mail, the relations, what to follow up. */
+export type MailSection = 'inbox' | 'relations' | 'tasks';
 
 export function folderOf(param: string | null | undefined): MailFolder {
   return FOLDERS.find((folder) => folder.param === param)?.id ?? 'OPEN';
@@ -49,7 +55,9 @@ const POLL_MS = 20_000;
 @Injectable({ providedIn: 'root' })
 export class MailStore {
   private readonly api = inject(InboxApi);
+  private readonly crm = inject(CrmApi);
   private readonly work = inject(WorkQueue);
+  private readonly push = inject(MailPush);
 
   readonly summary = signal<InboxSummary | null>(null);
   /** The mailboxes with what the server offers (Google set up or not, the example mailbox); null until read once. */
@@ -59,7 +67,13 @@ export class MailStore {
   /** Counts up each time the server says something changed. */
   readonly changes = signal(0);
   /** The new mail being written, with what it starts from; null when no form is open. */
-  readonly composing = signal<{ to: string[]; party: InboxParty | null } | null>(null);
+  readonly composing = signal<{ to: string[]; party: InboxParty | null; text?: string; subject?: string } | null>(null);
+  /** A text waiting to be put in the answer of a conversation (a reminder chosen on Opvolgen); the conversation takes it once. */
+  readonly pendingInsert = signal<{ threadId: number; text: string } | null>(null);
+  /** The answer templates, read once and again after a change in the settings; null until read. */
+  readonly templates = signal<CrmTemplate[] | null>(null);
+  /** My follow-up tasks of today and earlier: the number beside Opvolgen. */
+  readonly tasksDue = computed(() => this.summary()?.tasksDue ?? 0);
 
   private lastToken: string | null = null;
   private polling = false;
@@ -98,6 +112,8 @@ export class MailStore {
       this.summary.set(summary);
       this.now.set(Date.now());
       this.work.inboxOpen.set(summary.open);
+      /* The number on the app's icon: what waits on us. */
+      this.push.badge(summary.open);
       /* A mailbox came or went (connected in another tab, the example one added): the side list follows. */
       if ((this.connections()?.items.length ?? summary.mailboxes) !== summary.mailboxes) void this.loadMailboxes();
       const moved = this.lastToken !== null && this.lastToken !== summary.changeToken;
@@ -114,7 +130,24 @@ export class MailStore {
     } catch { /* the settings screen reports a failure; the side list simply stays as it was */ }
   }
 
-  compose(to: string[] = [], party: InboxParty | null = null): void {
-    this.composing.set({ to, party });
+  compose(to: string[] = [], party: InboxParty | null = null, text?: string, subject?: string): void {
+    this.composing.set({ to, party, text, subject });
+  }
+
+  async loadTemplates(force = false): Promise<void> {
+    if (this.templates() && !force) return;
+    try {
+      this.templates.set(await this.crm.templates());
+    } catch { /* the conversation simply offers no quick answers */ }
+  }
+
+  /** The phone's tab bar, the same on every screen of the app: Inbox, Relaties, Opvolgen. */
+  tabs(active: MailSection): IosTab[] {
+    const info = this.summary();
+    return [
+      { id: 'inbox', label: 'Inbox', icon: 'inbox', link: '/mail', active: active === 'inbox', badge: info?.open || null, info: { nav: 'tab' } },
+      { id: 'relations', label: 'Relaties', icon: 'customers', link: '/mail/relaties', active: active === 'relations', info: { nav: 'tab' } },
+      { id: 'tasks', label: 'Opvolgen', icon: 'check', link: '/mail/opvolgen', active: active === 'tasks', badge: info?.tasksDue || null, info: { nav: 'tab' } },
+    ];
   }
 }
