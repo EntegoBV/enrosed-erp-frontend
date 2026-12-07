@@ -7,6 +7,7 @@ import { DateField } from '../../shared/date-field';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { TimeField } from '../../shared/time-field';
+import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { NOTE_LABEL, taskDays } from './crm-model';
 import { PARTY_LABEL } from './inbox-model';
@@ -37,6 +38,17 @@ const SHEET_STYLES = `
   .crm-f__foot { display: flex; justify-content: flex-end; gap: 10px; width: 100%; }
   .crm-f__remove { margin-right: auto; color: var(--danger); }
   .crm-f__day:focus-visible, .crm-f__match:focus-visible, .crm-f__about button:focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
+  .crm-ai__wait { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13.5px; }
+  .crm-ai__wait app-icon { color: var(--rose-dark); }
+  .crm-ai__text { margin: 0; color: var(--ink); font-size: 14.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+  .crm-ai__error { margin: 0; color: var(--danger); font-size: 14px; }
+  .crm-tags { display: flex; flex-wrap: wrap; gap: 6px; min-height: 32px; }
+  .crm-tag { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 6px 0 11px; border: 1px solid color-mix(in srgb, var(--rose) 30%, var(--line)); border-radius: 999px;
+    background: var(--rose-soft); color: var(--rose-dark); font: inherit; font-size: 13px; font-weight: 640; cursor: pointer; }
+  .crm-tag--off { padding: 0 11px; border-color: var(--line-strong); background: var(--surface); color: var(--ink-2); }
+  .crm-tag app-icon { flex: none; }
+  .crm-tag:focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
+  .crm-tags__none { color: var(--muted); font-size: 13.5px; line-height: 30px; }
   @media (hover: hover) { .crm-f__match:hover { background: var(--surface-2); } }
   @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
     .crm-f__text, .crm-f__input { font-size: 16px; }
@@ -45,6 +57,9 @@ const SHEET_STYLES = `
     .crm-f__match { min-height: 48px; font-size: 16px; }
     .crm-f__foot .btn { flex: 1; min-height: 48px; }
     .crm-f__remove { flex: 0 1 auto !important; }
+    .crm-ai__text { font-size: 16px; }
+    .crm-tag { height: 38px; font-size: 15px; }
+    .crm-tags__none { font-size: 15px; line-height: 38px; }
   }
 `;
 
@@ -318,6 +333,147 @@ export class CrmTaskSheet {
       this.removed.emit(existing.id);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'De taak kon niet worden verwijderd.'), 'err');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}
+
+/**
+ * A text Claude wrote on a click (a conversation summed up, a briefing before a call): shown to read, and kept as an
+ * internal note when the reader says so. The host asks the question and hands in what came back; nothing here is sent.
+ */
+@Component({
+  selector: 'app-crm-ai-sheet',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Sheet, Icon, Skeleton],
+  template: `
+    <app-sheet [title]="heading()" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
+      <div body class="crm-f">
+        @if (loading()) {
+          <p class="crm-ai__wait" role="status"><app-icon name="auto" [size]="16" />Claude leest het na…</p>
+          <app-skeleton kind="lines" [rows]="4" />
+        } @else if (error(); as message) {
+          <p class="crm-ai__error" role="alert">{{ message }}</p>
+        } @else {
+          <p class="crm-ai__text">{{ text() }}</p>
+          @if (truncated()) { <p class="crm-f__about">Alleen het nieuwste deel is meegelezen.</p> }
+        }
+      </div>
+      <div foot class="crm-f__foot">
+        <button class="btn" type="button" (click)="closed.emit()">Sluiten</button>
+        @if (text() && !loading() && canKeep()) {
+          <button class="btn btn--primary" type="button" [disabled]="keeping()" (click)="keep.emit(text())">{{ keeping() ? 'Bewaren…' : 'Als notitie bewaren' }}</button>
+        }
+      </div>
+    </app-sheet>
+  `,
+  styles: SHEET_STYLES,
+})
+export class CrmAiSheet {
+  readonly desktop = inject(DesktopViewport);
+  readonly heading = input.required<string>();
+  readonly loading = input(false);
+  readonly error = input<string | null>(null);
+  readonly text = input('');
+  readonly truncated = input(false);
+  /** Whether "Als notitie bewaren" is offered, and whether that is running. */
+  readonly canKeep = input(true);
+  readonly keeping = input(false);
+  readonly keep = output<string>();
+  readonly closed = output<void>();
+}
+
+/**
+ * The labels of a relation: the ones it carries (a tap takes one off), the ones other relations carry (a tap puts one
+ * on), and a field for a new one. Saved as a whole.
+ */
+@Component({
+  selector: 'app-crm-tag-sheet',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Sheet, Icon],
+  template: `
+    <app-sheet title="Labels" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
+      <div body class="crm-f">
+        <div class="crm-f__field">
+          <span class="crm-f__label">Op deze relatie</span>
+          <div class="crm-tags">
+            @for (tag of chosen(); track tag) {
+              <button class="crm-tag" type="button" [attr.aria-label]="tag + ' weghalen'" (click)="remove(tag)">{{ tag }}<app-icon name="close" [size]="13" /></button>
+            } @empty { <span class="crm-tags__none">Nog geen labels.</span> }
+          </div>
+        </div>
+        <label class="crm-f__field">
+          <span class="crm-f__label">Nieuw label</span>
+          <input #field class="crm-f__input" type="text" maxlength="40" autocomplete="off" placeholder="Bijvoorbeeld: bloemist, beurs 2026" [value]="typed()"
+                 (input)="typed.set($any($event.target).value)" (keydown.enter)="add(); $event.preventDefault()" />
+        </label>
+        @if (others().length) {
+          <div class="crm-f__field">
+            <span class="crm-f__label">Bestaande labels</span>
+            <div class="crm-tags">
+              @for (tag of others(); track tag) { <button class="crm-tag crm-tag--off" type="button" (click)="put(tag)">{{ tag }}</button> }
+            </div>
+          </div>
+        }
+      </div>
+      <div foot class="crm-f__foot">
+        <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
+        <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+      </div>
+    </app-sheet>
+  `,
+  styles: SHEET_STYLES,
+})
+export class CrmTagSheet {
+  readonly desktop = inject(DesktopViewport);
+  private readonly crm = inject(CrmApi);
+  private readonly ui = inject(Ui);
+
+  readonly party = input.required<InboxParty>();
+  readonly tags = input<readonly string[]>([]);
+  readonly saved = output<string[]>();
+  readonly closed = output<void>();
+
+  readonly chosen = signal<string[]>([]);
+  readonly known = signal<string[]>([]);
+  readonly typed = signal('');
+  readonly saving = signal(false);
+  readonly others = computed(() => {
+    const have = new Set(this.chosen().map((tag) => tag.toLowerCase()));
+    return this.known().filter((tag) => !have.has(tag.toLowerCase())).slice(0, 24);
+  });
+
+  constructor() {
+    afterNextRender(() => {
+      this.chosen.set([...this.tags()]);
+      void this.crm.tags().then((all) => this.known.set(all.map((entry) => entry.tag)), () => undefined);
+    });
+  }
+
+  add(): void {
+    const tag = this.typed().trim().replace(/\s+/g, ' ');
+    if (tag) this.put(tag);
+    this.typed.set('');
+  }
+
+  put(tag: string): void {
+    if (!this.chosen().some((entry) => entry.toLowerCase() === tag.toLowerCase())) this.chosen.update((tags) => [...tags, tag]);
+  }
+
+  remove(tag: string): void {
+    this.chosen.update((tags) => tags.filter((entry) => entry !== tag));
+  }
+
+  async save(): Promise<void> {
+    if (this.saving()) return;
+    this.add();
+    this.saving.set(true);
+    try {
+      const party = this.party();
+      this.saved.emit(await this.crm.setTags(party.type, party.id, this.chosen()));
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De labels konden niet worden bewaard.'), 'err');
     } finally {
       this.saving.set(false);
     }

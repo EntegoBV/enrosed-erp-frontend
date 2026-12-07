@@ -44,6 +44,9 @@ const HINGE_MEDIA = '(hover: none) and (orientation: landscape) and (min-width: 
 
 interface Scope { type: InboxPartyType; id: number; name: string | null }
 
+/** How long a customer's mail may wait before its row says so. */
+const LATE_MS = 48 * 3_600_000;
+
 /**
  * The conversations of the mail app (/mail, /mail/<id>): the mail of every connected mailbox, each conversation with
  * the customer, supplier or prospect it belongs to and one work state.
@@ -505,6 +508,11 @@ export class InboxPage {
 
   stateTone(state: InboxState): string {
     return STATE_TONE[state];
+  }
+
+  /** A conversation that has waited more than two days for our answer: its time is tinted, here and on the phone. */
+  lateOf(row: InboxThreadRow): boolean {
+    return row.state === 'OPEN' && row.kind === 'CONVERSATION' && row.lastDirection === 'IN' && this.store.now() - Date.parse(row.lastMessageAt) > LATE_MS;
   }
 
   rowTime(at: string): string {

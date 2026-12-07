@@ -67,6 +67,9 @@ import { FOLDERS, MailStore, folderOf, kindOf, type MailFolder } from './mail-st
               <app-icon name="check" [size]="18" /><span class="mail-side__text">Opvolgen</span>
               @if (store.tasksDue(); as due) { <span class="mail-side__count mail-side__count--hot">{{ due }}</span> }
             </a>
+            <a class="mail-side__item" routerLink="/mail/pijplijn" title="Pijplijn" [class.active]="section() === 'pipeline'" [attr.aria-current]="section() === 'pipeline' ? 'page' : null">
+              <app-icon name="analytics" [size]="18" /><span class="mail-side__text">Pijplijn</span>
+            </a>
             @if (boxes().length > 1) {
               <span class="mail-side__label">Mailboxen</span>
               @for (box of boxes(); track box.id) {
@@ -124,9 +127,10 @@ export class MailApp {
   );
   private readonly params = computed(() => this.router.parseUrl(this.url()).queryParamMap);
   /** Where in the app the address stands: the mail, the relations, Opvolgen or the settings. */
-  readonly section = computed<'inbox' | 'relations' | 'tasks' | 'settings'>(() => {
+  readonly section = computed<'inbox' | 'relations' | 'tasks' | 'pipeline' | 'settings'>(() => {
     const path = this.url().split(/[?#]/)[0];
-    return path.startsWith('/mail/instellingen') ? 'settings' : path.startsWith('/mail/relaties') ? 'relations' : path.startsWith('/mail/opvolgen') ? 'tasks' : 'inbox';
+    return path.startsWith('/mail/instellingen') ? 'settings' : path.startsWith('/mail/relaties') ? 'relations' : path.startsWith('/mail/opvolgen') ? 'tasks'
+      : path.startsWith('/mail/pijplijn') ? 'pipeline' : 'inbox';
   });
   readonly onSettings = computed(() => this.section() === 'settings');
   readonly onInbox = computed(() => this.section() === 'inbox');

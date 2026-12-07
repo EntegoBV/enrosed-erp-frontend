@@ -45,8 +45,9 @@ const CARD_STYLES = `
  *
  * Installing: Android and a desk Chrome or Edge get a button (the browser's own question); an iPhone gets the three
  * steps of Safari's Deel menu, since iOS lets nobody ask. Notifications: one switch for this device, then what it
- * wants to hear (every mail, only relations, none; tasks at their hour) and a test banner. On an iPhone the switch
- * only works inside the app on the Home Screen, and the row says so.
+ * wants to hear (every mail, only relations, none; tasks at their hour and the ones a colleague gives; the weekday
+ * morning overview) and a test banner. On an iPhone the switch only works inside the app on the Home Screen, and
+ * the row says so. Last: whether the AI help is switched on (the server holds the key; nothing to set here).
  */
 @Component({
   selector: 'app-crm-app-settings',
@@ -91,9 +92,16 @@ const CARD_STYLES = `
           <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Welke mail meldt zich" [options]="mailOptions" [value]="push.prefs().mail" (changed)="setMail($any($event))" />
           <label class="cas-line"><span id="cas-tasks">Taken op hun uur</span>
             <input class="ios-switch" type="checkbox" role="switch" [checked]="push.prefs().tasks" aria-labelledby="cas-tasks" (change)="setTasks($any($event.target).checked)" /></label>
+          <label class="cas-line"><span id="cas-digest">Ochtendoverzicht op werkdagen, 08:00</span>
+            <input class="ios-switch" type="checkbox" role="switch" [checked]="push.prefs().digest" aria-labelledby="cas-digest" (change)="setDigest($any($event.target).checked)" /></label>
           <button [class]="desk ? 'wk-btn wk-btn--sm cas-test' : 'ios-capsule ios-capsule--tinted cas-test'" type="button" [disabled]="testing()" (click)="test()">Testmelding sturen</button>
         </div>
       }
+      <div class="cas-row">
+        <span class="cas-mark" aria-hidden="true"><app-icon name="auto" [size]="18" /></span>
+        <span class="cas-text"><b>AI-hulp (Claude)</b><small>{{ aiWords() }}</small></span>
+        <span [class]="'wk-pill ' + (ai() ? 'tone-green' : 'tone-grey')">{{ ai() ? 'Aan' : 'Uit' }}</span>
+      </div>
     </section>
   `,
   styles: CARD_STYLES,
@@ -102,7 +110,14 @@ export class CrmAppSettings {
   readonly desktop = inject(DesktopViewport);
   readonly install = inject(AppInstall);
   readonly push = inject(MailPush);
+  private readonly store = inject(MailStore);
   private readonly ui = inject(Ui);
+
+  /** Whether the server holds a key for Claude: only then do the AI buttons show. */
+  readonly ai = computed(() => this.store.summary()?.aiAvailable === true);
+  readonly aiWords = computed(() => (this.ai()
+    ? 'Conceptantwoord, vertalen, samenvatten en een briefing. Alleen op een klik, en er wordt niets vanzelf verstuurd.'
+    : 'Nog niet ingesteld: de sleutel van Anthropic staat nog niet op de server.'));
 
   readonly mailOptions: SegmentOption[] = [{ id: 'all', label: 'Alle mail' }, { id: 'known', label: 'Alleen relaties' }, { id: 'off', label: 'Geen mail' }];
   readonly testing = signal(false);
@@ -158,6 +173,10 @@ export class CrmAppSettings {
 
   setTasks(tasks: boolean): void {
     void this.savePrefs({ ...this.push.prefs(), tasks });
+  }
+
+  setDigest(digest: boolean): void {
+    void this.savePrefs({ ...this.push.prefs(), digest });
   }
 
   private async savePrefs(prefs: MailPushPrefs): Promise<void> {

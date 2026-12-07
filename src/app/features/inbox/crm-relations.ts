@@ -6,8 +6,11 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CrmApi, type CrmRelation, type CrmSegment, type CrmSort } from '../../core/api/crm-api';
+import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import type { InboxPartyType } from '../../core/api/inbox-api';
+import type { Country, Customer } from '../../core/api/models';
+import { SalesApi } from '../../core/api/sales-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
@@ -17,13 +20,16 @@ import { IosTabbar } from '../../shared/ios-tabbar';
 import { LoadError } from '../../shared/load-error';
 import { Skeleton } from '../../shared/skeleton';
 import { Ui } from '../../shared/ui';
+import { CustomerSheet } from '../customers/customer-sheet';
 import { CrmCard } from './crm-card';
 import { relationLink, statusLabel, typeOfWord } from './crm-model';
 import { InboxAvatar } from './inbox-avatar';
-import { rowTime } from './inbox-model';
+import { rowTime, todayIso } from './inbox-model';
 import { MailStore } from './mail-store';
 
 const PAGE = 50;
+/** How many labels the selection's menu lists (the most used first): the menu stays short enough for a phone held sideways. */
+const MENU_LABELS = 5;
 
 /** The unfolded iPhone Duo held sideways (the rule of inbox-page.ts): the one phone pose with room for the list and a card side by side. */
 const HINGE_MEDIA = '(hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)';
@@ -50,14 +56,16 @@ const SEGMENTS: readonly { id: CrmSegment; label: string; param: string | null }
  *
  * Desk: the list beside the open relation's card, like the conversations. Phone: the list, the card as the next
  * screen. One route serves both addresses (mail.routes.ts). What is shown is in the address: ?soort= (klanten,
- * prospects, leveranciers), ?selectie= (contact, open, opvolgen, stil, nieuw), ?volgorde=naam. Rules in crm.scss.
+ * prospects, leveranciers), ?selectie= (contact, open, opvolgen, stil, nieuw), ?volgorde=naam, ?label= (a label of
+ * the CRM's own). The selection's menu also exports what is shown (a CSV for a spreadsheet) and makes a new customer
+ * with the ERP's own form. Rules in crm.scss.
  */
 @Component({
   selector: 'app-crm-relations',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'rememberList($event)' },
-  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmCard],
+  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmCard, CustomerSheet],
   templateUrl: './crm-relations.html',
   styleUrl: './crm.scss',
 })
@@ -65,6 +73,7 @@ export class CrmRelations {
   readonly desktop = inject(DesktopViewport);
   readonly store = inject(MailStore);
   private readonly crm = inject(CrmApi);
+  private readonly sales = inject(SalesApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -100,9 +109,15 @@ export class CrmRelations {
   readonly loadingMore = signal(false);
   readonly error = signal<string | null>(null);
   readonly filterMenu = signal<MenuPoint | null | false>(false);
+  /** The label the list is narrowed to (?label=), and every label in use with how many relations carry it. */
+  readonly tag = signal<string | null>(null);
+  readonly tags = signal<{ tag: string; count: number }[]>([]);
+  readonly exporting = signal(false);
+  /** The ERP's own new-customer form, opened from the menu. */
+  readonly customerSheet = signal<{ countries: Country[] } | null>(null);
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
-  readonly narrowed = computed(() => !!this.query().trim() || this.type() !== 'ALL' || this.segment() !== 'ALL');
+  readonly narrowed = computed(() => !!this.query().trim() || this.type() !== 'ALL' || this.segment() !== 'ALL' || this.tag() !== null);
   readonly segmentLabel = computed(() => (this.segment() === 'ALL' ? null : SEGMENTS.find((entry) => entry.id === this.segment())?.label ?? null));
 
   private version = 0;
@@ -118,12 +133,14 @@ export class CrmRelations {
       this.type.set(TYPES.find((entry) => entry.param === params.get('soort'))?.id ?? 'ALL');
       this.segment.set(SEGMENTS.find((entry) => entry.param === params.get('selectie'))?.id ?? 'ALL');
       this.sort.set(params.get('volgorde') === 'naam' ? 'NAME' : 'RECENT');
-      const what = [this.type(), this.segment(), this.sort()].join('|');
+      this.tag.set(params.get('label')?.trim().slice(0, 40) || null);
+      const what = [this.type(), this.segment(), this.sort(), this.tag() ?? ''].join('|');
       if (what !== this.what) {
         this.what = what;
         void this.reload();
       }
     });
+    void this.loadTags();
     /* Mail came in, a note or a task was written: the list follows quietly. */
     let seen = this.store.changes();
     effect(() => {
@@ -194,7 +211,7 @@ export class CrmRelations {
     }
     this.loading.set(true);
     try {
-      const page = await this.crm.relations({ type: this.type(), segment: this.segment(), sort: this.sort(), q: this.query(), limit: keep });
+      const page = await this.crm.relations({ type: this.type(), segment: this.segment(), sort: this.sort(), q: this.query(), limit: keep, tag: this.tag() });
       if (version !== this.version || this.destroyed) return;
       this.rows.set(page.items);
       this.counts.set(page.counts);
@@ -216,7 +233,7 @@ export class CrmRelations {
     const version = this.version;
     this.loadingMore.set(true);
     try {
-      const page = await this.crm.relations({ type: this.type(), segment: this.segment(), sort: this.sort(), q: this.query(), limit: PAGE, cursor });
+      const page = await this.crm.relations({ type: this.type(), segment: this.segment(), sort: this.sort(), q: this.query(), limit: PAGE, cursor, tag: this.tag() });
       if (version !== this.version || this.destroyed) return;
       const known = new Set(this.rows().map((row) => row.type + row.id));
       this.rows.update((rows) => [...rows, ...page.items.filter((row) => !known.has(row.type + row.id))]);
@@ -238,8 +255,8 @@ export class CrmRelations {
     clearTimeout(this.searchTimer);
     const hadQuery = !!this.query().trim();
     this.query.set('');
-    if (this.type() !== 'ALL' || this.segment() !== 'ALL') {
-      void this.router.navigate([], { queryParams: { soort: null, selectie: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    if (this.type() !== 'ALL' || this.segment() !== 'ALL' || this.tag() !== null) {
+      void this.router.navigate([], { queryParams: { soort: null, selectie: null, label: null }, queryParamsHandling: 'merge', replaceUrl: true });
       if (!hadQuery) return;
     }
     void this.reload();
@@ -270,20 +287,74 @@ export class CrmRelations {
   }
 
   filterItems(): ContextMenuItem[] {
+    const active = this.tag();
+    /* The most used labels, and the chosen one even when it is further down. */
+    const labels = this.tags().filter((entry, index) => index < MENU_LABELS || entry.tag === active);
     return [
       ...SEGMENTS.map((entry) => ({ id: `segment:${entry.id}`, label: entry.label, checked: this.segment() === entry.id })),
       { id: 'sort:RECENT', label: 'Laatste contact eerst', checked: this.sort() === 'RECENT', divider: true },
       { id: 'sort:NAME', label: 'Op naam', checked: this.sort() === 'NAME' },
+      ...labels.map((entry, index) => ({ id: `label:${entry.tag}`, label: `Label: ${entry.tag}`, checked: active === entry.tag, divider: index === 0, iconName: 'tag' })),
+      { id: 'export', label: 'Deze lijst exporteren (CSV)', iconName: 'download', divider: true, disabled: this.exporting() },
+      { id: 'new', label: 'Nieuwe klant', iconName: 'plus' },
     ];
   }
 
   pickFilter(id: string): void {
     this.filterMenu.set(false);
-    const [kind, value] = id.split(':');
+    if (id === 'export') { void this.export(); return; }
+    if (id === 'new') { void this.newCustomer(); return; }
+    const at = id.indexOf(':');
+    const kind = id.slice(0, at);
+    const value = id.slice(at + 1);
     const queryParams = kind === 'segment'
       ? { selectie: SEGMENTS.find((entry) => entry.id === value)?.param ?? null }
+      : kind === 'label' ? { label: this.tag() === value ? null : value }
       : { volgorde: value === 'NAME' ? 'naam' : null };
     void this.router.navigate([], { queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /* ------------------------------------------------------------ labels, export, a new customer */
+
+  private async loadTags(): Promise<void> {
+    try {
+      const tags = await this.crm.tags();
+      if (!this.destroyed) this.tags.set(tags);
+    } catch { /* the list works without the labels' menu */ }
+  }
+
+  /** A card changed something the list shows (a note, a task, a label): the rows and the labels follow. */
+  cardChanged(): void {
+    void this.reload(true);
+    void this.loadTags();
+  }
+
+  /** What is shown now (kind, selection, search, label) as a file for a spreadsheet. */
+  async export(): Promise<void> {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const blob = await this.crm.exportRelations({ type: this.type(), segment: this.segment(), q: this.query().trim(), tag: this.tag() });
+      saveBlob(blob, `relaties-${todayIso(this.store.now())}.csv`);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Exporteren is niet gelukt.'), 'err');
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
+  async newCustomer(): Promise<void> {
+    try {
+      this.customerSheet.set({ countries: await this.sales.countries() });
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Het klantformulier kon niet worden geopend.'), 'err');
+    }
+  }
+
+  customerSaved(customer: Customer): void {
+    this.customerSheet.set(null);
+    void this.reload(true);
+    if (customer.id !== null) void this.router.navigate(relationLink('CUSTOMER', customer.id), { queryParamsHandling: 'preserve' });
   }
 
   /* ------------------------------------------------------------ the phone's card */

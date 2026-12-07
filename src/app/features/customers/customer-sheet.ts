@@ -236,7 +236,7 @@ export class CustomerSheet implements OnInit {
   /** The customer to edit, or null for a new one. */
   readonly customer = input<Customer | null>(null);
   /** What a new customer starts with (the Inbox: the name and address of the person who wrote); read once, like customer. */
-  readonly prefill = input<Partial<Pick<Customer, 'company' | 'contact' | 'email' | 'phone' | 'vatNumber'>> | null>(null);
+  readonly prefill = input<Partial<Pick<Customer, 'company' | 'contact' | 'email' | 'phone' | 'vatNumber' | 'countryCode'>> | null>(null);
   /** Landen & vracht: listed first in the country picker, and a country outside it gets a warning. */
   readonly countries = input<Country[]>([]);
   /** Klanten offers Verwijderen; a sales document's customer always has that document, so the server would refuse it there. */

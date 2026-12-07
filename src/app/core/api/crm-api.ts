@@ -88,6 +88,92 @@ export interface CrmCard {
   touches: CrmTouch[];
   /** The open follow-up tasks. */
   tasks: InboxTask[];
+  /** Who wrote to us in this relation's conversations: the contact persons, collected from the mail itself. */
+  people: CrmPerson[];
+  /** A customer's login on the website, when they have one. */
+  webLogin: { status: string; lastLoginAt: string | null; email: string | null } | null;
+  /** How a customer buys; null for suppliers and prospects. */
+  insight: CrmBuying | null;
+  tags: string[];
+}
+
+export interface CrmPerson {
+  name: string | null;
+  email: string;
+  lastAt: string;
+  mails: number;
+}
+
+export interface CrmBuying {
+  /** Invoices so far. */
+  orders: number;
+  lastOrderOn: string | null;
+  /** The usual number of days between two invoices (from three invoices on). */
+  everyDays: number | null;
+  daysSince: number | null;
+  /** Clearly longer ago than usual: worth a call. */
+  due: boolean;
+  /** What they bought most in the last twelve months. */
+  top: { name: string; quantity: number }[];
+}
+
+/** A file that came or went with a relation's mail. */
+export interface CrmFile {
+  id: number;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  at: string;
+  direction: 'IN' | 'OUT';
+  threadId: number;
+  subject: string;
+}
+
+export interface CrmDeal {
+  documentId: number;
+  number: string;
+  party: InboxParty;
+  /** Excl. VAT; null when the quote could not be priced. */
+  amount: number | null;
+  since: string;
+  days: number;
+  validUntil: string | null;
+  threadId: number | null;
+}
+
+export type CrmStageCode = 'REQUEST' | 'DRAFT' | 'SENT' | 'VIEWED' | 'CHANGE' | 'WON';
+
+export interface CrmStage {
+  stage: CrmStageCode;
+  count: number;
+  total: number;
+  deals: CrmDeal[];
+}
+
+/** The quotes on their way by stage; open = sent, viewed and change asked; won and lost over thirty days. */
+export interface CrmPipeline {
+  stages: CrmStage[];
+  openTotal: number;
+  openCount: number;
+  wonTotal: number;
+  wonCount: number;
+  lostCount: number;
+  /** The share won of what was decided in ninety days; null without decisions. */
+  wonPercent: number | null;
+}
+
+/** A concept answer from Claude: the text in the customer's language and, when that is not Dutch, the same in Dutch. */
+export interface CrmAiDraft {
+  text: string;
+  dutch: string | null;
+  language: string | null;
+  /** Older mails were left out of the question. */
+  truncated: boolean;
+}
+
+export interface CrmAiText {
+  text: string;
+  truncated: boolean;
 }
 
 export interface CrmTimelineItem {
@@ -129,12 +215,13 @@ export interface CrmTaskInput {
 /** Something worth following up that nobody wrote down. */
 export interface CrmFollowUp {
   key: string;
-  kind: 'QUOTE_QUIET' | 'QUOTE_SEEN' | 'REQUEST_OPEN';
-  party: InboxParty;
-  documentId: number;
-  documentNumber: string;
+  /** REORDER_DUE (a customer past their usual time between orders) and MAIL_WAITING (a conversation waits on us) have no document. */
+  kind: 'QUOTE_QUIET' | 'QUOTE_SEEN' | 'REQUEST_OPEN' | 'REORDER_DUE' | 'MAIL_WAITING';
+  party: InboxParty | null;
+  documentId: number | null;
+  documentNumber: string | null;
   days: number;
-  /** Incl. VAT; null when the document could not be priced. */
+  /** Excl. VAT, like the Pijplijn; null when the document could not be priced. */
   amount: number | null;
   /** The conversation the document was mailed in, when it left through a mailbox. */
   threadId: number | null;
@@ -142,6 +229,11 @@ export interface CrmFollowUp {
   since: string;
   /** The party's first address, for a reminder that starts a new conversation. */
   email: string | null;
+  /** REORDER_DUE: the usual number of days between two invoices. */
+  everyDays: number | null;
+  /** Who it is about, in words; for MAIL_WAITING also the conversation's subject. */
+  name: string;
+  subject: string | null;
 }
 
 export interface CrmTemplate {
@@ -167,7 +259,7 @@ export interface CrmNoteInput {
 export class CrmApi {
   private readonly http = inject(HttpClient);
 
-  relations(query: { type?: InboxPartyType | 'ALL'; segment?: CrmSegment; q?: string; sort?: CrmSort; limit?: number; cursor?: string | null } = {}):
+  relations(query: { type?: InboxPartyType | 'ALL'; segment?: CrmSegment; q?: string; sort?: CrmSort; limit?: number; cursor?: string | null; tag?: string | null } = {}):
       Promise<CrmRelationPage> {
     let params = new HttpParams();
     const set = (key: string, value: string | number | null | undefined): void => {
@@ -179,7 +271,58 @@ export class CrmApi {
     set('sort', query.sort);
     set('limit', query.limit);
     set('cursor', query.cursor);
+    set('tag', query.tag);
     return firstValueFrom(this.http.get<CrmRelationPage>(api('/api/inbox/relations'), { params }));
+  }
+
+  /** The shown selection as a file for a spreadsheet. */
+  exportRelations(query: { type?: InboxPartyType | 'ALL'; segment?: CrmSegment; q?: string; tag?: string | null }): Promise<Blob> {
+    let params = new HttpParams();
+    for (const [key, value] of Object.entries(query)) if (value) params = params.set(key, String(value));
+    return firstValueFrom(this.http.get(api('/api/inbox/relations/export'), { params, responseType: 'blob' }));
+  }
+
+  /** Every label in use, the most used first. */
+  tags(): Promise<{ tag: string; count: number }[]> {
+    return firstValueFrom(this.http.get<{ tag: string; count: number }[]>(api('/api/inbox/relations/tags')));
+  }
+
+  setTags(type: InboxPartyType, id: number, tags: string[]): Promise<string[]> {
+    return firstValueFrom(this.http.put<string[]>(api(`/api/inbox/relations/${type}/${id}/tags`), { tags }));
+  }
+
+  files(type: InboxPartyType, id: number): Promise<CrmFile[]> {
+    return firstValueFrom(this.http.get<CrmFile[]>(api(`/api/inbox/relations/${type}/${id}/files`)));
+  }
+
+  /** A prospect that was made a customer in the ERP: what the CRM kept on it moves to that customer. */
+  convertProspect(prospectId: number, customerId: number): Promise<CrmCard> {
+    return firstValueFrom(this.http.post<CrmCard>(api(`/api/inbox/relations/PROSPECT/${prospectId}/convert`), { customerId }));
+  }
+
+  pipeline(): Promise<CrmPipeline> {
+    return firstValueFrom(this.http.get<CrmPipeline>(api('/api/inbox/pipeline')));
+  }
+
+  /* ---- Claude on a click: nothing is sent by itself, every answer lands where a person reads it first ---- */
+
+  /** A concept answer for a conversation; `hint` is what the writer already typed, as notes on what to say. */
+  aiDraft(threadId: number, hint: string): Promise<CrmAiDraft> {
+    return firstValueFrom(this.http.post<CrmAiDraft>(api(`/api/inbox/threads/${threadId}/ai/draft`), { hint }));
+  }
+
+  aiSummary(threadId: number): Promise<CrmAiText> {
+    return firstValueFrom(this.http.post<CrmAiText>(api(`/api/inbox/threads/${threadId}/ai/summary`), {}));
+  }
+
+  /** One mail in Dutch. */
+  aiTranslate(messageId: number): Promise<{ text: string; language: string | null; truncated: boolean }> {
+    return firstValueFrom(this.http.post<{ text: string; language: string | null; truncated: boolean }>(api(`/api/inbox/mails/${messageId}/ai/translate`), {}));
+  }
+
+  /** What to know before calling or visiting a relation. */
+  aiBrief(type: InboxPartyType, id: number): Promise<CrmAiText> {
+    return firstValueFrom(this.http.post<CrmAiText>(api(`/api/inbox/relations/${type}/${id}/ai/brief`), {}));
   }
 
   card(type: InboxPartyType, id: number): Promise<CrmCard> {

@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, comp
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
-import { CrmApi, type CrmCard as CrmCardData, type CrmTimelineItem } from '../../core/api/crm-api';
+import { CrmApi, type CrmCard as CrmCardData, type CrmFile, type CrmPerson, type CrmTimelineItem } from '../../core/api/crm-api';
+import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
-import type { InboxNote, InboxParty, InboxPartyType, InboxTask } from '../../core/api/inbox-api';
+import { InboxApi, type InboxNote, type InboxParty, type InboxPartyType, type InboxTask } from '../../core/api/inbox-api';
 import type { Country, Customer } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -14,16 +15,18 @@ import { Icon } from '../../shared/icon';
 import { LoadError } from '../../shared/load-error';
 import { Skeleton } from '../../shared/skeleton';
 import { Ui } from '../../shared/ui';
+import { formatBytes } from '../../shared/format-bytes';
+import { CRM_STATUSES } from '../customers/customer-form';
 import { CustomerSheet } from '../customers/customer-sheet';
-import { KIND_WORD, NOTE_ICON, NOTE_LABEL, languageName, statusLabel, statusTone, taskTone, taskWhen, telHref } from './crm-model';
-import { CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
+import { KIND_WORD, NOTE_ICON, NOTE_LABEL, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref } from './crm-model';
+import { CrmAiSheet, CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
 import {
   PARTY_LABEL, STATE_LABEL, STATE_TONE, euroWords, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, partyRoute, rowTime,
 } from './inbox-model';
 import { MailStore } from './mail-store';
 
-type TimelineFilter = 'ALL' | 'MAIL' | 'DOCS' | 'NOTES';
+type TimelineFilter = 'ALL' | 'MAIL' | 'DOCS' | 'NOTES' | 'FILES';
 
 /** One line of the timeline as the card draws it. */
 interface TimelineRow {
@@ -54,7 +57,7 @@ interface FigureCell { label: string; value: string; sub: string | null; warn: b
   selector: 'app-crm-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CustomerSheet],
+  imports: [NgTemplateOutlet, RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CrmAiSheet, CustomerSheet],
   templateUrl: './crm-card.html',
   styleUrl: './crm.scss',
 })
@@ -63,6 +66,7 @@ export class CrmCard {
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
   private readonly crm = inject(CrmApi);
+  private readonly inbox = inject(InboxApi);
   private readonly sales = inject(SalesApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
@@ -78,6 +82,7 @@ export class CrmCard {
 
   readonly filters: readonly { id: TimelineFilter; label: string }[] = [
     { id: 'ALL', label: 'Alles' }, { id: 'MAIL', label: 'Mail' }, { id: 'DOCS', label: 'Documenten' }, { id: 'NOTES', label: 'Notities' },
+    { id: 'FILES', label: 'Bestanden' },
   ];
   readonly card = signal<CrmCardData | null>(null);
   readonly items = signal<CrmTimelineItem[]>([]);
@@ -90,7 +95,18 @@ export class CrmCard {
   readonly noteSheet = signal<{ note: InboxNote | null; kind: InboxNote['kind'] } | null>(null);
   readonly taskSheet = signal<{ task: InboxTask | null } | null>(null);
   readonly moreMenu = signal<MenuPoint | null | false>(false);
-  readonly customerSheet = signal<{ customer: Customer; countries: Country[] } | null>(null);
+  /** The customer's sheet: an existing customer to change, or a new one made from this prospect (prefill, then the CRM's data moves over). */
+  readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: Partial<Customer> | null } | null>(null);
+  readonly statusMenu = signal<MenuPoint | null | false>(false);
+  readonly tagSheet = signal(false);
+  /** The files of this relation's mail, read when "Bestanden" is chosen; null until then. */
+  readonly files = signal<CrmFile[] | null>(null);
+  readonly downloading = signal<number | null>(null);
+  /** The briefing Claude wrote, in its sheet; null when closed. */
+  readonly aiSheet = signal<{ loading: boolean; text: string; error: string | null; keeping: boolean } | null>(null);
+  readonly aiAvailable = computed(() => this.store.summary()?.aiAvailable === true);
+  /** When "Bellen" was tapped: coming back to the app within a quarter of an hour offers to note the call. */
+  private calledAt = 0;
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   readonly many = computed(() => (this.store.summary()?.staff.length ?? 1) > 1);
@@ -140,6 +156,8 @@ export class CrmCard {
         this.items.set([]);
         this.nextCursor.set(null);
         this.filter.set('ALL');
+        this.files.set(null);
+        this.aiSheet.set(null);
         void this.load();
       });
     });
@@ -150,7 +168,18 @@ export class CrmCard {
       seen = changes;
       untracked(() => void this.load(true));
     });
-    inject(DestroyRef).onDestroy(() => { this.destroyed = true; });
+    /* Back in the app after "Bellen": one tap notes the call. */
+    const onVisible = (): void => {
+      if (document.visibilityState !== 'visible' || !this.calledAt) return;
+      const away = Date.now() - this.calledAt;
+      this.calledAt = 0;
+      if (away > 4_000 && away < 15 * 60_000) this.ui.toast('Gebeld?', 'ok', { label: 'Noteren', run: () => this.addNote('CALL') });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      document.removeEventListener('visibilitychange', onVisible);
+    });
   }
 
   /** Reads the card and the first page of its timeline; quiet keeps what is shown until the answer is in. */
@@ -169,6 +198,7 @@ export class CrmCard {
       this.items.set(timeline.items);
       this.nextCursor.set(timeline.nextCursor);
       this.named.emit(card.name);
+      if (this.files() !== null) void this.loadFiles();
     } catch (failure: unknown) {
       if (version !== this.version || this.destroyed || quiet) return;
       this.error.set(messageOf(failure, 'De relatie kon niet worden geladen.'));
@@ -192,6 +222,42 @@ export class CrmCard {
       this.ui.toast(messageOf(failure, 'Oudere regels laden is niet gelukt.'), 'err');
     } finally {
       this.loadingMore.set(false);
+    }
+  }
+
+  /* ------------------------------------------------------------ files */
+
+  setFilter(filter: TimelineFilter): void {
+    this.filter.set(filter);
+    if (filter === 'FILES' && this.files() === null) void this.loadFiles();
+  }
+
+  private async loadFiles(): Promise<void> {
+    const version = this.version;
+    try {
+      const files = await this.crm.files(this.type(), this.id());
+      if (version === this.version && !this.destroyed) this.files.set(files);
+    } catch (failure: unknown) {
+      if (version === this.version) {
+        this.files.set([]);
+        this.ui.toast(messageOf(failure, 'De bestanden konden niet worden geladen.'), 'err');
+      }
+    }
+  }
+
+  fileFacts(file: CrmFile): string {
+    return [formatBytes(file.sizeBytes), file.direction === 'OUT' ? 'van ons' : null, rowTime(file.at, this.store.now())].filter(Boolean).join(' · ');
+  }
+
+  async download(file: CrmFile): Promise<void> {
+    if (this.downloading() !== null) return;
+    this.downloading.set(file.id);
+    try {
+      saveBlob(await this.inbox.attachment(file.id), file.fileName);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Het bestand kon niet worden opgehaald.'), 'err');
+    } finally {
+      this.downloading.set(null);
     }
   }
 
@@ -221,6 +287,40 @@ export class CrmCard {
 
   tel(phone: string): string {
     return telHref(phone);
+  }
+
+  /** "Bellen" was tapped: remembered, so the return to the app can offer to note the call. */
+  called(): void {
+    this.calledAt = Date.now();
+  }
+
+  whatsapp(phone: string): string {
+    return `https://wa.me/${telHref(phone).replace(/^tel:\+?/, '')}`;
+  }
+
+  /** "Bestelt om de 62 dagen · laatste 80 dagen geleden", when the customer has invoices. */
+  buyingLine(card: CrmCardData): string | null {
+    const buying = card.insight;
+    if (!buying || buying.orders === 0 || buying.daysSince === null) return null;
+    const last = buying.daysSince === 0 ? 'laatste factuur vandaag' : buying.daysSince === 1 ? 'laatste factuur gisteren' : `laatste factuur ${buying.daysSince} dagen geleden`;
+    return buying.everyDays ? `Bestelt om de ${buying.everyDays} dagen · ${last}` : `${buying.orders === 1 ? '1 factuur' : buying.orders + ' facturen'} · ${last}`;
+  }
+
+  topLine(card: CrmCardData): string | null {
+    const top = card.insight?.top ?? [];
+    return top.length ? top.map((entry) => `${entry.name} (${entry.quantity})`).join(' · ') : null;
+  }
+
+  /** "Weblogin actief · laatst 3 dec", for a customer with a login on the website. */
+  loginLine(card: CrmCardData): string | null {
+    const login = card.webLogin;
+    if (!login) return null;
+    const state = login.status === 'ACTIVE' ? 'actief' : login.status === 'INVITED' ? 'uitgenodigd' : login.status === 'DISABLED' ? 'uitgezet' : login.status.toLowerCase();
+    return `Weblogin ${state}${login.lastLoginAt ? ' · laatst ' + rowTime(login.lastLoginAt, this.store.now()) : ''}`;
+  }
+
+  personLine(person: CrmPerson): string {
+    return [person.email, person.mails === 1 ? '1 mail' : `${person.mails} mails`, rowTime(person.lastAt, this.store.now())].join(' · ');
   }
 
   siteHref(site: string): string {
@@ -321,12 +421,17 @@ export class CrmCard {
   moreItems(): ContextMenuItem[] {
     const card = this.card();
     if (!card) return [];
-    return [
-      { id: 'call', label: 'Gebeld noteren', iconName: 'phone' },
-      { id: 'meeting', label: 'Gesproken noteren', iconName: 'customers' },
-      { id: 'threads', label: 'Alle gesprekken', hint: card.threads ? String(card.threads) : undefined, iconName: 'inbox', divider: true },
-      { id: 'edit', label: 'Gegevens bewerken', hint: card.type === 'CUSTOMER' ? undefined : 'In het ERP', iconName: 'pencil' },
-    ];
+    const items: ContextMenuItem[] = [];
+    if (this.aiAvailable() && !this.desktop.active()) items.push({ id: 'brief', label: 'Briefing van Claude', hint: 'Voor je belt', iconName: 'auto' });
+    if (card.phone) items.push({ id: 'whatsapp', label: 'WhatsApp', hint: card.phone, iconName: 'send' });
+    items.push({ id: 'call', label: 'Gebeld noteren', iconName: 'phone' });
+    items.push({ id: 'meeting', label: 'Gesproken noteren', iconName: 'customers' });
+    items.push({ id: 'tags', label: 'Labels', hint: card.tags.length ? card.tags.join(', ') : undefined, iconName: 'tag', divider: true });
+    if (card.type === 'CUSTOMER') items.push({ id: 'status', label: 'Status wijzigen', hint: statusLabel(card.status) ?? 'Geen status', iconName: 'activity' });
+    if (card.type === 'PROSPECT') items.push({ id: 'convert', label: 'Klant maken', hint: 'Met alles wat hier staat', iconName: 'customers' });
+    items.push({ id: 'threads', label: 'Alle gesprekken', hint: card.threads ? String(card.threads) : undefined, iconName: 'inbox', divider: true });
+    items.push({ id: 'edit', label: 'Gegevens bewerken', hint: card.type === 'CUSTOMER' ? undefined : 'In het ERP', iconName: 'pencil' });
+    return items;
   }
 
   pickMore(id: string): void {
@@ -335,8 +440,97 @@ export class CrmCard {
     if (!card) return;
     if (id === 'call') this.addNote('CALL');
     else if (id === 'meeting') this.addNote('MEETING');
+    else if (id === 'brief') void this.brief();
+    else if (id === 'whatsapp' && card.phone) window.open(this.whatsapp(card.phone), '_blank', 'noopener');
+    else if (id === 'tags') this.tagSheet.set(true);
+    else if (id === 'status') this.statusMenu.set(null);
+    else if (id === 'convert') void this.makeCustomer(card);
     else if (id === 'threads') void this.router.navigate(['/mail'], { queryParams: { [KIND_WORD[card.type]]: card.id } });
     else if (id === 'edit') void this.edit(card);
+  }
+
+  /* ------------------------------------------------------------ status, labels, briefing */
+
+  openStatus(event: Event | null): void {
+    const rect = this.desktop.active() ? (event?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect() : undefined;
+    this.statusMenu.set(rect ? { x: Math.max(8, rect.left), y: rect.bottom + 4 } : null);
+  }
+
+  statusItems(): ContextMenuItem[] {
+    const current = this.card()?.status ?? null;
+    return CRM_STATUSES.map((status) => ({ id: status.value, label: status.label, checked: current === status.value }));
+  }
+
+  /**
+   * A customer's status is the ERP's own field: saved the way the customer's sheet saves it (the whole customer
+   * through the ERP's own call, so its checks and its Logboek line apply), with only the status changed.
+   */
+  async pickStatus(status: string): Promise<void> {
+    this.statusMenu.set(false);
+    const card = this.card();
+    if (!card || card.type !== 'CUSTOMER' || card.status === status || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const customer = (await this.sales.customers()).find((entry) => entry.id === card.id);
+      if (!customer) throw new Error('Deze klant bestaat niet meer.');
+      /* Without the contact moments in the body the ERP keeps the ones it has (CustomerService.update). */
+      await this.sales.updateCustomer(card.id, { ...customer, crmStatus: status as Customer['crmStatus'], touchpoints: undefined });
+      await this.load(true);
+      this.changed.emit();
+      this.ui.toast(`Status: ${statusLabel(status) ?? status}`);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De status kon niet worden gewijzigd.'), 'err');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  tagsSaved(tags: string[]): void {
+    this.tagSheet.set(false);
+    const card = this.card();
+    if (card) this.card.set({ ...card, tags });
+    this.changed.emit();
+  }
+
+  /** What to know before calling: Claude reads the card and the newest of the timeline, and writes a few Dutch lines. */
+  async brief(): Promise<void> {
+    const type = this.type();
+    const id = this.id();
+    this.aiSheet.set({ loading: true, text: '', error: null, keeping: false });
+    try {
+      const brief = await this.crm.aiBrief(type, id);
+      if (this.aiSheet() && this.id() === id) this.aiSheet.set({ loading: false, text: brief.text, error: null, keeping: false });
+    } catch (failure: unknown) {
+      if (this.aiSheet()) this.aiSheet.set({ loading: false, text: '', error: messageOf(failure, 'De briefing is niet gelukt. Probeer het opnieuw.'), keeping: false });
+    }
+  }
+
+  async keepBrief(text: string): Promise<void> {
+    const sheet = this.aiSheet();
+    const party = this.partyOf();
+    if (!sheet || !party || sheet.keeping) return;
+    this.aiSheet.set({ ...sheet, keeping: true });
+    try {
+      await this.crm.addNote({ partyType: party.type, partyId: party.id, kind: 'NOTE', body: `Briefing (Claude):\n${text}` });
+      this.aiSheet.set(null);
+      this.noteSaved();
+    } catch (failure: unknown) {
+      this.aiSheet.set({ ...sheet, keeping: false });
+      this.ui.toast(messageOf(failure, 'De notitie kon niet worden bewaard.'), 'err');
+    }
+  }
+
+  /** A prospect becomes a customer: the ERP's own new-customer form, filled from the prospect; once saved, the CRM's data moves over. */
+  private async makeCustomer(card: CrmCardData): Promise<void> {
+    try {
+      const countries = await this.sales.countries();
+      const prefill: Partial<Customer> = { company: card.name, email: card.emails[0] ?? '' };
+      if (card.countryCode && countries.some((country) => country.code === card.countryCode)) prefill.countryCode = card.countryCode;
+      if (card.phone) prefill.phone = card.phone;
+      this.customerSheet.set({ customer: null, countries, prefill });
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Het klantformulier kon niet worden geopend.'), 'err');
+    }
   }
 
   /** The customer's own sheet in place; a supplier or prospect has a page of its own in the ERP. */
@@ -349,15 +543,29 @@ export class CrmCard {
     try {
       const [customers, countries] = await Promise.all([this.sales.customers(), this.sales.countries()]);
       const customer = customers.find((entry) => entry.id === card.id);
-      if (customer) this.customerSheet.set({ customer, countries });
+      if (customer) this.customerSheet.set({ customer, countries, prefill: null });
       else this.ui.toast('Deze klant bestaat niet meer.', 'err');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'De klant kon niet worden geopend.'), 'err');
     }
   }
 
-  customerSaved(): void {
+  async customerSaved(customer: Customer): Promise<void> {
+    const made = this.customerSheet()?.customer === null;
     this.customerSheet.set(null);
+    const card = this.card();
+    if (made && card?.type === 'PROSPECT' && customer.id !== null) {
+      /* The prospect is a customer now: its conversations, notes, tasks and labels go with it. */
+      try {
+        await this.crm.convertProspect(card.id, customer.id);
+        this.changed.emit();
+        void this.store.poll();
+        void this.router.navigate(relationLink('CUSTOMER', customer.id));
+      } catch (failure: unknown) {
+        this.ui.toast(messageOf(failure, 'De klant is gemaakt, maar de gegevens van de prospect zijn niet overgezet.'), 'err');
+      }
+      return;
+    }
     void this.load(true);
     this.changed.emit();
   }

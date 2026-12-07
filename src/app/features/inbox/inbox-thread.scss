@@ -208,3 +208,22 @@ app-inbox-thread .ibx-t--phone .ibx-n__head{font-size:12.5px}
 app-inbox-thread .ibx-t--phone .ibx-n__body{font-size:15.5px}
 app-inbox-thread .ibx-t__sheet-body{display:grid;gap:8px;min-width:0}
 app-inbox-thread .ibx-t__sheet-quick{margin:0 0 2px}
+
+/* ---- Claude on a click: the concept button, a mail in Dutch under its text, and the Dutch reading of a concept. */
+app-inbox-thread .ibx-quick--ai{display:inline-flex;flex:none;align-items:center;gap:5px;border-color:transparent;background:var(--rose);color:#fff}
+app-inbox-thread .ibx-quick--ai:disabled{opacity:.7;cursor:progress}
+app-inbox-thread .ios-chip.ibx-quick--ai{background:var(--rose);color:#fff}
+app-inbox-thread .ibx-b__tr{margin-right:8px;padding:0;border:0;background:none;color:var(--rose-dark);font:inherit;font-weight:650;cursor:pointer}
+app-inbox-thread .ibx-b__tr:disabled{opacity:.6;cursor:progress}
+app-inbox-thread .ibx-b__tr:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:4px}
+app-inbox-thread .ibx-b__nl{display:block;margin:8px 0 2px;padding:9px 11px;border-radius:10px;background:color-mix(in srgb,var(--rose) 7%,var(--surface));color:var(--ink);font-size:13.5px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+app-inbox-thread .ibx-b__nl-label{display:flex;align-items:center;gap:5px;margin:0 0 4px;color:var(--rose-dark);font-size:11px;font-weight:720;letter-spacing:.03em;text-transform:uppercase}
+app-inbox-thread .ibx-ai-nl{display:grid;gap:4px;margin:8px 0 0;padding:9px 12px;border-radius:14px;background:color-mix(in srgb,var(--rose) 7%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rose) 18%,transparent)}
+app-inbox-thread .ibx-ai-nl__head{display:flex;align-items:center;gap:6px;color:var(--rose-dark);font-size:11.5px;font-weight:720}
+app-inbox-thread .ibx-ai-nl__head button{display:grid;place-items:center;width:24px;height:24px;margin:-4px -4px -4px auto;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
+app-inbox-thread .ibx-ai-nl__text{max-height:132px;margin:0;overflow-y:auto;color:var(--ink-2);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+@media (hover:hover){app-inbox-thread .ibx-quick--ai:not(:disabled):hover{background:var(--rose-dark)}app-inbox-thread .ibx-b__tr:not(:disabled):hover{text-decoration:underline}}
+app-inbox-thread .ibx-t--phone .ibx-b__nl{font-size:15.5px}
+app-inbox-thread .ibx-t--phone .ibx-b__tr{min-height:32px;font-size:13.5px}
+app-inbox-thread .ibx-t__sheet-body .ibx-ai-nl{margin:0 var(--ios-inset,16px) 8px}
+app-inbox-thread .ibx-t__sheet-body .ibx-ai-nl__text{max-height:30dvh;font-size:15px}
