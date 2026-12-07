@@ -19,9 +19,14 @@
           <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
         </div>
       </div>
-      @if (scope(); as only) {
+      @if (scope() || narrowing().length) {
         <div class="wk-chips mail-list__chips">
-          <button class="wk-chip is-on" type="button" aria-pressed="true" (click)="clearScope()">{{ only.name || 'Eén contact' }}<app-icon name="close" [size]="13" /></button>
+          @if (scope(); as only) {
+            <button class="wk-chip is-on" type="button" aria-pressed="true" (click)="clearScope()">{{ only.name || 'Eén contact' }}<app-icon name="close" [size]="13" /></button>
+          }
+          @for (chip of narrowing(); track chip.label) {
+            <a class="wk-chip is-on" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-icon name="close" [size]="13" /></a>
+          }
         </div>
       }
       <ng-container *ngTemplateOutlet="notices" />

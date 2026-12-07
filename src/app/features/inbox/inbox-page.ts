@@ -136,13 +136,16 @@ export class InboxPage {
     const row = this.openRow();
     return row ? threadName(row) : 'Gesprek';
   });
-  /** The list's heading: the folder, narrowed by a kind of contact when one is chosen. */
-  readonly heading = computed(() => {
-    /* One contact's conversations are shown whole, whatever the folder in the address says. */
-    if (this.scope()) return 'Gesprekken';
-    const folder = FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open';
-    const kind = KINDS.find((entry) => entry.id === this.kind())?.label;
-    return kind ? `${folder} · ${kind}` : folder;
+  /** The list's heading: the folder. One contact's conversations are shown whole, whatever the folder in the address says. */
+  readonly heading = computed(() => (this.scope() ? 'Gesprekken' : FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open'));
+  /** What narrows the list besides the folder, as the desk's chips under the search: each one takes itself away. */
+  readonly narrowing = computed(() => {
+    const chips: { label: string; clear: Record<string, null> }[] = [];
+    const kind = KINDS.find((entry) => entry.id === this.kind());
+    if (kind && !this.scope()) chips.push({ label: kind.label, clear: { soort: null } });
+    const box = this.mailboxId();
+    if (box !== null) chips.push({ label: this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox', clear: { box: null } });
+    return chips;
   });
   readonly emptyTitle = computed(() => {
     switch (this.folder()) {

@@ -23,7 +23,8 @@ app-inbox-page .mail-list__find{padding:6px 12px 10px}
 app-inbox-page .mail-page--desk .mail-search{width:100%}
 app-inbox-page .mail-page--desk .mail-search input{height:34px;border-radius:10px}
 app-inbox-page .mail-list__chips{padding:0 12px 10px}
-app-inbox-page .mail-list__chips .wk-chip app-icon{margin-right:-4px}
+app-inbox-page .mail-list__chips .wk-chip{max-width:100%;text-decoration:none}
+app-inbox-page .mail-list__chips .wk-chip app-icon{flex:none;margin-right:-4px}
 app-inbox-page .mail-page--desk .mail-note{margin:0 12px 10px;border:0;border-radius:10px;padding:8px 10px 8px 12px;font-size:12.5px}
 app-inbox-page .mail-list__rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
 app-inbox-page .mail-list__rows .mail-note{margin-top:10px}
