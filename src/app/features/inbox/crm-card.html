@@ -186,10 +186,12 @@
 <ng-template #itemBody let-item>
   <span class="crm-tl__top">
     <span class="crm-tl__title">{{ item.title }}</span>
-    @if (item.pill; as pill) { <span [class]="'wk-pill crm-tl__pill ' + pill.tone">{{ pill.label }}</span> }
     <span class="crm-tl__time">{{ item.time }}</span>
   </span>
-  @if (item.text) { <span class="crm-tl__text" [class.is-note]="item.kind === 'NOTE'">{{ item.text }}</span> }
+  <!-- The mark of a conversation that waits on us leads the second line, so the subject keeps the whole first one (a phone). -->
+  @if (item.pill || item.text) {
+    <span class="crm-tl__text" [class.is-note]="item.kind === 'NOTE'">@if (item.pill; as pill) { <span [class]="'wk-pill crm-tl__pill ' + pill.tone">{{ pill.label }}</span> }{{ item.text }}</span>
+  }
 </ng-template>
 
 <!-- Sheets and menus at host level, never inside the scrolling pane. -->

@@ -268,17 +268,21 @@ export class CrmTasks {
 
   /**
    * A template is one Dutch text: for a customer who reads another language the server puts it in that language (and
-   * keeps it). When that fails the Dutch text stands in, and the toast says so before anything is sent.
+   * keeps it). When it cannot (no key for Claude, a failure), the Dutch text stands in and the toast says so before
+   * anything is sent.
    */
   private async inLanguage(template: CrmTemplate, language: string | null): Promise<string> {
     const code = (language ?? 'nl').trim().toLowerCase();
     if (!code || code === 'nl') return template.body;
+    let text = template.body;
+    let translated = false;
     try {
-      return (await this.chat.renderTemplate(template.id, code)).text;
-    } catch {
-      this.ui.toast('Vertalen is niet gelukt: de herinnering staat in het Nederlands.', 'err');
-      return template.body;
-    }
+      const rendered = await this.chat.renderTemplate(template.id, code);
+      text = rendered.text;
+      translated = rendered.translated;
+    } catch { /* the Dutch text stands in */ }
+    if (!translated) this.ui.toast('Niet vertaald: de herinnering staat in het Nederlands.', 'err');
+    return text;
   }
 
   async dismiss(item: CrmFollowUp): Promise<void> {

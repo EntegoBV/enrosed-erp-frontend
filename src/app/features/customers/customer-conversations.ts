@@ -67,6 +67,8 @@ const SHOWN = 4;
       .cc-mail { height: 36px; padding: 0 14px; font-size: 14px; }
       .cc-row { min-height: 44px; align-items: center; padding-top: 8px; }
       .cc-row__subject { font-size: 15px; }
+      /* A phone's row has no room for the subject, the time and the mark: what waits on us says more than when. */
+      .cc-row:has(.cc-row__pill) .cc-row__time { display: none; }
     }
   `,
 })
