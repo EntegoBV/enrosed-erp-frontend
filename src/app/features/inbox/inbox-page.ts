@@ -1,14 +1,15 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
-  signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, signal,
+  untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import {
-  InboxApi, type InboxFilter, type InboxMoment, type InboxOwnerFilter, type InboxPartyType, type InboxState, type InboxThreadDetail,
-  type InboxThreadRow,
-} from '../../core/api/inbox-api';
+  ChatApi, chatKeyOfParty, parseChatKey, type ChatFilter, type ChatHit, type ChatKey, type ChatListQuery, type ChatPage, type ChatRow, type ChatUndo,
+} from '../../core/api/chat-api';
+import { InboxApi, type InboxPartyType } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
@@ -18,213 +19,202 @@ import { IosNav } from '../../shared/ios-nav';
 import { IosTabbar } from '../../shared/ios-tabbar';
 import { keyContext } from '../../shared/key-context';
 import { LoadError } from '../../shared/load-error';
-import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { Ui } from '../../shared/ui';
-import { TOPIC_LABEL, relationLink } from './crm-model';
 import { InboxAvatar } from './inbox-avatar';
-import {
-  STATE_LABEL, STATE_TONE, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, rowTime, threadName,
-} from './inbox-model';
+import { InboxChat } from './inbox-chat';
+import { markWords, reminderChoices, reminderDay, rowTime, searchWords, validAddress } from './inbox-model';
+import { KINDS, MailStore, SHOWS, kindOf, showOf, type MailKind } from './mail-store';
 
-/** How many of a contact's ERP moments stand above its conversations before "Alles". */
-const MOMENTS_SHOWN = 3;
-import { InboxThread } from './inbox-thread';
-import { FOLDERS, KINDS, MailStore, folderOf, folderState, kindOf, type MailFolder } from './mail-store';
-
-const OWNER_KEY = 'enrosed.inbox.owner';
 const PAGE = 40;
+/** The most rows the server gives in one answer. */
+const MOST = 100;
 
 /**
  * The unfolded iPhone Duo held sideways (the hinge rule of styles/nav-rail.scss and host-r5): the one phone pose with
- * room for the list and a conversation side by side. They meet on the hinge, 475.5 px from the page's left edge.
+ * room for the list and a chat side by side. They meet on the hinge, 475.5 px from the page's left edge.
  */
 const HINGE_MEDIA = '(hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)';
 
-interface Scope { type: InboxPartyType; id: number; name: string | null }
-
-/** How long a customer's mail may wait before its row says so. */
+/** How long someone's mail may wait before its row says so. */
 const LATE_MS = 48 * 3_600_000;
 
+/** The old words for one relation's mail in the address, each with the kind of chat it now opens. */
+const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
+  { word: 'klant', type: 'CUSTOMER' }, { word: 'leverancier', type: 'SUPPLIER' }, { word: 'prospect', type: 'PROSPECT' }, { word: 'contact', type: 'CONTACT' },
+];
+
+/** A row's menu, or its days for "Herinner mij": the row and where it opens (a desk's pointer; a phone's sheet has none). */
+interface RowMenu { row: ChatRow; point: MenuPoint | null }
+
 /**
- * The conversations of the mail app (/mail, /mail/<id>): the mail of every connected mailbox, each conversation with
- * the customer, supplier or prospect it belongs to and one work state.
+ * The chats of the mail app (/mail; round 7, Emre: "het moet echt gelijk WhatsApp zijn"): one list of everyone we
+ * mail with, newest first, each chat every conversation with that correspondent. No folders: a chat is in the list
+ * until someone says Afgehandeld, and a new mail brings it back by itself.
  *
- * Desk (inside the shell's side bar, mail-app.ts): the list (the folder's name, Mij · Iedereen, search, two-line
- * rows) beside the open conversation, each scrolling on its own. Phone: the kit's iOS bar with the folder as large
- * title, search, chips per kind of contact, one inset group whose rows swipe to Wacht and Afgehandeld, and the
- * folders as the tab bar with "new mail" beside it; a conversation is the next screen. On the unfolded iPhone Duo
- * held sideways the two stand side by side and meet on the hinge.
- * One route serves both addresses (mail.routes.ts), so opening a conversation never rebuilds the list. What is shown
- * is in the address: ?map= (wacht, klaar, alles, ster; none is Open), ?soort= (klanten, leveranciers, prospects,
- * onbekend, meldingen), ?box=<mailbox>, and from the ERP ?klant= / ?leverancier= / ?prospect= for one contact's
- * conversations and ?nieuw=1 (&aan=) for a new mail.
+ * Desk (inside the shell's side bar, mail-app.ts): the list (search, two-line rows, a button for Afgehandeld under
+ * the pointer) beside the open chat, each scrolling on its own. Phone: the kit's iOS bar with "Chats" as large title,
+ * search, one row of chips (Alle, Ongelezen, Te beantwoorden, Afgehandeld), one inset group whose rows swipe right
+ * to Afgehandeld and left to Ongelezen and Meer, and the app's tab bar with "Nieuw bericht" beside it; a chat is the
+ * next screen. On the unfolded iPhone Duo held sideways the two stand side by side and meet on the hinge. The chat
+ * itself is app-inbox-chat (inbox-chat.ts); this page only hosts it.
+ *
+ * What is shown is in the address: ?chat=<key> (the open chat; the list stays as it is while one opens), ?m=<mail>
+ * (a mail to stand at), ?toon= (ongelezen, beantwoorden, afgehandeld, ster; none is Alle), ?soort= (klanten,
+ * leveranciers, contacten, prospects, onbekend, meldingen), ?box=<mailbox>. Old addresses still land: /mail/<id> of
+ * one conversation, ?klant= / ?leverancier= / ?prospect= / ?contact=, ?map= and ?nieuw=1 (&aan=) are translated
+ * once and replaced (readAddress).
+ * Searching looks through every chat, the handled ones too, and through the text of the mails: the mails found
+ * stand under the chats as a group of their own, and one opens its chat at that mail.
  * Fresh mail: the shell's store asks the server every 20 seconds; when its change token moved the list reads itself
- * again, quietly. A row that leaves the shown folder through the open conversation stays until another is opened:
- * nothing jumps under the pointer. Rules in inbox-page.scss, all under app-inbox-page (encapsulation off).
+ * again, quietly, and the open chat is told. The row of the chat being read stays where it stands until another is
+ * opened: nothing jumps under the pointer. Rules in inbox-page.scss, all under app-inbox-page (encapsulation off).
  */
 @Component({
   selector: 'app-inbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Segmented, Skeleton, LoadError, ContextMenu, SwipeActions, InboxAvatar, InboxThread,
-  ],
+  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Skeleton, LoadError, ContextMenu, SwipeActions, InboxAvatar, InboxChat],
   templateUrl: './inbox-page.html',
   styleUrl: './inbox-page.scss',
 })
 export class InboxPage {
   readonly desktop = inject(DesktopViewport);
   readonly store = inject(MailStore);
-  private readonly api = inject(InboxApi);
+  private readonly chats = inject(ChatApi);
+  private readonly inbox = inject(InboxApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly thread = viewChild<InboxThread>('thread');
-  private readonly pane = viewChild<ElementRef<HTMLElement>>('pane');
+  /** The open chat, in whichever layout draws it. */
+  private readonly chatView = viewChild<InboxChat>('chat');
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   private readonly more = viewChild<ElementRef<HTMLElement>>('more');
+  /** What scrolls the rows where the list scrolls on its own (a desk, the Duo's first column); on a phone the page does. */
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
-  /** The conversation in the address (/mail/<id>), bound by the router. */
-  readonly id = input<string | undefined>();
-  readonly threadId = computed(() => {
-    const id = Number(this.id());
-    return Number.isInteger(id) && id > 0 ? id : null;
-  });
-
-  readonly kinds = KINDS;
-  /** The kinds a desk list narrows to with its chips; Meldingen is a place of its own in the side bar. */
-  readonly contactKinds = KINDS.filter((kind) => kind.id !== 'AUTOMATED');
-  readonly ownerOptions: SegmentOption[] = [{ id: 'ME', label: 'Mij' }, { id: 'ALL', label: 'Iedereen' }];
+  /** The phone's chips: Met ster is a filter behind the button, like the kinds. */
+  readonly shows = SHOWS.filter((show) => show.id !== 'STARRED');
 
   /* ------------------------------------------------------------ what is shown (from the address) */
 
-  readonly folder = signal<MailFolder>('OPEN');
-  readonly kind = signal<InboxFilter>('ALL');
+  readonly chatKey = signal<ChatKey | null>(null);
+  /** The mail the open chat stands at: a search hit, an old link to one conversation. */
+  readonly focusMessage = signal<number | null>(null);
+  readonly show = signal<ChatFilter>('ALL');
+  readonly kind = signal<MailKind>('ALL');
   readonly mailboxId = signal<number | null>(null);
-  /** One contact's conversations only (a deep link from the customer's sheet). */
-  readonly scope = signal<Scope | null>(null);
-  readonly owner = signal<InboxOwnerFilter>(restoreOwner());
   readonly query = signal('');
 
-  readonly rows = signal<InboxThreadRow[]>([]);
+  readonly rows = signal<ChatRow[]>([]);
+  /** The mails found by their text, with the words they were found with. */
+  readonly hits = signal<ChatHit[]>([]);
+  private readonly hitWords = signal('');
   readonly nextCursor = signal<string | null>(null);
 
-  /**
-   * One contact's view: what the ERP did with them stands above their conversations (Emre, 2026-12-07: invoices,
-   * quotes and requests "ook gekoppeld hier in de CRM"), the newest three at first, all of them on a click.
-   */
-  readonly moments = signal<InboxMoment[]>([]);
-  readonly momentsCursor = signal<string | null>(null);
-  readonly momentsAll = signal(false);
-  readonly loadingMoments = signal(false);
-  private momentsVersion = 0;
-  readonly momentRows = computed(() => {
-    const now = this.store.now();
-    const all = this.moments();
-    return (this.momentsAll() ? all : all.slice(0, MOMENTS_SHOWN)).map((moment) => ({
-      key: moment.key, title: momentTitle(moment), facts: momentFacts(moment), icon: momentIcon(moment), tone: momentTone(moment),
-      route: momentRoute(moment), time: rowTime(moment.at, now),
-    }));
-  });
-  readonly momentsHidden = computed(() => Math.max(0, this.moments().length - MOMENTS_SHOWN));
-  /** The shown choice answered once: rows and the empty state may show. */
+  /** The list answered once: rows and the empty state may show. */
   readonly ready = signal(false);
   readonly loading = signal(false);
+  /** Another list is on its way (a chip, a kind, a search): the rows in view are still the ones before it. */
+  readonly swapping = signal(false);
   readonly loadingMore = signal(false);
   readonly listError = signal<string | null>(null);
-  /** True on the unfolded iPhone Duo held sideways: list and conversation stand side by side on the hinge. */
+  /** The old address of one conversation is being turned into its chat. */
+  readonly opening = signal(false);
+  /** True on the unfolded iPhone Duo held sideways: list and chat stand side by side on the hinge. */
   readonly split = signal(false);
-  /** Either layout that shows the list beside the conversation. */
+  /** Either layout that shows the list beside the chat. */
   private readonly beside = computed(() => this.desktop.active() || this.split());
-  readonly rowMenu = signal<{ row: InboxThreadRow; point: MenuPoint } | null>(null);
-  /** The open conversation as a row, also when the list does not hold it (a deep link, another folder). */
-  private readonly openFallback = signal<InboxThreadRow | null>(null);
+  readonly rowMenu = signal<RowMenu | null>(null);
+  readonly reminderMenu = signal<RowMenu | null>(null);
+  /** The kinds to narrow to: false closed, null the phone's sheet, a point the desk popover. */
+  readonly filterMenu = signal<MenuPoint | null | false>(false);
+  /** The open chat as a row, also when the list does not hold it (a deep link, another view). */
+  private readonly openFallback = signal<ChatRow | null>(null);
 
   private listVersion = 0;
   private what = '';
+  /** The question the rows in view answer; null before the first answer and after a failed one. */
+  private shown: ChatListQuery | null = null;
+  /** The words of the newest question for the list, answered or not ('' without a search). */
+  private searched = '';
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
-  /** Where the phone's list stood when a conversation opened over it, and whether it was opened from the list. */
+  private addressRead: unknown = null;
+  /** How an old address arrived, kept for the step that replaces it with today's. */
+  private arrival: boolean | null = null;
+  private resolving: number | null = null;
+  /** The phone's back from a chat: a step back in history when the app itself stepped onto the chat, else a step to the list. */
+  private backSteps = false;
+  /** Where the phone's list stood when a chat opened over it. */
   private listScroll = 0;
-  private cameFromList = false;
+  /** Where the open chat stands, or last stood, in the list: J and K go on from there. */
+  private lastIndex = 0;
   private moreObserver: IntersectionObserver | null = null;
   private hinge: MediaQueryList | null = null;
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
-  /**
-   * Meldingen is a place of its own, not a filter inside a folder: automatic mail arrives handled, so "Open, narrowed
-   * to Meldingen" would always be empty. It lists every automatic conversation, whatever its state or owner.
-   */
-  readonly automatic = computed(() => !this.scope() && this.kind() === 'AUTOMATED');
-  readonly narrowed = computed(() => !!this.query().trim() || (this.kind() !== 'ALL' && !this.automatic()) || !!this.scope() || this.mailboxId() !== null);
+  /** Meldingen: automatic senders, newsletters and our own system mail, a place of its own beside the chats. */
+  readonly automatic = computed(() => this.kind() === 'NOTIFICATIONS');
+  readonly searching = computed(() => searchWords(this.query()) !== '');
   readonly openRow = computed(() => {
-    const id = this.threadId();
-    if (id === null) return null;
-    return this.rows().find((row) => row.id === id) ?? (this.openFallback()?.id === id ? this.openFallback() : null);
+    const key = this.chatKey();
+    if (key === null) return null;
+    const fallback = this.openFallback();
+    return this.rows().find((row) => row.key === key) ?? (fallback?.key === key ? fallback : null);
   });
-  /** The name of the open conversation, for the phone's bar. */
+  /** The name of the open chat for the phone's bar: its row, else what the app last called it, else its address. */
   readonly title = computed(() => {
-    const row = this.openRow();
-    return row ? threadName(row) : 'Gesprek';
+    const key = this.chatKey();
+    return this.openRow()?.name ?? (key ? this.store.nameOf(key) ?? parseChatKey(key)?.email : null) ?? 'Chat';
   });
-  /** The list's heading: the folder. One contact's conversations are shown whole, whatever the folder in the address says. */
-  readonly heading = computed(() => (this.scope() ? 'Gesprekken' : this.automatic() ? 'Meldingen' : FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open'));
+  /** The desk list's heading: the side bar's place. */
+  readonly heading = computed(() => (this.automatic() ? 'Meldingen' : this.shows.find((entry) => entry.id === this.show())?.label ?? 'Chats'));
+  readonly phoneTitle = computed(() => (this.automatic() ? 'Meldingen' : 'Chats'));
+  readonly searchHint = computed(() => (this.automatic() ? 'Zoek in de meldingen' : 'Zoek in chats en mails'));
   readonly emptyTitle = computed(() => {
-    if (this.automatic()) return 'Geen meldingen';
-    switch (this.folder()) {
-      case 'OPEN': return 'Niets open';
-      case 'WAITING': return 'Niets in de wacht';
-      case 'DONE': return 'Nog niets afgehandeld';
-      case 'STARRED': return 'Geen gesprekken met een ster';
-      default: return 'Nog geen gesprekken';
+    switch (this.show()) {
+      case 'UNREAD': return 'Niets ongelezen';
+      case 'TO_ANSWER': return 'Niets te beantwoorden';
+      case 'ARCHIVED': return 'Nog niets afgehandeld';
+      default: return this.automatic() ? 'Geen meldingen' : 'Alles afgehandeld';
     }
   });
   readonly syncTime = computed(() => rowTime(this.store.summary()?.lastSyncAt, this.store.now()));
-
-  /** The phone's large title: the app's tabs name the place, the folders are a control under it. */
-  readonly phoneTitle = computed(() => (this.scope() ? 'Gesprekken' : this.automatic() ? 'Meldingen' : 'Inbox'));
-  /** The phone's folders: Open with what waits on us, Wacht, Afgehandeld, Alles (Met ster is a chip beside the kinds). */
-  readonly folderOptions = computed<SegmentOption[]>(() => {
-    const info = this.store.summary();
-    return FOLDERS.filter((folder) => folder.id !== 'STARRED').map((folder) => ({
-      id: folder.id, label: folder.short, count: folder.id === 'OPEN' ? info?.open || null : null,
-    }));
-  });
-  /** The mailbox the list is narrowed to, as a chip that takes itself away. */
-  readonly boxChip = computed(() => {
+  /**
+   * What narrows the list beside its view, each as a chip that takes itself away: the kind, Met ster, the mailbox.
+   * A desk has Meldingen as a place in its side bar, so it is no chip there.
+   */
+  readonly narrowed = computed(() => {
+    const chips: { key: string; label: string; clear: Params }[] = [];
+    const kind = this.kind();
+    if (kind !== 'ALL' && !(kind === 'NOTIFICATIONS' && this.desktop.active())) {
+      chips.push({ key: 'kind', label: KINDS.find((entry) => entry.id === kind)?.label ?? '', clear: { soort: null } });
+    }
+    if (this.show() === 'STARRED') chips.push({ key: 'star', label: 'Met ster', clear: { toon: null } });
     const box = this.mailboxId();
-    return box === null ? null : this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox';
+    if (box !== null) chips.push({ key: 'box', label: this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox', clear: { box: null } });
+    return chips;
   });
+  /** The mails found, as rows: the time, and the words that were searched marked in the line around them. */
+  readonly hitRows = computed(() => {
+    const now = this.store.now();
+    const words = this.hitWords();
+    return this.hits().map((hit) => ({ hit, time: rowTime(hit.sentAt, now), parts: markWords(hit.excerpt || hit.subject, words) }));
+  });
+  /** The cursor goes to the open chat's writing bar: it was opened to write in ("Nieuw bericht", "Mail" on a relation). */
+  readonly writing = computed(() => this.chatKey() !== null && this.store.writing() === this.chatKey());
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    this.route.queryParamMap.pipe(takeUntilDestroyed(destroyRef)).subscribe((params) => {
-      this.folder.set(folderOf(params.get('map')));
-      this.kind.set(kindOf(params.get('soort')));
-      const box = Number(params.get('box'));
-      this.mailboxId.set(Number.isInteger(box) && box > 0 ? box : null);
-      const scope = scopeOf(params.get('klant'), params.get('leverancier'), params.get('prospect'));
-      const before = this.scope();
-      if ((scope?.type ?? null) !== (before?.type ?? null) || (scope?.id ?? null) !== (before?.id ?? null)) this.scope.set(scope);
-      if (params.get('nieuw') === '1') {
-        const to = params.get('aan');
-        this.store.compose(to ? [to] : [], scope ? { type: scope.type, id: scope.id, name: scope.name ?? '' } : null);
-        void this.router.navigate([], { queryParams: { nieuw: null, aan: null }, queryParamsHandling: 'merge', replaceUrl: true });
-      }
-      /* Only a change of what is shown reads the list again; opening a conversation keeps it. */
-      const what = [this.folder(), this.kind(), this.mailboxId(), scope?.type, scope?.id].join('|');
-      if (what !== this.what) {
-        this.what = what;
-        void this.reload();
-      }
-    });
+    /* The address says what is shown. Both halves of it call the same reader, which looks at the address as a whole. */
+    merge(this.route.paramMap, this.route.queryParamMap).pipe(takeUntilDestroyed(destroyRef)).subscribe(() => this.readAddress());
 
-    /* The server said something changed: the list follows quietly, and so does the open conversation. */
+    /* The server said something changed: the list follows quietly, and the open chat is told. */
     let seen = this.store.changes();
     effect(() => {
       const changes = this.store.changes();
@@ -233,30 +223,52 @@ export class InboxPage {
       untracked(() => void this.refresh());
     });
 
-    /* Going back from a conversation on the phone: the list returns where it stood and takes in what changed. */
-    let wasReading = false;
+    /* Going back from a chat on the phone: the list returns where it stood and takes in what changed. */
+    let wasOpen = false;
     effect(() => {
-      const reading = this.threadId() !== null;
+      const open = this.chatKey() !== null;
       const beside = this.beside();
       untracked(() => {
-        if (wasReading && !reading && !beside) {
+        if (wasOpen && !open && !beside) {
           const top = this.listScroll;
-          setTimeout(() => window.scrollTo(0, top), 0);
+          /* After the router's own scroll to the top, which follows every navigation; the second look is for a slow frame. */
+          for (const delay of [0, 80]) {
+            setTimeout(() => { if (!this.destroyed && this.chatKey() === null && window.scrollY !== top) window.scrollTo(0, top); }, delay);
+          }
           void this.reload(true);
         }
-        wasReading = reading;
+        wasOpen = open;
       });
     });
 
-    /* The sentinel under the rows: reaching it reads the next page. */
+    /* A chat opened to write in keeps that only while it is the open one. */
+    effect(() => {
+      const key = this.chatKey();
+      untracked(() => {
+        const writing = this.store.writing();
+        if (writing !== null && writing !== key) this.store.writing.set(null);
+      });
+    });
+    /* "Nieuw bericht" for the chat that is open already: its writing bar takes the cursor at once. */
+    effect(() => {
+      this.store.writeAsks();
+      untracked(() => {
+        const key = this.store.writing();
+        if (key !== null && key === this.chatKey()) this.chatView()?.focusComposer();
+      });
+    });
+
+    /* The sentinel under the rows: reaching it reads the next page. Where the list scrolls on its own, that scroller
+       is the root, so the next page is on its way 240 px before the end there too. */
     effect(() => {
       const sentinel = this.more()?.nativeElement;
+      const root = this.beside() ? this.scroller()?.nativeElement ?? null : null;
       this.moreObserver?.disconnect();
       this.moreObserver = null;
       if (!sentinel || typeof IntersectionObserver === 'undefined') return;
       this.moreObserver = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void this.loadMore();
-      }, { rootMargin: '240px' });
+      }, { root, rootMargin: '240px' });
       this.moreObserver.observe(sentinel);
     });
 
@@ -277,6 +289,8 @@ export class InboxPage {
     });
     destroyRef.onDestroy(() => {
       this.destroyed = true;
+      /* The store outlives the page: a chat that was opened to write in is not opened that way again on return. */
+      this.store.writing.set(null);
       clearTimeout(this.searchTimer);
       this.moreObserver?.disconnect();
       this.hinge?.removeEventListener('change', this.onLayout);
@@ -299,115 +313,220 @@ export class InboxPage {
     box.style.setProperty('--mail-top', `${Math.max(0, Math.round(box.getBoundingClientRect().top + window.scrollY))}px`);
   }
 
+  /* ------------------------------------------------------------ the address */
+
+  /**
+   * Takes what is shown from the address. An old address is translated first and replaced, so the rest of the page
+   * only knows today's words: /mail/<id> asks the server which chat that conversation belongs to; one relation's
+   * mail (?klant= and its kin) is that relation's chat; ?map=klaar and ?map=ster are ?toon=; ?nieuw=1 opens the chat
+   * of the relation or the address to write in, or the people picker.
+   */
+  private readAddress(): void {
+    const snapshot = this.route.snapshot;
+    if (snapshot === this.addressRead) return;
+    this.addressRead = snapshot;
+    const params = snapshot.queryParamMap;
+    const navigation = this.router.currentNavigation();
+    /* A step of the app's own onto a new history entry: the phone's back from a chat can take it back. */
+    const pushed = !!navigation && navigation.trigger === 'imperative' && !navigation.extras.replaceUrl && navigation.previousNavigation !== null;
+    const thread = threadOf(snapshot.paramMap.get('id'));
+    const patch = oldWords(params);
+    /* An old address takes two steps (as it came, then replaced by its translation): the first says how it arrived. */
+    const arrived = this.arrival ?? pushed;
+    this.arrival = thread !== null || patch ? arrived : null;
+    if (thread !== null) {
+      /* The phone shows a waiting screen meanwhile; its back goes where the chat's own will. */
+      this.backSteps = arrived;
+      void this.resolveThread(thread, patch ?? {});
+    } else if (this.resolving !== null) {
+      /* The address moved on (the chat was found, or the reader went back meanwhile): the question is no longer open. */
+      this.resolving = null;
+      this.opening.set(false);
+    }
+    if (thread === null && patch) {
+      const party = partyOf(params);
+      const key = party ? chatKeyOfParty(party.type, party.id) : null;
+      if (key && !params.has('chat')) patch['chat'] = key;
+      if (params.get('nieuw') === '1') {
+        const to = (params.get('aan') ?? '').trim();
+        if (key) this.store.startChat(key);
+        else if (validAddress(to)) void this.store.writeTo(to);
+        else this.store.picking.set({});
+      }
+      void this.router.navigate(['/mail'], { queryParams: patch, queryParamsHandling: 'merge', replaceUrl: true });
+      return;
+    }
+
+    const key = params.get('chat');
+    const message = Number(params.get('m'));
+    this.show.set(showOf(params.get('toon')));
+    this.kind.set(kindOf(params.get('soort')));
+    const box = Number(params.get('box'));
+    this.mailboxId.set(Number.isInteger(box) && box > 0 ? box : null);
+    this.setChat(key !== null && parseChatKey(key) ? key : null, Number.isInteger(message) && message > 0 ? message : null, arrived);
+    /* Only a change of what is shown reads the list again; opening a chat keeps it. */
+    const what = [this.show(), this.kind(), this.mailboxId()].join('|');
+    if (what !== this.what) {
+      this.what = what;
+      void this.reload();
+    }
+  }
+
+  private setChat(key: ChatKey | null, message: number | null, arrived: boolean): void {
+    const before = this.chatKey();
+    if (key !== null && before === null) {
+      this.backSteps = arrived;
+      if (!this.beside()) this.listScroll = window.scrollY;
+    }
+    /* The row of the chat that was being read stayed where it stood; now that another opens (or none) it goes with what the list shows. */
+    if (before !== null && before !== key) this.rows.update((rows) => rows.filter((row) => row.key !== before || this.fits(row)));
+    if (key !== null) {
+      const index = this.rows().findIndex((row) => row.key === key);
+      if (index >= 0) this.lastIndex = index;
+    }
+    this.chatKey.set(key);
+    this.focusMessage.set(key === null ? null : message);
+  }
+
+  /** /mail/<id>: the chat that conversation belongs to takes the address, at the conversation's newest mail. */
+  private async resolveThread(id: number, patch: Record<string, string | null>): Promise<void> {
+    if (this.resolving === id) return;
+    this.resolving = id;
+    this.opening.set(true);
+    try {
+      const found = await this.chats.ofThread(id);
+      if (this.destroyed || this.resolving !== id) return;
+      await this.router.navigate(['/mail'], {
+        queryParams: { ...patch, chat: found.key, m: found.messageId }, queryParamsHandling: 'merge', replaceUrl: true,
+      });
+    } catch (failure: unknown) {
+      if (this.destroyed || this.resolving !== id) return;
+      this.ui.toast(messageOf(failure, 'Dit gesprek kon niet worden geopend.'), 'err');
+      await this.router.navigate(['/mail'], { queryParams: patch, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+  }
+
   /* ------------------------------------------------------------ list */
 
-  /** Reads the first page for the shown choice. Quiet: the rows stay in view meanwhile (a background refresh). */
+  /**
+   * Reads the first page of what is shown. The rows in view stay until the answer is in: no skeleton on every
+   * keystroke or chip, only before the very first answer. Quiet: a background refresh of the same list, which keeps
+   * as many rows as were shown and the open chat's row where it stands.
+   */
   async reload(quiet = false): Promise<void> {
     const version = ++this.listVersion;
-    const keep = quiet ? Math.min(100, Math.max(PAGE, this.rows().length)) : PAGE;
-    if (!quiet) {
-      this.ready.set(false);
-      this.rows.set([]);
-      this.nextCursor.set(null);
-    }
-    void this.loadMoments(quiet);
+    const query = this.listQuery();
+    /* A refresh keeps rows only of the question they answered: with another one on its way (words typed, a chip) it becomes that list. */
+    const fresh = !quiet || JSON.stringify(query) !== JSON.stringify(this.shown);
+    const limit = fresh ? PAGE : Math.min(MOST, Math.max(PAGE, this.rows().length));
+    this.searched = query.q ?? '';
     this.loading.set(true);
+    if (fresh) this.swapping.set(true);
     try {
-      const page = await this.api.threads({ ...this.listQuery(), limit: keep });
+      const page = await this.chats.list({ ...query, limit });
       if (version !== this.listVersion || this.destroyed) return;
-      this.rows.set(this.withOpenRow(page.items));
-      this.nextCursor.set(page.nextCursor);
+      if (fresh) {
+        this.rows.set(page.items);
+        this.nextCursor.set(page.nextCursor);
+        this.scroller()?.nativeElement.scrollTo({ top: 0 });
+      } else {
+        this.takeQuiet(page, limit);
+      }
+      this.shown = query;
+      this.hits.set(page.hits ?? []);
+      this.hitWords.set(this.searched);
       this.listError.set(null);
       this.ready.set(true);
-      /* The scope's name comes with its first row. */
-      const scope = this.scope();
-      const named = page.items.find((row) => row.party && scope && row.party.type === scope.type && row.party.id === scope.id)?.party?.name;
-      if (scope && named && scope.name !== named) this.scope.set({ ...scope, name: named });
+      this.watchMore();
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
-      this.listError.set(messageOf(failure, 'De mail kon niet worden geladen.'));
-      if (!quiet) this.ready.set(true);
+      this.listError.set(messageOf(failure, 'De chats konden niet worden geladen.'));
+      /* Under the error the rows of another view or search would say the wrong thing; a refresh keeps its own. */
+      if (fresh) {
+        this.rows.set([]);
+        this.hits.set([]);
+        this.nextCursor.set(null);
+        this.shown = null;
+      }
+      this.ready.set(true);
     } finally {
-      if (version === this.listVersion) this.loading.set(false);
+      if (version === this.listVersion) {
+        this.loading.set(false);
+        this.swapping.set(false);
+      }
     }
   }
 
   /**
-   * The scoped contact's moments: the first page with the list (quiet: kept in view and as many as were shown), or
-   * the next older page. Without a scope there are none.
+   * A background refresh's answer. One answer holds at most a hundred rows; a list scrolled further keeps its older
+   * rows under the fresh ones (they still follow the old cursor), so it never collapses under the reader.
    */
-  async loadMoments(quiet = false, older = false): Promise<void> {
-    const scope = this.scope();
-    const version = ++this.momentsVersion;
-    if (!scope) {
-      this.moments.set([]);
-      this.momentsCursor.set(null);
-      this.momentsAll.set(false);
-      return;
-    }
-    if (!quiet && !older) {
-      this.moments.set([]);
-      this.momentsCursor.set(null);
-      this.momentsAll.set(false);
-    }
-    const before = older ? this.momentsCursor() : null;
-    if (older && !before) return;
-    this.loadingMoments.set(true);
-    try {
-      const page = await this.api.moments({ type: scope.type, id: scope.id }, before, older ? 30 : Math.min(100, Math.max(30, this.moments().length)));
-      if (version !== this.momentsVersion || this.destroyed) return;
-      if (older) {
-        const known = new Set(this.moments().map((moment) => moment.key));
-        this.moments.update((shown) => [...shown, ...page.items.filter((moment) => !known.has(moment.key))]);
-      } else {
-        this.moments.set(page.items);
+  private takeQuiet(page: ChatPage, limit: number): void {
+    const shown = this.rows();
+    let items = page.items;
+    let cursor = page.nextCursor;
+    const last = items[items.length - 1];
+    if (shown.length > limit && cursor && last) {
+      const fresh = new Set(items.map((row) => row.key));
+      const until = Date.parse(last.lastMessageAt);
+      const older = shown.filter((row) => !fresh.has(row.key) && Date.parse(row.lastMessageAt) <= until);
+      if (older.length) {
+        items = [...items, ...older];
+        cursor = this.nextCursor();
       }
-      this.momentsCursor.set(page.nextCursor);
-      /* A contact without mail has no row to name it; the address book does. */
-      const shown = this.scope();
-      if (shown && !shown.name && page.partyName && shown.type === scope.type && shown.id === scope.id) this.scope.set({ ...shown, name: page.partyName });
-    } catch (failure: unknown) {
-      /* The conversations are what this page is for; a failed side block says so once, on a click only. */
-      if (older && version === this.momentsVersion) this.ui.toast(messageOf(failure, 'Oudere documenten laden is niet gelukt.'), 'err');
-    } finally {
-      if (version === this.momentsVersion) this.loadingMoments.set(false);
     }
+    this.rows.set(this.withOpenRow(items));
+    this.nextCursor.set(cursor);
   }
 
   async loadMore(): Promise<void> {
     const cursor = this.nextCursor();
-    if (!cursor || this.loadingMore() || this.loading()) return;
+    const query = this.shown;
+    if (!cursor || !query || this.loadingMore() || this.loading()) return;
     const version = this.listVersion;
     this.loadingMore.set(true);
+    let added = 0;
     try {
-      const page = await this.api.threads({ ...this.listQuery(), cursor, limit: PAGE });
+      /* The next page of the list in view: its own question, not words typed since. */
+      const page = await this.chats.list({ ...query, cursor, limit: PAGE });
       if (version !== this.listVersion || this.destroyed) return;
-      const known = new Set(this.rows().map((row) => row.id));
-      this.rows.update((rows) => [...rows, ...page.items.filter((row) => !known.has(row.id))]);
+      const known = new Set(this.rows().map((row) => row.key));
+      const next = page.items.filter((row) => !known.has(row.key));
+      added = next.length;
+      this.rows.update((rows) => [...rows, ...next]);
       this.nextCursor.set(page.nextCursor);
     } catch (failure: unknown) {
-      if (version === this.listVersion) this.ui.toast(messageOf(failure, 'Meer gesprekken laden is niet gelukt.'), 'err');
+      if (version === this.listVersion) this.ui.toast(messageOf(failure, 'Meer chats laden is niet gelukt.'), 'err');
     } finally {
       this.loadingMore.set(false);
+      /* A short page can leave the sentinel in view, and the observer only tells when that changes: look again. */
+      if (added > 0) this.watchMore();
     }
   }
 
-  private listQuery() {
-    const scope = this.scope();
-    /* One contact's conversations and Meldingen are shown whole: every state, whoever owns them. */
-    const whole = !!scope || this.automatic();
-    const folder = whole ? 'ALL' : this.folder();
+  /** Looks at the sentinel anew once the rows are drawn: an observer reports again when it starts to watch. */
+  private watchMore(): void {
+    afterNextRender(() => {
+      const sentinel = this.more()?.nativeElement;
+      if (!sentinel || !this.moreObserver) return;
+      this.moreObserver.unobserve(sentinel);
+      this.moreObserver.observe(sentinel);
+    }, { injector: this.injector });
+  }
+
+  private listQuery(): ChatListQuery {
+    const kind = this.kind();
     return {
-      state: folderState(folder), starred: folder === 'STARRED' ? true : undefined, owner: whole ? ('ALL' as const) : this.owner(),
-      filter: scope ? ('ALL' as const) : this.kind(), q: this.query(), partyType: scope?.type, partyId: scope?.id, mailboxId: this.mailboxId() ?? undefined,
+      scope: kind === 'NOTIFICATIONS' ? 'notifications' : 'people', filter: this.show(), kind: kind === 'NOTIFICATIONS' ? 'ALL' : kind,
+      mailboxId: this.mailboxId() ?? undefined, q: searchWords(this.query()) || undefined,
     };
   }
 
-  /** A fresh page never drops the conversation being read: its row stays where it stood until another is opened. */
-  private withOpenRow(items: InboxThreadRow[]): InboxThreadRow[] {
-    const id = this.threadId();
-    if (id === null || !this.beside() || items.some((row) => row.id === id)) return items;
-    const index = this.rows().findIndex((row) => row.id === id);
+  /** A fresh page never drops the chat being read: its row stays where it stood until another is opened. */
+  private withOpenRow(items: ChatRow[]): ChatRow[] {
+    const key = this.chatKey();
+    if (key === null || !this.beside() || items.some((row) => row.key === key)) return items;
+    const index = this.rows().findIndex((row) => row.key === key);
     if (index < 0) return items;
     const kept = [...items];
     kept.splice(Math.min(index, kept.length), 0, this.rows()[index]);
@@ -415,42 +534,32 @@ export class InboxPage {
   }
 
   /**
-   * Something changed on the server: the list again, and the conversation being read asks for itself. Not by its row:
-   * an answered conversation sits in Wacht while the list shows Open, and one read from Wacht or Afgehandeld leaves
-   * that list the moment mail comes in, so the row that is kept in place would never tell.
+   * Something changed on the server: the list again, and the chat being read asks for itself. Not by its row: the
+   * row that is kept in place for the reader would never tell that mail came in.
    */
   private async refresh(): Promise<void> {
-    void this.thread()?.refresh();
+    void this.chatView()?.refresh();
     await this.reload(true);
   }
 
-  /** The phone's folder control: the folder goes into the address, like the desk's side bar links. */
-  setFolder(folder: MailFolder): void {
-    const param = FOLDERS.find((entry) => entry.id === folder)?.param ?? null;
-    void this.router.navigate(['/mail'], { queryParams: { map: param }, queryParamsHandling: 'merge', replaceUrl: true });
-  }
-
-  /** The card of the contact whose conversations are shown. */
-  cardLink(scope: Scope): unknown[] {
-    return relationLink(scope.type, scope.id);
-  }
-
-  /** What a conversation is about, as one quiet word on its row; nothing for automatic mail. */
-  topicOf(row: InboxThreadRow): string | null {
-    return row.topic && row.kind === 'CONVERSATION' ? TOPIC_LABEL[row.topic] : null;
-  }
-
-  setOwner(owner: InboxOwnerFilter): void {
-    if (this.owner() === owner) return;
-    this.owner.set(owner);
-    try { localStorage.setItem(OWNER_KEY, owner); } catch { /* private mode: this session only */ }
-    void this.reload();
+  /** Whether a row belongs in the list as it is shown; a search through Alle shows the handled chats too. */
+  private fits(row: ChatRow): boolean {
+    switch (this.show()) {
+      case 'UNREAD': return row.unread > 0;
+      case 'TO_ANSWER': return row.toAnswer;
+      case 'ARCHIVED': return row.archived;
+      case 'STARRED': return row.starred;
+      default: return !row.archived || this.searched !== '';
+    }
   }
 
   search(value: string): void {
     this.query.set(value);
     clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => void this.reload(), value.trim() ? 260 : 0);
+    /* One letter asks nothing; the list reads again when the words it was asked with are no longer the ones typed. */
+    const words = searchWords(value);
+    if (words === this.searched) return;
+    this.searchTimer = setTimeout(() => void this.reload(), words ? 260 : 0);
   }
 
   clearSearch(event: Event): void {
@@ -459,19 +568,28 @@ export class InboxPage {
     this.search('');
   }
 
-  clearScope(): void {
-    void this.router.navigate([], { queryParams: { klant: null, leverancier: null, prospect: null }, queryParamsHandling: 'merge', replaceUrl: true });
-  }
-
+  /** Everything that narrows the list goes: the words, the kind, Met ster, the mailbox. The view (a chip, a place) stays. */
   clearFilters(): void {
     clearTimeout(this.searchTimer);
-    const hadQuery = !!this.query().trim();
     this.query.set('');
-    if (this.kind() !== 'ALL' || this.scope() || this.mailboxId() !== null) {
-      void this.router.navigate([], { queryParams: { soort: null, box: null, klant: null, leverancier: null, prospect: null }, queryParamsHandling: 'merge', replaceUrl: true });
-      if (!hadQuery) return;
+    const chips = this.narrowed();
+    if (chips.length) {
+      void this.router.navigate(['/mail'], { queryParams: Object.assign({}, ...chips.map((chip) => chip.clear)) as Params, queryParamsHandling: 'merge', replaceUrl: true });
+    } else {
+      void this.reload();
     }
-    void this.reload();
+  }
+
+  /** The same words in Meldingen: a search in the chats does not look through automatic mail. */
+  searchNotices(): void {
+    void this.router.navigate(['/mail'], { queryParams: { soort: 'meldingen', toon: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** The number on a chip: chats with unread mail, chats that wait on us. Meldingen has no counts. */
+  countOf(show: ChatFilter): number {
+    const info = this.store.summary();
+    if (!info || this.automatic()) return 0;
+    return show === 'UNREAD' ? info.unreadChats ?? 0 : show === 'TO_ANSWER' ? info.toAnswer ?? 0 : 0;
   }
 
   /** No mailbox yet, on a server that offers the example one (test, local): one press shows what the app does. */
@@ -481,7 +599,7 @@ export class InboxPage {
     if (this.addingDemo()) return;
     this.addingDemo.set(true);
     try {
-      await this.api.addDemoMailbox();
+      await this.inbox.addDemoMailbox();
       await Promise.all([this.store.loadMailboxes(), this.store.poll()]);
       await this.reload();
     } catch (failure: unknown) {
@@ -491,189 +609,282 @@ export class InboxPage {
     }
   }
 
-  compose(): void {
-    const scope = this.scope();
-    this.store.compose([], scope ? { type: scope.type, id: scope.id, name: scope.name ?? '' } : null);
-  }
-
   /* ------------------------------------------------------------ rows */
 
-  nameOf(row: InboxThreadRow): string {
-    return threadName(row);
+  /** Someone's mail that has waited more than two days for our answer: its time is tinted, here and on the phone. */
+  lateOf(row: ChatRow): boolean {
+    return row.toAnswer && row.kind === 'CONVERSATION' && row.lastDirection === 'IN' && this.store.now() - Date.parse(row.lastMessageAt) > LATE_MS;
   }
 
-  stateLabel(state: InboxState): string {
-    return STATE_LABEL[state];
-  }
-
-  stateTone(state: InboxState): string {
-    return STATE_TONE[state];
-  }
-
-  /** A conversation that has waited more than two days for our answer: its time is tinted, here and on the phone. */
-  lateOf(row: InboxThreadRow): boolean {
-    return row.state === 'OPEN' && row.kind === 'CONVERSATION' && row.lastDirection === 'IN' && this.store.now() - Date.parse(row.lastMessageAt) > LATE_MS;
-  }
-
-  rowTime(at: string): string {
+  timeOf(at: string): string {
     return rowTime(at, this.store.now());
   }
 
-  /** A row says its state only where the list mixes them: in Open every row is open, and the folder's name says so. */
-  showPill(row: InboxThreadRow): boolean {
-    /* Automatic mail is handled on arrival; a row there says its state only when someone took it up again. */
-    if (this.automatic()) return row.state !== 'DONE';
-    const folder = this.scope() ? 'ALL' : this.folder();
-    return folder === 'ALL' || folder === 'STARRED' || row.state !== folder;
+  /** "Herinnering morgen": the day a chat comes back by itself, for the clock on its row. */
+  reminderOf(row: ChatRow): string | null {
+    const day = reminderDay(row.reminderOn, this.store.now());
+    return day ? `Herinnering ${day}` : null;
   }
 
-  /** The open conversation changed (read, state, party, a sent answer): its row follows, and so do the counts. */
-  rowChanged(row: InboxThreadRow | InboxThreadDetail): void {
-    const next = asRow(row);
-    this.openFallback.set(next);
-    this.rows.update((rows) => rows.map((entry) => (entry.id === next.id ? next : entry)));
+  /** A handled chat says so where the list holds the others too: among search results, beside its open chat. */
+  pillOf(row: ChatRow): string | null {
+    return row.archived && this.show() !== 'ARCHIVED' ? 'Afgehandeld' : null;
+  }
+
+  /** The open chat changed (read, Afgehandeld, a sent mail, a link): its row follows where it stands, and so do the counts. */
+  chatChanged(row: ChatRow): void {
+    this.openFallback.set(row);
+    this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
     void this.store.poll();
   }
 
-  /** A conversation opened by its address alone (a deep link): its row gives the phone bar its name. */
-  threadLoaded(row: InboxThreadRow): void {
-    this.openFallback.set(asRow(row));
+  /**
+   * The open chat got another key (its address was linked to a relation, a first mail went to someone known): the
+   * address follows without a new history entry and without moving the reader, and its row takes the new key (or
+   * leaves, when the relation's chat already has a row).
+   */
+  chatMoved(key: ChatKey): void {
+    const before = this.chatKey();
+    if (before === null || before === key) return;
+    const known = this.openFallback();
+    this.rows.update((rows) => {
+      const listed = rows.some((row) => row.key === key);
+      return rows.flatMap((row) => (row.key !== before ? [row] : listed ? [] : [known?.key === key ? known : { ...row, key }]));
+    });
+    void this.router.navigate(['/mail'], { queryParams: { chat: key, m: null }, queryParamsHandling: 'merge', replaceUrl: true, scroll: 'manual' });
+    void this.store.poll();
   }
 
-  /** A state change from the list itself (a swipe, the right-click menu): the row leaves a folder it no longer fits. */
-  async quickState(row: InboxThreadRow, state: InboxState, undo = true): Promise<void> {
-    const before = { state: row.state, followUpOn: row.followUpOn };
-    try {
-      const next = await this.api.setState(row.id, state, null);
-      this.placeRow(next);
-      if (undo) {
-        this.ui.toast(STATE_LABEL[state], 'ok', {
-          label: 'Ongedaan maken',
-          run: () => void this.api.setState(row.id, before.state, before.followUpOn).then(() => { void this.reload(true); void this.store.poll(); }, () => undefined),
-        });
-      }
-      void this.store.poll();
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'De status kon niet worden gewijzigd.'), 'err');
+  /** The chat asks to be left (Afgehandeld on a phone, a contact that was removed): back to the list; beside the list its place empties. */
+  chatClosed(): void {
+    if (this.beside()) void this.router.navigate(['/mail'], { queryParams: { chat: null, m: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    else this.closeChat();
+  }
+
+  /** The phone's back from a chat: the screen it was opened from, or the list. */
+  closeChat(): void {
+    if (this.backSteps) {
+      this.location.back();
+    } else {
+      void this.router.navigate(['/mail'], { queryParams: { chat: null, m: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
   }
 
-  swiped(row: InboxThreadRow, side: 'start' | 'end'): void {
-    if (side === 'end') void this.quickState(row, row.state === 'DONE' ? 'OPEN' : 'DONE');
-    else if (row.state !== 'DONE') void this.quickState(row, row.state === 'OPEN' ? 'WAITING' : 'OPEN');
-  }
+  /* ------------------------------------------------------------ acting from the list */
 
-  private placeRow(row: InboxThreadRow): void {
-    const folder = this.scope() ? 'ALL' : this.folder();
-    const fits = folder === 'ALL' || folder === 'STARRED' || row.state === folder;
-    const reading = row.id === this.threadId() && this.beside();
-    this.rows.update((rows) => (fits || reading ? rows.map((entry) => (entry.id === row.id ? row : entry)) : rows.filter((entry) => entry.id !== row.id)));
-    if (reading) void this.thread()?.refresh();
-  }
-
-  openRowMenu(event: MouseEvent, row: InboxThreadRow): void {
-    event.preventDefault();
-    this.rowMenu.set({ row, point: { x: event.clientX, y: event.clientY } });
-  }
-
-  rowMenuItems(row: InboxThreadRow): ContextMenuItem[] {
-    const states: ContextMenuItem[] = (['OPEN', 'WAITING', 'DONE'] as InboxState[])
-      .filter((state) => state !== row.state)
-      .map((state) => ({ id: `state:${state}`, label: STATE_LABEL[state], iconName: state === 'DONE' ? 'tick' : state === 'WAITING' ? 'recent' : 'inbox' }));
-    return [
-      ...states,
-      { id: 'read', label: row.unread ? 'Als gelezen markeren' : 'Als ongelezen markeren', iconName: 'mail', divider: true },
-      { id: 'star', label: row.starred ? 'Ster weghalen' : 'Ster geven', iconName: row.starred ? 'star-fill' : 'star' },
-    ];
-  }
-
-  pickRowMenu(row: InboxThreadRow, id: string): void {
-    this.rowMenu.set(null);
-    if (id.startsWith('state:')) void this.quickState(row, id.slice('state:'.length) as InboxState);
-    else if (id === 'read') void this.rowAction(() => this.api.setRead(row.id, row.unread));
-    else if (id === 'star') void this.rowAction(() => this.api.setStarred(row.id, !row.starred));
-  }
-
-  private async rowAction(action: () => Promise<InboxThreadRow>): Promise<void> {
+  /**
+   * Afgehandeld, or back among the chats, from the list itself (a swipe, the button under the pointer, the menu).
+   * The row follows at once, as the finger expects; the server's answer comes after it, and a refusal reads the list
+   * again. Handled means read too, so the count on the Chats tab follows what was dealt with: that goes on behind
+   * the toast (a sender with many unread conversations takes a while), and "Ongedaan maken" puts both back.
+   */
+  async archiveRow(row: ChatRow, archived: boolean): Promise<void> {
+    const reads = archived && row.unread > 0;
+    this.place(archived ? { ...row, archived: true, toAnswer: false, unread: 0 } : { ...row, archived: false }, false);
     try {
-      const next = await action();
-      this.rows.update((rows) => rows.map((entry) => (entry.id === next.id ? next : entry)));
-      if (next.id === this.threadId()) void this.thread()?.refresh();
+      const answer = await this.chats.setArchived(row.key, archived);
+      this.place(reads ? { ...answer.chat, unread: 0 } : answer.chat);
+      const read = reads ? this.chats.setRead(row.key, true).then((next) => this.place(next), () => undefined) : Promise.resolve();
+      if (archived) this.ui.toast('Afgehandeld', 'ok', { label: 'Ongedaan maken', run: () => void read.then(() => this.undoArchive(row.key, answer.undo, reads)) });
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, archived ? 'Afhandelen is niet gelukt.' : 'Terugzetten is niet gelukt.'), 'err');
+      void this.reload(true);
+    }
+  }
+
+  private async undoArchive(key: ChatKey, undo: ChatUndo[], unread: boolean): Promise<void> {
+    try {
+      await this.chats.setArchived(key, false, undo);
+      if (unread) await this.chats.setRead(key, false).catch(() => undefined);
+      if (key === this.chatKey()) void this.chatView()?.refresh();
+      void this.reload(true);
       void this.store.poll();
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
+    }
+  }
+
+  toggleRead(row: ChatRow): void {
+    void this.act(() => this.chats.setRead(row.key, row.unread > 0));
+  }
+
+  toggleStar(row: ChatRow): void {
+    void this.act(() => this.chats.setStarred(row.key, !row.starred));
+  }
+
+  private async act(action: () => Promise<ChatRow>): Promise<void> {
+    try {
+      this.place(await action());
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Dat is niet gelukt.'), 'err');
     }
   }
 
-  /** The phone's back from a conversation: the list it was opened from, or the list of this folder. */
-  closeThread(): void {
-    if (this.cameFromList) {
-      this.cameFromList = false;
-      this.location.back();
-    } else {
-      void this.router.navigate(['/mail'], { queryParamsHandling: 'preserve', replaceUrl: true });
+  /**
+   * A row after something was done to it from the list: it follows where it stands, or leaves a list it no longer
+   * fits. The row of the chat being read stays beside its chat. Once the server answered (`settled`) that chat reads
+   * itself again and the counts follow.
+   */
+  private place(row: ChatRow, settled = true): void {
+    const reading = row.key === this.chatKey();
+    const stays = this.fits(row) || (reading && this.beside());
+    this.rows.update((rows) => (stays ? rows.map((entry) => (entry.key === row.key ? row : entry)) : rows.filter((entry) => entry.key !== row.key)));
+    if (!settled) return;
+    if (reading) {
+      this.openFallback.set(row);
+      void this.chatView()?.refresh();
     }
+    void this.store.poll();
+  }
+
+  /** A full swipe to the right: Afgehandeld, the house's "done" side; on a handled chat it puts it back. */
+  swiped(row: ChatRow, side: 'start' | 'end'): void {
+    if (side === 'start') void this.archiveRow(row, !row.archived);
+  }
+
+  /** The row's menu: a right click on a desk, "Meer" behind a phone's swipe to the left. */
+  openRowMenu(event: MouseEvent | null, row: ChatRow): void {
+    event?.preventDefault();
+    this.rowMenu.set({ row, point: event ? { x: event.clientX, y: event.clientY } : null });
+  }
+
+  rowMenuItems(row: ChatRow): ContextMenuItem[] {
+    const items: ContextMenuItem[] = [
+      row.archived ? { id: 'archive', label: 'Terugzetten', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'tick' },
+      { id: 'read', label: row.unread > 0 ? 'Als gelezen markeren' : 'Als ongelezen markeren', iconName: 'mail' },
+      { id: 'star', label: row.starred ? 'Ster weghalen' : 'Ster geven', iconName: row.starred ? 'star-fill' : 'star' },
+    ];
+    /* A reminder brings a chat back among the ones to answer; a handled chat is put back first. */
+    if (!row.archived) items.push({ id: 'remind', label: 'Herinner mij', hint: reminderDay(row.reminderOn, this.store.now()) ?? undefined, iconName: 'recent' });
+    return items;
+  }
+
+  pickRowMenu(menu: RowMenu, id: string): void {
+    this.rowMenu.set(null);
+    /* The row as it is now: the menu may have stood open while mail came in. */
+    const row = this.rows().find((entry) => entry.key === menu.row.key) ?? menu.row;
+    if (id === 'archive') void this.archiveRow(row, !row.archived);
+    else if (id === 'read') this.toggleRead(row);
+    else if (id === 'star') this.toggleStar(row);
+    else if (id === 'remind') this.reminderMenu.set({ row, point: menu.point });
+  }
+
+  /** "Herinner mij": the days the chat can come back on, the chosen one ticked; a set day can be taken away. */
+  reminderItems(row: ChatRow): ContextMenuItem[] {
+    const items: ContextMenuItem[] = reminderChoices(this.store.now()).map((choice) => ({
+      id: choice.date ?? '', label: choice.label, hint: choice.hint, checked: row.reminderOn === choice.date,
+    }));
+    if (row.reminderOn) items.push({ id: 'none', label: 'Geen herinnering', divider: true });
+    return items;
+  }
+
+  pickReminder(row: ChatRow, id: string): void {
+    this.reminderMenu.set(null);
+    void this.act(() => this.chats.setReminder(row.key, id === 'none' ? null : id));
+  }
+
+  /* ------------------------------------------------------------ the kinds */
+
+  openFilter(event: Event | null): void {
+    const rect = this.desktop.active() ? (event?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect() : undefined;
+    this.filterMenu.set(rect ? { x: Math.max(8, rect.left), y: rect.bottom + 4 } : null);
+  }
+
+  /**
+   * What the list can be narrowed to, the chosen ones ticked: the kinds, Met ster, and on a phone the mailboxes when
+   * there are several. A desk has Meldingen and the mailboxes as places in its side bar.
+   */
+  filterItems(): ContextMenuItem[] {
+    const desk = this.desktop.active();
+    const kind = this.kind();
+    const boxes = desk ? [] : this.store.mailboxes() ?? [];
+    return [
+      ...KINDS.filter((entry) => !desk || entry.id !== 'NOTIFICATIONS').map((entry) => ({ id: entry.param, label: entry.label, iconName: entry.icon, checked: kind === entry.id })),
+      { id: 'ster', label: 'Met ster', iconName: 'star', checked: this.show() === 'STARRED', divider: true },
+      ...(boxes.length > 1 ? boxes.map((box, index) => ({ id: `box:${box.id}`, label: box.email, iconName: 'mail', checked: this.mailboxId() === box.id, divider: index === 0 })) : []),
+    ];
+  }
+
+  /** A second choice of the same one lets go of it. */
+  pickFilter(id: string): void {
+    this.filterMenu.set(false);
+    const box = id.startsWith('box:') ? Number(id.slice('box:'.length)) : null;
+    const queryParams: Params = box !== null ? { box: this.mailboxId() === box ? null : box }
+      : id === 'ster' ? { toon: this.show() === 'STARRED' ? null : 'ster' } : { soort: this.kind() === kindOf(id) ? null : id };
+    void this.router.navigate(['/mail'], { queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   /* ------------------------------------------------------------ keys (desk) */
 
-  /** J/K walk the list, R answers, E marks Afgehandeld, C writes a new mail: only on a desk, never while typing or under a sheet. */
+  /**
+   * J/K walk the list, R goes to the writing bar, E marks Afgehandeld, U turns read and unread, C starts a new
+   * message, "/" goes to the search: only on a desk, never while typing or under a sheet.
+   */
   @HostListener('window:keydown', ['$event'])
   onKey(event: KeyboardEvent): void {
     if (!this.desktop.active() || event.defaultPrevented || event.altKey) return;
     const context = keyContext(event, null);
     if (context.typing || context.overlayOpen || context.mod) return;
     const key = event.key.toLowerCase();
+    const open = this.openRow();
     if (key === 'j' || key === 'k') {
       const rows = this.rows();
       if (!rows.length) return;
-      const at = rows.findIndex((row) => row.id === this.threadId());
-      const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + (key === 'j' ? 1 : -1)));
-      if (rows[next].id === this.threadId()) return;
+      const at = rows.findIndex((row) => row.key === this.chatKey());
+      /* Without an open chat in the list: J takes the row where the last one stood, K the one above it. */
+      const next = Math.min(rows.length - 1, Math.max(0, at >= 0 ? at + (key === 'j' ? 1 : -1) : this.lastIndex - (key === 'j' ? 0 : 1)));
+      if (next === at) return;
       event.preventDefault();
-      void this.router.navigate(['/mail', rows[next].id], { queryParamsHandling: 'preserve' });
-      afterNextRender(() => this.host.nativeElement.querySelector(`[data-row="${rows[next].id}"]`)?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
-    } else if (key === 'r' && this.thread()) {
+      void this.router.navigate(['/mail'], { queryParams: { chat: rows[next].key, m: null }, queryParamsHandling: 'merge' });
+      afterNextRender(() => this.host.nativeElement.querySelector(`[data-row="${CSS.escape(rows[next].key)}"]`)?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+    } else if (key === 'r' && this.chatView()) {
       event.preventDefault();
-      this.thread()?.reply();
-    } else if (key === 'e' && this.thread()) {
+      this.chatView()?.focusComposer();
+    } else if (key === 'e' && this.chatView() && !open?.archived) {
       event.preventDefault();
-      void this.thread()?.setState('DONE');
+      void this.chatView()?.archive();
+    } else if (key === 'u' && open) {
+      event.preventDefault();
+      this.toggleRead(open);
     } else if (key === 'c' && this.hasMailbox()) {
       event.preventDefault();
-      this.compose();
+      this.store.compose();
+    } else if (key === '/') {
+      const field = this.host.nativeElement.querySelector<HTMLInputElement>('[data-page-search]');
+      if (!field) return;
+      event.preventDefault();
+      field.focus();
+      field.select();
     }
   }
+}
 
-  /** The phone remembers where its list stood before a conversation covers it. */
-  @HostListener('click', ['$event'])
-  rememberScroll(event: Event): void {
-    if (!(event.target instanceof Element) || !event.target.closest('.ibx-row')) return;
-    this.cameFromList = true;
-    if (!this.beside()) this.listScroll = window.scrollY;
+/** The conversation of an old /mail/<id> address; null for today's /mail. */
+function threadOf(id: string | null): number | null {
+  const thread = Number(id);
+  return id !== null && Number.isInteger(thread) && thread > 0 ? thread : null;
+}
+
+/** The relation whose mail an old address asked for (?klant=12): the first of the old words with a usable id. */
+function partyOf(params: ParamMap): { type: InboxPartyType; id: number } | null {
+  for (const entry of PARTY_WORDS) {
+    const id = Number(params.get(entry.word));
+    if (params.has(entry.word) && Number.isInteger(id) && id > 0) return { type: entry.type, id };
   }
+  return null;
 }
 
-function restoreOwner(): InboxOwnerFilter {
-  try {
-    return localStorage.getItem(OWNER_KEY) === 'ME' ? 'ME' : 'ALL';
-  } catch {
-    return 'ALL';
+/**
+ * The old words of an address as what to change in it: every one of them goes, and ?map=klaar and ?map=ster come
+ * back as ?toon= (the other folders are gone: Alle holds them). Null for an address without old words.
+ */
+function oldWords(params: ParamMap): Record<string, string | null> | null {
+  const patch: Record<string, string | null> = {};
+  for (const word of ['map', 'nieuw', 'aan', ...PARTY_WORDS.map((entry) => entry.word)]) {
+    if (params.has(word)) patch[word] = null;
   }
-}
-
-function scopeOf(customer: string | null, supplier: string | null, prospect: string | null): Scope | null {
-  const pick = (value: string | null, type: InboxPartyType): Scope | null => {
-    const id = Number(value);
-    return value && Number.isInteger(id) && id > 0 ? { type, id, name: null } : null;
-  };
-  return pick(customer, 'CUSTOMER') ?? pick(supplier, 'SUPPLIER') ?? pick(prospect, 'PROSPECT');
-}
-
-/** The list's fields of a conversation, without its mails. */
-function asRow(row: InboxThreadRow | InboxThreadDetail): InboxThreadRow {
-  const { id, mailboxId, mailbox, subject, snippet, lastMessageAt, lastDirection, messageCount, unread, starred, hasAttachments, state, followUpOn, assignee,
-    assigneeName, kind, party, counterpartName, counterpartEmail, topic, urgent, language } = row;
-  return { id, mailboxId, mailbox, subject, snippet, lastMessageAt, lastDirection, messageCount, unread, starred, hasAttachments, state, followUpOn, assignee,
-    assigneeName, kind, party, counterpartName, counterpartEmail, topic, urgent, language };
+  if (!Object.keys(patch).length) return null;
+  const map = params.get('map');
+  if (!params.has('toon') && (map === 'klaar' || map === 'ster')) patch['toon'] = map === 'klaar' ? 'afgehandeld' : 'ster';
+  return patch;
 }

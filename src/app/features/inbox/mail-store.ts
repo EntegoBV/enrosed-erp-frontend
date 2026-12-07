@@ -1,63 +1,76 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import {
-  InboxApi, type InboxFilter, type InboxMailbox, type InboxMailboxes, type InboxParty, type InboxStateFilter, type InboxSummary,
-} from '../../core/api/inbox-api';
+import { Router } from '@angular/router';
+import { ChatApi, chatKeyOfAddress, chatKeyOfParty, type ChatFilter, type ChatKey, type ChatKind } from '../../core/api/chat-api';
+import { InboxApi, type InboxMailbox, type InboxMailboxes, type InboxParty, type InboxSummary } from '../../core/api/inbox-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { WorkQueue } from '../../core/api/work-queue';
 import type { IosTab } from '../../shared/ios-tabbar';
+import { validAddress } from './inbox-model';
 import { MailPush } from './mail-push';
 
-/** A folder of the mail app: one of the three states, everything, or the starred conversations. */
-export type MailFolder = 'OPEN' | 'WAITING' | 'DONE' | 'ALL' | 'STARRED';
-
-export const FOLDERS: readonly { id: MailFolder; label: string; short: string; icon: string; param: string | null }[] = [
-  { id: 'OPEN', label: 'Open', short: 'Open', icon: 'inbox', param: null },
-  { id: 'WAITING', label: 'Wacht', short: 'Wacht', icon: 'recent', param: 'wacht' },
-  { id: 'DONE', label: 'Afgehandeld', short: 'Klaar', icon: 'tick', param: 'klaar' },
-  { id: 'ALL', label: 'Alles', short: 'Alles', icon: 'mail', param: 'alles' },
-  { id: 'STARRED', label: 'Met ster', short: 'Ster', icon: 'star', param: 'ster' },
+/**
+ * What the chat list shows, with its word in the address (?toon=): every chat that is not handled (none), or one
+ * narrower view. `label` names the place in the desk's side bar, `chip` the phone's chip.
+ */
+export const SHOWS: readonly { id: ChatFilter; label: string; chip: string; icon: string; param: string | null }[] = [
+  { id: 'ALL', label: 'Chats', chip: 'Alle', icon: 'inbox', param: null },
+  { id: 'UNREAD', label: 'Ongelezen', chip: 'Ongelezen', icon: 'mail', param: 'ongelezen' },
+  { id: 'TO_ANSWER', label: 'Te beantwoorden', chip: 'Te beantwoorden', icon: 'reply', param: 'beantwoorden' },
+  { id: 'ARCHIVED', label: 'Afgehandeld', chip: 'Afgehandeld', icon: 'tick', param: 'afgehandeld' },
+  { id: 'STARRED', label: 'Met ster', chip: 'Met ster', icon: 'star', param: 'ster' },
 ];
 
-/** The kinds of contact a list can be narrowed to, with their word in the address (?soort=). */
-export const KINDS: readonly { id: InboxFilter; label: string; icon: string; param: string }[] = [
+/** A kind of correspondent, or Meldingen: the other half of the mail (automatic senders, newsletters, our own system mail). */
+export type MailKind = ChatKind | 'NOTIFICATIONS';
+
+/** The kinds a list can be narrowed to, with their word in the address (?soort=). */
+export const KINDS: readonly { id: Exclude<MailKind, 'ALL'>; label: string; icon: string; param: string }[] = [
   { id: 'CUSTOMER', label: 'Klanten', icon: 'customers', param: 'klanten' },
   { id: 'SUPPLIER', label: 'Leveranciers', icon: 'suppliers', param: 'leveranciers' },
+  { id: 'CONTACT', label: 'Contacten', icon: 'book', param: 'contacten' },
   { id: 'PROSPECT', label: 'Prospects', icon: 'search', param: 'prospects' },
   { id: 'UNLINKED', label: 'Onbekend', icon: 'info', param: 'onbekend' },
-  { id: 'AUTOMATED', label: 'Meldingen', icon: 'bell', param: 'meldingen' },
+  { id: 'NOTIFICATIONS', label: 'Meldingen', icon: 'bell', param: 'meldingen' },
 ];
 
-/** The three places of the app: the mail, the relations, what to follow up. */
+/** The places of the app: the chats, the relations, what to follow up, the quotes on their way. */
 export type MailSection = 'inbox' | 'relations' | 'tasks' | 'pipeline';
 
-export function folderOf(param: string | null | undefined): MailFolder {
-  return FOLDERS.find((folder) => folder.param === param)?.id ?? 'OPEN';
+export function showOf(param: string | null | undefined): ChatFilter {
+  return SHOWS.find((show) => show.param === param)?.id ?? 'ALL';
 }
 
-export function kindOf(param: string | null | undefined): InboxFilter {
+export function kindOf(param: string | null | undefined): MailKind {
   return KINDS.find((kind) => kind.param === param)?.id ?? 'ALL';
 }
 
-/** The state a folder asks the server for; Met ster looks through every state. */
-export function folderState(folder: MailFolder): InboxStateFilter {
-  return folder === 'STARRED' ? 'ALL' : folder;
+/** What a chat that is opened to write in starts with: a text and a subject that wait in its writing bar, the name its bar shows meanwhile. */
+export interface ChatStart {
+  text?: string;
+  subject?: string;
+  name?: string;
 }
+
+/** Old words of the address that an opened chat takes away with it (see inbox-page.ts, "old addresses"). */
+const OLD_WORDS = { nieuw: null, aan: null, klant: null, leverancier: null, prospect: null, contact: null, map: null } as const;
 
 /** How often the open mail app asks whether anything changed (one cheap call). */
 const POLL_MS = 20_000;
 
 /**
  * What the mail app's shell and its screens share: the summary (counts, staff, the state of the connections), the
- * mailboxes, the clock, and the one "new mail" form. The shell keeps it fresh while the app is open: a cheap summary
- * every 20 seconds and whenever the app comes back into view; `changes` moves when the server's change token did,
- * and the lists then read themselves again, quietly.
+ * mailboxes, the clock, and the way into a chat to write in ("Nieuw bericht"). The shell keeps it fresh while the app
+ * is open: a cheap summary every 20 seconds and whenever the app comes back into view; `changes` moves when the
+ * server's change token did, and the lists then read themselves again, quietly.
  */
 @Injectable({ providedIn: 'root' })
 export class MailStore {
   private readonly api = inject(InboxApi);
+  private readonly chats = inject(ChatApi);
   private readonly crm = inject(CrmApi);
   private readonly work = inject(WorkQueue);
   private readonly push = inject(MailPush);
+  private readonly router = inject(Router);
 
   readonly summary = signal<InboxSummary | null>(null);
   /** The mailboxes with what the server offers (Google set up or not, the example mailbox); null until read once. */
@@ -66,15 +79,21 @@ export class MailStore {
   readonly now = signal(Date.now());
   /** Counts up each time the server says something changed. */
   readonly changes = signal(0);
-  /** The new mail being written, with what it starts from; null when no form is open. */
-  readonly composing = signal<{ to: string[]; party: InboxParty | null; text?: string; subject?: string } | null>(null);
-  /** A text waiting to be put in the answer of a conversation (a reminder chosen on Opvolgen); the conversation takes it once. */
+  /** "Nieuw bericht" without a person yet: the people picker is open, with what waits for whoever is chosen; null when closed. */
+  readonly picking = signal<ChatStart | null>(null);
+  /** The chat whose writing bar takes the cursor when it opens (a new chat, "Mail" on a relation); the list lets go of it when another chat opens. */
+  readonly writing = signal<ChatKey | null>(null);
+  /** Counts up each time a chat is asked for to write in: the one that is open already hears it too. */
+  readonly writeAsks = signal(0);
+  /** A text waiting to be put in the writing bar of a chat (a reminder chosen on Opvolgen, a first mail); the chat takes it once. */
   readonly pendingInsert = signal<{ threadId?: number | null; key?: string | null; text: string; subject?: string | null } | null>(null);
   /** The answer templates, read once and again after a change in the settings; null until read. */
   readonly templates = signal<CrmTemplate[] | null>(null);
   /** My follow-up tasks of today and earlier: the number beside Opvolgen. */
   readonly tasksDue = computed(() => this.summary()?.tasksDue ?? 0);
 
+  /** What a chat is called where no list row says it: the phone's bar over a chat opened from the picker or a relation's card. */
+  private readonly names = new Map<ChatKey, string>();
   private lastToken: string | null = null;
   private polling = false;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -111,9 +130,10 @@ export class MailStore {
       const summary = await this.api.summary();
       this.summary.set(summary);
       this.now.set(Date.now());
-      this.work.inboxOpen.set(summary.open);
-      /* The number on the app's icon: what waits on us. */
-      this.push.badge(summary.open);
+      /* The ERP's door to the mail counts what waits on us; a server from before the chats only knows the open conversations. */
+      this.work.inboxOpen.set(summary.toAnswer ?? summary.open);
+      /* The number on the app's icon is the one on the Chats tab: chats with unread mail. */
+      this.push.badge(summary.unreadChats ?? 0);
       /* A mailbox came or went (connected in another tab, the example one added): the side list follows. */
       if ((this.connections()?.items.length ?? summary.mailboxes) !== summary.mailboxes) void this.loadMailboxes();
       const moved = this.lastToken !== null && this.lastToken !== summary.changeToken;
@@ -130,25 +150,85 @@ export class MailStore {
     } catch { /* the settings screen reports a failure; the side list simply stays as it was */ }
   }
 
+  /**
+   * "Nieuw bericht". With a relation or an address the chat itself opens, the cursor in its writing bar (a text and a
+   * subject wait there through `pendingInsert`); without either the people picker comes first. Of several addresses
+   * the first one names the chat.
+   */
   compose(to: string[] = [], party: InboxParty | null = null, text?: string, subject?: string): void {
-    this.composing.set({ to, party, text, subject });
+    if (party) {
+      this.write(chatKeyOfParty(party.type, party.id), { text, subject, name: party.name });
+      return;
+    }
+    const address = to.map((entry) => entry.trim()).find((entry) => validAddress(entry));
+    if (address) void this.writeTo(address, { text, subject });
+    else this.picking.set({ text, subject });
+  }
+
+  /** Opens a chat to write in. */
+  write(key: ChatKey, start: ChatStart = {}): void {
+    this.startChat(key, start);
+    this.openChat(key);
+  }
+
+  /**
+   * An address alone: the chat of the relation it belongs to when the server knows it as theirs, else the address's
+   * own chat (a first mail to a known relation moves it there by itself).
+   */
+  async writeTo(address: string, start: ChatStart = {}): Promise<void> {
+    const email = address.trim().toLocaleLowerCase('en');
+    let key = chatKeyOfAddress(email);
+    let name = start.name;
+    try {
+      const known = (await this.chats.recipients(email)).find((entry) => entry.email?.toLocaleLowerCase('en') === email);
+      if (known) {
+        key = known.key;
+        name ??= known.name;
+      }
+    } catch { /* without the address book the address's own chat opens */ }
+    this.write(key, { ...start, name });
+  }
+
+  /** Makes a chat ready to write in without going there: for a caller that is on its way to the chat's address itself. */
+  startChat(key: ChatKey, start: ChatStart = {}): void {
+    this.picking.set(null);
+    if (start.name) this.names.set(key, start.name);
+    if (start.text || start.subject) this.pendingInsert.set({ key, text: start.text ?? '', subject: start.subject ?? null });
+    this.writing.set(key);
+    this.writeAsks.update((count) => count + 1);
+  }
+
+  /**
+   * Goes to a chat (/mail?chat=<key>, with ?m= at one of its mails) from anywhere in the app. On the chat list the
+   * list stays as it is: its view, kind and mailbox stay in the address. From another screen the address is the
+   * chat alone (that screen's own words, like the ?soort= of Relaties, do not come along).
+   */
+  openChat(key: ChatKey, message: number | null = null): void {
+    const path = this.router.url.split(/[?#]/)[0];
+    const onList = path === '/mail' || /^\/mail\/\d+$/.test(path);
+    void this.router.navigate(['/mail'], { queryParams: { ...OLD_WORDS, chat: key, m: message }, queryParamsHandling: onList ? 'merge' : 'replace' });
+  }
+
+  /** The name a chat was met with outside the list (the picker, a relation's card); null when none was. */
+  nameOf(key: ChatKey): string | null {
+    return this.names.get(key) ?? null;
   }
 
   async loadTemplates(force = false): Promise<void> {
     if (this.templates() && !force) return;
     try {
       this.templates.set(await this.crm.templates());
-    } catch { /* the conversation simply offers no quick answers */ }
+    } catch { /* the chat simply offers no quick answers */ }
   }
 
-  /** The phone's tab bar, the same on every screen of the app: Inbox, Relaties, Opvolgen, Pijplijn. */
+  /** The phone's tab bar, the same on every screen of the app: Chats, Relaties, Opvolgen, Offertes. */
   tabs(active: MailSection): IosTab[] {
     const info = this.summary();
     return [
-      { id: 'inbox', label: 'Inbox', icon: 'inbox', link: '/mail', active: active === 'inbox', badge: info?.open || null, info: { nav: 'tab' } },
+      { id: 'inbox', label: 'Chats', icon: 'inbox', link: '/mail', active: active === 'inbox', badge: info?.unreadChats || null, info: { nav: 'tab' } },
       { id: 'relations', label: 'Relaties', icon: 'customers', link: '/mail/relaties', active: active === 'relations', info: { nav: 'tab' } },
       { id: 'tasks', label: 'Opvolgen', icon: 'check', link: '/mail/opvolgen', active: active === 'tasks', badge: info?.tasksDue || null, info: { nav: 'tab' } },
-      { id: 'pipeline', label: 'Pijplijn', icon: 'analytics', link: '/mail/pijplijn', active: active === 'pipeline', info: { nav: 'tab' } },
+      { id: 'pipeline', label: 'Offertes', icon: 'sales', link: '/mail/offertes', active: active === 'pipeline', info: { nav: 'tab' } },
     ];
   }
 }
