@@ -264,7 +264,7 @@
     <span class="ibx-row__top">
       <span class="ibx-row__name">{{ nameOf(row) }}</span>
       @if (row.starred) { <app-icon class="ibx-row__star" name="star-fill" [size]="13" /> }
-      <span class="ibx-row__time">{{ rowTime(row.lastMessageAt) }}</span>
+      <span class="ibx-row__time" [class.is-late]="lateOf(row)" [attr.title]="lateOf(row) ? 'Wacht al langer dan twee dagen op ons antwoord' : null">{{ rowTime(row.lastMessageAt) }}</span>
     </span>
     <span class="ibx-row__sub">
       <span class="ibx-row__subject">@if (row.lastDirection === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }{{ row.subject }}@if (row.snippet) { <span class="ibx-row__snip"> · {{ row.snippet }}</span> }</span>

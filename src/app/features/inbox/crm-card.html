@@ -11,8 +11,18 @@
       <div class="crm-card__who">
         <h1 class="crm-card__name">{{ data.name }}</h1>
         <p class="crm-card__meta">
-          <span [class]="'wk-pill ' + statusTone(data)">{{ statusText(data) }}</span>
+          @if (data.type === 'CUSTOMER') {
+            <!-- A customer's status is one tap away: the ERP's own five. -->
+            <button [class]="'wk-pill crm-card__status ' + statusTone(data)" type="button" aria-haspopup="menu" [disabled]="busy()" title="Status wijzigen" (click)="openStatus($event)">
+              {{ data.status ? statusText(data) : 'Status kiezen' }}<app-icon name="chevron-down" [size]="11" /></button>
+          } @else {
+            <span [class]="'wk-pill ' + statusTone(data)">{{ statusText(data) }}</span>
+          }
           @if (metaLine(data); as line) { <span class="crm-card__where">{{ line }}</span> }
+        </p>
+        <p class="crm-card__tags">
+          @for (tag of data.tags; track tag) { <button class="crm-card__tag" type="button" aria-haspopup="dialog" (click)="tagSheet.set(true)">{{ tag }}</button> }
+          <button class="crm-card__tag crm-card__tag--add" type="button" aria-haspopup="dialog" (click)="tagSheet.set(true)"><app-icon name="tag" [size]="12" />{{ data.tags.length ? 'Wijzigen' : 'Label' }}</button>
         </p>
       </div>
       @if (desk) {
@@ -20,6 +30,9 @@
           <button class="wk-btn wk-btn--primary wk-btn--sm" type="button" [disabled]="!canMail(data)" (click)="mail(data)"><app-icon name="mail" [size]="15" />Mail</button>
           <button class="wk-btn wk-btn--sm" type="button" (click)="addNote('NOTE')"><app-icon name="note" [size]="15" />Notitie</button>
           <button class="wk-btn wk-btn--sm" type="button" (click)="addTask()"><app-icon name="check" [size]="15" />Taak</button>
+          @if (aiAvailable()) {
+            <button class="wk-btn wk-btn--sm" type="button" aria-haspopup="dialog" title="Claude vat samen wat je moet weten voor je belt" (click)="brief()"><app-icon name="auto" [size]="15" />Briefing</button>
+          }
           <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" (click)="openMore($event)">
             <app-icon name="more" [size]="16" /></button>
         </span>
@@ -32,7 +45,7 @@
       <div class="crm-card__actions" role="toolbar" aria-label="Acties voor deze relatie">
         <button class="crm-act" type="button" [disabled]="!canMail(data)" (click)="mail(data)"><span class="crm-act__mark"><app-icon name="mail" [size]="21" /></span>Mail</button>
         @if (data.phone; as phone) {
-          <a class="crm-act" [attr.href]="tel(phone)"><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</a>
+          <a class="crm-act" [attr.href]="tel(phone)" (click)="called()"><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</a>
         } @else {
           <button class="crm-act" type="button" disabled><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</button>
         }
@@ -51,6 +64,15 @@
       }
     </dl>
 
+    @if (buyingLine(data); as buying) {
+      <!-- How this customer buys: a signal to call when the usual time between two orders has clearly passed. -->
+      <p class="crm-buy" [class.is-due]="data.insight?.due">
+        <app-icon [name]="data.insight?.due ? 'alert' : 'repeat'" [size]="desk ? 15 : 17" />
+        <span class="crm-buy__text"><b>{{ buying }}</b>@if (data.insight?.due) { <span class="crm-buy__due">Tijd om te bellen</span> }
+          @if (topLine(data); as top) { <small>Koopt vooral: {{ top }}</small> }</span>
+      </p>
+    }
+
     <section class="crm-sec crm-card__facts" aria-label="Contactgegevens">
       <ul class="crm-facts">
         @if (data.contact) { <li class="crm-fact"><app-icon name="customers" [size]="16" /><span class="crm-fact__text">{{ data.contact }}</span></li> }
@@ -60,15 +82,34 @@
             <button class="crm-fact__link" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + address" (click)="mail(data, address)">{{ address }}</button>
           </li>
         }
-        @if (data.phone; as phone) { <li class="crm-fact"><app-icon name="phone" [size]="16" /><a class="crm-fact__link" [attr.href]="tel(phone)">{{ phone }}</a></li> }
+        @if (data.phone; as phone) { <li class="crm-fact"><app-icon name="phone" [size]="16" /><a class="crm-fact__link" [attr.href]="tel(phone)" (click)="called()">{{ phone }}</a></li> }
         @if (data.website; as site) {
           <li class="crm-fact"><app-icon name="globe" [size]="16" /><a class="crm-fact__link" [attr.href]="siteHref(site)" target="_blank" rel="noopener noreferrer">{{ site }}</a></li>
         }
         @if (data.address) { <li class="crm-fact"><app-icon name="home" [size]="16" /><span class="crm-fact__text">{{ data.address }}</span></li> }
         @if (data.vatNumber) { <li class="crm-fact"><app-icon name="receipt" [size]="16" /><span class="crm-fact__text">Btw {{ data.vatNumber }}</span></li> }
+        @if (loginLine(data); as login) { <li class="crm-fact"><app-icon name="link" [size]="16" /><span class="crm-fact__text">{{ login }}</span></li> }
       </ul>
       @if (data.remarks) { <p class="crm-card__remarks" [attr.title]="data.remarks">{{ data.remarks }}</p> }
     </section>
+
+    @if (data.people.length > 1 || (data.people.length === 1 && data.people[0].name)) {
+      <!-- Who wrote to us from this relation: collected from the mail itself. -->
+      <section class="crm-sec" aria-labelledby="crm-card-people">
+        <h2 class="crm-sec__title" id="crm-card-people">Contactpersonen<span class="crm-sec__count">{{ data.people.length }}</span></h2>
+        <ul class="crm-list">
+          @for (person of data.people; track person.email) {
+            <li class="crm-row">
+              <button class="crm-row__main" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + person.email" (click)="mail(data, person.email)">
+                <span class="crm-row__title">{{ person.name || person.email }}</span>
+                <span class="crm-row__sub">{{ personLine(person) }}</span>
+              </button>
+              <app-icon class="crm-row__go" name="mail" [size]="15" />
+            </li>
+          }
+        </ul>
+      </section>
+    }
 
     @if (data.tasks.length) {
       <section class="crm-sec" aria-labelledby="crm-card-tasks">
@@ -94,11 +135,28 @@
         <h2 class="crm-sec__title" id="crm-card-timeline">Tijdlijn</h2>
         <div [class]="desk ? 'wk-chips crm-tl__chips' : 'ios-chips crm-tl__chips'" role="group" aria-label="Wat de tijdlijn toont">
           @for (option of filters; track option.id) {
-            <button [class]="desk ? 'wk-chip' : 'ios-chip'" [class.is-on]="filter() === option.id" type="button" [attr.aria-pressed]="filter() === option.id" (click)="filter.set(option.id)">{{ option.label }}</button>
+            <button [class]="desk ? 'wk-chip' : 'ios-chip'" [class.is-on]="filter() === option.id" type="button" [attr.aria-pressed]="filter() === option.id" (click)="setFilter(option.id)">{{ option.label }}</button>
           }
         </div>
       </header>
-      @if (shown().length) {
+      @if (filter() === 'FILES') {
+        <!-- The files that came or went with this relation's mail; a tap fetches one from the mailbox. -->
+        @if (files(); as list) {
+          @if (list.length) {
+            <ul class="crm-tl__list">
+              @for (file of list; track file.id) {
+                <li class="crm-tl__item" data-kind="FILE">
+                  <span class="crm-tl__mark" aria-hidden="true"><app-icon [name]="file.mimeType === 'application/pdf' ? 'pdf' : file.mimeType.startsWith('image/') ? 'image' : 'clip'" [size]="desk ? 15 : 17" /></span>
+                  <button class="crm-tl__main" type="button" [disabled]="downloading() === file.id" [attr.title]="'Ophalen: ' + file.fileName" (click)="download(file)">
+                    <span class="crm-tl__top"><span class="crm-tl__title">{{ file.fileName }}</span></span>
+                    <span class="crm-tl__text">{{ fileFacts(file) }} · {{ file.subject }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else { <p class="crm-tl__empty">Nog geen bestanden in de mail met deze relatie.</p> }
+        } @else { <div class="crm-loading" role="status" aria-label="Bestanden laden"><app-skeleton kind="lines" [rows]="3" /></div> }
+      } @else if (shown().length) {
         <ol class="crm-tl__list">
           @for (item of shown(); track item.key) {
             <li class="crm-tl__item" [attr.data-kind]="item.kind" [attr.data-tone]="item.tone">
@@ -144,8 +202,19 @@
   <app-context-menu [title]="card()?.name || 'Relatie'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
                     (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
 }
+@if (statusMenu() !== false) {
+  <app-context-menu title="Status" [items]="statusItems()" [anchor]="statusMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickStatus($event.id)" (closed)="statusMenu.set(false)" />
+}
+@if (tagSheet()) {
+  @if (partyOf(); as party) { <app-crm-tag-sheet [party]="party" [tags]="card()?.tags ?? []" (saved)="tagsSaved($event)" (closed)="tagSheet.set(false)" /> }
+}
+@if (aiSheet(); as open) {
+  <app-crm-ai-sheet heading="Briefing" [loading]="open.loading" [text]="open.text" [error]="open.error" [keeping]="open.keeping" (keep)="keepBrief($event)" (closed)="aiSheet.set(null)" />
+}
 @if (customerSheet(); as open) {
   @defer (on immediate) {
-    <app-customer-sheet [customer]="open.customer" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)" (saved)="customerSaved()" />
+    <app-customer-sheet [customer]="open.customer" [prefill]="open.prefill" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)"
+                        (saved)="customerSaved($event)" />
   }
 }

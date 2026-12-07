@@ -7,7 +7,7 @@
       <header class="crm-rel__head">
         <h1 class="crm-rel__title">Relaties</h1>
         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Selectie en volgorde" title="Selectie en volgorde"
-                [class.is-on]="segment() !== 'ALL' || sort() !== 'RECENT'" (click)="openFilter($event)"><app-icon name="filter" [size]="16" /></button>
+                [class.is-on]="segment() !== 'ALL' || sort() !== 'RECENT' || tag() !== null" (click)="openFilter($event)"><app-icon name="filter" [size]="16" /></button>
       </header>
       <div class="crm-rel__find">
         <div class="wk-search crm-search">
@@ -26,6 +26,10 @@
           <a class="wk-chip is-on" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [attr.aria-label]="label + ' niet meer als selectie'">
             {{ label }}<app-icon name="close" [size]="13" /></a>
         }
+        @if (tag(); as label) {
+          <a class="wk-chip is-on" routerLink="/mail/relaties" [queryParams]="{ label: null }" queryParamsHandling="merge" [attr.aria-label]="'Label ' + label + ' niet meer als selectie'">
+            <app-icon name="tag" [size]="13" />{{ label }}<app-icon name="close" [size]="13" /></a>
+        }
       </div>
       <div class="crm-rel__rows" [attr.aria-busy]="loading()">
         <ng-container *ngTemplateOutlet="states" />
@@ -42,7 +46,7 @@
     </section>
     <section class="crm-rel__pane" [attr.aria-label]="open ? 'Relatie' : null">
       @if (open) {
-        <app-crm-card [type]="open.type" [id]="open.id" (changed)="reload(true)" />
+        <app-crm-card [type]="open.type" [id]="open.id" (changed)="cardChanged()" />
       } @else {
         <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p></div>
       }
@@ -55,7 +59,7 @@
       <div class="crm-phone__list">
         <app-ios-nav title="Relaties" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
           <span trail class="ios-glass-group">
-            <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Selectie en volgorde" [class.is-on]="segment() !== 'ALL' || sort() !== 'RECENT'" (click)="openFilter(null)">
+            <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Selectie en volgorde" [class.is-on]="segment() !== 'ALL' || sort() !== 'RECENT' || tag() !== null" (click)="openFilter(null)">
               <app-icon name="filter" [size]="20" /></button>
             <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
           </span>
@@ -75,6 +79,10 @@
           }
           @if (segmentLabel(); as label) {
             <a class="ios-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [replaceUrl]="true">{{ label }}<app-icon name="close" [size]="13" /></a>
+          }
+          @if (tag(); as label) {
+            <a class="ios-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ label: null }" queryParamsHandling="merge" [replaceUrl]="true"
+               [attr.aria-label]="'Label ' + label + ' niet meer als selectie'">{{ label }}<app-icon name="close" [size]="13" /></a>
           }
         </div>
         <div class="crm-phone__rows" [attr.aria-busy]="loading()">
@@ -97,7 +105,7 @@
       <!-- The unfolded iPhone Duo held sideways: the card right of the hinge, the list left of it. -->
       <section class="crm-rel__pane crm-pane--side" [attr.aria-label]="open ? 'Relatie' : null">
         @if (open) {
-          <app-crm-card [type]="open.type" [id]="open.id" [ownMore]="true" (changed)="reload(true)" />
+          <app-crm-card [type]="open.type" [id]="open.id" [ownMore]="true" (changed)="cardChanged()" />
         } @else {
           <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p></div>
         }
@@ -106,7 +114,7 @@
       <app-ios-nav [title]="openName() || 'Relatie'" [largeTitle]="false" backLabel="" backAriaLabel="Terug naar de relaties" (back)="closeCard()">
         <span trail><button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="card.openMore(null)"><app-icon name="more" [size]="22" /></button></span>
       </app-ios-nav>
-      <app-crm-card #card [type]="open.type" [id]="open.id" (changed)="reload(true)" (named)="openName.set($event)" />
+      <app-crm-card #card [type]="open.type" [id]="open.id" (changed)="cardChanged()" (named)="openName.set($event)" />
     }
   </div>
 }
@@ -156,4 +164,9 @@
 @if (filterMenu() !== false) {
   <app-context-menu title="Selectie en volgorde" [items]="filterItems()" [anchor]="filterMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
                     (pick)="pickFilter($event.id)" (closed)="filterMenu.set(false)" />
+}
+@if (customerSheet(); as open) {
+  @defer (on immediate) {
+    <app-customer-sheet [customer]="null" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)" (saved)="customerSaved($event)" />
+  }
 }

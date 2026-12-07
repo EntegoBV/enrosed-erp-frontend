@@ -7,7 +7,7 @@
    carries the crm- prefix and kit classes are never restyled bare.
    ========================================================================== */
 
-app-crm-tasks,app-crm-relations{display:block;min-width:0;height:100%}
+app-crm-tasks,app-crm-relations,app-crm-pipeline{display:block;min-width:0;height:100%}
 app-crm-card{display:block;min-width:0}
 
 /* ---- shared pieces: sections, lists of rows, the round mark of a row */
@@ -220,3 +220,70 @@ app-crm-card{display:block;min-width:0}
 .crm--split .crm-card--phone{padding-top:10px}
 .crm--split .crm-card__head{position:relative}
 .crm-card__more{position:absolute;top:0;right:0}
+
+/* ---- round 6: the status as a button, labels, how a customer buys, contact persons, files */
+.crm-card__status{display:inline-flex;align-items:center;gap:4px;border:0;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.crm-card__status:disabled{cursor:progress}
+.crm-card__status:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.crm-card__tags{display:flex;flex-wrap:wrap;gap:5px;margin:0}
+.crm-card__tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 9px;border:0;border-radius:999px;background:var(--rose-soft);color:var(--rose-dark);font:inherit;font-size:11.5px;font-weight:650;cursor:pointer}
+.crm-card__tag--add{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted)}
+.crm-card__tag:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+.crm-buy{display:flex;align-items:flex-start;gap:9px;margin:-10px 0 20px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--ink-2);font-size:13px;line-height:1.4}
+.crm-buy>app-icon{flex:none;margin-top:1px;color:var(--muted)}
+.crm-buy__text{display:grid;gap:1px;min-width:0}
+.crm-buy__text b{font-weight:650}
+.crm-buy__text small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.crm-buy__due{color:#a8610c;font-size:12px;font-weight:700}
+.crm-buy.is-due{background:color-mix(in srgb,#c7851d 11%,var(--surface))}
+.crm-buy.is-due>app-icon{color:#a8610c}
+.crm-row__go{flex:none;color:var(--muted-2)}
+.crm-row__main:disabled{cursor:default}
+.crm-tl__main:disabled{cursor:progress;opacity:.6}
+@media (hover:hover){.crm-card__tag:hover{filter:brightness(.96)}.crm-card__status:not(:disabled):hover{filter:brightness(.96)}}
+.crm-card--phone .crm-card__meta{row-gap:6px}
+.crm-card--phone .crm-card__status{min-height:28px;padding:0 10px;font-size:13px}
+.crm-card--phone .crm-card__tags{justify-content:center;gap:6px}
+.crm-card--phone .crm-card__tag{height:28px;padding:0 11px;font-size:13px}
+.crm-card--phone .crm-buy{margin:-4px var(--ios-inset,16px) 18px;padding:11px 14px;border-radius:16px;font-size:14.5px}
+.crm-card--phone .crm-buy__text small,.crm-card--phone .crm-buy__due{font-size:13px}
+
+/* ---- Pijplijn: three figures over a board of six stages (desk); one group per stage (phone). The six columns fit
+   a 1070 px window: a card is a name on two lines at most, the amount and how long it stands there. */
+.crm-pipe__in{max-width:1500px;margin:0 auto;padding:18px 20px 36px}
+.crm-pipe .crm-pipe__figs{max-width:760px}
+.crm-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:start}
+.crm-stage{min-width:0;padding:8px 6px 6px;border-radius:14px;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.crm-stage__head{display:grid;gap:1px;min-width:0;padding:2px 6px 8px}
+.crm-stage__title{min-width:0;margin:0;overflow:hidden;font-size:12.5px;font-weight:720;letter-spacing:-.005em;text-overflow:ellipsis;white-space:nowrap}
+.crm-stage__sum{overflow:hidden;color:var(--muted);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
+.crm-stage__deals{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.crm-stage__none{height:34px;border:1px dashed var(--line-strong);border-radius:10px;opacity:.6}
+.crm-deal{position:relative;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.crm-deal__main{display:grid;gap:3px;min-width:0;padding:8px 10px;border-radius:10px;color:var(--ink);text-decoration:none}
+.crm-deal__main:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+.crm-deal__name{display:-webkit-box;overflow:hidden;font-size:13px;font-weight:640;line-height:1.3;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.crm-deal__facts{display:flex;align-items:baseline;gap:6px;min-width:0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.crm-deal__sum{flex:1;min-width:0;overflow:hidden;color:var(--ink-2);font-weight:620;text-overflow:ellipsis;white-space:nowrap}
+.crm-deal__age{flex:none;white-space:nowrap}
+.crm-deal__valid{color:#a8610c;font-size:11.5px;font-weight:650}
+.crm-deal.is-old{border-color:color-mix(in srgb,#c7851d 42%,var(--line));background:color-mix(in srgb,#c7851d 5%,var(--surface))}
+.crm-deal.is-old .crm-deal__age{color:#a8610c;font-weight:700}
+.crm-stage[data-stage=WON] .crm-deal{border-color:color-mix(in srgb,#3b945a 34%,var(--line))}
+.crm-deal__more{position:absolute;top:5px;right:5px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:var(--surface);color:var(--muted);box-shadow:0 0 0 1px var(--line);opacity:0;cursor:pointer}
+.crm-deal:focus-within .crm-deal__more,.crm-deal__more:focus-visible{opacity:1}
+.crm-deal__more:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+@media (hover:hover){
+  .crm-deal:hover .crm-deal__more{opacity:1}
+  .crm-deal__main:hover .crm-deal__name{color:var(--rose-dark)}
+  .crm-deal__more:hover{color:var(--ink)}
+}
+.crm-pipe--phone .crm-pipe__figs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 var(--ios-inset,16px) 20px;border:0;border-radius:var(--ios-radius,20px)}
+.crm-pipe--phone .crm-fig{padding:12px 12px 11px}
+.crm-pipe--phone .crm-fig dt{font-size:12px;line-height:1.25;white-space:normal}
+.crm-pipe--phone .crm-fig dd{font-size:clamp(16px,4.7vw,20px)}
+.crm-pipe--phone .crm-fig small{font-size:12px}
+.crm-phone .crm-deal-cell{gap:10px;text-align:left}
+.crm-phone .crm-deal__age{flex:none;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.crm-phone .crm-deal-cell.is-old .crm-deal__age{background:color-mix(in srgb,#c7851d 17%,var(--surface));color:#8a5208}
+.crm-phone .crm-deal__valid{font-size:13px}

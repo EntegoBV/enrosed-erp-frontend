@@ -14,18 +14,21 @@ import { LoadError } from '../../shared/load-error';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
 import { Ui } from '../../shared/ui';
-import { TASK_GROUPS, fillTemplate, followUpFacts, followUpTask, followUpTitle, reminderSubject, taskTone, taskWhen, templatesFor } from './crm-model';
+import {
+  TASK_GROUPS, fillTemplate, followUpFacts, followUpIcon, followUpLink, followUpTask, followUpTitle, followUpTone, reminderSubject, taskTone, taskWhen, templatesFor,
+} from './crm-model';
 import { CrmTaskSheet } from './crm-sheets';
 import { MailStore } from './mail-store';
 
 const OWNER_KEY = 'enrosed.crm.tasks.owner';
 
-interface TaskForm { task: InboxTask | null; party: InboxParty | null; documentId: number | null; title: string; source: string | null }
+interface TaskForm { task: InboxTask | null; party: InboxParty | null; documentId: number | null; threadId: number | null; title: string; source: string | null }
 
 /**
  * Opvolgen (/mail/opvolgen): what still has to be done with customers. On top the proposals nobody wrote down (a
- * quote without reaction, a website request without a quote; the server reads them from the ERP's documents), then
- * the follow-up tasks by day: Te laat, Vandaag, Deze week, Later, Zonder dag. A tick finishes a task (the toast
+ * quote without reaction, a website request without a quote, a conversation that waits on us, a customer past their
+ * usual time between two orders; the server reads them from the ERP's documents and the mail), then the follow-up
+ * tasks by day: Te laat, Vandaag, Deze week, Later, Zonder dag. A tick finishes a task (the toast
  * undoes it); a task opens its form. Mij · Iedereen is remembered. The phones hear a task at its hour (InboxPush).
  * Desk: one calm column inside the shell's side bar. Phone: the kit's iOS page with the app's tab bar, "+" beside it.
  * Rules in crm.scss under .crm.
@@ -60,6 +63,7 @@ export class CrmTasks {
   readonly sheet = signal<TaskForm | null>(null);
   readonly proposalMenu = signal<CrmFollowUp | null>(null);
 
+  readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** More than one colleague: only then does "van wie" mean anything. */
   readonly many = computed(() => (this.store.summary()?.staff.length ?? 1) > 1);
   readonly groups = computed(() => TASK_GROUPS.map((group) => ({ ...group, items: this.tasks().filter((task) => task.due === group.id) })).filter((group) => group.items.length));
@@ -150,11 +154,11 @@ export class CrmTasks {
   }
 
   add(): void {
-    this.sheet.set({ task: null, party: null, documentId: null, title: '', source: null });
+    this.sheet.set({ task: null, party: null, documentId: null, threadId: null, title: '', source: null });
   }
 
   edit(task: InboxTask): void {
-    this.sheet.set({ task, party: task.party, documentId: task.documentId, title: task.title, source: null });
+    this.sheet.set({ task, party: task.party, documentId: task.documentId, threadId: null, title: task.title, source: null });
   }
 
   saved(): void {
@@ -194,23 +198,62 @@ export class CrmTasks {
     return followUpFacts(item);
   }
 
+  nameOf(item: CrmFollowUp): string {
+    return item.party?.name ?? item.name;
+  }
+
+  iconOf(item: CrmFollowUp): string {
+    return followUpIcon(item);
+  }
+
+  markOf(item: CrmFollowUp): string {
+    return followUpTone(item);
+  }
+
+  linkOf(item: CrmFollowUp): unknown[] {
+    return followUpLink(item);
+  }
+
+  /** What the row's own tap does, in words. */
+  linkTitle(item: CrmFollowUp): string {
+    return item.kind === 'MAIL_WAITING' ? 'Gesprek openen' : item.kind === 'REORDER_DUE' ? 'Relatie openen' : 'Openen in het ERP';
+  }
+
+  /** A quote that can be reminded of: sent or seen, with its number. */
+  isQuote(item: CrmFollowUp): boolean {
+    return (item.kind === 'QUOTE_QUIET' || item.kind === 'QUOTE_SEEN') && item.party !== null && item.documentNumber !== null;
+  }
+
+  /** A customer to write to about a new order: needs a mailbox and their address. */
+  canWrite(item: CrmFollowUp): boolean {
+    return item.kind === 'REORDER_DUE' && this.hasMailbox() && !!item.email;
+  }
+
+  write(item: CrmFollowUp): void {
+    if (item.email) this.store.compose([item.email], item.party);
+  }
+
   taskFrom(item: CrmFollowUp): void {
-    this.sheet.set({ task: null, party: item.party, documentId: item.documentId, title: followUpTask(item), source: item.kind });
+    this.sheet.set({
+      task: null, party: item.party, documentId: item.documentId, threadId: item.kind === 'MAIL_WAITING' ? item.threadId : null, title: followUpTask(item), source: item.kind,
+    });
   }
 
   /** The reminder in the customer's language: in the conversation the quote was mailed in, else as a new mail. */
   async remind(item: CrmFollowUp): Promise<void> {
-    if (this.busy()) return;
+    const party = item.party;
+    const number = item.documentNumber;
+    if (this.busy() || !party || !number) return;
     this.busy.set(true);
     try {
       await this.store.loadTemplates();
       const template = templatesFor(this.store.templates() ?? [], item.language, 'REMINDER', 1)[0];
-      const text = template ? fillTemplate(template.body, { name: '', company: item.party.name, number: item.documentNumber, me: this.auth.user()?.displayName ?? '' }) : '';
+      const text = template ? fillTemplate(template.body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' }) : '';
       if (item.threadId !== null) {
         this.store.pendingInsert.set({ threadId: item.threadId, text });
         void this.router.navigate(['/mail', item.threadId]);
       } else {
-        this.store.compose(item.email ? [item.email] : [], item.party, text, reminderSubject(item.language, item.documentNumber));
+        this.store.compose(item.email ? [item.email] : [], party, text, reminderSubject(item.language, number));
       }
     } finally {
       this.busy.set(false);
@@ -232,8 +275,13 @@ export class CrmTasks {
 
   proposalItems(item: CrmFollowUp): ContextMenuItem[] {
     const items: ContextMenuItem[] = [];
-    if (item.kind !== 'REQUEST_OPEN') items.push({ id: 'remind', label: 'Herinnering schrijven', iconName: 'mail' });
-    items.push({ id: 'open', label: item.kind === 'REQUEST_OPEN' ? 'Aanvraag openen in het ERP' : 'Offerte openen in het ERP', iconName: 'sales' });
+    if (this.isQuote(item)) items.push({ id: 'remind', label: 'Herinnering schrijven', iconName: 'mail' });
+    if (this.canWrite(item)) items.push({ id: 'write', label: 'Mail schrijven', iconName: 'mail' });
+    items.push({
+      id: 'open', iconName: this.iconOf(item),
+      label: item.kind === 'MAIL_WAITING' ? 'Gesprek openen' : item.kind === 'REORDER_DUE' ? 'Relatie openen' : item.kind === 'REQUEST_OPEN' ? 'Aanvraag openen in het ERP'
+        : 'Offerte openen in het ERP',
+    });
     items.push({ id: 'task', label: 'Taak maken', iconName: 'check' });
     items.push({ id: 'dismiss', label: 'Niet nodig', iconName: 'close', divider: true });
     return items;
@@ -242,7 +290,8 @@ export class CrmTasks {
   pickProposal(item: CrmFollowUp, id: string): void {
     this.proposalMenu.set(null);
     if (id === 'remind') void this.remind(item);
-    else if (id === 'open') void this.router.navigate(['/sales', item.documentId]);
+    else if (id === 'write') this.write(item);
+    else if (id === 'open') void this.router.navigate(this.linkOf(item));
     else if (id === 'task') this.taskFrom(item);
     else if (id === 'dismiss') void this.dismiss(item);
   }

@@ -30,6 +30,7 @@ export const MAIL_ROUTES: Routes = [
     children: [
       { path: 'instellingen', title: 'Instellingen', loadComponent: () => import('./mail-settings').then((m) => m.MailSettings) },
       { path: 'opvolgen', title: 'Opvolgen', loadComponent: () => import('./crm-tasks').then((m) => m.CrmTasks) },
+      { path: 'pijplijn', title: 'Pijplijn', loadComponent: () => import('./crm-pipeline').then((m) => m.CrmPipelinePage) },
       { matcher: relationsMatcher, title: 'Relaties', loadComponent: () => import('./crm-relations').then((m) => m.CrmRelations) },
       { matcher: mailListMatcher, title: 'Mail', loadComponent: () => import('./inbox-page').then((m) => m.InboxPage) },
     ],

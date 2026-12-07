@@ -54,6 +54,7 @@ app-inbox-page .ibx-row.is-unread .ibx-row__name{color:var(--ink);font-weight:77
 app-inbox-page .ibx-row__star{flex:none;align-self:center;color:#c7851d}
 app-inbox-page .ibx-row__time{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 app-inbox-page .ibx-row.is-unread .ibx-row__time{color:var(--rose-dark);font-weight:650}
+app-inbox-page .ibx-row .ibx-row__time.is-late{padding:0 6px;border-radius:6px;background:color-mix(in srgb,#c7851d 15%,var(--surface));color:#8a5208;font-weight:680}
 app-inbox-page .ibx-row__sub{display:flex;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:12.5px;line-height:1.35}
 app-inbox-page .ibx-row__subject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 app-inbox-page .ibx-row.is-unread .ibx-row__subject{color:var(--ink-2);font-weight:620}

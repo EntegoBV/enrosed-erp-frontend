@@ -17,14 +17,15 @@
             <ul class="crm-list">
               @for (item of proposals(); track item.key) {
                 <li class="crm-row crm-prop">
-                  <span class="crm-row__mark" [attr.data-tone]="item.kind === 'REQUEST_OPEN' ? 'warm' : 'accent'" aria-hidden="true">
-                    <app-icon [name]="item.kind === 'REQUEST_OPEN' ? 'globe' : 'sales'" [size]="15" /></span>
-                  <a class="crm-row__main" [routerLink]="['/sales', item.documentId]" title="Openen in het ERP">
-                    <span class="crm-row__title">{{ item.party.name }}</span>
-                    <span class="crm-row__sub">{{ titleOf(item) }} · {{ factsOf(item) }}</span>
+                  <span class="crm-row__mark" [attr.data-tone]="markOf(item)" aria-hidden="true"><app-icon [name]="iconOf(item)" [size]="15" /></span>
+                  <a class="crm-row__main" [routerLink]="linkOf(item)" [attr.title]="linkTitle(item)">
+                    <span class="crm-row__title">{{ nameOf(item) }}</span>
+                    <span class="crm-row__sub">{{ titleOf(item) }}@if (factsOf(item); as facts) { · {{ facts }} }</span>
                   </a>
                   <span class="crm-row__tools">
-                    @if (item.kind !== 'REQUEST_OPEN') { <button class="wk-btn wk-btn--sm" type="button" [disabled]="busy()" (click)="remind(item)">Herinneren</button> }
+                    @if (isQuote(item)) { <button class="wk-btn wk-btn--sm" type="button" [disabled]="busy()" (click)="remind(item)">Herinneren</button> }
+                    @if (canWrite(item)) { <button class="wk-btn wk-btn--sm" type="button" (click)="write(item)">Mail</button> }
+                    @if (item.kind === 'MAIL_WAITING') { <a class="wk-btn wk-btn--sm" [routerLink]="linkOf(item)">Antwoorden</a> }
                     <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" (click)="taskFrom(item)">Taak</button>
                     <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-label="Niet nodig" title="Niet nodig" [disabled]="busy()" (click)="dismiss(item)">
                       <app-icon name="close" [size]="14" /></button>
@@ -82,10 +83,9 @@
           <div class="ios-group ios-group--icons">
             @for (item of proposals(); track item.key) {
               <button class="ios-cell ios-cell--tall crm-prop" type="button" aria-haspopup="dialog" (click)="proposalMenu.set(item)">
-                <span class="crm-row__mark" [attr.data-tone]="item.kind === 'REQUEST_OPEN' ? 'warm' : 'accent'" aria-hidden="true">
-                  <app-icon [name]="item.kind === 'REQUEST_OPEN' ? 'globe' : 'sales'" [size]="17" /></span>
-                <span class="ios-cell__body"><span class="ios-cell__title">{{ item.party.name }}</span><span class="ios-cell__sub">{{ titleOf(item) }}</span>
-                  <span class="ios-cell__sub">{{ factsOf(item) }}</span></span>
+                <span class="crm-row__mark" [attr.data-tone]="markOf(item)" aria-hidden="true"><app-icon [name]="iconOf(item)" [size]="17" /></span>
+                <span class="ios-cell__body"><span class="ios-cell__title">{{ nameOf(item) }}</span><span class="ios-cell__sub">{{ titleOf(item) }}</span>
+                  @if (factsOf(item); as facts) { <span class="ios-cell__sub">{{ facts }}</span> }</span>
                 <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
               </button>
             }
@@ -144,10 +144,10 @@
 </ng-template>
 
 @if (sheet(); as open) {
-  <app-crm-task-sheet [task]="open.task" [party]="open.party" [documentId]="open.documentId" [startTitle]="open.title" [source]="open.source"
+  <app-crm-task-sheet [task]="open.task" [party]="open.party" [documentId]="open.documentId" [threadId]="open.threadId" [startTitle]="open.title" [source]="open.source"
                       [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="saved()" (removed)="saved()" (closed)="sheet.set(null)" />
 }
 @if (proposalMenu(); as item) {
-  <app-context-menu [title]="item.party.name" [items]="proposalItems(item)" [anchor]="null" variant="ios" cancelLabel="Annuleren"
+  <app-context-menu [title]="nameOf(item)" [items]="proposalItems(item)" [anchor]="null" variant="ios" cancelLabel="Annuleren"
                     (pick)="pickProposal(item, $event.id)" (closed)="proposalMenu.set(null)" />
 }

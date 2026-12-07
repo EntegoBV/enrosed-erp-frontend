@@ -268,6 +268,8 @@ export interface InboxSummary {
   staff: InboxStaff[];
   /** The caller's follow-up tasks of today and earlier that are not done. */
   tasksDue: number;
+  /** The server has a key for Claude: concept answers, translations, summaries and briefings are offered. */
+  aiAvailable: boolean;
 }
 
 export type InboxMailboxStatus = 'CONNECTED' | 'NEEDS_RECONNECT';

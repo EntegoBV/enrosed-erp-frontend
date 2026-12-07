@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import type { CrmTemplate } from '../../core/api/crm-api';
+import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import {
   InboxApi, type InboxAttachment, type InboxMessage, type InboxMoment, type InboxNote, type InboxStaff, type InboxState, type InboxSuggestion,
   type InboxTask, type InboxThreadDetail, type InboxThreadRow,
@@ -26,7 +26,7 @@ import { CustomerSheet } from '../customers/customer-sheet';
 import {
   NOTE_ICON, NOTE_LABEL, TOPIC_ICON, TOPIC_LABEL, fillTemplate, firstName, languageName, relationLink, taskWhen, telHref, templatesFor, type TemplateFacts,
 } from './crm-model';
-import { CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
+import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxBody } from './inbox-body';
 import { InboxComposer, InboxDrafts } from './inbox-composer';
@@ -115,7 +115,7 @@ interface SmartChip { key: string; icon: string; label: string; href: string | n
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, NgTemplateOutlet, Icon, Skeleton, LoadError, Sheet, ContextMenu, InboxAvatar, InboxBody, InboxComposer, InboxLinkSheet, CustomerSheet, CrmNoteSheet,
-    CrmTaskSheet,
+    CrmTaskSheet, CrmAiSheet,
   ],
   templateUrl: './inbox-thread.html',
   styleUrl: './inbox-thread.scss',
@@ -123,6 +123,7 @@ interface SmartChip { key: string; icon: string; label: string; href: string | n
 export class InboxThread {
   readonly desktop = inject(DesktopViewport);
   private readonly api = inject(InboxApi);
+  private readonly crm = inject(CrmApi);
   private readonly sales = inject(SalesApi);
   private readonly auth = inject(Auth);
   private readonly ui = inject(Ui);
@@ -173,6 +174,17 @@ export class InboxThread {
   readonly taskSheet = signal<{ task: InboxTask | null } | null>(null);
   /** The list of answer templates: false closed, null the phone's sheet, a point the desk popover. */
   readonly templateMenu = signal<MenuPoint | null | false>(false);
+  /** Claude is writing a concept answer. */
+  readonly aiBusy = signal(false);
+  /** The concept in Dutch, to check what a reply in another language says; null when there is none. */
+  readonly aiDutch = signal<string | null>(null);
+  /** Mails translated into Dutch on a click, by mail id; `translating` is the one on its way. */
+  readonly translations = signal<Readonly<Record<number, string>>>({});
+  readonly translating = signal<number | null>(null);
+  /** The summary Claude wrote, in its sheet; null when closed. */
+  readonly aiSheet = signal<{ loading: boolean; text: string; error: string | null; truncated: boolean; keeping: boolean } | null>(null);
+  /** The server has a key for Claude: without one none of this is offered. */
+  readonly aiAvailable = computed(() => this.store.summary()?.aiAvailable === true);
   readonly now = signal(Date.now());
   /** Re-read on every draft change the composer makes (it writes the store, this reads it when the form closes). */
   private readonly draftTick = signal(0);
@@ -191,6 +203,9 @@ export class InboxThread {
         this.replySheet.set(false);
         this.linkOpen.set(false);
         this.firstUnread.set(null);
+        this.aiDutch.set(null);
+        this.translations.set({});
+        this.aiSheet.set(null);
         void this.load(id);
       });
     });
@@ -604,6 +619,87 @@ export class InboxThread {
     if (template) this.useTemplate(template);
   }
 
+  /* ------------------------------------------------------------ Claude on a click */
+
+  /**
+   * A concept answer from Claude, in the other party's language. What the writer already typed counts as notes on
+   * what to say ("levering kan in week 3, prijs blijft"); with an empty form Claude answers from the conversation.
+   * The concept lands in the form, never in the mail: the writer reads it, changes it and sends it. For a reply in
+   * another language the same text in Dutch stands beside it, so the writer knows what goes out.
+   */
+  async aiDraft(): Promise<void> {
+    const detail = this.detail();
+    if (!detail || !detail.canSend || this.aiBusy()) return;
+    if (!this.desktop.active() && !this.replySheet()) {
+      this.replySheet.set(true);
+      await new Promise<void>((done) => afterNextRender(() => done(), { injector: this.injector }));
+    }
+    const form = (): InboxComposer | undefined => (this.desktop.active() ? this.composer() : this.sheetComposer());
+    const hint = form()?.body().trim() ?? '';
+    this.aiBusy.set(true);
+    try {
+      const draft = await this.crm.aiDraft(detail.id, hint);
+      if (this.destroyed || this.detail()?.id !== detail.id) return;
+      form()?.replace(draft.text);
+      this.aiDutch.set(draft.dutch);
+      this.ui.toast(draft.truncated ? 'Concept van Claude, op de nieuwste mails' : 'Concept van Claude: lees het na', 'ok',
+        hint ? { label: 'Mijn tekst terug', run: () => { form()?.replace(hint); this.aiDutch.set(null); } } : undefined);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Claude kon geen concept schrijven. Probeer het opnieuw.'), 'err');
+    } finally {
+      this.aiBusy.set(false);
+    }
+  }
+
+  /** A mail in another language can be read in Dutch: offered in a conversation Claude can translate. */
+  canTranslate(thread: InboxThreadDetail, mail: InboxMessage): boolean {
+    return this.aiAvailable() && mail.direction === 'IN' && !!thread.language && thread.language !== 'nl' && mail.bodyReady && !(mail.id in this.translations());
+  }
+
+  async translate(mail: InboxMessage): Promise<void> {
+    if (this.translating() !== null) return;
+    this.translating.set(mail.id);
+    try {
+      const translated = await this.crm.aiTranslate(mail.id);
+      if (this.destroyed) return;
+      this.translations.update((known) => ({ ...known, [mail.id]: translated.truncated ? `${translated.text}\n\n(Het vervolg van deze lange mail is niet vertaald.)` : translated.text }));
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.'), 'err');
+    } finally {
+      this.translating.set(null);
+    }
+  }
+
+  /** The conversation summed up in a few Dutch lines, to read and, when wanted, to keep as an internal note. */
+  async summarize(): Promise<void> {
+    const detail = this.detail();
+    if (!detail) return;
+    this.aiSheet.set({ loading: true, text: '', error: null, truncated: false, keeping: false });
+    try {
+      const summary = await this.crm.aiSummary(detail.id);
+      /* Only into the sheet that asked: another conversation opened meanwhile has its own. */
+      if (this.aiSheet() && this.detail()?.id === detail.id) this.aiSheet.set({ loading: false, text: summary.text, error: null, truncated: summary.truncated, keeping: false });
+    } catch (failure: unknown) {
+      if (this.aiSheet() && this.detail()?.id === detail.id) this.aiSheet.set({ loading: false, text: '', error: messageOf(failure, 'Samenvatten is niet gelukt. Probeer het opnieuw.'), truncated: false, keeping: false });
+    }
+  }
+
+  async keepSummary(text: string): Promise<void> {
+    const detail = this.detail();
+    const sheet = this.aiSheet();
+    if (!detail || !sheet || sheet.keeping) return;
+    this.aiSheet.set({ ...sheet, keeping: true });
+    try {
+      await this.crm.addNote({ threadId: detail.id, kind: 'NOTE', body: `Samenvatting (Claude):\n${text}` });
+      this.aiSheet.set(null);
+      void this.refresh().then(() => this.follow());
+      void this.store.poll();
+    } catch (failure: unknown) {
+      this.aiSheet.set({ ...sheet, keeping: false });
+      this.ui.toast(messageOf(failure, 'De notitie kon niet worden bewaard.'), 'err');
+    }
+  }
+
   /* ------------------------------------------------------------ notes and tasks */
 
   addNote(): void {
@@ -651,6 +747,7 @@ export class InboxThread {
   }
 
   replySent(detail: InboxThreadDetail): void {
+    this.aiDutch.set(null);
     this.replySheet.set(false);
     this.draftTick.update((tick) => tick + 1);
     this.firstUnread.set(null);
@@ -716,6 +813,10 @@ export class InboxThread {
     items.push({ id: 'note', label: 'Notitie schrijven', hint: 'Alleen voor ons', iconName: 'note', divider: true });
     items.push({ id: 'task', label: 'Taak maken', iconName: 'check' });
     if (detail.canSend && (this.store.templates()?.length ?? 0) > 0 && !this.desktop.active()) items.push({ id: 'template', label: 'Antwoorden met een sjabloon', iconName: 'book' });
+    if (this.aiAvailable()) {
+      if (detail.canSend && !this.desktop.active()) items.push({ id: 'ai-draft', label: 'Concept van Claude', hint: 'In de taal van de klant', iconName: 'auto' });
+      if (detail.messages.length > 1) items.push({ id: 'ai-summary', label: 'Samenvatten', hint: 'Door Claude, in het Nederlands', iconName: 'auto' });
+    }
     if (detail.party) {
       items.push({ id: 'card', label: 'Relatiekaart', hint: detail.party.name, iconName: 'customers', divider: true });
       items.push({ id: 'all', label: `Alles van deze ${PARTY_LABEL[detail.party.type].toLocaleLowerCase('nl')}`, hint: 'Gesprekken, documenten en aanvragen', iconName: 'list' });
@@ -743,6 +844,8 @@ export class InboxThread {
     else if (id === 'note') this.addNote();
     else if (id === 'task') this.addTask();
     else if (id === 'template') this.openTemplates(null);
+    else if (id === 'ai-draft') void this.aiDraft();
+    else if (id === 'ai-summary') void this.summarize();
     else if (id === 'card') this.openCard();
     else if (id === 'all') this.openAll();
     else if (id === 'party') this.openParty();

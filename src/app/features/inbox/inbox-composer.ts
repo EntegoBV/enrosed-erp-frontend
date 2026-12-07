@@ -303,6 +303,16 @@ export class InboxComposer {
     });
   }
 
+  /** Puts another text in place of what stands in the form (a concept Claude wrote from the writer's notes). */
+  replace(text: string): void {
+    this.body.set(text);
+    this.focused.set(true);
+    queueMicrotask(() => {
+      this.grow();
+      this.focus();
+    });
+  }
+
   bytes(size: number): string {
     return formatBytes(size);
   }

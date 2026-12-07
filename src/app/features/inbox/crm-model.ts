@@ -1,4 +1,4 @@
-import type { CrmFollowUp, CrmTemplate } from '../../core/api/crm-api';
+import type { CrmDeal, CrmFollowUp, CrmStageCode, CrmTemplate } from '../../core/api/crm-api';
 import type { InboxNote, InboxPartyType, InboxTask, InboxTopic } from '../../core/api/inbox-api';
 import { dayWords, euroWords, shiftDay, todayIso, workday } from './inbox-model';
 
@@ -110,13 +110,38 @@ export const TASK_GROUPS: readonly { id: InboxTask['due']; label: string }[] = [
 
 /* ------------------------------------------------------------------ proposals */
 
+const dayCount = (days: number): string => (days === 1 ? '1 dag' : `${days} dagen`);
+
 export function followUpTitle(item: CrmFollowUp): string {
-  return item.kind === 'REQUEST_OPEN' ? 'Aanvraag wacht op een offerte' : item.kind === 'QUOTE_SEEN' ? 'Offerte bekeken, geen antwoord' : 'Offerte zonder reactie';
+  switch (item.kind) {
+    case 'REQUEST_OPEN': return 'Aanvraag wacht op een offerte';
+    case 'QUOTE_SEEN': return 'Offerte bekeken, geen antwoord';
+    case 'MAIL_WAITING': return `Wacht ${dayCount(item.days)} op ons antwoord`;
+    case 'REORDER_DUE': return 'Tijd voor een nieuwe bestelling?';
+    default: return 'Offerte zonder reactie';
+  }
 }
 
 export function followUpFacts(item: CrmFollowUp): string {
-  const days = item.days === 1 ? '1 dag' : `${item.days} dagen`;
-  return [item.documentNumber, euroWords(item.amount), days].filter(Boolean).join(' · ');
+  if (item.kind === 'MAIL_WAITING') return item.subject ?? '';
+  if (item.kind === 'REORDER_DUE') return [item.everyDays ? `bestelt om de ${item.everyDays} dagen` : null, `laatste factuur ${dayCount(item.days)} geleden`].filter(Boolean).join(' · ');
+  return [item.documentNumber, euroWords(item.amount), dayCount(item.days)].filter(Boolean).join(' · ');
+}
+
+export function followUpIcon(item: CrmFollowUp): string {
+  return item.kind === 'REQUEST_OPEN' ? 'globe' : item.kind === 'MAIL_WAITING' ? 'inbox' : item.kind === 'REORDER_DUE' ? 'repeat' : 'sales';
+}
+
+/** The tone of a proposal's mark: warm asks for our work first (a request, a customer to call), accent waits on the customer or on a mail. */
+export function followUpTone(item: CrmFollowUp): string {
+  return item.kind === 'REQUEST_OPEN' || item.kind === 'REORDER_DUE' ? 'warm' : 'accent';
+}
+
+/** Where a proposal leads: the conversation, the document in the ERP, or the relation's card. */
+export function followUpLink(item: CrmFollowUp): unknown[] {
+  if (item.kind === 'MAIL_WAITING' && item.threadId !== null) return ['/mail', item.threadId];
+  if (item.documentId !== null) return ['/sales', item.documentId];
+  return item.party ? relationLink(item.party.type, item.party.id) : ['/mail/opvolgen'];
 }
 
 /** The subject of a reminder that starts a new conversation, in the customer's language. */
@@ -127,7 +152,28 @@ export function reminderSubject(language: string | null, number: string): string
 
 /** The name a task made from a proposal gets. */
 export function followUpTask(item: CrmFollowUp): string {
-  return item.kind === 'REQUEST_OPEN' ? `Offerte maken voor aanvraag ${item.documentNumber}` : `Offerte ${item.documentNumber} opvolgen`;
+  switch (item.kind) {
+    case 'REQUEST_OPEN': return `Offerte maken voor aanvraag ${item.documentNumber}`;
+    case 'MAIL_WAITING': return `Antwoorden: ${item.subject ?? item.name}`.slice(0, 200);
+    case 'REORDER_DUE': return `${item.name} bellen over een nieuwe bestelling`;
+    default: return `Offerte ${item.documentNumber} opvolgen`;
+  }
+}
+
+/* ------------------------------------------------------------------ pipeline */
+
+export const STAGE_LABEL: Readonly<Record<CrmStageCode, string>> = {
+  REQUEST: 'Aanvraag', DRAFT: 'Concept', SENT: 'Verstuurd', VIEWED: 'Bekeken', CHANGE: 'Wijziging gevraagd', WON: 'Akkoord',
+};
+
+/** How long a quote stands in its stage: "vandaag", "1 dag", "12 dagen". */
+export function dealAge(deal: Pick<CrmDeal, 'days'>): string {
+  return deal.days === 0 ? 'vandaag' : dayCount(deal.days);
+}
+
+/** A quote that waits a week or longer on someone: worth a look. */
+export function dealOld(stage: CrmStageCode, deal: Pick<CrmDeal, 'days'>): boolean {
+  return stage !== 'WON' && stage !== 'DRAFT' && deal.days >= 7;
 }
 
 /* ------------------------------------------------------------------ templates */

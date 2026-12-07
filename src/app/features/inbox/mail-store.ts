@@ -28,7 +28,7 @@ export const KINDS: readonly { id: InboxFilter; label: string; icon: string; par
 ];
 
 /** The three places of the app: the mail, the relations, what to follow up. */
-export type MailSection = 'inbox' | 'relations' | 'tasks';
+export type MailSection = 'inbox' | 'relations' | 'tasks' | 'pipeline';
 
 export function folderOf(param: string | null | undefined): MailFolder {
   return FOLDERS.find((folder) => folder.param === param)?.id ?? 'OPEN';
@@ -141,13 +141,14 @@ export class MailStore {
     } catch { /* the conversation simply offers no quick answers */ }
   }
 
-  /** The phone's tab bar, the same on every screen of the app: Inbox, Relaties, Opvolgen. */
+  /** The phone's tab bar, the same on every screen of the app: Inbox, Relaties, Opvolgen, Pijplijn. */
   tabs(active: MailSection): IosTab[] {
     const info = this.summary();
     return [
       { id: 'inbox', label: 'Inbox', icon: 'inbox', link: '/mail', active: active === 'inbox', badge: info?.open || null, info: { nav: 'tab' } },
       { id: 'relations', label: 'Relaties', icon: 'customers', link: '/mail/relaties', active: active === 'relations', info: { nav: 'tab' } },
       { id: 'tasks', label: 'Opvolgen', icon: 'check', link: '/mail/opvolgen', active: active === 'tasks', badge: info?.tasksDue || null, info: { nav: 'tab' } },
+      { id: 'pipeline', label: 'Pijplijn', icon: 'analytics', link: '/mail/pijplijn', active: active === 'pipeline', info: { nav: 'tab' } },
     ];
   }
 }

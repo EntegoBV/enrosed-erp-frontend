@@ -11,8 +11,10 @@ const PREFS_KEY = 'enrosed.mail.push';
 export interface MailPushPrefs {
   /** all: every conversation; known: customers, suppliers and prospects only; off: no mail. */
   mail: 'all' | 'known' | 'off';
-  /** Follow-up tasks whose hour has come. */
+  /** Follow-up tasks whose hour has come, and tasks a colleague gives. */
   tasks: boolean;
+  /** The weekday morning overview: what waits today. */
+  digest: boolean;
 }
 
 /** What the service worker tells the open app: news that came in (shown by the app itself), or a banner that was tapped. */
@@ -143,7 +145,7 @@ export class MailPush {
   private async save(subscription: PushSubscription): Promise<void> {
     const json = subscription.toJSON();
     const prefs = this.prefs();
-    const words = [prefs.mail === 'all' ? 'mail' : prefs.mail === 'known' ? 'known' : null, prefs.tasks ? 'tasks' : null].filter(Boolean).join(',');
+    const words = [prefs.mail === 'all' ? 'mail' : prefs.mail === 'known' ? 'known' : null, prefs.tasks ? 'tasks' : null, prefs.digest ? 'digest' : null].filter(Boolean).join(',');
     await firstValueFrom(this.http.post(api('/api/push/subscriptions'), {
       endpoint: subscription.endpoint, p256dh: json.keys?.['p256dh'], auth: json.keys?.['auth'], userAgent: navigator.userAgent.slice(0, 280),
       app: 'MAIL', prefs: words,
@@ -154,9 +156,9 @@ export class MailPush {
 function restore(): MailPushPrefs {
   try {
     const stored = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<MailPushPrefs> | null;
-    if (stored) return { mail: stored.mail === 'known' || stored.mail === 'off' ? stored.mail : 'all', tasks: stored.tasks !== false };
+    if (stored) return { mail: stored.mail === 'known' || stored.mail === 'off' ? stored.mail : 'all', tasks: stored.tasks !== false, digest: stored.digest !== false };
   } catch { /* nothing remembered */ }
-  return { mail: 'all', tasks: true };
+  return { mail: 'all', tasks: true, digest: true };
 }
 
 function bytes(base64Url: string): Uint8Array {

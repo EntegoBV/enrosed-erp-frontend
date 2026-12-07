@@ -7071,3 +7071,48 @@ beside `inbox-api.ts` (thread rows carry `topic`, `urgent`, `language`; a detail
   handed to the worker through the debugger, and the earlier walk-throughs): everything above. **Not checked:** a
   real iPhone or Android phone (installing, the permission question, a banner from Apple's or Google's push
   service), the native iOS shell, real Gmail.
+
+**Round 6 (2026-12-07): Claude on a click, the Pijplijn and what a CRM still missed.** Emre: "Ja, AI erbij" and "maak
+ook extra features die wij zijn vergeten voor de crm tool". Contract additions in `core/api/crm-api.ts` (`CrmPipeline`,
+`CrmDeal`, `CrmFile`, `CrmBuying`, `CrmPerson`, `CrmAiDraft`; `CrmFollowUp` has two more kinds and a nullable party
+and document) and `InboxSummary.aiAvailable`.
+- **AI help** (only where `store.summary().aiAvailable`; the server holds the key, the screens never do). In a
+  conversation (`inbox-thread.*`): **AI-concept** (first in the row above the writing bar; on the phone a chip in the
+  answer sheet and "Concept van Claude" in the "…") writes a draft in the customer's language into the form; what
+  was already typed counts as notes on what to say and comes back through the toast's "Mijn tekst terug"
+  (`InboxComposer.replace`); when the draft is not Dutch, "Zo leest het in het Nederlands" stands under the form
+  (`.ibx-ai-nl`). **Vertalen** in the meta line of the other side's mails (not Dutch) puts the Dutch under the mail
+  (`.ibx-b__nl`). **Samenvatten** in the "…" opens `app-crm-ai-sheet`; "Als notitie bewaren" keeps it as an internal
+  note. On a card: **Briefing** (desk button; phone "…"), the same sheet. Nothing is sent by a click on any of them;
+  errors are the server's Dutch sentences in a toast or the sheet.
+- **Pijplijn** (`crm-pipeline.*`, `/mail/pijplijn`, fourth item of the side bar and fourth phone tab): three figures
+  (open at customers excl. VAT, agreed in 30 days, share won in 90) over the stages Aanvraag, Concept, Verstuurd,
+  Bekeken, Wijziging gevraagd, Akkoord. Desk: a board of six equal columns that fits a 1070 px window (the title on
+  its own line, the count and sum under it; a card is the name on two lines at most, whole euros, how long it stands
+  there); a card opens the quote in the ERP, its "…" or a right click the conversation, the relation or a task.
+  Phone: one group per stage that has quotes, a tap opens the same actions. Stages that wait on someone show the
+  longest wait first; a week or longer is tinted (the figure itself on the phone); the last days of a quote's
+  validity say so. Nothing is dragged: a quote moves when the ERP does.
+- **Opvolgen**: two more proposals, "Wacht n dagen op ons antwoord" (Antwoorden opens the conversation; may have no
+  relation) and "Tijd voor een nieuwe bestelling?" (a customer past the usual time between two invoices; Mail writes
+  to them). Icon, tone and link per kind live in `crm-model.ts` (`followUpIcon`, `followUpTone`, `followUpLink`).
+- **The card, more** (`crm-card.*`): the status of a customer is a button (the ERP's five; saved through the ERP's
+  own customer call with `touchpoints: undefined` so the contact moments stay), labels under the name
+  (`app-crm-tag-sheet`), a line on how the customer buys (`.crm-buy`, "Tijd om te bellen" when due), the website
+  login, "Contactpersonen" (who wrote to us), the timeline chip "Bestanden" (the files of the mail with this
+  relation, a tap fetches one), WhatsApp in the "…" (`wa.me`), "Gebeld?" as a toast when the app comes back after
+  Bellen, and for a prospect "Klant maken": the ERP's own customer form filled from the prospect
+  (`CustomerSheet.prefill` now also takes telephone, VAT number and country), after which `convertProspect` moves the
+  CRM's data to the new customer and its card opens.
+- **Relaties**: `?label=` narrows to a label (a chip shows and removes it); the selection menu also lists the five
+  most used labels, "Deze lijst exporteren (CSV)" and "Nieuwe klant" (every row one line: the menu must fit a phone
+  held sideways, where it scrolls).
+- **Inbox**: the time of a conversation that has waited more than two days for our answer is tinted
+  (`.ibx-row__time.is-late`).
+- **Instellingen**: "Ochtendoverzicht op werkdagen, 08:00" beside "Taken op hun uur" (`MailPushPrefs.digest`), and a
+  row "AI-hulp (Claude)" that says Aan or Uit (nothing to set there).
+- **Checked** (local, own headless Chrome, real mouse and touch, no page errors, all against a local stand-in for
+  Claude that gives canned answers): `harness/s-crm4.mjs` in the six poses (desk 1280, narrow 1070, phone 390, Duo
+  folded, unfolded, sideways), `s-crm5.mjs` (a prospect becomes a customer), `s-crm6.mjs` (no key: no AI anywhere),
+  and the earlier walk-throughs again. **Not checked:** what the real Claude writes (no key on this machine), a real
+  phone, real Gmail.
