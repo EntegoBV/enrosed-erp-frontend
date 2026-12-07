@@ -115,6 +115,52 @@ export interface InboxThreadDetail extends InboxThreadRow {
   canSend: boolean;
   /** How the party was found; MANUAL also when someone unlinked it by hand. */
   linkSource: 'ADDRESS' | 'DOMAIN' | 'MANUAL' | null;
+  /**
+   * What the ERP did with this conversation's party, oldest first, to stand among the mails: the documents the
+   * conversation names, and the party's moments from a week before its first mail (up to now in its newest one).
+   */
+  moments: InboxMoment[];
+}
+
+/**
+ * One step the ERP took with a party (be.enrosed.inbox.InboxMoments): a website request or order, a quote, invoice or
+ * credit note sent or issued, what the customer did on the quote link, a payment, a contact form.
+ */
+export type InboxMomentKind =
+  | 'REQUEST' | 'ORDERED' | 'ORDER_CHANGED' | 'IN_PROCESS' | 'SENT' | 'ISSUED' | 'VIEWED' | 'CHANGE_ASKED' | 'SIGNED'
+  | 'REJECTED' | 'CANCELLED' | 'PAID' | 'SHIPPED' | 'CONTACT';
+
+export interface InboxMoment {
+  /** Unique among moments: e<history id> or c<contact form id>. */
+  key: string;
+  kind: InboxMomentKind;
+  /** ISO instant. */
+  at: string;
+  /** Our staff member's name, or the name the customer typed. */
+  actor: string | null;
+  byCustomer: boolean;
+  /** The ERP's own words for the step ("Offerte verstuurd"); for a contact form its topic. */
+  summary: string | null;
+  /** More of the ERP's words ("Naar x@y, kopie aan z"); for a contact form the address it came from. */
+  detail: string | null;
+  documentId: number | null;
+  documentNumber: string | null;
+  documentType: 'OFFERTE' | 'FACTUUR' | 'CREDITNOTA' | null;
+  documentStatus: string | null;
+  /** The document's total incl. VAT in euro; null when not known. */
+  amount: number | null;
+  inquiryId: number | null;
+  inquiryReference: string | null;
+  /** The start of a contact form's message. */
+  excerpt: string | null;
+}
+
+export interface InboxMomentPage {
+  items: InboxMoment[];
+  /** Pass back as `before` for older moments; null when there are none. */
+  nextCursor: string | null;
+  /** The contact's name as the address book knows it (a contact without mail has no row to name it). */
+  partyName: string | null;
 }
 
 export interface InboxStaff {
@@ -247,6 +293,13 @@ export class InboxApi {
 
   thread(id: number): Promise<InboxThreadDetail> {
     return firstValueFrom(this.http.get<InboxThreadDetail>(api(`/api/inbox/threads/${id}`)));
+  }
+
+  /** What the ERP did with one party, newest first; `before` is the page before's nextCursor. */
+  moments(party: { type: InboxPartyType; id: number }, before: string | null = null, limit = 30): Promise<InboxMomentPage> {
+    let params = new HttpParams().set('partyType', party.type).set('partyId', String(party.id)).set('limit', String(limit));
+    if (before) params = params.set('before', before);
+    return firstValueFrom(this.http.get<InboxMomentPage>(api('/api/inbox/moments'), { params }));
   }
 
   setRead(id: number, read: boolean): Promise<InboxThreadRow> {

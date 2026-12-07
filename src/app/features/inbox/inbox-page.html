@@ -31,6 +31,7 @@
       }
       <ng-container *ngTemplateOutlet="notices" />
       <div class="mail-list__rows" id="mail-rows" [attr.aria-busy]="loading()">
+        <ng-container *ngTemplateOutlet="erp" />
         <ng-container *ngTemplateOutlet="states" />
         @if (rows().length) {
           <div class="mail-rows">
@@ -88,6 +89,7 @@
         </div>
         <ng-container *ngTemplateOutlet="notices" />
         <div class="mail-phone__rows" id="mail-rows" [attr.aria-busy]="loading()">
+          <ng-container *ngTemplateOutlet="erp" />
           <ng-container *ngTemplateOutlet="states" />
           @if (rows().length) {
             <div class="ios-group mail-rows">
@@ -189,6 +191,9 @@
         @if (store.connections()?.demoAvailable) {
           <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="addingDemo()" (click)="addDemo()">Voorbeeldmail bekijken</button>
         }
+      } @else if (scope() && !query().trim()) {
+        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen mail met {{ scope()!.name || 'dit contact' }}</h2>
+        @if (hasMailbox()) { <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="compose()">Mail schrijven</button> }
       } @else if (narrowed()) {
         <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niets gevonden</h2>
         <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button>
@@ -197,6 +202,39 @@
         <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">{{ emptyTitle() }}</h2>
       }
     </div>
+  }
+</ng-template>
+
+<!-- One contact's view: what the ERP did with them (documents sent, website requests and orders, contact forms) above
+     their conversations; each opens where the ERP keeps it. -->
+<ng-template #erp>
+  @if (scope() && moments().length) {
+    @let desk = desktop.active();
+    <section class="mail-erp" [class.mail-erp--phone]="!desk" aria-labelledby="mail-erp-title">
+      <header class="mail-erp__head">
+        <h2 class="mail-erp__title" id="mail-erp-title">Documenten en aanvragen</h2>
+        @if (momentsHidden() > 0) {
+          <button class="mail-erp__toggle" type="button" [attr.aria-expanded]="momentsAll()" (click)="momentsAll.set(!momentsAll())">
+            {{ momentsAll() ? 'Minder' : 'Alles' + (momentsCursor() ? '' : ' (' + moments().length + ')') }}</button>
+        }
+      </header>
+      <ul class="mail-erp__list">
+        @for (item of momentRows(); track item.key) {
+          <li>
+            @if (item.route; as to) {
+              <a class="mail-erp__row" [routerLink]="to.path" [queryParams]="to.query" [attr.data-tone]="item.tone">
+                <span class="mail-erp__mark" aria-hidden="true"><app-icon [name]="item.icon" [size]="desk ? 14 : 16" /></span>
+                <span class="mail-erp__text"><span class="mail-erp__what">{{ item.title }}</span>@if (item.facts) { <span class="mail-erp__facts">{{ item.facts }}</span> }</span>
+                <span class="mail-erp__time">{{ item.time }}</span>
+              </a>
+            }
+          </li>
+        }
+      </ul>
+      @if (momentsAll() && momentsCursor()) {
+        <button class="mail-erp__older" type="button" [disabled]="loadingMoments()" (click)="loadMoments(true, true)">Oudere laden</button>
+      }
+    </section>
   }
 </ng-template>
 

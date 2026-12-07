@@ -6979,8 +6979,30 @@ input, no page errors): desk 1280 and 1070, iPhone 390, Duo folded 382, unfolded
 side). **Not checked:** Safari on a real iPhone or Duo, the native iOS shell, real Gmail (the connection needs
 the owner's Google client first), dark mode (the ERP has none).
 
+**The ERP's moments in the mail (2026-12-07, round 3).** Emre: "Als wij factuur opsturen vanuit erp, of een aanvraag
+komt, offerte enzo, ook gekoppeld worden hier in de CRM." What the ERP did with a contact comes from
+`GET /api/inbox/moments` and from `moments` on every conversation (`InboxMoment` in `core/api/inbox-api.ts`; the
+server reads the documents' history, nothing is copied). Words, glyphs, tones and the ERP link live in
+`inbox-model.ts` (`momentTitle`, `momentFacts`, `momentNote`, `momentIcon`, `momentTone`, `momentRoute`).
+- In a conversation (`inbox-thread`): the chat is mails and moments in time order (`ChatItem` = `MailItem |
+  MomentItem`, tracked by `key`). A moment is a quiet card in the middle (`.ibx-m`, tone in `data-tone`): what
+  happened, the number and total, who it went to, the time; the card opens `/sales/<id>` (a contact form opens
+  `/contactaanvragen?open=<id>`), the PDF button beside it makes the document's PDF (`SalesApi.quotePdf`). A
+  moment ends a run of one sender: the next bubble names its sender again.
+- One contact's view (`/mail?klant=<id>`, also `leverancier`/`prospect`): "Documenten en aanvragen" stands above
+  the conversations (`.mail-erp`, the `#erp` template of `inbox-page.html`), the newest three, "Alles" for the first
+  page of 30, "Oudere laden" after that; it reads again quietly with the list on every change token. A contact
+  without mail says "Nog geen mail met <name>" with "Mail schrijven"; the name comes from the moments page's
+  `partyName` when there is no row to name it.
+- The change token includes the newest history id, so a document sent from the ERP shows up in an open
+  conversation within one poll.
+
 **Open**
 - A native iOS app: point a copy of the iOS shell at `/mail`; the ERP's own native shell does not list Mail in its
   native menus (Mail is reached through the web Meer page there).
+- ERP mail to customers goes out through Brevo/SMTP from `offertes@enrosed.be` without Reply-To and is stored
+  nowhere: the mail itself (text, PDF) is not in the conversation, only its moment, and a customer's reply goes to
+  that From address. Sending it from the connected Gmail mailbox (or a Reply-To to it plus a stored Message-ID)
+  would put the mail and its answer in one conversation; a production change, his call.
 - Per customer one continuous chat over all its conversations, notes and follow-up tasks on the customer, AI on a
   click (concept answer, translation): not built.

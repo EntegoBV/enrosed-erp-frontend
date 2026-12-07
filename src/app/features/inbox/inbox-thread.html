@@ -67,10 +67,26 @@
       </div>
     }
 
-    <!-- The mails as a chat: theirs left, ours right, a line where a new day starts, "Nieuw" above the first unread one. -->
+    <!-- The mails as a chat: theirs left, ours right, a line where a new day starts, "Nieuw" above the first unread one;
+         what the ERP did with this party in between stands in the middle and opens the document. -->
     <ol class="ibx-chat">
-      @for (item of chat(); track item.mail.id) {
+      @for (item of chat(); track item.key) {
         @if (item.day) { <li class="ibx-day" role="separator"><span>{{ item.day }}</span></li> }
+        @if (item.type === 'moment') {
+          <li class="ibx-m" [attr.data-tone]="item.tone" [attr.data-kind]="item.moment.kind">
+            @if (item.route; as to) {
+              <a class="ibx-m__main" [routerLink]="to.path" [queryParams]="to.query" title="Openen in het ERP">
+                <ng-container *ngTemplateOutlet="momentBody; context: { $implicit: item }" /></a>
+            } @else {
+              <span class="ibx-m__main"><ng-container *ngTemplateOutlet="momentBody; context: { $implicit: item }" /></span>
+            }
+            @if (item.moment.documentId !== null) {
+              <button class="ibx-m__pdf" type="button" [disabled]="pdfLoading() === item.moment.key" (click)="documentPdf(item.moment)"
+                      [attr.aria-label]="'PDF van ' + (item.moment.documentNumber || 'het document')" [attr.title]="'PDF van ' + (item.moment.documentNumber || 'het document')">
+                <app-icon name="pdf" [size]="desk ? 17 : 20" /></button>
+            }
+          </li>
+        } @else {
         @if (item.fresh) { <li class="ibx-day ibx-day--new" role="separator"><span>Nieuw</span></li> }
         <li class="ibx-b" [class.is-out]="item.mail.direction === 'OUT'" [class.is-html]="!!item.mail.bodyHtml" [class.is-wide]="item.wide" [attr.id]="'ibx-m-' + item.mail.id">
           @if (item.from) { <span class="ibx-b__from">{{ item.from }}</span> }
@@ -88,8 +104,18 @@
           }
           <span class="ibx-b__meta">@if (item.mail.direction === 'OUT' && item.mail.sentBy) { {{ item.mail.sentBy }} · }{{ item.time }}</span>
         </li>
+        }
       }
     </ol>
+    <ng-template #momentBody let-item>
+      <span class="ibx-m__mark" aria-hidden="true"><app-icon [name]="item.icon" [size]="desk ? 15 : 17" /></span>
+      <span class="ibx-m__text">
+        <span class="ibx-m__title">{{ item.title }}</span>
+        @if (item.facts) { <span class="ibx-m__facts">{{ item.facts }}</span> }
+        @if (item.note) { <span class="ibx-m__note">{{ item.note }}</span> }
+      </span>
+      <span class="ibx-m__time">{{ item.time }}</span>
+    </ng-template>
 
     @if (desk) {
       @if (thread.canSend) {
