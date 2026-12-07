@@ -250,7 +250,7 @@ export class SettingsMailboxes {
     const version = ++this.version;
     this.loading.set(true);
     try {
-      /* The cards do not wait on the senders and work without them: the addresses then show without a choice. */
+      /* The senders are read alongside; when that call fails the cards still show, their addresses without a choice. */
       const [data, senders] = await Promise.all([this.api.mailboxes(), this.chat.senders().catch(() => null)]);
       if (version !== this.version) return;
       this.now.set(Date.now());
