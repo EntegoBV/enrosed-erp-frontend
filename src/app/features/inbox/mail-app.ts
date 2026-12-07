@@ -45,12 +45,17 @@ import { FOLDERS, KINDS, MailStore, folderOf, kindOf, type MailFolder } from './
             <app-icon name="pencil" [size]="16" /><span>Nieuwe mail</span></button>
           <nav class="mail-side__nav" aria-label="Mappen en filters">
             @for (item of folders; track item.id) {
-              <a class="mail-side__item" routerLink="/mail" [queryParams]="{ map: item.param }" queryParamsHandling="merge" [title]="item.label"
-                 [class.active]="!onSettings() && folder() === item.id" [attr.aria-current]="!onSettings() && folder() === item.id ? 'page' : null">
+              <a class="mail-side__item" routerLink="/mail" [queryParams]="automatic() ? { map: item.param, soort: null } : { map: item.param }" queryParamsHandling="merge" [title]="item.label"
+                 [class.active]="!onSettings() && !automatic() && folder() === item.id" [attr.aria-current]="!onSettings() && !automatic() && folder() === item.id ? 'page' : null">
                 <app-icon [name]="item.icon" [size]="18" /><span class="mail-side__text">{{ item.label }}</span>
                 @if (countOf(item.id); as n) { <span class="mail-side__count" [class.mail-side__count--hot]="item.id === 'OPEN'">{{ n }}</span> }
               </a>
             }
+            <!-- Meldingen is a place of its own beside the folders: automatic mail arrives handled, so it is listed whole. -->
+            <a class="mail-side__item" routerLink="/mail" [queryParams]="{ soort: 'meldingen' }" queryParamsHandling="merge" title="Meldingen"
+               [class.active]="!onSettings() && automatic()" [attr.aria-current]="!onSettings() && automatic() ? 'page' : null">
+              <app-icon name="bell" [size]="18" /><span class="mail-side__text">Meldingen</span>
+            </a>
             <span class="mail-side__label">Contacten</span>
             @for (item of kinds; track item.id) {
               <a class="mail-side__item" routerLink="/mail" [queryParams]="{ soort: kind() === item.id ? null : item.param }" queryParamsHandling="merge" [title]="item.label"
@@ -105,7 +110,8 @@ export class MailApp {
   private readonly document = inject(DOCUMENT);
 
   readonly folders = FOLDERS;
-  readonly kinds = KINDS;
+  /** The kinds of contact a folder can be narrowed to; Meldingen stands with the folders. */
+  readonly kinds = KINDS.filter((kind) => kind.id !== 'AUTOMATED');
 
   private readonly url = toSignal(
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd), map((event) => event.urlAfterRedirects)),
@@ -115,6 +121,7 @@ export class MailApp {
   readonly onSettings = computed(() => this.url().split(/[?#]/)[0].startsWith('/mail/instellingen'));
   readonly folder = computed<MailFolder>(() => folderOf(this.params().get('map')));
   readonly kind = computed(() => kindOf(this.params().get('soort')));
+  readonly automatic = computed(() => this.kind() === 'AUTOMATED');
   readonly boxId = computed(() => {
     const id = Number(this.params().get('box'));
     return Number.isInteger(id) && id > 0 ? id : null;

@@ -125,7 +125,12 @@ export class InboxPage {
   private hinge: MediaQueryList | null = null;
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
-  readonly narrowed = computed(() => !!this.query().trim() || this.kind() !== 'ALL' || !!this.scope() || this.mailboxId() !== null);
+  /**
+   * Meldingen is a place of its own, not a filter inside a folder: automatic mail arrives handled, so "Open, narrowed
+   * to Meldingen" would always be empty. It lists every automatic conversation, whatever its state or owner.
+   */
+  readonly automatic = computed(() => !this.scope() && this.kind() === 'AUTOMATED');
+  readonly narrowed = computed(() => !!this.query().trim() || (this.kind() !== 'ALL' && !this.automatic()) || !!this.scope() || this.mailboxId() !== null);
   readonly openRow = computed(() => {
     const id = this.threadId();
     if (id === null) return null;
@@ -137,17 +142,18 @@ export class InboxPage {
     return row ? threadName(row) : 'Gesprek';
   });
   /** The list's heading: the folder. One contact's conversations are shown whole, whatever the folder in the address says. */
-  readonly heading = computed(() => (this.scope() ? 'Gesprekken' : FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open'));
+  readonly heading = computed(() => (this.scope() ? 'Gesprekken' : this.automatic() ? 'Meldingen' : FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open'));
   /** What narrows the list besides the folder, as the desk's chips under the search: each one takes itself away. */
   readonly narrowing = computed(() => {
     const chips: { label: string; clear: Record<string, null> }[] = [];
     const kind = KINDS.find((entry) => entry.id === this.kind());
-    if (kind && !this.scope()) chips.push({ label: kind.label, clear: { soort: null } });
+    if (kind && !this.scope() && !this.automatic()) chips.push({ label: kind.label, clear: { soort: null } });
     const box = this.mailboxId();
     if (box !== null) chips.push({ label: this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox', clear: { box: null } });
     return chips;
   });
   readonly emptyTitle = computed(() => {
+    if (this.automatic()) return 'Geen meldingen';
     switch (this.folder()) {
       case 'OPEN': return 'Niets open';
       case 'WAITING': return 'Niets in de wacht';
@@ -161,10 +167,12 @@ export class InboxPage {
   /** The phone's tab bar: the folders, with what waits on us on Open. */
   readonly tabs = computed<IosTab[]>(() => {
     const info = this.store.summary();
-    const soort = KINDS.find((entry) => entry.id === this.kind())?.param ?? null;
+    /* A tab leaves Meldingen (no tab is lit there); any other kind stays as the list's narrowing. */
+    const automatic = this.automatic();
+    const soort = automatic ? null : KINDS.find((entry) => entry.id === this.kind())?.param ?? null;
     return FOLDERS.filter((folder) => folder.id !== 'STARRED').map((folder) => ({
       id: folder.id, label: folder.label, icon: folder.icon, link: '/mail', query: { map: folder.param, soort },
-      active: this.folder() === folder.id, badge: folder.id === 'OPEN' ? info?.open ?? null : null, info: { nav: 'tab' },
+      active: !automatic && this.folder() === folder.id, badge: folder.id === 'OPEN' ? info?.open ?? null : null, info: { nav: 'tab' },
     }));
   });
 
@@ -318,9 +326,11 @@ export class InboxPage {
 
   private listQuery() {
     const scope = this.scope();
-    const folder = scope ? 'ALL' : this.folder();
+    /* One contact's conversations and Meldingen are shown whole: every state, whoever owns them. */
+    const whole = !!scope || this.automatic();
+    const folder = whole ? 'ALL' : this.folder();
     return {
-      state: folderState(folder), starred: folder === 'STARRED' ? true : undefined, owner: scope ? ('ALL' as const) : this.owner(),
+      state: folderState(folder), starred: folder === 'STARRED' ? true : undefined, owner: whole ? ('ALL' as const) : this.owner(),
       filter: scope ? ('ALL' as const) : this.kind(), q: this.query(), partyType: scope?.type, partyId: scope?.id, mailboxId: this.mailboxId() ?? undefined,
     };
   }
@@ -420,6 +430,8 @@ export class InboxPage {
 
   /** A row says its state only where the list mixes them: in Open every row is open, and the folder's name says so. */
   showPill(row: InboxThreadRow): boolean {
+    /* Automatic mail is handled on arrival; a row there says its state only when someone took it up again. */
+    if (this.automatic()) return row.state !== 'DONE';
     const folder = this.scope() ? 'ALL' : this.folder();
     return folder === 'ALL' || folder === 'STARRED' || row.state !== folder;
   }

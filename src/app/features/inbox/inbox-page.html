@@ -8,7 +8,7 @@
     <section class="mail-list" aria-label="Gesprekken">
       <header class="mail-list__head">
         <h1 class="mail-list__title">{{ heading() }}</h1>
-        <app-segmented class="mail-list__owner" label="Van wie" [options]="ownerOptions" [value]="owner()" (changed)="setOwner($any($event))" />
+        @if (!automatic()) { <app-segmented class="mail-list__owner" label="Van wie" [options]="ownerOptions" [value]="owner()" (changed)="setOwner($any($event))" /> }
       </header>
       <div class="mail-list__find">
         <div class="wk-search mail-search">
@@ -58,9 +58,11 @@
       <div class="mail-phone__list">
         <app-ios-nav [title]="heading()" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
           <span trail class="ios-glass-group">
-            <button class="ios-capsule ios-capsule--sm" type="button" [attr.aria-pressed]="owner() === 'ME'"
-                    [attr.aria-label]="owner() === 'ME' ? 'Alleen mijn gesprekken; tik voor iedereen' : 'Alle gesprekken; tik voor alleen de mijne'"
-                    (click)="setOwner(owner() === 'ME' ? 'ALL' : 'ME')">{{ owner() === 'ME' ? 'Mij' : 'Iedereen' }}</button>
+            @if (!automatic()) {
+              <button class="ios-capsule ios-capsule--sm" type="button" [attr.aria-pressed]="owner() === 'ME'"
+                      [attr.aria-label]="owner() === 'ME' ? 'Alleen mijn gesprekken; tik voor iedereen' : 'Alle gesprekken; tik voor alleen de mijne'"
+                      (click)="setOwner(owner() === 'ME' ? 'ALL' : 'ME')">{{ owner() === 'ME' ? 'Mij' : 'Iedereen' }}</button>
+            }
             <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Mailboxen"><app-icon name="settings" [size]="21" /></a>
           </span>
         </app-ios-nav>

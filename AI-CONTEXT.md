@@ -6915,7 +6915,8 @@ rules (states, matching, sync, security). On the test environment only at the ti
   the list survives opening a conversation. `/mail/instellingen` is the mailboxes. `/inbox` redirects.
 - `mail-app.ts` + `.scss`: the shell. `app.ts` treats `/mail` as a bare route (no ERP sidebar, no ERP tab bar;
   the staff touch policy still applies). Desk: a side bar (Nieuwe mail, the folders Open · Wacht · Afgehandeld ·
-  Alles · Met ster with counts, the kinds of contact, the mailboxes when there are several, Mailboxen, ERP);
+  Alles · Met ster with counts, Meldingen, the kinds of contact, the mailboxes when there are several, Mailboxen,
+  ERP);
   under 1100 px it is a rail of glyphs. Phone: no shell chrome, the screens bring the kit's `app-ios-nav` and
   `app-ios-tabbar`. It owns the one "Nieuwe mail" form (an `app-sheet` with the composer) and swaps the manifest
   (`core/platform/app-manifest.ts` → `public/mail.webmanifest`), the home-screen title and the icons
@@ -6926,7 +6927,10 @@ rules (states, matching, sync, security). On the test environment only at the ti
 - `inbox-page.*`: the list beside (desk) or under (phone) a conversation. What is shown is in the address:
   `?map=` (wacht, klaar, alles, ster; none = Open), `?soort=` (klanten, leveranciers, prospects, onbekend,
   meldingen), `?box=<mailbox id>`; from the ERP `?klant=` / `?leverancier=` / `?prospect=` (one contact's
-  conversations, every state) and `?nieuw=1&aan=<address>` (a new mail). Mij/Iedereen is remembered in
+  conversations, every state) and `?nieuw=1&aan=<address>` (a new mail). **Meldingen (`?soort=meldingen`) is a
+  place of its own, not a filter inside a folder:** automatic mail arrives Afgehandeld, so "Open narrowed to
+  Meldingen" was always empty. It lists every automatic conversation (every state, every owner) under the heading
+  Meldingen, without Mij/Iedereen, with no folder lit; a folder link or tab leaves it. Mij/Iedereen is remembered in
   localStorage (`enrosed.inbox.owner`). Rows: name and time, subject with first words; the state pill only where
   the list mixes states (Alles, Met ster, one contact), otherwise a dot for unread. A row that leaves the folder
   through the open conversation stays until another is opened. Desk keys: J/K, R, E, C. Phone: rows swipe to
