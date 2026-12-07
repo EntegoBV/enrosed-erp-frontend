@@ -6899,3 +6899,81 @@ box and Domes, Boxes, Foam lay out of sight below.
   sit flush under it instead of 16 px lower.
 - Checked locally on the prod-copy DB (partner login, 1440 / 1070 / 390, clicks with a real mouse): no console
   errors, no horizontal overflow; `npx ng build` with the six known budget warnings only.
+
+## Mail: an app of its own beside the ERP (2026-12-07)
+
+Emre (2026-12-07): the ERP should read and answer all company mail and group it per customer ("soort CRM"),
+then: the conversation "beetje zoals WhatsApp", then: "precies als een aparte email app … buiten de app", and an
+iOS app of it once the web is good. So mail is **not a screen of the ERP**: it is an app of its own at `/mail`,
+inside this build (same login, same API client, same design tokens), with its own shell, manifest and icons.
+The server side is the backend package `be.enrosed.inbox` (`/api/inbox`); read its AI-CONTEXT section for the
+rules (states, matching, sync, security). On the test environment only at the time of writing.
+
+**Where things are** (`src/app/features/inbox/` unless said otherwise)
+- `core/api/inbox-api.ts`: the contract with the backend (types and calls). Keep the two in step.
+- `mail.routes.ts`: `/mail` is a lazy route tree; `mailListMatcher` makes `/mail` and `/mail/<id>` ONE route, so
+  the list survives opening a conversation. `/mail/instellingen` is the mailboxes. `/inbox` redirects.
+- `mail-app.ts` + `.scss`: the shell. `app.ts` treats `/mail` as a bare route (no ERP sidebar, no ERP tab bar;
+  the staff touch policy still applies). Desk: a side bar (Nieuwe mail, the folders Open · Wacht · Afgehandeld ·
+  Alles · Met ster with counts, the kinds of contact, the mailboxes when there are several, Mailboxen, ERP);
+  under 1100 px it is a rail of glyphs. Phone: no shell chrome, the screens bring the kit's `app-ios-nav` and
+  `app-ios-tabbar`. It owns the one "Nieuwe mail" form (an `app-sheet` with the composer) and swaps the manifest
+  (`core/platform/app-manifest.ts` → `public/mail.webmanifest`), the home-screen title and the icons
+  (`public/icons/mail-*.png`) while it is open, so "Zet op beginscherm" from `/mail` makes a mail icon.
+- `mail-store.ts`: `MailStore` (summary, mailboxes, clock, `changes`, the compose request) and the tables
+  `FOLDERS` / `KINDS` with their words in the address. The shell polls `GET /api/inbox/summary` every 20 s while
+  the app is in view; `changes` counts up when the server's change token moved and the list then reloads quietly.
+- `inbox-page.*`: the list beside (desk) or under (phone) a conversation. What is shown is in the address:
+  `?map=` (wacht, klaar, alles, ster; none = Open), `?soort=` (klanten, leveranciers, prospects, onbekend,
+  meldingen), `?box=<mailbox id>`; from the ERP `?klant=` / `?leverancier=` / `?prospect=` (one contact's
+  conversations, every state) and `?nieuw=1&aan=<address>` (a new mail). Mij/Iedereen is remembered in
+  localStorage (`enrosed.inbox.owner`). Rows: name and time, subject with first words; the state pill only where
+  the list mixes states (Alles, Met ster, one contact), otherwise a dot for unread. A row that leaves the folder
+  through the open conversation stays until another is opened. Desk keys: J/K, R, E, C. Phone: rows swipe to
+  Wacht and Afgehandeld (undo toast), the folders are the tab bar, the pencil beside it writes a new mail.
+- `inbox-thread.*`: one conversation as a chat: theirs left, ours right in the accent tint, day lines, "Nieuw"
+  above the first unread mail, opening at the newest mail (or that line). Desk: sticky head with the name, the
+  subject and the three states as one control (Wacht opens the follow-up days), star, "…"; the writing bar at
+  the foot. Phone: a card with subject, state and who; a glass dock (Antwoord, Afgehandeld, the clock for Wacht).
+  Opening marks read. The name opens the customer's sheet in place (`app-customer-sheet`, deferred); "Koppelen"
+  (`inbox-link-sheet.ts`) ties an unknown address to a customer, supplier or prospect, or makes a new customer
+  with the name and address filled in (`CustomerSheet.prefill`) and links it.
+- `inbox-body.ts`: a mail's text. HTML mail is the server's sanitised HTML in an `<iframe sandbox="allow-same-origin
+  allow-popups allow-popups-to-escape-sandbox">` (no script permission) with its own CSP; pictures on other servers
+  stay away until "Afbeeldingen tonen"; `cid:` pictures arrive as `img[data-inbox-cid]` and are fetched with our
+  login; the frame is as tall as its text and, in a bubble, as wide as its text; a wider mail is zoomed to fit.
+  Quoted earlier mail is folded behind "•••". **Never** give that frame `allow-scripts`, and never put mail HTML
+  in the page itself.
+- `inbox-composer.ts`: the form (recipients as chips, Cc, subject for a new mail, growing text, files by picker or
+  drop, ⌘↩). Variants: `chat` (the desk bar: one resting line that grows on focus), `inline` (the new-mail
+  dialog on a desk), `sheet` (phone; the host draws Versturen in the sheet's foot). Drafts live in `InboxDrafts`
+  per conversation while the app is open.
+- `features/settings/settings-mailboxes.ts`: the mailbox cards (connect through Google, state, visibility,
+  signature, example mailbox on test); shown by `mail-settings.ts` at `/mail/instellingen`. The server returns
+  from Google to that address with `?koppeling=ok|geweigerd|fout`.
+- In the ERP: the door "Mail" in `NAV_WORKSPACES` with the count `inboxOpen` (a `WorkQueue` signal, also behind
+  the phone's Meer badge and the native `badges.more`), the home row "Mail beantwoorden" (`home-priority.ts`
+  source `inbox`), "Gesprekken" in the customer sheet (`customers/customer-conversations.ts`, hidden while no
+  mailbox is connected or on a backend without the package), Instellingen › Mailboxen (a link).
+
+**Rules**
+- One word per state everywhere: Open, Wacht, Afgehandeld (`inbox-model.ts`). No synonyms on buttons or pills.
+- Desk and phone are chosen by `DesktopViewport`; the stylesheets carry no bare 680 px query.
+- Fixed bars (the phone dock) are never inside a size container; sheets and menus render at host level.
+- The unfolded iPhone Duo held sideways (a PWA with its rail, or a native host that reports the Duo): list and
+  conversation side by side, meeting on the hinge (475.5 px), `.mail--split`; the box height is measured
+  (`--mail-top`), not assumed, so a native bar above it is taken into account.
+- Phone and Duo screens use the kit's `ios-page`, `app-ios-nav` and `app-ios-tabbar` on purpose: a native shell
+  can draw those itself (host mode), which is the route to the later iOS app (start URL `/mail`).
+
+**Checked** (2026-12-07, local: this build behind `work/mail-crm/harness/static-real.mjs`, a prod-profile
+backend on a copy of the test database with the example mailbox; an own headless Chrome with real mouse and touch
+input, no page errors): desk 1280 and 1070, iPhone 390, Duo folded 382, unfolded 669 and sideways 867 (side by
+side). **Not checked:** Safari on a real iPhone or Duo, the native iOS shell, real Gmail (the connection needs
+the owner's Google client first), dark mode (the ERP has none).
+
+**Open**
+- A native iOS app: point a copy of the iOS shell at `/mail`; the ERP's own native shell does not list Mail in its
+  native menus (Mail is reached through the web Meer page there).
+- Per customer one continuous chat over all its conversations, notes and follow-up tasks on the customer, AI on a
+  click (concept answer, translation): not built.
