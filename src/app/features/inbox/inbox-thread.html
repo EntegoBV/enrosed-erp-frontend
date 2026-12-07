@@ -43,6 +43,9 @@
               <app-icon [name]="thread.starred ? 'star-fill' : 'star'" [size]="16" /></button>
             <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" (click)="openMore($event)">
               <app-icon name="more" [size]="16" /></button>
+          } @else if (ownMore()) {
+            <!-- Beside the list (the Duo held sideways) the row there shows the state; the head keeps its room for the name. -->
+            <button class="ios-circle ibx-t__more" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
           } @else {
             <span [class]="'wk-pill ibx-t__pill ' + stateTone(thread.state)"><span class="wk-dot" aria-hidden="true"></span>{{ stateLabel(thread.state) }}</span>
           }
