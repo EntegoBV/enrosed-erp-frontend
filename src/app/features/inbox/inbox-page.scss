@@ -92,10 +92,13 @@ app-inbox-page .mail-phone .mail-more{display:grid;justify-items:center;margin:1
 
 /* ---- the unfolded iPhone Duo held sideways: the list left of the hinge, the conversation right of it, each scrolling
    on its own. The first column ends on the hinge (475.5 px from the page's left edge); the kit's 16 px insets keep
-   both columns clear of the fold. The box takes the room under whatever stands above it (--mail-top, measured). */
-app-inbox-page .mail--split{display:grid;grid-template-columns:calc(475.5px - var(--safe-l,0px)) minmax(0,1fr);height:calc(100dvh - var(--mail-top,0px));min-height:0;padding:0 0 0 var(--safe-l,0px);max-width:none}
+   both columns clear of the fold. The box takes the room under whatever stands above it (--mail-top, measured).
+   The shell already keeps the side insets and the rail's lane clear (.shell pads by --safe-l / --safe-r), so nothing
+   in this box adds them again: doing so cost the conversation 80 of its 315 px. Only what is fixed to the screen
+   (the dock) counts from --safe-r itself. */
+app-inbox-page .mail--split{display:grid;grid-template-columns:calc(475.5px - var(--safe-l,0px)) minmax(0,1fr);height:calc(100dvh - var(--mail-top,0px));min-height:0;padding:0;max-width:none}
 app-inbox-page .mail--split .mail-phone__list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-b,0px) + 96px)}
-app-inbox-page .mail--split .mail-pane--side{padding:8px calc(var(--safe-r,0px) + 4px) calc(var(--safe-b,0px) + 8px) 0}
+app-inbox-page .mail--split .mail-pane--side{padding:8px 4px calc(var(--safe-b,0px) + 8px) 0}
 app-inbox-page .mail--split .ibx-row.is-current{background:var(--rose-soft)}
 /* In the side rail of a sideways phone the tab labels have 60 px: "Afgehandeld" keeps its whole word a size smaller. */
 :root[data-nav-rail] app-inbox-page .ios-tab__label{font-size:8.5px;letter-spacing:-.015em}
