@@ -5649,6 +5649,20 @@ ontbreekt", "kan beter en mooier op iPhone Duo in webvorm".
   touch input: open, choose, Kantel, Draai, page; a hand pallet (103), VF-2026-0010 (519 omdozen,
   STRICT: listed pallets), Palletberekening's Automatisch.
 
+### One draw a frame while the view turns (2026-12-07)
+
+`BuilderScene` (pallet-builder-scene.ts) draws on demand: `render()` marks the view dirty and asks
+for one animation frame; `tick` draws once and asks for the next frame only while the camera or a
+box moves, and only when none is asked for yet. Until 2026-12-07 `tick` asked again although the
+controls' change event inside `controls.update()` had just asked through `render()`, so the ticks
+doubled every frame of a turn: 60-64 draws a frame on a desk with 150 omdozen (frames of 50-83 ms),
+up to 69 on a phone profile (390 × 844, DPR 2, CPU 4×; p95 417 ms). Now one draw a frame while
+turning (16.7 ms frames in the same runs) and none at rest. The OrbitControls damping (0.12) now
+plays as set: the camera trails the finger a little and settles about a second after letting go
+(the extra updates used that glide up within a frame or two). `frameView` (Beeld terugzetten, a
+carrier switch) first ends what is left of the glide with one update without damping, as the
+website's `cargo/scene.ts` does, so the view still lands exactly where it is put.
+
 ## Catalogus PDF: prijzen voor een klant (round 3, 2026-11-06)
 
 Emre (2026-11-06): pallet always next to 20ft and 40ft in the PDF; with "Prijzen
