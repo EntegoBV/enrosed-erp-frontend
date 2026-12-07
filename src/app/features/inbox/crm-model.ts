@@ -10,10 +10,10 @@ import { dayWords, euroWords, shiftDay, todayIso, workday } from './inbox-model'
 /* ------------------------------------------------------------------ relations */
 
 /** The word a relation's kind has in the address: /mail/relaties/klant/12. */
-export const KIND_WORD: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'klant', SUPPLIER: 'leverancier', PROSPECT: 'prospect' };
+export const KIND_WORD: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'klant', SUPPLIER: 'leverancier', PROSPECT: 'prospect', CONTACT: 'contact' };
 
 export function typeOfWord(word: string | null | undefined): InboxPartyType | null {
-  return word === 'klant' ? 'CUSTOMER' : word === 'leverancier' ? 'SUPPLIER' : word === 'prospect' ? 'PROSPECT' : null;
+  return word === 'klant' ? 'CUSTOMER' : word === 'leverancier' ? 'SUPPLIER' : word === 'prospect' ? 'PROSPECT' : word === 'contact' ? 'CONTACT' : null;
 }
 
 export function relationLink(type: InboxPartyType, id: number): unknown[] {

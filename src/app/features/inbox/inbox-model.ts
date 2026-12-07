@@ -13,7 +13,7 @@ export const STATE_LABEL: Readonly<Record<InboxState, string>> = { OPEN: 'Open',
 /** The kit tone of a state pill: amber asks for us, blue waits on them, grey is done. */
 export const STATE_TONE: Readonly<Record<InboxState, string>> = { OPEN: 'tone-amber', WAITING: 'tone-blue', DONE: 'tone-grey' };
 
-export const PARTY_LABEL: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'Klant', SUPPLIER: 'Leverancier', PROSPECT: 'Prospect' };
+export const PARTY_LABEL: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'Klant', SUPPLIER: 'Leverancier', PROSPECT: 'Prospect', CONTACT: 'Contact' };
 
 /** The chips above the list. "Meldingen" holds automatic senders and our own system mail. */
 export const FILTERS: readonly { id: InboxFilter; label: string }[] = [
@@ -57,6 +57,7 @@ export function identityStyle(key: string | null | undefined): Record<string, st
 export function partyRoute(party: InboxParty): { path: string; query: Record<string, string> } {
   if (party.type === 'SUPPLIER') return { path: '/suppliers', query: { q: party.name } };
   if (party.type === 'PROSPECT') return { path: `/prospects/${party.id}`, query: {} };
+  if (party.type === 'CONTACT') return { path: '/contacten', query: { open: String(party.id) } };
   return { path: '/customers', query: { klant: String(party.id) } };
 }
 

@@ -15,7 +15,7 @@ export function mailListMatcher(segments: UrlSegment[]): UrlMatchResult | null {
 export function relationsMatcher(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length === 0 || segments[0].path !== 'relaties') return null;
   if (segments.length === 1) return { consumed: segments };
-  return segments.length === 3 && /^(klant|leverancier|prospect)$/.test(segments[1].path) && /^\d+$/.test(segments[2].path)
+  return segments.length === 3 && /^(klant|leverancier|prospect|contact)$/.test(segments[1].path) && /^\d+$/.test(segments[2].path)
     ? { consumed: segments, posParams: { kind: segments[1], id: segments[2] } } : null;
 }
 

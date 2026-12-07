@@ -13,7 +13,8 @@ import { api } from './api.config';
  */
 
 export type InboxState = 'OPEN' | 'WAITING' | 'DONE';
-export type InboxPartyType = 'CUSTOMER' | 'SUPPLIER' | 'PROSPECT';
+/** CONTACT (round 7): someone who is no customer, supplier or prospect, kept in the ERP's contacts (core/api/contacts-api.ts). */
+export type InboxPartyType = 'CUSTOMER' | 'SUPPLIER' | 'PROSPECT' | 'CONTACT';
 /** CONVERSATION = people writing to us; NOTIFICATION = automatic senders and newsletters; INTERNAL = our own system mail. */
 export type InboxKind = 'CONVERSATION' | 'NOTIFICATION' | 'INTERNAL';
 export type InboxDirection = 'IN' | 'OUT';
@@ -187,7 +188,7 @@ export interface InboxThreadDetail extends InboxThreadRow {
   /** False while the mailbox has to be connected again: reading works, sending does not. */
   canSend: boolean;
   /** How the party was found; MANUAL also when someone unlinked it by hand. */
-  linkSource: 'ADDRESS' | 'DOMAIN' | 'DOCUMENT' | 'MANUAL' | null;
+  linkSource: 'ADDRESS' | 'DOMAIN' | 'DOCUMENT' | 'MANUAL' | 'AI' | null;
   /**
    * What the ERP did with this conversation's party, oldest first, to stand among the mails: the documents the
    * conversation names, and the party's moments from a week before its first mail (up to now in its newest one).
@@ -270,6 +271,9 @@ export interface InboxSummary {
   tasksDue: number;
   /** The server has a key for Claude: concept answers, translations, summaries and briefings are offered. */
   aiAvailable: boolean;
+  /** Chats (round 7, see chat-api.ts) with unread mail from the other side, and chats that wait on us. */
+  unreadChats: number;
+  toAnswer: number;
 }
 
 export type InboxMailboxStatus = 'CONNECTED' | 'NEEDS_RECONNECT';
@@ -299,6 +303,10 @@ export interface InboxMailbox {
    * customer's answer lands in the same conversation. One mailbox at a time, a team mailbox, chosen by its owner.
    */
   erpSender: boolean;
+  /** The addresses this mailbox can send from: its own and its Gmail "send mail as" identities (round 7). */
+  sendAs: { email: string; name: string | null; primary: boolean; isDefault: boolean }[];
+  /** One Dutch sentence when reading new mail keeps failing; null while it works. */
+  syncProblem: string | null;
 }
 
 export interface InboxMailboxes {

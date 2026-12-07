@@ -69,7 +69,7 @@ export class MailStore {
   /** The new mail being written, with what it starts from; null when no form is open. */
   readonly composing = signal<{ to: string[]; party: InboxParty | null; text?: string; subject?: string } | null>(null);
   /** A text waiting to be put in the answer of a conversation (a reminder chosen on Opvolgen); the conversation takes it once. */
-  readonly pendingInsert = signal<{ threadId: number; text: string } | null>(null);
+  readonly pendingInsert = signal<{ threadId?: number | null; key?: string | null; text: string; subject?: string | null } | null>(null);
   /** The answer templates, read once and again after a change in the settings; null until read. */
   readonly templates = signal<CrmTemplate[] | null>(null);
   /** My follow-up tasks of today and earlier: the number beside Opvolgen. */
