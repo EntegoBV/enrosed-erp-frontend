@@ -6,7 +6,8 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  InboxApi, type InboxFilter, type InboxOwnerFilter, type InboxPartyType, type InboxState, type InboxThreadDetail, type InboxThreadRow,
+  InboxApi, type InboxFilter, type InboxMoment, type InboxOwnerFilter, type InboxPartyType, type InboxState, type InboxThreadDetail,
+  type InboxThreadRow,
 } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -22,7 +23,12 @@ import { Skeleton } from '../../shared/skeleton';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { Ui } from '../../shared/ui';
 import { InboxAvatar } from './inbox-avatar';
-import { STATE_LABEL, STATE_TONE, rowTime, threadName } from './inbox-model';
+import {
+  STATE_LABEL, STATE_TONE, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, rowTime, threadName,
+} from './inbox-model';
+
+/** How many of a contact's ERP moments stand above its conversations before "Alles". */
+const MOMENTS_SHOWN = 3;
 import { InboxThread } from './inbox-thread';
 import { FOLDERS, KINDS, MailStore, folderOf, folderState, kindOf, type MailFolder } from './mail-store';
 
@@ -101,6 +107,25 @@ export class InboxPage {
 
   readonly rows = signal<InboxThreadRow[]>([]);
   readonly nextCursor = signal<string | null>(null);
+
+  /**
+   * One contact's view: what the ERP did with them stands above their conversations (Emre, 2026-12-07: invoices,
+   * quotes and requests "ook gekoppeld hier in de CRM"), the newest three at first, all of them on a click.
+   */
+  readonly moments = signal<InboxMoment[]>([]);
+  readonly momentsCursor = signal<string | null>(null);
+  readonly momentsAll = signal(false);
+  readonly loadingMoments = signal(false);
+  private momentsVersion = 0;
+  readonly momentRows = computed(() => {
+    const now = this.store.now();
+    const all = this.moments();
+    return (this.momentsAll() ? all : all.slice(0, MOMENTS_SHOWN)).map((moment) => ({
+      key: moment.key, title: momentTitle(moment), facts: momentFacts(moment), icon: momentIcon(moment), tone: momentTone(moment),
+      route: momentRoute(moment), time: rowTime(moment.at, now),
+    }));
+  });
+  readonly momentsHidden = computed(() => Math.max(0, this.moments().length - MOMENTS_SHOWN));
   /** The shown choice answered once: rows and the empty state may show. */
   readonly ready = signal(false);
   readonly loading = signal(false);
@@ -285,6 +310,7 @@ export class InboxPage {
       this.rows.set([]);
       this.nextCursor.set(null);
     }
+    void this.loadMoments(quiet);
     this.loading.set(true);
     try {
       const page = await this.api.threads({ ...this.listQuery(), limit: keep });
@@ -303,6 +329,48 @@ export class InboxPage {
       if (!quiet) this.ready.set(true);
     } finally {
       if (version === this.listVersion) this.loading.set(false);
+    }
+  }
+
+  /**
+   * The scoped contact's moments: the first page with the list (quiet: kept in view and as many as were shown), or
+   * the next older page. Without a scope there are none.
+   */
+  async loadMoments(quiet = false, older = false): Promise<void> {
+    const scope = this.scope();
+    const version = ++this.momentsVersion;
+    if (!scope) {
+      this.moments.set([]);
+      this.momentsCursor.set(null);
+      this.momentsAll.set(false);
+      return;
+    }
+    if (!quiet && !older) {
+      this.moments.set([]);
+      this.momentsCursor.set(null);
+      this.momentsAll.set(false);
+    }
+    const before = older ? this.momentsCursor() : null;
+    if (older && !before) return;
+    this.loadingMoments.set(true);
+    try {
+      const page = await this.api.moments({ type: scope.type, id: scope.id }, before, older ? 30 : Math.min(100, Math.max(30, this.moments().length)));
+      if (version !== this.momentsVersion || this.destroyed) return;
+      if (older) {
+        const known = new Set(this.moments().map((moment) => moment.key));
+        this.moments.update((shown) => [...shown, ...page.items.filter((moment) => !known.has(moment.key))]);
+      } else {
+        this.moments.set(page.items);
+      }
+      this.momentsCursor.set(page.nextCursor);
+      /* A contact without mail has no row to name it; the address book does. */
+      const shown = this.scope();
+      if (shown && !shown.name && page.partyName && shown.type === scope.type && shown.id === scope.id) this.scope.set({ ...shown, name: page.partyName });
+    } catch (failure: unknown) {
+      /* The conversations are what this page is for; a failed side block says so once, on a click only. */
+      if (older && version === this.momentsVersion) this.ui.toast(messageOf(failure, 'Oudere documenten laden is niet gelukt.'), 'err');
+    } finally {
+      if (version === this.momentsVersion) this.loadingMoments.set(false);
     }
   }
 

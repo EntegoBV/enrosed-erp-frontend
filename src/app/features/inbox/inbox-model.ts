@@ -1,5 +1,5 @@
 import type {
-  InboxAttachment, InboxFilter, InboxParty, InboxPartyType, InboxState, InboxStateFilter, InboxThreadRow,
+  InboxAttachment, InboxFilter, InboxMoment, InboxParty, InboxPartyType, InboxState, InboxStateFilter, InboxThreadRow,
 } from '../../core/api/inbox-api';
 
 /*
@@ -208,4 +208,95 @@ export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 /** "3 gesprekken", "1 gesprek". */
 export function countWords(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/* ------------------------------------------------------------------ the ERP's moments */
+
+/*
+ * What the ERP did with a party, among the mails (Emre, 2026-12-07: "als wij factuur opsturen vanuit erp, of een
+ * aanvraag komt, offerte enzo, ook gekoppeld worden hier in de CRM"). A moment says what happened in a few words,
+ * names the document and its total, and opens where the ERP keeps it.
+ */
+
+const DOCUMENT_WORD: Readonly<Record<string, string>> = { OFFERTE: 'Offerte', FACTUUR: 'Factuur', CREDITNOTA: 'Creditnota' };
+const TOPIC_WORD: Readonly<Record<string, string>> = {
+  GENERAL: 'Algemene vraag', ORDER_DELIVERY: 'Bestelling en levering', PARTNERSHIP: 'Samenwerking',
+};
+
+/** What happened, in a few words: "Factuur verstuurd", "Aanvraag via de website", "Klant ging akkoord". */
+export function momentTitle(moment: InboxMoment): string {
+  const document = DOCUMENT_WORD[moment.documentType ?? ''] ?? 'Document';
+  const lower = document.toLocaleLowerCase('nl');
+  switch (moment.kind) {
+    case 'REQUEST': return 'Aanvraag via de website';
+    case 'ORDERED': return 'Bestelling via de website';
+    case 'ORDER_CHANGED': return 'Klant wijzigde de bestelling';
+    case 'IN_PROCESS': return 'Bestelling in verwerking';
+    case 'SENT': return `${document} verstuurd`;
+    case 'ISSUED': return `${document} uitgereikt`;
+    case 'VIEWED': return `Klant bekeek de ${lower}`;
+    case 'CHANGE_ASKED': return 'Klant vroeg een wijziging';
+    case 'SIGNED': return 'Klant ging akkoord';
+    case 'REJECTED': return moment.byCustomer ? `Klant wees de ${lower} af` : `${document} afgewezen`;
+    case 'CANCELLED': return moment.byCustomer ? 'Klant annuleerde de bestelling' : `${document} geannuleerd`;
+    case 'PAID': return moment.documentType === 'CREDITNOTA' ? 'Creditnota afgehandeld' : `${document} betaald`;
+    case 'SHIPPED': return 'Goederen verzonden';
+    case 'CONTACT': return 'Contactformulier';
+  }
+}
+
+/** The glyph in a moment's round mark. */
+export function momentIcon(moment: InboxMoment): string {
+  switch (moment.kind) {
+    case 'REQUEST': return 'globe';
+    case 'ORDERED': case 'IN_PROCESS': return 'order';
+    case 'ORDER_CHANGED': case 'CHANGE_ASKED': return 'pencil';
+    case 'SENT': return 'send';
+    case 'ISSUED': return 'receipt';
+    case 'VIEWED': return 'eye';
+    case 'SIGNED': return 'tick';
+    case 'REJECTED': case 'CANCELLED': return 'close';
+    case 'PAID': return 'bank';
+    case 'SHIPPED': return 'truck';
+    case 'CONTACT': return 'mail';
+  }
+}
+
+/** The mark's colour: warm when the customer comes to us, accent for what we sent, green for good news, red for an end. */
+export function momentTone(moment: InboxMoment): 'warm' | 'accent' | 'good' | 'bad' | 'quiet' {
+  switch (moment.kind) {
+    case 'REQUEST': case 'ORDERED': case 'ORDER_CHANGED': case 'CHANGE_ASKED': case 'CONTACT': return 'warm';
+    case 'SENT': case 'SHIPPED': return 'accent';
+    case 'SIGNED': case 'PAID': return 'good';
+    case 'REJECTED': case 'CANCELLED': return 'bad';
+    default: return 'quiet';
+  }
+}
+
+const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+
+/** "€ 4.505,69". */
+export function euroWords(amount: number | null | undefined): string {
+  return amount === null || amount === undefined || Number.isNaN(Number(amount)) ? '' : EURO.format(Number(amount));
+}
+
+/** The facts under the words: "ENR-2026-0002 · € 4.505,69"; for a contact form its topic and who wrote. */
+export function momentFacts(moment: InboxMoment): string {
+  if (moment.kind === 'CONTACT') {
+    return [TOPIC_WORD[moment.summary ?? ''] ?? null, moment.actor ? `van ${moment.actor}` : null].filter(Boolean).join(' · ');
+  }
+  return [moment.documentNumber, euroWords(moment.amount)].filter(Boolean).join(' · ');
+}
+
+/** One more line where the ERP wrote it for people: who a document went to, what the customer wrote or changed. */
+export function momentNote(moment: InboxMoment): string | null {
+  if (moment.kind === 'CONTACT') return moment.excerpt;
+  return moment.detail && moment.detail.trim() ? moment.detail.trim() : null;
+}
+
+/** Where the ERP keeps it: the document, or the contact form in Contactaanvragen. */
+export function momentRoute(moment: InboxMoment): { path: string; query: Record<string, string> } | null {
+  if (moment.documentId !== null) return { path: `/sales/${moment.documentId}`, query: {} };
+  if (moment.inquiryId !== null) return { path: '/contactaanvragen', query: { open: String(moment.inquiryId) } };
+  return null;
 }

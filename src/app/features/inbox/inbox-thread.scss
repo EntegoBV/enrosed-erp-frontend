@@ -75,6 +75,31 @@ app-inbox-thread .ibx-b__meta{align-self:flex-end;margin-top:3px;color:var(--mut
 app-inbox-thread .ibx-b.is-out .ibx-b__meta{color:color-mix(in srgb,var(--rose-dark) 62%,var(--muted))}
 @media (hover:hover){app-inbox-thread .ibx-b__file:hover{border-color:var(--line-strong);background:var(--surface)}}
 
+/* ---- what the ERP did between the mails (a quote sent, the yes on the link, a payment): a quiet card in the middle,
+        not a bubble of anyone's; it opens the document, the PDF sits beside it. Tone: the kit's amber, rose, green, red, grey. */
+app-inbox-thread .ibx-m{--tone:#8e8984;display:flex;align-items:center;align-self:center;width:min(100%,440px);margin:6px 0;border:1px solid color-mix(in srgb,var(--ink) 9%,transparent);border-radius:14px;background:color-mix(in srgb,var(--surface) 72%,transparent)}
+app-inbox-thread .ibx-m[data-tone=warm]{--tone:#c7851d}
+app-inbox-thread .ibx-m[data-tone=accent]{--tone:var(--rose)}
+app-inbox-thread .ibx-m[data-tone=good]{--tone:#3b945a}
+app-inbox-thread .ibx-m[data-tone=bad]{--tone:var(--danger)}
+app-inbox-thread .ibx-m__main{display:flex;flex:1;align-items:center;gap:10px;min-width:0;padding:8px 8px 8px 10px;border-radius:13px;color:var(--ink);text-decoration:none}
+app-inbox-thread a.ibx-m__main:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+app-inbox-thread .ibx-m__mark{display:grid;flex:none;place-items:center;width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--tone) 15%,var(--surface));color:color-mix(in srgb,var(--tone) 82%,var(--ink))}
+app-inbox-thread .ibx-m__text{display:flex;flex:1;flex-direction:column;min-width:0;line-height:1.3}
+/* Words wrap rather than cut: in the narrow column of the Duo held sideways a card's title takes two lines. */
+app-inbox-thread .ibx-m__title{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+app-inbox-thread .ibx-m__facts{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+app-inbox-thread .ibx-m__note{display:-webkit-box;overflow:hidden;color:var(--muted);font-size:12px;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+app-inbox-thread .ibx-m__time{flex:none;align-self:flex-start;margin-top:1px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+app-inbox-thread .ibx-m__pdf{display:grid;flex:none;place-items:center;width:36px;height:36px;margin-right:6px;border:0;border-radius:10px;background:transparent;color:var(--muted);cursor:pointer}
+app-inbox-thread .ibx-m__pdf:disabled{opacity:.5;cursor:progress}
+app-inbox-thread .ibx-m__pdf:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+@media (hover:hover){
+  app-inbox-thread a.ibx-m__main:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+  app-inbox-thread a.ibx-m__main:hover .ibx-m__title{color:var(--rose-dark)}
+  app-inbox-thread .ibx-m__pdf:not(:disabled):hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+}
+
 /* ---- desk foot: the writing bar */
 app-inbox-thread .ibx-t__foot{position:sticky;bottom:0;z-index:4;margin:0 calc(-1 * var(--ibx-pad,24px));padding:6px var(--ibx-pad,24px) 14px}
 app-inbox-thread .ibx-t__foot::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(to bottom,transparent,var(--ibx-pane-bg,var(--bg)) 12px)}
@@ -96,6 +121,13 @@ app-inbox-thread .ibx-t--phone .ibx-b{max-width:86%;padding:10px 14px 8px;border
 app-inbox-thread .ibx-t--phone .ibx-b.is-out{border-radius:20px 20px 7px 20px}
 app-inbox-thread .ibx-t--phone .ibx-b.is-wide{width:100%;max-width:none}
 app-inbox-thread .ibx-t--phone .ibx-b__from{font-size:14px}
+app-inbox-thread .ibx-t--phone .ibx-m{width:100%;margin:5px 0;border-color:transparent;border-radius:18px;background:var(--surface)}
+app-inbox-thread .ibx-t--phone .ibx-m__main{gap:12px;min-height:58px;padding:9px 6px 9px 12px;border-radius:17px}
+app-inbox-thread .ibx-t--phone .ibx-m__mark{width:36px;height:36px}
+app-inbox-thread .ibx-t--phone .ibx-m__title{font-size:15px}
+app-inbox-thread .ibx-t--phone .ibx-m__facts,app-inbox-thread .ibx-t--phone .ibx-m__note{font-size:13.5px}
+app-inbox-thread .ibx-t--phone .ibx-m__time{font-size:12.5px}
+app-inbox-thread .ibx-t--phone .ibx-m__pdf{width:44px;height:44px;margin-right:4px;border-radius:14px}
 app-inbox-thread .ibx-t--phone .ibx-b__to{font-size:12.5px}
 app-inbox-thread .ibx-t--phone .ibx-b__meta{font-size:12px}
 app-inbox-thread .ibx-t--phone .ibx-b__file{height:44px;padding:0 13px;border-radius:14px;font-size:14.5px}

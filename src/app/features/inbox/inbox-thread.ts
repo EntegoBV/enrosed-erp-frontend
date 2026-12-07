@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
   output, signal, untracked, viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import {
-  InboxApi, type InboxAttachment, type InboxMessage, type InboxStaff, type InboxState, type InboxThreadDetail, type InboxThreadRow,
+  InboxApi, type InboxAttachment, type InboxMessage, type InboxMoment, type InboxStaff, type InboxState, type InboxThreadDetail,
+  type InboxThreadRow,
 } from '../../core/api/inbox-api';
 import { Auth } from '../../core/api/auth';
 import { saveBlob } from '../../core/api/download';
@@ -25,11 +27,14 @@ import { InboxBody } from './inbox-body';
 import { InboxComposer, InboxDrafts } from './inbox-composer';
 import { InboxLinkSheet } from './inbox-link-sheet';
 import {
-  PARTY_LABEL, STATE_LABEL, STATE_TONE, attachmentIcon, clockTime, dayLabel, dayOf, followUpChoices, followUpWords, partyRoute, threadName,
+  PARTY_LABEL, STATE_LABEL, STATE_TONE, attachmentIcon, clockTime, dayLabel, dayOf, followUpChoices, followUpWords, momentFacts, momentIcon,
+  momentNote, momentRoute, momentTitle, momentTone, partyRoute, threadName,
 } from './inbox-model';
 
 /** One mail as the chat draws it. */
-interface ChatItem {
+interface MailItem {
+  type: 'mail';
+  key: string;
   mail: InboxMessage;
   /** The day line above it, when this mail is the first of its day. */
   day: string | null;
@@ -41,6 +46,23 @@ interface ChatItem {
   /** A laid-out mail (tables, pictures) takes the conversation's width instead of a bubble's. */
   wide: boolean;
 }
+
+/** One step the ERP took with this party (a document sent, a website request, a payment), between the mails. */
+interface MomentItem {
+  type: 'moment';
+  key: string;
+  moment: InboxMoment;
+  day: string | null;
+  time: string;
+  title: string;
+  facts: string;
+  note: string | null;
+  icon: string;
+  tone: string;
+  route: { path: string; query: Record<string, string> } | null;
+}
+
+type ChatItem = MailItem | MomentItem;
 
 /**
  * One conversation: who it is with, the mails in order, and the only place its state changes.
@@ -61,7 +83,7 @@ interface ChatItem {
   selector: 'app-inbox-thread',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, Icon, Skeleton, LoadError, Sheet, ContextMenu, InboxAvatar, InboxBody, InboxComposer, InboxLinkSheet, CustomerSheet],
+  imports: [RouterLink, NgTemplateOutlet, Icon, Skeleton, LoadError, Sheet, ContextMenu, InboxAvatar, InboxBody, InboxComposer, InboxLinkSheet, CustomerSheet],
   templateUrl: './inbox-thread.html',
   styleUrl: './inbox-thread.scss',
 })
@@ -101,6 +123,8 @@ export class InboxThread {
   readonly replySheet = signal(false);
   readonly linkOpen = signal(false);
   readonly downloading = signal<number | null>(null);
+  /** The moment whose document PDF is being made. */
+  readonly pdfLoading = signal<string | null>(null);
   /** false: closed; null: the phone's sheet; a point: the desk popover. */
   readonly waitMenu = signal<MenuPoint | null | false>(false);
   readonly moreMenu = signal<MenuPoint | null | false>(false);
@@ -188,6 +212,8 @@ export class InboxThread {
       if (JSON.stringify(shown) === JSON.stringify(detail)) return;
       const before = new Map(shown.messages.map((mail) => [mail.id, mail]));
       const fresh = detail.messages.filter((mail) => !before.has(mail.id));
+      const knownMoments = new Set((shown.moments ?? []).map((moment) => moment.key));
+      const freshMoments = (detail.moments ?? []).filter((moment) => !knownMoments.has(moment.key));
       const atEnd = this.atLatest();
       this.show({ ...detail, messages: detail.messages.map((mail) => sameMail(before.get(mail.id), mail) ?? mail) }, false);
       this.changed.emit(detail);
@@ -196,6 +222,9 @@ export class InboxThread {
         this.firstUnread.set(fresh.find((mail) => mail.direction === 'IN')?.id ?? this.firstUnread());
         if (atEnd) this.follow();
         if (detail.unread) void this.markRead(detail);
+      } else if (freshMoments.length && atEnd) {
+        /* The ERP took a step meanwhile (an invoice sent from another screen): a reader at the end sees it come in. */
+        this.follow();
       }
     } catch { /* the list's own refresh reports a lost connection; this one stays quiet */ } finally {
       this.refreshing = false;
@@ -220,23 +249,44 @@ export class InboxThread {
 
   /* ------------------------------------------------------------ the chat */
 
-  /** The mails with what stands between them: day lines, "Nieuw", and a name where the sender changes. */
+  /**
+   * The mails with what stands between them: day lines, "Nieuw", a name where the sender changes, and what the ERP
+   * did with this party in the meantime (a quote sent, the customer's yes on the link, the invoice paid), each at
+   * its moment. A moment ends a run of one sender: the next bubble names its sender again.
+   */
   readonly chat = computed<ChatItem[]>(() => {
     const detail = this.detail();
     if (!detail) return [];
     const now = this.now();
     const fresh = this.firstUnread();
+    const entries: { at: number; mail?: InboxMessage; moment?: InboxMoment }[] = [
+      ...detail.messages.map((mail) => ({ at: Date.parse(mail.sentAt), mail })),
+      ...(detail.moments ?? []).map((moment) => ({ at: Date.parse(moment.at), moment })),
+    ];
+    /* A stable sort: mails keep their order among themselves, and a mail goes before a moment of the same instant. */
+    entries.sort((a, b) => (a.at || 0) - (b.at || 0));
     let day = '';
     let sender = '';
-    return detail.messages.map((mail) => {
-      const mailDay = dayOf(mail.sentAt);
-      const newDay = mailDay !== day;
-      day = mailDay;
+    return entries.map((entry): ChatItem => {
+      const at = entry.mail?.sentAt ?? entry.moment!.at;
+      const entryDay = dayOf(at);
+      const newDay = entryDay !== day;
+      day = entryDay;
+      const dayText = newDay ? dayLabel(entryDay, now) : null;
+      if (entry.moment) {
+        const moment = entry.moment;
+        sender = '';
+        return {
+          type: 'moment', key: 'm' + moment.key, moment, day: dayText, time: clockTime(moment.at), title: momentTitle(moment),
+          facts: momentFacts(moment), note: momentNote(moment), icon: momentIcon(moment), tone: momentTone(moment), route: momentRoute(moment),
+        };
+      }
+      const mail = entry.mail!;
       const key = mail.direction === 'OUT' ? '\u0000us' : mail.from.email.toLowerCase();
       const from = mail.direction === 'IN' && (key !== sender || newDay) ? this.fromName(mail) : null;
       sender = key;
       return {
-        mail, day: newDay ? dayLabel(mailDay, now) : null, fresh: mail.id === fresh, from, time: clockTime(mail.sentAt),
+        type: 'mail', key: 'x' + mail.id, mail, day: dayText, fresh: mail.id === fresh, from, time: clockTime(mail.sentAt),
         wide: !!mail.bodyHtml && /<table\b|<img\b/i.test(mail.bodyHtml),
       };
     });
@@ -581,6 +631,19 @@ export class InboxThread {
       this.ui.toast(messageOf(failure, 'De bijlage kon niet worden opgehaald.'), 'err');
     } finally {
       this.downloading.set(null);
+    }
+  }
+
+  /** The document of a moment as the customer got it (the ERP makes the PDF again, as it does everywhere). */
+  async documentPdf(moment: InboxMoment): Promise<void> {
+    if (moment.documentId === null || this.pdfLoading() !== null) return;
+    this.pdfLoading.set(moment.key);
+    try {
+      saveBlob(await this.sales.quotePdf(moment.documentId), `${moment.documentNumber ?? 'document'}.pdf`);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De PDF kon niet worden gemaakt.'), 'err');
+    } finally {
+      this.pdfLoading.set(null);
     }
   }
 }
