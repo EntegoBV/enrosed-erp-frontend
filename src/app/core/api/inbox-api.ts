@@ -102,6 +102,9 @@ export interface InboxMessage {
   attachments: InboxAttachment[];
   /** Display name of the staff member who sent it from the ERP; null for mail sent elsewhere and for incoming mail. */
   sentBy: string | null;
+  /** The sales document the ERP sent with this mail through the chosen mailbox (a quote, an invoice), else null. */
+  erpDocumentId: number | null;
+  erpDocumentNumber: string | null;
 }
 
 export interface InboxThreadDetail extends InboxThreadRow {
@@ -209,6 +212,11 @@ export interface InboxMailbox {
   threadCount: number;
   /** Plain text put under every mail sent from the ERP. */
   signature: string | null;
+  /**
+   * The ERP's customer mail (quotes, invoices, cancellations, website order mails) leaves through this mailbox, so a
+   * customer's answer lands in the same conversation. One mailbox at a time, a team mailbox, chosen by its owner.
+   */
+  erpSender: boolean;
 }
 
 export interface InboxMailboxes {
@@ -367,7 +375,7 @@ export class InboxApi {
 
   updateMailbox(
     id: number,
-    change: { visibility?: 'TEAM' | 'OWNER'; signature?: string | null; displayName?: string | null },
+    change: { visibility?: 'TEAM' | 'OWNER'; signature?: string | null; displayName?: string | null; erpSender?: boolean },
   ): Promise<InboxMailbox> {
     return firstValueFrom(this.http.patch<InboxMailbox>(api(`/api/inbox/mailboxes/${id}`), change));
   }

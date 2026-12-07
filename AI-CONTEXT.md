@@ -7005,9 +7005,12 @@ server reads the documents' history, nothing is copied). Words, glyphs, tones an
 **Open**
 - A native iOS app: point a copy of the iOS shell at `/mail`; the ERP's own native shell does not list Mail in its
   native menus (Mail is reached through the web Meer page there).
-- ERP mail to customers goes out through Brevo/SMTP from `offertes@enrosed.be` without Reply-To and is stored
-  nowhere: the mail itself (text, PDF) is not in the conversation, only its moment, and a customer's reply goes to
-  that From address. Sending it from the connected Gmail mailbox (or a Reply-To to it plus a stored Message-ID)
-  would put the mail and its answer in one conversation; a production change, his call.
+- Round 4 (2026-12-07, "Ja, uitwerken op test"): Mailboxen has "Offertes en facturen" (an `ios-switch` per team
+  mailbox the caller connected; one at a time): the ERP's customer mail then leaves through that mailbox and stands
+  as a conversation with the customer, the answer in the same one (backend `MailboxRoute`). Such a mail carries
+  `erpDocumentId/erpDocumentNumber`: the bubble shows "<number> in het ERP" (`.ibx-b__doc`, 44 px on a phone) and
+  its pictures without asking (`InboxBody.imagesShown`; our own content). The example mailbox can take it on test
+  (nothing leaves; its customer answers after half a minute). Not built: the ERP's send sheet does not yet say which
+  address the mail leaves from.
 - Per customer one continuous chat over all its conversations, notes and follow-up tasks on the customer, AI on a
   click (concept answer, translation): not built.

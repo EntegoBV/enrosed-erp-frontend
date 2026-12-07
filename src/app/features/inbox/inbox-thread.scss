@@ -72,6 +72,10 @@ app-inbox-thread .ibx-b__file>app-icon{flex:none;color:var(--rose-dark)}
 app-inbox-thread .ibx-b__file-name{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 app-inbox-thread .ibx-b__file-size{flex:none;color:var(--muted);font-weight:500}
 app-inbox-thread .ibx-b__meta{align-self:flex-end;margin-top:3px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap}
+app-inbox-thread .ibx-b__doc{display:inline-flex;align-self:flex-start;align-items:center;gap:7px;max-width:100%;min-height:32px;margin-top:8px;padding:0 11px;border-radius:10px;background:color-mix(in srgb,var(--rose) 10%,var(--surface));color:var(--rose-dark);font-size:12.5px;font-weight:650;text-decoration:none}
+app-inbox-thread .ibx-b__doc span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+app-inbox-thread .ibx-b__doc:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+@media (hover:hover){app-inbox-thread .ibx-b__doc:hover{background:color-mix(in srgb,var(--rose) 16%,var(--surface))}}
 app-inbox-thread .ibx-b.is-out .ibx-b__meta{color:color-mix(in srgb,var(--rose-dark) 62%,var(--muted))}
 @media (hover:hover){app-inbox-thread .ibx-b__file:hover{border-color:var(--line-strong);background:var(--surface)}}
 
@@ -131,6 +135,7 @@ app-inbox-thread .ibx-t--phone .ibx-m__pdf{width:44px;height:44px;margin-right:4
 app-inbox-thread .ibx-t--phone .ibx-b__to{font-size:12.5px}
 app-inbox-thread .ibx-t--phone .ibx-b__meta{font-size:12px}
 app-inbox-thread .ibx-t--phone .ibx-b__file{height:44px;padding:0 13px;border-radius:14px;font-size:14.5px}
+app-inbox-thread .ibx-t--phone .ibx-b__doc{min-height:44px;padding:0 13px;border-radius:14px;font-size:14.5px}
 app-inbox-thread .ibx-t--phone .ibx-b__file-name{max-width:180px}
 
 /* The dock: a glass capsule over the page's foot. Its first part reads as the writing bar of a chat and opens the

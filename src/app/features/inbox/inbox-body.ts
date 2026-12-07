@@ -50,7 +50,7 @@ function linkify(text: string): TextPart[] {
       <p class="ibx-body__text">{{ mail.snippet }}</p>
       <p class="ibx-body__note">De volledige tekst is niet uit de mailbox gelezen.</p>
     } @else if (mail.bodyHtml) {
-      @if (remoteImages() && !showImages()) {
+      @if (remoteImages() && !imagesShown()) {
         <button class="ibx-body__chip" type="button" (click)="showImages.set(true)"><app-icon name="image" [size]="14" />Afbeeldingen tonen</button>
       }
       <iframe #frame class="ibx-body__frame" title="Tekst van het bericht" scrolling="no" referrerpolicy="no-referrer"
@@ -107,6 +107,8 @@ export class InboxBody {
   /** The frame's height: that of its text. A first guess keeps the page from jumping far when the text arrives. */
   readonly height = signal(120);
   readonly showImages = signal(false);
+  /** Asked for, or a mail the ERP made itself (a quote, an invoice): its pictures are our own, nobody counts the look. */
+  readonly imagesShown = computed(() => this.showImages() || !!this.message().erpDocumentId);
   readonly quoteOpen = signal(false);
 
   readonly text = computed(() => linkify(this.message().bodyText ?? this.message().snippet ?? ''));
@@ -127,7 +129,7 @@ export class InboxBody {
     effect(() => {
       const frame = this.frame()?.nativeElement;
       const html = this.message().bodyHtml;
-      const images = this.showImages();
+      const images = this.imagesShown();
       if (!frame || !html || !this.message().bodyReady) return;
       untracked(() => this.render(frame, html, images));
     });
