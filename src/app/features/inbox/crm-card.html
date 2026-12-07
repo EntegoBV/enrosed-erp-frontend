@@ -54,15 +54,17 @@
       </div>
     }
 
-    <dl class="crm-figs" [style.--fig-n]="figures().length">
-      @for (cell of figures(); track cell.label) {
-        <div class="crm-fig" [class.is-warn]="cell.warn">
-          <dt>{{ cell.label }}</dt>
-          <dd>{{ cell.value }}</dd>
-          @if (cell.sub) { <small>{{ cell.sub }}</small> }
-        </div>
-      }
-    </dl>
+    @if (figures().length) {
+      <dl class="crm-figs" [style.--fig-n]="figures().length">
+        @for (cell of figures(); track cell.label) {
+          <div class="crm-fig" [class.is-warn]="cell.warn">
+            <dt>{{ cell.label }}</dt>
+            <dd>{{ cell.value }}</dd>
+            @if (cell.sub) { <small>{{ cell.sub }}</small> }
+          </div>
+        }
+      </dl>
+    }
 
     @if (buyingLine(data); as buying) {
       <!-- How this customer buys: a signal to call when the usual time between two orders has clearly passed. -->
@@ -217,4 +219,7 @@
     <app-customer-sheet [customer]="open.customer" [prefill]="open.prefill" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)"
                         (saved)="customerSaved($event)" />
   }
+}
+@if (contactSheet(); as contact) {
+  <app-contact-sheet [contact]="contact" (saved)="contactSaved()" (removed)="contactRemoved()" (closed)="contactSheet.set(null)" />
 }

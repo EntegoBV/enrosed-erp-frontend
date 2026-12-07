@@ -4,28 +4,31 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { SettingsMailboxes } from '../settings/settings-mailboxes';
-import { CrmAppSettings, CrmTemplates } from './crm-settings';
+import { CrmAiSettings, CrmAppSettings, CrmTemplates } from './crm-settings';
 
 /**
  * The app's own settings (/mail/instellingen), inside its shell, so the app needs nothing of the ERP to be set up:
- * "Deze app" (putting it on this device, its notifications here), the mailboxes it reads, and the answer templates.
- * The mailbox cards are SettingsMailboxes; Google's sign-in comes back to this address with ?koppeling=…, which that
- * component turns into a toast.
+ * "Deze app" (putting it on this device, its notifications here), the mailboxes it reads (with the addresses each can
+ * send from and "Mijn afzender"), "Claude" (the AI help and the team's switch for reading new mail by itself) and the
+ * answer templates. The mailbox cards are SettingsMailboxes; Google's sign-in comes back to this address with
+ * ?koppeling=…, which that component turns into a toast.
  */
 @Component({
   selector: 'app-mail-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon, IosNav, SettingsMailboxes, CrmAppSettings, CrmTemplates],
+  imports: [RouterLink, Icon, IosNav, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates],
   template: `
     @if (desktop.active()) {
       <div class="mset">
-        <header class="mset__head"><a class="mset__back" routerLink="/mail" aria-label="Terug naar de mail"><app-icon name="chevron-left" [size]="18" /></a><h1>Instellingen</h1></header>
+        <header class="mset__head"><a class="mset__back" routerLink="/mail" aria-label="Terug naar de chats"><app-icon name="chevron-left" [size]="18" /></a><h1>Instellingen</h1></header>
         <div class="mset__body">
           <div class="mset__col">
             <h2 class="mset__title">Deze app</h2>
             <app-crm-app-settings />
             <h2 class="mset__title">Mailboxen</h2>
             <app-settings-mailboxes />
+            <h2 class="mset__title">Claude</h2>
+            <app-crm-ai-settings />
             <h2 class="mset__title">Sjablonen</h2>
             <app-crm-templates />
           </div>
@@ -33,9 +36,10 @@ import { CrmAppSettings, CrmTemplates } from './crm-settings';
       </div>
     } @else {
       <div class="ios-page mset-phone">
-        <app-ios-nav title="Instellingen" backLabel="Inbox" backUrl="/mail" backAriaLabel="Terug naar de inbox" />
+        <app-ios-nav title="Instellingen" backLabel="Chats" backUrl="/mail" backAriaLabel="Terug naar de chats" />
         <section class="ios-section"><div class="ios-section__head"><h2>Deze app</h2></div><app-crm-app-settings /></section>
         <section class="ios-section"><div class="ios-section__head"><h2>Mailboxen</h2></div><app-settings-mailboxes /></section>
+        <section class="ios-section"><div class="ios-section__head"><h2>Claude</h2></div><app-crm-ai-settings /></section>
         <section class="ios-section"><div class="ios-section__head"><h2>Sjablonen</h2></div><app-crm-templates /></section>
       </div>
     }

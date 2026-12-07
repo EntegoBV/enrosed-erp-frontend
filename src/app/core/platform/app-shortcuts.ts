@@ -159,15 +159,16 @@ export const PAGE_SHORTCUTS: readonly PageShortcutSet[] = [
       { keys: ['N'], text: 'Nieuwe offerte of factuur' },
     ],
   },
-  /* The mail app (2026-12-07): walk the list and handle the open conversation. */
+  /* The mail app (2026-12-07; chats per correspondent since 2026-12-08): walk the list and handle the open chat. */
   {
     routes: ['/mail', '/mail/:id'],
     rows: [
-      { keys: ['J'], alt: ['K'], text: 'Volgend of vorig gesprek' },
-      { keys: ['R'], text: 'Antwoorden' },
-      { keys: ['⌘', '↩'], text: 'Antwoord versturen' },
+      { keys: ['J'], alt: ['K'], text: 'Volgende of vorige chat' },
+      { keys: ['R'], text: 'Antwoord schrijven' },
+      { keys: ['⌘', '↩'], text: 'Bericht versturen' },
       { keys: ['E'], text: 'Afgehandeld' },
-      { keys: ['C'], text: 'Nieuwe mail' },
+      { keys: ['U'], text: 'Gelezen of ongelezen' },
+      { keys: ['C'], text: 'Nieuw bericht' },
     ],
   },
 ];

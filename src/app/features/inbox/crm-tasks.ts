@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, comp
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
-import { CrmApi, type CrmFollowUp } from '../../core/api/crm-api';
+import { ChatApi } from '../../core/api/chat-api';
+import { CrmApi, type CrmFollowUp, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
 import type { InboxParty, InboxTask } from '../../core/api/inbox-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -46,6 +47,7 @@ export class CrmTasks {
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
   private readonly crm = inject(CrmApi);
+  private readonly chat = inject(ChatApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -239,7 +241,10 @@ export class CrmTasks {
     });
   }
 
-  /** The reminder in the customer's language: in the conversation the quote was mailed in, else as a new mail. */
+  /**
+   * The reminder in the customer's language, ready in the writing bar of their chat: as an answer in the conversation
+   * the quote was mailed in, else as a new conversation.
+   */
   async remind(item: CrmFollowUp): Promise<void> {
     const party = item.party;
     const number = item.documentNumber;
@@ -248,7 +253,8 @@ export class CrmTasks {
     try {
       await this.store.loadTemplates();
       const template = templatesFor(this.store.templates() ?? [], item.language, 'REMINDER', 1)[0];
-      const text = template ? fillTemplate(template.body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' }) : '';
+      const body = template ? await this.inLanguage(template, item.language) : '';
+      const text = fillTemplate(body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' });
       if (item.threadId !== null) {
         this.store.pendingInsert.set({ threadId: item.threadId, text });
         void this.router.navigate(['/mail', item.threadId]);
@@ -257,6 +263,21 @@ export class CrmTasks {
       }
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /**
+   * A template is one Dutch text: for a customer who reads another language the server puts it in that language (and
+   * keeps it). When that fails the Dutch text stands in, and the toast says so before anything is sent.
+   */
+  private async inLanguage(template: CrmTemplate, language: string | null): Promise<string> {
+    const code = (language ?? 'nl').trim().toLowerCase();
+    if (!code || code === 'nl') return template.body;
+    try {
+      return (await this.chat.renderTemplate(template.id, code)).text;
+    } catch {
+      this.ui.toast('Vertalen is niet gelukt: de herinnering staat in het Nederlands.', 'err');
+      return template.body;
     }
   }
 

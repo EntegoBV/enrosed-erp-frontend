@@ -162,6 +162,14 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/contact-inquiries/contact-inquiries-page').then((m) => m.ContactInquiriesPage),
   },
+  /* The contacts that are no customer, supplier or prospect (the accountant, a carrier): the mail app reads them as a
+     fourth kind of relation. Listed on Instellingen. */
+  {
+    path: 'contacten',
+    title: 'Contacten',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/contacts/contacts-page').then((m) => m.ContactsPage),
+  },
   {
     path: 'purchasing',
     title: 'Inkoop',

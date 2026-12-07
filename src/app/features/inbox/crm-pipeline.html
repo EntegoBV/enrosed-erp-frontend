@@ -5,7 +5,7 @@
   <div class="crm crm-page crm-pipe">
     <div class="crm-pipe__in">
       <header class="crm-head">
-        <h1 class="crm-head__title">Pijplijn</h1>
+        <h1 class="crm-head__title">Offertes</h1>
         <a class="wk-btn wk-btn--ghost" routerLink="/sales"><app-icon name="sales" [size]="15" />Verkoop in het ERP</a>
       </header>
       <ng-container *ngTemplateOutlet="states" />
@@ -48,7 +48,7 @@
   </div>
 } @else {
   <div class="ios-page crm crm-phone crm-pipe--phone">
-    <app-ios-nav title="Pijplijn" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
+    <app-ios-nav title="Offertes" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
       <span trail><a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a></span>
     </app-ios-nav>
     <ng-container *ngTemplateOutlet="states" />
@@ -81,7 +81,7 @@
         </div>
       }
     }
-    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('pipeline')" accessoryIcon="pencil" accessoryLabel="Nieuwe mail" [accessoryDisabled]="!hasMailbox()"
+    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('pipeline')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
                     (accessory)="store.compose()" />
   </div>
 }
@@ -101,9 +101,9 @@
 
 <ng-template #states>
   @if (error(); as message) {
-    <app-load-error title="De pijplijn kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" />
+    <app-load-error title="De offertes konden niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" />
   } @else if (pipeline() === null) {
-    <div class="crm-loading" role="status" aria-label="Pijplijn laden"><app-skeleton [kind]="desktop.active() ? 'list' : 'group'" [rows]="5" /></div>
+    <div class="crm-loading" role="status" aria-label="Offertes laden"><app-skeleton [kind]="desktop.active() ? 'list' : 'group'" [rows]="5" /></div>
   }
 </ng-template>
 
