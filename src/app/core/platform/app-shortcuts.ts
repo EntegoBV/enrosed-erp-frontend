@@ -159,6 +159,17 @@ export const PAGE_SHORTCUTS: readonly PageShortcutSet[] = [
       { keys: ['N'], text: 'Nieuwe offerte of factuur' },
     ],
   },
+  /* The mail app (2026-12-07): walk the list and handle the open conversation. */
+  {
+    routes: ['/mail', '/mail/:id'],
+    rows: [
+      { keys: ['J'], alt: ['K'], text: 'Volgend of vorig gesprek' },
+      { keys: ['R'], text: 'Antwoorden' },
+      { keys: ['⌘', '↩'], text: 'Antwoord versturen' },
+      { keys: ['E'], text: 'Afgehandeld' },
+      { keys: ['C'], text: 'Nieuwe mail' },
+    ],
+  },
 ];
 
 /** The foot line of the Sneltoetsen sheet. */

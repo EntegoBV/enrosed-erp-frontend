@@ -1,0 +1,142 @@
+@let desk = desktop.active();
+@let thread = detail();
+<div class="ibx-t" [class.ibx-t--phone]="!desk" [attr.aria-busy]="loading()">
+  @if (error(); as message) {
+    <div class="ibx-t__state"><app-load-error title="Dit gesprek kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" /></div>
+  } @else if (!thread) {
+    <!-- The row's own facts stand at once; the mail itself follows. -->
+    <div class="ibx-t__top">
+      <header class="ibx-t__head">
+        @if (preview(); as row) {
+          <span class="ibx-t__who ibx-t__who--still">
+            <app-inbox-avatar [name]="nameOf(row)" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="desk ? 40 : 44" />
+            <span class="ibx-t__who-text"><b>{{ nameOf(row) }}</b><small>{{ desk ? row.subject : row.counterpartEmail }}</small></span>
+          </span>
+        }
+      </header>
+      @if (!desk) { @if (preview(); as row) { <h2 class="ibx-t__subject">{{ row.subject }}</h2> } }
+    </div>
+    <div class="ibx-t__loading" role="status" aria-label="Gesprek laden"><app-skeleton kind="lines" [rows]="7" /></div>
+  } @else {
+    <div class="ibx-t__top">
+      <header class="ibx-t__head">
+        <button class="ibx-t__who" type="button" aria-haspopup="dialog" [disabled]="!thread.party" [attr.title]="thread.party ? partyTitle(thread) : null" (click)="openParty()">
+          <app-inbox-avatar [name]="nameOf(thread)" [party]="thread.party?.type ?? null" [kind]="thread.kind" [size]="desk ? 40 : 44" />
+          <span class="ibx-t__who-text">
+            <b><span class="ibx-t__name">{{ nameOf(thread) }}</span>@if (thread.party) { <app-icon class="ibx-t__chev" name="chevron-right" [size]="14" /> }</b>
+            <!-- A desk keeps the subject in the head, in view while the chat scrolls; a phone has it in the card above the chat. -->
+            @if (desk) { <span class="ibx-t__headline" role="heading" aria-level="2" [attr.title]="thread.subject">{{ thread.subject }}</span> }
+            @else { <small>{{ whoLine(thread) }}</small> }
+          </span>
+        </button>
+        <span class="ibx-t__tools">
+          @if (desk) {
+            <!-- The one place a conversation's state changes on a desk; the pressed one is the state. -->
+            <span class="ibx-t__states" role="group" aria-label="Status van dit gesprek">
+              <button class="ibx-t__state-btn" type="button" [attr.aria-pressed]="thread.state === 'OPEN'" [disabled]="busy()" (click)="setState('OPEN')">Open</button>
+              <button class="ibx-t__state-btn" type="button" aria-haspopup="menu" [attr.aria-pressed]="thread.state === 'WAITING'" [disabled]="busy()" (click)="openWait($event)">
+                Wacht<app-icon name="chevron-down" [size]="12" /></button>
+              <button class="ibx-t__state-btn" type="button" [attr.aria-pressed]="thread.state === 'DONE'" [disabled]="busy()" (click)="setState('DONE')">Afgehandeld</button>
+            </span>
+            <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon ibx-t__star" type="button" [class.is-on]="thread.starred" [attr.aria-pressed]="thread.starred"
+                    [attr.aria-label]="thread.starred ? 'Ster weghalen' : 'Ster geven'" [attr.title]="thread.starred ? 'Ster weghalen' : 'Ster geven'" (click)="toggleStar()">
+              <app-icon [name]="thread.starred ? 'star-fill' : 'star'" [size]="16" /></button>
+            <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" (click)="openMore($event)">
+              <app-icon name="more" [size]="16" /></button>
+          } @else {
+            <span [class]="'wk-pill ibx-t__pill ' + stateTone(thread.state)"><span class="wk-dot" aria-hidden="true"></span>{{ stateLabel(thread.state) }}</span>
+          }
+        </span>
+      </header>
+
+      @if (!desk) { <h2 class="ibx-t__subject">{{ thread.subject }}@if (thread.starred) { <app-icon class="ibx-t__subject-star" name="star-fill" [size]="16" /> }</h2> }
+      @if (factLine(thread); as facts) { <p class="ibx-t__follow"><app-icon name="recent" [size]="14" />{{ facts }}</p> }
+
+      @if (!thread.party && thread.kind === 'CONVERSATION') {
+        <div class="ibx-t__unknown">
+          <span><b>{{ thread.counterpartEmail }}</b> is nog niet gekend.</span>
+          <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">
+            <app-icon name="link" [size]="15" />Koppelen</button>
+        </div>
+      }
+    </div>
+    @if (!thread.canSend) {
+      <div [class]="desk ? 'wk-banner wk-banner--warn wk-banner--inset ibx-t__banner' : 'ios-banner ibx-t__banner'" role="status">
+        <span [class.wk-banner__text]="desk">Deze mailbox moet opnieuw gekoppeld worden; antwoorden kan tot dan niet.</span>
+        <a [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" routerLink="/mail/instellingen">Mailboxen</a>
+      </div>
+    }
+
+    <!-- The mails as a chat: theirs left, ours right, a line where a new day starts, "Nieuw" above the first unread one. -->
+    <ol class="ibx-chat">
+      @for (item of chat(); track item.mail.id) {
+        @if (item.day) { <li class="ibx-day" role="separator"><span>{{ item.day }}</span></li> }
+        @if (item.fresh) { <li class="ibx-day ibx-day--new" role="separator"><span>Nieuw</span></li> }
+        <li class="ibx-b" [class.is-out]="item.mail.direction === 'OUT'" [class.is-html]="!!item.mail.bodyHtml" [class.is-wide]="item.wide" [attr.id]="'ibx-m-' + item.mail.id">
+          @if (item.from) { <span class="ibx-b__from">{{ item.from }}</span> }
+          @if (toLine(item.mail); as to) { <span class="ibx-b__to">{{ to }}</span> }
+          <app-inbox-body class="ibx-b__body" [message]="item.mail" [fit]="!item.wide" (sized)="bodySized()" />
+          @if (filesOf(item.mail).length) {
+            <ul class="ibx-b__files" aria-label="Bijlagen">
+              @for (file of filesOf(item.mail); track file.id) {
+                <li><button class="ibx-b__file" type="button" [disabled]="downloading() === file.id" (click)="download(file)"
+                            [attr.title]="file.fileName + ' · ' + bytes(file.sizeBytes)">
+                  <app-icon [name]="fileIcon(file)" [size]="16" /><span class="ibx-b__file-name">{{ file.fileName }}</span>
+                  <span class="ibx-b__file-size">{{ bytes(file.sizeBytes) }}</span></button></li>
+              }
+            </ul>
+          }
+          <span class="ibx-b__meta">@if (item.mail.direction === 'OUT' && item.mail.sentBy) { {{ item.mail.sentBy }} · }{{ item.time }}</span>
+        </li>
+      }
+    </ol>
+
+    @if (desk) {
+      @if (thread.canSend) {
+        <footer #foot class="ibx-t__foot">
+          <app-inbox-composer #composer variant="chat" [thread]="thread" [placeholder]="'Schrijf een antwoord aan ' + personOf(thread)" (sent)="replySent($event)" />
+        </footer>
+      }
+    } @else {
+      <div class="ibx-t__dock" role="toolbar" aria-label="Acties voor dit gesprek">
+        <button class="ibx-t__dock-write" type="button" [disabled]="!thread.canSend" (click)="reply()">
+          <app-icon [name]="hasDraft() ? 'pencil' : 'reply'" [size]="18" /><span>{{ hasDraft() ? 'Concept' : 'Antwoord' }}</span></button>
+        @if (thread.state === 'DONE') {
+          <button class="ibx-t__dock-btn" type="button" [disabled]="busy()" (click)="setState('OPEN')"><app-icon name="restore" [size]="18" />Heropenen</button>
+        } @else {
+          <button class="ibx-t__dock-btn" type="button" [disabled]="busy()" (click)="setState('DONE')"><app-icon name="tick" [size]="18" />Afgehandeld</button>
+          <button class="ibx-t__dock-btn ibx-t__dock-btn--icon" type="button" aria-haspopup="dialog" [class.is-on]="thread.state === 'WAITING'" [disabled]="busy()"
+                  [attr.aria-label]="thread.state === 'WAITING' ? 'Wacht: opvolgdag wijzigen' : 'Wacht'" (click)="openWait($event)"><app-icon name="recent" [size]="21" /></button>
+        }
+      </div>
+    }
+  }
+</div>
+
+<!-- Sheets and menus at host level, never inside the scrolling pane (the kit's trap rule). -->
+@if (replySheet() && detail(); as thread) {
+  <app-sheet title="Antwoorden" variant="ios" (closed)="replySheet.set(false)">
+    <app-inbox-composer body #sheetComposer variant="sheet" [thread]="thread" (sent)="replySent($event)" />
+    <div foot class="ibx-t__sheet-foot">
+      <button class="btn btn--primary" type="button" [disabled]="!sheetComposer.canSend()" (click)="sheetComposer.send()">
+        {{ sheetComposer.sending() ? 'Versturen…' : 'Versturen' }}</button>
+    </div>
+  </app-sheet>
+}
+@if (linkOpen() && detail(); as thread) {
+  <app-inbox-link-sheet [thread]="thread" (linked)="linked($event)" (create)="newCustomer()" (closed)="linkOpen.set(false)" />
+}
+@if (waitMenu() !== false) {
+  <app-context-menu title="Wacht tot" [items]="waitItems()" [anchor]="waitMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickWait($event.id)" (closed)="waitMenu.set(false)" />
+}
+@if (moreMenu() !== false) {
+  <app-context-menu [title]="detail()?.subject || 'Gesprek'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
+}
+@if (customerSheet(); as open) {
+  @defer (on immediate) {
+    <app-customer-sheet [customer]="open.customer" [prefill]="open.prefill" [countries]="open.countries" [removable]="false"
+                        (closed)="customerSheet.set(null)" (saved)="customerSaved($event)" />
+  }
+}

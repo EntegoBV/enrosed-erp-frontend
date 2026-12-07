@@ -140,6 +140,9 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                 <app-icon class="sidebar__icon" [name]="item.icon" [size]="18" />
                 <span class="sidebar__text sidebar__text--full">{{ item.label }}</span>
                 <span class="sidebar__text sidebar__text--rail">{{ item.short ?? item.label }}</span>
+                @if (countOf(item.countKey); as n) {
+                  <span class="sidebar__count"><span class="sidebar__count-full">{{ n }}</span><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
+                }
               </a>
             }
 
@@ -221,7 +224,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
              [class.active]="phoneTab() === 'more'" [attr.aria-current]="phoneTab() === 'more' ? 'page' : null">
             <span class="tabbar__icon">
               <app-icon name="more" />
-              @if (openLoginRequests(); as n) {
+              @if (openBehindMore(); as n) {
                 <span class="tabbar__count">{{ n > 9 ? '9+' : n }}</span>
               }
             </span><span class="tabbar__label">Meer</span>
@@ -415,6 +418,8 @@ export class App {
    */
   readonly openWork = this.work.actionCount;
   readonly openLoginRequests = this.work.loginRequestCount;
+  /** The count on the phone's Meer tab: what waits behind it (login requests, and the Inbox, which lives there on the phone). */
+  readonly openBehindMore = computed(() => this.work.loginRequestCount() + this.work.inboxOpen());
 
   /**
    * The login page and the customer portal get no navigation. The terms
@@ -422,17 +427,19 @@ export class App {
    * bar (Meer lit) as the way back in the iPhone app. The partner portal
    * (/partner) is its own app with its own header, and a signed-in partner
    * never sees the staff chrome anywhere (no flash while a guard redirects).
+   * The mail app (/mail) is an app of its own too: its shell brings its own side bar and tab bar.
    */
   readonly bare = computed(() => {
     /* By whole path segment: /login-requests or /offertes are staff addresses (a 404 inside the shell), not the login page. */
     const path = this.url().split(/[?#]/)[0];
     const is = (root: string) => path === root || path.startsWith(root + '/');
-    return is('/login') || is('/offerte') || is('/partner') || this.auth.isPartner()
+    return is('/login') || is('/offerte') || is('/partner') || is('/mail') || this.auth.isPartner()
       || (is('/voorwaarden') && !this.auth.isLoggedIn());
   });
 
   private readonly syncStaffTouch = effect(onCleanup => {
-    if (this.auth.isLoggedIn() && !this.bare()) {
+    /* The mail app is bare (its own shell) but a staff screen all the same. */
+    if (this.auth.isLoggedIn() && (!this.bare() || this.url().split(/[?#]/)[0].startsWith('/mail'))) {
       onCleanup(installStaffTouchPolicy(this.document));
     }
   });

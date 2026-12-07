@@ -1,0 +1,56 @@
+/* ==========================================================================
+   The mail app's own shell (/mail): a side bar of its own on a desk, nothing
+   around the screens on a phone (they bring the kit's iOS bars). The ERP's
+   sidebar and tab bar are not drawn on this route. Every rule hangs on
+   app-mail-app; kit classes are never restyled bare.
+   ========================================================================== */
+
+app-mail-app{display:block;min-width:0;--tabbar-h:0px}
+app-mail-app .mail{min-width:0}
+app-mail-app .mail--desk{display:grid;grid-template-columns:232px minmax(0,1fr);height:100dvh;overflow:hidden;background:var(--bg)}
+app-mail-app .mail-main{min-width:0;min-height:0}
+app-mail-app .mail--desk .mail-main{height:100dvh;overflow:hidden}
+
+/* ---- the side bar */
+app-mail-app .mail-side{display:flex;flex-direction:column;min-width:0;min-height:0;padding:14px 10px 10px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--bg) 55%,var(--surface))}
+app-mail-app .mail-side__brand{display:flex;align-items:center;gap:10px;min-width:0;padding:2px 6px 14px;color:var(--ink);text-decoration:none}
+app-mail-app .mail-side__logo{display:grid;flex:none;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--rose);color:#fff;box-shadow:0 2px 8px color-mix(in srgb,var(--rose) 30%,transparent)}
+app-mail-app .mail-side__name{display:grid;min-width:0;line-height:1.15}
+app-mail-app .mail-side__name b{font-size:17px;font-weight:780;letter-spacing:-.02em}
+app-mail-app .mail-side__name small{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.02em}
+app-mail-app .mail-side__new{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:40px;margin:0 0 12px;border:0;border-radius:12px;background:var(--rose);color:#fff;font:inherit;font-size:14px;font-weight:680;cursor:pointer;box-shadow:0 2px 8px color-mix(in srgb,var(--rose) 26%,transparent)}
+app-mail-app .mail-side__new:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+app-mail-app .mail-side__new:focus-visible{outline:2px solid var(--rose-dark);outline-offset:2px}
+app-mail-app .mail-side__nav{display:grid;flex:1;align-content:start;gap:1px;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
+app-mail-app .mail-side__label{margin:16px 8px 4px;color:var(--muted);font-size:10.5px;font-weight:780;letter-spacing:.09em;text-transform:uppercase}
+app-mail-app .mail-side__item{position:relative;display:flex;align-items:center;gap:10px;min-width:0;height:36px;padding:0 10px;border-radius:9px;color:var(--ink-2);font-size:13.5px;font-weight:600;text-decoration:none}
+app-mail-app .mail-side__item>app-icon{flex:none;color:var(--muted)}
+app-mail-app .mail-side__text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+app-mail-app .mail-side__item.active{background:var(--rose-soft);color:var(--rose-dark);font-weight:720}
+app-mail-app .mail-side__item.active>app-icon{color:var(--rose-dark)}
+app-mail-app .mail-side__item:focus-visible{outline:2px solid var(--rose);outline-offset:-2px}
+app-mail-app .mail-side__count{flex:none;min-width:20px;padding:0 6px;border-radius:999px;color:var(--muted);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;line-height:20px;text-align:center}
+app-mail-app .mail-side__count--hot{background:var(--rose);color:#fff}
+app-mail-app .mail-side__dot{flex:none;width:8px;height:8px;margin:0 5px;border-radius:50%;background:#3b945a}
+app-mail-app .mail-side__dot.is-warn{background:var(--warn)}
+app-mail-app .mail-side__item--box{font-size:12.5px;font-weight:550}
+app-mail-app .mail-side__foot{display:grid;gap:1px;padding-top:8px;border-top:1px solid var(--line)}
+app-mail-app .mail-side__user{flex:none;max-width:84px;overflow:hidden;color:var(--muted);font-size:12px;font-weight:550;text-overflow:ellipsis;white-space:nowrap}
+@media (hover:hover){
+  app-mail-app .mail-side__item:not(.active):hover{background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink)}
+  app-mail-app .mail-side__new:not(:disabled):hover{background:var(--rose-dark)}
+}
+/* A narrow desk window: the side bar is a rail of glyphs; every item keeps its name as a tooltip. */
+@media (min-width: 1024px) and (max-width: 1099.98px), (min-width: 680px) and (max-width: 1099.98px) and (hover: hover) {
+  app-mail-app .mail--desk{grid-template-columns:64px minmax(0,1fr)}
+  app-mail-app .mail-side{padding:12px 8px 8px}
+  app-mail-app .mail-side__brand{justify-content:center;padding:2px 0 12px}
+  app-mail-app :is(.mail-side__name,.mail-side__text,.mail-side__label,.mail-side__user,.mail-side__new span){display:none}
+  app-mail-app .mail-side__new{height:44px;border-radius:14px}
+  app-mail-app .mail-side__item{justify-content:center;height:40px;padding:0}
+  app-mail-app .mail-side__count{position:absolute;top:2px;right:2px;min-width:16px;padding:0 4px;font-size:10px;line-height:16px}
+  app-mail-app .mail-side__nav{gap:2px}
+  app-mail-app .mail-side__label{display:block;height:1px;margin:8px 10px;overflow:hidden;background:var(--line);font-size:0}
+}
+app-mail-app .mail-sheet-foot{display:flex;justify-content:flex-end;gap:10px;width:100%}
+app-mail-app .mail-sheet-foot .btn{flex:1;min-height:48px}

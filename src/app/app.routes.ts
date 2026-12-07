@@ -148,6 +148,13 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/login-requests/login-requests-page').then((m) => m.LoginRequestsPage),
   },
+  /* The mail app: an app of its own beside the ERP, with its own shell and its own lazy chunk (features/inbox/mail.routes.ts).
+     app.ts draws no ERP navigation on this address. */
+  {
+    path: 'mail',
+    canActivate: [authGuard],
+    loadChildren: () => import('./features/inbox/mail.routes').then((m) => m.MAIL_ROUTES),
+  },
   {
     path: 'contactaanvragen',
     title: 'Contactaanvragen',
@@ -442,6 +449,8 @@ export const routes: Routes = [
   /* one redirect per level: straight to the section 'analyses' itself redirects to */
   { path: 'analyse', pathMatch: 'full', redirectTo: 'analyses/cash' },
   { path: 'home', pathMatch: 'full', redirectTo: 'dashboard' },
+  { path: 'inbox', pathMatch: 'full', redirectTo: 'mail' },
+  { path: 'inbox/:id', pathMatch: 'full', redirectTo: 'mail/:id' },
 
   /* The partner portal (Verhoeven): its own small app for a partner login, a lazy chunk staff never load (canMatch).
      Before '**', and partnerGuard never answers false, so a refused match cannot fall through to it. */
