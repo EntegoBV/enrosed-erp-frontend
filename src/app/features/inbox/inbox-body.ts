@@ -7,6 +7,9 @@ import { Icon } from '../../shared/icon';
 /** A stretch of plain mail text: words, or a link the reader can follow. */
 interface TextPart { text: string; url: string | null }
 
+/** The picture types a mail may show inline. */
+const SAFE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
+
 const URL_IN_TEXT = /(https?:\/\/[^\s<>"')\]]+[^\s<>"')\].,;:!?])/g;
 
 /** Plain text with its web addresses as links. */
@@ -224,6 +227,9 @@ export class InboxBody {
       try {
         const blob = await this.api.attachment(id);
         if (version !== this.renderVersion) return;
+        /* Only plain pictures are drawn: a blob address belongs to our own origin, so an SVG or HTML "picture" opened
+           in a tab of its own would run as us. The server sends such files as a download; this is the second lock. */
+        if (!SAFE_PICTURE.test(blob.type)) return;
         const url = URL.createObjectURL(blob);
         this.objectUrls.push(url);
         picture.src = url;

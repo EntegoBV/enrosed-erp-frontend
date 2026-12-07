@@ -121,7 +121,7 @@ export class InboxDrafts {
     .ibx-c__chip button, .ibx-c__file button { display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
       background: transparent; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
     .ibx-c__plain { flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; outline: none; }
-    .ibx-c__address { min-width: 120px; }
+    .ibx-c__address { flex: 1 1 64px; min-width: 64px; }
     .ibx-c__address.is-wrong { color: var(--danger); }
     select.ibx-c__plain { cursor: pointer; }
     .ibx-c__link { flex: none; height: 28px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
@@ -154,15 +154,15 @@ export class InboxDrafts {
     :host(.is-resting) .ibx-c__body { grid-column: 2; grid-row: 1; min-height: 0; height: 36px !important; padding: 7px 6px; overflow: hidden; white-space: nowrap; }
     :host(.is-resting) .ibx-c__send { grid-column: 3; grid-row: 1; min-width: 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
     /* In a sheet the form is the sheet: no frame of its own, phone sizes (16 px fields, 44 px targets), buttons in the sheet's foot. */
-    :host(.is-sheet) .ibx-c { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-    :host(.is-sheet) .ibx-c__row { padding: 9px 2px; }
+    :host(.is-sheet) .ibx-c { padding: 0 var(--ios-inset, 16px); border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+    :host(.is-sheet) .ibx-c__row { padding: 9px 0; }
     :host(.is-sheet) .ibx-c__label { padding-top: 8px; font-size: 14px; }
     :host(.is-sheet) .ibx-c__plain { height: 34px; font-size: 16px; }
     :host(.is-sheet) .ibx-c__chip { height: 32px; font-size: 14px; }
     :host(.is-sheet) .ibx-c__chip button, :host(.is-sheet) .ibx-c__file button { width: 30px; height: 30px; font-size: 19px; }
     :host(.is-sheet) .ibx-c__link { height: 34px; font-size: 14px; }
-    :host(.is-sheet) .ibx-c__body { min-height: 34dvh; max-height: none; padding: 14px 2px; font-size: 16px; overflow: visible; }
-    :host(.is-sheet) .ibx-c__files { padding: 0 2px 8px; }
+    :host(.is-sheet) .ibx-c__body { min-height: 34dvh; max-height: none; padding: 14px 0; font-size: 16px; overflow: visible; }
+    :host(.is-sheet) .ibx-c__files { padding: 0 0 8px; }
     :host(.is-sheet) .ibx-c__file { height: 38px; font-size: 14px; }
     :host(.is-sheet) .ibx-c__foot { padding: 4px 0 0; }
     :host(.is-sheet) .ibx-c__attach { height: 44px; padding: 0 14px 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: 15px; }

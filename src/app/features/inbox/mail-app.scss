@@ -54,3 +54,5 @@ app-mail-app .mail-side__user{flex:none;max-width:84px;overflow:hidden;color:var
 }
 app-mail-app .mail-sheet-foot{display:flex;justify-content:flex-end;gap:10px;width:100%}
 app-mail-app .mail-sheet-foot .btn{flex:1;min-height:48px}
+/* The desk's new-mail dialog has its buttons in the form itself: the sheet's empty foot takes no room. */
+app-mail-app .sheet__foot:empty{display:none}
