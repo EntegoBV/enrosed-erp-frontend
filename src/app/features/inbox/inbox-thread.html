@@ -105,6 +105,11 @@
               }
             </ul>
           }
+          @if (item.mail.erpDocumentId) {
+            <!-- The ERP sent this mail with a document (through the chosen mailbox): the document is one tap away. -->
+            <a class="ibx-b__doc" [routerLink]="['/sales', item.mail.erpDocumentId]" title="Openen in het ERP">
+              <app-icon name="sales" [size]="desk ? 15 : 17" /><span>{{ item.mail.erpDocumentNumber || 'Document' }} in het ERP</span></a>
+          }
           <span class="ibx-b__meta">@if (item.mail.direction === 'OUT' && item.mail.sentBy) { {{ item.mail.sentBy }} · }{{ item.time }}</span>
         </li>
         }

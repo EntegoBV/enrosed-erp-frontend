@@ -57,6 +57,18 @@ import { rowTime } from '../inbox/inbox-model';
                              (changed)="setVisibility(box, $any($event))" />
             </div>
           }
+          @if (canSendErp(box) || box.erpSender) {
+            <!-- The ERP's customer mail through this mailbox: the conversation and the customer's answer stay together. -->
+            <div class="smb-row smb-row--top">
+              <span class="smb-label" [id]="'smb-erp-label-' + box.id">Offertes en facturen</span>
+              <span class="smb-erp">
+                <input class="ios-switch" type="checkbox" role="switch" [checked]="box.erpSender" [disabled]="busy() !== null || !canSendErp(box)"
+                       [attr.aria-labelledby]="'smb-erp-label-' + box.id" [attr.aria-describedby]="'smb-erp-' + box.id"
+                       (change)="setErpSender(box, $any($event.target).checked)" />
+                <small [id]="'smb-erp-' + box.id">{{ erpWords(box) }}</small>
+              </span>
+            </div>
+          }
           @if (box.mine || box.provider === 'DEMO') {
             <label class="smb-row smb-row--top">
               <span class="smb-label">Handtekening</span>
@@ -128,6 +140,8 @@ import { rowTime } from '../inbox/inbox-model';
     .smb-text { width: 100%; max-width: 520px; min-height: 76px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface);
       color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45; resize: vertical; }
     .smb-text:focus { border-color: var(--rose); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 18%, transparent); }
+    .smb-erp { display: flex; align-items: flex-start; gap: 12px; min-width: 0; max-width: 560px; }
+    .smb-erp small { padding-top: 5px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
     .smb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .smb-remove { margin-left: auto; color: var(--danger); }
     .smb-add { gap: 14px; }
@@ -276,6 +290,30 @@ export class SettingsMailboxes {
 
   async sync(box: InboxMailbox): Promise<void> {
     await this.run(`sync:${box.id}`, () => this.api.syncMailbox(box.id), 'Bijwerken is niet gelukt.');
+  }
+
+  /** A mailbox that may carry the ERP's customer mail: one everyone sees, connected, and the caller connected it. */
+  canSendErp(box: InboxMailbox): boolean {
+    return box.mine && box.visibility === 'TEAM' && box.status === 'CONNECTED';
+  }
+
+  erpWords(box: InboxMailbox): string {
+    if (box.erpSender) {
+      return box.provider === 'DEMO'
+        ? 'Offertes, facturen en bestelmails van het ERP komen hier als gesprek; er vertrekt niets echt en de klant "antwoordt" na een halve minuut.'
+        : `Het ERP verstuurt offertes, facturen, annuleringen en bestelmails vanuit ${box.email}. Antwoorden van klanten komen in hetzelfde gesprek.`;
+    }
+    return box.provider === 'DEMO'
+      ? 'Laat het ERP zijn klantmail via deze voorbeeldmailbox versturen om te zien hoe dat in Mail staat.'
+      : 'Laat het ERP offertes en facturen vanuit deze mailbox versturen, zodat het antwoord van de klant in hetzelfde gesprek komt.';
+  }
+
+  async setErpSender(box: InboxMailbox, on: boolean): Promise<void> {
+    if (box.erpSender === on) return;
+    await this.run(`erp:${box.id}`, async () => {
+      await this.api.updateMailbox(box.id, { erpSender: on });
+      this.ui.toast(on ? `Offertes en facturen vertrekken voortaan vanuit ${box.email}` : 'Offertes en facturen vertrekken weer zoals vroeger');
+    }, 'Dat kon niet worden gewijzigd.');
   }
 
   async setVisibility(box: InboxMailbox, visibility: 'TEAM' | 'OWNER'): Promise<void> {
