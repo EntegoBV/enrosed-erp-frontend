@@ -1,4 +1,5 @@
 import { euroText, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
+import { rememberedPackingSlipDesign } from '../../core/api/sales-pdf-options';
 import { orderStepMultiple, orderStepNotice, orderStepOf, roundToOrderStep, unitsPerOrderStep } from '../products/product-order-step';
 import { partCartonNote, perPieceOptions, salesLineWithPerPiece } from './sales-per-piece';
 import { Segmented } from '../../shared/segmented';
@@ -21,12 +22,20 @@ import { SalesAdvanceContents } from './sales-advance-contents';
 import { SalesAdvanceInvoices } from './sales-advance-invoices';
 import { SalesReceipts } from './sales-receipts';
 import { SalesDocumentNote } from './sales-document-note';
-import { canCreateInvoiceFromQuote, webOrderInvoiceFirst, webOrderNotice, webOrderSendCopy, webOrderSendsForApproval, WEB_ORDER_RELOADED } from './sales-invoice-actions';
+import { canCreateInvoiceFromQuote, invoiceNotesAgreement, webOrderInvoiceFirst, webOrderInvoiceReady, webOrderNotice, webOrderSendChoice, webOrderSendCopy, webOrderSendsForApproval, WEB_ORDER_RELOADED } from './sales-invoice-actions';
+import type { WebOrderAgreement, WebOrderSendMode } from './sales-invoice-actions';
+import { leaveInvoice } from './sales-invoice-minimum';
 import { SalesWebOrderNote } from './sales-web-order-note';
+import { SalesWebOrderSendChoice } from './sales-web-order-send-choice';
 import { SalesCustomerAddressNotice } from './sales-customer-address-notice';
+import { SalesVatChoice } from './sales-vat-choice';
+import { SalesVatChoiceApi, type SalesVatRoute } from '../../core/api/sales-vat-choice-api';
+import { isServiceTreatment, vatTreatmentLabel } from './sales-vat-choice-state';
+import { CustomerSheet } from '../customers/customer-sheet';
 import { advanceAgreementFor, SalesAdvanceAgreement } from './sales-advance-agreement';
 import { displayedPaymentTerms, displayedSalesProfit, isAdvanceDocument, isPartnerDocument, skipsShipping, withPaymentState } from './sales-payment-state';
 import { LinePriceSource, linePriceState, type LinePriceChoice, type LinePriceState } from './line-price-source';
+import { CustomerPriceSaveTrigger, SalesCustomerPriceSave, customerPriceCandidates, type CustomerPriceCandidate, type CustomerPricesSaved } from './sales-customer-price-save';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, HostListener } from '@angular/core';
 import { CustomerPriceApi } from '../../core/api/customer-price-api';
 import { Router, RouterLink } from '@angular/router';
@@ -48,7 +57,7 @@ import { mergeOrderAfterSave, shippingFields, shippingSnapshot, withoutShipping 
 import { saveBlob } from '../../core/api/download';
 import { OrderPallet,
   Carrier, Category, Country, Customer, CustomerPortalLink, FreightPricingStrategy, LANGUAGES, LanguageCode,
-  MarkupMode, OrderStep, Product, ProductFamily, QuoteEvent, QuoteRevision, PricedLine, SalesExtraLine, SalesLinePriceSource, SalesOrder, SalesOrderView, PurchaseOrderView,
+  MarkupMode, OrderStep, Product, ProductFamily, QuoteEvent, QuoteRevision, PricedLine, SalesExtraLine, SalesLinePriceSource, SalesOrder, SalesOrderLine, SalesOrderView, PurchaseOrderView,
 } from '../../core/api/models';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { HostStickyBand } from '../../shared/host-page';
@@ -65,13 +74,15 @@ import { DesktopViewport, deskViewport } from '../../core/platform/desktop-viewp
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
-import { STATUS_LABEL, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, statusOf,
+import { STATUS_LABEL, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, websitePricesSeen, statusOf,
   cancelledByCustomer, customerCanStillChange, documentDeletable, isWebOrder, isWebOrderConflict, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import {
   normalizeManualPalletType, ShippingOrderPatch, ShippingPalletAction, ShippingPlanner,
 } from './shipping-planner';
-import { checkLayout, freightGap, layoutComplete } from './shipping-planner-model';
-import { PALLET_LEGACY_MAX_HEIGHT_CM } from './pallet-calculator-model';
+import { checkLayout, copiedLayout, freightGap, isKarOrder, layoutComplete, plannerSpec } from './shipping-planner-model';
+import { OrderPallets3d } from './order-pallets-3d';
+import { orderPallets3d } from './order-pallets-3d-model';
+import { PALLET_LEGACY_MAX_HEIGHT_CM, carrierNoun, carrierWords, type CarrierWords } from './pallet-calculator-model';
 import {
   automaticLinePallets, automaticPallets, nextPalletLabel, palletTypeLabel, relabelPallets, shippedPallets, trimPallets,
 } from './pallet-stack';
@@ -83,6 +94,7 @@ import { SalesPdfSheet } from './sales-pdf-sheet';
 import { containerNumberHint, containerPhrase, linkedPurchaseOrderId, salesContainerName, salesContainerNumber } from '../purchasing/container-name';
 import { advanceInvoiceBlock, billingKind, billingTag, invoiceActionLabel, invoiceConfirmOptions, isAdvanceBillingInvoice, isDeductionLine, isFinalBillingInvoice } from './sales-advance-billing';
 import { SalesAdvanceBillingCard } from './sales-advance-billing-card';
+import { SalesPaymentSplit } from './sales-payment-split';
 import { SalesAdvanceDeductions } from './sales-advance-deductions';
 import { SalesAdvanceInvoiceSheet } from './sales-advance-invoice-sheet';
 import { salesCostBuild, type SalesCostRow } from './sales-cost-build';
@@ -92,9 +104,19 @@ import type { SalesStockCost } from '../../core/api/stock-batch-models';
 import { batchFormat } from '../../core/api/stock-batch-units';
 import { ProductCostHistorySheet } from '../products/product-cost-history-sheet';
 
-/** What the pallet fits of a draft depend on: the figures on screen belong to the draft when this matches. */
+/**
+ * What the pallet fits of a draft depend on: the figures on screen belong to the draft when this matches. The spill in
+ * it (2026-11-26) is the draft's PICK (order.palletSpillCm), as every other part is the draft's own; the spill the server
+ * then counted with (totals.palletSpillCm, 0 when it priced the document without its spill) is an answer, not part of the key.
+ * On a document that stores a spill the floor also depends on whether it has a hand layout: the server sets the spill
+ * aside only for a document without hand pallets, and counts on the stored spill again once it has them. So "a hand
+ * layout or none" is part of the key there: right after Automatisch the figures on screen are still those of the hand
+ * layout (the automatic pallets beneath it, counted with the spill), and Zelf indelen must not copy them. A document
+ * that stores no spill (every one from before 2026-11-26) has the key it always had.
+ */
 function layoutKey(order: SalesOrder): string {
   return JSON.stringify([order.loadMode ?? 'PALLETS', order.palletProfile ?? 'EURO_120X80', order.maxPalletHeightCm ?? null,
+    order.palletSpillCm ?? null, ...((order.palletSpillCm ?? 0) > 0 ? [order.pallets.length > 0] : []),
     order.lines.map((line) => [line.productId, line.quantity, salesLineUnavailable(line), line.perPiece === true])]);
 }
 
@@ -108,8 +130,8 @@ function layoutKey(order: SalesOrder): string {
 @Component({
   selector: 'app-sales-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesCustomerAddressNotice, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
-            ShippingPlanner, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet,
+  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+            ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill],
   template: `
     @if (view(); as data) {
@@ -147,13 +169,13 @@ function layoutKey(order: SalesOrder): string {
             <button class="btn btn--sm quote-header-button quote-header-button--send" type="button"
                     [class.quote-header-button--send-quiet]="dirty() || invoiceFirst(data)"
                     [disabled]="sending()"
-                    [attr.aria-label]="sendForApproval() ? 'Versturen ter goedkeuring' : data.order.sentAt ? 'Offerte opnieuw versturen' : 'Offerte versturen'"
+                    [attr.aria-label]="sendChoice() ? sendLabel(data) : sendForApproval() ? 'Versturen ter goedkeuring' : data.order.sentAt ? 'Offerte opnieuw versturen' : 'Offerte versturen'"
                     (click)="openSend()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4 22-7z"/>
               </svg>
-              <span>{{ sendForApproval() ? 'Ter goedkeuring' : data.order.sentAt ? 'Opnieuw' : 'Verstuur' }}</span>
+              <span>{{ sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur' : 'Ter goedkeuring') : sendForApproval() ? 'Ter goedkeuring' : data.order.sentAt ? 'Opnieuw' : 'Verstuur' }}</span>
             </button>
           }
           @if (canCancel()) {
@@ -183,10 +205,15 @@ function layoutKey(order: SalesOrder): string {
                   </span>
                 }
               </div>
-              <div class="quote-hero__customer">{{ customerName() }}</div>
+              @if (orderCustomer()) {
+                <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->
+                <button class="quote-hero__customer hero-customer" type="button" aria-haspopup="dialog" (click)="openCustomer()"><span class="hero-customer__name">{{ customerName() }}</span><span class="hero-customer__chev" aria-hidden="true">›</span></button>
+              } @else {
+                <div class="quote-hero__customer">{{ customerName() }}</div>
+              }
               <div class="quote-hero__meta">
                 {{ data.order.countryCode || 'Nog geen leverland' }}
-                · {{ data.order.incoterm || 'Geen incoterm' }}
+                · {{ isServiceDoc() ? 'dienst' : data.order.incoterm || 'Geen incoterm' }}
               </div>
               @if (billingTag(); as tag) { <a class="adv-tag" [routerLink]="['/sales', billingQuoteId()]">{{ tag }}</a> }
             </div>
@@ -211,9 +238,15 @@ function layoutKey(order: SalesOrder): string {
             <div class="hero-fact"><span class="hero-fact__label">Producten</span><strong>{{ advanceSummary(data).lines ?? '—' }}</strong><span>{{ advanceSummary(data).pieces }}</span></div>
             <div class="hero-fact"><span class="hero-fact__label">Lading container</span><strong>{{ advanceSummary(data).load }}</strong><span>{{ advanceSummary(data).volume }}</span></div>
             } @else {<div class="hero-fact">
+              @if (isServiceDoc() && !isCreditNoteDoc()) {
+              <span class="hero-fact__label">Regels</span>
+              <strong>{{ (data.order.extraLines ?? []).length }}</strong>
+              <span>zonder producten</span>
+              } @else {
               <span class="hero-fact__label">Producten</span>
               <strong>{{ data.priced.lines.length }}</strong>
               <span>{{ data.priced.totals.pieces | num }} {{ quantityLabel(data.priced.lines) }}</span>
+              }
             </div>
             @if (isCreditNoteDoc()) {
             <!-- A credit note delivers nothing: the tile that matters is the tegoed. -->
@@ -229,6 +262,13 @@ function layoutKey(order: SalesOrder): string {
               <strong>{{ reportNetFigure() === null ? '—' : (reportNetFigure()! | eur: 0) }}</strong>
               <span>{{ reportMeldingenLine() }}</span>
             </div>
+            } @else if (isServiceDoc()) {
+            <!-- A service: nothing is delivered. -->
+            <div class="hero-fact">
+              <span class="hero-fact__label">Soort</span>
+              <strong>Dienst</strong>
+              <span>geen levering</span>
+            </div>
             } @else {
             <div class="hero-fact">
               <span class="hero-fact__label">Levering</span>
@@ -241,7 +281,7 @@ function layoutKey(order: SalesOrder): string {
               } @else {
                 <strong>{{ palletFigure(data) }}</strong>
                 <span>
-                  {{ palletTotal(data) === 1 ? 'pallet' : 'pallets' }}
+                  {{ loadNoun(data, palletTotal(data)) }}
                 </span>
               }
             </div>
@@ -322,7 +362,7 @@ function layoutKey(order: SalesOrder): string {
           <app-sales-web-order-note class="web-order-note" [view]="data" [blocked]="dirty() || saving() || sending() || documentMutationBusy()" (changed)="webOrderMailed($event)" />
         }
         <app-sales-fulfillment-card [view]="data" [blocked]="dirty() || saving() || mobileSplitBusy()" (changed)="mobileFulfillmentChanged($event)" />
-        @if (!data.fulfillment && !isPartnerDocument(data.order) && !isCreditNoteDoc() && !isWebOrder()) {
+        @if (!data.fulfillment && !isPartnerDocument(data.order) && !isCreditNoteDoc() && !isWebOrder() && !isServiceDoc()) {
           <section class="mobile-split-entry"><div><b>Een deel later leveren?</b><span>{{ mobileSplitBlockReason(data) || 'Verplaats producten naar een gekoppelde nalevering.' }}</span></div><button class="btn btn--sm" type="button" [disabled]="!!mobileSplitBlockReason(data) || dirty() || saving() || sending() || documentMutationBusy() || invoiceConversionBusy()" (click)="openMobileSplit()">Order splitsen</button></section>
         }
 
@@ -379,6 +419,7 @@ function layoutKey(order: SalesOrder): string {
                 <span class="website-review__step">1 · Producten, dozen &amp; prijzen</span>
                 <strong>{{ data.priced.totals.pieces | num }} {{ quantityLabel(data.priced.lines) }} · {{ data.priced.totals.cartons | num }} dozen</strong>
                 <small>Huidig offertetotaal {{ data.priced.totals.total | eur }} · controleer de stukprijzen.</small>
+                @if (!isWebOrder()) { <small class="website-review__prices">{{ websitePricesSeen(data).text }}</small> }
                 @if (websiteCartons(data.order).length) {
                   <em class="website-review__warning">
                     {{ websiteCartons(data.order).length }}
@@ -413,7 +454,7 @@ function layoutKey(order: SalesOrder): string {
                 <span class="website-review__step">3 · Levering &amp; vracht</span>
                 <strong>{{ freightStrategyLabel(data) }}</strong>
                 <small>
-                  @if (data.order.freight === 'TE_BEPALEN') {
+                  @if (data.order.freight === 'TE_BEPALEN' || karFreightOpen(data)) {
                     Vrachtprijs moet nog worden ingevuld
                   } @else {
                     {{ data.priced.totals.freight | eur }} vracht
@@ -565,7 +606,9 @@ function layoutKey(order: SalesOrder): string {
                   }
                 </select>
                 @if (isCreditNoteDoc() && data.creditedInvoiceNumber) { <span class="hint">Klant en land volgen factuur <a [routerLink]="['/sales', data.creditedInvoiceId]">{{ data.creditedInvoiceNumber }} ›</a></span> }
+                @else if (customerVatNumber()) { <span class="hint">BTW {{ customerVatNumber() }} · {{ vatLabel(data.priced.totals.vatTreatment) }}</span> }
               </div>
+              <div class="span-2"><app-sales-vat-choice variant="ios" [view]="data" [blocked]="dirty() || saving() || sending() || documentMutationBusy()" [save]="saveVatChoice" /></div>
               <div class="field-duo">
                 <div class="field">
                   <label class="req" for="so-country">Land van levering</label>
@@ -576,6 +619,7 @@ function layoutKey(order: SalesOrder): string {
                     }
                   </select>
                 </div>
+                @if (!isServiceDoc()) {
                 <div class="field">
                   <label for="so-incoterm">Incoterm</label>
                   <select class="select" id="so-incoterm" [ngModel]="data.order.incoterm"
@@ -585,12 +629,13 @@ function layoutKey(order: SalesOrder): string {
                     }
                   </select>
                 </div>
+                }
               </div>
               <div class="field">
                 <label for="so-pay">Betaalvoorwaarden <span class="opt"></span></label>
                 <select class="select" id="so-pay" [ngModel]="paymentChoice()"
                         (ngModelChange)="pickPaymentTerms($event)">
-                  <option value="">Van de klant</option>
+                  <option value="">Van de klant{{ customerPaymentTerms() ? ' · ' + customerPaymentTerms() : '' }}</option>
                   @for (term of paymentTermsList; track term) {
                     <option [value]="term">{{ term }}</option>
                   }
@@ -601,6 +646,8 @@ function layoutKey(order: SalesOrder): string {
                          placeholder="Eigen voorwaarden…" [ngModel]="data.order.paymentTerms"
                          (ngModelChange)="patch({ paymentTerms: $event })" />
                 }
+                <app-sales-payment-split variant="ios" [terms]="effectivePaymentTerms()" [fromCustomer]="!data.order.paymentTerms" [totalEur]="paymentSplitTotal(data)"
+                                         [receivedEur]="paymentSplitReceived(data)" [editable]="canEdit()" (termsChange)="setPaymentSplit($event)" />
                 <span class="hint">
                   Standaard gebruiken we de voorwaarden uit het klantprofiel.
                 </span>
@@ -753,7 +800,7 @@ function layoutKey(order: SalesOrder): string {
                     @if (!lineUnavailable(line.productId)) { <span>
                       {{ line.cartons | num }} {{ line.cartons === 1 ? 'doos' : 'dozen' }}@if (linePartCarton(line); as part) {, {{ part }}} ·
                       @if (!isLooseCartons(data) && !data.order.pallets.length) {
-                        {{ linePallets(data, line) }} {{ linePallets(data, line) === 1 ? 'pallet' : 'pallets' }} ·
+                        {{ linePallets(data, line) }} {{ loadNoun(data, linePallets(data, line)) }} ·
                       }
                       {{ line.cbm | cbm }}
                     </span> }
@@ -981,6 +1028,10 @@ function layoutKey(order: SalesOrder): string {
                 }
               </section>
             }
+            <!-- Typed prices that are not the customer's own: one press makes them the customer's (klantprijzen). -->
+            @if (customerPriceCandidates().length; as count) {
+              <app-customer-price-save-trigger variant="phone" [count]="count" (pressed)="openCustomerPriceSave()" />
+            }
             } @else if (advanceLocked()) {
               <p class="adv-lock" role="note">{{ data.order.status === 'CONCEPT' ? advanceLockNote : 'Een voorschotfactuur heeft geen productregels; ze factureert alleen het voorschotbedrag.' }}</p>
             } @else {
@@ -1051,6 +1102,7 @@ function layoutKey(order: SalesOrder): string {
         @if ((desktop.active() || phoneStep() === 2) && !reportLocked()) {
         @if (isAdvanceInvoice(data)) { <section id="quote-logistics" class="erp-workspace__section"><app-sales-advance-contents [view]="data" mode="delivery" /></section> }
         @else if (isCreditNoteDoc()) { <section id="quote-logistics" class="card erp-workspace__section" aria-label="Levering"><p class="credit-card-note"><b>Geen levering · creditnota.</b> Niet van toepassing op een creditnota. Vracht crediteer je als aparte regel bij Controle.</p></section> }
+        @else if (isServiceDoc()) { <!-- A service: nothing to deliver, no Levering step. --> }
         @else {<section class="card logistics-card erp-workspace__section" id="quote-logistics" aria-labelledby="logistics-title">
           <div class="section-card-head">
             <div class="section-heading">
@@ -1071,13 +1123,15 @@ function layoutKey(order: SalesOrder): string {
                   <small>{{ data.priced.totals.cbm | cbm }} · {{ data.priced.totals.weightKg | num: 0 }} kg</small>
                 } @else {
                   {{ palletFigure(data) }}
-                  {{ palletTotal(data) === 1 ? 'pallet' : 'pallets' }}
+                  {{ loadNoun(data, palletTotal(data)) }}
                   <small>{{ data.order.pallets.length ? 'zelf ingedeeld' : 'automatische indeling' }} · {{ data.priced.totals.cartons | num }} dozen · {{ data.priced.totals.cbm | cbm }}</small>
                 }
               </dd></div>
               <div><dt>Vracht</dt><dd>
                 @if (data.order.freight === 'TE_BEPALEN') {
                   <span class="danger-text">nog te bepalen</span><small>de klant ziet nog geen bedrag</small>
+                } @else if (karFreightOpen(data)) {
+                  <span class="danger-text">nog in te vullen</span><small>{{ freightStrategyLabel(data) }}</small>
                 } @else {
                   {{ data.priced.totals.freight | eur }}<small>{{ freightStrategyLabel(data) }} · {{ freightBasisLabel(data) }}</small>
                 }
@@ -1087,9 +1141,9 @@ function layoutKey(order: SalesOrder): string {
               }
               <div><dt>Levering</dt><dd>{{ deliverySummary(data) }}</dd></div>
               @if (!isLooseCartons(data) && data.order.pallets.length) {
-                <div><dt>Pallets</dt><dd>
+                <div><dt>{{ loadWords(data).list }}</dt><dd>
                   @for (pallet of data.order.pallets; track $index) {
-                    <span class="logistics-pallet">{{ pallet.label || 'Pallet ' + ($index + 1) }} · {{ palletCartonCount(pallet) | num }} {{ palletCartonCount(pallet) === 1 ? 'doos' : 'dozen' }}@if (pallet.heightCm) { · {{ pallet.heightCm | num: 0 }} cm }</span>
+                    <span class="logistics-pallet">{{ pallet.label || loadWords(data).label + ' ' + ($index + 1) }} · {{ palletCartonCount(pallet) | num }} {{ palletCartonCount(pallet) === 1 ? 'doos' : 'dozen' }}@if (pallet.heightCm) { · {{ pallet.heightCm | num: 0 }} cm }</span>
                   }
                 </dd></div>
               }
@@ -1101,6 +1155,9 @@ function layoutKey(order: SalesOrder): string {
                   <button class="btn btn--sm" type="button" [disabled]="pricingStale()" (click)="refreshLayout()">Indeling bijwerken</button>
                 }
               </div>
+            }
+            @if (can3dOrder()) {
+              <button class="btn btn--block" type="button" aria-haspopup="dialog" [disabled]="pricingStale()" (click)="pallets3d.set(0)">{{ loadWords(data).list }} in 3D bekijken</button>
             }
             <button class="btn btn--primary btn--block logistics-open" type="button" [disabled]="!canEditShipping()"
                     (click)="palletSheet.set(true)" aria-haspopup="dialog">
@@ -1129,7 +1186,7 @@ function layoutKey(order: SalesOrder): string {
         <section class="card totals-card erp-workspace__section" id="quote-check" aria-labelledby="totals-title">
           <div class="section-card-head">
             <div class="section-heading">
-              <span class="section-heading__number">{{ reportLocked() ? 3 : 4 }}</span>
+              <span class="section-heading__number">{{ noDelivery() ? 3 : 4 }}</span>
               <div>
                 <h2 id="totals-title">Controleren</h2>
                 <p>{{ advanceAgreement() ? 'Opgeslagen voorschottermijnen en latere slotfactuur' : 'Bedragen en voorwaarden vóór het versturen' }}</p>
@@ -1226,7 +1283,7 @@ function layoutKey(order: SalesOrder): string {
                 <span class="num">{{ data.priced.totals.goodsTotal | eur }}</span>
               </div>
               @if (!isPartnerDocument(data.order) && !reportLocked() && data.advanceBilling?.stage !== 'ADVANCE' && data.order.countryCode && data.priced.validation.minOrderValue > 0 && !data.priced.validation.meetsMinimum) {
-                <!-- The minimum is a goods matter, so its line lives here. -->
+                <!-- The minimum reads the goods (plus the free lines that add to them), so its line lives here. -->
                 <div class="receipt-min receipt-min--goods">
                   <div class="receipt-min__row">
                     <span>Min {{ data.priced.validation.minOrderValue | eur: 0 }}</span>
@@ -1312,13 +1369,15 @@ function layoutKey(order: SalesOrder): string {
                 <span class="num">
                   @if (data.order.freight === 'TE_BEPALEN') {
                     <span class="danger-text">nog te bepalen</span>
+                  } @else if (karFreightOpen(data)) {
+                    <span class="danger-text">nog in te vullen</span>
                   } @else {
                     {{ data.priced.totals.freight + data.priced.totals.handling | eur }}
                   }
                 </span>
               </div>
               }
-              @if (data.order.freight !== 'TE_BEPALEN' && (!reportLocked() || data.priced.totals.freight)) {
+              @if (data.order.freight !== 'TE_BEPALEN' && !karFreightOpen(data) && (!reportLocked() || data.priced.totals.freight)) {
                 <div class="receipt__row receipt__row--sub">
                   <span>Vracht · {{ freightBasisLabel(data) }}</span>
                   <span class="num">{{ data.priced.totals.freight | eur }}</span>
@@ -1386,7 +1445,7 @@ function layoutKey(order: SalesOrder): string {
             } @else {
               <ul class="send-checklist">
                 <li class="send-checklist__ok"><i aria-hidden="true">✓</i>
-                  <span>{{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, pallets en minimumorder zijn in orde.' }}</span></li>
+                  <span>{{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</span></li>
               </ul>
             }
             <!-- One quiet row: the destructive act far left, the way
@@ -1473,7 +1532,7 @@ function layoutKey(order: SalesOrder): string {
           } @else if (!dirty() && !isClaimDoc() && data.order.status === 'GEACCEPTEERD') {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="invoiceConversionBusy() || saving()" (click)="makeInvoiceFromEditor(data)">
-              {{ advanceAgreement() ? 'Voorschotten beheren' : invoiceConversionBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken') }}
+              {{ advanceAgreement() ? 'Voorschotten beheren' : data.invoicedAs ? 'Naar factuur' : invoiceConversionBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken') }}
             </button>
           } @else if (!dirty() && !isInvoiceDoc()
                      && canReopen(data)) {
@@ -1487,7 +1546,7 @@ function layoutKey(order: SalesOrder): string {
             </button>
           } @else if (!dirty() && !isClaimDoc() && !sendIssues().length) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
-                    [disabled]="sending()" (click)="openSend()">{{ sendForApproval() ? 'Versturen ter goedkeuring' : 'Versturen' }}</button>
+                    [disabled]="sending()" (click)="openSend()">{{ sendChoice() ? sendLabel(data) : sendForApproval() ? 'Versturen ter goedkeuring' : 'Versturen' }}</button>
           } @else if (!dirty() && !isClaimDoc() && sendIssues().length) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     (click)="fixIssue(sendIssues()[0])">
@@ -1539,6 +1598,10 @@ function layoutKey(order: SalesOrder): string {
       @if (mobileSplitOpen()) { <app-sales-split-sheet [view]="data" [dirty]="dirty()" [externalBusy]="saving() || sending() || documentMutationBusy() || invoiceConversionBusy()" (busyChange)="mobileSplitBusy.set($event)" (saved)="mobileSplitSaved($event)" (closed)="closeMobileSplit()" /> }
       @if (offsetOpen()) { <app-sales-offset-sheet [credit]="data" [targetId]="offsetTarget()" (closed)="offsetOpen.set(false)" (changed)="offsetApplied($event)" /> }
       @if (restoreLine(); as restore) { <app-sales-line-restore-sheet [description]="restore.description" [unitsPerStep]="restore.unitsPerStep" [multiple]="lineStepMultiple(restore.productId, restore.unitsPerStep)" [units]="lineUnit(restore.productId).plural" (restored)="confirmRestoreLine($event)" (closed)="restoreLine.set(null)" /> }
+      @if (customerPriceSaveOpen() && data.order.customerId != null) {
+        <app-sales-customer-price-save [customerId]="data.order.customerId" [customerName]="customerName()" [salesOrderId]="data.order.id"
+                                       [candidates]="customerPriceCandidates()" (saved)="customerPricesSaved($event)" (closed)="customerPriceSaveOpen.set(false)" />
+      }
 
       @if (pdfSheet()) {
         <app-sales-pdf-sheet
@@ -1556,12 +1619,18 @@ function layoutKey(order: SalesOrder): string {
         />
       }
 
+      @if (customerSheet(); as customer) {
+        <app-customer-sheet [customer]="customer" [countries]="countries()" [removable]="false"
+                            (closed)="customerSheet.set(null)" (saved)="customerSaved()" />
+      }
+
       @if (palletSheet()) {
         <app-sheet title="Transport &amp; levering" [wide]="true" variant="ios" (closed)="closeShipping()">
           <div body>
             @if (view(); as data) {
               <app-shipping-planner
                 [view]="data"
+                [products]="products()"
                 [canEdit]="canEditShipping() && !mobileFinanciallyLocked()"
                 [splitFreight]="mobileFinanciallyLocked() && canEdit()"
                 [pricing]="pricingStale()"
@@ -1583,6 +1652,13 @@ function layoutKey(order: SalesOrder): string {
             <button class="btn btn--primary" type="button" (click)="closeShipping()">Klaar</button>
           </div>
         </app-sheet>
+      }
+
+      @let editorPallet3d = pallets3d();
+      @if (editorPallet3d !== null) {
+        @if (view(); as data) {
+          <app-order-pallets-3d [view]="data" [products]="products()" [start]="editorPallet3d" (closed)="pallets3d.set(null)" />
+        }
       }
 
     @if (settlementOpen()) {
@@ -1677,9 +1753,14 @@ function layoutKey(order: SalesOrder): string {
       @if (sendSheet()) {
         <app-sheet [title]="sendCopy()?.title ?? (isCreditNoteDoc() ? 'Creditnota versturen' : isInvoiceDoc() ? 'Factuur versturen' : 'Offerte versturen')" (closed)="sendSheet.set(false)">
           <div body>
+            @if (sendChoice()) {
+              <!-- A taken website order: the invoice (the customer agreed) or this version for approval. -->
+              <app-web-order-send-choice [view]="data" variant="ios" [(mode)]="sendMode" [(agreedVia)]="sendAgreedVia" />
+            } @else {
             <p class="small muted" style="margin-bottom:14px">
               {{ sendCopy()?.body ?? (isCreditNoteDoc() ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.' : isInvoiceDoc() ? 'De klant krijgt de factuur-PDF in bijlage met de betaalgegevens.' : 'De klant krijgt de PDF in bijlage en een link om de offerte online te bekijken, te tekenen of een wijziging voor te stellen.') }}
             </p>
+            }
             <div class="field">
               <label for="send-message">Persoonlijk bericht</label>
               <textarea class="textarea" id="send-message" [ngModel]="sendMessage()"
@@ -1689,8 +1770,8 @@ function layoutKey(order: SalesOrder): string {
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="sendSheet.set(false)">Annuleren</button>
             <button class="btn btn--primary" type="button"
-                    [disabled]="sending() || sendIssues().length > 0"
-                    (click)="send()">{{ sending() ? 'Bezig…' : (sendCopy()?.confirm ?? 'Versturen') }}</button>
+                    [disabled]="sending() || sendIssues().length > 0 || sendConfirmBlocked()"
+                    (click)="confirmSend()">{{ sending() ? 'Bezig…' : sendConfirmLabel() }}</button>
           </div>
         </app-sheet>
       }
@@ -1817,6 +1898,8 @@ function layoutKey(order: SalesOrder): string {
     .website-review__grid strong { font-size:15px;line-height:1.35 }
     .website-review__grid small,.website-review__warning { color:var(--muted);font-size:13px;line-height:1.4;font-style:normal }
     .website-review__warning { color:var(--danger);font-weight:680 }
+    .website-review__grid small.website-review__prices { color:var(--ink);font-weight:760 }
+    .website-review__prices::first-letter { text-transform:uppercase }
     .website-review__go { margin-top:auto;color:var(--rose-dark);font-size:13px;font-weight:780 }
     @media(max-width:560px) {
       .quote-action-error { align-items:stretch;flex-direction:column }
@@ -2197,6 +2280,9 @@ function layoutKey(order: SalesOrder): string {
       .workflow-nav button { min-height:44px;flex-direction:row;justify-content:flex-start;gap:8px;padding:7px 9px;font-size:12px;text-align:left }
       .workflow-nav__copy small { display:block }
       .quote-hero__customer { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+      .quote-hero__customer.hero-customer { display:inline-flex;align-items:baseline }
+      .quote-hero__customer .hero-customer__name { min-width:0;overflow:hidden;text-overflow:ellipsis }
+      .quote-hero__customer .hero-customer__chev { flex:none }
       .order-line__head { grid-template-columns:56px minmax(0,1fr) auto }
       .order-line__photo { width:56px;height:56px }
     }
@@ -2279,7 +2365,16 @@ export class SalesEditor {
     return this.websiteRequest(data.order) && !data.order.sentAt ? 'Aanvraag annuleren' : fallback;
   }
   sendLabel(data: SalesOrderView): string {
+    const choice = webOrderSendChoice(data);
+    if (choice) return choice.defaultMode === 'invoice' ? 'Factuur versturen' : 'Versturen ter goedkeuring';
     return webOrderSendsForApproval(data) ? 'Versturen ter goedkeuring' : data.order.sentAt ? 'Opnieuw versturen' : 'Versturen';
+  }
+  /** Under the desk's next step: what the send sheet offers a taken website order. */
+  sendHint(data: SalesOrderView): string {
+    const choice = webOrderSendChoice(data);
+    if (!choice) return data.awaitingResend ? 'de klant wacht op de nieuwe versie' : 'klaar voor de klant';
+    if (choice.invoiceBlock) return 'factuur kan nog niet';
+    return choice.needsAgreement ? 'klant akkoord · of ter goedkeuring' : 'gelijk aan de bestelling';
   }
   /**
    * The server mails a cancellation only when the customer record holds an
@@ -2444,6 +2539,8 @@ export class SalesEditor {
   private readonly injector = inject(Injector);
 
   readonly canCreateInvoice = canCreateInvoiceFromQuote;
+  /** The invoice notes that the customer agreed outside the link (a sent quote, an order never approved). */
+  readonly notesAgreement = invoiceNotesAgreement;
   readonly invoiceConversionBusy = signal(false);
 
   protected refreshWorkQueue(): void { void this.work.refresh(true); }
@@ -2460,7 +2557,7 @@ export class SalesEditor {
       return;
     }
     if (!canCreateInvoiceFromQuote(data)) return;
-    const confirm = invoiceConfirmOptions(data, escapeHtml);
+    const confirm = invoiceConfirmOptions(data, escapeHtml, invoiceNotesAgreement(data));
     if ('refused' in confirm) { this.ui.toast(confirm.refused, 'err'); return; }
     this.ui.confirm(confirm, () => { void this.createDraftInvoice(data); });
   }
@@ -2551,7 +2648,7 @@ export class SalesEditor {
     this.invoiceConversionBusy.set(true);
     try {
       /* The revision of this screen's copy, read inline: the node tests run this method without its imports. */
-      const invoice = await this.sales.createInvoiceFrom(data.order.id, data.webOrder?.revision ?? null);
+      const invoice = await this.sales.createInvoiceFrom(data.order.id, data.webOrder?.revision ?? null, invoiceNotesAgreement(data));
       this.refreshWorkQueue();
       this.ui.toast(`${invoice.order.number} aangemaakt · niet verstuurd`);
       await this.router.navigate(['/sales', invoice.order.id]);
@@ -2809,6 +2906,7 @@ export class SalesEditor {
         const lines = advanceContentsFor(data)?.lines ?? [];
         return lines.length > 0 && lines.every(line => line.quantity > 0);
       }
+      if (this.isServiceDoc()) return this.serviceLines(data) > 0;
       const active = data.priced.lines.filter(line => !this.lineUnavailable(line.productId));
       return active.length > 0 && active.every((line) => line.quantity > 0 && line.unitPrice > 0);
     }
@@ -2844,6 +2942,7 @@ export class SalesEditor {
     }
     if (id === 'order-lines') {
       if (isAdvanceInvoice(data)) return advanceContentsSummary(data).productLines;
+      if (this.isServiceDoc()) { const own = this.serviceLines(data); return own ? `${own} ${own === 1 ? 'regel' : 'regels'}` : 'Regel toevoegen'; }
       if (!data.priced.lines.length) return 'Product toevoegen';
       if (this.allProductsUnavailable()) return 'Alles tijdelijk niet beschikbaar';
       const excluded = data.order.lines.filter(salesLineUnavailable).length;
@@ -2872,11 +2971,11 @@ export class SalesEditor {
   readonly phoneStep = signal(0);
   readonly phoneStepLabels = ['Gegevens', 'Producten', 'Levering', 'Controle'] as const;
   /** The phone's steps (indexes into phoneStepLabels): a document from Veilingverkopen has no Levering. */
-  readonly phoneSteps = computed<readonly number[]>(() => (this.reportLocked() ? [0, 1, 3] : [0, 1, 2, 3]));
+  readonly phoneSteps = computed<readonly number[]>(() => (this.noDelivery() ? [0, 1, 3] : [0, 1, 2, 3]));
   /** Where phoneStep stands in that list (0 when it is not in it). */
   readonly phoneStepAt = computed(() => Math.max(0, this.phoneSteps().indexOf(this.phoneStep())));
   /** The rail's stops: Levering only on a document that delivers. */
-  readonly workflowNav = computed(() => this.workflowSections.filter((item) => item.id !== 'quote-logistics' || !this.reportLocked()));
+  readonly workflowNav = computed(() => this.workflowSections.filter((item) => item.id !== 'quote-logistics' || !this.noDelivery()));
 
   /**
    * The native host's chrome: Opslaan while something is unsaved, else the dock's step primary (the same chain as
@@ -2898,14 +2997,14 @@ export class SalesEditor {
     } else if (!dirty && data.order.status === 'GEACCEPTEERD' && this.invoiceBlockedByOrder(data)) {
       primary = { id: 'duplicate', label: 'Nieuwe kopie', icon: 'copy', disabled: this.busy() };
     } else if (!dirty && !this.isClaimDoc() && data.order.status === 'GEACCEPTEERD') {
-      primary = { id: 'makeInvoice', label: this.advanceAgreement() ? 'Voorschotten beheren' : invoiceActionLabel(data, 'Factuur maken'),
+      primary = { id: 'makeInvoice', label: this.advanceAgreement() ? 'Voorschotten beheren' : data.invoicedAs ? 'Naar factuur' : invoiceActionLabel(data, 'Factuur maken'),
         symbol: 'doc.badge.plus', disabled: this.invoiceConversionBusy() || this.saving() };
     } else if (!dirty && !this.isInvoiceDoc() && this.canReopen(data)) {
       primary = { id: 'reopen', label: 'Heropenen', disabled: this.busy() || this.documentMutationBusy() };
     } else if (!dirty && this.invoiceFirst(data)) {
       primary = { id: 'makeInvoice', label: 'Factuur maken', disabled: this.invoiceConversionBusy() || this.saving() || this.sending() };
     } else if (!dirty && !this.isClaimDoc() && !this.sendIssues().length) {
-      primary = { id: 'openSend', label: this.sendForApproval() ? 'Versturen ter goedkeuring' : 'Versturen', disabled: this.sending() };
+      primary = { id: 'openSend', label: this.sendChoice() ? this.sendLabel(data) : this.sendForApproval() ? 'Versturen ter goedkeuring' : 'Versturen', disabled: this.sending() };
     } else if (!dirty && !this.isClaimDoc() && this.sendIssues().length) {
       const count = this.sendIssues().length;
       primary = { id: 'fixIssue', label: `${count} open ${count === 1 ? 'punt' : 'punten'}` };
@@ -2945,7 +3044,7 @@ export class SalesEditor {
 
   private stepOf(id: (typeof this.workflowSections)[number]['id']): number {
     return id === 'quote-setup' ? 0 : id === 'order-lines' ? 1
-      : id === 'quote-logistics' && !this.reportLocked() ? 2 : 3;
+      : id === 'quote-logistics' && !this.noDelivery() ? 2 : 3;
   }
 
   nextPhoneStep(): void {
@@ -3188,10 +3287,11 @@ export class SalesEditor {
    */
   fixIssue(issue: string): void {
     const text = issue.toLowerCase();
+    /* "kar" as a word ("Een kar weegt…", "karren", "karindeling"), never the "kar" in "karton". */
     if (text.includes('vracht') || text.includes('pallet') || text.includes('omdo')
-        || text.includes('transport')) {
+        || text.includes('transport') || /\bkar(ren|indeling)?\b/.test(text)) {
       /* A document from Veilingverkopen ships nothing: its Controle is the place, never the transport sheet. */
-      if (this.reportLocked()) { this.scrollToSection('quote-check'); return; }
+      if (this.noDelivery()) { this.scrollToSection('quote-check'); return; }
       this.palletSheet.set(true);
       return;
     }
@@ -3199,7 +3299,7 @@ export class SalesEditor {
       this.scrollToSection('quote-setup');
       return;
     }
-    if (text.includes('product') || text.includes('minimum')) {
+    if (text.includes('product') || text.includes('minimum') || text.includes('regel')) {
       this.scrollToSection('order-lines');
       return;
     }
@@ -3240,9 +3340,25 @@ export class SalesEditor {
   });
   readonly sendMessage = signal('');
   readonly sending = signal(false);
+  /** The send sheet of a taken website order: the invoice or the approval, and how the customer agreed. */
+  readonly sendChoice = computed(() => webOrderSendChoice(this.view()));
+  readonly sendMode = signal<WebOrderSendMode>('invoice');
+  readonly sendAgreedVia = signal<WebOrderAgreement | null>(null);
+  /** The sheet's button sends the invoice: a taken website order with Factuur picked. */
+  readonly sendsInvoice = computed(() => !!this.sendChoice() && this.sendMode() === 'invoice');
+  readonly sendConfirmLabel = computed(() => this.sendsInvoice() ? 'Factuur versturen' : (this.sendCopy()?.confirm ?? 'Versturen'));
+  /** Factuur picked while the invoice cannot go yet, or the agreement is still to be picked. */
+  readonly sendConfirmBlocked = computed(() => this.sendsInvoice() && !webOrderInvoiceReady(this.sendChoice(), this.sendAgreedVia()));
 
   /** Pallet management opens as a sheet: full height, scrollable, phone-first. */
   readonly palletSheet = signal(false);
+  /** The pallet (from 0) the 3D view of the order's pallets opened on; null while it is shut. */
+  readonly pallets3d = signal<number | null>(null);
+  /** 3D from the delivery facts too: it also serves a document whose transport no longer changes (accepted, shipped). */
+  readonly can3dOrder = computed(() => {
+    const data = this.view();
+    return !!data && this.products().length > 0 && orderPallets3d(data).length > 0;
+  });
 
   /** Is an action running that should block the buttons? */
   readonly busy = signal(false);
@@ -3282,7 +3398,12 @@ export class SalesEditor {
     void this.catalog.unitNames().catch(() => undefined);
     /* A reused editor on a document without Levering: a stale Levering step moves on to Controle. */
     effect(() => {
-      if (this.reportLocked() && this.phoneStep() === 2) untracked(() => this.phoneStep.set(3));
+      if (this.noDelivery() && this.phoneStep() === 2) untracked(() => this.phoneStep.set(3));
+    });
+    /* Another document in this screen (a link in the customer's price popup): the open customer sheet was the old one's. */
+    effect(() => {
+      this.id();
+      untracked(() => this.customerSheet.set(null));
     });
     effect(() => {
       const rawId = this.id();
@@ -3334,6 +3455,8 @@ export class SalesEditor {
     this.loading.set(true);
     this.loadError.set('');
     this.view.set(null);
+    /* The 3D belonged to the document that was there: it must not open again by itself on the next one. */
+    this.pallets3d.set(null);
     this.customerPortalLink.set(null);
     try {
       /* Everything the screen shows arrives together: the customers and the
@@ -3387,12 +3510,13 @@ export class SalesEditor {
     return (this.view()?.priced.lines.findIndex((line) => line.productId === productId) ?? -1) + 1;
   }
 
+  /** The bar follows what the server says is still missing: the goods and the free lines that add to them. */
   readonly minimumPercent = computed(() => {
     const data = this.view();
     if (!data) return 0;
-    const minimum = data.priced.validation.minOrderValue;
-    if (!minimum) return 100;
-    return Math.min(100, (data.priced.totals.goodsTotal / minimum) * 100);
+    const { minOrderValue: minimum, meetsMinimum, shortfall } = data.priced.validation;
+    if (!minimum || meetsMinimum) return 100;
+    return Math.max(0, Math.min(100, ((minimum - shortfall) / minimum) * 100));
   });
 
   /** Commercial fields belong to the draft version only. */
@@ -3443,7 +3567,14 @@ export class SalesEditor {
     if (data.order.status === 'CONCEPT' && salesAllProductsUnavailable(data)) issues.push('Alle producten staan tijdelijk op 0. Herstel minstens één product voordat je verstuurt of uitgeeft.');
     if (invoice) return issues;
     if (!data.order.countryCode) issues.push('Kies een land van levering');
-    if (!data.priced.validation.hasLines) issues.push('Voeg minstens één product toe');
+    /* A service has no products by design: one line of its own with a description is what it sells. */
+    if (this.isServiceDoc()) {
+      if (!this.serviceLines(data)) issues.push('Voeg minstens één regel met omschrijving toe');
+      /* The server sends no quote without product lines by the customer link (QuoteService.send): say so here,
+         not after the press. A service is invoiced directly, or its quote PDF goes out by hand. */
+      issues.push('Een offerte zonder productregels gaat niet via de klantlink: stuur de PDF zelf, of maak een factuur');
+    }
+    else if (!data.priced.validation.hasLines) issues.push('Voeg minstens één product toe');
     if (data.priced.lines.some((line) => !this.lineUnavailable(line.productId) && line.quantity <= 0)) {
       issues.push(websiteCartonRequests(data.order).length
         ? 'Bepaal de doosinhoud en vul voor elk aangevraagd product een positief aantal in'
@@ -3452,46 +3583,51 @@ export class SalesEditor {
     if (!this.advanceAgreement() && data.priced.lines.some((line) => !this.lineUnavailable(line.productId) && !(line.unitPrice > 0))) {
       issues.push('Vul voor elk product een geldige stukprijs groter dan € 0 in');
     }
+    /* A service ships nothing: the server skips these checks too (validateForSend). */
+    if (!this.isServiceDoc()) {
     if (data.order.loadMode === 'LOOSE_CARTONS'
         && data.priced.validation.productsWithoutCartonDimensions?.length) {
       issues.push('Vul de buitenmaten van alle omdozen in');
     }
+    /* On the Deense kar every check speaks of karren (and its 450 kg). */
+    const kar = isKarOrder(data.order);
+    const words = carrierWords(data.order.palletProfile);
     if (data.order.loadMode !== 'LOOSE_CARTONS'
         && data.priced.validation.productsWithoutPalletFit?.length) {
-      issues.push('Controleer de omdoosmaten: niet elk product past op de gekozen pallet');
+      issues.push(`Controleer de omdoosmaten: niet elk product past op de ${kar ? 'Deense kar' : 'gekozen pallet'}`);
     }
     if (data.order.loadMode !== 'LOOSE_CARTONS' && data.order.pallets.length) {
       if (data.priced.totals.unassignedCartons > 0) {
-        issues.push('Wijs alle dozen toe aan de handmatige pallets');
+        issues.push(`Wijs alle dozen toe aan de handmatige ${words.other}`);
       }
-      if (this.overassigned()) issues.push('Er zijn meer dozen op pallets gezet dan besteld');
+      if (this.overassigned()) issues.push(`Er zijn meer dozen op ${words.other} gezet dan besteld`);
       if (data.order.pallets.some((pallet) => pallet.items.length === 0)) {
-        issues.push('Verwijder lege pallets of zet er producten op');
+        issues.push(`Verwijder lege ${words.other} of zet er producten op`);
       }
       if (data.order.pallets.some((pallet) =>
           pallet.items.some((item) => item.cartons <= 0))) {
-        issues.push('Vul op elke pallet een geldig aantal dozen in');
+        issues.push(`Vul op elke ${words.one} een geldig aantal dozen in`);
       }
       const lineIds = new Set(data.priced.lines.map((line) => line.productId));
       if (data.order.pallets.some((pallet) =>
           pallet.items.some((item) => !lineIds.has(item.productId)))) {
-        issues.push('Vernieuw de palletindeling: er staat een verwijderd product op');
+        issues.push(`Vernieuw de ${kar ? 'karindeling' : 'palletindeling'}: er staat een verwijderd product op`);
       }
-      const palletBase = data.priced.totals.palletBaseHeightCm ?? 14.4;
-      const palletMax = data.priced.totals.palletMaxHeightCm ?? PALLET_LEGACY_MAX_HEIGHT_CM;
+      /* The bounds the server counted with: the wood or the kar's base, and the document's height. */
+      const spec = plannerSpec(data);
       if (data.order.pallets.some((pallet) => pallet.heightCm != null
-          && (pallet.heightCm < palletBase || pallet.heightCm > palletMax))) {
-        issues.push('Controleer de gemeten hoogte van de handmatige pallets');
+          && (pallet.heightCm < spec.baseHeightCm || pallet.heightCm > spec.maxHeightCm))) {
+        issues.push(`Controleer de gemeten hoogte van de handmatige ${words.other}`);
       }
       const check = this.layoutCheck();
-      if (check?.tooHigh) issues.push('Een pallet is hoger dan de maximale laadhoogte');
-      if (check?.tooHeavy) issues.push('Een pallet weegt meer dan 700 kg');
+      if (check?.tooHigh) issues.push(`Een ${words.one} is hoger dan de maximale laadhoogte`);
+      if (check?.tooHeavy) issues.push(`Een ${words.one} weegt meer dan ${spec.maxWeightKg} kg`);
     }
     if (data.priced.validation.freightPricingIssue) {
       issues.push(data.priced.validation.freightPricingIssue);
     } else if (data.order.freight !== 'TE_BEPALEN') {
       const strategy = data.order.freightPricingStrategy
-        ?? (data.order.manualFreightEur != null ? 'FIXED' : 'COUNTRY_PALLET');
+        ?? (data.order.manualFreightEur != null || kar ? 'FIXED' : 'COUNTRY_PALLET');
       if (strategy === 'PER_CBM' && !(data.order.freightRatePerCbmEur! > 0)) {
         issues.push('Vul een vrachttarief per m³ in');
       }
@@ -3501,6 +3637,11 @@ export class SalesEditor {
       if (strategy === 'COUNTRY_PALLET' && data.order.loadMode === 'LOOSE_CARTONS') {
         issues.push('Kies voor losse dozen een m³-tarief of vast vrachtbedrag');
       }
+      /* Landentarief and the staffels price pallets: a kar's freight is a fixed amount by hand. */
+      if (kar && data.order.loadMode !== 'LOOSE_CARTONS' && (strategy === 'COUNTRY_PALLET' || strategy === 'CARRIER')) {
+        issues.push('Kies voor karren een vast vrachtbedrag');
+      }
+    }
     }
     if (data.order.orderDate && data.order.validUntil
         && data.order.validUntil < data.order.orderDate) {
@@ -3516,6 +3657,8 @@ export class SalesEditor {
   statusOf = statusOf;
   cls = statusClass;
   readonly websiteRequest = isWebsiteQuoteRequest;
+  /** A website request: whether the customer already saw prices on the website, as the intake stored it. */
+  readonly websitePricesSeen = websitePricesSeen;
   readonly websiteCartons = websiteCartonRequests;
   readonly visibleInternalNotes = internalNotesForDisplay;
 
@@ -3530,9 +3673,81 @@ export class SalesEditor {
     return this.customers().find((c) => c.id === id)?.company ?? 'Geen klant';
   }
 
+  /** The document's customer from the cached list; null while there is none or the list has not arrived. */
+  readonly orderCustomer = computed(() => {
+    const id = this.view()?.order.customerId;
+    return this.customers().find((customer) => customer.id === id) ?? null;
+  });
+
+  /**
+   * The customer sheet over the document ("Klant bewerken", the sheet of Klanten), opened from the customer's name in
+   * the hero. It holds the customer as it was when it opened: a list read again behind it never resets what is typed.
+   */
+  readonly customerSheet = signal<Customer | null>(null);
+
+  openCustomer(): void {
+    const customer = this.orderCustomer();
+    if (customer) this.customerSheet.set(customer);
+  }
+
+  /**
+   * The sheet stored the customer. The cached list is read again (name, contact, language and terms on screen come
+   * from it), and so is the document: the server prices it with the customer's record (VAT, the address notice).
+   * Unsaved edits are re-priced instead, as after any edit: the answer keeps the draft and brings the new figures.
+   * While a write is under way only the address notice is taken over; that write's answer reads the new record.
+   */
+  customerSaved(): void {
+    this.customerSheet.set(null);
+    void this.sales.customers().then((customers) => this.customers.set(customers)).catch(() => undefined);
+    const data = this.view();
+    if (!data) return;
+    if (this.dirty() && this.canEdit() && !this.saving() && !this.busy() && !this.documentMutationBusy()) {
+      this.schedulePreview();
+      return;
+    }
+    const orderId = data.order.id;
+    void this.sales.order(orderId).then((fresh) => {
+      const current = this.view();
+      if (!current || current.order.id !== orderId) return;
+      if (this.dirty() || this.saving() || this.transportSaving() || this.busy() || this.documentMutationBusy()) {
+        this.view.set({ ...current, invoiceCustomer: fresh.invoiceCustomer });
+      } else {
+        this.adopt(fresh, false);
+      }
+    }).catch(() => undefined);
+  }
+
   customerVatNumber(): string | null {
     const id = this.view()?.order.customerId;
     return this.customers().find((customer) => customer.id === id)?.vatNumber?.trim() || null;
+  }
+
+  /** The customer profile's payment terms, which the document follows while it has none of its own. */
+  customerPaymentTerms(): string | null {
+    const id = this.view()?.order.customerId;
+    return this.customers().find((customer) => customer.id === id)?.paymentTerms?.trim() || null;
+  }
+
+  /** What prints on the document: its own terms, else the customer's. */
+  effectivePaymentTerms(): string | null {
+    return this.view()?.order.paymentTerms?.trim() || this.customerPaymentTerms();
+  }
+
+  /** The document total the Betaalverdeling splits, as the Prijs tab shows it. */
+  paymentSplitTotal(data: SalesOrderView): number {
+    return data.priced.totals.vatLegalMention ? data.priced.totals.total : data.priced.totals.totalInclVat;
+  }
+
+  /** Received on an issued invoice, so each part shows Ontvangen / Deels / Open; null elsewhere. */
+  paymentSplitReceived(data: SalesOrderView): number | null {
+    if (data.order.docType !== 'FACTUUR' || data.order.status === 'CONCEPT' || !data.paymentSummary) return null;
+    return data.paymentSummary.receivedEur;
+  }
+
+  /** A percentage typed in the Betaalverdeling becomes this document's own terms. */
+  setPaymentSplit(terms: string): void {
+    this.customPaymentTerms.set(!(this.paymentTermsList as readonly string[]).includes(terms));
+    this.patch({ paymentTerms: terms });
   }
 
   productName(productId: number): string {
@@ -3622,6 +3837,57 @@ export class SalesEditor {
     if (this.customerChanged()) return false;
     const saved = this.savedDocument()?.lines.find((item) => item.productId === line.productId);
     return saved?.priceSource === 'CUSTOMER' && same(saved.unitPriceEur);
+  }
+
+  /*
+   * "Als klantprijs bewaren" (Emre, 2026-11-25): the prices typed on this document become the customer's own, so their
+   * website login shows them at once and the next documents take them (sales-customer-price-save.ts).
+   */
+
+  /**
+   * The typed prices that are not the customer's price of today, on a document that takes the customer's prices
+   * (pinsAgreedPrices). Not while the draft has another customer than the saved document (the server ties the save to
+   * the document's customer), nor while a website order is still the customer's to change. A customer price typed
+   * over counts as typed, as the marker reads it.
+   */
+  readonly customerPriceCandidates = computed<CustomerPriceCandidate[]>(() => {
+    const data = this.view();
+    if (!data || !this.pinsAgreedPrices() || this.customerChanged() || data.webOrder?.customerEditable) return [];
+    const asStored = (line: SalesOrderLine): SalesOrderLine => {
+      if (line.priceSource !== 'CUSTOMER' || !((line.unitPriceEur ?? 0) > 0)) return line;
+      const priced = data.priced.lines.find((item) => item.productId === line.productId);
+      return priced && this.agreedAmount(priced, line.unitPriceEur!) ? line : { ...line, priceSource: 'MANUAL' };
+    };
+    const known = this.agreedPrices();
+    return customerPriceCandidates({ ...data.order, lines: data.order.lines.map(asStored) }, data.priced.lines, this.products(),
+      (productId) => this.lineUnit(productId).singular, known?.customerId === data.order.customerId ? known.byProduct : null);
+  });
+  readonly customerPriceSaveOpen = signal(false);
+
+  openCustomerPriceSave(): void {
+    if (this.customerPriceCandidates().length) this.customerPriceSaveOpen.set(true);
+  }
+
+  /**
+   * The prices are the customer's now. The lines' figures follow at once (the next preview brings the server's); on a
+   * concept each line moves to the klantprijs in the draft, like "Klantprijs gebruiken" in the marker, and is saved
+   * with Opslaan. A sent or issued document keeps its lines: only the customer's prices changed.
+   */
+  customerPricesSaved(event: CustomerPricesSaved): void {
+    this.customerPriceSaveOpen.set(false);
+    const current = this.view();
+    if (!current) return;
+    this.view.set({ ...current, priced: { ...current.priced, lines: current.priced.lines.map((line) =>
+      event.prices.has(line.productId) ? { ...line, customerUnitPriceEur: event.prices.get(line.productId)! } : line) } });
+    if (this.canEdit()) {
+      for (const [productId, price] of event.prices) {
+        const line = this.view()?.order.lines.find((item) => item.productId === productId);
+        if (line && line.priceSource !== 'CUSTOMER' && Math.abs((line.unitPriceEur ?? 0) - price) < 0.00005) {
+          this.setLine(productId, { unitPriceEur: price, priceSource: 'CUSTOMER' });
+        }
+      }
+    }
+    this.loadAgreedPrices();
   }
 
   quantityLabel(lines: readonly PricedLine[]): string {
@@ -3894,9 +4160,18 @@ export class SalesEditor {
        without a height the server keeps the document's own. A screen opened before the server put a
        concept quote back on the standard (2026-11-10, 220 to 260 cm) would otherwise write its old 220
        back with any other save; the answer brings the server's height onto the screen
-       (mergeOrderAfterSave compares with data.order). */
-    const sent: SalesOrder = (data.order.maxPalletHeightCm ?? null) === (this.savedDocument()?.maxPalletHeightCm ?? null)
-      ? { ...data.order, maxPalletHeightCm: null } : data.order;
+       (mergeOrderAfterSave compares with data.order). The spill (2026-11-26) goes the same way: only when it was
+       changed here, a number then (0 too); without one the server keeps the document's own, so a screen that
+       still holds an older spill never writes it back. What travels is the draft's pick (order.palletSpillCm),
+       which only the Spill stepper changes: never the spill the figures were counted with (totals.palletSpillCm),
+       so a document the server priced without its spill keeps the pick it stores through every save.
+       No stored spill and 0 count the same, so a draft back at 0 ("+" then "−" on a document from before) never
+       gives a document its first stored spill: it would log "Spill: leeg → 0" for nothing and bring "Standaard",
+       one tap from re-counting a sent document at 2 cm. A stored 2 stepped to 0 differs and is sent. */
+    const stored = this.savedDocument();
+    let sent: SalesOrder = data.order;
+    if ((sent.maxPalletHeightCm ?? null) === (stored?.maxPalletHeightCm ?? null)) sent = { ...sent, maxPalletHeightCm: null };
+    if ((sent.palletSpillCm ?? 0) === (stored?.palletSpillCm ?? 0)) sent = { ...sent, palletSpillCm: null };
     const heightPicked = sent.maxPalletHeightCm != null;
     try {
       const saved = fullDraft
@@ -3948,6 +4223,8 @@ export class SalesEditor {
   }
 
   canDeactivate(): boolean | Promise<boolean> {
+    /* Leaving: the 3D covers the screen, and the leave question must not open unseen under it. */
+    this.pallets3d.set(null);
     if (this.transportSaving() || this.transportQueued()) {
       /* A refused transport save keeps nobody in: the leave question offers 'Niet opslaan'. */
       return this.flushTransport().then(saved => saved ? this.canDeactivate() : this.askToLeave());
@@ -4470,14 +4747,40 @@ export class SalesEditor {
     }, () => undefined);
   }
 
-  vatLabel(treatment: string): string {
-    switch (treatment) {
-      case 'INTRACOMMUNAUTAIR': return 'intracommunautaire levering';
-      case 'VERLEGD_FISCAAL_VERTEGENWOORDIGER': return 'btw verlegd via fiscaal vertegenwoordiger (NL)';
-      case 'UITVOER': return 'uitvoer';
-      case 'EU_ZONDER_BTW_NUMMER': return 'EU zonder BTW-nummer';
-      default: return 'binnenland';
+  vatLabel(treatment: string): string { return vatTreatmentLabel(treatment); }
+
+  /** A service by choice (Btw-regeling › Dienst): nothing is shipped, so no delivery, freight or incoterm. */
+  readonly isServiceDoc = computed(() => isServiceTreatment(this.view()?.priced.totals.vatTreatment));
+  /** The lines a service sells: its own lines that say what they are. */
+  private serviceLines(data: SalesOrderView): number {
+    return (data.order.extraLines ?? []).filter((line) => !!line.description?.trim()).length;
+  }
+  /** No Levering step: a document from Veilingverkopen (the meldingen shipped it) or a service. */
+  readonly noDelivery = computed(() => this.reportLocked() || this.isServiceDoc());
+
+  /**
+   * The Btw-regeling control picked a route. The save runs here, not in the control: the control is
+   * destroyed when its rail tab or phone step is left, and the repriced document must still land.
+   */
+  readonly saveVatChoice = async (route: SalesVatRoute, confirmed: boolean): Promise<void> => {
+    const id = this.view()?.order.id;
+    if (id == null) return;
+    this.vatChoiceSaved(await this.vatChoiceApi.save(id, route, confirmed));
+  };
+  private readonly vatChoiceApi = inject(SalesVatChoiceApi);
+
+  /** The server's repriced document replaces the one on screen. */
+  vatChoiceSaved(updated: SalesOrderView): void {
+    const current = this.view();
+    if (!current || current.order.id !== updated.order.id) return;
+    /* The control waits while the document is dirty, so this is a late answer under fresh edits: keep them and
+       price the draft again on the stored new route (a save under way brings its own answer; a typing pause
+       already waits to price). Never the stored document's pricing under unsaved edits. */
+    if (this.dirty() || this.saving()) {
+      if (!this.saving() && this.previewTimer === null) this.schedulePreview();
+      return;
     }
+    this.adopt(updated);
   }
 
   addLine(choice: { product: Product; quantity: number }): void {
@@ -4517,7 +4820,48 @@ export class SalesEditor {
       return;
     }
     this.sendMessage.set('');
+    this.sendMode.set(this.sendChoice()?.defaultMode ?? 'approval');
+    this.sendAgreedVia.set(null);
     this.sendSheet.set(true);
+  }
+
+  confirmSend(): void {
+    if (this.sendsInvoice()) void this.sendWebOrderInvoice();
+    else void this.send();
+  }
+
+  /**
+   * "Factuur versturen" from the send sheet of a taken website order: the
+   * server records how the customer agreed (other figures than the ordered
+   * ones only), makes the invoice and mails it, or does nothing at all.
+   * The screen then moves to the invoice.
+   */
+  async sendWebOrderInvoice(): Promise<void> {
+    if (this.sending()) return;
+    this.sending.set(true);
+    let actingId = this.view()?.order.id ?? -1;
+    try {
+      if (!(await this.flushPendingEdits())) return;
+      const data = this.view();
+      if (!data) return;
+      actingId = data.order.id;
+      if (this.sendIssues().length) {
+        this.ui.toast(this.sendIssues()[0], 'err');
+        return;
+      }
+      const choice = webOrderSendChoice(data);
+      if (!webOrderInvoiceReady(choice, this.sendAgreedVia())) return;
+      const invoice = await this.sales.invoiceWebOrder(data.order.id,
+        { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage() }, webOrderRevision(data));
+      this.sendSheet.set(false);
+      void this.work.refresh(true);
+      this.ui.toast(`Factuur ${invoice.order.number} verstuurd naar de klant`);
+      await this.router.navigate(['/sales', invoice.order.id]);
+    } catch (failure: unknown) {
+      this.actionFailed(failure, 'Factuur versturen mislukt', actingId);
+    } finally {
+      this.sending.set(false);
+    }
   }
 
   async send(): Promise<void> {
@@ -4534,7 +4878,11 @@ export class SalesEditor {
         this.ui.toast(this.sendIssues()[0], 'err');
         return;
       }
-      const sent = await this.sales.sendQuote(data.order.id, this.sendMessage(), webOrderRevision(data));
+      /* An invoice under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
+      const message = this.sendMessage();
+      const sent = await leaveInvoice(this.ui, 'mail',
+        (belowMinimumAccepted) => this.sales.sendQuote(data.order.id, message, webOrderRevision(data), belowMinimumAccepted));
+      if (!sent) return;
       this.adopt(sent);
       this.sendSheet.set(false);
       void this.work.refresh(true);
@@ -4630,7 +4978,7 @@ export class SalesEditor {
 
   effectiveFreightStrategy(data: SalesOrderView): FreightPricingStrategy {
     return data.order.freightPricingStrategy
-      ?? (data.order.manualFreightEur != null ? 'FIXED' : 'COUNTRY_PALLET');
+      ?? (data.order.manualFreightEur != null || isKarOrder(data.order) ? 'FIXED' : 'COUNTRY_PALLET');
   }
 
   /** The most recent step, shown next to the status badge. */
@@ -4679,7 +5027,7 @@ export class SalesEditor {
   async downloadPackingSlip(): Promise<void> {
     const data = this.view();
     if (!data) return;
-    const blob = await this.sales.packingSlip(data.order.id);
+    const blob = await this.sales.packingSlip(data.order.id, { design: rememberedPackingSlipDesign() });
     saveBlob(blob, `${data.order.number.replace(/[\/\\:*?"<>|]/g, '-')}-pakbon.pdf`);
     this.pdfSheet.set(false);
     this.ui.toast('Pakbon gedownload — zonder prijzen, voor magazijn en transport');
@@ -4819,7 +5167,7 @@ export class SalesEditor {
 
   scrollToSection(id: string): void {
     /* A document from Veilingverkopen has no Levering: a jump there lands on Controle. */
-    if (id === 'quote-logistics' && this.reportLocked()) id = 'quote-check';
+    if (id === 'quote-logistics' && this.noDelivery()) id = 'quote-check';
     if (!this.desktop.active()) {
       this.phoneStep.set(this.stepOf(id as (typeof this.workflowSections)[number]['id']));
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4873,7 +5221,7 @@ export class SalesEditor {
     if (!data) return '';
     const customer = this.customers().find((c) => c.id === data.order.customerId);
     const parts = [customer?.company ?? 'Geen klant', data.order.countryCode ?? '',
-        data.order.incoterm ?? ''].filter(Boolean);
+        this.isServiceDoc() ? '' : data.order.incoterm ?? ''].filter(Boolean);
     return parts.join(' · ');
   }
 
@@ -4886,12 +5234,13 @@ export class SalesEditor {
       return `${this.countLabel(totals.cartons, 'doos', 'dozen')} · `
         + `${new CbmPipe().transform(totals.cbm)} · los geladen`;
     }
+    const words = carrierWords(data.order.palletProfile);
     if (!totals.palletsManual) {
-      return `automatisch · ${this.countLabel(automaticPallets(totals), 'pallet', 'pallets')}`;
+      return `automatisch · ${this.countLabel(automaticPallets(totals), words.one, words.other)}`;
     }
     const rest = totals.unassignedCartons > 0
         ? ` · ${this.countLabel(totals.unassignedCartons, 'doos', 'dozen')} los` : '';
-    return `${this.countLabel(totals.palletsManual, 'pallet', 'pallets')} · handmatig${rest}`;
+    return `${this.countLabel(totals.palletsManual, words.one, words.other)} · handmatig${rest}`;
   }
 
   /* ---------------------------------------------------------- pallets */
@@ -4992,7 +5341,7 @@ export class SalesEditor {
 
   freightStrategyLabel(data: SalesOrderView): string {
     const strategy = data.order.freightPricingStrategy
-      ?? (data.order.manualFreightEur != null ? 'FIXED' : 'COUNTRY_PALLET');
+      ?? (data.order.manualFreightEur != null || isKarOrder(data.order) ? 'FIXED' : 'COUNTRY_PALLET');
     if (strategy === 'PER_CBM') return 'Tarief per m³';
     if (strategy === 'FIXED') return 'Vast bedrag';
     if (strategy === 'PICKUP') return 'Afhalen';
@@ -5005,15 +5354,31 @@ export class SalesEditor {
 
   freightBasisLabel(data: SalesOrderView): string {
     const strategy = data.order.freightPricingStrategy
-      ?? (data.order.manualFreightEur != null ? 'FIXED' : 'COUNTRY_PALLET');
+      ?? (data.order.manualFreightEur != null || isKarOrder(data.order) ? 'FIXED' : 'COUNTRY_PALLET');
     if (strategy === 'FIXED') return 'vast bedrag';
     if (strategy === 'PER_CBM') {
       return `${new CbmPipe().transform(data.priced.totals.cbm)} · per m³`;
     }
     const totals = data.priced.totals;
+    const words = carrierWords(data.order.palletProfile);
     return totals.palletsManual > 0
-      ? `${this.countLabel(totals.palletsManual, 'pallet', 'pallets')} · handmatig`
-      : this.countLabel(automaticPallets(totals), 'pallet', 'pallets');
+      ? `${this.countLabel(totals.palletsManual, words.one, words.other)} · handmatig`
+      : this.countLabel(automaticPallets(totals), words.one, words.other);
+  }
+
+  /** The words of the order's carrier: pallet / pallets, or kar / karren on the Deense kar. */
+  loadWords(data: SalesOrderView): CarrierWords {
+    return carrierWords(data.order.palletProfile);
+  }
+
+  /** "pallet" or "pallets" ("kar" or "karren") for a count of the order's carriers. */
+  loadNoun(data: SalesOrderView, count: number): string {
+    return carrierNoun(count, this.loadWords(data));
+  }
+
+  /** A kar order's freight that cannot price yet, Vast bedrag without its amount as the switch to the kar leaves it: no "€ 0". */
+  karFreightOpen(data: SalesOrderView): boolean {
+    return isKarOrder(data.order) && freightGap(data.order) !== null;
   }
 
   private countLabel(count: number, singular: string, plural: string): string {
@@ -5028,10 +5393,14 @@ export class SalesEditor {
         .reduce((sum, item) => sum + item.cartons, 0);
   }
 
+  /** The catalogue by id: a hand pallet's height is judged as its omdozen go on it as full as they go (checkLayout). */
+  private readonly layoutProducts = computed(() => new Map(this.products().flatMap((product) =>
+    product.id == null ? [] : [[product.id, product] as const])));
+
   /** A hand layout as it stands: empty pallets, products gone, too high (estimated too), too heavy, too many or loose omdozen. */
   readonly layoutCheck = computed(() => {
     const data = this.view();
-    return data && !this.isLooseCartons(data) && data.order.pallets.length ? checkLayout(data) : null;
+    return data && !this.isLooseCartons(data) && data.order.pallets.length ? checkLayout(data, this.layoutProducts()) : null;
   });
 
   /** Does the manual layout still match the order's cartons, the height and the weight? */
@@ -5071,8 +5440,11 @@ export class SalesEditor {
 
   setPalletHeight(index: number, raw: string | number | null): void {
     const rounded = Math.round(Number(raw));
-    const minimum = Math.ceil(this.view()?.priced.totals.palletBaseHeightCm ?? 14.4);
-    const maximum = Math.floor(this.view()?.priced.totals.palletMaxHeightCm ?? PALLET_LEGACY_MAX_HEIGHT_CM);
+    /* The bounds the server counted with: the wood or the kar's base, and the document's height. */
+    const data = this.view();
+    const spec = data ? plannerSpec(data) : null;
+    const minimum = Math.ceil(spec?.baseHeightCm ?? 14.4);
+    const maximum = Math.floor(spec?.maxHeightCm ?? PALLET_LEGACY_MAX_HEIGHT_CM);
     const value = raw === '' || raw === null || !Number.isFinite(rounded) || rounded <= 0
       ? null
       : Math.max(minimum, Math.min(maximum, rounded));
@@ -5112,36 +5484,42 @@ export class SalesEditor {
   }
 
   /**
-   * "Zelf indelen" starts from the automatic pallets, one to one: the
-   * server's layout under its rule (products stacked together on a new or
-   * concept document), or on an older server every product on pallets of
-   * its own. A product that fits no pallet stays loose (the planner lists it
-   * under Nakijken); when nothing fits, the layout starts from one empty
-   * pallet, since an empty list is Automatisch itself. The figures are
-   * brought up to date first, so the pallets are never cut from an older
-   * pallet type, height or quantity.
+   * "Zelf indelen" starts from the automatic pallets, one to one (copiedLayout: the server's layout under its
+   * rule, every copied pallet of a PACKED document with the run it comes from). The figures are brought up to
+   * date first, so the pallets are never cut from an older pallet type, height or quantity; a remake under a
+   * hand layout copies from the figures of the draft without that layout (layoutFigures).
    */
   async autoLayout(): Promise<void> {
     if (!this.canEditShipping() || !(await this.pricingSettled())) return;
-    this.enqueueShipping((order) => {
-      const type = palletTypeLabel(order.palletProfile);
-      const priced = this.view()?.priced;
-      const pallets: OrderPallet[] = [];
-      const add = (items: OrderPallet['items']) =>
-        pallets.push({ id: null, label: `Pallet ${pallets.length + 1}`, type, heightCm: null, items });
-      const automatic = priced?.totals.autoPallets;
-      if (priced && automatic && automatic.length === automaticPallets(priced.totals)) {
-        for (const pallet of automatic) add(pallet.items.map(({ productId, cartons }) => ({ productId, cartons })));
-      } else {
-        for (const line of priced?.lines ?? []) {
-          const per = line.cartonsPerPallet;
-          if (per <= 0 || salesLineUnavailable(line)) continue;
-          for (let left = line.cartons; left > 0; left -= per) add([{ productId: line.productId, cartons: Math.min(per, left) }]);
-        }
-      }
-      if (!pallets.length) add([]);
-      return { ...order, pallets };
-    });
+    const figures = await this.layoutFigures();
+    if (figures) this.enqueueShipping((order) => ({ ...order, pallets: copiedLayout(order, figures) }));
+  }
+
+  /**
+   * The figures a hand layout is copied from: those on screen, which pricingSettled has just brought up to date.
+   * One exception (2026-11-26): a REMAKE ("Indeling opnieuw maken" after another pallet type, "Indeling
+   * bijwerken") on a document that stores a spill. Under a hand layout the server counts on the stored spill
+   * (its rule "a spill never costs a pallet" prices a document without its spill only while it has no hand
+   * pallets), so the automatic pallets beneath the layout can be one carrier more than Automatisch shows, and a
+   * remake copied that one more (the quote of 80 Rose in Dome 7×23 + 17 Flowerbox 16: 4 pallets where
+   * Automatisch says 3). So the pallets are copied from what the server answers for this very draft WITHOUT its
+   * hand layout: asked once, read only, nothing saved or shown in between. A remake then gives what Automatisch
+   * followed by Zelf indelen gives. A document that stores no spill, and Zelf indelen from Automatisch, copy from
+   * the figures on screen as they always did. Null: it could not be asked or the draft moved on; said, nothing changes.
+   */
+  private async layoutFigures(): Promise<SalesOrderView | null> {
+    const data = this.view();
+    if (!data || !data.order.pallets.length || !((data.order.palletSpillCm ?? 0) > 0)) return data;
+    const bare: SalesOrder = { ...data.order, pallets: [] };
+    try {
+      const figures = await this.sales.previewOrder(bare.id, bare);
+      const now = this.view()?.order;
+      if (now && now.id === bare.id && layoutKey({ ...now, pallets: [] }) === layoutKey(bare)) return figures;
+      this.ui.toast('De cijfers worden nog bijgewerkt; probeer het zo opnieuw.', 'err');
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De indeling kon niet opnieuw worden gemaakt; probeer het zo opnieuw.'), 'err');
+    }
+    return null;
   }
 
   /** "Indeling bijwerken" (Levering): the hand layout made again for the order as it is now, with a way back. */
@@ -5197,13 +5575,13 @@ export class SalesEditor {
 
   addPallet(): void {
     this.mutatePallets((pallets) => {
-      pallets.push({ id: null, label: nextPalletLabel(pallets), type: palletTypeLabel(this.view()?.order.palletProfile),
+      pallets.push({ id: null, label: nextPalletLabel(pallets, carrierWords(this.view()?.order.palletProfile).label), type: palletTypeLabel(this.view()?.order.palletProfile),
         heightCm: null, items: [] });
       return pallets;
     });
   }
 
-  /* Removing or moving renumbers the pallets still called "Pallet n", so the pakbon never lists a number twice. */
+  /* Removing or moving renumbers the pallets still called "Pallet n" (or "Kar n"), so the pakbon never lists a number twice. */
   removePallet(index: number): void {
     this.mutatePallets((pallets) => {
       pallets.splice(index, 1);

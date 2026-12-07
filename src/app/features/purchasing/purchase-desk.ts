@@ -1,13 +1,13 @@
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
-import { purchaseTrackedOrder, PurchaseTrackingBaseline } from './purchase-tracking-model';
-import { trackingMove } from './container-tracking-model';
+import { arrivalSavedRow, billAppliedRow, purchaseTrackedOrder, PurchaseTrackingBaseline } from './purchase-tracking-model';
+import { billOffered, trackingMove } from './container-tracking-model';
 import { stepTrackingReference } from './tracking-reference';
 import type { ContainerTracking } from '../../core/api/container-tracking-models';
 import { TrackingReferenceHint } from './tracking-reference-hint';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { LandedCostLine, Payee, Product } from '../../core/api/models';
+import { LandedCostLine, Payee, Product, PurchaseOrder, PurchaseOrderView } from '../../core/api/models';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageHeader } from '../../shared/page-header';
@@ -27,6 +27,8 @@ import { PurchaseInvoiceSheet } from './purchase-invoice-sheet';
 import { PurchaseSettleSheet } from './purchase-settle-sheet';
 import { PurchaseSupplierCreditSheet } from './purchase-supplier-credit-sheet';
 import { PurchaseFirstInstalmentSheet } from './purchase-first-instalment-sheet';
+import { PurchaseArrivalSheet, orderShipArrivedOn, shipArrivedText, shipIsIn } from './purchase-arrival-sheet';
+import { PurchaseBillSheet } from './purchase-bill-sheet';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { keyContext } from '../../shared/key-context';
 import { PurchasePaymentPlanSheet } from './purchase-payment-plan-sheet';
@@ -38,7 +40,7 @@ import { Skeleton } from '../../shared/skeleton';
 import { LoadError } from '../../shared/load-error';
 import { Sheet } from '../../shared/ui';
 import { paymentPlanLabel } from './payment-plan';
-import { CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, EurUpPipe, NumUpPipe } from '../../shared/pipes';
+import { CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, EurUpPipe } from '../../shared/pipes';
 import { SupplierAddress } from '../../shared/supplier-address';
 import { AuthImage } from '../../core/api/auth-image';
 import { PurchaseOrderedSuccess } from './purchase-ordered-success';
@@ -75,7 +77,8 @@ const OVERLAY = '.overlay, .cm, [data-kit-overlay]';
 type DeskRow =
   | { kind: 'section'; key: string; label: string; count: number }
   | { kind: 'group'; key: string; groupKey: string; label: string; lines: LandedCostLine[]; pieces: number;
-      cartons: number; cbm: number; goodsEur: number; unitMinEur: number; unitMaxEur: number; totalEur: number; leadProductId: number }
+      cartons: number; cbm: number; goodsEur: number; goodsMinEur: number; goodsMaxEur: number; unitMinEur: number; unitMaxEur: number;
+      totalEur: number; leadProductId: number }
   | { kind: 'line'; key: string; line: LandedCostLine; variant: boolean };
 
 /**
@@ -112,14 +115,15 @@ export class PurchaseDeskStyles {}
 @Component({
   selector: 'app-purchase-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet, PurchaseBatchesCard,
-            PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, EurPipe, EurUpPipe, NumUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker],
+            PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker],
   template: `
     <app-purchase-desk-styles />
     @if (view(); as data) {
       @let title = containerName(data.order);
       @let trackedOrder = trackingOrder() ?? data.order;
+      @let departureDay = orderDepartureDay(data, trackedOrder);
       <app-page-header [title]="title" [subtitle]="containerNumberHint(title, data.order.number) ?? ''"
                        [showBack]="true" [showBell]="false">
         @if (editing()) {
@@ -152,9 +156,10 @@ export class PurchaseDeskStyles {}
                     [attr.aria-current]="step.state === 'now' ? 'step' : null">
                   <span class="pdk-step__bar" aria-hidden="true"></span>
                   @if (!editing() && data.order.trackingReference && step.label === 'Ontvangen' && data.order.status !== 'ONTVANGEN') {
-                    <button class="pdk-step__tracking" type="button" aria-haspopup="dialog" [attr.aria-label]="'Verwachte aankomst: ' + (step.date ? (step.date | dateNl) : 'datum onbekend') + (arrivalMove() ? ', ' + arrivalMove()!.text : '') + '. Track & trace openen'" (click)="showTracking()">
+                    @let shipIn = shipIsIn(shipArrivedOn(), step.date);
+                    <button class="pdk-step__tracking" type="button" aria-haspopup="dialog" [attr.aria-label]="(shipIn ? 'Schip aangekomen: ' : 'Verwachte aankomst: ') + (step.date ? (step.date | dateNl) : 'datum onbekend') + (arrivalMove() ? ', ' + arrivalMove()!.text : '') + '. Track & trace openen'" (click)="showTracking()">
                       <span class="pdk-step__label">{{ step.label }}</span>
-                      <span class="pdk-step__date">{{ step.date ? 'verwacht ' : '' }}{{ step.date ? (step.date | dateNl) : 'Datum onbekend' }}</span>
+                      <span class="pdk-step__date">@if (shipIn) { <span class="pdk-step__lead">schip aangekomen</span> }{{ step.date && !shipIn ? 'verwacht ' : '' }}{{ step.date ? (step.date | dateNl) : 'Datum onbekend' }}</span>
                       @if (arrivalMove(); as move) { <span class="pdk-step__moved" [class.pdk-moved--later]="move.news && move.later" [class.pdk-moved--earlier]="move.news && !move.later" [title]="'was ' + (move.from | dateNl)">{{ move.text }}</span> }
                     </button>
                   } @else {
@@ -306,6 +311,10 @@ export class PurchaseDeskStyles {}
                 <button type="button" [class.on]="!perPiece()" [attr.aria-pressed]="!perPiece()" (click)="perPiece.set(false)">Totaal</button>
               </span>
               @if (editing() && !isReceived()) {
+                <span class="per-toggle" role="group" aria-label="Aantal invoeren in">
+                  <button type="button" [class.on]="!byCarton()" [attr.aria-pressed]="!byCarton()" (click)="setQuantityUnit('piece')">Stuks</button>
+                  <button type="button" [class.on]="byCarton()" [attr.aria-pressed]="byCarton()" (click)="setQuantityUnit('carton')">Omdozen</button>
+                </span>
                 <button class="btn btn--primary btn--sm" type="button" (click)="openAdd()">
                   <span aria-hidden="true">＋</span> Product
                 </button>
@@ -346,11 +355,15 @@ export class PurchaseDeskStyles {}
                           <button class="desk-group__toggle" type="button" (click)="toggleFamily(row.groupKey)"
                                   [attr.aria-expanded]="!familyFolded(row.groupKey)">
                             <i class="desk-group__chev" aria-hidden="true">›</i>
-                            @if (photoOf(row.leadProductId); as photo) {
-                              <img class="desk-product__photo" [appAuthSrc]="photo" alt="" draggable="false" />
-                            } @else {
-                              <span class="desk-product__photo desk-product__photo--empty" aria-hidden="true">◈</span>
-                            }
+                            <!-- The photo goes to the product; the rest of the row folds the series. -->
+                            <span class="desk-product__photo-link desk-product__photo-link--go" role="link" [title]="row.label + ' openen'"
+                                  (click)="openProduct($event, row.leadProductId)">
+                              @if (photoOf(row.leadProductId); as photo) {
+                                <img class="desk-product__photo" [appAuthSrc]="photo" alt="" draggable="false" />
+                              } @else {
+                                <span class="desk-product__photo desk-product__photo--empty" aria-hidden="true">◈</span>
+                              }
+                            </span>
                             <span class="desk-product__copy">
                               <strong>{{ row.label }}</strong>
                               <small>Reeks · {{ row.lines.length }} varianten · {{ row.cbm | cbm }}</small>
@@ -360,7 +373,7 @@ export class PurchaseDeskStyles {}
                         <td class="c-qty num"><b>{{ row.pieces | num }}</b></td>
                         <td class="c-cartons num"><b>{{ row.cartons | num }}</b></td>
                         <td class="c-price"></td>
-                        <td class="c-money num">{{ (perPiece() && row.pieces > 0 ? row.goodsEur / row.pieces : row.goodsEur) | eurUp: decimals() }}</td>
+                        <td class="c-money num">{{ perPiece() ? landedRangeText(row.goodsMinEur, row.goodsMaxEur) : (row.goodsEur | eurUp: decimals()) }}</td>
                         <td class="c-money num c-money--total">{{ perPiece() ? landedRangeText(row.unitMinEur, row.unitMaxEur) : (row.totalEur | eur) }}</td>
                         @if (editing()) { <td class="c-act"></td> }
                       </tr>
@@ -415,18 +428,27 @@ export class PurchaseDeskStyles {}
                           </div>
                         </td>
                         <td class="c-qty num">
-                          @if (editing() && !isReceived()) {
+                          @if (editing() && !isReceived() && !byCarton()) {
                             <input class="input num right desk-cell" type="number" min="0" step="1" inputmode="numeric"
                                    [attr.aria-label]="'Aantal ' + line.productName"
                                    [ngModel]="quantityValue(line.productId, line.quantity)"
                                    (ngModelChange)="typeQuantity(line.productId, $event)"
                                    (blur)="leaveQuantity(line.productId)" />
                           } @else {
-                            <b>{{ line.quantity | num }}</b>
+                            <b>{{ (editing() ? draftQuantity(line.productId, line.quantity) : line.quantity) | num }}</b>
                           }
                         </td>
                         <td class="c-cartons num">
-                          <b>{{ line.cartons | num }}</b>
+                          <!-- Per omdoos: the box moves here; the order line still keeps pieces. -->
+                          @if (editing() && !isReceived() && byCarton()) {
+                            <input class="input num right desk-cell desk-cell--cartons" type="number" min="0" step="1" inputmode="numeric"
+                                   [attr.aria-label]="'Aantal omdozen ' + line.productName"
+                                   [ngModel]="quantityValue(line.productId, line.quantity)"
+                                   (ngModelChange)="typeQuantity(line.productId, $event)"
+                                   (blur)="leaveQuantity(line.productId)" />
+                          } @else {
+                            <b>{{ line.cartons | num }}</b>
+                          }
                           <small>{{ piecesPerCarton(line.productId) | num }}/doos · {{ line.cbm | cbm }}</small>
                         </td>
                         <td class="c-price">
@@ -436,12 +458,18 @@ export class PurchaseDeskStyles {}
                               <input class="input num right desk-cell" type="number" min="0" step="0.01" inputmode="decimal"
                                      [attr.aria-label]="'Prijs per stuk ' + line.productName + ' in ' + effectiveExwCurrency(line.productId)"
                                      [ngModel]="orderLine(line.productId)?.exwPrice"
-                                     [placeholder]="line.quantity ? (line.goodsUsd / line.quantity | numUp: 3) : ''"
+                                     [placeholder]="cardPriceHint(line.productId)"
                                      (ngModelChange)="setExwPrice(line.productId, $event)" />
                             </div>
+                            @if (extraUnitOf(line.productId); as extra) {
+                              <small class="desk-price__hint">+ {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | num: 2 }} extra</small>
+                            }
                           } @else {
                             <b class="num">{{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ unitPriceOf(line) | num: 2 }}</b>
                             @if (setPiecesOf(line.productId)) { <small>/display</small> }
+                            @if (extraUnitOf(line.productId); as extra) {
+                              <small>+ {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | num: 2 }} extra</small>
+                            }
                           }
                         </td>
                         <td class="c-money num">{{ amt(line.goodsEur, line) | eurUp: decimals() }}</td>
@@ -575,9 +603,14 @@ export class PurchaseDeskStyles {}
                         <div><dt>Ordernummer</dt><dd>{{ data.order.number }}</dd></div>
                         <div><dt>Orderdatum</dt><dd>{{ data.order.orderDate | dateNl }}</dd></div>
                         @if (isReceived() && data.order.receivedOn) { <div><dt>Ontvangen op</dt><dd>{{ data.order.receivedOn | dateNl }}</dd></div> }
-                        @else { <div><dt>Verwacht op</dt><dd>@if (data.order.trackingReference) { <button class="linklike" type="button" aria-haspopup="dialog" (click)="showTracking()">{{ trackedOrder.expectedArrival ? (trackedOrder.expectedArrival | dateNl) : 'Datum onbekend' }} ›</button> } @else { {{ trackedOrder.expectedArrival ? (trackedOrder.expectedArrival | dateNl) : '—' }} }@if (arrivalMove(); as move) { <small [class.pdk-moved--later]="move.news && move.later" [class.pdk-moved--earlier]="move.news && !move.later">was {{ move.from | dateNl }} · {{ move.text }}</small> }</dd></div> }
+                        @else {
+                          @let arrival = orderArrival(data);
+                          @if (departureDay) { <div><dt>Vertrek</dt><dd><button class="linklike" type="button" aria-haspopup="dialog" (click)="openArrival()">{{ arrivalText(departureDay, null) }} ›</button>@if (data.order.trackingReference && arrival.departureByHand) { <small>met de hand</small> }</dd></div> }
+                          <div><dt>Aankomst container</dt><dd><button class="linklike" type="button" aria-haspopup="dialog" (click)="openArrival()">{{ arrivalText(trackedOrder.expectedArrival, trackedOrder.expectedArrival === data.order.expectedArrival ? arrival.containerAt : null, data.order.trackingReference ? 'Datum onbekend' : 'Nog niet gepland') }} ›</button>@if (shipArrivedText(shipArrivedOn(), trackedOrder.expectedArrival, !!data.order.trackingReference && arrival.containerByHand); as shipText) { <small>{{ shipText }}</small> } @else if (data.order.trackingReference && arrival.containerByHand) { <small>met de hand@if (trackingPanel()?.row()?.sourceArrival; as source) { · track &amp; trace meldt {{ source | dateNl }} }</small> }@if (arrivalMove(); as move) { <small [class.pdk-moved--later]="move.news && move.later" [class.pdk-moved--earlier]="move.news && !move.later">was {{ move.from | dateNl }} · {{ move.text }}</small> }</dd></div>
+                          <div><dt>Aankomst {{ receivingLocationName(data.order.receivingLocationId) }}</dt><dd><button class="linklike" type="button" aria-haspopup="dialog" (click)="openArrival()">{{ arrivalText(arrival.warehouseOn, arrival.warehouseAt) }} ›</button></dd></div>
+                        }
                         <div><dt>Betaalplan</dt><dd>{{ paymentTermsLabel(data.order.paymentTerms) }} <button class="linklike" type="button" (click)="showPayments()">Betalingen ›</button></dd></div>
-                        @if (data.order.status !== 'CONCEPT') { <div><dt>Track &amp; trace</dt><dd>@if (data.order.trackingReference) { <button class="linklike" type="button" (click)="showTracking()">{{ data.order.trackingReference }} ›</button> } @else { — }@if (trackedOrder.shippedOn) { <small>vertrokken {{ trackedOrder.shippedOn | dateNl }}</small> }</dd></div> }
+                        @if (data.order.status !== 'CONCEPT') { <div><dt>Track &amp; trace</dt><dd>@if (data.order.trackingReference) { <button class="linklike" type="button" (click)="showTracking()">{{ data.order.trackingReference }} ›</button> } @else { — @if (billOffered(data.order.status)) { <button class="linklike" type="button" aria-haspopup="dialog" [disabled]="saving()" (click)="openBill()">Uit de bill of lading ›</button> } }@if (trackedOrder.shippedOn && !departureDay) { <small>vertrokken {{ trackedOrder.shippedOn | dateNl }}</small> }</dd></div> }
                       </dl>
                     </section>
                     <section class="pdk-sec" aria-labelledby="pdk-sec-route">
@@ -609,18 +642,21 @@ export class PurchaseDeskStyles {}
                         <label for="dk-date">Orderdatum</label>
                         <app-date-field fieldId="dk-date" [value]="data.order.orderDate" (valueChange)="patch({ orderDate: $event })" />
                       </div>
-                      @if (!isReceived()) {
-                        <div class="field">
-                          <label for="dk-expected">Verwacht op <span class="opt"></span></label>
-                          <app-date-field fieldId="dk-expected" [value]="data.order.expectedArrival ?? ''" (valueChange)="patch({ expectedArrival: $event || null })" />
-                        </div>
-                      } @else {
+                      @if (isReceived()) {
                         <div class="field">
                           <label for="dk-received">Ontvangen op</label>
                           <app-date-field fieldId="dk-received" [value]="data.order.receivedOn ?? ''" (valueChange)="$event && patch({ receivedOn: $event })" />
                         </div>
                       }
                     </div>
+                    @if (!isReceived()) {
+                      @let arrival = orderArrival(data);
+                      <div class="field">
+                        <label for="dk-arrival">{{ orderDepartureDay(data, data.order) ? 'Vertrek en aankomst' : 'Aankomst' }}</label>
+                        <button class="btn purchase-payment-plan-trigger" id="dk-arrival" type="button" [disabled]="saving()" (click)="openArrival()">Container {{ arrivalText(data.order.expectedArrival, arrival.containerAt) }} <span>Wijzigen</span></button>
+                        <span class="hint">{{ receivingLocationName(data.order.receivingLocationId) }}: {{ arrivalText(arrival.warehouseOn, arrival.warehouseAt) }}@if (data.order.trackingReference && arrival.containerByHand) { · container met de hand }</span>
+                      </div>
+                    }
                     <div class="field">
                       <label for="dk-terms">Betaalplan</label>
                       <button class="btn purchase-payment-plan-trigger" id="dk-terms" type="button" [disabled]="saving() || payingBusy() || paymentPlanBusy()" (click)="openPaymentPlan()">{{ planLabel(data.order) }} <span>Wijzigen</span></button>
@@ -631,7 +667,7 @@ export class PurchaseDeskStyles {}
                         <label for="dk-tracking">Track &amp; trace <span class="opt"></span></label>
                         <input class="input" id="dk-tracking" placeholder="Containernummer of BL: nummer" [ngModel]="data.order.trackingReference ?? ''" (ngModelChange)="patch({ trackingReference: $event || null })" />
                         <app-tracking-reference-hint [value]="data.order.trackingReference" [quiet]="data.order.status === 'ONTVANGEN'" (rewrite)="patch({ trackingReference: $event })" />
-                        @if (data.order.shippedOn) { <span class="hint">Vertrokken op {{ data.order.shippedOn | dateNl }}.</span> }
+                        @if (data.order.shippedOn) { <span class="hint">Vertrokken op {{ data.order.shippedOn | dateNl }}{{ departureMarked(data) ? ' · met de hand' : '' }}.</span> }
                       </div>
                     }
                     <p class="desk-form__group">Route</p>
@@ -713,7 +749,7 @@ export class PurchaseDeskStyles {}
                         <div><dt>{{ costLabels().originCostsLabel }}</dt><dd>{{ data.order.originCosts | cur: data.order.originCurrency }}<small>{{ costLabels().originRoute }}</small></dd></div>
                         <div><dt>{{ costLabels().destinationCostsLabel }}</dt><dd>{{ data.order.destinationCostsEur | eur }}</dd></div>
                         <div><dt>Invoerrecht zonder HS</dt><dd>{{ data.order.defaultDutyRatePct | pct: 1 }}</dd></div>
-                        <div><dt>Varianten</dt><dd>{{ (data.order.groupVariants ?? true) ? 'één kostprijs per reeks' : 'elke variant apart' }}</dd></div>
+                        <div><dt>Varianten</dt><dd>{{ (data.order.groupVariants ?? true) ? 'kosten samen per reeks' : 'elke variant apart' }}</dd></div>
                       </dl>
                     }
                   }
@@ -822,7 +858,7 @@ export class PurchaseDeskStyles {}
                     <details class="desk-details">
                       <summary>Verdeelsleutels &amp; varianten</summary>
                       <label class="desk-switch">
-                        <span><b>Varianten als één product</b><small>Kleuren en maten van dezelfde reeks krijgen samen één kostprijs per stuk.</small></span>
+                        <span><b>Varianten als één product</b><small>Kleuren en maten van dezelfde reeks delen de containerkosten per stuk; elke variant houdt zijn eigen inkoopprijs.</small></span>
                         <input type="checkbox" [ngModel]="data.order.groupVariants ?? true" (ngModelChange)="patch({ groupVariants: $event })" />
                       </label>
                       @for (key of allocationKeys(); track key.field) {
@@ -1010,7 +1046,7 @@ export class PurchaseDeskStyles {}
       </div>
 
       @if (!editing() && data.order.trackingReference) {
-        <app-purchase-tracking [orderId]="data.order.id" [trackingReference]="data.order.trackingReference" [active]="!dirty() && !saving()" />
+        <app-purchase-tracking [orderId]="data.order.id" [trackingReference]="data.order.trackingReference" [active]="!dirty() && !saving()" (bill)="openBill()" />
       }
 
       @if (drawerShown()) {
@@ -1219,6 +1255,16 @@ export class PurchaseDeskStyles {}
           [agreedEur]="planAgreedEur()" [paidEur]="paidTotalEur()" [scopedDues]="scopedSupplierDues()"
           (saved)="savePaymentPlan($event)" (closed)="paymentPlanOrder.set(null)" />
       }
+      @if (arrivalOpen()) {
+        <app-purchase-arrival-sheet [view]="arrivalView() ?? data" [placeName]="receivingLocationName(data.order.receivingLocationId)"
+          [trackingRow]="trackingPanel()?.row() ?? lastTrackingRow()" [savedTrackingReference]="savedTrackingReference()"
+          [partnerSees]="arrivalPartnerSees(data.order)" (saved)="onArrivalSaved($event)" (closed)="arrivalOpen.set(false)" />
+      }
+      <!-- After app-purchase-tracking in this template: every overlay has the same z-index, so the later element is on
+           top, and this sheet opens from inside the Track & trace sheet. -->
+      @if (billFor() === data.order.id) {
+        <app-purchase-bill-sheet [orderId]="data.order.id" (applied)="onBillApplied($event)" (uploaded)="onBillUploaded()" (closed)="billFor.set(null)" />
+      }
       @if (paying(); as pay) {
         <app-purchase-payment-sheet [draft]="pay" [chips]="payChips()" [instalmentOptions]="paymentInstalmentOptions()"
           [openHint]="payingOpenHint()" [overageEur]="payingOverage()" [draftEur]="paymentDraftEur()" [rateEur]="paymentRateEur()"
@@ -1368,6 +1414,8 @@ export class PurchaseDeskStyles {}
     .pdk-track-link{padding:2px 0;font-weight:650;text-decoration:underline;text-underline-offset:3px}
     .pdk-step__tracking{display:grid;gap:3px;padding:0;min-height:38px;align-content:start}
     .pdk-step__tracking .pdk-step__date{color:var(--rose);text-decoration:underline;text-underline-offset:3px}
+    /* "schip aangekomen" on its own line above the day: the step keeps its width, the day is never cut. */
+    .pdk-step__lead{display:block}.pdk-step__date:has(.pdk-step__lead){-webkit-line-clamp:3}
     .pdk-track-link:focus-visible,.pdk-step__tracking:focus-visible{outline:2px solid var(--rose);outline-offset:3px;border-radius:3px}
     .pdk-step__moved{color:var(--muted);font-size:11px;line-height:1.3;white-space:nowrap}
     .pdk-step__moved.pdk-moved--later,.desk-facts dd small.pdk-moved--later{color:var(--warn)}.pdk-step__moved.pdk-moved--earlier,.desk-facts dd small.pdk-moved--earlier{color:var(--ok)}
@@ -1381,7 +1429,7 @@ export class PurchaseDeskStyles {}
     .desk-stale{margin:12px 16px}.desk-stale .wk-link{color:inherit;white-space:nowrap}
     .desk-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12.5px}.desk-table--extra{min-width:840px}.desk-table--editing.desk-table--extra{min-width:960px}
     .c-price__basis{margin-left:3px;color:var(--muted);font-weight:600;opacity:.75}
-    .desk-table--editing td.c-qty .desk-cell{padding-inline:6px;text-align:center}
+    .desk-table--editing td.c-qty .desk-cell{padding-inline:6px;text-align:center}.desk-cell--cartons{display:block;width:68px;margin-left:auto;padding-inline:6px;text-align:center}
     .desk-price--target{margin-top:4px}.desk-price__sym--wide{padding:0 5px;font-size:9.5px;letter-spacing:.02em;text-transform:uppercase}.desk-table--editing.desk-table--extra{min-width:1000px}
     .desk-table--editing td.c-price .desk-price{width:auto;max-width:128px;margin-left:auto}.desk-table--editing td.c-extra .desk-price{width:auto;max-width:132px;margin-left:auto}.desk-table td.c-extra small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px;white-space:nowrap}
     .desk-table thead th{padding:9px 10px 9px 12px;border-bottom:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:9.5px;font-weight:750;letter-spacing:.04em;text-align:right;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1401,7 +1449,7 @@ export class PurchaseDeskStyles {}
     .line-colour-dot{display:inline-block;width:10px;height:10px;margin-right:5px;border:1px solid rgb(0 0 0/.15);border-radius:50%;vertical-align:-1px}.line-colour-dot--empty{background:var(--surface)!important}
     .desk-row:hover td{background:color-mix(in srgb,var(--rose-soft) 45%,var(--surface))}
     .desk-row--open td{border-bottom:0;background:var(--surface-2)}
-    .desk-product{display:flex;align-items:center;gap:11px}.desk-product__photo-link{flex:none;line-height:0}.desk-product__copy{display:grid;min-width:0}
+    .desk-product{display:flex;align-items:center;gap:11px}.desk-product__photo-link{flex:none;line-height:0}.desk-product__photo-link--go{cursor:pointer}.desk-product__photo-link:hover .desk-product__photo{border-color:var(--rose)}.desk-product__copy{display:grid;min-width:0}
     .desk-product__name{color:inherit;text-decoration:none}.desk-product__name:hover strong{text-decoration:underline}
     .desk-product__photo{width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:11px;object-fit:cover;background:#fff}
     .desk-product__photo--empty{display:grid;place-items:center;background:var(--surface-2);color:var(--muted);font-size:11px;font-weight:700}
@@ -1587,7 +1635,7 @@ export class PurchaseDesk extends PurchaseEditor {
   /** Tracking moved the expected arrival: the date that stood and the difference, for the step and the fact. */
   readonly arrivalMove = computed(() => this.editing() ? null : trackingMove(this.trackingPanel()?.row() ?? null));
   /** The tracking row read last, kept while the desk edits: the panel that reads it is not there then. */
-  private readonly lastTrackingRow = signal<ContainerTracking | null>(null);
+  protected readonly lastTrackingRow = signal<ContainerTracking | null>(null);
 
   /* ---- the panel: docked beside the products, or a drawer (Inkoop redesign I3) */
   readonly hostWidth = elementWidth(() => this.host.nativeElement);
@@ -1621,10 +1669,102 @@ export class PurchaseDesk extends PurchaseEditor {
         if (order === data.order) return;
         // Both edit and read-mode status saves submit the full order. Keep its clean baseline
         // aligned with confirmed tracking dates without marking them as an unsaved user edit.
-        this.view.set({ ...data, order });
+        // Tracking moved the day: the server dropped the hour typed for the day before, so does the page.
+        const moved = order.expectedArrival !== data.order.expectedArrival && !!data.arrival?.containerAt;
+        this.view.set({ ...data, order, arrival: moved && data.arrival ? { ...data.arrival, containerAt: null } : data.arrival });
         this.savedOrder.set(JSON.stringify(order));
       });
     });
+  }
+
+  /** The Aankomst sheet opens on the day the page shows: the tracking row's when it is fresher than the order. */
+  readonly arrivalView = computed(() => {
+    const data = this.view();
+    if (!data) return null;
+    const order = purchaseTrackedOrder(data.order, this.trackingPanel()?.row() ?? this.lastTrackingRow());
+    if (order === data.order) return data;
+    /* The hour belonged to the day before tracking moved it (the server dropped it too). */
+    const arrival = order.expectedArrival !== data.order.expectedArrival && data.arrival ? { ...data.arrival, containerAt: null } : data.arrival;
+    return { ...data, order, arrival };
+  });
+
+  /**
+   * The Aankomst sheet saved: the tracking row shows the days and the hand mark the server has now. Also while the
+   * desk edits: there is no panel then, and arrivalView() lays lastTrackingRow over the draft, so a row from before
+   * the save reopened the sheet on the old days (and in hand mode wrote them back). Only this order's row, under the
+   * reference the server has, is patched.
+   */
+  protected override afterArrivalSaved(fresh: PurchaseOrderView): void {
+    const panel = this.trackingPanel();
+    const row = panel?.row() ?? this.lastTrackingRow();
+    const patched = row && row.orderId === fresh.order.id && row.trackingReference === fresh.order.trackingReference
+      ? arrivalSavedRow(row, fresh) : null;
+    if (patched) this.lastTrackingRow.set(patched);
+    panel?.reloadNow(patched ?? undefined);
+  }
+
+  /* ---- track & trace from the bill of lading (2026-11-16) ---- */
+  readonly billOffered = billOffered;
+  readonly shipArrivedText = shipArrivedText;
+  readonly shipIsIn = shipIsIn;
+  /** The order whose Bill of lading sheet is open; by id, so the sheet never opens on another order. */
+  readonly billFor = signal<number | null>(null);
+  /**
+   * The day the linked ship arrived at the port of destination ("schip aangekomen"): the tracking row's when one is
+   * loaded (read every minute), else the order's own arrival block.
+   */
+  readonly shipArrivedOn = computed(() => {
+    const data = this.view();
+    return data ? orderShipArrivedOn(data, this.editing() ? null : this.trackingPanel()?.row() ?? null) : null;
+  });
+
+  /** "Uit de bill of lading", from the Track & trace panel or the Order facts. Not while the desk edits or saves: the apply writes the stored order. */
+  openBill(): void {
+    const data = this.view();
+    if (this.editing() || this.dirty() || this.saving() || !data?.order.id || !billOffered(data.order.status)) return;
+    this.billFor.set(data.order.id);
+  }
+
+  /**
+   * The bill was taken over on the server (reference, departure, ship), and the tracking check that follows may have
+   * moved the arrival. No load(): that would empty the page. The reference and the two dates move into the order and
+   * into its clean baseline, as onArrivalSaved does, so they read as saved and the next Opslaan carries them; the
+   * arrival block and the attention list ("Track & trace ontbreekt") come from the answer.
+   */
+  onBillApplied(fresh: PurchaseOrderView): void {
+    this.billFor.set(null);
+    if (this.view()?.order.id !== fresh.order.id) return;
+    const panel = this.trackingPanel();
+    /* Read before the view changes: with another reference the panel drops this row. */
+    const row = panel?.row() ?? null;
+    const fields = {
+      trackingReference: fresh.order.trackingReference ?? null,
+      shippedOn: fresh.order.shippedOn ?? null,
+      expectedArrival: fresh.order.expectedArrival ?? null,
+    };
+    /* The sheet only opens on a clean page (openBill). A clean page stays clean by taking the new order as its
+       baseline; were there a draft after all, only the three fields move into the baseline, so the draft stays one. */
+    const clean = !this.dirty();
+    this.view.update((current) => current
+      ? { ...current, arrival: fresh.arrival ?? null, attention: fresh.attention, order: { ...current.order, ...fields } } : current);
+    const order = this.view()?.order;
+    const baseline = this.savedOrder();
+    if (clean && order) {
+      this.savedOrder.set(JSON.stringify(order));
+    } else if (baseline) {
+      try { this.savedOrder.set(JSON.stringify({ ...(JSON.parse(baseline) as PurchaseOrder), ...fields })); } catch { /* the baseline stays as it was */ }
+    }
+    void this.loadDocuments(fresh.order.id);
+    /* The Track & trace sheet under the bill sheet goes too, and no row from before the apply survives: the page
+       reads its dates from the row. With another reference the panel starts over by itself. */
+    panel?.closeDetails();
+    panel?.reloadNow(row ? billAppliedRow(row, fresh) : undefined);
+  }
+
+  /** A file was added from the bill sheet: the Dossier shows it. */
+  onBillUploaded(): void {
+    const id = this.view()?.order.id;
+    if (id) void this.loadDocuments(id);
   }
 
   showTracking(): void {
@@ -1779,10 +1919,13 @@ export class PurchaseDesk extends PurchaseEditor {
       for (const family of section.families) {
         const grouped = family.familyId !== null && family.lines.length > 1;
         if (grouped) {
+          /* Each variant's own goods per piece: a series bought at two prices shows both, never their average. */
+          const goodsUnits = family.lines.filter((line) => line.quantity > 0).map((line) => line.goodsEur / line.quantity);
           rows.push({
             kind: 'group', key: 'g:' + family.key, groupKey: family.key, label: family.label,
             lines: family.lines, pieces: family.pieces, cartons: family.cartons, cbm: family.cbm,
             goodsEur: family.lines.reduce((sum, line) => sum + line.goodsEur, 0),
+            goodsMinEur: goodsUnits.length ? Math.min(...goodsUnits) : 0, goodsMaxEur: goodsUnits.length ? Math.max(...goodsUnits) : 0,
             unitMinEur: family.unitMinEur, unitMaxEur: family.unitMaxEur, totalEur: family.totalEur,
             leadProductId: family.lines[0].productId,
           });
@@ -1926,7 +2069,19 @@ export class PurchaseDesk extends PurchaseEditor {
       const tracking = this.stepReference(prompt);
       this.stepPrompt.set(null);
       /* One save: the tracking with the status. The B/L goes to the dossier only once that save went through (F9). */
-      this.enqueue((order) => ({ ...order, trackingReference: tracking, status: 'ONDERWEG' }), () => {
+      this.enqueue((order) => ({ ...order, trackingReference: tracking, status: 'ONDERWEG' }), (saved) => {
+        /* The step wrote the departure day, and arrivalView() lays the kept tracking row over the order. While the
+           desk edits no panel reads that row again: a row from before Bewerken, without the day, opened the sheet
+           without its Vertrek part under the label "Vertrek en aankomst". billAppliedRow takes the two days and the
+           ship's arrival from the answer (the step changes no hand mark or source date); in read mode the panel's
+           row gets it too until its next read. Only this order's row, under the reference the server has. */
+        const panel = this.trackingPanel();
+        const row = panel?.row() ?? this.lastTrackingRow();
+        if (row && row.orderId === saved.order.id && row.trackingReference === saved.order.trackingReference) {
+          const patched = billAppliedRow(row, saved);
+          this.lastTrackingRow.set(patched);
+          panel?.reloadNow(patched);
+        }
         this.statusCelebration.set('SHIPPED');
         if (file) void this.attachBillOfLading(data.order.id, file, bill);
       });

@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { HostBridge } from '../../core/platform/host-bridge';
 import { messageOf } from '../../core/api/errors';
 import { CustomerLogin, LoginRequestApi } from '../../core/api/login-request-api';
 import { Skeleton } from '../../shared/skeleton';
@@ -17,7 +19,7 @@ import { LoginAction, linkToast, loginActions, loginBadge, loginHints, loginRowT
 @Component({
   selector: 'app-customer-login-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Skeleton],
+  imports: [FormsModule, RouterLink, Skeleton],
   template: `
     <div class="cl-head">
       <b>Websitelogin</b>
@@ -39,7 +41,18 @@ import { LoginAction, linkToast, loginActions, loginBadge, loginHints, loginRowT
           <div class="cl-row__main">
             <span class="cl-email">{{ login.email }}</span>
             <span class="badge" [class]="badge(login).css">{{ badge(login).label }}</span>
-            <span class="cl-line">{{ rowText(login) }}</span>
+            <span class="cl-line">{{ rowText(login) }}
+              @if (login.lastActiveAt || login.lastLoginAt) {
+                @if (inApp) {
+                  <!-- The iOS app loads a new-tab link in place: ask first, the sheet closes. -->
+                  <button class="cl-visits" type="button" (click)="openVisits(login)">Bezoeken</button>
+                } @else {
+                  <!-- In a new tab: routing away would close this sheet and drop a half-edited customer. -->
+                  <a class="cl-visits" routerLink="/analyses/website" [queryParams]="visitsQuery(login)"
+                     target="_blank" rel="noopener">Bezoeken</a>
+                }
+              }
+            </span>
           </div>
           @if (login.lastLinkError) {
             <div class="alert alert--warn">
@@ -78,6 +91,10 @@ import { LoginAction, linkToast, loginActions, loginBadge, loginHints, loginRowT
     .cl-row__main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 13.5px; }
     .cl-email { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
     .cl-line { flex-basis: 100%; color: var(--ink-2); font-size: 12.5px; }
+    .cl-visits { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--rose); font: inherit; font-weight: 650;
+      text-decoration: none; white-space: nowrap; cursor: pointer; }
+    .cl-visits::after { content: ' ›'; }
+    @media (hover: hover) { .cl-visits:hover { text-decoration: underline; } }
     .cl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .cl-none { font-size: 13.5px; }
     .cl-grant { margin-bottom: 0; }
@@ -90,6 +107,9 @@ import { LoginAction, linkToast, loginActions, loginBadge, loginHints, loginRowT
 export class CustomerLoginBlock {
   private readonly api = inject(LoginRequestApi);
   private readonly ui = inject(Ui);
+  private readonly router = inject(Router);
+  /** Inside the iOS app a new-tab link replaces the page, so "Bezoeken" asks before it leaves the sheet. */
+  readonly inApp = inject(HostBridge).present;
 
   readonly customerId = input.required<number>();
   readonly customerEmail = input<string | null>(null);
@@ -131,6 +151,19 @@ export class CustomerLoginBlock {
 
   reload(): void {
     void this.load(this.customerId());
+  }
+
+  /** Analyses › Bezoekers › Klantlogins for this one login, over a year. */
+  visitsQuery(login: CustomerLogin): Record<string, string | number> {
+    return { source: 'ACCOUNTS', login: login.id, days: 365 };
+  }
+
+  openVisits(login: CustomerLogin): void {
+    this.ui.confirm({
+      title: 'Bezoeken openen',
+      message: 'De klantfiche sluit. Wat je nog niet opsloeg, gaat verloren.',
+      confirmLabel: 'Bezoeken openen',
+    }, () => void this.router.navigate(['/analyses/website'], { queryParams: this.visitsQuery(login) }));
   }
 
   private async load(customerId: number): Promise<void> {

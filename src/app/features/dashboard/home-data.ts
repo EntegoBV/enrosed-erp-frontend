@@ -335,6 +335,7 @@ export class HomeData {
       cash: this.homeCash(), incoming: this.incomingPayments() });
     return homeTaskInputOf({
       today: this.today(), nowMs: 0, planner: this.planner.items(), actions: this.work.actions(), loginRequests: this.work.loginRequestCount(),
+      inboxOpen: this.work.inboxOpen(),
       purchases: this.purchases(), financing: this.financing(), sales, customers: this.customers(), costs, attention,
       cash: this.homeCash(), forecast: this.forecast(), vatQuarters: this.forecastVat(), headline: this.cash(), milestones: this.milestones(),
       catalog: this.catalogAttention(), partnerSales: this.work.partnerSales(),

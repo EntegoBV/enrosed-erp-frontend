@@ -240,6 +240,16 @@ export interface PartnerOverview {
   serverDate: string;
   /** 2 from round 2 on; absent on a round-1 server. */
   apiVersion?: number;
+  /** Since 2026-11-28, over ALL his meldingen (reports holds only the 10 newest); absent on an older server. */
+  meldingen?: PartnerMeldingSummary;
+}
+
+/** His meldingen with an open part: not confirmed yet (waiting on Enrosed), and confirmed but not invoiced. */
+export interface PartnerMeldingSummary {
+  waiting: number;
+  waitingNetEur: number;
+  confirmed: number;
+  confirmedNetEur: number;
 }
 
 export interface PartnerReportPage {
@@ -400,6 +410,13 @@ export interface PartnerContainer {
   locationName: string | null;
   totals: PartnerContainerTotals;
   lines: PartnerContainerLine[];
+  /** Set by hand in the ERP, not received yet: the hour at the port ("08:30") beside expectedArrival. */
+  expectedArrivalTime?: string | null;
+  /** Set by hand in the ERP, not received yet: the day and hour it is expected at the warehouse (Zaltbommel). */
+  warehouseArrivalOn?: string | null;
+  warehouseArrivalTime?: string | null;
+  /** The day its ship arrived at the port of destination; null once received, absent on an older server. */
+  portArrivedOn?: string | null;
 }
 
 /** A product as the container screen shows it: the tile plus the product card's sizes and packaging. */
@@ -422,6 +439,8 @@ export interface PartnerProductSpec extends PartnerProductTile {
 export interface PartnerContainerPage {
   /** Today in Europe/Brussels (yyyy-mm-dd). */
   serverDate: string;
+  /** The main warehouse's name (Zaltbommel); absent on an older server. */
+  warehouseName?: string | null;
   pallet: PartnerPallet | null;
   /** Open ones by arrival, then received ones newest first. */
   containers: PartnerContainer[];
@@ -489,6 +508,11 @@ export class PartnerPortalApi {
   /** Every container of Enrosed's (no concepts), with its products' specifications; no price, amount or supplier. */
   containers(): Promise<PartnerContainerPage> {
     return firstValueFrom(this.http.get<PartnerContainerPage>(api('/api/partner-portal/containers')));
+  }
+
+  /** De pakbon of one container as a PDF (2026-11-28): its products to tick off, no price; 404 for a concept. */
+  pakbon(containerId: number): Promise<Blob> {
+    return firstValueFrom(this.http.get(api(`/api/partner-portal/containers/${containerId}/pakbon.pdf`), { responseType: 'blob' }));
   }
 
   /** Ends this device's partner session on the server; the caller then signs out locally. */

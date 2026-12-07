@@ -26,7 +26,7 @@ export const ADVANCE_SOON_DAYS = 7;                 // voorschotfactuur due ≤ 
 export const ARRIVAL_SOON_DAYS = 1;                 // a container arriving today or tomorrow → Vandaag
 export const PINNED_TASK_AHEAD_DAYS = 7;            // a pinned task dated ≤ 7 d ahead (or undated) → Vandaag
 export const LATER_ESCALATE_COUNT = 3;              // the 3rd "Later" moves the item up one tier
-export const SOURCE_ORDER = ['container-due', 'advance', 'overdue-invoices', 'krap', 'overdue-costs', 'vat', 'customers', 'login',
+export const SOURCE_ORDER = ['container-due', 'advance', 'overdue-invoices', 'krap', 'overdue-costs', 'vat', 'customers', 'inbox', 'login',
   'planner', 'arrival', 'purchase-check', 'settlement', 'partner-confirm', 'partner-sales', 'bank-lines', 'recurring-due', 'open-credits', 'small-invoices', 'advance-later',
   'regimes', 'catalog'] as const;
 
@@ -94,6 +94,8 @@ export interface HomeTaskInput {
   /** The bell's action items (WorkQueue.actions()); `at` is an ISO instant. */
   customers: readonly { kind: string; title: string; orderNumber: string; customer: string | null; at: string | null; detail: string }[];
   loginRequests: number;
+  /** Inbox: mail conversations that wait on us (WorkQueue.inboxOpen); absent or 0 shows no row. */
+  inboxOpen?: number;
   /**
    * Container terms due now, one per order; label = containerName(). `terms` is how many payables of the order are due
    * (a term, or a payee's stream without terms; 1 when left out): the row counts these, as Kosten & bank does.
@@ -508,6 +510,12 @@ function simpleTasks(input: HomeTaskInput): Candidate[] {
   const { today } = input;
   const out: Candidate[] = [];
   const base = { escalated: false, eur: null, daysLate: 0, due: null, plannerId: null, actions: SYSTEM_ACTIONS };
+  if ((input.inboxOpen ?? 0) > 0) {
+    const n = input.inboxOpen ?? 0;
+    out.push({ ...base, key: 'inbox', source: 'inbox', tier: 'vandaag', title: 'Mail beantwoorden',
+      context: n === 1 ? 'Eén gesprek staat open' : `${n} gesprekken staan open`, chip: { label: 'Mail', tone: 'accent' }, count: n,
+      verb: 'Openen', target: { kind: 'route', path: ['/mail'] }, detail: String(n) });
+  }
   if (input.loginRequests > 0) {
     const n = input.loginRequests;
     out.push({ ...base, key: 'login', source: 'login', tier: 'vandaag', title: 'Login-aanvragen goedkeuren',

@@ -1,7 +1,9 @@
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
-import { purchaseTrackedOrder } from './purchase-tracking-model';
-import { trackingMove } from './container-tracking-model';
+import { arrivalSavedRow, billAppliedRow, purchaseTrackedOrder } from './purchase-tracking-model';
+import { billOffered, trackingMove } from './container-tracking-model';
+import { PurchaseArrivalSheet, arrivalText, orderArrival, orderDepartureDay, orderShipArrivedOn, shipArrivedText, shipIsIn } from './purchase-arrival-sheet';
+import { PurchaseBillSheet } from './purchase-bill-sheet';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -96,7 +98,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
             EurPipe, EurUpPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
-            IosNav, Icon, Segmented, ContextMenu, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard],
+            IosNav, Icon, Segmented, ContextMenu, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
     @if (view(); as data) {
       <div class="mpo-phone mpo-phone--view">
@@ -125,9 +127,10 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                     [attr.aria-current]="step.state === 'now' ? 'step' : null">
                   <span class="mpo-progress__bar" aria-hidden="true"></span>
                   @if (data.order.trackingReference && step.label === 'Ontvangen' && data.order.status !== 'ONTVANGEN') {
-                    <button class="mpo-progress__tracking" type="button" aria-haspopup="dialog" [attr.aria-label]="'Verwachte aankomst: ' + (step.date ? (step.date | dateNl) : 'datum onbekend') + (arrivalMove() ? ', ' + arrivalMove()!.text : '') + '. Track & trace openen'" (click)="trackingPanel()?.showDetails()">
+                    @let shipIn = shipIsIn(shipArrivedOn(), step.date);
+                    <button class="mpo-progress__tracking" type="button" aria-haspopup="dialog" [attr.aria-label]="(shipIn ? 'Schip aangekomen: ' : 'Verwachte aankomst: ') + (step.date ? (step.date | dateNl) : 'datum onbekend') + (arrivalMove() ? ', ' + arrivalMove()!.text : '') + '. Track & trace openen'" (click)="trackingPanel()?.showDetails()">
                       <span class="mpo-progress__label">{{ step.label }}</span>
-                      <span class="mpo-progress__date" [class.mpo-moved--later]="arrivalMove()?.news && arrivalMove()?.later" [class.mpo-moved--earlier]="arrivalMove()?.news && arrivalMove()?.later === false">{{ step.date ? 'verwacht ' : '' }}{{ step.date ? (step.date | dateNl) : 'Datum onbekend' }}</span>
+                      <span class="mpo-progress__date" [class.mpo-progress__date--in]="shipIn" [class.mpo-moved--later]="arrivalMove()?.news && arrivalMove()?.later" [class.mpo-moved--earlier]="arrivalMove()?.news && arrivalMove()?.later === false">{{ step.date ? (shipIn ? 'schip aangekomen ' : 'verwacht ') : '' }}{{ step.date ? (step.date | dateNl) : 'Datum onbekend' }}</span>
                     </button>
                   } @else {
                     <span class="mpo-progress__label">{{ step.label }}</span>
@@ -275,10 +278,38 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   <span class="ios-cell__trail"><span class="ios-cell__value mpo-value">{{ creatorName(data) }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Betaalplan</span>
                   <span class="ios-cell__sub mpo-wrap">{{ planLabel() }}</span></span></div>
+                @if (data.order.status !== 'ONTVANGEN') {
+                  @let arrival = orderArrival(data);
+                  @let tracked = trackedArrival();
+                  @if (trackedDeparture(); as departure) {
+                    <button class="ios-cell" type="button" aria-haspopup="dialog" (click)="openArrival()">
+                      <span class="ios-cell__body"><span class="ios-cell__title">Vertrek</span>
+                        <span class="ios-cell__sub mpo-wrap mpo-arrival">{{ arrivalText(departure, null) }}@if (data.order.trackingReference && arrival.departureByHand) { · met de hand }</span></span>
+                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                    </button>
+                  }
+                  <button class="ios-cell" type="button" aria-haspopup="dialog" (click)="openArrival()">
+                    <span class="ios-cell__body"><span class="ios-cell__title">Aankomst container</span>
+                      <span class="ios-cell__sub mpo-wrap mpo-arrival" [class.mpo-arrival--empty]="!tracked">{{ arrivalText(tracked, tracked === data.order.expectedArrival ? arrival.containerAt : null, data.order.trackingReference ? 'Datum onbekend' : 'Nog niet gepland') }}@if (shipArrivedText(shipArrivedOn(), tracked, !!data.order.trackingReference && arrival.containerByHand); as shipText) { · {{ shipText }} } @else if (data.order.trackingReference && arrival.containerByHand) { · met de hand }</span>
+                      @if (data.order.trackingReference && arrival.containerByHand && trackingPanel()?.row()?.sourceArrival; as source) { <span class="ios-cell__sub mpo-wrap">Track &amp; trace meldt {{ source | dateNl }}</span> }</span>
+                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                  </button>
+                  <button class="ios-cell" type="button" aria-haspopup="dialog" (click)="openArrival()">
+                    <span class="ios-cell__body"><span class="ios-cell__title">Aankomst {{ receivingLocationName(data.order.receivingLocationId) }}</span>
+                      <span class="ios-cell__sub mpo-wrap mpo-arrival" [class.mpo-arrival--empty]="!arrival.warehouseOn">{{ arrivalText(arrival.warehouseOn, arrival.warehouseAt) }}</span></span>
+                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                  </button>
+                }
                 @if (data.order.trackingReference) {
                   <button class="ios-cell" type="button" (click)="trackingPanel()?.showDetails()">
                     <span class="ios-cell__body"><span class="ios-cell__title">Track &amp; trace</span><span class="ios-cell__sub mpo-wrap mono">{{ data.order.trackingReference }}</span>
                       @if (arrivalMove(); as move) { <span class="ios-cell__sub mpo-wrap mpo-moved" [class.mpo-moved--later]="move.news && move.later" [class.mpo-moved--earlier]="move.news && !move.later">Aankomst was {{ move.from | dateNl }} · {{ move.text }}</span> }</span>
+                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                  </button>
+                } @else if (billOffered(data.order.status)) {
+                  <!-- No reference yet: the Track & trace sheet does not exist, the bill of lading can give the reference. -->
+                  <button class="ios-cell" type="button" aria-haspopup="dialog" (click)="openBill()">
+                    <span class="ios-cell__body"><span class="ios-cell__title">Track &amp; trace</span><span class="ios-cell__sub mpo-wrap">Uit de bill of lading</span></span>
                     <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                   </button>
                 }
@@ -373,7 +404,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                               [attr.aria-expanded]="group.standalone ? null : productGroupOpen(group.key)"
                               [attr.aria-controls]="group.standalone ? null : productGroupPanelId(group.key)"
                               (click)="group.standalone ? lineSheet.set(group.entries[0].line.productId) : toggleProductGroup(group.key)">
-                        <span class="ios-cell__lead">
+                        <span class="ios-cell__lead" role="link" [attr.aria-label]="group.name + ' openen'" (click)="openProduct($event, group.entries[0].line.productId)">
                           @if (group.photoUrl; as photo) { <img class="ios-thumb" [appAuthSrc]="photo" alt="" /> }
                           @else { <span class="ios-thumb mpo-thumb--empty" aria-hidden="true">◈</span> }
                         </span>
@@ -403,7 +434,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                           @for (entry of group.entries; track entry.line.productId) {
                             @let display = setPiecesOf(entry.line.productId);
                             <button class="ios-cell mpo-variant" type="button" (click)="lineSheet.set(entry.line.productId)">
-                              <span class="ios-cell__lead">
+                              <span class="ios-cell__lead" role="link" [attr.aria-label]="entry.line.productName + ' openen'" (click)="openProduct($event, entry.line.productId)">
                                 @if (photoOf(entry.line.productId); as url) { <img class="ios-thumb ios-thumb--sm" [appAuthSrc]="url" alt="" /> }
                                 @else { <span class="ios-thumb ios-thumb--sm mpo-thumb--empty" aria-hidden="true">◈</span> }
                               </span>
@@ -638,7 +669,17 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
 
       <!-- Sheets and menus at host level: never inside the sticky nav, the tabs or a pane. -->
       @if (data.order.trackingReference) {
-        <app-purchase-tracking [orderId]="data.order.id" [trackingReference]="data.order.trackingReference" />
+        <app-purchase-tracking [orderId]="data.order.id" [trackingReference]="data.order.trackingReference" (bill)="openBill()" />
+      }
+      @if (arrivalOpen()) {
+        <app-purchase-arrival-sheet [view]="arrivalView() ?? data" [placeName]="receivingLocationName(data.order.receivingLocationId)"
+          [trackingRow]="trackingPanel()?.row() ?? null" [partnerSees]="arrivalPartnerSees(data.order)"
+          (saved)="onArrivalSaved($event)" (closed)="arrivalOpen.set(false)" />
+      }
+      <!-- After app-purchase-tracking: overlays share one z-index, the later element is on top, and this sheet opens
+           from inside the Track & trace sheet. -->
+      @if (billFor() === data.order.id) {
+        <app-purchase-bill-sheet [orderId]="data.order.id" (applied)="onBillApplied($event)" (uploaded)="reloadDocuments(data.order.id)" (closed)="billFor.set(null)" />
       }
       @if (kostenPayeeOpen(); as item) {
         <!-- A payee tapped in the Nacalculatie opens on top of Kosten, read-only; a payment row goes to its detail on Betalingen. -->
@@ -660,10 +701,10 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           <div body class="mpo-sheet">
             <div class="ios-group ios-group--thumbs">
               <div class="ios-cell ios-cell--tall">
-                <span class="ios-cell__lead">
+                <a class="ios-cell__lead" style="text-decoration:none" [routerLink]="['/products', entry.line.productId]" [attr.aria-label]="entry.line.productName + ' openen'">
                   @if (photoOf(entry.line.productId); as url) { <img class="ios-thumb" [appAuthSrc]="url" alt="" /> }
                   @else { <span class="ios-thumb mpo-thumb--empty" aria-hidden="true">◈</span> }
-                </span>
+                </a>
                 <span class="ios-cell__body">
                   <span class="ios-cell__title ios-cell__title--strong ios-cell__title--2">{{ sheet.group.standalone ? entry.line.productName : variantTitle(entry.product, entry.line.productName) }}</span>
                   <span class="ios-cell__sub mpo-wrap">@if (sheet.group.standalone) { Regel {{ entry.displayIndex }} · {{ sheet.section.name }} } @else { Variant {{ sheet.index + 1 }} van {{ sheet.group.entries.length }} }@if (entry.product?.sku; as sku) { · <span class="mono">{{ sku }}</span> }</span>
@@ -811,6 +852,8 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
     .mpo-track-link{padding:4px 0;min-height:36px;text-decoration:underline;text-underline-offset:3px}
     .mpo-progress__tracking{display:grid;gap:3px;padding:0;min-height:44px;align-content:start;text-align:left}
     .mpo-progress__tracking .mpo-progress__date{color:var(--rose);text-decoration:underline;text-underline-offset:3px}
+    /* "schip aangekomen" takes two lines in the narrow step: the day stays in view on the third. */
+    .mpo-progress__tracking .mpo-progress__date--in{-webkit-line-clamp:3}
     .mpo-track-link:focus-visible,.mpo-progress__tracking:focus-visible{outline:2px solid var(--rose);outline-offset:3px;border-radius:3px}
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--later,.ios-cell__sub.mpo-moved--later{color:var(--warn);font-weight:650}
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--earlier,.ios-cell__sub.mpo-moved--earlier{color:var(--ok);font-weight:650}
@@ -1019,6 +1062,111 @@ export class PurchaseView {
       this.view.update((current) => current ? { ...current, order: { ...current.order,
         partnerCustomerId: fresh.order.partnerCustomerId ?? null, partnerCostPct: fresh.order.partnerCostPct ?? null, partnerSharePct: fresh.order.partnerSharePct ?? null } } : current);
       this.loadPartnerFinancing();
+    }).catch(() => undefined);
+  }
+
+  /* ---- the arrival by hand (Aankomst sheet) -------------------------------- */
+  readonly arrivalOpen = signal(false);
+  readonly arrivalText = arrivalText;
+  readonly orderArrival = orderArrival;
+  /** The container's day as tracking last stored it (the row is fresher than the order loaded with the page). */
+  readonly trackedArrival = computed(() => {
+    const data = this.view();
+    return data ? purchaseTrackedOrder(data.order, this.trackingPanel()?.row() ?? null).expectedArrival ?? null : null;
+  });
+  /**
+   * The departure the Vertrek cell shows: the tracking row's day when it is fresher (as the progress strip and the
+   * sheet it opens), on the one rule of orderDepartureDay. Null hides the cell.
+   */
+  readonly trackedDeparture = computed(() => {
+    const data = this.view();
+    return data ? orderDepartureDay(data, purchaseTrackedOrder(data.order, this.trackingPanel()?.row() ?? null)) : null;
+  });
+
+  openArrival(): void {
+    const data = this.view();
+    if (!data?.order.id || data.order.status === 'ONTVANGEN') return;
+    this.arrivalOpen.set(true);
+  }
+
+  /** The sheet opens on the day the cell shows: the tracking row's when it is fresher than the order loaded. */
+  readonly arrivalView = computed(() => {
+    const data = this.view();
+    if (!data) return null;
+    const order = purchaseTrackedOrder(data.order, this.trackingPanel()?.row() ?? null);
+    if (order === data.order) return data;
+    /* The hour belonged to the day before tracking moved it (the server dropped it too). */
+    const arrival = order.expectedArrival !== data.order.expectedArrival && data.arrival ? { ...data.arrival, containerAt: null } : data.arrival;
+    return { ...data, order, arrival };
+  });
+
+  /** The partner portal names the warehouse arrival for the main warehouse and for a partner's own container. */
+  arrivalPartnerSees(order: PurchaseOrder): boolean {
+    const locations = this.stockLocations();
+    const main = locations.find((location) => location.code === 'MAIN') ?? locations[0];
+    return order.receivingLocationId == null || order.receivingLocationId === main?.id || order.partnerCustomerId != null;
+  }
+
+  /**
+   * The sheet saved: the order as it stands now, and the tracking row patched (the days, the ship's arrival a new
+   * departure may have taken back, the hand mark) and read again; the cells read their days from the row.
+   */
+  onArrivalSaved(fresh: PurchaseOrderView): void {
+    this.arrivalOpen.set(false);
+    this.view.update((current) => current ? { ...current, order: fresh.order, arrival: fresh.arrival ?? null } : fresh);
+    const panel = this.trackingPanel();
+    const row = panel?.row() ?? null;
+    if (!panel) return;
+    panel.reloadNow(row ? arrivalSavedRow(row, fresh) : undefined);
+  }
+
+  /* ---- track & trace from the bill of lading (2026-11-16) ---- */
+  readonly billOffered = billOffered;
+  readonly shipArrivedText = shipArrivedText;
+  readonly shipIsIn = shipIsIn;
+  /** The order whose Bill of lading sheet is open; by id, so the sheet never opens on another order. */
+  readonly billFor = signal<number | null>(null);
+  /**
+   * The day the linked ship arrived at the port of destination ("schip aangekomen"): the tracking row's when one is
+   * loaded (read every minute), else the order's own arrival block.
+   */
+  readonly shipArrivedOn = computed(() => {
+    const data = this.view();
+    return data ? orderShipArrivedOn(data, this.trackingPanel()?.row() ?? null) : null;
+  });
+
+  /** "Uit de bill of lading": from the Track & trace panel, or from the Order rows while there is no reference. */
+  openBill(): void {
+    const data = this.view();
+    if (!data?.order.id || !billOffered(data.order.status)) return;
+    this.billFor.set(data.order.id);
+  }
+
+  /**
+   * The bill was taken over on the server and the tracking check that follows may have moved the arrival: the order,
+   * its arrival block and the attention list ("Track & trace ontbreekt") come from the answer, the rest of the page
+   * stays as onArrivalSaved keeps it. No load(): that would empty the screen and close every sheet.
+   */
+  onBillApplied(fresh: PurchaseOrderView): void {
+    this.billFor.set(null);
+    if (this.view()?.order.id !== fresh.order.id) return;
+    const panel = this.trackingPanel();
+    /* Read before the view changes: with another reference the panel drops this row. */
+    const row = panel?.row() ?? null;
+    this.view.update((current) => current ? { ...current, order: fresh.order, arrival: fresh.arrival ?? null, attention: fresh.attention } : current);
+    this.reloadDocuments(fresh.order.id);
+    /* The Track & trace sheet under the bill sheet goes too, and no row from before the apply survives: the page
+       reads its dates from the row. With another reference the panel starts over by itself. */
+    panel?.closeDetails();
+    panel?.reloadNow(row ? billAppliedRow(row, fresh) : undefined);
+  }
+
+  /** The dossier read again, without emptying the list first (a file was added from the bill sheet). */
+  reloadDocuments(id: number): void {
+    void this.sourcing.documents(id).then((list) => {
+      if (Number(this.id()) !== id) return;
+      this.documents.set(list);
+      this.documentsFailed.set(false);
     }).catch(() => undefined);
   }
 
@@ -1454,6 +1602,12 @@ export class PurchaseView {
 
   usdToEurRate(): number {
     return effectiveUsdToEur(this.view()?.order);
+  }
+
+  /** A photo inside a pressable row: the press goes to the product, not to the row. */
+  openProduct(event: Event, productId: number): void {
+    event.stopPropagation();
+    void this.routerNav.navigate(['/products', productId]);
   }
 
   photoOf(productId: number): string | null {

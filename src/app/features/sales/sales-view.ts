@@ -11,12 +11,16 @@ import type { SalesSplitResult } from '../../core/api/models';
 import { cancelledByCustomer, customerCanStillChange, customerMessageIsReadOnly, documentDeletable, isWebOrder, isWebOrderConflict, originalCustomerMessage, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import { SalesWebOrderNote } from './sales-web-order-note';
 import { SalesCustomerAddressNotice } from './sales-customer-address-notice';
+import { isServiceTreatment, vatTreatmentLabel } from './sales-vat-choice-state';
+import { CustomerSheet } from '../customers/customer-sheet';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { SalesInvoiceDeclaration } from './sales-invoice-declaration';
 import { advanceInvoiceJourney, invoiceJourney } from './sales-invoice-journey';
 import { REPORT_SHIPPED_LABEL, isReportBacked, reportShipSplits, shipsViaReports } from './report-backed';
 import { reportBreakdownOf } from './report-backed-breakdown';
 import { ReportBackedCostSheet, ReportCostRequest } from './report-backed-cost-sheet';
+import { OrderPallets3d } from './order-pallets-3d';
+import { orderPallets3d } from './order-pallets-3d-model';
 import { reportLineCost, reportLineMargin, reportMeldingQuery, reportProceeds } from './report-backed-cost';
 import { partnerShortName } from '../../shared/partner-short-name';
 import { advanceContentsSummary, advancePlanningHint, isAdvanceInvoice } from './sales-advance-contents-state';
@@ -25,14 +29,18 @@ import { SalesAdvanceInvoices } from './sales-advance-invoices';
 import { SalesReceipts } from './sales-receipts';
 import { SalesDocumentNote } from './sales-document-note';
 import { containerNumberHint, linkedPurchaseOrderId, salesContainerName, salesContainerNumber } from '../purchasing/container-name';
-import { advanceInvoiceBlock, billingKind, billingTag, invoiceActionLabel, invoiceConfirmOptions, isAdvanceBillingInvoice, liveAdvances } from './sales-advance-billing';
+import { advanceInvoiceBlock, billingKind, billingTag, invoiceActionLabel, invoiceConfirmOptions, isAdvanceBillingInvoice, liveAdvances, quoteSettlement } from './sales-advance-billing';
 import { SalesAdvanceBillingCard } from './sales-advance-billing-card';
 import { SalesAdvanceDeductions } from './sales-advance-deductions';
 import { SalesAdvanceInvoiceSheet } from './sales-advance-invoice-sheet';
-import { canCreateInvoiceFromQuote, webOrderInvoiceFirst, webOrderNeedsApproval, webOrderNotice, webOrderSendCopy, webOrderSendsForApproval, WEB_ORDER_RELOADED } from './sales-invoice-actions';
+import { canCreateInvoiceFromQuote, invoiceNotesAgreement, webOrderInvoiceFirst, webOrderInvoiceReady, webOrderNeedsApproval, webOrderNotice, webOrderSendChoice, webOrderSendCopy, webOrderSendsForApproval, WEB_ORDER_RELOADED } from './sales-invoice-actions';
+import type { WebOrderAgreement, WebOrderSendMode } from './sales-invoice-actions';
+import { leaveInvoice } from './sales-invoice-minimum';
+import { SalesWebOrderSendChoice } from './sales-web-order-send-choice';
 import { advanceAgreementFor, SalesAdvanceAgreement } from './sales-advance-agreement';
 import { displayedPaymentTerms, displayedSalesProfit, isAdvanceDocument, isPartnerDocument, skipsShipping } from './sales-payment-state';
 import { linePriceFigures, linePriceHint, linePriceState, linePriceSummary, type LinePriceState } from './line-price-source';
+import { CustomerPriceSaveTrigger, SalesCustomerPriceSave, customerPriceCandidates, type CustomerPriceCandidate, type CustomerPricesSaved } from './sales-customer-price-save';
 import { ChangeDetectionStrategy, Component, HostListener, afterRenderEffect, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { documentTitle } from '../../core/platform/document-title';
@@ -59,7 +67,7 @@ import { WorkQueue } from '../../core/api/work-queue';
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
-import { STATUS_LABEL, isWebsiteQuoteRequest, statusClass, statusOf } from './quote-status';
+import { STATUS_LABEL, isWebsiteQuoteRequest, statusClass, statusOf, websitePricesSeen } from './quote-status';
 import {
   isLocallyDeletableSalesDocument,
 } from './sales-list-swipe';
@@ -68,6 +76,8 @@ import { salesLineSections } from './sales-product-line-groups';
 import { toggleProductGroup as nextProductGroupDisclosure } from '../../shared/product-group-disclosure';
 import { SalesPdfChoice, SalesPdfSheet } from './sales-pdf-sheet';
 import { shippedPallets } from './pallet-stack';
+import { carrierNoun, carrierWords, type CarrierWords } from './pallet-calculator-model';
+import { freightGap, isKarOrder } from './shipping-planner-model';
 
 type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control' | 'sales-status';
 
@@ -81,8 +91,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
 @Component({
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesCustomerAddressNotice, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
-            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet],
+  imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
+            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d],
   template: `
     @if (view(); as data) {
       @if (cancelSheet()) {
@@ -142,6 +152,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       @if (creditSheetOpen()) { <app-sales-credit-note-sheet [invoiceId]="data.order.id" (closed)="creditSheetOpen.set(false)" (created)="creditCreated($event)" /> }
       @if (advanceSheetOpen()) { <app-sales-advance-invoice-sheet [view]="data" (closed)="advanceSheetOpen.set(false)" (conflict)="reloadAfterConflict()" /> }
       @if (offsetOpen()) { <app-sales-offset-sheet [credit]="data" [targetId]="offsetTarget()" (closed)="offsetOpen.set(false)" (changed)="offsetApplied($event)" /> }
+      @if (customerPriceSaveOpen() && data.order.customerId != null) {
+        <app-sales-customer-price-save [customerId]="data.order.customerId" [customerName]="customerName()" [salesOrderId]="data.order.id"
+                                       [candidates]="customerPriceCandidates()" (saved)="customerPricesSaved($event)" (closed)="customerPriceSaveOpen.set(false)" />
+      }
       @if (returnSheet(); as ret) {
         <app-sheet title="Goederen terug in voorraad" variant="ios" (closed)="returnSheet.set(null)">
           <div body>
@@ -164,6 +178,11 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </app-sheet>
       }
 
+      @let viewPallet3d = pallets3d();
+      @if (viewPallet3d !== null) {
+        <app-order-pallets-3d [view]="data" [products]="products()" [start]="viewPallet3d" (closed)="pallets3d.set(null)" />
+      }
+
       @if (pdfSheet()) {
         <app-sales-pdf-sheet
           [orderId]="data.order.id"
@@ -176,6 +195,11 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           [initialChoice]="pdfInitialChoice()"
           (closed)="closePdfSheet()"
         />
+      }
+
+      @if (customerSheet(); as customer) {
+        <app-customer-sheet [customer]="customer" [countries]="countries()" [removable]="false"
+                            (closed)="customerSheet.set(null)" (saved)="customerSaved()" />
       }
 
       @if (desktop.active()) {
@@ -225,7 +249,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             <div class="sales-hero__identity">
               <span class="eyebrow">{{ documentKind() }}@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
               <h1 id="sales-overview-title">
-                <a [routerLink]="['/customers']" [queryParams]="{ q: customerName() }">{{ customerName() }}</a>
+                @if (customer()) {
+                  <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->
+                  <button class="hero-customer" type="button" aria-haspopup="dialog" (click)="openCustomer()"><span class="hero-customer__name">{{ customerName() }}</span><span class="hero-customer__chev" aria-hidden="true">›</span></button>
+                } @else { {{ customerName() }} }
               </h1>
               <p>
                 {{ data.order.orderDate | dateNl }}
@@ -267,6 +294,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             @if (isAdvanceInvoice(data)) {
             <div><span>Producten</span><strong>{{ advanceSummary(data).lines ?? '—' }}</strong><small>{{ advanceSummary(data).pieces }}</small></div>
             <div><span>Lading container</span><strong>{{ advanceSummary(data).load }}</strong><small>{{ advanceSummary(data).volume }}</small></div>
+            } @else if (isServiceDoc() && !isCreditNote()) {
+            <!-- A service (Btw-regeling › Dienst): what it is, in place of pieces and pallets. -->
+            <div><span>Regels</span><strong>{{ (data.order.extraLines ?? []).length }}</strong><small>zonder producten</small></div>
+            <div><span>Soort</span><strong>Dienst</strong><small>geen levering</small></div>
             } @else {<div>
               <span>Producten</span>
               <strong>{{ data.priced.lines.length }}</strong>
@@ -296,7 +327,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 </small>
               } @else {
                 <strong>{{ palletCount(data) | num }}</strong>
-                <small>{{ palletCount(data) === 1 ? 'pallet' : 'pallets' }}</small>
+                <small>{{ loadNoun(data, palletCount(data)) }}</small>
               }
             </div>
             }
@@ -325,9 +356,13 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             } @else {
               <span><small>Geldig tot</small><b>{{ data.order.validUntil | dateNl }}</b></span>
             }
-            <a [routerLink]="['/customers']" [queryParams]="{ q: customerName() }">
-              <small>Contact</small><b>{{ customer()?.contact || '—' }}</b>
-            </a>
+            @if (customer()) {
+              <button type="button" aria-haspopup="dialog" (click)="openCustomer()">
+                <small>Contact</small><b>{{ customer()?.contact || '—' }}</b>
+              </button>
+            } @else {
+              <span><small>Contact</small><b>—</b></span>
+            }
             <span class="hero-details__pay">
               <small>Betaling</small>
               <b>{{ desktop.active() ? paymentTerms() : paymentShort() }}</b>
@@ -368,7 +403,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               <span>{{ data.order.status === 'CONCEPT' ? 'Tegoed na uitreiken' : creditDead() ? 'Geannuleerd' : creditSettlement().openEur > 0 ? 'Tegoed' : 'Afgehandeld' }}</span>
               <strong>{{ creditDead() ? (creditSettlement().tegoedEur | eur) + ' vervallen' : data.order.status !== 'CONCEPT' && creditSettlement().openEur <= 0 ? ('✓ ' + (creditSettlement().tegoedEur | eur)) : '− ' + ((data.order.status === 'CONCEPT' ? data.priced.totals.totalInclVat : creditSettlement().openEur) | eur) }}</strong>
             </div>
-          } @else {
+          } @else if (!isServiceDoc()) {
           <div class="profit-strip">
             <span>{{ isAdvance(data.order) ? 'Voorschot = financiering' : isPartnerDocument(data.order) ? 'Gerealiseerd resultaat' : 'Winst' }}</span>
             <strong [class.profit-strip__negative]="displayedProfit(data) < 0">
@@ -387,6 +422,11 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             @if (webOrderOpen() && !desktop.active()) {
               <button class="btn btn--primary btn--block web-order-banner__take" type="button" [disabled]="invoiceBusy()" (click)="openTake()">In verwerking nemen</button>
             }
+          </div>
+        } @else if (websiteRequest(data.order) && !isWebOrder()) {
+          <!-- A website request still to answer: first whether the customer already saw prices on the website. -->
+          <div class="web-order-banner">
+            <p role="status"><span aria-hidden="true">↗ </span>Websiteaanvraag · <b>{{ websitePricesSeen(data).text }}</b></p>
           </div>
         }
         <!-- The customer record lacks the address an invoice needs: said where staff work on the document, with the
@@ -415,10 +455,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                   [attr.aria-current]="activeDetailSection() === 'sales-products' ? 'true' : null"
                   (click)="scrollToSection('sales-products')">
             <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">1</span>
-            <span class="workflow-nav__copy erp-workspace__section-copy"><b>Producten</b>
-              <small>{{ isAdvanceInvoice(data) ? advanceSummary(data).productLines : data.priced.lines.length + (data.priced.lines.length === 1 ? ' regel' : ' regels') }}</small></span>
+            <span class="workflow-nav__copy erp-workspace__section-copy"><b>{{ isServiceDoc() ? 'Regels' : 'Producten' }}</b>
+              <small>{{ isAdvanceInvoice(data) ? advanceSummary(data).productLines : isServiceDoc() ? (data.order.extraLines ?? []).length + ((data.order.extraLines ?? []).length === 1 ? ' regel' : ' regels') : data.priced.lines.length + (data.priced.lines.length === 1 ? ' regel' : ' regels') }}</small></span>
           </button>
-          @if (!reportBacked(data)) {
+          @if (!reportBacked(data) && !isServiceDoc()) {
           <button class="erp-workspace__section-link" type="button"
                   [class.erp-workspace__section-link--active]="activeDetailSection() === 'sales-delivery'"
                   [class.workflow-nav__active]="activeDetailSection() === 'sales-delivery'"
@@ -435,7 +475,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                   [class.active]="activeDetailSection() === 'sales-control'"
                   [attr.aria-current]="activeDetailSection() === 'sales-control' ? 'true' : null"
                   (click)="scrollToSection('sales-control')">
-            <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ reportBacked(data) ? 2 : 3 }}</span>
+            <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ reportBacked(data) || isServiceDoc() ? 2 : 3 }}</span>
             <span class="workflow-nav__copy erp-workspace__section-copy"><b>Controle</b><small>{{ data.priced.totals.total | eur: (isPartnerDocument(data.order) ? 2 : 0) }}</small></span>
           </button>
           <button class="erp-workspace__section-link" type="button"
@@ -444,7 +484,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                   [class.active]="activeDetailSection() === 'sales-status'"
                   [attr.aria-current]="activeDetailSection() === 'sales-status' ? 'true' : null"
                   (click)="scrollToSection('sales-status')">
-            <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ reportBacked(data) ? 3 : 4 }}</span>
+            <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ reportBacked(data) || isServiceDoc() ? 3 : 4 }}</span>
             <span class="workflow-nav__copy erp-workspace__section-copy"><b>Status</b><small>{{ statusOf(data).label }}</small></span>
           </button>
         </nav>
@@ -473,10 +513,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               <header class="section-card__head">
                 <div>
                   <span class="section-kicker">Orderinhoud</span>
-                  <h2 id="sales-lines-title">Producten</h2>
+                  <h2 id="sales-lines-title">{{ isServiceDoc() ? 'Regels' : 'Producten' }}</h2>
                 </div>
                 <div class="line-head-tools">
-                  @if (showsMargin()) {
+                  @if (showsMargin() && !isServiceDoc()) {
                   <div class="profit-mode" role="group" aria-label="Winstbedrag tonen per verkoopeenheid of per regel">
                     <button type="button" [class.profit-mode__active]="profitMode() === 'UNIT'"
                             (click)="profitMode.set('UNIT')">Per eenheid</button>
@@ -485,8 +525,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                   </div>
                   }
                   <span class="section-count">
-                    {{ data.priced.lines.length }}
-                    {{ data.priced.lines.length === 1 ? 'regel' : 'regels' }}
+                    {{ isServiceDoc() ? (data.order.extraLines ?? []).length : data.priced.lines.length }}
+                    {{ (isServiceDoc() ? (data.order.extraLines ?? []).length : data.priced.lines.length) === 1 ? 'regel' : 'regels' }}
                   </span>
                 </div>
               </header>
@@ -570,11 +610,18 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     </div>
                   </section>
                 } @empty {
+                  <!-- A service has no products by design: no empty state asking for one. -->
+                  @if (!isServiceDoc()) {
                   <div class="products-empty">
                     <span aria-hidden="true">◇</span>
                     <strong>Nog geen producten</strong>
                     <p>Open Bewerken om de eerste productregel toe te voegen.</p>
                   </div>
+                  }
+                }
+                <!-- Typed prices that are not the customer's own: one press makes them the customer's (klantprijzen). -->
+                @if (customerPriceCandidates().length; as count) {
+                  <app-customer-price-save-trigger variant="phone" [count]="count" (pressed)="customerPriceSaveOpen.set(true)" />
                 }
 
                 @if ((data.priced.extraLines ?? []).length) {
@@ -729,6 +776,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             @if (isAdvanceInvoice(data)) { <section id="sales-delivery" class="erp-workspace__section"><app-sales-advance-contents [view]="data" mode="delivery" /></section> }
             @else if (isCreditNote()) { <section class="section-card erp-workspace__section" id="sales-delivery" aria-label="Levering"><div class="credit-none-cell"><span aria-hidden="true">—</span>Geen levering · creditnota</div></section> }
             @else if (reportBacked(data)) { <!-- From Veilingverkopen: the stock left with the meldingen; nothing to deliver. --> }
+            @else if (isServiceDoc()) { <!-- A service: nothing to deliver. --> }
             @else {<section class="section-card erp-workspace__section" id="sales-delivery" aria-labelledby="delivery-details-title">
               <header class="section-card__head">
                 <div><span class="section-kicker">Logistiek</span><h2 id="delivery-details-title">Levering</h2></div>
@@ -739,9 +787,9 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               <div class="details-grid">
                 <div class="detail-item"><span>Leverland</span><strong>{{ countryName() }}</strong></div>
                 <div class="detail-item"><span>Incoterm</span><strong>{{ data.order.incoterm || '—' }}</strong></div>
-                <div class="detail-item"><span>Verzendwijze</span><strong>{{ isLooseCartons(data) ? 'Losse dozen' : 'Pallets' }}</strong></div>
+                <div class="detail-item"><span>Verzendwijze</span><strong>{{ isLooseCartons(data) ? 'Losse dozen' : loadWords(data).list }}</strong></div>
                 @if (!isLooseCartons(data)) {
-                  <div class="detail-item"><span>Pallets</span><strong>{{ palletCount(data) | num }}</strong></div>
+                  <div class="detail-item"><span>{{ loadWords(data).list }}</span><strong>{{ palletCount(data) | num }}</strong></div>
                 }
                 <div class="detail-item"><span>Dozen</span><strong>{{ data.priced.totals.cartons | num }}</strong></div>
                 <div class="detail-item"><span>Volume</span><strong>{{ data.priced.totals.cbm | cbm }}</strong></div>
@@ -749,6 +797,9 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 <div class="detail-item"><span>Vracht · {{ freightStrategyLabel(data) }}</span><strong>{{ freightLabel(data) }}</strong></div>
                 <div class="detail-item"><span>Levertermijn</span><strong>{{ deliveryState(data) }}</strong></div>
               </div>
+              @if (can3dOrder()) {
+                <button class="btn btn--block delivery-3d" type="button" aria-haspopup="dialog" (click)="pallets3d.set(0)">{{ loadWords(data).list }} in 3D bekijken</button>
+              }
             </section>
             }
 
@@ -763,7 +814,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               } @else {
               <header><span class="section-kicker">Controle</span><h2>Totalen</h2></header>
               <dl class="totals-list">
-                <div><dt>Goederen</dt><dd>{{ data.priced.totals.goodsTotal | eur: 2 }}</dd></div>
+                @if (!isServiceDoc()) { <div><dt>Goederen</dt><dd>{{ data.priced.totals.goodsTotal | eur: 2 }}</dd></div> }
                 <!-- The same rows as the editor's Prijsopbouw: how the goods figure came about. -->
                 @if (data.priced.totals.lineDiscountTotal || data.priced.totals.orderDiscountAmount) {
                   <div><dt>Bruto</dt><dd>{{ data.priced.totals.gross | eur: 2 }}</dd></div>
@@ -780,7 +831,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 @if ((data.priced.extraLines ?? []).length) {
                   <div><dt>Andere regels</dt><dd>{{ data.priced.totals.extraLinesTotal | eur: 2 }}</dd></div>
                 }
-                @if (!isCreditNote() && (!reportBacked(data) || data.priced.totals.freight + data.priced.totals.handling)) {
+                @if (!isCreditNote() && !isServiceDoc() && (!reportBacked(data) || data.priced.totals.freight + data.priced.totals.handling)) {
                 <div><dt>Vracht <small>{{ freightStrategyLabel(data) }}</small></dt><dd>{{ freightAmount(data) }}</dd></div>
                 <div><dt>Handling</dt><dd>{{ data.priced.totals.handling | eur: 2 }}</dd></div>
                 }
@@ -788,7 +839,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 <div><dt>BTW {{ data.priced.totals.vatRatePct | pct: 0 }}</dt><dd>{{ data.priced.totals.vatAmount | eur: 2 }}</dd></div>
                 <div class="totals-list__incl"><dt>Inclusief BTW</dt><dd>{{ data.priced.totals.totalInclVat | eur: 2 }}</dd></div>
               </dl>
-              @if (!isCreditNote()) {
+              @if (!isCreditNote() && !isServiceDoc()) {
               <div class="totals-profit">
                 <div><b>{{ isPartnerDocument(data.order) ? 'Gerealiseerd resultaat' : 'Winst' }}</b><strong [class.negative]="displayedProfit(data) < 0">{{ displayedProfit(data) | eur: 2 }}</strong></div>
                 <small>{{ isAdvance(data.order) ? 'Voorschot = financiering' : isPartnerDocument(data.order) ? 'Resultaat bij uitgegeven afrekening' : 'Goederenwinst vóór vrachtkosten' }}</small>
@@ -842,8 +893,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     </button>
                   }
                   <button class="btn btn--block" [class.btn--primary]="!invoiceFirst(data)" type="button" [disabled]="sendingQuote() || allProductsUnavailable()"
-                          (click)="sendSheetOpen.set(true)">
-                    {{ sendForApproval() ? 'Versturen ter goedkeuring…' : data.order.sentAt ? 'Nieuwe versie versturen…' : 'Offerte versturen…' }}
+                          (click)="openSendSheet()">
+                    {{ sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur versturen…' : 'Versturen ter goedkeuring…') : sendForApproval() ? 'Versturen ter goedkeuring…' : data.order.sentAt ? 'Nieuwe versie versturen…' : 'Offerte versturen…' }}
                   </button>
                   @if (canCreateInvoice(data) && !invoiceFirst(data)) {
                     <button class="btn btn--block" type="button" [disabled]="invoiceBusy() || sendingQuote()"
@@ -854,12 +905,19 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 } @else if (data.order.status === 'GEACCEPTEERD' && !invoiceBlockedByOrder(data)) {
                   <button class="btn btn--primary btn--block" type="button" [disabled]="invoiceBusy()"
                           (click)="makeInvoice(data)">
-                    {{ advanceAgreement() ? 'Voorschotfacturen beheren' : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
+                    {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
                   </button>
                 } @else {
                   <a class="btn btn--primary btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
                     {{ actionLabel() }}
                   </a>
+                  @if (canCreateInvoice(data)) {
+                    <!-- Sent and not answered: the confirm notes that the customer agreed outside the link. -->
+                    <button class="btn btn--block" type="button" [disabled]="invoiceBusy() || sendingQuote()"
+                            (click)="makeInvoice(data)">
+                      {{ invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
+                    </button>
+                  }
                 }
               </section>
 
@@ -1024,6 +1082,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       <app-sheet [title]="sendCopy()?.title ?? (isCreditNote() ? 'Creditnota versturen' : isInvoice() ? 'Factuur versturen' : 'Offerte versturen')"
                  (closed)="sendSheetOpen.set(false)">
         <div body>
+          @if (sendChoice()) {
+            <!-- A taken website order: the invoice (the customer agreed) or this version for approval. -->
+            <app-web-order-send-choice [view]="data" variant="ios" [(mode)]="sendMode" [(agreedVia)]="sendAgreedVia" />
+          } @else {
           <p class="small muted" style="margin-bottom:14px">
             {{ sendCopy()?.body ?? (isCreditNote()
                 ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.'
@@ -1031,6 +1093,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 ? 'De klant krijgt de factuur-PDF in bijlage, met de betaalgegevens in de mail.'
                 : 'De klant krijgt de PDF in bijlage en een link om online te tekenen of een wijziging voor te stellen.') }}
           </p>
+          }
           <div class="field">
             <label for="view-send-message">Persoonlijk bericht</label>
             <textarea class="textarea" id="view-send-message" rows="3"
@@ -1040,8 +1103,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </div>
         <div foot style="display:contents">
           <button class="btn" type="button" (click)="sendSheetOpen.set(false)">Annuleren</button>
-          <button class="btn btn--primary" type="button" [disabled]="sendingQuote() || allProductsUnavailable()"
-                  (click)="sendFromView()">{{ sendingQuote() ? 'Bezig…' : (sendCopy()?.confirm ?? 'Versturen') }}</button>
+          <button class="btn btn--primary" type="button" [disabled]="sendingQuote() || allProductsUnavailable() || sendConfirmBlocked()"
+                  (click)="confirmSendFromView()">{{ sendingQuote() ? 'Bezig…' : sendConfirmLabel() }}</button>
         </div>
       </app-sheet>
     }
@@ -1101,6 +1164,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     }
   `,
   styles: [`
+    .delivery-3d{margin-top:12px}
     .unavailable-model-label{color:#765017!important;font-weight:650}
     .sales-line--unavailable{background:color-mix(in srgb,var(--surface) 92%,#d59625)}
     .line-unavailable{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border:1px solid #e2cda8;border-radius:14px;background:#fffaf1;color:#765017}
@@ -1125,8 +1189,6 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       .sales-hero__identity { display:flex;flex-direction:column;align-items:center }
       .sales-hero__top .sales-hero__badges { justify-content:center }
     }
-    .sales-hero h1 a { color:inherit;text-decoration:none }
-    .sales-hero h1 a:active { opacity:.75 }
     .eyebrow,.section-kicker { color:var(--rose);font-size:9.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase }
     .sales-hero .eyebrow { color:#efb8c4 }
     .sales-hero h1 { margin:3px 0 0;color:#fff;font-size:clamp(21px,6vw,30px);line-height:1.14;letter-spacing:-.03em }
@@ -1263,7 +1325,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .hero-details { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px }
     @media (min-width: 1024px), (min-width: 680px) and (hover: hover) { .hero-details { grid-template-columns:repeat(4,minmax(0,1fr)) } }
     .hero-details>* { display:grid;gap:1px;padding:8px 11px;border-radius:11px;background:rgb(255 255 255/.08);color:inherit;text-decoration:none;align-content:center }
-    .hero-details a:active { background:rgb(255 255 255/.16) }
+    .hero-details>button { width:100%;min-width:0;border:0;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent }
+    .hero-details :is(a,button):active { background:rgb(255 255 255/.16) }
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) { .hero-details__pay small { display:none } }
     .hero-details small { color:rgb(255 255 255/.6);font-size:9px;font-weight:750;letter-spacing:.06em;text-transform:uppercase }
     .hero-details b { color:#fff;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
@@ -1314,7 +1377,11 @@ export class SalesView {
   readonly splitBusy = signal(false);
   readonly splitBlockReason = salesSplitBlockReason;
   readonly isPartner = isPartnerDocument;
-  canDeactivate(): boolean { return !this.splitBusy(); }
+  canDeactivate(): boolean {
+    /* Leaving: the 3D over the screen goes first. */
+    this.pallets3d.set(null);
+    return !this.splitBusy();
+  }
   @HostListener('window:beforeunload', ['$event'])
   warnBeforeUnload(event: BeforeUnloadEvent): void {
     if (!this.splitBusy()) return;
@@ -1362,6 +1429,8 @@ export class SalesView {
 
   /* ---- credit notes ---------------------------------------------------- */
   readonly isCreditNote = computed(() => isCreditNote(this.view()?.order));
+  /** A service by choice (Btw-regeling › Dienst): nothing is shipped, so no Levering, freight or goods profit. */
+  readonly isServiceDoc = computed(() => isServiceTreatment(this.view()?.priced.totals.vatTreatment));
   /** A credit note corrects an invoice; it tells no margin or profit story anywhere. Quotes and invoices keep theirs. */
   readonly showsMargin = computed(() => !this.isCreditNote());
   readonly canCreateCredit = computed(() => canCreateCreditNote(this.view()));
@@ -1512,6 +1581,13 @@ export class SalesView {
   readonly loadError = signal('');
   readonly downloading = signal(false);
   readonly pdfSheet = signal(false);
+  /** The pallet (from 0) the 3D view of the order's pallets opened on; null while it is shut. */
+  readonly pallets3d = signal<number | null>(null);
+  /** The order's pallets in 3D, also once its transport no longer changes (the warehouse loads from it). */
+  readonly can3dOrder = computed(() => {
+    const data = this.view();
+    return !!data && this.products().length > 0 && orderPallets3d(data).length > 0;
+  });
   readonly pdfInitialChoice = signal<SalesPdfChoice | null>(null);
   readonly copyingLink = signal(false);
   readonly deleting = signal(false);
@@ -1593,6 +1669,7 @@ export class SalesView {
     if (data.webOrder?.customerEditable) return 'Bestelling in verwerking nemen';
     if (data.webOrder?.customerCancelledAt) return 'Door klant geannuleerd';
     if (data.webOrder && data.order.status === 'GEACCEPTEERD' && !webOrderInvoiceable(data)) return 'Nieuwe kopie ter goedkeuring';
+    if (data.webOrder && webOrderSendChoice(data)?.defaultMode === 'invoice' && data.order.status === 'CONCEPT') return 'Factuur naar de klant';
     if (data.webOrder && webOrderNeedsApproval(data)) return 'Bestelling ter goedkeuring naar de klant';
     if (data.order.docType === 'CREDITNOTA') return this.creditStep()?.title ?? 'Creditnota';
     if (data.order.status === 'CONCEPT' && salesAllProductsUnavailable(data)) return 'Wacht op beschikbare producten';
@@ -1606,7 +1683,7 @@ export class SalesView {
     }
     if (data.order.status === 'CONCEPT') return data.order.sentAt
       ? 'Nieuwe versie naar de klant' : 'Offerte naar de klant';
-    if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data) ? 'Voorschotfacturen beheren' : invoiceActionLabel(data, 'Factuur maken');
+    if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data) ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Gefactureerd' : invoiceActionLabel(data, 'Factuur maken');
     if (data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
       return 'Reactie van de klant volgen';
     }
@@ -1621,7 +1698,10 @@ export class SalesView {
     if (data.webOrder?.customerEditable) return 'De klant kan nog wijzigen. Neem ze in verwerking om te bewerken, te versturen of te factureren.';
     if (data.webOrder?.customerCancelledAt) return 'De klant annuleerde deze bestelling op de website; heropenen kan niet.';
     if (data.webOrder && data.order.status === 'GEACCEPTEERD' && !webOrderInvoiceable(data)) return 'De cijfers wijken af van de versie waarmee de klant akkoord ging. Maak via Beheren een nieuwe kopie en verstuur die ter goedkeuring.';
-    if (data.webOrder && webOrderNeedsApproval(data)) return 'Deze bestelling wijkt af van wat de klant bestelde of werd al eens verstuurd. Verstuur ze ter goedkeuring; factureren kan na akkoord.';
+    if (data.webOrder && webOrderSendChoice(data)?.defaultMode === 'invoice' && data.order.status === 'CONCEPT') return webOrderSendChoice(data)!.needsAgreement
+      ? 'Gewijzigd t.o.v. de bestelling. Ging de klant akkoord, stuur dan de factuur; anders ter goedkeuring.'
+      : 'Gelijk aan de bestelling: de factuur kan meteen naar de klant.';
+    if (data.webOrder && webOrderNeedsApproval(data)) return 'Deze bestelling wijkt af van wat de klant bestelde of werd al eens verstuurd. Verstuur ze ter goedkeuring, of maak de factuur als de klant buiten de link akkoord ging.';
     if (data.order.docType === 'CREDITNOTA') return this.creditStep()?.help ?? '';
     if ((data.order.docType ?? 'OFFERTE') === 'FACTUUR' && (data.creditedEur ?? 0) > 0 && data.creditedEur! >= Math.abs(data.paymentSummary?.invoiceTotalEur ?? data.priced.totals.totalInclVat) - 0.005) return 'De creditnota nam de hele factuur terug; er valt niets meer te ontvangen.';
     if (data.order.status === 'CONCEPT' && salesAllProductsUnavailable(data)) return 'Dit concept blijft bewaard. Herstel minstens één product via Bewerken om het document uit te geven of te versturen.';
@@ -1635,12 +1715,16 @@ export class SalesView {
     if (data.order.status === 'CONCEPT') return advanceAgreementFor(data)
       ? 'Controleer de afspraken. De voorschotfacturen maak je per termijn bij het betaalplan.'
       : 'Verstuur deze offerte of maak meteen een conceptfactuur. Bij omzetting wordt de offerte gearchiveerd; er gaat geen e-mail uit.';
+    const made = data.order.status === 'GEACCEPTEERD' && !advanceAgreementFor(data) ? quoteSettlement(data) : null;
+    if (made) return `Factuur ${made.number}${made.state ? ` · ${made.state}` : ''}. De offerte is ermee afgerond.`;
     if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data)
       ? 'Maak per afgesproken termijn een voorschotfactuur op de inkooporder. De slotfactuur volgt na verkoop.'
       : liveAdvances(data).length ? 'De slotfactuur neemt de offerte over en trekt de uitgereikte voorschotfacturen af; de btw volgt het saldo.'
       : 'Bevries deze afspraken in een nieuwe verkoopfactuur.';
     if (data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
-      return 'De klantlink blijft actief. Open Beheren alleen als je een nieuwe versie wilt voorbereiden.';
+      return canCreateInvoiceFromQuote(data)
+        ? 'De klantlink blijft actief. Ging de klant buiten de link akkoord? Maak dan de factuur.'
+        : 'De klantlink blijft actief. Open Beheren alleen als je een nieuwe versie wilt voorbereiden.';
     }
     return 'Open Beheren om deze status of een nieuwe versie verder af te handelen.';
   }
@@ -1801,6 +1885,47 @@ export class SalesView {
   readonly sendSheetOpen = signal(false);
   readonly sendMessage = signal('');
   readonly sendingQuote = signal(false);
+  /** The send sheet of a taken website order: the invoice or the approval, and how the customer agreed. */
+  readonly sendChoice = computed(() => webOrderSendChoice(this.view()));
+  readonly sendMode = signal<WebOrderSendMode>('invoice');
+  readonly sendAgreedVia = signal<WebOrderAgreement | null>(null);
+  readonly sendsInvoice = computed(() => !!this.sendChoice() && this.sendMode() === 'invoice');
+  readonly sendConfirmLabel = computed(() => this.sendsInvoice() ? 'Factuur versturen' : (this.sendCopy()?.confirm ?? 'Versturen'));
+  readonly sendConfirmBlocked = computed(() => this.sendsInvoice() && !webOrderInvoiceReady(this.sendChoice(), this.sendAgreedVia()));
+
+  /** The quote's send sheet starts on what the order allows: the invoice when it can go, else the approval. */
+  openSendSheet(): void {
+    this.sendMode.set(this.sendChoice()?.defaultMode ?? 'approval');
+    this.sendAgreedVia.set(null);
+    this.sendSheetOpen.set(true);
+  }
+
+  confirmSendFromView(): void {
+    if (this.sendsInvoice()) void this.sendInvoiceFromView();
+    else void this.sendFromView();
+  }
+
+  /** "Factuur versturen" on a taken website order: agreement, invoice and mail in one call; then the invoice opens. */
+  async sendInvoiceFromView(): Promise<void> {
+    const data = this.view();
+    if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
+    const choice = webOrderSendChoice(data);
+    if (!webOrderInvoiceReady(choice, this.sendAgreedVia())) return;
+    this.sendingQuote.set(true);
+    try {
+      const invoice = await this.sales.invoiceWebOrder(data.order.id,
+        { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage().trim() }, webOrderRevision(data));
+      this.sendSheetOpen.set(false);
+      this.sendMessage.set('');
+      void this.work.refresh(true);
+      this.ui.toast(`Factuur ${invoice.order.number} verstuurd naar de klant`);
+      await this.routerNav.navigate(['/sales', invoice.order.id]);
+    } catch (failure: unknown) {
+      this.actionFailed(failure, 'Factuur versturen mislukt', data.order.id);
+    } finally {
+      this.sendingQuote.set(false);
+    }
+  }
 
   /** The next step without opening the editor: the quote leaves from here. */
   async sendFromView(): Promise<void> {
@@ -1808,7 +1933,12 @@ export class SalesView {
     if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
     this.sendingQuote.set(true);
     try {
-      this.show(await this.sales.sendQuote(data.order.id!, this.sendMessage().trim(), webOrderRevision(data)));
+      /* An invoice under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
+      const message = this.sendMessage().trim();
+      const sent = await leaveInvoice(this.ui, 'mail',
+        (belowMinimumAccepted) => this.sales.sendQuote(data.order.id!, message, webOrderRevision(data), belowMinimumAccepted));
+      if (!sent) return;
+      this.show(sent);
       this.sendSheetOpen.set(false);
       this.sendMessage.set('');
       this.ui.toast(webOrderSendCopy(data)?.toast ?? (data.order.docType === 'CREDITNOTA' ? 'Creditnota verstuurd' : this.isInvoice() ? 'Factuur verstuurd' : 'Offerte verstuurd'));
@@ -1849,7 +1979,7 @@ export class SalesView {
     if (isAdvanceDocument(order) || isAdvanceBillingInvoice(this.view())) {
       return advanceInvoiceJourney(order, this.view()?.paymentSummary?.status);
     }
-    return invoiceJourney(order, this.view()?.paymentSummary?.status, isReportBacked(this.view()));
+    return invoiceJourney(order, this.view()?.paymentSummary?.status, isReportBacked(this.view()), !(order.lines ?? []).length);
   }
 
   makeInvoice(data: SalesOrderView): void {
@@ -1864,7 +1994,7 @@ export class SalesView {
       return;
     }
     if (!canCreateInvoiceFromQuote(data)) return;
-    const confirm = invoiceConfirmOptions(data, escapeHtml);
+    const confirm = invoiceConfirmOptions(data, escapeHtml, invoiceNotesAgreement(data));
     if ('refused' in confirm) { this.ui.toast(confirm.refused, 'err'); return; }
     this.ui.confirm(confirm, () => { void this.createInvoice(data); });
   }
@@ -1887,7 +2017,7 @@ export class SalesView {
     this.invoiceBusy.set(true);
     try {
       /* The revision of this screen's copy, read inline: the node tests run this method without its imports. */
-      const invoice = await this.sales.createInvoiceFrom(data.order.id!, data.webOrder?.revision ?? null);
+      const invoice = await this.sales.createInvoiceFrom(data.order.id!, data.webOrder?.revision ?? null, invoiceNotesAgreement(data));
       void this.work.refresh(true);
       this.ui.toast(`${invoice.order.number} aangemaakt · niet verstuurd`);
       await this.routerNav.navigate(['/sales', invoice.order.id]);
@@ -1904,7 +2034,10 @@ export class SalesView {
     if (this.invoiceBusy() || this.allProductsUnavailable()) return;
     this.invoiceBusy.set(true);
     try {
-      this.view.set(await this.sales.markInvoiceSent(data.order.id!));
+      const updated = await leaveInvoice(this.ui, 'mark',
+        (belowMinimumAccepted) => this.sales.markInvoiceSent(data.order.id!, belowMinimumAccepted));
+      if (!updated) return;
+      this.view.set(updated);
       this.ui.toast(data.order.docType === 'CREDITNOTA' ? 'Creditnota staat op verstuurd' : 'Factuur staat op verstuurd');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Status wijzigen mislukt'), 'err');
@@ -2012,6 +2145,11 @@ export class SalesView {
   constructor() {
     /* Lines name each product's unit ("16 bowls"); "stuks" until the list arrives. */
     void this.catalog.unitNames().catch(() => undefined);
+    /* Another document in this screen (a link in the customer's price popup): the open customer sheet was the old one's. */
+    effect(() => {
+      this.id();
+      untracked(() => this.customerSheet.set(null));
+    });
     effect(() => {
       const orderId = Number(this.id());
       if (Number.isInteger(orderId) && orderId > 0) void this.load(orderId);
@@ -2035,6 +2173,8 @@ export class SalesView {
     this.loading.set(true);
     this.loadError.set('');
     this.view.set(null);
+    /* The 3D belonged to the document that was there: it must not open again by itself on the next one. */
+    this.pallets3d.set(null);
     this.portalLink.set(null);
     this.openLine.set(null);
     this.openProductGroups.set(new Set());
@@ -2102,6 +2242,29 @@ export class SalesView {
     return linePriceState(saved, line, this.lineUnit(line.productId).singular);
   }
 
+  /**
+   * "Als klantprijs bewaren" (Emre, 2026-11-25), as in the editor: the saved lines' typed prices that are not the
+   * customer's price of today, on a document that takes the customer's prices (the editor's pinsAgreedPrices: a
+   * customer, a regular document, no advance invoice, no split part); not while a website order is still the
+   * customer's to change. Nothing on the document changes here: only the customer's prices.
+   */
+  readonly customerPriceCandidates = computed<CustomerPriceCandidate[]>(() => {
+    const data = this.view();
+    if (!data || data.order.customerId == null || !this.customerPricesApply() || data.advanceBilling?.stage === 'ADVANCE'
+        || data.fulfillment || data.webOrder?.customerEditable) return [];
+    return customerPriceCandidates(data.order, data.priced.lines, this.products(), (productId) => this.lineUnit(productId).singular);
+  });
+  readonly customerPriceSaveOpen = signal(false);
+
+  /** The lines' figures follow the stored prices at once; the lines themselves stay as they are. */
+  customerPricesSaved(event: CustomerPricesSaved): void {
+    this.customerPriceSaveOpen.set(false);
+    const current = this.view();
+    if (!current) return;
+    this.view.set({ ...current, priced: { ...current.priced, lines: current.priced.lines.map((line) =>
+      event.prices.has(line.productId) ? { ...line, customerUnitPriceEur: event.prices.get(line.productId)! } : line) } });
+  }
+
   readonly priceSummary = linePriceSummary;
   readonly priceFigures = linePriceFigures;
   /** Nothing can be changed here, so an older pin names the customer's price of today. */
@@ -2140,6 +2303,28 @@ export class SalesView {
     return this.customer()?.company || 'Geen klant';
   }
 
+  /**
+   * The customer sheet over the document ("Klant bewerken", the sheet of Klanten), opened from the customer's name or
+   * the Contact detail. It holds the customer as it was when it opened: a list read again behind it never resets it.
+   */
+  readonly customerSheet = signal<Customer | null>(null);
+
+  openCustomer(): void {
+    const customer = this.customer();
+    if (customer) this.customerSheet.set(customer);
+  }
+
+  /** The sheet stored the customer: the cached list and the document are read again (the server prices it with the record). */
+  customerSaved(): void {
+    this.customerSheet.set(null);
+    void this.sales.customers().then((customers) => this.customers.set(customers)).catch(() => undefined);
+    const orderId = this.view()?.order.id;
+    if (orderId == null) return;
+    void this.sales.order(orderId).then((fresh) => {
+      if (this.view()?.order.id === orderId) this.show(fresh, false);
+    }).catch(() => undefined);
+  }
+
   countryName(): string {
     return this.country()?.name || this.view()?.order.countryCode || 'Geen leverland';
   }
@@ -2161,6 +2346,16 @@ export class SalesView {
     return shippedPallets(data.priced.totals);
   }
 
+  /** The words of the order's carrier: pallet / pallets, or kar / karren on the Deense kar. */
+  loadWords(data: SalesOrderView): CarrierWords {
+    return carrierWords(data.order.palletProfile);
+  }
+
+  /** "pallet" or "pallets" ("kar" or "karren") for a count of the order's carriers. */
+  loadNoun(data: SalesOrderView, count: number): string {
+    return carrierNoun(count, this.loadWords(data));
+  }
+
   isLooseCartons(data: SalesOrderView): boolean {
     return data.order.loadMode === 'LOOSE_CARTONS';
   }
@@ -2168,7 +2363,7 @@ export class SalesView {
   freightStrategyLabel(data: SalesOrderView): string {
     if (data.order.freight === 'TE_BEPALEN') return 'later bepalen';
     const strategy = data.order.freightPricingStrategy
-      ?? (data.order.manualFreightEur != null ? 'FIXED' : 'COUNTRY_PALLET');
+      ?? (data.order.manualFreightEur != null || isKarOrder(data.order) ? 'FIXED' : 'COUNTRY_PALLET');
     if (strategy === 'PER_CBM') return 'per m³';
     if (strategy === 'FIXED') return 'vast bedrag';
     if (strategy === 'CARRIER') return 'staffel verzendorganisatie';
@@ -2214,20 +2409,28 @@ export class SalesView {
   }
 
   freightLabel(data: SalesOrderView): string {
+    if (this.karFreightOpen(data)) return 'nog in te vullen';
     return data.order.freight === 'TE_BEPALEN'
       ? 'Nog te bepalen'
       : new EurPipe().transform(data.priced.totals.freight, 2);
   }
 
   freightAmount(data: SalesOrderView): string {
+    if (this.karFreightOpen(data)) return 'nog in te vullen';
     return data.order.freight === 'TE_BEPALEN'
       ? 'open post'
       : new EurPipe().transform(data.priced.totals.freight, 2);
   }
 
+  /** A kar order on Vast bedrag without its amount, as the switch to the kar leaves it: "nog in te vullen", never "€ 0,00". */
+  private karFreightOpen(data: SalesOrderView): boolean {
+    return isKarOrder(data.order) && freightGap(data.order) !== null;
+  }
+
   vatLabel(data: SalesOrderView): string {
     return data.priced.totals.vatLegalMention
-      || `${new PctPipe().transform(data.priced.totals.vatRatePct, 0)} · ${data.priced.totals.vatTreatment.toLowerCase()}`;
+      || `${new PctPipe().transform(data.priced.totals.vatRatePct, 0)} · ${isServiceTreatment(data.priced.totals.vatTreatment)
+        ? vatTreatmentLabel(data.priced.totals.vatTreatment) : data.priced.totals.vatTreatment.toLowerCase()}`;
   }
 
   signedMoney(value: number): string {
@@ -2346,6 +2549,8 @@ export class SalesView {
   statusOf = statusOf;
   cls = statusClass;
   readonly websiteRequest = isWebsiteQuoteRequest;
+  /** A website request: whether the customer already saw prices on the website, as the intake stored it. */
+  readonly websitePricesSeen = websitePricesSeen;
 
   /**
    * A quotation goes straight to its settings. An invoice first shows the

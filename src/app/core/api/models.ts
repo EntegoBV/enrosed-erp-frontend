@@ -13,9 +13,10 @@ export type MarkupMode = 'PRODUCT' | 'ORDER' | 'CONTAINER_COST';
 /** How a container-level cost is shared out; MANUAL is the buyer's own split per line, for the Enrosed kost only. */
 export type Allocation = 'CBM' | 'VALUE' | 'PIECES' | 'MANUAL' | 'SEPARATE';
 export type LoadMode = 'PALLETS' | 'LOOSE_CARTONS';
-export type PalletProfile = 'EURO_120X80' | 'BLOCK_120X100' | 'HALF_80X60';
-/** How the automatic pallets count: products stacked together, or every product on pallets of its own. */
-export type PalletRule = 'STRICT' | 'MIXED';
+/** What the omdozen go on: a pallet type, or the Deense kar (DEENSE_KAR, 2026-11-25: 127 × 54,5 cm, 450 kg, the order's words say kar / karren). */
+export type PalletProfile = 'EURO_120X80' | 'BLOCK_120X100' | 'HALF_80X60' | 'DEENSE_KAR';
+/** How the automatic pallets count. STRICT: every product on pallets of its own; MIXED: whole layers stacked together; PACKED (2026-11-25): pallet by pallet as full as it goes. */
+export type PalletRule = 'STRICT' | 'MIXED' | 'PACKED';
 export type FreightPricingStrategy = 'COUNTRY_PALLET' | 'PER_CBM' | 'FIXED' | 'CARRIER' | 'PICKUP';
 /** A quote proposes, an invoice claims, a credit note reduces an invoice's claim (positive lines, the sign in the type). */
 export type DocumentType = 'OFFERTE' | 'FACTUUR' | 'CREDITNOTA';
@@ -252,7 +253,8 @@ export interface PhotoDto {
   leadFor?: PhotoRole[];
 }
 
-export type PhotoRole = 'WEBSITE' | 'CATALOGUE';
+/** DOCUMENT = chosen by hand for quotes and invoices; it publishes nothing. */
+export type PhotoRole = 'WEBSITE' | 'CATALOGUE' | 'DOCUMENT';
 
 export interface PhotoRendition {
   url: string;
@@ -290,10 +292,12 @@ export type ProductPhotoKind = 'SERIES' | 'OWN';
 /** Which colours a photo applies to, seen from the product the overview was asked for. */
 export type ProductPhotoScope = 'THIS_VARIANT' | 'ALL_VARIANTS' | 'OTHER_VARIANT';
 /**
- * The choices the owner makes per colour (MAIN, CATALOGUE_VARIANT) or per series (the others).
- * MAIN is the website lead of this SKU and therefore also the photo on quotes and invoices.
+ * The choices the owner makes per colour (MAIN, CATALOGUE_VARIANT, DOCUMENTS) or per series (the others).
+ * MAIN is the website lead of this SKU. DOCUMENTS is the photo of quotes and invoices, chosen by
+ * hand; without it they take the colour's catalogue photo. A server from before 2026-12 knows no
+ * DOCUMENTS: there MAIN was also the photo on quotes and invoices.
  */
-export type ProductPhotoRoleKey = 'MAIN' | 'QUOTE' | 'CATALOGUE_VARIANT' | 'CATALOGUE_OVERVIEW' | 'CATALOGUE_DETAIL';
+export type ProductPhotoRoleKey = 'MAIN' | 'QUOTE' | 'CATALOGUE_VARIANT' | 'CATALOGUE_OVERVIEW' | 'CATALOGUE_DETAIL' | 'DOCUMENTS';
 
 /** Effective public visibility after the projection rules, not merely the selected channels. */
 export interface ProductPhotoVisibility {
@@ -339,17 +343,17 @@ export interface ProductPhotoOverviewPhoto {
   familyPosition: number | null;
   ownPosition: number | null;
   /**
-   * Every colour of the series that stored this photo as its website or
-   * catalogue choice; absent from older servers.
+   * Every colour of the series that stored this photo as its website,
+   * catalogue or documents choice; absent from older servers.
    */
   chosenFor?: PhotoChosenFor[];
 }
 
-/** A colour that stored a photo as its own choice (MAIN = website, quotes and invoices). */
+/** A colour that stored a photo as its own choice (MAIN = website, DOCUMENTS = quotes and invoices). */
 export interface PhotoChosenFor {
   productId: number;
   variantLabel: string;
-  role: 'MAIN' | 'CATALOGUE_VARIANT';
+  role: 'MAIN' | 'CATALOGUE_VARIANT' | 'DOCUMENTS';
 }
 
 /**
@@ -368,7 +372,9 @@ export type PhotoPlaceReason =
   | 'SAME_AS_LARGE_PHOTO'
   | 'NOT_PUBLISHED_FOR_WEBSITE' | 'NOT_PUBLISHED_FOR_CATALOGUE' | 'NOT_PUBLISHABLE'
   | 'ALL_COLOURS_PHOTO_NOT_USED_PER_COLOUR' | 'SINGLE_COLOUR_SERIES'
-  | 'CHOICE_NOT_AVAILABLE' | 'PHOTO_UNREADABLE';
+  | 'CHOICE_NOT_AVAILABLE' | 'PHOTO_UNREADABLE'
+  /* Documents only: the colour's catalogue choice, or its website choice, decides. */
+  | 'CATALOGUE_CHOICE' | 'WEBSITE_CHOICE';
 
 /** What one place (website, catalogue, documents) really shows, resolved by the server. */
 export interface PhotoPlace {
@@ -1792,6 +1798,133 @@ export interface PurchaseOrderView {
   invoices?: PurchaseInvoice[];
   /** Invoice files of the container that have no invoice data yet. */
   invoiceFiles?: PurchaseInvoiceFile[];
+  /** The arrival set by hand (Aankomst sheet); missing on an older server. */
+  arrival?: PurchaseArrival | null;
+}
+
+/**
+ * The arrival set by hand. The container's day is order.expectedArrival; containerAt its hour at the port
+ * ("08:30"). containerByHand: set by hand while the order has track & trace, so tracking leaves it alone.
+ * warehouseOn / warehouseAt: when it is expected at the place it is unloaded at ("Lossen op", Zaltbommel).
+ */
+export interface PurchaseArrival {
+  containerAt: string | null;
+  containerByHand: boolean;
+  warehouseOn: string | null;
+  warehouseAt: string | null;
+  /**
+   * The day the linked ship arrived at the port of destination, from its port calls ("schip aangekomen", never
+   * "container gelost"); missing on a server before 2026-11-16.
+   */
+  portArrivedOn?: string | null;
+  /**
+   * The departure day (order.shippedOn) was set by hand in the sheet, so tracking leaves it alone until a bill of
+   * lading's day or a status step back. Always a boolean on a server with the departure by hand, missing on an
+   * older one: its presence is how the screens know the server takes the day (departureOnServer).
+   */
+  departureByHand?: boolean;
+}
+
+/**
+ * The Aankomst sheet's save. containerByHand counts while the order has track & trace: true keeps the day and
+ * hour sent (Zelf instellen), false lets track & trace follow (the hour goes).
+ */
+export interface PurchaseArrivalRequest {
+  containerOn: string | null;
+  containerAt: string | null;
+  containerByHand: boolean;
+  warehouseOn: string | null;
+  warehouseAt: string | null;
+  /**
+   * The departure day ("yyyy-mm-dd") the user set; sent only then, so a request that carries it means "by hand".
+   * Left out, the server leaves the departure alone.
+   */
+  shippedOn?: string | null;
+}
+
+/* ---- track & trace from the bill of lading (2026-11-16): GET/POST /api/purchase-orders/{id}/bill-of-lading ---- */
+
+/**
+ * One document of the dossier as the server read it. readable: it counts as a bill of lading and its facts
+ * are filled; otherwise note says in Dutch why not (no PDF, a scan without text, no bill recognised).
+ */
+export interface BillDocumentReading {
+  documentId: number;
+  filename: string;
+  label: string | null;
+  kind: DocumentKind;
+  kindLabel: string;
+  addedAt: string;
+  readable: boolean;
+  note: string | null;
+  /** A draft bill: its ship can still change. */
+  draft: boolean;
+  carrier: string | null;
+  billNumber: string | null;
+  containers: string[];
+  vessel: string | null;
+  voyage: string | null;
+  portOfLoading: string | null;
+  portOfDischarge: string | null;
+  /** "Laden on board" (yyyy-mm-dd); only a final bill has it. */
+  onBoard: string | null;
+  issuedOn: string | null;
+}
+
+/**
+ * What taking over one readable bill would change, worked out by the server (the apply works it out again and
+ * never trusts these values). imo: the ship's IMO when the ERP knows it, from the order's own link ('LINKED') or
+ * from a ship linked before under this name ('KNOWN'); null when the user has to type it once.
+ */
+export interface BillProposal {
+  documentId: number;
+  reference: string | null;
+  referenceChanges: boolean;
+  vessel: string | null;
+  voyage: string | null;
+  imo: string | null;
+  imoFrom: 'LINKED' | 'KNOWN' | null;
+  shipChanges: boolean;
+  /** The ship and voyage stored with the order as "what the B/L names" would change (a draft stores none). */
+  billShipChanges: boolean;
+  shippedOn: string | null;
+  shippedOnChanges: boolean;
+  /** The bill's ports and the order's are not the same places, in words; null when they agree. */
+  portNote: string | null;
+  warnings: string[];
+}
+
+/** The order as it stands, beside the proposals. vesselName: null while no feed named the linked ship. */
+export interface BillCurrent {
+  trackingReference: string | null;
+  shippedOn: string | null;
+  status: PurchaseOrder['status'];
+  vesselImo: string | null;
+  vesselName: string | null;
+  departurePort: string | null;
+  destinationPort: string | null;
+  billVessel: string | null;
+  billVoyage: string | null;
+}
+
+export interface BillOverview {
+  orderId: number;
+  current: BillCurrent;
+  documents: BillDocumentReading[];
+  /** One per readable bill. */
+  proposals: BillProposal[];
+  /** The bill to start on: final with an on-board day first, then other final bills, then drafts. */
+  bestDocumentId: number | null;
+}
+
+/**
+ * Take one bill over. imo: seven digits typed for a ship the ERP does not know yet, else null.
+ * expectedReference: the reference the sheet was opened with (null = none); the server refuses when it changed.
+ */
+export interface BillApplyRequest {
+  documentId: number;
+  imo: string | null;
+  expectedReference: string | null;
 }
 
 export type ReconciliationStatus = 'PLANNED' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERPAID' | 'SETTLED_LOWER' | 'NOT_APPLICABLE' | 'ADDITIONAL';
@@ -1990,6 +2123,16 @@ export interface OrderPallet {
   /** Stacked height in cm; the transporter asks for it on every booking. */
   heightCm: number | null;
   items: { productId: number; cartons: number }[];
+  /**
+   * What Zelf indelen copied this pallet from on a PACKED document (2026-11-25), e.g.
+   * "PACKED|EURO_120X80|260|12:24,15:8|0|12:20,15:8": the rule, the pallet profile, the loaded height, the run's omdozen
+   * per product in line order, the pallet's place in that run and its own omdozen (pallet-hand-load.ts copySources). The
+   * planner and the 3D load that run again, so a pallet that holds no more than it did is judged as that part of it,
+   * whatever edits follow. A run counted with a spill carries it as a seventh part ("…|2", cm per side, 2026-11-26);
+   * six parts are a run without spill. Null or absent on a pallet built by hand, on other rules and on older servers;
+   * edits keep it (a pallet that gains omdozen no longer matches it).
+   */
+  source?: string | null;
 }
 
 /** One pallet of the server's automatic layout: bottom to top, each product in whole layers of its own. */
@@ -2044,10 +2187,18 @@ export interface SalesOrder {
   manualFreightEur: number | null;
   /** Physical load calculation; absent on legacy orders means pallets. */
   loadMode?: LoadMode | null;
-  /** Footprint used by the server's pallet fit calculation. */
+  /** Footprint used by the server's pallet fit calculation: a pallet type or the Deense kar. */
   palletProfile?: PalletProfile | null;
   /** Order override for total loaded height, including the pallet base. */
   maxPalletHeightCm?: number | null;
+  /**
+   * Spill (2026-11-26): how far an omdoos may stick out past an edge of the floor, whole cm per side, 0 to 5; on the
+   * Deense kar across its width only. The stored value, the owner's pick: null on every document from before (null
+   * counts as 0, never as the standard), 2 on a document made since. In a write an absent or null value keeps what is
+   * stored, a number (0 included) sets it. Absent from older servers. What the figures were counted with is
+   * totals.palletSpillCm, which can be 0 under a pick above 0; only this field is ever written back.
+   */
+  palletSpillCm?: number | null;
   /** Mutually exclusive source of the freight amount. */
   freightPricingStrategy?: FreightPricingStrategy | null;
   /** Used only with PER_CBM; the inactive strategy keeps no shadow value. */
@@ -2166,11 +2317,19 @@ export interface PricedOrder {
      * The automatic count and its pallets, what the freight, the PDF and the portal follow without a
      * hand layout: MIXED stacks products together (new and concept documents), STRICT keeps every
      * product on pallets of its own (documents past concept keep the count they were sent with).
-     * Absent from older servers, which count palletsStrict.
+     * Absent from older servers, which count palletsStrict. On an order on the Deense kar these count karren.
      */
     palletRule?: PalletRule; palletsAutomatic?: number; autoPallets?: AutoPallet[];
-    /** Effective server settings used for this calculation. */
+    /** Effective server settings used for this calculation (a kar: its 16,5 cm base and the document's height). */
     palletBaseHeightCm?: number; palletMaxHeightCm?: number;
+    /**
+     * The spill this calculation counted with, cm per side: 0 for a document that stores none, and 0 too for a document
+     * the server priced WITHOUT its stored spill because with it the automatic count would need a carrier more (then
+     * order.palletSpillCm still holds the pick). Everything the planner and the 3D work out stands on this value. Its
+     * presence says the server knows spill (the planner then shows its Spill row); absent from older servers, which
+     * count without one.
+     */
+    palletSpillCm?: number;
     cbm: number; weightKg: number;
     gross: number; lineDiscountTotal: number; subtotal: number;
     orderDiscountPercent: number; orderDiscountAmount: number;
@@ -2408,6 +2567,12 @@ export interface SalesOrderView {
   fulfillment?: SalesFulfillment | null;
   customerRequestMessageReadonly?: boolean;
   customerRequestMessage?: string | null;
+  /**
+   * A website request or order: whether the website showed the customer prices when they sent it, stored at the
+   * intake (a visitor without login only while the website price switch was on; a logged-in customer always).
+   * Null or absent: not known (a request from before 5 October 2026, or an older backend).
+   */
+  customerSawPrices?: boolean | null;
   advanceContents?: AdvanceContents | null;
   advanceAgreement?: AdvanceAgreement | null;
   settlement?: { revenueEur: number; costEur: number; advanceEur: number; finalSettlement: boolean;
@@ -2484,6 +2649,9 @@ export interface SalesInvoiceCustomer {
 /** How the document's price, quantity and freight relate to what the customer ordered or approved; the server guard uses the same state. */
 export type SalesWebOrderTermsState =
   'ORDER_EQUAL' | 'ORDER_DIFFERENT' | 'ORDER_UNKNOWN' | 'AWAITING_APPROVAL' | 'RESEND_REQUIRED' | 'APPROVED';
+
+/** How a customer agreed to a website order outside the approval link, as staff record it when the invoice leaves. */
+export type WebOrderAgreement = 'TELEFOON' | 'EMAIL' | 'WHATSAPP' | 'TER_PLAATSE';
 
 export interface SalesWebOrder {
   /** Moves only through customer actions; every staff mutation presents the one its screen shows. */
@@ -2887,6 +3055,8 @@ export interface PortalQuote {
   /** Optional while an older portal backend is still serving cached quotes. */
   loadMode?: LoadMode;
   freightPricingStrategy?: FreightPricingStrategy;
+  /** The carrier: on DEENSE_KAR the counts read karren (portalKarrenShort); optional while an older backend answers. */
+  palletProfile?: PalletProfile | null;
   lines: PortalLine[];
   totals: {
     pieces: number; cartons: number; pallets: number; cbm?: number;

@@ -1,0 +1,233 @@
+@let desk = desktop.active();
+@let openId = threadId();
+@let info = store.summary();
+@let side = split();
+
+@if (desk) {
+  <div class="mail-page mail-page--desk">
+    <section class="mail-list" aria-label="Gesprekken">
+      <header class="mail-list__head">
+        <h1 class="mail-list__title">{{ heading() }}</h1>
+        @if (!automatic()) { <app-segmented class="mail-list__owner" label="Van wie" [options]="ownerOptions" [value]="owner()" (changed)="setOwner($any($event))" /> }
+      </header>
+      <div class="mail-list__find">
+        <div class="wk-search mail-search">
+          <app-icon name="search" [size]="16" />
+          <input type="search" data-page-search autocomplete="off" placeholder="Zoek naam, onderwerp of adres" aria-label="Zoek in de mail"
+                 [value]="query()" (input)="search($any($event.target).value)" (keydown.escape)="clearSearch($event)" />
+          <kbd class="wk-kbd" aria-hidden="true">/</kbd>
+          <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
+        </div>
+      </div>
+      @if (scope() || narrowing().length) {
+        <div class="wk-chips mail-list__chips">
+          @if (scope(); as only) {
+            <button class="wk-chip is-on" type="button" aria-pressed="true" (click)="clearScope()">{{ only.name || 'Eén contact' }}<app-icon name="close" [size]="13" /></button>
+          }
+          @for (chip of narrowing(); track chip.label) {
+            <a class="wk-chip is-on" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-icon name="close" [size]="13" /></a>
+          }
+        </div>
+      }
+      <ng-container *ngTemplateOutlet="notices" />
+      <div class="mail-list__rows" id="mail-rows" [attr.aria-busy]="loading()">
+        <ng-container *ngTemplateOutlet="states" />
+        @if (rows().length) {
+          <div class="mail-rows">
+            @for (row of rows(); track row.id) {
+              <a class="ibx-row" [class.is-unread]="row.unread" [class.is-current]="row.id === openId" [routerLink]="['/mail', row.id]" queryParamsHandling="preserve"
+                 [attr.aria-current]="row.id === openId ? 'true' : null" [attr.data-row]="row.id" (contextmenu)="openRowMenu($event, row)">
+                <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
+              </a>
+            }
+          </div>
+          <ng-container *ngTemplateOutlet="moreRows" />
+        }
+      </div>
+      @if (info?.lastSyncAt) {
+        <p class="mail-sync"><span class="wk-dot" [class.tone-green]="!info!.needsReconnect" [class.tone-warn]="info!.needsReconnect > 0" aria-hidden="true"></span>Bijgewerkt {{ syncTime() }}</p>
+      }
+    </section>
+    <section class="ibx-pane mail-pane" #pane [attr.aria-label]="openId ? 'Gesprek' : null">
+      <ng-container *ngTemplateOutlet="reading" />
+    </section>
+  </div>
+} @else {
+  <div class="ios-page mail-phone" [class.mail--split]="side" #box>
+    @if (side || !openId) {
+      <div class="mail-phone__list">
+        <app-ios-nav [title]="heading()" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
+          <span trail class="ios-glass-group">
+            @if (!automatic()) {
+              <button class="ios-capsule ios-capsule--sm" type="button" [attr.aria-pressed]="owner() === 'ME'"
+                      [attr.aria-label]="owner() === 'ME' ? 'Alleen mijn gesprekken; tik voor iedereen' : 'Alle gesprekken; tik voor alleen de mijne'"
+                      (click)="setOwner(owner() === 'ME' ? 'ALL' : 'ME')">{{ owner() === 'ME' ? 'Mij' : 'Iedereen' }}</button>
+            }
+            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Mailboxen"><app-icon name="settings" [size]="21" /></a>
+          </span>
+        </app-ios-nav>
+        <div class="ios-search mail-search">
+          <div class="ios-search__field">
+            <app-icon name="search" [size]="17" />
+            <input type="search" data-page-search autocomplete="off" enterkeyhint="search" placeholder="Zoek naam, onderwerp of adres" aria-label="Zoek in de mail"
+                   [value]="query()" (input)="search($any($event.target).value)" />
+            @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
+          </div>
+        </div>
+        <div class="ios-chips mail-chips" role="group" aria-label="Soort contact">
+          @if (scope(); as only) {
+            <button class="ios-chip" type="button" aria-pressed="true" (click)="clearScope()">{{ only.name || 'Eén contact' }}<app-icon name="close" [size]="13" /></button>
+          } @else {
+            @if (folder() === 'STARRED') { <a class="ios-chip" aria-pressed="true" routerLink="/mail" [queryParams]="{ map: null }" queryParamsHandling="merge">Met ster<app-icon name="close" [size]="13" /></a> }
+            @else { <a class="ios-chip" routerLink="/mail" [queryParams]="{ map: 'ster' }" queryParamsHandling="merge"><app-icon name="star" [size]="14" />Ster</a> }
+            @for (option of kinds; track option.id) {
+              <a class="ios-chip" [attr.aria-pressed]="kind() === option.id" routerLink="/mail" [queryParams]="{ soort: kind() === option.id ? null : option.param }"
+                 queryParamsHandling="merge" [replaceUrl]="true">{{ option.label }}</a>
+            }
+          }
+        </div>
+        <ng-container *ngTemplateOutlet="notices" />
+        <div class="mail-phone__rows" id="mail-rows" [attr.aria-busy]="loading()">
+          <ng-container *ngTemplateOutlet="states" />
+          @if (rows().length) {
+            <div class="ios-group mail-rows">
+              @for (row of rows(); track row.id) {
+                <div class="ios-swipe" appSwipeActions #swipe="swipeActions" [swipeStart]="row.state === 'DONE' ? 0 : 1" [swipeEnd]="1" swipeFull="both"
+                     (swipeCommit)="swiped(row, $event); swipe.close()">
+                  @if (row.state !== 'DONE') {
+                    <div class="ios-swipe__actions ios-swipe__actions--start">
+                      @if (row.state === 'OPEN') {
+                        <button class="ios-swipe__btn tone-blue" type="button" (click)="quickState(row, 'WAITING'); swipe.close()"><app-icon name="recent" [size]="20" />Wacht</button>
+                      } @else {
+                        <button class="ios-swipe__btn tone-amber" type="button" (click)="quickState(row, 'OPEN'); swipe.close()"><app-icon name="inbox" [size]="20" />Open</button>
+                      }
+                    </div>
+                  }
+                  <div class="ios-swipe__actions ios-swipe__actions--end">
+                    @if (row.state === 'DONE') {
+                      <button class="ios-swipe__btn tone-amber" type="button" (click)="quickState(row, 'OPEN'); swipe.close()"><app-icon name="restore" [size]="20" />Heropenen</button>
+                    } @else {
+                      <button class="ios-swipe__btn tone-green" type="button" (click)="quickState(row, 'DONE'); swipe.close()"><app-icon name="tick" [size]="20" />Afgehandeld</button>
+                    }
+                  </div>
+                  <div class="ios-swipe__row">
+                    <a class="ios-cell ibx-row" [class.is-unread]="row.unread" [class.is-current]="side && row.id === openId" [routerLink]="['/mail', row.id]"
+                       queryParamsHandling="preserve" [attr.data-row]="row.id">
+                      <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
+                    </a>
+                  </div>
+                </div>
+              }
+            </div>
+            <ng-container *ngTemplateOutlet="moreRows" />
+          }
+        </div>
+      </div>
+      <app-ios-tabbar label="Mappen van Mail" [tabs]="tabs()" accessoryIcon="pencil" accessoryLabel="Nieuwe mail" [accessoryDisabled]="!hasMailbox()"
+                      (accessory)="compose()" />
+    }
+    @if (side) {
+      <!-- The unfolded iPhone Duo held sideways: the conversation right of the hinge, the list left of it. -->
+      <section class="ibx-pane mail-pane mail-pane--side" #pane [attr.aria-label]="openId ? 'Gesprek' : null">
+        <ng-container *ngTemplateOutlet="reading" />
+      </section>
+    } @else if (openId) {
+      <app-ios-nav [title]="title()" [largeTitle]="false" backLabel="" backAriaLabel="Terug naar de lijst" (back)="closeThread()">
+        <span trail><button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="thread.openMore(null)"><app-icon name="more" [size]="22" /></button></span>
+      </app-ios-nav>
+      <app-inbox-thread #thread [threadId]="openId" [preview]="openRow()" [staff]="info?.staff ?? []" [manyMailboxes]="(info?.mailboxes ?? 1) > 1"
+                        (changed)="rowChanged($event)" (loaded)="threadLoaded($event)" />
+    }
+  </div>
+}
+
+<!-- The conversation beside the list (desk, the unfolded Duo held sideways), or the idle mark. -->
+<ng-template #reading>
+  @if (threadId(); as open) {
+    <app-inbox-thread #thread [threadId]="open" [preview]="openRow()" [staff]="store.summary()?.staff ?? []" [manyMailboxes]="(store.summary()?.mailboxes ?? 1) > 1"
+                      (changed)="rowChanged($event)" (loaded)="threadLoaded($event)" />
+  } @else {
+    <div class="mail-pane__idle"><span class="mail-mark"><app-icon name="mail" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een gesprek' : '' }}</p></div>
+  }
+</ng-template>
+
+<!-- What stands above the rows when something needs saying: a broken connection, or that this is example mail. -->
+<ng-template #notices>
+  @let desk = desktop.active();
+  @let info = store.summary();
+  @if (info && info.needsReconnect > 0) {
+    <div [class]="desk ? 'wk-banner wk-banner--warn wk-banner--inset mail-note' : 'ios-banner mail-note'" role="status">
+      <span [class.wk-banner__text]="desk">{{ info.needsReconnect === 1 ? 'Een mailbox moet opnieuw gekoppeld worden.' : info.needsReconnect + ' mailboxen moeten opnieuw gekoppeld worden.' }}</span>
+      <a [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" routerLink="/mail/instellingen">Mailboxen</a>
+    </div>
+  } @else if (info?.demoOnly) {
+    <a class="mail-demo" routerLink="/mail/instellingen"><span class="wk-pill tone-plum">Voorbeeld</span><span>Gmail koppelen</span><app-icon name="chevron-right" [size]="14" /></a>
+  }
+</ng-template>
+
+<!-- Loading, a failed load and the empty list. -->
+<ng-template #states>
+  @let desk = desktop.active();
+  @let info = store.summary();
+  @if (listError(); as message) {
+    @if (!rows().length) {
+      <app-load-error title="De mail kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="reload()" />
+    } @else {
+      <div [class]="desk ? 'wk-banner wk-banner--danger wk-banner--inset mail-note' : 'ios-banner ios-banner--danger mail-note'" role="alert">
+        <span [class.wk-banner__text]="desk">{{ message }}</span>
+        <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" (click)="reload()">Opnieuw</button>
+      </div>
+    }
+  } @else if (!ready()) {
+    <div class="mail-loading" role="status" aria-label="Gesprekken laden"><app-skeleton [kind]="desk ? 'list' : 'group'" [rows]="7" /></div>
+  } @else if (!rows().length) {
+    <div [class]="desk ? 'wk-empty mail-empty' : 'ios-empty mail-empty'">
+      @if (info && info.mailboxes === 0) {
+        <span class="mail-mark"><app-icon name="mail" [size]="26" /></span>
+        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen mailbox gekoppeld</h2>
+        <a [class]="desk ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--accent'" routerLink="/mail/instellingen">Mailbox koppelen</a>
+        @if (store.connections()?.demoAvailable) {
+          <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="addingDemo()" (click)="addDemo()">Voorbeeldmail bekijken</button>
+        }
+      } @else if (narrowed()) {
+        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niets gevonden</h2>
+        <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button>
+      } @else {
+        <span class="mail-mark mail-mark--ok"><app-icon name="tick" [size]="26" /></span>
+        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">{{ emptyTitle() }}</h2>
+      }
+    </div>
+  }
+</ng-template>
+
+<ng-template #moreRows>
+  @if (nextCursor()) {
+    <div #more class="mail-more">
+      @if (loadingMore()) { <app-skeleton kind="lines" [rows]="2" /> }
+      @else { <button [class]="desktop.active() ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="loadMore()">Meer laden</button> }
+    </div>
+  }
+</ng-template>
+
+<!-- One row, both layouts: the mark, the name with the time, the subject with its first words and the state. -->
+<ng-template #rowBody let-row>
+  <app-inbox-avatar [name]="nameOf(row)" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="desktop.active() ? 38 : 46" />
+  <span class="ibx-row__body">
+    <span class="ibx-row__top">
+      <span class="ibx-row__name">{{ nameOf(row) }}</span>
+      @if (row.starred) { <app-icon class="ibx-row__star" name="star-fill" [size]="13" /> }
+      <span class="ibx-row__time">{{ rowTime(row.lastMessageAt) }}</span>
+    </span>
+    <span class="ibx-row__sub">
+      <span class="ibx-row__subject">@if (row.lastDirection === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }{{ row.subject }}@if (row.snippet) { <span class="ibx-row__snip"> · {{ row.snippet }}</span> }</span>
+      @if (row.hasAttachments) { <app-icon class="ibx-row__clip" name="clip" [size]="13" /> }
+      @if (showPill(row)) { <span [class]="'wk-pill ibx-row__pill ' + stateTone(row.state)">{{ stateLabel(row.state) }}</span> }
+      @else if (row.unread) { <span class="ibx-row__dot" aria-label="Ongelezen"></span> }
+    </span>
+  </span>
+</ng-template>
+
+@if (rowMenu(); as menu) {
+  <app-context-menu [title]="nameOf(menu.row)" [items]="rowMenuItems(menu.row)" [anchor]="menu.point" variant="default" cancelLabel="Annuleren"
+                    (pick)="pickRowMenu(menu.row, $event.id)" (closed)="rowMenu.set(null)" />
+}

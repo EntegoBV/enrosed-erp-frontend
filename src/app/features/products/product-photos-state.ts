@@ -95,6 +95,7 @@ export function publishTargetForRole(
  * shows; the order page only receives website photos; a series photo that
  * cannot be published (no valid colour, no renditions) cannot be promised.
  * An own photo needs no publication step: the lead itself makes it public.
+ * A quote or invoice prints any photo of the colour, published or not.
  */
 export function canUseForRole(photo: ProductPhotoOverviewPhoto, role: ProductPhotoRoleKey): boolean {
   const shownHere = photo.kind === 'OWN' || photo.scope !== 'OTHER_VARIANT';
@@ -102,6 +103,7 @@ export function canUseForRole(photo: ProductPhotoOverviewPhoto, role: ProductPho
   switch (role) {
     case 'MAIN':
     case 'CATALOGUE_VARIANT':
+    case 'DOCUMENTS':
       allowed = shownHere;
       break;
     case 'QUOTE':
@@ -293,8 +295,8 @@ export function uploadSummary(result: PhotoUploadResult): { text: string; ok: bo
 
 /* ================================================================= places */
 
-/** The five places a picker can change. */
-export type PhotoPickerKind = 'website' | 'catalogue' | 'quote' | 'detail' | 'overview';
+/** The six places a picker can change. */
+export type PhotoPickerKind = 'website' | 'catalogue' | 'documents' | 'quote' | 'detail' | 'overview';
 export type PlaceCardKey = 'website' | 'catalogue' | 'documents';
 export type SeriesRowKey = 'opening' | 'quote' | 'detail' | 'overview';
 export type PhotoPlaceName = keyof PhotoPlaces;
@@ -513,8 +515,8 @@ export interface PlaceCard {
   actions: PlaceAction[];
 }
 
-function pickAction(kind: 'website' | 'catalogue', picker: PhotoPickerKind, colour: string, mode: 'change' | 'first' | 'again'): PlaceAction {
-  const noun = kind === 'website' ? 'websitefoto' : 'catalogusfoto';
+function pickAction(kind: 'website' | 'catalogue' | 'documents', picker: PhotoPickerKind, colour: string, mode: 'change' | 'first' | 'again'): PlaceAction {
+  const noun = kind === 'website' ? 'websitefoto' : kind === 'catalogue' ? 'catalogusfoto' : 'foto op offertes en facturen';
   if (mode === 'first') return { id: 'pick', label: 'Kies foto', ariaLabel: `Kies een ${noun} voor ${colour}`, filled: true, picker };
   if (mode === 'again') return { id: 'pick', label: 'Kies opnieuw', ariaLabel: `Kies opnieuw een ${noun} voor ${colour}`, filled: false, picker };
   return { id: 'pick', label: 'Wijzig', ariaLabel: `Wijzig de ${noun} van ${colour}`, filled: false, picker };
@@ -525,14 +527,21 @@ function repairAction(kind: 'website' | 'catalogue', picker: PhotoPickerKind, co
   return { id: 'repair', label: 'Zet mijn keuze weer aan', ariaLabel: `Zet je gekozen ${noun} van ${colour} weer aan`, filled: false, picker };
 }
 
-/** Why the website does not show the stored choice, and whether one tap puts it back. */
-function websiteNotShown(place: PhotoPlace): { reason: PhotoSentence | null; repair: boolean } {
+/**
+ * Why the website does not show the stored choice, and whether one tap puts
+ * it back. `documentsKey` is what quotes and invoices show: only when that is
+ * the stored choice does the sentence say so.
+ */
+function websiteNotShown(place: PhotoPlace, documentsKey: string | null = null): { reason: PhotoSentence | null; repair: boolean } {
   switch (place.reason) {
     case 'NOT_PUBLISHED_FOR_WEBSITE':
       return {
         reason: {
           strong: 'Je gekozen foto staat niet op de website.',
-          rest: `${place.shownKey ? 'De website toont daarom deze foto. ' : ''}Offertes en facturen tonen wel je gekozen foto.`,
+          rest: [
+            place.shownKey ? 'De website toont daarom deze foto.' : '',
+            documentsKey !== null && documentsKey === place.chosenKey ? 'Offertes en facturen tonen wel je gekozen foto.' : '',
+          ].filter(Boolean).join(' '),
         },
         repair: true,
       };
@@ -620,7 +629,7 @@ function websiteCard(overview: ProductPhotoOverview, places: ResolvedPlaces, col
   const notLive = !seriesLive(overview) && card.photo !== null
     ? `Deze reeks staat nog niet op de website. Zo komt ${colour} erop zodra de reeks online staat.` : normal;
   if (place.state === 'CHOSEN_NOT_SHOWN') {
-    const { reason, repair } = websiteNotShown(place);
+    const { reason, repair } = websiteNotShown(place, places.documents.shownKey);
     return {
       ...card, caption: notLive, reason, chosenThumb: photoByKey(overview, place.chosenKey),
       actions: [
@@ -695,7 +704,8 @@ function catalogueCard(overview: ProductPhotoOverview, places: ResolvedPlaces, c
   };
 }
 
-export type DocumentsRow = 'same-chosen' | 'same-automatic' | 'differs' | 'documents-only' | 'none' | 'colour-off' | 'no-series' | 'legacy';
+export type DocumentsRow = 'same-chosen' | 'same-automatic' | 'differs' | 'documents-only' | 'none' | 'colour-off' | 'no-series' | 'legacy'
+  | 'chosen' | 'follows-catalogue' | 'follows-website' | 'automatic';
 
 export interface DocumentsState {
   row: DocumentsRow;
@@ -718,9 +728,62 @@ function samePicture(
   return original(left) === original(right);
 }
 
+/** The server stores an own choice for quotes and invoices (role DOCUMENTS); an older one let them follow the website choice. */
+export function documentsChoosable(places: PhotoPlaces): boolean {
+  return places.documents.role === 'DOCUMENTS';
+}
+
 /**
- * Quotes and invoices print the photo of one rule, the website shows the
- * photo of another. Usually they agree; this names the five ways they relate.
+ * Whether quotes and invoices move along when this place gets a new choice.
+ * With an own choice for them, never. Without one they take the colour's
+ * catalogue choice, and only a colour without a catalogue photo or a photo of
+ * its own falls back to the website choice. An older server prints the
+ * website choice.
+ */
+export function documentsFollow(places: PhotoPlaces, kind: PhotoPickerKind): boolean {
+  const documents = places.documents;
+  if (!documentsChoosable(places)) return kind === 'website';
+  if (documents.state === 'CHOSEN') return false;
+  if (kind === 'catalogue') return true;
+  return kind === 'website'
+    && (documents.reason === 'WEBSITE_CHOICE' || documents.reason === 'FIRST_SERIES_PHOTO' || documents.reason === 'NO_PHOTO');
+}
+
+/**
+ * Quotes and invoices with their own choice: chosen by hand, or automatic,
+ * which is the colour's catalogue photo first. The line names the card the
+ * automatic photo is the same as, so the owner sees where it comes from.
+ */
+function ownDocumentsState(
+  places: ResolvedPlaces,
+  colour: string,
+  photos: readonly Pick<ProductPhotoOverviewPhoto, 'key' | 'duplicateOfKey'>[],
+): DocumentsState {
+  const documents = places.documents;
+  const base = { textIcon: null, action: null } as const;
+  if (documents.state === 'CHOSEN') return { ...base, row: 'chosen', chip: 'Zelf gekozen', tone: 'accent', text: null };
+  const catalogue = places.catalogueColour.reason === 'COLOUR_NOT_ACTIVE' ? null : cataloguePlaceFor(places).place.shownKey;
+  if (samePicture(photos, documents.shownKey, catalogue)) {
+    return { row: 'follows-catalogue', chip: 'Automatisch gekozen', tone: 'neutral', text: 'Zelfde foto als de catalogus.', textIcon: 'link', action: null };
+  }
+  if (samePicture(photos, documents.shownKey, places.websiteColour.shownKey)) {
+    return { row: 'follows-website', chip: 'Automatisch gekozen', tone: 'neutral', text: 'Zelfde foto als de website.', textIcon: 'link', action: null };
+  }
+  return {
+    ...base, row: 'automatic', chip: 'Automatisch gekozen', tone: 'neutral',
+    text: documents.reason === 'CATALOGUE_CHOICE' ? `Je catalogusfoto van ${colour}.`
+      : documents.reason === 'WEBSITE_CHOICE' ? `Je websitefoto van ${colour}.`
+        // A series photo of all colours is nobody's own: the server names the colour only when it is this one.
+        : documents.reason === 'FIRST_OWN_PHOTO' || documents.reason === 'FIRST_SERIES_PHOTO'
+          ? (documents.thisColour ? `De eerste foto van ${colour}.` : 'De eerste foto van de reeks.') : null,
+  };
+}
+
+/**
+ * What the Offertes en facturen card says. With an own choice on the server
+ * see `ownDocumentsState`. An older server prints the photo of one rule while
+ * the website shows the photo of another; usually they agree, and this names
+ * the five ways they relate.
  */
 export function documentsState(
   places: ResolvedPlaces,
@@ -734,6 +797,7 @@ export function documentsState(
   if (documents.shownKey === null) {
     return { ...base, row: 'none', chip: 'Geen foto', tone: 'warn', text: `Offertes en facturen tonen ${colour} zonder foto.` };
   }
+  if (documentsChoosable(places)) return ownDocumentsState(places, colour, photos);
   if (places.legacy) {
     return documents.state === 'CHOSEN'
       ? { row: 'legacy', chip: 'Zelfde foto als de website', tone: 'neutral', text: 'Verandert mee als je de websitefoto wijzigt.', textIcon: 'link', action: null }
@@ -781,6 +845,11 @@ export function documentsState(
 
 function documentsCard(overview: ProductPhotoOverview, places: ResolvedPlaces, colour: string): PlaceCard {
   const state = documentsState(places, colour, overview.photos ?? []);
+  const own = documentsChoosable(places);
+  const shown = places.documents.shownKey !== null;
+  // "Wijzig" while there is a photo to choose from; a colour without any photo has nothing to pick.
+  const pick = own && (shown || placeCandidates(overview, 'documents').length > 0)
+    ? [pickAction('documents', 'documents', colour, shown ? 'change' : 'first')] : [];
   return {
     key: 'documents', name: 'Offertes en facturen', icon: 'document', place: places.documents,
     photo: photoByKey(overview, places.documents.shownKey),
@@ -788,9 +857,9 @@ function documentsCard(overview: ProductPhotoOverview, places: ResolvedPlaces, c
     enlargeLabel: `Bekijk de foto van ${colour} op offertes en facturen groot`,
     emptyLabel: 'Nog geen foto',
     chip: state.chip, tone: state.tone,
-    caption: 'Ook op de offertepagina van de klant; die kan een dag achterlopen.',
+    caption: own ? 'Op de pdf en op de offertepagina van de klant.' : 'Ook op de offertepagina van de klant; die kan een dag achterlopen.',
     reason: null, chosenThumb: null, text: state.text, textIcon: state.textIcon,
-    actions: state.action ? [state.action] : [],
+    actions: own ? pick : state.action ? [state.action] : [],
   };
 }
 
@@ -1039,7 +1108,11 @@ export interface TileUses {
   website: boolean;
   /** The Catalogus card shows this photo. */
   catalogue: boolean;
-  /** Quotes and invoices print it while the website shows another photo or none. */
+  /**
+   * Quotes and invoices print it and no other card says so already: it is the
+   * owner's own choice for them, or neither the Website nor the Catalogus card
+   * shows this photo. (An older server: the website shows another photo or none.)
+   */
   documents: boolean;
   /** Quotes and invoices print it, whatever the website shows. */
   onDocuments: boolean;
@@ -1058,8 +1131,11 @@ export function tileUses(photo: Pick<PlacePhoto, 'key'>, places: ResolvedPlaces 
   // In a one-colour series the large photo is the Catalogus card itself.
   const series = SERIES_ROW_ORDER.filter((key) => places[SERIES_PLACE[key]].shownKey === photo.key
     && !(key === 'detail' && target.single && catalogue));
+  const documents = onDocuments && (documentsChoosable(places)
+    ? places.documents.state === 'CHOSEN' || (!website && !catalogue)
+    : !website);
   return {
-    website, catalogue, documents: onDocuments && !website, onDocuments, series,
+    website, catalogue, documents, onDocuments, series,
     any: website || catalogue || onDocuments || series.length > 0,
   };
 }
@@ -1185,10 +1261,12 @@ export function galleryTexts(view: 'colour' | 'series', colour: string): { headi
 /* ----------------------------------------------------------------- picker */
 
 const PICKER_ROLE: Readonly<Record<PhotoPickerKind, ProductPhotoRoleKey>> = {
-  website: 'MAIN', catalogue: 'CATALOGUE_VARIANT', quote: 'QUOTE', detail: 'CATALOGUE_DETAIL', overview: 'CATALOGUE_OVERVIEW',
+  website: 'MAIN', catalogue: 'CATALOGUE_VARIANT', documents: 'DOCUMENTS',
+  quote: 'QUOTE', detail: 'CATALOGUE_DETAIL', overview: 'CATALOGUE_OVERVIEW',
 };
 const PICKER_PLACE: Readonly<Record<PhotoPickerKind, PhotoPlaceName>> = {
-  website: 'websiteColour', catalogue: 'catalogueColour', quote: 'websiteQuote', detail: 'catalogueDetail', overview: 'catalogueOverview',
+  website: 'websiteColour', catalogue: 'catalogueColour', documents: 'documents',
+  quote: 'websiteQuote', detail: 'catalogueDetail', overview: 'catalogueOverview',
 };
 
 export interface PickerTarget {
@@ -1274,37 +1352,47 @@ export interface PickerTexts {
 /**
  * Every sentence of a picker. `options.upload` false = this colour cannot
  * upload-and-use (inactive); `chosen` and `stored` override what the place
- * says for the one-colour series (take them from `pickerTarget`).
+ * says for the one-colour series (take them from `pickerTarget`);
+ * `documentsFollow` = quotes and invoices move along with this choice.
  */
 export function pickerTexts(
   kind: PhotoPickerKind,
   colour: string,
   place: PhotoPlace,
   live: boolean,
-  options: { upload?: boolean; chosen?: boolean; stored?: boolean; allColours?: boolean } = {},
+  options: { upload?: boolean; chosen?: boolean; stored?: boolean; allColours?: boolean; documentsFollow?: boolean } = {},
 ): PickerTexts {
   const chosen = options.chosen ?? place.state === 'CHOSEN';
   const stored = options.stored ?? place.chosenKey !== null;
-  const canUpload = (kind === 'website' || kind === 'catalogue') && options.upload !== false;
+  const canUpload = (kind === 'website' || kind === 'catalogue' || kind === 'documents') && options.upload !== false;
+  const alsoDocuments = options.documentsFollow ? ' Offertes en facturen krijgen dezelfde foto.' : '';
+  const alsoDocumentsShort = options.documentsFollow ? ', ook op offertes en facturen' : '';
   const notLive = live ? null : 'Deze reeks staat nog niet op de website. Je keuze geldt zodra ze online staat.';
   const seriesFootnote = 'Alleen in de Handelscatalogus. Het Compact overzicht gebruikt de catalogusfoto van elke kleur. '
     + 'Staat de kleur van deze foto niet in een pdf, dan kiest die pdf zelf een andere.';
   const table = {
     website: {
       title: `Websitefoto van ${colour}`,
-      sentence: `ik op de foto die klanten bij ${colour} op de website moeten zien. Offertes en facturen krijgen dezelfde foto. Je keuze wordt meteen bewaard.`,
-      uploadSub: `Wordt meteen de websitefoto van ${colour}, ook op offertes en facturen.`,
+      sentence: `ik op de foto die klanten bij ${colour} op de website moeten zien.${alsoDocuments} Je keuze wordt meteen bewaard.`,
+      uploadSub: `Wordt meteen de websitefoto van ${colour}${alsoDocumentsShort}.`,
       automatic: `Liever niet zelf kiezen? De website neemt dan eerst een foto van ${colour}, anders een foto van alle kleuren.`,
       footnote: notLive, currentLabel: 'Nu op de website', pickVerb: `Kies als websitefoto van ${colour}`,
     },
     catalogue: {
       title: `Catalogusfoto van ${colour}`,
-      sentence: `ik op de foto die bij ${colour} in de catalogus moet staan. Je keuze wordt meteen bewaard en geldt vanaf de volgende pdf.`,
-      uploadSub: `Wordt meteen de catalogusfoto van ${colour}.`,
+      sentence: `ik op de foto die bij ${colour} in de catalogus moet staan.${alsoDocuments} Je keuze wordt meteen bewaard en geldt vanaf de volgende pdf.`,
+      uploadSub: `Wordt meteen de catalogusfoto van ${colour}${alsoDocumentsShort}.`,
       automatic: `Liever niet zelf kiezen? De catalogus neemt dan zelf de eerste foto van ${colour}.`,
       footnote: options.allColours ? null
         : 'Foto’s die bij alle kleuren horen staan hier niet: in de Handelscatalogus komt bij een kleur alleen een foto van die kleur zelf.',
       currentLabel: 'Nu in de catalogus', pickVerb: `Kies als catalogusfoto van ${colour}`,
+    },
+    documents: {
+      title: `Foto van ${colour} op offertes en facturen`,
+      sentence: `ik op de foto die bij ${colour} op een offerte of factuur moet staan. Je keuze wordt meteen bewaard en geldt vanaf de volgende pdf.`,
+      uploadSub: `Wordt meteen de foto van ${colour} op offertes en facturen. Niet op de website of in de catalogus.`,
+      automatic: `Liever niet zelf kiezen? Offertes en facturen nemen dan de catalogusfoto van ${colour}.`,
+      footnote: null, currentLabel: 'Nu op offertes en facturen', pickVerb: `Kies als foto van ${colour} op offertes en facturen`,
     },
     quote: {
       title: 'Foto op de bestelpagina',
@@ -1382,11 +1470,12 @@ export function pickerModel(
   const places = resolvedPlaces(overview);
   if (!overview || !places) return null;
   const target = pickerTarget(places, kind);
-  const colourPlace = target.kind === 'website' || target.kind === 'catalogue';
+  const colourPlace = target.kind === 'website' || target.kind === 'catalogue' || target.kind === 'documents';
   // Upload-and-use stores a series photo, so it needs a series.
   const upload = colourPlace && !!overview.familyId && colourStatus(overview, product) === 'active';
   const texts = pickerTexts(target.kind, colour, target.place, seriesLive(overview), {
     upload, chosen: target.chosen, stored: target.chosenKey !== null, allColours: target.allowAllColours,
+    documentsFollow: documentsFollow(places, target.kind),
   });
   const photos = placeCandidates(overview, kind, product, firstKey);
   const current = photoByKey(overview, target.place.shownKey);
@@ -1430,11 +1519,13 @@ export function changedPlaces(before: PhotoPlaces | null, after: PhotoPlaces | n
 export type PlaceEvent = 'chosen' | 'cleared' | 'pinned' | 'repaired' | 'undone';
 
 const PLACE_TITLE: Readonly<Record<PhotoPickerKind, string>> = {
-  website: 'Website', catalogue: 'Catalogus', quote: 'Bestelpagina', detail: 'Grote catalogusfoto', overview: 'Kleine catalogusfoto',
+  website: 'Website', catalogue: 'Catalogus', documents: 'Offertes en facturen',
+  quote: 'Bestelpagina', detail: 'Grote catalogusfoto', overview: 'Kleine catalogusfoto',
 };
-const PLACE_SUBJECT: Readonly<Record<PhotoPickerKind, string>> = {
-  website: 'de website', catalogue: 'de catalogus', quote: 'de bestelpagina',
-  detail: 'de grote catalogusfoto', overview: 'de kleine catalogusfoto',
+/** With its verb: "de website toont", "offertes en facturen tonen". */
+const PLACE_SHOWS: Readonly<Record<PhotoPickerKind, string>> = {
+  website: 'de website toont', catalogue: 'de catalogus toont', documents: 'offertes en facturen tonen',
+  quote: 'de bestelpagina toont', detail: 'de grote catalogusfoto toont', overview: 'de kleine catalogusfoto toont',
 };
 
 /** "de bestelpagina", "de grote en de kleine catalogusfoto van de reeks" and whether the verb is plural. */
@@ -1465,20 +1556,24 @@ export function placeSavedMessage(
   if (event === 'cleared') return `${title}: wordt weer automatisch gekozen.`;
   if (event === 'pinned') return `${title}: deze foto is nu zelf gekozen.`;
   if (event === 'repaired') return `${title}: je gekozen foto wordt weer getoond.`;
-  if (event === 'undone') return `Ongedaan gemaakt: ${PLACE_SUBJECT[kind]} toont weer de vorige foto.`;
-  const base = kind === 'website'
-    ? `Websitefoto van ${colour} gewijzigd. Offertes en facturen krijgen dezelfde foto; de offertepagina van de klant kan een dag achterlopen.`
+  if (event === 'undone') return `Ongedaan gemaakt: ${PLACE_SHOWS[kind]} weer de vorige foto.`;
+  const base = kind === 'website' ? `Websitefoto van ${colour} gewijzigd.`
     : kind === 'catalogue' ? `Catalogusfoto van ${colour} gewijzigd.`
-      : `${title} gewijzigd. Geldt voor alle kleuren.`;
+      : kind === 'documents' ? `Foto van ${colour} op offertes en facturen gewijzigd.`
+        : `${title} gewijzigd. Geldt voor alle kleuren.`;
   if (!after) return base;
   const own = kind === 'catalogue' ? cataloguePlaceFor(after).place : after[PICKER_PLACE[kind]];
   const key = kind === 'catalogue' ? (after.catalogueColour.shownKey ?? own.shownKey) : own.shownKey;
-  const moved = changedPlaces(before, after).filter((name) => name !== PICKER_PLACE[kind]
+  const changed = changedPlaces(before, after);
+  const moved = changed.filter((name) => name !== PICKER_PLACE[kind]
     && (name === 'websiteQuote' || name === 'catalogueDetail' || name === 'catalogueOverview')
     && key !== null && after[name].shownKey === key);
-  if (!moved.length) return base;
+  // Read from the answer: quotes and invoices are named only when they really moved to this photo.
+  const documents = kind !== 'documents' && changed.includes('documents') && key !== null && after.documents.shownKey === key
+    ? ' Offertes en facturen tonen nu ook deze foto.' : '';
+  if (!moved.length) return `${base}${documents}`;
   const subjects = seriesSubjects(moved);
-  return `${base} Ook ${subjects.text} ${subjects.plural ? 'tonen' : 'toont'} nu deze foto.`;
+  return `${base} Ook ${subjects.text} ${subjects.plural ? 'tonen' : 'toont'} nu deze foto.${documents}`;
 }
 
 /** The toast after a move in "Volgorde op de website"; it names every place that now shows another photo. */
@@ -1583,18 +1678,19 @@ export function uploadedImage<T extends Pick<ProductFamilyImage, 'id' | 'sourceK
 
 /**
  * Whether the uploaded (or reused) series image can become the choice. A
- * photo of another colour never; a photo of all colours for the website, and
- * for the catalogue only in a one-colour series. It is never relinked.
+ * photo of another colour never; a photo of all colours for the website and
+ * for quotes and invoices, and for the catalogue only in a one-colour series.
+ * It is never relinked.
  */
 export function uploadUseVerdict(
   image: Pick<ProductFamilyImage, 'variantProductId'>,
   productId: number,
-  kind: 'website' | 'catalogue',
+  kind: 'website' | 'catalogue' | 'documents',
   places: PhotoPlaces | null,
 ): 'ok' | 'otherColour' | 'allColours' {
   if (image.variantProductId === productId) return 'ok';
   if (image.variantProductId !== null) return 'otherColour';
-  if (kind === 'website') return 'ok';
+  if (kind === 'website' || kind === 'documents') return 'ok';
   return places && cataloguePlaceFor(places).allowAllColours ? 'ok' : 'allColours';
 }
 
@@ -1602,10 +1698,11 @@ export function uploadUseVerdict(
  * Success is read from the answer, never from the request: the place the
  * card is fed by must show the key as the owner's choice.
  */
-export function placeShowsChoice(overview: ProductPhotoOverview | null, kind: 'website' | 'catalogue', key: string): boolean {
+export function placeShowsChoice(overview: ProductPhotoOverview | null, kind: 'website' | 'catalogue' | 'documents', key: string): boolean {
   const places = resolvedPlaces(overview);
   if (!places) return false;
   if (kind === 'website') return places.websiteColour.shownKey === key && places.websiteColour.state === 'CHOSEN';
+  if (kind === 'documents') return places.documents.shownKey === key && places.documents.state === 'CHOSEN';
   const target = cataloguePlaceFor(places);
   return target.place.shownKey === key && target.chosen;
 }
@@ -1669,7 +1766,11 @@ export function seenSentence(photo: ProductPhotoOverviewPhoto, places: ResolvedP
     // Another colour's photo: its website, catalogue and document places are that colour's, and this page does not know them.
     const owner = photo.variantLabel?.trim() || null;
     const roles = (photo.chosenFor ?? []).map((item) => item.role);
-    const chosen = [...(roles.includes('MAIN') ? ['websitefoto'] : []), ...(roles.includes('CATALOGUE_VARIANT') ? ['catalogusfoto'] : [])];
+    const chosen = [
+      ...(roles.includes('MAIN') ? ['websitefoto'] : []),
+      ...(roles.includes('CATALOGUE_VARIANT') ? ['catalogusfoto'] : []),
+      ...(roles.includes('DOCUMENTS') ? ['foto op offertes en facturen'] : []),
+    ];
     const whose = !owner ? 'Deze foto hoort bij een andere kleur. Open die kleur om te zien waar klanten hem zien.'
       : chosen.length ? `Deze foto hoort bij ${owner} en is daar zelf gekozen als ${listNl(chosen)}.`
         : `Deze foto hoort bij ${owner}. Open ${owner} om te zien waar klanten hem zien.`;
@@ -1711,10 +1812,11 @@ export function usedPlacesText(
   }
   for (const item of chosen) {
     if (mine(item)) continue;
-    add(`de ${item.role === 'MAIN' ? 'websitefoto' : 'catalogusfoto'} van ${item.variantLabel}`);
+    add(item.role === 'DOCUMENTS' ? `de foto van ${item.variantLabel} op offertes en facturen`
+      : `de ${item.role === 'MAIN' ? 'websitefoto' : 'catalogusfoto'} van ${item.variantLabel}`);
   }
   if (!othersOnly) {
-    if (uses.documents) add('de foto op offertes en facturen');
+    if (uses.documents || chosen.some((item) => item.role === 'DOCUMENTS' && mine(item))) add('de foto op offertes en facturen');
     for (const key of uses.series) {
       add(key === 'opening' ? 'de eerste foto op de productpagina' : key === 'quote' ? 'de foto op de bestelpagina'
         : key === 'detail' ? 'de grote catalogusfoto' : 'de kleine catalogusfoto');
@@ -1800,7 +1902,8 @@ export interface SheetRow {
 }
 
 const SHEET_ROW_NAME: Readonly<Record<PhotoPickerKind, string>> = {
-  website: 'Website', catalogue: 'Catalogus', quote: 'Bestelpagina', detail: 'Grote catalogusfoto', overview: 'Kleine catalogusfoto',
+  website: 'Website', catalogue: 'Catalogus', documents: 'Offertes en facturen',
+  quote: 'Bestelpagina', detail: 'Grote catalogusfoto', overview: 'Kleine catalogusfoto',
 };
 
 function sheetChoiceRow(
@@ -1842,7 +1945,7 @@ function sheetChoiceRow(
       : kind === 'catalogue' ? catalogueNotShown(target.place, colour).reason : null;
     return row('hidden', why?.strong || 'Je keuze wordt niet getoond.', `${name}: zelf gekozen, maar niet getoond. Terug naar automatisch.`);
   }
-  if (perColour && photo.kind === 'SERIES' && photo.scope === 'OTHER_VARIANT') {
+  if ((perColour || kind === 'documents') && photo.kind === 'SERIES' && photo.scope === 'OTHER_VARIANT') {
     return row('blocked', `Deze foto hoort bij ${photo.variantLabel || 'een andere kleur'}.`);
   }
   if (target.role === 'CATALOGUE_VARIANT' && !target.allowAllColours && photo.kind === 'SERIES' && photo.scope === 'ALL_VARIANTS') {
@@ -1858,7 +1961,8 @@ function sheetChoiceRow(
   }
   return row('use', kind === 'website' ? `Als een klant ${colour} kiest`
     : kind === 'catalogue' ? (target.allowAllColours ? 'In de pdf-catalogus' : `Bij ${colour} in de pdf-catalogus`)
-      : 'Voor alle kleuren', `${name}: niet in gebruik. Gebruik hier.`);
+      : kind === 'documents' ? `Bij ${colour} op de pdf`
+        : 'Voor alle kleuren', `${name}: niet in gebruik. Gebruik hier.`);
 }
 
 function sheetDocumentsRow(overview: ProductPhotoOverview, places: ResolvedPlaces, photo: ProductPhotoOverviewPhoto, colour: string): SheetRow {
@@ -1890,9 +1994,10 @@ function sheetOpeningRow(places: ResolvedPlaces, photo: ProductPhotoOverviewPhot
 }
 
 /**
- * The rows of the photo sheet: the two choices of this colour with what
- * quotes and invoices print, and the four places of the series. A row never
- * offers a tap the server would refuse or that would change nothing.
+ * The rows of the photo sheet: the three choices of this colour (against an
+ * older server two, with what quotes and invoices print), and the four places
+ * of the series. A row never offers a tap the server would refuse or that
+ * would change nothing.
  */
 export function sheetRows(
   overview: ProductPhotoOverview | null,
@@ -1906,7 +2011,10 @@ export function sheetRows(
   const series = overview.familyId ? [choice('quote'), choice('detail'), choice('overview'), sheetOpeningRow(places, photo)] : [];
   const used = series.filter((row) => row.state === 'chosen' || row.state === 'automatic' || row.state === 'on').length;
   return {
-    colour: [choice('website'), choice('catalogue'), sheetDocumentsRow(overview, places, photo, colour)],
+    colour: [
+      choice('website'), choice('catalogue'),
+      documentsChoosable(places) ? choice('documents') : sheetDocumentsRow(overview, places, photo, colour),
+    ],
     series,
     seriesSummary: used === 0 ? 'nergens in gebruik' : used === 1 ? 'op 1 plek in gebruik' : `op ${used} plekken in gebruik`,
   };
@@ -1931,8 +2039,9 @@ export function sheetStage(photo: Pick<PlacePhoto, 'key'>, places: ResolvedPlace
 
 /**
  * A photo added for this colour alone is printed on quotes and invoices at
- * once when the colour chose no website photo and has no photo of its own in
- * the series yet. The add sheet says so before the upload.
+ * once when nothing else decides their photo: no own choice for them, no
+ * catalogue or website choice, and no photo of its own in the series yet.
+ * The add sheet says so before the upload.
  */
 export function addWarning(
   overview: ProductPhotoOverview | null,
@@ -1942,6 +2051,8 @@ export function addWarning(
   const places = resolvedPlaces(overview);
   if (!overview || !places || scope !== 'THIS_VARIANT') return null;
   if (places.websiteColour.chosenKey !== null || places.documents.state === 'CHOSEN') return null;
+  // With an own rule for documents a new series photo only moves in when nothing else decides: no catalogue photo, no photo of its own.
+  if (documentsChoosable(places) && places.documents.reason !== 'FIRST_SERIES_PHOTO' && places.documents.reason !== 'NO_PHOTO') return null;
   if ((overview.photos ?? []).some((photo) => photo.kind === 'SERIES' && photo.scope === 'THIS_VARIANT')) return null;
   return `Let op: ${colour} heeft nog geen eigen foto. Deze foto komt daarom meteen op offertes en facturen.`;
 }

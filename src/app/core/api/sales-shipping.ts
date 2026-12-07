@@ -1,19 +1,27 @@
 import type { SalesOrder } from './models';
 
 export const shippingFields = [
-  'loadMode', 'palletProfile', 'maxPalletHeightCm', 'freightPricingStrategy',
+  'loadMode', 'palletProfile', 'maxPalletHeightCm', 'palletSpillCm', 'freightPricingStrategy',
   'freightRatePerCbmEur', 'manualFreightEur', 'freightCarrierId',
   'freightCarrierExtraEur', 'freight', 'pallets',
 ] as const satisfies readonly (keyof SalesOrder)[];
 
-/** Complete snapshot for the narrow shipping endpoint; null explicitly resets a value. */
+/**
+ * Complete snapshot for the narrow shipping endpoint; null explicitly resets a value. A kar's freight defaults to FIXED,
+ * never per pallet. The height and the spill are the exceptions: without one the server keeps the document's own (for
+ * the spill a number, 0 included, sets it). The spill belongs here so a change of it is a transport change: a sent
+ * document can save it and "Wijzigingen weggooien" puts it back. It is the order's own pick (order.palletSpillCm);
+ * the spill the figures were counted with (priced.totals.palletSpillCm) never goes into a write.
+ */
 export function shippingSnapshot(order: SalesOrder) {
   return {
     loadMode: order.loadMode ?? 'PALLETS',
     palletProfile: order.palletProfile ?? 'EURO_120X80',
     maxPalletHeightCm: order.maxPalletHeightCm ?? null,
+    palletSpillCm: order.palletSpillCm ?? null,
     freightPricingStrategy: order.freightPricingStrategy
-      ?? (order.manualFreightEur != null ? 'FIXED' : order.loadMode === 'LOOSE_CARTONS' ? 'PER_CBM' : 'COUNTRY_PALLET'),
+      ?? (order.manualFreightEur != null || order.palletProfile === 'DEENSE_KAR' ? 'FIXED'
+        : order.loadMode === 'LOOSE_CARTONS' ? 'PER_CBM' : 'COUNTRY_PALLET'),
     freightRatePerCbmEur: order.freightRatePerCbmEur ?? null,
     manualFreightEur: order.manualFreightEur ?? null,
     freightCarrierId: order.freightCarrierId ?? null,

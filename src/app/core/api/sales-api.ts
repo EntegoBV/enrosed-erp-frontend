@@ -8,7 +8,7 @@ import {
   NotificationFeed, PortalCatalogItem, PortalQuote, QuoteEvent, QuoteRevision, SalesOrder,
   SalesOrderView, SalesPayment, SalesPaymentRequest, IncomingPaymentRow, SalesPurpose, SalesPaymentPlan, Carrier, CarrierShipQuote, DocumentType, AuctionSettlementRequest, FromPurchaseOrderRequest,
   SalesSplitEligibility, SalesSplitRequest, SalesSplitPreview, SalesSplitCommitRequest, SalesSplitResult,
-  CreditNoteProposal, CreditNoteRequest, SalesAdvanceInvoiceRequest,
+  CreditNoteProposal, CreditNoteRequest, SalesAdvanceInvoiceRequest, WebOrderAgreement,
 } from './models';
 import {
   PackingSlipPdfOptions, SalesPdfOptions, packingSlipPdfQuery, salesPdfQuery,
@@ -178,15 +178,20 @@ export class SalesApi {
       api(`/api/sales-orders/${quoteId}/advance-invoice${revisionQuery(webOrderRevision)}`), body));
   }
 
-  /** Creates an unsent draft invoice and archives its source quote; retries reuse the linked invoice. With advances it is the slotfactuur. */
-  createInvoiceFrom(quoteId: number, webOrderRevision?: number | null): Promise<SalesOrderView> {
+  /**
+   * Creates an unsent draft invoice and archives its source quote; retries reuse the linked invoice. With advances it is the slotfactuur.
+   * `agreedOutsideLink`: staff confirmed the customer agreed outside the quote link; a sent quote without an answer needs it.
+   */
+  createInvoiceFrom(quoteId: number, webOrderRevision?: number | null, agreedOutsideLink = false): Promise<SalesOrderView> {
     return firstValueFrom(
-      this.http.post<SalesOrderView>(api(`/api/sales-orders/${quoteId}/invoice${revisionQuery(webOrderRevision)}`), {}));
+      this.http.post<SalesOrderView>(api(`/api/sales-orders/${quoteId}/invoice${revisionQuery(webOrderRevision)}`),
+        agreedOutsideLink ? { agreedOutsideLink: true } : {}));
   }
 
-  markInvoiceSent(id: number): Promise<SalesOrderView> {
+  /** belowMinimumAccepted: staff answered "Toch …" to a concept under the minimum order (sales-invoice-minimum.ts). */
+  markInvoiceSent(id: number, belowMinimumAccepted = false): Promise<SalesOrderView> {
     return firstValueFrom(
-      this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/mark-sent`), {}));
+      this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/mark-sent`), belowMinimumAccepted ? { belowMinimumAccepted } : {}));
   }
 
   payments(id: number): Promise<SalesPayment[]> {
@@ -206,8 +211,8 @@ export class SalesApi {
     return firstValueFrom(this.http.get<IncomingPaymentRow[]>(api(`/api/incoming-payments${query}`)));
   }
 
-  issueInvoice(id: number): Promise<SalesOrderView> {
-    return firstValueFrom(this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/issue`), {}));
+  issueInvoice(id: number, belowMinimumAccepted = false): Promise<SalesOrderView> {
+    return firstValueFrom(this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/issue`), belowMinimumAccepted ? { belowMinimumAccepted } : {}));
   }
 
   markInvoicePaid(id: number): Promise<SalesOrderView> {
@@ -370,9 +375,21 @@ export class SalesApi {
   /* ----------------------------------------------------------- offertes */
 
   /** Builds the PDF, mails it to the customer and marks the quote sent. */
-  sendQuote(id: number, message: string, webOrderRevision?: number | null): Promise<SalesOrderView> {
+  sendQuote(id: number, message: string, webOrderRevision?: number | null, belowMinimumAccepted = false): Promise<SalesOrderView> {
     return firstValueFrom(
-      this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/send${revisionQuery(webOrderRevision)}`), { message }));
+      this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/send${revisionQuery(webOrderRevision)}`),
+        belowMinimumAccepted ? { message, belowMinimumAccepted } : { message }));
+  }
+
+  /**
+   * "Factuur versturen" on a taken website order: the server records how the
+   * customer agreed (only for other figures than the ordered ones), makes the
+   * invoice and mails it, all or nothing. Answers the invoice.
+   */
+  invoiceWebOrder(id: number, body: { agreedVia: WebOrderAgreement | null; message: string },
+                  webOrderRevision?: number | null): Promise<SalesOrderView> {
+    return firstValueFrom(
+      this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/web-order/invoice${revisionQuery(webOrderRevision)}`), body));
   }
 
   /** Withdraws an open quote; with notify the customer gets a mail with the portal link. */

@@ -41,6 +41,9 @@ import {
 } from './product-variant-navigation';
 import { autoCartonWeightKg, autoPiecesPerCarton } from './carton-auto';
 import { gpCapacityHint, isAutoGpCapacity, readGpCapacity } from './carton-capacity';
+import { karSpec, KAR_MAX_HEIGHT_CM, palletFit, palletSpec, PALLET_MAX_HEIGHT_CM, STANDARD_SPILL_CM } from '../sales/pallet-calculator-model';
+import { fullLoadWords } from '../sales/pallet-full';
+import { catalogueCartons } from './catalog-load';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -437,6 +440,10 @@ export type { ReceivedContainer } from './received-containers';
               <span class="ios-cell__value num">@if (product.carton.weightKg) { {{ product.carton.weightKg | kg }} } @else { — }</span></div>
             <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Volume</span>@if (product.pieceCbm) { <span class="ios-cell__sub">{{ product.pieceCbm | cbm: 5 }} per {{ salesUnit(product).singular }}</span> }</span>
               <span class="ios-cell__value num">@if (product.cartonCbm) { {{ product.cartonCbm | cbm }} } @else { — }</span></div>
+            @for (load of carrierLoads(); track load.label) {
+              <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">{{ load.label }}</span>@if (load.units !== null) { <span class="ios-cell__sub pph-wrap">{{ load.cartons }}</span> }</span>
+                <span class="ios-cell__value num">@if (load.units !== null) { {{ load.units | num }} {{ salesUnit(product).plural }} } @else { — }</span></div>
+            }
             <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Per 20ft GP</span>@if (gpCapacity().value !== null) { <span class="ios-cell__sub" [title]="gpCapacityHint(gpCapacity(), product.carton)">{{ isAutoGpCapacity(gpCapacity()) ? 'Auto' : 'handmatig' }}</span> }</span>
               <span class="ios-cell__value num">@if (gpCapacity().value !== null) { {{ gpCapacity().value | num }} {{ salesUnit(product).plural }} } @else { — }</span></div>
             <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Per 40' HC</span>@if (product.carton.hcCapacity) { <span class="ios-cell__sub">{{ product.carton.piecesPerHc ? 'handmatig' : 'auto' }}</span> }</span>
@@ -701,8 +708,8 @@ export class ProductView {
   });
   /**
    * "Dit zien klanten bij {kleur}": the photo of Website, Catalogus and Offertes
-   * en facturen. Only a server that resolves the places can say it; Website and
-   * Catalogus link to their picker while that card has one to open.
+   * en facturen. Only a server that resolves the places can say it; a place
+   * links to its picker while that card has one to open.
    */
   readonly placeLine = computed<ProductPlaceLine | null>(() => {
     const product = this.product();
@@ -713,10 +720,13 @@ export class ProductView {
       productId: product.id,
       heading: `Dit zien klanten bij ${colour}`,
       items: placeCards(overview, colour, product).map((card) => {
-        const pick = card.key === 'documents' ? null : card.actions.find((action) => action.id === 'pick') ?? null;
+        // An older server's documents card can carry "Kies een websitefoto": that is not a picker of its own.
+        const pick = card.actions.find((action) => action.id === 'pick'
+          && (card.key !== 'documents' || action.picker === 'documents')) ?? null;
+        const kies = card.key === 'website' ? 'website' as const : card.key === 'catalogue' ? 'catalogus' as const : 'offertes' as const;
         return {
           key: card.key, name: card.name, photoUrl: card.photo?.smallUrl ?? null, alt: card.alt, empty: card.chip,
-          kies: pick ? (card.key === 'website' ? 'website' as const : 'catalogus' as const) : null,
+          kies: pick ? kies : null,
           linkLabel: pick?.ariaLabel ?? null,
         };
       }),
@@ -728,6 +738,49 @@ export class ProductView {
   });
   readonly isAutoGpCapacity = isAutoGpCapacity;
   readonly gpCapacityHint = gpCapacityHint;
+  /**
+   * Whole omdozen on one europallet and on one Deense kar, as a standard catalogue prints them: a full carrier as
+   * the packer loads it, every side allowed (catalogueCartons; 2026-11-27, Emre: "normaal gaan er 13 steelrozen op
+   * een pallet van 230, en jij geeft op catalogus 10"), at least palletFit's whole upright layers, at the standard
+   * heights (260 cm, 230 cm) with the standard spill (2 cm past the edge since 2026-11-26; on the kar across its
+   * width only, karSpec). Palletberekening can count other heights and another spill; a catalogue PDF can be
+   * made for other heights too (the studio's "Laadhoogte en spill").
+   */
+  readonly carrierLoads = computed(() => {
+    const product = this.product();
+    if (!product) return [];
+    const perCarton = product.carton.piecesPerCarton ?? 0;
+    const carton = product.carton;
+    const pallet = palletSpec('EURO_120X80', PALLET_MAX_HEIGHT_CM, STANDARD_SPILL_CM);
+    const kar = karSpec(KAR_MAX_HEIGHT_CM, STANDARD_SPILL_CM);
+    const palletBare = palletSpec('EURO_120X80', PALLET_MAX_HEIGHT_CM);
+    const karBare = karSpec(KAR_MAX_HEIGHT_CM);
+    return [
+      { label: 'Per europallet', one: 'pallet', fit: palletFit(carton, pallet), full: catalogueCartons(carton, pallet),
+        inside: catalogueCartons(carton, palletBare) },
+      { label: 'Per Deense kar', one: 'kar', fit: palletFit(carton, kar), full: catalogueCartons(carton, kar),
+        inside: catalogueCartons(carton, karBare) },
+    ].map(({ label, one, fit, full, inside }) => {
+      const cartons = perCarton > 0 ? full.cartons : 0;
+      /* Said only where it decides the figure: this many stand there only because an omdoos may pass the edge. Its words
+         stay together when the line wraps (the phone's cell wraps it: pph-wrap). */
+      const onSpill = full.cartons !== inside.cartons;
+      const how = fullLoadWords(full, fit.up);
+      return {
+        label,
+        units: cartons > 0 ? cartons * perCarton : null,
+        cartons: cartons > 0 ? `${cartons.toLocaleString('nl-BE')} ${cartons === 1 ? 'omdoos' : 'omdozen'} · ${full.heightCm.toLocaleString('nl-BE')} cm hoog`
+          + (how ? ` · ${how}` : '')
+          + (onSpill ? ` · met\u00a0${STANDARD_SPILL_CM}\u00a0cm\u00a0spill` : '') : '',
+        /* Why nothing fits, in Palletberekening's words (its problemText), naming this carrier. */
+        problem: perCarton <= 0 ? 'inhoud per omdoos ontbreekt'
+          : fit.problem === 'afmetingen ontbreken' ? 'Omdoosmaten ontbreken'
+            : fit.problem === 'doos past niet op de pallet' ? `Omdoos te groot voor deze ${one}`
+              : fit.problem === 'te hoog of te zwaar' ? 'Omdoos te hoog of te zwaar'
+                : fit.problem ?? 'onvoldoende gegevens',
+      };
+    });
+  });
   readonly agreementPhotos = signal<ProductSupplierAgreementPhoto[]>([]);
   readonly supplierAgreement = signal<ProductSupplierAgreement | null>(null);
   readonly agreementVariantNames = computed(() => this.supplierAgreement()?.variants.map((variant) => variant.color || variant.name || variant.sku).join(', ') ?? '');

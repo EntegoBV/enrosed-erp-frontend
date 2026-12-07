@@ -2000,7 +2000,7 @@ export class ProductEditor implements OnDestroy {
   readonly id = input<string>('');
   /** ?tab=stock opens that section straight away (the view page links here). */
   readonly tab = input<string>('');
-  /** ?tab=media&kies=catalogus (or website) opens that picker of the photo section once. */
+  /** ?tab=media&kies=catalogus (or website, offertes) opens that picker of the photo section once. */
   readonly kies = input<string>('');
   readonly action = input<string>('');
   readonly supplier = input<string>('');
@@ -2630,9 +2630,9 @@ export class ProductEditor implements OnDestroy {
     this.categories().find((category) => category.id === this.draft().categoryId)?.name ?? '');
 
   /** The picker a link asked for, while the photo section is the open tab. */
-  readonly photoPick = computed<'website' | 'catalogus' | null>(() => {
+  readonly photoPick = computed<'website' | 'catalogus' | 'offertes' | null>(() => {
     const wanted = this.kies();
-    return this.activeTab() === 'media' && (wanted === 'website' || wanted === 'catalogus') ? wanted : null;
+    return this.activeTab() === 'media' && (wanted === 'website' || wanted === 'catalogus' || wanted === 'offertes') ? wanted : null;
   });
   /** Phone dock on the photo tab: nothing waits for "Opslaan", photos of a saved product are saved at once. */
   readonly dockPhotoNote = computed(() =>

@@ -25,7 +25,7 @@ function under(path: string, root: string): boolean {
 export function isWorkspaceUrl(url: string): boolean {
   const path = pathOf(url);
   if (path === '' || path === '/') return true;
-  return ['/costs', '/files', '/website', '/login', '/offerte', '/voorwaarden'].some((root) => under(path, root));
+  return ['/costs', '/files', '/website', '/mail', '/login', '/offerte', '/voorwaarden'].some((root) => under(path, root));
 }
 
 /** The name of the screen behind a URL, as it reads after "Terug naar". */
@@ -113,6 +113,7 @@ export function screenLabel(url: string): string {
   if (under(path, '/klantlogins')) return 'Login-aanvragen';
   if (under(path, '/contactaanvragen')) return 'Contactaanvragen';
   if (under(path, '/prospects')) return 'Prospects';
+  if (under(path, '/mail')) return 'Mail';
   if (under(path, '/suppliers')) return 'Leveranciers';
   if (under(path, '/countries')) return 'Landen & vracht';
   if (under(path, '/stock/inventaris')) return 'Jaarinventaris';

@@ -567,7 +567,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
       /* The staff menu only: the partner portal is not offered in the app, a partner session gets no nav. */
       const user = auth.isLoggedIn() && !auth.isPartner() ? auth.user() : null;
       const counts = { actionCount: work.actionCount(), revisionCount: work.revisionCount(), loginRequestCount: work.loginRequestCount(),
-        partnerSalesOpen: work.partnerSalesOpen() };
+        partnerSalesOpen: work.partnerSalesOpen(), inboxOpen: work.inboxOpen() };
       if (!user) { this.lastNav = ''; return; }
       if (!queueAnswered()) { askQueue(); return; }
       const timer = setTimeout(() => {
@@ -582,7 +582,8 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     effect(() => {
       if (!queueAnswered()) { if (auth.isLoggedIn()) askQueue(); return; }
       const sales = work.actionCount();
-      const more = work.loginRequestCount();
+      /* Behind the Meer tab: the login requests and, on the phone, the Inbox. */
+      const more = work.loginRequestCount() + work.inboxOpen();
       this.bridge.send({ type: 'badges', sales, more, bell: sales });
     }, { injector: this.injector });
     effect(() => {

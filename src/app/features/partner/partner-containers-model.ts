@@ -5,6 +5,7 @@ import type {
 import { addDaysIso, monthCells, shiftMonthIso, weekdayMon0 } from '../dashboard/agenda-days';
 import { count } from './partner-format';
 import { safeColour } from './partner-photo';
+import { sameName } from './partner-families';
 import { stockFigure } from './partner-units';
 
 /**
@@ -79,21 +80,59 @@ export function isOld(container: PartnerContainer, today: string): boolean {
   return !isDay(container.receivedOn) || day10(container.receivedOn) < addDaysIso(today, -OLD_DAYS);
 }
 
-/** The day the calendar puts it on: the receipt once received, else the expected arrival. */
-export function calendarDay(container: PartnerContainer): string | null {
-  const value = isReceived(container) ? container.receivedOn : container.expectedArrival;
-  return isDay(value) ? day10(value) : null;
+/** The day it is planned at the warehouse (Zaltbommel), set by hand in the ERP; null when not planned or received. */
+export function warehouseDay(container: PartnerContainer): string | null {
+  return !isReceived(container) && isDay(container.warehouseArrivalOn) ? day10(container.warehouseArrivalOn) : null;
 }
 
-/** Not received and its expected day has passed. */
+/** "08:30" from "08:30" or "08:30:00"; null without an hour. */
+export function hourText(value: string | null | undefined): string | null {
+  return value && /^\d{2}:\d{2}/.test(value) ? value.slice(0, 5) : null;
+}
+
+/**
+ * The day its ship arrived at the port of destination (the ERP reads it from the ship's port calls), while the
+ * container is not received; null otherwise and on an older server. The ship is in ("schip is binnen"): that does
+ * not say the container is unloaded.
+ */
+export function shipInDay(container: PartnerContainer): string | null {
+  return !isReceived(container) && isDay(container.portArrivedOn) ? day10(container.portArrivedOn) : null;
+}
+
+/** Its day at the port: the day its ship came in once it has, else the expected arrival. */
+function portDay(container: PartnerContainer): string | null {
+  return shipInDay(container) ?? (isDay(container.expectedArrival) ? day10(container.expectedArrival) : null);
+}
+
+/**
+ * The day the calendar puts it on: the receipt once received, else the day it is planned at the warehouse
+ * (Zaltbommel, what he unloads), else its day at the port (the day the ship came in, else the expected arrival).
+ */
+export function calendarDay(container: PartnerContainer): string | null {
+  if (isReceived(container)) return isDay(container.receivedOn) ? day10(container.receivedOn) : null;
+  return warehouseDay(container) ?? portDay(container);
+}
+
+/**
+ * Not received and its planned day (at the warehouse, else at the port) has passed. Once the ship is in, the day
+ * at the port is no longer one to be late for; a planned warehouse day that passed still is.
+ */
 export function isLate(container: PartnerContainer, today: string): boolean {
-  return !isReceived(container) && isDay(container.expectedArrival) && day10(container.expectedArrival) < today;
+  if (isReceived(container)) return false;
+  const day = warehouseDay(container) ?? (shipInDay(container) ? null : portDay(container));
+  return !!day && day < today;
 }
 
 /** Comes first in "Komt eraan": a date that can still hold, the earliest first; then the ones without, longest overdue first. */
 function arrivalKey(container: PartnerContainer, today: string): string {
   const state = stateOf(container, today);
   if (state === 'AANGEKOMEN') return '0';
+  /* A planned warehouse day still to come is the day the row shows ("In Zaltbommel vr 27 nov"): it sorts on it. */
+  const stock = warehouseDay(container);
+  if (stock && stock >= today) return `1${stock}${RANK[state]}`;
+  /* The ship is in: the row shows that day ("za 15 nov · schip is binnen") and sorts on it, never with the overdue ones. */
+  const shipIn = shipInDay(container);
+  if (shipIn) return `1${shipIn}${RANK[state]}`;
   const date = isDay(container.expectedArrival) ? day10(container.expectedArrival) : null;
   const due = container.due !== undefined ? container.due : date && (date >= today || state === 'BINNENKORT') ? date : null;
   return due ? `1${due}${RANK[state]}` : `2${RANK[state]}${date ?? '9'}`;
@@ -137,32 +176,119 @@ function relative(iso: string, today: string): string {
   return `over ${days} dagen`;
 }
 
+/** The ship reached the port of destination; the container itself is not received yet. */
+const SHIP_IN = 'schip is binnen';
+
 export interface ArrivalWords {
-  /** "± do 20 nov", "ma 3 nov" (received), "datum nog open". */
+  /**
+   * At the port: "± do 20 nov", "do 20 nov · 14:00" (an hour set by hand), "za 15 nov" (the day its ship came in),
+   * "ma 3 nov" (received), "datum nog open".
+   */
   main: string;
-  /** "over 8 dagen", "nog niet binnen", "aangekomen". */
+  /** "over 8 dagen", "nog niet binnen", "schip is binnen", "aangekomen". */
   sub: string;
-  /** Not received while its day has passed: amber. */
+  /** Not received while its planned day has passed: amber. */
   late: boolean;
   /** "verschoven (was 12/11)" when tracking moved it. */
   moved: string | null;
+  /** At the warehouse, set by hand in the ERP: "vr 21 nov · 08:30"; null when not planned (or received). */
+  warehouse: string | null;
+  /** "morgen", "over 3 dagen", "nog niet binnen" for that day. */
+  warehouseSub: string;
 }
 
 export function arrivalWords(container: PartnerContainer, today: string): ArrivalWords {
   const moved = !isReceived(container) && isDay(container.arrivalMovedFrom) ? `verschoven (was ${shortDay(container.arrivalMovedFrom)})` : null;
   if (isReceived(container)) {
-    return { main: isDay(container.receivedOn) ? dayText(container.receivedOn, today) : 'aangekomen', sub: isDay(container.receivedOn) ? 'aangekomen' : '', late: false, moved: null };
+    return { main: isDay(container.receivedOn) ? dayText(container.receivedOn, today) : 'aangekomen', sub: isDay(container.receivedOn) ? 'aangekomen' : '', late: false, moved: null,
+      warehouse: null, warehouseSub: '' };
   }
-  if (!isDay(container.expectedArrival)) return { main: 'datum nog open', sub: '', late: false, moved };
+  const stock = warehouseDay(container);
+  const stockHour = stock ? hourText(container.warehouseArrivalTime) : null;
+  const warehouse = stock ? (stockHour ? `${dayText(stock, today)} · ${stockHour}` : dayText(stock, today)) : null;
+  const warehouseSub = stock ? (stock < today ? 'nog niet binnen' : relative(stock, today)) : '';
+  /* The ship is in: its own day, a fact (no ±, and no hour: that belonged to the planning), whatever day was expected. */
+  const shipIn = shipInDay(container);
+  if (shipIn) return { main: dayText(shipIn, today), sub: SHIP_IN, late: isLate(container, today), moved, warehouse, warehouseSub };
+  if (!isDay(container.expectedArrival)) return { main: 'datum nog open', sub: '', late: isLate(container, today), moved, warehouse, warehouseSub };
   const date = day10(container.expectedArrival);
-  const late = date < today;
-  return { main: `± ${dayText(date, today)}`, sub: late ? 'nog niet binnen' : relative(date, today), late, moved };
+  const hour = hourText(container.expectedArrivalTime);
+  /* An hour set by hand is a planned moment, not an estimate: no ±. */
+  const main = hour ? `${dayText(date, today)} · ${hour}` : `± ${dayText(date, today)}`;
+  return { main, sub: date < today ? 'nog niet binnen' : relative(date, today), late: isLate(container, today), moved, warehouse, warehouseSub };
 }
 
-/** "± do 20 nov · over 8 dagen" in one line (Komt eraan). */
+/**
+ * One line for Komt eraan and the calendar: "In Zaltbommel vr 21 nov · 08:30" once the warehouse arrival is
+ * planned (what he unloads), else "± do 20 nov · over 8 dagen" at the port, or "za 15 nov · schip is binnen".
+ */
 export function arrivalLine(container: PartnerContainer, today: string): string {
   const words = arrivalWords(container, today);
+  if (words.warehouse) return `In ${container.locationName || 'het magazijn'} ${words.warehouse}`;
   return words.sub && !isReceived(container) ? `${words.main} · ${words.sub}` : words.main;
+}
+
+/** One desk table cell: the day in bold, the hour and the words below it, so a long date never cuts off the hour. */
+export interface ArrivalCell {
+  /** "± do 20 nov", "do 20 nov" (an hour below it), "nog niet gepland", "—". */
+  main: string;
+  /** "14:00 · over 9 dagen", "verschoven (was 12/11)", "aangekomen". */
+  sub: string;
+  /** Not received while this day has passed: amber. */
+  late: boolean;
+  /** Nothing (or nothing more) to plan here: the cell reads quieter. */
+  muted: boolean;
+}
+
+/**
+ * Column "Aankomst haven": the day at the port (an hour set by hand drops the ±). A received container keeps,
+ * quietly, the day it was expected there. With a warehouse day planned, the port day is no longer what turns
+ * amber: the row's lateness belongs to that day. Once its ship is in: that day, "schip is binnen", never amber.
+ */
+export function portCell(container: PartnerContainer, today: string): ArrivalCell {
+  const date = isDay(container.expectedArrival) ? day10(container.expectedArrival) : null;
+  if (isReceived(container)) return { main: date ? dayText(date, today) : '—', sub: '', late: false, muted: true };
+  const shipIn = shipInDay(container);
+  if (shipIn) return { main: dayText(shipIn, today), sub: SHIP_IN, late: false, muted: false };
+  if (!date) return { main: 'datum nog open', sub: '', late: false, muted: true };
+  const hour = hourText(container.expectedArrivalTime);
+  const planned = warehouseDay(container);
+  const moved = isDay(container.arrivalMovedFrom) ? `verschoven (was ${shortDay(container.arrivalMovedFrom)})` : null;
+  const past = date < today;
+  const words = moved ?? (past ? (planned ? '' : 'nog niet binnen') : relative(date, today));
+  return { main: hour ? dayText(date, today) : `± ${dayText(date, today)}`, sub: [hour, words].filter(Boolean).join(' · '),
+    late: past && !planned && !moved, muted: false };
+}
+
+/**
+ * Column "In {warehouse}": the day and hour set by hand in the ERP; once received, the day it came in there.
+ * "—" where the place may not be named (another partner's place), "nog niet gepland" while nothing is set.
+ */
+export function stockCell(container: PartnerContainer, today: string, warehouseName: string): ArrivalCell {
+  const place = container.locationName?.trim() || null;
+  if (!place) return { main: '—', sub: '', late: false, muted: true };
+  const elsewhere = place !== warehouseName ? `in ${place}` : '';
+  if (isReceived(container)) {
+    const day = isDay(container.receivedOn) ? dayText(container.receivedOn, today) : null;
+    return { main: day ?? 'aangekomen', sub: [elsewhere, day ? 'aangekomen' : ''].filter(Boolean).join(' · '), late: false, muted: false };
+  }
+  const day = warehouseDay(container);
+  if (!day) return { main: 'nog niet gepland', sub: elsewhere, late: false, muted: true };
+  const late = day < today;
+  return { main: dayText(day, today), sub: [hourText(container.warehouseArrivalTime), elsewhere, late ? 'nog niet binnen' : relative(day, today)].filter(Boolean).join(' · '),
+    late, muted: false };
+}
+
+/**
+ * "Haven Rotterdam ± do 20 nov" beside a planned warehouse arrival, "Haven Rotterdam za 15 nov · schip is binnen"
+ * once the ship is in (the row itself then names the warehouse day, so this line is where it is said); null
+ * without both days.
+ */
+export function portLine(container: PartnerContainer, today: string): string | null {
+  const words = arrivalWords(container, today);
+  if (!words.warehouse || !portDay(container)) return null;
+  const port = `Haven${container.destinationPort ? ' ' + container.destinationPort : ''} ${words.main}`;
+  return shipInDay(container) ? `${port} · ${words.sub}` : port;
 }
 
 /**
@@ -171,8 +297,8 @@ export function arrivalLine(container: PartnerContainer, today: string): string 
  */
 export function progressOf(container: PartnerContainer, today: string): number | null {
   if (isReceived(container)) return 100;
-  if (!isDay(container.expectedArrival)) return null;
-  const end = day10(container.expectedArrival);
+  const end = portDay(container);
+  if (!end) return null;
   if (end <= today) return 100;
   const startValue = isDay(container.shippedOn) ? container.shippedOn : isDay(container.orderDate) ? container.orderDate : null;
   if (!startValue) return 0;
@@ -180,6 +306,48 @@ export function progressOf(container: PartnerContainer, today: string): number |
   const span = daysBetween(start, end);
   if (span <= 0) return 100;
   return Math.max(0, Math.min(100, Math.round((daysBetween(start, today) / span) * 100)));
+}
+
+/* ------------------------------------------------------------------ route */
+
+/** One stop of a container's way: Besteld, Vertrokken, the port, the warehouse. */
+export interface RouteStop {
+  key: 'besteld' | 'vertrokken' | 'haven' | 'magazijn';
+  /** "Besteld", "Vertrokken", "Haven Rotterdam", "In Zaltbommel". */
+  label: string;
+  /** "vr 21 aug", "± ma 30 nov", "nog niet", "nog niet gepland". */
+  main: string;
+  /** "Ningbo", "over 2 dagen", "schip is binnen", "08:30". */
+  sub: string;
+  /** Reached (filled), or still ahead (open). */
+  done: boolean;
+  /** The day has passed while the stop is not reached: amber. */
+  late: boolean;
+  /** Nothing known yet: the words read quieter. */
+  muted: boolean;
+}
+
+/**
+ * The four stops of a container in order, with what is known of each: ordered, departed (the port it left), the
+ * port of arrival (the expected day, the day its ship came in) and the warehouse (the day and hour set by hand, or
+ * the receipt). The same words as the table's cells (portCell, stockCell); never a price.
+ */
+export function routeStops(container: PartnerContainer, today: string, warehouseName: string): RouteStop[] {
+  const received = isReceived(container);
+  const departed = received || container.status === 'ONDERWEG' || (isDay(container.shippedOn) && day10(container.shippedOn) <= today);
+  const port = portCell(container, today);
+  const stock = stockCell(container, today, warehouseName);
+  /* Another partner's container unloaded elsewhere: that place is never named. */
+  const place = container.locationName?.trim() || null;
+  return [
+    { key: 'besteld', label: 'Besteld', main: isDay(container.orderDate) ? dayText(container.orderDate, today) : '—', sub: '',
+      done: true, late: false, muted: !isDay(container.orderDate) },
+    { key: 'vertrokken', label: 'Vertrokken', main: isDay(container.shippedOn) ? dayText(container.shippedOn, today) : departed ? 'vertrokken' : 'nog niet',
+      sub: container.departurePort ?? '', done: departed, late: false, muted: !departed },
+    { key: 'haven', label: container.destinationPort ? `Haven ${container.destinationPort}` : 'Haven', main: port.main, sub: port.sub,
+      done: received || !!shipInDay(container), late: port.late, muted: port.muted && !received },
+    { key: 'magazijn', label: place ? `In ${place}` : 'Magazijn', main: stock.main, sub: stock.sub, done: received, late: stock.late, muted: stock.muted },
+  ];
 }
 
 /* ------------------------------------------------------------------ figures */
@@ -301,8 +469,10 @@ export interface LineRow {
 
 export interface LineGroup {
   key: string;
-  /** "Acryl · Rozenstolp"; "Acryl" for products without a family. */
+  /** "Acryl · Rozenstolp"; "Acryl" for products without a family; the name its products share where they do. */
   label: string;
+  /** Every product in it carries one name (the label says it): a row reads as its colour and size. */
+  shared: boolean;
   rows: LineRow[];
   /** The colours in the group (at most 8), for the swatches beside the label. */
   swatches: string[];
@@ -322,13 +492,21 @@ export function lineGroups(container: PartnerContainer, specs: ReadonlyMap<numbe
     let group = byKey.get(key);
     if (!group) {
       const label = [category, family].filter(Boolean).join(' · ') || 'Andere producten';
-      group = { key, label, rows: [], swatches: [] };
+      group = { key, label, shared: false, rows: [], swatches: [] };
       byKey.set(key, group);
       groups.push(group);
     }
     group.rows.push({ line, spec });
     const colour = safeColour(spec.colourHex);
     if (colour && group.swatches.length < 8 && !group.swatches.includes(colour)) group.swatches.push(colour);
+  }
+  /* A family whose products share one name (or a family of one): the head carries that name once, the rows their
+     colour (not the same name on every row under a head that repeats it). */
+  for (const group of groups) {
+    const first = group.rows[0]?.spec;
+    if (!first || first.familyId == null || !group.rows.every((row) => !!row.spec.variant && sameName(row.spec.name, first.name))) continue;
+    group.shared = true;
+    group.label = [first.categoryName?.trim() || '', first.name].filter(Boolean).join(' · ');
   }
   return groups;
 }
@@ -344,6 +522,8 @@ export interface CalendarChip {
   word: string;
   own: boolean;
   late: boolean;
+  /** "08:30 in Zaltbommel" when the chip stands on the planned warehouse day; null otherwise. */
+  at: string | null;
 }
 
 export interface CalendarCell {
@@ -363,8 +543,11 @@ export function calendarCells(month: string, containers: readonly PartnerContain
     const date = calendarDay(container);
     if (!date) continue;
     const state = stateOf(container, today);
+    const stock = warehouseDay(container);
+    const hour = stock ? hourText(container.warehouseArrivalTime) : null;
+    const place = container.locationName || 'het magazijn';
     const chip: CalendarChip = { id: container.id, name: container.name, short: shortName(container.name, today), tone: STATE_TONE[state], word: STATE_WORD[state],
-      own: container.own, late: isLate(container, today) };
+      own: container.own, late: isLate(container, today), at: stock ? (hour ? `${hour} in ${place}` : `in ${place}`) : null };
     const list = byDay.get(date);
     if (list) list.push(chip); else byDay.set(date, [chip]);
   }

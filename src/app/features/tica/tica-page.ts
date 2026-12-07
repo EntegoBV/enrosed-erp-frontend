@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TicaApi, TicaNotificationMode, TicaSale, TicaSalesPage, TicaSettings, TicaStatus } from '../../core/api/tica-api';
 import { messageOf } from '../../core/api/errors';
+import { TimeField } from '../../shared/time-field';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
@@ -54,7 +55,7 @@ const NOT_KNOWN_YET = ' ';
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    NgTemplateOutlet, FormsModule, RouterLink, Icon, PageHeader, Skeleton, Sheet, Segmented, ContextMenu, LoadError,
+    NgTemplateOutlet, FormsModule, RouterLink, Icon, PageHeader, Skeleton, Sheet, Segmented, ContextMenu, LoadError, TimeField,
     TicaSettlements, TicaStockSettings, TicaSaleHistory,
   ],
   templateUrl: './tica-page.html',

@@ -6,6 +6,7 @@ import { PlannerApi, PlannerItem, PlannerStore } from '../../core/api/planner-ap
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { messageOf } from '../../core/api/errors';
 import { DateField } from '../../shared/date-field';
+import { TimeField } from '../../shared/time-field';
 import { plannedBusinessDay } from '../../shared/business-days';
 import { Sheet, Ui } from '../../shared/ui';
 import { addDaysIso, firstOfMonth, monthCells, shiftMonthIso } from './agenda-days';
@@ -46,7 +47,7 @@ interface CompactAgendaEntry {
 @Component({
   selector: 'app-planner-cards',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, DateField, Sheet],
+  imports: [FormsModule, NgTemplateOutlet, DateField, TimeField, Sheet],
   template: `
     @if (section() === 'tasks') {
       <ng-container [ngTemplateOutlet]="tasksCard" />
@@ -370,8 +371,7 @@ interface CompactAgendaEntry {
             @if (draft.kind === 'EVENT') {
             <div class="field">
               <label for="pl-time">Tijd <span class="opt"></span></label>
-              <input class="input" id="pl-time" type="time" [ngModel]="draft.atTime"
-                     (ngModelChange)="patch({ atTime: $event })" />
+              <app-time-field fieldId="pl-time" [value]="draft.atTime" (valueChange)="patch({ atTime: $event || null })" />
             </div>
             }
             <div class="field span-2">

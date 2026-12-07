@@ -91,7 +91,9 @@ the workspaces. All CSS lives in one global partial,
   renders `.ios-page`. A page that renders neither looks as before.
 - Pieces (src/app/shared unless noted): `app-segmented` (desk/ios,
   tabs/radio, arrow keys; `.ios-seg--stacked` puts an icon over an 11px
-  label so five view tabs fit 360px), `app-ios-nav` (large title that
+  label so five view tabs fit 360px; `SegmentOption.sub` puts a small second
+  line under an ios label and makes the control `.ios-seg--sub`, 46 px, as
+  Lading's "Euro" over "120×80", 2026-11-25), `app-ios-nav` (large title that
   condenses into a glass bar; [lead] [trail] [caption] [below] slots;
   `customLarge` + [hero] put the screen's own block in place of the large
   title and the bar condenses when the block's own h1 has gone under it, not
@@ -1240,6 +1242,45 @@ from 24 to 82. What moves in a fling or a push only shows frame by frame: `xcrun
 io <udid> recordVideo` during a probe of the shell (`scripts/probe.sh --probe script`
 in enrosed-erp-ios: pushes, pops, scrolls, a fling, rotations), frames pulled with
 `AVAssetImageGenerator`.
+
+### Round 5 of the native app (2026-11-13)
+
+Emre: "Maak de ios app beter op iphone duo, zowel verticaal als horizontaal. Bij horizontaal moet eigenlijk beetje als
+desktop view zijn die inklapbare menu enzo is veel te groot ... echt modern nieuw ui ux met animaties ... liquid glass ...
+Dichtgeklapt front screen kan ook beter"; for the landscape screen "niet per se dezelfde schermen als desktop, maar niet
+gelijk mobiel"; and "heel veel popups zijn zo links rechts sleepbaar". The shell's big sidebar is off by default
+(enrosed-erp-ios round 5): the strip's tab bar is the menu and the page gets 867 px.
+
+- **One stylesheet, app only.** `src/styles/host-r5.scss` and its partials `src/styles/host-r5/_*.scss` are a global
+  bundle the build does not inject (angular.json: `host-r5`, `inject: false`, unhashed). `installHost` (core/platform/
+  host.ts) links `host-r5.css` the moment the page knows it runs in the app, after styles.css. The PWA and the desk never
+  download it, and the initial bundle stays under its 1 MB budget (it was 984 kB; the round adds about 19 kB). Vercel
+  serves unhashed files with max-age=0, must-revalidate. FreshBuild does not see a release that changes only this file
+  (its build is the hashed entries); the next start of the app has it. Every selector still starts with :root[data-host].
+- **The wide landscape canvas** (the unfolded Duo held sideways, `(hover: none) and (orientation: landscape) and
+  (min-width: 860px) and (max-width: 960px) and (min-height: 560px)` with [data-host-device='duo']): the page drops the
+  760 px column; two columns meet on the hinge (the first ends at `calc(475.5px - var(--safe-l))`, each column keeps its
+  own side margins). `_lists.scss`: Verkoop, Inkoop, Producten, Voorraad, Klanten, Leveranciers, Track & trace,
+  Transacties, Open punten (filters left, search right, sections row-wise in two columns, one-list pages as one group
+  with a row's facts beside the hinge). `_dash.scss`: Kosten & bank (every place and segment; floats: the summary blocks
+  left, the lists right; skeleton split the same way), Meer, Analyses (figures as tiles per column), Kasprognose.
+  `_po.scss`: the purchase order's summary card left (a sticky float, so the section bar's sticky line still spans the
+  order), the section bar and panes right. `_sales-doc.scss`: the sales document's hero, the product's card and the
+  customer's follow-up left, sticky; sections right. Sheets in that pose are a card in the first column (`_fold-sheets.scss`).
+- **Glass and motion** in every pose (`_motion-glass.scss`, paint and motion only): raised glass on search fields, chips,
+  filter circles and capsules, a groove and lens for segmented controls; press feedback (scale .98 rows, .97 cards, a
+  tint, 50 ms delay so a scroll never presses) with a spring release; a page entrance (first blocks fade and rise, 280 ms)
+  that plays only in a page's first second: `router-outlet + *` runs `mg-win`, which holds `--mg-on: 1`, and the
+  entrance rules stand in `@container style(--mg-on: 1)` (no container-type: the trap rule holds), so a search, a chip or a
+  refresh never replays it (checked in the app's WKWebView, iOS 27.3). Reduced motion turns it all off.
+- **The folded screen and sheets** (`_fold-sheets.scss`): Home's task context and the agenda pin take two lines instead
+  of a cut; small spacing fixes; sheets no longer grow past their card (implicit grid columns `minmax(0, auto)`, long
+  words break, fields capped at 100 %). styles.scss also clips a phone `.sheet__body` horizontally (an overflow-y: auto
+  scroller makes its x-axis scrollable, so one wide child let the whole popup slide). Home's task context wraps under its
+  pill in every app pose (`_lists.scss`).
+- Checked with the harness under a fake host in headless Chrome at all four Duo poses (land 951x669 strip right, up
+  669x951, fold 466x678, foldside 678x466), PWA and desk pixel-identical; in the iOS simulator on the folded Duo. The
+  unfolded screen itself cannot be shown in the simulator by script: Emre's own Duo is the final check.
 
 ## Analyses (2026-10-17 redesign)
 
@@ -2404,7 +2445,9 @@ cijfers'.
   (mixed on a concept), Zelf indelen a hand layout that starts from it and
   that the freight then counts; never required for sending.
 - PDF sheet: quote PDF in any of 8 languages, plus **Pakbon** (packing
-  slip, grouped per pallet when laid out).
+  slip, grouped per pallet when laid out). The pakbon sheet offers
+  Ontwerp Klassiek (v1, default) or Nieuw · v2 (2026-11-19, `design=v2`);
+  the choice is remembered per browser (`enrosed.packingSlip.design`).
 - A line on the customer's own price wears a quiet K beside its price (round
   3b): see "Klantprijs op offertes en facturen".
 - **Save queue**: every mutation goes through `enqueue(make)` - a strict
@@ -2738,6 +2781,56 @@ The ERP never calls `/api/v1/public/account` and never sees a password.
   through the esbuild bundle its header names; in the plain node run it is
   one of the known failing files.
 
+### Klantlogins: who used their website login, when and how long (2026-11-15)
+- The Websitelogin block on the customer sheet reads "Laatst ingelogd <date> om
+  <time> · N bezoeken in 30 dagen" for an active login (`loginRowText`: the last
+  activity, else the last login, else the moment the password was chosen); an active
+  login can no longer read "Nog niet ingelogd". "Bezoeken ›" opens the analysis of
+  that one login (`/analyses/website?source=ACCOUNTS&login=<id>&days=365`).
+- Analyses › Bezoekers has a fourth source, Klantlogins (`?source=ACCOUNTS`,
+  `customer-login-analytics.ts`, data `LoginRequestApi.activity`): tiles Ingelogde
+  klanten / Bezoeken / Tijd op de site / Bestellingen / Logins, Per dag, Per klant,
+  Laatste bezoeken, Link nog niet gebruikt. Every figure opens the one Analyses
+  drill-down (`drill-logins.ts`); the drill gained the formats `moment` (an ISO
+  instant, Belgian time) and `minutes`. Words live in `login-activity-words.ts`.
+- A visit without a length (from before the measuring started) shows "—"; one moment
+  of measured use reads "< 1 min". Phone rows leave the device out (the popup has it).
+
+### Btw-regeling per document and service documents (2026-11-26)
+Emre: a customer on the fiscal representative sometimes gets a plain
+Belgium-to-Netherlands document, a "custom factuur" (free lines only) can be a
+service that has nothing to do with goods, and a sent invoice must keep its
+regime whatever setting changes afterwards.
+- `core/api/sales-vat-choice-api.ts` (`SalesVatChoiceApi`): `get(id)` answers
+  `{ route, customerRoute, chosen, options, editable, lockedReason, pinned,
+  needsConfirm }`, `save(id, route, confirmed)` answers the repriced
+  `SalesOrderView`. Routes FISCAL_REPRESENTATIVE / BELGIUM / SERVICE; the
+  server decides the options (fiscal toggle only for a customer on the
+  representative, SERVICE only without product lines).
+- `app-sales-vat-choice` (`sales-vat-choice.ts`, wording in the pure
+  `sales-vat-choice-state.ts`): the "Btw-regeling" segmented control under
+  the Klant field on the desk rail and in the phone editor. Shown only when
+  there is something to choose (or an issued invoice holds a regime, then
+  read-only inside the locked form). Saves at once and hands the view to
+  the host (`[save]="saveVatChoice"` on SalesEditor: the control is destroyed
+  when its rail tab or phone step is left, the repriced document must still
+  land); waits while the document is dirty. A reopened invoice
+  (`needsConfirm`) asks "Toch wijzigen" first. A service QUOTE keeps one open
+  point: the server sends no quote without product lines by the customer
+  link, so it is invoiced ("Factuur maken zonder versturen") or its PDF goes
+  out by hand.
+- Service documents (`isServiceTreatment`: `vatTreatment` starts with
+  `DIENST_`; `isServiceDoc` on SalesEditor and SalesView, `noDelivery` =
+  report-backed or service): no Levering tab/step/section, no incoterm, own
+  hero tiles (Regels, Soort, Btw, Vervalt), no profit strip, totals without
+  goods/freight/handling, "Regels" instead of "Producten", and the editor's
+  open points count own lines instead of products.
+- `skipsShipping` is also true for any invoice without product lines, and
+  `invoiceJourney(..., noGoods)` then reads concept → uitgereikt → betaald.
+- `finance/vat-return.ts`: DIENST_VERLEGD goes to grid 44 (credit notes 48),
+  DIENST_BUITEN_EU to 47; DIENST_BINNENLAND follows its rate like any
+  domestic sale.
+
 ### Klantprijzen on the customer (round 3, 2026-11-06)
 One agreed price per customer and product: EUR excl. VAT on the product's
 own sales unit (per display when sold per display), like the catalogue
@@ -2981,6 +3074,58 @@ pinned price as to a typed one.
   the finger lifts. Other picker users pass no `priceMarkOf`; their rows
   only lost text selection and the touch callout.
 
+### Als klantprijs bewaren (2026-11-25)
+Emre: "als ik een factuur maak en andere prijzen noteer, ook een knop hebben om
+die dan zijn catalogus prijs van dat te maken zodat ook die inlog prijzen van hun
+aanpassen meteen en dat zien". The typed prices of a quote or invoice become the
+customer's klantprijzen in one press: their website login shows them at once (the
+server looks them up live), new documents pin them, a price list for the customer
+prints them. `features/sales/sales-customer-price-save.ts`, its own styles (the
+desk's and editor's stylesheets stay at their budget).
+- `customerPriceCandidates(order, priced, products, unitOf, agreed?)` (pure): the
+  lines with a price staff typed (`priceSource` MANUAL; a customer price typed
+  over counts, as the marker reads it; not unavailable, no demo or gone product)
+  that differ from today's customer price; with no customer price, a price equal
+  to the catalogue price is not "another price". A line without a source (from
+  before 2026-11-06, or a website line at the list price of its day) is never
+  offered: nobody typed that price, and past concept the server gives such a line
+  no figures, so a stored price could not drop out (review 2026-11-25). Figures
+  from the server's priced line (given for every line with a source; null ones are
+  left out of the JSON, so "absent" reads as none); only a line typed a moment ago
+  that the next preview has not priced yet falls back to `catalogueUnitPrice` (=
+  the editor's `standardPriceOf`) and the editor's loaded `agreedPrices`. Nothing
+  on a cancelled or refused document. More than 2 decimals: listed, not tickable.
+- Where (the server's `pinsCustomerPrices`: a customer, regular document, no
+  credit note, partner deal, container-cost pricing, advance invoice or split part;
+  not while a website order is the customer's to change; editor: not while the
+  draft has another customer than the saved one), sent and issued documents
+  included (only the customer's prices change): `app-customer-price-save-trigger` - desk: a small button with the K before "+
+  Product" in the products bar ("Als klantprijs bewaren (n)", fits 1070 px);
+  phone editor (Producten step) and read view: a large row under the lines ("n
+  eigen prijzen · ook in de websitelogin").
+- `app-sales-customer-price-save` (iOS sheet on the phone, dialog on the desk):
+  one sentence, then a ticked row per product (name over two lines so the colour
+  stays, "nu klantprijs € x · tot dd/mm/jjjj" / "nu standaard € x" / "klantprijs €
+  x verlopen", the price per unit), Annuleren / "Bewaren (n)". It reads the stored
+  prices first (`CustomerPriceApi.list`, in ngOnInit: required inputs are not set
+  in the constructor); a price already stored at that amount drops out, an ended
+  end date is cleared (`validUntil: null`) so the new price applies, an end date
+  still ahead stays. One PUT `{source: 'SALES_DOCUMENT', salesOrderId, changes}`
+  with each product's basis; 409 CUSTOMER_PRICE_BASIS_CHANGED stores nothing and
+  marks the rows named.
+- After the save the screen's priced lines take the new `customerUnitPriceEur`
+  at once; on a concept the lines move to CUSTOMER in the draft (saved with
+  Opslaan, like "Klantprijs gebruiken"); a sent or issued document keeps its lines.
+  `linePriceState` now reads a line whose own price equals today's customer price
+  as on the customer's price (filled K, never "Klantprijs € x beschikbaar").
+- History: SALES_DOCUMENT reads "uit VF-2026-0031" (`historyMeta`, the server's
+  `reference`).
+- Checked locally 2026-11-25 (prod-profile jar on a copy of the 11-18 data, desk
+  800/1070, phone 390): concept 117 (partial save, Opslaan stores CUSTOMER, typing
+  over a customer price 2,45 -> 2,30), sent quote 118 (document unchanged), the
+  basis refusal, the customer history, the website login's `/account/prices` and
+  quote configuration right after a save.
+
 ### Websitebestellingen (2026-10-08)
 A logged-in customer places an order on the website; staff confirm it here.
 The document is an ordinary quote whose view carries a `webOrder` block
@@ -3017,6 +3162,11 @@ and on copies. Without the blocks (older backend) every screen is as before.
   `updateShipping`, `saveQuery`): the server takes an unmarked 220 on a document
   that stores another height for the echo of a bundle from before 2026-11-10
   and keeps the stored one; a server from before that day ignores the mark.
+  The spill (`palletSpillCm`, 2026-11-26) goes the same way without a mark:
+  sent only when it differs from the last saved document, else null (absent
+  keeps, a number sets, 0 included). What travels is the draft's PICK
+  (`order.palletSpillCm`), never the spill the figures were counted with
+  (`totals.palletSpillCm`); see "Spill" near the end of this file.
   `persistOrder` and `saveDeliveryWeek` refuse to write
   while `customerEditable`: no save or autosave takes an order by itself.
 - **Wording.** A web order never shows request wording: `Websitebestelling`,
@@ -3025,9 +3175,24 @@ and on copies. Without the blocks (older backend) every screen is as before.
   compare line per `termsState`; `canCreateInvoiceFromQuote` allows an
   invoice without sending only for a taken order with `ORDER_EQUAL` or
   `APPROVED`; there the invoice is the primary action
-  (`webOrderInvoiceFirst`). The send action of a taken concept always reads
-  `Versturen ter goedkeuring` (`webOrderSendsForApproval`), and the send
-  sheet and toast come from `webOrderSendCopy`. The banner sits straight
+  (`webOrderInvoiceFirst`, false once the send sheet itself offers the
+  invoice). The send sheet and toast come from `webOrderSendCopy`.
+- **Factuur versturen (2026-11-20, Emre: "they already approved it, the
+  customer should get the invoice").** A taken web order in CONCEPT,
+  VERZONDEN or BEKEKEN, not invoiced, sends from one sheet "Bestelling
+  versturen" with `app-web-order-send-choice`
+  (`sales-web-order-send-choice.ts`): Factuur (default) or Ter goedkeuring.
+  `webOrderSendChoice` decides it: other figures than the ordered ones need
+  one tap "Klant ging akkoord via" (Telefoon, E-mail, WhatsApp, Ter
+  plaatse) before `Factuur versturen` lights; freight "later bepalen" or a
+  customer without address blocks the invoice and starts on Ter
+  goedkeuring. The send button and the desk's next step read `Factuur
+  versturen` (`sendLabel`, `sendHint`); `Factuur maken zonder versturen`
+  stays as the quiet option. `SalesApi.invoiceWebOrder` posts
+  `/web-order/invoice` (agreement, invoice and mail in one server
+  transaction) and the screen moves to the invoice. Desk and phone editor
+  share it through `SalesEditor` (`sendChoice`, `sendMode`, `sendAgreedVia`,
+  `confirmSend`); the read view has its own copy. The banner sits straight
   under the hero on desk, phone editor and read view (where it also carries
   `In verwerking nemen` on a phone) and names a cancellation by the customer.
   Verwijderen on a document follows `documentDeletable`: a web order once
@@ -3305,6 +3470,10 @@ recipe; every function stayed, the logic of `TicaSettlements` and its sheets is 
   landed costs with confirm dialog.
 - Purchase figures are always shown to staff (no privacy mode since
   fd979b4); the PDF sheet picks the internal or supplier variant.
+- Purchase PDF sheet, Ontwerp (2026-11-19): Klassiek (`design=v1`, the
+  design of before 2026-11-18) or Nieuw · v2 (default, no parameter) for
+  the supplier, portrait and landscape PDFs, not the inspection file; the
+  choice is remembered per browser (`enrosed.purchaseOrder.design`).
 - Receipt date (2026-09-29, F2): both 'Container ontvangen' sheets open with
   an 'Ontvangen op' date field (device-local today, `ReceiveDraft.receivedOn`)
   and send it as `receivedOn`; the server refuses a future date or one before
@@ -3629,8 +3798,8 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
   places from the old fields (`legacyPlaces`, weaker cards, no error).
   - Screen, top to bottom: "Waar zien klanten {kleur}?" with three fixed
     cards **Website**, **Catalogus**, **Offertes en facturen** (the photo
-    each place shows now, also when it is automatic; "Wijzig" on the
-    first two), standing notes, "Voor de hele reeks" (Productpagina,
+    each place shows now, also when it is automatic; "Wijzig" on all
+    three since 2026-12-07), standing notes, "Voor de hele reeks" (Productpagina,
     Bestelpagina, Grote / Kleine catalogusfoto), "Andere kleuren van deze
     reeks" (`product-photo-colours.ts`, looking and jumping only), then
     "Alle foto's" where a tile says in words where the photo is used. The
@@ -3643,7 +3812,7 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
     picker (the strip "Zo staat hij naast de andere kleuren"). Another
     colour's id goes to `productPhotoOverview` and to nothing else; a
     test walks every saving road to hold that.
-  - Picker `product-photo-picker.ts` (presentational, one for all five
+  - Picker `product-photo-picker.ts` (presentational, one for all six
     choosable places): bar "Nieuwe foto uploaden" (upload and use in one
     flow, the panel's `uploadAndUse`), then the candidates; a tap chooses
     and saves (`PUT …/photo-roles`), "Laat automatisch kiezen" clears,
@@ -3655,7 +3824,7 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
     family (`refreshPhotoState`) without making the form dirty. A
     product without a saved series, or an unsaved one, keeps
     `PhotoManager`.
-  - Deep link `/products/:id/edit?tab=media&kies=website|catalogus`: the
+  - Deep link `/products/:id/edit?tab=media&kies=website|catalogus|offertes`: the
     editor hands `kies` to the panel (`photoPick()` -> input `pick`), the
     panel opens that card's picker once the overview is there and emits
     `pickHandled`, and `clearPhotoPick()` removes the parameter with
@@ -3691,7 +3860,44 @@ polish together; I6 only with that I2 + I3 unit. The three polish commits
     with the member).
   - Every ERP thumbnail still follows the rule of `shared/sales-photo.ts`
     (website choice → first series projection → first photo), never
-    photos[0]; the product page carousel opens on that photo.
+    photos[0]; the product page carousel opens on that photo. The photo on
+    a sales order line is not that rule: it comes from the server with the
+    line (`photoUrl`) and is the photo of quotes and invoices.
+  - **Offertes en facturen has its own choice (2026-12-07).** Owner: quotes
+    and invoices "mogen de catalogusfoto standaard nemen, maar wij moeten
+    ook manueel kunnen wijzigen". The server (role `DOCUMENTS` on
+    `places.documents`) prints the photo chosen for them, else the colour's
+    catalogue choice, else its first own photo, else the old rule; reasons
+    `CATALOGUE_CHOICE`, `FIRST_OWN_PHOTO`, `WEBSITE_CHOICE`,
+    `FIRST_SERIES_PHOTO`. The same photo is on the pdf, on the customer's
+    quote page and on the ERP's order lines.
+    - Card: chip "Zelf gekozen" / "Automatisch gekozen", one line that says
+      where an automatic photo comes from ("Zelfde foto als de catalogus."
+      with the link glyph, "Zelfde foto als de website.", "Je catalogusfoto
+      van {kleur}.", "De eerste foto van {kleur}."), "Wijzig" (picker
+      `documents`), caption "Op de pdf en op de offertepagina van de
+      klant." No button for a colour without any photo.
+    - Picker kind `documents` (role DOCUMENTS): every photo this colour
+      shows, own or series, published or not; an inactive or demo colour
+      too, because nothing is published. "Nieuwe foto uploaden" stores a
+      series photo for the colour and uses it for documents only (active
+      colour in a series, like the other two). "Laat automatisch kiezen"
+      clears. The photo sheet has a third choice row for it.
+    - `documentsFollow(places, kind)` decides whether the Website and
+      Catalogus pickers say "Offertes en facturen krijgen dezelfde foto":
+      the catalogue picker while no own choice is stored, the website
+      picker only when nothing but the website choice would decide. The
+      toast names them only when the answer shows they moved
+      (`placeSavedMessage`).
+    - A tile carries the chip "Offertes" for an own choice, or for an
+      automatic photo no other card shows.
+    - `documentsChoosable(places)` is false against a server from before
+      this (`documents.role` MAIN): the old card stays (follows the
+      website, "Gebruik de websitefoto"), no picker, no third sheet row.
+    - `shared/photo-manager.ts` (a product without a saved series): the
+      switch "Offertes en facturen" now sets the lead `DOCUMENT` (it was
+      WEBSITE, which only meant documents there).
+    - Deep link `kies=offertes`; the product page line links all three.
 - Unit (2026-09-22): `packaging.unitKey` names what one piece is called on
   documents ("stuk", "bowl", "stolp", …; list from the cached
   `CatalogApi.unitNames()` = `GET /api/products/unit-names`, Dutch). Set in
@@ -4665,6 +4871,9 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   or one-off prices is exported only when the preflight answers `prices`; an
   older server would drop them silently (see "Catalogus PDF: prijzen voor een
   klant").
+- Catalogus PDF (2026-11-26): a request with a pallet height, a kar height or a spill of its own is exported only
+  when the preflight answers `load` with the same three values; an older server would print the standard figures
+  (see "Catalogus PDF: Laadhoogte en spill").
 - Verkoop (round 3b): without `priceSource`, `standardUnitPriceEur` and
   `customerUnitPriceEur` from the server no line wears the K; an older
   server ignores the `priceSource` a typed price or a popover choice sends.
@@ -4905,6 +5114,25 @@ settings view ends with its own "Alle instellingen ›" row (settings-page,
 
 ## Palletberekening (2026-11-04)
 
+**Deense kar elsewhere (2026-11-15):** the product page's Omdoos & logistiek (desk
+`product-desk.ts`, phone `product-view.ts`, shared `carrierLoads`) shows "Per europallet"
+and "Per Deense kar" next to 20ft/40ft: a full carrier (`catalogueCartons` in catalog-load.ts,
+since 2026-11-27; see "Full carrier" below; before: `palletFit` upright) at the standard heights
+(260 / 230 cm) with the standard spill (`STANDARD_SPILL_CM`, 2 cm since 2026-11-26; the kar
+across its width only), as a standard catalogue PDF prints them, with the omdozen and the
+loaded height under it and how they stand ("op de zij", "zo vol mogelijk, deels gekanteld":
+`fullLoadWords`), or why nothing fits. Where the spill decides the figure (another
+count than on the floor itself) the line ends in "· met 2 cm spill"
+(14 of 84 products on the pallet, 21 on the kar today); the phone's line wraps (`pph-wrap`)
+instead of ending in an ellipsis. A catalogue PDF made for other heights (the studio's
+"Laadhoogte en spill") prints other figures than this card. The catalogue studio's Compact overzicht preview
+(`catalog-export.ts` `compactRows`) groups like the PDF: one card per family and printed
+figures (unit, carton and its size, pallet, kar, 20ft, 40ft, and the price while prices
+are on). Since 2026-11-16 it also looks like the PDF's card design: a bordeaux masthead
+on the page tint, the first three cards with up to four colours as photos (swatch discs
+without photos) and a five-figure ribbon (`COMPACT_PREVIEW_COPY`: carton, pallet, kar,
+gp, hc).
+
 Emre (2026-11-04): a Verkoop item to see at the fair how much of one product, or of
 several together, fits on a pallet and in a 20ft or 40ft, in omdozen, displays and
 pieces. `/palletberekening` (`features/sales/pallet-calculator-page.ts`), the second
@@ -4917,8 +5145,10 @@ Frontend only: it reads `GET /api/products` (active, not demo), the categories, 
 product families (CatalogApi's 20 s cache) and the unit names in parallel; failing
 categories or families fall back quietly (the picker's fallback names, only the
 Recent and Alle chips). The picks, pallet type, height and the recent products stay
-in localStorage (`enrosed.palletCalculator`: `profile`, `heightCm`, `standardCm`,
-`rows`, `recent`; `standardCm` is the standard the height was saved under: a height
+in localStorage (`enrosed.palletCalculator`: `carrier`, `profile`, `heightCm`, `standardCm`,
+`karHeightCm`, `karStandardCm`, `spillCm`, `spillStandardCm` (2026-11-26, the same "saved
+under" rule: see "Palletberekening: Spill, and 3D laden draws what the plan counts"),
+`turnable`, `rows`, `recent`; `standardCm` is the standard the height was saved under: a height
 equal to it was never picked and follows today's standard on the next visit, any
 other height was picked and stays, and a state without `standardCm` dates from 7-10
 November 2026 when the standard was 220, so a device still on 220 shows 260 once and
@@ -5010,6 +5240,71 @@ adds, the answer stays in sight.
   stack, so the plan puts them on one pallet. Above 200 pallets counted per
   product (`separatePallets`, a seven-digit typo) the plan is skipped: "Meer dan
   200 pallets".
+- **Full carrier (2026-11-27, `pallet-full.ts`).** Emre on 12 Steelrozen - Display (omdoos 68 × 50 ×
+  40 cm, 3D laden at 230 cm): "Op 3d kan ik meer steelrozen drukken dan de catalogus ... normaal gaan er 13
+  steelrozen op een pallet van 230, en jij geeft op catalogus 10 aan", "als ik automatisch laat vullen vergeet
+  hij er 4", "die 13 ... heb ik zelf moeten kantelen, dit moet automatisch kunnen", and on Slim: "alle
+  producten, ook gecombineerd dus altijd vullen volledig eerste pallet daarna tweede enzo". Whole layers on one
+  side count 10 upright and 12 on the side; the packer (pallet-pack.ts) loads 14 at 218,4 cm (two stacks of 4
+  on the side, two of 3 on the end). `fullLoad(carton, spec, sides, layer)` is a PER-CARRIER figure that holds
+  for any number of carriers: what the packer loads on each carrier from plenty, at least the layers' count
+  (`layer`), with how they stand (`how` 'layers' | 'packed', `tipped`, `heightCm`, `limitedBy`), memoised per
+  omdoos and spec. Steps (the server's `PalletCalculator.fullLoad` step for step, identical on 6,696 cases;
+  keep the two alike): `layer` 0 (nothing fits on any side) gives 0 before any size is converted; bound =
+  min(deck volume ÷ omdoos volume, weight limit ÷ weight) in pack units, at most the layers' count or above
+  `MAX_SEARCHED` 1500 and the layers stand; the packer's first pallet from bound + 1 omdozen; that count must
+  also go on one carrier ALONE (the last carrier of a load is packed from what is left), else one fewer (at most
+  8, never below the layers); then no hole just under it: each of the 8 counts below (`HOLE_WINDOW`) must go on
+  one carrier alone too, else the figure drops below the highest hole and must again go alone (at most 4 rounds),
+  since from F + m omdozen the first carrier takes F and the rest m needs one more (second review: 14,22 × 50,15
+  × 72,67 cm read 42 while 83 counted 3 = 42 + 40 + 1; none of the 29 real omdozen had a hole). NO climb above the
+  plenty count: the first version climbed while one more went on alone and printed 21 bowls (40 × 30 × 38) per kar
+  where the packer loads 20 per kar from plenty, so 42 counted 3 karren (review of 2026-11-27). Proved since: k ×
+  the figure (k = 1..5) and every count from 2F − 9 to 2F − 1 never need more than k (2) carriers, for
+  Palletberekening's plan (bestPlan, the card's layers and the switch's sides) and for a PACKED quote (the packer,
+  capped by MIXED). Beside it `FullLoad.alone`: the most ONE carrier takes on its own (from the plenty count, one
+  more at a time while it still goes alone; frontend only), at least the figure, a few more for a few omdozen
+  (21 bowls on one kar). Nothing in pallet-pack.ts changed (frozen for PACKED). Where it shows:
+  - **Cards and tiles**: `CalcLine.full` (`cardFull`: the switch's sides, the card's own fit as `layer`): the
+    Pallet row, the capacity title "14 omdozen per pallet", the tile figure (pallet-browser.ts) and the fit
+    line `fitFacts(line)`: "4 per laag × 5 lagen · 229 cm · 280 kg" while the layers give it, else
+    "Zo vol mogelijk, gekanteld · 218 cm · 55 kg" (`fullLoadWords`), ending "· één losse pallet: 40" (or kar)
+    where `alone` is higher than the figure. `line.fit` stays the layers: the plan's
+    whole layers, `separatePallets`, Verdeel's first share and the 3D taps' layer places (`item.up`) read it.
+  - **The plan**: `PlanLine.fullCartons` (optional; the sales planner sets none) makes a one-product pallet "vol"
+    at the full load (`bestPlan`'s `fullAt`; a plan's ONLY carrier at `aloneCartons`, so 39 typed where one carrier
+    takes 40 reads 98 % beside "Past nog bij + 1", not "vol") and its fill the share of it (`packedPlan`: cartons ÷ that, so
+    12, 13, 14 steelrozen at 260 cm read 75, 81, 88 % instead of the packer's heights 98, 81, 98 %; several
+    products keep the height or weight share), and lets "Past nog bij" offer up to one full carrier
+    (`roomWithoutExtraPallet`'s upper bound). 100 steelrozen at 230 cm: 8 pallets (7 × 14 vol, 2), "+ 12 omdozen"
+    past nog bij; the 3D pages each carrier ("Pallet 1", 1/8) as counted.
+  - **Automatisch on an empty carrier** (`plan3d`) and "Verdeel 1 pallet" (`share()`) both go through
+    `shareFullPallet` (pallet-packed-plan.ts): one product at `aloneCartons`, the most one carrier takes (14
+    steelrozen, not the layers' 12); several: `shareOnePallet`'s whole layers first, then topped up: the product
+    with the least volume on the carrier takes its next step (1, doubling after a kept step, halving after a
+    refused one; a refused single omdoos ends it), kept only while the packer still loads all of it on one carrier;
+    a step that cannot fit the free volume or weight is refused without the packer. Bounded (review of 2026-11-27: a
+    mistyped 3,4 × 2 × 3,5 cm omdoos froze Verdeel for 36 s): no top-up for a share of more than 600 omdozen (3D
+    laden draws no more), and the work (omdozen × omdoos sizes per packer run, a refused run three times) at most
+    `SHARE_TOP_UP_WORK` 8,000 (a cap on runs alone left 10-12 real cards a fifth less full and 4-6 small omdozen
+    still slow; now at most ~0,26 s on a Mac, 2-6 cards as full as unbounded, 10-12 cards a few % less full in a
+    quarter of the mixes). 12 Steelrozen + Rose In Dome 15x30 at 230 cm: 7 + 10, 218 cm, 167 kg. A share the packer cannot
+    load on one carrier stays as the layers gave it.
+  - **Taps in 3D laden** reach the card's full carrier: where no place (tapSpot), or only one partly in the air
+    (spotHangs), and no layers (relaidWithOne) take one more on a carrier of one omdoos size, `packedWithOne`
+    (pallet-builder-model.ts) loads its omdozen and one more as the packer does (packedFill, the switch's sides;
+    the places handed out by height, the lowest standing omdoos with its id and product in the lowest place, the
+    new one last, as relaidWithOne; "Opnieuw gestapeld, zo vol mogelijk"). Taps from empty reach the card on every
+    real omdoos, never overlap or pass the height; one carrier alone may take its `alone` count.
+  - **Kept builds**: the key's tag is 'pc2' since this round (`builderStoreKey`), so a build kept before it
+    (Automatisch laid 12 steelrozen) never reopens.
+  - **Catalogue** (`catalogueCartons` in catalog-load.ts: `fullLoad` with every side, `palletFit` as the
+    layer): the studio's Compact preview (`catalogueUnits`) and the product page's carrier lines, the same
+    figures the server's `CataloguePalletFit` prints. This replaces "alleen als het moet" (2026-11-20) for the
+    catalogue's capacity only; a quote's own MIXED/STRICT layers and the order 3D's layers still use `palletFit`.
+    On the 29 omdozen of 2026-11-26, 48 of the 87 standard figures went up, none down. Known: the figure is not
+    monotone in the height or the spill at a few 1 cm steps away from the standards (a forced price of the
+    k-carrier rule on the frozen packer: keeping the higher figure would make 2 × it need a third carrier).
 - **Containers** take loose cartons per product: 20ft = the confirmed count, else
   28 m³ by volume, else the 40ft HC count × 28/68 (the product screen's "Per 20ft
   GP"); 40ft HC = the hand count, else 68 m³ ("Per 40' HC"); 40ft = scaled from a
@@ -5038,9 +5333,11 @@ adds, the answer stays in sight.
   (`.pc-side{display:contents}` and `order`); from 760 px cards left and the
   side (desk pallet panel + result) sticky right. Phone header: the pallet
   button "Pallet instellen" (one shared settings template, here in an iOS sheet
-  with Klaar; changes apply live) and the trash; the caption is the pallet
-  ("Europallet 120 × 80 · max 260 cm"). Desk: subtitle "Pallet, 20ft en 40ft",
-  the search, Wissen; the settings are a panel.
+  with Klaar; changes apply live; since 2026-11-26 a second stepper row "Spill"
+  under "Max. hoogte") and the trash; the caption is the pallet
+  ("Europallet 120 × 80 · max 260 cm", ending "· spill 2 cm" at a picked spill
+  above 0). Desk: subtitle "Pallet, 20ft en 40ft", the search, Wissen; the
+  settings are a panel.
 - **The capsule** (phone): while there is a plan and the result is out of view
   (IntersectionObserver, 96 px off the bottom for the tab bar) the kit's glass
   `ios-float` reads "2 pallets · 20ft 13 %" (the smallest container that takes
@@ -5077,7 +5374,7 @@ are tiles, hand pallets are cards edited in place.
 | `pallet-glyph.ts` | `app-pallet-glyph`, `app-pallet-stepper` | Palletberekening's mini pallet (sm/md/lg, red top edge when too high) and the stepper | 1.9 kB |
 | `planner-pallet.ts` | `app-planner-pallet` | One pallet: a phone row (a hand pallet opens its sheet) or a desk card (the glyph is the drag handle, ↑/↓ move it, ⋯ menu, "Product" chips put a product's loose omdozen on it); renders no overlays | 4.7 kB |
 | `pallet-sheet.ts` | `app-pallet-sheet` | One hand pallet in an iOS sheet: Op deze pallet (steppers), Erbij zetten, Naam, Soort, Gemeten hoogte, Naar voren / Naar achteren, Pallet verwijderen; the desk opens it from "Soort en hoogte…" as a 620 px dialog | 3.4 kB |
-| `planner-load.ts` | `app-planner-load` | Lading: Op pallets / Losse dozen, pallet type, max height (±10 cm up to `maxCm`: 260 on a europallet, 300 on blok and half; a higher stored height shows as it is with "+" dimmed; "Standaard" while `heightOverridden`: the document stores a height other than 260, and for a stored 220, the standard of 7-10 November, only on a concept nothing has come from (CONCEPT, never sent, not `issued`: an invoice whose history holds UITGEREIKT or is not loaded yet, `SalesEditor.issuedBefore`; no source quote, no web order, invoice, advance or split) so nothing sent, issued or invoiced on 220 moves by one tap; it and then an emptied field send 260, because the server keeps a document's height when none is sent; a pre-2026-11-07 document has no height, counts 260 and gets no Standaard; a height above the type's limit (an old europallet at 280) comes down only after "Max. hoogte naar 260 cm?" with Verlagen, for "−", typing, Standaard and the switch to Euro alike, since it cannot go back up; Annuleren keeps everything and `fieldKey` renews the field), "incl. pallet 14,4 cm" | 1.0 kB |
+| `planner-load.ts` | `app-planner-load` | Lading: Op pallets / Losse dozen, pallet type, max height (±10 cm up to `maxCm`: 260 on a europallet, 300 on blok and half; a higher stored height shows as it is with "+" dimmed; "Standaard" while `heightOverridden`: the document stores a height other than 260, and for a stored 220, the standard of 7-10 November, only on a concept nothing has come from (CONCEPT, never sent, not `issued`: an invoice whose history holds UITGEREIKT or is not loaded yet, `SalesEditor.issuedBefore`; no source quote, no web order, invoice, advance or split) so nothing sent, issued or invoiced on 220 moves by one tap; it and then an emptied field send 260, because the server keeps a document's height when none is sent; a pre-2026-11-07 document has no height, counts 260 and gets no Standaard; a height above the type's limit (an old europallet at 280) comes down only after "Max. hoogte naar 260 cm?" with Verlagen, for "−", typing, Standaard and the switch to Euro alike, since it cannot go back up; Annuleren keeps everything and `fieldKey` renews the field), "incl. pallet 14,4 cm"; under it the Spill row (2026-11-26, `spillShown`: only when the server sends `totals.palletSpillCm`): stepper 0-5 cm, step 1, "cm per kant", on a kar "cm per lange zijde" (`spillUnit`: Palletberekening's wording, the stepper's screen-reader label follows it; no separate note), showing the document's stored pick, "Standaard" while `spillOverridden`, and `spillNote` ("Telt hier zonder spill: dat scheelt een pallet.") while the server priced the document without its pick; no new styles | 1.0 kB |
 | `planner-freight.ts` | `app-planner-freight` | Vracht: the five bases, their details, the carrier's "Opbouw" (`SalesApi.carrierQuote` for the shipped pallet count), Later bepalen, the split part's amount | 4.4 kB |
 | `pallet-stack.ts` | – | `palletTypeLabel`, `relabelPallets`, `nextPalletLabel`, `trimPallets`, `estimatePalletHeightCm`, `normalizeManualPalletType`, `PALLET_TYPES`, `PALLET_PRODUCT_COLOURS`, and the counts `automaticPallets`, `shippedPallets`, `automaticLinePallets` | – |
 
@@ -5104,13 +5401,19 @@ are tiles, hand pallets are cards edited in place.
   `palletSummary`, `freightBasisLabel`), the sales list rows, `SalesView` and the
   carrier quote. A phone line card counts the automatic pallets the line stands
   on (`automaticLinePallets`, a shared pallet counting for each of its products).
-- **Zelf indelen** (`SalesEditor.autoLayout`, after `pricingSettled`) copies
+- **Zelf indelen** (`SalesEditor.autoLayout`, after `pricingSettled`; the copy
+  itself is the pure `copiedLayout(order, figures)` in shipping-planner-model.ts
+  since 2026-11-26) copies
   `autoPallets` one to one ("Pallet n", `palletTypeLabel(profile)`, heightCm
   null) when it holds `palletsAutomatic` pallets, else the strict derivation;
   products that fit no pallet stay loose (Nakijken), nothing fits → one empty
   "Pallet 1". "Indeling bijwerken" (Levering, loose omdozen that fit) and
   "Indeling opnieuw maken" (after a pallet type change) run the same copy, so
-  the server must send `autoPallets` with a hand layout present too.
+  the server must send `autoPallets` with a hand layout present too. On a
+  document that stores a spill those two REMAKES copy from the server's answer
+  for the draft without its hand layout (`layoutFigures`, see "Spill" below). On a
+  PACKED document every copied pallet gets its `source` (see "The copy
+  remembered" under Zo vol mogelijk).
 - **A hand pallet's weight** (`handPallets`) is its omdozen times the line's
   weight over its omdozen; the server rounds a line's weight to 0.1 kg, so a
   pallet it filled to exactly 700 kg can read 700.04 here. "te zwaar" (the
@@ -5174,6 +5477,178 @@ are tiles, hand pallets are cards edited in place.
 - Seen only in headless Chrome so far: the nested phone sheets in iOS Safari
   and the native host, and the desk drag (synthetic pointer events).
 
+### The order's pallets in 3D (2026-11-20)
+
+Emre: "3d pallet ook bij verkoop order bij pallet indelen zetten". `app-order-pallets-3d`
+(order-pallets-3d.ts) opens Palletberekening's builder (`app-pallet-builder`, three.js in its
+lazy chunk through the wrapper's `@defer`) on the order's pallets, one at a time with ‹ 2/4 ›:
+- What it shows (`order-pallets-3d-model.ts`, no Angular): the planner's pallets, i.e. the hand
+  layout (`order.pallets`), else `priced.totals.autoPallets` (every pallet of a run on its own),
+  else an older server's strict rows; none for loose cartons or when the automatic pallets do not
+  add up to the server's count. `palletBuild` lays every product in whole layers of `layerSlots`
+  (never more per layer than the order's `cartonsPerLayer`), bottom to top in the pallet's order,
+  a short layer as high as a full one, on the side `palletFit` stands it (upright; on its side
+  only when it fits no pallet upright, as the server counts since 2026-11-20), then `settle`.
+  Omdoos sizes come from the
+  catalogue (the priced line has none): the planner gets `[products]` from the editor. Checked on
+  real orders: count, height and weight per pallet equal the planner's.
+- Builder inputs added for it: `storeKey` optional (null keeps nothing; since 2026-11-26 it is
+  no longer the carrier but Palletberekening's `builderStoreKey`, and the order's 3D passes
+  none), `initialBoxes` (since 2026-11-26 also what Palletberekening's view starts from when
+  nothing is kept), `buildKey` (a change restarts from initialBoxes: next pallet, or other
+  omdozen), `fixed` (omdozen turn and move, none comes or goes; Automatisch reads "Zoals
+  berekend" and lays initialBoxes again; no Leeg, +1, Weg or +), `heading`, `pages`/`page`/`paged`,
+  `autoBoxes` and `countedNote` (2026-11-26, Palletberekening only: see "Palletberekening: Spill,
+  and 3D laden draws what the plan counts"),
+  `notice` (omdozen without sizes not drawn, sizes changed since pricing, measured height, own
+  pallet type). The builder now hides the app's tab bar like a sheet (HostBridge.overlay,
+  counted), keeps Tab inside, focuses Sluiten and gives the focus back on close.
+- Entries: planner "Pallets" head `3D`; automatic and locked rows are buttons (cube icon);
+  a hand card's ⋯ menu "Bekijk in 3D"; the phone pallet sheet "Bekijk in 3D"; and outside the
+  planner "Pallets in 3D bekijken" in the desk Levering rail, the phone editor's transport card
+  and the phone read view, so an accepted or shipped order can be viewed too. Disabled while
+  the figures are being priced again (planner rows stay buttons then; `open3d` waits).
+- Over a sheet: the Sheet leaves Escape and Tab to an open `.pb3` or `app-order-pallets-3d`
+  (the host exists while "3D laden…" shows, and its own Escape closes the view then); global
+  shortcuts count both as an overlay (key-context.ts), so "?" no longer opens under the 3D.
+  The screens close their 3D in `reload`/`load` and `canDeactivate`: it never opens again by
+  itself on the next document, and the leave question is never hidden under it.
+- The notice says why omdozen are not drawn: "zonder maten" or "te groot voor deze pallet"
+  (a hand pallet may hold an omdoos the planner marks "Omdoos te groot").
+- `layerSlots` rounds its centring once (0.01 cm): rounded slot by slot, 33,33 cm neighbours
+  overlapped by 0.01 cm and settle stacked one on the other (no catalogue size has two decimals
+  today).
+
+### Zo vol mogelijk, Kantel in place, the Duo's tablet canvas (2026-11-25)
+
+Emre on VF-2026-0017 (sales/125): "bij een order van 3 pallets eerst de eerste proberen helemaal te
+vullen en je mag kantelen", "omdraaien gaat precies maar kantelen niet zo goed", "omkantel knop
+ontbreekt", "kan beter en mooier op iPhone Duo in webvorm".
+- `pallet-pack.ts` (no Angular, integer units: hundredths of a cm and of a kg, so a server port can
+  count the same): pallet by pallet, the lowest free floor rectangle (fully carried by the deck or a
+  flat top) gets a block of one omdoos kind on one side (rows along, rows across, layers up). Up to
+  8 candidate blocks are each tried by finishing the pallet the quick way (largest block each time);
+  a try that takes everything still to load wins (89 omdozen went on 2 pallets where 88 and 90 go on
+  1), and a pallet that could take all that is left but leaves omdozen over is tried again from every
+  first block (17 of 81 × 54,5 × 26,5 went on 2 where 16 and 18 go on 1); then the fullest end, a box
+  on its side counting 5 % less (`TIP_COST`: the 24 domes of pallet 1
+  stay upright, 81 cm half hearts and 90 × 60 × 73 bears lie down); on a tie the lowest end, so the
+  last pallet stands low and wide. A full block is also tried as its `lower` twin, only as high as
+  the floor's best pattern of rows needs (`floorPattern`, both turns), so the rest of a layer goes
+  beside it (24 × 50 × 30 × 30: 120 cm, not a 180 cm tower). Colours with the same omdoos size are
+  one kind (the heaviest colour's weight) and share layers. Weight limit per pallet; what fits no
+  side stays in `left`. Checked on 3000 random loads (no overlap, nothing floating or off the deck,
+  every omdoos once); 60 different omdozen pack in ~40 ms. VF-2026-0017: 90 % · 91 % · 41 %
+  (was 56 % · 93 % · 70 % on the server's layers), still 3 pallets.
+- `orderLoad3d` (order-pallets-3d-model.ts) replaces `palletBuild`: a MIXED document without a hand
+  layout is loaded again with the packer, used only when it needs no more pallets than
+  `autoPallets`, nothing is left and every product has sizes; fewer reads "Past op 2 pallets · de
+  order telt er 3". STRICT documents, hand layouts and a failing plan keep the listed pallets, each
+  as `handLoads` lays it, else in whole layers from the floor (past the height in orange/red). The
+  count, the planner's rows, Zelf indelen, the PDF's pallet column and the freight stay the
+  server's (`mixedPallets`): 3D and the list can differ per pallet; the subtitle says "zo vol
+  mogelijk". A 3D button on a planner row from the second one opens on the packed pallet that carries
+  most of that row (`pageForListed`); the general button starts on pallet 1.
+- PACKED (same day, Emre: "Ja, ook telling en vracht"): new documents count with the server's
+  `PalletPacker`, this packer step for step (see the backend's AI-CONTEXT "PACKED"); `PalletRule` gained
+  'PACKED'. For a PACKED document `autoPallets` are the packed pallets, so the planner's rows and the 3D
+  pages carry the same omdozen; MIXED documents (sent before, or an invoice of a MIXED quote) still list
+  the layered pallets while 3D shows them packed. The planner explains PACKED and shows no "+N past"
+  under it: packed, the count is not monotone (a few omdozen more can take a pallet less), so "+N"
+  would promise room for fewer that the count may not keep. `pallet-packed-plan.ts`: `packedPlan`
+  (PlannedPallet from the packer: parts in first-laid order, layers = start heights) and `bestPlan`
+  (packed unless whole layers need fewer, as the server's guard). Palletberekening's plan is `bestPlan`
+  on the cards' own fits (its switch "Omdozen mogen kantelen" stays its own, Emre 2026-11-15/20; a quote
+  may count a pallet more where whole layers decide), its "+ N omdozen" buttons add exactly what was
+  tried, packed up to 10 pallets and 6 cards (beyond: layers; each try is a whole re-pack on every keystroke). With
+  the switch off the packer can need more than layers (VF-2026-0017 upright: 4) and the layers stand.
+- FROZEN since the push of 2026-11-25: `pallet-pack.ts` counts PACKED documents on the server (PalletPacker,
+  identical, with PalletCalculator.packedPallets, mixedPallets and fit around it). A change in its behaviour
+  re-counts every sent and paid PACKED document; it needs a new rule value (PACKED_2) and copies of both packers.
+  3D tuning goes elsewhere (`pallet-hand-load.ts`, the builder), never into the counting steps. Release order:
+  the frontend first, the backend 20-30 minutes later (an open tab takes a new build only after 10 minutes).
+  The spill (2026-11-26) is no change of the steps: it is the deck they are given (`packDeck` = the floor plus the
+  document's spill, as `PalletPacker.deck`), an input like the profile and the height; without spill the deck is
+  the floor itself and every PACKED count is what it was. No PACKED_2. See "Spill" at the end of this file.
+- Hand pallets (`pallet-hand-load.ts`, `handLoader`, worked out per pallet only when asked): the packer is greedy, so
+  some of the server's PACKED pallets do not go on one pallet packed alone. A listed pallet of the order's own type on a
+  PACKED document is tried with the pallets after it (as the server loads a list: a Zelf indelen copy comes out as the
+  server's pallet), alone (weight left to the row's own check, so a heavy pallet reads "te zwaar", not "te hoog"), then
+  with omdozen put back: every waiting product one or two more, then one product 1-40 more or fewer (a lowered
+  quantity takes its omdozen off the last pallets, `trimPallets`; a raised one puts its extra on later pallets), a few
+  on every product first, 320 packs per pallet at most, a memo of 300 pallets keyed on every carton size. Each kind
+  weighs its heaviest colour over the whole order (the server's rule). Extra boxes of a larger load come off the top
+  and what stood on them comes down (settled). Any try that works is a real arrangement of the pallet's own omdozen,
+  so more tries never make a pallet fit that does not. Planner (PACKED, own type): a pallet that carries what an
+  `autoPallets` pallet carries takes the server's height; else `handLoader`'s top; else, when it holds no more of any
+  product than the pallet Zelf indelen copied it from (its `source`, below), that part of the copied pallet; else, when
+  it holds no more of any product than a server pallet (`within`), that part of the server's pallet (`partOf`), at most
+  its height; else whole layers (the layer estimate, which may say "te hoog" and block Versturen). MIXED/STRICT
+  documents and other pallet types keep the layer estimate and whole-layer glyphs, as before. On the reviewers' 4,600
+  orders after a server re-price, before the copy was remembered: 0 false "te hoog" for fresh copies, one product
+  lowered by any amount, raised with the extra on a new or the last pallet, reversed, split, moved, retyped or measured
+  pallets; 0.02-0.09 % for two lowered, all lowered by one or a product removed; 1 % for a reorder followed by a lowered
+  quantity. With the copy remembered: 0 in all 18 flows.
+- 3D listed branch: on PACKED a pallet of the order's own type that carries what server pallet j carries is drawn from
+  `handLoader` over the server's own list at j (whatever its place in a hand list), else from the hand list's tries,
+  else as `partOf` the pallet it was copied from (its `source`), else as `partOf` a server pallet that holds it; any
+  other pallet (MIXED, STRICT, another type) is packed on its own, as before (a STRICT part pallet stays one low layer);
+  where nothing takes it, whole layers per product from the floor, as the planner estimates it. Checked: nothing drawn
+  above the height where the planner says it fits (47,000 pallets, PACKED and MIXED, copies, trims, automatic), no new
+  STRICT towers. A PACKED document loaded otherwise than the server listed reads "Omdoosmaten gewijzigd sinds de
+  berekening" on every page.
+- The copy remembered (2026-11-26, `OrderPallet.source`; backend `sales_pallet.copy_source`, varchar(4000)). The packer
+  is greedy, so once a quantity is lowered or the pallets are reordered neither the server's new run nor `handLoader`
+  always rebuilds a pallet the server loaded at copy time. `SalesEditor.autoLayout` (Zelf indelen, Indeling bijwerken,
+  the planner's Indeling opnieuw maken) therefore writes on every copied pallet of a PACKED document
+  `PACKED|<profile>|<loaded height>|<run: productId:omdozen,… in line order>|<place in the run>|<its own omdozen>`, e.g.
+  `PACKED|EURO_120X80|260|12:24,15:8|0|12:20,15:8` (`copySources` in pallet-hand-load.ts; a source past 4,000
+  characters is not written). `copiedLoader` reads it back (`readCopySource`, strict; anything else is no source):
+  only while the order's profile and loaded height (`plannerSpec`) are the source's (and, since 2026-11-26, the
+  spill the order counts with is at least the source's: see "Spill", "The copy source"), it loads the run again as
+  `PalletCalculator.packedPallets` does (`copyRun`: one kind per omdoos size in line order, the heaviest colour's weight,
+  every side, the colours handing out a size's boxes in turn; memo of 24 runs keyed on deck, sides, run and catalogue),
+  on today's deck with today's catalogue, so it is always a real load; and it counts only when the pallet at the
+  source's place carries exactly the source's own omdozen (a run the server laid out in layers instead, MIXED
+  fallback, or sizes changed since the copy: nothing). A hand pallet that holds no more of any product than that is
+  `partOf` it, never higher; one that holds more of any product gets nothing from its source. The step comes after
+  `handLoader`, which loads a trimmed pallet fully carried where it can (`partOf` lets what stood on a box that came off
+  come down, so a box may stand partly carried: 3D shows that only where handLoader finds nothing). Edits keep the
+  source (the editor's pallet actions spread the pallet, `trimPallets`, `relabelPallets`; the server's reconcile, prune,
+  renumber, Factuur maken and Kopie maken carry it); a pallet made by hand (+ Pallet, Gemengd indelen, MIXED/STRICT
+  copies, an older server's strict derivation) has none. Checked on the reviewers' 4,600 orders (the PACKED round's
+  scen10.ts and 3d-model/hand.ts with copies that carry their source, plus neg.ts; kept in the hand-source notes next
+  to the session notes): the run loaded again equals the server's pallet, omdozen and height, on all 24,154 pallets of
+  documents the server packed (the 281 of MIXED-fallback documents get no use of their source); 0 false "te hoog" in
+  all 18 edit flows (production before: 1 % after reorder + lower, up to 0.09 % for a product removed); every pass from
+  a source is a real load (22,026 trimmed and shuffled pallets: no overlap, nothing off the deck or above it); a pallet
+  with 1-3 omdozen more than its copy reads exactly as without a source (4,600 pallets), one loaded past the deck's
+  volume by hand always reads "te hoog" and blocks (4,600); 3D draws nothing above the height where the planner says it
+  fits. Release order is free: an older backend ignores the field (Jackson's FAIL_ON_UNKNOWN_PROPERTIES is off), an
+  older frontend keeps it on pallets it loads and writes none.
+- Glyphs (`glyphBlocks`): whole layers per product where those add up to the pallet's height (MIXED,
+  PACKED's fallback to layers, a layer estimate), else each product's share of the load's volume.
+- Builder: the order's view now has Kantel (`turnable` true). `reshape` acts in place: same base
+  and middle, `ridersOf` (what stands on it, transitively) goes up by the height it gains, a
+  collision with anything else (also of what rises with it) lifts it out to `nearestSpot` (its level first) and only then on
+  top. `animateNext` tweens the moved boxes for 280 ms (none under prefers-reduced-motion). "Zoals
+  berekend" is disabled while nothing moved (`pristine`). Palletberekening's Automatisch filled one
+  carrier with `packedFill` from every omdoos on the cards (`builderParts`) until 2026-11-26; since
+  then it lays the plan's page (`builderView().auto`, `builderParts` is gone) and `packedFill` remains
+  for the 'full' try of `planPage` and above 200 carriers; `computedFill` is gone.
+- Layout: `.pb3` resets `--safe-*` to env() (the side rail's lane of the page below leaked in as 88 px
+  of padding). Tablet canvas `(hover: none) and (orientation: landscape) and (min-width: 760px) and
+  (max-width: 1023.98px) and (min-height: 560.02px)` = `TABLET_QUERY` (the `tablet` signal follows it
+  live): the load left, the panel right with the chosen box (`#pick` template) at its top; with
+  `html[data-duo]` or host device duo (`pb3--duo`) the columns meet on the hinge, 475.5 px. Wide
+  phones upright (600-1023): the chosen box's bar is one row. Narrow (<= 420): the subtitle may
+  wrap, disabled tools wait out of sight, the card drops its count line. Folded sideways: two short
+  lines per product in the side column.
+- Checked locally (backend of main on a restored test dump; quote 114 = VF-2026-0017's lines) on
+  desk 1280 and the Duo's 867 × 669, 669 × 900, 382 × 678 and 594 × 406 with touch, real mouse and
+  touch input: open, choose, Kantel, Draai, page; a hand pallet (103), VF-2026-0010 (519 omdozen,
+  STRICT: listed pallets), Palletberekening's Automatisch.
+
 ## Catalogus PDF: prijzen voor een klant (round 3, 2026-11-06)
 
 Emre (2026-11-06): pallet always next to 20ft and 40ft in the PDF; with "Prijzen
@@ -5189,7 +5664,7 @@ decimals (more is refused, never rounded), 0 < price < 1 000 000.
 
 | File | Role | Styles (budget size) |
 |---|---|---|
-| `catalog-export.ts` | The studio: the block under Prijzen tonen, request, guards, errors, preview, tab storage | ~15.4 kB of 16 |
+| `catalog-export.ts` | The studio: the block under Prijzen tonen, request, guards, errors, preview, tab storage | 16.0 kB of 16 (no room: new styles go in a child component) |
 | `catalog-price-sheet.ts` | `app-catalog-price-sheet`, the Prijzen aanpassen popup: prices, taking products in, "Alle n gevonden"; `mode="customer"` for the customer's Klantprijzen | ~10 kB |
 | `catalog-product-selection-state.ts` | Pure: selection helpers and the catalogue search (`catalogSearchKey`, `catalogSearchWords`, `catalogSearchText`, `catalogSearchMatch`), shared by step 03 and the sheet | – |
 | `catalog-prices.ts` | Pure: `priceBasis`, `pricePrintable`, `basisChanged`, `standardPrice`, `printedPrice`, `changesPrint`, `requestOverrides`, `priceProblem`, `percentPrice`, `oneOffPrice`, `storedOverride`, `recipientSlug`, `todayIso` | – |
@@ -5198,10 +5673,11 @@ decimals (more is refused, never rounded), 0 < price < 1 000 000.
 
 - **Pallet, 20ft, 40ft** in the compact preview, in that order, one line:
   "Pallet: 144 · 20ft: 1.794 Auto · 40ft HC: 4.356" (grouped in the document
-  language, "-" when unknown). Pallet = `palletFit(carton, CATALOGUE_PALLET)`
-  whole omdozen × `piecesPerCarton`, with `CATALOGUE_PALLET` =
-  `palletSpec('EURO_120X80', PALLET_MAX_HEIGHT_CM)`, the frontend copy of
-  `SalesSettings.pallet()` the PDF counts with; 40ft is the carton's
+  language, "-" when unknown). Pallet and kar = `catalogueUnits(product,
+  carriers().pallet | .kar)` (catalog-load.ts): whole omdozen of `palletFit`
+  × `piecesPerCarton` on the heights and the spill picked under "Laadhoogte en
+  spill" (standard 260 / 230 / 2), the frontend copy of what the server's
+  `CataloguePalletFit` counts with; 40ft is the carton's
   `hcCapacity`. If `enrosed.pallet.*` is ever set on the server, preview and
   PDF disagree.
 - **Under Prijzen tonen** (only while on): "Voor klant (optioneel)" (Geen
@@ -5581,3 +6057,930 @@ Emre's round 2 (design `BRIEF-R2.md`, contract `CONTRACT-R2.md` v2). The backend
 - **Address**: a pick writes `?container=` with `Location.replaceState` (a router navigation would
   scroll to the top: `scrollPositionRestoration: 'top'`); arriving with it, the row is opened and
   scrolled to after the router's `Scroll` event.
+
+## Aankomst met de hand: container en Zaltbommel, op dag en uur (2026-11-15)
+
+Emre: "aankomst container ook manueel kunnen zetten en aankomst Zaltbommel manueel op dag en uur van de
+inkooporders; Verhoeven moet het op zijn portaal terugzien." Backend side: its AI-CONTEXT (same date).
+
+- **`features/purchasing/purchase-arrival-sheet.ts`** (`app-purchase-arrival-sheet`, title Aankomst, "Vertrek en
+  aankomst" while the departure shows, see below) saves itself through `SourcingApi.setArrival` (PUT
+  `/api/purchase-orders/{id}/arrival`) and emits the order as it stands. Two arrival parts: "Container in
+  {aankomsthaven}" (day = `order.expectedArrival`, optional hour) and
+  "Aankomst {Lossen op}" (Zaltbommel for the main warehouse; day and hour). With a track & trace reference the
+  container part has two modes: **Track & trace** (the day shown read-only, "Zelf instellen") and **Met de
+  hand** (day and hour editable, "Track & trace volgen", and the source's own date when the tracking row names
+  one, `sourceArrival`). Without a reference there is no mode: the day is planning that tracking may replace
+  later, as it always was. A warehouse day before the port day is said, not refused.
+- `PurchaseOrderView.arrival` (`PurchaseArrival`: containerAt, containerByHand, warehouseOn, warehouseAt; hours
+  "08:30") is optional; `orderArrival()` reads it also from an older server. `arrivalText()` writes
+  "do 26/11/2026 · 09:15" or "Nog niet gepland".
+- **Where it opens**: desk Order facts (Aankomst container and Aankomst {plaats}, both links; the old "Verwacht
+  op" fact is gone), desk edit form (a full-width Aankomst button; the form no longer edits the day), phone
+  view (two pressable rows under Betaalplan, the value under the title), phone editor (one Aankomst row). Not
+  for a received order (Ontvangen op stays). Since 2026-11-16 also the Vertrek row / cell (below).
+- **Draft safety**: `PurchaseEditor.onArrivalSaved` moves only the day (and shippedOn) and the arrival block
+  into the draft AND its clean baseline (`savedOrder`), so the sheet never marks the form dirty and the next
+  Opslaan carries the new day (also after a departure-only save). The desk and the phone view patch the tracking
+  row because the pages read their days from it: one helper, `arrivalSavedRow(row, fresh)` in
+  `purchase-tracking-model.ts` (= `billAppliedRow` + the container's `arrivalByHand`, `sourceArrival: null`: the
+  departure, the arrival, the ship's `portArrivedOn` and a dropped move come from the answer). Desk
+  `afterArrivalSaved` takes `trackingPanel()?.row() ?? lastTrackingRow()`, and for this order's row (same
+  `orderId` and the reference the server has) ALWAYS sets `lastTrackingRow` to the patched row, then
+  `panel.reloadNow(patched)` when a panel exists. **Edit-mode repair (2026-11-16)**: while the desk edits there
+  is no `<app-purchase-tracking>`, the method used to return there, and `arrivalView()` laid the row read before
+  Bewerken over the fresh draft: the sheet opened a second time showed the days from before the save and, in
+  hand mode, wrote them back. The phone view's `onArrivalSaved` uses the same helper. The desk's "Container
+  vertrokken" (`confirmAdvance`, also offered while the desk edits) patches the same kept row after its save,
+  with `billAppliedRow` (the step changes no hand mark or source date), and the panel's when there is one: the
+  step writes the departure day, and a row from before Bewerken without it opened the sheet without its Vertrek
+  part while the form already read "Vertrek en aankomst" (2026-11-17).
+- The tracking panel says "met de hand gezet · track & trace meldt …" under Verwachte aankomst container.
+- **Vertrek met de hand (2026-11-16)**. Emre, asked "Zal ik een vertrekdag met de hand toevoegen aan het
+  Aankomst-venster?": "Ja, voeg toe". The server rules (a day by hand stays until a bill of lading's day or a
+  status step back; an arrival outside the new voyage goes) are in the backend AI-CONTEXT; the contract and its
+  critiques in `work/arrivals/departure/` (CONTRACT.md v2, CRITIQUES.md).
+  - **The one rule**, in `purchase-arrival-sheet.ts`: `orderDepartureDay(view, order)` = `order.shippedOn` when
+    `departureOnServer(view)` (`typeof view.arrival.departureByHand === 'boolean'`, read raw: `orderArrival()`
+    copies `=== true`), `order.status === 'ONDERWEG'` and the day is a real yyyy-mm-dd; else null. It alone
+    decides the sheet's section and title, the desk's Vertrek row, the phone's Vertrek cell, the desk's
+    "vertrokken …" small it replaces and the editors' label. On a server without the release (it ignores an
+    unknown `shippedOn` and answers the old day) it answers null and every screen is as before, so no
+    "Vertrek opgeslagen" for a day that was not stored.
+  - **The sheet**: a first section "Vertrek uit {`costLabels.loadingPort`, else `order.departurePort`}" (just
+    "Vertrek" without either) with one Dag field (`arr-departure-day`; no `data-initial-focus`, the close button
+    keeps the first focus so the phone keyboard stays shut). `departureTyped` (null until the field's
+    `valueChange`) is the only draft: NO copy in ngOnInit and none in `start`, because `start` follows the live
+    view the hosts re-emit when the minute's tracking read brings another day; a copy compared with it would send
+    a stale day and pin it by hand. The field shows `departureTyped() ?? stored`; the departure is **changed**
+    only when the section shows and the typed day differs from the stored one. Only a changed departure lights
+    Opslaan, is sent as `shippedOn` (else the property is left out; a request carrying it means "by hand" to the
+    server), shows the tag "Met de hand" early, blocks ("Kies de vertrekdag.", "De vertrekdag kan niet in de
+    toekomst liggen." against `brusselsToday()` read in the computed; the order date is the server's rule, its
+    refusal shows in the toast), warns and is named in the toast ("Vertrek opgeslagen", "Vertrek en aankomst
+    opgeslagen", else "Aankomst opgeslagen"; failure fallback "Opslaan mislukt"). The tag (`arr__tag--hand`)
+    shows only with a saved reference (`tracked()`), for a stored day by hand or a changed one; no "Track &
+    trace" tag, no explaining line and no way back (a day by hand nobody trusts is typed again; a final B/L
+    taken over replaces it). One quiet warning (`arr__note--warn`) for a changed valid day D while the ship is
+    in and that day lies before D + 7 or after D + 180: "Let op: met deze vertrekdag vervalt 'schip aangekomen'
+    (…)" (`ARRIVAL_EARLIEST_DAYS` / `ARRIVAL_LATEST_DAYS`, the server's `TrackingDateSync` pair: change both
+    sides or neither). A save that changed the departure runs the tracking check on the server, so Opslaan can
+    say "Bezig…" a few seconds.
+  - **Where it shows**: desk Order facts (read mode) `@let departureDay = orderDepartureDay(data, trackedOrder)`
+    under `@let trackedOrder`; a row "Vertrek" above Aankomst container (the day as a link to the sheet,
+    `<small>met de hand</small>` when `trackingReference && arrival.departureByHand`); the Track & trace row's
+    small only `@if (trackedOrder.shippedOn && !departureDay)`, so the day is said once and every other order
+    (Besteld with a bill's day, received, older server) keeps it. Phone view: `trackedDeparture` (the rule on
+    `purchaseTrackedOrder(order, row)`, as the progress strip) and a pressable cell "Vertrek" above Aankomst
+    container (" · met de hand" on the same condition). Both hosts hand the sheet `arrivalView()` (the order with
+    the row's fresher dates); the phone editor hands it its draft, which is what it shows (it has no row). The
+    editors (desk `dk-arrival`, phone `po-arrival`) read "Vertrek en aankomst" while the rule answers a day, and
+    their "Vertrokken op …" line ends with " · met de hand" (`PurchaseEditor.departureMarked`: the rule, a
+    reference and the stored flag). No viewChild of the sheet anywhere (its `view` input is required: NG0950).
+  - Not changed: the progress strip, the tracking panel ("Vertrokken volgens order" reads the patched row), the
+    bill sheet, the partner portal, the native app. Looked at live on 2026-11-17 against a local backend: on the old server every screen reads as before (no section, no row, the small stays, label 'Aankomst'); on the new one 26/10 -> 20/10 by hand (row 'di 20/10/2026 › met de hand', strip, phone cell), the two refusals, the 'schip aangekomen' warning and its lapse, desk edit mode (save, reopen: the new day), desk 1070 and phone 390.
+- **Partnerportaal**: `PartnerContainer.expectedArrivalTime`, `warehouseArrivalOn`, `warehouseArrivalTime`,
+  `PartnerContainerPage.warehouseName`. `partner-containers-model`: `warehouseDay`, `hourText`; `calendarDay`
+  puts a container on its warehouse day first; `isLate` uses that day; `arrivalWords` gives `warehouse` /
+  `warehouseSub`; `arrivalLine` reads "In Zaltbommel vr 27 nov · 13:45" once planned; `portLine` "Haven
+  Rotterdam ± do 26 nov" beside it. An hour at the port drops the "±". The container table has a column "In
+  {warehouseName}" (Type and Vertrek fold under 1100 px table width now), the phone row a Haven line, the chip
+  title the hour, the detail "lost in Zaltbommel op …".
+- Checked locally on a dev jar (desk 1280/1070, phone 375; portal desk and phone; edit-mode draft with an
+  unsaved name, then the sheet, then Opslaan).
+
+## Track & trace uit de bill of lading (2026-11-16)
+
+Emre, with the "Schip koppelen" block of the panel (IMO number only): "Moet ook met bill of lading kunnen, bekijk
+onze documenten en pas alles fatsoenlijk aan zodat alle track traces nu wel correct zijn." The server reads the B/L
+PDFs in the order's dossier, proposes what to take over and stores a linked ship's own arrival; this is where the
+screens live. Backend side: its AI-CONTEXT (same title) and `docs/integrations/container-tracking.md`.
+
+- **API** (`core/api/models.ts`, `sourcing-api.ts`): `SourcingApi.billOfLading(orderId)` (GET
+  `/api/purchase-orders/{id}/bill-of-lading` → `BillOverview`: `current`, `documents` (`BillDocumentReading`, one
+  per listed document; `readable` or a Dutch `note`), `proposals` (`BillProposal`, one per readable bill) and
+  `bestDocumentId`) and `applyBillOfLading(orderId, { documentId, imo, expectedReference })` (POST → the
+  `PurchaseOrderView` after the tracking check that follows). The server works every proposal out, and again on the
+  apply; the client only shows it. Never change these names without the backend.
+- **`features/purchasing/purchase-bill-sheet.ts`** (`app-purchase-bill-sheet`, title Bill of lading; input
+  `orderId`, outputs `applied`, `uploaded`, `closed`) loads and saves itself, as the Aankomst sheet does. It shows
+  one bill (starts on `bestDocumentId`; a chooser when several read): B/L, Container, Schip, Route, Aan boord /
+  Uitgegeven; then "Wat verandert" with only what changes (Referentie, Vertrek, Schip "wordt gekoppeld · IMO",
+  Schip op de B/L), the server's `portNote` and `warnings` in amber, documents without a reading as quiet lines
+  (name · note), and "Andere B/L toevoegen" (uploads as kind BILL_OF_LADING, emits `uploaded`, reads again).
+  A ship the ERP never linked has no IMO number (there is no keyless lookup by name): one optional field
+  "IMO-nummer van {schip}" with a VesselFinder search link, typed once per ship. Overnemen is enabled when the
+  proposal changes something or a valid IMO is typed that is not the linked one; text that is no IMO number blocks
+  it until put right or emptied. The request sends `expectedReference` (the reference the sheet read; the server
+  refuses when it changed) and the IMO as the seven digits of `normalizedVesselImo`.
+- **Where it opens**: the tracking panel has an output `bill` and the button "Uit de bill of lading" in the call to
+  action "Je schip op de kaart" and above the IMO form in BOTH states of the section (unlinked and "Schip en bron"),
+  only for `orderStatus` BESTELD or ONDERWEG (`billOffered`; the server refuses the rest). `purchase-tracking.ts`
+  passes it on. The desk and the phone view host the sheet AFTER `<app-purchase-tracking>` in their template: every
+  overlay has the same z-index, the later element is on top, and the sheet opens from inside the Track & trace
+  sheet. An order without a reference has no Track & trace sheet: the desk's Order fact "Track & trace" shows
+  "— Uit de bill of lading ›" and the phone view a row "Track & trace / Uit de bill of lading". Not while the desk
+  edits or saves; the phone editor has none. `/purchasing/tracking` hosts it for the selected row (`billOrderId`).
+- **After Overnemen** the hosts never call `load()` (it empties the page). Desk `onBillApplied`: the reference and
+  the two dates go into the order AND into the clean baseline `savedOrder` (as `onArrivalSaved`), `arrival` and
+  `attention` come from the answer, then `loadDocuments`. Phone view: order, `arrival` and `attention` from the
+  answer, documents read again (`reloadDocuments`, without emptying the list). Both close the Track & trace sheet
+  and call `trackingPanel().reloadNow(billAppliedRow(row, fresh))` (`purchase-tracking-model.ts`): the pages read
+  their dates from the tracking row, so a row from before the apply would show the old departure and arrival.
+  The tracking page reads the feed again past a read in flight and keeps the order selected: the search is
+  cleared when the new reference no longer matches it, the filter goes back to Alles when the row left it.
+- **The ship's arrival** (`portArrivedOn`: the day the linked ship reached the port of destination, from its port
+  calls; "schip aangekomen", never "gelost"). `container-tracking-model.ts`: `trackingShipArrived(row)` (null once
+  received), `trackingInPort` (the list filter and its counts), `trackingStatus` answers "Schip aangekomen" (ok
+  tone), `trackingListLine.arrivalTitle` ("Aankomst"). `trackingArrived` is NOT changed: checks, failure notices
+  and the check age go on until the container is received. Panel: the fact reads "Aankomst container" with
+  "schip aangekomen", a note above the map, "Uit B/L: {schip} · reis {reis}" under the ship's name and an amber
+  line when `vesselDiffers` (then the server takes no arrival over). Order pages: `orderShipArrivedOn(view, row)`
+  (the tracking row's day when one is loaded, else `view.arrival.portArrivedOn`) and `shipArrivedText` in
+  `purchase-arrival-sheet.ts`; the day of the words is always the ship's, so beside a date by hand they carry it:
+  "schip aangekomen zo 15/11 · met de hand" (desk fact, phone cell). The Aankomst sheet says "Schip aangekomen op
+  …" instead of "Track & trace zet deze datum.", and as an extra line in hand mode; "Track & trace volgen" then
+  shows that day at once (the server puts the container on it). The progress strip (desk and phone) says "schip
+  aangekomen" before the day under Ontvangen once the ship is in on that day (`shipIsIn`); a day by hand that is
+  another day stays "verwacht". On the desk the words stand on their own line (`.pdk-step__lead`) so the step keeps
+  its width; the phone's step lets the date take a third line.
+- **Partnerportaal** (`partner-containers-model.ts`): `shipInDay(container)`; for such a container the port day is
+  that day, not `expectedArrival`: `portCell` and `arrivalWords` give the day without ± and hour and "schip is
+  binnen", never late for the port (`isLate` still counts a passed warehouse day), `arrivalLine` "za 15 nov · schip
+  is binnen", `portLine` adds the words beside a planned warehouse day, Komt eraan sorts on that day, the bar is
+  full, the calendar puts it on the warehouse day first, else that day.
+- **Older backend**: every new field is optional and reads as absent (no "schip aangekomen", no "Uit B/L"). The
+  buttons show; without the endpoint the sheet shows its load error with the server's message and nothing else
+  changes. **Native app**: untouched (it reads the feed with its own port of the rules).
+- Looked at on 2026-11-16 against a local backend with the real documents of PO-2026-004, -006, -007 and -011
+  (same references and dates): the sheet in every state, Overnemen from the order page (desk, phone) and from the
+  tracking page, the partner portal with a ship that is in; desk 1280 and 1070 px, phone 375 and 390 px.
+
+## De klant vanuit een verkoopdocument (2026-11-20)
+
+Emre: "Verkoop order op de titel klant kunnen drukken om popup te hebben en details van klant te kunnen zien of
+wijzigen."
+
+- **One customer sheet.** `customers/customer-sheet.ts` (`<app-customer-sheet>`) is the sheet Klanten always had
+  ("Klant bewerken" / "Nieuwe klant": Opvolging, the fields, partner and fiscal representative, Websitelogin,
+  Klantprijzen, Gehanteerde prijzen, notes), moved out of `customer-list.ts` unchanged. Inputs: `customer` (null for
+  a new one; read ONCE in ngOnInit, so a list read again behind it never resets what is typed), `countries`
+  (Landen & vracht; a new customer whose sheet opened before them gets the default country when they arrive) and
+  `removable` (Verwijderen; true in Klanten). It saves and deletes itself and toasts, then emits `saved(Customer)`
+  / `removed`; the host closes it and reads its lists again. `touchpointStamp()` in `customer-form.ts` is the
+  "7 nov · Emre" stamp for the sheet and the list row's title.
+- **Klanten** opens it from a row, `+ Nieuw` / `+ Klant`, `?klant=<id>` and `?nieuw=1`, as before (`sheet` signal).
+- **Verkoop.** The customer's name in the dark hero is a `.hero-customer` button (global `styles.scss`: the title's
+  own type, a quiet "›" glued to the last word, an underline under a mouse; a long name wraps on the phone, on the
+  desk it ellipsises and the chevron stays): desk
+  `.desk-hero__who h1`, phone view `h1#sales-overview-title` and its Contact detail (both used to leave for
+  `/customers?q=`), phone editor `.quote-hero__customer`. No customer (or the list not in yet): plain text. It opens
+  the sheet over the document (`customerSheet` in `SalesEditor`, inherited by `SalesDesk`, and in `SalesView`),
+  placed beside the PDF sheet, outside `<main>` (its `anim-rise` transform would trap the fixed overlay), and
+  without Verwijderen (the document itself keeps the customer). A move to another document in the same screen
+  (a link in the customer's price popup) closes it.
+- **After Opslaan** (`customerSaved`): the customer list is read again (name, contact, language, terms), and the
+  document too, because the server prices it with the customer's record (VAT treatment, the address notice): a clean
+  document is re-read and adopted; with unsaved edits the draft is re-priced (`schedulePreview`, the answer keeps
+  the draft); while a write is under way only `invoiceCustomer` is taken over, that write's answer reads the new
+  record. The phone view simply shows the re-read document.
+- Duo landscape (`styles/host-r5/_sales-doc.scss`): the two-column customer sheet rules now target
+  `app-customer-sheet`, so they hold from Klanten and from a sales document alike.
+- Looked at on 2026-11-20 against a local prod-profile backend on the 2026-11-15 test backup: desk 1280 and 1070 px,
+  phone 390 px (view and editor, touch), unfolded Duo 669 × 951, short and very long names; open, Escape, ×,
+  Annuleren, Opslaan with the new name in the title at once, a fiscal-representative change turning the VAT treatment with and without unsaved
+  edits, Klanten row / new / `?klant=` / `?nieuw=1`.
+
+## Factuur maken achteraf: akkoord buiten de link (2026-11-20)
+Emre: "ik wil van deze offerte een factuur maken waarom zie ik dit knop niet?? Fix het dat ik achteraf hier een factuur
+van kan maken" (ENR-2026-0028, a website order Berat had taken, changed and sent for approval; the customer never
+opened the link). Before, `canCreateInvoiceFromQuote` allowed only Concept and Geaccepteerd, and a website order only
+with ordered or approved figures.
+- `canCreateInvoiceFromQuote` now also allows a quote that waits for the customer's answer (Verzonden, Bekeken), and a
+  taken website order whose figures the customer never approved (Concept with ORDER_DIFFERENT / ORDER_UNKNOWN /
+  RESEND_REQUIRED, Verzonden / Bekeken with AWAITING_APPROVAL / RESEND_REQUIRED). Still never: Wijziging gevraagd (the
+  proposal comes first), Afgewezen / Verlopen / Geannuleerd (Heropenen first), an approved version whose figures moved
+  (Nieuwe kopie), an order the customer can still change.
+- `invoiceNotesAgreement(view)` says when the invoice notes that agreement. `invoiceConfirmOptions(view, escape,
+  agreement)` then asks "Ging de klant toch akkoord, per telefoon, mail of op de beurs?" (title "Akkoord buiten de
+  link?", short enough for the phone sheet; button "Akkoord noteren en factuur maken"; a website order names up to two
+  changes, more as a count, plus the total line; a slotfactuur gets the same question on top), and
+  `SalesApi.createInvoiceFrom(id, revision, true)` posts `{ agreedOutsideLink: true }`. The server records the agreement
+  (quote Geaccepteerd, unsigned, history "Akkoord van de klant buiten de link genoteerd · <naam>"), closes the link and
+  holds a website order's invoice to those figures when it is issued.
+- `webOrderInvoiceFirst` stays false for a changed website order: "Versturen ter goedkeuring" is still the primary step,
+  the invoice the secondary one.
+- Where the button shows: desk header (any status but Geaccepteerd, which has its own primary) and the Acties list (small
+  line "Ging de klant buiten de link akkoord? …"); phone view under the next-step card of a sent quote, and the Concept
+  card's secondary button; phone and desk editor status actions (they already followed `canCreateInvoice`).
+- An accepted quote that already has its invoice no longer reads as a to-do (this was so before too, e.g. a
+  slotfactuur quote showed "Slotfactuur maken · getekend door de klant" while its invoice was paid): the desk tile reads
+  "Gefactureerd · VF-… › <nog in concept|uitgereikt|betaald> · <who agreed>", the desk header and the phone card button
+  "Naar factuur VF-…", the phone title "Gefactureerd", the editor dock "Naar factuur" (`quoteSettlement`). Who agreed
+  comes from `acceptedBy(order)`: "getekend door <naam>" for an online signature, else "akkoord genoteerd" (never "de
+  klant" for a signature that does not exist).
+
+## Factuur onder de minimumorder: toch versturen (2026-11-25)
+
+Emre: "minimum order waarde bij onze factuur moet je gewoon popup geven dat we alsnog kunnen verzenden indien minimum
+ook niet genoeg is".
+- `sales-invoice-minimum.ts`: `leaveInvoice(ui, 'mail' | 'mark' | 'issue', call)` runs the call without the flag; when
+  the server answers 409 `MINIMUM_NOT_MET` (`minimumRefusal`), the confirm "Minimumorder niet bereikt" ("Er ontbreekt
+  nog € 314,90 tot de minimumorder van € 1.500,00. De historiek noteert dat.") asks once, and "Toch versturen" /
+  "Toch op verstuurd zetten" / "Toch uitgeven" repeats the call with `belowMinimumAccepted`. Annuleren returns null:
+  nothing changes and the send sheet stays open.
+- The server decides (it checks the minimum after every hard rule, so the question comes only when the minimum is the
+  last thing left); the screen asks nothing beforehand. Used by `SalesEditor.send` (desk + phone editor),
+  `SalesDesk.markSent`, `SalesView.sendFromView` / `markSent` and `SalesReceipts.issue` ("Uitgeven zonder e-mail").
+- `SalesApi.sendQuote`, `markInvoiceSent` and `issueInvoice` take `belowMinimumAccepted` (default false). Quotes and a
+  web order's "Factuur versturen" stay blocked by `sendIssues` as before.
+
+## Deense kar op orders (2026-11-25)
+
+Emre, on a quote's Transport & levering (Lading: Euro | Blok | Half): "Daarna moet ik ook hier deense kar kunnen
+selecteren. Ook bij 3d weergave kunnen switchen." His answers: the freight on a kar is "Vracht met de hand" (choosing the
+kar puts it on Vast bedrag and he types the amount); the 3D switch is "Alleen bekijken" (view only, never changes the
+order, always opens on the order's own carrier, nothing stored). The backend part (enum, check-constraint migration,
+pricing, freight guard, documents in every language) is in the backend's AI-CONTEXT.
+- **One profile value**, `DEENSE_KAR`, in `PalletProfile` (models.ts) and the backend enum; `PortalQuote.palletProfile`
+  (optional) tells the portal. The kar is `loadMode` PALLETS. Release the backend first: an older backend answers 400 to
+  the value. Rollback: an image without DEENSE_KAR cannot boot while a row stores it, so move kar rows to EURO first
+  (backend AI-CONTEXT); an older ERP would show a kar order as a europallet and offer Landentarief, so roll the two back
+  together.
+- **Figures and words, one place** (`pallet-calculator-model.ts`): the kar is `karSpec` and the `KAR_*` constants (127 ×
+  54,5 cm, base 16,5, standard 230, limit 300, 450 kg), identical to `PalletSpec.deenseKar()`; never copy the numbers.
+  `KAR_CHOICE` and `ORDER_LOAD_CHOICES` (the three pallets, then the kar) are the order screens' list; `PALLET_CHOICES`
+  stays pallets only (Palletberekening's Pallettype segment and its stored state read it beside its own Pallet | Deense
+  kar switch). `loadChoice`, `carrierOf(profile)`, `standardHeightCm` (230 / 260), `minHeightCm` (18 / 16); `palletSpec`,
+  `palletHeightLimit` and `clampPalletHeight` have a kar branch (karSpec, 300, `clampKarHeight`). `CARRIER_WORDS` moved
+  here from the page and gained `label` ("Pallet 2", "Kar 2"): one / other / title / list / label = pallet / pallets /
+  Pallet / Pallets / Pallet and kar / karren / Deense kar / Karren / Kar; `CARRIERS`, `carrierWords(profile)`,
+  `carrierNoun(count, words)`.
+- **Counting unchanged**: `pallet-pack.ts`, `pallet-hand-load.ts`, planPallets/palletFit are untouched; `plannerSpec`
+  (shipping-planner-model.ts, via `specFor(profile, base, max)`) gives a kar order the kar's floor, the server's base and
+  height (`?? 16,5 / ?? the order's height ?? 230`) and 450 kg, and every count, packed height, room hint, "te hoog" /
+  "te zwaar", glyph and 3D deck follows. `isKarOrder(order)`; `standardSpec('kar' | 'pallet')` is the 3D's other
+  carrier (kar at 230, europallet at 260).
+- **Words**: on a kar order every screen says kar / karren where a pallet order says pallet / pallets, and pallet orders
+  keep every word byte for byte: planner hero "3 karren", rows "Kar 1" / "Kar 1–2", "lege kar", Nakijken "Omdoos te groot
+  voor deze kar", the "i" captions (without "telt de vracht jouw pallets"), "Karren" section, "Kar toevoegen", "Op welke
+  kar?", "Nieuwe kar", "Kar verwijderen", announcements, the product rows, the mixed offer, the kar glyph
+  (`app-pallet-glyph [kar]`: grey base and posts, as `.pc-stack--kar`), the pallet sheet ("Op deze kar", Soort with the
+  Deense kar first: `carrierTypes`), Lading "Op karren" and "incl. kar 16,5 cm"; the editor's and desk's hero, KPI,
+  Levering card and rail, line cards, `palletSummary`, `freightBasisLabel`, "Karren in 3D bekijken" and the send checks
+  ("Wijs alle dozen toe aan de handmatige karren", "Een kar weegt meer dan 450 kg" from the spec, "Controleer de
+  omdoosmaten: niet elk product past op de Deense kar", "Vernieuw de karindeling…"; `fixIssue` routes
+  `/\bkar(ren|indeling)?\b/`, never "karton"); `SalesView`; the Verkoop list's Inhoud; the portal (`loadShort()`: the
+  server's `portalKarrenShort` in the customer's language, else "pallets" from an older server). Hand units: type
+  "Deense kar" (`palletTypeLabel`, `normalizeManualPalletType` maps "deense kar"), labels "Kar n" (Zelf indelen,
+  `nextPalletLabel(pallets, word)`); `relabelPallets` renumbers "Pallet n" and "Kar n" each in its own word (so a
+  hand-typed "Kar 3" on a pallet order now follows its position too) and takes a word when the carrier changes.
+- **Lading** (`planner-load.ts`): a fourth choice after Euro | Blok | Half: desk "Kar"; phone two lines per segment
+  ("Euro" over "120×80", "Kar" over "127×54,5", `SegmentOption.sub`), since four "Euro 120×80" segments ellipsise at
+  343 px. Label "Pallettype" kept (his word). Height on a kar: 18-300 cm (`minCm`, `maxCm`), "Standaard" whenever it is
+  not 230 and it sends 230 (the 220 / issued rules are pallets only).
+- **The switch** (`ShippingPlanner.setPalletProfile` → `switchCarrier` when pallet ↔ kar): one patch. Onto the kar:
+  `palletProfile: 'DEENSE_KAR'`, `maxPalletHeightCm: 230` (sent explicitly: the server keeps a document's height when
+  none is sent; a Blok at 280 comes down without the lowering question), `freightPricingStrategy: 'FIXED'`,
+  `freightRatePerCbmEur: null`, `manualFreightEur` kept only when the order was already on FIXED, else null (he types
+  it; the server's "Vul het vaste vrachtbedrag in" shows as "nakijken", the Levering card and rail say "nog in te
+  vullen" (`karFreightOpen`), a sent document's save waits for the amount: `freightGap` / `transportHold`). Back onto a
+  pallet: its standard 260 and the freight left as it is, except: the basis the kar replaced (Landentarief, staffel,
+  Per m³ with its rate, Afhalen) is remembered in `karSwitch` while the planner is open, and comes back on a straight
+  switch back when no amount was typed in between (my call, "keep it simple": a reload forgets it; FIXED then stays).
+  The switch also clears `looseSwitch`, so only one memo restores. Hand pallets: the old carrier's type becomes the new
+  one's, numbered labels take the new word, and "Indeling opnieuw maken" is offered ("Nu op karren" / "Nu op pallets").
+- **Freight**: `freightStrategy`, `shippingSnapshot` and the editor's / view's own copies read a kar without a stored
+  strategy as FIXED; Vracht (`planner-freight.ts`) offers no Landentarief and no staffel on a kar (Per m³, Vast bedrag,
+  Afhalen stay), never asks the staffel's Opbouw, and `freightGap` says "Kies Vast bedrag voor karren" for a kar left on
+  either; Verstuur says "Kies voor karren een vast vrachtbedrag".
+- **3D, view only** (`order-pallets-3d.ts`): the builder now gets the order's own carrier (`[carrier]`, the kar model for
+  a kar order) and `[carrierSwitch]="true"`: `app-segmented` "Pallet | Deense kar" (Palletberekening's names,
+  `.pb3-switch`, ios look on every pose) as the first row of `.pb3-top`, inside the dialog and its Tab trap, left of the
+  Duo hinge, never in the bar; `carrierPicked` goes back to the wrapper only. It opens on the order's carrier; the other
+  one shows `orderLoadOn(lines, products, standardSpec(kind))` (order-pallets-3d-model.ts): every line's omdozen
+  (also those the own carrier cannot take, and a hand layout's loose ones) packed with `packPallets` on `packDeck`,
+  every side allowed, at most `MAX_PLANNED_PALLETS` (200), labels "Kar n" / "Pallet n", always "· zo vol mogelijk", no
+  sizes-changed check, computed only while shown. Notice `otherNotice3d`: "Alleen bekijken · de order telt 3 pallets"
+  (the order's own count and words), then "meer dan 200 karren, niet alles getekend", "n omdozen te groot voor deze
+  kar, niet getekend", "n omdozen zonder maten niet getekend", also with nothing drawn. Switching goes to the other
+  carrier's first page and back to the own page it left; `buildKey` starts with the carrier. Pager words follow the
+  carrier ("Kar 2 van 5", "Vorige kar"). A passing `.pb3-note` on the desk now sits under the measured top
+  (`--pb3-inset`, at least the old 56 px). Not stored, nothing emitted to the order.
+- Not changed: Palletberekening (only its words' import), the product page and catalogue (karSpec at 230 as before), the
+  website and the iOS shell (customers never choose a kar).
+- Checked: `npx tsc -p tsconfig.app.json --noEmit` and `npx ng build --configuration production` (the six known
+  warnings, no new one; initial 988.21 kB). Not yet seen live: every changed screen on desk 1280 and phone 375 (and the
+  Duo poses for the 3D switch) on a backend that knows DEENSE_KAR: Euro ↔ kar on a concept and on a sent document (the
+  hold), a hand layout with "Indeling opnieuw maken", MIXED / PACKED / STRICT documents, the 3D switch both ways with the
+  pager and a large order (the other carrier is packed on the main thread when chosen), long product names.
+
+## Spill: omdozen mogen over de rand (2026-11-26)
+
+Emre: "Je mag ook standaard maximaal 2cm spill doen. De spill willen wij ook kunnen aanpassen." His decisions (question
+cards, do not reopen): 2 cm per kant; overal, maar alleen NIEUWE documenten (an existing document keeps its count until he
+sets a spill on it himself in Pallets indelen); on the Deense kar alleen de lange zijden (posts at the short ends); the
+3D must show what the count says. Main's calls: the standard is a constant on both sides (no Instellingen field), whole
+centimetres 0 to 5, never on the height, staff screens say "Spill". This section is the counting model, the sales planner
+and the order's 3D. Palletberekening's own Spill setting, the builder's interactions and 3D laden are in "Palletberekening:
+Spill, and 3D laden draws what the plan counts" right after it; the catalogue studio and the product page in "Catalogus
+PDF: Laadhoogte en spill" after that.
+
+- **The one rule** (`pallet-calculator-model.ts`, the backend's `PalletSpec` / `PalletCalculator` / `PalletPacker.deck`
+  must give the same number): `s` = spill in cm per side. The count reads the LOAD floor, the real floor plus `s` on both
+  sides of an axis: Europallet (120 + 2s) × (80 + 2s), Blokpallet (120 + 2s) × (100 + 2s), Halve pallet (80 + 2s) ×
+  (60 + 2s), Deense kar 127 × (54,5 + 2s): across its width only. Nothing else in the counting changes, and with s = 0
+  every figure is exactly what it was. `STANDARD_SPILL_CM = 2`, `SPILL_LIMIT_CM = 5`, `clampSpill`.
+- **The spec carries it per axis**: `PalletSpec.spillLengthCm` / `spillWidthCm` (optional; absent = 0, and a spec without
+  spill has neither key, so it is the object it always was). `spillAxes(profile, spillCm)` puts a spill on the axes (both
+  on a pallet, the width only on DEENSE_KAR); `palletSpec(profile, height, spillCm = 0)`, `karSpec(height, spillCm = 0)`,
+  `specFor(profile, base, height, spillCm = 0)`, `standardSpec(kind, spillCm = 0)` take it; `specSpillCm(spec)` gives the
+  setting back ("spill 2 cm"). `lengthCm` / `widthCm` stay the real floor: names, labels and the 3D's wood never read
+  124 × 84.
+- **What reads the load floor**: `loadFloor(spec)` = `{ lengthCm, widthCm, offsetXCm, offsetZCm }` is the one helper.
+  Readers: `palletFitUpright` (so `palletFit`, `palletFitTurnable`, the 3D's `stackAbove` and `sizesChanged`),
+  `layerSlots` (counts on the load floor, centres on the real one: a place may be down to minus the spill), `packDeck`
+  (pallet-pack.ts: the only line of that frozen file that changed, plus its comments), and `packedFill`'s deck
+  (pallet-builder-model.ts). Everything else gets the floor through those: `planPallets`, `packPallets`, `bestPlan`,
+  `handLoader`, `copiedLoader`, the planner's hand heights (`packDeck(spec)` ×3 in `handPallets`), `orderLoad3d`,
+  `orderLoadOn`. Never widen a spec's `lengthCm` instead: the 3D would draw a 124 cm pallet and mark no overhang.
+- **Positions**: the packer measures from the load floor's corner; the real floor's corner lies the spill further on
+  each axis. `packedPlace(box, deck)` (pallet-builder-model.ts) takes it off, in pack units before the division:
+  drawn place = packed place − offset. Used by `packedFill`, `buildOf` and the hand loads in order-pallets-3d-model.ts.
+  The packer centres a load on its deck, so a load narrower than the real floor stays inside it and a wider one hangs
+  over evenly, never more than the spill. A `layerSlots` place is on the real floor already.
+- **null = 0** (`core/api/models.ts`): `SalesOrder.palletSpillCm` is the stored value: null on every document from
+  before the round (counts as 0, NEVER as the standard), 2 on documents the server makes since; in a write absent or
+  null keeps what is stored, a number (0 included) sets it. `PricedOrder.totals.palletSpillCm` is what the server counted
+  with (0 for null); its PRESENCE means "this server knows spill".
+- **The PICK and the spill USED are two values; never write one where the other belongs.** The server prices a document
+  WITHOUT its stored spill when with it the automatic count would need a carrier more than without (the packer is a
+  search and the layers are first-fit: on a slightly larger floor either can need one more; proof round, finding F1).
+  Then `order.palletSpillCm` is still the owner's pick (2) and `totals.palletSpillCm` is 0, and every figure of that
+  answer was counted on the floor itself. The server does this only for a document WITHOUT hand pallets, and only when
+  the bare floor takes every product the floor with the spill takes; with a hand layout it counts on the stored spill
+  again (backend `SalesPricingCalculator.floorFor`). So the spill used can move between the pick and 0 whenever the
+  lines change, and when a hand layout is made or cleared.
+  - **Reads the spill USED** (`totals.palletSpillCm ?? 0`, only through `plannerSpec`): everything computed or drawn.
+    The planner's spec, lines and rows, `handPallets` and `checkLayout`, the room hints and Gemengd indelen, the
+    order's 3D (`orderLoad3d`, `sizesChanged`, the deck's allowance, the view-only other carrier), the basis line's
+    "· spill 2 cm" (`ShippingPlanner.spillUsed` in `specText`), the 3D's subtitle (`palletLabel3d`), a hand pallet's
+    measured-height bounds, and the spill `autoLayout` writes into a copied pallet's SOURCE (the floor that run stood
+    on). An older server sends none and counted without, whatever a draft holds.
+  - **Reads the PICK** (`order.palletSpillCm`, `pickedSpillCm(view)` in shipping-planner-model.ts: 0 for a document
+    that stores none and on a server that does not know spill): the Spill stepper's number, the "Standaard" rule
+    (`spillOverridden`), `setSpill`'s "nothing changed" test, and every write: the transport patch, `shippingSnapshot`,
+    the preview's body, the full save's "changed since the last saved document" test, "Wijzigingen weggooien",
+    `layoutKey`. Nothing copies `totals.palletSpillCm` onto the order: shown as the pick, that 0 would be stored by the
+    next step ("−" from a pick of 2 must send 1), and a save that did not touch the spill would change it.
+  - **`layoutKey`** (sales-editor.ts: "the figures on screen belong to this draft") holds the draft's inputs, so the
+    pick, and on a document that stores a spill also whether it has a hand layout (that decides the floor too). Right
+    after Automatisch the figures on screen are still the hand layout's (the automatic pallets beneath it, counted with
+    the spill: 4 where the document without hand pallets counts 3); the key makes them stale until the preview answers,
+    so Zelf indelen (blocked while `pricing`, and `pricingSettled` waits) never copies them. A document that stores no
+    spill has the key it always had.
+  - **The line**: `spillSetAside(view)` (pick above 0, counted with 0, on pallets or karren) gives one muted line under
+    the Spill row, "Telt hier zonder spill: dat scheelt een pallet." (on the kar "een kar"; `ShippingPlanner.spillNote`
+    → `PlannerLoad.spillNote`). It shows only while the figures on screen were counted for the pick on screen:
+    `pricedPick` (a `linkedSignal` over the pick and the planner's `pricing` input) keeps the pick of the last settled
+    figures while new ones are awaited, so stepping an old document from 0 to 1 never flashes the line against the
+    figures of 0, and a quantity typed under a set-aside pick does not make it blink. No other new text.
+- **Saving**: `palletSpillCm` is in `shippingFields` and `shippingSnapshot` (sales-shipping.ts). Mandatory: without it a
+  spill change would be a document change, `shippingDirty` would never see it, the transport save would never run and a
+  sent document would refuse the save; "Wijzigingen weggooien" restores it through the same list. `layoutKey`
+  (sales-editor.ts) includes it, so Zelf indelen never copies pallets priced with another spill. The save sends it only
+  when it differs from the last saved document (else null: the server keeps its own), as the height; no query mark.
+  There no stored spill and 0 count the same (`?? 0` on both sides in `persistOrder`): a draft back at 0 ("+" then
+  "−" before a save, on a document from before) sends nothing, so it never gets a first stored spill, a "Spill: leeg
+  → 0" log line or "Standaard"; a stored 2 stepped to 0 differs and is sent. (At normal tempo the "+" is autosaved
+  first: the 1 was really stored, then the 0 is too.)
+  `ShippingOrderPatch.palletSpillCm`. All of these carry the PICK (see above); only `setSpill` ever changes it.
+- **The Spill row** (`planner-load.ts`, fed by `ShippingPlanner.spillKnown / spillCm / spillOverridden / spillNote /
+  setSpill`): under "Max. hoogte" and its "incl. pallet" note, the shared `app-pallet-stepper`, 0 to 5, step 1, unit
+  "cm per kant"; on a kar the unit reads "cm per lange zijde" (`PlannerLoad.spillUnit`, Palletberekening's wording; the
+  catalogue studio sets pallet and kar at once and keeps "per kant · kar: alleen lange zijden"). Shown only when the server sends
+  `totals.palletSpillCm`. It shows the document's PICK (`spillCm` = `pickedSpillCm`), also where the server counted
+  without it. "Standaard" (and an emptied field) only while the document stores its own spill and it is not 2: a
+  document that stores none shows 0 and never gets the button (one tap would re-count a sent document). Stepping or
+  typing is allowed wherever the height is (`canEdit`); a number equal to the pick on screen changes nothing (a typed 0
+  does not turn a stored null into 0). The carrier switch keeps the spill: it is the document's, not the carrier's.
+- **Words**: the planner's basis line and the 3D's subtitle name the spill the figures were counted with, above 0, and
+  nothing at 0: "Europallet 120 × 80 · max 260 cm · spill 2 cm" (`ShippingPlanner.specText`, `palletLabel3d`); a
+  document priced without its pick therefore reads no spill there, and the line under the Spill row says why.
+  On a phone the planner's line is wider than the hero once it names a spill (311 px of text in 293 at 375 px; in the
+  iOS app a sheet is 16 px narrower still): there it WRAPS (`.sp-hero__spec span{white-space:normal}` in the phone
+  rule; the desk keeps one line with an ellipsis), and only between its parts, after the dot: `specText` joins the
+  parts with a no-break space before each dot and no-break spaces inside a part ("… · max 260 cm ·" over "spill 2 cm
+  · zelf ingedeeld", never a lone "cm" or a dot at the start of a line). The editable line stays inside its 44 px
+  button (hero 128 px); the read-only line grows the hero by 11 px. The 3D's subtitle wraps over three lines at most
+  on a phone (pallet-builder.ts, next section); `palletLabel3d` and Palletberekening's `labelWith` join their parts
+  with `joinUnbroken` (pallet-calculator-model.ts): a number stays with its unit and the word before it, a dot with
+  what it follows, and a floor name may break between its words ("Deense" / "kar 127 × 54,5": as one piece it was
+  wider than the title at 375 px). The passing note (`.pb3-note`) wraps inside the screen (it ran off both edges).
+- **The order's 3D** (`order-pallets-3d-model.ts`, `order-pallets-3d.ts`): `Deck` (pallet-builder-model.ts) keeps the
+  real floor and knows the allowance per axis (`spillXCm`, `spillZCm`; `deckOf(spec)`). `spillOf` measures against the
+  real floor and judges only what is past the allowance (`pastCm`): within it no warning and not in "n steken uit",
+  up to 5 cm past it orange, more red; the height keeps its own rule; `sideCm` is still the whole overhang. The box
+  card says "Steekt n cm uit" as a warning only once `pastCm` > 0 (`spillText` in pallet-builder.ts); within the
+  allowance it says it as a fact, in the card's own colour (`allowedText`, see the next section). The view-only other
+  carrier stands at its standard height with the spill the document counts with (`standardSpec(kind,
+  specSpillCm(ownSpec))`: 0 where the server left the pick out); `buildKey` includes the spill. `stackAbove` lives in
+  pallet-builder-model.ts since the next section's round (`stackListed` in the order's model calls it).
+- **The copy source** (`pallet-hand-load.ts`): a run counted with a spill writes it as a seventh part,
+  `PACKED|EURO_120X80|260|12:24,15:8|0|12:20,15:8|2`, only when it is not 0; six parts read as spill 0, so every source
+  ever written stays valid byte for byte. `CopySource.spillCm` is the spill the run was COUNTED with:
+  `copiedLayout` passes `specSpillCm(plannerSpec(figures))` of the figures it copies from, never the pick (a document
+  priced without its spill writes six parts). The backend keeps the text as it is (its charset and the 4,000 cap allow it); an older tab reads
+  seven parts as "no source" and falls back to the other judges.
+- **A copy at a larger spill keeps counting** (`copiedLoader`, proof round F3): a copy is used while the profile and the
+  height are the copy's and the spill the order counts with is AT LEAST the copy's (the floor only got larger, so the
+  load still stands on it). The run is always loaded again on the deck of ITS OWN spill (`packDeck` of the same carrier
+  with `spillAxes(profile, copy.spillCm)`), never on today's larger one: the packer is a search, and the same omdozen
+  can end higher on a larger deck (a real halve pallet copied at 2 cm read 215 cm on a 200 cm document at 5 cm: four
+  false "te hoog"). Its boxes are then moved by the difference of the two floors' offsets (in pack units), so
+  `packedPlace(box, deckOf(spec))` draws each where it stood on the real floor, hanging over no further than the copy's
+  spill. So a copy made while the server counted without spill stays good when the document later counts with 2, and
+  one made at 2 when he sets 5. BELOW the copy's spill the copy is not used (the load would pass the edge by more than
+  the document allows): the pallet is judged by the other tries and may read "te hoog", as for another profile or
+  height; "Indeling opnieuw maken" copies again. (Only his own step down brings a hand layout below its copies' spill:
+  the server never sets a pick aside under a hand layout.)
+- **The judges of a hand pallet, in order** (`handPallets` in the planner, the listed builds of `orderLoad3d`; keep the
+  two alike): (1) a pallet the server's own list names (same omdozen) has the server's height; (2) NEW: a pallet copied
+  on a SMALLER floor than the document counts on now that still carries exactly what was copied
+  (`copiedOnSmallerFloor`) stands as it was copied, its run loaded on the floor of that day; (3) `handLoader` on
+  today's deck; (4) a part of its copy (`partOf`); (5) a part of a server pallet that holds it; (6) whole layers.
+  Step 2 is what makes "Zelf indelen starts from the automatic pallets, a copied pallet as high as the server counted
+  it" hold across the server's guard: the F1 quote (80 omdozen Rose In Dome 7*23 + 17 omdozen Flowerbox 16, pick 2,
+  priced without) shows 256,9 / 256,9 / 202,4 cm; after Zelf indelen the server counts on 2 cm again and without step
+  2 the third pallet was packed again on the larger deck and read 184,4 cm with 13 omdozen over the edge, the moment
+  the layout was made. With the same spill step 2 never applies (the server's list still names the copied pallets), so
+  nothing moved there.
+- **Known, by rule, not by this change**: (1) `palletFit` (the quote's rule: upright, lying down only when it fits no
+  pallet upright) can count FEWER with more spill: an omdoos that lay down starts to fit upright and then stands. None of
+  today's 42 omdoos sizes does on any carrier (at the standards 0 → 2 cm: 8 sizes take more per europallet, 7 per kar,
+  none fewer); among 2,000 random sizes it happens in 203 of 160,000 size × carrier height × 1 cm steps. (2) The frozen
+  packer is a heuristic: one omdoos with kantelen can lose a box or three on a larger deck (4 of 6,720 steps on today's
+  sizes, none from 0 to 2 cm on a europallet at 260 or a kar at 230; e.g. FH-15 53 × 16,8 × 31,5 on a blokpallet at
+  220: 75 → 72 from 0 to 1 cm). The document count still never passes the whole-layers count (the server's guard).
+  (3) A whole plan can need a carrier MORE on a larger floor (same causes; in the proof round 3.9 % of the 1 cm steps
+  of mixed PACKED loads, e.g. 80 × DOM-7X23 + 17 × BOX16 on a europallet at 260: 3 at 0 cm, 4 at 2 cm). No screen shows
+  that: the server prices such a document without its spill (the pick and the spill used, above), and Palletberekening's
+  plan does the same on its own (`countedPlan`, next section).
+  (4) A hand layout made AGAIN from under a hand layout ("Indeling opnieuw maken" after a type change, "Indeling
+  bijwerken" on the Levering card): the automatic pallets the server sends beneath a hand layout are counted on the
+  stored spill (it sets a pick aside only without hand pallets), so on a document whose pick would be set aside a
+  remake copied the spill's own count: one carrier more than Automatisch followed by Zelf indelen (the F1 quote: 4
+  against 3). Built 2026-11-26 (`SalesEditor.layoutFigures`): when the draft has a hand layout AND stores a spill
+  above 0, `autoLayout` asks the server once for the same draft WITHOUT its hand layout (`previewOrder` with
+  `pallets: []`: read only, nothing saved, the answer never goes on screen) and `copiedLayout` copies from that
+  answer; the sources carry the spill of that answer (six parts where the pick was set aside), and the untouched
+  copies then stand as copied (the judges above). If the draft changed while the server answered, or the call fails,
+  a toast says so and the layout stays. Every other case (no hand layout: Zelf indelen from Automatisch; no stored
+  spill: every document from before) copies from the figures on screen as it always did, without a call.
+- **Release order**: the frontend first, the backend 20-30 minutes later, never the other way: an older frontend
+  would judge a document that stores a spill on the bare floor (false "te hoog", "Omdoosmaten gewijzigd"). This
+  frontend reads both shapes: no field = 0, the row hidden until the server echoes the spill; an older backend ignores
+  the field in a body. Rollback of the backend: an older image counts spill documents without it; fix forward.
+  The pick / spill-used split needs nothing from the order of release either: on a backend that never sets a pick
+  aside the two values are equal, the line never shows and every screen reads as before.
+- **Checked** (throwaway Node drivers outside the repo, the model files bundled per tree): spill 0 = the base commit
+  (776f35f) value by value on today's 42 omdoos sizes + 2,000 random ones × 16 carrier heights (fits, layer places,
+  planPallets, packPallets box by box, bestPlan, the 3D helpers, the copy source): 0 differences; the 48 real documents
+  (base views, no spill field) through the planner and order-3D models: identical, every box; spill 1-5: no layer place
+  or packed box further out than the spill, none along the kar's length; europallet at 2 cm: 34 × 20 × 35 → 98 and
+  62 × 42 × 39 → 24 per pallet, kar: 58,5 × 40 × 36 → 15; 3,492 documents with a spill built with the frontend's twins
+  of the server's count: 0 pages where the count fits and the 3D does not show it, 0 "Omdoosmaten gewijzigd", 0 copied
+  layouts "te hoog". `npx ng build`: the six known warnings, no new one. Not checked here: the frontend against the
+  backend at a spill above 0 (packPallets vs PalletPacker, palletFit vs PalletCalculator.fit on the same decks; the
+  proof round did that afterwards on BE-1's and FE-1's heads: 0 differences on 294,456 order cases), and no screen was
+  looked at in a browser.
+- **Checked, the pick, the copies** (the fix round; drivers in scratchpad/fix-fe-check, "before" = the merged head
+  26e0bd5, text = everything the planner's and the order 3D's models return, every box):
+  - nothing old moved: the 48 real documents in three shapes (as sent, totals 0 / no pick, totals 0 / stored 0) and
+    BE-1's 228 real answers (its ten new quotes at spill 0 to 5, the existing documents, their previews at 1, 2, 5):
+    the same text before and after, byte for byte; FE-1's 3,492 synthetic documents with a spill: one hash over
+    220,362 boxes, equal;
+  - pick 2, counted with 0 (644 views: BE-1's real answers at spill 0 with the pick set to 2, the 48 real documents,
+    582 synthetic ones, automatic and Zelf indelen): the spec has no spill axis, the text equals the same view with pick
+    0, null and no pick field (nothing reads the pick), 29,298 boxes all inside the real floor, no "Omdoosmaten
+    gewijzigd", no label names a spill, all 1,258 sources written in that state have six parts, `pickedSpillCm` 2,
+    `spillSetAside` true, the transport snapshot carries 2;
+  - a copy made at 0, 1, 2, 3 read at 0 to 5, untouched and after a lowered quantity (5,178 views, 27 sets of real
+    omdozen × 6 carriers): at the copy's spill (863 views) and at a smaller one (1,308 views; 309 of them read "te
+    hoog", as before) the same text as before; at a larger one (3,007 views) 0 rows "te hoog" (20 views before), 0
+    boxes past the allowance or above the height, every copy that counts stands box for box where it stood on the day
+    of the copy (35,773 pallets compared), the 7,015 untouched pallets the server's list does not name read the height
+    they were copied at and are drawn as those very boxes (19,675 it does name read its height); 805 of those views
+    changed against before, by rows standing as copied instead of packed again;
+  - BE-1's six real hand layouts copied at 2: read at 5 all "compleet", every row as copied (ENR-2026-0053 read "te
+    hoog" on 4 of 15 before: 215 cm, now 189,4 cm), read at 2 and at 0 the same text as before;
+  - the guarded backend's own answers (BE-FIX's jar, its saved views): the F1 quote storing 2 and priced without:
+    stepper 2, the line shown, no spill in the label, the same text as that quote storing 0; the same quote hand-laid
+    (six-part sources, the server back on 2 cm): "compleet", rows 256,9 / 256,9 / 202,4 as copied and no box over the
+    edge (184,4 and 13 over the edge before); its 48 existing documents: the text of the base backend's views;
+  - `pricedPick` walked with Angular's own signals through 19 steps (step, await, answer, type under a set-aside pick,
+    a failed preview): the line never shows against the figures of another pick. Mind its comment: it is read on every
+    pass on purpose; short-circuited behind `spillSetAside` its first look came too late and the line flashed on the
+    very first step of an old document.
+  Not run in a browser: the stepper showing the pick, the line and the basis line are component code, type-checked by
+  the build only; so is the layout key's wait (Automatisch, then Zelf indelen at once on a document that stores a spill).
+
+## Palletberekening: Spill, and 3D laden draws what the plan counts (2026-11-26)
+
+Emre: "Alsook de 3d pallet is vreemd want bij calculatie niet 3d zie ik bijvoorbeeld op sommige inkoop orders dat dat
+past en als ik op 3d druk dan heeft die geen ruimte. Je mag ook standaard maximaal 2cm spill doen. De spill willen wij
+ook kunnen aanpassen." What was wrong (all in Palletberekening › 3D laden, never on a sales order): the plan is
+`bestPlan` (the packer's, unless whole layers need fewer carriers) while Automatisch always filled ONE carrier with the
+packer, so wherever the layers stood it left omdozen on the panel (Verdeel 1 pallet for two real products: 9 % of the
+pairs on a europallet, 44 % on a kar with kantelen uit); a tap looked for a corner and stopped below the card's own
+count wherever a layer needs both turns (the 90 × 60 × 73 bear: card 4, taps 2); the view showed one carrier while the
+cards counted five; and it opened on the build last kept per carrier, whatever height it was made at.
+
+- **Spill in the settings** (`pallet-calculator-page.ts`): signal `spill` (whole cm, 0 to `SPILL_LIMIT_CM`, starts at
+  `STANDARD_SPILL_CM`), one figure for the pallet and the kar. A row "Spill" under "Max. hoogte" in the shared settings
+  template (desk panel and the phone's sheet): the page's own `.pc-step` (− input +, the buttons off at 0 and 5, a typed
+  number clamped, nonsense shows what stays), hint "cm per kant", on the kar "cm per lange zijde": the hint stands
+  UNDER the label (a `small` in `.pc-set__label`, as the kantelen switch has its hint) and the two stepper rows' labels
+  share one width (`.pc-set__row:not(.pc-set__switch) .pc-set__label{min-width:106px}`), so both steppers start at the
+  same place (116 px; before, the Spill stepper stood 51 px left of Max. hoogte's). No label width fits the unit beside
+  the stepper in the 302 px desk panel: keep it under the label. It is in the page's
+  one spec: `pallet = karSpec(karHeight, spill)` / `palletSpec(profile, palletHeight, spill)`, so the cards, the browser's
+  tiles and Verdeel count with it, and so do the plan, "Past nog bij" and 3D laden unless the spill costs a carrier
+  (the next bullet). `palletLabel` names the picked spill above 0: "Europallet 120 × 80 · max 260 cm · spill 2 cm" (the
+  phone's caption); the 3D's subtitle is `builderLabel`, the same line with the spill its pages stand on. No
+  "Standaard" button (the heights have none here either).
+- **Never more carriers with the spill than without** (`counted`, the ONE place the page asks for its plan;
+  `countedPlan` in pallet-packed-plan.ts). A spill gives every layer more room, yet a plan can need a carrier more
+  with it: the packer is a search and another first block can win on a slightly larger deck, the layers are first-fit
+  and an omdoos that stands on another side changes their order (80 × DOM-7X23 + 17 × BOX16 on a europallet at 260: 3
+  carriers at 0 and 1 cm, 4 at 2 and 3 cm). `countedPlan(own, bare, sides)` takes `bestPlan` on the page's spec and,
+  when that has two or more carriers and the spec a spill, `bestPlan` of the same cards on the same carrier without
+  spill (the page hands over the cards' fits on the bare floor, by the same `cardFit` / `planLine` / `packOf` the
+  cards use; not beyond `MAX_PLANNED_PALLETS`). Where the bare plan carries the very same omdozen on FEWER carriers it
+  stands, and the answer says so: `{ plan, pallet, layers, packs, saved }` is the plan WITH the basis it was counted
+  on, `saved` the carriers it spares (0: the picked spill counts). A bare plan that leaves omdozen behind (an omdoos
+  that fits only with the spill) never stands. The server does the same to a document (it prices it without its
+  spill), so page and quote keep agreeing.
+  - **Whatever shows the plan reads the basis from `counted()`**, never `pallet()`: `plan`, `palletGroups` (a layer's
+    height is the plan's own fit's), `room` ("Past nog bij": on the floor the plan stands on, so an offer never
+    promises room only the spill would give), `builderPlan` / `builderLoads` / `builderView` (the cards' sides come
+    from `counted().layers` where `saved`), the builder's `[spec]` and `builderLabel` (no "· spill 2 cm", no band, no
+    allowance on pages counted without), and the kept build's key (the spill the plan was counted with).
+  - **The cards and the tiles keep the picked spill** (`lines()`, `pallet()`): a card may say 98 per pallet while the
+    plan under it was counted on the bare floor. One muted line under the result's figures says so (`spillNote`):
+    "Geteld zonder spill: dat scheelt een pallet." / "… dat scheelt 2 pallets." (on the kar "een kar", "karren").
+  - Compared with spill 0 only, as the server does: where a pick of 3 needs as many carriers as no spill and a pick of
+    2 would need one fewer, the plan is the one at 3.
+- **Kept per device**: `enrosed.palletCalculator` gains `spillCm` and `spillStandardCm` (the standard it was saved
+  under). As for the heights: a spill equal to the standard it was saved under was never picked and follows today's
+  standard; a state without the two fields (before 2026-11-26) takes the standard. So every device starts at 2.
+- **The plan in 3D** (`pallet-plan-3d.ts`, no Angular, no three.js; nothing in it counts):
+  `plan3d(cards, counted, pallet, sides)`: with quantities on the cards the page's own plan (`paged`); without, one
+  carrier as the count would fill it: one product at its card's `cartonsPerPallet`, several as `shareOnePallet` shares
+  them, then `bestPlan`. `planLoads` = `packedLoads` when the plan is the packer's. `planPage(planned, loaded, items,
+  spec, sides)` lays one carrier, in this order:
+  1. `'packed'`: the plan's carrier is the packer's: its own boxes (`packedLoads`, the same run as `packedPlan`).
+  2. `'full'`: counted in whole layers, but its omdozen go on one carrier as full as it goes (`packedFill`) AND that
+     stands no higher than the plan says this carrier is: those boxes. (The height test is FE-2's, not DESIGN's: the
+     packer can build a tower where the layers lie low; without it 163 of the 1,936 such pages in the random
+     mixes stood higher than their row in the plan, e.g. 234 cm beside a row of 156 cm.)
+  3. `'layers'`: else whole layers bottom to top (`stackAbove`, each product on its card's side), settled. Up to four
+     products every order of the products is tried and the one with the fewest omdozen partly carried stands (the
+     count's own order, tallest first, on a tie); it halves the partly carried omdozen. Same layers, same height.
+  Invariants (checked): a page holds exactly its carrier's omdozen of the plan; none above the height; none past the
+  spill; none through another; never higher than its row in the plan. In `'layers'` an omdoos need not be carried in
+  full by the layer under it, as the count does not ask it either: about 12 % of the omdozen on such pages, 0,1 % by
+  less than half. The page then shows "In hele lagen gestapeld, zoals geteld" while it stands as counted.
+- **The page's side** (`builderPlan`, `builderLoads`, `builderView`, all on `counted()`): `builderView` gives the builder its items (the
+  panel's "van n" is what THIS carrier holds), `pages` ("Pallet 2" / "Kar 2", only with more than one carrier), `page`,
+  `heading` (the page's name, else "3D laden"), `start` (the page as counted, only with quantities), `auto` (what
+  Automatisch lays), `note`, and `key`. `openBuilder()` opens on page 0. Above `MAX_PLANNED_PALLETS` (no plan) the old
+  behaviour stays: one carrier, Automatisch fills it with `packedFill` from everything on the cards.
+- **Builder inputs** (`pallet-builder.ts`): `parts` is GONE. `autoBoxes`: what Automatisch lays in free mode (the fixed
+  mode still lays `initialBoxes`); the button rests while the page stands so (`asCounted`). `initialBoxes` now also
+  serves the free mode: what the view starts from when nothing is kept under `storeKey`. `countedNote`: a line under
+  the figures only while `asCounted()`. `storeKey` and `buildKey` get the same string from Palletberekening; a sales
+  order's 3D passes no `storeKey` and no `autoBoxes` and is as it was.
+- **A tap, "+" or "+1"** (`PalletBuilder.addBox`, both model functions in pallet-builder-model.ts):
+  1. `tapSpot`: the next place of the count's own layer (`patternSpot`: the places of `layerSlots` for the product on
+     that side, each where it rests, the lowest first), UNLESS the corner search (`nextSpot`) has a place that rests
+     lower: then that one. `patternSpot` takes a layer place wherever it rests, also on boxes that stand otherwise (a
+     page the packer laid, a box dragged by hand); alone it put an omdoos on top of them, partly in the air, with room
+     on the floor. From an empty carrier no corner is ever lower, so nothing changed there.
+  2. When `tapSpot` has no place, OR its place is partly in the air (`spotHangs`: `carriedShare` of the new box under
+     1; added after the final look of 2026-11-26, where Rose in Dome 12x20 typed 1 built a tower of 13 on the
+     packer's one centred box, lying across it): `relaidWithOne`. If EVERY omdoos on the carrier has the tapped one's sizes (by
+     size, not by product: the colours of a tile and other products in the same omdoos share its layers), the same
+     omdozen and one more are laid in the count's own layers on the side the card counts them (`stackAbove`), each
+     keeping its id and product (the lowest standing in the lowest places, so the meshes glide: `animateNext`), the
+     new one last; one step for Ongedaan; the note says "Opnieuw gestapeld in hele lagen" (the weight note wins).
+     Only when that holds under the height. Else the place of step 1 stands (also when it hangs), or, without one,
+     "Geen plaats meer op deze pallet".
+  So the card's count is reachable by tapping from an empty carrier AND from the page as counted (a page the packer
+  laid stands centred, often on another side than the card: before, the bear with 4 on the card and 3 typed said
+  "Geen plaats meer" at the first tap). Checked on 9,847 pages as counted (13 settings): 0 below the card, 0 tapped omdozen carried by
+  less than half (29 to 104 per setting before `spotHangs`). Not covered: a carrier that holds several omdoos sizes is
+  never laid again, so there a tap can still rest partly in the air.
+  A drag from the panel (`trayMove`, `trayTurned`) lies straight unless only a quarter turn fits within the floor and
+  its allowance (58 × 59 across the kar's 54,5 + 2 × 2 landed 59 across, orange, while the card counts it turned). Past the
+  weight limit the omdoos stands and the note says "Meer dan 700 kg op deze pallet".
+- **The bar on a phone** (pallet-builder.ts, `@media (hover: none) and (max-width: 440px)`): since the pager came to
+  Palletberekening, pager + three tools left the title 31 to 58 px ("Pallet" over "5"). Now the bar wraps
+  (`flex-wrap`), the title keeps `flex:1 1 120px` and the tools go to a second row on the right as soon as the title
+  would get under 120 px; the subtitle may take three lines. One tool beside the pager (a page as counted: Leeg)
+  stays on the first row from 375 px. The rules reach 440 px (the widest upright iPhones; the chosen box's card rules
+  stay at 420 px in their own block). Also the order's fixed 3D: after a move its two tools go to the second row
+  below 430 px, where the title had 77 to 104 px and a cut subtitle.
+- **Weights read alike**: the 3D's "n / 700 kg" adds box by box and the plan's row multiplies; both round to
+  hundredths before whole kilograms (`stats` in pallet-builder.ts, `palletGroups`), so 5 × 14,5 + 15 × 9,6 kg reads
+  217 in both (it was 216 beside 217). `tooHeavy` keeps the unrounded sum.
+- **The kept build**: `enrosed.palletBuilder` is now `{ v: 2, builds: [{ key, boxes }] }`, newest first, at most 8
+  builds and 2,400 boxes (`loadBuild`, `saveBuild`, `dropBuild`). The key is `builderStoreKey(...)`: carrier, pallet
+  type, height, the spill the plan was counted with (0 where it was left out: the same pages as at a picked 0), the
+  kantelen switch, every card's product, omdoos sizes, weight and omdozen, and the page. Only
+  a build the user changed is kept: one that stands as the page starts, or holds nothing, drops its entry (so Leeg on
+  a counted page opens on the plan next time). A value of the old shape (`{ kar: [...], EURO_120X80: [...] }`) reads as
+  nothing kept and is removed on the first read. Adding something the count depends on? Put it in the key.
+- **The builder with a spill** (pallet-builder-model.ts): `landing`, `snap`, `nearestSpot`, `nextSpot` accept places
+  down to minus the allowance and up to the floor plus it (the kar: across its width only). Inside the real floor
+  first: a dragged box takes the place within the allowance only where it rests LOWER there than inside (beside its
+  neighbour instead of on it); `nextSpot` hangs over only where no place inside is as low; `nearestSpot` prefers its
+  own level, then inside, then near; a turn or tip in place tries inside, then within the allowance (`placesNear`,
+  `insideFirst`) so a box of a layer that hangs over stays in its row. A box larger than the floor and its allowance
+  stays centred and warns. Without spill every function gives what it gave. By hand a row that needs BOTH ends to hang
+  (two 62 cm boxes on 120 cm) cannot be made by dragging the first box (it lands flush, inside); a tap lays it.
+- **What a box says**: within the allowance no warning and not in "n steken uit"; its card says "Steekt 1,5 cm uit" in
+  the card's own colour (`allowedText`, class `pb3-card__spill--ok`). Past it "Steekt n cm uit" in orange, red beyond
+  5 cm more; the passing note only for warnings.
+- **The scene** (`pallet-builder-scene.ts` `spillOutline`): the carrier is drawn as it is; a faint band on the floor's
+  level from the edge out to the spill, closed by a dashed line: around a pallet, along the two long sides of a kar.
+  `setCarrier` draws again when the spill changes; `frameView` frames the floor with its spill.
+- **Shared**: `stackAbove(rest, boxes, fromY, spec)` and `LayerStock` live in pallet-builder-model.ts now; the order's
+  3D calls it through `stackListed` (the side from `palletFit`, as before). `pallet-packed-plan.ts`: `packedPlan` and
+  the new `packedLoads` share one run of the packer (`packedRun`); no counting step changed.
+- **Checked** (throwaway drivers under scratchpad/fe2-check, the model files bundled; a headless Chrome on a local dev
+  build + the base backend on the production copy): `packedPlan` / `bestPlan` against FE-1's head on 52,800 plans, the
+  builder's searches without spill on 1,500 random builds, the order's 3D on the 48 real documents and on 3,492
+  synthetic ones with a spill (220,362 boxes, one hash): no difference. Taps: 3,484 omdoos × carrier × height × switch
+  × spill cases, 0 short of the card (the corner search alone: 9 of 40 on a europallet at 260). Plans: 109,808 mixes
+  (Verdeel pairs and triples, random quantities, other heights; spill 0 and 2), 152,114 pages, 2.83 million boxes: 0
+  pages not drawing the plan, 0 boxes above the height or past the spill. The 25 purchase orders typed in: pages = the
+  plan's carriers, every omdoos drawn. `npx ng build`: the six known warnings; three.js only in the pallet-builder
+  chunk. Looked at on desk 1280 / 1070 and a phone of 390 (also on its side).
+- **Checked, `countedPlan`** (scratchpad/fix-fe-check, a twin of the page's `counted` and 3D): every pair of the 42 real
+  omdozen with typed quantities and the proof round's 3,033 line sets, four carriers at their standard heights, both
+  switches, spill 0 to 5: 152,912 comparisons with spill 0, **0 with more carriers** for the same omdozen (13,014 carry
+  more omdozen with the spill and are not compared); the spill was left out on 3,112 plans (7,339 carriers spared, 25
+  on one plan; at the standard 2 cm on a europallet 122 of 2,970 sets with kantelen aan, 1 of 861 real pairs), each of
+  them text-equal to the page's own plan and pages at spill 0, every other plan text-equal to `bestPlan` as before;
+  1,026,400 pages drawn (15.6 million boxes): 0 not drawing their carrier, 0 boxes above the height, past the
+  allowance, overlapping or floating, 0 boxes over the edge on a page counted without spill; 1,730 "Past nog bij"
+  offers on such plans, none takes a carrier more; the slowest plan 37 ms.
+- **Checked, the review round** (scratchpad/apply-fe-check; "before" = 4334ecf). Taps from the PAGE AS COUNTED: one
+  product typed 1 up to its card's count, every real omdoos, europallet 260 and kar 230, kantelen aan and uit, spill 0
+  and 2, plus five other settings: 9,847 pages, before 4,556 ended below the card (492 said "Geen plaats meer" at the
+  first tap), now 0 and 0; no box above the height, past the allowance or through another after any tap; the first
+  tap never rests higher than the corner search's place (before on 855 pages); 2,332 part-filled last carriers of
+  larger quantities: 1,191 short before, 0 now. Taps from an empty carrier, the plan's pages (152,114), the purchase
+  orders, the searches and the kept build: FE-2's own outputs again, byte for byte. The order's 3D and the planner's
+  models on the 48 real documents and BE-1's 228 answers: the same text as the fix round's; the 3,492 synthetic
+  documents: the same hash. The phone bar measured with the component's own styles at 375 / 382 / 390 / 402 / 430 /
+  440 px in 15 states (with and without pager, 0 to 3 tools, the order's fixed 3D): 0 headings broken, 0 basis lines
+  cut, the title never under 123 px (before: 12 and 60 of 90, down to 27 px). The basis line of the planner: 336
+  replicas (7 widths, browser and iOS-app sheet, four carriers, with and without spill, editable and read-only): 0
+  cut (before 148 of the 168 with a spill). In the real app (a development build, the local guarded backend, a
+  headless Chrome as a 375, 382 and 430 px phone and a 1280 desk): the bear typed 3 takes a fourth by one tap, the
+  bar with pager and three tools, the settings' steppers at one place, the studio's bar line, the hero and Lading on a
+  kar quote, and "Indeling opnieuw maken" on a copy of the hand-laid F1 quote (one preview with `pallets: []`, then 3
+  hand pallets saved, six-part sources). `npx ng build`: the six known warnings.
+- **Not done**: the order's fixed 3D against a backend that sends a spill (FE-1's open point stands); the Duo's poses
+  and the iOS shell were not looked at in this round; the catalogue studio and the product page are in the next
+  section; the line "Geteld zonder spill" and a 3D page of a plan counted without spill were not looked at in a browser.
+
+## Catalogus PDF: Laadhoogte en spill (2026-11-26)
+
+Emre: "Catalogus pdf zowel korte en lange daar moet ik ook eigenlijk kunnen aanpassen op pallet en deense car de hoogte
+zodat dan de aantallen kunnen veranderen ook dynamisch want sommige klanten hebben andere standaard hoogtes en die willen
+dan een andere overzicht van ons", and of the spill: "De spill willen wij ook kunnen aanpassen". One catalogue PDF can
+count its per-pallet and per-kar figures on its own pallet height, kar height and spill. The backend counts and prints
+(both layouts, the basis sentences name the height and a spill above 0); the studio picks, previews and guards.
+
+| File | Role | Styles (budget size) |
+|---|---|---|
+| `catalog-load.ts` | Pure: `CatalogLoad` { palletHeightCm, karHeightCm, spillCm }, `CATALOG_LOAD_STANDARD` (260 / 230 / 2), `CATALOG_LOAD_BOUNDS`, `catalogCarriers`, `catalogueUnits`, `catalogLoadFields`, `catalogLoadProblem`, `catalogLoadSummary`, `catalogLoadDeviation`, `boundedLoadValue`, `storeCatalogLoad` / `restoreCatalogLoad` | – |
+| `catalog-load-settings.ts` | `app-catalog-load-settings`: the card "Laadhoogte en spill" | 2.4 kB |
+| `catalog-export.ts` | `loadChoice` (the pick), `carriers` (the two specs), `loadExample`, `loadNote` (the deviation on the action bar and in the toast), the request fields, the guard in `download()` | unchanged: at its 16 kB budget, see below |
+| `core/api/catalog-api.ts` | `CatalogExportRequest` + `palletHeightCm`, `karHeightCm`, `spillCm`; `CatalogPreflightResult` + `load` (`CatalogLoadEcho`) | – |
+
+- **The card** sits under "Volgorde in PDF", in BOTH modes (both PDFs print the figures), collapsed like its neighbour.
+  Its line always says the three values, "Pallet 260 cm · Deense kar 230 cm · spill 2 cm", and is tinted (accent, heavier;
+  class `load--set`) while one differs from the standard, so a deviation is seen without opening anything. Open: three
+  rows with the shared `app-pallet-stepper` (label and a muted hint left, stepper and "cm" right; 'md' on the desk, 'lg'
+  on a phone): Pallet ("incl. pallet", 16 to 260, step 10), Deense kar ("incl. kar", 18 to 300, step 10), Spill
+  ("per kant · kar: alleen lange zijden", 0 to 5, step 1). Any whole number within the bounds can be typed; one outside
+  comes back as the nearest bound (the stepper's rule). A europallet's standard is its ceiling, so its "+" is off at 260.
+  `allowEmpty` stays off: an emptied field shows its value again. Under the rows: the example line and "Standaard"
+  (all three back at once), which is there only while something differs.
+- **The example line** ("Bijv. {naam} · n per pallet · n per kar") is the live feedback where the preview shows no
+  figures (Handelscatalogus) or has scrolled away (a phone, and a desk window where the studio is one column: at
+  1070 px it is, at 1280 px it has two). It names the
+  first selected product, in the PDF's order, that has a per-pallet figure on the STANDARD (so the same product stays
+  there while a value is stepped), by the name the preview's card uses (the family's name in the document language),
+  with its figures in the staff format nl-BE ("3.920 per pallet": the line is a Dutch sentence, and "3,920" in an
+  English catalogue read as 3,92; the Compact preview beside it keeps the document's format, it imitates the paper);
+  "–" where nothing fits. One line on a card of 520 px
+  or more (the name ends in an ellipsis, the figures never give way; the full name is the `title`), two lines below
+  that. The longest names (91 characters in Polish, 74 in Greek) were looked at.
+- **The preview follows live**: `carriers()` = `catalogCarriers(loadChoice())` = `palletSpec('EURO_120X80', height,
+  spill)` and `karSpec(height, spill)`, so the kar takes the spill across its width only through FE-1's `karSpec`
+  (never write that rule again here). `compactRows` reads `catalogueUnits(product, carrier)` (whole omdozen of
+  `palletFit` × `piecesPerCarton`), and its card signature still holds the two figures, so the grouping follows too.
+  No server call, no debounce. The two module constants `CATALOGUE_PALLET` / `CATALOGUE_KAR` are gone.
+- **The request**: `catalogLoadFields(loadChoice())` adds `palletHeightCm`, `karHeightCm`, `spillCm`, EACH only when it
+  differs from the standard; `spillCm: 0` is a value and travels. A request without them is the one every server knows
+  and means the standard. `requestKey` holds them, so a pick clears an old error card like any other change.
+- **Older-server guard** (`catalogLoadProblem`, next to the prices guard in `download()`): a request that carries one
+  of the fields is exported only when the preflight answers `load: { palletHeightCm, karHeightCm, spillCm }` AND those
+  three are what is on screen (the picked value, the standard for a field that did not travel; read strictly: a
+  number, or a number as text, 0.001 tolerance; a null, an empty text, false or a list is no answer and holds the
+  export, where `Number()` read each as 0). No `load`: "De server kent een eigen laadhoogte en spill nog niet. Zet Laadhoogte en spill op
+  Standaard, of probeer het later opnieuw." Another load than the one on screen: "De server telt met een andere
+  laadhoogte of spill dan hier staat. …". The red card says the sentence in full; the toast only "PDF niet gemaakt:
+  kijk Laadhoogte en spill na" (the same sentence twice lay over each other on a phone). A server from before the
+  round drops unknown fields silently and would print
+  the standard figures in a PDF made for another height. A STANDARD request is never held: it exports on any server.
+- **Kept in this tab only**: sessionStorage `enrosed.catalogBuilder.load.v1` (`{ version: 1, …only what differs }`,
+  removed again on "Standaard"), read back value by value (a whole number within the bounds, else the standard). Never
+  in the device draft (`enrosed.catalogBuilder.v3`), like the recipient and the one-off prices: the next customer must
+  not inherit a height unseen. A tab that picked nothing follows the standard of the day.
+- **Said at the download** (`loadNote` = `catalogLoadDeviation(loadChoice())`): within one tab the pick DOES stay for
+  the next customer (the recipient changes, the load does not, and a catalogue without prices has no recipient), and
+  the card's tinted line is some 2,300 px up a phone's page. So a deviating load is named where the download happens:
+  a line of its own on the action bar under "n groepen · n varianten", only what differs ("pallet 180 cm", "pallet
+  180 cm · kar 200 cm · spill 0 cm"; the existing class `action-bar__value`, no new style; the phone's bar grows from
+  70 to 76 px, 94 px with all three, inside the page's 102 px), and in the toast ("Catalogus gedownload · pallet 180
+  cm"). Never reset the load on a recipient change: a height picked before the customer would be lost unseen.
+- **Styles**: the studio's own stylesheet did not change by a byte (measured 16 006 B outside the build with the map's
+  script, before and after; the production build shows no warning for it in either). Its room is zero: every new style
+  for the studio goes in a child component, as this card's did.
+- **Release order**: frontend first is safe for a picked height (the guard holds the export until the backend answers
+  `load`). In the window between the two deploys a STANDARD export is not held, and its preview already counts with the
+  standard spill of 2 cm while the older server's PDF still counts without: 11 of the 84 products' pallet figures and
+  21 kar figures differ for those minutes (e.g. Bowl M: preview 3.920, PDF 3.360 per pallet).
+- **Not built**: no per-customer stored height, nothing in the file name, no question when the recipient changes
+  while a load is picked (the line on the action bar covers that, and the catalogue without prices too).
+
+## Partnerportaal: desk-first shell, Inkooporders with pakbon, Voorraad page (2026-11-28)
+
+Emre: "Verhoeven must see all our purchase orders, no prices; the container's pakbon, when it left and when it
+arrives; the dashboard much more DESKTOP like, easier, clear and not double."
+
+- **Shell** (`partner-shell.ts`): on a desk (`DESK_MEDIA`) a side bar like the ERP's: Enrosed, the green **Melden**
+  button, Overzicht · Inkooporders · Voorraad · Meldingen with counts (containers still coming, products in stock,
+  meldingen waiting on Enrosed = OPEN and not confirmed), at its foot whom to call, who is signed in, Afmelden. 200 px
+  from 1024, 216 px from 1200, an 84 px rail between 680 and 1023 with a mouse ("Inkoop" as the rail word). The phone
+  keeps the top bar with the tabs in a row (Melden second). `.has-side` scopes the grid: the iOS host shows no side bar
+  and keeps the one-row top bar (`--pp-head-h` / `--pp-sticky-top` 60 px there, the safe top only beside the side bar).
+- **Routes** (`partner.routes.ts`): `/partner/inkooporders` (the page that was Containers), `/partner/voorraad` (new);
+  `/partner/containers` redirects to inkooporders with its query (`?container=` keeps working).
+- **Overzicht** (`partner-home.ts`): three cards, each subject once with one way on: Volgende container (the first of
+  `PartnerContainersData.coming()`: its way via `app-partner-route`, the cargo, its product families, Pakbon, Bekijk →
+  `?container=`, "Daarna nog n onderweg en n besteld"), Meldingen (waiting / confirmed-not-invoiced counts and net, the
+  last melding, the cost percents) and Voorraad (products per category). The old three kind banners, the Komt eraan
+  strip (`partner-coming.ts`, deleted), the 33-row stock table with a Melden button per row and the latest-meldingen
+  table are gone from it. Classes are `ov-card*`: the global `.card` / `.card + .card { margin-top: 12px }` of
+  styles.scss pushed the right column down.
+- **Inkooporders** (`partner-containers.ts`, `partner-container-table.ts`): Alle · Komt eraan · Aangekomen (Alle by
+  default; old received containers are simply in the list, no "Ook oude containers" chip any more) and Lijst |
+  Kalender (one view at a time; the calendar lost its "Komt eraan" side list). Columns: Inkooporder (state dot + word,
+  "Samen met jou") · Vertrokken (never folds away: it used to vanish under 1100 px, i.e. in Emre's 1070 pane) · Aankomst
+  haven · In Zaltbommel · Lading (± pallets; dozen · m³; folds under 740 px table width) · Pakbon. Phone: a card per
+  container with its route, Pakbon and Inhoud.
+- **Pakbon** (`partner-pakbon-button.ts`): `PartnerPortalApi.pakbon(id)` → `saveBlob` as `pakbon-PO-2026-011.pdf`; its
+  click stops propagation (a row never opens or closes from it); 404 says the container no longer exists.
+- **Route** (`partner-route.ts` + `routeStops()` in the model): Besteld → Vertrokken → Haven {port} → In {place}
+  ("Magazijn" where the place may not be named), the words of `portCell` / `stockCell`; the track fills to the voyage's
+  share at sea (`progressOf`, at most 95 % of that leg until the ship is in).
+- **Families** (`partner-families.ts`, `foldFamilies`): products folded per family. A family whose products share one
+  name (often not the family's own: "Glass Bowl - M" in "Bowl Rozen M - Display") is titled by that name once and its
+  variants read as colour and size; otherwise the family name with each product's own name in its label. Used by the
+  Voorraad page and the Overzicht card. `lineGroups()` follows the same rule (`LineGroup.shared`): the opened container
+  and the pakbon no longer repeat the name on every colour row.
+- **Voorraad** (`partner-voorraad.ts`): one row per family: photo, title, colour chips with their pieces (a chip is a
+  button: Melden with that product, kind Veiling), the total in the piece noun, and Komt eraan (pieces on containers not
+  received, the nearest calendar day). Search and "Ook uitverkocht" (recent sales now at 0).
+- **Melden at 1070**: beside the side bar the form is 822 px wide, under `partner-entry`'s 1008 px two-column point, so
+  the totals and Opslaan stand under the table on the right (as on the staff page beside the ERP sidebar); from 1280 px
+  they stand beside it.
+- **Review fixes (same day, before release)**: the Overzicht's "Wacht op Enrosed" / "Bevestigd, nog niet gefactureerd"
+  and the side bar's Meldingen count read `overview.meldingen` (the server's summary over ALL his meldingen; the
+  `reports` list holds only the 10 newest), the old list count only as a fallback for an older server. The Overzicht's
+  "Vragen?" line shows below 1024 px (phone and the rail, where the side bar has no contact) and hides from 1024 px. In
+  the rail range the Inkooporders table drops its column floors below 614 px table width and `partner-entry-table`
+  (shared with the staff melding page) shares the room below 718 px. Phone tabs print the rail word ("Inkoop") and the
+  shell scrolls the current tab into the strip after every navigation (`revealTab`, never the page).
+
+## Partnerportaal Melden: categories as an accordion (2026-11-30)
+
+Emre: "Tabladen automatisch opengeklapt zorgt ervoor dat je die andere tablad niet ziet van de product accordion".
+All categories of the Melden product choice started open, so the first one's rows (Display, 16) filled the scroll
+box and Domes, Boxes, Foam lay out of sight below.
+
+- `partner-product-table.ts`, pick mode only: the categories start closed and open one at a time (`openKey`);
+  a single category, or a search, shows everything (headers then do not fold, `sectionFixed`). The whole header
+  row is the button; it says "n gekozen" when products of that category are ticked. Stock mode keeps its folded set.
+- Desk (scroll box): each header sticks in its own slot, above the open one (`top` = thead + i x 34 px) or below it
+  (`bottom` = (n - 1 - i) x 34 px), so every category stays visible and one click away. After a click,
+  `reveal()` puts the opened header where it sticks when it lay above that spot or low in the view (box or page).
+- `partner-entry.ts`: `.pick__body` room at the bottom is a `::after` spacer instead of padding (a sticky row stops
+  at the padding, which let rows show under the bottom headers); the box may grow to min(560px, 60vh).
+- Phone: only the open header sticks (under the top bar); the others follow in the page.
+- `partner-shell.ts`: the phone top bar is 92 px (44 + 48 tabs), not 108; `--pp-head-h` now says so, so sticky rows
+  sit flush under it instead of 16 px lower.
+- Checked locally on the prod-copy DB (partner login, 1440 / 1070 / 390, clicks with a real mouse): no console
+  errors, no horizontal overflow; `npx ng build` with the six known budget warnings only.
+
+## Mail: an app of its own beside the ERP (2026-12-07)
+
+Emre (2026-12-07): the ERP should read and answer all company mail and group it per customer ("soort CRM"),
+then: the conversation "beetje zoals WhatsApp", then: "precies als een aparte email app … buiten de app", and an
+iOS app of it once the web is good. So mail is **not a screen of the ERP**: it is an app of its own at `/mail`,
+inside this build (same login, same API client, same design tokens), with its own shell, manifest and icons.
+The server side is the backend package `be.enrosed.inbox` (`/api/inbox`); read its AI-CONTEXT section for the
+rules (states, matching, sync, security). On the test environment only at the time of writing.
+
+**Where things are** (`src/app/features/inbox/` unless said otherwise)
+- `core/api/inbox-api.ts`: the contract with the backend (types and calls). Keep the two in step.
+- `mail.routes.ts`: `/mail` is a lazy route tree; `mailListMatcher` makes `/mail` and `/mail/<id>` ONE route, so
+  the list survives opening a conversation. `/mail/instellingen` is the mailboxes. `/inbox` redirects.
+- `mail-app.ts` + `.scss`: the shell. `app.ts` treats `/mail` as a bare route (no ERP sidebar, no ERP tab bar;
+  the staff touch policy still applies). Desk: a side bar (Nieuwe mail, the folders Open · Wacht · Afgehandeld ·
+  Alles · Met ster with counts, Meldingen, the kinds of contact, the mailboxes when there are several, Mailboxen,
+  ERP);
+  under 1100 px it is a rail of glyphs. Phone: no shell chrome, the screens bring the kit's `app-ios-nav` and
+  `app-ios-tabbar`. It owns the one "Nieuwe mail" form (an `app-sheet` with the composer) and swaps the manifest
+  (`core/platform/app-manifest.ts` → `public/mail.webmanifest`), the home-screen title and the icons
+  (`public/icons/mail-*.png`) while it is open, so "Zet op beginscherm" from `/mail` makes a mail icon.
+- `mail-store.ts`: `MailStore` (summary, mailboxes, clock, `changes`, the compose request) and the tables
+  `FOLDERS` / `KINDS` with their words in the address. The shell polls `GET /api/inbox/summary` every 20 s while
+  the app is in view; `changes` counts up when the server's change token moved, and then the list reloads quietly
+  and the open conversation reads itself again (`InboxThread.refresh()`: it compares, redraws only when it differs
+  and keeps unchanged mails as the same objects, so their frames are not written again). The conversation asks for
+  itself on purpose: it may sit in another folder than the list shows (answered, so in Wacht), and then no row tells.
+- `inbox-page.*`: the list beside (desk) or under (phone) a conversation. What is shown is in the address:
+  `?map=` (wacht, klaar, alles, ster; none = Open), `?soort=` (klanten, leveranciers, prospects, onbekend,
+  meldingen), `?box=<mailbox id>`; from the ERP `?klant=` / `?leverancier=` / `?prospect=` (one contact's
+  conversations, every state) and `?nieuw=1&aan=<address>` (a new mail). **Meldingen (`?soort=meldingen`) is a
+  place of its own, not a filter inside a folder:** automatic mail arrives Afgehandeld, so "Open narrowed to
+  Meldingen" was always empty. It lists every automatic conversation (every state, every owner) under the heading
+  Meldingen, without Mij/Iedereen, with no folder lit; a folder link or tab leaves it. Mij/Iedereen is remembered in
+  localStorage (`enrosed.inbox.owner`). Rows: name and time, subject with first words; the state pill only where
+  the list mixes states (Alles, Met ster, one contact), otherwise a dot for unread. A row that leaves the folder
+  through the open conversation stays until another is opened. Desk keys: J/K, R, E, C. Phone: rows swipe to
+  Wacht and Afgehandeld (undo toast), the folders are the tab bar, the pencil beside it writes a new mail.
+- `inbox-thread.*`: one conversation as a chat: theirs left, ours right in the accent tint, day lines, "Nieuw"
+  above the first unread mail, opening at the newest mail (or that line). Desk: sticky head with the name, the
+  subject and the three states as one control (Wacht opens the follow-up days), star, "…"; the writing bar at
+  the foot. Phone: a card with subject, state and who; a glass dock (Antwoord, Afgehandeld, the clock for Wacht).
+  Opening marks read. The name opens the customer's sheet in place (`app-customer-sheet`, deferred); "Koppelen"
+  (`inbox-link-sheet.ts`) ties an unknown address to a customer, supplier or prospect, or makes a new customer
+  with the name and address filled in (`CustomerSheet.prefill`) and links it.
+- `inbox-body.ts`: a mail's text. HTML mail is the server's sanitised HTML in an `<iframe sandbox="allow-same-origin
+  allow-popups allow-popups-to-escape-sandbox">` (no script permission) with its own CSP; pictures on other servers
+  stay away until "Afbeeldingen tonen"; `cid:` pictures arrive as `img[data-inbox-cid]` and are fetched with our
+  login; the frame is as tall as its text and, in a bubble, as wide as its text; a wider mail is zoomed to fit.
+  Quoted earlier mail is folded behind "•••". **Never** give that frame `allow-scripts`, and never put mail HTML
+  in the page itself.
+- `inbox-composer.ts`: the form (recipients as chips, Cc, subject for a new mail, growing text, files by picker or
+  drop, ⌘↩). Variants: `chat` (the desk bar: one resting line that grows on focus), `inline` (the new-mail
+  dialog on a desk), `sheet` (phone; the host draws Versturen in the sheet's foot). Drafts live in `InboxDrafts`
+  per conversation while the app is open.
+- `features/settings/settings-mailboxes.ts`: the mailbox cards (connect through Google, state, visibility,
+  signature, example mailbox on test); shown by `mail-settings.ts` at `/mail/instellingen`. The server returns
+  from Google to that address with `?koppeling=ok|geweigerd|fout`.
+- In the ERP: the door "Mail" in `NAV_WORKSPACES` with the count `inboxOpen` (a `WorkQueue` signal, also behind
+  the phone's Meer badge and the native `badges.more`), the home row "Mail beantwoorden" (`home-priority.ts`
+  source `inbox`), "Gesprekken" in the customer sheet (`customers/customer-conversations.ts`, hidden while no
+  mailbox is connected or on a backend without the package), Instellingen › Mailboxen (a link).
+
+**Rules**
+- One word per state everywhere: Open, Wacht, Afgehandeld (`inbox-model.ts`). No synonyms on buttons or pills.
+- Desk and phone are chosen by `DesktopViewport`; the stylesheets carry no bare 680 px query.
+- Fixed bars (the phone dock) are never inside a size container; sheets and menus render at host level.
+- The unfolded iPhone Duo held sideways (a PWA with its rail, or a native host that reports the Duo): list and
+  conversation side by side, meeting on the hinge (475.5 px), `.mail--split`; the box height is measured
+  (`--mail-top`), not assumed, so a native bar above it is taken into account.
+- Phone and Duo screens use the kit's `ios-page`, `app-ios-nav` and `app-ios-tabbar` on purpose: a native shell
+  can draw those itself (host mode), which is the route to the later iOS app (start URL `/mail`).
+
+**Checked** (2026-12-07, local: this build behind `work/mail-crm/harness/static-real.mjs`, a prod-profile
+backend on a copy of the test database with the example mailbox; an own headless Chrome with real mouse and touch
+input, no page errors): desk 1280 and 1070, iPhone 390, Duo folded 382, unfolded 669 and sideways 867 (side by
+side). **Not checked:** Safari on a real iPhone or Duo, the native iOS shell, real Gmail (the connection needs
+the owner's Google client first), dark mode (the ERP has none).
+
+**Open**
+- A native iOS app: point a copy of the iOS shell at `/mail`; the ERP's own native shell does not list Mail in its
+  native menus (Mail is reached through the web Meer page there).
+- Per customer one continuous chat over all its conversations, notes and follow-up tasks on the customer, AI on a
+  click (concept answer, translation): not built.

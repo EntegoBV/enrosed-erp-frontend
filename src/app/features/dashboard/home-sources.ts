@@ -218,6 +218,7 @@ export interface HomeTaskSources {
   planner: readonly PlannerItem[];
   actions: readonly AppNotification[];
   loginRequests: number;
+  inboxOpen?: number;
   purchases: readonly PurchaseOrderView[];
   financing: PartnerFinancingAnalysis;
   sales: readonly SalesOrderView[];
@@ -265,6 +266,7 @@ export function homeTaskInputOf(s: HomeTaskSources): HomeTaskInput {
     planner: plannerLite(s.planner),
     customers: customersOf(s.actions),
     loginRequests: s.loginRequests,
+    inboxOpen: s.inboxOpen ?? 0,
     containerDue: containerDueOf(s.purchases),
     advances: advancesOf(s.financing),
     settlements: s.financing.awaitingSettlement,

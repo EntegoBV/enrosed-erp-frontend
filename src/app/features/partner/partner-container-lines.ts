@@ -4,7 +4,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Sheet } from '../../shared/ui';
 import { count } from './partner-format';
 import {
-  LineGroup, LineRow, cartonContentText, cartonsText, cbmNumber, cbmText, dayText, isReceived, kgText, lineFigure, lineGroups,
+  LineGroup, LineRow, arrivalWords, cartonContentText, cartonsText, cbmNumber, cbmText, dayText, isReceived, kgText, lineFigure, lineGroups,
   packagingText, palletsText, perPalletText, productSpecText, sizeText,
 } from './partner-containers-model';
 import { PartnerPhoto, safeColour } from './partner-photo';
@@ -13,6 +13,11 @@ import { stockFigure } from './partner-units';
 interface LineView {
   key: number;
   row: LineRow;
+  /** The colour (and size) where the product carries its family's name (the group head says it), else the name. */
+  title: string;
+  /** The colour beside a name of its own; null when the title is the colour. */
+  detail: string | null;
+  folded: boolean;
   colour: string | null;
   figure: { main: string; sub: string | null };
   ordered: string | null;
@@ -89,8 +94,8 @@ interface GroupView {
                     </button>
                   </span>
                   <span class="wk-td cl-name" role="cell">
-                    <b>{{ line.row.spec.name }}</b>
-                    @if (line.row.spec.variant) { <small><i class="cl-dot" [style.background]="line.colour" aria-hidden="true"></i>{{ line.row.spec.variant }}</small> }
+                    <b>@if (line.folded) {<i class="cl-dot" [style.background]="line.colour" aria-hidden="true"></i>}{{ line.title }}</b>
+                    @if (line.detail) { <small><i class="cl-dot" [style.background]="line.colour" aria-hidden="true"></i>{{ line.detail }}</small> }
                     @if (line.spec) { <small class="cl-own-inline">{{ line.spec }}</small> }
                     @if (line.size || line.content) { <small class="cl-box-inline">Omdoos {{ boxLine(line) }}</small> }
                   </span>
@@ -126,8 +131,8 @@ interface GroupView {
                   <app-partner-photo class="cl-item__photo" [product]="line.row.spec" />
                 </button>
                 <span class="cl-item__text">
-                  <b>{{ line.row.spec.name }}</b>
-                  @if (line.row.spec.variant) { <small><i class="cl-dot" [style.background]="line.colour" aria-hidden="true"></i>{{ line.row.spec.variant }}</small> }
+                  <b>@if (line.folded) {<i class="cl-dot" [style.background]="line.colour" aria-hidden="true"></i>}{{ line.title }}</b>
+                  @if (line.detail) { <small><i class="cl-dot" [style.background]="line.colour" aria-hidden="true"></i>{{ line.detail }}</small> }
                   <small>{{ line.phone }}</small>
                   @if (line.spec) { <small>{{ line.spec }}</small> }
                   @if (line.size || line.content) { <small>Omdoos {{ boxLine(line) }}</small> }
@@ -242,7 +247,7 @@ export class PartnerContainerLines {
   readonly groups = computed<GroupView[]>(() =>
     lineGroups(this.container(), this.specs(), this.order()).map((group: LineGroup) => ({
       key: group.key, label: group.label, swatches: group.swatches,
-      lines: group.rows.map((row) => this.view(row)),
+      lines: group.rows.map((row) => this.view(row, group.shared)),
     })));
 
   /** "Ningbo → Rotterdam · lost in Magazijn · besteld di 3 nov · 412 kg". */
@@ -250,7 +255,9 @@ export class PartnerContainerLines {
     const c = this.container();
     const today = this.today();
     const route = c.departurePort && c.destinationPort ? `${c.departurePort} → ${c.destinationPort}` : c.departurePort || c.destinationPort || '';
-    const place = c.locationName ? `${isReceived(c) ? 'gelost in' : 'lost in'} ${c.locationName}` : '';
+    const words = arrivalWords(c, today);
+    /* The arrival set by hand in the ERP: "lost in Zaltbommel op vr 21 nov · 08:30". */
+    const place = c.locationName ? `${isReceived(c) ? 'gelost in' : 'lost in'} ${c.locationName}${words.warehouse ? ' op ' + words.warehouse : ''}` : '';
     const ordered = c.orderDate ? `besteld ${dayText(c.orderDate, today)}` : '';
     const weight = c.totals?.weightKg != null ? `${c.totals.weightUnknown ? '± ' : ''}${kgText(c.totals.weightKg)}` : '';
     return [c.containerLabel && c.containerLabel !== c.containerType ? c.containerLabel : '', route, place, ordered, weight].filter(Boolean).join(' · ');
@@ -270,12 +277,14 @@ export class PartnerContainerLines {
     return text ? text[0].toUpperCase() + text.slice(1) : '';
   }
 
-  private view(row: LineRow): LineView {
+  private view(row: LineRow, shared: boolean): LineView {
     const { line, spec } = row;
     const ordered = line.orderedQuantity != null && line.orderedQuantity !== line.quantity
       ? `${stockFigure(spec, line.orderedQuantity).main} besteld` : null;
+    const folded = shared && !!spec.variant;
     return {
-      key: line.productId, row, colour: safeColour(spec.colourHex), figure: lineFigure(line, spec), ordered,
+      key: line.productId, row, title: folded ? spec.variant! : spec.name, detail: folded ? null : spec.variant, folded,
+      colour: safeColour(spec.colourHex), figure: lineFigure(line, spec), ordered,
       cartons: count(line.cartons), cbm: cbmNumber(line.cbm), pallets: line.pallets == null ? '' : `± ${count(line.pallets)}`,
       phone: [cartonsText(line.cartons), cbmText(line.cbm), palletsText(line.pallets)].filter(Boolean).join(' · '),
       size: sizeText(spec.cartonCm), content: cartonContentText(spec), perPallet: perPalletText(spec),

@@ -21,15 +21,21 @@ import { Sheet, Ui } from '../../shared/ui';
 import { effectiveOrderStep } from '../products/product-order-step';
 import { capitalize, productSalesUnit } from '../products/product-sales-unit';
 import { PalletBrowser } from './pallet-browser';
+import { PalletBuilder } from './pallet-builder';
+import { deckOf, packedFill, settle, type BuilderBox, type BuilderItem } from './pallet-builder-model';
 import {
   palletBrowserSections, rememberRecent, tilesByProduct, type PalletBrowserColour, type PalletBrowserTile,
 } from './pallet-browser-model';
+import { ALL_SIDES, UPRIGHT } from './pallet-pack';
+import { fullLoad, fullLoadWords, type FullLoad } from './pallet-full';
+import { bestPlan, countedPlan, shareFullPallet, type CountedPlan, type PackLine } from './pallet-packed-plan';
+import { builderStoreKey, plan3d, planLoads, planPage } from './pallet-plan-3d';
 import { PALLET_PRODUCT_COLOURS } from './pallet-stack';
 import {
-  CONTAINERS, KAR_LENGTH_CM, KAR_MAX_HEIGHT_CM, KAR_MAX_WEIGHT_KG, KAR_WIDTH_CM, MAX_PLANNED_PALLETS, PALLET_CHOICES, PALLET_FORMER_STANDARD_CM,
-  PALLET_MAX_HEIGHT_CM, cartonCbm, cartonsFor, clampKarHeight, clampPalletHeight, containerCapacity, containerFill, karSpec, palletFit,
-  palletHeightLimit, palletSpec, planPallets, productUnits, roomWithoutExtraPallet, separatePallets, shareOnePallet, startUnit, unitsPerCarton,
-  type CalcUnit, type CarrierKind, type ContainerCapacity, type ContainerChoice, type PalletFit, type PlanLine, type ProductUnits,
+  CARRIERS, CARRIER_WORDS, CONTAINERS, KAR_FORMER_STANDARD_CM, KAR_HEIGHT_LIMIT_CM, KAR_LENGTH_CM, KAR_MAX_HEIGHT_CM, KAR_MAX_WEIGHT_KG, KAR_POST_HEIGHT_CM, KAR_WIDTH_CM,
+  MAX_PLANNED_PALLETS, PALLET_CHOICES, PALLET_FORMER_STANDARD_CM, PALLET_MAX_HEIGHT_CM, SPILL_LIMIT_CM, STANDARD_SPILL_CM, cartonCbm, cartonsFor, clampKarHeight, clampPalletHeight,
+  clampSpill, containerCapacity, containerFill, joinUnbroken, karSpec, palletFitTurnable, palletFitUpright, palletHeightLimit, palletSpec, productUnits, roomWithoutExtraPallet, separatePallets, specSpillCm, startUnit, unitsPerCarton,
+  type CalcUnit, type CarrierKind, type CarrierWords, type ContainerCapacity, type ContainerChoice, type PalletFit, type PalletSpec, type PlanLine, type ProductUnits,
 } from './pallet-calculator-model';
 
 /** One picked product: what was typed, in which unit, and its colour on the pallets. */
@@ -55,7 +61,10 @@ interface CalcLine {
   pieceLabel: string;
   unitOptions: SegmentOption[];
   unit: CalcUnit;
+  /** Whole layers on one side: what the plan's layers, Verdeel and the 3D taps count with. */
   fit: PalletFit;
+  /** A full carrier as the packer loads it (pallet-full.ts): the figure the card and its tile show. */
+  full: FullLoad;
   containers: { container: ContainerChoice; capacity: ContainerCapacity | null }[];
   cartons: number;
   plan: PlanLine;
@@ -81,23 +90,6 @@ const UNITS: readonly CalcUnit[] = ['carton', 'display', 'piece'];
 const MAX_ROWS = 12;
 const MAX_RECENT = 12;
 const collator = new Intl.Collator('nl-BE', { numeric: true, sensitivity: 'base' });
-
-/** The words of what the omdozen go on: "3 pallets", "3 karren". */
-interface CarrierWords {
-  one: string;
-  other: string;
-  /** The card's row and the settings' name. */
-  title: string;
-  /** The plan's list: "Pallets", "Karren". */
-  list: string;
-}
-
-const CARRIER_WORDS: Readonly<Record<CarrierKind, CarrierWords>> = {
-  pallet: { one: 'pallet', other: 'pallets', title: 'Pallet', list: 'Pallets' },
-  kar: { one: 'kar', other: 'karren', title: 'Deense kar', list: 'Karren' },
-};
-
-const CARRIERS: readonly CarrierKind[] = ['pallet', 'kar'];
 
 function problemText(problem: string, words: CarrierWords): string {
   switch (problem) {
@@ -134,6 +126,41 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
   return next;
 }
 
+/** A card's fit on a carrier. "Omdozen mogen kantelen" off: upright only, also where a quote would lay an omdoos down. */
+function cardFit(product: Product, pallet: PalletSpec, turnable: boolean): PalletFit {
+  return turnable ? palletFitTurnable(product.carton, pallet) : palletFitUpright(product.carton, pallet);
+}
+
+/**
+ * A card's full carrier (2026-11-27): as many omdozen as the packer loads on one, on the sides the switch allows,
+ * at least the card's layers. 12 Steelrozen - Display at 230 cm: 14, where the layers count 12 on the side.
+ */
+function cardFull(product: Product, pallet: PalletSpec, turnable: boolean, fit: PalletFit): FullLoad {
+  return fullLoad(product.carton, pallet, turnable ? ALL_SIDES : UPRIGHT, fit);
+}
+
+function cartonWeight(product: Product): number {
+  const weightKg = product.carton.weightKg;
+  return weightKg && weightKg > 0 ? weightKg : 0;
+}
+
+/** A card as the plan counts it in whole layers: the layers stand as high as the side the fit chose; full says when a carrier is full. */
+function planLine(product: Product, cartons: number, fit: PalletFit, full: FullLoad): PlanLine {
+  return {
+    key: product.id as number, cartons, fit, cartonHeightCm: fit.cartonsPerPallet > 0 ? fit.upCm : product.carton.heightCm ?? 0,
+    cartonWeightKg: cartonWeight(product), fullCartons: full.cartons, aloneCartons: full.alone,
+  };
+}
+
+/** A card as the packer takes it: its omdozen and the omdoos's own sizes and weight. */
+function packOf(line: CalcLine): PackLine {
+  const carton = line.product.carton;
+  return {
+    key: line.plan.key, cartons: line.cartons, lengthCm: carton.lengthCm ?? 0, widthCm: carton.widthCm ?? 0, heightCm: carton.heightCm ?? 0,
+    weightKg: line.weightKg,
+  };
+}
+
 /**
  * Palletberekening (Verkoop): what fits on a pallet or a Deense kar and in a
  * 20ft or 40ft container, for one product or a mix, counted in omdozen,
@@ -146,12 +173,25 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
  * on the server; the picks and the recent products stay on this device until
  * they are wiped. The numbers come from pallet-calculator-model.ts (the
  * backend's pallet rules).
+ * Spill (Emre, 2026-11-26: "Je mag ook standaard maximaal 2cm spill doen. De
+ * spill willen wij ook kunnen aanpassen"): the settings hold how far an omdoos
+ * may pass the floor's edge, 0 to 5 cm per side, 2 as the standard; on the
+ * Deense kar it counts across the width only. It is part of the page's one
+ * spec (`pallet`), so the cards, the tiles, the plan, "Past nog bij" and 3D
+ * laden all count with it.
+ * 3D laden shows what the plan says: every carrier of the plan is a page
+ * laid as the plan counts it (pallet-plan-3d.ts).
+ * The plan never takes more carriers with the spill than without (`counted`,
+ * the one place the page asks for its plan): where it would, the plan is the
+ * one on the bare floor, its rows, room hints and 3D pages stand on that
+ * floor, and one line under the result says so. The cards and the tiles keep
+ * their figures at the picked spill.
  */
 @Component({
   selector: 'app-pallet-calculator-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AuthImage, CbmPipe, Icon, LoadError, NgTemplateOutlet, NumPipe, PageHeader, PalletBrowser, RouterLink, Segmented, Sheet, Skeleton,
+    AuthImage, CbmPipe, Icon, LoadError, NgTemplateOutlet, NumPipe, PageHeader, PalletBrowser, PalletBuilder, RouterLink, Segmented, Sheet, Skeleton,
   ],
   template: `
     <app-page-header title="Palletberekening" [subtitle]="desktop.active() ? 'Pallet, Deense kar, 20ft en 40ft' : palletLabel()">
@@ -170,6 +210,11 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
           <app-icon name="pallet" [size]="18" />
         </button>
       }
+      @if (lines().length) {
+        <button class="btn btn--sm btn--icon-mobile" type="button" (click)="openBuilder()" aria-label="3D laden" title="Zelf laden in 3D">
+          <app-icon name="cube" [size]="16" /><span class="pc-desk-label">3D laden</span>
+        </button>
+      }
       @if (rows().length) {
         <button class="btn btn--sm btn--icon-mobile" type="button" (click)="clear()" aria-label="Alles wissen" title="Alles wissen">
           <app-icon name="trash" [size]="16" /><span class="pc-desk-label">Wissen</span>
@@ -183,7 +228,7 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
       <div class="pc-grid">
         <div class="pc-find">
           @if (products() || loading()) {
-            <app-pallet-browser [sections]="sections()" [recent]="recentTiles()" [picked]="pickedTiles()" [pallet]="pallet()" [carrier]="carrier()"
+            <app-pallet-browser [sections]="sections()" [recent]="recentTiles()" [picked]="pickedTiles()" [pallet]="pallet()" [carrier]="carrier()" [turnable]="turnable()"
                                 [variant]="segVariant()" [loading]="!products()" [full]="full()" [maxRows]="maxRows"
                                 [hint]="!rows().length" [foldable]="rows().length > 0" [(open)]="browserOpen" [(query)]="query"
                                 (chosen)="choose($event)" />
@@ -205,8 +250,8 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
                 @case ('capacity') {
                   @if (lines()[0]; as line) {
                     @if (line.fit.cartonsPerPallet > 0) {
-                      <h2 class="pc-sum__title">{{ line.fit.cartonsPerPallet | num }} {{ line.fit.cartonsPerPallet === 1 ? 'omdoos' : 'omdozen' }} <small>per {{ words().one }}</small></h2>
-                      @if (unitsLine(line, line.fit.cartonsPerPallet); as units) { <p class="pc-sum__units">{{ units }}</p> }
+                      <h2 class="pc-sum__title">{{ line.full.cartons | num }} {{ line.full.cartons === 1 ? 'omdoos' : 'omdozen' }} <small>per {{ words().one }}</small></h2>
+                      @if (unitsLine(line, line.full.cartons); as units) { <p class="pc-sum__units">{{ units }}</p> }
                     } @else {
                       <h2 class="pc-sum__title">Past niet</h2>
                       <p class="pc-sum__facts pc-warn">{{ line.problem }}</p>
@@ -234,6 +279,7 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
                       @if (totals().weightKg > 0) { {{ totals().weightKg | num }} kg }
                     </p>
                   }
+                  @if (spillNote(); as note) { <p class="pc-sum__facts">{{ note }}</p> }
                   <div class="pc-cont" aria-label="Containers">
                     @for (fill of containerFills(); track fill.container.id) {
                       <div class="pc-cont__tile">
@@ -341,9 +387,9 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
                     }
                     <tr class="pc-table__pallet">
                       <th scope="row">{{ words().title }}</th>
-                      <td>{{ cell(line.fit.cartonsPerPallet, 1) }}</td>
-                      @if (line.units.displaysPerCarton; as per) { <td>{{ cell(line.fit.cartonsPerPallet, per) }}</td> }
-                      @if (line.units.piecesPerCarton; as per) { <td>{{ cell(line.fit.cartonsPerPallet, per) }}</td> }
+                      <td>{{ cell(line.full.cartons, 1) }}</td>
+                      @if (line.units.displaysPerCarton; as per) { <td>{{ cell(line.full.cartons, per) }}</td> }
+                      @if (line.units.piecesPerCarton; as per) { <td>{{ cell(line.full.cartons, per) }}</td> }
                     </tr>
                     @for (entry of line.containers; track entry.container.id) {
                       <tr>
@@ -356,7 +402,7 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
                   </tbody>
                 </table>
                 @if (line.fit.cartonsPerPallet > 0) {
-                  <p class="pc-fit">{{ fitFacts(line.fit, line.fit.cartonsPerPallet * line.weightKg) }}</p>
+                  <p class="pc-fit">{{ fitFacts(line) }}</p>
                 }
                 <div class="pc-qtyblock">
                   <div class="pc-qty">
@@ -403,11 +449,25 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
         </div>
         <span class="pc-set__hint">cm</span>
       </div>
+      <div class="pc-set__row">
+        <!-- The unit under the label, as the switch below has its hint: both steppers then start at the same place. -->
+        <span class="pc-set__label" id="pc-spill-label">Spill<small class="pc-set__hint">{{ carrier() === 'kar' ? 'cm per lange zijde' : 'cm per kant' }}</small></span>
+        <div class="pc-step" role="group" aria-labelledby="pc-spill-label">
+          <button type="button" [disabled]="spill() <= 0" (click)="setSpill(spill() - 1)" aria-label="1 cm minder">−</button>
+          <input type="text" inputmode="numeric" aria-labelledby="pc-spill-label" [value]="spill()"
+                 (change)="typeSpill($event)" (keydown.enter)="blur($event)" />
+          <button type="button" [disabled]="spill() >= spillLimit" (click)="setSpill(spill() + 1)" aria-label="1 cm meer">+</button>
+        </div>
+      </div>
       @if (carrier() === 'kar') {
-        <p class="pc-set__hint">{{ karSize }} cm binnen de stijlen · max {{ karMaxWeight | num }} kg per kar · zonder legborden</p>
+        <p class="pc-set__hint">{{ karSize }} cm binnen de stijlen ({{ karPosts }} cm hoog) · max {{ karMaxWeight | num }} kg · zonder legborden</p>
       } @else {
         <p class="pc-set__hint">max {{ pallet().maxWeightKg | num }} kg per pallet</p>
       }
+      <label class="pc-set__row pc-set__switch">
+        <span class="pc-set__label">Omdozen mogen kantelen<small class="pc-set__hint">ook op de zij of de korte kant</small></span>
+        <input class="ios-switch" type="checkbox" role="switch" [checked]="turnable()" (change)="turnable.set(checked($event))" />
+      </label>
     </ng-template>
 
     @if (palletSheet() && !desktop.active()) {
@@ -425,7 +485,7 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
             <div><dt>Gewicht</dt><dd>{{ line.weightKg ? cm(line.weightKg) + ' kg' : 'Onbekend' }}</dd></div>
             <div><dt>Inhoud</dt><dd>{{ contents(line) }}</dd></div>
             @if (line.cbm) { <div><dt>Volume</dt><dd>{{ line.cbm | cbm }}</dd></div> }
-            <div><dt>Op de {{ words().one }}</dt><dd>{{ line.fit.cartonsPerPallet > 0 ? fitFacts(line.fit, line.fit.cartonsPerPallet * line.weightKg) : line.problem }}</dd></div>
+            <div><dt>Op de {{ words().one }}</dt><dd>{{ line.fit.cartonsPerPallet > 0 ? fitFacts(line) : line.problem }}</dd></div>
             <div><dt>Containers</dt><dd>@for (text of containerSources(line); track text) { <span>{{ text }}</span> }</dd></div>
             <div><dt>Klant bestelt per</dt><dd>{{ orderUnit(line.product) }}</dd></div>
             <div><dt>Varianten</dt>
@@ -454,6 +514,19 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
       </button>
     }
     <p class="sr-only" aria-live="polite">{{ status() }}</p>
+
+    @if (builderOpen()) {
+      @defer (on immediate) {
+        <app-pallet-builder [items]="builderView().items" [carrier]="carrier()" [spec]="counted().pallet" [label]="builderLabel()" [turnable]="turnable()"
+                            [heading]="builderView().heading" [pages]="builderView().pages" [page]="builderView().page" (paged)="builderPage.set($event)"
+                            [storeKey]="builderView().key" [buildKey]="builderView().key" [initialBoxes]="builderView().start"
+                            [autoBoxes]="builderView().auto" [countedNote]="builderView().note" (closed)="builderOpen.set(false)" />
+      } @loading (after 120ms; minimum 300ms) {
+        <div class="pc-3d-wait" role="status">3D laden…</div>
+      } @error {
+        <div class="pc-3d-wait" role="alert">3D kon niet laden. <button class="btn btn--sm" type="button" (click)="builderOpen.set(false)">Sluiten</button></div>
+      }
+    }
   `,
   styles: [`
     :host{display:block}
@@ -472,7 +545,11 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
     .pc-panel{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:16px 18px}
     .pc-set{display:flex;flex-direction:column;gap:12px}
     .pc-set__row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
-    .pc-set__label{font-size:13px;font-weight:600}.pc-set__hint{margin:0;font-size:12px;color:var(--muted)}
+    .pc-set__label{font-size:13px;font-weight:600}
+    .pc-set__label small{display:block;font-weight:400}
+    /* The two stepper rows (Max. hoogte, Spill): one label width, so the steppers stand under each other ("cm per lange zijde" is 104 px). */
+    .pc-set__row:not(.pc-set__switch) .pc-set__label{min-width:106px}
+    .pc-set__switch{justify-content:space-between;flex-wrap:nowrap;cursor:pointer}.pc-set__hint{margin:0;font-size:12px;color:var(--muted)}
     .pc-step{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);overflow:hidden}
     .pc-step:focus-within{border-color:var(--rose-mid);box-shadow:0 0 0 3px rgb(209 74 103 / 14%)}
     .pc-step button{display:grid;place-items:center;width:42px;height:42px;border:0;background:none;color:var(--ink);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -558,6 +635,7 @@ function withRow(rows: readonly CalcRow[], row: CalcRow, index: number): CalcRow
     .pc-float b{font-size:14px;font-weight:750;white-space:nowrap}
     .pc-float__more{color:var(--muted)}
     .pc :is(button,a,input):focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+    .pc-3d-wait{position:fixed;inset:0;z-index:190;display:grid;place-content:center;gap:12px;justify-items:center;background:var(--surface-2);color:var(--muted);font-size:14px}
     @media (min-width: 1024px), (min-width: 680px) and (hover: hover){
       .pc-search{width:300px}.pc-search input::-webkit-search-cancel-button{display:none}
       .pc-card{container:pc-card / inline-size}
@@ -599,8 +677,16 @@ export class PalletCalculatorPage {
   private readonly pickedHeight = signal(PALLET_MAX_HEIGHT_CM);
   /** The kar's own loading height, so a switch back to the pallet finds the pallet's height unchanged. */
   private readonly karHeight = signal(KAR_MAX_HEIGHT_CM);
+  /**
+   * How far an omdoos may pass an edge of the floor, in whole cm per side (Emre, 2026-11-26): the standard until
+   * another is picked on this device. One figure for the pallet and the kar; the kar takes it across its width only.
+   */
+  readonly spill = signal(STANDARD_SPILL_CM);
+  readonly spillLimit = SPILL_LIMIT_CM;
+  /** Omdozen may lie on their side or end (Emre, 2026-11-15): every count takes the side that fits the most. */
+  readonly turnable = signal(true);
   private readonly palletHeight = computed(() => Math.min(this.pickedHeight(), palletHeightLimit(this.profile())));
-  readonly heightLimit = computed(() => (this.carrier() === 'kar' ? KAR_MAX_HEIGHT_CM : palletHeightLimit(this.profile())));
+  readonly heightLimit = computed(() => (this.carrier() === 'kar' ? KAR_HEIGHT_LIMIT_CM : palletHeightLimit(this.profile())));
   readonly maxHeight = computed(() => (this.carrier() === 'kar' ? this.karHeight() : this.palletHeight()));
   readonly words = computed(() => CARRIER_WORDS[this.carrier()]);
   readonly rows = signal<CalcRow[]>([]);
@@ -608,6 +694,10 @@ export class PalletCalculatorPage {
   private readonly recentIds = signal<number[]>([]);
   readonly browserOpen = signal(true);
   readonly palletSheet = signal(false);
+  /** 3D laden is open (pallet-builder.ts, loaded on first use). */
+  readonly builderOpen = signal(false);
+  /** The carrier of the plan 3D laden shows, from 0; the first one whenever it opens. */
+  readonly builderPage = signal(0);
   /** The product id whose facts sheet is open. */
   readonly info = signal<number | null>(null);
   /** The card that just came in (its rise) and the card a tile pointed to (its ring). */
@@ -626,13 +716,14 @@ export class PalletCalculatorPage {
   readonly carrierOptions: SegmentOption[] = CARRIERS.map((id) => ({ id, label: CARRIER_WORDS[id].title }));
   readonly karSize = `${cm(KAR_LENGTH_CM)} × ${cm(KAR_WIDTH_CM)}`;
   readonly karMaxWeight = KAR_MAX_WEIGHT_KG;
+  readonly karPosts = KAR_POST_HEIGHT_CM;
   readonly segVariant = computed<'desk' | 'ios'>(() => (this.desktop.active() ? 'desk' : 'ios'));
-  readonly pallet = computed(() => (this.carrier() === 'kar' ? karSpec(this.karHeight()) : palletSpec(this.profile(), this.palletHeight())));
-  readonly palletLabel = computed(() => {
-    if (this.carrier() === 'kar') return `Deense kar ${this.karSize} · max ${this.maxHeight()} cm`;
-    const choice = PALLET_CHOICES.find((candidate) => candidate.id === this.profile()) ?? PALLET_CHOICES[0];
-    return `${choice.label} ${choice.size} · max ${this.maxHeight()} cm`;
-  });
+  /** The one spec the whole page counts with: the carrier, its height and the spill (a kar's across its width only). */
+  readonly pallet = computed(() => (this.carrier() === 'kar' ? karSpec(this.karHeight(), this.spill()) : palletSpec(this.profile(), this.palletHeight(), this.spill())));
+  /** "Europallet 120 × 80 · max 260 cm · spill 2 cm": the floor as it is, the height, and the picked spill above 0. */
+  readonly palletLabel = computed(() => this.labelWith(this.spill()));
+  /** 3D laden's subtitle: what its pages stand on, so without the spill where the plan was counted without (counted). */
+  readonly builderLabel = computed(() => this.labelWith(specSpillCm(this.counted().pallet)));
 
   private readonly byId = computed(() => new Map((this.products() ?? []).map((product) => [product.id as number, product])));
   readonly sections = computed(() => palletBrowserSections(this.products() ?? [], this.families(), this.categories()));
@@ -657,6 +748,7 @@ export class PalletCalculatorPage {
     const tiles = this.tileOf();
     const pallet = this.pallet();
     const words = this.words();
+    const turnable = this.turnable();
     const perTile = new Map<string, number>();
     for (const row of this.rows()) {
       const key = tiles.get(row.productId)?.key;
@@ -666,7 +758,7 @@ export class PalletCalculatorPage {
       const product = products.get(row.productId);
       if (!product) return [];
       const tile = tiles.get(row.productId) ?? null;
-      return [this.line(row, product, tile, !!tile && (perTile.get(tile.key) ?? 0) > 1, pallet, words)];
+      return [this.line(row, product, tile, !!tile && (perTile.get(tile.key) ?? 0) > 1, pallet, words, turnable)];
     });
   });
 
@@ -677,11 +769,88 @@ export class PalletCalculatorPage {
     return picked;
   });
 
+  /**
+   * The cards as 3D laden's panel: per card (one product, one omdoos) each of
+   * its colours, on the side the count stands it on. Two cards on one tile
+   * keep their own colour only. How many of a card's omdozen the page shown
+   * asks for (`wanted`) is filled in per page (builderView).
+   */
+  private readonly builderStock = computed<BuilderItem[]>(() => {
+    const lines = this.lines();
+    const sectionNames = new Map(this.sections().map((section) => [section.key, section.name]));
+    const perTile = new Map<string, number>();
+    for (const line of lines) if (line.tile) perTile.set(line.tile.key, (perTile.get(line.tile.key) ?? 0) + 1);
+    const seen = new Set<number>();
+    return lines.flatMap((line) => {
+      const piece = productSalesUnit(line.product).piece;
+      const twin = !!line.tile && (perTile.get(line.tile.key) ?? 0) > 1;
+      const groupTitle = twin ? line.title : [line.tile?.name ?? line.product.name, line.tile?.label].filter(Boolean).join(' · ');
+      const variants = twin || !line.tile ? [line.product] : line.tile.products;
+      return variants.filter((variant) => variant.id !== null && !seen.has(variant.id) && !!seen.add(variant.id)).map((variant) => {
+        const carton = variant.carton;
+        const colourName = variant.colour?.trim() || null;
+        return {
+          key: variant.id as number, group: line.row.productId, groupTitle,
+          section: line.tile ? sectionNames.get(line.tile.sectionKey) ?? null : null,
+          title: colourName && !twin ? `${groupTitle} · ${colourName}` : groupTitle,
+          colour: line.colour, colourName, colourHex: variant.colourHex?.trim() || null, sku: variant.sku?.trim() || null,
+          /* A colour's own photo where it has one, as the product list shows it; else the product's. */
+          photo: (variants.length > 1 ? salesPhotoUrl(variant) : null) ?? line.photo ?? salesPhotoUrl(variant),
+          lengthCm: carton.lengthCm ?? 0, widthCm: carton.widthCm ?? 0, heightCm: carton.heightCm ?? 0,
+          weightKg: carton.weightKg && carton.weightKg > 0 ? carton.weightKg : 0,
+          wanted: null, up: line.fit.cartonsPerPallet > 0 ? line.fit.up : 'h',
+          units: line.units.piecesPerCarton ? { per: line.units.piecesPerCarton, one: piece.one, other: piece.other } : null,
+        } satisfies BuilderItem;
+      });
+    });
+  });
+
   readonly infoLine = computed(() => this.lines().find((line) => line.row.productId === this.info()) ?? null);
 
   /** Absurd quantities (a typo of seven digits) are not worked out pallet by pallet. */
   readonly tooMany = computed(() => separatePallets(this.lines().map((line) => line.plan)) > MAX_PLANNED_PALLETS);
-  readonly plan = computed(() => (this.tooMany() ? [] : planPallets(this.lines().map((line) => line.plan), this.pallet())));
+  /**
+   * Counted the way PACKED counts (2026-11-25): pallet by pallet as full as it goes, unless whole layers need
+   * fewer; on its side only when omdozen may tip. The whole layers are the cards' own (this page's switch), so
+   * with tipping on the plan can be a pallet below or above what a quote counts where layers decide. Products
+   * that fit no carrier stay out, as on a quote.
+   */
+  private readonly sides = computed(() => (this.turnable() ? ALL_SIDES : UPRIGHT));
+  private readonly packs = computed<PackLine[]>(() => this.lines().filter((line) => line.fit.cartonsPerPallet > 0).map((line) => packOf(line)));
+  /* The cards' own fits (Emre 2026-11-15/20: the switch "Omdozen mogen kantelen" stays this page's own, every card on the side
+     that fits the most): the plan, Verdeel, the room and the glyphs all weigh the same layers as the cards show. */
+  /**
+   * The one place the page asks for its plan (2026-11-26): the plan with what it was counted on. Counted on the
+   * page's spec, unless the spill costs a carrier (countedPlan: the packer and the layers can both need one more on
+   * a slightly larger floor): then it is the plan on the same carrier without spill, with the cards' fits on that
+   * floor, and `saved` says how many carriers that spares. Everything that shows the plan reads its `pallet` and
+   * `layers` from here (palletGroups, room, 3D laden); the cards and the tiles keep the picked spill.
+   */
+  readonly counted = computed<CountedPlan>(() => {
+    const lines = this.lines();
+    const own = { layers: lines.map((line) => line.plan), packs: this.packs(), pallet: this.pallet() };
+    if (this.tooMany()) return { ...own, plan: [], saved: 0 };
+    return countedPlan(own, () => {
+      const pallet = this.carrier() === 'kar' ? karSpec(this.karHeight()) : palletSpec(this.profile(), this.palletHeight());
+      const turnable = this.turnable();
+      const layers = lines.map((line) => {
+        const fit = cardFit(line.product, pallet, turnable);
+        return planLine(line.product, line.cartons, fit, cardFull(line.product, pallet, turnable, fit));
+      });
+      /* Not beyond what the page works out pallet by pallet (the bare floor takes fewer per carrier). */
+      if (separatePallets(layers) > MAX_PLANNED_PALLETS) return null;
+      const fits = new Set(layers.filter((layer) => layer.fit.cartonsPerPallet > 0).map((layer) => layer.key));
+      return { layers, packs: lines.filter((line) => fits.has(line.plan.key)).map((line) => packOf(line)), pallet };
+    }, this.sides());
+  });
+  readonly plan = computed(() => this.counted().plan);
+  /** "Geteld zonder spill: dat scheelt een pallet.": the plan is the one without spill (counted); null when the picked spill counts. */
+  readonly spillNote = computed(() => {
+    const saved = this.counted().saved;
+    if (!saved) return null;
+    const words = this.words();
+    return `Geteld zonder spill: dat scheelt ${saved === 1 ? `een ${words.one}` : `${saved} ${words.other}`}.`;
+  });
   readonly canShare = computed(() => this.lines().length > 1 && this.lines().some((line) => line.fit.cartonsPerPallet > 0));
   readonly full = computed(() => this.rows().length >= MAX_ROWS);
   readonly unplaced = computed(() => this.lines().filter((line) => line.cartons > 0 && line.fit.cartonsPerPallet <= 0));
@@ -707,22 +876,32 @@ export class PalletCalculatorPage {
   });
 
   readonly palletGroups = computed<PalletGroup[]>(() => {
-    const pallet = this.pallet();
+    const counted = this.counted();
+    const pallet = counted.pallet;
     const usable = pallet.maxHeightCm - pallet.baseHeightCm;
     const lines = new Map(this.lines().map((line) => [line.product.id as number, line]));
+    /* A layer is as high as the side the plan's own fit stands it on (the bare floor's where the plan was counted without spill). */
+    const layerCm = new Map(counted.layers.map((layer) => [layer.key, layer.cartonHeightCm]));
     const groups: PalletGroup[] = [];
-    let previousKey: number | null = null;
+    let previous: string | null = null;
     this.plan().forEach((planned, index) => {
-      const fullKey = planned.full ? planned.parts[0].key : null;
+      /* A run reads as one row only when its pallets are the same: one product, as many omdozen. */
+      const same = planned.full && planned.parts.length === 1 ? `${planned.parts[0].key}:${planned.parts[0].cartons}` : null;
       const last = groups.at(-1);
-      if (last && fullKey !== null && fullKey === previousKey) { last.to = index + 1; return; }
-      previousKey = fullKey;
+      if (last && same !== null && same === previous) { last.to = index + 1; return; }
+      previous = same;
+      /* Packed, the products stand side by side: each its share of the load's volume, together as high as the load. */
+      const volume = (part: { key: number; cartons: number }) => part.cartons * (lines.get(part.key)?.cbm ?? 0);
+      const total = planned.parts.reduce((sum, part) => sum + volume(part), 0);
+      const loaded = Math.min(100, Math.max(0, ((planned.heightCm - pallet.baseHeightCm) / usable) * 100));
       groups.push({
         from: index + 1, to: index + 1, full: planned.full, fill: planned.fill,
-        heightCm: planned.heightCm, weightKg: planned.weightKg,
+        /* To hundredths (an omdoos weighs in two decimals): 5 × 14,5 + 15 × 9,6 kg must read 217 here and in the 3D alike, never 216,4999… */
+        heightCm: planned.heightCm, weightKg: Math.round(planned.weightKg * 100) / 100,
         blocks: planned.parts.map((part) => ({
           colour: lines.get(part.key)?.colour ?? 'var(--muted)',
-          pct: Math.min(100, (part.layers * (lines.get(part.key)?.plan.cartonHeightCm ?? 0) / usable) * 100),
+          pct: planned.packed ? (total > 0 ? loaded * (volume(part) / total) : 0)
+            : Math.min(100, (part.layers * (layerCm.get(part.key) ?? 0) / usable) * 100),
         })),
         parts: planned.parts.map((part) => ({
           name: lines.get(part.key)?.title ?? '', cartons: part.cartons, colour: lines.get(part.key)?.colour ?? '',
@@ -732,15 +911,86 @@ export class PalletCalculatorPage {
     return groups;
   });
 
-  /** How many more omdozen of each product go on without an extra pallet; worked out for small plans only (each is a re-plan). */
+  /**
+   * How many more omdozen of each product go on without an extra pallet; worked out for small plans only (each
+   * is a re-plan). Up to 10 pallets and 6 cards every try is the plan itself (as full as it goes); beyond, whole
+   * layers only, which never promise more room than the fuller plan has.
+   */
   readonly room = computed(() => {
-    const count = this.plan().length;
+    const counted = this.counted();
+    const count = counted.plan.length;
     if (count === 0 || count > 30) return [];
-    const pallet = this.pallet();
-    const plan = this.lines().map((line) => line.plan);
+    /* On the floor the plan was counted on: a plan without spill has no room the spill would give. */
+    const pallet = counted.pallet;
+    const plan = counted.layers;
+    const packs = new Map(counted.packs.map((pack) => [pack.key, pack]));
+    const sides = this.sides();
+    /* Packed tries only for small mixes: each is a whole re-pack, per card and per step, on every keystroke. */
+    const fuller = count <= 10 && plan.length <= 6 ? (tried: readonly PlanLine[]) => bestPlan(tried, tried.flatMap((line) => {
+      const pack = packs.get(line.key);
+      return pack ? [{ ...pack, cartons: line.cartons }] : [];
+    }), pallet, sides).length : undefined;
     return this.lines()
-      .map((line) => ({ line, cartons: roomWithoutExtraPallet(plan, line.plan.key, pallet, count) }))
+      .map((line) => ({ line, cartons: roomWithoutExtraPallet(plan, line.plan.key, pallet, count, fuller) }))
       .filter((entry) => entry.cartons > 0);
+  });
+
+  /**
+   * The plan 3D laden shows (2026-11-26: it draws what the count says; pallet-plan-3d.ts). With quantities on
+   * the cards: the page's own plan, a page per carrier. Without: one carrier, which Automatisch fills as the
+   * count would: one product at its card's own count, several shared out as Verdeel does it.
+   */
+  private readonly builderPlan = computed(() => {
+    /* The cards as the plan counted them, on the plan's own floor: the page's, or the bare one (counted). */
+    const counted = this.counted();
+    const lines = this.lines();
+    return plan3d(counted.layers.map((plan, index) => ({ plan, pack: packOf(lines[index]) })), () => counted.plan, counted.pallet, this.sides());
+  });
+
+  /** The packer's boxes of that plan's carriers, where the plan is the packer's own: the same run, so a page holds what its row in the plan says. */
+  private readonly builderLoads = computed(() => planLoads(this.builderPlan(), this.counted().pallet, this.sides()));
+
+  /**
+   * 3D laden's page: the carrier of the plan it shows, laid as the plan counts it (pallet-plan-3d.ts). With
+   * quantities the view starts on it and the arrows go through the plan's carriers; without, it starts empty
+   * and Automatisch lays it. The panel's "van n" is what this carrier holds. The key names everything the
+   * count depends on, so a build changed by hand comes back only for this very plan and page.
+   */
+  readonly builderView = computed(() => {
+    const counted = this.counted();
+    /* Where the plan was counted without spill, every card lies on the side that plan stands it on. */
+    const sideOf = new Map(counted.saved ? counted.layers.map((layer) => [layer.key, layer.fit.cartonsPerPallet > 0 ? layer.fit.up : 'h'] as const) : []);
+    const stock = sideOf.size ? this.builderStock().map((item) => ({ ...item, up: sideOf.get(item.group) ?? item.up })) : this.builderStock();
+    const cards = new Map(stock.map((item) => [item.key, item]));
+    const { paged, plan } = this.builderPlan();
+    const pallet = counted.pallet;
+    const words = this.words();
+    const page = paged ? Math.min(Math.max(0, this.builderPage()), Math.max(0, plan.length - 1)) : 0;
+    const planned = plan[page];
+    const laid = planned ? planPage(planned, planned.packed ? this.builderLoads()?.[page] ?? null : null, cards, pallet, this.sides()) : null;
+    let auto: BuilderBox[] | null = laid?.boxes ?? null;
+    const wanted = new Map<number, number>(paged && planned ? planned.parts.map((part) => [part.key, part.cartons]) : []);
+    if (!planned && this.tooMany()) {
+      /* More carriers than the plan works out (a typo of seven digits): one carrier as full as it goes from everything on the cards. */
+      const counted = this.lines().filter((line) => line.cartons > 0 && line.fit.cartonsPerPallet > 0);
+      for (const line of counted) wanted.set(line.plan.key, line.cartons);
+      const filled = packedFill(cards, counted.map((line) => ({ key: line.plan.key, cartons: line.cartons })), deckOf(pallet), pallet.maxWeightKg, this.sides(), 1);
+      auto = filled.length ? settle(filled, cards) : null;
+    }
+    const pages = paged && plan.length > 1 ? plan.map((_, index) => `${words.label} ${index + 1}`) : [];
+    return {
+      items: stock.map((item) => (wanted.has(item.group) ? { ...item, wanted: wanted.get(item.group) ?? null } : item)),
+      pages, page, heading: pages[page] ?? '3D laden',
+      start: paged && laid ? laid.boxes : null,
+      auto,
+      note: laid?.how === 'layers' ? 'In hele lagen gestapeld, zoals geteld' : null,
+      key: builderStoreKey({
+        carrier: this.carrier(), type: this.carrier() === 'kar' ? 'kar' : this.profile(), maxHeightCm: this.maxHeight(), spillCm: specSpillCm(pallet),
+        turnable: this.turnable(), page,
+        cards: this.lines().map((line) => [line.row.productId, line.product.carton.lengthCm ?? 0, line.product.carton.widthCm ?? 0,
+          line.product.carton.heightCm ?? 0, line.weightKg, line.cartons] as const),
+      }),
+    };
   });
 
   readonly containerFills = computed(() => CONTAINERS.map((container, index) =>
@@ -766,10 +1016,11 @@ export class PalletCalculatorPage {
     this.restore();
     effect(() => {
       /* standardCm is the standard the height was saved under: a device that holds that number never picked
-         one and follows a later standard (restore). */
+         one and follows a later standard (restore). The same for the kar's height and for the spill. */
       const state = {
         carrier: this.carrier(), profile: this.profile(), heightCm: this.palletHeight(), standardCm: PALLET_MAX_HEIGHT_CM,
-        karHeightCm: this.karHeight(), rows: this.rows(), recent: this.recentIds(),
+        karHeightCm: this.karHeight(), karStandardCm: KAR_MAX_HEIGHT_CM, spillCm: this.spill(), spillStandardCm: STANDARD_SPILL_CM,
+        turnable: this.turnable(), rows: this.rows(), recent: this.recentIds(),
       };
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* private mode: the picks live as long as the page */ }
     });
@@ -927,6 +1178,25 @@ export class PalletCalculatorPage {
     input.value = String(this.maxHeight());
   }
 
+  /** A spill within the bounds: whole centimetres, 0 to 5. */
+  setSpill(value: number): void {
+    this.spill.set(clampSpill(value));
+  }
+
+  /** A typed spill within the bounds; anything unreadable shows the spill that stays. */
+  typeSpill(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const value = Number(input.value.trim().replace(',', '.'));
+    if (input.value.trim() !== '' && Number.isFinite(value) && value >= 0) this.setSpill(value);
+    input.value = String(this.spill());
+  }
+
+  /** 3D laden opens on the plan's first carrier. */
+  openBuilder(): void {
+    this.builderPage.set(0);
+    this.builderOpen.set(true);
+  }
+
   setQuantity(line: CalcLine, event: Event): void {
     const input = event.target as HTMLInputElement;
     const digits = input.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 7);
@@ -953,15 +1223,23 @@ export class PalletCalculatorPage {
     this.patch(line.row.productId, { quantity: (line.cartons + cartons) * per, unit: line.unit });
   }
 
-  /** One pallet shared out by layers; the quantities become whole omdozen. */
+  /**
+   * One carrier shared out, as full as it goes (2026-11-27): whole layers, then topped up while the packer still
+   * loads every omdoos on the one carrier (shareFullPallet); the quantities become whole omdozen.
+   */
   share(): void {
-    const shared = shareOnePallet(this.lines().map((line) => line.plan), this.pallet());
+    const lines = this.lines().filter((line) => line.fit.cartonsPerPallet > 0);
+    const shared = shareFullPallet(lines.map((line) => line.plan), lines.map((line) => packOf(line)), this.pallet(), this.sides());
     this.rows.update((rows) => rows.map((row) => shared.has(row.productId)
       ? { ...row, unit: 'carton', quantity: shared.get(row.productId) || null } : row));
   }
 
   text(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
   }
 
   blur(event: Event): void {
@@ -995,10 +1273,23 @@ export class PalletCalculatorPage {
     return parts.length ? parts.join(' · ') : null;
   }
 
-  fitFacts(fit: PalletFit, weightKg: number): string {
-    const facts = [`${fit.perLayer} per laag × ${fit.layers} ${fit.layers === 1 ? 'laag' : 'lagen'}`, `${Math.round(fit.heightCm)} cm`];
+  /**
+   * How a full carrier of the card stands: "8 per laag × 6 lagen · 248 cm · 432 kg" where whole layers on one side
+   * give it, "Zo vol mogelijk, deels gekanteld · 218 cm · 55 kg" where the packer's stacks side by side take more
+   * (pallet-full.ts); the 3D shows how.
+   */
+  fitFacts(line: CalcLine): string {
+    const { fit, full } = line;
+    const weightKg = full.cartons * line.weightKg;
+    const words = fullLoadWords(full, fit.up);
+    const facts = full.how === 'layers'
+      ? [`${fit.perLayer} per laag × ${fit.layers} ${fit.layers === 1 ? 'laag' : 'lagen'}`, `${Math.round(fit.heightCm)} cm`]
+      : [`${Math.round(full.heightCm)} cm`];
+    if (words) facts.unshift(words.charAt(0).toUpperCase() + words.slice(1));
     if (weightKg > 0) facts.push(`${Math.round(weightKg).toLocaleString('nl-BE')} kg`);
-    if (fit.limitedBy === 'gewicht') facts.push('gewicht bepaalt');
+    if (full.limitedBy === 'gewicht') facts.push('gewicht bepaalt');
+    /* A few omdozen: one carrier on its own takes more than each of several (the packer is not monotone). */
+    if (full.alone > full.cartons) facts.push(`één losse ${this.words().one}: ${full.alone.toLocaleString('nl-BE')}`);
     return facts.join(' · ');
   }
 
@@ -1027,6 +1318,16 @@ export class PalletCalculatorPage {
       parts.push(count(totals.pieces, piece.one, piece.other));
     }
     return parts.join(' · ');
+  }
+
+  /**
+   * "Europallet 120 × 80 · max 260 cm · spill 2 cm": the floor as it is, the height, and this spill when it is above 0.
+   * It wraps between its parts only on a phone (joinUnbroken), never "spill 2" / "cm".
+   */
+  private labelWith(spillCm: number): string {
+    const choice = PALLET_CHOICES.find((candidate) => candidate.id === this.profile()) ?? PALLET_CHOICES[0];
+    const floor = this.carrier() === 'kar' ? `Deense kar ${this.karSize}` : `${choice.label} ${choice.size}`;
+    return joinUnbroken([floor, `max ${this.maxHeight()} cm`, ...(spillCm > 0 ? [`spill ${spillCm} cm`] : [])]);
   }
 
   palletsText(): string {
@@ -1097,6 +1398,7 @@ export class PalletCalculatorPage {
 
   private line(
     row: CalcRow, product: Product, tile: PalletBrowserTile | null, twin: boolean, pallet: ReturnType<typeof palletSpec>, words: CarrierWords,
+    turnable: boolean,
   ): CalcLine {
     const units = productUnits(product);
     const piece = productSalesUnit(product).piece;
@@ -1105,20 +1407,21 @@ export class PalletCalculatorPage {
     if (units.piecesPerCarton) unitOptions.push({ id: 'piece', label: capitalize(piece.one) });
     const unit = unitOptions.some((option) => option.id === row.unit) ? row.unit : 'carton';
     const carton = product.carton;
-    const fit = palletFit(carton, pallet);
+    const fit = cardFit(product, pallet, turnable);
+    const full = cardFull(product, pallet, turnable, fit);
     const cartons = cartonsFor(row.quantity, unit, units);
-    const weightKg = carton.weightKg && carton.weightKg > 0 ? carton.weightKg : 0;
+    const weightKg = cartonWeight(product);
     const problem = fit.problem ? problemText(fit.problem, words) : units.perCarton === null ? 'Doosinhoud ontbreekt' : null;
     const colour = product.colour?.trim() || null;
     return {
-      row, product, tile, unit, units, fit, cartons, weightKg, problem, unitOptions,
+      row, product, tile, unit, units, fit, full, cartons, weightKg, problem, unitOptions,
       title: [tile?.name ?? product.name, tile?.label, twin ? colour : null].filter(Boolean).join(' · '),
       colours: tile?.colours ?? (colour ? [{ name: colour, hex: product.colourHex }] : []),
       colour: PALLET_PRODUCT_COLOURS[row.slot % PALLET_PRODUCT_COLOURS.length],
       photo: tile?.photo ?? salesPhotoUrl(product),
       pieceLabel: capitalize(piece.other),
       containers: CONTAINERS.map((container) => ({ container, capacity: containerCapacity(product, units, container) })),
-      plan: { key: product.id as number, cartons, fit, cartonHeightCm: carton.heightCm ?? 0, cartonWeightKg: weightKg },
+      plan: planLine(product, cartons, fit, full),
       cbm: (product.cartonCbm && product.cartonCbm > 0 ? product.cartonCbm : null) ?? cartonCbm(carton),
     };
   }
@@ -1128,10 +1431,19 @@ export class PalletCalculatorPage {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const stored = JSON.parse(raw) as {
-        carrier?: unknown; profile?: unknown; heightCm?: unknown; standardCm?: unknown; karHeightCm?: unknown; rows?: unknown; recent?: unknown;
+        carrier?: unknown; profile?: unknown; heightCm?: unknown; standardCm?: unknown; karHeightCm?: unknown; karStandardCm?: unknown;
+        spillCm?: unknown; spillStandardCm?: unknown; turnable?: unknown; rows?: unknown; recent?: unknown;
       };
       if (CARRIERS.includes(stored.carrier as CarrierKind)) this.carrier.set(stored.carrier as CarrierKind);
-      if (typeof stored.karHeightCm === 'number') this.karHeight.set(clampKarHeight(stored.karHeightCm));
+      /* A kar height equal to the standard it was saved under was never picked and follows today's (190 cm before 15 November). */
+      const karSavedUnder = typeof stored.karStandardCm === 'number' ? stored.karStandardCm : KAR_FORMER_STANDARD_CM;
+      if (typeof stored.karHeightCm === 'number' && stored.karHeightCm !== karSavedUnder) this.karHeight.set(clampKarHeight(stored.karHeightCm));
+      /* A spill equal to the standard it was saved under was never picked and follows today's standard; a state from
+         before 2026-11-26 holds none and takes the standard too. */
+      if (typeof stored.spillCm === 'number' && typeof stored.spillStandardCm === 'number' && stored.spillCm !== stored.spillStandardCm) {
+        this.spill.set(clampSpill(stored.spillCm));
+      }
+      if (typeof stored.turnable === 'boolean') this.turnable.set(stored.turnable);
       const profile = PALLET_CHOICES.find((choice) => choice.id === stored.profile);
       if (profile) this.profile.set(profile.id);
       /* A height equal to the standard it was saved under was never picked: the device follows today's

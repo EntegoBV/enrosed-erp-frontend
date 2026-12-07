@@ -6,14 +6,18 @@ import { salesSplitBlockReason } from './sales-split-state';
 import type { SalesSplitResult } from '../../core/api/models';
 import { customerMessageIsReadOnly, originalCustomerMessage } from './quote-status';
 import { SalesWebOrderNote } from './sales-web-order-note';
+import { SalesWebOrderSendChoice } from './sales-web-order-send-choice';
 import { SalesCustomerAddressNotice } from './sales-customer-address-notice';
+import { SalesVatChoice } from './sales-vat-choice';
+import { CustomerSheet } from '../customers/customer-sheet';
 import { SalesInvoiceDeclaration } from './sales-invoice-declaration';
 import { advanceInvoiceJourney, invoiceJourney } from './sales-invoice-journey';
 import { SalesAdvanceContents } from './sales-advance-contents';
 import { SalesAdvanceInvoices } from './sales-advance-invoices';
 import { SalesReceipts } from './sales-receipts';
 import { SalesDocumentNote } from './sales-document-note';
-import { canCreateInvoiceFromQuote } from './sales-invoice-actions';
+import { canCreateInvoiceFromQuote, invoiceNotesAgreement } from './sales-invoice-actions';
+import { leaveInvoice } from './sales-invoice-minimum';
 import { creditNoteJourney, creditNoteSettlement } from './sales-credit-note';
 import { SalesCreditNoteSheet } from './sales-credit-note-sheet';
 import { SalesOffsetSheet } from './sales-offset-sheet';
@@ -36,9 +40,12 @@ import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
 import { ShippingPlanner } from './shipping-planner';
+import { OrderPallets3d } from './order-pallets-3d';
 import { SalesPdfSheet } from './sales-pdf-sheet';
 import { SalesEditor } from './sales-editor';
+import { SalesPaymentSplit } from './sales-payment-split';
 import { LinePriceSource } from './line-price-source';
+import { CustomerPriceSaveTrigger, SalesCustomerPriceSave } from './sales-customer-price-save';
 import { AuctionSettlementSheet, AuctionSheetLine } from './auction-settlement-sheet';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { PartnerLinkSheet } from './partner-link-sheet';
@@ -46,7 +53,7 @@ import { isSettlementInvoice, salesDocumentKind } from './partner-settlement';
 import { reportShipSplits } from './report-backed';
 import { ReportBackedCostSheet } from './report-backed-cost-sheet';
 import { meldingNumbersLine, reportMeldingQuery } from './report-backed-cost';
-import { billingKind, invoiceConfirmOptions, isAdvanceBillingInvoice } from './sales-advance-billing';
+import { acceptedBy, billingKind, invoiceConfirmOptions, isAdvanceBillingInvoice, quoteSettlement } from './sales-advance-billing';
 import { SalesAdvanceBillingCard } from './sales-advance-billing-card';
 import { SalesAdvanceDeductions } from './sales-advance-deductions';
 import { SalesAdvanceInvoiceSheet } from './sales-advance-invoice-sheet';
@@ -79,14 +86,19 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesCustomerAddressNotice, ProductCostHistorySheet, ReportBackedCostSheet, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
-            ShippingPlanner, SalesPdfSheet, LinePriceSource, IncomingPill,
+  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+            ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
     @if (restoreLine(); as restore) {
       <app-sales-line-restore-sheet [description]="restore.description" [unitsPerStep]="restore.unitsPerStep"
         [multiple]="lineStepMultiple(restore.productId, restore.unitsPerStep)" [units]="lineUnit(restore.productId).plural"
         (restored)="confirmRestoreLine($event)" (closed)="restoreLine.set(null)" />
+    }
+
+    @if (customerPriceSaveOpen() && view()?.order?.customerId != null) {
+      <app-sales-customer-price-save [customerId]="view()!.order.customerId!" [customerName]="customerName()" [salesOrderId]="view()!.order.id"
+                                     [candidates]="customerPriceCandidates()" (saved)="customerPricesSaved($event)" (closed)="customerPriceSaveOpen.set(false)" />
     }
 
     @if (view(); as data) {
@@ -113,7 +125,8 @@ interface JourneyStep {
         } @else if (isCreditNoteDoc() && creditStep()?.key === 'apply') {
           <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || documentMutationBusy()" (click)="openOffset(data.creditedInvoiceId ?? null)">{{ creditStep()!.label }}</button>
         }
-        @if (data.order.status === 'CONCEPT' && canCreateInvoice(data)) {
+        @if (data.order.status !== 'GEACCEPTEERD' && canCreateInvoice(data)) {
+          <!-- Also afterwards, on a quote sent and not answered: the confirm notes that the customer agreed outside the link. -->
           <button class="btn btn--sm" [class.btn--primary]="invoiceFirst(data)" type="button" [disabled]="invoiceBusy() || dirty() || saving() || sending()"
                   [title]="dirty() ? 'Sla de wijzigingen eerst op' : ''" (click)="makeInvoice(data)">
             {{ invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
@@ -139,7 +152,7 @@ interface JourneyStep {
           <button class="btn btn--primary btn--sm" type="button" [disabled]="busy()" (click)="duplicate()">Nieuwe kopie</button>
         } @else if (!isClaimDoc() && data.order.status === 'GEACCEPTEERD') {
           <button class="btn btn--primary btn--sm" type="button" [disabled]="invoiceBusy() || dirty() || saving()" (click)="makeInvoice(data)">
-            {{ advanceAgreement() ? 'Voorschotfacturen beheren' : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
+            {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
           </button>
         }
       </app-page-header>
@@ -150,8 +163,11 @@ interface JourneyStep {
           <div class="desk-hero__top">
             <div class="desk-hero__who">
               <span class="desk-hero__eyebrow">{{ documentLabel(data.order) }}@if (isWebOrder()) { · websitebestelling } @else if (websiteRequest(data.order)) { · websiteaanvraag }</span>
-              <h1>{{ customerName() }}</h1>
-              <p>{{ orderCountryName() || 'Nog geen leverland' }} · {{ data.order.incoterm || 'geen incoterm' }}
+              <h1>@if (orderCustomer()) {
+                <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->
+                <button class="hero-customer" type="button" aria-haspopup="dialog" title="Klant bekijken of wijzigen" (click)="openCustomer()"><span class="hero-customer__name">{{ customerName() }}</span><span class="hero-customer__chev" aria-hidden="true">›</span></button>
+              } @else { {{ customerName() }} }</h1>
+              <p>{{ orderCountryName() || 'Nog geen leverland' }} · {{ isServiceDoc() ? 'dienst' : data.order.incoterm || 'geen incoterm' }}
                 · {{ paymentLabel(data.order, 'betaalvoorwaarden van de klant') }}</p>
               <p class="desk-hero__meta">{{ data.order.orderDate | dateNl }}
                 @if (isCreditNoteDoc()) { · {{ creditReason() }}@if (data.creditedInvoiceNumber) { · Op factuur <a class="desk-hero__link" [routerLink]="['/sales', data.creditedInvoiceId]">{{ data.creditedInvoiceNumber }} ›</a> } }
@@ -201,6 +217,13 @@ interface JourneyStep {
               </button>
             }
             } @else {
+            @if (isServiceDoc()) {
+            <!-- A service (Btw-regeling › Dienst): nothing is packed or shipped, so the goods tiles make way for what the document is. -->
+            <div class="desk-kpi"><small>Regels</small><strong>{{ (data.order.extraLines ?? []).length | num }}</strong><span>zonder producten</span></div>
+            <div class="desk-kpi"><small>Soort</small><strong>Dienst</strong><span>geen levering of vracht</span></div>
+            <button class="desk-kpi desk-kpi--button" type="button" (click)="showRail('order')"><small>Btw</small><strong>{{ data.priced.totals.vatTreatment === 'DIENST_VERLEGD' ? '0 % · verlegd' : (data.priced.totals.vatRatePct | pct: 0) }}</strong><span>{{ vatLabel(data.priced.totals.vatTreatment) }}</span></button>
+            <button class="desk-kpi desk-kpi--button" type="button" (click)="showRail('order')"><small>{{ isInvoiceDoc() ? 'Vervalt' : 'Geldig tot' }}</small><strong>{{ ((isInvoiceDoc() ? data.order.invoiceDueDate : data.order.validUntil) | dateNl) || '—' }}</strong><span>{{ paymentLabel(data.order, 'betaalvoorwaarden van de klant') }}</span></button>
+            } @else {
             @if (isAdvanceInvoice(data)) {
             <div class="desk-kpi"><small>Producten</small><strong>{{ advanceSummary(data).pieces }}</strong><span>{{ advanceSummary(data).lines ?? '—' }} productregels van de container</span></div>
             <button class="desk-kpi desk-kpi--button" type="button" (click)="showRail('delivery')"><small>Lading container</small><strong>{{ advanceSummary(data).load }}</strong><span>{{ advanceSummary(data).volume }}</span></button>
@@ -223,7 +246,7 @@ interface JourneyStep {
                 <strong>{{ data.priced.totals.cbm | cbm }}</strong>
                 <span>losse dozen</span>
               } @else {
-                <strong>{{ palletFigure(data) }} {{ palletTotal(data) === 1 ? 'pallet' : 'pallets' }}</strong>
+                <strong>{{ palletFigure(data) }} {{ loadNoun(data, palletTotal(data)) }}</strong>
                 <span>{{ data.order.pallets.length ? 'zelf ingedeeld' : 'automatisch' }} · {{ data.priced.totals.cbm | cbm }}</span>
               }
             </button>
@@ -257,6 +280,7 @@ interface JourneyStep {
               <strong>{{ displayedProfit(data) | eur: 0 }}</strong>
               <span>{{ isAdvance(data.order) ? 'Voorschot = financiering' : isPartnerDocument(data.order) ? 'Bij uitgegeven afrekening' : (data.priced.totals.marginPct | pct: 0) + ' van de goederen' }}</span>
             </button>
+            }
             <button class="desk-kpi desk-kpi--total desk-kpi--button" type="button" (click)="showRail('check')">
               @if (advanceAgreement()) {
                 <small>Betaalplan</small><strong>{{ advanceAgreement()!.rows.length }} termijnen</strong><span>Slotfactuur na verkoop</span>
@@ -280,7 +304,7 @@ interface JourneyStep {
               <button class="desk-kpi desk-kpi--go" type="button" [disabled]="invoiceBusy()" (click)="showRail('status')">
                 <small>Volgende stap</small>
                 <strong>{{ invoiceNextStep(data) }} ›</strong>
-                <span>{{ isAdvance(data.order) ? 'Ontvangsten volgens het betaalplan' : skipsShipping(data) ? 'voorschot · geen levering' : reportBacked(data) && (data.order.goodsShippedAt || shipsViaReports(data)) ? 'voorraad afgeboekt via veilingverkopen' : data.order.goodsShippedAt ? 'bestelling verzonden ' + (data.order.goodsShippedAt | dateNl) : 'voorraad nog niet afgepunt' }}</span>
+                <span>{{ isAdvance(data.order) ? 'Ontvangsten volgens het betaalplan' : skipsShipping(data) ? (data.advanceBilling ? 'voorschot · geen levering' : 'geen levering') : reportBacked(data) && (data.order.goodsShippedAt || shipsViaReports(data)) ? 'voorraad afgeboekt via veilingverkopen' : data.order.goodsShippedAt ? 'bestelling verzonden ' + (data.order.goodsShippedAt | dateNl) : 'voorraad nog niet afgepunt' }}</span>
               </button>
             } @else if (data.order.status === 'GEACCEPTEERD' && invoiceBlockedByOrder(data)) {
               <button class="desk-kpi desk-kpi--go" type="button" [disabled]="busy()" (click)="duplicate()">
@@ -290,9 +314,16 @@ interface JourneyStep {
               </button>
             } @else if (data.order.status === 'GEACCEPTEERD') {
               <button class="desk-kpi desk-kpi--go" type="button" [disabled]="invoiceBusy()" (click)="makeInvoice(data)">
-                <small>Volgende stap</small>
-                <strong>{{ advanceAgreement() ? 'Voorschotten beheren' : invoiceActionLabel(data, 'Factuur maken') }} ›</strong>
-                <span>getekend door {{ data.order.signedByName || 'de klant' }}</span>
+                @if (!advanceAgreement() && madeInvoice(data); as made) {
+                  <!-- The invoice already exists: the tile leads there and says how far it is. -->
+                  <small>Gefactureerd</small>
+                  <strong>{{ made.number }} ›</strong>
+                  <span>{{ made.state || 'factuur gemaakt' }} · {{ acceptedBy(data.order) }}</span>
+                } @else {
+                  <small>Volgende stap</small>
+                  <strong>{{ advanceAgreement() ? 'Voorschotten beheren' : invoiceActionLabel(data, 'Factuur maken') }} ›</strong>
+                  <span>{{ acceptedBy(data.order) }}</span>
+                }
               </button>
             } @else if (sendIssues().length) {
               <button class="desk-kpi desk-kpi--go" type="button" (click)="showRail('status')">
@@ -310,7 +341,7 @@ interface JourneyStep {
               <button class="desk-kpi desk-kpi--go" type="button" [disabled]="sending() || dirty() || allProductsUnavailable()" (click)="openSend()">
                 <small>Volgende stap</small>
                 <strong>{{ sendLabel(data) }} ›</strong>
-                <span>{{ dirty() ? 'slaat eerst op' : (data.awaitingResend ? 'de klant wacht op de nieuwe versie' : 'klaar voor de klant') }}</span>
+                <span>{{ dirty() ? 'slaat eerst op' : sendHint(data) }}</span>
               </button>
             } @else {
               <div class="desk-kpi desk-kpi--total">
@@ -360,9 +391,10 @@ interface JourneyStep {
             <button class="linklike" type="button" (click)="showRail('status')">Beoordelen ›</button>
           </div>
         } @else if (websiteRequest(data.order) && !isWebOrder()) {
+          @let prices = websitePricesSeen(data);
           <div class="desk-attention" role="status">
             <b>↗</b>
-            <span><strong>Websiteaanvraag</strong> · controleer producten en dozen, klant en btw ({{ vatLabel(data.priced.totals.vatTreatment) }}), levering en vracht vóór het versturen</span>
+            <span><strong>Websiteaanvraag</strong> · <em class="desk-attention__prices" [attr.title]="prices.hint">{{ prices.text }}</em> · controleer producten en dozen, klant en btw ({{ vatLabel(data.priced.totals.vatTreatment) }}), levering en vracht vóór het versturen</span>
             <button class="linklike" type="button" (click)="showRail('status')">Checklist ›</button>
           </div>
         } @else if (data.awaitingResend) {
@@ -423,6 +455,10 @@ interface JourneyStep {
                 <button type="button" [class.on]="profitPerPiece()" [attr.aria-pressed]="profitPerPiece()" (click)="profitPerPiece.set(true)">Per eenheid</button>
                 <button type="button" [class.on]="!profitPerPiece()" [attr.aria-pressed]="!profitPerPiece()" (click)="profitPerPiece.set(false)">Per regel</button>
               </span>
+              }
+              <!-- Typed prices that are not the customer's own: one press makes them the customer's (klantprijzen). -->
+              @if (customerPriceCandidates().length; as count) {
+                <app-customer-price-save-trigger [count]="count" (pressed)="openCustomerPriceSave()" />
               }
               @if (!isCreditNoteDoc()) {
               <button class="btn btn--primary btn--sm" type="button" [disabled]="!commercialEditable() || !available().length" (click)="openPicker()">
@@ -762,7 +798,7 @@ interface JourneyStep {
           <aside class="desk-rail" aria-label="Documentgegevens">
             <div class="desk-tabs" role="tablist">
               <button type="button" role="tab" [class.on]="railTab() === 'order'" [attr.aria-selected]="railTab() === 'order'" (click)="railTab.set('order')">Klant</button>
-              @if (!isCreditNoteDoc() && !reportBacked(data)) {
+              @if (!isCreditNoteDoc() && !reportBacked(data) && !isServiceDoc()) {
               <button type="button" role="tab" [class.on]="railTab() === 'delivery'" [attr.aria-selected]="railTab() === 'delivery'" (click)="railTab.set('delivery')">
                 Levering @if (data.order.freight === 'TE_BEPALEN' || data.priced.validation.freightPricingIssue || layoutAttention(data)) { <i class="desk-tabs__dot" aria-hidden="true"></i> }
               </button>
@@ -793,6 +829,7 @@ interface JourneyStep {
                       @if (customerVatNumber()) { <span class="hint">BTW {{ customerVatNumber() }} · {{ vatLabel(data.priced.totals.vatTreatment) }}</span> }
                       @else { <span class="hint">Geen BTW-nummer bij de klant · {{ vatLabel(data.priced.totals.vatTreatment) }}</span> }
                     </div>
+                    <app-sales-vat-choice [view]="data" [blocked]="dirty() || saving() || sending() || documentMutationBusy()" [save]="saveVatChoice" />
                     <div class="desk-form__duo">
                       <div class="field">
                         <label class="req" for="sd-country">Land van levering</label>
@@ -802,17 +839,19 @@ interface JourneyStep {
                           }
                         </select>
                       </div>
+                      @if (!isServiceDoc()) {
                       <div class="field">
                         <label for="sd-incoterm">Incoterm</label>
                         <select class="select" id="sd-incoterm" [ngModel]="data.order.incoterm" (ngModelChange)="patch({ incoterm: $event })">
                           @for (term of incoterms; track term) { <option [ngValue]="term">{{ term }}</option> }
                         </select>
                       </div>
+                      }
                     </div>
                     <div class="field">
                       <label for="sd-pay">Betaalvoorwaarden <span class="opt"></span></label>
                       <select class="select" id="sd-pay" [ngModel]="paymentChoice()" (ngModelChange)="pickPaymentTerms($event)">
-                        <option value="">Van de klant</option>
+                        <option value="">Van de klant{{ customerPaymentTerms() ? ' · ' + customerPaymentTerms() : '' }}</option>
                         @for (term of paymentTermsList; track term) { <option [value]="term">{{ term }}</option> }
                         <option value="__other__">Anders…</option>
                       </select>
@@ -820,6 +859,8 @@ interface JourneyStep {
                         <input class="input mt-8" aria-label="Eigen betaalvoorwaarden" placeholder="Eigen voorwaarden…"
                                [ngModel]="data.order.paymentTerms" (ngModelChange)="patch({ paymentTerms: $event })" />
                       }
+                      <app-sales-payment-split [terms]="effectivePaymentTerms()" [fromCustomer]="!data.order.paymentTerms" [totalEur]="paymentSplitTotal(data)"
+                                               [receivedEur]="paymentSplitReceived(data)" [editable]="canEdit()" (termsChange)="setPaymentSplit($event)" />
                     </div>
                     <div class="field">
                       <label for="sd-channel">Verkoopkanaal</label>
@@ -880,10 +921,11 @@ interface JourneyStep {
                     <dl class="desk-facts">
                       <div><dt>Lading</dt><dd>
                         @if (isLooseCartons(data)) { {{ data.priced.totals.cartons | num }} losse dozen · {{ data.priced.totals.cbm | cbm }} }
-                        @else { {{ palletFigure(data) }} {{ palletTotal(data) === 1 ? 'pallet' : 'pallets' }}<small>{{ data.order.pallets.length ? 'zelf ingedeeld' : 'automatische indeling' }} · {{ data.priced.totals.cartons | num }} dozen · {{ data.priced.totals.weightKg | num: 0 }} kg</small> }
+                        @else { {{ palletFigure(data) }} {{ loadNoun(data, palletTotal(data)) }}<small>{{ data.order.pallets.length ? 'zelf ingedeeld' : 'automatische indeling' }} · {{ data.priced.totals.cartons | num }} dozen · {{ data.priced.totals.weightKg | num: 0 }} kg</small> }
                       </dd></div>
                       <div><dt>Vracht</dt><dd>
                         @if (data.order.freight === 'TE_BEPALEN') { <span class="danger-text">nog te bepalen</span><small>de klant ziet geen bedrag</small> }
+                        @else if (karFreightOpen(data)) { <span class="danger-text">nog in te vullen</span><small>{{ freightStrategyLabel(data) }}</small> }
                         @else { {{ data.priced.totals.freight | eur }}<small>{{ freightStrategyLabel(data) }} · {{ freightBasisLabel(data) }}</small> }
                       </dd></div>
                       @if (transitDays(); as days) {
@@ -891,6 +933,9 @@ interface JourneyStep {
                       }
                       <div><dt>Levering</dt><dd>{{ deliverySummary(data) }}</dd></div>
                     </dl>
+                    @if (can3dOrder()) {
+                      <button class="btn btn--block" type="button" aria-haspopup="dialog" [disabled]="pricingStale()" (click)="pallets3d.set(0)">{{ loadWords(data).list }} in 3D bekijken</button>
+                    }
                     @if (!isLooseCartons(data) && data.order.pallets.length && (layoutCheck()?.loose ?? 0) > 0) {
                       <div class="row wrap"><b class="hint hint--warn grow">{{ layoutCheck()!.loose | num }} los</b>
                         @if (canEditShipping() && layoutCheck()!.looseFitting) { <button class="btn btn--sm" type="button" [disabled]="pricingStale()" (click)="refreshLayout()">Indeling bijwerken</button> }</div>
@@ -978,8 +1023,8 @@ interface JourneyStep {
                         <div class="desk-chain__row"><i>+</i><span>Andere regels <small>eigen lijnen, buiten de staffels</small></span><b>{{ data.priced.totals.extraLinesTotal | eur }}</b></div>
                       }
                       @if (!reportBacked(data) || data.priced.totals.freight + data.priced.totals.handling) {
-                      <div class="desk-chain__row"><i>+</i><span>Verzending <small>{{ data.order.freight === 'TE_BEPALEN' ? 'nog te bepalen' : freightBasisLabel(data) }}</small></span>
-                        <b>@if (data.order.freight === 'TE_BEPALEN') { <span class="danger-text">—</span> } @else { {{ data.priced.totals.freight + data.priced.totals.handling | eur }} }</b></div>
+                      <div class="desk-chain__row"><i>+</i><span>Verzending <small>{{ data.order.freight === 'TE_BEPALEN' ? 'nog te bepalen' : karFreightOpen(data) ? 'nog in te vullen' : freightBasisLabel(data) }}</small></span>
+                        <b>@if (data.order.freight === 'TE_BEPALEN' || karFreightOpen(data)) { <span class="danger-text">—</span> } @else { {{ data.priced.totals.freight + data.priced.totals.handling | eur }} }</b></div>
                       }
                       <div class="desk-chain__row desk-chain__row--sub"><i>=</i><span>Totaal excl. btw</span><b>{{ data.priced.totals.total | eur }}</b></div>
                       <div class="desk-chain__row"><i>+</i><span>BTW <small>{{ data.priced.totals.vatLegalMention ? '0% · verlegd' : (data.priced.totals.vatRatePct | pct: 1) }}</small></span><b>{{ (data.priced.totals.vatLegalMention ? 0 : data.priced.totals.vatAmount) | eur }}</b></div>
@@ -1052,7 +1097,7 @@ interface JourneyStep {
                           }
                         </div>
                       } @else {
-                        <p class="desk-ok"><span aria-hidden="true">✓</span> {{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, pallets en minimumorder zijn in orde.' }}</p>
+                        <p class="desk-ok"><span aria-hidden="true">✓</span> {{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</p>
                       }
                     }
 
@@ -1113,11 +1158,11 @@ interface JourneyStep {
                           </button>
                         } @else if (data.order.status === 'CONCEPT' || data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
                           <button class="desk-action" type="button" [disabled]="sending() || sendIssues().length > 0 || dirty()" (click)="openSend()">
-                            <i aria-hidden="true">➤</i><span><b>{{ sendLabel(data) }}</b><small>{{ dirty() ? 'Sla eerst op' : isWebOrder() ? 'PDF in bijlage en een link om deze versie goed te keuren' : 'PDF in bijlage en een link om te tekenen' }}</small></span>
+                            <i aria-hidden="true">➤</i><span><b>{{ sendLabel(data) }}</b><small>{{ dirty() ? 'Sla eerst op' : sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur-PDF met betaalgegevens, of ter goedkeuring' : 'PDF in bijlage en een link om deze versie goed te keuren') : isWebOrder() ? 'PDF in bijlage en een link om deze versie goed te keuren' : 'PDF in bijlage en een link om te tekenen' }}</small></span>
                           </button>
                         }
                         @if (advanceAgreement() || canCreateInvoice(data)) {
-                          <button class="desk-action" type="button" [disabled]="invoiceBusy() || dirty() || saving() || sending()" (click)="makeInvoice(data)"><i aria-hidden="true">€</i><span><b>{{ advanceAgreement() ? 'Voorschotfacturen beheren' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}</b><small>{{ advanceAgreement() ? 'Maak elke termijn op de inkooporder afzonderlijk aan' : dirty() ? 'Sla de wijzigingen eerst op' : invoiceActionLabel(data, '') ? 'De volledige offerte min de uitgereikte voorschotfacturen. Er gaat geen e-mail uit.' : 'Maak een conceptfactuur en archiveer de offerte. Er gaat geen e-mail uit.' }}</small></span></button>
+                          <button class="desk-action" type="button" [disabled]="invoiceBusy() || dirty() || saving() || sending()" (click)="makeInvoice(data)"><i aria-hidden="true">€</i><span><b>{{ advanceAgreement() ? 'Voorschotfacturen beheren' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}</b><small>{{ advanceAgreement() ? 'Maak elke termijn op de inkooporder afzonderlijk aan' : dirty() ? 'Sla de wijzigingen eerst op' : notesAgreement(data) ? 'Ging de klant buiten de link akkoord? Noteer dat en maak de conceptfactuur. Er gaat geen e-mail uit.' : invoiceActionLabel(data, '') ? 'De volledige offerte min de uitgereikte voorschotfacturen. Er gaat geen e-mail uit.' : 'Maak een conceptfactuur en archiveer de offerte. Er gaat geen e-mail uit.' }}</small></span></button>
                         }
                         @if (customerPortalLink(); as portalLink) {
                           @if (portalLink.available && portalLink.url) {
@@ -1211,10 +1256,15 @@ interface JourneyStep {
                              (saveRequested)="save()" (closed)="pdfSheet.set(false)" />
       }
 
+      @if (customerSheet(); as customer) {
+        <app-customer-sheet [customer]="customer" [countries]="countries()" [removable]="false"
+                            (closed)="customerSheet.set(null)" (saved)="customerSaved()" />
+      }
+
       @if (palletSheet()) {
         <app-sheet title="Transport &amp; levering" [wide]="true" variant="ios" (closed)="closeShipping()">
           <div body>
-            <app-shipping-planner [view]="data" [canEdit]="canEditShipping() && !financiallyLocked() && !reportLocked()" [carriers]="carriers()"
+            <app-shipping-planner [view]="data" [products]="products()" [canEdit]="canEditShipping() && !financiallyLocked() && !reportLocked()" [carriers]="carriers()"
                                   [splitFreight]="financiallyLocked() && canEdit()" [pricing]="pricingStale()"
                                   [customerPostcode]="customerPostcode()" [countryName]="orderCountryName()" [issued]="issuedBefore()"
                                   (patch)="applyShippingPatch($event)" (action)="handlePalletAction($event)" />
@@ -1228,6 +1278,11 @@ interface JourneyStep {
             <button class="btn btn--primary" type="button" (click)="closeShipping()">Klaar</button>
           </div>
         </app-sheet>
+      }
+
+      @let deskPallet3d = pallets3d();
+      @if (deskPallet3d !== null) {
+        <app-order-pallets-3d [view]="data" [products]="products()" [start]="deskPallet3d" (closed)="pallets3d.set(null)" />
       }
 
       @if (settlementOpen()) {
@@ -1337,9 +1392,14 @@ interface JourneyStep {
       @if (sendSheet()) {
         <app-sheet [title]="sendCopy()?.title ?? (isCreditNoteDoc() ? 'Creditnota versturen' : isInvoiceDoc() ? 'Factuur versturen' : 'Offerte versturen')" (closed)="sendSheet.set(false)">
           <div body>
+            @if (sendChoice() && view(); as current) {
+              <!-- A taken website order: the invoice (the customer agreed) or this version for approval. -->
+              <app-web-order-send-choice [view]="current" [(mode)]="sendMode" [(agreedVia)]="sendAgreedVia" />
+            } @else {
             <p class="small muted" style="margin-bottom:14px">
               {{ sendCopy()?.body ?? (isCreditNoteDoc() ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.' : isInvoiceDoc() ? 'De klant krijgt de factuur-PDF in bijlage met de betaalgegevens.' : 'De klant krijgt de PDF in bijlage en een link om de offerte online te bekijken, te tekenen of een wijziging voor te stellen.') }}
             </p>
+            }
             <div class="field">
               <label for="sd-send-message">Persoonlijk bericht</label>
               <textarea class="textarea" id="sd-send-message" rows="4" [ngModel]="sendMessage()" (ngModelChange)="sendMessage.set($event)"></textarea>
@@ -1347,8 +1407,8 @@ interface JourneyStep {
           </div>
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="sendSheet.set(false)">Annuleren</button>
-            <button class="btn btn--primary" type="button" [disabled]="sending() || sendIssues().length > 0" (click)="send()">
-              {{ sending() ? 'Bezig…' : (sendCopy()?.confirm ?? 'Versturen') }}
+            <button class="btn btn--primary" type="button" [disabled]="sending() || sendIssues().length > 0 || sendConfirmBlocked()" (click)="confirmSend()">
+              {{ sending() ? 'Bezig…' : sendConfirmLabel() }}
             </button>
           </div>
         </app-sheet>
@@ -1537,6 +1597,7 @@ interface JourneyStep {
     .desk-notes{display:grid;column-gap:14px}.desk-web-note{margin-bottom:16px}
     @media(min-width:1180px){.desk-notes{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start}}
     .desk-attention--order{align-items:flex-start;margin-bottom:12px}.desk-attention--order small{display:block;margin-top:4px;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+    .desk-attention__prices{display:inline-block;padding:0 8px;border:1px solid #e3cd9f;border-radius:999px;background:var(--surface);color:var(--ink);font-style:normal;font-weight:760;line-height:1.6}
     .desk-attention--order small.desk-attention__gold{padding:5px 8px;border-left:3px solid var(--gold);border-radius:8px;background:var(--surface);color:var(--ink)}
     .check-option{display:flex;gap:10px;padding:8px 0;cursor:pointer}.check-option input{width:20px;height:20px;flex:none;accent-color:var(--rose)}.check-option span{display:grid;gap:2px}.check-option strong{font-size:12.5px}.check-option small{color:var(--muted);font-size:11px}
   `],
@@ -1638,7 +1699,7 @@ export class SalesDesk extends SalesEditor {
       if (isAdvanceDocument(order) || isAdvanceBillingInvoice(this.view())) {
         return advanceInvoiceJourney(order, this.view()?.paymentSummary?.status);
       }
-      return invoiceJourney(order, this.view()?.paymentSummary?.status, this.reportLocked());
+      return invoiceJourney(order, this.view()?.paymentSummary?.status, this.reportLocked(), !(order.lines ?? []).length);
     }
     if (order.status === 'CONCEPT') return ['Concept', 'Verzonden', 'Bekeken', 'Geaccepteerd'].map((label, index) => ({ label, state: index === 0 ? 'now' : 'todo' }));
     const sent = !!order.sentAt || order.status === 'VERZONDEN' || order.status === 'BEKEKEN'
@@ -1705,6 +1766,9 @@ export class SalesDesk extends SalesEditor {
 
   /* ---- invoices: the same steps the phone view offers ---- */
   readonly invoiceBusy = this.documentMutationBusy;
+  /** The invoice made from this quote, with how far it is; null before. */
+  readonly madeInvoice = quoteSettlement;
+  readonly acceptedBy = acceptedBy;
 
   makeInvoice(data: SalesOrderView): void {
     if (this.invoiceBusy() || this.dirty() || this.saving() || this.sending()) return;
@@ -1718,7 +1782,7 @@ export class SalesDesk extends SalesEditor {
       return;
     }
     if (!canCreateInvoiceFromQuote(data)) return;
-    const confirm = invoiceConfirmOptions(data, escapeHtml);
+    const confirm = invoiceConfirmOptions(data, escapeHtml, invoiceNotesAgreement(data));
     if ('refused' in confirm) { this.ui.toast(confirm.refused, 'err'); return; }
     this.ui.confirm(confirm, () => { void this.createInvoice(data); });
   }
@@ -1730,7 +1794,7 @@ export class SalesDesk extends SalesEditor {
     this.invoiceBusy.set(true);
     try {
       /* The revision of this screen's copy, read inline: the node tests run this method without its imports. */
-      const invoice = await this.sales.createInvoiceFrom(data.order.id, data.webOrder?.revision ?? null);
+      const invoice = await this.sales.createInvoiceFrom(data.order.id, data.webOrder?.revision ?? null, invoiceNotesAgreement(data));
       this.refreshWorkQueue();
       this.ui.toast(`${invoice.order.number} aangemaakt · niet verstuurd`);
       await this.router.navigate(['/sales', invoice.order.id]);
@@ -1745,8 +1809,9 @@ export class SalesDesk extends SalesEditor {
     if (this.allProductsUnavailable() || this.invoiceBusy() || this.dirty() || this.saving() || this.view()?.order.id !== data.order.id) return;
     this.invoiceBusy.set(true);
     try {
-      const updated = await this.sales.markInvoiceSent(data.order.id);
-      if (this.view()?.order.id !== data.order.id) return;
+      const updated = await leaveInvoice(this.ui, 'mark',
+        (belowMinimumAccepted) => this.sales.markInvoiceSent(data.order.id, belowMinimumAccepted));
+      if (!updated || this.view()?.order.id !== data.order.id) return;
       this.adopt(updated);
       void this.loadHistory(data.order.id);
       this.ui.toast(data.order.docType === 'CREDITNOTA' ? 'Creditnota staat op verstuurd' : 'Factuur staat op verstuurd');
@@ -1829,11 +1894,11 @@ export class SalesDesk extends SalesEditor {
     /* The rail survives document navigation in this reused instance: a tab the new document does not offer falls back to Klant. */
     effect(() => {
       const id = this.view()?.order.id;
-      const credit = this.isCreditNoteDoc(), claim = this.isClaimDoc(), reports = this.reportLocked();
+      const credit = this.isCreditNoteDoc(), claim = this.isClaimDoc(), reports = this.reportLocked(), service = this.isServiceDoc();
       untracked(() => {
         if (id == null) return;
         const tab = this.railTab();
-        if ((tab === 'delivery' && (credit || reports)) || (tab === 'payments' && !claim)) this.railTab.set('order');
+        if ((tab === 'delivery' && (credit || reports || service)) || (tab === 'payments' && !claim)) this.railTab.set('order');
       });
     });
     /* A consumed receipt or refund request must not reopen its sheet when the tab is re-entered. */

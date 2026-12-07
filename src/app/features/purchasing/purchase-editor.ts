@@ -56,6 +56,7 @@ import { applyShare, shareBody, shareNewPart, sharePartsOf, shareStatus, shareTo
 import { receiptLocalParts } from '../../shared/received-at';
 import { PurchaseSettleSheet } from './purchase-settle-sheet';
 import { PurchaseFirstInstalmentSheet } from './purchase-first-instalment-sheet';
+import { PurchaseArrivalSheet, arrivalText, orderArrival, orderDepartureDay } from './purchase-arrival-sheet';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { PurchasePaymentPlanSheet } from './purchase-payment-plan-sheet';
@@ -170,12 +171,18 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
   return order.lines.length > 0 && order.lines.every((line) => (line.priceBasis ?? 'EXW') === 'DDP') ? 'DDP' : 'EXW';
 }
 
+const QUANTITY_UNIT_KEY = 'enrosed.purchase.quantityUnit';
+
+function storedQuantityUnit(): 'piece' | 'carton' {
+  try { return globalThis.localStorage?.getItem(QUANTITY_UNIT_KEY) === 'carton' ? 'carton' : 'piece'; } catch { return 'piece'; }
+}
+
 @Component({
   selector: 'app-purchase-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
-            PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, NumUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
+            PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
             IosNav, Icon, Segmented, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
@@ -277,11 +284,13 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
                     <span class="mpo-date"><app-date-field fieldId="po-date" [value]="data.order.orderDate" (valueChange)="patch({ orderDate: $event })" /></span>
                   </div>
                   @if (!isReceived()) {
-                    <div class="ios-cell mpo-field-row">
-                      <span class="ios-cell__body"><label class="ios-cell__title" for="po-expected">Verwacht op</label>
-                        <span class="ios-cell__sub mpo-wrap">Producten tonen dit als ‘te verwachten’</span></span>
-                      <span class="mpo-date"><app-date-field fieldId="po-expected" [value]="data.order.expectedArrival ?? ''" (valueChange)="patch({ expectedArrival: $event || null })" /></span>
-                    </div>
+                    @let arrival = orderArrival(data);
+                    <button class="ios-cell" id="po-arrival" type="button" [disabled]="saving()" (click)="openArrival()">
+                      <span class="ios-cell__body"><span class="ios-cell__title">{{ orderDepartureDay(data, data.order) ? 'Vertrek en aankomst' : 'Aankomst' }}</span>
+                        <span class="ios-cell__sub mpo-wrap mpo-arrival">Container: {{ arrivalText(data.order.expectedArrival, arrival.containerAt) }}@if (data.order.trackingReference && arrival.containerByHand) { · met de hand }</span>
+                        <span class="ios-cell__sub mpo-wrap mpo-arrival">{{ receivingLocationName(data.order.receivingLocationId) }}: {{ arrivalText(arrival.warehouseOn, arrival.warehouseAt) }}</span></span>
+                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                    </button>
                   } @else {
                     <div class="ios-cell mpo-field-row">
                       <span class="ios-cell__body"><label class="ios-cell__title" for="po-received">Ontvangen op</label>
@@ -298,7 +307,7 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
                   @if (data.order.status !== 'CONCEPT') {
                     <label class="ios-cell mpo-field-row mpo-field-row--stack" for="mpo-tracking">
                       <span class="ios-cell__body"><span class="ios-cell__title">Track &amp; trace</span>
-                        @if (data.order.shippedOn) { <span class="ios-cell__sub">Vertrokken op {{ data.order.shippedOn | dateNl }}</span> }</span>
+                        @if (data.order.shippedOn) { <span class="ios-cell__sub">Vertrokken op {{ data.order.shippedOn | dateNl }}{{ departureMarked(data) ? ' · met de hand' : '' }}</span> }</span>
                       <input class="mpo-input mpo-input--wide" id="mpo-tracking" type="text" autocomplete="off" placeholder="Containernummer of BL: nummer"
                              [ngModel]="data.order.trackingReference ?? ''" (ngModelChange)="patch({ trackingReference: $event || null })" />
                       <app-tracking-reference-hint variant="ios" [value]="data.order.trackingReference" [quiet]="data.order.status === 'ONTVANGEN'" (rewrite)="patch({ trackingReference: $event })" />
@@ -431,6 +440,11 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
                 <div class="mpo-rate"><span>Geland</span>
                   <app-segmented variant="ios" label="Bedragen tonen als" [options]="amountModes" [value]="perPiece() ? 'piece' : 'total'" (changed)="perPiece.set($event === 'piece')" />
                 </div>
+                @if (!isReceived()) {
+                  <div class="mpo-rate"><span>Aantal invoeren in</span>
+                    <app-segmented variant="ios" label="Aantal invoeren in" [options]="quantityUnits" [value]="quantityUnit()" (changed)="setQuantityUnit($event)" />
+                  </div>
+                }
                 @for (section of lineSections(); track section.key) {
                   <section class="ios-section" [attr.aria-labelledby]="'purchase-line-category-' + section.key">
                     <div class="ios-section__head"><h2 [id]="'purchase-line-category-' + section.key">{{ section.label }}</h2>
@@ -468,10 +482,10 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
                             </div>
                             <div class="ios-swipe__row">
                               <div class="ios-cell mpo-line">
-                                <span class="ios-cell__lead">
+                                <a class="ios-cell__lead" style="text-decoration:none" [routerLink]="['/products', line.productId]" [attr.aria-label]="line.productName + ' openen'" draggable="false">
                                   @if (photoOf(line.productId); as photo) { <img class="ios-thumb" [appAuthSrc]="photo" alt="" draggable="false" /> }
                                   @else { <span class="ios-tile tone-grey mpo-line__index" aria-hidden="true">{{ purchaseLineNumber(line.productId) }}</span> }
-                                </span>
+                                </a>
                                 <span class="ios-cell__body mpo-line__body" role="button" tabindex="0" [attr.aria-label]="'Regel ' + line.productName + ' bewerken'"
                                       (click)="lineSheet.set(line.productId)" (keydown.enter)="lineSheet.set(line.productId)"
                                       (keydown.space)="$event.preventDefault(); lineSheet.set(line.productId)">
@@ -483,14 +497,18 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
                                   } @else if (version) {
                                     <span class="ios-cell__sub mpo-wrap">{{ version }}</span>
                                   }
-                                  <span class="ios-cell__sub mpo-wrap">{{ line.cartons | num }} dozen · {{ line.cbm | cbm }}</span>
+                                  @if (byCarton() && !isReceived()) {
+                                    <span class="ios-cell__sub mpo-wrap">{{ draftQuantity(line.productId, line.quantity) | num }} st · {{ piecesPerCarton(line.productId) | num }}/doos · {{ line.cbm | cbm }}</span>
+                                  } @else {
+                                    <span class="ios-cell__sub mpo-wrap">{{ line.cartons | num }} dozen · {{ line.cbm | cbm }}</span>
+                                  }
                                   <span class="ios-cell__sub mpo-wrap">@if (rowPriceText(line.productId); as price) {<span class="mpo-nowrap">{{ price }}</span> · }<span class="mpo-nowrap">{{ line.landedUnitEur | eurUp: 3 }}{{ display ? ' /display' : '' }} geland</span></span>
                                 </span>
                                 <span class="mpo-line__qty">
                                   <input class="mpo-input mpo-qty" [id]="'qty-' + line.productId" type="number" min="0" step="1" inputmode="numeric"
-                                         [attr.aria-label]="'Aantal stuks ' + line.productName" [disabled]="isReceived()"
+                                         [attr.aria-label]="(byCarton() ? 'Aantal omdozen ' : 'Aantal stuks ') + line.productName" [disabled]="isReceived()"
                                          [ngModel]="quantityValue(line.productId, line.quantity)" (ngModelChange)="typeQuantity(line.productId, $event)"
-                                         (blur)="leaveQuantity(line.productId)" /><span class="mpo-line__unit" aria-hidden="true">st</span>
+                                         (blur)="leaveQuantity(line.productId)" /><span class="mpo-line__unit" aria-hidden="true">{{ byCarton() && !isReceived() ? 'dz' : 'st' }}</span>
                                 </span>
                               </div>
                               @if (cartonNote || ordered) {
@@ -884,10 +902,10 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
           <div body class="mpo-sheet">
             <div class="ios-group ios-group--thumbs">
               <div class="ios-cell ios-cell--tall">
-                <span class="ios-cell__lead">
+                <a class="ios-cell__lead" style="text-decoration:none" [routerLink]="['/products', line.productId]" [attr.aria-label]="line.productName + ' openen'">
                   @if (photoOf(line.productId); as photo) { <img class="ios-thumb" [appAuthSrc]="photo" alt="" draggable="false" /> }
                   @else { <span class="ios-tile tone-grey mpo-line__index" aria-hidden="true">{{ purchaseLineNumber(line.productId) }}</span> }
-                </span>
+                </a>
                 <span class="ios-cell__body">
                   <span class="ios-cell__title ios-cell__title--strong ios-cell__title--2">{{ line.productName }}</span>
                   <span class="ios-cell__sub mpo-wrap">Regel {{ purchaseLineNumber(line.productId) }}@if (productSku(line.productId); as sku) { · <span class="mono">{{ sku }}</span> } · {{ piecesPerCarton(line.productId) }}/doos</span>
@@ -901,18 +919,19 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
             <div class="mpo-sheet__block">
               <div class="ios-group">
                 <label class="ios-cell mpo-field-row" [attr.for]="'qty-sheet-' + line.productId">
-                  <span class="ios-cell__body"><span class="ios-cell__title">Aantal stuks</span></span>
+                  <span class="ios-cell__body"><span class="ios-cell__title">{{ byCarton() && !isReceived() ? 'Aantal omdozen' : 'Aantal stuks' }}</span>
+                    @if (byCarton() && !isReceived()) { <span class="ios-cell__sub">{{ piecesPerCarton(line.productId) | num }}/doos · {{ draftQuantity(line.productId, line.quantity) | num }} st</span> }</span>
                   <span class="mpo-line__qty"><input class="mpo-input mpo-qty" [id]="'qty-sheet-' + line.productId" type="number" min="0" step="1" inputmode="numeric"
                          [disabled]="isReceived()" [ngModel]="quantityValue(line.productId, line.quantity)" (ngModelChange)="typeQuantity(line.productId, $event)"
-                         (blur)="leaveQuantity(line.productId)" /><span class="mpo-line__unit" aria-hidden="true">st</span></span>
+                         (blur)="leaveQuantity(line.productId)" /><span class="mpo-line__unit" aria-hidden="true">{{ byCarton() && !isReceived() ? 'dz' : 'st' }}</span></span>
                 </label>
                 <div class="ios-cell mpo-field-row">
                   <span class="ios-cell__body"><label class="ios-cell__title mpo-wrap" [attr.for]="'exw-sheet-' + line.productId">Afgesproken prijs per stuk</label>
-                    <span class="ios-cell__sub">{{ isDdp() ? 'DDP' : 'EXW' }}</span></span>
+                    <span class="ios-cell__sub">{{ isDdp() ? 'DDP' : 'EXW' }}@if (extraUnitOf(line.productId); as extra) { · + {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | num: 2 }} extra}</span></span>
                   <span class="mpo-affix"><span class="mpo-affix__unit mpo-affix__unit--lead" aria-hidden="true">{{ currencySymbol(effectiveExwCurrency(line.productId)) }}</span>
                     <input class="mpo-input" [id]="'exw-sheet-' + line.productId" type="number" min="0" step="0.01" inputmode="decimal"
                            [attr.aria-label]="'Prijs per stuk in ' + effectiveExwCurrency(line.productId)" [ngModel]="orderLine(line.productId)?.exwPrice"
-                           [placeholder]="line.quantity ? (line.goodsUsd / line.quantity | numUp: 3) : ''" (ngModelChange)="setExwPrice(line.productId, $event)" /></span>
+                           [placeholder]="cardPriceHint(line.productId)" (ngModelChange)="setExwPrice(line.productId, $event)" /></span>
                 </div>
               </div>
               @if (cartonNote || ordered) {
@@ -973,10 +992,10 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
         <app-sheet title="Verdeelsleutels" variant="ios" (closed)="keysOpen.set(false)">
           <div body class="mpo-sheet">
             <div class="ios-group">
-              <!-- A series is one product to the buyer: its colours and sizes land at one and the same unit cost. -->
+              <!-- A series is one product to the buyer: its colours and sizes share the container costs per piece; each keeps its own price. -->
               <label class="ios-cell mpo-field-row">
                 <span class="ios-cell__body"><span class="ios-cell__title">Varianten als één product</span>
-                  <span class="ios-cell__sub mpo-wrap">Kleuren en maten van dezelfde reeks krijgen samen één kostprijs per stuk; de aantallen worden opgeteld.</span></span>
+                  <span class="ios-cell__sub mpo-wrap">Kleuren en maten van dezelfde reeks delen de containerkosten per stuk; elke variant houdt zijn eigen inkoopprijs.</span></span>
                 <input class="ios-switch" type="checkbox" [ngModel]="data.order.groupVariants ?? true" (ngModelChange)="patch({ groupVariants: $event })" />
               </label>
               @for (key of allocationKeys(); track key.field) {
@@ -1087,6 +1106,11 @@ function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
         <app-purchase-payment-plan-sheet [order]="agreement" [busy]="paymentPlanBusy()" [error]="paymentPlanFailure()"
           [agreedEur]="planAgreedEur()" [paidEur]="paidTotalEur()" [scopedDues]="scopedSupplierDues()"
           (saved)="savePaymentPlan($event)" (closed)="paymentPlanOrder.set(null)" />
+      }
+      @if (arrivalOpen()) {
+        <app-purchase-arrival-sheet [view]="data" [placeName]="receivingLocationName(data.order.receivingLocationId)"
+          [savedTrackingReference]="savedTrackingReference()" [partnerSees]="arrivalPartnerSees(data.order)"
+          (saved)="onArrivalSaved($event)" (closed)="arrivalOpen.set(false)" />
       }
       @if (paying(); as pay) {
         <app-purchase-payment-sheet [draft]="pay" [chips]="payChips()" [instalmentOptions]="paymentInstalmentOptions()"
@@ -1540,6 +1564,7 @@ export class PurchaseEditor {
   readonly basisOptions: SegmentOption[] = [{ id: 'EXW', label: 'EXW' }, { id: 'CIF', label: 'CIF' }, { id: 'DDP', label: 'DDP' }];
   readonly currencyOptions: SegmentOption[] = [{ id: 'USD', label: '$ USD' }, { id: 'CNY', label: '¥ CNY' }, { id: 'EUR', label: '€ EUR' }];
   readonly amountModes: SegmentOption[] = [{ id: 'total', label: 'Totaal' }, { id: 'piece', label: 'Per stuk' }];
+  readonly quantityUnits: SegmentOption[] = [{ id: 'piece', label: 'Stuks' }, { id: 'carton', label: 'Omdozen' }];
   readonly lineModes: SegmentOption[] = [{ id: 'piece', label: 'Per stuk' }, { id: 'total', label: 'Totaal' }];
 
   /** From Besteld on the Ordernummer is fixed: the applied cost prices on the product cards point at it (I-B5). */
@@ -1557,7 +1582,7 @@ export class PurchaseEditor {
   rowPriceText(productId: number): string | null {
     const pipe = new NumUpPipe();
     return linePriceText({ price: this.orderLine(productId)?.exwPrice, currency: this.effectiveExwCurrency(productId) },
-      this.productCardPrice(productId), (value) => pipe.transform(value, 3));
+      this.productCardPrice(productId), (value) => pipe.transform(value, 3), this.extraUnitOf(productId));
   }
 
   productSku(productId: number): string | null {
@@ -1790,6 +1815,12 @@ export class PurchaseEditor {
   }
 
 
+
+  /** A photo inside a pressable row: the press goes to the product, not to the row. */
+  openProduct(event: Event, productId: number): void {
+    event.stopPropagation();
+    void this.router.navigate(['/products', productId]);
+  }
 
   photoOf(productId: number): string | null {
     const product = this.productById().get(productId);
@@ -3691,6 +3722,61 @@ export class PurchaseEditor {
     void this.loadPartnerDocs(fresh.order.id);
   }
 
+  /* ---- the arrival by hand (Aankomst sheet) -------------------------------- */
+  readonly arrivalOpen = signal(false);
+  readonly arrivalText = arrivalText;
+  readonly orderArrival = orderArrival;
+  /** The one rule for where the departure shows (the editors' label; on the desk also the Vertrek row). */
+  readonly orderDepartureDay = orderDepartureDay;
+
+  /**
+   * The departure carries "met de hand" where the read page does: while it shows, and, as the container's mark, only
+   * with a track & trace reference.
+   */
+  departureMarked(view: PurchaseOrderView): boolean {
+    return !!orderDepartureDay(view, view.order) && !!view.order.trackingReference && orderArrival(view).departureByHand === true;
+  }
+
+  openArrival(): void {
+    const data = this.view();
+    if (!data?.order.id || data.order.status === 'ONTVANGEN') return;
+    this.arrivalOpen.set(true);
+  }
+
+  /**
+   * The track & trace reference as saved: the draft may hold a typed one the server does not know yet, and the
+   * server decides "by hand" from the stored one (the Aankomst sheet follows it).
+   */
+  readonly savedTrackingReference = computed<string | null>(() => {
+    const baseline = this.savedOrder();
+    if (!baseline) return this.view()?.order.trackingReference ?? null;
+    try { return (JSON.parse(baseline) as PurchaseOrder).trackingReference ?? null; } catch { return this.view()?.order.trackingReference ?? null; }
+  });
+
+  /** The partner portal names the warehouse arrival for the main warehouse and for a partner's own container. */
+  arrivalPartnerSees(order: PurchaseOrder): boolean {
+    return order.receivingLocationId == null || order.receivingLocationId === this.mainLocationId() || order.partnerCustomerId != null;
+  }
+
+  /**
+   * The sheet saved through its own call: the container's day (and the departure tracking may have applied with
+   * it) and the arrival block move into the draft and into its clean baseline, so they read as saved, not as an
+   * edit, and the next Opslaan carries them instead of the day from before.
+   */
+  onArrivalSaved(fresh: PurchaseOrderView): void {
+    this.arrivalOpen.set(false);
+    const dates = { expectedArrival: fresh.order.expectedArrival ?? null, shippedOn: fresh.order.shippedOn ?? null };
+    this.view.update((current) => current ? { ...current, arrival: fresh.arrival ?? null, order: { ...current.order, ...dates } } : current);
+    const baseline = this.savedOrder();
+    if (baseline) {
+      try { this.savedOrder.set(JSON.stringify({ ...(JSON.parse(baseline) as PurchaseOrder), ...dates })); } catch { /* the draft stays as it was */ }
+    }
+    this.afterArrivalSaved(fresh);
+  }
+
+  /** The desk and the phone editor refresh what reads the tracking row. */
+  protected afterArrivalSaved(_fresh: PurchaseOrderView): void { /* nothing by default */ }
+
   private carryPartner(fresh: PurchaseOrderView): void {
     this.view.update((current) => current ? { ...current, order: { ...current.order,
       partnerCustomerId: fresh.order.partnerCustomerId ?? null,
@@ -4733,10 +4819,36 @@ export class PurchaseEditor {
    */
   readonly quantityDrafts = signal<Record<number, string>>({});
 
-  /** The text the quantity box shows: the draft while typing, else the order line. */
+  /**
+   * What the quantity boxes count: pieces, or whole omdozen. The order line
+   * always keeps pieces; per omdoos only changes what is typed and shown.
+   * Remembered per browser.
+   */
+  readonly quantityUnit = signal<'piece' | 'carton'>(storedQuantityUnit());
+
+  setQuantityUnit(unit: string): void {
+    const next = unit === 'carton' ? 'carton' : 'piece';
+    this.quantityDrafts.set({});
+    this.quantityUnit.set(next);
+    try { globalThis.localStorage?.setItem(QUANTITY_UNIT_KEY, next); } catch { /* private mode: the choice lasts this visit */ }
+  }
+
+  byCarton(): boolean {
+    return this.quantityUnit() === 'carton';
+  }
+
+  /** Pieces behind one typed unit: the omdoos content per omdoos, else 1. */
+  private quantityFactor(productId: number): number {
+    return this.byCarton() ? Math.max(1, this.piecesPerCarton(productId)) : 1;
+  }
+
+  /** The text the quantity box shows: the draft while typing, else the order line (a part omdoos reads with decimals). */
   quantityValue(productId: number, shown: number): string | number {
     const draft = this.quantityDrafts()[productId];
-    return draft !== undefined ? draft : this.draftQuantity(productId, shown);
+    if (draft !== undefined) return draft;
+    const factor = this.quantityFactor(productId);
+    const pieces = this.draftQuantity(productId, shown);
+    return factor === 1 ? pieces : Math.round((pieces / factor) * 100) / 100;
   }
 
   /** The quantity as the draft order has it, before the calculation caught up. */
@@ -4749,7 +4861,7 @@ export class PurchaseEditor {
     const text = raw === null || raw === undefined ? '' : String(raw).trim();
     this.quantityDrafts.update((drafts) => ({ ...drafts, [productId]: text }));
     const parsed = Number(text);
-    if (text !== '' && Number.isInteger(parsed) && parsed >= 0) this.setLine(productId, { quantity: parsed });
+    if (text !== '' && Number.isInteger(parsed) && parsed >= 0) this.setLine(productId, { quantity: parsed * this.quantityFactor(productId) });
   }
 
   /** An emptied box means "unchanged": the order line keeps its last complete number. */
@@ -4835,6 +4947,22 @@ export class PurchaseEditor {
     return product?.exwPrice == null
       ? null
       : { amount: product.exwPrice, currency: product.exwCurrency ?? 'USD' };
+  }
+
+  /**
+   * The extra per stuk on top of the price (giftbox, display), in the price's currency: the line's own, else what
+   * this supplier asks (as the server counts the goods); null at 0.
+   */
+  extraUnitOf(productId: number): number | null {
+    const extra = this.orderLine(productId)?.extraUnitCost
+      ?? this.lineProducts().find((candidate) => candidate.id === productId)?.extraUnitCost ?? null;
+    return extra != null && extra > 0 ? extra : null;
+  }
+
+  /** The price field's hint while the line has no price of its own: the card price, never the goods per piece (extra included). */
+  cardPriceHint(productId: number): string {
+    const card = this.productCardPrice(productId);
+    return card ? new NumUpPipe().transform(card.amount, 3) : '';
   }
 
   /* ---- damage or shortfall on a received order, via one small button ---- */

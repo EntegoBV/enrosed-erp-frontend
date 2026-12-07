@@ -79,6 +79,18 @@ export interface ContainerTracking {
   manualCheckAt?: string | null;
   /** Only on the answer of a manual check. */
   refreshOutcome?: 'CHECKED' | 'COOLDOWN' | 'BUSY' | 'OFF' | 'NO_SOURCE' | null;
+  /** The arrival was set by hand in the Aankomst sheet: tracking leaves it alone. */
+  arrivalByHand?: boolean;
+  /** The date the source gives now, while it differs from the date kept by hand. */
+  sourceArrival?: string | null;
+  /* Since 2026-11-16 (track & trace from the bill of lading); absent on older servers. */
+  /** The day the linked ship arrived at the port of destination, from its port calls; not "container gelost". */
+  portArrivedOn?: string | null;
+  /** The ship and voyage the final bill of lading named when it was taken over. */
+  billVessel?: string | null;
+  billVoyage?: string | null;
+  /** The linked ship's own name is known and is not billVessel: its arrival is not taken over. */
+  vesselDiffers?: boolean;
 }
 
 export interface ContainerTrackingFeed {

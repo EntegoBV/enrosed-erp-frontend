@@ -1,0 +1,330 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { InboxApi, type InboxMailbox, type InboxMailboxes } from '../../core/api/inbox-api';
+import { messageOf } from '../../core/api/errors';
+import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { HostBridge } from '../../core/platform/host-bridge';
+import { Icon } from '../../shared/icon';
+import { LoadError } from '../../shared/load-error';
+import { Segmented, type SegmentOption } from '../../shared/segmented';
+import { Skeleton } from '../../shared/skeleton';
+import { Ui, escapeHtml } from '../../shared/ui';
+import { rowTime } from '../inbox/inbox-model';
+
+/**
+ * Mailboxen (the mail app's settings, /mail/instellingen): which mailboxes the app reads, and how each connection is doing.
+ *
+ * One card per mailbox: its address with one pill (Verbonden, Opnieuw koppelen, Voorbeeld), when it was last read,
+ * who sees it (the one who connected it decides: everyone, or only them) and the signature the ERP puts under mail
+ * sent from here. "Mailbox koppelen" sends the browser to Google; Google comes back to the server, the server to
+ * this screen with ?koppeling=ok|geweigerd|fout, which becomes a toast. Every action is its own; nothing waits for
+ * a Save.
+ * Until the server has its Google client, the screen says so once and shows the redirect address Google asks for.
+ * On the test environment an example mailbox can stand in, so the app can be tried before Google is set up.
+ */
+@Component({
+  selector: 'app-settings-mailboxes',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon, LoadError, RouterLink, Segmented, Skeleton],
+  template: `
+    @let desk = desktop.active();
+    @let info = data();
+    @if (error() && !info) {
+      <div [class.wk-card]="desk"><app-load-error title="De mailboxen konden niet worden geladen" [message]="error()" [busy]="loading()" (retry)="load()" /></div>
+    } @else if (!info) {
+      @if (desk) { <div class="wk-card smb-skel"><app-skeleton kind="lines" [rows]="5" /></div> } @else { <app-skeleton kind="group" [rows]="3" /> }
+    } @else {
+      @for (box of info.items; track box.id) {
+        <section [class]="desk ? 'wk-card smb-card' : 'smb-card smb-card--phone'" [attr.aria-label]="box.email">
+          <header class="smb-head">
+            <span class="smb-mark" [class.smb-mark--demo]="box.provider === 'DEMO'"><app-icon name="mail" [size]="18" /></span>
+            <span class="smb-id"><h2>{{ box.email }}</h2>
+              <small>{{ facts(box) }}</small></span>
+            <span [class]="'wk-pill ' + pill(box).tone">{{ pill(box).label }}</span>
+          </header>
+          @if (box.status === 'NEEDS_RECONNECT') {
+            <div class="smb-alert" role="status"><span>{{ box.statusDetail || 'De koppeling is verlopen.' }}</span>
+              @if (box.provider === 'GMAIL' && box.mine) {
+                <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy() !== null" (click)="connect()">Opnieuw koppelen</button>
+              }
+            </div>
+          }
+          @if (box.mine && box.provider === 'GMAIL') {
+            <div class="smb-row">
+              <span class="smb-label">Zichtbaar voor</span>
+              <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Zichtbaar voor" [options]="visibilityOptions" [value]="box.visibility"
+                             (changed)="setVisibility(box, $any($event))" />
+            </div>
+          }
+          @if (box.mine || box.provider === 'DEMO') {
+            <label class="smb-row smb-row--top">
+              <span class="smb-label">Handtekening</span>
+              <span class="smb-sign">
+                <textarea class="smb-text" rows="3" maxlength="2000" placeholder="Komt onder elke mail die je vanuit de ERP verstuurt"
+                          [value]="signatureOf(box)" (input)="signatures.set(with(signatures(), box.id, $any($event.target).value))"></textarea>
+                @if (signatureChanged(box)) {
+                  <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy() !== null"
+                          (click)="saveSignature(box)">Opslaan</button>
+                }
+              </span>
+            </label>
+          }
+          <footer class="smb-foot">
+            @if (box.provider === 'DEMO') {
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="demoMail(box)">
+                <app-icon name="mail" [size]="15" />Voorbeeldmail laten binnenkomen</button>
+            } @else {
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [class.is-busy]="busy() === 'sync:' + box.id"
+                      [disabled]="busy() !== null || box.status !== 'CONNECTED'" (click)="sync(box)"><app-icon name="refresh" [size]="15" />Nu bijwerken</button>
+            }
+            @if (box.mine || box.provider === 'DEMO') {
+              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--ghost smb-remove' : 'ios-capsule ios-capsule--sm smb-remove'" type="button" [disabled]="busy() !== null" (click)="remove(box)">
+                {{ box.provider === 'DEMO' ? 'Voorbeeld weghalen' : 'Ontkoppelen' }}</button>
+            }
+          </footer>
+        </section>
+      }
+
+      <section [class]="desk ? 'wk-card smb-card smb-add' : 'smb-card smb-card--phone smb-add'" aria-label="Mailbox toevoegen">
+        @if (!info.items.length) { <p class="smb-lead">Koppel een Gmail-mailbox; de mail verschijnt dan in <a class="wk-link" routerLink="/mail">Mail</a>.</p> }
+        <div class="smb-actions">
+          <button [class]="desk ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="!info.googleConfigured || busy() !== null" (click)="connect()">
+            <app-icon name="plus" [size]="16" />Mailbox koppelen</button>
+          @if (info.demoAvailable && !hasDemo(info)) {
+            <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="addDemo()">Voorbeeldmailbox toevoegen</button>
+          }
+        </div>
+        @if (!info.googleConfigured) {
+          <div class="smb-setup">
+            <p>Google is op de server nog niet ingesteld. Geef Google bij het aanmaken van de koppeling dit adres:</p>
+            <div class="smb-uri"><code>{{ info.redirectUri }}</code>
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" (click)="copy(info.redirectUri)"><app-icon name="copy" [size]="14" />Kopiëren</button></div>
+          </div>
+        }
+      </section>
+    }
+  `,
+  styles: `
+    :host { display: block; min-width: 0; }
+    :host([hidden]) { display: none !important; }
+    .smb-skel { padding: 16px; }
+    .smb-card { display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; }
+    .smb-card--phone { margin: 0 var(--ios-inset, 16px) 16px; border-radius: var(--ios-radius, 22px); background: var(--surface); }
+    .smb-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .smb-mark { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--rose-soft); color: var(--rose-dark); }
+    .smb-mark--demo { background: color-mix(in srgb, #8157a3 12%, var(--surface)); color: #6a468a; }
+    .smb-id { display: grid; flex: 1; gap: 1px; min-width: 0; }
+    .smb-id h2 { margin: 0; overflow: hidden; font-size: 15px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+    .smb-id small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+    .smb-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border-radius: 12px;
+      background: var(--warn-soft); color: #7c450b; font-size: 13px; font-weight: 550; }
+    .smb-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 12px; }
+    .smb-row--top { align-items: start; }
+    .smb-row--top .smb-label { padding-top: 9px; }
+    .smb-label { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+    .smb-row app-segmented { justify-self: start; }
+    .smb-sign { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+    .smb-text { width: 100%; max-width: 520px; min-height: 76px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface);
+      color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45; resize: vertical; }
+    .smb-text:focus { border-color: var(--rose); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 18%, transparent); }
+    .smb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .smb-remove { margin-left: auto; color: var(--danger); }
+    .smb-add { gap: 14px; }
+    .smb-lead { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+    .smb-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .smb-setup { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+    .smb-setup p { margin: 0; }
+    .smb-uri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+    .smb-uri code { min-width: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+      font-family: var(--mono, ui-monospace, monospace); font-size: 12px; overflow-wrap: anywhere; }
+    @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+      .smb-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .smb-row--top .smb-label { padding-top: 0; }
+      .smb-row app-segmented { justify-self: stretch; }
+      .smb-id h2 { font-size: 16px; }
+      .smb-text { max-width: none; font-size: 16px; }
+      .smb-remove { margin-left: 0; }
+    }
+  `,
+})
+export class SettingsMailboxes {
+  readonly desktop = inject(DesktopViewport);
+  private readonly api = inject(InboxApi);
+  private readonly ui = inject(Ui);
+  private readonly host = inject(HostBridge);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  readonly visibilityOptions: SegmentOption[] = [{ id: 'TEAM', label: 'Iedereen' }, { id: 'OWNER', label: 'Alleen ik' }];
+
+  readonly data = signal<InboxMailboxes | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  /** The action under way ('connect', 'sync:<id>', …); every button waits while one runs. */
+  readonly busy = signal<string | null>(null);
+  /** Signature text being edited, per mailbox id; absent means untouched. */
+  readonly signatures = signal<Readonly<Record<number, string>>>({});
+  private readonly now = signal(Date.now());
+  private version = 0;
+  private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    /* Back from Google: the server says how it went in the address; say it once and tidy the address. */
+    this.route.queryParamMap.pipe(takeUntilDestroyed(destroyRef)).subscribe((params) => {
+      const result = params.get('koppeling');
+      if (!result) return;
+      if (result === 'ok') this.ui.toast('Mailbox gekoppeld. De mail wordt nu ingelezen.');
+      else if (result === 'geweigerd') this.ui.toast('De koppeling is bij Google geweigerd of afgebroken.', 'err');
+      else this.ui.toast('De mailbox kon niet worden gekoppeld. Probeer het opnieuw.', 'err');
+      void this.router.navigate([], { queryParams: { koppeling: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      void this.load();
+    });
+    /* While older mail is still being read in, the counts move: look again every few seconds until it is done. */
+    effect(() => {
+      const info = this.data();
+      clearTimeout(this.refreshTimer);
+      if (!info?.items.some((box) => box.status === 'CONNECTED' && !box.backfillDone)) return;
+      untracked(() => { this.refreshTimer = setTimeout(() => void this.load(), 8000); });
+    });
+    destroyRef.onDestroy(() => clearTimeout(this.refreshTimer));
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    const version = ++this.version;
+    this.loading.set(true);
+    try {
+      const data = await this.api.mailboxes();
+      if (version !== this.version) return;
+      this.now.set(Date.now());
+      this.data.set(data);
+      this.error.set(null);
+    } catch (failure: unknown) {
+      if (version !== this.version) return;
+      this.error.set(messageOf(failure, 'De mailboxen konden niet worden geladen.'));
+    } finally {
+      if (version === this.version) this.loading.set(false);
+    }
+  }
+
+  hasDemo(info: InboxMailboxes): boolean {
+    return info.items.some((box) => box.provider === 'DEMO');
+  }
+
+  pill(box: InboxMailbox): { label: string; tone: string } {
+    if (box.provider === 'DEMO') return { label: 'Voorbeeld', tone: 'tone-plum' };
+    if (box.status === 'NEEDS_RECONNECT') return { label: 'Opnieuw koppelen', tone: 'tone-warn' };
+    return { label: 'Verbonden', tone: 'tone-green' };
+  }
+
+  /** One line of facts: who connected it, how many conversations, when it was last read. */
+  facts(box: InboxMailbox): string {
+    const count = `${box.threadCount.toLocaleString('nl-BE')} ${box.threadCount === 1 ? 'gesprek' : 'gesprekken'}`;
+    if (box.provider === 'DEMO') return `${count} · verstuurt niets`;
+    const owner = box.mine ? null : `van ${box.ownerName}`;
+    const read = !box.backfillDone && box.status === 'CONNECTED' ? 'oudere mail wordt nog ingelezen'
+      : box.lastSyncAt ? `bijgewerkt ${rowTime(box.lastSyncAt, this.now())}` : null;
+    return [owner, count, read].filter(Boolean).join(' · ');
+  }
+
+  with(map: Readonly<Record<number, string>>, id: number, value: string): Record<number, string> {
+    return { ...map, [id]: value };
+  }
+
+  signatureOf(box: InboxMailbox): string {
+    return this.signatures()[box.id] ?? box.signature ?? '';
+  }
+
+  signatureChanged(box: InboxMailbox): boolean {
+    const draft = this.signatures()[box.id];
+    return draft !== undefined && draft.trim() !== (box.signature ?? '').trim();
+  }
+
+  /** Google's own page takes over; inside the native app it opens outside it (Google refuses to sign in inside an app's web view). */
+  async connect(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set('connect');
+    try {
+      const { url } = await this.api.startGoogle();
+      if (this.host.present) {
+        this.host.send({ type: 'openExternal', url });
+        this.busy.set(null);
+      } else {
+        window.location.assign(url);
+      }
+    } catch (failure: unknown) {
+      this.busy.set(null);
+      this.ui.toast(messageOf(failure, 'De koppeling met Google kon niet worden gestart.'), 'err');
+    }
+  }
+
+  async addDemo(): Promise<void> {
+    await this.run('demo', async () => {
+      await this.api.addDemoMailbox();
+      this.ui.toast('Voorbeeldmailbox toegevoegd', 'ok', { label: 'Naar de mail', run: () => void this.router.navigate(['/mail']) });
+    }, 'De voorbeeldmailbox kon niet worden toegevoegd.');
+  }
+
+  async demoMail(box: InboxMailbox): Promise<void> {
+    await this.run(`demo-mail:${box.id}`, async () => {
+      await this.api.demoMail(box.id);
+      this.ui.toast('Er is een voorbeeldmail binnengekomen', 'ok', { label: 'Naar de mail', run: () => void this.router.navigate(['/mail']) });
+    }, 'Dat is niet gelukt.');
+  }
+
+  async sync(box: InboxMailbox): Promise<void> {
+    await this.run(`sync:${box.id}`, () => this.api.syncMailbox(box.id), 'Bijwerken is niet gelukt.');
+  }
+
+  async setVisibility(box: InboxMailbox, visibility: 'TEAM' | 'OWNER'): Promise<void> {
+    if (box.visibility === visibility) return;
+    await this.run(`visibility:${box.id}`, () => this.api.updateMailbox(box.id, { visibility }), 'Dat kon niet worden gewijzigd.');
+  }
+
+  async saveSignature(box: InboxMailbox): Promise<void> {
+    const text = (this.signatures()[box.id] ?? '').trim();
+    await this.run(`signature:${box.id}`, async () => {
+      await this.api.updateMailbox(box.id, { signature: text || null });
+      const { [box.id]: _saved, ...rest } = this.signatures();
+      this.signatures.set(rest);
+      this.ui.toast('Handtekening opgeslagen');
+    }, 'De handtekening kon niet worden opgeslagen.');
+  }
+
+  remove(box: InboxMailbox): void {
+    const demo = box.provider === 'DEMO';
+    this.ui.confirm(
+      {
+        title: demo ? 'Voorbeeldmailbox weghalen' : 'Mailbox ontkoppelen',
+        message: demo ? 'De voorbeeldgesprekken verdwijnen uit de Inbox.'
+          : `De gesprekken van <b>${escapeHtml(box.email)}</b> verdwijnen uit de ERP. In Gmail blijft alles staan.`,
+        confirmLabel: demo ? 'Weghalen' : 'Ontkoppelen', danger: true,
+      },
+      () => void this.run(`remove:${box.id}`, () => this.api.removeMailbox(box.id), 'Ontkoppelen is niet gelukt.'),
+    );
+  }
+
+  async copy(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.ui.toast('Gekopieerd');
+    } catch {
+      this.ui.toast('Kopiëren is niet gelukt; selecteer het adres met de hand.', 'err');
+    }
+  }
+
+  private async run(key: string, action: () => Promise<unknown>, fallback: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(key);
+    try {
+      await action();
+      await this.load();
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, fallback), 'err');
+    } finally {
+      this.busy.set(null);
+    }
+  }
+}

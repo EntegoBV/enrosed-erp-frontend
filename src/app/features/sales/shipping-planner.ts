@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import type {
-  Carrier, FreightPricingStrategy, LoadMode, OrderPallet, PalletProfile, PalletRule, SalesOrderView,
+  Carrier, FreightPricingStrategy, LoadMode, OrderPallet, PalletProfile, PalletRule, Product, SalesOrderView,
 } from '../../core/api/models';
 import { AuthImage } from '../../core/api/auth-image';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -13,16 +13,20 @@ import { scrollBehavior } from '../../shared/motion';
 import { EurPipe } from '../../shared/pipes';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Sheet, Ui } from '../../shared/ui';
-import { PALLET_FORMER_STANDARD_CM, PALLET_MAX_HEIGHT_CM, clampPalletHeight, palletHeightLimit } from './pallet-calculator-model';
+import { OrderPallets3d } from './order-pallets-3d';
+import {
+  PALLET_FORMER_STANDARD_CM, PALLET_MAX_HEIGHT_CM, SPILL_LIMIT_CM, STANDARD_SPILL_CM, carrierNoun, carrierOf, carrierWords, clampPalletHeight,
+  clampSpill, minHeightCm, palletHeightLimit, specSpillCm, standardHeightCm,
+} from './pallet-calculator-model';
 import { PalletGlyph } from './pallet-glyph';
 import { PalletSheet } from './pallet-sheet';
-import { automaticPallets, normalizeManualPalletType, palletTypeLabel } from './pallet-stack';
+import { automaticPallets, normalizeManualPalletType, palletTypeLabel, relabelPallets } from './pallet-stack';
 import { PlannerFreight } from './planner-freight';
 import { PlannerLoad } from './planner-load';
 import { PlannerPallet, omdozen } from './planner-pallet';
 import {
-  autoPallets, checkLayout, fillWords, freightStrategy, handPallets, layoutPill, mixedLayout, mixedRoom, palletCount,
-  placements, plannerLines, plannerSpec, serverPallets, strategyLabel, type MixedLayout, type PlannerLine,
+  autoPallets, checkLayout, fillWords, freightStrategy, handPallets, isKarOrder, layoutPill, mixedLayout, mixedRoom, palletCount,
+  pickedSpillCm, placements, plannerLines, plannerSpec, serverPallets, spillSetAside, strategyLabel, type MixedLayout, type PlannerLine,
 } from './shipping-planner-model';
 
 export { normalizeManualPalletType } from './pallet-stack';
@@ -36,6 +40,8 @@ export interface ShippingOrderPatch {
   loadMode?: LoadMode;
   palletProfile?: PalletProfile;
   maxPalletHeightCm?: number | null;
+  /** The spill picked for the document, whole cm per side (0 to 5): the stored pick, never the spill the figures were counted with. The editor sends it only when it changed. */
+  palletSpillCm?: number | null;
   freightPricingStrategy?: FreightPricingStrategy;
   freightRatePerCbmEur?: number | null;
   manualFreightEur?: number | null;
@@ -66,22 +72,47 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
  * then the pallets one by one, the products and the freight.
  *
  * Automatisch is the backend's count and layout, which the freight follows:
- * under palletRule MIXED (new and concept documents) the products stack
- * together the way Palletberekening stacks them; under STRICT (documents
- * past concept, which keep their count) every product stands on pallets of
- * its own, and when mixing saves a pallet Palletberekening's mix is one tap
- * away. An older server sends no layout: its palletsStrict is laid out
- * here. Zelf indelen starts from the automatic pallets. The planner only
+ * under palletRule PACKED (documents made since 2026-11-25) the pallets are
+ * loaded one after the other, each as full as it goes, an omdoos on its side
+ * where that fills clearly more; under MIXED (documents from before) the
+ * products stack together in whole layers the way Palletberekening stacks
+ * them; under STRICT (documents sent before mixing, which keep their count)
+ * every product stands on pallets of its own, and when mixing saves a pallet
+ * Palletberekening's mix is one tap away. An older server sends no layout:
+ * its palletsStrict is laid out here. Zelf indelen starts from the automatic
+ * pallets, a copied pallet as high as the server counted it. The planner only
  * emits patches and pallet actions: the sales editor keeps its serial save
  * queue, and the backend stays the one that calculates fits, m³ and freight.
  *
- * Overlays (the pallet sheet, Lading, the menus) sit at the root of this
- * template, outside .sp-layout: its container query traps position:fixed.
+ * Overlays (the pallet sheet, Lading, the menus, the 3D view) sit at the
+ * root of this template, outside .sp-layout: its container query traps
+ * position:fixed. 3D shows the pallets as they are laid out here, one at a
+ * time (Emre, 2026-11-20); what stands where still changes here only.
+ *
+ * An order can also go on the Deense kar (Lading, 2026-11-25): the same
+ * counting on the kar's floor, height and weight, every word kar / karren,
+ * and the freight by hand (Vast bedrag; Landentarief and the staffels count
+ * pallets). switchCarrier makes that change in one patch.
+ *
+ * Spill (Lading, 2026-11-26; Emre: "De spill willen wij ook kunnen
+ * aanpassen"): how far an omdoos may stick out past the floor, per document,
+ * under "Max. hoogte". The server counts with it and says which it used
+ * (totals.palletSpillCm); the row shows only then. A document from before has
+ * none stored and counts with 0 until he sets one here himself.
+ * Two values, never mixed up: the PICK is what he set and the document stores
+ * (order.palletSpillCm): the Spill stepper shows it, "Standaard" compares it,
+ * and it is the only spill this screen ever sends. The spill USED is what the
+ * figures were counted with (totals.palletSpillCm, through plannerSpec):
+ * everything worked out or drawn here stands on it (the rows, the hand
+ * pallets, the 3D, the basis line's "· spill 2 cm"). They differ when the
+ * server prices a document without its spill because with it the automatic
+ * count would need a carrier more: the pick stays 2, the figures say 0, and
+ * one line by the Spill row says why (spillNote).
  */
 @Component({
   selector: 'app-shipping-planner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AuthImage, ContextMenu, EurPipe, Icon, NgTemplateOutlet, PalletGlyph, PalletSheet, PlannerFreight, PlannerLoad,
+  imports: [AuthImage, ContextMenu, EurPipe, Icon, NgTemplateOutlet, OrderPallets3d, PalletGlyph, PalletSheet, PlannerFreight, PlannerLoad,
     PlannerPallet, RouterLink, Segmented, Sheet],
   template: `
     <div class="sp">
@@ -110,13 +141,17 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
       </section>
       @if (!desk() && showSwitch()) { <ng-container [ngTemplateOutlet]="modeSwitch" /> }
       @if (infoOpen() && showSwitch()) {
-        @if (rule() === 'MIXED') {
+        @if (kar()) {
+          <p class="sp-caption" id="sp-caption">{{ karCaption() }}</p>
+        } @else if (rule() === 'PACKED') {
+          <p class="sp-caption" id="sp-caption">Automatisch laadt pallet per pallet zo vol mogelijk: eerst de eerste vol, kantelen mag; bij Zelf indelen kies jij wat waar staat en telt de vracht jouw pallets.</p>
+        } @else if (rule() === 'MIXED') {
           <p class="sp-caption" id="sp-caption">Automatisch zet elk product in eigen lagen en stapelt die samen op zo weinig mogelijk pallets; bij Zelf indelen kies jij wat waar staat en telt de vracht jouw pallets.</p>
         } @else {
           <p class="sp-caption" id="sp-caption">Automatisch zet elk product op eigen pallets en volgt de aantallen; bij Zelf indelen kies jij wat waar staat en telt de vracht jouw pallets.</p>
         }
       }
-      @if (!lines().length) { <p class="sp-empty">Voeg producten toe: de pallets verschijnen hier vanzelf.</p> }
+      @if (!lines().length) { <p class="sp-empty">Voeg producten toe: de {{ words().other }} verschijnen hier vanzelf.</p> }
 
       <div class="sp-layout">
         <div class="sp-cols">
@@ -139,15 +174,24 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
 
             @if (palletsMode() && (manual() || autoShown())) {
               <section class="sp-sec" aria-labelledby="sp-pallets">
-                <div class="sp-sec__head"><h4 id="sp-pallets">Pallets</h4>
-                  @if (desk() && manual() && canEdit()) {
-                    <button class="btn btn--sm" type="button" aria-label="Pallet toevoegen" (click)="addPallet()"><app-icon name="plus" [size]="14" />Pallet</button>
-                  } @else { <span>{{ manual() ? handRows().length : autoCount() }}</span> }
+                <div class="sp-sec__head"><h4 id="sp-pallets">{{ words().list }}</h4>
+                  <span class="sp-sec__tools">
+                    @if (can3d()) {
+                      <button class="sp-3d" [class.btn]="desk()" [class.btn--sm]="desk()" type="button" [disabled]="pricing()"
+                              [attr.aria-label]="words().list + ' in 3D bekijken'" [title]="words().list + ' in 3D bekijken'" (click)="open3d(0)">
+                        <app-icon name="cube" [size]="desk() ? 14 : 16" />3D
+                      </button>
+                    }
+                    @if (desk() && manual() && canEdit()) {
+                      <button class="btn btn--sm" type="button" [attr.aria-label]="words().label + ' toevoegen'" (click)="addPallet()"><app-icon name="plus" [size]="14" />{{ words().label }}</button>
+                    } @else { <span>{{ manual() ? handRows().length : autoCount() }}</span> }
+                  </span>
                 </div>
                 @if (manual()) {
                   <div [class.sp-grid]="desk()" [class.sp-group]="!desk()">
                     @for (pallet of handRows(); track $index; let i = $index) {
-                      <app-planner-pallet [pallet]="pallet" [look]="desk() ? 'card' : 'row'" [editable]="canEdit()" [count]="handRows().length"
+                      <app-planner-pallet [pallet]="pallet" [look]="desk() ? 'card' : 'row'" [editable]="canEdit()" [count]="handRows().length" [kar]="kar()"
+                                          [viewable]="can3d()" (view3d)="open3d($event)"
                                           [lines]="lines()" [placements]="placed()" [chips]="chipsFor() === i"
                                           [dragging]="draggingIndex() === i" [target]="draggingIndex() !== null && draggingIndex() !== i && dropIndex() === i"
                                           (act)="run($event)" (open)="sheetIndex.set($event)" (menu)="cardMenu.set($event)" (chipsToggle)="toggleChips($event)"
@@ -155,25 +199,28 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
                                           (pointerup)="dragEnd($event)" (pointercancel)="dragCancel($event)" />
                     }
                     @if (!desk() && canEdit()) {
-                      <button class="sp-add" type="button" aria-label="Pallet toevoegen" (click)="addPallet()"><app-icon name="plus" [size]="20" />Pallet</button>
+                      <button class="sp-add" type="button" [attr.aria-label]="words().label + ' toevoegen'" (click)="addPallet()"><app-icon name="plus" [size]="20" />{{ words().label }}</button>
                     }
                   </div>
                 } @else {
                   <div [class.sp-tiles]="desk()" [class.sp-group]="!desk()">
-                    @for (pallet of autoRows(); track pallet.from) { <app-planner-pallet [pallet]="pallet" look="row" /> }
+                    @for (pallet of autoRows(); track pallet.from) {
+                      <!-- Stays a button while the figures are worked out again (no tiles jumping); open3d waits for them. -->
+                      <app-planner-pallet [pallet]="pallet" look="row" [viewable]="can3d()" [kar]="kar()" (view3d)="open3d($event)" />
+                    }
                   </div>
                   @if (canEdit() && mixed(); as mix) {
                     <div class="sp-offer">
-                      <app-pallet-glyph [blocks]="mix.blocks" />
-                      <span class="sp-offer__text"><b>Gemengd: {{ mix.count }} {{ mix.count === 1 ? 'pallet' : 'pallets' }}</b><small>{{ mix.saving }} minder</small></span>
+                      <app-pallet-glyph [blocks]="mix.blocks" [kar]="kar()" />
+                      <span class="sp-offer__text"><b>Gemengd: {{ mix.count }} {{ mix.count === 1 ? words().one : words().other }}</b><small>{{ mix.saving }} minder</small></span>
                       <button class="btn btn--sm btn--primary" type="button" [disabled]="pricing()"
-                              [attr.aria-label]="'Gemengd indelen op ' + mix.count + (mix.count === 1 ? ' pallet' : ' pallets')" (click)="applyMixed(mix)">Indelen</button>
+                              [attr.aria-label]="'Gemengd indelen op ' + mix.count + ' ' + (mix.count === 1 ? words().one : words().other)" (click)="applyMixed(mix)">Indelen</button>
                     </div>
                   }
                 }
-                @if (manual() && canEdit() && profileOffer()) {
+                @if (manual() && canEdit() && profileOffer(); as offer) {
                   <div class="sp-offer">
-                    <span class="sp-offer__text"><b>{{ spec().name }}</b><small>Nieuw pallettype</small></span>
+                    <span class="sp-offer__text"><b>{{ spec().name }}</b><small>{{ offer }}</small></span>
                     <button class="btn btn--sm btn--primary" type="button" [disabled]="pricing()" (click)="redoLayout()">Indeling opnieuw maken</button>
                   </div>
                 }
@@ -209,9 +256,9 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
                         <span class="sp-prod__name">{{ line.name }}</span>
                         @let onPallets = palletsOf().get(line.productId) ?? line.pallets;
                         @let room = roomOf().get(line.productId) ?? 0;
-                        <span class="sp-prod__sub">{{ detailFor() === line.productId ? stacking(line) : omdozen(line.cartons) + ' · ' + onPallets + (onPallets === 1 ? ' pallet' : ' pallets') }}</span>
+                        <span class="sp-prod__sub">{{ detailFor() === line.productId ? stacking(line) : omdozen(line.cartons) + ' · ' + onPallets + ' ' + (onPallets === 1 ? words().one : words().other) }}</span>
                         @if (room > 0) {
-                          <span class="sp-prod__trail"><span class="sp-room" [attr.aria-label]="'Nog ' + room + ' omdozen passen zonder extra pallet'">+{{ room }} past</span></span>
+                          <span class="sp-prod__trail"><span class="sp-room" [attr.aria-label]="'Nog ' + room + ' omdozen passen zonder extra ' + words().one">+{{ room }} past</span></span>
                         }
                       </button>
                     }
@@ -260,14 +307,23 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
       </span>
     </ng-template>
     <ng-template #load>
-      <app-planner-load [mode]="loadMode()" [profile]="spec().profile" [heightCm]="heightCm()" [maxCm]="heightLimit()" [overridden]="heightOverridden()" [fieldKey]="heightField()"
+      <app-planner-load [mode]="loadMode()" [profile]="spec().profile" [heightCm]="heightCm()" [minCm]="minHeight()" [maxCm]="heightLimit()" [kar]="kar()"
+                        [overridden]="heightOverridden()" [fieldKey]="heightField()"
+                        [spillShown]="spillKnown()" [spillCm]="spillCm()" [spillMaxCm]="spillLimit" [spillOverridden]="spillOverridden()"
+                        [spillNote]="spillNote()"
                         [baseCm]="spec().baseHeightCm" [canEdit]="canEdit()" [desk]="desk()" [layoutNote]="layoutNote()"
-                        (modeChange)="chooseLoadMode($event)" (profileChange)="setPalletProfile($event)" (heightChange)="setMaxHeight($event)" />
+                        (modeChange)="chooseLoadMode($event)" (profileChange)="setPalletProfile($event)" (heightChange)="setMaxHeight($event)"
+                        (spillChange)="setSpill($event)" />
     </ng-template>
 
     @if (sheetPallet(); as pallet) {
       <app-pallet-sheet [pallet]="pallet" [lines]="lines()" [placements]="placed()" [spec]="spec()" [count]="handRows().length" [canEdit]="canEdit()"
+                        [can3d]="can3d()" (view3d)="open3d($event)"
                         (act)="run($event)" (move)="moveFromSheet($event)" (remove)="removePallet($event)" (closed)="sheetIndex.set(null)" />
+    }
+    @let at3d = view3d();
+    @if (at3d !== null) {
+      <app-order-pallets-3d [view]="view()" [products]="products()" [start]="at3d" (closed)="view3d.set(null)" />
     }
     @if (loadOpen()) {
       <app-sheet title="Lading" variant="ios" (closed)="loadOpen.set(false)">
@@ -276,11 +332,11 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
       </app-sheet>
     }
     @if (placeFor(); as place) {
-      <app-context-menu title="Op welke pallet?" variant="ios" [items]="placeItems()" [anchor]="place.point"
+      <app-context-menu [title]="'Op welke ' + words().one + '?'" variant="ios" [items]="placeItems()" [anchor]="place.point"
                         (pick)="placeOn($event)" (closed)="placeFor.set(null)" />
     }
     @if (cardMenu(); as menu) {
-      <app-context-menu [title]="handRows()[menu.index]?.label ?? 'Pallet'" variant="ios" [items]="cardMenuItems()" [anchor]="menu.point"
+      <app-context-menu [title]="handRows()[menu.index]?.label ?? words().label" variant="ios" [items]="cardMenuItems()" [anchor]="menu.point"
                         (pick)="cardPick($event)" (closed)="cardMenu.set(null)" />
     }
   `,
@@ -313,6 +369,9 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
     .sp-sec{display:grid;gap:7px;min-width:0}
     .sp-sec__head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:20px;padding:0 16px;color:var(--muted);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
     .sp-sec__head h4{font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+    .sp-sec__tools{display:flex;align-items:center;gap:10px}
+    .sp-3d:not(.btn){display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 2px;border:0;background:none;color:var(--rose);font:inherit;font-size:15px;font-weight:600;text-transform:none;letter-spacing:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .sp-3d:disabled{opacity:.4;cursor:default}
     .sp-group{overflow:hidden;border-radius:var(--ios-radius,22px);background:var(--surface)}
     .sp-group>*+*{border-top:.5px solid var(--ios-sep)}
     .sp-add{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 16px;border:0;background:var(--surface);color:var(--rose);font-size:16px;font-weight:500;cursor:pointer}
@@ -329,7 +388,11 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
     .sp-prod__trail{grid-area:trail;display:flex;align-items:center;color:var(--ok)}
     .sp-room{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;background:var(--rose-soft);color:var(--rose-dark);font-size:12px;font-weight:700;white-space:nowrap}
     .sp-link{color:var(--rose);font-size:15px;font-weight:600;text-decoration:none}
-    @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px){.sp,.sp-loadsheet{padding-inline:var(--ios-inset,16px)}}
+    @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px){
+      .sp,.sp-loadsheet{padding-inline:var(--ios-inset,16px)}
+      /* The basis line with a spill is wider than a phone (311 px of text in 293 at 375 px): it wraps, between its parts (specText). */
+      .sp-hero__spec span{white-space:normal;line-height:1.25}
+    }
     @media (min-width: 1024px), (min-width: 680px) and (hover: hover){
       .sp{gap:14px}
       .sp-hero{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2)}
@@ -368,6 +431,8 @@ export class ShippingPlanner {
   readonly pricing = input(false);
   /** An invoice that was issued before (or whose history is not known yet): only its history tells once it is back on concept. */
   readonly issued = input(false);
+  /** The catalogue (the editor's): 3D draws the omdozen at their sizes, which the priced order does not carry. */
+  readonly products = input<readonly Product[]>([]);
   readonly patch = output<ShippingOrderPatch>();
   readonly action = output<ShippingPalletAction>();
 
@@ -380,6 +445,9 @@ export class ShippingPlanner {
   readonly palletsMode = computed(() => this.loadMode() === 'PALLETS');
   readonly manual = computed(() => this.palletsMode() && this.order().pallets.length > 0);
   readonly spec = computed(() => plannerSpec(this.view()));
+  /** The order goes on the Deense kar: its words, its height range, its freight by hand. */
+  readonly kar = computed(() => isKarOrder(this.order()));
+  readonly words = computed(() => carrierWords(this.order().palletProfile));
   readonly lines = computed(() => plannerLines(this.view(), this.spec()));
   readonly problems = computed(() => this.lines().filter((line) => line.problem));
   /** How Automatisch counts; an older server knows only every product on pallets of its own. */
@@ -389,7 +457,9 @@ export class ShippingPlanner {
   readonly autoRows = computed(() => serverPallets(this.view(), this.lines(), this.spec()) ?? autoPallets(this.lines(), this.spec()));
   /** The rows only when they add up to the server's count: never two different counts on one screen. */
   readonly autoShown = computed(() => this.autoRows().length > 0 && palletCount(this.autoRows()) === this.autoCount());
-  readonly handRows = computed(() => handPallets(this.view(), this.lines(), this.spec()));
+  /** The catalogue by id: omdoos sizes for the packed heights of hand pallets and for the PACKED room hints. */
+  private readonly productMap = computed(() => new Map(this.products().flatMap((product) => (product.id == null ? [] : [[product.id, product] as const]))));
+  readonly handRows = computed(() => handPallets(this.view(), this.lines(), this.spec(), this.productMap()));
   readonly placed = computed(() => placements(this.order(), this.lines()));
   /**
    * Palletberekening's mix one tap away, only where Automatisch does not mix already and only on a
@@ -406,14 +476,23 @@ export class ShippingPlanner {
     }
     return counts;
   });
-  /** "+22 past": what still goes on without an extra pallet, on the product's own last pallet or, mixed, on the same pallets. */
-  readonly roomOf = computed(() => (this.rule() === 'MIXED'
-    ? mixedRoom(this.lines(), this.spec(), this.autoCount())
-    : new Map(this.lines().map((line) => [line.productId, line.cartonHeightCm === null ? 0 : line.room]))));
+  /**
+   * "+22 past": what still goes on without an extra pallet, on the product's own last pallet or, mixed, on the same
+   * pallets. None under PACKED: loaded as full as it goes, the count does not always rise with every omdoos (89 can take
+   * 2 pallets where 90 take 1), so "+N" would promise room for fewer that the count may not keep.
+   */
+  readonly roomOf = computed(() => {
+    const rule = this.rule();
+    if (rule === 'PACKED') return new Map<number, number>();
+    return rule === 'MIXED' ? mixedRoom(this.lines(), this.spec(), this.autoCount())
+      : new Map(this.lines().map((line) => [line.productId, line.cartonHeightCm === null ? 0 : line.room]));
+  });
   readonly cells = computed(() => (this.palletsMode() && !this.manual() ? this.lines().filter((line) => !line.problem) : this.lines()));
   readonly heightCm = computed(() => this.order().maxPalletHeightCm ?? Math.round(this.spec().maxHeightCm));
-  /** The highest height that can be picked: 260 cm for a europallet, 300 for the other types. */
+  /** The highest height that can be picked: 260 cm for a europallet, 300 for the other types and the kar. */
   readonly heightLimit = computed(() => palletHeightLimit(this.spec().profile));
+  /** The lowest: just above the base (16 cm, the kar 18). */
+  readonly minHeight = computed(() => minHeightCm(this.spec().profile));
   /**
    * "Standaard" (and an emptied field meaning it) while the document carries a height other than the
    * standard. A document from before 2026-11-07 has none, reads 260 and gets no button. The 220 cm of
@@ -421,12 +500,14 @@ export class ShippingPlanner {
    * ordered on it never moves by one tap, so it offers "Standaard" only on a concept nothing has come
    * from (the server's own line for its one-time move, as far as this screen knows it). An invoice
    * issued without mail and put back on concept has no sent date: its history says it (issued).
-   * Stepping or typing another height stays possible everywhere.
+   * Stepping or typing another height stays possible everywhere. The kar has one standard, 230 cm, and
+   * no older one (kar documents date from 2026-11-25).
    */
   readonly heightOverridden = computed(() => {
     const view = this.view();
     const order = view.order;
     const own = order.maxPalletHeightCm;
+    if (this.kar()) return own != null && own !== standardHeightCm(order.palletProfile);
     if (own == null || own === PALLET_MAX_HEIGHT_CM) return false;
     if (own !== PALLET_FORMER_STANDARD_CM) return true;
     return order.status === 'CONCEPT' && !order.sentAt && !this.issued() && !order.sourceQuoteId && !view.webOrder
@@ -434,6 +515,45 @@ export class ShippingPlanner {
   });
   /** Raised when a height from the field was not taken (the question below answered with Annuleren). */
   readonly heightField = signal(0);
+  /** The server counts with a spill and says which (totals.palletSpillCm): only then the Spill row shows. An older server counts without. */
+  readonly spillKnown = computed(() => this.view().priced.totals.palletSpillCm != null);
+  /**
+   * The spill picked for this document, in cm per side: what the draft stores (order.palletSpillCm), 0 for a document
+   * that stores none. The stepper shows this and nothing else; never the spill the figures were counted with, which
+   * can be 0 under a pick of 2 (spillNote) and would otherwise come back as the pick with the next step or save.
+   */
+  readonly spillCm = computed(() => pickedSpillCm(this.view()));
+  /** The spill the figures on screen were counted with (the server's, through plannerSpec): what the basis line names. */
+  readonly spillUsed = computed(() => specSpillCm(this.spec()));
+  readonly spillLimit = SPILL_LIMIT_CM;
+  /**
+   * "Standaard" (and an emptied field meaning it) only on a document that carries its own spill and it is not the
+   * standard's 2 cm. A document from before 2026-11-26 stores none, counts with 0 and gets no button: one tap must
+   * never re-count what was sent. Stepping or typing a spill stays possible wherever the height can be changed.
+   */
+  readonly spillOverridden = computed(() => {
+    const own = this.order().palletSpillCm;
+    return this.spillKnown() && own != null && own !== STANDARD_SPILL_CM;
+  });
+  /**
+   * The pick the figures on screen were counted for: it follows the pick, except while new figures are awaited
+   * (pricing), when it stays what it was. So a spill just stepped is never compared with the figures of the one before.
+   */
+  private readonly pricedPick = linkedSignal<{ pick: number; pricing: boolean }, number>({
+    source: () => ({ pick: this.spillCm(), pricing: this.pricing() }),
+    computation: (now, previous) => (now.pricing && previous ? previous.value : now.pick),
+  });
+  /**
+   * Why a picked spill does not count: with it the automatic count would need a carrier more than without, so the
+   * server priced the document without (2026-11-26; the pick itself stays stored). One calm line by the Spill row,
+   * only while the figures belong to the pick on screen; null otherwise.
+   */
+  readonly spillNote = computed(() => {
+    /* Read on every pass, also while nothing is set aside: pricedPick has to have seen the pick of the settled figures
+       before the next step, or its first look (while new figures are awaited) would take the stepped pick for theirs. */
+    const settled = this.pricedPick() === this.spillCm();
+    return settled && spillSetAside(this.view()) ? `Telt hier zonder spill: dat scheelt een ${this.words().one}.` : null;
+  });
   readonly showSwitch = computed(() => this.canEdit() && this.palletsMode() && this.lines().length > 0);
   readonly modeOptions = computed<SegmentOption[]>(() => [
     { id: 'auto', label: 'Automatisch' },
@@ -446,16 +566,30 @@ export class ShippingPlanner {
 
   readonly specText = computed(() => {
     if (!this.palletsMode()) return 'Losse dozen';
-    const text = `${this.spec().name} · max ${this.heightCm()} cm`;
-    if (this.canEdit() || !this.lines().length) return text;
-    return `${text} · ${this.manual() ? 'zelf ingedeeld' : 'automatisch'}`;
+    /* The load basis in one line; a spill is named only when the figures were counted with one ("… · max 260 cm · spill 2 cm"). */
+    const spill = this.spillUsed();
+    const parts = [this.spec().name, `max ${this.heightCm()} cm`];
+    if (spill > 0) parts.push(`spill ${spill.toLocaleString('nl-BE')} cm`);
+    if (!this.canEdit() && this.lines().length) parts.push(this.manual() ? 'zelf ingedeeld' : 'automatisch');
+    /* A phone wraps this line (the phone rule of .sp-hero__spec span): only between the parts and after the dot,
+       never inside a part ("… · spill 2" over a lone "cm") and never with the dot at the start of a line: the
+       spaces within a part and the one before each dot do not break. */
+    return parts.map((part) => part.replaceAll(' ', '\u00a0')).join('\u00a0· ');
   });
   readonly heroTitle = computed(() => {
     if (!this.lines().length) return 'Nog geen producten';
     if (!this.palletsMode()) return omdozen(this.view().priced.totals.cartons);
     const count = this.manual() ? this.order().pallets.length : this.autoCount();
     if (!count && this.problems().length) return 'Past niet';
-    return `${count.toLocaleString('nl-BE')} ${count === 1 ? 'pallet' : 'pallets'}`;
+    return `${count.toLocaleString('nl-BE')} ${carrierNoun(count, this.words())}`;
+  });
+  /** The "i" caption on the kar: as on pallets, without "telt de vracht jouw pallets" (a kar's freight is set by hand). */
+  readonly karCaption = computed(() => {
+    switch (this.rule()) {
+      case 'PACKED': return 'Automatisch laadt kar per kar zo vol mogelijk: eerst de eerste vol, kantelen mag; bij Zelf indelen kies jij wat waar staat.';
+      case 'MIXED': return 'Automatisch zet elk product in eigen lagen en stapelt die samen op zo weinig mogelijk karren; bij Zelf indelen kies jij wat waar staat.';
+      default: return 'Automatisch zet elk product op eigen karren en volgt de aantallen; bij Zelf indelen kies jij wat waar staat.';
+    }
   });
   readonly fill = computed(() => {
     if (!this.palletsMode()) return '';
@@ -463,7 +597,7 @@ export class ShippingPlanner {
   });
   readonly heroPill = computed<{ text: string; tone: string } | null>(() => {
     if (!this.palletsMode() || !this.lines().length) return null;
-    if (this.manual()) return layoutPill(checkLayout(this.view()));
+    if (this.manual()) return layoutPill(checkLayout(this.view(), this.productMap()), this.words());
     const misfits = this.problems().length;
     return misfits && this.autoCount() > 0 ? { text: `${misfits} past niet`, tone: 'warn' } : null;
   });
@@ -496,6 +630,11 @@ export class ShippingPlanner {
   /* ---- what is open */
   readonly infoOpen = signal(false);
   readonly loadOpen = signal(false);
+  /** The pallet (from 0) the 3D view opened on; null while it is shut. */
+  readonly view3d = signal<number | null>(null);
+  /** 3D shows the pallets listed here, once the catalogue's omdoos sizes are in. */
+  readonly can3d = computed(() => this.products().length > 0 && this.palletsMode()
+    && (this.manual() ? this.handRows().length > 0 : this.autoShown()));
   readonly sheetIndex = signal<number | null>(null);
   readonly sheetPallet = computed(() => {
     const index = this.sheetIndex();
@@ -505,8 +644,8 @@ export class ShippingPlanner {
   readonly cardMenu = signal<{ index: number; point: MenuPoint } | null>(null);
   readonly chipsFor = signal<number | null>(null);
   readonly detailFor = signal<number | null>(null);
-  /** After a pallet type change on a hand layout: offer to lay it out again. */
-  readonly profileOffer = signal(false);
+  /** After a pallet type change on a hand layout: offer to lay it out again ("Nieuw pallettype", "Nu op karren"). */
+  readonly profileOffer = signal<string | null>(null);
   readonly announcement = signal('');
 
   readonly placeItems = computed<ContextMenuItem[]>(() => {
@@ -515,17 +654,18 @@ export class ShippingPlanner {
     return [
       ...rows.map((row) => ({ id: String(row.index), label: row.label,
         hint: row.parts.length ? `${omdozen(row.cartons)} · ${Math.round(row.fill * 100)} %` : 'leeg' })),
-      { id: 'new', label: 'Nieuwe pallet', iconName: 'plus', divider: rows.length > 0 },
+      { id: 'new', label: `Nieuwe ${this.words().one}`, iconName: 'plus', divider: rows.length > 0 },
     ];
   });
   readonly cardMenuItems = computed<ContextMenuItem[]>(() => {
     const menu = this.cardMenu();
     if (!menu) return [];
     return [
+      { id: '3d', label: 'Bekijk in 3D', iconName: 'cube', disabled: !this.can3d() || this.pricing() },
       { id: 'edit', label: 'Soort en hoogte…', iconName: 'pallet' },
       { id: 'up', label: 'Naar voren', iconName: 'chevron-up', disabled: menu.index === 0 },
       { id: 'down', label: 'Naar achteren', iconName: 'chevron-down', disabled: menu.index >= this.handRows().length - 1 },
-      { id: 'remove', label: 'Pallet verwijderen', iconName: 'trash', danger: true, divider: true },
+      { id: 'remove', label: `${this.words().label} verwijderen`, iconName: 'trash', danger: true, divider: true },
     ];
   });
 
@@ -533,6 +673,9 @@ export class ShippingPlanner {
   private readonly toasts: number[] = [];
   /** What freight a switch to loose cartons replaced, so switching straight back restores it. */
   private looseSwitch: { strategy: FreightPricingStrategy; prefill: number | null } | null = null;
+  /** What freight the switch onto the Deense kar replaced (Vast bedrag took its place), so straight back onto a pallet restores it. */
+  /** What the switch onto the kar replaced, while this planner is open: the freight basis (null: it was Vast bedrag) and the height. */
+  private karSwitch: { strategy: FreightPricingStrategy | null; rate: number | null; height: number | null } | null = null;
   private drag: { id: number; from: number; x: number; y: number; scroller: HTMLElement | null } | null = null;
   readonly draggingIndex = signal<number | null>(null);
   readonly dropIndex = signal<number | null>(null);
@@ -555,6 +698,15 @@ export class ShippingPlanner {
     if (line.cartonHeightCm !== null) parts.push(`${Math.round(this.spec().baseHeightCm + line.cartonHeightCm * line.fullLayers)} cm`);
     if (line.weightLimited) parts.push('gewicht bepaalt');
     return parts.join(' · ');
+  }
+
+  /** The pallets in 3D, on this one (from 0); never on figures being worked out again. */
+  open3d(index: number): void {
+    if (!this.can3d() || this.pricing()) return;
+    this.sheetIndex.set(null);
+    this.cardMenu.set(null);
+    this.placeFor.set(null);
+    this.view3d.set(index);
   }
 
   toFreight(): void {
@@ -586,7 +738,7 @@ export class ShippingPlanner {
     }
     if (mode === 'auto' && this.manual()) {
       const snapshot = structuredClone(this.order().pallets);
-      this.profileOffer.set(false);
+      this.profileOffer.set(null);
       this.chipsFor.set(null);
       this.action.emit({ type: 'clear-layout' });
       this.undoable('Eigen indeling gewist', () => this.patch.emit({ pallets: snapshot }));
@@ -603,7 +755,7 @@ export class ShippingPlanner {
   redoLayout(): void {
     if (!this.canEdit() || this.pricing()) return;
     const snapshot = structuredClone(this.order().pallets);
-    this.profileOffer.set(false);
+    this.profileOffer.set(null);
     this.action.emit({ type: 'auto-layout' });
     this.undoable('Indeling opnieuw gemaakt', () => this.patch.emit({ pallets: snapshot }));
   }
@@ -623,7 +775,7 @@ export class ShippingPlanner {
         action = { ...action, cartons: Math.min((item?.cartons ?? 0) + free, Math.max(0, Math.floor(action.cartons || 0))) };
       }
     }
-    if (action.type === 'reorder-pallet') this.announce(`Pallet ${action.fromIndex + 1} verplaatst naar positie ${action.toIndex + 1}.`);
+    if (action.type === 'reorder-pallet') this.announce(`${this.words().label} ${action.fromIndex + 1} verplaatst naar positie ${action.toIndex + 1}.`);
     this.action.emit(action);
   }
 
@@ -642,7 +794,7 @@ export class ShippingPlanner {
   removePallet(index: number): void {
     const pallet = this.order().pallets[index];
     if (!this.canEdit() || !pallet) return;
-    const label = this.handRows()[index]?.label ?? `Pallet ${index + 1}`;
+    const label = this.handRows()[index]?.label ?? `${this.words().label} ${index + 1}`;
     const snapshot = structuredClone(this.order().pallets);
     this.sheetIndex.set(null);
     this.chipsFor.set(null);
@@ -662,7 +814,7 @@ export class ShippingPlanner {
     const target = index + direction;
     if (!this.canEdit() || target < 0 || target >= this.order().pallets.length) return false;
     this.action.emit({ type: 'move-pallet', index, direction });
-    this.announce(`Pallet ${index + 1} verplaatst naar positie ${target + 1}.`);
+    this.announce(`${this.words().label} ${index + 1} verplaatst naar positie ${target + 1}.`);
     return true;
   }
 
@@ -670,7 +822,8 @@ export class ShippingPlanner {
     const menu = this.cardMenu();
     this.cardMenu.set(null);
     if (!menu) return;
-    if (item.id === 'edit') this.sheetIndex.set(menu.index);
+    if (item.id === '3d') this.open3d(menu.index);
+    else if (item.id === 'edit') this.sheetIndex.set(menu.index);
     else if (item.id === 'up') this.move(menu.index, -1);
     else if (item.id === 'down') this.move(menu.index, 1);
     else if (item.id === 'remove') this.removePallet(menu.index);
@@ -727,6 +880,8 @@ export class ShippingPlanner {
   /** Pallets of the old type take the new one; the layout itself may no longer fit, so laying it out again is offered. */
   setPalletProfile(profile: PalletProfile): void {
     if (!this.canEdit() || profile === this.spec().profile) return;
+    /* Onto the Deense kar or back onto a pallet: another carrier, with its own height and freight. */
+    if (carrierOf(profile) !== carrierOf(this.spec().profile)) { this.switchCarrier(profile); return; }
     /* A height the new type does not allow comes down with it (a europallet stops at 260 cm): the server
        would refuse the switch otherwise. */
     const changes: ShippingOrderPatch = { palletProfile: profile };
@@ -735,27 +890,82 @@ export class ShippingPlanner {
     this.askBeforeLowering(limit, limit, () => this.switchProfile({ ...changes, maxPalletHeightCm: limit }));
   }
 
-  private switchProfile(changes: ShippingOrderPatch): void {
+  /**
+   * Onto the Deense kar, or back onto a pallet (2026-11-25), in one patch: the profile and the new carrier's
+   * standard height, sent along because the server keeps a document's height when none is sent (230 cm for the
+   * kar, 260 for a pallet: a Blok at 280 comes down without the question, the kar's limit is 300). Onto the kar
+   * the freight goes on Vast bedrag (Emre: "Vracht met de hand"): an amount already there stays, else he types it
+   * (a sent document's save waits for it, freightGap); Landentarief and the staffels count pallets. What the kar
+   * replaced is remembered while this planner is open: straight back onto a pallet, no amount typed in between,
+   * it returns; otherwise the freight stays as it is.
+   */
+  private switchCarrier(profile: PalletProfile): void {
+    const order = this.order();
+    const current = freightStrategy(order);
+    const changes: ShippingOrderPatch = { palletProfile: profile, maxPalletHeightCm: standardHeightCm(profile) };
+    this.looseSwitch = null;
+    if (carrierOf(profile) === 'kar') {
+      this.karSwitch = {
+        strategy: current === 'FIXED' ? null : current, rate: current === 'PER_CBM' ? order.freightRatePerCbmEur ?? null : null,
+        height: order.maxPalletHeightCm ?? null,
+      };
+      Object.assign(changes, {
+        freightPricingStrategy: 'FIXED', freightRatePerCbmEur: null, manualFreightEur: current === 'FIXED' ? order.manualFreightEur ?? null : null,
+      });
+    } else {
+      const back = this.karSwitch;
+      this.karSwitch = null;
+      if (back?.strategy && current === 'FIXED' && order.manualFreightEur == null) {
+        Object.assign(changes, { freightPricingStrategy: back.strategy, freightRatePerCbmEur: back.rate, manualFreightEur: null });
+      }
+      /* Straight back, the kar's height untouched: the height the document had (a sent quote at 220 keeps counting at 220). */
+      if (back && back.height !== null && this.heightCm() === standardHeightCm(this.spec().profile)) {
+        changes.maxPalletHeightCm = Math.min(back.height, palletHeightLimit(profile));
+      }
+    }
+    this.switchProfile(changes, carrierOf(profile) === 'kar' ? 'Nu op karren' : 'Nu op pallets');
+  }
+
+  /** Hand pallets of the old type take the new one; across pallet and kar "Pallet n" becomes "Kar n" (and back). */
+  private switchProfile(changes: ShippingOrderPatch, offer = 'Nieuw pallettype'): void {
     const pallets = this.order().pallets;
     if (!pallets.length) { this.patch.emit(changes); return; }
     const from = palletTypeLabel(this.spec().profile);
     const to = palletTypeLabel(changes.palletProfile!);
+    const retyped = pallets.map((pallet) => (normalizeManualPalletType(pallet.type) === from ? { ...pallet, type: to } : pallet));
+    const carrier = carrierOf(changes.palletProfile);
+    /* Across pallet and kar a measured height belonged to the other load: it goes (the server would refuse one over the new height). */
     this.patch.emit({ ...changes,
-      pallets: pallets.map((pallet) => (normalizeManualPalletType(pallet.type) === from ? { ...pallet, type: to } : pallet)) });
-    this.profileOffer.set(true);
+      pallets: carrier === carrierOf(this.spec().profile) ? retyped
+        : relabelPallets(retyped.map((pallet) => ({ ...pallet, heightCm: null })), carrierWords(changes.palletProfile).label) });
+    this.profileOffer.set(offer);
   }
 
   /**
-   * ±10 cm or typed, within the bounds of the pallet type; "Standaard" or an emptied field (only offered
-   * while heightOverridden) sends the standard's number: the server keeps a document's own height when
-   * none is sent.
+   * ±10 cm or typed, within the bounds of the pallet type (the kar: 18-300 cm); "Standaard" or an emptied
+   * field (only offered while heightOverridden) sends the standard's number, 260 or the kar's 230: the
+   * server keeps a document's own height when none is sent.
    */
   setMaxHeight(value: number | null): void {
     if (!this.canEdit()) return;
-    const height = value === null ? PALLET_MAX_HEIGHT_CM : clampPalletHeight(value, this.spec().profile);
+    const height = value === null ? standardHeightCm(this.spec().profile) : clampPalletHeight(value, this.spec().profile);
     const limit = this.heightLimit();
     if (this.heightCm() <= limit) { this.patch.emit({ maxPalletHeightCm: height }); return; }
     this.askBeforeLowering(height, limit, () => this.patch.emit({ maxPalletHeightCm: height }));
+  }
+
+  /**
+   * The spill, ±1 cm or typed, 0 to 5 cm; "Standaard" or an emptied field (only offered while spillOverridden)
+   * sends the standard's number, 2: the server keeps a document's own spill when none is sent. The same lock as
+   * the height (canEdit). A number that is the document's pick already changes nothing: a document without a
+   * stored spill is not given one by a typed 0, and a pick of 2 that the server counted without stays 2 (the step
+   * down from it sends 1, never the 0 the figures were counted with).
+   */
+  setSpill(value: number | null): void {
+    if (!this.canEdit() || !this.spillKnown()) return;
+    const spill = value === null ? STANDARD_SPILL_CM : clampSpill(value);
+    if (spill === this.spillCm()) return;
+    this.patch.emit({ palletSpillCm: spill });
   }
 
   /**

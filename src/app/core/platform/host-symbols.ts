@@ -17,7 +17,7 @@ export const HOST_SYMBOLS: Readonly<Record<string, string>> = {
   customers: 'person.2', suppliers: 'truck.box', truck: 'truck.box', tag: 'tag', search: 'magnifyingglass', info: 'info.circle',
   tick: 'checkmark.circle', list: 'list.bullet', folder: 'folder', barcode: 'barcode', grid: 'square.grid.2x2',
   download: 'square.and.arrow.down', pdf: 'doc.richtext', document: 'doc', book: 'book', trash: 'trash',
-  layers: 'square.stack.3d.up', pallet: 'square.stack.3d.up', globe: 'globe', plus: 'plus', refresh: 'arrow.clockwise', camera: 'camera',
+  layers: 'square.stack.3d.up', pallet: 'square.stack.3d.up', cube: 'cube', globe: 'globe', plus: 'plus', refresh: 'arrow.clockwise', camera: 'camera',
   calendar: 'calendar', check: 'checkmark', filter: 'line.3.horizontal.decrease', recent: 'clock', archive: 'archivebox',
   restore: 'arrow.uturn.backward', share: 'square.and.arrow.up', upload: 'arrow.up.circle', image: 'photo', eye: 'eye',
   pencil: 'pencil', chevron: 'chevron.right', 'chevron-left': 'chevron.left', 'chevron-right': 'chevron.right',
@@ -26,6 +26,7 @@ export const HOST_SYMBOLS: Readonly<Record<string, string>> = {
   move: 'arrowshape.turn.up.right', link: 'link', unlink: 'minus.circle', alert: 'exclamationmark.triangle',
   auto: 'wand.and.stars', 'arrow-in': 'arrow.down.left', 'arrow-out': 'arrow.up.right', clip: 'paperclip', repeat: 'repeat',
   grip: 'line.3.horizontal', settings: 'gearshape', bell: 'bell',
+  mail: 'envelope', inbox: 'tray', send: 'paperplane', reply: 'arrowshape.turn.up.left', star: 'star', 'star-fill': 'star.fill',
 };
 
 /** Action words → SF Symbol, for items that are words in the web (Bewerken, Bestellen, Opslaan…). */

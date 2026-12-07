@@ -17,6 +17,22 @@ import type { CartonDto, OrderStep, PalletProfile, Product } from '../../core/ap
  *   needs more pallets than every product on pallets of its own.
  * - A Deense kar (karSpec) is counted as a pallet with its own floor, height
  *   and weight, so every pallet rule below holds for it too.
+ * - Spill (2026-11-26): an omdoos may stick out a few cm past the floor. A
+ *   layer is therefore counted on the load floor (loadFloor: the floor plus
+ *   the spill on both sides; the kar across its width only) and laid centred
+ *   on the real one. Nothing else in the counting changes, and without spill
+ *   every figure is what it was.
+ * - Palletberekening may also lay an omdoos on its side (palletFitTurnable):
+ *   the best of the three standing sides, upright on a tie. The backend and
+ *   a quote count upright and lay an omdoos down only when it fits no pallet
+ *   upright (palletFit; Emre 2026-11-20: "alleen als het moet"). With
+ *   "Omdozen mogen kantelen" off, Palletberekening counts upright only
+ *   (palletFitUpright).
+ * - These fits are whole layers on ONE side. A full carrier, as cards, tiles,
+ *   the product page and the catalogue show it since 2026-11-27, is the
+ *   packer's (pallet-full.ts fullLoad): stacks side by side on any allowed
+ *   side, at least these layers (12 Steelrozen - Display at 230 cm: 14, where
+ *   the layers count 10 upright and 12 on the side).
  * - A container takes loose cartons: each product's own capacity (the hand
  *   count where one was confirmed, else full cartons on the practical
  *   volumes of the backend's ContainerType), a mix as the sum of the shares.
@@ -42,8 +58,26 @@ export const PALLET_HEIGHT_LIMIT_CM = 300;
 /** A europallet is loaded at most 2,60 m high, the pallet included (Emre, 2026-11-10); the backend refuses a new pick above it. */
 export const EURO_PALLET_HEIGHT_LIMIT_CM = 260;
 
-/** The highest height that can be picked for a pallet type. */
+/**
+ * Spill (Emre, 2026-11-26: "Je mag ook standaard maximaal 2cm spill doen. De spill willen wij ook kunnen
+ * aanpassen"): how far an omdoos may stick out past an edge of the floor, in whole cm per side. The standard
+ * is 2 cm, as the backend's: Palletberekening, the catalogue and a NEW sales document count with it. A document
+ * keeps the spill it stores; one from before 2026-11-26 stores none, which is 0, never the standard. It never
+ * applies to the height.
+ */
+export const STANDARD_SPILL_CM = 2;
+/** The most spill that can be picked (the backend refuses more). */
+export const SPILL_LIMIT_CM = 5;
+
+/** A picked spill within the bounds: whole centimetres, 0 to SPILL_LIMIT_CM; anything else reads 0. */
+export function clampSpill(value: number | null | undefined): number {
+  if (value == null || !Number.isFinite(value)) return 0;
+  return Math.min(SPILL_LIMIT_CM, Math.max(0, Math.round(value)));
+}
+
+/** The highest height that can be picked for a pallet type, or the Deense kar (KAR_HEIGHT_LIMIT_CM). */
 export function palletHeightLimit(profile: PalletProfile): number {
+  if (profile === 'DEENSE_KAR') return KAR_HEIGHT_LIMIT_CM;
   return profile === 'EURO_120X80' ? EURO_PALLET_HEIGHT_LIMIT_CM : PALLET_HEIGHT_LIMIT_CM;
 }
 
@@ -66,24 +100,89 @@ export const PALLET_CHOICES: readonly PalletChoice[] = [
 ];
 
 export interface PalletSpec {
+  /** The floor as it is, what screens and documents name ("120 × 80"); the count reads loadFloor(spec). */
   lengthCm: number;
   widthCm: number;
   baseHeightCm: number;
   /** The loaded height, the wood included. */
   maxHeightCm: number;
   maxWeightKg: number;
+  /** Spill along the length: how far an omdoos may pass each short end of the floor, in cm. Absent: 0. Always 0 on the Deense kar. */
+  spillLengthCm?: number;
+  /** Spill across the width: how far an omdoos may pass each long side of the floor, in cm. Absent: 0. */
+  spillWidthCm?: number;
 }
 
-export function palletSpec(profile: PalletProfile, maxHeightCm: number): PalletSpec {
+type SpillAxes = Pick<PalletSpec, 'spillLengthCm' | 'spillWidthCm'>;
+
+function spillOn(value: number | null | undefined): number {
+  return value != null && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * A carrier's spill per axis: past every edge on a pallet, on the Deense kar only across its width (Emre,
+ * 2026-11-26: "alleen lange zijden"; its posts stand at the short ends). Nothing at 0, so a spec without
+ * spill is what it was before there was one.
+ */
+export function spillAxes(profile: PalletProfile | null | undefined, spillCm: number | null | undefined): SpillAxes {
+  const spill = spillOn(spillCm);
+  if (!spill) return {};
+  return profile === 'DEENSE_KAR' ? { spillLengthCm: 0, spillWidthCm: spill } : { spillLengthCm: spill, spillWidthCm: spill };
+}
+
+/** The spill a spec was made with, as it is set and named ("spill 2 cm"): cm per side, 0 without. */
+export function specSpillCm(spec: SpillAxes): number {
+  return Math.max(spillOn(spec.spillLengthCm), spillOn(spec.spillWidthCm));
+}
+
+/**
+ * Parts joined with " · " for a line that wraps on a phone: a number stays with its unit and the word before it
+ * ("max 260 cm", "spill 2 cm", "kar 127 × 54,5") and a dot with what it follows, so no line starts with a dot
+ * or holds a lone "cm". A long floor name may still break between its words ("Deense" / "kar 127 × 54,5").
+ */
+export function joinUnbroken(parts: readonly string[]): string {
+  const glued = (part: string) => {
+    const words = part.split(' ');
+    return words.slice(1).reduce((text, word, index) => text + (/[\d×]$/.test(words[index]) || /^[\d×]/.test(word) ? '\u00a0' : ' ') + word, words[0]);
+  };
+  return parts.map(glued).join('\u00a0· ');
+}
+
+/** The floor the count reads, and where the real floor lies in it. */
+export interface LoadFloor {
+  lengthCm: number;
+  widthCm: number;
+  /** The real floor's corner seen from the load floor's: a place counted on the load floor, minus this, is the place on the real floor. */
+  offsetXCm: number;
+  offsetZCm: number;
+}
+
+/**
+ * The load floor: the real floor with the spill added on both sides of an axis (europallet at 2 cm: 124 × 84,
+ * the kar: 127 × 58,5). Every count that reads the floor reads this one (palletFitUpright, layerSlots, the
+ * packer's deck: packDeck), exactly as the backend's PalletSpec does, so both give one number. Without spill it
+ * is the floor itself. What is counted on it is laid centred on the real floor, so nothing passes an edge by
+ * more than the spill.
+ */
+export function loadFloor(spec: Pick<PalletSpec, 'lengthCm' | 'widthCm' | 'spillLengthCm' | 'spillWidthCm'>): LoadFloor {
+  const x = spillOn(spec.spillLengthCm);
+  const z = spillOn(spec.spillWidthCm);
+  return { lengthCm: spec.lengthCm + 2 * x, widthCm: spec.widthCm + 2 * z, offsetXCm: x, offsetZCm: z };
+}
+
+/** A pallet type's spec at this height and spill (cm per side, 0 without); the Deense kar (an order's DEENSE_KAR) is karSpec. */
+export function palletSpec(profile: PalletProfile, maxHeightCm: number, spillCm = 0): PalletSpec {
+  if (profile === 'DEENSE_KAR') return karSpec(maxHeightCm, spillCm);
   const choice = PALLET_CHOICES.find((candidate) => candidate.id === profile) ?? PALLET_CHOICES[0];
   return {
     lengthCm: choice.lengthCm, widthCm: choice.widthCm, baseHeightCm: PALLET_BASE_HEIGHT_CM,
-    maxHeightCm, maxWeightKg: PALLET_MAX_WEIGHT_KG,
+    maxHeightCm, maxWeightKg: PALLET_MAX_WEIGHT_KG, ...spillAxes(choice.id, spillCm),
   };
 }
 
-/** A picked maximum height within the bounds: above the wood, at most what the pallet type allows, whole centimetres. */
+/** A picked maximum height within the bounds: above the wood, at most what the pallet type allows, whole centimetres (a kar: clampKarHeight). */
 export function clampPalletHeight(value: number, profile: PalletProfile): number {
+  if (profile === 'DEENSE_KAR') return clampKarHeight(value);
   const limit = palletHeightLimit(profile);
   if (!Number.isFinite(value)) return Math.min(PALLET_MAX_HEIGHT_CM, limit);
   return Math.min(limit, Math.max(Math.ceil(PALLET_BASE_HEIGHT_CM + 1), Math.round(value)));
@@ -99,28 +198,100 @@ export type CarrierKind = 'pallet' | 'kar';
  * pot-plant trolley. Its product sheet (CC_Feb25EN) gives 1350 × 565 ×
  * 1900 mm outside, 1270 × 545 × 1735 mm inside, and 450 kg UDL in total
  * with 60 kg per shelf. The omdozen are stacked on the base plate between
- * the posts: 127 × 54,5 cm, up to the top of the posts at 190 cm from the
- * floor. The 16,5 cm under the inside height counts as the pallet's wood
- * does, so a height reads the same way for both. The load is at most 450 kg.
- * Shelves are not counted, because one shelf carries only 60 kg.
+ * the posts: 127 × 54,5 cm. The 16,5 cm under the inside height counts as
+ * the pallet's wood does, so a height reads the same way for both. The load
+ * is at most 450 kg. Shelves are not counted, because one shelf carries only
+ * 60 kg. The standard loading height is 230 cm from the floor, above the
+ * posts' 190 cm, and it can be set higher or lower (Emre, 2026-11-15; from
+ * 12 to 15 November it was 190 cm and could not go higher).
  */
 export const KAR_LENGTH_CM = 127;
 export const KAR_WIDTH_CM = 54.5;
 export const KAR_BASE_HEIGHT_CM = 16.5;
-export const KAR_MAX_HEIGHT_CM = 190;
+/** The top of the posts. */
+export const KAR_POST_HEIGHT_CM = 190;
+export const KAR_MAX_HEIGHT_CM = 230;
+/** The standard of 12 to 15 November 2026: a device that still holds it never picked a height. */
+export const KAR_FORMER_STANDARD_CM = 190;
+/** The highest pick, as for a blokpallet. */
+export const KAR_HEIGHT_LIMIT_CM = 300;
 export const KAR_MAX_WEIGHT_KG = 450;
 
-export function karSpec(maxHeightCm: number): PalletSpec {
+/** The kar at this height; a spill (cm per side, 0 without) counts across its width only (spillAxes). */
+export function karSpec(maxHeightCm: number, spillCm = 0): PalletSpec {
   return {
     lengthCm: KAR_LENGTH_CM, widthCm: KAR_WIDTH_CM, baseHeightCm: KAR_BASE_HEIGHT_CM,
-    maxHeightCm, maxWeightKg: KAR_MAX_WEIGHT_KG,
+    maxHeightCm, maxWeightKg: KAR_MAX_WEIGHT_KG, ...spillAxes('DEENSE_KAR', spillCm),
   };
 }
 
-/** A picked loading height for the kar: above the base plate, at most the top of the posts, whole centimetres. */
+/** A picked loading height for the kar: above the base plate, at most the limit, whole centimetres. */
 export function clampKarHeight(value: number): number {
   if (!Number.isFinite(value)) return KAR_MAX_HEIGHT_CM;
-  return Math.min(KAR_MAX_HEIGHT_CM, Math.max(Math.ceil(KAR_BASE_HEIGHT_CM + 1), Math.round(value)));
+  return Math.min(KAR_HEIGHT_LIMIT_CM, Math.max(Math.ceil(KAR_BASE_HEIGHT_CM + 1), Math.round(value)));
+}
+
+/**
+ * The Deense kar as a sales order can go on it (2026-11-25, Emre: "ook hier deense kar kunnen
+ * selecteren"): the profile DEENSE_KAR next to the three pallet types in Transport & levering ›
+ * Lading. Never in PALLET_CHOICES: that is Palletberekening's Pallettype, beside its own
+ * Pallet | Deense kar switch. The figures are karSpec's (the backend's PalletSpec.deenseKar()).
+ */
+export const KAR_CHOICE: PalletChoice = {
+  id: 'DEENSE_KAR', label: 'Deense kar', short: 'Kar', size: '127 × 54,5', lengthCm: KAR_LENGTH_CM, widthCm: KAR_WIDTH_CM,
+};
+
+/** What a sales order can go on: the three pallet types, then the Deense kar. */
+export const ORDER_LOAD_CHOICES: readonly PalletChoice[] = [...PALLET_CHOICES, KAR_CHOICE];
+
+/** An order's profile as a choice; an unknown or missing one reads as the europallet, as the server does. */
+export function loadChoice(profile: PalletProfile | null | undefined): PalletChoice {
+  return ORDER_LOAD_CHOICES.find((choice) => choice.id === profile) ?? PALLET_CHOICES[0];
+}
+
+/** Which carrier an order's profile is: the Deense kar, or a pallet of one of the three types. */
+export function carrierOf(profile: PalletProfile | null | undefined): CarrierKind {
+  return profile === 'DEENSE_KAR' ? 'kar' : 'pallet';
+}
+
+/** The standard loading height a document takes when it goes on this profile: 230 cm on the kar, 260 on a pallet. */
+export function standardHeightCm(profile: PalletProfile | null | undefined): number {
+  return profile === 'DEENSE_KAR' ? KAR_MAX_HEIGHT_CM : PALLET_MAX_HEIGHT_CM;
+}
+
+/** The lowest height that can be picked, just above the base: 18 cm on the kar, 16 on a pallet. */
+export function minHeightCm(profile: PalletProfile | null | undefined): number {
+  return Math.ceil((profile === 'DEENSE_KAR' ? KAR_BASE_HEIGHT_CM : PALLET_BASE_HEIGHT_CM) + 1);
+}
+
+/** The words of what the omdozen go on: "3 pallets", "3 karren", "Kar 2". */
+export interface CarrierWords {
+  one: string;
+  other: string;
+  /** The card's row and the settings' name: "Pallet", "Deense kar". */
+  title: string;
+  /** The plan's list: "Pallets", "Karren". */
+  list: string;
+  /** A numbered one: "Pallet 2", "Kar 2" (Palletberekening's "Kar 1 · vol", an order's hand karren). */
+  label: string;
+}
+
+/** One set of words for Palletberekening, the order screens and the 3D. */
+export const CARRIER_WORDS: Readonly<Record<CarrierKind, CarrierWords>> = {
+  pallet: { one: 'pallet', other: 'pallets', title: 'Pallet', list: 'Pallets', label: 'Pallet' },
+  kar: { one: 'kar', other: 'karren', title: 'Deense kar', list: 'Karren', label: 'Kar' },
+};
+
+export const CARRIERS: readonly CarrierKind[] = ['pallet', 'kar'];
+
+/** The words of an order's carrier: kar / karren on DEENSE_KAR, pallet / pallets otherwise. */
+export function carrierWords(profile: PalletProfile | null | undefined): CarrierWords {
+  return CARRIER_WORDS[carrierOf(profile)];
+}
+
+/** "pallet" or "pallets", "kar" or "karren", for a count. */
+export function carrierNoun(count: number, words: CarrierWords): string {
+  return count === 1 ? words.one : words.other;
 }
 
 export type ContainerId = '20GP' | '40GP' | '40HQ';
@@ -151,10 +322,17 @@ export interface PalletFit {
   limitedBy: 'hoogte' | 'gewicht' | null;
   /** Why nothing fits, in the backend's words; null when something does. */
   problem: string | null;
+  /** The omdoos's size that stands up: its height, or on its side its width or length. */
+  upCm: number;
+  /** Which side stands up: 'h' upright, 'w' on its long side, 'l' on its end. */
+  up: CartonUp;
 }
 
+/** Which of the omdoos's sizes stands up. */
+export type CartonUp = 'h' | 'w' | 'l';
+
 function none(problem: string): PalletFit {
-  return { perLayer: 0, layers: 0, cartonsPerPallet: 0, heightCm: 0, limitedBy: null, problem };
+  return { perLayer: 0, layers: 0, cartonsPerPallet: 0, heightCm: 0, limitedBy: null, problem, upCm: 0, up: 'h' };
 }
 
 function positive(value: number | null | undefined): value is number {
@@ -187,13 +365,17 @@ function bestRows(primary: number, secondary: number, boxLength: number, boxWidt
   return best;
 }
 
-/** How many cartons of one size go on one pallet: PalletCalculator.fit. */
-export function palletFit(carton: CartonSize, pallet: PalletSpec): PalletFit {
+/**
+ * How many cartons of one size go on one pallet standing upright: PalletCalculator's upright fit. A layer is
+ * counted on the load floor (the floor plus the pallet's spill, loadFloor); the height and the weight are not.
+ */
+export function palletFitUpright(carton: CartonSize, pallet: PalletSpec): PalletFit {
   const { lengthCm, widthCm, heightCm } = carton;
   if (!positive(lengthCm) || !positive(widthCm) || !positive(heightCm)) return none('afmetingen ontbreken');
+  const floor = loadFloor(pallet);
   const perLayer = Math.max(
-    bestRows(pallet.lengthCm, pallet.widthCm, lengthCm, widthCm),
-    bestRows(pallet.widthCm, pallet.lengthCm, lengthCm, widthCm));
+    bestRows(floor.lengthCm, floor.widthCm, lengthCm, widthCm),
+    bestRows(floor.widthCm, floor.lengthCm, lengthCm, widthCm));
   if (perLayer <= 0) return none('doos past niet op de pallet');
 
   const layersByHeight = Math.max(0, floorDiv(pallet.maxHeightCm - pallet.baseHeightCm, heightCm));
@@ -208,7 +390,108 @@ export function palletFit(carton: CartonSize, pallet: PalletSpec): PalletFit {
     heightCm: round(pallet.baseHeightCm + heightCm * layers, 1),
     limitedBy: weightCapacity < heightCapacity ? 'gewicht' : 'hoogte',
     problem: null,
+    upCm: heightCm,
+    up: 'h',
   };
+}
+
+/**
+ * The omdoos's footprint and standing size for a side: upright (h), on its
+ * long side (w: the width stands, the height lies across), on its end (l).
+ */
+export function cartonStanding(carton: Pick<CartonDto, 'lengthCm' | 'widthCm' | 'heightCm'>, up: CartonUp):
+  { lengthCm: number; widthCm: number; heightCm: number } {
+  const length = carton.lengthCm ?? 0; const width = carton.widthCm ?? 0; const height = carton.heightCm ?? 0;
+  return up === 'w' ? { lengthCm: length, widthCm: height, heightCm: width }
+    : up === 'l' ? { lengthCm: height, widthCm: width, heightCm: length }
+      : { lengthCm: length, widthCm: width, heightCm: height };
+}
+
+/**
+ * How many cartons go on one pallet as the backend and a quote count them (PalletCalculator.fit):
+ * upright; only an omdoos that fits no pallet upright (too wide or too high) is laid down, on its
+ * long side or on its end, whichever takes the most omdozen, the lower load on a tie.
+ */
+export function palletFit(carton: CartonSize, pallet: PalletSpec): PalletFit {
+  const upright = palletFitUpright(carton, pallet);
+  if (upright.cartonsPerPallet > 0 || upright.problem === 'afmetingen ontbreken') return upright;
+  let best = upright;
+  for (const up of ['w', 'l'] as const) {
+    const fit = palletFitUpright({ ...cartonStanding(carton, up), weightKg: carton.weightKg }, pallet);
+    const more = fit.cartonsPerPallet > best.cartonsPerPallet
+      || (fit.cartonsPerPallet === best.cartonsPerPallet && fit.cartonsPerPallet > 0 && fit.heightCm < best.heightCm - EPSILON);
+    if (more) best = { ...fit, up };
+  }
+  return best;
+}
+
+/**
+ * palletFitUpright with the omdoos also on its side: the side that takes the most
+ * omdozen, the lower load on a tie, upright before a side. Palletberekening
+ * counts so when omdozen may be laid down; a quote lays one down only when it must.
+ */
+export function palletFitTurnable(carton: CartonSize, pallet: PalletSpec): PalletFit {
+  let best = palletFitUpright(carton, pallet);
+  for (const up of ['w', 'l'] as const) {
+    const standing = cartonStanding(carton, up);
+    if (standing.lengthCm === carton.lengthCm && standing.widthCm === carton.widthCm) continue;
+    const fit = palletFitUpright({ ...standing, weightKg: carton.weightKg }, pallet);
+    const more = fit.cartonsPerPallet > best.cartonsPerPallet
+      || (fit.cartonsPerPallet === best.cartonsPerPallet && fit.cartonsPerPallet > 0 && fit.heightCm < best.heightCm - EPSILON);
+    if (more) best = { ...fit, up };
+  }
+  return best;
+}
+
+/** One omdoos's place in a layer: from the pallet's corner, along its length (x) and its width (z). */
+export interface LayerSlot { x: number; z: number; lengthCm: number; widthCm: number }
+
+/**
+ * Where the perLayer omdozen of palletFitUpright lie: the rows of bestRows in the
+ * direction that gave the most, counted on the load floor (loadFloor) and centred on
+ * the real one. A layer wider than the real floor hangs over evenly on both sides, at
+ * most the spill of that axis (a place can then be below 0, down to minus the spill).
+ * The 3D view lays a computed layer with it.
+ */
+export function layerSlots(footprint: { lengthCm: number; widthCm: number },
+  pallet: Pick<PalletSpec, 'lengthCm' | 'widthCm' | 'spillLengthCm' | 'spillWidthCm'>): LayerSlot[] {
+  const build = (primary: number, secondary: number, along: boolean): LayerSlot[] => {
+    const box = footprint.lengthCm; const side = footprint.widthCm;
+    let best = -1; let bestStraight = 0;
+    const maxStraightRows = floorDiv(secondary, side);
+    for (let straightRows = 0; straightRows <= maxStraightRows; straightRows++) {
+      const remaining = secondary - side * straightRows;
+      const rotatedRows = remaining < 0 ? 0 : floorDiv(remaining, box);
+      const total = straightRows * floorDiv(primary, box) + rotatedRows * floorDiv(primary, side);
+      if (total > best) { best = total; bestStraight = straightRows; }
+    }
+    const slots: LayerSlot[] = [];
+    const push = (a: number, b: number, alongA: number, alongB: number) => slots.push(along
+      ? { x: a, z: b, lengthCm: alongA, widthCm: alongB } : { x: b, z: a, lengthCm: alongB, widthCm: alongA });
+    for (let row = 0; row < bestStraight; row++) {
+      for (let at = 0; at < floorDiv(primary, box); at++) push(at * box, row * side, box, side);
+    }
+    const rotatedRows = Math.max(0, floorDiv(secondary - side * bestStraight, box));
+    for (let row = 0; row < rotatedRows; row++) {
+      for (let at = 0; at < floorDiv(primary, side); at++) push(at * side, bestStraight * side + row * box, side, box);
+    }
+    return slots;
+  };
+  const floor = loadFloor(pallet);
+  const alongLength = build(floor.lengthCm, floor.widthCm, true);
+  const alongWidth = build(floor.widthCm, floor.lengthCm, false);
+  const slots = alongWidth.length > alongLength.length ? alongWidth : alongLength;
+  if (!slots.length) return slots;
+  const usedX = Math.max(...slots.map((slot) => slot.x + slot.lengthCm));
+  const usedZ = Math.max(...slots.map((slot) => slot.z + slot.widthCm));
+  /* The centring rounded once, to 0.01 cm: rounded place by place (the 3D view keeps 0.01 cm), two
+     neighbours of 33,33 cm could overlap by 0.01 cm and one then stood on the other. Centred on the real
+     floor: never below 0 without spill, never further out than the spill with it. */
+  const lowX = floor.offsetXCm > 0 ? -floor.offsetXCm : 0;
+  const lowZ = floor.offsetZCm > 0 ? -floor.offsetZCm : 0;
+  const offsetX = round(Math.max(lowX, (pallet.lengthCm - usedX) / 2), 2);
+  const offsetZ = round(Math.max(lowZ, (pallet.widthCm - usedZ) / 2), 2);
+  return slots.map((slot) => ({ ...slot, x: slot.x + offsetX, z: slot.z + offsetZ }));
 }
 
 function round(value: number, decimals: number): number {
@@ -374,6 +657,15 @@ export interface PlanLine {
   cartonHeightCm: number;
   /** 0 when unknown: the height alone decides. */
   cartonWeightKg: number;
+  /**
+   * A full carrier of this omdoos as the packer loads it (pallet-full.ts fullLoad, 2026-11-27), at least
+   * fit.cartonsPerPallet; absent: the fit's own count. The whole layers here (planPallets, shareOnePallet,
+   * separatePallets) never read it, as the server's mixedPallets does not: it says when a carrier is full,
+   * how much one more carrier holds, and what one product alone fills.
+   */
+  fullCartons?: number;
+  /** The most ONE carrier of it takes on its own (pallet-full.ts FullLoad.alone), at least fullCartons: a plan's only carrier is full at it. */
+  aloneCartons?: number;
 }
 
 export interface PalletPart {
@@ -390,8 +682,10 @@ export interface PlannedPallet {
   weightKg: number;
   /** The larger of the height and the weight share, 0 to 1. */
   fill: number;
-  /** One product at its cartonsPerPallet. */
+  /** One product at its cartonsPerPallet; a pallet loaded as full as it goes also at 99,5 % (pallet-packed-plan.ts). */
   full: boolean;
+  /** Loaded as full as it goes (pallet-packed-plan.ts): its products stand side by side, not in whole layers stacked. */
+  packed?: boolean;
 }
 
 interface Stack { parts: PalletPart[]; heightCm: number; weightKg: number }
@@ -501,17 +795,19 @@ export function planPallets(lines: readonly PlanLine[], pallet: PalletSpec): Pla
  * the largest number up to one full pallet of it for which a fresh plan
  * keeps the count. Every try is a whole re-plan, the cap to pallets of their
  * own included, and only a tried number is kept, so an offer never promises
- * room the plan then does not find.
+ * room the plan then does not find. `plan` counts a try: planPallets, or
+ * Palletberekening's bestPlan (as full as it goes, pallet-packed-plan.ts).
  */
-export function roomWithoutExtraPallet(lines: readonly PlanLine[], key: number, pallet: PalletSpec, count: number): number {
+export function roomWithoutExtraPallet(lines: readonly PlanLine[], key: number, pallet: PalletSpec, count: number,
+  plan: (lines: readonly PlanLine[]) => number = (tried) => planPallets(tried, pallet).length): number {
   const index = lines.findIndex((line) => line.key === key);
   const line = lines[index];
   if (!line || count <= 0 || line.fit.cartonsPerPallet <= 0 || !(line.cartonHeightCm > 0)) return 0;
-  const keepsCount = (extra: number) => planPallets(
-    lines.map((candidate, at) => (at === index ? { ...candidate, cartons: candidate.cartons + extra } : candidate)),
-    pallet).length <= count;
+  const keepsCount = (extra: number) => plan(
+    lines.map((candidate, at) => (at === index ? { ...candidate, cartons: candidate.cartons + extra } : candidate))) <= count;
   let low = 0;
-  let high = line.fit.cartonsPerPallet;
+  /* Up to one full carrier of it: the packer's where it takes more than the layers (only a tried number is kept). */
+  let high = Math.max(line.fit.cartonsPerPallet, line.fullCartons ?? 0);
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
     if (keepsCount(middle)) low = middle;

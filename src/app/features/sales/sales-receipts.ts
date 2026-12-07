@@ -9,6 +9,7 @@ import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
 import { SalesPeppolPanel } from './sales-peppol-panel';
 import { SalesApi } from '../../core/api/sales-api';
 import { DateField } from '../../shared/date-field';
+import { TimeField } from '../../shared/time-field';
 import { EurPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
 import { isPartnerDocument } from './sales-payment-state';
@@ -16,6 +17,7 @@ import { salesAllProductsUnavailable } from './sales-line-availability';
 import { ReceiptDraft, receiptLocalParts, receiptRequest } from '../../shared/received-at';
 import { companyReceiptAccount, receiptAccountChoices, receiptAccountValue, type ReceiptBankAccount } from './receipt-bank-account';
 import { creditNoteSettlement, isCreditNote, isOffsetPayment } from './sales-credit-note';
+import { leaveInvoice } from './sales-invoice-minimum';
 
 /**
  * Money on a claim document. An invoice shows 'Ontvangen & open'; a credit
@@ -26,7 +28,7 @@ import { creditNoteSettlement, isCreditNote, isOffsetPayment } from './sales-cre
 @Component({
   selector: 'app-sales-receipts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, DateField, EurPipe, Sheet, BankTransactionPicker, SalesPeppolPanel],
+  imports: [FormsModule, RouterLink, DateField, TimeField, EurPipe, Sheet, BankTransactionPicker, SalesPeppolPanel],
   template: `
     @if (credit()) {
       <section class="receipts receipts--credit" aria-label="Tegoed en afhandeling">
@@ -116,7 +118,7 @@ import { creditNoteSettlement, isCreditNote, isOffsetPayment } from './sales-cre
           <div class="form-grid">
             <label class="field"><span>{{ draft.direction === 'REFUND' ? 'Terugbetaald bedrag (EUR)' : 'Ontvangen bedrag (EUR)' }}</span><input class="input" type="number" min="0.01" step="0.01" inputmode="decimal" [ngModel]="draft.amount" (ngModelChange)="patch({ amount: +$event })" /></label>
             <div class="field"><label>Bankdatum</label><app-date-field [value]="draft.day" (valueChange)="patch({ day: $event })" /></div>
-            <label class="field"><span>Tijdstip</span><input class="input" type="time" step="1" [ngModel]="draft.time" (ngModelChange)="patch({ time: $event })" /></label>
+            <label class="field"><span>Tijdstip</span><app-time-field [seconds]="true" [value]="draft.time" (valueChange)="patch({ time: $event || '' })" /></label>
             <label class="field"><span>Tijdzone van dit tijdstip</span><input class="input" list="receipt-time-zones" [ngModel]="draft.timeZone" (ngModelChange)="patch({ timeZone: $event })" /><datalist id="receipt-time-zones"><option value="Europe/Brussels"></option><option value="Europe/Amsterdam"></option><option value="UTC"></option><option value="Asia/Shanghai"></option></datalist></label>
             <div class="field span-2 receipts__account">
               <label for="receipt-bank-account">{{ draft.direction === 'REFUND' ? 'Terugbetaald vanaf rekening' : 'Ontvangen op rekening' }}</label>
@@ -319,8 +321,10 @@ export class SalesReceipts implements OnDestroy {
     const orderId = this.view().order.id;
     this.busy.set(true);
     try {
-      const fresh = await this.sales.issueInvoice(orderId);
-      if (this.destroyed || this.view().order.id !== orderId) return;
+      /* An invoice under the minimum order asks "Toch uitgeven?" first. */
+      const fresh = await leaveInvoice(this.ui, 'issue',
+        (belowMinimumAccepted) => this.sales.issueInvoice(orderId, belowMinimumAccepted));
+      if (!fresh || this.destroyed || this.view().order.id !== orderId) return;
       this.changed.emit(fresh);
       const timeZone = 'Europe/Brussels';
       if (!creditNote && (fresh.paymentSummary?.invoiceTotalEur ?? 0) > 0) this.beginDraft({ amount: fresh.paymentSummary?.remainingEur ?? 0, ...receiptLocalParts(Date.now(), timeZone), timeZone, reference: '', bankAccount: '', direction: 'RECEIPT' });
