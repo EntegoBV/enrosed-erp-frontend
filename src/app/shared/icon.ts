@@ -152,6 +152,12 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         @case ('arrow-in') { <path d="M17.5 6.5 7 17" /><path d="M7 9.5V17h7.5" /> }
         @case ('arrow-out') { <path d="M6.5 17.5 17 7" /><path d="M9.5 7H17v7.5" /> }
         @case ('receipt') { <path d="M6 3.5l2 1.3 2-1.3 2 1.3 2-1.3 2 1.3 2-1.3v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z" /><path d="M14.6 9.3a3.1 3.1 0 1 0 0 5.4" /><path d="M8.8 11.2h4.4M8.8 12.8h4.4" /> }
+        @case ('mail') { <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 8.2 7.5 5.3 7.5-5.3" /> }
+        @case ('inbox') { <path d="M4 13.5 6.3 5.7a1.6 1.6 0 0 1 1.5-1.2h8.4a1.6 1.6 0 0 1 1.5 1.2L20 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z" /><path d="M4 13.5h4.6a3.4 3.4 0 0 0 6.8 0H20" /> }
+        @case ('send') { <path d="M20.5 3.5 10.4 13.6" /><path d="M20.5 3.5 14.2 20.5l-3.8-6.9-6.9-3.8z" /> }
+        @case ('reply') { <path d="m9.5 6.5-5 5 5 5" /><path d="M4.5 11.5H13a6.5 6.5 0 0 1 6.5 6.5v.5" /> }
+        @case ('star') { <path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z" /> }
+        @case ('star-fill') { <path fill="currentColor" d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z" /> }
         @case ('clip') { <path d="M19 11.5l-7.4 7.4a4.6 4.6 0 0 1-6.5-6.5l7.8-7.8a3 3 0 0 1 4.3 4.3l-7.7 7.7a1.5 1.5 0 0 1-2.1-2.1l7-7" /> }
         @case ('repeat') { <path d="M4.5 11V9.5a3 3 0 0 1 3-3h11" /><path d="m15.5 3.5 3 3-3 3" /><path d="M19.5 13v1.5a3 3 0 0 1-3 3h-11" /><path d="m8.5 20.5-3-3 3-3" /> }
         @case ('calendar') { <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /> }

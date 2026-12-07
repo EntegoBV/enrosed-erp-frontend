@@ -26,6 +26,7 @@ export const HOST_SYMBOLS: Readonly<Record<string, string>> = {
   move: 'arrowshape.turn.up.right', link: 'link', unlink: 'minus.circle', alert: 'exclamationmark.triangle',
   auto: 'wand.and.stars', 'arrow-in': 'arrow.down.left', 'arrow-out': 'arrow.up.right', clip: 'paperclip', repeat: 'repeat',
   grip: 'line.3.horizontal', settings: 'gearshape', bell: 'bell',
+  mail: 'envelope', inbox: 'tray', send: 'paperplane', reply: 'arrowshape.turn.up.left', star: 'star', 'star-fill': 'star.fill',
 };
 
 /** Action words → SF Symbol, for items that are words in the web (Bewerken, Bestellen, Opslaan…). */
