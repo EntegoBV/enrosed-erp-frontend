@@ -20,8 +20,9 @@ import { rowTime } from '../inbox/inbox-model';
  * who sees it (the one who connected it decides: everyone, or only them) and the signature the ERP puts under mail
  * sent from here. A mailbox that can send from more addresses than its own (Gmail's "send mail as": emre@ and
  * berat@ beside info@) lists them under "Mijn afzender": the pressed one is where this staff member's new messages
- * leave from, their own choice, kept on the server; pressing it again goes back to Gmail's own default. Reading that
- * keeps failing shows as one quiet line (syncProblem), not as an alarm: the mail already read is still there.
+ * leave from. That is Gmail's own default until they press another, which is then their own choice, kept on the
+ * server. Reading that keeps failing shows as one quiet line (syncProblem), not as an alarm: the mail already read
+ * is still there.
  * "Mailbox koppelen" sends the browser to Google; Google comes back to the server, the server to
  * this screen with ?koppeling=ok|geweigerd|fout, which becomes a toast. Every action is its own; nothing waits for
  * a Save.
@@ -67,12 +68,13 @@ import { rowTime } from '../inbox/inbox-model';
           }
           @if (identitiesOf(box).length > 1) {
             <!-- The addresses this mailbox can send from; the pressed one is where my new messages leave from. -->
+            @let sender = senderOf(box);
             <div class="smb-row smb-row--top">
               <span class="smb-label" [id]="'smb-from-label-' + box.id">Mijn afzender</span>
               <span class="smb-from">
                 <span class="smb-from__list" role="group" [attr.aria-labelledby]="'smb-from-label-' + box.id">
                   @for (identity of identitiesOf(box); track identity.email) {
-                    <button [class]="desk ? 'wk-chip' : 'ios-chip'" type="button" [attr.aria-pressed]="isPreferred(identity.email)" [attr.title]="identity.name || null"
+                    <button [class]="desk ? 'wk-chip' : 'ios-chip'" type="button" [attr.aria-pressed]="identity.email === sender" [attr.title]="identity.name || null"
                             [disabled]="busy() !== null || !canSendFrom(box, identity.email)" (click)="setPreferred(identity.email)"><span>{{ identity.email }}</span></button>
                   }
                 </span>
@@ -288,8 +290,15 @@ export class SettingsMailboxes {
     return box.sendAs ?? [];
   }
 
-  isPreferred(email: string): boolean {
-    return this.senders()?.preferred?.toLowerCase() === email.toLowerCase();
+  /**
+   * The address a new message leaves from in this mailbox, as the server decides it: my own choice when it is one of
+   * the mailbox's addresses, else Gmail's default, else the mailbox's own. One address is always the pressed one.
+   */
+  senderOf(box: InboxMailbox): string | null {
+    const identities = this.identitiesOf(box);
+    const preferred = this.senders()?.preferred?.toLowerCase();
+    const mine = preferred ? identities.find((identity) => identity.email.toLowerCase() === preferred) : undefined;
+    return (mine ?? identities.find((identity) => identity.isDefault) ?? identities.find((identity) => identity.primary) ?? identities[0])?.email ?? null;
   }
 
   /** Only an address the server lets the caller send from can be chosen (a mailbox to connect again offers none). */
@@ -297,12 +306,12 @@ export class SettingsMailboxes {
     return this.senders()?.items.some((sender) => sender.mailboxId === box.id && sender.email.toLowerCase() === email.toLowerCase()) ?? false;
   }
 
-  /** "Mijn afzender": the address my new messages leave from; the chosen one again leaves the choice to Gmail's default. */
+  /** "Mijn afzender": from now on my new messages leave from this address. */
   async setPreferred(email: string): Promise<void> {
-    const next = this.isPreferred(email) ? null : email;
+    if (this.senders()?.preferred?.toLowerCase() === email.toLowerCase()) return;
     await this.run(`sender:${email}`, async () => {
-      await this.chat.setPreferredSender(next);
-      this.ui.toast(next ? `Mijn afzender: ${next}` : 'Geen eigen afzender meer');
+      await this.chat.setPreferredSender(email);
+      this.ui.toast(`Mijn afzender: ${email}`);
     }, 'De afzender kon niet worden bewaard.');
   }
 

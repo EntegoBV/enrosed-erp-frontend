@@ -145,7 +145,7 @@ export class ContactsPage {
       const id = Number(params.get('open'));
       if (Number.isSafeInteger(id) && id > 0) {
         this.wantedId = id;
-        this.openWanted();
+        void this.openWanted();
       }
     });
   }
@@ -163,7 +163,7 @@ export class ContactsPage {
     } finally {
       if (version === this.version) this.loading.set(false);
     }
-    this.openWanted();
+    void this.openWanted();
   }
 
   reload(): void {
@@ -172,14 +172,23 @@ export class ContactsPage {
     void this.load();
   }
 
-  private openWanted(): void {
+  private async openWanted(): Promise<void> {
     const id = this.wantedId;
     if (id === null || this.loading() || this.loadError()) return;
     this.wantedId = null;
     void this.router.navigate([], { queryParams: { open: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
-    const contact = this.contacts().find((candidate) => candidate.id === id);
-    if (contact) this.open(contact);
-    else this.ui.toast('Dit contact bestaat niet meer', 'err');
+    const known = this.contacts().find((candidate) => candidate.id === id);
+    if (known) {
+      this.open(known);
+      return;
+    }
+    /* Not in the list as it was read: made in the mail app since, or gone. Asked for by itself. */
+    try {
+      this.open(await this.api.get(id));
+      void this.load();
+    } catch {
+      this.ui.toast('Dit contact bestaat niet meer', 'err');
+    }
   }
 
   /** "Rick de Vries · rick@esta.nl +1 · 0475 12 34 56": the person, the first address with how many more, the telephone. */
