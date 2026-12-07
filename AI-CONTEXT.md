@@ -6923,7 +6923,10 @@ rules (states, matching, sync, security). On the test environment only at the ti
   (`public/icons/mail-*.png`) while it is open, so "Zet op beginscherm" from `/mail` makes a mail icon.
 - `mail-store.ts`: `MailStore` (summary, mailboxes, clock, `changes`, the compose request) and the tables
   `FOLDERS` / `KINDS` with their words in the address. The shell polls `GET /api/inbox/summary` every 20 s while
-  the app is in view; `changes` counts up when the server's change token moved and the list then reloads quietly.
+  the app is in view; `changes` counts up when the server's change token moved, and then the list reloads quietly
+  and the open conversation reads itself again (`InboxThread.refresh()`: it compares, redraws only when it differs
+  and keeps unchanged mails as the same objects, so their frames are not written again). The conversation asks for
+  itself on purpose: it may sit in another folder than the list shows (answered, so in Wacht), and then no row tells.
 - `inbox-page.*`: the list beside (desk) or under (phone) a conversation. What is shown is in the address:
   `?map=` (wacht, klaar, alles, ster; none = Open), `?soort=` (klanten, leveranciers, prospects, onbekend,
   meldingen), `?box=<mailbox id>`; from the ERP `?klant=` / `?leverancier=` / `?prospect=` (one contact's

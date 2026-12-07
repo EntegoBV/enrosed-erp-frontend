@@ -111,6 +111,9 @@ export class InboxThread {
 
   private version = 0;
   private destroyed = false;
+  /** One quiet re-read at a time; a second request while it runs is made up for right after it. */
+  private refreshing = false;
+  private refreshAgain = false;
 
   constructor() {
     effect(() => {
@@ -162,25 +165,45 @@ export class InboxThread {
     }
   }
 
-  /** Reads the conversation again without clearing the screen (new mail arrived while it was open). */
+  /**
+   * Reads the conversation again without clearing the screen. The page asks after every change on the server (the
+   * conversation may sit in another folder than the list shows, so no row can tell that mail came in), which is why
+   * this only redraws when the conversation itself differs, keeps the mails that did not change as the objects they
+   * were (their frames are not written again), and leaves a round that failed to the next one.
+   */
   async refresh(): Promise<void> {
-    const current = this.detail();
-    if (!current || this.loading()) return;
+    const asked = this.detail();
+    if (!asked || this.loading()) return;
+    if (this.refreshing) { this.refreshAgain = true; return; }
     const version = this.version;
+    this.refreshing = true;
     try {
-      const detail = await this.api.thread(current.id);
+      const detail = await this.api.thread(asked.id);
       if (version !== this.version || this.destroyed) return;
-      const known = new Set(current.messages.map((mail) => mail.id));
-      const fresh = detail.messages.filter((mail) => !known.has(mail.id));
+      const shown = this.detail();
+      if (!shown || shown.id !== detail.id) return;
+      /* The screen changed while the answer was on its way (a sent reply, another state): that answer may be older
+         than what is shown. Ask once more instead of drawing it. */
+      if (shown !== asked) { this.refreshAgain = true; return; }
+      if (JSON.stringify(shown) === JSON.stringify(detail)) return;
+      const before = new Map(shown.messages.map((mail) => [mail.id, mail]));
+      const fresh = detail.messages.filter((mail) => !before.has(mail.id));
       const atEnd = this.atLatest();
-      this.show(detail, false);
+      this.show({ ...detail, messages: detail.messages.map((mail) => sameMail(before.get(mail.id), mail) ?? mail) }, false);
+      this.changed.emit(detail);
       if (fresh.length) {
         /* New mail while reading: "Nieuw" moves to it, and a reader who stood at the end follows it. */
         this.firstUnread.set(fresh.find((mail) => mail.direction === 'IN')?.id ?? this.firstUnread());
         if (atEnd) this.follow();
         if (detail.unread) void this.markRead(detail);
       }
-    } catch { /* the list's own refresh reports a lost connection; this one stays quiet */ }
+    } catch { /* the list's own refresh reports a lost connection; this one stays quiet */ } finally {
+      this.refreshing = false;
+      if (this.refreshAgain && !this.destroyed) {
+        this.refreshAgain = false;
+        void this.refresh();
+      }
+    }
   }
 
   private show(detail: InboxThreadDetail, first: boolean): void {
@@ -560,4 +583,9 @@ export class InboxThread {
       this.downloading.set(null);
     }
   }
+}
+
+/** The mail as it was shown when nothing in it changed, so its frame is not written again; undefined when it did. */
+function sameMail(shown: InboxMessage | undefined, fresh: InboxMessage): InboxMessage | undefined {
+  return shown && JSON.stringify(shown) === JSON.stringify(fresh) ? shown : undefined;
 }

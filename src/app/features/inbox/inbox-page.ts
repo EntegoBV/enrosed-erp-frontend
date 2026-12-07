@@ -346,12 +346,14 @@ export class InboxPage {
     return kept;
   }
 
-  /** Something changed on the server: the list again, and the conversation being read when it got new mail. */
+  /**
+   * Something changed on the server: the list again, and the conversation being read asks for itself. Not by its row:
+   * an answered conversation sits in Wacht while the list shows Open, and one read from Wacht or Afgehandeld leaves
+   * that list the moment mail comes in, so the row that is kept in place would never tell.
+   */
   private async refresh(): Promise<void> {
-    const open = this.openRow();
+    void this.thread()?.refresh();
     await this.reload(true);
-    const fresh = this.openRow();
-    if (open && fresh && (open.lastMessageAt !== fresh.lastMessageAt || open.messageCount !== fresh.messageCount)) void this.thread()?.refresh();
   }
 
   setOwner(owner: InboxOwnerFilter): void {
