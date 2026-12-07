@@ -138,6 +138,8 @@ export class InboxPage {
   });
   /** The list's heading: the folder, narrowed by a kind of contact when one is chosen. */
   readonly heading = computed(() => {
+    /* One contact's conversations are shown whole, whatever the folder in the address says. */
+    if (this.scope()) return 'Gesprekken';
     const folder = FOLDERS.find((entry) => entry.id === this.folder())?.label ?? 'Open';
     const kind = KINDS.find((entry) => entry.id === this.kind())?.label;
     return kind ? `${folder} · ${kind}` : folder;
