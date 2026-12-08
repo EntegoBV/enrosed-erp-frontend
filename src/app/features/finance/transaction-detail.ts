@@ -203,7 +203,7 @@ interface InvoiceBlock {
               <section class="wk-section">
                 <h3 class="wk-section__title">Beste match @if (suggestion()?.exact) { <span class="wk-pill tone-ok">exact</span> }</h3>
                 <div class="fin-txd__match">
-                  <div class="fin-txd__match-head"><b>{{ match.title }}</b><button class="wk-link" type="button" (click)="openTarget(match)">Openen ›</button></div>
+                  <div class="fin-txd__match-head"><b>@for (run of titleRuns(match.title); track $index) {<span [class.fin-txd__whole]="run.whole">{{ run.text }}</span>}</b><button class="wk-link" type="button" (click)="openTarget(match)">Openen ›</button></div>
                   <dl class="fin-txd__compare">
                     @for (row of compareRows(); track row.label) { <div><dt>{{ row.label }}</dt><dd [class.is-ok]="row.ok">{{ row.value }}</dd></div> }
                   </dl>
@@ -235,7 +235,7 @@ interface InvoiceBlock {
                 @if (bill(); as found) {
                   <!-- A Peppol/Odoo bill as the best match: Peppol / Odoo below opens with it chosen; "Registreren en koppelen" stays his click. -->
                   <div class="fin-txd__match" style="margin-bottom: 10px">
-                    <div class="fin-txd__match-head"><b>{{ found.title }}</b><span class="fin-txd__part-amount">{{ found.amountEur | eur }}</span></div>
+                    <div class="fin-txd__match-head"><b>@for (run of titleRuns(found.title); track $index) {<span [class.fin-txd__whole]="run.whole">{{ run.text }}</span>}</b><span class="fin-txd__part-amount">{{ found.amountEur | eur }}</span></div>
                     @if (reasons().length) { <div class="fin-txd__reasons">@for (reason of reasons(); track reason) { <span class="wk-pill wk-pill--outline">{{ reason }}</span> }</div> }
                     @if (aiShown()) { <ng-container *ngTemplateOutlet="aiNote" /> }
                   </div>
@@ -985,6 +985,13 @@ export class TransactionDetail extends BankMovementPanel {
   }
 
   /* ---- words */
+  /**
+   * A match card's title in runs, each word with a digit in it one piece ('247-88123', 'VF-2026-0010'): a narrow phone
+   * wraps the title between words, never inside a number at its hyphen.
+   */
+  titleRuns(title: string): { text: string; whole: boolean }[] {
+    return title.split(/(\S*\d\S*)/).map((text, index) => ({ text, whole: index % 2 === 1 })).filter((run) => run.text !== '');
+  }
   meta(row: BankStatementLine): string {
     const day = WEEKDAY_LONG.format(new Date(`${this.state.lineDay(row)}T12:00:00Z`)).replace(/\./g, '');
     return this.imported(row) ? `${this.accountName(row.account)} · via Odoo · ${day}` : `${this.accountName(row.account)} · handmatig · ${day} · ${this.clock(row)}`;

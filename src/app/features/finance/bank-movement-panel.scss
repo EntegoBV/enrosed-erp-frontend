@@ -31,6 +31,8 @@
   &__more { min-width: 44px; min-height: 44px; display: grid; place-items: center; align-self: start; margin-top: 4px; }
   &__details { grid-column: 1 / -1; margin: 0; padding: 0 16px 14px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 }
+/* A word with a digit in a match card's title (transaction-detail titleRuns) wraps as one piece: '247-' never ends a line. */
+.fin-txd__whole { display: inline-block; }
 /* The swipe buttons keep the kit's 76 px (the swipe distance counts on it): "Boeken als…" takes two lines. */
 .bank-swipe .ios-swipe__btn { line-height: 1.15; text-align: center; white-space: normal; }
 /* A day's head: the day and "Saldo einde dag {€}" each on one line; the saldo drops below on a narrow phone. */

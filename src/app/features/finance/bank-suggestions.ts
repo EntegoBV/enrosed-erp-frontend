@@ -189,7 +189,7 @@ function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedRec
   return out;
 }
 
-function scored(line: BankStatementLine, candidate: Candidate, day: string): { score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean } {
+function scored(line: BankStatementLine, candidate: Candidate, day: string): { score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean; widePoints: number } {
   const reasons: string[] = [];
   let score = 0;
   const lineCents = Math.abs(cents(line.amountEur));
@@ -206,10 +206,11 @@ function scored(line: BankStatementLine, candidate: Candidate, day: string): { s
   // The name as written, or its words without legal form (or cut off by the bank): a container term found only that way
   // says 'naam lijkt op', which is no text reason, so it is never exact (one click from the list books a whole term).
   const literal = !!candidate.party && normal(candidate.party).trim().length > 3 && words.includes(normal(candidate.party).trim());
-  if (literal || partyMatches(candidate.party, line)) { score += 20; reasons.push(!literal && candidate.target.kind === 'term-new' ? 'naam lijkt op' : 'naam bekend'); }
+  const wide = !literal && partyMatches(candidate.party, line);
+  if (literal || wide) { score += 20; reasons.push(wide && candidate.target.kind === 'term-new' ? 'naam lijkt op' : 'naam bekend'); }
   if (candidate.open) { score += 10; reasons.push('nog open'); }
   if (candidate.existing && candidate.day && Math.abs(days(candidate.day, day)) <= 10) { score += 10; reasons.push('datum dichtbij'); }
-  return { score, reasons, amountMatches: exact || near, changesAmount: candidate.existing && !exact };
+  return { score, reasons, amountMatches: exact || near, changesAmount: candidate.existing && !exact, widePoints: wide ? 20 : 0 };
 }
 
 const TEXT_REASONS = new Set(['PO in mededeling', 'factuurnummer in mededeling', 'referentie in mededeling', 'naam bekend']);
@@ -375,8 +376,8 @@ function containerFee(line: BankStatementLine, input: SuggestionInput, day: (lin
     reasons: ['kosten in mededeling', paired !== undefined ? 'bij de overschrijving' : 'naast betaling leverancier'] };
 }
 
-/** One candidate of a line with its score. */
-interface Scored { candidate: Candidate; target: LinkTarget | OdooBill; score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean; }
+/** One candidate of a line with its score; `widePoints` is the part only the wider name gave (partyMatches, not the name as written). */
+interface Scored { candidate: Candidate; target: LinkTarget | OdooBill; score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean; widePoints: number; }
 
 function scoredCandidates(line: BankStatementLine, input: SuggestionInput, linkedReceipts: ReadonlySet<number>, day: string, history: LinkHistory): Scored[] {
   return candidatesOf(line, input, linkedReceipts, day, history).map((candidate) => ({ candidate, target: candidate.target, ...scored(line, candidate, day) }));
@@ -444,7 +445,14 @@ export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggest
     const ranked = all.filter((row) => row.score > 0).sort((a, b) => b.score - a.score || Number(b.amountMatches) - Number(a.amountMatches));
     const best = ranked[0];
     if (best && best.score >= SUGGESTED_SCORE && best.amountMatches) {
-      const rival = ranked.slice(1).some((row) => row.score >= AMBIGUOUS_SCORE);
+      // Rivals as before the wider name rule (2026-12-08). That rule gives its 20 points to every document of the party,
+      // so another invoice or receipt of the same customer at 30 or 40 points reached the 50 of a rival, and a match that
+      // was exact on its own invoice number became "Bekijken". So when the best has a text reason that is not the wider
+      // name (a PO, invoice number or reference in the mededeling, or the name as written), a rival is judged without its
+      // wider-name points, exactly as before. A best that stands on the wider name alone was never exact before: the name
+      // backs the party's other documents as much as the best, so there they keep those points, as with a name in full.
+      const ownReason = best.reasons.some((reason) => TEXT_REASONS.has(reason) && !(reason === 'naam bekend' && best.widePoints > 0));
+      const rival = ranked.slice(1).some((row) => row.score - (ownReason ? row.widePoints : 0) >= AMBIGUOUS_SCORE);
       result.set(line.id, { lineId: line.id, target: best.target, score: best.score, reasons: best.reasons, amountMatches: true,
         exact: isLinkTarget(best.target) && !rival && !best.changesAmount && best.reasons.some((reason) => TEXT_REASONS.has(reason)), changesAmount: best.changesAmount,
         others: linkRows(ranked.slice(1), 3) });
