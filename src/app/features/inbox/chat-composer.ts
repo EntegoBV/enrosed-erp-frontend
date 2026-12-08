@@ -1,6 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, afterNextRender, computed, effect, inject, input, output, signal, untracked,
-  viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, output,
+  signal, untracked, viewChild,
 } from '@angular/core';
 import {
   ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatSendInput, type ChatSendResult, type ChatSender, type ChatSubject,
@@ -326,7 +326,8 @@ const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.e
     :host(.is-phone) .cc__dl { width: 82px; padding-top: 7px; font-size: 14px; }
     :host(.is-phone) .cc__plain { height: 32px; font-size: 16px; }
     :host(.is-phone) .cc__chip { min-height: 32px; font-size: 14px; }
-    :host(.is-phone) .cc__chip button, :host(.is-phone) .cc__file button { width: 30px; height: 30px; font-size: 19px; }
+    :host(.is-phone) .cc__chip button, :host(.is-phone) .cc__file button { position: relative; width: 30px; height: 30px; font-size: 19px; }
+    :host(.is-phone) .cc__chip button::after, :host(.is-phone) .cc__file button::after { content: ''; position: absolute; inset: -7px; }
     :host(.is-phone) .cc__address { height: 32px; }
     :host(.is-phone) .cc__status { font-size: 14px; }
     :host(.is-phone) .cc__aside-head { min-height: 30px; font-size: 13px; }
@@ -345,6 +346,7 @@ export class ChatComposer {
   private readonly crm = inject(CrmApi);
   private readonly ui = inject(Ui);
   private readonly drafts = inject(ChatDrafts);
+  private readonly injector = inject(Injector);
   private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
@@ -464,9 +466,16 @@ export class ChatComposer {
   private destroyed = false;
   /** Where the "+" stands: its menu opens above it, and so does the list of templates chosen from that menu. */
   private plusRect: DOMRect | null = null;
-  private streamFrame = 0;
 
   constructor() {
+    /* The field is as tall as what stands in it, measured once that is drawn: typed, put in from outside (a template,
+       a concept, a draft of another chat) or streaming in from Claude. The details take part of the height away. */
+    afterRenderEffect(() => {
+      this.stream();
+      this.body();
+      this.open();
+      this.grow();
+    });
     /* A chat brings its own start: what was being written there, else an empty bar that follows the chat's defaults. */
     effect(() => {
       const key = this.key();
@@ -493,7 +502,6 @@ export class ChatComposer {
         this.plusMenu.set(false);
         this.templateMenu.set(false);
         this.languageMenu.set(false);
-        queueMicrotask(() => this.grow());
       });
     });
     /* Whatever is typed is kept at once: switching chat and coming back loses nothing. */
@@ -511,7 +519,6 @@ export class ChatComposer {
     /* The bar's height (a line more of text, the details open, a file) goes up to the chat, which keeps its newest mail clear of it. */
     let observer: ResizeObserver | null = null;
     afterNextRender(() => {
-      this.grow();
       const bar = this.bar()?.nativeElement;
       if (!bar || typeof ResizeObserver === 'undefined') return;
       let last = -1;
@@ -527,7 +534,6 @@ export class ChatComposer {
       this.destroyed = true;
       this.version++;
       observer?.disconnect();
-      cancelAnimationFrame(this.streamFrame);
     });
   }
 
@@ -685,12 +691,11 @@ export class ChatComposer {
     field.style.height = `${field.scrollHeight + 2}px`;
   }
 
-  /** After a text was put in the field from outside: its height follows and the cursor stands at its end. */
+  /** After a text was put in the field from outside: once it is drawn (its height follows by itself), the cursor stands at its end. */
   private settle(): void {
-    queueMicrotask(() => {
-      this.grow();
-      this.focus();
-    });
+    afterNextRender(() => {
+      if (!this.destroyed) this.focus();
+    }, { injector: this.injector });
   }
 
   /* ------------------------------------------------------------ files */
@@ -763,8 +768,9 @@ export class ChatComposer {
 
   /**
    * A template in the chat's language, its blanks filled in: the server answers the Dutch text as it was written for
-   * a Dutch chat (or one whose language is not known), else the text it makes once per language and keeps. When that
-   * fails the Dutch text as the app last read it is put in after all: the writer still has something to send.
+   * a Dutch chat (or one whose language is not known, or without Claude), else the text it makes once per language
+   * and keeps. When that fails the Dutch text as the app last read it is put in after all: the writer still has
+   * something to send, and a toast says it is Dutch.
    */
   async pickTemplate(id: string): Promise<void> {
     this.templateMenu.set(false);
@@ -777,11 +783,12 @@ export class ChatComposer {
       const rendered = await this.chats.renderTemplate(template.id, language);
       if (version !== this.version) return;
       this.insert(fillTemplate(rendered.text, this.facts()));
-    } catch (failure: unknown) {
+      if (language !== 'nl' && !rendered.translated) this.ui.toast('Het sjabloon staat er in het Nederlands.');
+    } catch {
       if (version !== this.version) return;
       this.insert(fillTemplate(template.body, this.facts()));
       /* For a Dutch chat nothing is lost: the text that was asked for is the one that now stands there. */
-      if (language !== 'nl') this.ui.toast(messageOf(failure, 'Het sjabloon kon niet worden vertaald; het staat er in het Nederlands.'), 'err');
+      if (language !== 'nl') this.ui.toast('Vertalen lukte niet: het sjabloon staat er in het Nederlands.', 'err');
     } finally {
       if (version === this.version) this.busy.set(null);
     }
@@ -813,19 +820,14 @@ export class ChatComposer {
   private async runTranslate(to: string): Promise<void> {
     const text = this.body();
     if (!text.trim() || this.busy() !== null) return;
-    if (text.length > 6000) {
-      this.ui.toast('Deze tekst is te lang om in één keer te vertalen.', 'err');
-      return;
-    }
     const version = this.version;
     this.busy.set('translate');
-    this.stream.set('');
+    /* The own text stands (and cannot be typed in) until the first words of the translation replace it. */
+    this.stream.set(text);
     try {
+      /* A text the server will not take (too long, no key, the hourly limit) comes back as its own Dutch sentence, shown as it is. */
       const result = await this.chats.translateText({ text, to, key: this.key() }, (soFar) => {
-        if (version !== this.version) return;
-        this.stream.set(soFar);
-        /* One height per frame while the text streams in. */
-        if (!this.streamFrame) this.streamFrame = requestAnimationFrame(() => { this.streamFrame = 0; this.grow(); });
+        if (version === this.version) this.stream.set(soFar);
       });
       if (version !== this.version) return;
       this.body.set(result.text);
@@ -908,15 +910,16 @@ export class ChatComposer {
     }
     /* What stands in Aan and Cc is what is sent; an empty Aan nobody touched leaves the choice to the server (a relation's own address). */
     const to = this.to();
-    if (to.length) {
-      input.to = to;
-      input.cc = this.cc();
-    }
+    const cc = this.cc();
+    if (to.length) input.to = to;
+    if (to.length || cc.length) input.cc = cc;
     if (sender) input.from = sender.email;
     this.sending.set(true);
     try {
       const result = await this.chats.send(input, this.files());
-      /* The text may be gone only when this bar still shows the chat it was written in. */
+      /* Sent: what was kept of it goes, also when the chat it was written in changed its key meanwhile (a first mail to a known relation). */
+      this.drafts.clear(key);
+      /* The bar empties only when it still shows the chat the text was written in. */
       if (version === this.version) {
         this.body.set('');
         this.subject.set('');
@@ -929,9 +932,6 @@ export class ChatComposer {
         this.toText.set('');
         this.ccText.set('');
         this.open.set(false);
-        queueMicrotask(() => this.grow());
-      } else {
-        this.drafts.clear(key);
       }
       if (!this.destroyed) this.sent.emit({ asked: key, result });
     } catch (failure: unknown) {

@@ -192,3 +192,5 @@ app-inbox-chat.is-paned .ibx-ch--phone .ibx-ch__head{top:0}
    under the page bar and the proposal for an unknown sender make room for the mail being answered. */
 app-inbox-chat.is-typing{--ibx-safe-b:0px}
 app-inbox-chat.is-typing:not(.is-paned) :is(.ibx-link,.ibx-ch__head.is-slim){display:none}
+/* A toast stands low on a phone, behind the keyboard while it is up (a failed send must be seen): under the page bar then. */
+body:has(app-inbox-chat.is-typing) .toasts{top:calc(var(--safe-t,0px) + 52px);bottom:auto}

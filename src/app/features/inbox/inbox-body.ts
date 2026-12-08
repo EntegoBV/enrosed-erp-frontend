@@ -95,9 +95,11 @@ function linkify(text: string): TextPart[] {
     .ibx-body__more[aria-expanded='true'] { background: var(--rose-soft); color: var(--rose-dark); }
     .ibx-body__chip:focus-visible, .ibx-body__more:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
     @media (hover: hover) { .ibx-body__chip:hover { border-color: var(--line-strong); } .ibx-body__more:hover { background: color-mix(in srgb, var(--ink) 13%, transparent); } }
+    /* A phone: larger words, and both reach 44 px of touch through an invisible edge. */
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
-      .ibx-body__chip { height: 36px; padding: 0 14px; font-size: 14px; }
-      .ibx-body__more { height: 28px; padding: 0 14px; font-size: 15px; }
+      .ibx-body__chip { position: relative; height: 36px; padding: 0 14px; font-size: 14px; }
+      .ibx-body__more { position: relative; height: 28px; padding: 0 14px; font-size: 15px; }
+      .ibx-body__chip::after, .ibx-body__more::after { content: ''; position: absolute; inset: -8px -4px; }
     }
   `,
 })

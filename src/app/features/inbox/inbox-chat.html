@@ -80,8 +80,9 @@
               </button>
             </li>
           } @else {
-            @if (item.subject) { <li class="ibx-subj" role="separator"><span>{{ item.subject }}</span></li> }
+            <!-- "Nieuw" before the subject line: the chat opens at "Nieuw", and the subject of what is new is then in sight too. -->
             @if (item.fresh) { <li class="ibx-day ibx-day--new" role="separator"><span>Nieuw</span></li> }
+            @if (item.subject) { <li class="ibx-subj" role="separator"><span>{{ item.subject }}</span></li> }
             @let dutch = dutchState(item.mail);
             <li class="ibx-b" [class.is-out]="item.mail.direction === 'OUT'" [class.is-wide]="item.wide" [class.is-marked]="marked() === item.mail.id"
                 [attr.id]="'ibx-m-' + item.mail.id" [attr.data-mail]="item.mail.id">
@@ -134,9 +135,9 @@
       <p class="ibx-foot">@for (word of words; track word) { <span class="ibx-foot__pill">{{ word }}</span> }</p>
     }
     @if (open.linkSource === 'AI' && open.chat.party) {
-      <!-- The automatic reading linked this mail to the relation: one tap takes that back. -->
+      <!-- The automatic reading linked this mail to the relation: one tap takes off what it linked, nothing else. -->
       <p class="ibx-foot ibx-foot--auto"><app-icon name="auto" [size]="desk ? 13 : 15" /><span>Automatisch gekoppeld</span>
-        <button class="ibx-foot__btn" type="button" [disabled]="busy()" (click)="unlink()">Klopt niet</button></p>
+        <button class="ibx-foot__btn" type="button" [disabled]="busy()" (click)="unlink(true)">Klopt niet</button></p>
     }
     @if (!open.chat.party && open.chat.kind === 'CONVERSATION') {
       <!-- An address nobody linked yet: who it resembles, one tap to link it, or a new contact. -->
@@ -145,7 +146,7 @@
         @if (hit) {
           <p class="ibx-link__text">Lijkt op <b>{{ hit.name }}</b> <small>({{ reasonWords(hit) }})</small></p>
         } @else {
-          <p class="ibx-link__text"><b>{{ open.chat.counterpartEmail }}</b> is nog niet gekend.</p>
+          <p class="ibx-link__text"><b>{{ linkEmails()[0] ?? open.chat.counterpartEmail }}</b> is nog niet gekend.</p>
         }
         @if (finds().length) {
           <span class="ibx-link__finds" role="group" aria-label="Uit de ondertekening">

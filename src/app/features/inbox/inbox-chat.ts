@@ -6,14 +6,14 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
-  ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSendResult, type ChatUndo,
+  ChatApi, chatKeyOfParty, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSendResult, type ChatUndo,
 } from '../../core/api/chat-api';
 import { ContactsApi, type Contact, type ContactInput } from '../../core/api/contacts-api';
 import { CrmApi } from '../../core/api/crm-api';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import {
-  InboxApi, type InboxAttachment, type InboxMoment, type InboxNote, type InboxPartyType, type InboxSuggestion, type InboxTask,
+  InboxApi, type InboxAttachment, type InboxMoment, type InboxNote, type InboxPartyType, type InboxRemember, type InboxSuggestion, type InboxTask,
 } from '../../core/api/inbox-api';
 import type { Country, Customer } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
@@ -24,7 +24,7 @@ import { formatBytes } from '../../shared/format-bytes';
 import { Icon } from '../../shared/icon';
 import { LoadError } from '../../shared/load-error';
 import { Skeleton } from '../../shared/skeleton';
-import { Ui } from '../../shared/ui';
+import { Ui, escapeHtml } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { ChatComposer, ChatDrafts } from './chat-composer';
@@ -34,8 +34,8 @@ import { InboxAvatar } from './inbox-avatar';
 import { InboxBody } from './inbox-body';
 import { InboxLinkSheet } from './inbox-link-sheet';
 import {
-  attachmentIcon, clockTime, dayLabel, dayOf, dayWords, momentFacts, momentIcon, momentNote, momentRoute, momentTitle, momentTone, partyRoute, shiftDay,
-  todayIso, workday,
+  attachmentIcon, clockTime, dayLabel, dayOf, dayWords, momentFacts, momentIcon, momentNote, momentRoute, momentTitle, momentTone, parseAddresses, partyRoute,
+  shiftDay, todayIso, workday,
 } from './inbox-model';
 import { MailStore } from './mail-store';
 
@@ -145,8 +145,9 @@ const STICK_MS = 2500;
  * its foot, or with the window (a phone) with the bar fixed above the keyboard. The measures the layout needs go down
  * as custom properties on this element (see `fit()`).
  * Under the newest mail stands what is true of the chat right now: Afgehandeld and the reminder as quiet words,
- * "Automatisch gekoppeld" with "Klopt niet", and for an address nobody linked yet who it resembles, with Koppelen
- * and Nieuw contact. The chat opens there, so it is in sight without a place of its own above the mails.
+ * "Automatisch gekoppeld" with "Klopt niet" (which takes off only what the automatic reading linked), and for an
+ * address nobody linked yet who it resembles, with Koppelen and Nieuw contact. The chat opens there, so it is in
+ * sight without a place of its own above the mails.
  * Their mail in Dutch: a button under an incoming mail of a chat that is not Dutch; the translation streams in under
  * the mail and the server keeps it. "Altijd vertalen" shows them by themselves and asks for the missing ones, two at
  * a time, as the mails come near the view.
@@ -225,8 +226,14 @@ export class InboxChat {
   readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: CustomerPrefill | null } | null>(null);
   readonly contactSheet = signal<{ contact: Contact | null; prefill: Partial<ContactInput> | null } | null>(null);
   readonly now = signal(Date.now());
-  /** The chat scrolls inside the host's pane (a desk, the Duo held sideways); false: the window scrolls (a phone). */
-  readonly paned = signal(false);
+  /** Measured: whether the chat scrolls inside the host's pane; null until the first measure. */
+  private readonly inPane = signal<boolean | null>(null);
+  /**
+   * The chat scrolls inside the host's pane (a desk, the Duo held sideways); false: the window scrolls (a phone).
+   * Until it is measured, a desk or a host that wants the chat's own "…" (beside the list) counts as a pane: the
+   * writing bar must not stand fixed over the list for a frame.
+   */
+  readonly paned = computed(() => this.inPane() ?? (this.desktop.active() || this.ownMore()));
 
   private readonly loaded = computed(() => this.detail() !== null);
   /** The server has a key for Claude: without one none of its help is offered. */
@@ -240,10 +247,12 @@ export class InboxChat {
   readonly slim = computed(() => !this.desktop.active() && !this.ownMore());
   /** A phone whose page scrolls: the writing bar is fixed to the window's foot. */
   readonly fixedBar = computed(() => !this.desktop.active() && !this.paned());
+  /** The language the other side writes in (two letters); null while nobody knows. */
+  private readonly language = computed(() => this.detail()?.chat.language?.toLowerCase() || null);
   /** The other side does not write Dutch: their mails offer a translation. */
   private readonly foreign = computed(() => {
-    const language = this.detail()?.chat.language;
-    return !!language && language.toLowerCase() !== 'nl';
+    const language = this.language();
+    return !!language && language !== 'nl';
   });
   /** Notes and tasks have something to hang on: the relation, or a conversation of the chat. */
   readonly canNote = computed(() => {
@@ -532,9 +541,17 @@ export class InboxChat {
       }
       if (version !== this.version || this.destroyed) return;
       this.show(tidy(detail), through);
+      /* Another mail was asked for while this page was on its way (the next search hit): there, or read in with it. */
+      const asked = untracked(() => this.focusMessage());
+      if (asked !== null && asked !== through) {
+        if (this.mails().some((mail) => mail.id === asked)) this.goTo(asked);
+        else queueMicrotask(() => void this.load());
+      }
     } catch (failure: unknown) {
       if (version !== this.version || this.destroyed) return;
-      this.error.set(messageOf(failure, 'De chat kon niet worden geladen.'));
+      /* Reaching back to a mail in a chat that is on screen: the chat stays, a toast says what went wrong. */
+      if (this.detail()) this.ui.toast(messageOf(failure, 'Die mail kon niet worden geladen.'), 'err');
+      else this.error.set(messageOf(failure, 'De chat kon niet worden geladen.'));
     } finally {
       if (version === this.version) this.loading.set(false);
     }
@@ -833,6 +850,8 @@ export class InboxChat {
     afterNextRender(() => {
       this.settle();
       this.positioned = true;
+      /* A page that does not fill the view: the observer may have spoken before the view stood, so look once here. */
+      if (this.topNear()) void this.loadOlder();
     }, { injector: this.injector });
     /* Frames and the writing bar settle a moment later than the first paint: look again a few times while following. */
     for (const delay of [120, 400, 900, 1600]) setTimeout(() => { if (!this.destroyed && Date.now() < this.stickUntil) this.settle(); }, delay);
@@ -958,7 +977,7 @@ export class InboxChat {
       pane?.addEventListener('pointerdown', this.onPanePress);
       this.pane = pane;
     }
-    this.paned.set(!!pane);
+    this.inPane.set(!!pane);
     const view = window.visualViewport;
     /* A keyboard is taller than 80 px; anything less is a bar of the browser sliding in or out. */
     const covered = !this.desktop.active() && view ? Math.round(window.innerHeight - view.height - view.offsetTop) : 0;
@@ -1110,7 +1129,8 @@ export class InboxChat {
     if (detail.subjects.length) {
       items.push({ id: 'remind', label: 'Herinner mij', hint: chat.reminderOn ? dayWords(chat.reminderOn, todayIso(this.now())) : undefined, iconName: 'recent' });
     }
-    if (this.aiAvailable() && chat.kind === 'CONVERSATION') {
+    /* A chat in Dutch has nothing to translate; a switch that is on can always be put off. */
+    if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.language() !== 'nl' || detail.autoTranslate)) {
       items.push({ id: 'auto', label: 'Altijd vertalen', hint: 'Hun mails in het Nederlands', iconName: 'globe', checked: detail.autoTranslate });
     }
     if (this.canNote()) {
@@ -1154,7 +1174,7 @@ export class InboxChat {
     else if (id === 'card') this.openCard();
     else if (id === 'party') void this.editParty();
     else if (id === 'link') this.linkOpen.set(true);
-    else if (id === 'unlink') void this.unlink();
+    else if (id === 'unlink') this.unlink();
     else if (id.startsWith('assign:')) void this.act((key) => this.api.assign(key, id.slice('assign:'.length) || null), 'Toewijzen is niet gelukt.');
   }
 
@@ -1250,7 +1270,8 @@ export class InboxChat {
     const auto = this.detail()?.autoTranslate === true;
     if (mail.translation) return auto ? 'open' : 'closed';
     if (!this.aiAvailable() || !mail.bodyLoaded || !mail.bodyReady) return 'none';
-    return auto || this.foreign() ? 'ask' : 'none';
+    /* A chat whose language nobody knows yet is translated only when asked to by "Altijd vertalen"; a Dutch one never. */
+    return this.foreign() || (auto && !this.language()) ? 'ask' : 'none';
   }
 
   dutchText(mail: ChatMessage): string {
@@ -1333,11 +1354,9 @@ export class InboxChat {
     const detail = this.detail();
     if (!detail?.autoTranslate || !this.aiAvailable() || this.autoPaused || this.destroyed) return;
     const mails = this.mails();
-    const known = this.translations();
     for (let at = mails.length - 1; at >= 0 && this.translating < 2; at--) {
       const mail = mails[at];
-      if (mail.direction !== 'IN' || mail.translation || mail.id in known || !mail.bodyLoaded || !mail.bodyReady || !this.nearNow.has(mail.id)) continue;
-      void this.translate(mail, true);
+      if (this.nearNow.has(mail.id) && this.dutchState(mail) === 'ask') void this.translate(mail, true);
     }
   }
 
@@ -1350,8 +1369,8 @@ export class InboxChat {
       if (!current || current.chat.key !== detail.chat.key) return;
       this.edits++;
       this.autoPaused = false;
-      /* What the reader folded by hand follows the switch again; a translation on its way stays. */
-      this.translations.update((known) => Object.fromEntries(Object.entries(known).filter(([, entry]) => entry.busy)));
+      /* What the reader folded by hand follows the switch again; a translation on its way stays, and so does what turned out to be Dutch. */
+      this.translations.update((known) => Object.fromEntries(Object.entries(known).filter(([, entry]) => entry.busy || !entry.text)));
       this.detail.set({ ...current, autoTranslate: answer.autoTranslate });
       this.pumpTranslations();
     } catch (failure: unknown) {
@@ -1445,18 +1464,34 @@ export class InboxChat {
     void this.linkTo({ type: hit.type, id: hit.id }, hit.name);
   }
 
-  private async linkTo(party: { type: InboxPartyType; id: number }, name: string, problem = 'Koppelen is niet gelukt.'): Promise<void> {
+  /**
+   * Links the chat's mail to a relation. `moved`: the relation was just made with this chat's own address, so the
+   * server may have moved the mail along while saving it. With 'missing' a link that finds nothing left (404) is no
+   * failure; with 'always' no failure is (a contact: saving it moved the mail for certain). The chat then goes to the
+   * relation's key.
+   */
+  private async linkTo(party: { type: InboxPartyType; id: number }, name: string, problem = 'Koppelen is niet gelukt.', remember: InboxRemember = 'ADDRESS',
+                       moved: 'missing' | 'always' | null = null): Promise<void> {
     const key = this.detail()?.chat.key;
     if (!key || this.busy()) return;
     this.busy.set(true);
     try {
-      const next = await this.api.link(key, party, 'ADDRESS');
+      const next = await this.api.link(key, party, remember);
       this.linked({ key: next.key, name });
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, problem), 'err');
+      const missing = (failure as { status?: number } | null)?.status === 404;
+      if (moved === 'always' || (moved === 'missing' && missing)) this.linked({ key: chatKeyOfParty(party.type, party.id), name });
+      else this.ui.toast(messageOf(failure, problem), 'err');
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Whether a relation's address field (one or more addresses) holds the address of this chat. */
+  private holdsAddress(emails: string | null | undefined): boolean {
+    const detail = this.detail();
+    const address = detail ? parseChatKey(detail.chat.key)?.email : null;
+    return !!address && parseAddresses(emails ?? '').addresses.includes(address);
   }
 
   /** The chat's mail belongs to a relation now: its key changed with that, and the host follows. */
@@ -1465,13 +1500,31 @@ export class InboxChat {
     this.rekeyed(next.key);
   }
 
-  /** "Klopt niet" and Ontkoppelen: the mail loses its relation and stands under its sender's address again. */
-  async unlink(): Promise<void> {
-    const key = this.detail()?.chat.key;
-    if (!key || this.busy()) return;
+  /**
+   * The relation comes off the chat's mail, which stands under its senders' addresses again. "Klopt niet" under
+   * "Automatisch gekoppeld" (`onlyAi`) takes off only what the automatic reading linked; what a person or the address
+   * rules linked stays where it is. Ontkoppelen in the "…" takes it off all of the chat's mail and forgets the
+   * addresses that brought it there: for a chat of several conversations that is asked first, as no one tap undoes it.
+   */
+  unlink(onlyAi = false): void {
+    const detail = this.detail();
+    if (!detail || this.busy()) return;
+    const key = detail.chat.key;
+    if (onlyAi || detail.chat.threads <= 1) {
+      void this.runUnlink(key, onlyAi);
+      return;
+    }
+    this.ui.confirm({
+      title: 'Ontkoppelen', message: `Alle mail van <b>${escapeHtml(detail.chat.name)}</b> wordt losgekoppeld en staat daarna weer per afzender.`,
+      confirmLabel: 'Ontkoppelen', danger: true,
+    }, () => void this.runUnlink(key, false));
+  }
+
+  private async runUnlink(key: ChatKey, onlyAi: boolean): Promise<void> {
+    if (this.busy() || this.detail()?.chat.key !== key) return;
     this.busy.set(true);
     try {
-      this.rekeyed((await this.api.unlink(key)).key);
+      this.rekeyed((await this.api.unlink(key, { onlyAi })).key);
       this.ui.toast('Ontkoppeld');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Ontkoppelen is niet gelukt.'), 'err');
@@ -1548,9 +1601,13 @@ export class InboxChat {
     const made = this.customerSheet()?.customer === null;
     this.customerSheet.set(null);
     /* The new customer gets this chat's mail, and this address from now on. */
-    if (made && customer.id !== null) void this.linkTo({ type: 'CUSTOMER', id: customer.id }, customer.company || 'de nieuwe klant', 'De klant is gemaakt, maar koppelen is niet gelukt.');
-    /* A changed name or address can change who this chat belongs to. */
-    else void this.refresh();
+    if (made && customer.id !== null) {
+      void this.linkTo({ type: 'CUSTOMER', id: customer.id }, customer.company || 'de nieuwe klant', 'De klant is gemaakt, maar koppelen is niet gelukt.', 'ADDRESS',
+        this.holdsAddress(customer.email) ? 'missing' : null);
+    } else {
+      /* A changed name or address can change who this chat belongs to. */
+      void this.refresh();
+    }
   }
 
   /** The person who wrote becomes a contact (the accountant, a carrier): the company or the person as its name, the address the mail came from. */
@@ -1567,11 +1624,23 @@ export class InboxChat {
     this.contactSheet.set({ contact: null, prefill });
   }
 
+  /**
+   * The contact form was saved. A new contact with this chat's address already has the address's mail: the server
+   * moved it while saving the contact, so the chat goes to the contact's key, and the link that follows only takes
+   * along what saving leaves behind (mail someone unlinked by hand) without remembering anything (the contact itself
+   * holds the address). A new contact without this address (changed in the form, or made for a relation's chat) is
+   * linked as Koppelen does it. A changed contact can change whose mail this is.
+   */
   contactSaved(contact: Contact): void {
     const made = this.contactSheet()?.contact === null;
     this.contactSheet.set(null);
-    if (made) void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, 'Het contact is gemaakt, maar koppelen is niet gelukt.');
-    else void this.refresh();
+    if (!made) {
+      void this.refresh();
+      return;
+    }
+    const problem = 'Het contact is gemaakt, maar koppelen is niet gelukt.';
+    if (this.holdsAddress(contact.email)) void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, problem, 'NONE', 'always');
+    else void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, problem);
   }
 
   /** The contact this chat was with is gone: so is the chat under that name; the list shows where its mail went. */
