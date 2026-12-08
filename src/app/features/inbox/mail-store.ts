@@ -86,7 +86,8 @@ export class MailStore {
   /** Counts up each time a chat is asked for to write in: the one that is open already hears it too. */
   readonly writeAsks = signal(0);
   /** A text waiting to be put in the writing bar of a chat (a reminder chosen on Opvolgen, a first mail); the chat takes it once. */
-  readonly pendingInsert = signal<{ threadId?: number | null; key?: string | null; text: string; subject?: string | null } | null>(null);
+  /** `to`: a chat started for one particular address of a relation: the answer goes to that address (a new subject when no conversation of the chat already goes to it). */
+  readonly pendingInsert = signal<{ threadId?: number | null; key?: string | null; text: string; subject?: string | null; to?: string | null } | null>(null);
   /** The answer templates, read once and again after a change in the settings; null until read. */
   readonly templates = signal<CrmTemplate[] | null>(null);
   /** My follow-up tasks of today and earlier: the number beside Opvolgen. */

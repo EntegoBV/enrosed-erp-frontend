@@ -65,15 +65,27 @@ interface ChatDraft {
 @Injectable({ providedIn: 'root' })
 export class ChatDrafts {
   private readonly drafts = new Map<ChatKey, ChatDraft>();
+  private readonly holding = signal(false);
+  /**
+   * True while some chat holds unsent text. The mail app marks itself unsaved with it (data-unsaved), so a newer build
+   * never reloads the page under a half-written answer (core/platform/fresh-build.ts).
+   */
+  readonly dirty = this.holding.asReadonly();
   get(key: ChatKey): ChatDraft | null { return this.drafts.get(key) ?? null; }
-  set(key: ChatKey, draft: ChatDraft): void { this.drafts.set(key, draft); }
-  clear(key: ChatKey): void { this.drafts.delete(key); }
+  set(key: ChatKey, draft: ChatDraft): void { this.drafts.set(key, draft); this.recount(); }
+  clear(key: ChatKey): void { this.drafts.delete(key); this.recount(); }
   /** A chat got another key (linked, unlinked): what was being written goes with it. */
   move(from: ChatKey, to: ChatKey): void {
     const draft = this.drafts.get(from);
     if (!draft || from === to) return;
     this.drafts.delete(from);
     if (!this.drafts.has(to)) this.drafts.set(to, draft);
+    this.recount();
+  }
+  private recount(): void {
+    let any = false;
+    for (const draft of this.drafts.values()) if (draft.body.trim()) { any = true; break; }
+    this.holding.set(any);
   }
 }
 
