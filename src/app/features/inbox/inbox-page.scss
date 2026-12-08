@@ -1,30 +1,35 @@
 /* ==========================================================================
-   The conversations of the mail app (/mail). Desk: inside the shell's side
-   bar, the list (heading, Mij/Iedereen, search, two-line rows) beside the
-   open conversation, each with its own scroll. Phone: the kit's iOS page;
-   search, chips and one inset group of swipe rows over the kit's tab bar.
-   The unfolded iPhone Duo held sideways shows both, meeting on the hinge.
-   Desk and phone are two templates (DesktopViewport); the media queries
-   below only tune widths inside one of them, with the full breakpoint lists.
-   Encapsulation is off: every rule hangs on app-inbox-page and kit classes
-   are never restyled bare.
+   The chats of the mail app (/mail). Desk: inside the shell's side bar, the
+   list (heading, search, two-line rows) beside the open chat, each with its
+   own scroll. Phone: the kit's iOS page; search, one row of chips and one
+   inset group of swipe rows over the kit's tab bar; a chat is the next
+   screen. The unfolded iPhone Duo held sideways shows both, meeting on the
+   hinge. Desk and phone are two templates (DesktopViewport); the media
+   queries below only tune widths inside one of them, with the full
+   breakpoint lists. Encapsulation is off: every rule hangs on app-inbox-page
+   and kit classes are never restyled bare.
    ========================================================================== */
 
 app-inbox-page{display:block;min-width:0;height:100%}
 
-/* ---- desk: list | conversation */
+/* ---- desk: list | chat */
 app-inbox-page .mail-page--desk{display:grid;grid-template-columns:minmax(300px,348px) minmax(0,1fr);height:100%;min-height:0}
 @media (min-width: 1480px){app-inbox-page .mail-page--desk{grid-template-columns:392px minmax(0,1fr)}}
 app-inbox-page .mail-list{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line);background:var(--surface)}
-app-inbox-page .mail-list__head{display:flex;align-items:center;gap:10px;min-height:56px;padding:12px 14px 6px 16px}
+app-inbox-page .mail-list__head{display:flex;align-items:center;gap:10px;min-height:56px;padding:12px 12px 6px 16px}
 app-inbox-page .mail-list__title{flex:1;min-width:0;margin:0;overflow:hidden;font-size:20px;font-weight:770;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .mail-list__owner{flex:none}
+app-inbox-page .mail-list__filter{flex:none;color:var(--muted)}
+app-inbox-page .mail-list__filter.is-on{background:var(--rose-soft);color:var(--rose-dark)}
 app-inbox-page .mail-list__find{padding:6px 12px 10px}
 app-inbox-page .mail-page--desk .mail-search{width:100%}
 app-inbox-page .mail-page--desk .mail-search input{height:34px;border-radius:10px}
+/* One clear button: the field's own, not the browser's beside it. */
+app-inbox-page .mail-search input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
 app-inbox-page .mail-list__chips{padding:0 12px 10px}
-app-inbox-page .mail-list__chips .wk-chip{max-width:100%;text-decoration:none}
+app-inbox-page .mail-list__chips .wk-chip{max-width:100%;font-weight:680;text-decoration:none}
 app-inbox-page .mail-list__chips .wk-chip app-icon{flex:none;margin-right:-4px}
+/* What narrows the list, as a chip that takes itself away; a long mailbox address is cut, not the chip row. */
+app-inbox-page .mail-chip__label{min-width:0;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 app-inbox-page .mail-page--desk .mail-note{margin:0 12px 10px;border:0;border-radius:10px;padding:8px 10px 8px 12px;font-size:12.5px}
 app-inbox-page .mail-list__rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
 app-inbox-page .mail-list__rows .mail-note{margin-top:10px}
@@ -35,6 +40,7 @@ app-inbox-page .mail-sync .wk-dot{width:7px;height:7px}
 app-inbox-page .mail-pane{--ibx-pane-bg:var(--bg);min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--bg)}
 app-inbox-page .mail-pane__idle{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;color:var(--muted);font-size:13.5px}
 app-inbox-page .mail-pane__idle p{min-height:1.4em;margin:0}
+app-inbox-page .mail-pane .mail-loading--pane{max-width:520px;margin:0 auto;padding:40px 24px}
 app-inbox-page .mail-mark{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--muted-2)}
 app-inbox-page .mail-mark--ok{background:var(--rose-soft);color:var(--rose-dark)}
 app-inbox-page .mail-empty .mail-mark{width:52px;height:52px;margin-bottom:4px}
@@ -45,7 +51,12 @@ app-inbox-page .mail-demo{display:flex;align-items:center;gap:8px;margin:0 12px 
 app-inbox-page .mail-demo>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 app-inbox-page .mail-demo app-icon{flex:none;color:var(--muted)}
 
-/* ---- a row: the mark, the name with the time, the subject and its first words with the state */
+/* Another list is on its way (a chip, a kind, a search): the rows before it stay in view, a shade lighter once the
+   answer takes longer than a blink. No skeleton on every keystroke. */
+app-inbox-page #mail-rows>:is(.mail-rows,.mail-hits){transition:opacity var(--dur-1,.12s) var(--ease-out,ease)}
+app-inbox-page #mail-rows.is-swapping>:is(.mail-rows,.mail-hits){opacity:.55;transition-delay:.25s}
+
+/* ---- a row, two lines: the mark, the name with the time; what the newest mail says with the unread count */
 app-inbox-page .ibx-row{position:relative;display:flex;align-items:center;gap:12px;min-width:0;color:var(--ink);text-decoration:none;-webkit-tap-highlight-color:transparent}
 app-inbox-page .ibx-row__body{display:grid;flex:1;gap:3px;min-width:0}
 app-inbox-page .ibx-row__top{display:flex;align-items:baseline;gap:6px;min-width:0}
@@ -55,27 +66,54 @@ app-inbox-page .ibx-row__star{flex:none;align-self:center;color:#c7851d}
 app-inbox-page .ibx-row__time{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 app-inbox-page .ibx-row.is-unread .ibx-row__time{color:var(--rose-dark);font-weight:650}
 app-inbox-page .ibx-row .ibx-row__time.is-late{padding:0 6px;border-radius:6px;background:color-mix(in srgb,#c7851d 15%,var(--surface));color:#8a5208;font-weight:680}
-app-inbox-page .ibx-row__sub{display:flex;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:12.5px;line-height:1.35}
+/* As tall as the count, with or without one: a row keeps its height when its chat is read. */
+app-inbox-page .ibx-row__sub{display:flex;align-items:center;gap:6px;min-width:0;min-height:18px;color:var(--muted);font-size:12.5px;line-height:1.35}
 app-inbox-page .ibx-row__subject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 app-inbox-page .ibx-row.is-unread .ibx-row__subject{color:var(--ink-2);font-weight:620}
 app-inbox-page .ibx-row__sent{margin-right:4px;color:var(--muted-2);vertical-align:-2px}
 app-inbox-page .ibx-row__snip{color:var(--muted-2);font-weight:400}
 app-inbox-page .ibx-row__clip{flex:none;color:var(--muted-2)}
+/* A reminder is set: the chat comes back by itself. The blue of what waits on the other side: a clock on a desk, the
+   day itself where the count would stand on a phone. */
+app-inbox-page .ibx-row__clock{display:grid;flex:none;place-items:center;color:#3b76b3}
+app-inbox-page .ibx-row__remind{flex:none;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,#3b76b3 13%,var(--surface));color:#2d5f93;font-size:12.5px;font-weight:650;line-height:22px;white-space:nowrap}
 app-inbox-page .ibx-row__pill{flex:none;height:18px;padding:0 7px;font-size:10.5px}
-app-inbox-page .ibx-row__dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--rose)}
+app-inbox-page .ibx-row__count{display:inline-grid;flex:none;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rose);color:#fff;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1}
+/* Haste, in red: the one word a row adds to what the mail says. */
+app-inbox-page .ibx-row__tag{flex:none;padding:0 6px;border-radius:6px;background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger);font-size:11px;font-weight:650;line-height:18px;white-space:nowrap}
 
-app-inbox-page .mail-page--desk .ibx-row{padding:11px 14px 11px 12px;border-bottom:1px solid var(--line)}
+app-inbox-page .mail-item{position:relative;border-bottom:1px solid var(--line)}
+app-inbox-page .mail-page--desk .ibx-row{padding:11px 14px 11px 12px}
 app-inbox-page .mail-page--desk .ibx-row:focus-visible{outline:2px solid var(--rose-dark);outline-offset:-2px}
 app-inbox-page .mail-page--desk .ibx-row.is-current{background:var(--rose-soft)}
 app-inbox-page .mail-page--desk .ibx-row.is-current::before{content:'';position:absolute;top:8px;bottom:8px;left:0;width:3px;border-radius:0 3px 3px 0;background:var(--rose)}
-@media (hover:hover){app-inbox-page .mail-page--desk .ibx-row:not(.is-current):hover{background:color-mix(in srgb,var(--surface-2) 70%,var(--bg))}}
+/* Afgehandeld under the pointer: a round button over the end of the row's second line; left of an unread count (up to
+   "99+"), which stays readable. */
+app-inbox-page .mail-item__done{position:absolute;right:10px;bottom:8px;display:none;place-items:center;width:26px;height:26px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:var(--surface);color:var(--ink-2);box-shadow:0 1px 3px rgb(26 22 20/10%);cursor:pointer}
+app-inbox-page .mail-item.has-count .mail-item__done{right:50px}
+@media (hover:hover){
+  app-inbox-page .mail-page--desk .ibx-row:not(.is-current):hover{background:color-mix(in srgb,var(--surface-2) 70%,var(--bg))}
+  app-inbox-page .mail-item:hover .mail-item__done{display:grid}
+  app-inbox-page .mail-item__done:hover{border-color:#3b945a;background:color-mix(in srgb,#3b945a 12%,var(--surface));color:#2c7245}
+}
+
+/* ---- the mails a search found by their text: a group of their own under the chats, the searched words marked */
+app-inbox-page .mail-hits__title{margin:0;padding:14px 16px 6px;color:var(--muted);font-size:11.5px;font-weight:720;letter-spacing:.03em;text-transform:uppercase}
+app-inbox-page .mail-page--desk .mail-hits .ibx-row{border-top:1px solid var(--line)}
+app-inbox-page .ibx-row--hit .ibx-row__name{font-weight:620}
+app-inbox-page .ibx-row__about{color:var(--muted);font-weight:450}
+app-inbox-page .ibx-row mark{padding:0 1px;border-radius:3px;background:color-mix(in srgb,#c7851d 26%,var(--surface));color:var(--ink)}
 
 /* ---- phone */
 app-inbox-page .mail-phone{--ios-inset:16px}
 app-inbox-page .mail-phone .mail-search{margin:0 var(--ios-inset) 8px}
-app-inbox-page .mail-phone .mail-chips{margin-bottom:6px}
-app-inbox-page .mail-phone .mail-chips .ios-chip{text-decoration:none}
+/* The clear button: 32 px to see, 44 px to press. */
+app-inbox-page .mail-phone .mail-search .ios-search__clear::after{content:'';position:absolute;inset:-6px}
+/* Four chips do not fit a phone: a little tighter than the kit's, so the last one visibly peeks at the edge. */
+app-inbox-page .mail-phone .mail-chips{gap:6px;margin-bottom:6px}
+app-inbox-page .mail-phone .mail-chips .ios-chip{padding:0 11px;text-decoration:none}
 app-inbox-page .mail-phone .mail-chips .ios-chip app-icon:last-child{margin-right:-4px}
+app-inbox-page .mail-phone .ios-circle.is-on{color:var(--rose-dark)}
 app-inbox-page .mail-phone .mail-note{margin-bottom:12px}
 app-inbox-page .mail-phone .mail-demo{margin:0 var(--ios-inset) 12px;padding:10px 12px;border-radius:14px;font-size:14px}
 app-inbox-page .mail-phone .mail-loading{margin:0 var(--ios-inset)}
@@ -85,69 +123,43 @@ app-inbox-page .mail-phone .ibx-row__body{gap:4px}
 app-inbox-page .mail-phone .ibx-row__name{color:var(--ink);font-size:16.5px;font-weight:600}
 app-inbox-page .mail-phone .ibx-row.is-unread .ibx-row__name{font-weight:790}
 app-inbox-page .mail-phone .ibx-row__time{font-size:13px}
-app-inbox-page .mail-phone .ibx-row__sub{font-size:14.5px}
+/* A starred chat: its time is tinted in the star's amber (a phone has no room for a small glyph); waiting long wins. */
+app-inbox-page .mail-phone .ibx-row__time.is-starred:not(.is-late){color:#a8610c;font-weight:700}
+app-inbox-page .mail-phone .ibx-row__sub{min-height:22px;font-size:14.5px}
 app-inbox-page .mail-phone .ibx-row__pill{height:22px;padding:0 9px;font-size:12px}
-app-inbox-page .mail-phone .ibx-row__dot{width:11px;height:11px}
+app-inbox-page .mail-phone .ibx-row__count{min-width:22px;height:22px;padding:0 7px;border-radius:11px;font-size:12px}
+app-inbox-page .mail-phone .ibx-row__tag{padding:0 8px;border-radius:7px;font-size:12px;line-height:21px}
 app-inbox-page .mail-phone .mail-more{display:grid;justify-items:center;margin:14px var(--ios-inset) 0}
-
-/* ---- one contact's view: what the ERP did with them (documents, requests, contact forms) above their conversations.
-        The mark's tone is the conversation cards' (inbox-thread.scss): amber, rose, green, red, grey. */
-app-inbox-page .mail-erp{padding:10px 10px 8px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--ink) 2.5%,transparent)}
-app-inbox-page .mail-erp__head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin:0 4px 2px}
-app-inbox-page .mail-erp__title{margin:0;color:var(--muted);font-size:11.5px;font-weight:720;letter-spacing:.03em;text-transform:uppercase}
-app-inbox-page .mail-erp__toggle,app-inbox-page .mail-erp__older{padding:4px 6px;border:0;border-radius:8px;background:none;color:var(--rose-dark);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
-app-inbox-page .mail-erp__older{display:block;margin:2px auto 0}
-app-inbox-page .mail-erp__older:disabled{opacity:.5;cursor:progress}
-app-inbox-page .mail-erp__list{display:flex;flex-direction:column;gap:1px;margin:0;padding:0;list-style:none}
-app-inbox-page .mail-erp__row{--tone:#8e8984;display:flex;align-items:center;gap:10px;min-width:0;padding:6px;border-radius:10px;color:var(--ink);text-decoration:none;-webkit-tap-highlight-color:transparent}
-app-inbox-page .mail-erp__row[data-tone=warm]{--tone:#c7851d}
-app-inbox-page .mail-erp__row[data-tone=accent]{--tone:var(--rose)}
-app-inbox-page .mail-erp__row[data-tone=good]{--tone:#3b945a}
-app-inbox-page .mail-erp__row[data-tone=bad]{--tone:var(--danger)}
-app-inbox-page .mail-erp__row:focus-visible,app-inbox-page .mail-erp__toggle:focus-visible,app-inbox-page .mail-erp__older:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
-app-inbox-page .mail-erp__mark{display:grid;flex:none;place-items:center;width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--tone) 15%,var(--surface));color:color-mix(in srgb,var(--tone) 82%,var(--ink))}
-app-inbox-page .mail-erp__text{display:flex;flex:1;flex-direction:column;min-width:0;line-height:1.3}
-app-inbox-page .mail-erp__what{overflow:hidden;font-size:13px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .mail-erp__facts{overflow:hidden;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .mail-erp__time{flex:none;align-self:flex-start;margin-top:1px;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
-@media (hover:hover){
-  app-inbox-page .mail-erp__row:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
-  app-inbox-page .mail-erp__row:hover .mail-erp__what{color:var(--rose-dark)}
-  app-inbox-page .mail-erp__toggle:hover,app-inbox-page .mail-erp__older:not(:disabled):hover{background:var(--rose-soft)}
-}
-/* Phone: a header and an inset group, like the conversations under it. */
-app-inbox-page .mail-erp--phone{margin:0 0 16px;padding:0;border:0;background:none}
-app-inbox-page .mail-erp--phone .mail-erp__head{min-height:44px;margin:0 calc(var(--ios-inset) + 4px) 0}
-app-inbox-page .mail-erp--phone .mail-erp__title{font-size:13px;font-weight:600;letter-spacing:.02em}
-app-inbox-page .mail-erp--phone .mail-erp__toggle{min-height:44px;padding:0 4px;font-size:15px;background:none}
-app-inbox-page .mail-erp--phone .mail-erp__list{gap:0;margin:0 var(--ios-inset);overflow:hidden;border-radius:var(--ios-radius);background:var(--surface)}
-app-inbox-page .mail-erp--phone .mail-erp__row{gap:12px;min-height:60px;padding:9px 14px 9px 12px;border-radius:0}
-app-inbox-page .mail-erp--phone .mail-erp__row{position:relative}
-app-inbox-page .mail-erp--phone li+li .mail-erp__row::before{content:'';position:absolute;top:0;right:0;left:56px;height:.5px;background:var(--line)}
-app-inbox-page .mail-erp--phone .mail-erp__mark{width:32px;height:32px}
-app-inbox-page .mail-erp--phone .mail-erp__what{font-size:15.5px;font-weight:600}
-app-inbox-page .mail-erp--phone .mail-erp__facts{font-size:13.5px}
-app-inbox-page .mail-erp--phone .mail-erp__time{font-size:13px}
-app-inbox-page .mail-erp--phone .mail-erp__older{min-height:44px;margin-top:6px;font-size:15px}
+app-inbox-page .mail-phone .mail-hits{margin:22px 0 0}
+/* "Afgehandeld" is the longest word a 76 px swipe button holds: a size smaller keeps it whole. */
+app-inbox-page .mail-rows .ios-swipe__btn{font-size:11px;letter-spacing:-.01em}
+/* The buttons stand behind a row only while it moves or is open (as in the native host, styles/host.scss): at rest a
+   row's edge on a half pixel let them show as green and blue hairlines under the rows. They stay until it slid shut. */
+app-inbox-page .mail-rows .ios-swipe__actions{opacity:0;transition:opacity 0s linear .25s}
+app-inbox-page .mail-rows .ios-swipe:is(.is-dragging,.is-open,:has(.ios-swipe__actions :focus-visible)) .ios-swipe__actions{opacity:1;transition-delay:0s}
+/* A chat takes the whole page on a phone: a column under the page bar, the chat as tall as the room that is left (a
+   short chat fills the screen), and no room kept for a tab bar that is not there. The padding rule is as specific as
+   the native host's own for a kit page's foot (styles/host.scss), and later than it. */
+app-inbox-page .mail-phone--chat{display:flex;flex-direction:column}
+app-inbox-page .mail-phone--chat>app-inbox-chat{flex:1 0 auto}
+:root app-inbox-page .ios-page.mail-phone.mail-phone--chat{padding-bottom:0}
+app-inbox-page .mail-phone--chat .mail-loading{margin-top:16px}
 /* The wide phone (an unfolded iPhone Duo upright): the page's column is the kit's; nothing more to say. */
 
-/* ---- the unfolded iPhone Duo held sideways: the list left of the hinge, the conversation right of it, each scrolling
-   on its own. The first column ends on the hinge (475.5 px from the page's left edge); the kit's 16 px insets keep
-   both columns clear of the fold. The box takes the room under whatever stands above it (--mail-top, measured).
+/* ---- the unfolded iPhone Duo held sideways: the list left of the hinge, the chat right of it, each scrolling on its
+   own. The first column ends on the hinge (475.5 px from the page's left edge); the kit's 16 px insets keep both
+   columns clear of the fold. The box takes the room under whatever stands above it (--mail-top, measured).
    The shell already keeps the side insets and the rail's lane clear (.shell pads by --safe-l / --safe-r), so nothing
-   in this box adds them again: doing so cost the conversation 80 of its 315 px. Only what is fixed to the screen
-   (the dock) counts from --safe-r itself. */
+   in this box adds them again: doing so cost the chat 80 of its 315 px. */
 app-inbox-page .mail--split{display:grid;grid-template-columns:calc(475.5px - var(--safe-l,0px)) minmax(0,1fr);height:calc(100dvh - var(--mail-top,0px));min-height:0;padding:0;max-width:none}
 app-inbox-page .mail--split .mail-phone__list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-b,0px) + 96px)}
-app-inbox-page .mail--split .mail-pane--side{padding:8px 4px calc(var(--safe-b,0px) + 8px) 0}
+/* The chat's column scrolls on its own, its head and writing bar sticky. No padding above or below: the head stands
+   flush on the top (nothing scrolls past above it) and the bar on the foot (a sticky element already keeps clear of
+   its scroller's padding, so a bottom padding lifted the bar twice: 42 px). The pane ends above the home indicator
+   instead, and the strip under it takes the pane's colour, so the bar reads as standing on the edge. */
+app-inbox-page .mail--split .mail-pane--side{margin-bottom:calc(var(--safe-b,0px) + 8px);padding:0 4px 0 0;box-shadow:0 calc(var(--safe-b,0px) + 8px) 0 var(--bg)}
 app-inbox-page .mail--split .ibx-row.is-current{background:var(--rose-soft)}
-/* In the side rail of a sideways phone the tab labels have 60 px: "Afgehandeld" keeps its whole word a size smaller. */
-:root[data-nav-rail] app-inbox-page .ios-tab__label{font-size:8.5px;letter-spacing:-.015em}
-
-/* ---- the CRM round: what a mail is about as one quiet word on its row, haste in red; the phone's folders as a
-   segmented control under the search (the tab bar now names the app's places: Inbox, Relaties, Opvolgen). */
-app-inbox-page .ibx-row__tag{flex:none;max-width:42%;overflow:hidden;padding:0 6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink-2);font-size:11px;font-weight:650;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .ibx-row__tag.is-urgent{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
-app-inbox-page .mail-phone .ibx-row__tag{font-size:12px;line-height:21px;padding:0 8px;border-radius:7px}
-app-inbox-page .mail-phone .mail-folders{margin:0 var(--ios-inset) 10px}
-app-inbox-page .mail-list__chips .wk-chip.is-on{font-weight:680}
+/* The column is narrower than the chips: they wrap instead of running into the hinge. */
+app-inbox-page .mail--split .mail-chips{flex-wrap:wrap}
+/* The large title scrolls in the column under a bar that is glass from the start, never bare under its buttons. */
+app-inbox-page .mail--split .mail-phone__list .ios-nav::before{opacity:1;backdrop-filter:var(--ios-glass-filter);-webkit-backdrop-filter:var(--ios-glass-filter)}

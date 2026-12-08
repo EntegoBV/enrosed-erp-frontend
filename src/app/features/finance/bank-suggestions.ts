@@ -1,7 +1,11 @@
+import type { BankAiAnswer, BankAiCandidate, BankAiKind } from '../../core/api/bank-ai-api';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import type { CompanyCost, PurchasePaymentRow, SalesOrderView, SalesPayment } from '../../core/api/models';
 import type { BankAllocationTarget } from './bank-allocation-targets';
 import type { LinkTarget } from './bank-change-preview';
+import { AI_SIGNAL_WORDS, candidateKey, isLinkTarget, linkHistory, maskNumbers, partyMatches } from './bank-match';
+import type { LinkHistory, OdooBill } from './bank-match';
+import { bankTextOf } from './bank-text';
 import type { ContainerPayable } from './payables';
 
 /*
@@ -15,8 +19,12 @@ import type { ContainerPayable } from './payables';
  * 2026-10-20), and Boeken als' container choice. The
  * status chip of each line (Gekoppeld, Geboekt als, Suggestie, Te koppelen),
  * the "{k} exacte suggesties koppelen" set, the search of Transacties and its
- * In · Uit line. Pure, only type imports (the caller hands in
- * bankAllocationTargets' rows), node-tested (tests/bank-suggestions.test.mts).
+ * In · Uit line. Since 2026-12-08 also a name under another legal form or cut
+ * off by the bank, a card merchant's cost pattern, the Peppol/Odoo bills that
+ * wait in Odoo, and Claude's pick for a line the rules cannot place
+ * (aiQuestions builds what is asked). Pure: the caller hands in
+ * bankAllocationTargets' rows; besides types it imports only the pure helpers
+ * of ./bank-match and bankTextOf of ./bank-text (a file without imports).
  */
 
 export type LineStatus = 'LINKED' | 'BOOKED' | 'SUGGESTED' | 'OPEN';
@@ -31,14 +39,17 @@ export interface CostPattern { kind: 'cost-pattern'; category: string; party: st
 export interface ContainerFee { kind: 'container-fee'; orderId: number; label: string; }
 export interface LineSuggestion {
   lineId: number;
-  target: LinkTarget | CostPattern | ContainerFee;
+  /** An Odoo bill is never linked from a list: the transaction opens on Peppol / Odoo with it chosen. */
+  target: LinkTarget | CostPattern | ContainerFee | OdooBill;
   score: number;
   reasons: string[];
   amountMatches: boolean;
   exact: boolean;
   changesAmount: boolean;
-  /** Every candidate that scored, best first (the detail's "Andere mogelijkheden"). */
+  /** Every candidate that scored, best first (the detail's "Andere mogelijkheden"); link targets only. */
   others: { target: LinkTarget; score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean }[];
+  /** Claude's pick among the line's own candidates: never exact, always "Bekijken". */
+  source?: 'ai';
 }
 
 /** A cost payment with its cost, as the bank lines carry them. */
@@ -67,6 +78,10 @@ export interface SuggestionInput {
   accountKey?: (key: string) => string;
   /** A container's supplier, for the Transactiekosten suggestion's words. */
   supplierOf?: (orderId: number) => string;
+  /** Incoming Peppol/Odoo bills not booked yet ("Nieuw in Odoo"): candidates after the rest. */
+  odooBills?: readonly OdooBill[];
+  /** Claude's stored answers by line id: a pick shows only while it is one of the line's own candidates. */
+  ai?: ReadonlyMap<number, BankAiAnswer>;
 }
 
 export const SUGGESTED_SCORE = 70;
@@ -91,7 +106,7 @@ export function lineStatus(line: Pick<BankStatementLine, 'allocated' | 'salesPay
   return suggestion ? 'SUGGESTED' : 'OPEN';
 }
 
-interface Candidate { target: LinkTarget; amountEur: number; existing: boolean; open: boolean; po: string | null; invoices: string[]; reference: string | null; party: string | null; day: string | null; }
+interface Candidate { target: LinkTarget | OdooBill; amountEur: number; existing: boolean; open: boolean; po: string | null; invoices: string[]; reference: string | null; party: string | null; day: string | null; }
 
 /**
  * A container's one name, the rule of purchasing/container-name.ts's containerName (alias, else the PO number, else
@@ -102,8 +117,11 @@ function nameOfContainer(alias: string | null | undefined, number: string | null
   return alias?.trim() || number?.trim() || `Inkoop #${id}`;
 }
 
-/** Every candidate of one line, new payments on documents and terms first, then the free payments in its direction. */
-function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedReceipts: ReadonlySet<number>): Candidate[] {
+/**
+ * Every candidate of one line, new payments on documents and terms first, then the free payments in its direction,
+ * then the Peppol/Odoo bills (`day` is the line's local day).
+ */
+function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedReceipts: ReadonlySet<number>, day: string, history: LinkHistory): Candidate[] {
   const out: Candidate[] = [];
   const label = input.accountLabel ?? ((key) => key ?? '');
   const outgoing = line.amountEur < 0;
@@ -153,10 +171,25 @@ function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedRec
       amountEur: Math.abs(payment.amountEur), existing: true, open: false, po: null, invoices: [view.order.number], reference: payment.reference, party: input.customerName(view.order.customerId) || null, day });
     }
   }
+  /*
+   * A bill waiting in Odoo in the line's direction (an invoice for money out, a credit note for money in) with the
+   * line's amount, the line from 5 days before to 120 days after the bill, the nearest first. None for a counterparty
+   * that paid a container before: its bills are container costs, never company costs.
+   */
+  if (input.odooBills?.length && !history.paidContainer(line)) {
+    const lineCents = Math.abs(cents(line.amountEur));
+    const bills = input.odooBills.filter((bill) => bill.credit === (line.amountEur > 0) && !!bill.day && Math.abs(lineCents - cents(bill.amountEur)) <= TOLERANCE_CENTS
+      && days(bill.day, day) >= -5 && days(bill.day, day) <= 120)
+      .sort((a, b) => Math.abs(days(a.day!, day)) - Math.abs(days(b.day!, day)) || a.moveId - b.moveId);
+    for (const bill of bills) {
+      out.push({ target: bill, amountEur: bill.amountEur, existing: false, open: true, po: null, invoices: bill.number && compact(bill.number).length > 3 ? [bill.number] : [],
+        reference: null, party: bill.party, day: bill.day });
+    }
+  }
   return out;
 }
 
-function scored(line: BankStatementLine, candidate: Candidate, day: string): { score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean } {
+function scored(line: BankStatementLine, candidate: Candidate, day: string): { score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean; widePoints: number } {
   const reasons: string[] = [];
   let score = 0;
   const lineCents = Math.abs(cents(line.amountEur));
@@ -170,25 +203,41 @@ function scored(line: BankStatementLine, candidate: Candidate, day: string): { s
   if (candidate.po && compact(candidate.po).length > 3 && text.includes(compact(candidate.po))) { score += 30; reasons.push('PO in mededeling'); }
   if (candidate.invoices.some((number) => compact(number).length > 2 && text.includes(compact(number)))) { score += 30; reasons.push('factuurnummer in mededeling'); }
   if (candidate.reference && compact(candidate.reference).length > 3 && text.includes(compact(candidate.reference))) { score += 30; reasons.push('referentie in mededeling'); }
-  if (candidate.party && normal(candidate.party).trim().length > 3 && words.includes(normal(candidate.party).trim())) { score += 20; reasons.push('naam bekend'); }
+  // The name as written, or its words without legal form (or cut off by the bank): a container term found only that way
+  // says 'naam lijkt op', which is no text reason, so it is never exact (one click from the list books a whole term).
+  const literal = !!candidate.party && normal(candidate.party).trim().length > 3 && words.includes(normal(candidate.party).trim());
+  const wide = !literal && partyMatches(candidate.party, line);
+  if (literal || wide) { score += 20; reasons.push(wide && candidate.target.kind === 'term-new' ? 'naam lijkt op' : 'naam bekend'); }
   if (candidate.open) { score += 10; reasons.push('nog open'); }
   if (candidate.existing && candidate.day && Math.abs(days(candidate.day, day)) <= 10) { score += 10; reasons.push('datum dichtbij'); }
-  return { score, reasons, amountMatches: exact || near, changesAmount: candidate.existing && !exact };
+  return { score, reasons, amountMatches: exact || near, changesAmount: candidate.existing && !exact, widePoints: wide ? 20 : 0 };
 }
 
 const TEXT_REASONS = new Set(['PO in mededeling', 'factuurnummer in mededeling', 'referentie in mededeling', 'naam bekend']);
 
-/** "Kost · Telefoon & internet · zoals de vorige 3 keer": a counterparty that went to costs of one category at least twice in the last year. */
-function costPattern(line: BankStatementLine, input: SuggestionInput, day: string, byId: ReadonlyMap<number, BankStatementLine>): CostPattern | null {
-  if (line.amountEur >= 0) return null;
+/**
+ * Who a line went to, for the cost pattern: its counterparty, else the merchant a card payment names (bankTextOf's
+ * title, never its stand-ins 'Kaartbetaling' and 'Banktransactie'): card payments carry no counterparty.
+ */
+function patternParty(line: BankStatementLine): string {
   const party = normal(line.counterparty).trim();
+  if (party) return party;
+  const title = normal(bankTextOf(line).title).trim();
+  return title === 'kaartbetaling' || title === 'banktransactie' ? '' : title;
+}
+
+/** "Kost · Telefoon & internet · zoals de vorige 3 keer": a counterparty (or card merchant) that went to costs of one category at least twice in the last year. */
+function costPattern(line: BankStatementLine, input: SuggestionInput, day: string, byId: ReadonlyMap<number, BankStatementLine>,
+  partyOf: (line: BankStatementLine) => string): CostPattern | null {
+  if (line.amountEur >= 0) return null;
+  const party = partyOf(line);
   if (party.length < 2) return null;
   const since = addDays(input.today ?? day, -365);
   const groups = new Map<string, LinkedCostLine[]>();
   const seen = new Set<number>();
   for (const linked of input.costPaymentsLinkedLines) {
     const other = byId.get(linked.lineId);
-    if (!other || other.id === line.id || seen.has(other.id) || normal(other.counterparty).trim() !== party || linked.date < since) continue;
+    if (!other || other.id === line.id || seen.has(other.id) || linked.date < since || partyOf(other) !== party) continue;
     seen.add(other.id);
     groups.set(linked.category, [...(groups.get(linked.category) ?? []), linked]);
   }
@@ -327,35 +376,155 @@ function containerFee(line: BankStatementLine, input: SuggestionInput, day: (lin
     reasons: ['kosten in mededeling', paired !== undefined ? 'bij de overschrijving' : 'naast betaling leverancier'] };
 }
 
+/** One candidate of a line with its score; `widePoints` is the part only the wider name gave (partyMatches, not the name as written). */
+interface Scored { candidate: Candidate; target: LinkTarget | OdooBill; score: number; reasons: string[]; amountMatches: boolean; changesAmount: boolean; widePoints: number; }
+
+function scoredCandidates(line: BankStatementLine, input: SuggestionInput, linkedReceipts: ReadonlySet<number>, day: string, history: LinkHistory): Scored[] {
+  return candidatesOf(line, input, linkedReceipts, day, history).map((candidate) => ({ candidate, target: candidate.target, ...scored(line, candidate, day) }));
+}
+
+/** The first `count` link targets of a ranked list, as "Andere mogelijkheden" lists them (an Odoo bill is none). */
+function linkRows(rows: readonly Scored[], count: number): LineSuggestion['others'] {
+  const out: LineSuggestion['others'] = [];
+  for (const row of rows) {
+    if (out.length >= count) break;
+    const target = row.target;
+    if (isLinkTarget(target)) out.push({ target, score: row.score, reasons: row.reasons, amountMatches: row.amountMatches, changesAmount: row.changesAmount });
+  }
+  return out;
+}
+
+/**
+ * A candidate Claude may be asked about, and whose pick may show: a container term or payment only when the line names
+ * a counterparty, a new cost payment only up to the cost's open amount (± € 0,02), an existing payment only at its
+ * amount or within NEAR_SHARE of it.
+ */
+function askable(line: BankStatementLine, row: Scored): boolean {
+  const kind = row.target.kind;
+  if ((kind === 'term-new' || kind === 'purchase-existing') && !line.counterparty?.trim()) return false;
+  if (kind === 'cost-new' && Math.abs(cents(line.amountEur)) > cents(row.candidate.amountEur) + TOLERANCE_CENTS) return false;
+  if (row.candidate.existing && !row.amountMatches) return false;
+  return cents(row.candidate.amountEur) > 0;
+}
+
+/**
+ * Claude's pick for a line, as a suggestion: only a stored PICKED answer (HIGH or MEDIUM) that is not dismissed and
+ * whose key is one of the line's own candidates as just built from fresh data (its direction, still open, not
+ * linked). Its pills are fixed words: 'AI', what decided it, and the amount's own pill.
+ */
+function aiPick(line: BankStatementLine, answer: BankAiAnswer | undefined, rows: readonly Scored[]): Scored | null {
+  if (!answer || answer.dismissed || answer.outcome !== 'PICKED' || !answer.pickKey || (answer.confidence !== 'HIGH' && answer.confidence !== 'MEDIUM')) return null;
+  const row = rows.find((item) => candidateKey(item.target) === answer.pickKey);
+  if (!row || !askable(line, row)) return null;
+  const signal = answer.signal ? AI_SIGNAL_WORDS[answer.signal] : undefined;
+  return { ...row, reasons: ['AI', ...(signal ? [signal] : []), ...row.reasons.filter((reason) => reason === 'bedrag exact' || reason === 'bedrag bijna gelijk')] };
+}
+
 /**
  * The best match per unlinked line: SUGGESTED from 70 points with a matching
- * amount, exact when one text signal backs it and no other candidate reaches
- * 50; else, for an outgoing line, the cost pattern or a container's
- * Transactiekosten (never exact).
+ * amount, exact when one text signal backs it, no other candidate reaches 50
+ * and it is a link target (an Odoo bill is shown, never linked from a list);
+ * else, for an outgoing line, the cost pattern or a container's
+ * Transactiekosten (never exact); else Claude's pick (never exact).
  */
 export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggestion> {
   const result = new Map<number, LineSuggestion>();
   const linkedReceipts = new Set(input.lines.map((line) => line.salesPaymentId).filter((id): id is number => id != null));
   const byId = new Map(input.lines.map((line) => [line.id, line]));
+  const history = linkHistory(input);
+  const parties = new Map<number, string>();
+  const partyOf = (row: BankStatementLine): string => {
+    let party = parties.get(row.id);
+    if (party === undefined) { party = patternParty(row); parties.set(row.id, party); }
+    return party;
+  };
   for (const line of input.lines) {
     if (allocatedLine(line) || !line.amountEur || (input.only && !input.only.has(line.id))) continue;
     const day = input.lineDay ? input.lineDay(line) : line.bookedAt.slice(0, 10);
-    const ranked = candidatesOf(line, input, linkedReceipts).map((candidate) => ({ target: candidate.target, ...scored(line, candidate, day) }))
-      .filter((row) => row.score > 0).sort((a, b) => b.score - a.score || Number(b.amountMatches) - Number(a.amountMatches));
+    const all = scoredCandidates(line, input, linkedReceipts, day, history);
+    const ranked = all.filter((row) => row.score > 0).sort((a, b) => b.score - a.score || Number(b.amountMatches) - Number(a.amountMatches));
     const best = ranked[0];
     if (best && best.score >= SUGGESTED_SCORE && best.amountMatches) {
-      const rival = ranked.slice(1).some((row) => row.score >= AMBIGUOUS_SCORE);
+      // Rivals as before the wider name rule (2026-12-08). That rule gives its 20 points to every document of the party,
+      // so another invoice or receipt of the same customer at 30 or 40 points reached the 50 of a rival, and a match that
+      // was exact on its own invoice number became "Bekijken". So when the best has a text reason that is not the wider
+      // name (a PO, invoice number or reference in the mededeling, or the name as written), a rival is judged without its
+      // wider-name points, exactly as before. A best that stands on the wider name alone was never exact before: the name
+      // backs the party's other documents as much as the best, so there they keep those points, as with a name in full.
+      const ownReason = best.reasons.some((reason) => TEXT_REASONS.has(reason) && !(reason === 'naam bekend' && best.widePoints > 0));
+      const rival = ranked.slice(1).some((row) => row.score - (ownReason ? row.widePoints : 0) >= AMBIGUOUS_SCORE);
       result.set(line.id, { lineId: line.id, target: best.target, score: best.score, reasons: best.reasons, amountMatches: true,
-        exact: !rival && !best.changesAmount && best.reasons.some((reason) => TEXT_REASONS.has(reason)), changesAmount: best.changesAmount, others: ranked.slice(1, 4) });
+        exact: isLinkTarget(best.target) && !rival && !best.changesAmount && best.reasons.some((reason) => TEXT_REASONS.has(reason)), changesAmount: best.changesAmount,
+        others: linkRows(ranked.slice(1), 3) });
       continue;
     }
     // A charge that went to company costs before stays one, also beside a supplier transfer.
-    const pattern = costPattern(line, input, day, byId);
-    if (pattern) { result.set(line.id, { lineId: line.id, target: pattern, score: SUGGESTED_SCORE, reasons: ['zoals vorige keren'], amountMatches: false, exact: false, changesAmount: false, others: ranked.slice(0, 3) }); continue; }
+    const pattern = costPattern(line, input, day, byId, partyOf);
+    if (pattern) { result.set(line.id, { lineId: line.id, target: pattern, score: SUGGESTED_SCORE, reasons: ['zoals vorige keren'], amountMatches: false, exact: false, changesAmount: false, others: linkRows(ranked, 3) }); continue; }
     const fee = containerFee(line, input, (row) => input.lineDay ? input.lineDay(row) : row.bookedAt.slice(0, 10));
-    if (fee) result.set(line.id, { lineId: line.id, target: fee.fee, score: SUGGESTED_SCORE, reasons: fee.reasons, amountMatches: false, exact: false, changesAmount: false, others: ranked.slice(0, 3) });
+    if (fee) { result.set(line.id, { lineId: line.id, target: fee.fee, score: SUGGESTED_SCORE, reasons: fee.reasons, amountMatches: false, exact: false, changesAmount: false, others: linkRows(ranked, 3) }); continue; }
+    // No rule placed it: Claude's pick, if it is still one of this line's candidates.
+    const pick = aiPick(line, input.ai?.get(line.id), all);
+    if (pick) result.set(line.id, { lineId: line.id, target: pick.target, score: SUGGESTED_SCORE, reasons: pick.reasons, amountMatches: pick.amountMatches, exact: false,
+      changesAmount: pick.changesAmount, others: linkRows(ranked.filter((row) => row.target !== pick.target), 3), source: 'ai' });
   }
   return result;
+}
+
+/* ---------------------------------------------------------------- Claude */
+
+const AI_KIND: Readonly<Record<(LinkTarget | OdooBill)['kind'], BankAiKind>> = {
+  'sales-new': 'SALES_INVOICE', 'sales-existing': 'SALES_RECEIPT', 'cost-new': 'COST', 'cost-existing': 'COST_PAYMENT',
+  'term-new': 'CONTAINER_TERM', 'purchase-existing': 'CONTAINER_PAYMENT', 'odoo-bill': 'ODOO_BILL',
+};
+/** At most this many candidates per question (the server refuses more). */
+const AI_CANDIDATES = 25;
+/** A candidate's text as it goes out: no account or card number, one line, at most `length` characters. */
+const cut = (text: string | null | undefined, length: number): string => maskNumbers(text ?? '').replace(/\s+/g, ' ').trim().slice(0, length).trim();
+
+/** Who a candidate is: its own party, else the supplier of its container. */
+function candidateParty(candidate: Candidate, input: SuggestionInput): string | null {
+  if (candidate.party?.trim()) return candidate.party.trim();
+  const target = candidate.target;
+  const orderId = target.kind === 'term-new' || target.kind === 'purchase-existing' ? target.orderId : null;
+  return orderId !== null ? input.supplierOf?.(orderId)?.trim() || null : null;
+}
+
+/**
+ * What Claude is asked, newest line first: every open, nonzero line no rule could place (it has no suggestion at all)
+ * that is no bank charge, with at most 25 of its candidates (see askable) by rule score, then by how often its
+ * counterparty was linked to that party before. A line without a candidate is left out; so is a line `skip` names
+ * (the caller's own reasons, before any candidate is built). The amounts go to the server only: it compares them
+ * with the line and gives Claude a word.
+ */
+export function aiQuestions(input: SuggestionInput, suggestions: ReadonlyMap<number, LineSuggestion>,
+  skip: (lineId: number) => boolean = () => false): { lineId: number; candidates: BankAiCandidate[] }[] {
+  const linkedReceipts = new Set(input.lines.map((line) => line.salesPaymentId).filter((id): id is number => id != null));
+  const lines = input.lines.filter((line) => !allocatedLine(line) && !!line.amountEur && (!input.only || input.only.has(line.id)) && !suggestions.has(line.id)
+    && !feeLike(line) && !skip(line.id)).sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt) || b.id - a.id);
+  if (!lines.length) return [];
+  const history = linkHistory(input);
+  const questions: { lineId: number; candidates: BankAiCandidate[] }[] = [];
+  for (const line of lines) {
+    const day = input.lineDay ? input.lineDay(line) : line.bookedAt.slice(0, 10);
+    const rows = scoredCandidates(line, input, linkedReceipts, day, history).filter((row) => askable(line, row))
+      .map((row) => { const party = candidateParty(row.candidate, input); return { row, party, earlier: history.earlier(line, party) }; })
+      .sort((a, b) => b.row.score - a.row.score || b.earlier - a.earlier);
+    const keys = new Set<string>();
+    const candidates: BankAiCandidate[] = [];
+    for (const { row, party, earlier } of rows) {
+      const key = candidateKey(row.target);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      const date = row.candidate.day?.slice(0, 10) ?? '';
+      const number = [...new Set([row.candidate.po, ...row.candidate.invoices, row.candidate.reference].map((text) => cut(text, 80)).filter(Boolean))].join(' ');
+      candidates.push({ key, kind: AI_KIND[row.target.kind], title: cut(row.target.title, 120), party: cut(party, 120) || null, number: cut(number, 80) || null,
+        amountEur: cents(row.candidate.amountEur) / 100, date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, earlier: Math.min(999, Math.max(0, earlier)) });
+      if (candidates.length >= AI_CANDIDATES) break;
+    }
+    if (candidates.length) questions.push({ lineId: line.id, candidates });
+  }
+  return questions;
 }
 
 /* ---------------------------------------------------------------- search */

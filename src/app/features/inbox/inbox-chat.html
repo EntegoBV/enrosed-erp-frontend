@@ -1,0 +1,238 @@
+@let desk = desktop.active();
+@let open = detail();
+@let who = row();
+<div class="ibx-ch" [class.ibx-ch--phone]="!desk" [attr.aria-busy]="loading()">
+  @if (who) {
+    <!-- Who the chat is with; it sticks while the mails scroll. A phone whose page bar already names the chat keeps one quiet line. -->
+    <header #head class="ibx-ch__head" [class.is-slim]="slim()">
+      <button class="ibx-ch__who" type="button" [disabled]="!who.party && (!open || who.kind !== 'CONVERSATION')" [attr.aria-haspopup]="who.party ? null : 'dialog'"
+              [attr.title]="who.party ? 'Relatiekaart openen' : null" (click)="openWho()">
+        <app-inbox-avatar [name]="who.name" [party]="who.party?.type ?? null" [kind]="who.kind" [size]="slim() ? 30 : 40" />
+        <span class="ibx-ch__who-text">
+          @if (!slim()) {
+            <b><span class="ibx-ch__name">{{ who.name }}</span>@if (who.starred) { <app-icon class="ibx-ch__star" name="star-fill" [size]="14" /> }
+              @if (who.party) { <app-icon class="ibx-ch__chev" name="chevron-right" [size]="14" /> }</b>
+          }
+          <small>{{ whoLine(who) }}</small>
+        </span>
+        @if (slim() && (who.party || who.kind === 'CONVERSATION')) { <app-icon class="ibx-ch__chev" name="chevron-right" [size]="16" /> }
+      </button>
+      @if (desk) {
+        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" [disabled]="!open"
+                (click)="openMore($event)"><app-icon name="more" [size]="16" /></button>
+      } @else if (ownMore()) {
+        <!-- Beside the list (the Duo held sideways) no page bar carries the "…": the head does. -->
+        <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" [disabled]="!open" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
+      }
+    </header>
+  }
+
+  @if (error(); as message) {
+    <div class="ibx-ch__state"><app-load-error title="Deze chat kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" /></div>
+  } @else if (!open) {
+    <!-- The row's own facts stand in the head at once; the mails follow. -->
+    <div class="ibx-ch__loading" role="status" aria-label="Chat laden"><app-skeleton kind="lines" [rows]="7" /></div>
+  } @else {
+    @if (items().length || olderCursor()) {
+      <!-- The mails as a chat: theirs left, ours right, a line where a new day starts, the subject where the conversation
+           changes, "Nieuw" above the first unread one; what the ERP did, our notes and our tasks stand in the middle. -->
+      <ol class="ibx-chat">
+        @if (olderCursor()) {
+          <!-- Older mails are read in when this line comes near the view. -->
+          <li class="ibx-older">
+            @if (olderFailed()) { <button class="ibx-older__btn" type="button" (click)="retryOlder()">Oudere mails laden</button> }
+            @else { <app-icon class="ibx-spin" name="refresh" [size]="16" role="status" aria-label="Oudere mails laden" /> }
+          </li>
+        }
+        @for (item of items(); track item.key) {
+          @if (item.day) { <li class="ibx-day" role="separator"><span>{{ item.day }}</span></li> }
+          @if (item.type === 'moment') {
+            <li class="ibx-m" [attr.data-tone]="item.tone" [attr.data-kind]="item.moment.kind">
+              @if (item.route; as to) {
+                <a class="ibx-m__main" [routerLink]="to.path" [queryParams]="to.query" title="Openen in het ERP">
+                  <ng-container *ngTemplateOutlet="momentBody; context: { $implicit: item }" /></a>
+              } @else {
+                <span class="ibx-m__main"><ng-container *ngTemplateOutlet="momentBody; context: { $implicit: item }" /></span>
+              }
+              @if (item.moment.documentId !== null) {
+                <button class="ibx-m__pdf" type="button" [disabled]="pdfLoading() === item.moment.key" (click)="documentPdf(item.moment)"
+                        [attr.aria-label]="'PDF van ' + (item.moment.documentNumber || 'het document')" [attr.title]="'PDF van ' + (item.moment.documentNumber || 'het document')">
+                  <app-icon name="pdf" [size]="desk ? 17 : 20" /></button>
+              }
+            </li>
+          } @else if (item.type === 'note') {
+            <!-- An internal note: ours alone, never sent. The writer's own opens to change. -->
+            <li class="ibx-n" [attr.data-kind]="item.note.kind">
+              <button class="ibx-n__main" type="button" [disabled]="!item.note.mine" [attr.aria-haspopup]="item.note.mine ? 'dialog' : null" (click)="editNote(item.note)">
+                <span class="ibx-n__head"><app-icon [name]="item.icon" [size]="desk ? 14 : 16" /><span class="ibx-n__title">{{ item.title }}</span><span class="ibx-n__time">{{ item.time }}</span></span>
+                <span class="ibx-n__body">{{ item.note.body }}</span>
+              </button>
+            </li>
+          } @else if (item.type === 'task') {
+            <li class="ibx-m ibx-k" [attr.data-tone]="item.task.doneAt ? 'good' : item.task.due === 'OVERDUE' ? 'bad' : 'accent'">
+              <button class="ibx-m__main" type="button" aria-haspopup="dialog" (click)="editTask(item.task)">
+                <span class="ibx-m__mark" aria-hidden="true"><app-icon name="check" [size]="desk ? 15 : 17" /></span>
+                <span class="ibx-m__text">
+                  <span class="ibx-m__title" [class.is-done]="item.task.doneAt !== null">{{ item.task.title }}</span>
+                  @if (item.facts) { <span class="ibx-m__facts">{{ item.facts }}</span> }
+                </span>
+                <span class="ibx-m__time">{{ item.time }}</span>
+              </button>
+            </li>
+          } @else {
+            <!-- "Nieuw" before the subject line: the chat opens at "Nieuw", and the subject of what is new is then in sight too. -->
+            @if (item.fresh) { <li class="ibx-day ibx-day--new" role="separator"><span>Nieuw</span></li> }
+            @if (item.subject) { <li class="ibx-subj" role="separator"><span>{{ item.subject }}</span></li> }
+            @let dutch = dutchState(item.mail);
+            <li class="ibx-b" [class.is-out]="item.mail.direction === 'OUT'" [class.is-wide]="item.wide" [class.is-marked]="marked() === item.mail.id"
+                [attr.id]="'ibx-m-' + item.mail.id" [attr.data-mail]="item.mail.id">
+              @if (item.from) { <span class="ibx-b__from">{{ item.from }}</span> }
+              @if (item.to) { <span class="ibx-b__to">{{ item.to }}</span> }
+              <app-inbox-body class="ibx-b__body" [message]="item.mail" [fit]="!item.wide" [near]="seen().has(item.mail.id)" (sized)="bodySized()" />
+              @if ((dutch === 'open' || dutch === 'busy') && dutchText(item.mail); as text) {
+                <!-- The mail in Dutch (Claude; kept on the server): to read, never part of the mail. -->
+                <div class="ibx-b__nl"><span class="ibx-b__nl-label">In het Nederlands</span>{{ text }}</div>
+              } @else if (item.gist) {
+                <!-- What the mail asks, in one Dutch line: the automatic reading of a mail that is not Dutch. -->
+                <p class="ibx-b__gist"><app-icon name="auto" [size]="desk ? 12 : 14" />{{ item.gist }}</p>
+              }
+              @if (item.files.length) {
+                <ul class="ibx-b__files" aria-label="Bijlagen">
+                  @for (file of item.files; track file.id) {
+                    <li><button class="ibx-b__file" type="button" [disabled]="downloading() === file.id" (click)="download(file)"
+                                [attr.title]="file.fileName + ' · ' + bytes(file.sizeBytes)">
+                      <app-icon [name]="fileIcon(file)" [size]="16" /><span class="ibx-b__file-name">{{ file.fileName }}</span>
+                      <span class="ibx-b__file-size">{{ bytes(file.sizeBytes) }}</span></button></li>
+                  }
+                </ul>
+              }
+              @if (item.mail.erpDocumentId) {
+                <!-- The ERP sent this mail with a document (through the chosen mailbox): the document is one tap away. -->
+                <a class="ibx-b__doc" [routerLink]="['/sales', item.mail.erpDocumentId]" title="Openen in het ERP">
+                  <app-icon name="sales" [size]="desk ? 15 : 17" /><span>{{ item.mail.erpDocumentNumber || 'Document' }} in het ERP</span></a>
+              }
+              <span class="ibx-b__foot">
+                @if (dutch !== 'none') {
+                  <!-- One button for their mail in Dutch: it asks for the translation, then folds it open or shut. -->
+                  <button class="ibx-b__tr" type="button" [disabled]="dutch === 'busy'" [attr.aria-expanded]="dutch === 'open' || dutch === 'closed' ? dutch === 'open' : null"
+                          (click)="toggleDutch(item.mail)">
+                    <app-icon [class.ibx-spin]="dutch === 'busy'" [name]="dutch === 'busy' ? 'refresh' : 'globe'" [size]="desk ? 13 : 15" />{{ dutch === 'ask' || dutch === 'busy' ? 'Vertaal' : 'Vertaling' }}
+                  </button>
+                }
+                <span class="ibx-b__meta">@if (item.mail.direction === 'OUT' && item.mail.sentBy) { {{ item.mail.sentBy }} · }{{ item.time }}</span>
+              </span>
+            </li>
+          }
+        }
+      </ol>
+    } @else {
+      <p class="ibx-ch__empty">Nog geen mail met {{ open.chat.name }}.</p>
+    }
+
+    <!-- Under the newest mail: what is true of the chat right now. -->
+    @let words = stateWords(open.chat);
+    @if (words.length) {
+      <p class="ibx-foot">@for (word of words; track word) { <span class="ibx-foot__pill">{{ word }}</span> }</p>
+    }
+    @if (open.linkSource === 'AI' && open.chat.party) {
+      <!-- The automatic reading linked this mail to the relation: one tap takes off what it linked, nothing else. -->
+      <p class="ibx-foot ibx-foot--auto"><app-icon name="auto" [size]="desk ? 13 : 15" /><span>Automatisch gekoppeld</span>
+        <button class="ibx-foot__btn" type="button" [disabled]="busy()" (click)="unlink(true)">Klopt niet</button></p>
+    }
+    @if (!open.chat.party && open.chat.kind === 'CONVERSATION') {
+      <!-- An address nobody linked yet, in one quiet line (the head already names the address): who it resembles with
+           one tap to link it and Andere (whose sheet also makes a new contact), else Koppelen and Nieuw contact. -->
+      <div class="ibx-link">
+        @let hit = suggestion();
+        @if (hit) {
+          <p class="ibx-link__text">Lijkt op <b>{{ hit.name }}</b><small> ({{ reasonWords(hit) }})</small></p>
+        }
+        <span class="ibx-link__tools">
+          @if (hit) {
+            <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy()" (click)="linkSuggested(hit)">
+              <app-icon name="link" [size]="15" />Koppelen</button>
+            <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">Andere</button>
+          } @else {
+            <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">
+              <app-icon name="link" [size]="15" />Koppelen</button>
+            <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="newContact()">Nieuw contact</button>
+          }
+        </span>
+        @if (finds().length) {
+          <span class="ibx-link__finds" role="group" aria-label="Uit de ondertekening">
+            @for (find of finds(); track find.key) {
+              <a class="ibx-link__find" [attr.href]="find.href" [attr.target]="find.external ? '_blank' : null" [attr.rel]="find.external ? 'noopener noreferrer' : null">
+                <app-icon [name]="find.icon" [size]="desk ? 13 : 15" />{{ find.label }}</a>
+            }
+          </span>
+        }
+      </div>
+    }
+    @if (open.canSend) {
+      <app-chat-composer [detail]="open" [fixed]="fixedBar()" [ai]="aiAvailable()" [templates]="store.templates() ?? []" [facts]="facts()" [asides]="canNote()"
+                         [language]="theirLanguage()" [short]="short()" (sent)="mailSent($event)" (note)="addNote()" (task)="addTask()" (resized)="barResized($event)" />
+    } @else if (open.chat.kind === 'CONVERSATION') {
+      <div [class]="desk ? 'wk-banner wk-banner--warn wk-banner--inset ibx-ch__banner' : 'ios-banner ibx-ch__banner'" role="status">
+        <span [class.wk-banner__text]="desk">Deze mailbox moet opnieuw gekoppeld worden; antwoorden kan tot dan niet.</span>
+        <a [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" routerLink="/mail/instellingen">Mailboxen</a>
+      </div>
+    }
+  }
+</div>
+
+<ng-template #momentBody let-item>
+  <span class="ibx-m__mark" aria-hidden="true"><app-icon [name]="item.icon" [size]="desktop.active() ? 15 : 17" /></span>
+  <span class="ibx-m__text">
+    <span class="ibx-m__title">{{ item.title }}</span>
+    @if (item.facts) { <span class="ibx-m__facts">{{ item.facts }}</span> }
+    @if (item.note) { <span class="ibx-m__note">{{ item.note }}</span> }
+  </span>
+  <span class="ibx-m__time">{{ item.time }}</span>
+</ng-template>
+
+<!-- Sheets and menus beside the chat, never inside it (the kit's trap rule); the forms are fetched when first asked for. -->
+@if (moreMenu() !== false) {
+  <app-context-menu [title]="who?.name || 'Chat'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
+}
+@if (remindMenu() !== false) {
+  <app-context-menu title="Herinner mij" [items]="remindItems()" [anchor]="remindMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+                    (pick)="pickRemind($event.id)" (closed)="remindMenu.set(false)" />
+}
+@if (open) {
+  @if (linkOpen()) {
+    @defer (on immediate) {
+      <app-inbox-link-sheet [chatKey]="open.chat.key" [emails]="linkEmails()" (linked)="linked($event)" (createContact)="newContact()" (createCustomer)="newCustomer()"
+                            (closed)="linkOpen.set(false)" />
+    }
+  }
+  @if (noteSheet(); as sheet) {
+    @defer (on immediate) {
+      <app-crm-note-sheet [party]="open.chat.party" [threadId]="sheet.note ? null : answerThread()" [note]="sheet.note" (saved)="crmSaved()" (removed)="crmSaved()"
+                          (closed)="noteSheet.set(null)" />
+    }
+  }
+  @if (taskSheet(); as sheet) {
+    @defer (on immediate) {
+      <app-crm-task-sheet [task]="sheet.task" [party]="open.chat.party" [threadId]="sheet.task ? null : answerThread()" [startTitle]="sheet.task ? '' : taskTitle()"
+                          [staff]="store.summary()?.staff ?? []" [me]="me()" (saved)="crmSaved()" (removed)="crmSaved()" (closed)="taskSheet.set(null)" />
+    }
+  }
+}
+@if (aiSheet(); as sheet) {
+  @defer (on immediate) {
+    <app-crm-ai-sheet heading="Samenvatting" [loading]="sheet.loading" [text]="sheet.text" [error]="sheet.error" [truncated]="sheet.truncated" [keeping]="sheet.keeping"
+                      (keep)="keepSummary($event)" (closed)="aiSheet.set(null)" />
+  }
+}
+@if (customerSheet(); as sheet) {
+  @defer (on immediate) {
+    <app-customer-sheet [customer]="sheet.customer" [prefill]="sheet.prefill" [countries]="sheet.countries" [removable]="false"
+                        (closed)="customerSheet.set(null)" (saved)="customerSaved($event)" />
+  }
+}
+@if (contactSheet(); as sheet) {
+  @defer (on immediate) {
+    <app-contact-sheet [contact]="sheet.contact" [prefill]="sheet.prefill" (saved)="contactSaved($event)" (removed)="contactRemoved()" (closed)="contactSheet.set(null)" />
+  }
+}

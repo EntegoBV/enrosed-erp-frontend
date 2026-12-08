@@ -1,6 +1,4 @@
-import type {
-  InboxAttachment, InboxFilter, InboxMoment, InboxParty, InboxPartyType, InboxState, InboxStateFilter, InboxThreadRow,
-} from '../../core/api/inbox-api';
+import type { InboxAttachment, InboxMoment, InboxParty, InboxPartyType, InboxState, InboxThreadRow } from '../../core/api/inbox-api';
 
 /*
  * The words, tones and small sums of the Inbox. Pure and import-free (types aside), so every Inbox screen, the
@@ -13,19 +11,7 @@ export const STATE_LABEL: Readonly<Record<InboxState, string>> = { OPEN: 'Open',
 /** The kit tone of a state pill: amber asks for us, blue waits on them, grey is done. */
 export const STATE_TONE: Readonly<Record<InboxState, string>> = { OPEN: 'tone-amber', WAITING: 'tone-blue', DONE: 'tone-grey' };
 
-export const PARTY_LABEL: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'Klant', SUPPLIER: 'Leverancier', PROSPECT: 'Prospect' };
-
-/** The chips above the list. "Meldingen" holds automatic senders and our own system mail. */
-export const FILTERS: readonly { id: InboxFilter; label: string }[] = [
-  { id: 'ALL', label: 'Alles' },
-  { id: 'CUSTOMER', label: 'Klanten' },
-  { id: 'SUPPLIER', label: 'Leveranciers' },
-  { id: 'PROSPECT', label: 'Prospects' },
-  { id: 'UNLINKED', label: 'Onbekend' },
-  { id: 'AUTOMATED', label: 'Meldingen' },
-];
-
-export const STATE_TABS: readonly InboxStateFilter[] = ['OPEN', 'WAITING', 'ALL'];
+export const PARTY_LABEL: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'Klant', SUPPLIER: 'Leverancier', PROSPECT: 'Prospect', CONTACT: 'Contact' };
 
 /** The name a row and a conversation carry: the company when we know it, else the person who wrote. */
 export function threadName(row: Pick<InboxThreadRow, 'party' | 'counterpartName' | 'counterpartEmail'>): string {
@@ -57,6 +43,7 @@ export function identityStyle(key: string | null | undefined): Record<string, st
 export function partyRoute(party: InboxParty): { path: string; query: Record<string, string> } {
   if (party.type === 'SUPPLIER') return { path: '/suppliers', query: { q: party.name } };
   if (party.type === 'PROSPECT') return { path: `/prospects/${party.id}`, query: {} };
+  if (party.type === 'CONTACT') return { path: '/contacten', query: { open: String(party.id) } };
   return { path: '/customers', query: { klant: String(party.id) } };
 }
 
@@ -166,7 +153,57 @@ export function followUpWords(date: string | null | undefined, nowMs: number): s
   return `opvolgen ${dayWords(date, today)}`;
 }
 
+/** The days "Herinner mij" offers for a chat: the follow-up days that have a date. */
+export function reminderChoices(nowMs: number): FollowUpChoice[] {
+  return followUpChoices(nowMs).filter((choice) => choice.date !== null);
+}
+
+/** "morgen", "ma 14 dec": the day a chat comes back by itself ("Herinner mij"). Null without a day still to come. */
+export function reminderDay(date: string | null | undefined, nowMs: number): string | null {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const today = todayIso(nowMs);
+  if (date <= today) return null;
+  return date === shiftDay(today, 1) ? 'morgen' : dayWords(date, today);
+}
+
+/* ------------------------------------------------------------------ search */
+
+/** The words a search is asked with: nothing below two characters (one letter finds everything). */
+export function searchWords(typed: string | null | undefined): string {
+  const text = (typed ?? '').trim();
+  return text.length >= 2 ? text : '';
+}
+
+/** A found text in pieces, the searched words apart from what stands between them, so a row can mark what was found. */
+export function markWords(text: string, query: string): { text: string; hit: boolean }[] {
+  /* The longest word first: of "roos" and "ro" the whole word is the one to mark. */
+  const words = searchWords(query).split(/\s+/).filter((word) => word.length >= 2).sort((a, b) => b.length - a.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!text || !words.length) return text ? [{ text, hit: false }] : [];
+  /* A split on one capturing group puts the matches at the odd places. */
+  return text.split(new RegExp(`(${words.join('|')})`, 'giu')).map((piece, index) => ({ text: piece, hit: index % 2 === 1 })).filter((piece) => piece.text !== '');
+}
+
 /* ------------------------------------------------------------------ mail */
+
+/**
+ * The first words of a mail as a list row shows them after its subject. A subject the server made from those very
+ * words (a first mail sent without one: its first line, after a greeting such as "Dag Lisa,") would stand there twice:
+ * the words then go on after it. Any other start comes back as it is.
+ */
+export function snippetAfterSubject(subject: string | null | undefined, snippet: string | null | undefined): string {
+  const text = (snippet ?? '').replace(/\s+/g, ' ').trim();
+  const words = (subject ?? '').replace(/\s+/g, ' ').trim().replace(/[\s.…]+$/, '');
+  if (!text || words.length < 4) return text;
+  const found = new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(text);
+  if (!found) return text;
+  const end = found.index + found[0].length;
+  /* Whole words only, at the very start or after a greeting alone (the server's rule: a few words ending in a comma). */
+  const before = text.slice(0, found.index).trim();
+  const greeting = before.endsWith(',') && before.length <= 40 && before.split(' ').length <= 5;
+  if ((before && !greeting) || /[\p{L}\p{N}]/u.test(text.charAt(end))) return text;
+  return text.slice(end).replace(/^[\s.,;:!?…·\-–—]+/u, '');
+}
 
 const ADDRESS = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]{2,}$/;
 
@@ -204,6 +241,19 @@ export function opensInline(file: Pick<InboxAttachment, 'mimeType'>): boolean {
 
 /** The largest mail Gmail takes, attachments included (25 MB). */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+/**
+ * A name for one short line (a toast beside its button): whole up to `most` characters, else up to its last whole
+ * word within them; an address keeps what stands before the @ ("rick.arends@…").
+ */
+export function shortName(name: string, most = 18): string {
+  const text = name.replace(/\s+/g, ' ').trim();
+  if (text.length <= most) return text;
+  const at = text.indexOf('@');
+  if (at > 0 && at < most && !text.includes(' ')) return `${text.slice(0, at + 1)}…`;
+  const space = text.lastIndexOf(' ', most);
+  return `${(space >= most / 2 ? text.slice(0, space) : text.slice(0, most)).replace(/[\s,;:.·\-–—/(&@]+$/u, '')}…`;
+}
 
 /** "3 gesprekken", "1 gesprek". */
 export function countWords(n: number, one: string, many: string): string {

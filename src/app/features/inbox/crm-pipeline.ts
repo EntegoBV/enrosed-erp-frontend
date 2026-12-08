@@ -46,10 +46,11 @@ const euro = (amount: number): string => EURO.format(amount);
 const WAITING: readonly CrmStageCode[] = ['REQUEST', 'SENT', 'VIEWED', 'CHANGE'];
 
 /**
- * Pijplijn (/mail/pijplijn): every quote on its way, by where it stands: Aanvraag, Concept, Verstuurd, Bekeken,
- * Wijziging gevraagd, Akkoord. Read from the ERP's quotes (InboxPipeline); nothing is dragged or kept here, a quote
- * moves when the ERP sends it or the customer looks, asks or accepts. On top three figures: what is open, what was
- * agreed in thirty days, and the share won.
+ * Offertes (/mail/offertes; "Pijplijn" until round 7, a word Emre found odd, so /mail/pijplijn redirects): every
+ * quote on its way, by where it stands: Aanvraag, Concept, Verstuurd, Bekeken, Wijziging gevraagd, Akkoord. Read
+ * from the ERP's quotes (InboxPipeline); nothing is dragged or kept here, a quote moves when the ERP sends it or the
+ * customer looks, asks or accepts. On top three figures: what is open, what was agreed in thirty days, and the
+ * share won.
  *
  * Desk: a board of six columns that fit a 1070 px window; a card opens the quote in the ERP, its "…" (or a right
  * click) the conversation, the relation or a task. Phone: the kit's iOS page, one group per stage that has quotes, a
@@ -136,7 +137,7 @@ export class CrmPipelinePage {
       this.error.set(null);
     } catch (failure: unknown) {
       if (version !== this.version || this.destroyed || quiet) return;
-      this.error.set(messageOf(failure, 'De pijplijn kon niet worden geladen.'));
+      this.error.set(messageOf(failure, 'De offertes konden niet worden geladen.'));
     } finally {
       if (version === this.version) this.loading.set(false);
     }

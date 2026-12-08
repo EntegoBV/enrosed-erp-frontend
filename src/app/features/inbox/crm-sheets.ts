@@ -51,6 +51,8 @@ const SHEET_STYLES = `
   .crm-tags__none { color: var(--muted); font-size: 13.5px; line-height: 30px; }
   @media (hover: hover) { .crm-f__match:hover { background: var(--surface-2); } }
   @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+    /* The phone sheet's body has no side room of its own (the kit's iOS sheet): the form brings it. */
+    .crm-f { padding: 0 var(--ios-inset, 16px); }
     .crm-f__text, .crm-f__input { font-size: 16px; }
     .crm-f__input { height: 46px; }
     .crm-f__day { height: 40px; padding: 0 14px; font-size: 15px; }
@@ -84,7 +86,7 @@ const SHEET_STYLES = `
       <div foot class="crm-f__foot">
         @if (note()) { <button class="btn crm-f__remove" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button> }
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="!body().trim() || saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="!body().trim() || saving()" (click)="save()">Bewaren</button>
       </div>
     </app-sheet>
   `,
@@ -203,7 +205,7 @@ export class CrmNoteSheet {
         } @else if (canPickParty()) {
           <div class="crm-f__field">
             <span class="crm-f__label">Relatie (mag leeg blijven)</span>
-            <input class="crm-f__input" type="search" autocomplete="off" placeholder="Zoek klant, leverancier of prospect" aria-label="Zoek een relatie" [value]="query()"
+            <input class="crm-f__input" type="search" autocomplete="off" placeholder="Zoek klant, leverancier, prospect of contact" aria-label="Zoek een relatie" [value]="query()"
                    (input)="search($any($event.target).value)" />
             @if (matches().length) {
               <div class="crm-f__matches">
@@ -222,7 +224,7 @@ export class CrmNoteSheet {
       <div foot class="crm-f__foot">
         @if (task()) { <button class="btn crm-f__remove" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button> }
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="!title().trim() || saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="!title().trim() || saving()" (click)="save()">Bewaren</button>
       </div>
     </app-sheet>
   `,
@@ -351,7 +353,7 @@ export class CrmTaskSheet {
     <app-sheet [title]="heading()" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
       <div body class="crm-f">
         @if (loading()) {
-          <p class="crm-ai__wait" role="status"><app-icon name="auto" [size]="16" />Claude leest het na…</p>
+          <p class="crm-ai__wait" role="status"><app-icon name="auto" [size]="16" />Claude leest het na</p>
           <app-skeleton kind="lines" [rows]="4" />
         } @else if (error(); as message) {
           <p class="crm-ai__error" role="alert">{{ message }}</p>
@@ -363,7 +365,7 @@ export class CrmTaskSheet {
       <div foot class="crm-f__foot">
         <button class="btn" type="button" (click)="closed.emit()">Sluiten</button>
         @if (text() && !loading() && canKeep()) {
-          <button class="btn btn--primary" type="button" [disabled]="keeping()" (click)="keep.emit(text())">{{ keeping() ? 'Bewaren…' : 'Als notitie bewaren' }}</button>
+          <button class="btn btn--primary" type="button" [disabled]="keeping()" (click)="keep.emit(text())">Als notitie bewaren</button>
         }
       </div>
     </app-sheet>
@@ -419,7 +421,7 @@ export class CrmAiSheet {
       </div>
       <div foot class="crm-f__foot">
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="save()">Bewaren</button>
       </div>
     </app-sheet>
   `,

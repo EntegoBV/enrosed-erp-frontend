@@ -1,10 +1,11 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, untracked,
-  viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input, signal,
+  untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Contact } from '../../core/api/contacts-api';
 import { CrmApi, type CrmRelation, type CrmSegment, type CrmSort } from '../../core/api/crm-api';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
@@ -20,9 +21,10 @@ import { IosTabbar } from '../../shared/ios-tabbar';
 import { LoadError } from '../../shared/load-error';
 import { Skeleton } from '../../shared/skeleton';
 import { Ui } from '../../shared/ui';
+import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { CrmCard } from './crm-card';
-import { relationLink, statusLabel, typeOfWord } from './crm-model';
+import { TO_ANSWER, relationLink, statusLabel, typeOfWord } from './crm-model';
 import { InboxAvatar } from './inbox-avatar';
 import { rowTime, todayIso } from './inbox-model';
 import { MailStore } from './mail-store';
@@ -33,39 +35,42 @@ const MENU_LABELS = 5;
 
 /** The unfolded iPhone Duo held sideways (the rule of inbox-page.ts): the one phone pose with room for the list and a card side by side. */
 const HINGE_MEDIA = '(hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)';
+/** The shell's marks on <html> that say which device and pose this is (nav-rail.ts, duo-status-bar.ts, the native host). */
+const LAYOUT_MARKS = ['data-nav-rail', 'data-duo', 'data-host', 'data-host-device'];
 
 const TYPES: readonly { id: InboxPartyType; label: string; param: string }[] = [
   { id: 'CUSTOMER', label: 'Klanten', param: 'klanten' },
   { id: 'PROSPECT', label: 'Prospects', param: 'prospects' },
   { id: 'SUPPLIER', label: 'Leveranciers', param: 'leveranciers' },
+  { id: 'CONTACT', label: 'Contacten', param: 'contacten' },
 ];
 
 const SEGMENTS: readonly { id: CrmSegment; label: string; param: string | null }[] = [
   { id: 'ALL', label: 'Iedereen', param: null },
   { id: 'ACTIVE', label: 'Met contact', param: 'contact' },
-  { id: 'OPEN', label: 'Gesprek open', param: 'open' },
+  { id: 'OPEN', label: TO_ANSWER, param: 'open' },
   { id: 'FOLLOWUP', label: 'Op te volgen', param: 'opvolgen' },
   { id: 'QUIET', label: 'Lang stil', param: 'stil' },
   { id: 'NEW', label: 'Nieuw', param: 'nieuw' },
 ];
 
 /**
- * The relations of the CRM (/mail/relaties, /mail/relaties/<klant|leverancier|prospect>/<id>): every customer,
- * supplier and prospect the ERP knows, the ones we last had contact with first, each with what waits (a conversation
- * on us, a task, a quote on them). Emre, 2026-12-07: "het moet echt een CRM systeem worden".
+ * The relations of the CRM (/mail/relaties, /mail/relaties/<klant|leverancier|prospect|contact>/<id>): every
+ * customer, supplier, prospect and contact the ERP knows, the ones we last had contact with first, each with what
+ * waits (a conversation on us, a task, a quote on them). Emre, 2026-12-07: "het moet echt een CRM systeem worden".
  *
- * Desk: the list beside the open relation's card, like the conversations. Phone: the list, the card as the next
- * screen. One route serves both addresses (mail.routes.ts). What is shown is in the address: ?soort= (klanten,
- * prospects, leveranciers), ?selectie= (contact, open, opvolgen, stil, nieuw), ?volgorde=naam, ?label= (a label of
+ * Desk: the list beside the open relation's card, like the chats. Phone: the list, the card as the next screen. One
+ * route serves both addresses (mail.routes.ts). What is shown is in the address: ?soort= (klanten, prospects,
+ * leveranciers, contacten), ?selectie= (contact, open, opvolgen, stil, nieuw), ?volgorde=naam, ?label= (a label of
  * the CRM's own). The selection's menu also exports what is shown (a CSV for a spreadsheet) and makes a new customer
- * with the ERP's own form. Rules in crm.scss.
+ * or a new contact (the accountant, a carrier) with the ERP's own forms. Rules in crm.scss.
  */
 @Component({
   selector: 'app-crm-relations',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'rememberList($event)' },
-  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmCard, CustomerSheet],
+  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmCard, CustomerSheet, ContactSheet],
   templateUrl: './crm-relations.html',
   styleUrl: './crm.scss',
 })
@@ -84,6 +89,7 @@ export class CrmRelations {
   /** True on the unfolded iPhone Duo held sideways: the list and the card stand side by side on the hinge. */
   readonly split = signal(false);
   private hinge: MediaQueryList | null = null;
+  private marks: MutationObserver | null = null;
 
   /** The relation in the address, bound by the router. */
   readonly kind = input<string | undefined>();
@@ -115,10 +121,14 @@ export class CrmRelations {
   readonly exporting = signal(false);
   /** The ERP's own new-customer form, opened from the menu. */
   readonly customerSheet = signal<{ countries: Country[] } | null>(null);
+  /** The form of a new contact, opened from the menu or from the empty list of contacts. */
+  readonly contactSheet = signal(false);
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   readonly narrowed = computed(() => !!this.query().trim() || this.type() !== 'ALL' || this.segment() !== 'ALL' || this.tag() !== null);
   readonly segmentLabel = computed(() => (this.segment() === 'ALL' ? null : SEGMENTS.find((entry) => entry.id === this.segment())?.label ?? null));
+  /** The chip Contacten alone, nothing searched or selected: an empty list then means there are no contacts yet. */
+  readonly contactsOnly = computed(() => this.type() === 'CONTACT' && !this.query().trim() && this.segment() === 'ALL' && this.tag() === null);
 
   private version = 0;
   private what = '';
@@ -149,14 +159,18 @@ export class CrmRelations {
       seen = changes;
       untracked(() => void this.reload(true));
     });
-    effect(() => {
+    /* The next page loads before the end of the list is reached. On a desk and on the hinge the rows scroll in a box
+       of their own: the sentinel is watched against that box (after the render, when the layout's classes stand), or
+       its 240 px head start would be measured against the window and never count. */
+    afterRenderEffect(() => {
       const sentinel = this.more()?.nativeElement;
+      this.split();
       this.observer?.disconnect();
       this.observer = null;
       if (!sentinel || typeof IntersectionObserver === 'undefined') return;
       this.observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void this.loadMore();
-      }, { rootMargin: '240px' });
+      }, { root: sentinel.closest('.crm-rel__rows, .crm--split .crm-phone__list'), rootMargin: '240px' });
       this.observer.observe(sentinel);
     });
     effect(() => {
@@ -174,12 +188,16 @@ export class CrmRelations {
       this.hinge = window.matchMedia(HINGE_MEDIA);
       this.hinge.addEventListener('change', this.onLayout);
       window.addEventListener('resize', this.onLayout);
+      /* The shell marks the rail on <html> only a frame after a turn (core/platform/nav-rail.ts): the layout follows the marks too. */
+      this.marks = new MutationObserver(this.onLayout);
+      this.marks.observe(document.documentElement, { attributes: true, attributeFilter: LAYOUT_MARKS });
       this.onLayout();
     });
     destroyRef.onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.searchTimer);
       this.observer?.disconnect();
+      this.marks?.disconnect();
       this.hinge?.removeEventListener('change', this.onLayout);
       window.removeEventListener('resize', this.onLayout);
     });
@@ -297,6 +315,7 @@ export class CrmRelations {
       ...labels.map((entry, index) => ({ id: `label:${entry.tag}`, label: `Label: ${entry.tag}`, checked: active === entry.tag, divider: index === 0, iconName: 'tag' })),
       { id: 'export', label: 'Deze lijst exporteren (CSV)', iconName: 'download', divider: true, disabled: this.exporting() },
       { id: 'new', label: 'Nieuwe klant', iconName: 'plus' },
+      { id: 'new-contact', label: 'Nieuw contact', iconName: 'plus' },
     ];
   }
 
@@ -304,6 +323,7 @@ export class CrmRelations {
     this.filterMenu.set(false);
     if (id === 'export') { void this.export(); return; }
     if (id === 'new') { void this.newCustomer(); return; }
+    if (id === 'new-contact') { this.contactSheet.set(true); return; }
     const at = id.indexOf(':');
     const kind = id.slice(0, at);
     const value = id.slice(at + 1);
@@ -314,7 +334,7 @@ export class CrmRelations {
     void this.router.navigate([], { queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  /* ------------------------------------------------------------ labels, export, a new customer */
+  /* ------------------------------------------------------------ labels, export, a new customer or contact */
 
   private async loadTags(): Promise<void> {
     try {
@@ -355,6 +375,13 @@ export class CrmRelations {
     this.customerSheet.set(null);
     void this.reload(true);
     if (customer.id !== null) void this.router.navigate(relationLink('CUSTOMER', customer.id), { queryParamsHandling: 'preserve' });
+  }
+
+  /** A new contact is stored (the form said so): the list reads again and its card opens. */
+  contactSaved(contact: Contact): void {
+    this.contactSheet.set(false);
+    void this.reload(true);
+    void this.router.navigate(relationLink('CONTACT', contact.id), { queryParamsHandling: 'preserve' });
   }
 
   /* ------------------------------------------------------------ the phone's card */

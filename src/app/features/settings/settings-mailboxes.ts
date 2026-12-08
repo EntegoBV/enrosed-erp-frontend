@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChatApi, type ChatSenders } from '../../core/api/chat-api';
 import { InboxApi, type InboxMailbox, type InboxMailboxes } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -17,11 +18,18 @@ import { rowTime } from '../inbox/inbox-model';
  *
  * One card per mailbox: its address with one pill (Verbonden, Opnieuw koppelen, Voorbeeld), when it was last read,
  * who sees it (the one who connected it decides: everyone, or only them) and the signature the ERP puts under mail
- * sent from here. "Mailbox koppelen" sends the browser to Google; Google comes back to the server, the server to
+ * sent from here. A mailbox that can send from more addresses than its own (Gmail's "send mail as": emre@ and
+ * berat@ beside info@) lists them under "Mijn afzender": the pressed one is where this staff member's new messages
+ * leave from. That is Gmail's own default until they press another, which is then their own choice, kept on the
+ * server. Reading that keeps failing shows as one quiet line (syncProblem), not as an alarm: the mail already read
+ * is still there. After failed rounds the server waits before it tries again: "Nu bijwerken" then answers when that
+ * will be (a calm note on the card) and a second press tries at once.
+ * "Mailbox koppelen" sends the browser to Google; Google comes back to the server, the server to
  * this screen with ?koppeling=ok|geweigerd|fout, which becomes a toast. Every action is its own; nothing waits for
  * a Save.
  * Until the server has its Google client, the screen says so once and shows the redirect address Google asks for.
  * On the test environment an example mailbox can stand in, so the app can be tried before Google is set up.
+ * On a phone every button is the kit's full-size capsule and every sender chip is as tall: 44 px to press.
  */
 @Component({
   selector: 'app-settings-mailboxes',
@@ -46,15 +54,34 @@ import { rowTime } from '../inbox/inbox-model';
           @if (box.status === 'NEEDS_RECONNECT') {
             <div class="smb-alert" role="status"><span>{{ box.statusDetail || 'De koppeling is verlopen.' }}</span>
               @if (box.provider === 'GMAIL' && box.mine) {
-                <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy() !== null" (click)="connect()">Opnieuw koppelen</button>
+                <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="busy() !== null" (click)="connect()">Opnieuw koppelen</button>
               }
             </div>
+          } @else if (box.syncProblem) {
+            <!-- Reading new mail keeps failing (Google's limits, a network that is away): said quietly, it mends itself. -->
+            <p class="smb-note" role="status"><app-icon name="alert" [size]="15" /><span>{{ box.syncProblem }}</span></p>
           }
           @if (box.mine && box.provider === 'GMAIL') {
             <div class="smb-row">
               <span class="smb-label">Zichtbaar voor</span>
               <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Zichtbaar voor" [options]="visibilityOptions" [value]="box.visibility"
                              (changed)="setVisibility(box, $any($event))" />
+            </div>
+          }
+          @if (identitiesOf(box).length > 1) {
+            <!-- The addresses this mailbox can send from; the pressed one is where my new messages leave from. -->
+            @let sender = senderOf(box);
+            <div class="smb-row smb-row--top">
+              <span class="smb-label" [id]="'smb-from-label-' + box.id">Mijn afzender</span>
+              <span class="smb-from">
+                <span class="smb-from__list" role="group" [attr.aria-labelledby]="'smb-from-label-' + box.id">
+                  @for (identity of identitiesOf(box); track identity.email) {
+                    <button [class]="desk ? 'wk-chip' : 'ios-chip'" type="button" [attr.aria-pressed]="identity.email === sender" [attr.title]="identity.name || null"
+                            [disabled]="busy() !== null || !canSendFrom(box, identity.email)" (click)="setPreferred(identity.email)"><span>{{ identity.email }}</span></button>
+                  }
+                </span>
+                <small>Voor nieuwe berichten; een antwoord vertrekt vanuit het adres waar de ander naar schreef.</small>
+              </span>
             </div>
           }
           @if (canSendErp(box) || box.erpSender) {
@@ -76,22 +103,26 @@ import { rowTime } from '../inbox/inbox-model';
                 <textarea class="smb-text" rows="3" maxlength="2000" placeholder="Komt onder elke mail die je vanuit de ERP verstuurt"
                           [value]="signatureOf(box)" (input)="signatures.set(with(signatures(), box.id, $any($event.target).value))"></textarea>
                 @if (signatureChanged(box)) {
-                  <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy() !== null"
+                  <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="busy() !== null"
                           (click)="saveSignature(box)">Opslaan</button>
                 }
               </span>
             </label>
           }
+          @if (syncNoteOf(box); as note) {
+            <!-- "Nu bijwerken" while the server waits after failed rounds: when it tries by itself; a second press tries now. -->
+            <p class="smb-note smb-note--calm" role="status"><app-icon name="recent" [size]="15" /><span>{{ note }}</span></p>
+          }
           <footer class="smb-foot">
             @if (box.provider === 'DEMO') {
-              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="demoMail(box)">
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="demoMail(box)">
                 <app-icon name="mail" [size]="15" />Voorbeeldmail laten binnenkomen</button>
             } @else {
-              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [class.is-busy]="busy() === 'sync:' + box.id"
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" [class.is-busy]="busy() === 'sync:' + box.id"
                       [disabled]="busy() !== null || box.status !== 'CONNECTED'" (click)="sync(box)"><app-icon name="refresh" [size]="15" />Nu bijwerken</button>
             }
             @if (box.mine || box.provider === 'DEMO') {
-              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--ghost smb-remove' : 'ios-capsule ios-capsule--sm smb-remove'" type="button" [disabled]="busy() !== null" (click)="remove(box)">
+              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--ghost smb-remove' : 'ios-capsule smb-remove'" type="button" [disabled]="busy() !== null" (click)="remove(box)">
                 {{ box.provider === 'DEMO' ? 'Voorbeeld weghalen' : 'Ontkoppelen' }}</button>
             }
           </footer>
@@ -111,7 +142,7 @@ import { rowTime } from '../inbox/inbox-model';
           <div class="smb-setup">
             <p>Google is op de server nog niet ingesteld. Geef Google bij het aanmaken van de koppeling dit adres:</p>
             <div class="smb-uri"><code>{{ info.redirectUri }}</code>
-              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" (click)="copy(info.redirectUri)"><app-icon name="copy" [size]="14" />Kopiëren</button></div>
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="copy(info.redirectUri)"><app-icon name="copy" [size]="14" />Kopiëren</button></div>
           </div>
         }
       </section>
@@ -142,6 +173,16 @@ import { rowTime } from '../inbox/inbox-model';
     .smb-text:focus { border-color: var(--rose); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 18%, transparent); }
     .smb-erp { display: flex; align-items: flex-start; gap: 12px; min-width: 0; max-width: 560px; }
     .smb-erp small { padding-top: 5px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+    .smb-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: #7c450b; font-size: 12.5px; line-height: 1.45; }
+    .smb-note app-icon { flex: none; margin-top: 1px; color: var(--warn); }
+    .smb-note--calm { color: var(--ink-2); }
+    .smb-note--calm app-icon { color: var(--muted); }
+    .smb-from { display: grid; gap: 6px; min-width: 0; max-width: 560px; padding-top: 2px; }
+    .smb-from__list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .smb-from__list button { max-width: 100%; }
+    .smb-from__list button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .smb-from__list button:disabled { opacity: .5; cursor: default; }
+    .smb-from small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
     .smb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .smb-remove { margin-left: auto; color: var(--danger); }
     .smb-add { gap: 14px; }
@@ -159,12 +200,19 @@ import { rowTime } from '../inbox/inbox-model';
       .smb-id h2 { font-size: 16px; }
       .smb-text { max-width: none; font-size: 16px; }
       .smb-remove { margin-left: 0; }
+      .smb-note { font-size: 13.5px; }
+      .smb-from { max-width: none; padding-top: 0; }
+      .smb-from__list { gap: 8px; }
+      /* A sender is 44 px to press, like the capsules under it (the kit's full size on a phone, never its small one). */
+      .smb-card--phone .smb-from__list .ios-chip { min-height: 44px; }
+      .smb-from small { font-size: 13.5px; }
     }
   `,
 })
 export class SettingsMailboxes {
   readonly desktop = inject(DesktopViewport);
   private readonly api = inject(InboxApi);
+  private readonly chat = inject(ChatApi);
   private readonly ui = inject(Ui);
   private readonly host = inject(HostBridge);
   private readonly router = inject(Router);
@@ -173,12 +221,20 @@ export class SettingsMailboxes {
   readonly visibilityOptions: SegmentOption[] = [{ id: 'TEAM', label: 'Iedereen' }, { id: 'OWNER', label: 'Alleen ik' }];
 
   readonly data = signal<InboxMailboxes | null>(null);
+  /** Every address the caller may send from, with their own choice ("Mijn afzender"); null until read, and when that failed. */
+  readonly senders = signal<ChatSenders | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   /** The action under way ('connect', 'sync:<id>', …); every button waits while one runs. */
   readonly busy = signal<string | null>(null);
   /** Signature text being edited, per mailbox id; absent means untouched. */
   readonly signatures = signal<Readonly<Record<number, string>>>({});
+  /**
+   * What the server said to "Nu bijwerken" when it refused with a reason (after failed rounds it waits, says when it
+   * tries again by itself, and a second press tries now), per mailbox id, with the last read it was said at: it stands
+   * on the card until the mailbox was read again or the button is pressed again.
+   */
+  readonly syncNotes = signal<Readonly<Record<number, { text: string; lastSyncAt: string | null }>>>({});
   private readonly now = signal(Date.now());
   private version = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -210,10 +266,12 @@ export class SettingsMailboxes {
     const version = ++this.version;
     this.loading.set(true);
     try {
-      const data = await this.api.mailboxes();
+      /* The senders are read alongside; when that call fails the cards still show, their addresses without a choice. */
+      const [data, senders] = await Promise.all([this.api.mailboxes(), this.chat.senders().catch(() => null)]);
       if (version !== this.version) return;
       this.now.set(Date.now());
       this.data.set(data);
+      this.senders.set(senders);
       this.error.set(null);
     } catch (failure: unknown) {
       if (version !== this.version) return;
@@ -241,6 +299,36 @@ export class SettingsMailboxes {
     const read = !box.backfillDone && box.status === 'CONNECTED' ? 'oudere mail wordt nog ingelezen'
       : box.lastSyncAt ? `bijgewerkt ${rowTime(box.lastSyncAt, this.now())}` : null;
     return [owner, count, read].filter(Boolean).join(' · ');
+  }
+
+  /** The addresses a mailbox can send from, its own first; an older server names none. */
+  identitiesOf(box: InboxMailbox): InboxMailbox['sendAs'] {
+    return box.sendAs ?? [];
+  }
+
+  /**
+   * The address a new message leaves from in this mailbox, as the server decides it: my own choice when it is one of
+   * the mailbox's addresses, else Gmail's default, else the mailbox's own. One address is always the pressed one.
+   */
+  senderOf(box: InboxMailbox): string | null {
+    const identities = this.identitiesOf(box);
+    const preferred = this.senders()?.preferred?.toLowerCase();
+    const mine = preferred ? identities.find((identity) => identity.email.toLowerCase() === preferred) : undefined;
+    return (mine ?? identities.find((identity) => identity.isDefault) ?? identities.find((identity) => identity.primary) ?? identities[0])?.email ?? null;
+  }
+
+  /** Only an address the server lets the caller send from can be chosen (a mailbox to connect again offers none). */
+  canSendFrom(box: InboxMailbox, email: string): boolean {
+    return this.senders()?.items.some((sender) => sender.mailboxId === box.id && sender.email.toLowerCase() === email.toLowerCase()) ?? false;
+  }
+
+  /** "Mijn afzender": from now on my new messages leave from this address. */
+  async setPreferred(email: string): Promise<void> {
+    if (this.senders()?.preferred?.toLowerCase() === email.toLowerCase()) return;
+    await this.run(`sender:${email}`, async () => {
+      await this.chat.setPreferredSender(email);
+      this.ui.toast(`Mijn afzender: ${email}`);
+    }, 'De afzender kon niet worden bewaard.');
   }
 
   with(map: Readonly<Record<number, string>>, id: number, value: string): Record<number, string> {
@@ -288,8 +376,30 @@ export class SettingsMailboxes {
     }, 'Dat is niet gelukt.');
   }
 
+  /**
+   * "Nu bijwerken". A refusal with a reason (a 409; after failed rounds the server waits, says when it tries by itself,
+   * and tries now when pressed once more) is a calm note on the card; anything else is an error toast.
+   */
   async sync(box: InboxMailbox): Promise<void> {
-    await this.run(`sync:${box.id}`, () => this.api.syncMailbox(box.id), 'Bijwerken is niet gelukt.');
+    if (this.busy()) return;
+    this.syncNotes.update(({ [box.id]: _said, ...rest }) => rest);
+    this.busy.set(`sync:${box.id}`);
+    try {
+      await this.api.syncMailbox(box.id);
+      await this.load();
+    } catch (failure: unknown) {
+      const text = messageOf(failure, 'Bijwerken is niet gelukt.');
+      if ((failure as { status?: number } | null)?.status === 409) this.syncNotes.update((notes) => ({ ...notes, [box.id]: { text, lastSyncAt: box.lastSyncAt } }));
+      else this.ui.toast(text, 'err');
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** What the server said to the last "Nu bijwerken" on this card, as long as the mailbox was not read since. */
+  syncNoteOf(box: InboxMailbox): string | null {
+    const note = this.syncNotes()[box.id];
+    return note && note.lastSyncAt === box.lastSyncAt ? note.text : null;
   }
 
   /** A mailbox that may carry the ERP's customer mail: one everyone sees, connected, and the caller connected it. */
@@ -336,7 +446,7 @@ export class SettingsMailboxes {
     this.ui.confirm(
       {
         title: demo ? 'Voorbeeldmailbox weghalen' : 'Mailbox ontkoppelen',
-        message: demo ? 'De voorbeeldgesprekken verdwijnen uit de Inbox.'
+        message: demo ? 'De voorbeeldgesprekken verdwijnen uit de chats.'
           : `De gesprekken van <b>${escapeHtml(box.email)}</b> verdwijnen uit de ERP. In Gmail blijft alles staan.`,
         confirmLabel: demo ? 'Weghalen' : 'Ontkoppelen', danger: true,
       },

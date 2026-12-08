@@ -145,7 +145,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         hint: 'Banksaldo vandaag en wat er komt' },
       { id: 'analyses-overview', label: 'Overzicht', icon: 'analytics', link: '/analyses/overview',
         hint: 'Belangrijkste waarde, kwaliteit en aandachtspunten' },
-      { id: 'analyses-sales', label: 'Verkoop', icon: 'sales', link: '/analyses/sales', hint: 'Pijplijn, conversie, facturen en klanten' },
+      { id: 'analyses-sales', label: 'Verkoop', icon: 'sales', link: '/analyses/sales', hint: 'Open offertes, conversie, facturen en klanten' },
       { id: 'analyses-inventory', label: 'Voorraad', icon: 'stock', link: '/analyses/inventory',
         hint: 'Waarde, tekorten, inkomend en datakwaliteit' },
       { id: 'analyses-purchasing', label: 'Inkoop', icon: 'purchase', link: '/analyses/purchasing',

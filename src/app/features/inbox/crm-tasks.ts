@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, comp
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
-import { CrmApi, type CrmFollowUp } from '../../core/api/crm-api';
+import { ChatApi, chatLink } from '../../core/api/chat-api';
+import { CrmApi, type CrmFollowUp, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
 import type { InboxParty, InboxTask } from '../../core/api/inbox-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -46,6 +47,7 @@ export class CrmTasks {
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
   private readonly crm = inject(CrmApi);
+  private readonly chat = inject(ChatApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -229,8 +231,9 @@ export class CrmTasks {
     return item.kind === 'REORDER_DUE' && this.hasMailbox() && !!item.email;
   }
 
+  /** The customer's chat as it stands; without a relation (never for this proposal) the address's own chat. */
   write(item: CrmFollowUp): void {
-    if (item.email) this.store.compose([item.email], item.party);
+    if (item.email) this.store.compose(item.party ? [] : [item.email], item.party);
   }
 
   taskFrom(item: CrmFollowUp): void {
@@ -239,7 +242,10 @@ export class CrmTasks {
     });
   }
 
-  /** The reminder in the customer's language: in the conversation the quote was mailed in, else as a new mail. */
+  /**
+   * The reminder in the customer's language, ready in the writing bar of their chat: as an answer in the conversation
+   * the quote was mailed in, else as a new conversation under the reminder's own subject.
+   */
   async remind(item: CrmFollowUp): Promise<void> {
     const party = item.party;
     const number = item.documentNumber;
@@ -248,16 +254,48 @@ export class CrmTasks {
     try {
       await this.store.loadTemplates();
       const template = templatesFor(this.store.templates() ?? [], item.language, 'REMINDER', 1)[0];
-      const text = template ? fillTemplate(template.body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' }) : '';
+      const body = template ? await this.inLanguage(template, item.language) : '';
+      const text = fillTemplate(body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' });
+      const subject = reminderSubject(item.language, number);
       if (item.threadId !== null) {
-        this.store.pendingInsert.set({ threadId: item.threadId, text });
-        void this.router.navigate(['/mail', item.threadId]);
+        /* The chat that conversation belongs to, opened at its newest mail. The text waits there by the chat's key and
+           answers in the quote's conversation; when that one is not among the chat's newest conversations it starts a
+           new one under the reminder's subject, never as an answer in another conversation. Without an answer the old
+           address finds the chat by itself. */
+        const found = await this.chat.ofThread(item.threadId).catch(() => null);
+        this.store.pendingInsert.set({ key: found?.key ?? null, threadId: item.threadId, text, subject });
+        if (found) {
+          const chat = chatLink(found.key);
+          void this.router.navigate([chat.path], { queryParams: found.messageId ? { ...chat.query, m: String(found.messageId) } : chat.query });
+        } else {
+          void this.router.navigate(['/mail', item.threadId]);
+        }
       } else {
-        this.store.compose(item.email ? [item.email] : [], party, text, reminderSubject(item.language, number));
+        /* The relation's chat as it stands: the address on the proposal is the relation's first one, not one that was chosen. */
+        this.store.compose([], party, text, subject);
       }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /**
+   * A template is one Dutch text: for a customer who reads another language the server puts it in that language (and
+   * keeps it). When it cannot (no key for Claude, a failure), the Dutch text stands in and the toast says so before
+   * anything is sent.
+   */
+  private async inLanguage(template: CrmTemplate, language: string | null): Promise<string> {
+    const code = (language ?? 'nl').trim().toLowerCase();
+    if (!code || code === 'nl') return template.body;
+    let text = template.body;
+    let translated = false;
+    try {
+      const rendered = await this.chat.renderTemplate(template.id, code);
+      text = rendered.text;
+      translated = rendered.translated;
+    } catch { /* the Dutch text stands in */ }
+    if (!translated) this.ui.toast('Niet vertaald: de herinnering staat in het Nederlands.', 'err');
+    return text;
   }
 
   async dismiss(item: CrmFollowUp): Promise<void> {

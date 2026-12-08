@@ -98,7 +98,7 @@
           }
         </div>
       </div>
-      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('relations')" accessoryIcon="pencil" accessoryLabel="Nieuwe mail" [accessoryDisabled]="!hasMailbox()"
+      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('relations')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
                       (accessory)="store.compose()" />
     }
     @if (side) {
@@ -145,10 +145,19 @@
   } @else if (!ready()) {
     <div class="crm-loading" role="status" aria-label="Relaties laden"><app-skeleton [kind]="desk ? 'list' : 'group'" [rows]="8" /></div>
   } @else if (!rows().length) {
-    <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
-      <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niemand gevonden</h2>
-      @if (narrowed()) { <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button> }
-    </div>
+    @if (contactsOnly()) {
+      <!-- No contact yet: what one is, and the way to make the first. -->
+      <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
+        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen contacten</h2>
+        <p [class]="desk ? 'wk-empty__text' : 'ios-empty__text'">De boekhouder, een transporteur of de bank: hun mail komt als één chat onder hun naam.</p>
+        <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="contactSheet.set(true)">Nieuw contact</button>
+      </div>
+    } @else {
+      <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
+        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niemand gevonden</h2>
+        @if (narrowed()) { <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button> }
+      </div>
+    }
   }
 </ng-template>
 
@@ -169,4 +178,7 @@
   @defer (on immediate) {
     <app-customer-sheet [customer]="null" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)" (saved)="customerSaved($event)" />
   }
+}
+@if (contactSheet()) {
+  <app-contact-sheet (saved)="contactSaved($event)" (closed)="contactSheet.set(false)" />
 }

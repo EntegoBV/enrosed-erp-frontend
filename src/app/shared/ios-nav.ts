@@ -164,8 +164,40 @@ export class IosNav {
       if (!sentinel) return;
       const bar = this.bar().nativeElement;
       const heroTitle = this.custom ? element.nativeElement.querySelector<HTMLElement>('[hero] h1') : null;
-      stops.push(observeLargeTitle(bar, heroTitle ?? sentinel, (condensed) => this.condensedState.set(condensed)));
-      stops.push(observeLargeTitle(bar, sentinel, (stuck) => this.stuckState.set(stuck), () => stickLine(sentinel, bar), 0));
+      const title = heroTitle ?? sentinel;
+      let observers: (() => void)[] = [];
+      const observe = (): void => {
+        observers = [
+          observeLargeTitle(bar, title, (condensed) => this.condensedState.set(condensed)),
+          observeLargeTitle(bar, sentinel, (stuck) => this.stuckState.set(stuck), () => stickLine(sentinel, bar), 0),
+        ];
+      };
+      observe();
+      /* The bar holds the status inset as its padding (the kit's .ios-nav), so a turn that changes only that inset (the
+         unfolded iPhone Duo from upright to sideways: 82 px to none) leaves its content box as it was, and the
+         observers' own resize watch never hears of it: their line stayed the upright one, and the small title came
+         over a list at its top. Watched here by the whole bar: the old observers stop at once (before they measure
+         against the old line), the state is what the page shows now (they only report changes), and new ones start
+         from the new line a frame later (a resize watch started inside this one would be heard late, with an error). */
+      let height = Math.round(bar.getBoundingClientRect().height);
+      let frame = 0;
+      const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+        const next = Math.round(bar.getBoundingClientRect().height);
+        if (next === height) return;
+        height = next;
+        observers.forEach((stop) => stop());
+        observers = [];
+        if (title.getBoundingClientRect().bottom > next) this.condensedState.set(false);
+        if (sentinel.getBoundingClientRect().bottom > stickLine(sentinel, bar)) this.stuckState.set(false);
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(observe);
+      });
+      resize?.observe(bar, { box: 'border-box' });
+      stops.push(() => {
+        resize?.disconnect();
+        cancelAnimationFrame(frame);
+        observers.forEach((stop) => stop());
+      });
     });
     destroyRef.onDestroy(() => stops.forEach((stop) => stop()));
   }

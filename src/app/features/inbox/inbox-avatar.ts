@@ -4,8 +4,8 @@ import type { InboxKind, InboxPartyType } from '../../core/api/inbox-api';
 import { identityStyle, initials } from './inbox-model';
 
 /**
- * Who a conversation is with, as a mark: initials on the name's own colour. A supplier is a rounded square, a
- * customer, prospect or unknown person a circle; automatic mail and our own system mail get a grey glyph. The same
+ * Who a chat is with, as a mark: initials on the name's own colour. A supplier is a rounded square, a customer,
+ * prospect, contact or unknown person a circle; automatic mail and our own system mail get a grey glyph. The same
  * name always gets the same colour, so a company is recognised down a list before its name is read.
  */
 @Component({

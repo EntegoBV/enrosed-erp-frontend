@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, forwardRef, inject, signal, untracked } from '@angular/core';
-import type { InvoiceRow } from '../../core/api/invoice-finder-api';
+import type { InvoiceLink, InvoiceRow } from '../../core/api/invoice-finder-api';
 import { Icon } from '../../shared/icon';
 import { Skeleton } from '../../shared/skeleton';
 import { containerName } from '../purchasing/container-name';
+import { BankMatchState } from './bank-match-state';
 import { FINANCE_SECTION, FinanceSectionApi, StripItem } from './finance-section';
 import { selectOne } from './finance-selection';
 import type { FinanceCommand } from './finance-shortcuts';
@@ -62,7 +63,7 @@ import {
                 <span class="wk-td__sub fin-inv__sub"><span class="fin-inv__facts">{{ facts(row) }}</span>
                   @if (chips.length) {
                     <span class="fin-narrow-only fin-inv__chips">
-                      <button class="wk-chip fin-inv-chip" type="button" [title]="chips[0].title" (click)="openChip($event, chips[0])" (dblclick)="$event.stopPropagation()">{{ chips[0].label }}</button>
+                      <button class="wk-chip fin-inv-chip" [class.fin-inv-chip--suggested]="chips[0].suggested" type="button" [title]="chips[0].title" (click)="openChip($event, chips[0])" (dblclick)="$event.stopPropagation()">{{ chips[0].label }}</button>
                       @if (chips.length > 1) { <span class="fin-inv__more" [title]="moreTitle(chips, 1)">+{{ chips.length - 1 }}</span> }
                     </span>
                   }</span>
@@ -72,7 +73,7 @@ import {
               <span class="wk-td" role="gridcell"><span class="wk-pill" [class]="pillClass(row)">{{ statusWord(row).label }}</span></span>
               <span class="wk-td fin-inv__links" role="gridcell" data-hide="xs">
                 @for (chip of chips.slice(0, 2); track chip.type + chip.id; let second = $odd) {
-                  <button class="wk-chip fin-inv-chip" [class.fin-inv-chip--fixed]="chip.type !== 'CONTAINER'" [class.fin-inv-chip--second]="second" type="button" [title]="chip.title" (click)="openChip($event, chip)" (dblclick)="$event.stopPropagation()">{{ chip.label }}</button>
+                  <button class="wk-chip fin-inv-chip" [class.fin-inv-chip--fixed]="chip.type !== 'CONTAINER'" [class.fin-inv-chip--second]="second" [class.fin-inv-chip--suggested]="chip.suggested" type="button" [title]="chip.title" (click)="openChip($event, chip)" (dblclick)="$event.stopPropagation()">{{ chip.label }}</button>
                 }
                 @if (chips.length > 2) { <span class="fin-inv__more fin-inv__more--wide" [title]="moreTitle(chips, 2)">+{{ chips.length - 2 }}</span> }
                 @if (chips.length > 1) { <span class="fin-inv__more fin-inv__more--narrow" [title]="moreTitle(chips, 1)">+{{ chips.length - 1 }}</span> }
@@ -152,6 +153,7 @@ import {
 export class InvoicesPanel implements FinanceSectionApi {
   readonly state = inject(FinanceState);
   readonly finder = inject(InvoiceFinderState);
+  private readonly match = inject(BankMatchState);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly serverPending = SERVER_PENDING;
 
@@ -202,7 +204,16 @@ export class InvoicesPanel implements FinanceSectionApi {
   readonly deskDate = deskDate;
   readonly eurApprox = eurApprox;
   facts(row: InvoiceRow): string { return deskFacts(row).join(' · '); }
-  chipsOf(row: InvoiceRow) { return linkChips(row); }
+  /** The row's links, and for a bill waiting in Odoo the transaction suggested for it (dashed: a suggestion, not a link; a click opens it). */
+  chipsOf(row: InvoiceRow): { type: InvoiceLink['type']; id: number; label: string; title: string; suggested?: boolean }[] {
+    const chips: { type: InvoiceLink['type']; id: number; label: string; title: string; suggested?: boolean }[] = linkChips(row);
+    const line = row.source === 'ODOO' ? this.match.lineForBill(row.odoo?.moveId ?? row.odooMoveId) : null;
+    if (line) {
+      const day = this.state.lineDay(line);
+      chips.push({ type: 'TRANSACTION', id: line.id, label: `Suggestie ${day.slice(8, 10)}/${day.slice(5, 7)}`, title: 'Voorgestelde transactie: openen', suggested: true });
+    }
+    return chips;
+  }
   subOf(row: InvoiceRow) { return phoneSubParts(row, this.state.today()); }
   pillClass(row: InvoiceRow): string { const tone = statusWord(row).tone; return tone ? `wk-pill tone-${tone}` : 'wk-pill'; }
   moreTitle(chips: { label: string }[], shown: number): string { return chips.slice(shown).map((chip) => chip.label).join(', '); }

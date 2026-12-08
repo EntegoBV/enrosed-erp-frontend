@@ -1,23 +1,34 @@
 import type { CrmDeal, CrmFollowUp, CrmStageCode, CrmTemplate } from '../../core/api/crm-api';
-import type { InboxNote, InboxPartyType, InboxTask, InboxTopic } from '../../core/api/inbox-api';
+import type { InboxNote, InboxPartyType, InboxTask, InboxThreadRow, InboxTopic } from '../../core/api/inbox-api';
 import { dayWords, euroWords, shiftDay, todayIso, workday } from './inbox-model';
 
 /*
- * The words, tones and small rules of the CRM screens (relations, the card, Opvolgen, the smart chips of a
- * conversation). One word per thing everywhere; nothing here talks to the server.
+ * The words, tones and small rules of the CRM screens (relations, the card, Opvolgen, Offertes, the smart chips of a
+ * chat). One word per thing everywhere; nothing here talks to the server.
  */
 
 /* ------------------------------------------------------------------ relations */
 
 /** The word a relation's kind has in the address: /mail/relaties/klant/12. */
-export const KIND_WORD: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'klant', SUPPLIER: 'leverancier', PROSPECT: 'prospect' };
+export const KIND_WORD: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'klant', SUPPLIER: 'leverancier', PROSPECT: 'prospect', CONTACT: 'contact' };
 
 export function typeOfWord(word: string | null | undefined): InboxPartyType | null {
-  return word === 'klant' ? 'CUSTOMER' : word === 'leverancier' ? 'SUPPLIER' : word === 'prospect' ? 'PROSPECT' : null;
+  return word === 'klant' ? 'CUSTOMER' : word === 'leverancier' ? 'SUPPLIER' : word === 'prospect' ? 'PROSPECT' : word === 'contact' ? 'CONTACT' : null;
 }
 
 export function relationLink(type: InboxPartyType, id: number): unknown[] {
   return ['/mail/relaties', KIND_WORD[type], id];
+}
+
+/** The word for a conversation or a chat that waits on us; the chip above the chats says the same. */
+export const TO_ANSWER = 'Te beantwoorden';
+
+/**
+ * A conversation waits on us ("Te beantwoorden"): open, or waiting with its reminder day today or earlier (`today`,
+ * yyyy-MM-dd in Brussels). The rule the server counts by, so a mark and the count beside it agree.
+ */
+export function waitsOnUs(thread: Pick<InboxThreadRow, 'state' | 'followUpOn'>, today: string): boolean {
+  return thread.state === 'OPEN' || (thread.state === 'WAITING' && !!thread.followUpOn && thread.followUpOn <= today);
 }
 
 /** A customer's CRM status and a prospect's own, in the ERP's words; the tone is a kit pill tone. */
@@ -68,6 +79,7 @@ export const TEMPLATE_TOPICS: readonly { id: string; label: string }[] = [
   { id: 'REMINDER', label: 'Offerte opvolgen' },
 ];
 
+/** The languages the app knows by name (two lower-case letters): the choices for a contact's language. */
 export const TEMPLATE_LANGUAGES: readonly { id: string; label: string }[] = Object.entries(LANGUAGE).map(([id, label]) => ({ id, label }));
 
 /* ------------------------------------------------------------------ notes */
@@ -160,7 +172,7 @@ export function followUpTask(item: CrmFollowUp): string {
   }
 }
 
-/* ------------------------------------------------------------------ pipeline */
+/* ------------------------------------------------------------------ Offertes (the quotes on their way) */
 
 export const STAGE_LABEL: Readonly<Record<CrmStageCode, string>> = {
   REQUEST: 'Aanvraag', DRAFT: 'Concept', SENT: 'Verstuurd', VIEWED: 'Bekeken', CHANGE: 'Wijziging gevraagd', WON: 'Akkoord',
@@ -201,15 +213,13 @@ export function fillTemplate(body: string, facts: TemplateFacts): string {
 }
 
 /**
- * The templates a conversation offers by itself, best first: the ones in its language (or meant for every language),
- * the ones about its topic before the general ones. Without one in that language the English ones stand in.
+ * The templates a chat offers by itself, best first: the ones about its topic before the general ones. The language
+ * no longer narrows the choice: a template is one Dutch text that is put in the chat's language when it is used
+ * (ChatApi.renderTemplate). The parameter stays for the callers.
  */
-export function templatesFor(all: readonly CrmTemplate[], language: string | null, topic: string | null, limit = 3): CrmTemplate[] {
-  const wanted = (language ?? 'nl').toLowerCase();
-  let fitting = all.filter((template) => !template.language || template.language === wanted);
-  if (!fitting.some((template) => template.language === wanted)) fitting = all.filter((template) => !template.language || template.language === 'en');
+export function templatesFor(all: readonly CrmTemplate[], _language: string | null, topic: string | null, limit = 3): CrmTemplate[] {
   const rank = (template: CrmTemplate): number => (template.topic && template.topic === topic ? 0 : !template.topic ? 1 : 2);
-  return fitting.filter((template) => template.topic !== 'REMINDER' || topic === 'REMINDER')
+  return all.filter((template) => template.topic !== 'REMINDER' || topic === 'REMINDER')
     .filter((template) => rank(template) < 2)
     .sort((a, b) => rank(a) - rank(b) || a.position - b.position)
     .slice(0, limit);

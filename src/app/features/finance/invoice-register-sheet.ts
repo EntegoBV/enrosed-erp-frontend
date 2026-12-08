@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { BankingApi } from '../../core/api/banking-api';
 import type { BankStatementLine, ReceivedOdooInvoicePreview } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
@@ -6,6 +6,7 @@ import type { InvoiceRow } from '../../core/api/invoice-finder-api';
 import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
 import { bankAmountsMatch } from '../../shared/bank-transaction-options';
 import { Sheet, Ui } from '../../shared/ui';
+import { BankMatchState } from './bank-match-state';
 import { FinanceState } from './finance-state';
 import { InvoiceFinderState } from './invoice-finder-state';
 import { amountText, eurText, numberText, partyName, receivedLinkReady } from './invoice-finder';
@@ -26,7 +27,7 @@ import { amountText, eurText, numberText, partyName, receivedLinkReady } from '.
       <div body class="fin-sheet fin-inv-register">
         <p class="fin-inv-register__doc"><b>{{ party() }}</b> · {{ number() }} · {{ amount() }}</p>
         <app-bank-transaction-picker [direction]="row().kind === 'CREDIT_NOTE' ? 'INCOMING' : 'OUTGOING'" [amount]="row().amount" [selected]="line()"
-                                     [startOpen]="true" [disabled]="busy()" heading="Transactie kiezen" (selectedChange)="choose($event)" />
+                                     [startOpen]="!line()" [disabled]="busy()" heading="Transactie kiezen" (selectedChange)="choose($event)" />
         @if (checking()) { <p class="fin-hint" role="status">Factuur controleren…</p> }
         @if (preview(); as preview) {
           <dl class="wk-equation fin-inv-register__sum">
@@ -56,10 +57,11 @@ import { amountText, eurText, numberText, partyName, receivedLinkReady } from '.
     </app-sheet>
   `,
 })
-export class InvoiceRegisterSheet {
+export class InvoiceRegisterSheet implements OnInit {
   readonly row = input.required<InvoiceRow>();
   private readonly finder = inject(InvoiceFinderState);
   private readonly state = inject(FinanceState);
+  private readonly match = inject(BankMatchState);
   private readonly banking = inject(BankingApi);
   private readonly ui = inject(Ui);
 
@@ -85,6 +87,12 @@ export class InvoiceRegisterSheet {
 
   private moveId(): number | null {
     return this.row().odoo?.moveId ?? this.row().odooMoveId ?? null;
+  }
+
+  /** The transaction suggested for this bill starts chosen (its check runs at once); the list stays one click away. */
+  ngOnInit(): void {
+    const line = this.match.lineForBill(this.moveId());
+    if (line) void this.choose(line);
   }
 
   async choose(line: BankStatementLine | null): Promise<void> {

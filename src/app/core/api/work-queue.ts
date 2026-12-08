@@ -77,9 +77,9 @@ export class WorkQueue {
   readonly partnerSalesOpen = computed(() =>
     this.partnerSalesUnconfirmed() + (this.partnerSalesInvoiceable() ? this.partnerSalesToInvoice()?.reports ?? 0 : 0));
   /**
-   * Inbox: conversations that wait on us (GET /api/inbox/summary). A NavCountKey; the Inbox screen writes it too, each
-   * time it reads the summary, so the number in the menu follows a conversation that was just handled. 0 on a backend
-   * without the Inbox.
+   * Mail: chats that wait on us ("Te beantwoorden", GET /api/inbox/summary). A NavCountKey; the mail app writes it too,
+   * each time it reads the summary, so the number in the menu follows a chat that was just handled. 0 on a backend
+   * without the Inbox; an older backend without chats gives its open conversations.
    */
   readonly inboxOpen = signal(0);
   private readonly dismissed = signal<Set<string>>(this.restore());
@@ -137,7 +137,7 @@ export class WorkQueue {
     this.error.set(null);
     /* The Inbox count rides along on its own: an older backend (404) or a failure leaves the last number. */
     void firstValueFrom(this.http.get<InboxSummary>(api('/api/inbox/summary'))).then(
-      (summary) => { if (version === this.refreshVersion && typeof summary?.open === 'number') this.inboxOpen.set(summary.open); },
+      (summary) => { if (version === this.refreshVersion && typeof summary?.open === 'number') this.inboxOpen.set(typeof summary.toAnswer === 'number' ? summary.toAnswer : summary.open); },
       (failure: unknown) => { if ((failure as { status?: number } | null)?.status === 404) this.inboxOpen.set(0); });
     /* Asked beside the feed, never after it: the summary is cheap and must not wait for the feed's answer. */
     const partnerSales = firstValueFrom(this.http.get<PartnerSalesSummary>(api('/api/partner-sales/summary'))).then(
