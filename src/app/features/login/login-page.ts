@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import type { HostPageInput } from '../../core/platform/host-bridge';
 import { HostPage } from '../../shared/host-page';
@@ -61,7 +61,7 @@ function isPartnerPath(url: string): boolean {
           </div>
         } @else {
           <header class="login__head">
-            <h1>{{ mailLogin ? 'Aanmelden bij Mail' : 'Aanmelden bij ERP' }}</h1>
+            <h1 #staffTitle tabindex="-1">{{ mailLogin ? 'Aanmelden bij Mail' : 'Aanmelden bij ERP' }}</h1>
           </header>
 
           <div class="field">
@@ -144,6 +144,7 @@ export class LoginPage {
     && (this.route.snapshot.queryParamMap.get('partner') === '1' || this.lastPartner !== ''));
   readonly partnerName = signal(this.lastPartner);
   readonly showPassword = signal(false);
+  private readonly staffTitle = viewChild<ElementRef<HTMLElement>>('staffTitle');
   private readonly accountField = viewChild<ElementRef<HTMLSelectElement>>('accountField');
   private readonly partnerField = viewChild<ElementRef<HTMLInputElement>>('partnerField');
   private readonly passwordField = viewChild<ElementRef<HTMLInputElement>>('passwordField');
@@ -153,13 +154,6 @@ export class LoginPage {
     const doc = inject(DOCUMENT);
     effect(() => useAppManifest(doc, this.partnerMode() ? 'partner' : 'staff'));
     inject(DestroyRef).onDestroy(() => useAppManifest(doc, 'staff'));
-    /* Straight to the password when the account is known; otherwise the account first. */
-    afterNextRender(() => {
-      const field = this.partnerMode()
-        ? (this.partnerName() ? this.passwordField() : this.partnerField())
-        : (this.username() ? this.passwordField() : this.accountField());
-      field?.nativeElement.focus({ preventScroll: true });
-    });
   }
 
   /** The account select; its last option "Partner…" switches to partner mode. */
@@ -186,7 +180,7 @@ export class LoginPage {
     if (this.route.snapshot.queryParamMap.get('partner') !== null) {
       void this.router.navigate([], { relativeTo: this.route, queryParams: { partner: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
-    setTimeout(() => this.accountField()?.nativeElement.focus({ preventScroll: true }));
+    setTimeout(() => this.staffTitle()?.nativeElement.focus({ preventScroll: true }));
   }
 
   togglePassword(): void {
