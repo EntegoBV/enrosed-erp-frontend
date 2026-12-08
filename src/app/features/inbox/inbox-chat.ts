@@ -28,6 +28,7 @@ import { Ui, escapeHtml } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { ChatComposer, ChatDrafts } from './chat-composer';
+import { guessLanguage, sameText } from './chat-language';
 import { NOTE_ICON, NOTE_LABEL, firstName, relationLink, taskWhen, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
@@ -120,6 +121,8 @@ type CustomerPrefill = Partial<Pick<Customer, 'company' | 'contact' | 'email' | 
 const NEAR_MARGIN = '600px 0px';
 /** How long the view keeps to its place (the newest mail, "Nieuw", a mail that was asked for) while the mails find their height. */
 const STICK_MS = 2500;
+/** Under this height in sight the writing bar keeps lower caps (a phone held sideways, a keyboard up). */
+const SHORT_VIEW = 520;
 
 /**
  * One chat: every mail with one correspondent in one view, with the writing bar under it (round 7; Emre, 2026-12-07:
@@ -135,22 +138,26 @@ const STICK_MS = 2500;
  * Methods the host calls: `refresh()` (something changed on the server), `focusComposer()`, `archive()`,
  * `openMore(event)`.
  *
- * Reading. Theirs left, ours right, a line per day, "Nieuw" above the first unread mail; what the ERP did with the
+ * Reading. Theirs left, ours right, a line per day, "Nieuw" above the first unread mail, the sender's name only where
+ * more than one person writes, and a subject line only where the subject changes; what the ERP did with the
  * relation, our notes and tasks stand between the mails at their moment. The chat opens at the mail that was asked
  * for, else at "Nieuw", else at its newest mail, and marks itself read. Only the newest page is read in; older mails
  * follow while scrolling up, with the reader's place kept. A mail is a shell with its first words until its bubble
  * comes near the view: then its body is asked for (a few at a time) and its frame made. An unchanged mail keeps its
- * object over every re-read, so no frame is written twice.
+ * object over every re-read, so no frame is written twice. When the mail shown leaves the chat's key (the automatic
+ * reading or a colleague linked it to a relation, unlinked it, removed the relation) the chat follows its newest mail
+ * to where it went, with what was being written.
  * Two ways of scrolling: inside the host's `.ibx-pane` (a desk, the Duo held sideways) with the writing bar sticky at
  * its foot, or with the window (a phone) with the bar fixed above the keyboard. The measures the layout needs go down
  * as custom properties on this element (see `fit()`).
  * Under the newest mail stands what is true of the chat right now: Afgehandeld and the reminder as quiet words,
  * "Automatisch gekoppeld" with "Klopt niet" (which takes off only what the automatic reading linked), and for an
- * address nobody linked yet who it resembles, with Koppelen and Nieuw contact. The chat opens there, so it is in
- * sight without a place of its own above the mails.
- * Their mail in Dutch: a button under an incoming mail of a chat that is not Dutch; the translation streams in under
- * the mail and the server keeps it. "Altijd vertalen" shows them by themselves and asks for the missing ones, two at
- * a time, as the mails come near the view.
+ * address nobody linked yet one quiet line: who it resembles with one tap to link it, else Koppelen and Nieuw
+ * contact. The chat opens there, so it is in sight without a place of its own above the mails.
+ * Their mail in Dutch: a button under an incoming mail that does not read as Dutch (its own words, else the chat's
+ * language; a chat whose language nobody knows offers it too, and the server says when a mail was Dutch after all);
+ * the translation streams in under the mail and the server keeps it. "Altijd vertalen" shows them by themselves and
+ * asks for the missing ones, two at a time, as the mails come near the view.
  * The rules live in inbox-chat.scss, under app-inbox-chat and its wrapper .ibx-ch (encapsulation off, like the list).
  */
 @Component({
@@ -247,12 +254,25 @@ export class InboxChat {
   readonly slim = computed(() => !this.desktop.active() && !this.ownMore());
   /** A phone whose page scrolls: the writing bar is fixed to the window's foot. */
   readonly fixedBar = computed(() => !this.desktop.active() && !this.paned());
-  /** The language the other side writes in (two letters); null while nobody knows. */
+  /** Little height in sight (a phone held sideways, a keyboard up): the writing bar keeps lower caps. */
+  readonly short = signal(false);
+  /** The language the chat has (the automatic reading, the rules, the relation; two letters); null while nobody knows. */
   private readonly language = computed(() => this.detail()?.chat.language?.toLowerCase() || null);
-  /** The other side does not write Dutch: their mails offer a translation. */
-  private readonly foreign = computed(() => {
-    const language = this.language();
-    return !!language && language !== 'nl';
+  /**
+   * The language the other side writes in: the chat's own, else what their newest mails read as (an old chat whose
+   * short mails the server could not place). Vertaal in the writing bar goes straight to it; null while nobody can tell.
+   */
+  readonly theirLanguage = computed(() => {
+    const known = this.language();
+    if (known) return known;
+    const mails = this.mails();
+    for (let at = mails.length - 1, looked = 0; at >= 0 && looked < 4; at--) {
+      if (mails[at].direction !== 'IN') continue;
+      looked++;
+      const guess = this.guess(mails[at]);
+      if (guess) return guess;
+    }
+    return null;
   });
   /** Notes and tasks have something to hang on: the relation, or a conversation of the chat. */
   readonly canNote = computed(() => {
@@ -282,9 +302,12 @@ export class InboxChat {
   });
 
   /**
-   * The mails with what stands between them: day lines, the subject where the conversation changes, "Nieuw", a name
-   * where the sender changes, and what the ERP did with this party, our notes and our tasks, each at its moment.
-   * Anything that is not a mail ends a run of one sender: the next bubble names its sender again.
+   * The mails with what stands between them: day lines, the subject where it changes, "Nieuw", a name where the
+   * sender changes in a chat where more than one person writes (as in WhatsApp's groups: with one person every bubble
+   * on the left is theirs), and what the ERP did with this party, our notes and our tasks, each at its moment.
+   * Anything that is not a mail ends a run of one sender: the next bubble names its sender again. A conversation under
+   * the same subject as the one before gets no line, nor does a subject that is only the mail's own first words (a
+   * first mail whose subject the server made from its text).
    */
   readonly items = computed<ChatItem[]>(() => {
     const detail = this.detail();
@@ -292,7 +315,7 @@ export class InboxChat {
     const mails = this.mails();
     const now = this.now();
     const fresh = this.firstUnread();
-    const foreign = this.foreign();
+    const named = new Set(mails.filter((mail) => mail.direction === 'IN').map(personOf)).size > 1;
     /* Notes and tasks from before the oldest mail read in wait for the page they belong to: above mails they have not
        met yet they would stand in the wrong place. */
     const from = this.olderCursor() && mails.length ? Date.parse(mails[0].sentAt) || 0 : Number.NEGATIVE_INFINITY;
@@ -308,6 +331,7 @@ export class InboxChat {
     let day = '';
     let sender = '';
     let thread: number | null = null;
+    let topic = '';
     return entries.map((entry): ChatItem => {
       const at = entry.mail?.sentAt ?? entry.moment?.at ?? entry.note?.at ?? entry.task!.createdAt;
       const entryDay = dayOf(at);
@@ -337,15 +361,23 @@ export class InboxChat {
         };
       }
       const mail = entry.mail!;
-      const who = mail.direction === 'OUT' ? '\u0000us' : mail.from.email.toLowerCase();
+      const who = mail.direction === 'OUT' ? '\u0000us' : personOf(mail);
       const turn = mail.threadId !== thread;
       thread = mail.threadId;
-      const name = mail.direction === 'IN' && (who !== sender || newDay || turn) ? mail.from.name || mail.from.email : null;
+      const name = named && mail.direction === 'IN' && (who !== sender || newDay || turn) ? mail.from.name || mail.from.email : null;
       sender = who;
+      let subject: string | null = null;
+      if (turn) {
+        const text = (mail.subject ?? '').trim();
+        const bare = bareSubject(text);
+        if (bare !== topic && !opensWith(text, mail)) subject = text || '(geen onderwerp)';
+        topic = bare;
+      }
       return {
-        type: 'mail', key: 'x' + mail.id, mail, day: dayText, subject: turn ? (mail.subject ?? '').trim() || '(geen onderwerp)' : null, fresh: mail.id === fresh,
+        type: 'mail', key: 'x' + mail.id, mail, day: dayText, subject, fresh: mail.id === fresh,
         from: name, to: toLine(mail), time: clockTime(mail.sentAt), wide: !!mail.bodyHtml && /<table\b/i.test(mail.bodyHtml),
-        gist: mail.direction === 'IN' && mail.summary && (foreign || !!mail.translation) ? mail.summary : null,
+        /* The one Dutch line of the automatic reading, under a mail that is not Dutch. */
+        gist: mail.direction === 'IN' && mail.summary && this.foreignMail(mail) === true ? mail.summary : null,
         files: (mail.attachments ?? []).filter((file) => !file.inline),
       };
     });
@@ -370,8 +402,21 @@ export class InboxChat {
     };
   });
 
-  /** Counts up with every chat and every full load: an answer that comes back for another one is dropped. */
+  /** Counts up with every chat and every full load: a page that comes back for another one is dropped. */
   private version = 0;
+  /**
+   * Counts up with every other chat only. What belongs to a mail (its body, its translation) or to the chat (Claude's
+   * summary) stays good when the same chat is read in again to reach another mail; only another chat drops it.
+   */
+  private chat = 0;
+  /** Counts up with every read of older mails: the one that ends last lets go of the flag that keeps a second one out. */
+  private olderToken = 0;
+  /** The chat this one moved to by itself (its mail went there): says so once it is read in. */
+  private arriving: ChatKey | null = null;
+  /** The key the host was asked to go to and has not reached yet: no re-read of the old key meanwhile. */
+  private movingTo: ChatKey | null = null;
+  /** The language each mail reads as, by its object (an unchanged mail keeps its object, and so its guess). */
+  private readonly guesses = new WeakMap<ChatMessage, string | null>();
   private destroyed = false;
   /** One quiet re-read at a time; a second request while it runs is made up for right after it. */
   private refreshing = false;
@@ -393,10 +438,15 @@ export class InboxChat {
   private keepUnread = false;
   /** The mails whose bubble is near the view right now. */
   private readonly nearNow = new Set<number>();
-  /** How often a mail's body was asked for. */
+  /** How often the server answered a mail's body as not readable. */
   private readonly attempts = new Map<number, number>();
   /** The chat a batch of bodies is on its way for; null when none is. */
   private fetching: number | null = null;
+  /** Calls for bodies that got no answer in a row (no connection): the next waits longer, up to half a minute. */
+  private bodiesFailed = 0;
+  /** Until when (ms) no body is asked after a call without answer. */
+  private bodiesWait = 0;
+  private bodiesRetry: ReturnType<typeof setTimeout> | undefined;
   private translating = 0;
   /** A translation asked by "Altijd vertalen" failed: no more are asked by themselves in this chat. */
   private autoPaused = false;
@@ -421,6 +471,7 @@ export class InboxChat {
     effect(() => {
       const key = this.chatKey();
       untracked(() => {
+        this.movingTo = null;
         /* The chat already stands under this key (a first mail linked it, the host followed `moved`): no empty screen, a quiet re-read. */
         if (this.detail()?.chat.key === key) void this.refresh();
         else this.open();
@@ -454,6 +505,7 @@ export class InboxChat {
 
     afterNextRender(() => {
       window.addEventListener('resize', this.onViewport);
+      window.addEventListener('online', this.onOnline);
       window.visualViewport?.addEventListener('resize', this.onViewport);
       window.visualViewport?.addEventListener('scroll', this.onViewport);
       if (typeof ResizeObserver !== 'undefined') {
@@ -466,7 +518,10 @@ export class InboxChat {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.version++;
+      this.chat++;
+      clearTimeout(this.bodiesRetry);
       window.removeEventListener('resize', this.onViewport);
+      window.removeEventListener('online', this.onOnline);
       window.visualViewport?.removeEventListener('resize', this.onViewport);
       window.visualViewport?.removeEventListener('scroll', this.onViewport);
       this.pane?.removeEventListener('pointerdown', this.onPanePress);
@@ -500,10 +555,14 @@ export class InboxChat {
     this.customerSheet.set(null);
     this.contactSheet.set(null);
     this.busy.set(false);
+    this.chat++;
     this.nearNow.clear();
     this.attempts.clear();
     this.streamed.clear();
     this.fetching = null;
+    this.bodiesFailed = 0;
+    this.bodiesWait = 0;
+    clearTimeout(this.bodiesRetry);
     this.translating = 0;
     this.autoPaused = false;
     this.keepUnread = false;
@@ -580,6 +639,9 @@ export class InboxChat {
     /* The host hears who this is as soon as it is known: a chat opened by its address alone has no row in the list. */
     this.changed.emit(detail.chat);
     if (detail.chat.unread > 0) void this.markRead();
+    /* The chat came here by itself (its mail was linked or unlinked elsewhere): one line says where it stands now. */
+    if (this.arriving === detail.chat.key) this.ui.toast(detail.chat.party ? `Gekoppeld aan ${detail.chat.name}` : 'Ontkoppeld');
+    this.arriving = null;
   }
 
   /**
@@ -590,18 +652,39 @@ export class InboxChat {
    */
   async refresh(): Promise<void> {
     const shown = this.detail();
-    if (!shown || this.loading()) return;
+    if (!shown || this.loading() || this.movingTo) return;
     if (this.refreshing) { this.refreshAgain = true; return; }
     const version = this.version;
     const edits = this.edits;
     this.refreshing = true;
     try {
-      const detail = await this.api.detail(shown.chat.key);
+      let detail: ChatDetail | null = null;
+      try {
+        detail = tidy(await this.api.detail(shown.chat.key));
+      } catch (failure: unknown) {
+        /* A relation that is gone answers 404: its chat follows its mail below, or closes. */
+        if ((failure as { status?: number } | null)?.status !== 404) throw failure;
+      }
       if (version !== this.version || this.destroyed) return;
       /* The screen changed while the answer was on its way (a sent mail, read): that answer may be older than what
          is shown. Ask once more instead of drawing it. */
       if (edits !== this.edits) { this.refreshAgain = true; return; }
-      this.merge(tidy(detail));
+      /* Nothing that is shown is under this key any more (the automatic reading or a colleague linked the mail to a
+         relation, unlinked it, removed the relation): the chat goes where its newest mail went, with what was being
+         written, instead of emptying under the reader (an answer would then leave as a new conversation). */
+      if (!detail || this.left(detail)) {
+        if (await this.followMail(shown.chat.key, version)) return;
+        if (!detail) {
+          this.ui.toast('Deze chat bestaat niet meer.', 'err');
+          this.closed.emit();
+          return;
+        }
+      }
+      this.merge(detail);
+      /* A body that would not come before is worth asking again now that the server answers. */
+      for (const mail of this.mails()) if (!mail.bodyLoaded) this.attempts.delete(mail.id);
+      this.bodiesFailed = 0;
+      this.bodiesAgain();
     } catch { /* the list's own refresh reports a lost connection; this one stays quiet */ } finally {
       this.refreshing = false;
       if (this.refreshAgain && !this.destroyed) {
@@ -644,8 +727,9 @@ export class InboxChat {
         this.follow(!incoming);
       }
       if (detail.chat.unread > 0 && !this.keepUnread) void this.markRead();
-    } else if (grew && atEnd) {
-      /* The ERP took a step meanwhile, or a colleague wrote a note: a reader at the end sees it come in. */
+    } else if (atEnd && (grew || (!!shown && footOf(shown) !== footOf(detail)))) {
+      /* The ERP took a step meanwhile, a colleague wrote a note, or what stands under the newest mail changed
+         (Afgehandeld, a reminder, a link): a reader at the end sees it come in, nothing slides under the writing bar. */
       this.follow(true);
     }
     this.pumpTranslations();
@@ -657,6 +741,9 @@ export class InboxChat {
     const shown = this.detail();
     if (!cursor || !shown || this.loadingOlder || !this.positioned) return;
     const version = this.version;
+    /* The page is dropped when the chat was read in again meanwhile (the next search hit), but the flag is let go of
+       all the same: else no older mail would ever be read again in this chat. */
+    const token = ++this.olderToken;
     this.loadingOlder = true;
     try {
       const page = tidy(await this.api.detail(shown.chat.key, { before: cursor }));
@@ -677,7 +764,7 @@ export class InboxChat {
     } catch {
       if (version === this.version) this.olderFailed.set(true);
     } finally {
-      if (version === this.version) this.loadingOlder = false;
+      if (token === this.olderToken) this.loadingOlder = false;
     }
   }
 
@@ -755,10 +842,12 @@ export class InboxChat {
   /**
    * Asks the bodies of the mails near the view that have none yet: the lowest first, at most eight mails of at most
    * six conversations a call (the server reads that many unread conversations from the mailbox at once), one call at
-   * a time. A mail the server could not read is asked once more when it is near again, then left with its first words.
+   * a time. A mail the server answered as not readable is asked once more, then left with its first words. A call
+   * that got no answer at all (the connection dropped for a moment: a lift, Wi-Fi to 4G) counts for no mail: the
+   * bodies are asked again a little later, sooner when the device is back online, and after every fresh read.
    */
   private pumpBodies(): void {
-    if (this.fetching !== null || this.destroyed) return;
+    if (this.fetching !== null || this.destroyed || Date.now() < this.bodiesWait) return;
     const want: number[] = [];
     const threads = new Set<number>();
     const mails = this.mails();
@@ -770,22 +859,43 @@ export class InboxChat {
       want.push(mail.id);
     }
     if (!want.length) return;
-    const version = this.version;
-    this.fetching = version;
-    for (const id of want) this.attempts.set(id, (this.attempts.get(id) ?? 0) + 1);
+    const chat = this.chat;
+    this.fetching = chat;
+    let answered = false;
     this.api.bodies(want).then(
-      (answer) => { if (version === this.version && !this.destroyed) this.bodiesRead(want, answer.items); },
-      () => undefined,
+      (answer) => {
+        if (chat !== this.chat || this.destroyed) return;
+        answered = true;
+        this.bodiesFailed = 0;
+        this.bodiesRead(want, answer.items);
+      },
+      () => {
+        if (chat !== this.chat || this.destroyed) return;
+        const wait = Math.min(30_000, 1_500 * 2 ** this.bodiesFailed++);
+        this.bodiesWait = Date.now() + wait;
+        clearTimeout(this.bodiesRetry);
+        this.bodiesRetry = setTimeout(() => this.bodiesAgain(), wait);
+      },
     ).finally(() => {
-      if (this.fetching === version) this.fetching = null;
-      if (version === this.version) this.pumpBodies();
+      if (this.fetching === chat) this.fetching = null;
+      if (answered && chat === this.chat) this.pumpBodies();
     });
   }
+
+  /** The wait after a call without answer is over (or the device is online again): the bodies near the view are asked again. */
+  private bodiesAgain(): void {
+    clearTimeout(this.bodiesRetry);
+    this.bodiesWait = 0;
+    if (!this.destroyed) this.pumpBodies();
+  }
+
+  private readonly onOnline = (): void => this.bodiesAgain();
 
   /** The bodies arrived: each shell is replaced once by the whole mail. */
   private bodiesRead(asked: number[], items: ChatMessage[]): void {
     const whole = new Map(items.map((mail) => [mail.id, mail]));
     const stick = Date.now() < this.stickUntil;
+    for (const id of asked) if (!whole.get(id)?.bodyLoaded) this.attempts.set(id, (this.attempts.get(id) ?? 0) + 1);
     this.mails.update((mails) => mails.map((mail) => {
       const read = whole.get(mail.id);
       if (mail.bodyLoaded || !asked.includes(mail.id)) return mail;
@@ -883,9 +993,14 @@ export class InboxChat {
     this.follow();
   }
 
-  /** A mail's text found its height (a frame loaded, a picture arrived): the view keeps its place for a moment. */
+  /**
+   * A mail's text found its height (a frame loaded, a picture arrived): the view keeps its place for a moment. The
+   * height reaches the page with the next render, so the view is put back right after that render, before anything
+   * is painted: a tall mail that grows above the newest one never shows its top for a frame.
+   */
   bodySized(): void {
-    if (Date.now() < this.stickUntil) this.settle();
+    if (Date.now() >= this.stickUntil) return;
+    afterNextRender(() => { if (!this.destroyed && Date.now() < this.stickUntil) this.settle(); }, { injector: this.injector });
   }
 
   /** The reader scrolls: the view stops following. */
@@ -946,6 +1061,13 @@ export class InboxChat {
     this.fitSoon(true);
   };
 
+  /** The cursor went into the writing bar or out of it (a sheet's field keeps the keyboard up): the layout follows. */
+  @HostListener('focusin')
+  @HostListener('focusout')
+  focusMoved(): void {
+    this.fitSoon();
+  }
+
   private fitSoon(viewport = false): void {
     this.fitViewport ||= viewport;
     if (this.fitFrame) return;
@@ -964,10 +1086,12 @@ export class InboxChat {
 
   /**
    * The measures the layout needs, as custom properties on this element: how much of the window the keyboard covers
-   * (--ibx-kb; the bar stands above it), the pane's own bottom padding (--ibx-pane-pb; the sticky bar stays above
-   * it), the height in sight (--ibx-vh; the text field grows to 40 % of it), the room the chat keeps free under its
-   * last mail (--ibx-end-pad), how tall the chat is at least on a phone (--ibx-fill), where the head sticks on a
-   * phone (--ibx-stick) and how tall the sticky head is (--ibx-top; a line scrolled to stops under it).
+   * (--ibx-kb; the bar stands above it), the pane's own bottom and top padding (--ibx-pane-pb: the sticky bar stays
+   * above it; --ibx-pane-pt: the sticky head covers it, so no mail shows above the head), the height in sight
+   * (--ibx-vh; the text field grows to 40 % of it), the room the chat keeps free under its last mail (--ibx-end-pad),
+   * how tall the chat is at least on a phone (--ibx-fill), where the head sticks on a phone (--ibx-stick) and how tall
+   * the sticky head is (--ibx-top; a line scrolled to stops under it). The classes: is-typing while a keyboard is up,
+   * is-writing while it is up for the writing bar itself (a sheet's field changes nothing of the chat's layout).
    */
   private fit(): void {
     const element = this.host.nativeElement;
@@ -982,7 +1106,9 @@ export class InboxChat {
     /* A keyboard is taller than 80 px; anything less is a bar of the browser sliding in or out. */
     const covered = !this.desktop.active() && view ? Math.round(window.innerHeight - view.height - view.offsetTop) : 0;
     this.keyboard = covered >= 80 ? covered : 0;
-    const paneFoot = pane ? parseFloat(getComputedStyle(pane).paddingBottom) || 0 : 0;
+    const paneStyle = pane ? getComputedStyle(pane) : null;
+    const paneFoot = paneStyle ? parseFloat(paneStyle.paddingBottom) || 0 : 0;
+    element.style.setProperty('--ibx-pane-pt', `${paneStyle ? parseFloat(paneStyle.paddingTop) || 0 : 0}px`);
     /* A phone's page scrolls with the window: the chat is at least as tall as the room the page leaves it, so a short
        chat stands at the foot, just above the writing bar, as it does in a pane. */
     const page = pane ? null : element.closest<HTMLElement>('.ios-page');
@@ -1002,12 +1128,16 @@ export class InboxChat {
     element.style.setProperty('--ibx-stick', bar === null ? 'var(--safe-t, 0px)' : `${bar}px`);
     const head = this.head()?.nativeElement;
     const top = head ? (parseFloat(getComputedStyle(head).top) || 0) + head.offsetHeight + 8 : 72;
+    const height = Math.round(view?.height ?? window.innerHeight);
     element.style.setProperty('--ibx-kb', `${this.keyboard}px`);
     element.style.setProperty('--ibx-pane-pb', `${paneFoot}px`);
-    element.style.setProperty('--ibx-vh', `${Math.round(view?.height ?? window.innerHeight)}px`);
+    element.style.setProperty('--ibx-vh', `${height}px`);
     element.style.setProperty('--ibx-end-pad', `${room}px`);
     element.style.setProperty('--ibx-top', `${Math.round(top)}px`);
     element.classList.toggle('is-typing', this.keyboard > 0);
+    const active = document.activeElement;
+    element.classList.toggle('is-writing', this.keyboard > 0 && !!active && !!element.querySelector('.cc')?.contains(active));
+    this.short.set(height < SHORT_VIEW);
   }
 
   /** The height of the page bar that sticks above this chat (the host's app-ios-nav on a phone); null when there is none. */
@@ -1049,8 +1179,8 @@ export class InboxChat {
     } catch { /* reading still works; the row stays bold until the next refresh */ }
   }
 
-  /** Takes a changed row into the open chat and tells the list. */
-  private patch(row: ChatRow): void {
+  /** Takes a changed row into the open chat and tells the list; `follow`: a reader at the end stays there. */
+  private patch(row: ChatRow, follow = true): void {
     if (this.destroyed) {
       /* The chat was left meanwhile (Afgehandeld on a phone, then "Ongedaan maken"): the list reads itself again. */
       this.store.changes.update((count) => count + 1);
@@ -1059,8 +1189,11 @@ export class InboxChat {
     }
     this.edits++;
     const current = this.detail();
+    /* What stands under the newest mail can grow (Afgehandeld, a reminder): a reader at the end stays at the end. */
+    const atEnd = follow && Date.now() >= this.stickUntil && this.atEnd();
     if (current && current.chat.key === row.key) this.detail.set({ ...current, chat: row });
     this.changed.emit(row);
+    if (atEnd) afterNextRender(() => { if (!this.destroyed) this.toEnd(); }, { injector: this.injector });
   }
 
   /** One action on the whole chat; a failure says so and changes nothing. */
@@ -1087,9 +1220,11 @@ export class InboxChat {
     this.busy.set(true);
     try {
       const answer = await this.api.setArchived(key, true);
-      this.patch(answer.chat);
+      /* A phone goes back to the list: nothing to follow there. */
+      const leaves = this.fixedBar();
+      this.patch(answer.chat, !leaves);
       this.ui.toast('Afgehandeld', 'ok', { label: 'Ongedaan maken', run: () => void this.unarchive(key, answer.undo) });
-      if (this.fixedBar() && !this.destroyed) this.closed.emit();
+      if (leaves && !this.destroyed) this.closed.emit();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
     } finally {
@@ -1130,7 +1265,7 @@ export class InboxChat {
       items.push({ id: 'remind', label: 'Herinner mij', hint: chat.reminderOn ? dayWords(chat.reminderOn, todayIso(this.now())) : undefined, iconName: 'recent' });
     }
     /* A chat in Dutch has nothing to translate; a switch that is on can always be put off. */
-    if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.language() !== 'nl' || detail.autoTranslate)) {
+    if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate)) {
       items.push({ id: 'auto', label: 'Altijd vertalen', hint: 'Hun mails in het Nederlands', iconName: 'globe', checked: detail.autoTranslate });
     }
     if (this.canNote()) {
@@ -1262,16 +1397,43 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ their mail in Dutch */
 
+  /**
+   * What stands under an incoming mail about its Dutch reading. A mail that reads as Dutch has none, also when an
+   * earlier ask kept a copy of its own text on the server. Any other mail offers it: one whose words say it is not
+   * Dutch, and one that cannot tell by itself in a chat that is not known as Dutch (the server answers when it was
+   * Dutch after all, and the button goes).
+   */
   dutchState(mail: ChatMessage): DutchState {
     if (mail.direction !== 'IN') return 'none';
     const local = this.translations()[mail.id];
     /* An entry without text: the mail turned out to be Dutch already. */
     if (local) return local.busy ? 'busy' : !local.text ? 'none' : local.open ? 'open' : 'closed';
-    const auto = this.detail()?.autoTranslate === true;
-    if (mail.translation) return auto ? 'open' : 'closed';
+    if (this.foreignMail(mail) === false) return 'none';
+    if (mail.translation) return this.detail()?.autoTranslate === true ? 'open' : 'closed';
     if (!this.aiAvailable() || !mail.bodyLoaded || !mail.bodyReady) return 'none';
-    /* A chat whose language nobody knows yet is translated only when asked to by "Altijd vertalen"; a Dutch one never. */
-    return this.foreign() || (auto && !this.language()) ? 'ask' : 'none';
+    return 'ask';
+  }
+
+  /**
+   * Whether a mail is in another language than Dutch: by its own words first, then by a kept translation that is
+   * not its own text again, then by the language of the chat; null when nothing tells.
+   */
+  private foreignMail(mail: ChatMessage): boolean | null {
+    const guess = this.guess(mail);
+    if (guess) return guess !== 'nl';
+    if (mail.translation) return !sameText(mail.translation, mail.bodyText ?? mail.snippet);
+    const language = this.theirLanguage();
+    return language ? language !== 'nl' : null;
+  }
+
+  /** The language a mail reads as by its own words (its text, else its first words); null when they do not tell. */
+  private guess(mail: ChatMessage): string | null {
+    let guess = this.guesses.get(mail);
+    if (guess === undefined) {
+      guess = guessLanguage(mail.bodyText ?? mail.snippet);
+      this.guesses.set(mail, guess);
+    }
+    return guess;
   }
 
   dutchText(mail: ChatMessage): string {
@@ -1301,12 +1463,13 @@ export class InboxChat {
    */
   private async translate(mail: ChatMessage, auto: boolean): Promise<void> {
     if (this.translations()[mail.id]?.busy) return;
-    const version = this.version;
+    /* A translation belongs to its mail: reading the same chat in again (the next search hit) keeps it coming. */
+    const chat = this.chat;
     this.translating++;
     this.translated(mail.id, { text: '', busy: true, open: true });
     try {
-      const result = await this.api.translateMail(mail.id, (soFar) => { if (version === this.version) this.streaming(mail.id, soFar); });
-      if (version !== this.version || this.destroyed) return;
+      const result = await this.api.translateMail(mail.id, (soFar) => { if (chat === this.chat) this.streaming(mail.id, soFar); });
+      if (chat !== this.chat || this.destroyed) return;
       this.streamed.delete(mail.id);
       if (result.language?.toLowerCase() === 'nl') {
         /* The mail was Dutch already: nothing to show under it. */
@@ -1318,13 +1481,13 @@ export class InboxChat {
       this.translated(mail.id, { text: result.truncated ? `${result.text}\n\n(Het vervolg van deze lange mail is niet vertaald.)` : result.text, busy: false, open: true });
       if (atEnd) afterNextRender(() => this.toEnd(), { injector: this.injector });
     } catch (failure: unknown) {
-      if (version !== this.version || this.destroyed) return;
+      if (chat !== this.chat || this.destroyed) return;
       this.streamed.delete(mail.id);
       this.translated(mail.id, null);
       if (!auto || !this.autoPaused) this.ui.toast(messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.'), 'err');
       if (auto) this.autoPaused = true;
     } finally {
-      if (version === this.version) {
+      if (chat === this.chat) {
         this.translating = Math.max(0, this.translating - 1);
         this.pumpTranslations();
       }
@@ -1384,14 +1547,15 @@ export class InboxChat {
   async summarize(): Promise<void> {
     const threadId = this.answerThread();
     if (threadId === null) return;
-    const version = this.version;
+    /* The chat's own: reading the same chat in again (the next search hit) leaves it coming. */
+    const chat = this.chat;
     this.aiSheet.set({ threadId, loading: true, text: '', error: null, truncated: false, keeping: false });
     try {
       const summary = await this.crm.aiSummary(threadId);
       /* Only into the sheet that asked: another chat opened meanwhile has its own. */
-      if (version === this.version && this.aiSheet()?.threadId === threadId) this.aiSheet.set({ threadId, loading: false, text: summary.text, error: null, truncated: summary.truncated, keeping: false });
+      if (chat === this.chat && this.aiSheet()?.threadId === threadId) this.aiSheet.set({ threadId, loading: false, text: summary.text, error: null, truncated: summary.truncated, keeping: false });
     } catch (failure: unknown) {
-      if (version !== this.version || this.aiSheet()?.threadId !== threadId) return;
+      if (chat !== this.chat || this.aiSheet()?.threadId !== threadId) return;
       this.aiSheet.set({ threadId, loading: false, text: '', error: messageOf(failure, 'Samenvatten is niet gelukt. Probeer het opnieuw.'), truncated: false, keeping: false });
     }
   }
@@ -1465,23 +1629,30 @@ export class InboxChat {
   }
 
   /**
-   * Links the chat's mail to a relation. `moved`: the relation was just made with this chat's own address, so the
-   * server may have moved the mail along while saving it. With 'missing' a link that finds nothing left (404) is no
-   * failure; with 'always' no failure is (a contact: saving it moved the mail for certain). The chat then goes to the
-   * relation's key.
+   * Links the chat's mail to a relation. `made`: the relation was just made in its own form, which said so in a
+   * toast: one action, one toast, so the link adds none (a failure still says what went wrong). `moved`: it was made
+   * with this chat's own address, so the server may have moved the mail along while saving it. With 'missing' a link
+   * that finds nothing left (404) is no failure; with 'always' no failure is (a contact: saving it moved the mail for
+   * certain). The chat then goes to the relation's key.
    */
-  private async linkTo(party: { type: InboxPartyType; id: number }, name: string, problem = 'Koppelen is niet gelukt.', remember: InboxRemember = 'ADDRESS',
-                       moved: 'missing' | 'always' | null = null): Promise<void> {
+  private async linkTo(party: { type: InboxPartyType; id: number }, name: string,
+                       options: { made?: boolean; remember?: InboxRemember; moved?: 'missing' | 'always' | null } = {}): Promise<void> {
     const key = this.detail()?.chat.key;
     if (!key || this.busy()) return;
+    const made = options.made === true;
     this.busy.set(true);
     try {
-      const next = await this.api.link(key, party, remember);
-      this.linked({ key: next.key, name });
+      const next = await this.api.link(key, party, options.remember ?? 'ADDRESS');
+      this.linked({ key: next.key, name }, !made);
     } catch (failure: unknown) {
       const missing = (failure as { status?: number } | null)?.status === 404;
-      if (moved === 'always' || (moved === 'missing' && missing)) this.linked({ key: chatKeyOfParty(party.type, party.id), name });
-      else this.ui.toast(messageOf(failure, problem), 'err');
+      if (options.moved === 'always' || (options.moved === 'missing' && missing)) {
+        this.linked({ key: chatKeyOfParty(party.type, party.id), name }, !made);
+      } else {
+        const problem = !made ? 'Koppelen is niet gelukt.' : party.type === 'CONTACT' ? 'Het contact is gemaakt, maar koppelen is niet gelukt.'
+          : 'De klant is gemaakt, maar koppelen is niet gelukt.';
+        this.ui.toast(messageOf(failure, problem), 'err');
+      }
     } finally {
       this.busy.set(false);
     }
@@ -1494,9 +1665,9 @@ export class InboxChat {
     return !!address && parseAddresses(emails ?? '').addresses.includes(address);
   }
 
-  /** The chat's mail belongs to a relation now: its key changed with that, and the host follows. */
-  linked(next: { key: ChatKey; name: string }): void {
-    this.ui.toast(`Gekoppeld aan ${next.name}`);
+  /** The chat's mail belongs to a relation now: its key changed with that, and the host follows. `say`: a toast tells so. */
+  linked(next: { key: ChatKey; name: string }, say = true): void {
+    if (say) this.ui.toast(`Gekoppeld aan ${next.name}`);
     this.rekeyed(next.key);
   }
 
@@ -1539,13 +1710,50 @@ export class InboxChat {
     this.edits++;
     void this.store.poll();
     if (this.destroyed) return;
-    if (before && before !== key) {
-      /* What was being written goes with the chat to its new key. */
-      this.drafts.move(before, key);
-      this.moved.emit(key);
-    } else {
-      void this.refresh();
+    if (before && before !== key) this.moveTo(key);
+    else void this.refresh();
+  }
+
+  /**
+   * The chat goes on under another key: what was being written goes along (still an answer in the conversation it
+   * was going into), and the host follows.
+   */
+  private moveTo(key: ChatKey): void {
+    const before = this.detail()?.chat.key;
+    if (!before || before === key) return;
+    const composer = this.composer();
+    if (composer) composer.carryTo(key);
+    else this.drafts.move(before, key);
+    /* Until the host is there the old key is not read again (it would only find the mail gone and move a second time). */
+    this.movingTo = key;
+    setTimeout(() => { if (this.movingTo === key) this.movingTo = null; }, 3000);
+    this.moved.emit(key);
+  }
+
+  /**
+   * Nothing of what is shown is under this chat's key any more: where its newest mail went. True when the chat
+   * follows it there (or something else changed meanwhile, so the page that was asked for is out of date anyway).
+   */
+  private async followMail(from: ChatKey, version: number): Promise<boolean> {
+    const newest = this.mails().at(-1);
+    if (!newest) return false;
+    let next: ChatKey | null = null;
+    try {
+      next = (await this.api.ofThread(newest.threadId)).key;
+    } catch {
+      return false;
     }
+    if (version !== this.version || this.destroyed || this.movingTo || this.detail()?.chat.key !== from) return true;
+    if (!next || next === from) return false;
+    this.arriving = next;
+    this.moveTo(next);
+    return true;
+  }
+
+  /** Whether a fresh page holds none of the mails that are shown (all of them left this key). */
+  private left(detail: ChatDetail): boolean {
+    const shown = new Set(this.mails().map((mail) => mail.id));
+    return shown.size > 0 && !detail.messages.some((mail) => shown.has(mail.id));
   }
 
   /** "Gegevens bewerken": the customer's or the contact's form in place; a supplier or prospect has a page of its own in the ERP. */
@@ -1602,8 +1810,7 @@ export class InboxChat {
     this.customerSheet.set(null);
     /* The new customer gets this chat's mail, and this address from now on. */
     if (made && customer.id !== null) {
-      void this.linkTo({ type: 'CUSTOMER', id: customer.id }, customer.company || 'de nieuwe klant', 'De klant is gemaakt, maar koppelen is niet gelukt.', 'ADDRESS',
-        this.holdsAddress(customer.email) ? 'missing' : null);
+      void this.linkTo({ type: 'CUSTOMER', id: customer.id }, customer.company || 'de nieuwe klant', { made: true, moved: this.holdsAddress(customer.email) ? 'missing' : null });
     } else {
       /* A changed name or address can change who this chat belongs to. */
       void this.refresh();
@@ -1619,7 +1826,8 @@ export class InboxChat {
     const prefill: Partial<ContactInput> = { name: found?.company || person, email: this.address(detail) };
     if (found?.company && person) prefill.person = person;
     if (found?.phones[0]) prefill.phone = found.phones[0];
-    if (detail.chat.language) prefill.language = detail.chat.language.toLowerCase();
+    const language = this.theirLanguage();
+    if (language) prefill.language = language;
     this.linkOpen.set(false);
     this.contactSheet.set({ contact: null, prefill });
   }
@@ -1638,9 +1846,8 @@ export class InboxChat {
       void this.refresh();
       return;
     }
-    const problem = 'Het contact is gemaakt, maar koppelen is niet gelukt.';
-    if (this.holdsAddress(contact.email)) void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, problem, 'NONE', 'always');
-    else void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, problem);
+    if (this.holdsAddress(contact.email)) void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, { made: true, remember: 'NONE', moved: 'always' });
+    else void this.linkTo({ type: 'CONTACT', id: contact.id }, contact.name, { made: true });
   }
 
   /** The contact this chat was with is gone: so is the chat under that name; the list shows where its mail went. */
@@ -1661,7 +1868,12 @@ export class InboxChat {
     else afterNextRender(() => this.composer()?.focus(), { injector: this.injector });
   }
 
-  /** A text chosen elsewhere for this chat: it stands in the writing bar, as an answer in the conversation it names or under its subject. */
+  /**
+   * A text chosen elsewhere for this chat: it stands in the writing bar, as an answer in the conversation it names or
+   * under its subject. With an address (`to`: one particular person of a relation, from the relation's card or the
+   * picker) the mail goes to that address: in the newest conversation that already goes to it, else as a new subject
+   * to it; such a start may come without any text.
+   */
   private takePending(): void {
     const pending = this.store.pendingInsert();
     const detail = this.detail();
@@ -1670,8 +1882,9 @@ export class InboxChat {
       : !!pending.threadId && detail.subjects.some((entry) => entry.threadId === pending.threadId);
     if (!mine) return;
     this.store.pendingInsert.set(null);
-    if (!detail.canSend || (!pending.text && !pending.subject)) return;
-    afterNextRender(() => this.composer()?.insert(pending.text, { threadId: pending.threadId ?? null, subject: pending.subject ?? null }), { injector: this.injector });
+    if (!detail.canSend || (!pending.text && !pending.subject && !pending.to)) return;
+    afterNextRender(() => this.composer()?.insert(pending.text, { threadId: pending.threadId ?? null, subject: pending.subject ?? null, to: pending.to ?? null }),
+      { injector: this.injector });
   }
 
   /** A mail left: it stands in the chat now that the server answered, and the view follows it. */
@@ -1737,6 +1950,32 @@ function tidy(detail: ChatDetail): ChatDetail {
     ...detail, messages: detail.messages ?? [], moments: detail.moments ?? [], notes: detail.notes ?? [], tasks: detail.tasks ?? [], emails: detail.emails ?? [],
     senders: detail.senders ?? [], subjects: detail.subjects ?? [],
   };
+}
+
+/** Who wrote a mail, as one person: their name (one person may write from two addresses), else their address. */
+function personOf(mail: ChatMessage): string {
+  return (mail.from.name || mail.from.email).trim().toLowerCase();
+}
+
+/** A subject as it reads without "Re:", "Fwd:" and the like: two conversations under the same words need one line. */
+function bareSubject(subject: string): string {
+  return subject.toLowerCase().replace(/^\s*((re|fw|fwd|aw|wg|tr|antw|sv|rv)\s*:\s*)+/, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Whether a subject is only the mail's own first words (the server made it from the text): its line would say the same twice. */
+function opensWith(subject: string, mail: ChatMessage): boolean {
+  const flat = (text: string): string => text.toLowerCase().replace(/\s+/g, ' ').trim();
+  const wanted = flat(subject).replace(/[\s.…]+$/, '');
+  if (wanted.length < 12) return false;
+  /* A greeting line may stand before it ("Dag Erik,"): the server skips that when it makes the subject. */
+  const at = flat(mail.bodyText ?? mail.snippet ?? '').indexOf(wanted);
+  return at >= 0 && at <= 40;
+}
+
+/** What stands under the newest mail, in one string: when it changes, a reader at the end is kept there. */
+function footOf(detail: ChatDetail): string {
+  const chat = detail.chat;
+  return [chat.archived, chat.reminderOn, detail.linkSource, chat.party?.id ?? null, detail.insight?.suggestions[0]?.id ?? null].join('|');
 }
 
 /** "aan A, B · cc C": only when a mail went to more than one address. */

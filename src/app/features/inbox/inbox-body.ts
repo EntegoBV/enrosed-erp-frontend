@@ -211,10 +211,17 @@ export class InboxBody {
       this.measure();
       void this.inlinePictures(doc, version);
     };
+    /* The text starts at the frame's top and ends at its foot, like a plain-text mail: the first block's top margin and
+       the last shown block's bottom margin (before the folded quote) go, also inside a wrapper or two (our own sent
+       mail is div > p, its signature div > p). */
+    const first = 'body>:first-child';
+    const last = ':is(body>:last-child:not([data-inbox-quote]),body>:has(+[data-inbox-quote]))';
     frame.srcdoc = `<!doctype html><html lang="und"><head><meta charset="utf-8">`
       + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${pictures}; style-src 'unsafe-inline'; font-src data:">`
       + `<meta name="referrer" content="no-referrer"><base target="_blank"><style>`
       + `html{color-scheme:light}body{display:flow-root;margin:0;padding:0;color:${ink};font:${size}/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}`
+      + `${first},${first}>:first-child,${first}>:first-child>:first-child{margin-top:0}`
+      + `${last},${last}>:last-child,${last}>:last-child>:last-child{margin-bottom:0}`
       + `img{max-width:100%;height:auto}a{color:${link}}pre{white-space:pre-wrap}table{max-width:100%}`
       + `blockquote{margin:0 0 0 .8ex;padding-left:1ex;border-left:2px solid ${line}}`
       + `[data-inbox-quote]{display:none}body.ibx-quote-open [data-inbox-quote]{display:block;margin-top:10px}`

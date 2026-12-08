@@ -140,21 +140,12 @@
         <button class="ibx-foot__btn" type="button" [disabled]="busy()" (click)="unlink(true)">Klopt niet</button></p>
     }
     @if (!open.chat.party && open.chat.kind === 'CONVERSATION') {
-      <!-- An address nobody linked yet: who it resembles, one tap to link it, or a new contact. -->
+      <!-- An address nobody linked yet, in one quiet line (the head already names the address): who it resembles with
+           one tap to link it and Andere (whose sheet also makes a new contact), else Koppelen and Nieuw contact. -->
       <div class="ibx-link">
         @let hit = suggestion();
         @if (hit) {
-          <p class="ibx-link__text">Lijkt op <b>{{ hit.name }}</b> <small>({{ reasonWords(hit) }})</small></p>
-        } @else {
-          <p class="ibx-link__text"><b>{{ linkEmails()[0] ?? open.chat.counterpartEmail }}</b> is nog niet gekend.</p>
-        }
-        @if (finds().length) {
-          <span class="ibx-link__finds" role="group" aria-label="Uit de ondertekening">
-            @for (find of finds(); track find.key) {
-              <a class="ibx-link__find" [attr.href]="find.href" [attr.target]="find.external ? '_blank' : null" [attr.rel]="find.external ? 'noopener noreferrer' : null">
-                <app-icon [name]="find.icon" [size]="desk ? 13 : 15" />{{ find.label }}</a>
-            }
-          </span>
+          <p class="ibx-link__text">Lijkt op <b>{{ hit.name }}</b><small> ({{ reasonWords(hit) }})</small></p>
         }
         <span class="ibx-link__tools">
           @if (hit) {
@@ -164,14 +155,22 @@
           } @else {
             <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="linkOpen.set(true)">
               <app-icon name="link" [size]="15" />Koppelen</button>
+            <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="newContact()">Nieuw contact</button>
           }
-          <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="newContact()">Nieuw contact</button>
         </span>
+        @if (finds().length) {
+          <span class="ibx-link__finds" role="group" aria-label="Uit de ondertekening">
+            @for (find of finds(); track find.key) {
+              <a class="ibx-link__find" [attr.href]="find.href" [attr.target]="find.external ? '_blank' : null" [attr.rel]="find.external ? 'noopener noreferrer' : null">
+                <app-icon [name]="find.icon" [size]="desk ? 13 : 15" />{{ find.label }}</a>
+            }
+          </span>
+        }
       </div>
     }
     @if (open.canSend) {
       <app-chat-composer [detail]="open" [fixed]="fixedBar()" [ai]="aiAvailable()" [templates]="store.templates() ?? []" [facts]="facts()" [asides]="canNote()"
-                         (sent)="mailSent($event)" (note)="addNote()" (task)="addTask()" (resized)="barResized($event)" />
+                         [language]="theirLanguage()" [short]="short()" (sent)="mailSent($event)" (note)="addNote()" (task)="addTask()" (resized)="barResized($event)" />
     } @else if (open.chat.kind === 'CONVERSATION') {
       <div [class]="desk ? 'wk-banner wk-banner--warn wk-banner--inset ibx-ch__banner' : 'ios-banner ibx-ch__banner'" role="status">
         <span [class.wk-banner__text]="desk">Deze mailbox moet opnieuw gekoppeld worden; antwoorden kan tot dan niet.</span>
