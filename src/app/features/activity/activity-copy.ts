@@ -41,6 +41,7 @@ const ENTITY_CATEGORIES: Record<string, ActivityCategory> = {
   PRODUCT: 'CATALOGUE',
   PRODUCT_FAMILY: 'CATALOGUE',
   CUSTOMER: 'RELATIONS',
+  CONTACT: 'RELATIONS',
   PLANNER_ITEM: 'PLANNING',
   COMPANY_COST: 'FINANCE',
   RECURRING_COST: 'FINANCE',
@@ -101,6 +102,7 @@ export function activityEntityLabel(event: ActivityEvent): string {
   if (type === 'PRODUCT_FAMILY') return 'Productfamilie';
   if (type === 'SUPPLIER') return 'Leverancier';
   if (type === 'CUSTOMER') return 'Klant';
+  if (type === 'CONTACT') return 'Contact';
   if (type === 'PLANNER_ITEM') return 'Planning';
   if (type === 'COMPANY_COST') return 'Kost';
   if (type === 'RECURRING_COST') return 'Vaste kost';
@@ -145,6 +147,7 @@ export function activityRoute(event: ActivityEvent): string[] | null {
   if (FINANCE_TYPES.has(type)) return ['/costs'];
   if (type === 'CUSTOMER') return ['/customers'];
   if (type === 'SUPPLIER') return ['/suppliers'];
+  if (type === 'CONTACT') return ['/contacten'];
   if (type === 'PLANNER_ITEM') return ['/dashboard/agenda'];
   return null;
 }
