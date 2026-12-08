@@ -4540,6 +4540,25 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   by one in booking order, stopping at the first refusal). An outgoing line
   whose counterparty went to costs of one category at least twice in a year
   suggests "Kost · {categorie} · zoals de vorige {n} keer" (never exact).
+- Bank matching with Claude (2026-12-08, `bank-match.ts` pure,
+  `bank-match-state.ts` provided by CostsPage, `core/api/bank-ai-api.ts` for
+  the backend's `/api/bank-ai`): a name also counts without its legal form or
+  cut off by the bank (`partyMatches`; a container term found only that way
+  reads "naam lijkt op", never exact); a card payment's merchant feeds the cost
+  pattern; the incoming Odoo bills of "Nieuw in Odoo" (EUR, the line's amount,
+  the line 5 days before to 120 days after the bill, none for a counterparty
+  that paid a container) are candidates that open the transaction on Peppol /
+  Odoo with the bill chosen, with a dashed "Suggestie dd/mm" chip in Facturen
+  and the line preselected in "Registreren bij transactie". For an open line
+  no rule places, `BankMatchState` asks the server (12 questions per page
+  load, one at a time, stops at the first failure, never a toast; at most 25
+  candidates from `aiQuestions`, keys like `cost:12`, `container:7:SUPPLIER`,
+  `odoo:88`); the server asks Claude without amounts and stores the answer. A
+  pick shows ("AI · naam lijkt op · bedrag exact", "Bekijken", "Niet juist",
+  "Wat ziet Claude?") only while its key is one of the line's own fresh
+  candidates. `exact` (and so "Koppelen", "Koppel n") needs a link target:
+  never a bill or a pick. Nothing here links, books or creates a payment;
+  accepting is the existing `linkLine` or "Registreren en koppelen".
 - `transaction-detail.ts` is a BankMovementPanel, so the old allocation
   state machine and its tests carry over. By status: Suggestie (Beste match
   with "Wat verandert", the old preview under "Details", other candidates,

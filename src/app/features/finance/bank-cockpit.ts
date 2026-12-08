@@ -7,6 +7,7 @@ import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
 import { BankAccountCard, type AccountView } from './bank-account-card';
 import { BankMovementPanel } from './bank-movement-panel';
+import { isLinkTarget } from './bank-match';
 import { bankTextOf } from './bank-text';
 import { dayEndBalances } from './cash-forecast';
 import { containerName, containerNumberHint } from '../purchasing/container-name';
@@ -452,7 +453,7 @@ export class BankCockpit {
     const suggestion = this.state.suggestions().get(line.id);
     if (!suggestion) return { label: 'Bekijk', suggested: false, target: bankTextOf(line).sub || 'nog geen match' };
     if (suggestion.target.kind === 'cost-pattern' || suggestion.target.kind === 'container-fee') return { label: 'Boek', suggested: true, target: suggestion.target.label };
-    const quick = !suggestion.changesAmount && !suggestion.others.some((other) => other.score >= 50);
+    const quick = suggestion.exact;
     return { label: quick ? 'Koppel' : 'Bekijk', suggested: true, target: suggestion.target.title };
   }
   /** The Te koppelen row he is linking with its capsule: the one row that leaves with mo-leave. */
@@ -463,6 +464,7 @@ export class BankCockpit {
     if (!suggestion || capsule.label === 'Bekijk') { this.state.openLine(line.id); return; }
     if (suggestion.target.kind === 'cost-pattern') { this.state.bookPattern(line, suggestion.target.costId); return; }
     if (suggestion.target.kind === 'container-fee') { await this.state.bookContainerFee(line, suggestion.target.orderId); return; }
+    if (!isLinkTarget(suggestion.target)) { this.state.openLine(line.id); return; }
     this.leaving.set(line.id);
     try { await this.state.linkLine(line, suggestion.target); } finally { if (this.leaving() === line.id) this.leaving.set(null); }
   }

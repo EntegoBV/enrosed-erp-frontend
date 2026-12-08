@@ -31,7 +31,9 @@ import { runLink, undoLink } from './bank-link-actions';
 import { BankUnlink } from './bank-unlink';
 import type { LinkOutcome } from './bank-link-actions';
 import { lineSuggestions } from './bank-suggestions';
-import type { LineSuggestion } from './bank-suggestions';
+import type { LineSuggestion, SuggestionInput } from './bank-suggestions';
+import type { OdooBill } from './bank-match';
+import type { BankAiAnswer } from '../../core/api/bank-ai-api';
 import { addDismissed, readDismissed } from './cash-dismissed';
 import { NO_DEFAULTS, buildCashForecast, containerDueDates, dayEndBalances, runningBalances } from './cash-forecast';
 import { cashForecastInput, vooruitblikOf } from './cash-forecast-input';
@@ -613,13 +615,16 @@ export class FinanceState {
   private readonly costPaymentLines = computed(() => this.costs().flatMap((cost) => (cost.payments ?? [])
     .filter((payment) => payment.bankStatementLineId != null && cost.id !== null)
     .map((payment) => ({ lineId: payment.bankStatementLineId!, costId: cost.id!, category: cost.category, party: cost.party ?? null, description: cost.description, date: payment.paidOn }))));
-  /** The best match per unlinked official line of an active account (§3.8). */
-  readonly suggestions = computed<Map<number, LineSuggestion>>(() => {
+  /** Incoming Peppol/Odoo bills not booked yet, and Claude's stored answers by line: BankMatchState keeps them (2026-12-08). */
+  readonly odooBills = signal<OdooBill[]>([]);
+  readonly aiPicks = signal<ReadonlyMap<number, BankAiAnswer>>(new Map());
+  /** What the suggestions are built from (§3.8): the unlinked official lines of the active accounts and their candidates. */
+  readonly suggestionInput = computed<SuggestionInput>(() => {
     const lines = this.bankStatements().filter((line) => this.officialBankLine(line) && !this.archivedBankLine(line));
     const containers = this.containerPayables();
     const supplierNames = new Map(this.suppliers().filter((row) => row.id != null).map((row) => [row.id!, row.name]));
-    return lineSuggestions({
-      lines, costs: this.costs(), sales: this.salesOrders(), containers, purchasePayments: this.payments(),
+    return {
+      lines, costs: this.costs(), sales: this.salesOrders(), containers, purchasePayments: this.payments(), odooBills: this.odooBills(), ai: this.aiPicks(),
       customerName: (id) => this.customerNames().get(id ?? -1) ?? '', costPaymentsLinkedLines: this.costPaymentLines(),
       accountLabel: (key) => this.accountLabel(key), categoryLabel, lineDay: (line) => this.lineDay(line), today: this.today(),
       accountKey: (key) => this.canonicalAccount(key),
@@ -629,8 +634,10 @@ export class FinanceState {
           const order = this.purchaseViews().find((view) => view.order.id === id)?.order;
           return { party: supplierNames.get(order?.supplierId ?? -1) ?? '', date: order?.orderDate ?? '' };
         }),
-    });
+    };
   });
+  /** The best match per unlinked official line of an active account (§3.8). */
+  readonly suggestions = computed<Map<number, LineSuggestion>>(() => lineSuggestions(this.suggestionInput()));
 
   /* bank links: hard by payment, soft by marker */
   readonly lineMarkers = computed(() => lineMarkers(this.bankStatements()));
