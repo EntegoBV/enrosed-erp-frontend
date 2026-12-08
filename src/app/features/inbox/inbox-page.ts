@@ -24,7 +24,7 @@ import { SwipeActions } from '../../shared/swipe-actions';
 import { Ui } from '../../shared/ui';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxChat } from './inbox-chat';
-import { markWords, parseAddresses, reminderChoices, reminderDay, rowTime, searchWords } from './inbox-model';
+import { markWords, parseAddresses, reminderChoices, reminderDay, rowTime, searchWords, shortName, snippetAfterSubject } from './inbox-model';
 import { KINDS, MailStore, SHOWS, kindOf, showOf, type MailKind } from './mail-store';
 
 const PAGE = 40;
@@ -169,6 +169,8 @@ export class InboxPage {
   private doneAt = 0;
   /** The reads that wait for Afgehandeld's undo to have had its time (archiveRow), per chat. */
   private readonly pendingReads = new Map<ChatKey, ReturnType<typeof setTimeout>>();
+  /** Each row's first words as its second line shows them (snipOf); a row is a new object whenever it changes. */
+  private readonly snips = new WeakMap<ChatRow, string>();
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** Meldingen: automatic senders, newsletters and our own system mail, a place of its own beside the chats. */
@@ -655,6 +657,16 @@ export class InboxPage {
     return rowTime(at, this.store.now());
   }
 
+  /** The first words after the subject; a subject the server made from them is not said twice ("Tot morgen! · Tot morgen!"). */
+  snipOf(row: ChatRow): string {
+    let snip = this.snips.get(row);
+    if (snip === undefined) {
+      snip = row.subject ? snippetAfterSubject(row.subject, row.snippet) : row.snippet ?? '';
+      this.snips.set(row, snip);
+    }
+    return snip;
+  }
+
   /** "morgen", "ma 14 dec": the day a chat comes back by itself; a desk row shows a clock with it as its title, a phone row the day itself. */
   reminderOf(row: ChatRow): string | null {
     return reminderDay(row.reminderOn, this.store.now());
@@ -714,7 +726,9 @@ export class InboxPage {
    * The row follows at once, as the finger expects; the server's answer comes after it, and a refusal reads the list
    * again. Handled means read too, so the count on the Chats tab follows what was dealt with, but only once
    * "Ongedaan maken" has had its time: an undo then finds every mail as unread as it was (the server can only mark one
-   * conversation unread again), and Gmail never hears of a read that was taken back.
+   * conversation unread again), and Gmail never hears of a read that was taken back. The toast is the chat's name on
+   * one short line beside its "Ongedaan maken" (a name and a word do not fit one line of a toast beside it): handled one
+   * after another, the toasts stack, and each says whom its undo brings back.
    */
   async archiveRow(row: ChatRow, archived: boolean): Promise<void> {
     const reads = archived && row.unread > 0;
@@ -731,7 +745,7 @@ export class InboxPage {
           void this.readHandled(answer.chat);
         }, UNDO_MS));
       }
-      this.ui.toast('Afgehandeld', 'ok', {
+      this.ui.toast(shortName(answer.chat.name || row.name), 'ok', {
         label: 'Ongedaan maken',
         run: () => {
           this.dropRead(row.key);
