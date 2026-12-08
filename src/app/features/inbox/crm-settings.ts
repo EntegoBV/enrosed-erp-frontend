@@ -250,7 +250,7 @@ export class CrmAiSettings {
 
   /** Whose choice it is and what the reading gives; while it is on, also how many mails it read today. */
   autoWords(current: AiSettings): string {
-    const what = 'Voor het hele team: één regel in het Nederlands, de taal en de relatie.';
+    const what = 'Voor het hele team: per mail de taal, één regel in het Nederlands en de relatie.';
     if (!current.auto) return what;
     const full = current.autoDailyMax > 0 && current.autoToday >= current.autoDailyMax;
     return `${what} Vandaag ${current.autoToday} gelezen${full ? ', het maximum voor een dag' : ''}.`;

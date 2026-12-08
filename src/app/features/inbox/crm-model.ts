@@ -1,5 +1,5 @@
 import type { CrmDeal, CrmFollowUp, CrmStageCode, CrmTemplate } from '../../core/api/crm-api';
-import type { InboxNote, InboxPartyType, InboxTask, InboxTopic } from '../../core/api/inbox-api';
+import type { InboxNote, InboxPartyType, InboxTask, InboxThreadRow, InboxTopic } from '../../core/api/inbox-api';
 import { dayWords, euroWords, shiftDay, todayIso, workday } from './inbox-model';
 
 /*
@@ -22,6 +22,14 @@ export function relationLink(type: InboxPartyType, id: number): unknown[] {
 
 /** The word for a conversation or a chat that waits on us; the chip above the chats says the same. */
 export const TO_ANSWER = 'Te beantwoorden';
+
+/**
+ * A conversation waits on us ("Te beantwoorden"): open, or waiting with its reminder day today or earlier (`today`,
+ * yyyy-MM-dd in Brussels). The rule the server counts by, so a mark and the count beside it agree.
+ */
+export function waitsOnUs(thread: Pick<InboxThreadRow, 'state' | 'followUpOn'>, today: string): boolean {
+  return thread.state === 'OPEN' || (thread.state === 'WAITING' && !!thread.followUpOn && thread.followUpOn <= today);
+}
 
 /** A customer's CRM status and a prospect's own, in the ERP's words; the tone is a kit pill tone. */
 const STATUS: Readonly<Record<string, { label: string; tone: string }>> = {

@@ -22,7 +22,8 @@ import { rowTime } from '../inbox/inbox-model';
  * berat@ beside info@) lists them under "Mijn afzender": the pressed one is where this staff member's new messages
  * leave from. That is Gmail's own default until they press another, which is then their own choice, kept on the
  * server. Reading that keeps failing shows as one quiet line (syncProblem), not as an alarm: the mail already read
- * is still there.
+ * is still there. After failed rounds the server waits before it tries again: "Nu bijwerken" then answers when that
+ * will be (a calm note on the card) and a second press tries at once.
  * "Mailbox koppelen" sends the browser to Google; Google comes back to the server, the server to
  * this screen with ?koppeling=ok|geweigerd|fout, which becomes a toast. Every action is its own; nothing waits for
  * a Save.
@@ -107,6 +108,10 @@ import { rowTime } from '../inbox/inbox-model';
               </span>
             </label>
           }
+          @if (syncNoteOf(box); as note) {
+            <!-- "Nu bijwerken" while the server waits after failed rounds: when it tries by itself; a second press tries now. -->
+            <p class="smb-note smb-note--calm" role="status"><app-icon name="recent" [size]="15" /><span>{{ note }}</span></p>
+          }
           <footer class="smb-foot">
             @if (box.provider === 'DEMO') {
               <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="demoMail(box)">
@@ -169,6 +174,8 @@ import { rowTime } from '../inbox/inbox-model';
     .smb-erp small { padding-top: 5px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
     .smb-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: #7c450b; font-size: 12.5px; line-height: 1.45; }
     .smb-note app-icon { flex: none; margin-top: 1px; color: var(--warn); }
+    .smb-note--calm { color: var(--ink-2); }
+    .smb-note--calm app-icon { color: var(--muted); }
     .smb-from { display: grid; gap: 6px; min-width: 0; max-width: 560px; padding-top: 2px; }
     .smb-from__list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
     .smb-from__list button { max-width: 100%; }
@@ -219,6 +226,12 @@ export class SettingsMailboxes {
   readonly busy = signal<string | null>(null);
   /** Signature text being edited, per mailbox id; absent means untouched. */
   readonly signatures = signal<Readonly<Record<number, string>>>({});
+  /**
+   * What the server said to "Nu bijwerken" when it refused with a reason (after failed rounds it waits, says when it
+   * tries again by itself, and a second press tries now), per mailbox id, with the last read it was said at: it stands
+   * on the card until the mailbox was read again or the button is pressed again.
+   */
+  readonly syncNotes = signal<Readonly<Record<number, { text: string; lastSyncAt: string | null }>>>({});
   private readonly now = signal(Date.now());
   private version = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -360,8 +373,30 @@ export class SettingsMailboxes {
     }, 'Dat is niet gelukt.');
   }
 
+  /**
+   * "Nu bijwerken". A refusal with a reason (a 409; after failed rounds the server waits, says when it tries by itself,
+   * and tries now when pressed once more) is a calm note on the card; anything else is an error toast.
+   */
   async sync(box: InboxMailbox): Promise<void> {
-    await this.run(`sync:${box.id}`, () => this.api.syncMailbox(box.id), 'Bijwerken is niet gelukt.');
+    if (this.busy()) return;
+    this.syncNotes.update(({ [box.id]: _said, ...rest }) => rest);
+    this.busy.set(`sync:${box.id}`);
+    try {
+      await this.api.syncMailbox(box.id);
+      await this.load();
+    } catch (failure: unknown) {
+      const text = messageOf(failure, 'Bijwerken is niet gelukt.');
+      if ((failure as { status?: number } | null)?.status === 409) this.syncNotes.update((notes) => ({ ...notes, [box.id]: { text, lastSyncAt: box.lastSyncAt } }));
+      else this.ui.toast(text, 'err');
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** What the server said to the last "Nu bijwerken" on this card, as long as the mailbox was not read since. */
+  syncNoteOf(box: InboxMailbox): string | null {
+    const note = this.syncNotes()[box.id];
+    return note && note.lastSyncAt === box.lastSyncAt ? note.text : null;
   }
 
   /** A mailbox that may carry the ERP's customer mail: one everyone sees, connected, and the caller connected it. */

@@ -5,8 +5,8 @@ import { InboxApi, type InboxThreadRow } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { Icon } from '../../shared/icon';
 import { Skeleton } from '../../shared/skeleton';
-import { TO_ANSWER } from '../inbox/crm-model';
-import { rowTime } from '../inbox/inbox-model';
+import { TO_ANSWER, waitsOnUs } from '../inbox/crm-model';
+import { rowTime, todayIso } from '../inbox/inbox-model';
 
 const SHOWN = 4;
 
@@ -42,7 +42,7 @@ const SHOWN = 4;
         <a class="cc-row" [class.is-unread]="row.unread" [routerLink]="['/mail', row.id]">
           <span class="cc-row__subject">{{ row.subject }}</span>
           <span class="cc-row__time">{{ time(row.lastMessageAt) }}</span>
-          @if (row.state === 'OPEN') { <span class="wk-pill tone-amber cc-row__pill">{{ toAnswer }}</span> }
+          @if (waits(row)) { <span class="wk-pill tone-amber cc-row__pill">{{ toAnswer }}</span> }
         </a>
       }
       @if (more()) { <a class="wk-link cc-all" [routerLink]="chat.path" [queryParams]="chat.query">Alle gesprekken ›</a> }
@@ -101,6 +101,11 @@ export class CustomerConversations {
 
   time(at: string): string {
     return rowTime(at, this.now());
+  }
+
+  /** The conversation waits on us: open, or its reminder day has come (the mail app's "Te beantwoorden"). */
+  waits(row: InboxThreadRow): boolean {
+    return waitsOnUs(row, todayIso(this.now()));
   }
 
   async reload(): Promise<void> {

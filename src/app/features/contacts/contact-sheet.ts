@@ -67,7 +67,7 @@ interface Draft { name: string; person: string; role: string; email: string; pho
                       (input)="patch({ notes: $any($event.target).value })"></textarea></div>
         </div>
         @if (contact() && !desk) {
-          <div class="ios-group"><button class="ios-cell ios-cell--danger" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button></div>
+          <div class="ios-group cts-delete"><button class="ios-cell ios-cell--danger" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button></div>
         }
       </div>
       <div foot style="display:contents">
@@ -90,6 +90,7 @@ interface Draft { name: string; person: string; role: string; email: string; pho
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
       /* The phone sheet's body has no side room of its own (the kit's iOS sheet): the form brings it. */
       .cts-form { padding: 0 var(--ios-inset, 16px); }
+      .cts-delete { margin-top: 18px; }
       .cts-roles { gap: 8px; }
       .cts-role { height: 38px; padding: 0 14px; font-size: 15px; }
       /* 44 px to press, 38 px to see. */

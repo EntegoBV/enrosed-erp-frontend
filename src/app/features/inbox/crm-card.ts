@@ -21,10 +21,10 @@ import { formatBytes } from '../../shared/format-bytes';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CRM_STATUSES } from '../customers/customer-form';
 import { CustomerSheet } from '../customers/customer-sheet';
-import { NOTE_ICON, NOTE_LABEL, TO_ANSWER, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref } from './crm-model';
+import { NOTE_ICON, NOTE_LABEL, TO_ANSWER, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref, waitsOnUs } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
-import { PARTY_LABEL, euroWords, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, partyRoute, rowTime } from './inbox-model';
+import { PARTY_LABEL, euroWords, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, partyRoute, rowTime, todayIso } from './inbox-model';
 import { MailStore } from './mail-store';
 
 type TimelineFilter = 'ALL' | 'MAIL' | 'DOCS' | 'NOTES' | 'FILES';
@@ -145,7 +145,8 @@ export class CrmCard {
 
   readonly rows = computed<TimelineRow[]>(() => {
     const now = this.store.now();
-    return this.items().map((item) => this.row(item, now));
+    const today = todayIso(now);
+    return this.items().map((item) => this.row(item, now, today));
   });
   readonly shown = computed(() => {
     const filter = this.filter();
@@ -341,15 +342,16 @@ export class CrmCard {
     return this.hasMailbox() && card.emails.length > 0;
   }
 
-  private row(item: CrmTimelineItem, now: number): TimelineRow {
+  private row(item: CrmTimelineItem, now: number, today: string): TimelineRow {
     const base = { key: item.key, kind: item.kind, time: rowTime(item.at, now), pill: null, route: null, note: null };
     if (item.thread) {
       const thread = item.thread;
+      const open = waitsOnUs(thread, today);
       /* One mark only: the conversation waits on us. Its own address still stands: the mail app opens the chat it
          belongs to, at this conversation. */
       return {
-        ...base, icon: thread.lastDirection === 'OUT' ? 'reply' : 'mail', tone: thread.state === 'OPEN' ? 'accent' : 'quiet', title: thread.subject,
-        text: thread.snippet || null, pill: thread.state === 'OPEN' ? { label: TO_ANSWER, tone: 'tone-amber' } : null,
+        ...base, icon: thread.lastDirection === 'OUT' ? 'reply' : 'mail', tone: open ? 'accent' : 'quiet', title: thread.subject,
+        text: thread.snippet || null, pill: open ? { label: TO_ANSWER, tone: 'tone-amber' } : null,
         route: { path: ['/mail', thread.id], query: {} },
       };
     }
