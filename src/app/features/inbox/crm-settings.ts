@@ -61,7 +61,7 @@ const CARD_STYLES = `
         <span class="cas-mark" aria-hidden="true"><app-icon name="download" [size]="18" /></span>
         <span class="cas-text"><b>App op dit toestel</b><small>{{ installWords() }}</small></span>
         @if (install.installed()) { <span class="wk-pill tone-green">Geïnstalleerd</span> }
-        @else if (install.canAsk()) { <button [class]="desk ? 'wk-btn wk-btn--primary wk-btn--sm' : 'ios-capsule ios-capsule--accent ios-capsule--sm'" type="button" (click)="askInstall()">Installeren</button> }
+        @else if (install.canAsk()) { <button [class]="desk ? 'wk-btn wk-btn--primary wk-btn--sm' : 'ios-capsule ios-capsule--accent'" type="button" (click)="askInstall()">Installeren</button> }
       </div>
       @if (!install.installed() && !install.canAsk()) {
         <ol class="cas-steps">

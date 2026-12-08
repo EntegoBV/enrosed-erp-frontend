@@ -69,8 +69,19 @@ app-mail-app app-context-menu .desk-action{min-height:44px}
 app-ui-host .toast__action{position:relative}
 app-ui-host .toast__action::after{content:'';position:absolute;inset:-6px -4px}
 body:has(app-mail-app .mail--desk) app-ui-host .toasts{right:auto;left:244px}
+/* Beside its button a desk toast has about 124 px of text: one with an action keeps to one line (an undo names its
+   chat, a longer name ends in an ellipsis); a stack of them then covers as little of the list as it can. Messages
+   without an action (what went wrong) still wrap whole. */
+body:has(app-mail-app .mail--desk) app-ui-host .toast:has(.toast__action)>span:not(.toast__dot){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width: 1024px) and (max-width: 1099.98px), (min-width: 680px) and (max-width: 1099.98px) and (hover: hover) {
   body:has(app-mail-app .mail--desk) app-ui-host .toasts{left:76px}
+}
+/* A phone held sideways has its tab bar as a rail at the side (styles/nav-rail.scss): nothing stands at the foot, so
+   the toasts do, as they stand just above the tab bar upright. The shared rule keeps 102 px free there for a bar and a
+   dock, which put them mid-list. Not while a chat lies over the list (its writing bar is at the foot), nor while
+   someone types in the chat beside it (inbox-chat.scss puts them under the page bar then). */
+@media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+  :root[data-nav-rail] body:has(app-mail-app):not(:has(app-mail-app .mail-phone--chat, app-inbox-chat.is-typing, .ios-toolbar)) app-ui-host .toasts{bottom:calc(var(--safe-b,0px) + 16px)}
 }
 
 /* ---- Relaties (crm-relations.html): the count on a pressed chip reads in the chip's own colour; a desk search has

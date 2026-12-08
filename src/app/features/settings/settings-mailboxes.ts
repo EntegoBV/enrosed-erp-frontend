@@ -29,6 +29,7 @@ import { rowTime } from '../inbox/inbox-model';
  * a Save.
  * Until the server has its Google client, the screen says so once and shows the redirect address Google asks for.
  * On the test environment an example mailbox can stand in, so the app can be tried before Google is set up.
+ * On a phone every button is the kit's full-size capsule and every sender chip is as tall: 44 px to press.
  */
 @Component({
   selector: 'app-settings-mailboxes',
@@ -53,7 +54,7 @@ import { rowTime } from '../inbox/inbox-model';
           @if (box.status === 'NEEDS_RECONNECT') {
             <div class="smb-alert" role="status"><span>{{ box.statusDetail || 'De koppeling is verlopen.' }}</span>
               @if (box.provider === 'GMAIL' && box.mine) {
-                <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy() !== null" (click)="connect()">Opnieuw koppelen</button>
+                <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="busy() !== null" (click)="connect()">Opnieuw koppelen</button>
               }
             </div>
           } @else if (box.syncProblem) {
@@ -102,7 +103,7 @@ import { rowTime } from '../inbox/inbox-model';
                 <textarea class="smb-text" rows="3" maxlength="2000" placeholder="Komt onder elke mail die je vanuit de ERP verstuurt"
                           [value]="signatureOf(box)" (input)="signatures.set(with(signatures(), box.id, $any($event.target).value))"></textarea>
                 @if (signatureChanged(box)) {
-                  <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--sm ios-capsule--accent'" type="button" [disabled]="busy() !== null"
+                  <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="busy() !== null"
                           (click)="saveSignature(box)">Opslaan</button>
                 }
               </span>
@@ -114,14 +115,14 @@ import { rowTime } from '../inbox/inbox-model';
           }
           <footer class="smb-foot">
             @if (box.provider === 'DEMO') {
-              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="demoMail(box)">
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="demoMail(box)">
                 <app-icon name="mail" [size]="15" />Voorbeeldmail laten binnenkomen</button>
             } @else {
-              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" [class.is-busy]="busy() === 'sync:' + box.id"
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" [class.is-busy]="busy() === 'sync:' + box.id"
                       [disabled]="busy() !== null || box.status !== 'CONNECTED'" (click)="sync(box)"><app-icon name="refresh" [size]="15" />Nu bijwerken</button>
             }
             @if (box.mine || box.provider === 'DEMO') {
-              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--ghost smb-remove' : 'ios-capsule ios-capsule--sm smb-remove'" type="button" [disabled]="busy() !== null" (click)="remove(box)">
+              <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--ghost smb-remove' : 'ios-capsule smb-remove'" type="button" [disabled]="busy() !== null" (click)="remove(box)">
                 {{ box.provider === 'DEMO' ? 'Voorbeeld weghalen' : 'Ontkoppelen' }}</button>
             }
           </footer>
@@ -141,7 +142,7 @@ import { rowTime } from '../inbox/inbox-model';
           <div class="smb-setup">
             <p>Google is op de server nog niet ingesteld. Geef Google bij het aanmaken van de koppeling dit adres:</p>
             <div class="smb-uri"><code>{{ info.redirectUri }}</code>
-              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" (click)="copy(info.redirectUri)"><app-icon name="copy" [size]="14" />Kopiëren</button></div>
+              <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="copy(info.redirectUri)"><app-icon name="copy" [size]="14" />Kopiëren</button></div>
           </div>
         }
       </section>
@@ -202,6 +203,8 @@ import { rowTime } from '../inbox/inbox-model';
       .smb-note { font-size: 13.5px; }
       .smb-from { max-width: none; padding-top: 0; }
       .smb-from__list { gap: 8px; }
+      /* A sender is 44 px to press, like the capsules under it (the kit's full size on a phone, never its small one). */
+      .smb-card--phone .smb-from__list .ios-chip { min-height: 44px; }
       .smb-from small { font-size: 13.5px; }
     }
   `,

@@ -42,8 +42,8 @@ interface Draft { name: string; person: string; role: string; email: string; pho
             <input class="input" id="ct-person" type="text" maxlength="160" autocomplete="off" [value]="draft().person"
                    (input)="patch({ person: $any($event.target).value })" /></div>
           <div class="field span-2"><label for="ct-role">Rol</label>
-            <input class="input" id="ct-role" type="text" maxlength="40" autocomplete="off" [value]="draft().role"
-                   (input)="patch({ role: $any($event.target).value })" />
+            <input class="input" id="ct-role" type="text" maxlength="40" autocomplete="off" [attr.data-initial-focus]="focusField === 'role' ? '' : null"
+                   [value]="draft().role" (input)="patch({ role: $any($event.target).value })" />
             <div class="cts-roles" role="group" aria-label="Veelgebruikte rollen">
               @for (role of roles; track role) {
                 <button class="cts-role" type="button" [attr.aria-pressed]="isRole(role)" (click)="pickRole(role)">{{ role }}</button>
@@ -77,7 +77,8 @@ interface Draft { name: string; person: string; role: string; email: string; pho
           <span class="spacer"></span>
         }
         <button class="btn" type="button" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="saving() || !draft().name.trim()" (click)="save()">Opslaan</button>
+        <button class="btn btn--primary" type="button" [attr.data-initial-focus]="focusField === 'save' ? '' : null" [disabled]="saving() || !draft().name.trim()"
+                (click)="save()">Opslaan</button>
       </div>
     </app-sheet>
   `,
@@ -115,11 +116,12 @@ export class ContactSheet implements OnInit {
   readonly draft = signal<Draft>({ name: '', person: '', role: '', email: '', phone: '', language: '', notes: '' });
   readonly saving = signal(false);
   /**
-   * Where a desk starts typing in a new contact: the first of Naam and E-mail that is still empty (the picker fills in
-   * what was typed, a name or an address). A contact being changed starts nowhere; a phone keeps its keyboard down
-   * until a field is touched.
+   * Where a desk starts in a new contact: the first field that still needs something, of Naam, E-mail and Rol (the
+   * picker fills in what was typed, a name or an address; a chat's line the name and address of who wrote), else
+   * Opslaan, never the close button (Enter there would throw the form away). A contact being changed starts nowhere;
+   * a phone keeps its keyboard down until a field is touched.
    */
-  focusField: 'name' | 'email' | null = null;
+  focusField: 'name' | 'email' | 'role' | 'save' | null = null;
 
   ngOnInit(): void {
     const start: Partial<ContactInput> = this.contact() ?? this.prefill() ?? {};
@@ -128,7 +130,8 @@ export class ContactSheet implements OnInit {
       language: (start.language ?? '').trim().toLowerCase(), notes: start.notes ?? '',
     });
     const draft = this.draft();
-    this.focusField = !this.desktop.active() || this.contact() ? null : !draft.name.trim() ? 'name' : !draft.email.trim() ? 'email' : null;
+    this.focusField = !this.desktop.active() || this.contact() ? null
+      : !draft.name.trim() ? 'name' : !draft.email.trim() ? 'email' : !draft.role.trim() ? 'role' : 'save';
   }
 
   patch(change: Partial<Draft>): void {

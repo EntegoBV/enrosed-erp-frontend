@@ -20,9 +20,6 @@ export interface PickedChat {
   to?: string | null;
 }
 
-/** How long a line must have stood highlighted before Enter takes it: a list that changed under the key is not chosen blind. */
-const SEEN_MS = 250;
-
 /** One line of the picker: a person, the address that was typed, or the way to a new contact. */
 type PickOption =
   | { kind: 'person'; id: string; person: ChatRecipient }
@@ -184,18 +181,29 @@ export class ChatPicker {
   private asking: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
-  /** The line that stands highlighted on screen, and since when (performance.now()): Enter takes only a line that could be seen. */
+  /** The line that stands highlighted on screen as last drawn: Enter takes only a line that was drawn. */
   private shownId: string | null = null;
-  private shownAt = 0;
+  /**
+   * The words an Enter was pressed for while their answer was still on its way (a fast typist's "ines⏎"): it acts
+   * once that answer is on screen, on the line it puts first. Typing on, an arrow or a failed answer lets go of it.
+   */
+  private readonly enterFor = signal<string | null>(null);
 
   constructor() {
     void this.load('');
-    /* After each render: which line the screen shows highlighted, and since when. */
+    /* After each render: which line the screen shows highlighted. An Enter that waits for the words of the lines now
+       drawn takes the highlighted one after one painted frame, so the line it takes has been on screen. */
     afterRenderEffect(() => {
       const id = this.highlight() ? this.options()[this.active()]?.id ?? null : null;
-      if (id === this.shownId) return;
       this.shownId = id;
-      this.shownAt = performance.now();
+      const words = this.enterFor();
+      if (words === null || id === null || !this.answered(words)) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (this.destroyed || this.enterFor() !== words || this.shownId !== id || !this.answered(words)) return;
+        this.enterFor.set(null);
+        const option = this.options()[this.active()];
+        if (option?.id === id) this.choose(option);
+      }));
     });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
@@ -208,6 +216,8 @@ export class ChatPicker {
     this.moved.set(null);
     clearTimeout(this.timer);
     const words = searchWords(value);
+    /* An Enter that waited was meant for the words before these. */
+    if (this.enterFor() !== null && this.enterFor() !== words) this.enterFor.set(null);
     if (words === this.asking) return;
     this.timer = setTimeout(() => void this.load(words), words ? 200 : 0);
   }
@@ -226,26 +236,29 @@ export class ChatPicker {
       this.failed.set(false);
     } catch {
       if (version !== this.version || this.destroyed) return;
-      /* The same words may be asked again: the next keystroke tries anew. */
+      /* The same words may be asked again: the next keystroke tries anew. An Enter that waited for them takes nothing. */
       this.asking = null;
       this.people.set([]);
       this.asked.set(words);
       this.failed.set(true);
+      this.enterFor.set(null);
     } finally {
       if (version === this.version) this.loading.set(false);
     }
   }
 
   /**
-   * Arrows walk the lines from the field, Enter chooses the highlighted one. Not while the lines are still those of
-   * other words (the answer for what is in the field is on its way), and not a line that has not stood highlighted for
-   * a moment: an answer that came in under the key would otherwise be chosen unseen. The typed address itself needs
-   * neither: its line is what was just typed.
+   * Arrows walk the lines from the field, Enter chooses the highlighted one: at once when the lines on screen are the
+   * answer for what is in the field. While that answer is still on its way, the Enter waits for it and then takes the
+   * line it puts first (see enterFor), never a line of other words. An Enter after the arrows went over lines of other
+   * words takes nothing: the line it pointed at is not there any more. The typed address itself needs no answer: its
+   * line is what was just typed.
    */
   onKey(event: KeyboardEvent): void {
     if (event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      this.enterFor.set(null);
       const count = this.options().length;
       this.moved.set((this.active() + (event.key === 'ArrowDown' ? 1 : count - 1)) % count);
       afterNextRender(() => this.host.nativeElement.querySelector('.cpk__row.is-active')?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
@@ -257,11 +270,19 @@ export class ChatPicker {
         this.choose(option);
         return;
       }
-      const current = !this.loading() && searchWords(this.query()) === this.asked();
-      /* A line the arrows went to was seen moving there; one the answer put first must have stood a moment. */
-      const seen = this.moved() !== null || (option.id === this.shownId && performance.now() - this.shownAt >= SEEN_MS);
-      if (current && seen) this.choose(option);
+      const words = searchWords(this.query());
+      if (this.answered(words) && option.id === this.shownId) {
+        this.enterFor.set(null);
+        this.choose(option);
+      } else if (words && this.moved() === null) {
+        this.enterFor.set(words);
+      }
     }
+  }
+
+  /** Whether the lines are the answer for these words, and the field still holds them. */
+  private answered(words: string): boolean {
+    return !this.loading() && !this.failed() && this.asked() === words && searchWords(this.query()) === words;
   }
 
   /** Empties the field and keeps the cursor in it. */
