@@ -46,13 +46,14 @@ import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
     <div class="mail" [class.mail--desk]="desk">
       @if (desk) {
         <aside class="mail-side" aria-label="Mail">
-          <a class="mail-side__brand" routerLink="/mail" aria-label="CRM, naar de chats">
+          <a class="mail-side__brand" routerLink="/mail" aria-label="Enrosed Mail, naar het postvak">
             <span class="mail-side__logo"><app-icon name="mail" [size]="19" /></span>
-            <span class="mail-side__name"><b>CRM</b><small>Enrosed</small></span>
+            <span class="mail-side__name"><img src="logo-ui.png" alt="ENROSED" /><small>Mail &amp; CRM</small></span>
           </a>
           <button class="mail-side__new" type="button" title="Nieuw bericht" aria-haspopup="dialog" [disabled]="!hasMailbox()" (click)="store.compose()">
             <app-icon name="pencil" [size]="16" /><span>Nieuw bericht</span></button>
           <nav class="mail-side__nav" aria-label="Chats en onderdelen">
+            <span class="mail-side__label">Postvak</span>
             @for (item of views(); track item.id) {
               <a class="mail-side__item" routerLink="/mail" [queryParams]="item.query" [title]="item.label"
                  [class.active]="item.active" [attr.aria-current]="item.active ? 'page' : null">
@@ -66,7 +67,7 @@ import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
               <app-icon name="bell" [size]="18" /><span class="mail-side__text">Meldingen</span>
             </a>
             <!-- The CRM beside the mail: who we deal with, what is still to do, and the quotes on their way. -->
-            <span class="mail-side__rule" aria-hidden="true"></span>
+            <span class="mail-side__label">Relatiebeheer</span>
             <a class="mail-side__item" routerLink="/mail/relaties" title="Relaties" [class.active]="section() === 'relations'" [attr.aria-current]="section() === 'relations' ? 'page' : null">
               <app-icon name="customers" [size]="18" /><span class="mail-side__text">Relaties</span>
             </a>
@@ -93,7 +94,7 @@ import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
               @if (info && info.needsReconnect > 0) { <span class="mail-side__dot is-warn" aria-label="Een mailbox moet opnieuw gekoppeld worden"></span> }
             </a>
             <a class="mail-side__item mail-side__item--back" routerLink="/dashboard" title="Naar de ERP">
-              <app-icon name="chevron-left" [size]="18" /><span class="mail-side__text">ERP</span><span class="mail-side__user">{{ auth.username() }}</span>
+              <app-icon name="chevron-left" [size]="18" /><span class="mail-side__text">Naar het ERP</span><span class="mail-side__user">{{ auth.username() }}</span>
             </a>
           </footer>
         </aside>

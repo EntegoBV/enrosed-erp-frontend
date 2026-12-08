@@ -276,10 +276,10 @@ const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.e
         <div class="cc__row">
           <button class="cc__round" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen" (click)="openPlus($event)">
             <app-icon name="plus" [size]="phone() ? 22 : 18" /></button>
-          <textarea #field class="cc__field" rows="1" aria-label="Je bericht" placeholder="Bericht" enterkeyhint="enter" [readOnly]="sending()"
+          <textarea #field class="cc__field" rows="1" aria-label="Je bericht" placeholder="Schrijf een bericht…" enterkeyhint="enter" [readOnly]="sending()"
                     [value]="stream() ?? body()" (input)="typedBody($any($event.target))" (keydown)="bodyKey($event)"></textarea>
           <button class="cc__round cc__send" type="submit" [disabled]="!canSend()" aria-label="Versturen" title="Versturen (⌘ Enter)" (mousedown)="$event.preventDefault()">
-            <app-icon [class.cc__spin]="sending()" [name]="sending() ? 'refresh' : 'send'" [size]="phone() ? 20 : 16" /></button>
+            <app-icon [class.cc__spin]="sending()" [name]="sending() ? 'refresh' : 'send'" [size]="phone() ? 20 : 16" />@if (!phone()) { <span>Versturen</span> }</button>
         </div>
         <input #picker type="file" multiple hidden (change)="picked($any($event.target))" />
       </form>
@@ -314,6 +314,10 @@ const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.e
     :host(.is-fixed) .cc::before { inset: 0; border-top: .5px solid var(--ios-sep, var(--line)); background: var(--ios-glass, var(--bg));
       backdrop-filter: var(--ios-glass-filter, none); -webkit-backdrop-filter: var(--ios-glass-filter, none); }
     .cc__in { container: cc-bar / inline-size; display: grid; gap: 4px; min-width: 0; margin: 0 auto; }
+    :host(:not(.is-phone)) .cc__in {
+      padding:8px 10px 10px; border:1px solid var(--line-strong); border-radius:15px; background:var(--surface);
+      box-shadow:0 3px 14px rgb(45 27 33 / 6%);
+    }
     :host(.is-fixed) .cc__in { max-width: var(--page-col, none); }
 
     /* ---- the line that says where the mail goes, and Vertaal. The subject (with the person, when the mail goes to
@@ -388,9 +392,11 @@ const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.e
     .cc__round { display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
       background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--ink-2); cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .cc__send { background: var(--rose); color: #fff; }
+    :host(:not(.is-phone)) .cc__send { display:inline-flex; align-items:center; justify-content:center; gap:6px; width:auto; padding:0 12px; border-radius:9px; font-size:13px; font-weight:650; }
+    @container cc-bar (max-width:350px) { :host(:not(.is-phone)) .cc__send span { display:none; } }
     .cc__send:disabled { background: color-mix(in srgb, var(--ink) 9%, var(--surface)); color: var(--muted-2); cursor: default; }
     .cc__field { display: block; flex: 1; min-width: 0; min-height: 36px; max-height: calc(var(--ibx-vh, 100vh) * .4); padding: 7px 14px; border: 1px solid var(--line-strong);
-      border-radius: 18px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14.5px; line-height: 20px; resize: none; outline: none; overflow-y: auto; }
+      border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14.5px; line-height: 20px; resize: none; outline: none; overflow-y: auto; }
     .cc__field:focus { border-color: var(--rose); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 16%, transparent); }
     .cc__field:read-only { color: var(--ink-2); }
     /* With the details open the text keeps less of the height: the bar must not grow over the head above it. */
@@ -428,7 +434,7 @@ const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.e
     :host(.is-phone) .cc__aside-text { max-height: 88px; font-size: 15px; }
     :host(.is-phone) .cc__file { height: 38px; font-size: 14px; }
     :host(.is-phone) .cc__round { width: 44px; height: 44px; }
-    :host(.is-phone) .cc__field { min-height: 44px; padding: 10px 16px; border-radius: 22px; font-size: 16px; line-height: 22px; }
+    :host(.is-phone) .cc__field { min-height: 44px; padding: 10px 14px; border-radius: 14px; font-size: 16px; line-height: 22px; }
 
     /* ---- a narrow column (the Duo's chat beside the list): Aan, Van and Cc keep a short label and the field beside a
             chip takes no room until it is typed in (a tap on the row puts the cursor there), so the addresses and the

@@ -52,8 +52,8 @@ import { CrmAiSettings, CrmAppSettings, CrmTemplates } from './crm-settings';
   styles: `
     :host { display: block; min-width: 0; height: 100%; }
     .mset { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-    .mset__head { display: flex; flex: none; align-items: center; gap: 8px; min-height: 56px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
-    .mset__head h1 { margin: 0; font-size: 20px; font-weight: 770; letter-spacing: -.02em; }
+    .mset__head { display: flex; flex: none; align-items: center; gap: 8px; min-height: 76px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+    .mset__head h1 { margin: 0; font-size: 26px; font-weight: 710; letter-spacing: -.045em; }
     .mset__back { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -8px; border-radius: 9px; color: var(--ink-2); }
     .mset__back:focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
     .mset__body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 32px; }

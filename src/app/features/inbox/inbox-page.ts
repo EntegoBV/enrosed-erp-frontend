@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, computed, effect,
   inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
@@ -43,8 +43,6 @@ const LAYOUT_MARKS = ['data-nav-rail', 'data-duo', 'data-host', 'data-host-devic
 const LATE_MS = 48 * 3_600_000;
 /** How long "Ongedaan maken" stands on its toast (shared/ui.ts: 6 s for a toast with an action), and a moment more. */
 const UNDO_MS = 6_500;
-/** A second press this soon after the button under the pointer handled a chat is the same press (a double click, the next row sliding under it). */
-const DONE_AGAIN_MS = 450;
 
 /** The old words for one relation's mail in the address, each with the kind of chat it now opens. */
 const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
@@ -59,9 +57,8 @@ interface RowMenu { row: ChatRow; point: MenuPoint | null }
  * mail with, newest first, each chat every conversation with that correspondent. No folders: a chat is in the list
  * until someone says Afgehandeld, and a new mail brings it back by itself.
  *
- * Desk (inside the shell's side bar, mail-app.ts): the list (search, two-line rows, a button for Afgehandeld under
- * the pointer) beside the open chat, each scrolling on its own. Phone: the kit's iOS bar with "Chats" as large title,
- * search, one row of chips (Alle, Ongelezen, Te beantwoorden, Afgehandeld), one inset group whose rows swipe right
+ * Desk: the searchable list beside the conversation or the mailbox overview. Phone: the Postvak header,
+ * channel switch, view picker and a group of rows that swipe right
  * to Afgehandeld and left to Ongelezen and Meer, and the app's tab bar with "Nieuw bericht" beside it; a chat is the
  * next screen. On the unfolded iPhone Duo held sideways the two stand side by side and meet on the hinge. The chat
  * itself is app-inbox-chat (inbox-chat.ts); this page only hosts it.
@@ -102,11 +99,8 @@ export class InboxPage {
   private readonly more = viewChild<ElementRef<HTMLElement>>('more');
   /** What scrolls the rows where the list scrolls on its own (a desk, the Duo's first column); on a phone the page does. */
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
-  /** The phone's row of chips. */
-  private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
 
-  /** The phone's chips: Met ster is a filter behind the button, like the kinds. */
-  readonly shows = SHOWS.filter((show) => show.id !== 'STARRED');
+  readonly shows = SHOWS;
 
   /* ------------------------------------------------------------ what is shown (from the address) */
 
@@ -165,8 +159,6 @@ export class InboxPage {
   private moreObserver: IntersectionObserver | null = null;
   private hinge: MediaQueryList | null = null;
   private marks: MutationObserver | null = null;
-  /** When the button under the pointer last handled a chat (DONE_AGAIN_MS). */
-  private doneAt = 0;
   /** The reads that wait for Afgehandeld's undo to have had its time (archiveRow), per chat. */
   private readonly pendingReads = new Map<ChatKey, ReturnType<typeof setTimeout>>();
   /** Each row's first words as its second line shows them (snipOf); a row is a new object whenever it changes. */
@@ -189,7 +181,15 @@ export class InboxPage {
   });
   /** The desk list's heading: the side bar's place. */
   readonly heading = computed(() => (this.automatic() ? 'Meldingen' : this.shows.find((entry) => entry.id === this.show())?.label ?? 'Chats'));
-  readonly phoneTitle = computed(() => (this.automatic() ? 'Meldingen' : 'Chats'));
+  readonly selectedView = computed(() => SHOWS.find((entry) => entry.id === this.show()) ?? SHOWS[0]);
+  readonly accountLabel = computed(() => {
+    const boxes = this.store.mailboxes();
+    if (!boxes?.length) return '';
+    const selected = this.mailboxId();
+    if (selected !== null) return boxes.find((box) => box.id === selected)?.email ?? '';
+    return boxes.length === 1 ? boxes[0].email : `Alle ${boxes.length} mailboxen`;
+  });
+  readonly nextReply = computed(() => this.rows().find((row) => row.toAnswer && !row.archived));
   readonly searchHint = computed(() => (this.automatic() ? 'Zoek in de meldingen' : 'Zoek in chats en mails'));
   readonly emptyTitle = computed(() => {
     switch (this.show()) {
@@ -207,7 +207,7 @@ export class InboxPage {
   readonly narrowed = computed(() => {
     const chips: { key: string; label: string; clear: Params }[] = [];
     const kind = this.kind();
-    if (kind !== 'ALL' && !(kind === 'NOTIFICATIONS' && this.desktop.active())) {
+    if (kind !== 'ALL' && kind !== 'NOTIFICATIONS') {
       chips.push({ key: 'kind', label: KINDS.find((entry) => entry.id === kind)?.label ?? '', clear: { soort: null } });
     }
     if (this.show() === 'STARRED') chips.push({ key: 'star', label: 'Met ster', clear: { toon: null } });
@@ -215,6 +215,11 @@ export class InboxPage {
     if (box !== null) chips.push({ key: 'box', label: this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox', clear: { box: null } });
     return chips;
   });
+  selectView(value: string): void {
+    const view = SHOWS.find((entry) => entry.id === value);
+    if (view) void this.router.navigate(['/mail'], { queryParams: { toon: view.param }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   /** The mails found, as rows: the time, and the words that were searched marked in the line around them. */
   readonly hitRows = computed(() => {
     const now = this.store.now();
@@ -307,12 +312,6 @@ export class InboxPage {
       this.marks = new MutationObserver(this.onLayout);
       this.marks.observe(document.documentElement, { attributes: true, attributeFilter: LAYOUT_MARKS });
       this.onLayout();
-    });
-    /* The phone's chips scroll sideways: the pressed view is brought into sight when the list opens on it or comes back to it. */
-    afterRenderEffect(() => {
-      const row = this.chipRow()?.nativeElement;
-      this.show();
-      if (row) revealPressed(row);
     });
     destroyRef.onDestroy(() => {
       this.destroyed = true;
@@ -722,7 +721,7 @@ export class InboxPage {
   /* ------------------------------------------------------------ acting from the list */
 
   /**
-   * Afgehandeld, or back among the chats, from the list itself (a swipe, the button under the pointer, the menu).
+   * Afgehandeld, or back among the chats, from the list itself (a swipe or the menu).
    * The row follows at once, as the finger expects; the server's answer comes after it, and a refusal reads the list
    * again. Handled means read too, so the count on the Chats tab follows what was dealt with, but only once
    * "Ongedaan maken" has had its time: an undo then finds every mail as unread as it was (the server can only mark one
@@ -789,14 +788,6 @@ export class InboxPage {
     }
   }
 
-  /** The round button under the pointer (a desk): one press handles one chat, also as a double click or while the next row slides under it. */
-  doneByPointer(row: ChatRow): void {
-    const now = Date.now();
-    if (now - this.doneAt < DONE_AGAIN_MS) return;
-    this.doneAt = now;
-    void this.archiveRow(row, !row.archived);
-  }
-
   toggleRead(row: ChatRow): void {
     /* Read or unread by hand wins over the read Afgehandeld still has waiting. */
     this.dropRead(row.key);
@@ -837,10 +828,17 @@ export class InboxPage {
     if (side === 'start') void this.archiveRow(row, !row.archived);
   }
 
-  /** The row's menu: a right click on a desk, "Meer" behind a phone's swipe to the left. */
-  openRowMenu(event: MouseEvent | null, row: ChatRow): void {
+  /** The same row menu opens from the keyboard, the pointer or a phone swipe. */
+  openRowMenu(event: Event | null, row: ChatRow): void {
     event?.preventDefault();
-    this.rowMenu.set({ row, point: event ? { x: event.clientX, y: event.clientY } : null });
+    let point: MenuPoint | null = null;
+    if (event instanceof KeyboardEvent && event.currentTarget instanceof HTMLElement) {
+      const rowBox = event.currentTarget.getBoundingClientRect();
+      point = { x: rowBox.left + 24, y: rowBox.bottom };
+    } else if (event instanceof MouseEvent && this.desktop.active()) {
+      point = { x: event.clientX, y: event.clientY };
+    }
+    this.rowMenu.set({ row, point });
   }
 
   rowMenuItems(row: ChatRow): ContextMenuItem[] {
@@ -948,25 +946,18 @@ export class InboxPage {
       const field = this.host.nativeElement.querySelector<HTMLInputElement>('[data-page-search]');
       if (!field) return;
       event.preventDefault();
-      field.focus();
-      field.select();
+      if (!field.getClientRects().length && this.chatKey()) {
+        void this.router.navigate(['/mail'], { queryParams: { chat: null, m: null }, queryParamsHandling: 'merge' })
+          .then(() => afterNextRender(() => { field.focus(); field.select(); }, { injector: this.injector }));
+      } else {
+        field.focus();
+        field.select();
+      }
     }
   }
 }
 
-/**
- * Scrolls a sideways chip row so its pressed view chip stands whole in sight, the row's inset beside it. Only the row
- * moves (never the page, as scrollIntoView could); a chip in sight already leaves it as it is.
- */
-function revealPressed(row: HTMLElement): void {
-  const chip = row.querySelector<HTMLElement>('[data-view][aria-pressed="true"]');
-  if (!chip || row.scrollWidth <= row.clientWidth) return;
-  const box = row.getBoundingClientRect();
-  const rect = chip.getBoundingClientRect();
-  const inset = 16;
-  if (rect.right > box.right - inset) row.scrollLeft += Math.ceil(rect.right - box.right + inset);
-  else if (rect.left < box.left + inset) row.scrollLeft -= Math.ceil(box.left + inset - rect.left);
-}
+
 
 /** The conversation of an old /mail/<id> address; null for today's /mail. */
 function threadOf(id: string | null): number | null {
