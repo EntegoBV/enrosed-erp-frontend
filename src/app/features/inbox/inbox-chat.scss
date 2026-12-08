@@ -155,8 +155,9 @@ app-inbox-chat.is-paned .ibx-ch .ibx-ch__head{top:calc(-1 * var(--ibx-pane-pt,0p
 .ibx-ch--phone .ibx-ch__head.is-slim{min-height:44px;padding-block:0}
 .ibx-ch--phone .ibx-ch__head.is-slim .ibx-ch__who{align-self:stretch;min-height:44px}
 /* A phone held sideways has little height: the quiet line then scrolls away with the mails (the page bar still names
-   the chat). It stays positioned, so its glass keeps to its own box and never lies over the mails. */
-@media (max-height: 459.98px){.ibx-ch--phone .ibx-ch__head.is-slim{position:relative}}
+   the chat). It stays positioned, so its glass keeps to its own box and never lies over the mails; in its own slot
+   (the top it would stick at must not shift it down over the chat's first line). */
+@media (max-height: 459.98px){.ibx-ch--phone .ibx-ch__head.is-slim{position:relative;top:auto}}
 .ibx-ch--phone .ibx-ch__who-text small{font-size:13.5px}
 .ibx-ch--phone .ibx-ch__empty{font-size:15.5px}
 .ibx-ch--phone .ibx-ch__banner{margin:2px 0 12px}
