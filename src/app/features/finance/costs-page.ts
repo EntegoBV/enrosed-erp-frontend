@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -79,6 +79,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 @Component({
   selector: 'app-costs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: '../../../styles/finance-files-navigation.scss',
   providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState],
   host: {
     id: 'finance-workspace', '(document:keydown)': 'onKey($event)',
@@ -164,6 +166,12 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
             }
           </div>
         </app-ios-nav>
+        @if (state.location().view === 'bank' && state.location().tab === 'accounts') {
+          <nav class="finance-sections-shortcuts" aria-label="Boekhouding">
+            <button type="button" (click)="pickPhoneMenu('invoices')"><app-icon name="document" [size]="17" />Facturen</button>
+            <button type="button" (click)="pickPhoneMenu('analysis')"><app-icon name="analytics" [size]="17" />Rapportage</button>
+          </nav>
+        }
         @if (sync.attention() && state.location().view === 'bank') {
           <button class="ios-banner fin-ios-banner fin-ios-odoo" type="button" (click)="sync.sheetOpen.set(true)">Odoo: controle nodig ›</button>
         }
