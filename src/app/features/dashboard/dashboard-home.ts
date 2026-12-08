@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, inject } from '@angular/core';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { enterHome } from './home-data';
 import { HomeDesk } from './home-desk';
@@ -14,6 +14,8 @@ import { HomeStyles } from './home-styles';
 @Component({
   selector: 'app-dashboard-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './home-workspace.scss',
   imports: [HomeDesk, HomePhone, HomeStyles],
   template: `<app-home-styles hidden />@if (desk()) { <app-home-desk /> } @else { <app-home-phone /> }`,
 })

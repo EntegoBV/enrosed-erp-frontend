@@ -359,7 +359,7 @@ export class HomeDeskAgenda {
   }
 
   private setParams(params: Record<string, string | null>): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge', replaceUrl: true, scroll: 'manual' });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { ...params, deel: 'agenda' }, queryParamsHandling: 'merge', replaceUrl: true, scroll: 'manual' });
   }
 }
 

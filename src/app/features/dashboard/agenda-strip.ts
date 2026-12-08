@@ -28,64 +28,68 @@ const TODAY_ROWS = 4;
   template: `
     <section class="home-strip" [class.ios-card]="variant() === 'phone'" [class.wk-card]="variant() === 'desk'"
              [class.home-strip--desk]="variant() === 'desk'" aria-label="Agenda">
-      <header class="home-strip__head">
-        <h2 class="home-strip__title"><a class="home-strip__go" routerLink="/dashboard/agenda">Agenda</a></h2>
-        <span class="home-strip__week" aria-hidden="true">week {{ week() }} ›</span>
-      </header>
+      <div class="home-strip__calendar">
+        <header class="home-strip__head">
+          <h2 class="home-strip__title"><a class="home-strip__go" routerLink="/dashboard/agenda">Agenda</a></h2>
+          <span class="home-strip__week" aria-hidden="true">week {{ week() }} ›</span>
+        </header>
 
-      @if (data.agenda().pin; as pin) {
-        <a class="home-strip__pin home-strip__raise" routerLink="/dashboard/agenda" [queryParams]="{ dag: pin.date }"
-           [attr.aria-label]="'Vastgepind: ' + pin.title + ', ' + pinDay(pin.date) + ', ' + countdown(pin.inDays) + (morePins() ? ', en ' + morePins() + ' meer vastgepind' : '')">
-          <app-icon name="tag" [size]="14" />
-          <span class="home-strip__pin-title" [attr.title]="pin.title">{{ pin.title }}</span>
-          <span class="home-strip__pin-day">· {{ pinDay(pin.date) }}</span>
-          <b class="home-strip__pin-in" [class.is-late]="pin.inDays < 0">{{ countdown(pin.inDays) }}</b>
-          @if (morePins()) { <span class="home-strip__pin-more">+{{ morePins() }}</span> }
-        </a>
-      }
-
-      @if (data.planner.error()) {
-        <p class="home-strip__error home-strip__raise" role="status">Agenda niet bijgewerkt ·
-          <button class="home-strip__retry" type="button" [disabled]="data.planner.loading()" (click)="data.planner.reload()">Opnieuw</button></p>
-      }
-
-      <ol class="home-strip__days" aria-label="De komende 7 dagen">
-        @for (day of days(); track day.date) {
-          <li>
-            @if (loading()) {
-              <span class="home-day is-skel" aria-hidden="true"><span class="home-day__wd">{{ day.weekday }}</span><span class="skel home-day__num"></span></span>
-            } @else {
-              <a class="home-day home-strip__raise" [class.is-today]="day.today" [class.is-weekend]="day.weekend"
-                 routerLink="/dashboard/agenda" [queryParams]="{ dag: day.date }" [attr.aria-label]="day.aria">
-                <span class="home-day__wd">{{ day.weekday }}</span>
-                <span class="home-day__num">{{ day.number }}</span>
-                <span class="home-day__dots" aria-hidden="true">
-                  @for (type of day.markers.types; track type) { <i class="home-dot" [class]="'home-dot--' + type + ' ' + tone(type, day.markers)"></i> }
-                  @if (day.markers.more) { <b>+</b> }
-                </span>
-              </a>
-            }
-          </li>
+        @if (data.agenda().pin; as pin) {
+          <a class="home-strip__pin home-strip__raise" routerLink="/dashboard/agenda" [queryParams]="{ dag: pin.date }"
+             [attr.aria-label]="'Vastgepind: ' + pin.title + ', ' + pinDay(pin.date) + ', ' + countdown(pin.inDays) + (morePins() ? ', en ' + morePins() + ' meer vastgepind' : '')">
+            <app-icon name="tag" [size]="14" />
+            <span class="home-strip__pin-title" [attr.title]="pin.title">{{ pin.title }}</span>
+            <span class="home-strip__pin-day">· {{ pinDay(pin.date) }}</span>
+            <b class="home-strip__pin-in" [class.is-late]="pin.inDays < 0">{{ countdown(pin.inDays) }}</b>
+            @if (morePins()) { <span class="home-strip__pin-more">+{{ morePins() }}</span> }
+          </a>
         }
-      </ol>
 
-      @if (!loading()) {
-        <h3 class="home-strip__label">Vandaag</h3>
-        @if (today().length) {
-          <app-agenda-rows class="home-strip__raise" [variant]="variant()" [entries]="today()" [interactive]="true" [cards]="cards()" [flat]="true" />
-          @if (todayMore()) { <p class="home-strip__more">Nog {{ todayMore() }} vandaag</p> }
-        } @else {
-          <p class="home-strip__empty">Vandaag niets meer gepland</p>
+        @if (data.planner.error()) {
+          <p class="home-strip__error home-strip__raise" role="status">Agenda niet bijgewerkt ·
+            <button class="home-strip__retry" type="button" [disabled]="data.planner.loading()" (click)="data.planner.reload()">Opnieuw</button></p>
         }
-        <h3 class="home-strip__label">Komend</h3>
-        @if (komend().length) {
-          <!-- Komend is dated: no ticks there, so every row's day stays in one column (the rows still open the task). -->
-          <app-agenda-rows class="home-strip__raise" [variant]="variant()" [entries]="komend()" [dated]="true" [month]="data.today().slice(0, 7)"
-                           [interactive]="true" [ticks]="false" [cards]="cards()" [flat]="true" />
-        } @else {
-          <p class="home-strip__empty">Niets gepland de komende 30 dagen</p>
+
+        <ol class="home-strip__days" aria-label="De komende 7 dagen">
+          @for (day of days(); track day.date) {
+            <li>
+              @if (loading()) {
+                <span class="home-day is-skel" aria-hidden="true"><span class="home-day__wd">{{ day.weekday }}</span><span class="skel home-day__num"></span></span>
+              } @else {
+                <a class="home-day home-strip__raise" [class.is-today]="day.today" [class.is-weekend]="day.weekend"
+                   routerLink="/dashboard/agenda" [queryParams]="{ dag: day.date }" [attr.aria-label]="day.aria">
+                  <span class="home-day__wd">{{ day.weekday }}</span>
+                  <span class="home-day__num">{{ day.number }}</span>
+                  <span class="home-day__dots" aria-hidden="true">
+                    @for (type of day.markers.types; track type) { <i class="home-dot" [class]="'home-dot--' + type + ' ' + tone(type, day.markers)"></i> }
+                    @if (day.markers.more) { <b>+</b> }
+                  </span>
+                </a>
+              }
+            </li>
+          }
+        </ol>
+
+      </div>
+      <div class="home-strip__schedule">
+        @if (!loading()) {
+          <h3 class="home-strip__label">Vandaag</h3>
+          @if (today().length) {
+            <app-agenda-rows class="home-strip__raise" [variant]="variant()" [entries]="today()" [interactive]="true" [cards]="cards()" [flat]="true" />
+            @if (todayMore()) { <p class="home-strip__more">Nog {{ todayMore() }} vandaag</p> }
+          } @else {
+            <p class="home-strip__empty">Vandaag niets meer gepland</p>
+          }
+          <h3 class="home-strip__label">Komend</h3>
+          @if (komend().length) {
+            <!-- Komend is dated: no ticks there, so every row's day stays in one column (the rows still open the task). -->
+            <app-agenda-rows class="home-strip__raise" [variant]="variant()" [entries]="komend()" [dated]="true" [month]="data.today().slice(0, 7)"
+                             [interactive]="true" [ticks]="false" [cards]="cards()" [flat]="true" />
+          } @else {
+            <p class="home-strip__empty">Niets gepland de komende 30 dagen</p>
+          }
         }
-      }
+      </div>
     </section>
   `,
 })

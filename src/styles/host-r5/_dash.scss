@@ -43,11 +43,14 @@ $kid: ':is(.fin-ios > :not(app-bank-panel), app-bank-cockpit, app-incoming-payme
     .fin-ios > .fin-loading > :only-child { grid-column: 2; margin-inline: -16px; }
 
     /* ---- Meer */
-    .more-content { display: grid; grid-template-columns: var(--r5-c1) minmax(0, 1fr); grid-template-rows: auto 1fr auto; align-items: start; max-width: none; }
-    .more-content > :nth-child(1) { grid-area: 1 / 1; }
-    .more-content > :nth-child(2) { grid-area: 1 / 2 / 3; }
-    .more-content > :nth-child(3) { grid-area: 2 / 1 / 4; }
-    .more-content > :nth-child(4) { grid-area: 3 / 2; }
+    .more-content { display: grid; grid-template-columns: minmax(0, var(--r5-w)) minmax(0, 1fr); align-items: start; max-width: none; padding-inline: 16px; gap: 16px 32px; }
+    .more-finder { grid-area: 1 / 1; }
+    .more-doors { grid-area: 2 / 1; }
+    .more-doors__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .more-device { grid-area: 3 / 1; }
+    .more-signout { grid-area: 4 / 1; }
+    .more-departments { grid-area: 1 / 2 / 5; }
+    .more-results { grid-area: 1 / 2 / 5; }
 
     /* ---- Analyses: the figures as tiles, the middle track m (12 px + two 10 px gaps = the 32 px gutter) on the hinge;
        the tiles of --l (two or three of --k) left of it, those of --r right. */
