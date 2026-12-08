@@ -17,13 +17,7 @@ app-purchase-list .pl-fill--ok{color:var(--ok);font-weight:650}
 app-purchase-list .pl-fill--warn{color:var(--warn);font-weight:650}
 app-purchase-list .pl-fill--bad{color:var(--danger);font-weight:650}
 
-/* ---- desk toolbar: the search gives way before the toolbar wraps (N10) */
-app-purchase-list .pl-search{flex:none;width:300px;min-width:0}
-/* Narrower windows: the placeholder still fits (264px), the title stays whole, the subtitle may truncate (N10). */
-@media (max-width:1180px){app-purchase-list .pl-search{width:266px}}
-@media (max-width:1100px){app-purchase-list .pl-search{width:236px}}
 app-purchase-list .pl-subbar{flex-wrap:wrap;row-gap:6px}
-app-purchase-list .pl-subbar__end b{font-weight:700}
 
 /* ---- desk table: the container name wraps and is never cut (B4); rows grow with it */
 app-purchase-list .pl-card{container:wk-pane/inline-size}
@@ -100,14 +94,3 @@ app-purchase-list .pl-loading{margin:0 var(--ios-inset)}
 /* ---- the new-calculation sheet: on a phone the iOS sheet body has no side padding of its own (its ios-groups bring theirs),
    so the plain fields, the supplier card and the container cards keep the 16 px gutter here; the desk sheet is unchanged. */
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {app-purchase-list .sheet--ios .pl-new{padding:0 var(--ios-inset,16px)}}
-/* Below 1280 px the desk toolbar's tools leave the subtitle 34-110 px: "8 containercalculaties" would only show cut.
-   The same count stands on the Inkooporders tab, so the line steps aside there. */
-@media (min-width: 1024px) and (max-width: 1279.98px), (min-width: 680px) and (max-width: 1279.98px) and (hover: hover) {app-purchase-list .appbar__sub{display:none}}
-app-purchase-list .pl-tracking-entry{padding-bottom:0}
-app-purchase-list .pl-tracking-link{display:flex;align-items:center;gap:12px;padding:13px 16px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);text-decoration:none}
-app-purchase-list .pl-tracking-link__icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:var(--rose-soft);color:var(--rose-dark)}
-app-purchase-list .pl-tracking-link>span:nth-child(2){flex:1;min-width:0}
-app-purchase-list .pl-tracking-link strong{display:block;font-size:13px;font-weight:750}
-app-purchase-list .pl-tracking-link small{display:block;font-size:11px;line-height:1.5;color:var(--muted);margin-top:2px}
-app-purchase-list .pl-tracking-link>app-icon{flex:none;color:var(--muted)}
-app-purchase-list .pl-tracking-link:focus-visible{outline:2px solid var(--rose);outline-offset:2px}

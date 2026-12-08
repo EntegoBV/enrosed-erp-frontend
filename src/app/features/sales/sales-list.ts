@@ -73,7 +73,7 @@ import {
   encapsulation: ViewEncapsulation.None,
   host: { hidden: '' },
   template: '',
-  styleUrl: '../../../styles/sales-list.scss',
+  styleUrls: ['../../../styles/sales-list.scss', '../../../styles/order-register.scss'],
 })
 export class SalesListStyles {}
 
@@ -92,16 +92,6 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
     <app-sales-list-styles />
     <app-page-header title="Verkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
-        <app-segmented class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="tabOptions()"
-                       [value]="docTab()" (changed)="switchTab($any($event))" />
-        <div class="wk-search sl-search">
-          <app-icon name="search" [size]="16" />
-          <input #searchField id="sales-search" type="search" data-page-search [placeholder]="compactBar() ? 'Zoek klant of nummer' : 'Zoek klant, factuur of container'"
-                 aria-label="Zoek klant, documentnummer of containerreferentie" autocomplete="off"
-                 [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="escapeSearch($event)" />
-          <kbd class="wk-kbd" aria-hidden="true">/</kbd>
-          <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
-        </div>
         <button class="btn btn--primary btn--sm" type="button" (click)="startNew()">
           @if (businessScope() === 'PARTNER') { Container kiezen } @else { <app-icon name="plus" [size]="16" />Nieuw }
         </button>
@@ -112,6 +102,30 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
     @if (desktop.active()) {
       <div class="content sl">
+        @if (ready()) {
+          <dl class="order-overview" aria-label="Overzicht van de selectie">
+            <div><dt>Documenten</dt><dd>{{ rows().length }}@if (activeFilterCount()) { <small>van {{ pile().length }}</small> }</dd></div>
+            @if (docTab() === 'OFFERTE') {
+              <div><dt>Waarde excl. btw</dt><dd>{{ shownMoney().offerEur | eur: 0 }}</dd></div>
+            } @else {
+              <div><dt>Openstaand</dt><dd>{{ shownMoney().openEur | eur: 0 }}</dd></div>
+              @if (shownMoney().overdueEur > 0) { <div><dt>Vervallen</dt><dd class="sl-warn">{{ shownMoney().overdueEur | eur: 0 }}</dd></div> }
+              @if (shownMoney().tegoedEur > 0) { <div><dt>Tegoeden</dt><dd>{{ shownMoney().tegoedEur | eur: 0 }}</dd></div> }
+            }
+          </dl>
+        }
+        <div class="order-tools">
+          <app-segmented class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="tabOptions()"
+                         [value]="docTab()" (changed)="switchTab($any($event))" />
+          <div class="wk-search sl-search">
+            <app-icon name="search" [size]="16" />
+            <input #searchField id="sales-search" type="search" data-page-search [placeholder]="compactBar() ? 'Zoek klant of nummer' : 'Zoek klant, factuur of container'"
+                   aria-label="Zoek klant, documentnummer of containerreferentie" autocomplete="off"
+                   [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="escapeSearch($event)" />
+            <kbd class="wk-kbd" aria-hidden="true">/</kbd>
+            <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
+          </div>
+        </div>
         <!-- Soort verkoop, the status chips with their counts (they follow the search), the tab's own toggles, the customer;
              at the end what the shown documents still hold. -->
         <div #subbar class="wk-subbar sl-subbar">
@@ -158,12 +172,6 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                 }
               </select>
             </span>
-          }
-          <!-- The counts and sums only once the list is known: while it loads or failed they would read '0' and '€ 0'.
-               'n van m' only when something narrows the list (else the tab and 'Alle' say it) and 'Open' as on the rows:
-               at 1080 the Facturen subbar keeps to two lines. -->
-          @if (ready()) {
-            <span class="wk-subbar__end sl-subbar__end">@if (activeFilterCount()) { {{ rows().length }} van {{ pile().length }} · }@if (docTab() === 'OFFERTE') { Waarde <b>{{ shownMoney().offerEur | eur: 0 }}</b> excl. btw } @else { Open <b [class.sl-warn]="shownMoney().overdueEur > 0">{{ shownMoney().openEur | eur: 0 }}</b>@if (shownMoney().overdueEur > 0) { · Vervallen <span class="sl-warn sl-nw">{{ shownMoney().overdueEur | eur: 0 }}</span> }@if (shownMoney().tegoedEur > 0) { · Tegoeden <span class="sl-nw">{{ shownMoney().tegoedEur | eur: 0 }}</span> } }</span>
           }
           @if (activeFilterCount()) {
             <button class="wk-btn wk-btn--ghost wk-btn--sm sl-clear" type="button" (click)="clearFilters()">Filters wissen</button>
@@ -322,7 +330,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           </div>
           <button class="sl-filter" type="button" aria-haspopup="dialog" [class.sl-filter--on]="sheetFilterCount() > 0"
                   [attr.aria-label]="sheetFilterCount() ? 'Filters, ' + sheetFilterCount() + ' actief' : 'Filters'" (click)="filtersOpen.set(true)">
-            <app-icon name="filter" [size]="20" />
+            <app-icon name="filter" [size]="20" /><span class="order-filter-label">Filters</span>
             @if (sheetFilterCount(); as active) { <span class="sl-filter__badge" aria-hidden="true">{{ active }}</span> }
           </button>
         </div>
@@ -360,8 +368,13 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           <div id="sales-document-results" role="tabpanel" [attr.aria-label]="docTab() === 'OFFERTE' ? 'Offertes' : docTab() === 'FACTUUR' ? 'Facturen' : 'Archief'">
             @for (section of customerSections(); track section.id) {
               <section class="ios-section sl-section">
-                <div class="ios-section__head"><span class="sl-customer" role="heading" aria-level="2">{{ section.name }}</span><span class="ios-section__trail">{{ section.count }}</span></div>
-                <div class="ios-group">
+                <h2 class="order-fold">
+                  <button type="button" [attr.aria-expanded]="!folded(section.id)" [attr.aria-controls]="'customer-rows-' + section.id" (click)="toggleFold(section.id)">
+                    <span class="sl-customer">{{ section.name }}</span><span class="order-fold__count">{{ section.count }}</span>
+                    <app-icon name="chevron-down" [size]="16" />
+                  </button>
+                </h2>
+                <div class="ios-group" [id]="'customer-rows-' + section.id" [hidden]="folded(section.id)">
                   @for (entry of section.entries; track entry.key) {
                     @if (entry.kind === 'PARTNER_CONTAINER') {
                       <!-- The container inside its customer, with a document's anatomy: its name, 'Partnercontainer · n facturen'
@@ -1137,7 +1150,7 @@ export class SalesList {
     this.restoreFolds();
     if (typeof matchMedia === 'function') {
       const destroyRef = inject(DestroyRef);
-      for (const [query, target] of [['(max-width: 1100px)', this.compactBar], ['(max-width: 389px)', this.smallPhone]] as const) {
+      for (const [query, target] of [['(max-width: 1100px)', this.compactBar], ['(max-width: 480px)', this.smallPhone]] as const) {
         const media = matchMedia(query);
         const follow = (): void => target.set(media.matches);
         follow();
@@ -1803,7 +1816,7 @@ export class SalesList {
   readonly attentionOnly = signal(false);
   /** Up to 1100px wide the toolbar is tight: the search gets a shorter placeholder so neither it nor the title is cut. */
   readonly compactBar = signal(false);
-  /** Phones under 390px: the phone search reads like the compact desk; at 375 the full placeholder (228 px) lost its last letters. */
+  /** On small phones the short prompt leaves room for the visible filter label. */
   readonly smallPhone = signal(false);
   readonly keepEuro = keepEuro;
   readonly dayParts = dayParts;

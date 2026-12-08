@@ -1,0 +1,97 @@
+/* Shared by the two lazy register pages. The original amount calculations
+   and product-specific table columns remain with their list. */
+:is(app-sales-list, app-purchase-list) {
+  .order-overview {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 0 18px;
+    padding: 14px 0;
+    border-block: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .order-overview > div {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding-inline: clamp(14px, 2vw, 28px);
+    border-inline-start: 1px solid var(--line);
+  }
+  .order-overview > div:first-child {
+    border-left: 3px solid #b19359;
+  }
+  .order-overview dt { color: var(--muted); font-size: 12px; font-weight: 580; }
+  .order-overview dd {
+    margin: 3px 0 0;
+    color: var(--ink);
+    font-size: clamp(20px, 2vw, 28px);
+    font-weight: 620;
+    line-height: 1.15;
+    letter-spacing: -.04em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .order-overview dd.sl-warn { color: var(--warn); }
+  .order-overview dd small { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  .order-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+  .order-tools .wk-search { flex: 1 1 190px; width: auto; max-width: 360px; margin-left: auto; }
+  .order-tools .wk-search input { height: 38px; background: var(--surface); }
+  .order-tools__tracking {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--rose-dark);
+    font-size: 13px;
+    font-weight: 650;
+    text-decoration: none;
+  }
+  .order-tools__tracking:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+  .order-tools .wk-seg { height: 38px; }
+  .wk-group:is(.sl-group, .pl-group) { background: var(--surface-2); border-top: 1px solid var(--line); }
+  .wk-group:is(.sl-group, .pl-group) .wk-group__label { border-left: 2px solid #b19359; padding-left: 8px; }
+  .order-fold { margin: 0 var(--ios-inset) 0; }
+  .order-fold button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px 10px 0 0;
+    background: var(--surface-2);
+    color: var(--ink-2);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .order-fold button[aria-expanded='false'] { border-radius: 10px; }
+  .order-fold button[aria-expanded='false'] app-icon { transform: rotate(-90deg); }
+  .order-fold button:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+  .order-fold__count {
+    min-width: 24px;
+    margin-left: auto;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--muted);
+    background: var(--surface);
+    text-align: center;
+    font: 650 12px/1.5 var(--font, sans-serif);
+    font-variant-numeric: tabular-nums;
+  }
+  .order-fold + .ios-group { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; }
+  .order-fold + .ios-group[hidden] { display: none; }
+  .order-filter-label { display: none; }
+  .order-mobile-tracking { display: flex; justify-content: flex-end; margin: -4px var(--ios-inset) 10px; }
+  .order-mobile-tracking .order-tools__tracking { min-height: 44px; padding: 0 2px 0 10px; border: 0; background: none; }
+  .ios-search__field:has(input[data-page-search]) { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  @media (min-width: 375px) {
+    :is(.pl-filter, .sl-filter) { display: flex; width: auto; min-width: 60px; padding: 0 10px; justify-content: center; gap: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .order-filter-label { display: inline; font-size: 12px; font-weight: 650; }
+  }
+}

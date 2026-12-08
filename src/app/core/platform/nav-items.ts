@@ -171,11 +171,15 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
 ];
 
-/** The workspace doors: in the sidebar under the groups, on Meer under "Snel naar". */
+/** Mail is a primary staff destination on both desktop rails. */
+export const NAV_MAIL: NavItem = {
+  id: 'mail', label: 'Mail', icon: 'mail', link: '/mail', tone: 'accent', countKey: 'inboxOpen',
+  railMain: true, newUntil: '2027-03-01', hint: 'Mail van klanten en leveranciers, als eigen app',
+};
+
+/** All workspace doors in the directory. */
 export const NAV_WORKSPACES: readonly NavItem[] = [
-  /* The mail app: an app of its own beside the ERP (features/inbox/mail-app.ts); its count is what waits on us there. */
-  { id: 'mail', label: 'Mail', short: 'Mail', icon: 'mail', link: '/mail', tone: 'accent', countKey: 'inboxOpen', newUntil: '2027-03-01',
-    hint: 'Mail van klanten en leveranciers, als eigen app' },
+  NAV_MAIL,
   { id: 'files', label: 'Documenten & media', short: 'Media', icon: 'media', link: '/files', tone: 'plum',
     hint: 'Foto’s, PDF’s en bestanden beheren en delen' },
   { id: 'costs', label: 'Kosten & bank', short: 'Kosten', icon: 'exchange', link: '/costs', tone: 'green',

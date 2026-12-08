@@ -49,7 +49,7 @@ import {
   encapsulation: ViewEncapsulation.None,
   host: { hidden: '' },
   template: '',
-  styleUrl: '../../../styles/purchase-list.scss',
+  styleUrls: ['../../../styles/purchase-list.scss', '../../../styles/order-register.scss'],
 })
 export class PurchaseListStyles {}
 
@@ -69,29 +69,37 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
     <app-purchase-list-styles />
     <app-page-header title="Inkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
-        <app-segmented class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
-                       [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
-        <div class="wk-search pl-search">
-          <app-icon name="search" [size]="16" />
-          <input #searchField type="search" data-page-search [placeholder]="compactBar() ? 'Zoek container of PO' : 'Zoek container, PO of leverancier'" aria-label="Inkooporders zoeken"
-                 autocomplete="off" [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="escapeSearch($event)" />
-          <kbd class="wk-kbd" aria-hidden="true">/</kbd>
-          <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
-        </div>
         <button class="btn btn--primary btn--sm" type="button" (click)="startNew()"><app-icon name="plus" [size]="16" />Nieuw</button>
       }
     </app-page-header>
 
-    <div class="content pl-tracking-entry">
-      <a class="pl-tracking-link" routerLink="/purchasing/tracking">
-        <span class="pl-tracking-link__icon"><app-icon name="globe" [size]="21" /></span>
-        <span><strong>Track &amp; trace</strong><small>Containerstatus, aankomst en locatie op de kaart</small></span>
-        <app-icon name="chevron-right" [size]="17" />
+    <ng-template #trackingLink>
+      <a class="order-tools__tracking" routerLink="/purchasing/tracking">
+        <app-icon name="globe" [size]="17" />Track &amp; trace<app-icon name="arrow-out" [size]="14" />
       </a>
-    </div>
+    </ng-template>
 
     @if (desktop.active()) {
       <div class="content pl">
+        @if (ready()) {
+          <dl class="order-overview" aria-label="Overzicht van de selectie">
+            <div><dt>Containers</dt><dd>{{ filtered().length }}@if (filtered().length !== pile().length) { <small>van {{ pile().length }}</small> }</dd></div>
+            <div><dt>Nu te betalen</dt><dd>{{ shownSums().nowEur | eur: 0 }}</dd></div>
+            <div><dt>Later te betalen</dt><dd>{{ shownSums().laterEur | eur: 0 }}</dd></div>
+          </dl>
+        }
+        <div class="order-tools">
+          <app-segmented class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
+                         [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
+          <div class="wk-search pl-search">
+            <app-icon name="search" [size]="16" />
+            <input #searchField type="search" data-page-search [placeholder]="compactBar() ? 'Zoek container of PO' : 'Zoek container, PO of leverancier'" aria-label="Inkooporders zoeken"
+                   autocomplete="off" [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="escapeSearch($event)" />
+            <kbd class="wk-kbd" aria-hidden="true">/</kbd>
+            <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
+          </div>
+          <ng-container *ngTemplateOutlet="trackingLink" />
+        </div>
         <!-- Status chips with their counts (they follow the search), and what the shown containers still ask. -->
         <div class="wk-subbar pl-subbar">
           <div class="wk-chips" role="group" aria-label="Filter op status">
@@ -101,10 +109,6 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
                       (click)="statusFilter.set(chip.key)">{{ chip.label }} @if (ready()) { <span class="wk-seg__count">{{ chip.count }}</span> }</button>
             }
           </div>
-          <!-- The counts and sums only once the list is known: while it loads or failed they would read '0' and '€ 0'. -->
-          @if (ready()) {
-            <span class="wk-subbar__end pl-subbar__end">{{ filtered().length }} van {{ pile().length }} · Nu te betalen <b class="pl-warn pl-nw">{{ shownSums().nowEur | eur: 0 }}</b> · Later <span class="pl-nw">{{ shownSums().laterEur | eur: 0 }}</span></span>
-          }
         </div>
 
         @if (loadError(); as error) {
@@ -233,7 +237,7 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
             }
           </div>
           <span class="pl-filter" [class.pl-filter--on]="statusFilter() !== 'ALL'">
-            <app-icon name="filter" [size]="20" />
+            <app-icon name="filter" [size]="20" /><span class="order-filter-label">Filters</span>
             @if (statusFilter() !== 'ALL') { <span class="pl-filter__badge" aria-hidden="true">{{ filtered().length }}</span> }
             <select class="pl-filter__native" aria-label="Filter op status" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
               @for (chip of chips(); track chip.key) {
@@ -242,6 +246,8 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
             </select>
           </span>
         </div>
+
+        <div class="order-mobile-tracking"><ng-container *ngTemplateOutlet="trackingLink" /></div>
 
         @if (loadError(); as error) {
           <app-load-error [message]="error" [busy]="loading()" (retry)="reload()" />
@@ -252,8 +258,13 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
         } @else {
           @for (group of supplierSections(); track group.supplierId) {
             <section class="ios-section pl-section">
-              <div class="ios-section__head"><span class="pl-supplier" role="heading" aria-level="2">{{ group.name }}</span><span class="ios-section__trail">{{ group.rows.length }}</span></div>
-              <div class="ios-group">
+              <h2 class="order-fold">
+                <button type="button" [attr.aria-expanded]="!folded(group.supplierId)" [attr.aria-controls]="'supplier-rows-' + group.supplierId" (click)="toggleFold(group.supplierId)">
+                  <span class="pl-supplier">{{ group.name }}</span><span class="order-fold__count">{{ group.rows.length }}</span>
+                  <app-icon name="chevron-down" [size]="16" />
+                </button>
+              </h2>
+              <div class="ios-group" [id]="'supplier-rows-' + group.supplierId" [hidden]="folded(group.supplierId)">
                 @for (row of group.rows; track row.order.id) {
                   @let pay = paymentOf(row);
                   @let trail = trailOf(row);
@@ -604,7 +615,7 @@ export class PurchaseList {
 
   /** Up to 1100px wide the toolbar is tight: the search gets a shorter placeholder so neither it nor the title is cut (N10). */
   readonly compactBar = signal(false);
-  /** Phones under 375px: 'Zoek container, PO of product' would lose its last letters, so the phone search reads like the compact desk. */
+  /** On small phones the short prompt leaves room for the visible filter label. */
   readonly smallPhone = signal(false);
 
   constructor() {
@@ -622,7 +633,7 @@ export class PurchaseList {
     });
     if (typeof matchMedia === 'function') {
       const destroyRef = inject(DestroyRef);
-      for (const [query, target] of [['(max-width: 1100px)', this.compactBar], ['(max-width: 374px)', this.smallPhone]] as const) {
+      for (const [query, target] of [['(max-width: 1100px)', this.compactBar], ['(max-width: 480px)', this.smallPhone]] as const) {
         const media = matchMedia(query);
         const follow = (): void => target.set(media.matches);
         follow();
