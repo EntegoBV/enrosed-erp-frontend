@@ -1,7 +1,8 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
-import { InboxApi, type InboxMessage } from '../../core/api/inbox-api';
+import type { ChatMessage } from '../../core/api/chat-api';
+import { InboxApi } from '../../core/api/inbox-api';
 import { Icon } from '../../shared/icon';
 
 /** A stretch of plain mail text: words, or a link the reader can follow. */
@@ -36,28 +37,37 @@ function linkify(text: string): TextPart[] {
  * mail app does. Pictures that travel inside the mail (a logo in a signature) are fetched with our own login and
  * shown at once. The quoted earlier mail stays folded behind "•••". Plain-text mail is drawn as text, with its
  * links clickable.
- * In a chat bubble (`fit`) the frame is only as wide as its text wants to be, so a two-line answer makes a small
- * bubble; `sized` tells the conversation each time the height settled, so it can keep its place at the newest mail.
+ * In a chat a mail arrives as a shell first (round 7): its first words stand until the chat has asked for the body.
+ * The frame itself is made only once the bubble came near the view (`near`; it then stays), and it is written again
+ * only when the mail's HTML or the picture rule changed, never because the chat handed in a fresh object of the same
+ * mail. In a bubble (`fit`) the frame is only as wide as its text wants to be, so a two-line answer makes a small
+ * bubble; `sized` tells the chat each time the height settled, so it can keep its place.
  */
 @Component({
   selector: 'app-inbox-body',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
-  host: { '[class.is-fit]': 'fit() && !!message().bodyHtml && message().bodyReady' },
+  host: { '[class.is-fit]': 'fit() && drawn() && !!html()' },
   template: `
     @let mail = message();
-    @if (!mail.bodyReady) {
+    @if (!mail.bodyLoaded) {
+      <p class="ibx-body__text">{{ mail.snippet }}</p>
+    } @else if (!mail.bodyReady) {
       <p class="ibx-body__text">{{ mail.snippet }}</p>
       <p class="ibx-body__note">De volledige tekst is niet uit de mailbox gelezen.</p>
-    } @else if (mail.bodyHtml) {
-      @if (remoteImages() && !imagesShown()) {
-        <button class="ibx-body__chip" type="button" (click)="showImages.set(true)"><app-icon name="image" [size]="14" />Afbeeldingen tonen</button>
-      }
-      <iframe #frame class="ibx-body__frame" title="Tekst van het bericht" scrolling="no" referrerpolicy="no-referrer"
-              sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" [style.height.px]="height()"></iframe>
-      @if (mail.hasQuote) {
-        <button class="ibx-body__more" type="button" [attr.aria-expanded]="quoteOpen()" (click)="quoteOpen.set(!quoteOpen())"
-                [attr.aria-label]="quoteOpen() ? 'Eerdere berichten verbergen' : 'Eerdere berichten tonen'">•••</button>
+    } @else if (html()) {
+      @if (drawn()) {
+        @if (remoteImages() && !imagesShown()) {
+          <button class="ibx-body__chip" type="button" (click)="showImages.set(true)"><app-icon name="image" [size]="14" />Afbeeldingen tonen</button>
+        }
+        <iframe #frame class="ibx-body__frame" title="Tekst van het bericht" scrolling="no" referrerpolicy="no-referrer"
+                sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" [style.height.px]="height()"></iframe>
+        @if (mail.hasQuote) {
+          <button class="ibx-body__more" type="button" [attr.aria-expanded]="quoteOpen()" (click)="quoteOpen.set(!quoteOpen())"
+                  [attr.aria-label]="quoteOpen() ? 'Eerdere berichten verbergen' : 'Eerdere berichten tonen'">•••</button>
+        }
+      } @else {
+        <p class="ibx-body__text">{{ mail.snippet }}</p>
       }
     } @else {
       <p class="ibx-body__text">@for (part of text(); track $index) {@if (part.url) {<a [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else {{{ part.text }}}}</p>
@@ -96,9 +106,11 @@ export class InboxBody {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
 
-  readonly message = input.required<InboxMessage>();
+  readonly message = input.required<ChatMessage>();
   /** Inside a chat bubble: the frame is as wide as its text, so short mail makes a small bubble. */
   readonly fit = input(false);
+  /** The bubble is near the view. An HTML mail gets its frame from then on; it is not taken away when the bubble leaves again. */
+  readonly near = input(true);
   /** The height settled (first paint, a picture that arrived, a fold that opened). */
   readonly sized = output<void>();
   /** The width the text asks for, in px, once measured. */
@@ -110,11 +122,28 @@ export class InboxBody {
   /** Asked for, or a mail the ERP made itself (a quote, an invoice): its pictures are our own, nobody counts the look. */
   readonly imagesShown = computed(() => this.showImages() || !!this.message().erpDocumentId);
   readonly quoteOpen = signal(false);
+  /**
+   * True from the first time the bubble was near the view, and from then on. A latch read while the template is
+   * drawn, so a mail that is near at its first paint has its frame in that paint and not one later.
+   */
+  readonly drawn = computed(() => {
+    if (this.near()) this.wasNear = true;
+    return this.wasNear;
+  });
+  private wasNear = false;
 
+  /**
+   * The mail's HTML once its body is here and readable, else null. A string, so the frame's effect below runs again
+   * only when the text itself changed: a new object of the same mail (read meanwhile, a translation kept) writes nothing.
+   */
+  readonly html = computed(() => {
+    const mail = this.message();
+    return mail.bodyLoaded && mail.bodyReady ? mail.bodyHtml : null;
+  });
   readonly text = computed(() => linkify(this.message().bodyText ?? this.message().snippet ?? ''));
   /** True when the mail points at pictures on other servers, which stay away until asked for. */
   readonly remoteImages = computed(() => {
-    const html = this.message().bodyHtml ?? '';
+    const html = this.html() ?? '';
     return /<img\b[^>]*\ssrc\s*=\s*["']?https?:/i.test(html) || /url\(\s*["']?https?:/i.test(html) || /\sbackground\s*=\s*["']?https?:/i.test(html);
   });
 
@@ -125,12 +154,12 @@ export class InboxBody {
   private frameRequest = 0;
 
   constructor() {
-    /* The frame's document: written again when the mail changes or pictures are allowed. */
+    /* The frame's document: written when the frame is made, and again when the mail's HTML changes or pictures are allowed. */
     effect(() => {
       const frame = this.frame()?.nativeElement;
-      const html = this.message().bodyHtml;
+      const html = this.html();
       const images = this.imagesShown();
-      if (!frame || !html || !this.message().bodyReady) return;
+      if (!frame || !html) return;
       untracked(() => this.render(frame, html, images));
     });
     /* Folding the quote is a class on the frame's body, then the height follows. */
@@ -143,7 +172,7 @@ export class InboxBody {
       untracked(() => this.measure());
     });
     afterNextRender(() => {
-      if (!this.message().bodyHtml) this.sized.emit();
+      if (!this.html()) this.sized.emit();
       /* The pane can change width (a resized window, an unfolded phone): the fit and the height follow. */
       if (typeof ResizeObserver === 'undefined') return;
       /* Measured on the next frame, never inside the observer's own round: a size it changes there would loop. */

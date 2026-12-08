@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import {
-  InboxApi, type InboxPartyMatch, type InboxRemember, type InboxThreadDetail,
-} from '../../core/api/inbox-api';
+import { ChatApi, type ChatKey } from '../../core/api/chat-api';
+import { InboxApi, type InboxPartyMatch, type InboxRemember } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Icon } from '../../shared/icon';
@@ -14,10 +13,11 @@ import { PARTY_LABEL } from './inbox-model';
 const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|aol|gmx|web|t-online|proton|protonmail|telenet|skynet|proximus|scarlet|ziggo|kpnmail|hetnet|home|planet|xs4all|orange|wanadoo|free|sfr|laposte|libero)\./i;
 
 /**
- * "Koppelen": says which customer, supplier or prospect a conversation belongs to when the address was not known.
- * One search over all three, then how long the answer holds: for this address from now on (the default: the next
- * mail from this person lands with the same company by itself), for everyone at the company's own domain, or for
- * this conversation only.
+ * "Koppelen": says which customer, supplier, prospect or contact a chat's mail belongs to when the address was not
+ * known (or was linked to the wrong one). One search over all four kinds, then how long the answer holds: for this
+ * address from now on (the default: the next mail from this person lands with the same relation by itself), for
+ * everyone at the company's own domain, or for the mail that is there now only. Someone we do not know yet becomes
+ * a new contact (the accountant, a carrier) or a new customer; the chat makes the form and links it.
  */
 @Component({
   selector: 'app-inbox-link-sheet',
@@ -28,8 +28,8 @@ const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|
       <div body class="ibx-link">
         <div [class]="desktop.active() ? 'wk-search ibx-link__search' : 'ios-search__field ibx-link__search'">
           <app-icon name="search" [size]="desktop.active() ? 16 : 17" />
-          <input #field type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek klant, leverancier of prospect"
-                 aria-label="Zoek klant, leverancier of prospect" [value]="query()" (input)="search($any($event.target).value)" />
+          <input #field type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek op naam of adres"
+                 aria-label="Zoek klant, leverancier, prospect of contact" [value]="query()" (input)="search($any($event.target).value)" />
         </div>
         @if (error(); as message) { <p class="ibx-link__note ibx-link__note--error" role="alert">{{ message }}</p> }
         @if (matches().length) {
@@ -54,9 +54,12 @@ const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|
         }
       </div>
       <div foot class="ibx-link__foot">
-        <button class="btn ibx-link__new" type="button" [disabled]="saving()" (click)="create.emit()">Nieuwe klant</button>
+        <span class="ibx-link__new">
+          <button class="btn" type="button" [disabled]="saving()" (click)="createContact.emit()">Nieuw contact</button>
+          <button class="btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()">Nieuwe klant</button>
+        </span>
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="!picked() || saving()" (click)="save()">{{ saving() ? 'Koppelen…' : 'Koppelen' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="!picked() || saving()" (click)="save()">Koppelen</button>
       </div>
     </app-sheet>
   `,
@@ -82,7 +85,7 @@ const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|
     .ibx-link__keep-label { color: var(--muted); font-size: 12.5px; font-weight: 600; }
     .ibx-link__keep app-segmented { width: 100%; }
     .ibx-link__foot { display: flex; justify-content: flex-end; gap: 10px; width: 100%; }
-    .ibx-link__new { margin-right: auto; }
+    .ibx-link__new { display: flex; gap: 10px; margin-right: auto; }
     @media (hover: hover) { .ibx-link__row:hover { background: var(--surface-2); } .ibx-link__row[aria-selected='true']:hover { background: var(--rose-soft); } }
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
       .ibx-link__foot { flex-wrap: wrap; }
@@ -94,13 +97,19 @@ const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|
 })
 export class InboxLinkSheet {
   readonly desktop = inject(DesktopViewport);
-  private readonly api = inject(InboxApi);
+  private readonly inbox = inject(InboxApi);
+  private readonly chats = inject(ChatApi);
   private readonly ui = inject(Ui);
 
-  readonly thread = input.required<InboxThreadDetail>();
-  readonly linked = output<InboxThreadDetail>();
-  /** The person who wrote is nobody we know yet: the host opens a new customer with their name and address. */
-  readonly create = output<void>();
+  /** The chat whose mail is linked. */
+  readonly chatKey = input.required<ChatKey>();
+  /** The addresses on the other side of this chat: one for a chat nobody linked yet, maybe several for a relation's. */
+  readonly emails = input<readonly string[]>([]);
+  /** The chat's mail belongs to that relation now: the key it has from here on, and the name to say so. */
+  readonly linked = output<{ key: ChatKey; name: string }>();
+  /** The person who wrote is nobody we know yet: the host opens a new contact, or a new customer, with their name and address. */
+  readonly createContact = output<void>();
+  readonly createCustomer = output<void>();
   readonly closed = output<void>();
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
@@ -116,17 +125,18 @@ export class InboxLinkSheet {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private version = 0;
 
-  /** The company's own domain of the person who wrote, or null for a public mail provider. */
+  /** The company's own domain when every address of the chat shares it; null for a public mail provider or a mix. */
   private readonly domain = computed(() => {
-    const email = this.thread().counterpartEmail;
-    const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
+    const domains = new Set(this.emails().map((email) => email.slice(email.lastIndexOf('@') + 1).toLowerCase()));
+    if (domains.size !== 1) return null;
+    const [domain] = domains;
     return domain && !PUBLIC_DOMAIN.test(domain) ? domain : null;
   });
 
   readonly rememberOptions = computed<SegmentOption[]>(() => {
     const domain = this.domain();
     return [
-      { id: 'ADDRESS', label: 'Dit adres' },
+      { id: 'ADDRESS', label: this.emails().length > 1 ? 'Deze adressen' : 'Dit adres' },
       ...(domain ? [{ id: 'DOMAIN', label: `@${domain}` }] : []),
       { id: 'NONE', label: 'Alleen nu' },
     ];
@@ -165,7 +175,7 @@ export class InboxLinkSheet {
   private async run(text: string): Promise<void> {
     const version = ++this.version;
     try {
-      const matches = await this.api.parties(text);
+      const matches = await this.inbox.parties(text);
       if (version !== this.version) return;
       this.matches.set(matches);
       this.error.set(null);
@@ -187,9 +197,8 @@ export class InboxLinkSheet {
     if (!party || this.saving()) return;
     this.saving.set(true);
     try {
-      const detail = await this.api.link(this.thread().id, { type: party.type, id: party.id }, this.remember());
-      this.ui.toast(`Gekoppeld aan ${party.name}`);
-      this.linked.emit(detail);
+      const next = await this.chats.link(this.chatKey(), { type: party.type, id: party.id }, this.remember());
+      this.linked.emit({ key: next.key, name: party.name });
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Koppelen is niet gelukt.'), 'err');
     } finally {
