@@ -119,106 +119,113 @@ interface ProductSwipe {
 
     @if (desktop.active()) {
       <div class="content pl-content">
-        <div class="wk-subbar pl-subbar">
-          <div class="pl-subbar__chips" role="group" aria-label="Categorie">
-            @if (categoriesFolded()) {
+        @if (categoryIndex()) {
+          <aside class="pl-index" aria-label="Productcategorieën">
+            <h2>Categorieën</h2>
+            <div class="pl-index__items">
+              <button type="button" [attr.aria-pressed]="categoryFilter() === null" (click)="setCategory(null)">
+                Alle producten <span>{{ products().length }}</span>
+              </button>
+              @for (chip of categoryChips(); track chip.key) {
+                <button type="button" [attr.aria-pressed]="categoryFilter() === chip.id" (click)="setCategory(chip.id)">
+                  {{ chip.label }} <span>{{ chip.count }}</span>
+                </button>
+              }
+            </div>
+          </aside>
+        }
+        <div class="pl-results">
+          <div class="wk-subbar pl-subbar">
+            @if (!categoryIndex()) {
               <button class="wk-chip" type="button" aria-haspopup="menu" [attr.aria-pressed]="categoryFilter() !== null"
                       (click)="openMenu('category', $event)">{{ categoryChipLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
-            } @else {
-              <button class="wk-chip" type="button" [attr.aria-pressed]="categoryFilter() === null" (click)="setCategory(null)">
-                Alle <span class="pl-chip-count">{{ chipTotal() }}</span></button>
-              @for (chip of categoryChips(); track chip.key) {
-                <button class="wk-chip" type="button" [attr.aria-pressed]="categoryFilter() === chip.id" (click)="setCategory(chip.id)">
-                  {{ chip.label }} <span class="pl-chip-count">{{ chip.count }}</span></button>
-              }
             }
+            @if (attentionCount() !== null) {
+              <button class="wk-chip tone-warn" type="button" [attr.aria-pressed]="statusFilter() === 'NEEDS_WORK'" (click)="toggleAttention()">
+                Aandacht <span class="pl-chip-count">{{ attentionCount() }}</span></button>
+            }
+            <button class="wk-chip" type="button" aria-haspopup="menu" [attr.aria-pressed]="statusFilter() !== 'ALL' && statusFilter() !== 'NEEDS_WORK'"
+                    [disabled]="familyLoading() || familyLoadError()" (click)="openMenu('status', $event)">
+              {{ statusChipLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
+            <div class="wk-subbar__end pl-subbar__end">
+              <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" aria-haspopup="menu" (click)="openMenu('sort', $event)">
+                <app-icon name="order" [size]="14" />{{ sortButton() }}</button>
+              @if (!loading()) { <span class="pl-subbar__count">{{ filtered().length }} van {{ products().length }}</span> }
+              @if (hasFilters()) { <button class="wk-link" type="button" (click)="resetFilters()">Filters wissen</button> }
+            </div>
           </div>
-          <span class="pl-subbar__sep" aria-hidden="true"></span>
-          @if (attentionCount() !== null) {
-            <button class="wk-chip tone-warn" type="button" [attr.aria-pressed]="statusFilter() === 'NEEDS_WORK'" (click)="toggleAttention()">
-              Aandacht <span class="pl-chip-count">{{ attentionCount() }}</span></button>
+
+          @if (familyLoadError()) {
+            <div class="family-load-warning pl-warning" role="alert">
+              <span>Publicatiestatus en varianten zijn niet geladen.</span>
+              <button class="wk-btn wk-btn--sm" type="button" [class.is-busy]="familyLoading()" [disabled]="familyLoading()"
+                      (click)="retryFamilies()"><app-icon name="refresh" [size]="13" />Opnieuw proberen</button>
+            </div>
           }
-          <button class="wk-chip" type="button" aria-haspopup="menu" [attr.aria-pressed]="statusFilter() !== 'ALL' && statusFilter() !== 'NEEDS_WORK'"
-                  [disabled]="familyLoading() || familyLoadError()" (click)="openMenu('status', $event)">
-            {{ statusChipLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
-          <div class="wk-subbar__end pl-subbar__end">
-            <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" aria-haspopup="menu" (click)="openMenu('sort', $event)">
-              <app-icon name="order" [size]="14" />{{ sortButton() }}</button>
-            @if (!loading()) { <span class="pl-subbar__count">{{ filtered().length }} van {{ products().length }}</span> }
-            @if (hasFilters()) { <button class="wk-link" type="button" (click)="resetFilters()">Filters wissen</button> }
-          </div>
-        </div>
+          @if (incomingFailed()) {
+            <div class="family-load-warning pl-warning" role="status">
+              <span>Onderweg is niet geladen.</span>
+              <button class="wk-btn wk-btn--sm" type="button" [class.is-busy]="incomingLoading()" [disabled]="incomingLoading()"
+                      (click)="retryIncoming()"><app-icon name="refresh" [size]="13" />Opnieuw proberen</button>
+            </div>
+          }
 
-        @if (familyLoadError()) {
-          <div class="family-load-warning pl-warning" role="alert">
-            <span>Publicatiestatus en varianten zijn niet geladen.</span>
-            <button class="wk-btn wk-btn--sm" type="button" [class.is-busy]="familyLoading()" [disabled]="familyLoading()"
-                    (click)="retryFamilies()"><app-icon name="refresh" [size]="13" />Opnieuw proberen</button>
-          </div>
-        }
-        @if (incomingFailed()) {
-          <div class="family-load-warning pl-warning" role="status">
-            <span>Onderweg is niet geladen.</span>
-            <button class="wk-btn wk-btn--sm" type="button" [class.is-busy]="incomingLoading()" [disabled]="incomingLoading()"
-                    (click)="retryIncoming()"><app-icon name="refresh" [size]="13" />Opnieuw proberen</button>
-          </div>
-        }
-
-        @if (loadError(); as error) {
-          <div class="wk-card"><app-load-error [message]="error" [busy]="loading()" (retry)="reload()" /></div>
-        } @else if (loading()) {
-          <div class="wk-card pl-card"><app-skeleton kind="table" [rows]="8" /></div>
-        } @else if (!sections().length && !demoGroups().length) {
-          <div class="wk-card">
-            @if (products().length) {
-              <div class="wk-empty">
-                <div class="wk-empty__icon"><app-icon name="search" [size]="22" /></div>
-                <h2 class="wk-empty__title">Geen producten gevonden</h2>
-                <p class="wk-empty__text">Pas je zoekopdracht of filters aan.</p>
-                <div class="wk-empty__actions"><button class="wk-btn" type="button" (click)="resetFilters()">Filters wissen</button></div>
-              </div>
-            } @else {
-              <div class="wk-empty">
-                <div class="wk-empty__icon"><app-icon name="products" [size]="22" /></div>
-                <h2 class="wk-empty__title">Nog geen producten</h2>
-                <p class="wk-empty__text">Voeg je eerste product toe; kleuren en maten hang je daarna aan de reeks.</p>
-                <div class="wk-empty__actions"><a class="wk-btn wk-btn--primary" routerLink="/products/new">+ Nieuw product</a></div>
-              </div>
-            }
-          </div>
-        } @else if (wide()) {
-          <div class="wk-card pl-card mo-fade">
-            <app-product-list-table [host]="this" />
-          </div>
-        } @else {
-          <!-- 680–899: the phone rows in cards, a section per category. -->
-          @for (section of sections(); track section.key) {
-            <section class="pl-msection">
-              @if (section.name !== null) {
-                <h2 class="pl-msection__head">{{ section.name }} <small>{{ section.count }}</small></h2>
+          @if (loadError(); as error) {
+            <div class="wk-card"><app-load-error [message]="error" [busy]="loading()" (retry)="reload()" /></div>
+          } @else if (loading()) {
+            <div class="wk-card pl-card"><app-skeleton kind="table" [rows]="8" /></div>
+          } @else if (!sections().length && !demoGroups().length) {
+            <div class="wk-card">
+              @if (products().length) {
+                <div class="wk-empty">
+                  <div class="wk-empty__icon"><app-icon name="search" [size]="22" /></div>
+                  <h2 class="wk-empty__title">Geen producten gevonden</h2>
+                  <p class="wk-empty__text">Pas je zoekopdracht of filters aan.</p>
+                  <div class="wk-empty__actions"><button class="wk-btn" type="button" (click)="resetFilters()">Filters wissen</button></div>
+                </div>
+              } @else {
+                <div class="wk-empty">
+                  <div class="wk-empty__icon"><app-icon name="products" [size]="22" /></div>
+                  <h2 class="wk-empty__title">Nog geen producten</h2>
+                  <p class="wk-empty__text">Voeg je eerste product toe; kleuren en maten hang je daarna aan de reeks.</p>
+                  <div class="wk-empty__actions"><a class="wk-btn wk-btn--primary" routerLink="/products/new">+ Nieuw product</a></div>
+                </div>
               }
-              <div class="ios-group ios-group--thumbs pl-mgroup">
-                @for (group of section.groups; track group.key) {
-                  <ng-container *ngTemplateOutlet="phoneGroup; context: { $implicit: group }" />
+            </div>
+          } @else if (wide()) {
+            <div class="wk-card pl-card mo-fade">
+              <app-product-list-table [host]="this" />
+            </div>
+          } @else {
+            <!-- 680–899: the phone rows in cards, a section per category. -->
+            @for (section of sections(); track section.key) {
+              <section class="pl-msection">
+                @if (section.name !== null) {
+                  <h2 class="pl-msection__head">{{ section.name }} <small>{{ section.count }}</small></h2>
                 }
-              </div>
-            </section>
-          }
-          @if (demoGroups().length) {
-            <section class="pl-msection">
-              <button class="pl-msection__head pl-msection__toggle" type="button" [attr.aria-expanded]="showDemoFold()" (click)="toggleDemo()">
-                Demoproducten <small>{{ demoCount() }}</small> <app-icon class="plp-demo__chev" [class.plp-demo__chev--open]="showDemoFold()" name="chevron-down" [size]="14" />
-              </button>
-              @if (showDemoFold()) {
                 <div class="ios-group ios-group--thumbs pl-mgroup">
-                  @for (group of demoGroups(); track group.key) {
+                  @for (group of section.groups; track group.key) {
                     <ng-container *ngTemplateOutlet="phoneGroup; context: { $implicit: group }" />
                   }
                 </div>
-              }
-            </section>
+              </section>
+            }
+            @if (demoGroups().length) {
+              <section class="pl-msection">
+                <button class="pl-msection__head pl-msection__toggle" type="button" [attr.aria-expanded]="showDemoFold()" (click)="toggleDemo()">
+                  Demoproducten <small>{{ demoCount() }}</small> <app-icon class="plp-demo__chev" [class.plp-demo__chev--open]="showDemoFold()" name="chevron-down" [size]="14" />
+                </button>
+                @if (showDemoFold()) {
+                  <div class="ios-group ios-group--thumbs pl-mgroup">
+                    @for (group of demoGroups(); track group.key) {
+                      <ng-container *ngTemplateOutlet="phoneGroup; context: { $implicit: group }" />
+                    }
+                  </div>
+                }
+              </section>
+            }
           }
-        }
+        </div>
       </div>
     } @else {
       <div class="content plp">
@@ -234,13 +241,19 @@ interface ProductSwipe {
             @if (sheetFilterCount(); as n) { <span class="ios-count plp-filter__badge">{{ n }}</span> }
           </button>
         </div>
-        <div class="ios-chips plp-chips" role="group" aria-label="Categorie en aandacht">
-          <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === null" (click)="setCategory(null)">Alle</button>
-          @for (chip of categoryChips(); track chip.key) {
-            <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === chip.id" (click)="setCategory(chip.id)">
-              {{ chip.label }} <span class="plp-chip-count">{{ chip.count }}</span>
-            </button>
-          }
+        <div class="plp-filters">
+          <label class="plp-category">
+            <span>Categorie</span>
+            <select aria-label="Productcategorie" (change)="chooseCategory($any($event.target).value)">
+              <option value="all" [selected]="categoryFilter() === null">Alle producten</option>
+              @for (chip of categoryChips(); track chip.key) {
+                <option [value]="chip.id" [selected]="categoryFilter() === chip.id">{{ chip.label }} ({{ chip.count }})</option>
+              }
+              @if (missingCategory()) {
+                <option [value]="categoryFilter()" selected>{{ categoryChipLabel() }}</option>
+              }
+            </select>
+          </label>
           @if (attentionCount() !== null) {
             <button class="ios-chip plp-chip--warn" type="button" [attr.aria-pressed]="statusFilter() === 'NEEDS_WORK'" (click)="toggleAttention()">
               Aandacht @if (attentionCount()) { <span class="ios-chip__badge plp-chip__badge--warn">{{ attentionCount() }}</span> }
@@ -497,9 +510,9 @@ export class ProductList implements ProductListTableHost {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(HostBridge);
-  /** Desk widths: the table from 900, the full column set and the category chips from 1360. */
+  /** The category index docks beside the product register on wide desks. */
   readonly wide = this.media('(min-width: 900px)');
-  readonly full = this.media('(min-width: 1360px)');
+  readonly categoryIndex = this.media('(min-width: 1280px)');
   /** From 1180 the search rests wide enough for the full placeholder; below it the shorter one (colour search still works). */
   readonly roomy = this.media('(min-width: 1180px)');
 
@@ -652,18 +665,13 @@ export class ProductList implements ProductListTableHost {
 
   /* ---- the desk subbar and its menus ---- */
   readonly deskMenu = signal<{ kind: 'category' | 'status' | 'sort'; title: string; at: MenuPoint; items: ContextMenuItem[] } | null>(null);
-  /** Below 1360, or with more than five categories, the chips fold into one "Categorie ▾". */
-  readonly categoriesFolded = computed(() => !this.full() || this.categoryChips().filter((chip) => chip.id !== 'none').length > 5);
-  /**
-   * "Alle" counts every product, as the subtitle and "x van y" do (demo
-   * pieces included). A category chip counts its products outside the
-   * Demoproducten fold, so a category of demo pieces alone gets no chip.
-   */
-  readonly chipTotal = computed(() => this.products().length);
+  readonly missingCategory = computed(() => this.categoryFilter() !== null
+    && !this.categoryChips().some((chip) => chip.id === this.categoryFilter()));
   readonly categoryChipLabel = computed(() => {
     const category = this.categoryFilter();
     if (category === null) return 'Categorie';
-    return this.categoryChips().find((chip) => chip.id === category)?.label ?? 'Categorie';
+    if (category === 'none') return 'Zonder categorie';
+    return this.categories().find((item) => item.id === category)?.name ?? 'Onbekende categorie';
   });
   readonly statusChipLabel = computed(() => {
     const status = this.statusFilter();
@@ -676,7 +684,7 @@ export class ProductList implements ProductListTableHost {
     const at = { x: kind === 'sort' ? box.right : box.left, y: box.bottom + 6 };
     if (kind === 'category') {
       this.deskMenu.set({ kind, at, title: 'Categorie', items: [
-        { id: 'all', label: `Alle categorieën · ${this.chipTotal()}`, checked: this.categoryFilter() === null },
+        { id: 'all', label: `Alle categorieën · ${this.products().length}`, checked: this.categoryFilter() === null },
         ...this.categoryChips().map((chip) => ({ id: String(chip.id), label: `${chip.label} · ${chip.count}`, checked: this.categoryFilter() === chip.id })),
       ] });
     } else if (kind === 'status') {
@@ -692,7 +700,7 @@ export class ProductList implements ProductListTableHost {
     const menu = this.deskMenu();
     this.deskMenu.set(null);
     if (!menu) return;
-    if (menu.kind === 'category') this.setCategory(item.id === 'all' ? null : item.id === 'none' ? 'none' : Number(item.id));
+    if (menu.kind === 'category') this.chooseCategory(item.id);
     else if (menu.kind === 'status') this.statusFilter.set(item.id as ListStatus);
     else this.sortKey.set(item.id as ListSort);
   }
@@ -739,6 +747,10 @@ export class ProductList implements ProductListTableHost {
     this.query.set(value);
     if (this.queryTimer !== null) clearTimeout(this.queryTimer);
     this.queryTimer = setTimeout(() => { this.queryTimer = null; this.urlQuery.set(value); }, 300);
+  }
+
+  chooseCategory(value: string): void {
+    this.setCategory(value === 'all' ? null : value === 'none' ? 'none' : Number(value));
   }
 
   setCategory(category: ListCategory): void {

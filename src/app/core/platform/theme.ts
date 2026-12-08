@@ -1,7 +1,7 @@
 import { Injectable, effect, signal } from '@angular/core';
 
 const STORAGE_KEY = 'enrosed.theme';
-const DEFAULT_THEME = 'green';
+const DEFAULT_THEME = 'bordeaux';
 
 /** One accent palette; the rest of the app's colours stay the same. */
 export interface ThemeOption {
@@ -12,6 +12,7 @@ export interface ThemeOption {
 }
 
 export const THEMES: readonly ThemeOption[] = [
+  { key: 'bordeaux', label: 'Bordeaux', swatch: '#702e46' },
   { key: 'green', label: 'Groen', swatch: '#1f7a4d' },
   { key: 'brown', label: 'Bruin', swatch: '#5d4037' },
   { key: 'blue', label: 'Blauw', swatch: '#1f5e9e' },
@@ -24,7 +25,7 @@ export const THEMES: readonly ThemeOption[] = [
  * The accent colour of the whole app, chosen under Instellingen.
  *
  * A class on <html> carries the palette (see styles.scss), so sheets and
- * toasts outside the component tree colour along. Green is the default;
+ * toasts outside the component tree colour along. Bordeaux is the default;
  * the choice survives reloads through localStorage.
  */
 @Injectable({ providedIn: 'root' })
