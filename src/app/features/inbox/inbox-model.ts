@@ -1,6 +1,4 @@
-import type {
-  InboxAttachment, InboxFilter, InboxMoment, InboxParty, InboxPartyType, InboxState, InboxStateFilter, InboxThreadRow,
-} from '../../core/api/inbox-api';
+import type { InboxAttachment, InboxMoment, InboxParty, InboxPartyType, InboxState, InboxThreadRow } from '../../core/api/inbox-api';
 
 /*
  * The words, tones and small sums of the Inbox. Pure and import-free (types aside), so every Inbox screen, the
@@ -14,18 +12,6 @@ export const STATE_LABEL: Readonly<Record<InboxState, string>> = { OPEN: 'Open',
 export const STATE_TONE: Readonly<Record<InboxState, string>> = { OPEN: 'tone-amber', WAITING: 'tone-blue', DONE: 'tone-grey' };
 
 export const PARTY_LABEL: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'Klant', SUPPLIER: 'Leverancier', PROSPECT: 'Prospect', CONTACT: 'Contact' };
-
-/** The chips above the list. "Meldingen" holds automatic senders and our own system mail. */
-export const FILTERS: readonly { id: InboxFilter; label: string }[] = [
-  { id: 'ALL', label: 'Alles' },
-  { id: 'CUSTOMER', label: 'Klanten' },
-  { id: 'SUPPLIER', label: 'Leveranciers' },
-  { id: 'PROSPECT', label: 'Prospects' },
-  { id: 'UNLINKED', label: 'Onbekend' },
-  { id: 'AUTOMATED', label: 'Meldingen' },
-];
-
-export const STATE_TABS: readonly InboxStateFilter[] = ['OPEN', 'WAITING', 'ALL'];
 
 /** The name a row and a conversation carry: the company when we know it, else the person who wrote. */
 export function threadName(row: Pick<InboxThreadRow, 'party' | 'counterpartName' | 'counterpartEmail'>): string {
@@ -165,6 +151,37 @@ export function followUpWords(date: string | null | undefined, nowMs: number): s
   if (date === today) return 'opvolgen vandaag';
   if (date === shiftDay(today, 1)) return 'opvolgen morgen';
   return `opvolgen ${dayWords(date, today)}`;
+}
+
+/** The days "Herinner mij" offers for a chat: the follow-up days that have a date. */
+export function reminderChoices(nowMs: number): FollowUpChoice[] {
+  return followUpChoices(nowMs).filter((choice) => choice.date !== null);
+}
+
+/** "morgen", "ma 14 dec": the day a chat comes back by itself ("Herinner mij"). Null without a day still to come. */
+export function reminderDay(date: string | null | undefined, nowMs: number): string | null {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const today = todayIso(nowMs);
+  if (date <= today) return null;
+  return date === shiftDay(today, 1) ? 'morgen' : dayWords(date, today);
+}
+
+/* ------------------------------------------------------------------ search */
+
+/** The words a search is asked with: nothing below two characters (one letter finds everything). */
+export function searchWords(typed: string | null | undefined): string {
+  const text = (typed ?? '').trim();
+  return text.length >= 2 ? text : '';
+}
+
+/** A found text in pieces, the searched words apart from what stands between them, so a row can mark what was found. */
+export function markWords(text: string, query: string): { text: string; hit: boolean }[] {
+  /* The longest word first: of "roos" and "ro" the whole word is the one to mark. */
+  const words = searchWords(query).split(/\s+/).filter((word) => word.length >= 2).sort((a, b) => b.length - a.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!text || !words.length) return text ? [{ text, hit: false }] : [];
+  /* A split on one capturing group puts the matches at the odd places. */
+  return text.split(new RegExp(`(${words.join('|')})`, 'giu')).map((piece, index) => ({ text: piece, hit: index % 2 === 1 })).filter((piece) => piece.text !== '');
 }
 
 /* ------------------------------------------------------------------ mail */

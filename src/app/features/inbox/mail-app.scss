@@ -23,6 +23,8 @@ app-mail-app .mail-side__new:disabled{opacity:.45;cursor:not-allowed;box-shadow:
 app-mail-app .mail-side__new:focus-visible{outline:2px solid var(--rose-dark);outline-offset:2px}
 app-mail-app .mail-side__nav{display:grid;flex:1;align-content:start;gap:1px;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
 app-mail-app .mail-side__label{margin:16px 8px 4px;color:var(--muted);font-size:10.5px;font-weight:780;letter-spacing:.09em;text-transform:uppercase}
+/* Between the chats and the CRM's own places: a line, no word. */
+app-mail-app .mail-side__rule{height:1px;margin:10px 8px;background:var(--line)}
 app-mail-app .mail-side__item{position:relative;display:flex;align-items:center;gap:10px;min-width:0;height:36px;padding:0 10px;border-radius:9px;color:var(--ink-2);font-size:13.5px;font-weight:600;text-decoration:none}
 app-mail-app .mail-side__item>app-icon{flex:none;color:var(--muted)}
 app-mail-app .mail-side__text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -53,8 +55,20 @@ app-mail-app .mail-side__user{flex:none;max-width:84px;overflow:hidden;color:var
   /* A mailbox is only its address: without room for it the rail leaves the mailboxes to the full side bar. */
   app-mail-app .mail-side__item--box{display:none}
   app-mail-app .mail-side__label{display:block;height:1px;margin:8px 10px;overflow:hidden;background:var(--line);font-size:0}
+  app-mail-app .mail-side__rule{margin:8px 10px}
 }
-app-mail-app .mail-sheet-foot{display:flex;justify-content:flex-end;gap:10px;width:100%}
-app-mail-app .mail-sheet-foot .btn{flex:1;min-height:48px}
-/* The desk's new-mail dialog has its buttons in the form itself: the sheet's empty foot takes no room. */
+/* A dialog without buttons of its own (the people picker): the sheet's empty foot takes no room. */
 app-mail-app .sheet__foot:empty{display:none}
+
+/* ---- the unfolded iPhone Duo held sideways, as a home-screen app with its rail: the app's sheets (the people picker,
+   the menus, a chat's forms) are cards in the first column, 16 px off the page's edge and off the hinge, never across
+   it. The native host has the same rule for every sheet (styles/host-r5/_fold-sheets.scss); the hinge's media query
+   is the one of styles/nav-rail.scss. They enter and leave as a desk's dialog does: sliding up by its own height a
+   card started mid-screen. */
+@media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px) {
+  :root[data-duo][data-nav-rail] app-mail-app .overlay{align-items:center;justify-content:flex-start;padding-top:calc(var(--safe-t,0px) + 12px)}
+  :root[data-duo][data-nav-rail] app-mail-app .sheet{max-width:calc(475.5px - var(--safe-l,0px) - 32px);animation:mo-lift-in var(--dur-2,.2s) var(--ease-out,ease-out)}
+  :root[data-duo][data-nav-rail] app-mail-app .sheet__grab{display:none}
+  :root[data-duo][data-nav-rail] app-mail-app app-sheet.mo-leaving .sheet{animation:mo-dialog-out var(--dur-out,.22s) var(--ease-in,ease-in) forwards}
+  :root[data-duo][data-nav-rail] app-mail-app app-sheet.mo-leaving .sheet[style*='drag-y']{animation-name:mo-fade-out}
+}
