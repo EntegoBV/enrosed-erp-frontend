@@ -23,6 +23,8 @@
   /* inline-block, not the kit's inline-flex: text-overflow only works on a block; bank chips are short and keep their size */
   .fin-inv-chip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 140px; height: 24px; padding: 0 9px; overflow: hidden; line-height: 22px; text-overflow: ellipsis; }
   .fin-inv-chip--fixed { flex: none; }
+  /* a transaction suggested for a bill waiting in Odoo: a suggestion, not a link */
+  .fin-inv-chip--suggested { border-style: dashed; background: transparent; }
   .fin-inv-banner { margin: 12px 12px 0; }
 
   .fin-inv__more--narrow { display: none; }

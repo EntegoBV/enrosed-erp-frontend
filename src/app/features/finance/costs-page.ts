@@ -16,6 +16,7 @@ import { capsuleLabel } from '../../core/platform/return-label';
 import { AccountCheckSheet } from './account-check-sheet';
 import { AccountHistorySheet } from './account-history-sheet';
 import { AccountantPackageSheet } from './accountant-package-sheet';
+import { BankMatchState } from './bank-match-state';
 import { BankMovementSheet } from './bank-movement-sheet';
 import { ArchivedAccountsSheet, BufferSheet, ExactLinksSheet, OdooSheet, UnbankedSheet } from './bank-sheets';
 import { BookAsSheet } from './book-as-sheet';
@@ -78,7 +79,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 @Component({
   selector: 'app-costs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [FinanceState, OdooSyncState, InvoiceFinderState],
+  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState],
   host: {
     id: 'finance-workspace', '(document:keydown)': 'onKey($event)',
     /* A bank-cost registration or bank link whose answer was lost waits for its retry in memory only, also with its sheet
@@ -256,6 +257,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 export class CostsPage {
   readonly state = inject(FinanceState);
   readonly sync = inject(OdooSyncState);
+  /** Peppol/Odoo bills and Claude's picks for the suggestions: started with the page, so it works on every place of it. */
+  private readonly match = inject(BankMatchState);
   readonly finder = inject(InvoiceFinderState);
   readonly ret = inject(WorkspaceReturn);
   private readonly router = inject(Router);

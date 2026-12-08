@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import type { BankPurchasePaymentPart, BankStatementLine } from '../../core/api/banking-api';
+import type { BankPurchasePaymentPart, BankStatementLine, ReceivedOdooInvoice } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
 import type { MediaAssetSummary } from '../../core/api/media-models';
 import type { Currency, Payee, PurchaseDocument, PurchaseInvoice, PurchaseInvoiceFile } from '../../core/api/models';
@@ -17,6 +17,9 @@ import type { ChangePreview, KeepAs, LinkTarget } from './bank-change-preview';
 import { BankMovementPanel } from './bank-movement-panel';
 import { allocatedLine, feeLike, legDistance, lineStatus, linkedContainers, pairedTransfer, suggestedContainers, vatPeriodLabel } from './bank-suggestions';
 import type { LineSuggestion } from './bank-suggestions';
+import { isLinkTarget } from './bank-match';
+import type { OdooBill } from './bank-match';
+import { BankMatchState } from './bank-match-state';
 import { CLASSIFICATION_LABEL } from './cash-forecast';
 import { dayMonth as ddmm } from './cash-format';
 import { ContainerSplit } from './container-split';
@@ -205,6 +208,7 @@ interface InvoiceBlock {
                     @for (row of compareRows(); track row.label) { <div><dt>{{ row.label }}</dt><dd [class.is-ok]="row.ok">{{ row.value }}</dd></div> }
                   </dl>
                   @if (reasons().length) { <div class="fin-txd__reasons">@for (reason of reasons(); track reason) { <span class="wk-pill wk-pill--outline">{{ reason }}</span> }</div> }
+                  @if (aiShown()) { <ng-container *ngTemplateOutlet="aiNote" /> }
                 </div>
                 @if (preview(); as change) { <ng-container *ngTemplateOutlet="whatChanges; context: { $implicit: change, target: match, row: row }" /> }
                 @if (isNewTarget(match)) {
@@ -227,6 +231,14 @@ interface InvoiceBlock {
               <section class="wk-section fin-txd__steps">
                 @if (pattern(); as hint) {
                   <p class="fin-hint fin-txd__pattern"><span>{{ hint }}</span><button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" (click)="bookPattern(row)">Boeken</button></p>
+                }
+                @if (bill(); as found) {
+                  <!-- A Peppol/Odoo bill as the best match: Peppol / Odoo below opens with it chosen; "Registreren en koppelen" stays his click. -->
+                  <div class="fin-txd__match" style="margin-bottom: 10px">
+                    <div class="fin-txd__match-head"><b>{{ found.title }}</b><span class="fin-txd__part-amount">{{ found.amountEur | eur }}</span></div>
+                    @if (reasons().length) { <div class="fin-txd__reasons">@for (reason of reasons(); track reason) { <span class="wk-pill wk-pill--outline">{{ reason }}</span> }</div> }
+                    @if (aiShown()) { <ng-container *ngTemplateOutlet="aiNote" /> }
+                  </div>
                 }
                 <app-bank-allocation-steps [panel]="this" />
                 @if (engineTarget(); as target) {
@@ -301,6 +313,12 @@ interface InvoiceBlock {
       </div>
     </ng-template>
 
+    <!-- Under Claude's pick: hide it for good, and what Claude was given (said once, here). -->
+    <ng-template #aiNote>
+      <p class="fin-hint"><button class="wk-link" type="button" [disabled]="aiDismissing()" (click)="dismissAi()">Niet juist</button></p>
+      <details class="fin-txd__details"><summary>Wat ziet Claude?</summary><p class="fin-hint">{{ aiWords }}</p></details>
+    </ng-template>
+
     <ng-template #foot>
       @if (line(); as row) {
         @switch (status()) {
@@ -339,6 +357,7 @@ export class TransactionDetail extends BankMovementPanel {
   }
   private readonly injector = inject(Injector);
   private readonly purchases = inject(SourcingApi);
+  private readonly matching = inject(BankMatchState);
   readonly lineId = input.required<number>();
   /** The list the detail was opened from, for "Transactie {i} van {n} te koppelen" and J / K. */
   readonly order = input<readonly number[]>([]);
@@ -367,7 +386,7 @@ export class TransactionDetail extends BankMovementPanel {
     const chosen = this.chosen();
     if (chosen) return this.enriched(chosen);
     const target = this.suggestion()?.target;
-    return target && target.kind !== 'cost-pattern' && target.kind !== 'container-fee' ? this.enriched(target) : null;
+    return target && isLinkTarget(target) ? this.enriched(target) : null;
   });
   readonly reasons = computed(() => {
     const chosen = this.chosen();
@@ -376,11 +395,20 @@ export class TransactionDetail extends BankMovementPanel {
   });
   readonly alternatives = computed(() => {
     const suggestion = this.suggestion();
-    if (!suggestion || suggestion.target.kind === 'cost-pattern' || suggestion.target.kind === 'container-fee') return suggestion?.others ?? [];
+    if (!suggestion || !isLinkTarget(suggestion.target)) return suggestion?.others ?? [];
     const all = [{ target: suggestion.target, reasons: suggestion.reasons }, ...suggestion.others];
     const best = this.chosen() ?? suggestion.target;
     return all.filter((row) => row.target !== best).slice(0, 3);
   });
+  /** A Peppol/Odoo bill as the best match (never linked from a list): above the steps, which open on Peppol / Odoo with it chosen. */
+  readonly bill = computed<OdooBill | null>(() => { const target = this.suggestion()?.target; return target?.kind === 'odoo-bill' ? target : null; });
+  /** Claude's pick is the match on screen (nothing else chosen under "Andere mogelijkheden"): "Niet juist" and "Wat ziet Claude?" go with it. */
+  readonly aiShown = computed(() => this.suggestion()?.source === 'ai' && !this.chosen());
+  readonly aiDismissing = signal(false);
+  readonly aiWords = 'Claude krijgt van deze transactie de dag, de naam van de tegenpartij en de mededeling (zonder rekening- en kaartnummers), '
+    + 'en van de mogelijke documenten de soort, de naam, het nummer en de datum. Geen bedragen. Claude koppelt niets.';
+  /** The line and bill the steps were opened on, so a bill is chosen once and his own tab choice stays. */
+  private billChosen = '';
   /**
    * A cost pattern or a container's Transactiekosten: the hint above the three ways, booked with one button
    * ("Kost · Telefoon & internet · zoals de vorige 3 keer", "Transactiekosten · PO-2026-005 (Yunnan Pubei)"). The
@@ -771,6 +799,18 @@ export class TransactionDetail extends BankMovementPanel {
         this.state.receivedDocumentLine.set(null);
       });
     });
+    /* A Peppol/Odoo bill as the best match: the same importer opens on that bill (its preview and duplicate checks), once per line and bill. */
+    effect(() => {
+      const bill = this.bill(), selected = this.selected(), busy = this.busy(), lineId = this.lineId();
+      untracked(() => {
+        if (selected?.id !== lineId) { this.billChosen = ''; return; }
+        const key = bill ? `${lineId}:${bill.moveId}` : '';
+        if (!bill || busy || this.billChosen === key) return;
+        this.billChosen = key;
+        this.setAllocationStep('new');
+        void this.selectReceivedInvoice({ id: bill.moveId } as ReceivedOdooInvoice);
+      });
+    });
     /* A best match on a document or term is chosen in the state machine too, so its preview, duplicate check and fields apply. */
     effect(() => {
       const target = this.best();
@@ -830,6 +870,20 @@ export class TransactionDetail extends BankMovementPanel {
     else if (target?.kind === 'container-fee') void this.state.bookContainerFee(row, target.orderId);
   }
   choose(target: LinkTarget): void { this.chosen.set(target); this.follow.set(true); this.surplus.set(null); this.outgoingFeeInput.set(''); }
+  /** "Niet juist" under Claude's pick: hidden for good; the line is "Te koppelen" again. */
+  async dismissAi(): Promise<void> {
+    const row = this.line();
+    if (!row || this.aiDismissing()) return;
+    this.aiDismissing.set(true);
+    try {
+      await this.matching.dismiss(row.id);
+      this.ui.toast('Suggestie verborgen');
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Verbergen mislukt'), 'err');
+    } finally {
+      this.aiDismissing.set(false);
+    }
+  }
   searchAll(): void { this.view.set('search'); this.setAllocationStep('documents'); this.localSelectedKey.set(null); }
 
   openTarget(target: LinkTarget): void {

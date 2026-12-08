@@ -22,6 +22,7 @@ import { cashTotalOf, openOf } from './finance-metrics';
 import { containerPayables } from './payables';
 import { bankAllocationTargets, filterBankAllocationTargets, type BankAllocationTarget } from './bank-allocation-targets';
 import { bankSearchMatches, legDistance, lineStatus, selectionTotals, vatPeriodLabel } from './bank-suggestions';
+import { isLinkTarget } from './bank-match';
 import type { LineSuggestion } from './bank-suggestions';
 import { CLASSIFICATION_LABEL } from './cash-forecast';
 import { eur as signedEur } from './cash-format';
@@ -1266,20 +1267,20 @@ export class BankMovementPanel {
    * The row's one button: Koppelen when the best match changes nothing but
    * the date (and no second candidate comes close), Bekijken when it changes
    * an amount or another candidate is close, Boeken for a cost pattern.
+   * Koppelen only for an exact suggestion: never a Peppol bill or Claude's pick.
    */
   actionOf(row: BankStatementLine): { label: 'Koppelen' | 'Bekijken' | 'Boeken'; kind: 'link' | 'open' | 'book' } | null {
     const suggestion = this.suggestionOf(row);
     if (!suggestion) return null;
     if (suggestion.target.kind === 'cost-pattern' || suggestion.target.kind === 'container-fee') return { label: 'Boeken', kind: 'book' };
-    const rival = suggestion.others.some(other => other.score >= 50);
-    return suggestion.changesAmount || rival ? { label: 'Bekijken', kind: 'open' } : { label: 'Koppelen', kind: 'link' };
+    return suggestion.exact ? { label: 'Koppelen', kind: 'link' } : { label: 'Bekijken', kind: 'open' };
   }
   runAction(row: BankStatementLine): void {
     const suggestion = this.suggestionOf(row), action = this.actionOf(row);
     if (!suggestion || !action) { this.openLine(row); return; }
     if (suggestion.target.kind === 'cost-pattern') { this.state.bookPattern(row, suggestion.target.costId); return; }
     if (suggestion.target.kind === 'container-fee') { void this.state.bookContainerFee(row, suggestion.target.orderId); return; }
-    if (action.kind === 'open') { this.openLine(row); return; }
+    if (action.kind === 'open' || !isLinkTarget(suggestion.target)) { this.openLine(row); return; }
     void this.state.linkLine(row, suggestion.target);
   }
   /** What the Koppeling cell says: the booking, the linked target, the suggestion with its reasons, or that nothing was found. */
