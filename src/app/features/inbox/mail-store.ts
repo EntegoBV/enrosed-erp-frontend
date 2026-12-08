@@ -44,11 +44,16 @@ export function kindOf(param: string | null | undefined): MailKind {
   return KINDS.find((kind) => kind.param === param)?.id ?? 'ALL';
 }
 
-/** What a chat that is opened to write in starts with: a text and a subject that wait in its writing bar, the name its bar shows meanwhile. */
+/**
+ * What a chat that is opened to write in starts with: a text and a subject that wait in its writing bar, the name its
+ * bar shows meanwhile, and `to`: one particular address of a relation that was chosen (an address on its card, a typed
+ * address in the picker), which the answer then goes to instead of the people of the chat's newest conversation.
+ */
 export interface ChatStart {
   text?: string;
   subject?: string;
   name?: string;
+  to?: string;
 }
 
 /** Old words of the address that an opened chat takes away with it (see inbox-page.ts, "old addresses"). */
@@ -97,6 +102,8 @@ export class MailStore {
   private readonly names = new Map<ChatKey, string>();
   private lastToken: string | null = null;
   private polling = false;
+  /** Someone asked while a poll was running (an action whose answer the counts must follow): one more round after it. */
+  private pollAgain = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private watchers = 0;
 
@@ -123,9 +130,16 @@ export class MailStore {
     if (document.visibilityState === 'visible') void this.poll();
   };
 
-  /** One cheap call: the counts, and whether anything changed since the last one. */
+  /**
+   * One cheap call: the counts, and whether anything changed since the last one. A call while one runs is not dropped:
+   * that one may have counted before the change it is asked for, so one more round follows it.
+   */
   async poll(): Promise<void> {
-    if (this.polling || document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return;
+    if (this.polling) {
+      this.pollAgain = true;
+      return;
+    }
     this.polling = true;
     try {
       const summary = await this.api.summary();
@@ -142,6 +156,10 @@ export class MailStore {
       if (moved) this.changes.update((count) => count + 1);
     } catch { /* the next round tries again; a list's own error says when the server is away */ } finally {
       this.polling = false;
+      if (this.pollAgain) {
+        this.pollAgain = false;
+        void this.poll();
+      }
     }
   }
 
@@ -154,14 +172,16 @@ export class MailStore {
   /**
    * "Nieuw bericht". With a relation or an address the chat itself opens, the cursor in its writing bar (a text and a
    * subject wait there through `pendingInsert`); without either the people picker comes first. Of several addresses
-   * the first one names the chat.
+   * the first one counts. With a relation, an address given is the one that was chosen (an address on its card): the
+   * mail goes there, not to the people of the chat's newest conversation; give the relation alone to write in its chat
+   * as it stands.
    */
   compose(to: string[] = [], party: InboxParty | null = null, text?: string, subject?: string): void {
+    const address = parseAddresses(to.join(' ')).addresses[0];
     if (party) {
-      this.write(chatKeyOfParty(party.type, party.id), { text, subject, name: party.name });
+      this.write(chatKeyOfParty(party.type, party.id), { text, subject, name: party.name, to: address });
       return;
     }
-    const address = parseAddresses(to.join(' ')).addresses[0];
     if (address) void this.writeTo(address, { text, subject });
     else this.picking.set({ text, subject });
   }
@@ -173,28 +193,32 @@ export class MailStore {
   }
 
   /**
-   * An address alone: the chat of the relation it belongs to when the server knows it as theirs, else the address's
-   * own chat (a first mail to a known relation moves it there by itself).
+   * An address alone: the chat of the relation it belongs to when the server knows it as theirs (the mail then goes to
+   * this very address), else the address's own chat (a first mail to a known relation moves it there by itself).
    */
   async writeTo(address: string, start: ChatStart = {}): Promise<void> {
     const email = address.trim().toLocaleLowerCase('en');
     let key = chatKeyOfAddress(email);
     let name = start.name;
+    let to = start.to;
     try {
       const known = (await this.chats.recipients(email)).find((entry) => entry.email?.toLocaleLowerCase('en') === email);
       if (known) {
         key = known.key;
         name ??= known.name;
+        if (known.key !== chatKeyOfAddress(email)) to ??= email;
       }
     } catch { /* without the address book the address's own chat opens */ }
-    this.write(key, { ...start, name });
+    this.write(key, { ...start, name, to });
   }
 
   /** Makes a chat ready to write in without going there: for a caller that is on its way to the chat's address itself. */
   startChat(key: ChatKey, start: ChatStart = {}): void {
     this.picking.set(null);
     if (start.name) this.names.set(key, start.name);
-    if (start.text || start.subject) this.pendingInsert.set({ key, text: start.text ?? '', subject: start.subject ?? null });
+    if (start.text || start.subject || start.to) {
+      this.pendingInsert.set({ key, text: start.text ?? '', subject: start.subject ?? null, to: start.to ?? null });
+    }
     this.writing.set(key);
     this.writeAsks.update((count) => count + 1);
   }

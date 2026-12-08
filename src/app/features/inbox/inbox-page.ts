@@ -1,6 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, signal,
-  untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect,
+  inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
@@ -36,9 +36,15 @@ const MOST = 100;
  * room for the list and a chat side by side. They meet on the hinge, 475.5 px from the page's left edge.
  */
 const HINGE_MEDIA = '(hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)';
+/** The shell's marks on <html> that say which device and pose this is (nav-rail.ts, duo-status-bar.ts, the native host). */
+const LAYOUT_MARKS = ['data-nav-rail', 'data-duo', 'data-host', 'data-host-device'];
 
 /** How long someone's mail may wait before its row says so. */
 const LATE_MS = 48 * 3_600_000;
+/** How long "Ongedaan maken" stands on its toast (shared/ui.ts: 6 s for a toast with an action), and a moment more. */
+const UNDO_MS = 6_500;
+/** A second press this soon after the button under the pointer handled a chat is the same press (a double click, the next row sliding under it). */
+const DONE_AGAIN_MS = 450;
 
 /** The old words for one relation's mail in the address, each with the kind of chat it now opens. */
 const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
@@ -96,6 +102,8 @@ export class InboxPage {
   private readonly more = viewChild<ElementRef<HTMLElement>>('more');
   /** What scrolls the rows where the list scrolls on its own (a desk, the Duo's first column); on a phone the page does. */
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  /** The phone's row of chips. */
+  private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
 
   /** The phone's chips: Met ster is a filter behind the button, like the kinds. */
   readonly shows = SHOWS.filter((show) => show.id !== 'STARRED');
@@ -156,6 +164,11 @@ export class InboxPage {
   private lastIndex = 0;
   private moreObserver: IntersectionObserver | null = null;
   private hinge: MediaQueryList | null = null;
+  private marks: MutationObserver | null = null;
+  /** When the button under the pointer last handled a chat (DONE_AGAIN_MS). */
+  private doneAt = 0;
+  /** The reads that wait for Afgehandeld's undo to have had its time (archiveRow), per chat. */
+  private readonly pendingReads = new Map<ChatKey, ReturnType<typeof setTimeout>>();
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** Meldingen: automatic senders, newsletters and our own system mail, a place of its own beside the chats. */
@@ -287,7 +300,17 @@ export class InboxPage {
       this.hinge = window.matchMedia(HINGE_MEDIA);
       this.hinge.addEventListener('change', this.onLayout);
       window.addEventListener('resize', this.onLayout);
+      /* The shell marks the rail on <html> only a frame after a turn, and again at 300 ms (core/platform/nav-rail.ts):
+         the layout follows those marks too, or one turn upright to sideways kept the phone's layout. */
+      this.marks = new MutationObserver(this.onLayout);
+      this.marks.observe(document.documentElement, { attributes: true, attributeFilter: LAYOUT_MARKS });
       this.onLayout();
+    });
+    /* The phone's chips scroll sideways: the pressed view is brought into sight when the list opens on it or comes back to it. */
+    afterRenderEffect(() => {
+      const row = this.chipRow()?.nativeElement;
+      this.show();
+      if (row) revealPressed(row);
     });
     destroyRef.onDestroy(() => {
       this.destroyed = true;
@@ -295,6 +318,7 @@ export class InboxPage {
       this.store.writing.set(null);
       clearTimeout(this.searchTimer);
       this.moreObserver?.disconnect();
+      this.marks?.disconnect();
       this.hinge?.removeEventListener('change', this.onLayout);
       window.removeEventListener('resize', this.onLayout);
     });
@@ -352,10 +376,11 @@ export class InboxPage {
       const named = params.get('chat');
       if (key && named === null) patch['chat'] = key;
       if (write) {
-        /* To whom: the chat the address names, else the relation's, else the address's (or its relation's); else the picker asks. */
+        /* To whom: the chat the address names, else the relation's (to the ?aan= address when one is given), else the
+           address's (or its relation's); else the picker asks. */
         const target = (named !== null && parseChatKey(named) ? named : null) ?? key;
         const to = parseAddresses(params.get('aan') ?? '').addresses[0];
-        if (target) this.store.startChat(target);
+        if (target) this.store.startChat(target, to ? { to } : {});
         else if (to) void this.store.writeTo(to);
         else this.store.picking.set({});
       }
@@ -630,10 +655,9 @@ export class InboxPage {
     return rowTime(at, this.store.now());
   }
 
-  /** "Herinnering morgen": the day a chat comes back by itself, for the clock on its row. */
+  /** "morgen", "ma 14 dec": the day a chat comes back by itself; a desk row shows a clock with it as its title, a phone row the day itself. */
   reminderOf(row: ChatRow): string | null {
-    const day = reminderDay(row.reminderOn, this.store.now());
-    return day ? `Herinnering ${day}` : null;
+    return reminderDay(row.reminderOn, this.store.now());
   }
 
   /** A handled chat says so where the list holds the others too: among search results, beside its open chat. */
@@ -688,27 +712,61 @@ export class InboxPage {
   /**
    * Afgehandeld, or back among the chats, from the list itself (a swipe, the button under the pointer, the menu).
    * The row follows at once, as the finger expects; the server's answer comes after it, and a refusal reads the list
-   * again. Handled means read too, so the count on the Chats tab follows what was dealt with: that goes on behind
-   * the toast (a sender with many unread conversations takes a while), and "Ongedaan maken" puts both back.
+   * again. Handled means read too, so the count on the Chats tab follows what was dealt with, but only once
+   * "Ongedaan maken" has had its time: an undo then finds every mail as unread as it was (the server can only mark one
+   * conversation unread again), and Gmail never hears of a read that was taken back.
    */
   async archiveRow(row: ChatRow, archived: boolean): Promise<void> {
     const reads = archived && row.unread > 0;
+    /* A read still waiting for this chat goes: it is handled again, or put back by hand. */
+    this.dropRead(row.key);
     this.place(archived ? { ...row, archived: true, toAnswer: false, unread: 0 } : { ...row, archived: false }, false);
     try {
       const answer = await this.chats.setArchived(row.key, archived);
       this.place(reads ? { ...answer.chat, unread: 0 } : answer.chat);
-      const read = reads ? this.chats.setRead(row.key, true).then((next) => this.place(next), () => undefined) : Promise.resolve();
-      if (archived) this.ui.toast('Afgehandeld', 'ok', { label: 'Ongedaan maken', run: () => void read.then(() => this.undoArchive(row.key, answer.undo, reads)) });
+      if (!archived) return;
+      if (reads) {
+        this.pendingReads.set(row.key, setTimeout(() => {
+          this.pendingReads.delete(row.key);
+          void this.readHandled(answer.chat);
+        }, UNDO_MS));
+      }
+      this.ui.toast('Afgehandeld', 'ok', {
+        label: 'Ongedaan maken',
+        run: () => {
+          this.dropRead(row.key);
+          void this.undoArchive(row.key, answer.undo);
+        },
+      });
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, archived ? 'Afhandelen is niet gelukt.' : 'Terugzetten is niet gelukt.'), 'err');
       void this.reload(true);
     }
   }
 
-  private async undoArchive(key: ChatKey, undo: ChatUndo[], unread: boolean): Promise<void> {
+  /**
+   * The read that goes with Afgehandeld, after its undo had its time. Not when the list shows the chat back among the
+   * others meanwhile (put back, or newer mail came in: that mail nobody has seen yet). The row and the counts follow,
+   * also when the list was left in the meantime.
+   */
+  private async readHandled(handled: ChatRow): Promise<void> {
+    const now = this.rows().find((row) => row.key === handled.key);
+    if (now && (!now.archived || Date.parse(now.lastMessageAt) > Date.parse(handled.lastMessageAt))) return;
+    try {
+      const next = await this.chats.setRead(handled.key, true);
+      if (this.destroyed) void this.store.poll();
+      else this.place(next);
+    } catch { /* the chat stays unread: Ongelezen still lists it */ }
+  }
+
+  private dropRead(key: ChatKey): void {
+    clearTimeout(this.pendingReads.get(key));
+    this.pendingReads.delete(key);
+  }
+
+  private async undoArchive(key: ChatKey, undo: ChatUndo[]): Promise<void> {
     try {
       await this.chats.setArchived(key, false, undo);
-      if (unread) await this.chats.setRead(key, false).catch(() => undefined);
       if (key === this.chatKey()) void this.chatView()?.refresh();
       void this.reload(true);
       void this.store.poll();
@@ -717,7 +775,17 @@ export class InboxPage {
     }
   }
 
+  /** The round button under the pointer (a desk): one press handles one chat, also as a double click or while the next row slides under it. */
+  doneByPointer(row: ChatRow): void {
+    const now = Date.now();
+    if (now - this.doneAt < DONE_AGAIN_MS) return;
+    this.doneAt = now;
+    void this.archiveRow(row, !row.archived);
+  }
+
   toggleRead(row: ChatRow): void {
+    /* Read or unread by hand wins over the read Afgehandeld still has waiting. */
+    this.dropRead(row.key);
     void this.act(() => this.chats.setRead(row.key, row.unread > 0));
   }
 
@@ -870,6 +938,20 @@ export class InboxPage {
       field.select();
     }
   }
+}
+
+/**
+ * Scrolls a sideways chip row so its pressed view chip stands whole in sight, the row's inset beside it. Only the row
+ * moves (never the page, as scrollIntoView could); a chip in sight already leaves it as it is.
+ */
+function revealPressed(row: HTMLElement): void {
+  const chip = row.querySelector<HTMLElement>('[data-view][aria-pressed="true"]');
+  if (!chip || row.scrollWidth <= row.clientWidth) return;
+  const box = row.getBoundingClientRect();
+  const rect = chip.getBoundingClientRect();
+  const inset = 16;
+  if (rect.right > box.right - inset) row.scrollLeft += Math.ceil(rect.right - box.right + inset);
+  else if (rect.left < box.left + inset) row.scrollLeft -= Math.ceil(box.left + inset - rect.left);
 }
 
 /** The conversation of an old /mail/<id> address; null for today's /mail. */

@@ -35,12 +35,17 @@ import { CrmAiSettings, CrmAppSettings, CrmTemplates } from './crm-settings';
         </div>
       </div>
     } @else {
+      <!-- Two blocks in the phone's one column; on the unfolded Duo held sideways they meet on the hinge (mail-app.scss). -->
       <div class="ios-page mset-phone">
         <app-ios-nav title="Instellingen" backLabel="Chats" backUrl="/mail" backAriaLabel="Terug naar de chats" />
-        <section class="ios-section"><div class="ios-section__head"><h2>Deze app</h2></div><app-crm-app-settings /></section>
-        <section class="ios-section"><div class="ios-section__head"><h2>Mailboxen</h2></div><app-settings-mailboxes /></section>
-        <section class="ios-section"><div class="ios-section__head"><h2>Claude</h2></div><app-crm-ai-settings /></section>
-        <section class="ios-section"><div class="ios-section__head"><h2>Sjablonen</h2></div><app-crm-templates /></section>
+        <div class="mset-phone__col">
+          <section class="ios-section"><div class="ios-section__head"><h2>Deze app</h2></div><app-crm-app-settings /></section>
+          <section class="ios-section"><div class="ios-section__head"><h2>Mailboxen</h2></div><app-settings-mailboxes /></section>
+        </div>
+        <div class="mset-phone__col">
+          <section class="ios-section"><div class="ios-section__head"><h2>Claude</h2></div><app-crm-ai-settings /></section>
+          <section class="ios-section"><div class="ios-section__head"><h2>Sjablonen</h2></div><app-crm-templates /></section>
+        </div>
       </div>
     }
   `,

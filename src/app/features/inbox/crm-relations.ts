@@ -35,6 +35,8 @@ const MENU_LABELS = 5;
 
 /** The unfolded iPhone Duo held sideways (the rule of inbox-page.ts): the one phone pose with room for the list and a card side by side. */
 const HINGE_MEDIA = '(hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)';
+/** The shell's marks on <html> that say which device and pose this is (nav-rail.ts, duo-status-bar.ts, the native host). */
+const LAYOUT_MARKS = ['data-nav-rail', 'data-duo', 'data-host', 'data-host-device'];
 
 const TYPES: readonly { id: InboxPartyType; label: string; param: string }[] = [
   { id: 'CUSTOMER', label: 'Klanten', param: 'klanten' },
@@ -87,6 +89,7 @@ export class CrmRelations {
   /** True on the unfolded iPhone Duo held sideways: the list and the card stand side by side on the hinge. */
   readonly split = signal(false);
   private hinge: MediaQueryList | null = null;
+  private marks: MutationObserver | null = null;
 
   /** The relation in the address, bound by the router. */
   readonly kind = input<string | undefined>();
@@ -185,12 +188,16 @@ export class CrmRelations {
       this.hinge = window.matchMedia(HINGE_MEDIA);
       this.hinge.addEventListener('change', this.onLayout);
       window.addEventListener('resize', this.onLayout);
+      /* The shell marks the rail on <html> only a frame after a turn (core/platform/nav-rail.ts): the layout follows the marks too. */
+      this.marks = new MutationObserver(this.onLayout);
+      this.marks.observe(document.documentElement, { attributes: true, attributeFilter: LAYOUT_MARKS });
       this.onLayout();
     });
     destroyRef.onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.searchTimer);
       this.observer?.disconnect();
+      this.marks?.disconnect();
       this.hinge?.removeEventListener('change', this.onLayout);
       window.removeEventListener('resize', this.onLayout);
     });

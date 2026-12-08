@@ -372,9 +372,12 @@ export class CrmCard {
 
   /* ------------------------------------------------------------ acting */
 
+  /**
+   * The relation's chat, ready to write in. An address that was clicked (one of its addresses, a contact person) is
+   * where the mail goes; "Mail" alone writes in the chat as it stands, to the people of its newest conversation.
+   */
   mail(card: CrmCardData, address?: string): void {
-    const to = address ?? card.emails[0];
-    this.store.compose(to ? [to] : [], { type: card.type, id: card.id, name: card.name });
+    this.store.compose(address ? [address] : [], { type: card.type, id: card.id, name: card.name });
   }
 
   addNote(kind: InboxNote['kind']): void {

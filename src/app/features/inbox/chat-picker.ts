@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, inject, output, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, inject, output, signal,
 } from '@angular/core';
 import { ChatApi, chatKeyOfAddress, chatKeyOfParty, type ChatKey, type ChatRecipient } from '../../core/api/chat-api';
 import type { Contact, ContactInput } from '../../core/api/contacts-api';
@@ -10,11 +10,18 @@ import { ContactSheet } from '../contacts/contact-sheet';
 import { InboxAvatar } from './inbox-avatar';
 import { searchWords, validAddress } from './inbox-model';
 
-/** Someone chosen to write to: the chat to open, and the name to show until the chat says its own. */
+/**
+ * Someone chosen to write to: the chat to open, and the name to show until the chat says its own. `to`: the address
+ * that was typed, when it is one of a relation's (that relation's chat opens, and the mail goes to this address).
+ */
 export interface PickedChat {
   key: ChatKey;
   name: string;
+  to?: string | null;
 }
+
+/** How long a line must have stood highlighted before Enter takes it: a list that changed under the key is not chosen blind. */
+const SEEN_MS = 250;
 
 /** One line of the picker: a person, the address that was typed, or the way to a new contact. */
 type PickOption =
@@ -40,20 +47,26 @@ type PickOption =
     @let desk = desktop.active();
     <app-sheet title="Nieuw bericht" [variant]="desk ? 'default' : 'ios'" [backdropCloses]="true" (closed)="closed.emit()">
       <div body class="cpk" [class.cpk--phone]="!desk">
+        <!-- The clear button keeps the cursor in the field (a phone keeps its keyboard), and is 44 px to press. -->
         @if (desk) {
           <div class="wk-search cpk__search">
             <app-icon name="search" [size]="16" />
-            <input type="search" autofocus autocomplete="off" spellcheck="false" placeholder="Naam of e-mailadres" aria-label="Aan wie" aria-controls="cpk-list"
-                   [attr.aria-activedescendant]="'cpk-' + active()" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
-            <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
+            <input #field type="search" autofocus autocomplete="off" spellcheck="false" placeholder="Naam of e-mailadres" aria-label="Aan wie" aria-controls="cpk-list"
+                   [attr.aria-activedescendant]="highlight() ? 'cpk-' + active() : null" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
+            <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
+              <app-icon name="close" [size]="14" /></button>
           </div>
         } @else {
           <div class="ios-search cpk__search">
             <div class="ios-search__field">
               <app-icon name="search" [size]="17" />
-              <input type="search" autofocus autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" placeholder="Naam of e-mailadres"
-                     aria-label="Aan wie" aria-controls="cpk-list" [attr.aria-activedescendant]="'cpk-' + active()" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
-              @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
+              <input #field type="search" autofocus autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" placeholder="Naam of e-mailadres"
+                     aria-label="Aan wie" aria-controls="cpk-list" [attr.aria-activedescendant]="highlight() ? 'cpk-' + active() : null" [value]="query()"
+                     (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
+              @if (query()) {
+                <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
+                  <app-icon name="close" [size]="16" /></button>
+              }
             </div>
           </div>
         }
@@ -61,10 +74,11 @@ type PickOption =
           @if (failed()) { <p class="cpk__note" role="alert">Zoeken is niet gelukt.</p> }
           @else if (!asked()) { @if (people().length) { <p class="cpk__label">Recent</p> } }
           @else if (!people().length && !newAddress()) { <p class="cpk__note">Niemand gevonden</p> }
+          <!-- The line Enter takes stands highlighted (on a phone once something is typed); Enter takes no other. -->
           <div class="cpk__group" role="listbox" aria-label="Aan wie">
             @for (option of options(); track option.id; let index = $index) {
-              <button class="cpk__row" type="button" role="option" [id]="'cpk-' + index" [class.is-active]="index === active()" [attr.aria-selected]="index === active()"
-                      [attr.aria-haspopup]="option.kind === 'contact' ? 'dialog' : null" (click)="choose(option)">
+              <button class="cpk__row" type="button" role="option" [id]="'cpk-' + index" [class.is-active]="highlight() && index === active()"
+                      [attr.aria-selected]="highlight() && index === active()" [attr.aria-haspopup]="option.kind === 'contact' ? 'dialog' : null" (click)="choose(option)">
                 @switch (option.kind) {
                   @case ('person') {
                     <app-inbox-avatar [name]="option.person.name" [party]="option.person.party?.type ?? null" [size]="desk ? 36 : 44" />
@@ -105,8 +119,11 @@ type PickOption =
     app-chat-picker .cpk__note{margin:10px 8px;color:var(--muted);font-size:13px}
     app-chat-picker .cpk__row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-width:0;padding:8px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
     app-chat-picker .cpk__row:focus-visible{outline:2px solid var(--rose);outline-offset:-2px}
-    app-chat-picker .cpk:not(.cpk--phone) .cpk__row.is-active{background:var(--rose-soft)}
+    app-chat-picker .cpk__row.is-active{background:var(--rose-soft)}
     @media (hover:hover){app-chat-picker .cpk__row:not(.is-active):hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}}
+    /* One clear button: the field's own, not the browser's beside it. */
+    app-chat-picker .cpk__search input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
+    app-chat-picker .cpk__search .ios-search__clear::after{content:'';position:absolute;inset:-6px}
     app-chat-picker .cpk__text{display:grid;flex:1;gap:1px;min-width:0}
     app-chat-picker .cpk__name{overflow:hidden;font-size:14px;font-weight:620;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
     app-chat-picker .cpk__meta{overflow:hidden;color:var(--muted);font-size:12.5px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
@@ -159,15 +176,27 @@ export class ChatPicker {
   /** The line Enter chooses: where the arrows went, else the first one (a typed new address rather than someone who looks like it). */
   private readonly moved = signal<number | null>(null);
   readonly active = computed(() => Math.min(this.options().length - 1, this.moved() ?? (this.newAddress() ? this.people().length : 0)));
+  /** Whether that line stands highlighted: always on a desk; on a phone once something is typed or an arrow was used. */
+  readonly highlight = computed(() => this.desktop.active() || this.query().trim() !== '' || this.moved() !== null);
 
   private version = 0;
   /** The words of the newest question to the server, answered or not. */
   private asking: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
+  /** The line that stands highlighted on screen, and since when (performance.now()): Enter takes only a line that could be seen. */
+  private shownId: string | null = null;
+  private shownAt = 0;
 
   constructor() {
     void this.load('');
+    /* After each render: which line the screen shows highlighted, and since when. */
+    afterRenderEffect(() => {
+      const id = this.highlight() ? this.options()[this.active()]?.id ?? null : null;
+      if (id === this.shownId) return;
+      this.shownId = id;
+      this.shownAt = performance.now();
+    });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.timer);
@@ -208,8 +237,10 @@ export class ChatPicker {
   }
 
   /**
-   * Arrows walk the lines from the field, Enter chooses. Not while the lines are still those of other words (the
-   * answer for what is in the field is on its way); a typed address needs no answer.
+   * Arrows walk the lines from the field, Enter chooses the highlighted one. Not while the lines are still those of
+   * other words (the answer for what is in the field is on its way), and not a line that has not stood highlighted for
+   * a moment: an answer that came in under the key would otherwise be chosen unseen. The typed address itself needs
+   * neither: its line is what was just typed.
    */
   onKey(event: KeyboardEvent): void {
     if (event.isComposing) return;
@@ -221,14 +252,30 @@ export class ChatPicker {
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const option = this.options()[this.active()];
+      if (!option || !this.highlight()) return;
+      if (option.kind === 'address') {
+        this.choose(option);
+        return;
+      }
       const current = !this.loading() && searchWords(this.query()) === this.asked();
-      if (option && (option.kind === 'address' || current)) this.choose(option);
+      /* A line the arrows went to was seen moving there; one the answer put first must have stood a moment. */
+      const seen = this.moved() !== null || (option.id === this.shownId && performance.now() - this.shownAt >= SEEN_MS);
+      if (current && seen) this.choose(option);
     }
+  }
+
+  /** Empties the field and keeps the cursor in it. */
+  clear(field: HTMLInputElement): void {
+    this.search('');
+    field.focus();
   }
 
   choose(option: PickOption): void {
     if (option.kind === 'person') {
-      this.picked.emit({ key: option.person.key, name: option.person.name });
+      /* An address was typed and this relation is its owner: the mail goes to that address, not to whoever the chat last wrote with. */
+      const person = option.person;
+      const to = this.asked().includes('@') && person.party && person.email ? person.email.toLocaleLowerCase('en') : null;
+      this.picked.emit({ key: person.key, name: person.name, to });
     } else if (option.kind === 'address') {
       this.picked.emit({ key: chatKeyOfAddress(option.address), name: option.address });
     } else {

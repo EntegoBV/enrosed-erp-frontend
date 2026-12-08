@@ -319,7 +319,7 @@ export class CrmAiSettings {
         <div foot class="ctp-foot">
           @if (open.id !== null) { <button class="btn ctp-remove" type="button" [disabled]="saving()" (click)="remove(open.id)">Verwijderen</button> }
           <button class="btn" type="button" [disabled]="saving()" (click)="form.set(null)">Annuleren</button>
-          <button class="btn btn--primary" type="button" [disabled]="!open.title.trim() || !open.body.trim() || saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+          <button class="btn btn--primary" type="button" [disabled]="!open.title.trim() || !open.body.trim() || saving()" (click)="save()">Bewaren</button>
         </div>
       </app-sheet>
     }

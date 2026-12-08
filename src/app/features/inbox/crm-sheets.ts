@@ -86,7 +86,7 @@ const SHEET_STYLES = `
       <div foot class="crm-f__foot">
         @if (note()) { <button class="btn crm-f__remove" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button> }
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="!body().trim() || saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="!body().trim() || saving()" (click)="save()">Bewaren</button>
       </div>
     </app-sheet>
   `,
@@ -224,7 +224,7 @@ export class CrmNoteSheet {
       <div foot class="crm-f__foot">
         @if (task()) { <button class="btn crm-f__remove" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button> }
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="!title().trim() || saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="!title().trim() || saving()" (click)="save()">Bewaren</button>
       </div>
     </app-sheet>
   `,
@@ -353,7 +353,7 @@ export class CrmTaskSheet {
     <app-sheet [title]="heading()" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
       <div body class="crm-f">
         @if (loading()) {
-          <p class="crm-ai__wait" role="status"><app-icon name="auto" [size]="16" />Claude leest het na…</p>
+          <p class="crm-ai__wait" role="status"><app-icon name="auto" [size]="16" />Claude leest het na</p>
           <app-skeleton kind="lines" [rows]="4" />
         } @else if (error(); as message) {
           <p class="crm-ai__error" role="alert">{{ message }}</p>
@@ -365,7 +365,7 @@ export class CrmTaskSheet {
       <div foot class="crm-f__foot">
         <button class="btn" type="button" (click)="closed.emit()">Sluiten</button>
         @if (text() && !loading() && canKeep()) {
-          <button class="btn btn--primary" type="button" [disabled]="keeping()" (click)="keep.emit(text())">{{ keeping() ? 'Bewaren…' : 'Als notitie bewaren' }}</button>
+          <button class="btn btn--primary" type="button" [disabled]="keeping()" (click)="keep.emit(text())">Als notitie bewaren</button>
         }
       </div>
     </app-sheet>
@@ -421,7 +421,7 @@ export class CrmAiSheet {
       </div>
       <div foot class="crm-f__foot">
         <button class="btn" type="button" [disabled]="saving()" (click)="closed.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="save()">Bewaren</button>
       </div>
     </app-sheet>
   `,

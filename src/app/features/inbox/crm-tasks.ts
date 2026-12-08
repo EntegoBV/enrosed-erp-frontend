@@ -231,8 +231,9 @@ export class CrmTasks {
     return item.kind === 'REORDER_DUE' && this.hasMailbox() && !!item.email;
   }
 
+  /** The customer's chat as it stands; without a relation (never for this proposal) the address's own chat. */
   write(item: CrmFollowUp): void {
-    if (item.email) this.store.compose([item.email], item.party);
+    if (item.email) this.store.compose(item.party ? [] : [item.email], item.party);
   }
 
   taskFrom(item: CrmFollowUp): void {
@@ -243,7 +244,7 @@ export class CrmTasks {
 
   /**
    * The reminder in the customer's language, ready in the writing bar of their chat: as an answer in the conversation
-   * the quote was mailed in, else as a new conversation.
+   * the quote was mailed in, else as a new conversation under the reminder's own subject.
    */
   async remind(item: CrmFollowUp): Promise<void> {
     const party = item.party;
@@ -255,12 +256,14 @@ export class CrmTasks {
       const template = templatesFor(this.store.templates() ?? [], item.language, 'REMINDER', 1)[0];
       const body = template ? await this.inLanguage(template, item.language) : '';
       const text = fillTemplate(body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' });
+      const subject = reminderSubject(item.language, number);
       if (item.threadId !== null) {
-        /* The chat that conversation belongs to, opened at its newest mail. The text waits there by the chat's key, so
-           it lands also when the conversation is not among the chat's newest ones (then the writing bar's own choice
-           of conversation stands); without an answer the old address finds the chat by itself. */
+        /* The chat that conversation belongs to, opened at its newest mail. The text waits there by the chat's key and
+           answers in the quote's conversation; when that one is not among the chat's newest conversations it starts a
+           new one under the reminder's subject, never as an answer in another conversation. Without an answer the old
+           address finds the chat by itself. */
         const found = await this.chat.ofThread(item.threadId).catch(() => null);
-        this.store.pendingInsert.set({ key: found?.key ?? null, threadId: item.threadId, text });
+        this.store.pendingInsert.set({ key: found?.key ?? null, threadId: item.threadId, text, subject });
         if (found) {
           const chat = chatLink(found.key);
           void this.router.navigate([chat.path], { queryParams: found.messageId ? { ...chat.query, m: String(found.messageId) } : chat.query });
@@ -268,7 +271,8 @@ export class CrmTasks {
           void this.router.navigate(['/mail', item.threadId]);
         }
       } else {
-        this.store.compose(item.email ? [item.email] : [], party, text, reminderSubject(item.language, number));
+        /* The relation's chat as it stands: the address on the proposal is the relation's first one, not one that was chosen. */
+        this.store.compose([], party, text, subject);
       }
     } finally {
       this.busy.set(false);
