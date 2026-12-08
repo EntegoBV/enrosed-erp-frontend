@@ -5,7 +5,7 @@ import { InboxApi, type InboxMailbox, type InboxMailboxes, type InboxParty, type
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { WorkQueue } from '../../core/api/work-queue';
 import type { IosTab } from '../../shared/ios-tabbar';
-import { validAddress } from './inbox-model';
+import { parseAddresses } from './inbox-model';
 import { MailPush } from './mail-push';
 
 /**
@@ -160,7 +160,7 @@ export class MailStore {
       this.write(chatKeyOfParty(party.type, party.id), { text, subject, name: party.name });
       return;
     }
-    const address = to.map((entry) => entry.trim()).find((entry) => validAddress(entry));
+    const address = parseAddresses(to.join(' ')).addresses[0];
     if (address) void this.writeTo(address, { text, subject });
     else this.picking.set({ text, subject });
   }

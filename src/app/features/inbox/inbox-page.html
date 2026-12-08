@@ -83,8 +83,9 @@
         <div class="ios-search mail-search">
           <div class="ios-search__field">
             <app-icon name="search" [size]="17" />
+            <!-- The list follows the words as they are typed: the keyboard's search key only puts the keyboard away. -->
             <input type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="searchHint()" aria-label="Zoek in de chats"
-                   [value]="query()" (input)="search($any($event.target).value)" />
+                   [value]="query()" (input)="search($any($event.target).value)" (keydown.enter)="$any($event).isComposing || $any($event.target).blur()" />
             @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
           </div>
         </div>

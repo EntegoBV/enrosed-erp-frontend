@@ -44,7 +44,7 @@ type PickOption =
           <div class="wk-search cpk__search">
             <app-icon name="search" [size]="16" />
             <input type="search" autofocus autocomplete="off" spellcheck="false" placeholder="Naam of e-mailadres" aria-label="Aan wie" aria-controls="cpk-list"
-                   [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
+                   [attr.aria-activedescendant]="'cpk-' + active()" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
             <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
           </div>
         } @else {
@@ -52,18 +52,18 @@ type PickOption =
             <div class="ios-search__field">
               <app-icon name="search" [size]="17" />
               <input type="search" autofocus autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" placeholder="Naam of e-mailadres"
-                     aria-label="Aan wie" aria-controls="cpk-list" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
+                     aria-label="Aan wie" aria-controls="cpk-list" [attr.aria-activedescendant]="'cpk-' + active()" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
               @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
             </div>
           </div>
         }
         <div class="cpk__list" id="cpk-list" [attr.aria-busy]="loading()">
           @if (failed()) { <p class="cpk__note" role="alert">Zoeken is niet gelukt.</p> }
-          @else if (!asked()) { <p class="cpk__label">Recent</p> }
-          @else if (!people().length) { <p class="cpk__note">Niemand gevonden</p> }
+          @else if (!asked()) { @if (people().length) { <p class="cpk__label">Recent</p> } }
+          @else if (!people().length && !newAddress()) { <p class="cpk__note">Niemand gevonden</p> }
           <div class="cpk__group" role="listbox" aria-label="Aan wie">
             @for (option of options(); track option.id; let index = $index) {
-              <button class="cpk__row" type="button" role="option" [class.is-active]="index === active()" [attr.aria-selected]="index === active()"
+              <button class="cpk__row" type="button" role="option" [id]="'cpk-' + index" [class.is-active]="index === active()" [attr.aria-selected]="index === active()"
                       [attr.aria-haspopup]="option.kind === 'contact' ? 'dialog' : null" (click)="choose(option)">
                 @switch (option.kind) {
                   @case ('person') {

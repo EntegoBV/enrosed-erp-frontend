@@ -24,7 +24,7 @@ import { SwipeActions } from '../../shared/swipe-actions';
 import { Ui } from '../../shared/ui';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxChat } from './inbox-chat';
-import { markWords, reminderChoices, reminderDay, rowTime, searchWords, validAddress } from './inbox-model';
+import { markWords, parseAddresses, reminderChoices, reminderDay, rowTime, searchWords } from './inbox-model';
 import { KINDS, MailStore, SHOWS, kindOf, showOf, type MailKind } from './mail-store';
 
 const PAGE = 40;
@@ -259,7 +259,9 @@ export class InboxPage {
     });
 
     /* The sentinel under the rows: reaching it reads the next page. Where the list scrolls on its own, that scroller
-       is the root, so the next page is on its way 240 px before the end there too. */
+       is the root, so the next page is on its way 240 px before the end there too. Not while a search found mails:
+       they stand under the chats, and chats read in by themselves would keep pushing them out of reach ("Meer
+       laden" still reads more). */
     effect(() => {
       const sentinel = this.more()?.nativeElement;
       const root = this.beside() ? this.scroller()?.nativeElement ?? null : null;
@@ -267,7 +269,7 @@ export class InboxPage {
       this.moreObserver = null;
       if (!sentinel || typeof IntersectionObserver === 'undefined') return;
       this.moreObserver = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void this.loadMore();
+        if (entries.some((entry) => entry.isIntersecting) && !this.hits().length) void this.loadMore();
       }, { root, rootMargin: '240px' });
       this.moreObserver.observe(sentinel);
     });
@@ -318,8 +320,8 @@ export class InboxPage {
   /**
    * Takes what is shown from the address. An old address is translated first and replaced, so the rest of the page
    * only knows today's words: /mail/<id> asks the server which chat that conversation belongs to; one relation's
-   * mail (?klant= and its kin) is that relation's chat; ?map=klaar and ?map=ster are ?toon=; ?nieuw=1 opens the chat
-   * of the relation or the address to write in, or the people picker.
+   * mail (?klant= and its kin) is that relation's chat; ?map=klaar and ?map=ster are ?toon=; ?nieuw=1 opens a chat
+   * to write in (the one ?chat= names, the relation's, the one of ?aan=), or the people picker.
    */
   private readAddress(): void {
     const snapshot = this.route.snapshot;
@@ -331,13 +333,14 @@ export class InboxPage {
     const pushed = !!navigation && navigation.trigger === 'imperative' && !navigation.extras.replaceUrl && navigation.previousNavigation !== null;
     const thread = threadOf(snapshot.paramMap.get('id'));
     const patch = oldWords(params);
+    const write = params.get('nieuw') === '1';
     /* An old address takes two steps (as it came, then replaced by its translation): the first says how it arrived. */
     const arrived = this.arrival ?? pushed;
     this.arrival = thread !== null || patch ? arrived : null;
     if (thread !== null) {
       /* The phone shows a waiting screen meanwhile; its back goes where the chat's own will. */
       this.backSteps = arrived;
-      void this.resolveThread(thread, patch ?? {});
+      void this.resolveThread(thread, patch ?? {}, write);
     } else if (this.resolving !== null) {
       /* The address moved on (the chat was found, or the reader went back meanwhile): the question is no longer open. */
       this.resolving = null;
@@ -346,11 +349,14 @@ export class InboxPage {
     if (thread === null && patch) {
       const party = partyOf(params);
       const key = party ? chatKeyOfParty(party.type, party.id) : null;
-      if (key && !params.has('chat')) patch['chat'] = key;
-      if (params.get('nieuw') === '1') {
-        const to = (params.get('aan') ?? '').trim();
-        if (key) this.store.startChat(key);
-        else if (validAddress(to)) void this.store.writeTo(to);
+      const named = params.get('chat');
+      if (key && named === null) patch['chat'] = key;
+      if (write) {
+        /* To whom: the chat the address names, else the relation's, else the address's (or its relation's); else the picker asks. */
+        const target = (named !== null && parseChatKey(named) ? named : null) ?? key;
+        const to = parseAddresses(params.get('aan') ?? '').addresses[0];
+        if (target) this.store.startChat(target);
+        else if (to) void this.store.writeTo(to);
         else this.store.picking.set({});
       }
       void this.router.navigate(['/mail'], { queryParams: patch, queryParamsHandling: 'merge', replaceUrl: true });
@@ -388,14 +394,18 @@ export class InboxPage {
     this.focusMessage.set(key === null ? null : message);
   }
 
-  /** /mail/<id>: the chat that conversation belongs to takes the address, at the conversation's newest mail. */
-  private async resolveThread(id: number, patch: Record<string, string | null>): Promise<void> {
+  /**
+   * /mail/<id>: the chat that conversation belongs to takes the address, at the conversation's newest mail (with
+   * ?nieuw=1 its writing bar takes the cursor).
+   */
+  private async resolveThread(id: number, patch: Record<string, string | null>, write: boolean): Promise<void> {
     if (this.resolving === id) return;
     this.resolving = id;
     this.opening.set(true);
     try {
       const found = await this.chats.ofThread(id);
       if (this.destroyed || this.resolving !== id) return;
+      if (write) this.store.startChat(found.key);
       await this.router.navigate(['/mail'], {
         queryParams: { ...patch, chat: found.key, m: found.messageId }, queryParamsHandling: 'merge', replaceUrl: true,
       });
@@ -633,9 +643,12 @@ export class InboxPage {
 
   /** The open chat changed (read, Afgehandeld, a sent mail, a link): its row follows where it stands, and so do the counts. */
   chatChanged(row: ChatRow): void {
+    const fallback = this.openFallback();
+    const before = this.rows().find((entry) => entry.key === row.key) ?? (fallback?.key === row.key ? fallback : null);
     this.openFallback.set(row);
     this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
-    void this.store.poll();
+    /* The counts move only with what they count: a chat that was merely read in (J, K) asks the server nothing more. */
+    if (!before || before.unread !== row.unread || before.toAnswer !== row.toAnswer || before.archived !== row.archived) void this.store.poll();
   }
 
   /**
