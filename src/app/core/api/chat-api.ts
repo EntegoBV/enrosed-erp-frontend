@@ -358,9 +358,13 @@ export class ChatApi {
     return firstValueFrom(this.http.post<{ key: ChatKey }>(api('/api/inbox/chat/party'), { key, ...party, remember }));
   }
 
-  /** Takes the relation off the chat's mail; answers the key of the chat that holds the newest mail afterwards. */
-  unlink(key: ChatKey): Promise<{ key: ChatKey }> {
-    return firstValueFrom(this.http.post<{ key: ChatKey }>(api('/api/inbox/chat/unlink'), { key }));
+  /**
+   * Takes the relation off the chat's mail; answers the key of the chat that holds the newest of that mail afterwards.
+   * `onlyAi` ("Klopt niet" under "Automatisch gekoppeld"): only the conversations the automatic reading linked lose
+   * the relation; whatever a person or the address rules linked stays where it is.
+   */
+  unlink(key: ChatKey, options: { onlyAi?: boolean } = {}): Promise<{ key: ChatKey }> {
+    return firstValueFrom(this.http.post<{ key: ChatKey }>(api('/api/inbox/chat/unlink'), { key, onlyAi: options.onlyAi === true }));
   }
 
   setAutoTranslate(key: ChatKey, on: boolean): Promise<{ autoTranslate: boolean }> {
