@@ -186,6 +186,25 @@ export function markWords(text: string, query: string): { text: string; hit: boo
 
 /* ------------------------------------------------------------------ mail */
 
+/**
+ * The first words of a mail as a list row shows them after its subject. A subject the server made from those very
+ * words (a first mail sent without one: its first line, after a greeting such as "Dag Lisa,") would stand there twice:
+ * the words then go on after it. Any other start comes back as it is.
+ */
+export function snippetAfterSubject(subject: string | null | undefined, snippet: string | null | undefined): string {
+  const text = (snippet ?? '').replace(/\s+/g, ' ').trim();
+  const words = (subject ?? '').replace(/\s+/g, ' ').trim().replace(/[\s.…]+$/, '');
+  if (!text || words.length < 4) return text;
+  const found = new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(text);
+  if (!found) return text;
+  const end = found.index + found[0].length;
+  /* Whole words only, at the very start or after a greeting alone (the server's rule: a few words ending in a comma). */
+  const before = text.slice(0, found.index).trim();
+  const greeting = before.endsWith(',') && before.length <= 40 && before.split(' ').length <= 5;
+  if ((before && !greeting) || /[\p{L}\p{N}]/u.test(text.charAt(end))) return text;
+  return text.slice(end).replace(/^[\s.,;:!?…·\-–—]+/u, '');
+}
+
 const ADDRESS = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]{2,}$/;
 
 /** True for something that can be mailed to. */
@@ -222,6 +241,19 @@ export function opensInline(file: Pick<InboxAttachment, 'mimeType'>): boolean {
 
 /** The largest mail Gmail takes, attachments included (25 MB). */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+/**
+ * A name for one short line (a toast beside its button): whole up to `most` characters, else up to its last whole
+ * word within them; an address keeps what stands before the @ ("rick.arends@…").
+ */
+export function shortName(name: string, most = 18): string {
+  const text = name.replace(/\s+/g, ' ').trim();
+  if (text.length <= most) return text;
+  const at = text.indexOf('@');
+  if (at > 0 && at < most && !text.includes(' ')) return `${text.slice(0, at + 1)}…`;
+  const space = text.lastIndexOf(' ', most);
+  return `${(space >= most / 2 ? text.slice(0, space) : text.slice(0, most)).replace(/[\s,;:.·\-–—/(&@]+$/u, '')}…`;
+}
 
 /** "3 gesprekken", "1 gesprek". */
 export function countWords(n: number, one: string, many: string): string {

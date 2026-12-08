@@ -252,9 +252,9 @@
 </ng-template>
 
 <!-- One chat, both layouts, two lines: the mark, the name with the time; what the newest mail says (the reading's
-     line, else the subject and its first words) with the unread count, else the reminder's day. A desk marks a star
-     and a reminder with a small glyph; a phone tints the time of a starred chat and names the reminder's day where the
-     count would stand. -->
+     line, else the subject and its first words, without the subject again when it was made from them) with the unread
+     count, else the reminder's day. A desk marks a star and a reminder with a small glyph; a phone tints the time of a
+     starred chat and names the reminder's day where the count would stand. -->
 <ng-template #rowBody let-row>
   @let desk = desktop.active();
   <app-inbox-avatar [name]="row.name" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="desk ? 38 : 46" />
@@ -268,7 +268,7 @@
     <span class="ibx-row__sub">
       <span class="ibx-row__subject">
         @if (row.summary) { {{ row.summary }} }
-        @else { @if (row.lastDirection === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }{{ row.subject }}@if (row.snippet) { <span class="ibx-row__snip">{{ row.subject ? ' · ' : '' }}{{ row.snippet }}</span> } }
+        @else { @if (row.lastDirection === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }{{ row.subject }}@if (snipOf(row); as snip) { <span class="ibx-row__snip">{{ row.subject ? ' · ' : '' }}{{ snip }}</span> } }
       </span>
       @if (row.urgent) { <span class="ibx-row__tag">Dringend</span> }
       @if (row.hasAttachments) { <app-icon class="ibx-row__clip" name="clip" [size]="13" /> }
