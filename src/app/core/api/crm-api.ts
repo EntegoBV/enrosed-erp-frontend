@@ -5,9 +5,10 @@ import { api } from './api.config';
 import type { InboxMoment, InboxNote, InboxParty, InboxPartyType, InboxTask, InboxThreadRow } from './inbox-api';
 
 /*
- * The CRM side of the mail app: relations (every customer, supplier and prospect with what happened), internal notes,
- * follow-up tasks and proposals, answer templates. The contract with the backend's InboxCrmResource (/api/inbox);
- * keep both in step. Names, status and money are the ERP's own: read here, changed where they always were.
+ * The CRM side of the mail app: relations (every customer, supplier, prospect and contact with what happened),
+ * internal notes, follow-up tasks and proposals, answer templates. The contract with the backend's InboxCrmResource
+ * (/api/inbox); keep both in step. Names, status and money are the ERP's own: read here, changed where they always
+ * were (a contact through core/api/contacts-api.ts).
  */
 
 export type CrmSegment = 'ALL' | 'ACTIVE' | 'OPEN' | 'FOLLOWUP' | 'QUIET' | 'NEW';
@@ -17,11 +18,11 @@ export interface CrmRelation {
   type: InboxPartyType;
   id: number;
   name: string;
-  /** City and country as the ERP has them. */
+  /** City and country as the ERP has them; for a contact what they are to us (Boekhouder, Transport ...). */
   meta: string | null;
   email: string | null;
   phone: string | null;
-  /** The customer's CRM status (NIEUW, IN_GESPREK, ACTIEF, SLAPEND, VERLOREN) or the prospect's own. */
+  /** The customer's CRM status (NIEUW, IN_GESPREK, ACTIEF, SLAPEND, VERLOREN) or the prospect's own; a supplier and a contact have none. */
   status: string | null;
   /** The newest mail, note or sent document. */
   lastContactAt: string | null;
@@ -92,7 +93,7 @@ export interface CrmCard {
   people: CrmPerson[];
   /** A customer's login on the website, when they have one. */
   webLogin: { status: string; lastLoginAt: string | null; email: string | null } | null;
-  /** How a customer buys; null for suppliers and prospects. */
+  /** How a customer buys; null for suppliers, prospects and contacts. */
   insight: CrmBuying | null;
   tags: string[];
 }
@@ -150,7 +151,7 @@ export interface CrmStage {
   deals: CrmDeal[];
 }
 
-/** The quotes on their way by stage; open = sent, viewed and change asked; won and lost over thirty days. */
+/** Offertes: the quotes on their way by stage; open = sent, viewed and change asked; won and lost over thirty days. */
 export interface CrmPipeline {
   stages: CrmStage[];
   openTotal: number;
@@ -221,7 +222,7 @@ export interface CrmFollowUp {
   documentId: number | null;
   documentNumber: string | null;
   days: number;
-  /** Excl. VAT, like the Pijplijn; null when the document could not be priced. */
+  /** Excl. VAT, like Offertes; null when the document could not be priced. */
   amount: number | null;
   /** The conversation the document was mailed in, when it left through a mailbox. */
   threadId: number | null;
@@ -236,16 +237,22 @@ export interface CrmFollowUp {
   subject: string | null;
 }
 
+/**
+ * An answer the team sends often: one Dutch text (round 7). Used in a chat it is put in the other side's language
+ * (ChatApi.renderTemplate), so there is one row per answer and no row per language.
+ */
 export interface CrmTemplate {
   id: number;
   title: string;
-  /** nl, fr, en ...; null fits every language. */
+  /** From before round 7, when a template was written per language: the server may still send it, no screen reads it. */
   language: string | null;
   /** The kind of mail it answers (an InboxTopic) or REMINDER; null fits every mail. */
   topic: string | null;
   body: string;
   position: number;
 }
+
+export type CrmTemplateInput = Pick<CrmTemplate, 'title' | 'topic' | 'body'>;
 
 export interface CrmNoteInput {
   partyType?: InboxPartyType | null;
@@ -378,11 +385,12 @@ export class CrmApi {
     return firstValueFrom(this.http.get<CrmTemplate[]>(api('/api/inbox/templates')));
   }
 
-  addTemplate(input: Pick<CrmTemplate, 'title' | 'language' | 'topic' | 'body'>): Promise<CrmTemplate> {
+  addTemplate(input: CrmTemplateInput): Promise<CrmTemplate> {
     return firstValueFrom(this.http.post<CrmTemplate>(api('/api/inbox/templates'), input));
   }
 
-  changeTemplate(id: number, input: Pick<CrmTemplate, 'title' | 'language' | 'topic' | 'body'>): Promise<CrmTemplate> {
+  /** A changed text is translated anew the next time it is used in another language. */
+  changeTemplate(id: number, input: CrmTemplateInput): Promise<CrmTemplate> {
     return firstValueFrom(this.http.patch<CrmTemplate>(api(`/api/inbox/templates/${id}`), input));
   }
 

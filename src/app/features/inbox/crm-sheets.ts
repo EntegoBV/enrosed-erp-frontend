@@ -51,6 +51,8 @@ const SHEET_STYLES = `
   .crm-tags__none { color: var(--muted); font-size: 13.5px; line-height: 30px; }
   @media (hover: hover) { .crm-f__match:hover { background: var(--surface-2); } }
   @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+    /* The phone sheet's body has no side room of its own (the kit's iOS sheet): the form brings it. */
+    .crm-f { padding: 0 var(--ios-inset, 16px); }
     .crm-f__text, .crm-f__input { font-size: 16px; }
     .crm-f__input { height: 46px; }
     .crm-f__day { height: 40px; padding: 0 14px; font-size: 15px; }
@@ -203,7 +205,7 @@ export class CrmNoteSheet {
         } @else if (canPickParty()) {
           <div class="crm-f__field">
             <span class="crm-f__label">Relatie (mag leeg blijven)</span>
-            <input class="crm-f__input" type="search" autocomplete="off" placeholder="Zoek klant, leverancier of prospect" aria-label="Zoek een relatie" [value]="query()"
+            <input class="crm-f__input" type="search" autocomplete="off" placeholder="Zoek klant, leverancier, prospect of contact" aria-label="Zoek een relatie" [value]="query()"
                    (input)="search($any($event.target).value)" />
             @if (matches().length) {
               <div class="crm-f__matches">

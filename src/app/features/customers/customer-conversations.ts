@@ -1,18 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { InboxApi, type InboxState, type InboxThreadRow } from '../../core/api/inbox-api';
+import { chatKeyOfParty, chatLink } from '../../core/api/chat-api';
+import { InboxApi, type InboxThreadRow } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { Icon } from '../../shared/icon';
 import { Skeleton } from '../../shared/skeleton';
-import { STATE_LABEL, STATE_TONE, rowTime } from '../inbox/inbox-model';
+import { TO_ANSWER, waitsOnUs } from '../inbox/crm-model';
+import { rowTime, todayIso } from '../inbox/inbox-model';
 
 const SHOWN = 4;
 
 /**
- * "Gesprekken" on a customer: the newest mail conversations with this customer, each with its state, a way into the
- * mail app narrowed to them, and "Mail" to write a new one. The mail app finds a customer's mail by address (the
- * customer's own, its website logins, and addresses someone tied to it there), so this block needs nothing typed.
- * It stays away entirely while no mailbox is connected and on a backend without the Inbox.
+ * "Gesprekken" on a customer: the newest mail conversations with this customer, the ones that wait on us marked, and
+ * the way into the customer's chat in the mail app, where every conversation with them stands in one view and the
+ * writing bar is ready ("Mail", "Alle gesprekken"). A row opens that chat at its conversation. The mail app finds a
+ * customer's mail by address (the customer's own, its website logins, and addresses someone tied to it there), so
+ * this block needs nothing typed. It stays away entirely while no mailbox is connected and on a backend without
+ * the Inbox.
  */
 @Component({
   selector: 'app-customer-conversations',
@@ -20,11 +24,11 @@ const SHOWN = 4;
   imports: [RouterLink, Icon, Skeleton],
   host: { '[hidden]': 'absent()' },
   template: `
+    @let chat = chatOf();
     <div class="cc-head">
       <b>Gesprekken</b>
-      @if (openCount(); as n) { <span class="wk-pill tone-amber">{{ n }} open</span> }
-      @if (customerEmail()) {
-        <a class="cc-mail" routerLink="/mail" [queryParams]="{ klant: customerId(), nieuw: 1, aan: customerEmail() }"><app-icon name="pencil" [size]="14" />Mail</a>
+      @if (customerEmail() || rows().length) {
+        <a class="cc-mail" [routerLink]="chat.path" [queryParams]="chat.query"><app-icon name="pencil" [size]="14" />Mail</a>
       }
     </div>
     @if (loading() && !rows().length) {
@@ -35,13 +39,13 @@ const SHOWN = 4;
       <p class="cc-empty">Nog geen mail met deze klant.</p>
     } @else {
       @for (row of rows(); track row.id) {
-        <a class="cc-row" [class.is-unread]="row.unread" [routerLink]="['/mail', row.id]" [queryParams]="{ klant: customerId() }">
+        <a class="cc-row" [class.is-unread]="row.unread" [routerLink]="['/mail', row.id]">
           <span class="cc-row__subject">{{ row.subject }}</span>
           <span class="cc-row__time">{{ time(row.lastMessageAt) }}</span>
-          <span [class]="'wk-pill cc-row__pill ' + tone(row.state)">{{ label(row.state) }}</span>
+          @if (waits(row)) { <span class="wk-pill tone-amber cc-row__pill">{{ toAnswer }}</span> }
         </a>
       }
-      @if (more()) { <a class="wk-link cc-all" routerLink="/mail" [queryParams]="{ klant: customerId() }">Alle gesprekken ›</a> }
+      @if (more()) { <a class="wk-link cc-all" [routerLink]="chat.path" [queryParams]="chat.query">Alle gesprekken ›</a> }
     }
   `,
   styles: `
@@ -63,6 +67,8 @@ const SHOWN = 4;
       .cc-mail { height: 36px; padding: 0 14px; font-size: 14px; }
       .cc-row { min-height: 44px; align-items: center; padding-top: 8px; }
       .cc-row__subject { font-size: 15px; }
+      /* A phone's row has no room for the subject, the time and the mark: what waits on us says more than when. */
+      .cc-row:has(.cc-row__pill) .cc-row__time { display: none; }
     }
   `,
 })
@@ -81,7 +87,10 @@ export class CustomerConversations {
   private readonly now = signal(Date.now());
   private version = 0;
 
-  readonly openCount = computed(() => this.rows().filter((row) => row.state === 'OPEN').length);
+  /** One word on a conversation that waits on us; the others carry none. */
+  readonly toAnswer = TO_ANSWER;
+  /** The customer's chat in the mail app: every conversation with them. */
+  readonly chatOf = computed(() => chatLink(chatKeyOfParty('CUSTOMER', this.customerId())));
 
   constructor() {
     effect(() => {
@@ -90,16 +99,13 @@ export class CustomerConversations {
     });
   }
 
-  label(state: InboxState): string {
-    return STATE_LABEL[state];
-  }
-
-  tone(state: InboxState): string {
-    return STATE_TONE[state];
-  }
-
   time(at: string): string {
     return rowTime(at, this.now());
+  }
+
+  /** The conversation waits on us: open, or its reminder day has come (the mail app's "Te beantwoorden"). */
+  waits(row: InboxThreadRow): boolean {
+    return waitsOnUs(row, todayIso(this.now()));
   }
 
   async reload(): Promise<void> {

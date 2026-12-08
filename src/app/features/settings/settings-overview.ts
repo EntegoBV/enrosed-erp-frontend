@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { ActivityApi } from '../../core/api/activity-api';
 import { Auth } from '../../core/api/auth';
 import { CatalogApi } from '../../core/api/catalog-api';
+import { ContactsApi, type Contact } from '../../core/api/contacts-api';
 import { DeletedItemsApi } from '../../core/api/deleted-items-api';
 import { messageOf } from '../../core/api/errors';
 import { ActivityEvent, Category, DiscountTier, HsCode } from '../../core/api/models';
@@ -99,6 +100,10 @@ type Link = { path: string; query: Record<string, string> | null };
             <app-icon name="chevron-right" [size]="14" /></a>
           <a class="set-row" [routerLink]="companyLink.path" [queryParams]="companyLink.query"><span>Contactpersonen</span>
             <span class="set-row__val">@if (staff.value(); as accounts) { <span class="mo-fade">{{ staffNames(accounts) }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: staff.error(), retry: 'staff' }" /> }</span>
+            <app-icon name="chevron-right" [size]="14" /></a>
+          <!-- The accountant, a carrier, the bank: the people the mail app knows beside customers, suppliers and prospects. -->
+          <a class="set-row" routerLink="/contacten"><span>Contacten</span>
+            <span class="set-row__val">@if (contacts.value(); as list) { <span class="mo-fade">{{ countText(list.length, 'contact', 'contacten') }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: contacts.error(), retry: 'contacts' }" /> }</span>
             <app-icon name="chevron-right" [size]="14" /></a>
           <a class="set-row" routerLink="/mail/instellingen"><span>Mailboxen</span><span class="set-row__val"></span><app-icon name="chevron-right" [size]="14" /></a>
         </section>
@@ -225,6 +230,12 @@ type Link = { path: string; query: Record<string, string> | null };
             <a class="ios-cell" routerLink="/mail/instellingen" [info]="push">
               <span class="ios-cell__lead"><span class="ios-tile tone-accent" aria-hidden="true"><app-icon name="mail" [size]="17" /></span></span>
               <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">Mailboxen</span></span>
+              <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+            </a>
+            <a class="ios-cell" routerLink="/contacten" [info]="rowInfo('/contacten')">
+              <span class="ios-cell__lead"><span class="ios-tile tone-teal" aria-hidden="true"><app-icon name="customers" [size]="17" /></span></span>
+              <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">Contacten</span></span>
+              <span class="ios-cell__trail"><span class="ios-cell__value">@if (contacts.value(); as list) { <span class="mo-fade">{{ list.length }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: contacts.error(), retry: 'contacts' }" /> }</span></span>
               <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
             </a>
             <a class="ios-cell" routerLink="/settings/deleted-items" [info]="push">
@@ -384,6 +395,7 @@ export class SettingsOverview {
   private readonly deleted = inject(DeletedItemsApi);
   private readonly activityApi = inject(ActivityApi);
   private readonly staffApi = inject(StaffContactsApi);
+  private readonly contactsApi = inject(ContactsApi);
   private readonly pushSetup = inject(PushSetup);
   private readonly theme = inject(Theme);
   private readonly document = inject(DOCUMENT);
@@ -424,6 +436,8 @@ export class SettingsOverview {
   readonly devices = new Source<{ id: number; device: string; since: string | null; lastStatus: number | null; lastAt: string | null }[]>();
   readonly activity = new Source<{ items: ActivityEvent[]; nextBefore: number | null }>();
   readonly staff = new Source<StaffContact[]>();
+  /** Contacten (/contacten): how many there are. */
+  readonly contacts = new Source<Contact[]>();
   /** Partnerportaal: the partners with their login and costs; a backend without the portal (404) hides the row. */
   readonly partnerPortal = new Source<PartnerPortalAdminRow[]>();
   readonly portalMissing = signal(false);
@@ -481,7 +495,7 @@ export class SettingsOverview {
 
   /** All sources in parallel; none waits for another, the shown values stay until the new ones land. */
   refresh(): void {
-    for (const key of ['company', 'tiers', 'duties', 'prices', 'sync', 'categories', 'trash', 'devices', 'activity', 'staff', 'portal']) {
+    for (const key of ['company', 'tiers', 'duties', 'prices', 'sync', 'categories', 'trash', 'devices', 'activity', 'staff', 'contacts', 'portal']) {
       this.retryOne(key);
     }
   }
@@ -501,6 +515,7 @@ export class SettingsOverview {
       case 'devices': void this.devices.load(() => this.pushSetup.devices()); break;
       case 'activity': void this.activity.load(() => this.activityApi.list({ limit: 50 })).then(() => void this.names.load(this.newest())); break;
       case 'staff': void this.staff.load(() => this.staffApi.accounts()); break;
+      case 'contacts': void this.contacts.load(() => this.contactsApi.list()); break;
       case 'portal':
         void this.partnerPortal.load(() => this.partnerApi.adminRows().catch((failure: unknown) => {
           if (!isMissingEndpoint(failure)) throw failure;

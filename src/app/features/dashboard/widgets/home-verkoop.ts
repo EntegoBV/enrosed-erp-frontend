@@ -11,7 +11,7 @@ const OPEN_QUOTE = new Set(['CONCEPT', 'VERZONDEN', 'BEKEKEN', 'WIJZIGING_GEVRAA
 /**
  * Verkoop (spec-home §6.2): what was invoiced this month (claims incl. btw,
  * as Analyses › Verkoop), against the same days of last month, six month
- * bars, and Pijplijn · Te ontvangen · Te laat · Omzetting. "Te ontvangen"
+ * bars, and Open offertes · Te ontvangen · Te laat · Omzetting. "Te ontvangen"
  * is the block's one inline link (the open invoices); "Te laat" is the same
  * list as the home's overdue-invoice rows.
  */
@@ -39,7 +39,7 @@ const OPEN_QUOTE = new Set(['CONCEPT', 'VERZONDEN', 'BEKEKEN', 'WIJZIGING_GEVRAA
           </div>
         </div>
         <div class="home-w__figs home-w__figs--4">
-          <div class="home-w__fig"><span class="home-w__fig-label">Pijplijn</span><strong class="home-w__fig-value">{{ whole(pipelineEur()) }}</strong>
+          <div class="home-w__fig"><span class="home-w__fig-label">Open offertes</span><strong class="home-w__fig-value">{{ whole(pipelineEur()) }}</strong>
             <span class="home-w__fig-sub">{{ counted(openQuotes().length, 'offerte', 'offertes') }} · excl. btw</span></div>
           <a class="home-w__fig home-w__fig--link home-w__raise" routerLink="/sales" [queryParams]="{ scope: 'ALL', tab: 'FACTUUR', payment: 'open' }">
             <span class="home-w__fig-label">Te ontvangen ›</span><strong class="home-w__fig-value">{{ whole(data.receivables().totalEur) }}</strong>
@@ -80,7 +80,7 @@ export class HomeVerkoop {
   });
   readonly barsLabel = computed(() => `Gefactureerd per maand: ${this.bars().map((bar) => `${bar.label} ${eurWhole(bar.value)}`).join(', ')}`);
 
-  /** Open regular quotes (excl. btw), as the old Verkooppijplijn. */
+  /** Open regular quotes (excl. btw): "Open offertes", as Analyses › Verkoop calls them. */
   readonly openQuotes = computed(() => this.data.salesOrders().filter((row) => (row.order.docType ?? 'OFFERTE') === 'OFFERTE'
     && !isPartnerFundingDocument(row) && OPEN_QUOTE.has(row.order.status)));
   readonly pipelineEur = computed(() => this.openQuotes().reduce((sum, row) => sum + row.priced.totals.total, 0));

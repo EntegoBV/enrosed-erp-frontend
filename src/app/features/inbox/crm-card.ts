@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, comp
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
+import { chatKeyOfParty, chatLink } from '../../core/api/chat-api';
+import { ContactsApi, type Contact } from '../../core/api/contacts-api';
 import { CrmApi, type CrmCard as CrmCardData, type CrmFile, type CrmPerson, type CrmTimelineItem } from '../../core/api/crm-api';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
@@ -16,14 +18,13 @@ import { LoadError } from '../../shared/load-error';
 import { Skeleton } from '../../shared/skeleton';
 import { Ui } from '../../shared/ui';
 import { formatBytes } from '../../shared/format-bytes';
+import { ContactSheet } from '../contacts/contact-sheet';
 import { CRM_STATUSES } from '../customers/customer-form';
 import { CustomerSheet } from '../customers/customer-sheet';
-import { KIND_WORD, NOTE_ICON, NOTE_LABEL, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref } from './crm-model';
+import { NOTE_ICON, NOTE_LABEL, TO_ANSWER, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref, waitsOnUs } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
-import {
-  PARTY_LABEL, STATE_LABEL, STATE_TONE, euroWords, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, partyRoute, rowTime,
-} from './inbox-model';
+import { PARTY_LABEL, euroWords, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, partyRoute, rowTime, todayIso } from './inbox-model';
 import { MailStore } from './mail-store';
 
 type TimelineFilter = 'ALL' | 'MAIL' | 'DOCS' | 'NOTES' | 'FILES';
@@ -48,16 +49,22 @@ interface FigureCell { label: string; value: string; sub: string | null; warn: b
  * One relation's card: who they are and where they stand (status, since when, language), the actions (mail, call,
  * note, task), a customer's money in four figures, how to reach them, what is still to do, and the timeline of
  * everything that happened: conversations, the ERP's documents and requests, notes, finished tasks, contact moments.
+ * A contact (the accountant, a carrier) has the same card without a status, money or a buying line: its role stands
+ * where a customer's place does.
  *
- * The party's own data (name, status, addresses) is the ERP's: "Gegevens bewerken" opens the customer's sheet in
- * place (a supplier's or prospect's page), nothing is changed here. Notes and tasks are the CRM's own. It follows
- * the server quietly (the store's change token). Rules in crm.scss under .crm-card.
+ * The party's own data (name, status, addresses) is the ERP's: "Gegevens bewerken" opens the customer's or the
+ * contact's sheet in place (a supplier's or prospect's page), nothing is changed here. Notes and tasks are the CRM's
+ * own. "Mail" and every address open the relation's chat with the writing bar ready (MailStore.compose); a
+ * conversation in the timeline opens that chat at the conversation. It follows the server quietly (the store's
+ * change token). Rules in crm.scss under .crm-card.
  */
 @Component({
   selector: 'app-crm-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CrmAiSheet, CustomerSheet],
+  imports: [
+    NgTemplateOutlet, RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CrmAiSheet, CustomerSheet, ContactSheet,
+  ],
   templateUrl: './crm-card.html',
   styleUrl: './crm.scss',
 })
@@ -68,6 +75,7 @@ export class CrmCard {
   private readonly crm = inject(CrmApi);
   private readonly inbox = inject(InboxApi);
   private readonly sales = inject(SalesApi);
+  private readonly contacts = inject(ContactsApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
 
@@ -97,6 +105,8 @@ export class CrmCard {
   readonly moreMenu = signal<MenuPoint | null | false>(false);
   /** The customer's sheet: an existing customer to change, or a new one made from this prospect (prefill, then the CRM's data moves over). */
   readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: Partial<Customer> | null } | null>(null);
+  /** The contact's own form ("Gegevens bewerken" on a contact's card), with the contact as the ERP has it. */
+  readonly contactSheet = signal<Contact | null>(null);
   readonly statusMenu = signal<MenuPoint | null | false>(false);
   readonly tagSheet = signal(false);
   /** The files of this relation's mail, read when "Bestanden" is chosen; null until then. */
@@ -115,10 +125,10 @@ export class CrmCard {
     return card ? { type: card.type, id: card.id, name: card.name } : null;
   });
 
-  /** The figures under the head: a customer's money, and for everyone the conversations. */
+  /** The figures under the head: a customer's money, and the conversations; a contact (the accountant, a carrier) has none. */
   readonly figures = computed<FigureCell[]>(() => {
     const card = this.card();
-    if (!card) return [];
+    if (!card || card.type === 'CONTACT') return [];
     const cells: FigureCell[] = [];
     const money = card.figures;
     if (money) {
@@ -129,14 +139,14 @@ export class CrmCard {
         warn: money.unpaidCount > 0,
       });
     }
-    cells.push({ label: 'Gesprekken', value: String(card.threads), sub: card.openThreads ? `${card.openThreads} open` : null, warn: false });
+    cells.push({ label: 'Gesprekken', value: String(card.threads), sub: card.openThreads ? `${card.openThreads} ${TO_ANSWER.toLowerCase()}` : null, warn: false });
     return cells;
   });
 
   readonly rows = computed<TimelineRow[]>(() => {
     const now = this.store.now();
-    const card = this.card();
-    return this.items().map((item) => this.row(item, now, card));
+    const today = todayIso(now);
+    return this.items().map((item) => this.row(item, now, today));
   });
   readonly shown = computed(() => {
     const filter = this.filter();
@@ -158,6 +168,7 @@ export class CrmCard {
         this.filter.set('ALL');
         this.files.set(null);
         this.aiSheet.set(null);
+        this.contactSheet.set(null);
         void this.load();
       });
     });
@@ -331,14 +342,17 @@ export class CrmCard {
     return this.hasMailbox() && card.emails.length > 0;
   }
 
-  private row(item: CrmTimelineItem, now: number, card: CrmCardData | null): TimelineRow {
+  private row(item: CrmTimelineItem, now: number, today: string): TimelineRow {
     const base = { key: item.key, kind: item.kind, time: rowTime(item.at, now), pill: null, route: null, note: null };
     if (item.thread) {
       const thread = item.thread;
+      const open = waitsOnUs(thread, today);
+      /* One mark only: the conversation waits on us. Its own address still stands: the mail app opens the chat it
+         belongs to, at this conversation. */
       return {
-        ...base, icon: thread.lastDirection === 'OUT' ? 'reply' : 'mail', tone: thread.state === 'OPEN' ? 'accent' : 'quiet', title: thread.subject,
-        text: thread.snippet || null, pill: thread.state === 'DONE' ? null : { label: STATE_LABEL[thread.state], tone: STATE_TONE[thread.state] },
-        route: { path: ['/mail', thread.id], query: card ? { [KIND_WORD[card.type]]: card.id } : {} },
+        ...base, icon: thread.lastDirection === 'OUT' ? 'reply' : 'mail', tone: open ? 'accent' : 'quiet', title: thread.subject,
+        text: thread.snippet || null, pill: open ? { label: TO_ANSWER, tone: 'tone-amber' } : null,
+        route: { path: ['/mail', thread.id], query: {} },
       };
     }
     if (item.moment) {
@@ -429,8 +443,10 @@ export class CrmCard {
     items.push({ id: 'tags', label: 'Labels', hint: card.tags.length ? card.tags.join(', ') : undefined, iconName: 'tag', divider: true });
     if (card.type === 'CUSTOMER') items.push({ id: 'status', label: 'Status wijzigen', hint: statusLabel(card.status) ?? 'Geen status', iconName: 'activity' });
     if (card.type === 'PROSPECT') items.push({ id: 'convert', label: 'Klant maken', hint: 'Met alles wat hier staat', iconName: 'customers' });
-    items.push({ id: 'threads', label: 'Alle gesprekken', hint: card.threads ? String(card.threads) : undefined, iconName: 'inbox', divider: true });
-    items.push({ id: 'edit', label: 'Gegevens bewerken', hint: card.type === 'CUSTOMER' ? undefined : 'In het ERP', iconName: 'pencil' });
+    items.push({
+      id: 'chat', label: 'Chat openen', hint: card.threads ? (card.threads === 1 ? '1 gesprek' : `${card.threads} gesprekken`) : undefined, iconName: 'inbox', divider: true,
+    });
+    items.push({ id: 'edit', label: 'Gegevens bewerken', hint: card.type === 'CUSTOMER' || card.type === 'CONTACT' ? undefined : 'In het ERP', iconName: 'pencil' });
     return items;
   }
 
@@ -445,8 +461,14 @@ export class CrmCard {
     else if (id === 'tags') this.tagSheet.set(true);
     else if (id === 'status') this.statusMenu.set(null);
     else if (id === 'convert') void this.makeCustomer(card);
-    else if (id === 'threads') void this.router.navigate(['/mail'], { queryParams: { [KIND_WORD[card.type]]: card.id } });
+    else if (id === 'chat') this.openChat(card);
     else if (id === 'edit') void this.edit(card);
+  }
+
+  /** The relation's chat: every conversation with them in one view. */
+  private openChat(card: CrmCardData): void {
+    const chat = chatLink(chatKeyOfParty(card.type, card.id));
+    void this.router.navigate([chat.path], { queryParams: chat.query });
   }
 
   /* ------------------------------------------------------------ status, labels, briefing */
@@ -533,8 +555,18 @@ export class CrmCard {
     }
   }
 
-  /** The customer's own sheet in place; a supplier or prospect has a page of its own in the ERP. */
+  /** The customer's or the contact's own sheet in place; a supplier or prospect has a page of its own in the ERP. */
   private async edit(card: CrmCardData): Promise<void> {
+    if (card.type === 'CONTACT') {
+      try {
+        const contact = await this.contacts.get(card.id);
+        /* Another card may have opened meanwhile: its form is not this one. */
+        if (!this.destroyed && this.type() === 'CONTACT' && this.id() === card.id) this.contactSheet.set(contact);
+      } catch (failure: unknown) {
+        this.ui.toast(messageOf(failure, 'Het contact kon niet worden geopend.'), 'err');
+      }
+      return;
+    }
     if (card.type !== 'CUSTOMER') {
       const target = partyRoute({ type: card.type, id: card.id, name: card.name });
       void this.router.navigate([target.path], { queryParams: target.query });
@@ -568,5 +600,21 @@ export class CrmCard {
     }
     void this.load(true);
     this.changed.emit();
+  }
+
+  /** The contact's form saved (and said so): the card and the list beside it read again; mail may now find its way to this contact. */
+  contactSaved(): void {
+    this.contactSheet.set(null);
+    void this.load(true);
+    void this.store.poll();
+    this.changed.emit();
+  }
+
+  /** The contact is gone: nothing is left to show here, so the list takes over. */
+  contactRemoved(): void {
+    this.contactSheet.set(null);
+    void this.store.poll();
+    this.changed.emit();
+    void this.router.navigate(['/mail/relaties'], { queryParamsHandling: 'preserve', replaceUrl: true });
   }
 }

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   The CRM screens of the mail app: Relaties (the list and a relation's card)
-   and Opvolgen (tasks and proposals). Desk: inside the shell's side bar, calm
+   The CRM screens of the mail app: Relaties (the list and a relation's card),
+   Opvolgen (tasks and proposals) and Offertes. Desk: inside the shell's side bar, calm
    columns with their own scroll. Phone: the kit's iOS page, groups and cells.
    Desk and phone are two templates (DesktopViewport); the media queries below
    only tune widths inside one of them. Encapsulation is off: every rule
@@ -132,7 +132,7 @@ app-crm-card{display:block;min-width:0}
 .crm-tl__main:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:6px}
 .crm-tl__top{display:flex;align-items:baseline;gap:8px;min-width:0}
 .crm-tl__title{flex:1;min-width:0;overflow:hidden;font-size:13.5px;font-weight:640;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
-.crm-tl__pill{flex:none;align-self:center;height:18px;padding:0 7px;font-size:10.5px}
+.crm-tl__pill{height:18px;margin-right:6px;padding:0 7px;font-size:10.5px}
 .crm-tl__time{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .crm-tl__text{overflow:hidden;color:var(--muted);font-size:12.5px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
 .crm-tl__text.is-note{display:-webkit-box;color:var(--ink-2);font-size:13.5px;-webkit-box-orient:vertical;-webkit-line-clamp:6;white-space:pre-line;overflow-wrap:anywhere}
@@ -248,7 +248,7 @@ app-crm-card{display:block;min-width:0}
 .crm-card--phone .crm-buy{margin:-4px var(--ios-inset,16px) 18px;padding:11px 14px;border-radius:16px;font-size:14.5px}
 .crm-card--phone .crm-buy__text small,.crm-card--phone .crm-buy__due{font-size:13px}
 
-/* ---- Pijplijn: three figures over a board of six stages (desk); one group per stage (phone). The six columns fit
+/* ---- Offertes: three figures over a board of six stages (desk); one group per stage (phone). The six columns fit
    a 1070 px window: a card is a name on two lines at most, the amount and how long it stands there. */
 .crm-pipe__in{max-width:1500px;margin:0 auto;padding:18px 20px 36px}
 .crm-pipe .crm-pipe__figs{max-width:760px}
