@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { api } from '../../core/api/api.config';
 import { CrmApi } from '../../core/api/crm-api';
+import { currentPushSubscription } from '../../core/platform/push-subscription';
 
 const PREFS_KEY = 'enrosed.mail.push';
 
@@ -66,7 +67,7 @@ export class MailPush {
     this.permission.set(Notification.permission);
     try {
       this.registration = await navigator.serviceWorker.register('/mail-sw.js', { scope: '/mail' });
-      const subscription = await this.registration.pushManager.getSubscription();
+      const subscription = await currentPushSubscription(this.registration);
       this.enabled.set(subscription !== null && Notification.permission === 'granted');
       /* The server may have dropped this phone (a refused delivery, a copied database): say again that it listens. */
       if (subscription && this.enabled()) void this.save(subscription).catch(() => undefined);
@@ -92,7 +93,7 @@ export class MailPush {
       this.permission.set(permission);
       if (permission !== 'granted') return 'Meldingen zijn geweigerd. Zet ze aan bij de instellingen van dit toestel.';
       const { publicKey } = await firstValueFrom(this.http.get<{ publicKey: string }>(api('/api/push/public-key')));
-      const subscription = await this.registration.pushManager.getSubscription()
+      const subscription = await currentPushSubscription(this.registration)
         ?? await this.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(publicKey).buffer as ArrayBuffer });
       await this.save(subscription);
       this.enabled.set(true);
@@ -107,7 +108,7 @@ export class MailPush {
   async disable(): Promise<void> {
     this.busy.set(true);
     try {
-      const subscription = await this.registration?.pushManager.getSubscription();
+      const subscription = await currentPushSubscription(this.registration);
       if (subscription) {
         await firstValueFrom(this.http.delete(api('/api/push/subscriptions'), { body: { endpoint: subscription.endpoint } }));
         await subscription.unsubscribe();
@@ -122,13 +123,13 @@ export class MailPush {
   async setPrefs(prefs: MailPushPrefs): Promise<void> {
     this.prefs.set(prefs);
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private mode: this session only */ }
-    const subscription = await this.registration?.pushManager.getSubscription();
+    const subscription = await currentPushSubscription(this.registration);
     if (subscription && this.enabled()) await this.save(subscription);
   }
 
   /** One banner on this phone, to see that it works. */
   async test(): Promise<void> {
-    const subscription = await this.registration?.pushManager.getSubscription();
+    const subscription = await currentPushSubscription(this.registration);
     if (!subscription) throw new Error('Zet de meldingen op dit toestel eerst aan.');
     await this.crm.testPush(subscription.endpoint);
   }

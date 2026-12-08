@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import type { HostPageInput } from '../../core/platform/host-bridge';
 import { HostPage } from '../../shared/host-page';
@@ -7,6 +7,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Auth, isPartnerUser } from '../../core/api/auth';
 import { PARTNER_PASSWORD_HINT } from '../../core/api/partner-password';
 import { useAppManifest } from '../../core/platform/app-manifest';
+import { deskViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { Icon } from '../../shared/icon';
 import {
@@ -154,6 +155,13 @@ export class LoginPage {
     const doc = inject(DOCUMENT);
     effect(() => useAppManifest(doc, this.partnerMode() ? 'partner' : 'staff'));
     inject(DestroyRef).onDestroy(() => useAppManifest(doc, 'staff'));
+    afterNextRender(() => {
+      if (!deskViewport()) return;
+      const field = this.partnerMode()
+        ? (this.partnerName() ? this.passwordField() : this.partnerField())
+        : (this.username() ? this.passwordField() : this.accountField());
+      field?.nativeElement.focus({ preventScroll: true });
+    });
   }
 
   /** The account select; its last option "Partner…" switches to partner mode. */
