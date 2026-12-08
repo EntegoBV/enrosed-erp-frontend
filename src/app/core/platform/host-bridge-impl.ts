@@ -624,7 +624,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
   private themeColours(): HostTheme {
     const style = this.win?.getComputedStyle(this.document.documentElement);
     const read = (name: string, fallback: string): string => (style?.getPropertyValue(name).trim() || fallback);
-    return { accent: read('--rose', '#1f7a4d'), accentDark: read('--rose-dark', '#145c39'), background: read('--ios-bg', '#f2efeb') };
+    return { accent: read('--rose', '#702e46'), accentDark: read('--rose-dark', '#512136'), background: read('--ios-bg', '#f7f5f0') };
   }
 
   /** The main script's file name: production builds hash it, so it names the build. */

@@ -203,9 +203,6 @@
   /* The bar makes room for the '+' beside it; five tabs then use the kit's 9.5 px labels. */
   .shell:has(> .main .fab:not(.fab--text)) > .tabbar { right: calc(var(--safe-r) + 12px + var(--ios-tabbar-h, 60px)); }
   :is(.shell--home, .shell:has(> .main .fab:not(.fab--text))) > .tabbar .tabbar__item { padding: 0; font-size: 9.5px; letter-spacing: -.02em; }
-  /* One beige on every staff screen of the phone (= --ios-bg): tab switches between legacy and
-     kit pages no longer flash a lighter strip. Login and the customer portal keep theirs. */
-  body:has(.shell:not(.shell--bare)) { --bg: #f2efeb; }
 }
 /* The wide phone (an unfolded iPhone Duo, a landscape iPhone, an upright iPad): the bar stops spanning the screen and
    takes the kit's bar width, centred; beside a '+' the bar and the '+' centre as one group (bar + 12 px + '+'), so at
