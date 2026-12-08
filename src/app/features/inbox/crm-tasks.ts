@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, comp
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
-import { ChatApi } from '../../core/api/chat-api';
+import { ChatApi, chatLink } from '../../core/api/chat-api';
 import { CrmApi, type CrmFollowUp, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
 import type { InboxParty, InboxTask } from '../../core/api/inbox-api';
@@ -256,8 +256,17 @@ export class CrmTasks {
       const body = template ? await this.inLanguage(template, item.language) : '';
       const text = fillTemplate(body, { name: '', company: party.name, number, me: this.auth.user()?.displayName ?? '' });
       if (item.threadId !== null) {
-        this.store.pendingInsert.set({ threadId: item.threadId, text });
-        void this.router.navigate(['/mail', item.threadId]);
+        /* The chat that conversation belongs to, opened at its newest mail. The text waits there by the chat's key, so
+           it lands also when the conversation is not among the chat's newest ones (then the writing bar's own choice
+           of conversation stands); without an answer the old address finds the chat by itself. */
+        const found = await this.chat.ofThread(item.threadId).catch(() => null);
+        this.store.pendingInsert.set({ key: found?.key ?? null, threadId: item.threadId, text });
+        if (found) {
+          const chat = chatLink(found.key);
+          void this.router.navigate([chat.path], { queryParams: found.messageId ? { ...chat.query, m: String(found.messageId) } : chat.query });
+        } else {
+          void this.router.navigate(['/mail', item.threadId]);
+        }
       } else {
         this.store.compose(item.email ? [item.email] : [], party, text, reminderSubject(item.language, number));
       }
