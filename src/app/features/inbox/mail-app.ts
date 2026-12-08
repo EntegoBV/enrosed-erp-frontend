@@ -11,6 +11,7 @@ import { useAppManifest } from '../../core/platform/app-manifest';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Icon } from '../../shared/icon';
 import { Ui } from '../../shared/ui';
+import { ChatDrafts } from './chat-composer';
 import { ChatPicker, type PickedChat } from './chat-picker';
 import { MailPush, type MailPushNews } from './mail-push';
 import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
@@ -29,12 +30,15 @@ import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
  * home-screen name and the icons are the mail app's own: "Zet op beginscherm" from here makes an icon that starts
  * at /mail.
  * "Nieuw bericht" lives here, above every screen: the people picker (chat-picker.ts), a chunk of its own.
+ * While some chat holds unsent text the host carries data-unsaved: the app takes a newer build by itself (app.ts),
+ * and core/platform/reload-guard.ts reads that mark, so the reload never comes under a half-written answer.
  * Rules in mail-app.scss, all under app-mail-app.
  */
 @Component({
   selector: 'app-mail-app',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  host: { '[attr.data-unsaved]': "drafts.dirty() ? '' : null" },
   imports: [RouterOutlet, RouterLink, Icon, ChatPicker],
   template: `
     @let desk = desktop.active();
@@ -112,6 +116,8 @@ export class MailApp {
   readonly desktop = inject(DesktopViewport);
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
+  /** What is being written in the chats, kept per chat while the app is open (chat-composer.ts). */
+  readonly drafts = inject(ChatDrafts);
   private readonly router = inject(Router);
   private readonly ui = inject(Ui);
   private readonly chats = inject(ChatApi);
@@ -202,9 +208,9 @@ export class MailApp {
     });
   }
 
-  /** Someone was chosen in "Nieuw bericht": their chat opens with the cursor in its writing bar. */
+  /** Someone was chosen in "Nieuw bericht": their chat opens with the cursor in its writing bar (to the address that was typed, when there is one). */
   picked(person: PickedChat, start: ChatStart): void {
-    this.store.write(person.key, { ...start, name: person.name });
+    this.store.write(person.key, { ...start, name: person.name, to: person.to ?? start.to });
   }
 
   /**

@@ -59,16 +59,52 @@ app-mail-app .mail-side__user{flex:none;max-width:84px;overflow:hidden;color:var
 }
 /* A dialog without buttons of its own (the people picker): the sheet's empty foot takes no room. */
 app-mail-app .sheet__foot:empty{display:none}
+/* A phone's menu sheet (shared/context-menu.ts): every choice 44 px to press. */
+app-mail-app app-context-menu .desk-action{min-height:44px}
+
+/* ---- the toasts (shared/ui.ts draws them in app-ui-host, beside this app; this sheet is only in the page while the
+   app is open). Their action is 44 px to press, its look unchanged. A desk puts them bottom right, over the chat's
+   writing bar and its send button: here they stand over the foot of the list instead, right of the side bar (232 px,
+   a 64 px rail in a narrow window). */
+app-ui-host .toast__action{position:relative}
+app-ui-host .toast__action::after{content:'';position:absolute;inset:-6px -4px}
+body:has(app-mail-app .mail--desk) app-ui-host .toasts{right:auto;left:244px}
+@media (min-width: 1024px) and (max-width: 1099.98px), (min-width: 680px) and (max-width: 1099.98px) and (hover: hover) {
+  body:has(app-mail-app .mail--desk) app-ui-host .toasts{left:76px}
+}
+
+/* ---- Relaties (crm-relations.html): the count on a pressed chip reads in the chip's own colour; a desk search has
+   one clear button, not the browser's beside it. */
+app-mail-app .crm-chips .ios-chip[aria-pressed=true] .crm-chip__n{color:inherit;opacity:.85}
+app-mail-app .crm-search input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
 
 /* ---- the unfolded iPhone Duo held sideways, as a home-screen app with its rail: the app's sheets (the people picker,
-   the menus, a chat's forms) are cards in the first column, 16 px off the page's edge and off the hinge, never across
-   it. The native host has the same rule for every sheet (styles/host-r5/_fold-sheets.scss); the hinge's media query
-   is the one of styles/nav-rail.scss. They enter and leave as a desk's dialog does: sliding up by its own height a
-   card started mid-screen. */
+   the menus, a chat's forms, and the shell's own question, app-ui-host's confirm) are cards in the first column, 16 px
+   off the page's edge and off the hinge, never across it. The native host has the same rule for every sheet
+   (styles/host-r5/_fold-sheets.scss) and asks its own questions; the hinge's media query is the one of
+   styles/nav-rail.scss. They enter and leave as a desk's dialog does: sliding up by its own height a card started
+   mid-screen. The toasts stand in the first column too, over the list and clear of the chat's writing bar. */
 @media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px) {
-  :root[data-duo][data-nav-rail] app-mail-app .overlay{align-items:center;justify-content:flex-start;padding-top:calc(var(--safe-t,0px) + 12px)}
-  :root[data-duo][data-nav-rail] app-mail-app .sheet{max-width:calc(475.5px - var(--safe-l,0px) - 32px);animation:mo-lift-in var(--dur-2,.2s) var(--ease-out,ease-out)}
-  :root[data-duo][data-nav-rail] app-mail-app .sheet__grab{display:none}
-  :root[data-duo][data-nav-rail] app-mail-app app-sheet.mo-leaving .sheet{animation:mo-dialog-out var(--dur-out,.22s) var(--ease-in,ease-in) forwards}
-  :root[data-duo][data-nav-rail] app-mail-app app-sheet.mo-leaving .sheet[style*='drag-y']{animation-name:mo-fade-out}
+  :root[data-duo][data-nav-rail] :is(app-mail-app, app-ui-host) .overlay{align-items:center;justify-content:flex-start;padding-top:calc(var(--safe-t,0px) + 12px)}
+  :root[data-duo][data-nav-rail] :is(app-mail-app, app-ui-host) .sheet{max-width:calc(475.5px - var(--safe-l,0px) - 32px);animation:mo-lift-in var(--dur-2,.2s) var(--ease-out,ease-out)}
+  :root[data-duo][data-nav-rail] :is(app-mail-app, app-ui-host) .sheet__grab{display:none}
+  :root[data-duo][data-nav-rail] :is(app-mail-app, app-ui-host) app-sheet.mo-leaving .sheet{animation:mo-dialog-out var(--dur-out,.22s) var(--ease-in,ease-in) forwards}
+  :root[data-duo][data-nav-rail] :is(app-mail-app, app-ui-host) app-sheet.mo-leaving .sheet[style*='drag-y']{animation-name:mo-fade-out}
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-ui-host .toasts{right:auto;left:calc(var(--safe-l,0px) + 16px);width:calc(475.5px - var(--safe-l,0px) - 32px);margin-inline:0}
+
+  /* Relaties beside its card: the chips wrap in their column instead of running into the hinge, and the large title
+     scrolls under a bar that is glass from the start (never bare under its buttons). */
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app .crm--split .crm-chips{flex-wrap:wrap}
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app .crm--split .crm-phone__list .ios-nav::before{opacity:1;backdrop-filter:var(--ios-glass-filter);-webkit-backdrop-filter:var(--ios-glass-filter)}
+
+  /* Offertes and Instellingen meet on the hinge, as the home and Analyses do: two columns, the first ending on the
+     hinge, the bar and the large title across both. Offertes: the stages left, the three figures right of the hinge,
+     one under the other, staying in sight while the stages scroll. Instellingen: Deze app and Mailboxen left, Claude
+     and Sjablonen right. */
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app :is(.crm-pipe--phone, .mset-phone){display:grid;grid-template-columns:calc(475.5px - var(--safe-l,0px)) minmax(0,1fr);grid-auto-flow:row dense;align-content:start;align-items:start;max-width:none}
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app :is(.crm-pipe--phone, .mset-phone)>*,
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app :is(.crm-pipe--phone, .mset-phone)>app-ios-nav>*{grid-column:1/-1;min-width:0}
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app .crm-pipe--phone>.crm-pipe__stages{grid-column:1}
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app .crm-pipe--phone>.crm-pipe__figs{position:sticky;top:calc(var(--ios-nav-h,44px) + var(--safe-t,0px) + 8px);grid-column:2;grid-template-columns:minmax(0,1fr)}
+  :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) app-mail-app .mset-phone>.mset-phone__col{grid-column:auto}
 }

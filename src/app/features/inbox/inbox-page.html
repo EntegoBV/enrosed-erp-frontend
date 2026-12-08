@@ -34,14 +34,14 @@
         @if (rows().length) {
           <div class="mail-rows">
             @for (row of rows(); track row.key) {
-              <!-- The row is the link; the button for Afgehandeld stands beside it, under the pointer only. -->
-              <div class="mail-item">
+              <!-- The row is the link; the button for Afgehandeld stands beside it, under the pointer only, left of an unread count. -->
+              <div class="mail-item" [class.has-count]="row.unread > 0">
                 <a class="ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="row.key === openKey" routerLink="/mail" [queryParams]="{ chat: row.key, m: null }"
                    queryParamsHandling="merge" [attr.aria-current]="row.key === openKey ? 'true' : null" [attr.data-row]="row.key" (contextmenu)="openRowMenu($event, row)">
                   <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
                 </a>
                 <button class="mail-item__done" type="button" tabindex="-1" [attr.aria-label]="(row.archived ? 'Terugzetten: ' : 'Afgehandeld: ') + row.name"
-                        [attr.title]="row.archived ? 'Terugzetten' : 'Afgehandeld'" (click)="archiveRow(row, !row.archived)">
+                        [attr.title]="row.archived ? 'Terugzetten' : 'Afgehandeld'" (click)="doneByPointer(row)">
                   <app-icon [name]="row.archived ? 'restore' : 'tick'" [size]="15" /></button>
               </div>
             }
@@ -86,17 +86,21 @@
             <!-- The list follows the words as they are typed: the keyboard's search key only puts the keyboard away. -->
             <input type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="searchHint()" aria-label="Zoek in de chats"
                    [value]="query()" (input)="search($any($event.target).value)" (keydown.enter)="$any($event).isComposing || $any($event.target).blur()" />
-            @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
+            <!-- Clearing keeps the cursor where it was (a focused field keeps the keyboard). -->
+            @if (query()) {
+              <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="search('')">
+                <app-icon name="close" [size]="16" /></button>
+            }
           </div>
         </div>
-        <!-- One row of chips: what narrows the list first (each takes itself away), then the four views. -->
-        <div class="ios-chips mail-chips" role="group" aria-label="Welke chats">
+        <!-- One row of chips: what narrows the list first (each takes itself away), then the four views; the pressed view is scrolled into sight. -->
+        <div class="ios-chips mail-chips" role="group" aria-label="Welke chats" #chips>
           @for (chip of narrowed(); track chip.key) {
             <a class="ios-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
                [attr.aria-label]="chip.label + ' niet meer als filter'"><span class="mail-chip__label">{{ chip.label }}</span><app-icon name="close" [size]="13" /></a>
           }
           @for (option of shows; track option.id) {
-            <a class="ios-chip" [attr.aria-pressed]="show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge" [replaceUrl]="true">
+            <a class="ios-chip" data-view [attr.aria-pressed]="show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge" [replaceUrl]="true">
               {{ option.chip }}@if (countOf(option.id); as n) { <span class="ios-chip__badge">{{ n }}</span> }</a>
           }
         </div>
@@ -248,14 +252,18 @@
 </ng-template>
 
 <!-- One chat, both layouts, two lines: the mark, the name with the time; what the newest mail says (the reading's
-     line, else the subject and its first words) with the unread count, else a clock for a reminder. -->
+     line, else the subject and its first words) with the unread count, else the reminder's day. A desk marks a star
+     and a reminder with a small glyph; a phone tints the time of a starred chat and names the reminder's day where the
+     count would stand. -->
 <ng-template #rowBody let-row>
-  <app-inbox-avatar [name]="row.name" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="desktop.active() ? 38 : 46" />
+  @let desk = desktop.active();
+  <app-inbox-avatar [name]="row.name" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="desk ? 38 : 46" />
   <span class="ibx-row__body">
     <span class="ibx-row__top">
       <span class="ibx-row__name">{{ row.name }}</span>
-      @if (row.starred) { <app-icon class="ibx-row__star" name="star-fill" [size]="13" /> }
-      <span class="ibx-row__time" [class.is-late]="lateOf(row)" [attr.title]="lateOf(row) ? 'Wacht al langer dan twee dagen op ons antwoord' : null">{{ timeOf(row.lastMessageAt) }}</span>
+      @if (row.starred && desk) { <app-icon class="ibx-row__star" name="star-fill" [size]="13" /> }
+      <span class="ibx-row__time" [class.is-late]="lateOf(row)" [class.is-starred]="row.starred && !desk"
+            [attr.title]="lateOf(row) ? 'Wacht al langer dan twee dagen op ons antwoord' : null">{{ timeOf(row.lastMessageAt) }}</span>
     </span>
     <span class="ibx-row__sub">
       <span class="ibx-row__subject">
@@ -266,7 +274,10 @@
       @if (row.hasAttachments) { <app-icon class="ibx-row__clip" name="clip" [size]="13" /> }
       @if (pillOf(row); as pill) { <span class="wk-pill ibx-row__pill tone-grey">{{ pill }}</span> }
       @if (row.unread > 0) { <span class="ibx-row__count" [attr.aria-label]="row.unread + ' ongelezen'">{{ row.unread > 99 ? '99+' : row.unread }}</span> }
-      @else if (reminderOf(row); as words) { <span class="ibx-row__clock" role="img" [attr.aria-label]="words" [attr.title]="words"><app-icon name="recent" [size]="14" /></span> }
+      @else if (reminderOf(row); as day) {
+        @if (desk) { <span class="ibx-row__clock" role="img" [attr.aria-label]="'Herinnering ' + day" [attr.title]="'Herinnering ' + day"><app-icon name="recent" [size]="14" /></span> }
+        @else { <span class="ibx-row__remind"><span class="sr-only">Herinnering </span>{{ day }}</span> }
+      }
     </span>
   </span>
 </ng-template>

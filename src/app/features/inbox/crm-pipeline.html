@@ -54,32 +54,35 @@
     <ng-container *ngTemplateOutlet="states" />
     @if (ready) {
       <ng-container *ngTemplateOutlet="figs" />
-      @for (stage of stages(); track stage.stage) {
-        @if (stage.deals.length) {
-          <section class="ios-section" [attr.aria-label]="stage.label">
-            <div class="ios-section__head"><h2>{{ stage.label }}</h2><span class="ios-section__trail">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span></div>
-            <div class="ios-group">
-              @for (view of stage.deals; track view.deal.documentId) {
-                <button class="ios-cell ios-cell--tall crm-deal-cell" [class.is-old]="view.old" type="button" aria-haspopup="dialog" (click)="openMenu(null, view)">
-                  <span class="ios-cell__body">
-                    <span class="ios-cell__title">{{ view.deal.party.name }}</span>
-                    <span class="ios-cell__sub">{{ view.deal.number }}@if (view.amount) { · {{ view.amount }} }</span>
-                    @if (view.valid) { <span class="ios-cell__sub crm-deal__valid">{{ view.valid }}</span> }
-                  </span>
-                  <span class="crm-deal__age">{{ view.age }}</span>
-                  <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                </button>
-              }
-            </div>
-          </section>
+      <!-- One block for the stages: on the unfolded Duo held sideways it stands left of the hinge, the figures right (mail-app.scss). -->
+      <div class="crm-pipe__stages">
+        @for (stage of stages(); track stage.stage) {
+          @if (stage.deals.length) {
+            <section class="ios-section" [attr.aria-label]="stage.label">
+              <div class="ios-section__head"><h2>{{ stage.label }}</h2><span class="ios-section__trail">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span></div>
+              <div class="ios-group">
+                @for (view of stage.deals; track view.deal.documentId) {
+                  <button class="ios-cell ios-cell--tall crm-deal-cell" [class.is-old]="view.old" type="button" aria-haspopup="dialog" (click)="openMenu(null, view)">
+                    <span class="ios-cell__body">
+                      <span class="ios-cell__title">{{ view.deal.party.name }}</span>
+                      <span class="ios-cell__sub">{{ view.deal.number }}@if (view.amount) { · {{ view.amount }} }</span>
+                      @if (view.valid) { <span class="ios-cell__sub crm-deal__valid">{{ view.valid }}</span> }
+                    </span>
+                    <span class="crm-deal__age">{{ view.age }}</span>
+                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                  </button>
+                }
+              </div>
+            </section>
+          }
         }
-      }
-      @if (empty()) {
-        <div class="ios-empty crm-empty">
-          <span class="crm-mark"><app-icon name="analytics" [size]="26" /></span>
-          <h2 class="ios-empty__title">Geen offertes onderweg</h2>
-        </div>
-      }
+        @if (empty()) {
+          <div class="ios-empty crm-empty">
+            <span class="crm-mark"><app-icon name="analytics" [size]="26" /></span>
+            <h2 class="ios-empty__title">Geen offertes onderweg</h2>
+          </div>
+        }
+      </div>
     }
     <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('pipeline')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
                     (accessory)="store.compose()" />

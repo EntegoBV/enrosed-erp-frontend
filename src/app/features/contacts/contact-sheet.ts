@@ -37,7 +37,7 @@ interface Draft { name: string; person: string; role: string; email: string; pho
         <div class="form-grid cts-form">
           <div class="field"><label class="req" for="ct-name">Naam</label>
             <input class="input" id="ct-name" type="text" maxlength="200" autocomplete="off" placeholder="Bedrijf of persoon"
-                   [attr.data-initial-focus]="focusName ? '' : null" [value]="draft().name" (input)="patch({ name: $any($event.target).value })" /></div>
+                   [attr.data-initial-focus]="focusField === 'name' ? '' : null" [value]="draft().name" (input)="patch({ name: $any($event.target).value })" /></div>
           <div class="field"><label for="ct-person">Persoon</label>
             <input class="input" id="ct-person" type="text" maxlength="160" autocomplete="off" [value]="draft().person"
                    (input)="patch({ person: $any($event.target).value })" /></div>
@@ -51,7 +51,8 @@ interface Draft { name: string; person: string; role: string; email: string; pho
             </div></div>
           <div class="field span-2"><label for="ct-email">E-mail</label>
             <input class="input" id="ct-email" type="text" inputmode="email" maxlength="1000" autocomplete="off" autocapitalize="off" spellcheck="false"
-                   placeholder="naam@bedrijf.be, tweede@bedrijf.be" [value]="draft().email" (input)="patch({ email: $any($event.target).value })" /></div>
+                   placeholder="naam@bedrijf.be, tweede@bedrijf.be" [attr.data-initial-focus]="focusField === 'email' ? '' : null" [value]="draft().email"
+                   (input)="patch({ email: $any($event.target).value })" /></div>
           <div class="field"><label for="ct-phone">Telefoon</label>
             <input class="input" id="ct-phone" type="tel" maxlength="80" autocomplete="off" [value]="draft().phone"
                    (input)="patch({ phone: $any($event.target).value })" /></div>
@@ -113,8 +114,12 @@ export class ContactSheet implements OnInit {
   readonly languages = TEMPLATE_LANGUAGES;
   readonly draft = signal<Draft>({ name: '', person: '', role: '', email: '', phone: '', language: '', notes: '' });
   readonly saving = signal(false);
-  /** A desk starts typing in the name of a contact that has none yet; a phone keeps its keyboard down until a field is touched. */
-  focusName = false;
+  /**
+   * Where a desk starts typing in a new contact: the first of Naam and E-mail that is still empty (the picker fills in
+   * what was typed, a name or an address). A contact being changed starts nowhere; a phone keeps its keyboard down
+   * until a field is touched.
+   */
+  focusField: 'name' | 'email' | null = null;
 
   ngOnInit(): void {
     const start: Partial<ContactInput> = this.contact() ?? this.prefill() ?? {};
@@ -122,7 +127,8 @@ export class ContactSheet implements OnInit {
       name: start.name ?? '', person: start.person ?? '', role: start.role ?? '', email: start.email ?? '', phone: start.phone ?? '',
       language: (start.language ?? '').trim().toLowerCase(), notes: start.notes ?? '',
     });
-    this.focusName = this.desktop.active() && !this.draft().name.trim();
+    const draft = this.draft();
+    this.focusField = !this.desktop.active() || this.contact() ? null : !draft.name.trim() ? 'name' : !draft.email.trim() ? 'email' : null;
   }
 
   patch(change: Partial<Draft>): void {

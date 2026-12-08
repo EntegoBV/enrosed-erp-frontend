@@ -754,10 +754,18 @@ export class App {
   /*
    * A newer build loads by itself at a moment when nothing can be lost (core/platform/fresh-build.ts has the rules),
    * from a lazy chunk. Only for a signed-in person on a staff screen, like the preloading above: the login page, the
-   * customer portal and the terms page for a customer never take part, not even with a listener.
+   * customer portal and the terms page for a customer never take part, not even with a listener. The mail app is bare
+   * (its own shell) but a staff screen all the same, and the one an installed CRM shows for days: it takes part too.
+   * Its chats mark unsent text (data-unsaved on app-mail-app), so the reload never comes under a half-written answer.
+   * One boolean, so moving between the ERP and the mail app does not install the service again.
    */
+  private readonly freshBuildWanted = computed(() => {
+    const path = this.url().split(/[?#]/)[0];
+    const mail = (path === '/mail' || path.startsWith('/mail/')) && !this.auth.isPartner();
+    return this.auth.isLoggedIn() && (!this.bare() || mail);
+  });
   private readonly freshBuild = effect((onCleanup) => {
-    if (!preloadWanted(this.auth.isLoggedIn(), this.bare())) return;
+    if (!this.freshBuildWanted()) return;
     let stop: (() => void) | null = null;
     let cancelled = false;
     void import('./core/platform/fresh-build-service').then((m) => {
