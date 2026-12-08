@@ -870,7 +870,11 @@ export class TransactionDetail extends BankMovementPanel {
     else if (target?.kind === 'container-fee') void this.state.bookContainerFee(row, target.orderId);
   }
   choose(target: LinkTarget): void { this.chosen.set(target); this.follow.set(true); this.surplus.set(null); this.outgoingFeeInput.set(''); }
-  /** "Niet juist" under Claude's pick: hidden for good; the line is "Te koppelen" again. */
+  /**
+   * "Niet juist" under Claude's pick: hidden for good; the line is "Te koppelen" again. The steps had the pick chosen for
+   * him (its document or term, or its bill on Peppol / Odoo): they start over as on arrival, so the rejected pick is not
+   * left chosen behind an active Koppelen.
+   */
   async dismissAi(): Promise<void> {
     const row = this.line();
     if (!row || this.aiDismissing()) return;
@@ -878,6 +882,11 @@ export class TransactionDetail extends BankMovementPanel {
     try {
       await this.matching.dismiss(row.id);
       this.ui.toast('Suggestie verborgen');
+      if (this.selected()?.id === row.id && !this.allocated(row)) {
+        this.view.set('auto'); this.chosen.set(null); this.follow.set(true); this.surplus.set(null); this.splitFrom.set(null); this.keepAs.set('TRANSACTIEKOSTEN');
+        this.outgoingFeeInput.set('');
+        void this.openAllocation(row);
+      }
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Verbergen mislukt'), 'err');
     } finally {
