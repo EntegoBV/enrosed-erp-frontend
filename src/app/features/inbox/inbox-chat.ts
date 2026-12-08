@@ -739,15 +739,20 @@ export class InboxChat {
   async loadOlder(): Promise<void> {
     const cursor = this.olderCursor();
     const shown = this.detail();
-    if (!cursor || !shown || this.loadingOlder || !this.positioned) return;
+    /* Not while the chat is read in again (the next search hit): that page brings its own cursor. */
+    if (!cursor || !shown || this.loadingOlder || !this.positioned || this.loading()) return;
     const version = this.version;
     /* The page is dropped when the chat was read in again meanwhile (the next search hit), but the flag is let go of
        all the same: else no older mail would ever be read again in this chat. */
     const token = ++this.olderToken;
+    let dropped = false;
     this.loadingOlder = true;
     try {
       const page = tidy(await this.api.detail(shown.chat.key, { before: cursor }));
-      if (version !== this.version || this.destroyed) return;
+      if (version !== this.version || this.destroyed) {
+        dropped = true;
+        return;
+      }
       const known = new Set(this.mails().map((mail) => mail.id));
       const older = page.messages.filter((mail) => !known.has(mail.id));
       const place = this.place();
@@ -763,8 +768,14 @@ export class InboxChat {
       }, { injector: this.injector });
     } catch {
       if (version === this.version) this.olderFailed.set(true);
+      else dropped = true;
     } finally {
-      if (token === this.olderToken) this.loadingOlder = false;
+      if (token === this.olderToken) {
+        this.loadingOlder = false;
+        /* A dropped page leaves the line at the top asking: the observer does not say so again while it stays in
+           sight, and the read-in that dropped it may have looked while this flag still kept it out. */
+        if (dropped) setTimeout(() => { if (!this.destroyed && this.topNear()) void this.loadOlder(); });
+      }
     }
   }
 
@@ -1731,20 +1742,26 @@ export class InboxChat {
   }
 
   /**
-   * Nothing of what is shown is under this chat's key any more: where its newest mail went. True when the chat
-   * follows it there (or something else changed meanwhile, so the page that was asked for is out of date anyway).
+   * Nothing of what is shown is under this chat's key any more: where its mail went. An answer being written goes
+   * with the conversation it answers (a person picked on the relation's card may not be the one who wrote last);
+   * otherwise the chat follows its newest mail. True when the chat follows it there (or something else changed
+   * meanwhile, so the page that was asked for is out of date anyway).
    */
   private async followMail(from: ChatKey, version: number): Promise<boolean> {
-    const newest = this.mails().at(-1);
-    if (!newest) return false;
+    const threads = [this.composer()?.answering() ?? null, this.mails().at(-1)?.threadId ?? null]
+      .filter((thread, at, all): thread is number => thread !== null && all.indexOf(thread) === at);
     let next: ChatKey | null = null;
-    try {
-      next = (await this.api.ofThread(newest.threadId)).key;
-    } catch {
-      return false;
+    for (const thread of threads) {
+      try {
+        const key = (await this.api.ofThread(thread)).key;
+        if (key && key !== from) {
+          next = key;
+          break;
+        }
+      } catch { /* that conversation is out of sight now: the next one */ }
     }
     if (version !== this.version || this.destroyed || this.movingTo || this.detail()?.chat.key !== from) return true;
-    if (!next || next === from) return false;
+    if (!next) return false;
     this.arriving = next;
     this.moveTo(next);
     return true;
