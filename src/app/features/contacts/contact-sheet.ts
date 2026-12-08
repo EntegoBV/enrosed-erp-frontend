@@ -22,16 +22,19 @@ interface Draft { name: string; person: string; role: string; email: string; pho
  *
  * Fields: Naam (the only one that must be filled), Persoon, Rol (the usual roles as chips, any other word typed),
  * E-mail (one or more addresses: mail from each of them lands in this contact's chat), Telefoon, Taal, Notitie.
- * The ERP's own form classes, as the customer's sheet, so it looks the same in the ERP and in the mail app.
+ * Built like the supplier's form: the ERP's own form classes in the kit's iOS sheet, so it looks the same in the ERP
+ * and in the mail app; on a phone Verwijderen is a cell of its own under the form (three buttons do not fit a
+ * 360 px foot), on a desk it stands in the foot.
  */
 @Component({
   selector: 'app-contact-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Sheet],
   template: `
-    <app-sheet [title]="contact() ? 'Contact bewerken' : 'Nieuw contact'" (closed)="closed.emit()">
+    @let desk = desktop.active();
+    <app-sheet [title]="contact() ? 'Contact bewerken' : 'Nieuw contact'" variant="ios" (closed)="closed.emit()">
       <div body>
-        <div class="form-grid">
+        <div class="form-grid cts-form">
           <div class="field"><label class="req" for="ct-name">Naam</label>
             <input class="input" id="ct-name" type="text" maxlength="200" autocomplete="off" placeholder="Bedrijf of persoon"
                    [attr.data-initial-focus]="focusName ? '' : null" [value]="draft().name" (input)="patch({ name: $any($event.target).value })" /></div>
@@ -63,10 +66,13 @@ interface Draft { name: string; person: string; role: string; email: string; pho
             <textarea class="textarea" id="ct-notes" rows="3" maxlength="10000" [value]="draft().notes"
                       (input)="patch({ notes: $any($event.target).value })"></textarea></div>
         </div>
+        @if (contact() && !desk) {
+          <div class="ios-group"><button class="ios-cell ios-cell--danger" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button></div>
+        }
       </div>
       <div foot style="display:contents">
-        @if (contact()) {
-          <button class="btn btn--danger" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button>
+        @if (desk) {
+          @if (contact()) { <button class="btn btn--danger" type="button" [disabled]="saving()" (click)="remove()">Verwijderen</button> }
           <span class="spacer"></span>
         }
         <button class="btn" type="button" (click)="closed.emit()">Annuleren</button>
@@ -82,6 +88,8 @@ interface Draft { name: string; person: string; role: string; email: string; pho
     .cts-role:focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
     @media (hover: hover) { .cts-role:not([aria-pressed='true']):hover { border-color: var(--muted-2); } }
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+      /* The phone sheet's body has no side room of its own (the kit's iOS sheet): the form brings it. */
+      .cts-form { padding: 0 var(--ios-inset, 16px); }
       .cts-roles { gap: 8px; }
       .cts-role { height: 38px; padding: 0 14px; font-size: 15px; }
       /* 44 px to press, 38 px to see. */
@@ -96,9 +104,9 @@ export class ContactSheet implements OnInit {
   readonly removed = output<void>();
   readonly closed = output<void>();
 
+  readonly desktop = inject(DesktopViewport);
   private readonly api = inject(ContactsApi);
   private readonly ui = inject(Ui);
-  private readonly desktop = inject(DesktopViewport);
 
   readonly roles = CONTACT_ROLES;
   readonly languages = TEMPLATE_LANGUAGES;

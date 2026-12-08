@@ -150,7 +150,7 @@
       <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
         <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen contacten</h2>
         <p [class]="desk ? 'wk-empty__text' : 'ios-empty__text'">De boekhouder, een transporteur of de bank: hun mail komt als één chat onder hun naam.</p>
-        <button [class]="desk ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" aria-haspopup="dialog" (click)="contactSheet.set(true)">Nieuw contact</button>
+        <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="contactSheet.set(true)">Nieuw contact</button>
       </div>
     } @else {
       <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
