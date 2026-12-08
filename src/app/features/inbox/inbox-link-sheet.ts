@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { ChatApi, type ChatKey } from '../../core/api/chat-api';
 import { InboxApi, type InboxPartyMatch, type InboxRemember } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
@@ -25,36 +25,37 @@ const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|
   imports: [Sheet, Icon, Segmented, InboxAvatar],
   template: `
     <app-sheet title="Koppelen" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
-      <div body class="ibx-link">
-        <div [class]="desktop.active() ? 'wk-search ibx-link__search' : 'ios-search__field ibx-link__search'">
+      <div body class="ibx-ls">
+        <div [class]="desktop.active() ? 'wk-search ibx-ls__search' : 'ios-search__field ibx-ls__search'">
           <app-icon name="search" [size]="desktop.active() ? 16 : 17" />
-          <input #field type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek op naam of adres"
+          <!-- A desk types at once (the sheet puts its first focus here); a phone keeps its keyboard down until the field is touched. -->
+          <input type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek op naam of adres" [attr.data-initial-focus]="desktop.active() ? '' : null"
                  aria-label="Zoek klant, leverancier, prospect of contact" [value]="query()" (input)="search($any($event.target).value)" />
         </div>
-        @if (error(); as message) { <p class="ibx-link__note ibx-link__note--error" role="alert">{{ message }}</p> }
+        @if (error(); as message) { <p class="ibx-ls__note ibx-ls__note--error" role="alert">{{ message }}</p> }
         @if (matches().length) {
-          <div class="ibx-link__list" role="listbox" aria-label="Gevonden">
+          <div class="ibx-ls__list" role="listbox" aria-label="Gevonden">
             @for (match of matches(); track match.type + ':' + match.id) {
-              <button class="ibx-link__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
+              <button class="ibx-ls__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
                 <app-inbox-avatar [name]="match.name" [party]="match.type" [size]="34" />
-                <span class="ibx-link__body"><b>{{ match.name }}</b><small>{{ label(match) }}</small></span>
-                @if (isPicked(match)) { <app-icon class="ibx-link__tick" name="tick" [size]="18" /> }
+                <span class="ibx-ls__body"><b>{{ match.name }}</b><small>{{ label(match) }}</small></span>
+                @if (isPicked(match)) { <app-icon class="ibx-ls__tick" name="tick" [size]="18" /> }
               </button>
             }
           </div>
         } @else if (searched() && !searching()) {
-          <p class="ibx-link__note">Niets gevonden.</p>
+          <p class="ibx-ls__note">Niets gevonden.</p>
         }
         @if (picked()) {
-          <div class="ibx-link__keep">
-            <span class="ibx-link__keep-label">Onthouden voor</span>
+          <div class="ibx-ls__keep">
+            <span class="ibx-ls__keep-label">Onthouden voor</span>
             <app-segmented [variant]="desktop.active() ? 'desk' : 'ios'" label="Onthouden voor" [options]="rememberOptions()" [value]="remember()"
                            (changed)="remember.set($any($event))" />
           </div>
         }
       </div>
-      <div foot class="ibx-link__foot">
-        <span class="ibx-link__new">
+      <div foot class="ibx-ls__foot">
+        <span class="ibx-ls__new">
           <button class="btn" type="button" [disabled]="saving()" (click)="createContact.emit()">Nieuw contact</button>
           <button class="btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()">Nieuwe klant</button>
         </span>
@@ -64,34 +65,34 @@ const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|
     </app-sheet>
   `,
   styles: `
-    .ibx-link { display: grid; gap: 12px; min-width: 0; }
-    .ibx-link__search { position: relative; width: 100%; }
-    .ibx-link__search.ios-search__field > app-icon { position: absolute; top: 50%; left: 10px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
-    .ibx-link__search.ios-search__field input { width: 100%; height: 40px; padding: 0 12px 0 34px; border: 0; border-radius: 12px;
+    .ibx-ls { display: grid; gap: 12px; min-width: 0; }
+    .ibx-ls__search { position: relative; width: 100%; }
+    .ibx-ls__search.ios-search__field > app-icon { position: absolute; top: 50%; left: 10px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
+    .ibx-ls__search.ios-search__field input { width: 100%; height: 40px; padding: 0 12px 0 34px; border: 0; border-radius: 12px;
       background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: 16px; outline: none; appearance: none; -webkit-appearance: none; }
-    .ibx-link__list { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-    .ibx-link__row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line);
+    .ibx-ls__list { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .ibx-ls__row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line);
       background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-    .ibx-link__row:first-child { border-top: 0; }
-    .ibx-link__row[aria-selected='true'] { background: var(--rose-soft); }
-    .ibx-link__row:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
-    .ibx-link__body { display: grid; flex: 1; gap: 1px; min-width: 0; }
-    .ibx-link__body b { overflow: hidden; font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-    .ibx-link__body small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-    .ibx-link__tick { flex: none; color: var(--rose-dark); }
-    .ibx-link__note { margin: 4px 2px; color: var(--muted); font-size: 13.5px; }
-    .ibx-link__note--error { color: var(--danger); }
-    .ibx-link__keep { display: grid; gap: 6px; }
-    .ibx-link__keep-label { color: var(--muted); font-size: 12.5px; font-weight: 600; }
-    .ibx-link__keep app-segmented { width: 100%; }
-    .ibx-link__foot { display: flex; justify-content: flex-end; gap: 10px; width: 100%; }
-    .ibx-link__new { display: flex; gap: 10px; margin-right: auto; }
-    @media (hover: hover) { .ibx-link__row:hover { background: var(--surface-2); } .ibx-link__row[aria-selected='true']:hover { background: var(--rose-soft); } }
+    .ibx-ls__row:first-child { border-top: 0; }
+    .ibx-ls__row[aria-selected='true'] { background: var(--rose-soft); }
+    .ibx-ls__row:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+    .ibx-ls__body { display: grid; flex: 1; gap: 1px; min-width: 0; }
+    .ibx-ls__body b { overflow: hidden; font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+    .ibx-ls__body small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+    .ibx-ls__tick { flex: none; color: var(--rose-dark); }
+    .ibx-ls__note { margin: 4px 2px; color: var(--muted); font-size: 13.5px; }
+    .ibx-ls__note--error { color: var(--danger); }
+    .ibx-ls__keep { display: grid; gap: 6px; }
+    .ibx-ls__keep-label { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+    .ibx-ls__keep app-segmented { width: 100%; }
+    .ibx-ls__foot { display: flex; justify-content: flex-end; gap: 10px; width: 100%; }
+    .ibx-ls__new { display: flex; gap: 10px; margin-right: auto; }
+    @media (hover: hover) { .ibx-ls__row:hover { background: var(--surface-2); } .ibx-ls__row[aria-selected='true']:hover { background: var(--rose-soft); } }
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
-      .ibx-link__foot { flex-wrap: wrap; }
-      .ibx-link__foot .btn { flex: 1; min-height: 44px; }
-      .ibx-link__new { flex-basis: 100%; margin-right: 0; }
-      .ibx-link__row { min-height: 60px; }
+      .ibx-ls__foot { flex-wrap: wrap; }
+      .ibx-ls__foot .btn { flex: 1; min-height: 44px; }
+      .ibx-ls__new { flex-basis: 100%; margin-right: 0; }
+      .ibx-ls__row { min-height: 60px; }
     }
   `,
 })
@@ -111,7 +112,6 @@ export class InboxLinkSheet {
   readonly createContact = output<void>();
   readonly createCustomer = output<void>();
   readonly closed = output<void>();
-  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
   readonly query = signal('');
   readonly matches = signal<InboxPartyMatch[]>([]);
@@ -144,8 +144,6 @@ export class InboxLinkSheet {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-    /* A desk types at once; a phone keeps its keyboard down until the field is touched. */
-    afterNextRender(() => { if (this.desktop.active()) this.field()?.nativeElement.focus(); });
   }
 
   label(match: InboxPartyMatch): string {

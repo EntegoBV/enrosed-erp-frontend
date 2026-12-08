@@ -10,6 +10,7 @@
    phone). Desk and phone differ by .ibx-ch--phone (DesktopViewport), never
    by a bare media query. The measures come from inbox-chat.ts as custom
    properties: --ibx-stick (the page bar above the head on a phone),
+   --ibx-pane-pt (the pane's top padding, which the sticky head covers),
    --ibx-fill (the least height on a phone), --ibx-top (where a line
    scrolled to stops), --ibx-end-pad (the room under the last mail), and
    for the bar --ibx-kb, --ibx-pane-pb, --ibx-vh.
@@ -118,19 +119,19 @@ app-inbox-chat .ibx-ch{display:flex;flex:1;flex-direction:column;min-width:0;pad
 .ibx-ch .ibx-n__body{font-size:13.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
 
 /* ---- under the newest mail: Afgehandeld and the reminder as quiet words, "Automatisch gekoppeld" with its way back,
-        and for an address nobody linked yet who it resembles */
+        and for an address nobody linked yet one quiet centred line (no card of its own) */
 .ibx-ch .ibx-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;color:var(--muted);font-size:12px;font-weight:650}
 .ibx-ch .ibx-foot__pill{padding:3px 11px}
 .ibx-ch .ibx-foot--auto app-icon{color:var(--rose-dark)}
 .ibx-ch .ibx-foot__btn{position:relative;height:24px;margin-left:2px;padding:0 10px;border:0;color:var(--ink-2);font:inherit;font-weight:700;cursor:pointer}
 .ibx-ch .ibx-foot__btn:disabled{opacity:.5}
-.ibx-ch .ibx-link{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 8px 8px 14px;border:1px dashed var(--line-strong);border-radius:14px;color:var(--ink-2);font-size:13px}
-.ibx-ch .ibx-link__text{flex:1 1 170px;min-width:0;margin:0;overflow-wrap:anywhere}
+.ibx-ch .ibx-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:0 0 10px;color:var(--ink-2);font-size:12.5px;text-align:center}
+.ibx-ch .ibx-link__text{min-width:0;margin:0;overflow-wrap:anywhere}
 .ibx-ch .ibx-link__text b{font-weight:650}
 .ibx-ch .ibx-link__text small{color:var(--muted);font-size:.92em}
-.ibx-ch .ibx-link__finds{display:flex;flex:1 1 100%;flex-wrap:wrap;order:3;gap:6px}
+.ibx-ch .ibx-link__finds{display:flex;flex:1 1 100%;flex-wrap:wrap;justify-content:center;gap:6px}
 .ibx-ch .ibx-link__find{position:relative;display:inline-flex;align-items:center;gap:5px;max-width:100%;height:24px;padding:0 9px;color:var(--rose-dark);font-size:12px;font-weight:620;text-decoration:none;white-space:nowrap}
-.ibx-ch .ibx-link__tools{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:6px}
+.ibx-ch .ibx-link__tools{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
 
 .ibx-ch :is(.ibx-older__btn,.ibx-b__file,.ibx-b__doc,.ibx-b__tr,a.ibx-m__main,button.ibx-m__main,.ibx-m__pdf,.ibx-n__main,.ibx-foot__btn,.ibx-link__find):focus-visible{outline:2px solid var(--rose);outline-offset:2px}
 @media (hover:hover){
@@ -147,11 +148,15 @@ app-inbox-chat .ibx-ch{display:flex;flex:1;flex-direction:column;min-width:0;pad
 .ibx-ch--phone{--ibx-pad:var(--ios-inset,16px);--ibx-body-size:16px}
 /* The head sticks under the host's page bar, and under the top of the pane beside the list on the Duo held sideways. */
 .ibx-ch--phone .ibx-ch__head{top:var(--ibx-stick,calc(var(--ios-nav-h,44px) + var(--safe-t,0px)));z-index:20;min-height:60px;padding-block:8px}
-app-inbox-chat.is-paned .ibx-ch--phone .ibx-ch__head{top:0}
+/* In a pane the head sticks over the pane's own top padding too (sticky keeps clear of it): no mail scrolls by above it. */
+app-inbox-chat.is-paned .ibx-ch .ibx-ch__head{top:calc(-1 * var(--ibx-pane-pt,0px))}
 .ibx-ch--phone .ibx-ch__head::before{border-bottom:.5px solid var(--ios-sep)}
-.ibx-ch--phone .ibx-ch__head.is-slim{min-height:44px;padding-block:5px}
-/* A phone held sideways has little height: the quiet line then scrolls away with the mails (the page bar still names the chat). */
-@media (max-height: 459.98px){.ibx-ch--phone .ibx-ch__head.is-slim{position:static}}
+/* The quiet line is one 44 px press target from edge to edge. */
+.ibx-ch--phone .ibx-ch__head.is-slim{min-height:44px;padding-block:0}
+.ibx-ch--phone .ibx-ch__head.is-slim .ibx-ch__who{align-self:stretch;min-height:44px}
+/* A phone held sideways has little height: the quiet line then scrolls away with the mails (the page bar still names
+   the chat). It stays positioned, so its glass keeps to its own box and never lies over the mails. */
+@media (max-height: 459.98px){.ibx-ch--phone .ibx-ch__head.is-slim{position:relative}}
 .ibx-ch--phone .ibx-ch__who-text small{font-size:13.5px}
 .ibx-ch--phone .ibx-ch__empty{font-size:15.5px}
 .ibx-ch--phone .ibx-ch__banner{margin:2px 0 12px}
@@ -185,12 +190,13 @@ app-inbox-chat.is-paned .ibx-ch--phone .ibx-ch__head{top:0}
 .ibx-ch--phone .ibx-n__body{font-size:15.5px}
 .ibx-ch--phone .ibx-foot{font-size:13.5px}
 .ibx-ch--phone .ibx-foot__btn{height:32px;padding:0 13px}
-.ibx-ch--phone .ibx-link{padding:10px 10px 10px 14px;border-radius:16px;font-size:14.5px}
+.ibx-ch--phone .ibx-link{font-size:14px}
 .ibx-ch--phone .ibx-link__find{height:32px;padding:0 12px;font-size:13.5px}
 .ibx-ch--phone .ibx-link__tools .ios-capsule{min-height:44px}
-/* The keyboard is up: the home indicator's room under the writing bar is not needed, and on a phone the quiet line
-   under the page bar and the proposal for an unknown sender make room for the mail being answered. */
+/* The keyboard is up: the home indicator's room under the writing bar is not needed. Up for the writing bar itself
+   (not for a sheet's field), on a phone the quiet line under the page bar and the line for an unknown sender make
+   room for the mail being answered. */
 app-inbox-chat.is-typing{--ibx-safe-b:0px}
-app-inbox-chat.is-typing:not(.is-paned) :is(.ibx-link,.ibx-ch__head.is-slim){display:none}
+app-inbox-chat.is-writing:not(.is-paned) .ibx-ch :is(.ibx-link,.ibx-ch__head.is-slim){display:none}
 /* A toast stands low on a phone, behind the keyboard while it is up (a failed send must be seen): under the page bar then. */
 body:has(app-inbox-chat.is-typing) .toasts{top:calc(var(--safe-t,0px) + 52px);bottom:auto}
