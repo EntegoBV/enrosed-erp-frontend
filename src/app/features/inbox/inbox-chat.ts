@@ -545,7 +545,7 @@ export class InboxChat {
       const asked = untracked(() => this.focusMessage());
       if (asked !== null && asked !== through) {
         if (this.mails().some((mail) => mail.id === asked)) this.goTo(asked);
-        else queueMicrotask(() => void this.load());
+        else queueMicrotask(() => { if (!this.destroyed) void this.load(); });
       }
     } catch (failure: unknown) {
       if (version !== this.version || this.destroyed) return;
@@ -1572,7 +1572,7 @@ export class InboxChat {
   /** The name of the person who wrote, when the mail gave more than an address. */
   private writer(detail: ChatDetail): string {
     const chat = detail.chat;
-    return detail.insight?.found?.person ?? (chat.counterpartName && chat.counterpartName !== chat.counterpartEmail ? chat.counterpartName : '');
+    return detail.insight?.found?.person || (chat.counterpartName && chat.counterpartName !== chat.counterpartEmail ? chat.counterpartName : '');
   }
 
   private address(detail: ChatDetail): string {
@@ -1616,7 +1616,7 @@ export class InboxChat {
     if (!detail) return;
     const found = detail.insight?.found ?? null;
     const person = this.writer(detail);
-    const prefill: Partial<ContactInput> = { name: found?.company ?? person, email: this.address(detail) };
+    const prefill: Partial<ContactInput> = { name: found?.company || person, email: this.address(detail) };
     if (found?.company && person) prefill.person = person;
     if (found?.phones[0]) prefill.phone = found.phones[0];
     if (detail.chat.language) prefill.language = detail.chat.language.toLowerCase();
