@@ -38,9 +38,13 @@ export function duoOpenPose(width: number, height: number, touch: boolean, duo: 
       : height > width && width >= 640 && width <= 700 && height >= 800 ? 'up' : null;
 }
 
-/** The folded Duo held sideways: a compact height (under 500 pt). */
+/**
+ * The folded Duo held sideways: a compact height (under 500 pt) in a window narrower than the open canvas. Not the open
+ * Duo held sideways whose window a keyboard shrinks below 500 pt: it keeps its two pages (the 360 floor above) and its
+ * titles, so the page does not jump at every search field.
+ */
 export function compactPose(width: number, height: number, touch: boolean, duo: boolean): boolean {
-  return duo && touch && width > height && height < 500;
+  return duo && touch && width > height && height < 500 && width < 860;
 }
 
 /* Written by installDuoCanvas only; DuoCanvas hands them out as read-only signals. */
@@ -52,27 +56,15 @@ let press = { x: 0, at: 0 };
 const sideAt = (x: number): DuoSide => (x < HINGE_X ? 'left' : 'right');
 
 /**
- * Marks the Duo's canvas on <html> and keeps it current: now, on a resize (a fold, an unfold, a turn), an
- * orientationchange, a pageshow, the page coming back into view and the touch query's change, each read again the next
- * frame and 300 ms later (iOS settles the window after the event, as installNavRail reads it). While the pose is 'side' a
- * passive capture listener notes each press (DuoCanvas.sideOf). Off a Duo it does nothing. Returns the uninstall.
+ * Runs `apply` now and again after every change of the window: a resize (a fold, an unfold, a turn), an
+ * orientationchange, a pageshow, the visual viewport's resize, the page coming back into view and a change of one of
+ * `queries`, each read the next frame and again 300 ms later (iOS settles the window and its insets after the event).
+ * One watcher for the canvas and the rail (installNavRail): the rail, installed after the canvas, reads the canvas's
+ * fresh mark at every moment. The uninstall aborts `stop` (the caller's own listeners can share it).
  */
-export function installDuoCanvas(doc: Document, duo: boolean): () => void {
-  const view = doc.defaultView;
-  if (!duo || !view) return () => undefined;
-  const root = doc.documentElement;
-  const touch = view.matchMedia('(hover: none)');
-  root.style.setProperty('--hinge-x', `${HINGE_X}px`);
-  root.style.setProperty('--fold-y', `${FOLD_Y}px`);
-  const apply = (): void => {
-    const width = view.innerWidth;
-    const height = view.innerHeight;
-    const open = duoOpenPose(width, height, touch.matches, true);
-    if (open) root.setAttribute('data-duo-open', open);
-    else root.removeAttribute('data-duo-open');
-    compact.set(root.toggleAttribute('data-compact-h', compactPose(width, height, touch.matches, true)));
-    pose.set(open);
-  };
+export function watchWindow(view: Window, apply: () => void, queries: MediaQueryList[], stop = new AbortController()): () => void {
+  const doc = view.document;
+  const options = { signal: stop.signal };
   let frame = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = (): void => {
@@ -81,19 +73,43 @@ export function installDuoCanvas(doc: Document, duo: boolean): () => void {
     clearTimeout(timer);
     timer = setTimeout(apply, 300);
   };
-  const events: [EventTarget, string, (event: Event) => void][] = [
-    [touch, 'change', schedule], [view, 'resize', schedule], [view, 'orientationchange', schedule], [view, 'pageshow', schedule],
-    [doc, 'visibilitychange', () => { if (doc.visibilityState === 'visible') schedule(); }],
-    [doc, 'pointerdown', (event) => { if (pose() === 'side') press = { x: (event as PointerEvent).clientX, at: Date.now() }; }],
-  ];
+  for (const query of queries) query.addEventListener('change', schedule, options);
+  for (const type of ['resize', 'orientationchange', 'pageshow']) view.addEventListener(type, schedule, options);
+  view.visualViewport?.addEventListener('resize', schedule, options);
+  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') schedule(); }, options);
   apply();
-  /* Capture and passive for all: the press is noted before the page handles it; the rest fire at their target. */
-  for (const [target, type, listener] of events) target.addEventListener(type, listener, { capture: true, passive: true });
   return () => {
-    for (const [target, type, listener] of events) target.removeEventListener(type, listener, true);
+    stop.abort();
     view.cancelAnimationFrame(frame);
     clearTimeout(timer);
   };
+}
+
+/**
+ * Marks the Duo's canvas on <html> and keeps it current (watchWindow, with the touch query). While the pose is 'side' a
+ * passive capture listener notes each press before the page handles it (DuoCanvas.sideOf). Off a Duo it does nothing.
+ * Returns the uninstall.
+ */
+export function installDuoCanvas(doc: Document, duo: boolean): () => void {
+  const view = doc.defaultView;
+  if (!duo || !view) return () => undefined;
+  const root = doc.documentElement;
+  const touch = view.matchMedia('(hover: none)');
+  /* Appended: the serialized inline style ends each declaration with ';'. */
+  root.style.cssText += `--hinge-x:${HINGE_X}px;--fold-y:${FOLD_Y}px`;
+  const stop = new AbortController();
+  doc.addEventListener('pointerdown', (event) => {
+    if (pose() === 'side') press = { x: event.clientX, at: Date.now() };
+  }, { capture: true, passive: true, signal: stop.signal });
+  return watchWindow(view, () => {
+    const width = view.innerWidth;
+    const height = view.innerHeight;
+    const open = duoOpenPose(width, height, touch.matches, true);
+    if (open) root.dataset['duoOpen'] = open;
+    else delete root.dataset['duoOpen'];
+    compact.set(root.toggleAttribute('data-compact-h', compactPose(width, height, touch.matches, true)));
+    pose.set(open);
+  }, [touch], stop);
 }
 
 /**
@@ -110,25 +126,38 @@ export class DuoCanvas {
   readonly compact: Signal<boolean> = compact;
 
   /**
-   * The page an opener's popup belongs to, open sideways only (null otherwise): the right one for a native strip or bar
-   * button touched in the last 0.7 s (the strip is on the right), else the side of the opener's centre, else of a press
-   * in the last 1.5 s, else the left.
+   * The page an opener's popup belongs to, open sideways only (null otherwise):
+   * - the right one for a native strip or bar button touched in the last 0.7 s, after the last press (the strip is on
+   *   the right);
+   * - else the side of a press in the last second: the tap that opened it. WebKit gives a tapped button no focus, so the
+   *   opener a popup passes (document.activeElement) is then <body> or a field still focused elsewhere;
+   * - else the opener's page (a keyboard), when it lies on one side of the hinge: not <body> or <html>, which fill the
+   *   window, nor a row across both pages;
+   * - else of a press in the last 1.5 s, else the left.
    */
   sideOf(opener?: Element | null): DuoSide | null {
     if (pose() !== 'side') return null;
     const now = Date.now();
-    const box = opener?.isConnected ? opener.getBoundingClientRect() : null;
-    return this.touched(now - 700) ? 'right' : box?.width && box.height ? sideAt(box.left + box.width / 2)
-      : now - press.at < 1500 ? sideAt(press.x) : 'left';
+    /* A detached opener measures 0 x 0. */
+    const box = opener?.getBoundingClientRect();
+    return this.touched(Math.max(now - 700, press.at)) ? 'right' : now - press.at < 1000 ? sideAt(press.x)
+      : box?.height && (box.right <= HINGE_X || box.left >= HINGE_X) ? sideAt(box.left)
+        : now - press.at < 1500 ? sideAt(press.x) : 'left';
   }
 
-  /** The side of the last press, or the right when the native chrome was touched after it (open sideways only). */
+  /**
+   * The side of the last press (the left before any), or the right when the native chrome was touched after it (open
+   * sideways only).
+   */
   lastSide(): DuoSide | null {
-    return pose() !== 'side' ? null : this.touched(press.at) ? 'right' : press.at ? sideAt(press.x) : 'left';
+    return pose() !== 'side' ? null : this.touched(press.at) ? 'right' : sideAt(press.x);
   }
 
-  /** The native chrome (a strip or bar button, back, a tab) was touched after `since`: the page saw no press for it. */
+  /**
+   * The native chrome (a strip or bar button, back, a tab) was touched after `since`: the page saw no press for it.
+   * touchedAt stays 0 without the host (only its commands set it).
+   */
   private touched(since: number): boolean {
-    return this.bridge.present && this.bridge.touchedAt > since;
+    return this.bridge.touchedAt > since;
   }
 }

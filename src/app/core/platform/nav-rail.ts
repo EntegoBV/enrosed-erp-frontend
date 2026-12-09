@@ -1,5 +1,5 @@
 import { PHONE_MEDIA } from './desktop-viewport';
-import { duoOpenPose } from './duo-canvas';
+import { watchWindow } from './duo-canvas';
 
 /**
  * Where the phone's tab bar stands (2026-10-29, the iPhone Duo follow-up). iOS 27.1 apps on an iPhone Duo move
@@ -121,46 +121,20 @@ export function installNavRail(doc: Document): () => void {
   const landscape = view.matchMedia(RAIL_LANDSCAPE_MEDIA);
 
   const apply = (): void => {
-    const duoSide = duoOpenPose(view.innerWidth, view.innerHeight, view.matchMedia('(hover: none)').matches, root.hasAttribute('data-duo')) === 'side';
-    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc), duoSide);
+    /* The open Duo held sideways: the canvas's own mark (installDuoCanvas, duoOpenPose), so the rail and the two pages
+       follow one pose. */
+    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc), root.dataset['duoOpen'] === 'side');
     setData(root, 'sideStrip', rail.strip);
     setData(root, 'navRail', rail.side);
   };
 
   /* iOS can settle the insets after the resize, and a home-screen app's insets can arrive after its first frame:
-     each change is read next frame and again at 300 ms, and the start is read again at 1 s and 3 s. */
-  let frame = 0;
-  const timers = new Set<ReturnType<typeof setTimeout>>();
-  const later = (ms: number): void => {
-    const timer = setTimeout(() => { timers.delete(timer); apply(); }, ms);
-    timers.add(timer);
-  };
-  const schedule = (): void => {
-    view.cancelAnimationFrame(frame);
-    frame = view.requestAnimationFrame(apply);
-    later(300);
-  };
-  const shown = (): void => { if (doc.visibilityState === 'visible') schedule(); };
-
-  apply();
-  later(1000);
-  later(3000);
-  phone.addEventListener('change', schedule);
-  landscape.addEventListener('change', schedule);
-  view.addEventListener('resize', schedule);
-  view.addEventListener('orientationchange', schedule);
-  view.addEventListener('pageshow', schedule);
-  view.visualViewport?.addEventListener('resize', schedule);
-  doc.addEventListener('visibilitychange', shown);
+     each change is read next frame and again at 300 ms (watchWindow, the canvas's watcher: installed after it, the rail
+     reads its fresh mark at the same moments), and the start is read again at 1 s and 3 s. */
+  const unwatch = watchWindow(view, apply, [phone, landscape]);
+  const timers = [setTimeout(apply, 1000), setTimeout(apply, 3000)];
   return () => {
-    phone.removeEventListener('change', schedule);
-    landscape.removeEventListener('change', schedule);
-    view.removeEventListener('resize', schedule);
-    view.removeEventListener('orientationchange', schedule);
-    view.removeEventListener('pageshow', schedule);
-    view.visualViewport?.removeEventListener('resize', schedule);
-    doc.removeEventListener('visibilitychange', shown);
-    view.cancelAnimationFrame(frame);
+    unwatch();
     for (const timer of timers) clearTimeout(timer);
     probe.remove();
     setData(root, 'sideStrip', null);
