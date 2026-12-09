@@ -4,7 +4,9 @@
    columns with their own scroll. Phone: the kit's iOS page, groups and cells.
    Desk and phone are two templates (DesktopViewport); the media queries below
    only tune widths inside one of them. Encapsulation is off: every rule
-   carries the crm- prefix and kit classes are never restyled bare.
+   carries the crm- prefix and kit classes are never restyled bare. Round 8's
+   rules (the open iPhone Duo's split and two pages, calm rows, targets) are in
+   crm-duo.scss: this file's budget is spent.
    ========================================================================== */
 
 app-crm-tasks,app-crm-relations,app-crm-pipeline{display:block;min-width:0;height:100%}
@@ -155,7 +157,6 @@ app-crm-card{display:block;min-width:0}
 .crm-phone .crm-rrow__name{font-size:16.5px;font-weight:600}
 .crm-phone .crm-rrow__time{font-size:13px}
 .crm-phone .crm-rrow__sub{font-size:14px}
-.crm-phone .crm-rrow__flag{font-size:13px}
 .crm-phone .ios-circle.is-on{color:var(--rose-dark)}
 .crm-phone .crm-late{color:var(--danger)}
 .crm-phone .crm-row__mark{width:34px;height:34px}
@@ -166,7 +167,6 @@ app-crm-card{display:block;min-width:0}
 .crm-phone .crm-task__main{min-height:44px;align-content:center}
 .crm-phone .crm-row__title{font-size:16px;font-weight:560;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .crm-phone .crm-row__sub{font-size:13.5px}
-.crm-phone .crm-task__when{height:24px;padding:0 10px;font-size:12.5px}
 .crm-phone .crm-row--note{min-height:48px;font-size:15px}
 
 .crm-card--phone{max-width:none;padding:4px 0 calc(var(--safe-b,0px) + 28px)}
@@ -209,17 +209,6 @@ app-crm-card{display:block;min-width:0}
 .crm-card--phone .crm-tl__time{font-size:13px}
 .crm-card--phone .crm-tl__pill{height:20px;font-size:11.5px}
 .crm-card--phone .crm-tl__empty{font-size:15px}
-
-/* ---- the unfolded iPhone Duo held sideways: the list left of the hinge, the card right of it, each scrolling on its
-   own (the rule of inbox-page.scss: the first column ends on the hinge, 475.5 px from the page's left edge; the box
-   takes the room under whatever stands above it, --mail-top, measured). */
-.crm--split{display:grid;grid-template-columns:calc(475.5px - var(--safe-l,0px)) minmax(0,1fr);height:calc(100dvh - var(--mail-top,0px));min-height:0;padding:0;max-width:none}
-.crm--split .crm-phone__list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-b,0px) + 96px)}
-.crm--split .crm-pane--side{padding:8px 4px calc(var(--safe-b,0px) + 8px) 0;background:none}
-.crm--split .crm-rrow.is-current{background:var(--rose-soft)}
-.crm--split .crm-card--phone{padding-top:10px}
-.crm--split .crm-card__head{position:relative}
-.crm-card__more{position:absolute;top:0;right:0}
 
 /* ---- round 6: the status as a button, labels, how a customer buys, contact persons, files */
 .crm-card__status{display:inline-flex;align-items:center;gap:4px;border:0;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
@@ -278,11 +267,6 @@ app-crm-card{display:block;min-width:0}
   .crm-deal__main:hover .crm-deal__name{color:var(--rose-dark)}
   .crm-deal__more:hover{color:var(--ink)}
 }
-.crm-pipe--phone .crm-pipe__figs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 var(--ios-inset,16px) 20px;border:0;border-radius:var(--ios-radius,20px)}
-.crm-pipe--phone .crm-fig{padding:12px 12px 11px}
-.crm-pipe--phone .crm-fig dt{font-size:12px;line-height:1.25;white-space:normal}
-.crm-pipe--phone .crm-fig dd{font-size:clamp(16px,4.7vw,20px)}
-.crm-pipe--phone .crm-fig small{font-size:12px}
 .crm-phone .crm-deal-cell{gap:10px;text-align:left}
 .crm-phone .crm-deal__age{flex:none;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .crm-phone .crm-deal-cell.is-old .crm-deal__age{background:color-mix(in srgb,#c7851d 17%,var(--surface));color:#8a5208}

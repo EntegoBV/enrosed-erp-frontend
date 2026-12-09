@@ -36,7 +36,7 @@
           <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" (click)="openMore($event)">
             <app-icon name="more" [size]="16" /></button>
         </span>
-      } @else if (ownMore()) {
+      } @else if (showMore()) {
         <button class="ios-circle crm-card__more" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
       }
     </header>
@@ -78,15 +78,18 @@
     <section class="crm-sec crm-card__facts" aria-label="Contactgegevens">
       <ul class="crm-facts">
         @if (data.contact) { <li class="crm-fact"><app-icon name="customers" [size]="16" /><span class="crm-fact__text">{{ data.contact }}</span></li> }
+        <!-- On a phone each way to reach them is a whole 44 px row, as in Contacts: a tap writes, calls or opens. -->
         @for (address of data.emails; track address) {
           <li class="crm-fact">
             <app-icon name="mail" [size]="16" />
-            <button class="crm-fact__link" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + address" (click)="mail(data, address)">{{ address }}</button>
+            <button class="crm-fact__link" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + address" (click)="mail(data, address)"><span class="crm-fact__val">{{ address }}</span></button>
           </li>
         }
-        @if (data.phone; as phone) { <li class="crm-fact"><app-icon name="phone" [size]="16" /><a class="crm-fact__link" [attr.href]="tel(phone)" (click)="called()">{{ phone }}</a></li> }
+        @if (data.phone; as phone) {
+          <li class="crm-fact"><app-icon name="phone" [size]="16" /><a class="crm-fact__link" [attr.href]="tel(phone)" [attr.aria-label]="'Bellen: ' + phone" (click)="called()"><span class="crm-fact__val">{{ phone }}</span></a></li>
+        }
         @if (data.website; as site) {
-          <li class="crm-fact"><app-icon name="globe" [size]="16" /><a class="crm-fact__link" [attr.href]="siteHref(site)" target="_blank" rel="noopener noreferrer">{{ site }}</a></li>
+          <li class="crm-fact"><app-icon name="globe" [size]="16" /><a class="crm-fact__link" [attr.href]="siteHref(site)" target="_blank" rel="noopener noreferrer"><span class="crm-fact__val">{{ site }}</span></a></li>
         }
         @if (data.address) { <li class="crm-fact"><app-icon name="home" [size]="16" /><span class="crm-fact__text">{{ data.address }}</span></li> }
         @if (data.vatNumber) { <li class="crm-fact"><app-icon name="receipt" [size]="16" /><span class="crm-fact__text">Btw {{ data.vatNumber }}</span></li> }
@@ -202,12 +205,13 @@
   <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
                       (closed)="taskSheet.set(null)" />
 }
+<!-- One way out of a menu: its ×. -->
 @if (moreMenu() !== false) {
-  <app-context-menu [title]="card()?.name || 'Relatie'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+  <app-context-menu [title]="card()?.name || 'Relatie'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'"
                     (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
 }
 @if (statusMenu() !== false) {
-  <app-context-menu title="Status" [items]="statusItems()" [anchor]="statusMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+  <app-context-menu title="Status" [items]="statusItems()" [anchor]="statusMenu() || null" [variant]="desk ? 'default' : 'ios'"
                     (pick)="pickStatus($event.id)" (closed)="statusMenu.set(false)" />
 }
 @if (tagSheet()) {
