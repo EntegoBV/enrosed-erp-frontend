@@ -42,5 +42,6 @@ app-inbox-page .mail-calm__n{color:var(--muted);font-size:17px;font-weight:760;f
 app-inbox-page .mail-calm__n.is-on{color:var(--rose-dark)}
 
 /* ---- the home-screen app upright: its tab bar and Nieuw bericht stand in the list's column, never over the chat */
-:root:not([data-host]) app-inbox-page .mail--wide .ios-tabbar{right:auto;left:calc(var(--safe-l,0px) + 10px);width:calc(var(--mail-col) - 22px - var(--ios-tabbar-h,60px))}
+:root:not([data-host]) app-inbox-page .mail--wide .ios-tabbar{right:auto;left:calc(var(--safe-l,0px) + 10px);width:calc(var(--mail-col) - 20px)}
+:root:not([data-host]) app-inbox-page .mail--wide .ios-tabbar--with-accessory{width:calc(var(--mail-col) - 22px - var(--ios-tabbar-h,60px))}
 :root:not([data-host]) app-inbox-page .mail--wide .ios-accessory{right:auto;left:calc(var(--safe-l,0px) + var(--mail-col) - 10px - var(--ios-tabbar-h,60px))}

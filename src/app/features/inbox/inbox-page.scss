@@ -3,8 +3,8 @@
    list (heading, search, two-line rows) beside the open chat, each with its
    own scroll. Phone: the kit's iOS page; search, one row of chips and one
    inset group of swipe rows over the kit's tab bar; a chat is the next
-   screen. The unfolded iPhone Duo held sideways shows both, meeting on the
-   hinge. Desk and phone are two templates (DesktopViewport); the media
+   screen. The open iPhone Duo shows both side by side (inbox-split.scss).
+   Desk and phone are two templates (DesktopViewport); the media
    queries below only tune widths inside one of them, with the full
    breakpoint lists. Encapsulation is off: every rule hangs on app-inbox-page
    and kit classes are never restyled bare.
@@ -113,10 +113,10 @@ app-inbox-page .mail-phone .mail-search .ios-search__clear::after{content:'';pos
    from its edge (the kit's inset) and fades there while there is more (.is-cut), so a cut chip reads as "more". A count
    is a figure in the chip's own colour, no badge. */
 app-inbox-page .mail-phone .mail-chips{flex-wrap:nowrap;gap:6px;margin-bottom:6px;scroll-padding-inline:16px}
-app-inbox-page .mail-phone .mail-chips.is-cut{-webkit-mask-image:linear-gradient(to left,transparent,#000 28px);mask-image:linear-gradient(to left,transparent,#000 28px)}
+app-inbox-page .mail-phone .mail-chips.is-cut{-webkit-mask-image:linear-gradient(to left,rgb(0 0 0/30%),#000 28px);mask-image:linear-gradient(to left,rgb(0 0 0/30%),#000 28px)}
 app-inbox-page .mail-phone .mail-chips .ios-chip{padding:0 11px;text-decoration:none}
 app-inbox-page .mail-phone .mail-chips .ios-chip app-icon:last-child{margin-right:-4px}
-app-inbox-page .mail-chip__n{margin-left:5px;font-variant-numeric:tabular-nums;font-weight:760}
+app-inbox-page .mail-chip__n{margin-left:2px;font-variant-numeric:tabular-nums;font-weight:760}
 /* Meldingen, pinned on top of Chats: the bell, the word, its unread chats as a rose figure (no pill). */
 app-inbox-page .mail-phone .mail-pin{margin-bottom:10px}
 app-inbox-page .mail-phone .ibx-row.mail-pin__row{min-height:60px;padding-block:7px}

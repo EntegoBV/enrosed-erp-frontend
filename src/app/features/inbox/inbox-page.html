@@ -123,7 +123,7 @@
       </header>
       <ng-container *ngTemplateOutlet="listBody" />
     </div>
-    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
+    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" [accessoryIcon]="automatic() ? null : 'pencil'" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
                     (accessory)="store.compose()" />
     <section class="ibx-pane mail-pane mail-pane--side" [attr.aria-label]="openKey ? 'Chat' : null">
       <ng-container *ngTemplateOutlet="reading" />
@@ -145,7 +145,7 @@
         </app-ios-nav>
         <ng-container *ngTemplateOutlet="listBody" />
       </div>
-      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
+      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" [accessoryIcon]="automatic() ? null : 'pencil'" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
                       (accessory)="store.compose()" />
     } @else if (openKey) {
       <ng-container *ngTemplateOutlet="chatScreen; context: { $implicit: openKey }" />
@@ -203,7 +203,7 @@
     }
     @for (option of chipShows(); track option.id) {
       <a class="ios-chip" data-view [attr.aria-pressed]="show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge" [replaceUrl]="true">
-        {{ option.chip }}@if (countOf(option.id); as n) {<span class="mail-chip__n">{{ n }}</span>}</a>
+        {{ option.chip }}@if (countOf(option.id); as n) {<span class="mail-chip__n"> {{ n }}</span>}</a>
     }
   </div>
   <ng-container *ngTemplateOutlet="banners" />

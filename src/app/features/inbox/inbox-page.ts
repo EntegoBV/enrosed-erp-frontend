@@ -422,14 +422,15 @@ export class InboxPage {
       untracked(() => void this.refresh());
     });
 
-    /* Going back from a chat on the phone: the list returns where it stood and takes in what changed. */
-    let wasOpen = false;
+    /* Going back from a chat on the phone: the list returns where it stood (or, never shown in this layout, to the chat
+       it comes back from) and takes in what changed. */
+    let wasOpen: ChatKey | null = null;
     effect(() => {
-      const open = this.chatKey() !== null;
+      const open = this.chatKey();
       const beside = this.beside();
       untracked(() => {
-        if (wasOpen && !open && !beside) {
-          this.restoreWindow();
+        if (wasOpen !== null && open === null && !beside) {
+          this.restoreWindow(wasOpen);
           if (!this.detailRole) void this.reload(true);
         }
         wasOpen = open;
@@ -553,12 +554,23 @@ export class InboxPage {
     }
   };
 
-  /** The phone's list back where it stood, after the router's own scroll to the top that follows every navigation (twice: a slow frame). */
-  private restoreWindow(): void {
-    const top = this.scrolls.phone ?? 0;
+  /**
+   * The phone's list back where it stood, after the router's own scroll to the top that follows every navigation (twice:
+   * a slow frame). A list never shown in this layout (the chat was opened in the split, then the Duo folded) brings the
+   * chat it comes back from into sight instead.
+   */
+  private restoreWindow(from: ChatKey | null = null): void {
+    const top = this.scrolls.phone;
     this.settleUntil = Date.now() + SETTLE_MS;
     for (const delay of [0, 80]) {
-      setTimeout(() => { if (!this.destroyed && this.chatKey() === null && this.split() === null && window.scrollY !== top) window.scrollTo(0, top); }, delay);
+      setTimeout(() => {
+        if (this.destroyed || this.chatKey() !== null || this.split() !== null) return;
+        if (top !== undefined) {
+          if (window.scrollY !== top) window.scrollTo(0, top);
+        } else if (from !== null) {
+          this.host.nativeElement.querySelector(`[data-row="${CSS.escape(from)}"]`)?.scrollIntoView({ block: 'center' });
+        }
+      }, delay);
     }
   }
 

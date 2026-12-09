@@ -69,10 +69,10 @@ app-mail-app app-context-menu .desk-action{min-height:44px}
 app-ui-host .toast__action{position:relative}
 app-ui-host .toast__action::after{content:'';position:absolute;inset:-6px -4px}
 body:has(app-mail-app .mail--desk) app-ui-host .toasts{right:auto;left:244px}
-/* Beside its button a desk toast has about 124 px of text: one with an action keeps to one line (an undo names its
-   chat, a longer name ends in an ellipsis); a stack of them then covers as little of the list as it can. Messages
-   without an action (what went wrong) still wrap whole. */
-body:has(app-mail-app .mail--desk) app-ui-host .toast:has(.toast__action)>span:not(.toast__dot){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Beside its button a toast has little room for text (about 124 px on a desk, 180 on a phone): one with an action
+   keeps to one line ('Afgehandeld · <naam>', a longer name ends in an ellipsis); a stack of them then covers as little
+   of the list as it can. Messages without an action (what went wrong) still wrap whole. */
+body:has(app-mail-app) app-ui-host .toast:has(.toast__action)>span:not(.toast__dot){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width: 1024px) and (max-width: 1099.98px), (min-width: 680px) and (max-width: 1099.98px) and (hover: hover) {
   body:has(app-mail-app .mail--desk) app-ui-host .toasts{left:76px}
 }
