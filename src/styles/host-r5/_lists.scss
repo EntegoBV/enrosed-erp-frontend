@@ -1,4 +1,6 @@
-/* Round 5 (2026-11-13): lists. Every selector under :root[data-host]; see host-r5.scss.
+/* Round 5 (2026-11-13): lists; see host-r5.scss. Round 8 (2026-12-09): keyed by the Duo's pose (styles/_duo.scss,
+   core/platform/duo-canvas.ts) instead of a media query under :root[data-host], so the home-screen app on an open Duo
+   gets the same two pages (P13); its side rail then stands at the page's left edge, inside body's --safe-l.
    The list pages on the unfolded iPhone Duo held sideways (Emre: "niet gelijk mobiel"): the whole 867 px page instead of
    the wide phone's 760 px column (--page-col, read by styles.scss, workspace-kit.scss and shell.scss), the section groups
    in two columns that meet on the hinge, row-wise, a section whole in its column. What filters (the segmented control,
@@ -6,30 +8,50 @@
    other single blocks keep the left column, so nothing lies on the fold. A page of one list (Klanten, Leveranciers) stays
    one group across the page, read top to bottom (split in two groups its alphabet zig-zagged over the hinge); a row's
    facts stand side by side instead of stacked: name (and contact) left of the hinge, the rest from the right column's
-   edge. Track & trace: the container on the left, the filters, the search, the alert and the list on the right.
-   The first column ends on the hinge, 475.5 px from the page's left edge (- --safe-l); each column keeps its own margins:
-   - a .content with its 12 px padding whose blocks keep a 4 px inset: 451.5 px, 24 px between the columns;
-   - a block at the page's edge whose groups keep the kit's 16 px inset (--c: 475.5px, --g: 0): the insets make the gap;
-   - a row across the page: its body's first column ends where the .content's does (463.5 px), the second starts at 487.5 px.
-   Only this pose: the query below is the hinge rule of nav-rail.scss; folded, upright and the PWA never match it. */
-$duo-land: '(hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)';
+   edge. Track & trace: the container on the left, the filters, the search, the alert and the list on the right; with no
+   container, or while it loads or failed, that one card on the left (P49).
+   The first column ends on the hinge, var(--hinge-x) from the page's left edge (- --safe-l); each column keeps its own
+   margins:
+   - a .content with its 12 px padding whose blocks keep a 4 px inset: the hinge - 24 px, 24 px between the columns;
+   - a block at the page's edge whose groups keep the kit's 16 px inset (--c: the hinge, --g: 0): the insets make the gap;
+   - a row across the page: its body's first column ends where the .content's does (the hinge - 12 px), the second
+     starts at the hinge + 12 px.
+   The canvas's top offsets live here too, the first partial host-r5.scss loads: --duo-stick-t, where a sticky band sticks
+   (the native bar's line in the app, the web bar's in the home-screen app), and --duo-bar-t, where content under a bar
+   without a title starts (the app's 24 px strip bar beside a large title; the home-screen app's web bar). On body, as the
+   rail lane is. */
+@use '../duo';
+
 $edge: '.plp, .skp, app-bank-movement-panel, .home-open';
 $cl: 'app-customer-list > .content';
 $search: '.sl--phone, .pl--phone, #{$cl}, .sup--phone, .plp, .skp, .fin-tx-filters';
 $blocks: ':where(#{$search}, app-bank-movement-panel, .home-open)';
 $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
 
-@media #{$duo-land} {
-  :root[data-host][data-host-device='duo'] {
+@media screen {
+  #{duo.$side} body { --duo-stick-t: var(--appbar-h); --duo-bar-t: var(--appbar-h); }
+  :root[data-host][data-duo-open='side'] body { --duo-bar-t: var(--safe-t); }
+
+  /* The home-screen app's own bars run over both pages (the app's are native): their small title, centred between the
+     back control and the buttons, stood on the hinge ('Track & trace', 'Bank'). The buttons' end reaches back to 24 px
+     before the hinge (its share of the bar, 100 % being the bar), so the title centres over the first page and the
+     buttons keep the second page's end. A bar that stands in the second page only (the product's) has no such share and
+     stays as it is. Not the mail app's (its own shell). Kosten & bank sets its bar's tracks under its page id. */
+  #{duo.$side}:not([data-host]) .shell:not(.shell--bare) {
+    :is(.ios-nav, #finance-workspace .fin-ios .ios-nav) { grid-template-columns: auto minmax(0, 1fr) minmax(auto, calc(100% + var(--safe-l, 0px) + 24px - var(--hinge-x))); }
+    .appbar__actions { min-width: calc(100% + var(--safe-l, 0px) + 24px - var(--hinge-x)); justify-content: flex-end; }
+  }
+
+  #{duo.$side} {
     :is(app-sales-list, app-purchase-list, app-product-list, app-stock-page, app-customer-list, app-supplier-list, app-container-tracking, app-open-page, #{$transacties} .fin-ios) { --page-col: 100%; }
 
     :is(.sl--phone, .pl--phone, #{$cl}, .sup--phone, .content.ct, [id=sales-document-results], #{$edge}) {
       display: grid;
       align-items: start;
-      grid-template-columns: calc(var(--c, 451.5px) - var(--safe-l, 0px)) minmax(0, 1fr);
+      grid-template-columns: calc(var(--c, calc(var(--hinge-x) - 24px)) - var(--safe-l, 0px)) minmax(0, 1fr);
       column-gap: var(--g, 24px);
     }
-    :is(#{$edge}) { --c: 475.5px; --g: 0px; }
+    :is(#{$edge}) { --c: var(--hinge-x); --g: 0px; }
     :is(#finance-workspace .fin-tx-filters, .ct-layout) { display: contents; }
 
     /* Every block on the left, one per row; a section after another takes the next column, the first one starts a row. */
@@ -45,8 +67,8 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
        12em is left beside it (a count in the trail leaves ~100 px). Never cut: the 760 px column showed it whole. */
     .home-open .home-task__sub { flex-wrap: wrap; }
     .home-open .home-task__context { flex: 1 1 12em; white-space: normal; }
-    .pl-tracking-entry { padding-right: calc(100% - 463.5px + var(--safe-l, 0px)); }
-    #{$transacties} .fin-ios-banner { width: calc(443.5px - var(--safe-l, 0px)); }
+    .pl-tracking-entry { padding-right: calc(100% - var(--hinge-x) + 12px + var(--safe-l, 0px)); }
+    #{$transacties} .fin-ios-banner { width: calc(var(--hinge-x) - 32px - var(--safe-l, 0px)); }
     :is(#sales-document-results, #{$cl} > .card, .sup--phone > .ios-group, .home-open > app-ios-nav > *) { grid-column: 1 / -1; }
 
     /* One list across the page: a row's body in two columns on the hinge (--x: the body's left edge in the page; the
@@ -56,7 +78,7 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
       display: grid;
       grid-auto-flow: dense;
       align-items: baseline;
-      grid-template-columns: calc(463.5px - var(--safe-l, 0px) - var(--x, 27px)) minmax(0, 1fr);
+      grid-template-columns: calc(var(--hinge-x) - 12px - var(--safe-l, 0px) - var(--x, 27px)) minmax(0, 1fr);
       column-gap: 24px;
     }
     .sup--phone .ios-cell__body { --x: 32px; }
@@ -66,6 +88,9 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
     .content.ct { grid-template-rows: auto auto auto 1fr; }
     :is(.content.ct, .ct-layout) > * { grid-column: 2; }
     .ct-layout > .ct-detail { grid-area: 1 / 1 / -1; }
+    /* An empty, loading or failed list stands in the first column, never alone in the right half (P49: Track & trace with
+       no container read as a page that failed to load). */
+    :is(.content.ct, .ct-layout, #{$blocks}) > :is(.ct-empty, .ct-panel, app-load-error, .ios-empty, .wk-empty) { grid-column: 1; }
   }
 }
 

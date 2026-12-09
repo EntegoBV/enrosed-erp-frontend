@@ -58,6 +58,7 @@ import { SalesOrder,
 import { HostBridge } from '../../core/platform/host-bridge';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import type { HostAction, HostMenuItem } from '../../core/platform/host';
+import { stripSide } from '../../core/platform/nav-rail';
 import { HostPage, HostStickyBand } from '../../shared/host-page';
 import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
@@ -1538,10 +1539,13 @@ export class SalesView {
   /**
    * The native host's chrome for the phone document (its hero bar is hidden there): Bewerken/Beheren as the
    * primary (In verwerking nemen while a website order waits), PDF, and Annuleren / Order splitsen in the menu.
+   * In the iPhone Duo's strip poses the title is the number alone (P21): the hero right under it names the customer.
    */
   readonly hostPage = computed<HostPageInput | null>(() => {
     const data = this.view();
     if (!data) return null;
+    const insets = this.hostBridge.insets();
+    const strip = !!insets && stripSide(insets) !== null;
     const label = this.actionLabel();
     const edit: HostAction = { id: 'edit', label, symbol: label === 'Bewerken' ? 'pencil' : 'slider.horizontal.3' };
     const canEdit = !this.isCreditNote() || data.order.status === 'CONCEPT';
@@ -1553,7 +1557,7 @@ export class SalesView {
       menu.push({ id: 'openSplit', label: 'Order splitsen', disabled: this.invoiceBusy() || this.sendingQuote() });
     }
     return {
-      title: data.order.number, subtitle: this.customerName(), back: { label: this.hostBridge.belowLabel() || 'Verkoop', url: '' },
+      title: data.order.number, subtitle: strip ? null : this.customerName(), back: { label: this.hostBridge.belowLabel() || 'Verkoop', url: '' },
       primary: take ? { id: 'openTake', label: 'In verwerking nemen', disabled: this.invoiceBusy() } : canEdit ? edit : null,
       actions: [...(take && canEdit ? [edit] : []), { id: 'downloadPdf', label: 'PDF', icon: 'pdf', disabled: this.downloading() }],
       menu, tabBar: 'erp',

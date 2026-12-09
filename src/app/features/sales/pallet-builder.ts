@@ -533,11 +533,11 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
      * A wide touch screen on its side (the unfolded Duo, 867 px; Emre, 2026-11-25: "kan beter en mooier op iPhone
      * Duo"): not the phone's sheet under a low strip of 3D, but a tablet canvas. The load on the left, the panel on
      * the right with the chosen box at its top (its buttons never over the load) and the products under it; on a
-     * Duo the two meet on the hinge, 475.5 px from the page's left edge.
+     * Duo the two meet on the hinge, --hinge-x from the page's left edge (core/platform/duo-canvas.ts sets it on a Duo).
      */
     @media (hover: none) and (orientation: landscape) and (min-width: 760px) and (max-width: 1023.98px) and (min-height: 560.02px){
       .pb3-main{grid-template-rows:none;grid-template-columns:minmax(0,1fr) clamp(320px,42%,420px)}
-      .pb3--duo .pb3-main{grid-template-columns:475.5px minmax(0,1fr)}
+      .pb3--duo .pb3-main{grid-template-columns:var(--hinge-x) minmax(0,1fr)}
       .pb3-list{margin-top:0;border-radius:0;border-top:0;border-left:1px solid var(--line);box-shadow:none}
       .pb3-list__bar{pointer-events:none;cursor:default;min-height:0;flex-direction:column;align-items:flex-start;gap:2px;padding:14px calc(16px + var(--safe-r)) 6px 16px}
       .pb3-list__grab,.pb3-list__chev{display:none}

@@ -1,8 +1,13 @@
-/* Round 5 (2026-11-13): dash. Every selector under :root[data-host]; see host-r5.scss.
-   The overview screens on the unfolded iPhone Duo held sideways (the land pose only: an 867 px page, the hinge 475.5 px
-   from its left edge). Two columns meet on the hinge: the first ends at --r5-c1, the second takes the rest (391.5 px,
-   a phone's width), and every card keeps its 16 px side margins, so the 32 px gutter lies around the hinge (the
-   Analyses pattern, nav-rail.scss).
+/* Round 5 (2026-11-13): dash; see host-r5.scss. Round 8: keyed by the Duo's pose (styles/_duo.scss), so the home-screen
+   app gets it too, its rail lane inside body's --safe-l: --r5-c1 and --r5-w are computed on body, never on :root.
+   The overview screens on the unfolded iPhone Duo held sideways (the side pose only: an 867 px page, the hinge
+   var(--hinge-x) from its left edge). Two columns meet on the hinge: the first ends at --r5-c1, the second takes the rest
+   (391.5 px, a phone's width), and every card keeps its 16 px side margins, so the 32 px gutter lies around the hinge
+   (the Analyses pattern).
+   - Vandaag and Analyses (moved here from nav-rail.scss in round 8): the home's 8 px gap and the cards' 16 px insets
+     centre on the hinge (home-phone.scss reads the left track from --home-col-1, for its two columns and for the quarter
+     tracks of the Cijfers blocks, whose middle gutter is the same 40 px on the hinge), Analyses' two columns meet on it
+     (no gap, 16 px card margins).
    - Kosten & bank lifts the 760 px column on every place and segment, the skeleton included, so the title and the
      segmented control never move sideways. A panel's own flow moves past the hinge (padding) and its summary floats
      back into the first column: Bank's hero, accounts, four figures and Kaslijn; a list's headline, search, chips,
@@ -16,16 +21,26 @@
      flexible one (home-phone.scss), so an opened Werkruimte pushes only Afmelden down.
    - Analyses: the figure block (one grouped card across the page, a figure on the hinge) becomes tiles like Vandaag's
      Cijfers: two (three of five) per column, the empty middle track on the hinge; a legacy body's figures drop their
-     second inset so the tracks line up. Kasprognose floats like Kosten & bank (hero, chart, figures, result left;
+     second inset so the tracks line up. The section chips (Verkoop, Kasprognose) stay in the first column and wrap
+     (P35: 'Inkoop' lay on the hinge). Kasprognose floats like Kosten & bank (hero, chart, figures, result left;
      Scenario, Komende bewegingen and the cells right); Markt & container puts Valuta and Zeevracht side by side, and
      Bezoekers' cards pair on the hinge, its wide chart one card of the pair. */
+@use '../duo';
+
 $c2: 'app-ios-nav, .ios-banner, app-finance-tabbar, app-finance-create-menu, app-bank-panel, .fin-loading';
 $kid: ':is(.fin-ios > :not(app-bank-panel), app-bank-cockpit, app-incoming-payment-list)';
 
-@media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px) {
-  :root[data-host][data-host-device='duo'] {
-    --r5-c1: calc(475.5px - var(--safe-l, 0px));
+@media screen {
+  #{duo.$side} body {
+    --r5-c1: calc(var(--hinge-x) - var(--safe-l, 0px));
     --r5-w: calc(var(--r5-c1) - 32px);
+  }
+  #{duo.$side} {
+    /* ---- Vandaag and Analyses' columns on the hinge */
+    .home-phone__body { --home-col-1: calc(var(--hinge-x) - var(--safe-l, 0px) - 4px); }
+    .home-phone__figures > .ios-widgets { --home-w: calc((var(--home-col-1) - 42px) / 2); }
+    .an-phone .an-cols { grid-template-columns: calc(var(--hinge-x) - var(--safe-l, 0px)) minmax(0, 1fr); }
+
     /* Kosten & bank, Meer and Kasprognose lift the shell's 760 px column (workspace-kit.scss .ios-page). */
     :is(app-more-page, .fin-ios, .cf-phone) { --page-col: 100%; }
 
@@ -60,6 +75,10 @@ $kid: ':is(.fin-ios > :not(app-bank-panel), app-bank-cockpit, app-incoming-payme
     .an-body--legacy .an-kpis { margin-inline: 0; }
     /* Inkoop's part switch and search stay in the first column. */
     .an-phone :is(.an-parts, .an-phone-search) { max-width: var(--r5-w); }
+    /* The section chips (Verkoop's and Kasprognose's) too: they wrap instead of scrolling over the hinge. The row is the
+       first column (border-box), so its own 16 px padding ends the chips where the column's cards end, 16 px off the
+       hinge: two rows of the eight in the app. */
+    :is(.an-phone > .an-chips, .cf-phone > .cf-phone__tabs) { max-width: calc(var(--hinge-x) - var(--safe-l, 0px)); flex-wrap: wrap; }
     /* Bezoekers and Markt & container: their bodies start 16 px in, so the first track ends 16 px before the hinge. */
     :is(.wa__grid, .mk) { grid-template-columns: var(--r5-w) minmax(0, 1fr); column-gap: 32px; }
     .wa__card--wide { grid-column: auto; }

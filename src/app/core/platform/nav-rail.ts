@@ -1,4 +1,5 @@
 import { PHONE_MEDIA } from './desktop-viewport';
+import { duoOpenPose } from './duo-canvas';
 
 /**
  * Where the phone's tab bar stands (2026-10-29, the iPhone Duo follow-up). iOS 27.1 apps on an iPhone Duo move
@@ -11,9 +12,14 @@ import { PHONE_MEDIA } from './desktop-viewport';
  * - the page sees the strip: one side's safe-area inset of STRIP_MIN px or more, the other side and the top
  *   (nearly) free. The tab bar stands in that strip, on its side (`data-side-strip` and `data-nav-rail` on
  *   <html>); the page already keeps clear of it through --safe-l / --safe-r;
- * - no strip, but a touch screen of the phone shell held sideways (an unfolded Duo whose strip iOS keeps outside
- *   the page, the Duo folded sideways, a landscape iPhone): the tab bar stands at the right edge, against the
- *   strip where there is one, and the page keeps clear of it (`data-nav-rail="right"`);
+ * - no strip, on the open Duo held sideways (duo-canvas.ts: the two-page canvas, round 8): the tab bar stands at the
+ *   page's left edge (`data-nav-rail="left"`). Its lane comes off the first page (399.5 | 391.5 pt), and both pages
+ *   still meet on the hinge, as every canvas rule measures the first column as the hinge less --safe-l. On the right
+ *   (Emre, 2026-10-29, before the canvas reached the home-screen app) the second page was 315.5 pt; reverting is the
+ *   one `duoSide` condition in navRailFor;
+ * - no strip, but another touch screen of the phone shell held sideways (the Duo folded sideways, a landscape
+ *   iPhone): the tab bar stands at the right edge, against the strip where there is one, and the page keeps clear
+ *   of it (`data-nav-rail="right"`);
  * - otherwise it stays at the bottom (no attribute).
  * styles/nav-rail.scss draws the rail; the shell opens the long-press menu beside it (tab-menu.ts
  * tabMenuSidePlacement). The decision functions are pure.
@@ -60,12 +66,15 @@ export interface NavRail {
   strip: RailSide | null;
 }
 
-/** The rail for the phone shell (phone), a sideways touch screen (landscape) and the page's safe-area insets. */
-export function navRailFor(phone: boolean, landscape: boolean, insets: SafeInsets): NavRail {
+/**
+ * The rail for the phone shell (phone), a sideways touch screen (landscape), the page's safe-area insets and the open
+ * Duo held sideways (duoSide: the left edge).
+ */
+export function navRailFor(phone: boolean, landscape: boolean, insets: SafeInsets, duoSide = false): NavRail {
   if (!phone) return { side: null, strip: null };
   const strip = stripSide(insets);
   if (strip) return { side: strip, strip };
-  return { side: landscape ? 'right' : null, strip: null };
+  return { side: duoSide ? 'left' : landscape ? 'right' : null, strip: null };
 }
 
 const PROBE_ATTR = 'data-safe-area-probe';
@@ -112,7 +121,8 @@ export function installNavRail(doc: Document): () => void {
   const landscape = view.matchMedia(RAIL_LANDSCAPE_MEDIA);
 
   const apply = (): void => {
-    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc));
+    const duoSide = duoOpenPose(view.innerWidth, view.innerHeight, view.matchMedia('(hover: none)').matches, root.hasAttribute('data-duo')) === 'side';
+    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc), duoSide);
     setData(root, 'sideStrip', rail.strip);
     setData(root, 'navRail', rail.side);
   };

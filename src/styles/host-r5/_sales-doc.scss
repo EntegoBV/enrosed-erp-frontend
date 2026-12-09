@@ -1,21 +1,25 @@
-/* Round 5 (2026-11-13): sales-doc. Every selector under :root[data-host]; see host-r5.scss.
+/* Round 5 (2026-11-13): sales-doc; see host-r5.scss. Round 8: keyed by the Duo's pose (styles/_duo.scss), so the
+   home-screen app gets the two panes too; there the sales document has no bar above it (its hero carries back, PDF and
+   Bewerken), so the hero sticks where it rests.
    The detail screens on the unfolded iPhone Duo held sideways: two panes that meet on the hinge. The summary (the sales
-   document's dark hero, the product's card, the customer's follow-up) stands in the first column, sticky under the native
-   bar; the section pill and the sections run in the second. Each column keeps its own side margins, so the gutter lies
+   document's dark hero, the product's card, the customer's follow-up) stands in the first column, sticky under the bar;
+   the section pill and the sections run in the second. Each column keeps its own side margins, so the gutter lies
    around the hinge. Floats, not a grid: the pages keep their own flow, margins and empty hosts as they are, and the
    summary sticks for the whole page. Only the loaded pages: the loading and error states keep their own centred column.
    No transform, filter or contain anywhere (the trap rule). */
-$c1: calc(475.5px - var(--safe-l, 0px));
+@use '../duo';
 
-@media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px) {
-  :root[data-host][data-host-device='duo'] {
+$c1: calc(var(--hinge-x) - var(--safe-l, 0px));
+
+@media screen {
+  #{duo.$side} {
     /* ---- the sales document: the page's own padding moves past the hinge, the hero floats back into the first column.
        The hero takes the 12 px the second column's first block gets (.sales-view-page>*+*), so both start on one line. */
     app-sales-view .sales-view-page.erp-workspace--sales { max-width: none; padding-top: calc(2px + var(--safe-t)); padding-left: calc(#{$c1} + 12px); }
     app-sales-view .sales-hero.sales-hero {
       float: left;
       position: sticky;
-      top: var(--host-stick-t);
+      top: calc(var(--safe-t) + 12px);
       width: calc(#{$c1} - 24px);
       margin: 12px 0 0 calc(-1 * #{$c1});
     }
@@ -34,12 +38,13 @@ $c1: calc(475.5px - var(--safe-l, 0px));
     app-sales-view .purchase-model__chevron { grid-column: 3; grid-row: 1 / span 2; }
 
     /* ---- the product: the same, the card in the first column, the groups in the second. The card sticks where it starts,
-       under the 24 px bar of the large title: its name never leaves the screen, so the bar has no title to take over. */
+       under the bar of the large title (no title in it): its name never leaves the screen, so the bar has no title to take
+       over. */
     app-product-view .ios-page.pd-phone:has(.pph-card) { max-width: none; padding-left: #{$c1}; }
     app-product-view .pph-card {
       float: left;
       position: sticky;
-      top: calc(var(--safe-t) + 4px);
+      top: calc(var(--duo-bar-t) + 4px);
       width: calc(#{$c1} - 32px);
       margin: 4px 0 18px calc(16px - #{$c1});
     }
@@ -50,9 +55,10 @@ $c1: calc(475.5px - var(--safe-l, 0px));
 
     /* ---- the customer (Klant bewerken, from Klanten or from a sales document's customer name): the card spans the page,
        the follow-up stands sticky in the first column, the form and the buttons in the second (16 px card + 16 px body
-       inset before the first column). */
+       inset before the first column). Its own foot only (P04): a popup opened on top of it (Prijzen aanpassen, Klantprijs)
+       renders inside it, and its foot stays the popup's own. */
     app-customer-sheet .sheet:has(.cl-followup) { max-width: none; }
-    app-customer-sheet .sheet:has(.cl-followup) .sheet__foot { padding-left: #{$c1}; }
+    app-customer-sheet .sheet:has(.cl-followup) > .sheet__foot { padding-left: #{$c1}; }
     app-customer-sheet [body]:has(> .cl-followup) {
       display: grid;
       grid-template-columns: calc(#{$c1} - 48px) minmax(0, 1fr);
@@ -62,4 +68,14 @@ $c1: calc(475.5px - var(--safe-l, 0px));
     app-customer-sheet [body]:has(> .cl-followup) > * { grid-column: 2; }
     app-customer-sheet [body] > .cl-followup { grid-column: 1; grid-row: 1 / span 9; position: sticky; top: 0; }
   }
+  /* In the app the hero sticks under the native bar. */
+  :root[data-host][data-duo-open='side'] app-sales-view .sales-hero.sales-hero { top: var(--duo-stick-t); }
+
+  /* The app's strip poses (folded upright and sideways, open sideways), P21: one header surface. The native title says
+     the document's number alone (sales-view.ts), the dark card no second status beside the steps that already say it, and
+     the stuck step bar's band ends at the content column, so the strip column stays one colour (the band ran on under
+     the strip at 82-150 below the native band's 0-82). The page clips, not the band: a clip is no scroll container and no
+     containing block, so the bar still sticks and the sheets stay fixed. */
+  :root[data-host][data-host-strip] app-sales-view .sales-hero__badges > .status-pill { display: none; }
+  :root[data-host][data-host-strip] app-sales-view .content.erp-workspace { overflow-x: clip; }
 }
