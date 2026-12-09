@@ -28,7 +28,13 @@ export function isWorkspaceUrl(url: string): boolean {
   return ['/costs', '/files', '/website', '/mail', '/login', '/offerte', '/voorwaarden'].some((root) => under(path, root));
 }
 
-/** The name of the screen behind a URL, as it reads after "Terug naar". */
+/**
+ * The name of the screen behind a URL, as it reads after "Terug naar". The
+ * lines here are the words that differ from the phone name (a document's
+ * lower-case word, the longer section names); every other screen reads its
+ * phone name (screenLabel: /stock → Voorraad, /more → Meer, /customers →
+ * Klanten), so a workspace never says 'ERP' for a screen with a name.
+ */
 export function returnLabel(url: string): string {
   const path = pathOf(url);
   if (path === '/purchasing/tracking') return 'Track & trace';
@@ -39,21 +45,10 @@ export function returnLabel(url: string): string {
   if (under(path, '/tica')) return 'TICA verkopen';
   if (under(path, '/veilingverkopen')) return 'Veilingverkopen';
   if (under(path, '/palletberekening')) return 'Palletberekening';
-  if (under(path, '/analyses')) return 'Analyses';
   if (/^\/products\/\d+(?:[/]|$)/.test(path)) return 'product';
   if (under(path, '/products')) return 'Producten';
-  if (under(path, '/klantlogins')) return 'Login-aanvragen';
-  if (under(path, '/contactaanvragen')) return 'Contactaanvragen';
-  if (under(path, '/customers')) return 'Klanten';
-  if (under(path, '/prospects')) return 'Prospects';
-  if (under(path, '/suppliers')) return 'Leveranciers';
   if (under(path, '/settings')) return 'Instellingen';
-  if (under(path, '/activity')) return 'Logboek';
-  if (under(path, '/website')) return 'Website';
-  if (under(path, '/more')) return 'Meer';
   if (under(path, '/dashboard')) return 'Dashboard';
-  if (under(path, '/stock/inventaris')) return 'Jaarinventaris';
-  /* Any other screen by its phone name (/stock → Voorraad), so a workspace never says 'ERP' for a screen with a name. */
   return screenLabel(url) || 'ERP';
 }
 
