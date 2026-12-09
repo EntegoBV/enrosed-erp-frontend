@@ -127,20 +127,24 @@ export class Sheet implements AfterViewInit, OnDestroy {
     const side = this.span() ? null : this.duo.sideOf(this.returnFocus);
     if (side) overlay.dataset['side'] = side;
     /* Open upright, a bottom card starts under the fold's band (510, the fold + 34.5) or runs the full height from under the
-       bar: its natural height (the body unscrolled; while full, its content's own height + 24, so it cannot flicker)
-       against the room below the band, again whenever the card's size or the overlay's padding changes (the tab bar hides
-       after the first measurement), so a card that fits once the bar is gone comes back to the bottom. The class waits a frame: a size change inside the
+       bar: its natural height (the body unscrolled; while full, its content's own height) against the room below the band,
+       again whenever the card's size or the overlay's padding changes (the tab bar hides after the first measurement), so
+       a card that fits once the bar is gone comes back to the bottom: once only, so it can never flicker. The class waits a frame: a size change inside the
        observer's own callback is a loop error. */
     const body = dialog.querySelector<HTMLElement>('.sheet__body')!;
     const range = document.createRange();
     range.selectNodeContents(body);
+    let back = false;
     this.fold = new ResizeObserver(() => {
-      const s = getComputedStyle(body);
+      const s = getComputedStyle(body), was = dialog.classList.contains('sheet--full');
       const full = this.duo.pose() === 'up' && dialog.offsetHeight - body.clientHeight
-        + (dialog.classList.contains('sheet--full') && body.scrollHeight <= body.clientHeight
-          ? range.getBoundingClientRect().height + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + 24 : body.scrollHeight)
+        + (was && body.scrollHeight <= body.clientHeight
+          ? range.getBoundingClientRect().height + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + 4 : body.scrollHeight)
         > innerHeight - (FOLD_Y + 34.5) - parseFloat(getComputedStyle(overlay).paddingBottom);
-      requestAnimationFrame(() => dialog.classList.toggle('sheet--full', full));
+      if (full !== was && (full || !back)) {
+        back ||= !full;
+        requestAnimationFrame(() => dialog.classList.toggle('sheet--full', full));
+      }
     });
     this.fold.observe(dialog);
     this.fold.observe(overlay);
