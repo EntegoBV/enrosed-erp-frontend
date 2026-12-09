@@ -237,13 +237,13 @@ export class CrmTasks {
 
   /** A phone proposal's second line after its figure: what waits, in a few words ('Demande de prix…', 'Offerte ENR-2026-0031 · geen reactie'). */
   proposalWhat(item: CrmFollowUp): string {
-    const number = item.documentNumber ?? '';
+    const doc = (word: string): string => [word, item.documentNumber].filter(Boolean).join(' ');
     switch (item.kind) {
       case 'MAIL_WAITING': return item.subject || 'Wacht op ons antwoord';
       case 'REORDER_DUE': return 'Tijd voor een nieuwe bestelling';
-      case 'REQUEST_OPEN': return `Aanvraag ${number} · nog geen offerte`.trim();
-      case 'QUOTE_SEEN': return `Offerte ${number} · bekeken`.trim();
-      default: return `Offerte ${number} · geen reactie`.trim();
+      case 'REQUEST_OPEN': return `${doc('Aanvraag')} · nog geen offerte`;
+      case 'QUOTE_SEEN': return `${doc('Offerte')} · bekeken`;
+      default: return `${doc('Offerte')} · geen reactie`;
     }
   }
 
