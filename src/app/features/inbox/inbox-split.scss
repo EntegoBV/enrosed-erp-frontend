@@ -1,0 +1,46 @@
+/* ==========================================================================
+   The chats on the open iPhone Duo (round 8, MailLayout.split): the list
+   beside the open chat, one native screen. .mail--hinge held sideways: the
+   list's column ends on the hinge (var(--hinge-x) from the page's left edge,
+   less the home-screen app's rail lane in --safe-l), the chat gets the second
+   page. .mail--wide upright: a 320 px list beside the chat. Both columns
+   start under the top inset and run to the window's foot (P07), each
+   scrolling on its own under its own header: the list's glass .mail-colhead,
+   the chat's own head. The shell already keeps the side insets and the
+   rail's lane clear (.shell pads by --safe-l / --safe-r). Never the hinge's
+   number here. A sheet of its own beside inbox-page.scss (the component
+   style budget); encapsulation is off, every rule hangs on app-inbox-page.
+   ========================================================================== */
+
+app-inbox-page .ios-page.mail--split{--mail-col:320px;display:grid;grid-template-columns:calc(var(--hinge-x) - var(--safe-l,0px)) minmax(0,1fr);height:100dvh;min-height:0;max-width:none;margin:0;padding:var(--safe-t,0px) 0 0}
+app-inbox-page .ios-page.mail--wide{grid-template-columns:var(--mail-col) minmax(0,1fr)}
+/* The native host keeps room at the foot of every kit page (styles/host.scss, 0,4,1): the columns reach it themselves. */
+:root[data-host] body .ios-page.mail-phone.mail--split{padding-bottom:0}
+
+/* ---- the list's column: its own scroller, ending clear of the home indicator (and of the tab bar where one stands in it) */
+app-inbox-page .mail--split .mail-phone__list{min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-b,0px) + 16px)}
+:root:not([data-host]) app-inbox-page .mail--wide .mail-phone__list{padding-bottom:calc(var(--ios-tabbar-h,60px) + var(--safe-b,0px) + 28px)}
+app-inbox-page .mail--split .ibx-row.is-current{background:var(--rose-soft)}
+/* Its header sticks at the column's top: plain at rest, the native band's glass with its hairline once rows run under it. */
+app-inbox-page .mail-colhead{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:4px;min-height:52px;margin-bottom:4px;padding:4px 8px 4px 16px}
+app-inbox-page .mail-colhead::before{content:'';position:absolute;inset:0;z-index:-1;border-bottom:.5px solid transparent;background:var(--ios-bg);pointer-events:none;transition:border-color .2s var(--ease-out,ease),background-color .2s var(--ease-out,ease)}
+app-inbox-page .mail-colhead.is-under::before{border-bottom-color:var(--ios-sep);background:var(--host-band,color-mix(in srgb,var(--ios-bg) 85%,transparent));backdrop-filter:var(--ios-glass-filter);-webkit-backdrop-filter:var(--ios-glass-filter)}
+app-inbox-page .mail-colhead__title{flex:1;min-width:0;margin:0;overflow:hidden;color:var(--ink);font-size:22px;font-weight:760;letter-spacing:-.02em;line-height:1.2;text-overflow:ellipsis;white-space:nowrap}
+app-inbox-page .mail-colhead .ios-back{flex:none;margin-left:-8px}
+app-inbox-page .mail-colhead .ios-circle.is-on{color:var(--rose-dark)}
+
+/* ---- the chat's column: scrolls on its own, its head and writing bar sticky; the bar stands above the home indicator
+   (the column's bottom padding, which the bar's ground fills), the column itself runs to the window's foot. */
+app-inbox-page .mail--split .mail-pane--side{min-width:0;min-height:0;padding:0 4px var(--safe-b,0px) 0}
+app-inbox-page .mail--wide .mail-pane--side{border-left:.5px solid var(--ios-sep)}
+/* No chat open: a calm way in. Two rows that switch the list to a view, their figures tinted while they count. */
+app-inbox-page .mail-pane__idle.mail-calm{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;padding:24px 16px}
+app-inbox-page .mail-calm__hint{margin:0;color:var(--muted);font-size:14px;font-weight:600;text-align:center}
+app-inbox-page .mail-calm__rows{width:min(100%,320px);margin:0 auto}
+app-inbox-page .mail-calm__row{justify-content:space-between;min-height:52px;font-size:16px;font-weight:600}
+app-inbox-page .mail-calm__n{color:var(--muted);font-size:17px;font-weight:760;font-variant-numeric:tabular-nums}
+app-inbox-page .mail-calm__n.is-on{color:var(--rose-dark)}
+
+/* ---- the home-screen app upright: its tab bar and Nieuw bericht stand in the list's column, never over the chat */
+:root:not([data-host]) app-inbox-page .mail--wide .ios-tabbar{right:auto;left:calc(var(--safe-l,0px) + 10px);width:calc(var(--mail-col) - 22px - var(--ios-tabbar-h,60px))}
+:root:not([data-host]) app-inbox-page .mail--wide .ios-accessory{right:auto;left:calc(var(--safe-l,0px) + var(--mail-col) - 10px - var(--ios-tabbar-h,60px))}
