@@ -8,6 +8,7 @@ import { HostBridge } from '../../core/platform/host-bridge';
 import type { IosTab } from '../../shared/ios-tabbar';
 import { parseAddresses } from './inbox-model';
 import { MailPush } from './mail-push';
+import type { MailIconName } from './ui/mail-icon';
 
 /**
  * What the chat list shows, with its word in the address (?toon=): every chat that is not handled (none), or one
@@ -37,6 +38,23 @@ export const KINDS: readonly { id: Exclude<MailKind, 'ALL'>; label: string; icon
 /** The places of the app: the chats, the relations, what to follow up, the quotes on their way. */
 export type MailSection = 'inbox' | 'relations' | 'tasks' | 'pipeline';
 
+/**
+ * A place of the app as the navigation draws it (round 9, web-architecture 2.5): the rail's buttons, the tab bar's tabs.
+ * `badge`: the accent count (Chats: chats with people that hold unread mail; Opvolgen: tasks due); `warn`: the amber dot
+ * (Instellingen: a mailbox must be connected again).
+ */
+export interface MailPlace {
+  id: MailSection | 'settings';
+  label: string;
+  icon: MailIconName;
+  link: string;
+  badge: number | null;
+  warn: boolean;
+}
+
+/** What a round-9 server can do (design/be-contract.md 2): a feature is offered only when its word is in the summary. */
+export type MailCapability = 'clean' | 'outbox' | 'forward' | 'fast' | 'thumbs' | 'legs';
+
 export function showOf(param: string | null | undefined): ChatFilter {
   return SHOWS.find((show) => show.param === param)?.id ?? 'ALL';
 }
@@ -60,8 +78,9 @@ export interface ChatStart {
 /** Old words of the address that an opened chat takes away with it (see inbox-page.ts, "old addresses"). */
 const OLD_WORDS = { nieuw: null, aan: null, klant: null, leverancier: null, prospect: null, contact: null, map: null } as const;
 
-/** How often the open mail app asks whether anything changed (one cheap call). */
+/** How often the open mail app asks whether anything changed (one cheap call); with `fast` the server answers 204 when nothing did. */
 const POLL_MS = 20_000;
+const FAST_POLL_MS = 10_000;
 
 /**
  * What the mail app's shell and its screens share: the summary (counts, staff, the state of the connections), the
@@ -108,7 +127,7 @@ export class MailStore {
   private polling = false;
   /** Someone asked while a poll was running (an action whose answer the counts must follow): one more round after it. */
   private pollAgain = false;
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private watchers = 0;
   /** The native host's lifecycle listener while the watch runs (HostBridge.onLifecycle's unsubscribe). */
   private stopLifecycle: (() => void) | null = null;
@@ -120,7 +139,6 @@ export class MailStore {
   watch(): () => void {
     this.watchers++;
     if (this.watchers === 1) {
-      this.timer = setInterval(() => void this.poll(), POLL_MS);
       document.addEventListener('visibilitychange', this.onVisible);
       window.addEventListener('focus', this.onVisible);
       this.stopLifecycle = this.bridge.onLifecycle((state) => { if (state === 'active') void this.poll(); });
@@ -130,7 +148,8 @@ export class MailStore {
     return () => {
       this.watchers = Math.max(0, this.watchers - 1);
       if (this.watchers > 0) return;
-      clearInterval(this.timer);
+      clearTimeout(this.timer);
+      this.timer = undefined;
       document.removeEventListener('visibilitychange', this.onVisible);
       window.removeEventListener('focus', this.onVisible);
       this.stopLifecycle?.();
@@ -147,16 +166,22 @@ export class MailStore {
    * that one may have counted before the change it is asked for, so one more round follows it.
    */
   async poll(): Promise<void> {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') {
+      this.schedule();
+      return;
+    }
     if (this.polling) {
       this.pollAgain = true;
       return;
     }
     this.polling = true;
     try {
-      const summary = await this.api.summary();
-      this.summary.set(summary);
+      /* Round 9 (capability `fast`, be-contract 5.2): asked with the last change token, the server answers 204 when
+         nothing changed (null here): the counts stand, only the clock moves. */
+      const summary = this.can('fast') ? await this.api.summary({ token: this.lastToken }) : await this.api.summary();
       this.now.set(Date.now());
+      if (!summary) return;
+      this.summary.set(summary);
       /* The one mail number (decision 6): chats with people that hold unread mail, in the menu, on Meer and Vandaag as on
          the Chats tab; a server from before the chats knows what waits on us, an older one its open conversations. */
       this.work.inboxOpen.set(summary.unreadChats ?? summary.toAnswer ?? summary.open);
@@ -172,8 +197,37 @@ export class MailStore {
       if (this.pollAgain) {
         this.pollAgain = false;
         void this.poll();
+      } else {
+        this.schedule();
       }
     }
+  }
+
+  /** The next round: 10 s on a server with `fast` (a 204 costs nothing), else 20 s; none while nothing watches. */
+  private schedule(): void {
+    clearTimeout(this.timer);
+    this.timer = this.watchers > 0 ? setTimeout(() => void this.poll(), this.can('fast') ? FAST_POLL_MS : POLL_MS) : undefined;
+  }
+
+  /** Whether the server has a round-9 feature: its word in the last summary's `capabilities` (read inside a computed to follow it). */
+  can(word: MailCapability): boolean {
+    return this.summary()?.capabilities?.includes(word) ?? false;
+  }
+
+  /**
+   * The places of the app, in the navigation's order: Chats, Relaties, Opvolgen, Offertes, then Instellingen (the
+   * rail's foot; without a rail it is a row of the Chats header's menu).
+   */
+  places(): MailPlace[] {
+    const info = this.summary();
+    const count = (value: number | undefined): number | null => (value && value > 0 ? Math.floor(value) : null);
+    return [
+      { id: 'inbox', label: 'Chats', icon: 'chats', link: '/mail', badge: count(info?.unreadChats), warn: false },
+      { id: 'relations', label: 'Relaties', icon: 'relations', link: '/mail/relaties', badge: null, warn: false },
+      { id: 'tasks', label: 'Opvolgen', icon: 'tasks', link: '/mail/opvolgen', badge: count(info?.tasksDue), warn: false },
+      { id: 'pipeline', label: 'Offertes', icon: 'quotes', link: '/mail/offertes', badge: null, warn: false },
+      { id: 'settings', label: 'Instellingen', icon: 'settings', link: '/mail/instellingen', badge: null, warn: (info?.needsReconnect ?? 0) > 0 },
+    ];
   }
 
   async loadMailboxes(): Promise<void> {
@@ -259,7 +313,7 @@ export class MailStore {
     } catch { /* the chat simply offers no quick answers */ }
   }
 
-  /** The phone's tab bar, the same on every screen of the app: Chats, Relaties, Opvolgen, Offertes. */
+  /** @deprecated round 8: the kit tab bar of the round-8 places (MailNav draws the places from round 9 on). */
   tabs(active: MailSection): IosTab[] {
     const info = this.summary();
     return [

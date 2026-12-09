@@ -1,10 +1,9 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, output,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, output,
   signal, untracked, viewChild,
 } from '@angular/core';
-import { Auth } from '../../core/api/auth';
 import {
-  ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatSendInput, type ChatSendResult, type ChatSender, type ChatSubject,
+  ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatSendResult, type ChatSender, type ChatSubject,
 } from '../../core/api/chat-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
@@ -15,7 +14,12 @@ import { formatBytes } from '../../shared/format-bytes';
 import { Icon } from '../../shared/icon';
 import { Ui } from '../../shared/ui';
 import { fillTemplate, type TemplateFacts } from './crm-model';
+import { ChatDrafts, type ChatDraft, type ComposerAside } from './data/chat-drafts';
+import { MailOutbox, type OutboxDraft, type OutboxEntry } from './data/mail-outbox';
 import { MAX_ATTACHMENT_BYTES, middleCut, parseAddresses, rowTime, validAddress } from './inbox-model';
+
+/* LEGACY r9: ChatDrafts lives in data/chat-drafts.ts from round 9 on; this re-export keeps old imports working. */
+export { ChatDrafts } from './data/chat-drafts';
 
 /** The languages "Vertaal" offers when a chat's own language is not known (or is Dutch). */
 const CHAT_LANGUAGES: readonly { id: string; label: string }[] = [
@@ -34,91 +38,6 @@ function replySubject(subject: string | null | undefined): string {
   const text = (subject ?? '').trim();
   if (!text) return 'Re:';
   return /^(re|aw|antw|sv)\s*:/i.test(text) ? text : `Re: ${text}`;
-}
-
-/** What Claude's translation or concept replaced, kept one tap away above the text field. */
-interface ComposerAside {
-  label: string;
-  text: string;
-  /** The text that goes back into the field; null when there is nothing to put back. */
-  restore: string | null;
-  /** The words on the button that puts it back. */
-  back: string;
-}
-
-/** What someone was writing in a chat: kept while they look at another chat, gone once it is sent. */
-interface ChatDraft {
-  body: string;
-  /** The conversation the answer goes into: null is the chat's own choice (its newest), 'new' a new subject. */
-  target: number | 'new' | null;
-  /** That conversation as it was last listed: the answer stays there when it leaves the chat's list (its mail moved on). */
-  held: ChatSubject | null;
-  subject: string;
-  /** Recipients changed by hand; null follows the conversation's own. */
-  to: string[] | null;
-  cc: string[] | null;
-  /** The sender chosen by hand (mailbox and address); null follows the chat's own. */
-  from: string | null;
-  /** The language "Vertaal" was last asked for in a chat whose own language is not known. */
-  lang: string | null;
-  aside: ComposerAside | null;
-  /**
-   * The chat's newest mail (its time) when the conversation, subject or address came with the start (a person picked
-   * on a relation's card or in the picker, a reminder); null when they are the chat's own or the writer's.
-   */
-  picked: string | null;
-}
-
-/**
- * Unsent text per chat, for as long as the app stays open and the same person is signed in: signing out (or someone
- * else signing in on the same screen, a shared office PC) leaves nothing half-written behind for the next person.
- * Files are not kept: a File cannot outlive its picker.
- */
-@Injectable({ providedIn: 'root' })
-export class ChatDrafts {
-  private readonly auth = inject(Auth);
-  private readonly drafts = new Map<ChatKey, ChatDraft>();
-  private readonly holding = signal(false);
-  /** Whose drafts these are. */
-  private owner: string | null = null;
-  /**
-   * True while some chat holds unsent text. The mail app marks itself unsaved with it (data-unsaved), so a newer build
-   * never reloads the page under a half-written answer (core/platform/fresh-build.ts).
-   */
-  readonly dirty = this.holding.asReadonly();
-
-  constructor() {
-    /* Signing out empties them at once; every use below checks again, whatever ran first. */
-    effect(() => {
-      const user = this.auth.user()?.username ?? null;
-      untracked(() => this.mine(user));
-    });
-  }
-
-  get(key: ChatKey): ChatDraft | null { this.mine(); return this.drafts.get(key) ?? null; }
-  set(key: ChatKey, draft: ChatDraft): void { this.mine(); this.drafts.set(key, draft); this.recount(); }
-  clear(key: ChatKey): void { this.mine(); this.drafts.delete(key); this.recount(); }
-  /** A chat got another key (linked, unlinked): what was being written goes with it. */
-  move(from: ChatKey, to: ChatKey): void {
-    this.mine();
-    const draft = this.drafts.get(from);
-    if (!draft || from === to) return;
-    this.drafts.delete(from);
-    if (!this.drafts.has(to)) this.drafts.set(to, draft);
-    this.recount();
-  }
-  /** The drafts are those of whoever is signed in now: another person, or nobody, starts without any. */
-  private mine(user: string | null = untracked(() => this.auth.user()?.username ?? null)): void {
-    if (user === this.owner) return;
-    this.owner = user;
-    this.drafts.clear();
-    this.recount();
-  }
-  private recount(): void {
-    let any = false;
-    for (const draft of this.drafts.values()) if (draft.body.trim()) { any = true; break; }
-    this.holding.set(any);
-  }
 }
 
 const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.email}`;
@@ -506,6 +425,10 @@ export class ChatComposer {
   private readonly crm = inject(CrmApi);
   private readonly ui = inject(Ui);
   private readonly drafts = inject(ChatDrafts);
+  /** LEGACY r9 (web-architecture 11.2): every send goes through the outbox from wave 1 on; web-composer rewrites the bar. */
+  private readonly outbox = inject(MailOutbox);
+  /** The sends this bar handed to the outbox: `sent` is still emitted when one settles (until web-proof). */
+  private readonly handed = new Set<string>();
   private readonly injector = inject(Injector);
   private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
@@ -526,7 +449,10 @@ export class ChatComposer {
   readonly language = input<string | null>(null);
   /** Little height on screen (a phone held sideways, a keyboard up): the bar keeps lower caps. */
   readonly short = input(false);
-  /** The mail left: the chat it was written in, and what the server made of it (the chat's row afterwards, the mail itself). */
+  /**
+   * The mail left: the chat it was written in, and what the server made of it (the chat's row afterwards, the mail itself).
+   * @deprecated round 9: emitted when the outbox settles a send of this bar; follow MailOutbox.settled instead.
+   */
   readonly sent = output<{ asked: ChatKey; result: ChatSendResult }>();
   readonly note = output<void>();
   readonly task = output<void>();
@@ -804,7 +730,20 @@ export class ChatComposer {
       });
       observer.observe(bar);
     });
+    /* LEGACY r9: a send of this bar settled in the outbox: the old `sent` still tells the chat (today's mailSent merge). */
+    effect(() => {
+      const settled = this.outbox.settled();
+      if (!settled || !this.handed.has(settled.clientId)) return;
+      this.handed.delete(settled.clientId);
+      untracked(() => { if (!this.destroyed) this.sent.emit({ asked: settled.asked, result: settled.result }); });
+    });
+    /* Files in the bar would be lost by a reload: the shell holds the newer build back while there are any. */
+    effect(() => {
+      const held = this.files().length > 0;
+      untracked(() => this.drafts.holdFiles(held));
+    });
     inject(DestroyRef).onDestroy(() => {
+      this.drafts.holdFiles(false);
       this.destroyed = true;
       this.version++;
       observer?.disconnect();
@@ -1093,7 +1032,8 @@ export class ChatComposer {
     this.addFiles(Array.from(event.dataTransfer.files));
   }
 
-  private addFiles(added: File[]): void {
+  /** Files into the tray (the picker, a paste, a drop on the chat pane), within the 25 MB of a mail. */
+  addFiles(added: File[]): void {
     if (!added.length) return;
     const next = [...this.files(), ...added];
     if (next.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENT_BYTES) {
@@ -1270,55 +1210,76 @@ export class ChatComposer {
     return { x: side === 'left' ? rect.left : Math.max(8, rect.right - 240), y: Math.max(8, rect.top - 6 - height) };
   }
 
-  /* ------------------------------------------------------------ sending */
+  /* ------------------------------------------------------------ sending (LEGACY r9: through the outbox) */
 
+  /**
+   * Round 9 (web-architecture 5.6): the send goes to the outbox, which shows it at once and holds it 10 s ("Ongedaan
+   * maken"), then sends it; the bar is empty in the same frame. The draft's send id goes along, so a repeated try never
+   * makes a second mail. `sent` is still emitted when the outbox settles this send.
+   */
   async send(): Promise<void> {
     this.commit('to');
     this.commit('cc');
     if (!this.canSend()) return;
     const key = this.key();
-    const version = this.version;
     const subject = this.targetSubject();
     const sender = this.from();
-    const input: ChatSendInput = { key, body: this.body() };
+    const draft: OutboxDraft = { clientId: this.drafts.clientIdOf(key), key, body: this.body() };
     if (subject) {
-      input.threadId = subject.threadId;
+      draft.threadId = subject.threadId;
     } else {
       const typed = this.subject().trim();
-      if (typed) input.subject = typed;
-      if (sender) input.mailboxId = sender.mailboxId;
+      draft.subject = typed || null;
+      if (sender) draft.mailboxId = sender.mailboxId;
     }
     /* What stands in Aan and Cc is what is sent; an empty Aan nobody touched leaves the choice to the server (a relation's own address). */
     const to = this.to();
     const cc = this.cc();
-    if (to.length) input.to = to;
-    if (to.length || cc.length) input.cc = cc;
-    if (sender) input.from = sender.email;
-    this.sending.set(true);
-    try {
-      const result = await this.chats.send(input, this.files());
-      /* Sent: what was kept of it goes, also when the chat it was written in changed its key meanwhile (a first mail to a known relation). */
-      this.drafts.clear(key);
-      /* The bar empties only when it still shows the chat the text was written in. */
-      if (version === this.version) {
-        this.body.set('');
-        this.subject.set('');
-        this.target.set(null);
-        this.toOverride.set(null);
-        this.ccOverride.set(null);
-        this.fromOverride.set(null);
-        this.aside.set(null);
-        this.pick.set(null);
-        this.files.set([]);
-        this.toText.set('');
-        this.ccText.set('');
-        this.open.set(false);
-      }
-      if (!this.destroyed) this.sent.emit({ asked: key, result });
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'De mail kon niet worden verstuurd. Probeer het opnieuw.'), 'err');
-    } finally {
-      if (version === this.version) this.sending.set(false);
+    if (to.length) draft.to = to;
+    if (to.length || cc.length) draft.cc = cc;
+    if (sender) draft.from = sender.email;
+    this.handed.add(draft.clientId);
+    this.outbox.enqueue(draft, this.files());
+    this.body.set('');
+    this.subject.set('');
+    this.target.set(null);
+    this.toOverride.set(null);
+    this.ccOverride.set(null);
+    this.fromOverride.set(null);
+    this.aside.set(null);
+    this.pick.set(null);
+    this.files.set([]);
+    this.toText.set('');
+    this.ccText.set('');
+    this.open.set(false);
+  }
+
+  /**
+   * A send comes back into the bar ("Ongedaan maken" within the hold, "Bewerken" of a failed one): its text, subject,
+   * conversation, recipients, sender and files. It is a new send from here on: the draft gets a new send id.
+   */
+  takeBack(entry: OutboxEntry): void {
+    const input = entry.input;
+    this.handed.delete(entry.clientId);
+    this.body.set(entry.body);
+    if (input.threadId) {
+      this.target.set(input.threadId);
+      this.subject.set('');
+    } else {
+      this.target.set('new');
+      this.subject.set(input.subject ?? entry.subject ?? '');
     }
+    this.toOverride.set(input.to?.length ? [...input.to] : null);
+    this.ccOverride.set(input.cc?.length ? [...input.cc] : null);
+    const sender = input.from ? this.fromOptions().find((option) => option.email.toLowerCase() === input.from?.toLowerCase()) : undefined;
+    this.fromOverride.set(sender ? senderId(sender) : null);
+    if (entry.files.length) this.files.set([...entry.files]);
+    this.drafts.renewClientId(input.key);
+    this.settle();
+  }
+
+  /** Round 9: answer one particular mail (a bubble's "Beantwoorden", a swipe). web-composer adds the reply bar; nothing yet. */
+  replyTo(_mail: ChatMessage | null): void {
+    /* LEGACY r9: frozen interface (web-architecture 5.9); the reply bar comes with web-composer. */
   }
 }

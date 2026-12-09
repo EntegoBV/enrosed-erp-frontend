@@ -1,0 +1,612 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, TemplateRef, ViewEncapsulation, afterRenderEffect, computed, inject, signal,
+  untracked,
+} from '@angular/core';
+import type { Signal } from '@angular/core';
+import { DuoCanvas } from '../../../core/platform/duo-canvas';
+import { HostBridge } from '../../../core/platform/host-bridge';
+import { sheetDragOffset, sheetDragOutcome } from '../../../shared/sheet-drag';
+import { MailLayout } from '../mail-layout';
+import { MailIcon, mailIconOf, type MailIconName } from './mail-icon';
+
+/** One row of a menu: the shape of shared/context-menu's ContextMenuItem (its old glyph names are mapped). */
+export interface MailMenuItem {
+  id: string;
+  label: string;
+  hint?: string;
+  iconName?: string;
+  checked?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  /** A hairline above this row. */
+  divider?: boolean;
+  /** One level of submenu: a flyout beside the row with a pointer; the same card swapping its rows on touch. */
+  children?: MailMenuItem[];
+}
+
+export interface MailMenuRequest {
+  items: MailMenuItem[];
+  /** The button the menu belongs to, or a point (a right-click). */
+  anchor: Element | { x: number; y: number };
+  /** The menu's name for assistive technology. */
+  title?: string;
+  /** Which edge of the anchor the menu lines up with; by default the one nearer the window's middle. */
+  align?: 'start' | 'end';
+  side?: 'below' | 'above';
+  /** An element lifted out of the dimmed rest while the menu is open (a bubble on touch: `.is-lifted`). */
+  lift?: Element | null;
+  /** Touch quick actions: a capsule of up to five 40 px buttons above the anchor (web-architecture 4.9). */
+  tray?: MailMenuItem[];
+}
+
+export interface MailSheetOptions {
+  /** auto: a popover with a pointer, a half sheet on touch. */
+  mode: 'auto' | 'popover' | 'half' | 'dialog';
+  anchor?: Element | null;
+  title?: string;
+  width?: number;
+}
+
+export interface MailSheetRef {
+  close(): void;
+  readonly closed: Promise<void>;
+}
+
+interface OpenMenu {
+  id: number;
+  request: MailMenuRequest;
+  resolve: (id: string | null) => void;
+  /** What had the focus: it gets it back. */
+  opener: HTMLElement | null;
+  touch: boolean;
+}
+
+interface OpenSheet {
+  id: number;
+  template: TemplateRef<unknown>;
+  options: MailSheetOptions;
+  mode: 'popover' | 'half' | 'dialog';
+  ref: MailSheetRef;
+  leaving: boolean;
+  told: boolean;
+  done: () => void;
+  opener: HTMLElement | null;
+}
+
+/** How long a sheet takes to leave before it is removed (the reference's `settle` is 320 ms; leaving is quicker). */
+const LEAVE_MS = 200;
+let serial = 0;
+
+/**
+ * The mail app's one layer for menus, popovers, half sheets and dialogs (round 9, web-architecture 3.6). The layer
+ * (app-mail-overlays, MailOverlays) is the last child of app-mail-app: inside the box that follows the visual viewport,
+ * so what it holds stands above a keyboard by itself, and with no transformed, blurred or contained ancestor.
+ *
+ * - `menu(request)`: a popover menu at an element or a point, one level of submenus, arrow keys, type-ahead, Esc.
+ *   Resolves the chosen id, or null. Never a tall bottom sheet: on touch it is the same popover at its button, at most
+ *   seven rows before it scrolls. On the open Duo held sideways it opens in the page of its anchor.
+ * - `sheet(template, options)`: the caller's template in a popover (anchored, pointer), a half sheet (touch, from the
+ *   foot), or a dialog (a desk); `auto` picks popover or half by the pointer. On touch the host hears overlay(true).
+ * The ERP's app-sheet stays for the existing forms and is not routed through here.
+ */
+@Injectable({ providedIn: 'root' })
+export class MailOverlay {
+  private readonly layout = inject(MailLayout);
+  private readonly bridge = inject(HostBridge);
+  /** The layer's: the menu on screen (one at a time). */
+  readonly openMenu = signal<OpenMenu | null>(null);
+  /** The layer's: the sheets on screen, the newest last. */
+  readonly openSheets = signal<readonly OpenSheet[]>([]);
+  readonly anyOpen: Signal<boolean> = computed(() => this.openMenu() !== null || this.openSheets().some((sheet) => !sheet.leaving));
+
+  menu(request: MailMenuRequest): Promise<string | null> {
+    this.closeMenu(null);
+    return new Promise<string | null>((resolve) => {
+      request.lift?.classList.add('is-lifted');
+      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer() });
+    });
+  }
+
+  sheet(template: TemplateRef<unknown>, options: MailSheetOptions): MailSheetRef {
+    const mode = options.mode === 'auto' ? (this.layout.pointer() ? 'popover' : 'half') : options.mode;
+    let done: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => { done = resolve; });
+    const id = ++serial;
+    const ref: MailSheetRef = { close: () => this.closeSheet(id), closed };
+    const told = mode !== 'popover' && !this.layout.pointer();
+    if (told) this.bridge.overlay(true);
+    this.openSheets.update((list) => [...list, { id, template, options, mode, ref, leaving: false, told, done, opener: focusedElement() }]);
+    return ref;
+  }
+
+  /** The layer's and the menu's own: the menu is done (an id, or null when dismissed). */
+  closeMenu(value: string | null): void {
+    const open = untracked(() => this.openMenu());
+    if (!open) return;
+    this.openMenu.set(null);
+    open.request.lift?.classList.remove('is-lifted');
+    giveBack(open.opener);
+    open.resolve(value);
+  }
+
+  /** The sheet leaves (a short fade or slide), then it is removed and `closed` resolves. */
+  closeSheet(id: number): void {
+    const sheet = untracked(() => this.openSheets()).find((entry) => entry.id === id);
+    if (!sheet || sheet.leaving) return;
+    this.openSheets.update((list) => list.map((entry) => (entry.id === id ? { ...entry, leaving: true } : entry)));
+    if (sheet.told) this.bridge.overlay(false);
+    giveBack(sheet.opener);
+    setTimeout(() => {
+      this.openSheets.update((list) => list.filter((entry) => entry.id !== id));
+      sheet.done();
+    }, LEAVE_MS);
+  }
+
+  /** The newest open thing closes (Esc, the system back): true when something did. */
+  closeTop(): boolean {
+    if (untracked(() => this.openMenu())) {
+      this.closeMenu(null);
+      return true;
+    }
+    const top = untracked(() => this.openSheets()).filter((sheet) => !sheet.leaving).at(-1);
+    if (!top) return false;
+    this.closeSheet(top.id);
+    return true;
+  }
+}
+
+/** The click that follows a press outside a menu or a popover lands nowhere (the press only closed it). */
+function eatClick(): void {
+  const eat = (event: Event): void => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  document.addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 450);
+}
+
+function focusedElement(): HTMLElement | null {
+  const active = typeof document === 'undefined' ? null : document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+}
+
+/** The focus back where it was, when it is now nowhere in particular (on the body, or in the layer that closes). */
+function giveBack(opener: HTMLElement | null): void {
+  if (!opener?.isConnected) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !active.closest('app-mail-overlays')) return;
+  queueMicrotask(() => opener.focus({ preventScroll: true }));
+}
+
+/** A row as the layer draws it. */
+interface MenuRow {
+  item: MailMenuItem;
+  glyph: MailIconName | null;
+  parent: boolean;
+}
+
+/**
+ * The layer itself (app-mail-overlays): rendered once by the shell as the last child of app-mail-app. It draws the
+ * menu (with its flyout or swapped rows), the touch tray, the lifted element's spotlight, and the sheets; it places
+ * them against their anchors after they are drawn, inside the anchor's page on the open Duo held sideways.
+ */
+@Component({
+  selector: 'app-mail-overlays',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  imports: [NgTemplateOutlet, MailIcon],
+  host: { '[class.is-open]': 'overlay.anyOpen()', '(document:keydown)': 'onKey($event)', '(window:resize)': 'onResize()' },
+  template: `
+    @if (overlay.openMenu(); as open) {
+      <div class="mx-scrim" (pointerdown)="dismiss($event)" (contextmenu)="$event.preventDefault()"></div>
+      @if (open.request.lift) { <div class="mx-spot" #spot aria-hidden="true"></div> }
+      @if (open.request.tray?.length) {
+        <div class="mx-tray" #tray role="toolbar" [attr.aria-label]="open.request.title || 'Snelle acties'" data-kit-overlay>
+          @for (item of open.request.tray; track item.id) {
+            <button class="mx-tray__btn mu-press" type="button" [disabled]="item.disabled" [attr.aria-label]="item.label" [attr.title]="item.label"
+                    (click)="pick(item)">@if (glyphOf(item); as glyph) { <app-mail-icon [name]="glyph" [size]="22" /> } @else { {{ item.label }} }</button>
+          }
+        </div>
+      }
+      <div class="mx-menu" #menu role="menu" tabindex="-1" data-kit-overlay [attr.aria-label]="open.request.title || null" [class.is-touch]="open.touch"
+           (keydown)="menuKey($event, 0)">
+        @if (swapped(); as parent) {
+          <button class="mx-menu__item mx-menu__back" type="button" role="menuitem" tabindex="-1" (click)="unswap()" (pointerenter)="hover($event)">
+            <app-mail-icon name="back" [size]="18" /><span class="mx-menu__label">{{ parent.label }}</span></button>
+          <div class="mx-menu__sep" role="separator"></div>
+        }
+        @for (row of rows(); track row.item.id) {
+          @if (row.item.divider && !$first) { <div class="mx-menu__sep" role="separator"></div> }
+          <button class="mx-menu__item" type="button" [attr.role]="row.item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'" tabindex="-1"
+                  [disabled]="row.item.disabled" [class.is-danger]="row.item.danger" [class.is-open]="flyout()?.id === row.item.id" [attr.aria-haspopup]="row.parent ? 'menu' : null" [attr.aria-expanded]="row.parent ? flyout()?.id === row.item.id : null"
+                  [attr.aria-checked]="row.item.checked ?? null" [attr.data-id]="row.item.id" (click)="pick(row.item, $event)" (pointerenter)="hover($event, row.item)">
+            <span class="mx-menu__label">{{ row.item.label }}</span>
+            @if (row.item.hint) { <span class="mx-menu__hint">{{ row.item.hint }}</span> }
+            @if (row.parent) { <app-mail-icon class="mx-menu__glyph" name="forward" [size]="16" /> }
+            @else if (row.item.checked) { <app-mail-icon class="mx-menu__glyph mx-menu__tick" name="check" [size]="18" /> }
+            @else if (row.glyph) { <app-mail-icon class="mx-menu__glyph" [name]="row.glyph" [size]="18" /> }
+          </button>
+        }
+      </div>
+      @if (flyout(); as parent) {
+        <div class="mx-menu mx-menu--sub" #sub role="menu" tabindex="-1" data-kit-overlay [attr.aria-label]="parent.label" (keydown)="menuKey($event, 1)">
+          @for (row of flyoutRows(); track row.item.id) {
+            @if (row.item.divider && !$first) { <div class="mx-menu__sep" role="separator"></div> }
+            <button class="mx-menu__item" type="button" [attr.role]="row.item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'" tabindex="-1"
+                    [disabled]="row.item.disabled" [class.is-danger]="row.item.danger" [attr.aria-checked]="row.item.checked ?? null" [attr.data-id]="row.item.id" (click)="pick(row.item, $event)" (pointerenter)="hover($event)">
+              <span class="mx-menu__label">{{ row.item.label }}</span>
+              @if (row.item.hint) { <span class="mx-menu__hint">{{ row.item.hint }}</span> }
+              @if (row.item.checked) { <app-mail-icon class="mx-menu__glyph mx-menu__tick" name="check" [size]="18" /> }
+              @else if (row.glyph) { <app-mail-icon class="mx-menu__glyph" [name]="row.glyph" [size]="18" /> }
+            </button>
+          }
+        </div>
+      }
+    }
+    @for (sheet of overlay.openSheets(); track sheet.id) {
+      <div class="mx-scrim" [class.is-dim]="sheet.mode !== 'popover'" [class.is-leaving]="sheet.leaving" (pointerdown)="sheetScrim($event, sheet)"></div>
+      <div class="mx-sheet" [attr.data-mode]="sheet.mode" [class.is-leaving]="sheet.leaving" [attr.data-sheet]="sheet.id" role="dialog" aria-modal="true" tabindex="-1"
+           [attr.aria-label]="sheet.options.title || null" data-kit-overlay>
+        @if (sheet.mode === 'half') {
+          <div class="mx-sheet__grab" (pointerdown)="dragStart($event, sheet)" (pointermove)="dragMove($event)" (pointerup)="dragEnd($event, sheet)"
+               (pointercancel)="dragEnd($event, sheet)"><span aria-hidden="true"></span>
+            @if (sheet.options.title) {
+              <div class="mx-sheet__head"><b>{{ sheet.options.title }}</b>
+                <button class="mx-sheet__done mu-press" type="button" (pointerdown)="$event.stopPropagation()" (click)="sheet.ref.close()">Klaar</button></div>
+            }
+          </div>
+        } @else if (sheet.options.title && sheet.mode === 'dialog') {
+          <div class="mx-sheet__head"><b>{{ sheet.options.title }}</b>
+            <button class="mu-disc mu-disc--quiet" type="button" aria-label="Sluiten" (click)="sheet.ref.close()"><app-mail-icon name="close" [size]="20" /></button></div>
+        }
+        <div class="mx-sheet__body"><ng-container [ngTemplateOutlet]="sheet.template" [ngTemplateOutletContext]="{ $implicit: sheet.ref }" /></div>
+      </div>
+    }
+  `,
+})
+export class MailOverlays {
+  readonly overlay = inject(MailOverlay);
+  private readonly layout = inject(MailLayout);
+  private readonly canvas = inject(DuoCanvas);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Touch: the submenu shown in place of the rows; pointer: the submenu shown beside its row. Each belongs to one menu. */
+  private readonly swap = signal<{ menu: number; item: MailMenuItem } | null>(null);
+  private readonly fly = signal<{ menu: number; item: MailMenuItem } | null>(null);
+  readonly swapped = computed(() => { const swap = this.swap(); return swap && swap.menu === this.overlay.openMenu()?.id ? swap.item : null; });
+  readonly flyout = computed(() => { const fly = this.fly(); return fly && fly.menu === this.overlay.openMenu()?.id ? fly.item : null; });
+  readonly rows = computed<MenuRow[]>(() => toRows(this.swapped()?.children ?? this.overlay.openMenu()?.request.items ?? []));
+  readonly flyoutRows = computed<MenuRow[]>(() => toRows(this.flyout()?.children ?? []));
+  private typed = '';
+  private typedAt = 0;
+  private drag: { id: number; y: number; at: number; dy: number; element: HTMLElement } | null = null;
+
+  constructor() {
+    /* The menu, its tray, its spotlight and its flyout stand against their anchors once they are drawn. */
+    let shown: number | null = null;
+    afterRenderEffect({
+      write: () => {
+        const open = this.overlay.openMenu();
+        this.swapped();
+        this.flyout();
+        const fresh = open !== null && open.id !== shown;
+        shown = open?.id ?? null;
+        if (open) this.placeMenu(open, fresh);
+      },
+    });
+    afterRenderEffect({
+      write: () => {
+        const sheets = this.overlay.openSheets();
+        for (const sheet of sheets) if (!sheet.leaving) this.placeSheet(sheet);
+      },
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.overlay.closeMenu(null);
+      for (const sheet of untracked(() => this.overlay.openSheets())) this.overlay.closeSheet(sheet.id);
+    });
+  }
+
+  glyphOf(item: MailMenuItem): MailIconName | null {
+    return mailIconOf(item.iconName);
+  }
+
+  /** A press outside the menu: it closes, and the press does nothing else (as a native menu: no click lands under it). */
+  dismiss(event: PointerEvent): void {
+    event.preventDefault();
+    eatClick();
+    this.overlay.closeMenu(null);
+  }
+
+  sheetScrim(event: PointerEvent, sheet: OpenSheet): void {
+    event.preventDefault();
+    if (this.overlay.openSheets().at(-1)?.id !== sheet.id) return;
+    eatClick();
+    sheet.ref.close();
+  }
+
+  pick(item: MailMenuItem, event?: MouseEvent): void {
+    if (item.disabled) return;
+    const open = this.overlay.openMenu();
+    if (item.children?.length && open) {
+      if (open.touch || !event) {
+        this.swap.set({ menu: open.id, item });
+        this.fly.set(null);
+        this.focusSoon(0, 0);
+      } else {
+        this.fly.set(this.flyout()?.id === item.id ? null : { menu: open.id, item });
+        if (event.detail === 0) this.focusSoon(1, 0);
+      }
+      return;
+    }
+    this.overlay.closeMenu(item.id);
+  }
+
+  unswap(): void {
+    const parent = this.swapped();
+    this.swap.set(null);
+    this.focusSoon(0, Math.max(0, this.rows().findIndex((row) => row.item.id === parent?.id)));
+  }
+
+  /** The pointer over a row: it takes the focus (the keys go on from there) and opens or closes the flyout. */
+  hover(event: PointerEvent, item?: MailMenuItem): void {
+    if (event.pointerType !== 'mouse') return;
+    const button = event.currentTarget as HTMLElement;
+    if (!(button as HTMLButtonElement).disabled) button.focus({ preventScroll: true });
+    const open = this.overlay.openMenu();
+    if (!open || open.touch || !item) return;
+    if (item.children?.length) this.fly.set({ menu: open.id, item });
+    else if (button.closest('.mx-menu--sub') === null) this.fly.set(null);
+  }
+
+  /** Keys inside a menu (level 0, or the flyout 1): arrows, Home, End, Enter, Space, right and left, type-ahead. */
+  menuKey(event: KeyboardEvent, level: 0 | 1): void {
+    const list = this.items(level);
+    if (!list.length) return;
+    const active = document.activeElement as HTMLElement | null;
+    const at = list.indexOf(active as HTMLButtonElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      list[(to + list.length) % list.length]?.focus({ preventScroll: false });
+    };
+    switch (event.key) {
+      case 'ArrowDown': move(at + 1); return;
+      case 'ArrowUp': move(at < 0 ? list.length - 1 : at - 1); return;
+      case 'Home': move(0); return;
+      case 'End': move(list.length - 1); return;
+      case 'ArrowRight': {
+        const id = active?.getAttribute('data-id');
+        const item = level === 0 ? this.rows().find((row) => row.item.id === id)?.item : undefined;
+        const open = this.overlay.openMenu();
+        if (item?.children?.length && open && !open.touch) {
+          event.preventDefault();
+          this.fly.set({ menu: open.id, item });
+          this.focusSoon(1, 0);
+        } else if (item?.children?.length) {
+          event.preventDefault();
+          this.pick(item);
+        }
+        return;
+      }
+      case 'ArrowLeft':
+        if (level === 1) {
+          event.preventDefault();
+          const parent = this.flyout();
+          this.fly.set(null);
+          this.focusSoon(0, Math.max(0, this.rows().findIndex((row) => row.item.id === parent?.id)));
+        } else if (this.swapped()) {
+          event.preventDefault();
+          this.unswap();
+        }
+        return;
+      case 'Tab':
+        event.preventDefault();
+        this.overlay.closeMenu(null);
+        return;
+      default:
+        if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey && event.key !== ' ') {
+          const now = Date.now();
+          this.typed = (now - this.typedAt > 700 ? '' : this.typed) + event.key.toLocaleLowerCase('nl');
+          this.typedAt = now;
+          const from = at < 0 ? 0 : at + (this.typed.length === 1 ? 1 : 0);
+          for (let step = 0; step < list.length; step++) {
+            const button = list[(from + step) % list.length];
+            if ((button.querySelector('.mx-menu__label')?.textContent ?? '').trim().toLocaleLowerCase('nl').startsWith(this.typed)) {
+              event.preventDefault();
+              button.focus({ preventScroll: false });
+              return;
+            }
+          }
+        }
+    }
+  }
+
+  /** Esc closes the newest layer (a flyout, swapped rows, the menu, the top sheet); it goes no further. */
+  onKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !this.overlay.anyOpen()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (this.flyout()) {
+      const parent = this.flyout();
+      this.fly.set(null);
+      this.focusSoon(0, Math.max(0, this.rows().findIndex((row) => row.item.id === parent?.id)));
+    } else if (this.swapped()) {
+      this.unswap();
+    } else {
+      this.overlay.closeTop();
+    }
+  }
+
+  /** A turn or a fold: a menu's place is gone with it. */
+  onResize(): void {
+    if (this.overlay.openMenu()) this.overlay.closeMenu(null);
+  }
+
+  /* ------------------------------------------------------------ a half sheet follows the finger down */
+
+  dragStart(event: PointerEvent, sheet: OpenSheet): void {
+    const element = (event.currentTarget as HTMLElement).closest<HTMLElement>('.mx-sheet');
+    if (!element || event.button > 0) return;
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    this.drag = { id: sheet.id, y: event.clientY, at: event.timeStamp, dy: 0, element };
+    element.classList.add('is-dragging');
+  }
+
+  dragMove(event: PointerEvent): void {
+    const drag = this.drag;
+    if (!drag) return;
+    drag.dy = event.clientY - drag.y;
+    drag.element.style.setProperty('--mx-drag', `${Math.round(sheetDragOffset(drag.dy))}px`);
+  }
+
+  dragEnd(event: PointerEvent, sheet: OpenSheet): void {
+    const drag = this.drag;
+    if (!drag || drag.id !== sheet.id) return;
+    this.drag = null;
+    drag.element.classList.remove('is-dragging');
+    const velocity = drag.dy / Math.max(1, event.timeStamp - drag.at);
+    if (event.type === 'pointerup' && sheetDragOutcome(drag.dy, velocity) === 'close') {
+      sheet.ref.close();
+    } else {
+      drag.element.style.removeProperty('--mx-drag');
+    }
+  }
+
+  /* ------------------------------------------------------------ places */
+
+  private items(level: 0 | 1): HTMLButtonElement[] {
+    const menu = this.host.nativeElement.querySelectorAll<HTMLElement>('.mx-menu')[level];
+    return menu ? Array.from(menu.querySelectorAll<HTMLButtonElement>('.mx-menu__item:not(:disabled)')) : [];
+  }
+
+  private focusSoon(level: 0 | 1, index: number): void {
+    requestAnimationFrame(() => this.items(level)[index]?.focus({ preventScroll: true }));
+  }
+
+  /** The layer's box and the band the anchor's page allows (the open Duo held sideways: never across the hinge). */
+  private bounds(anchor: Element | null): { box: DOMRect; left: number; right: number } {
+    const box = this.host.nativeElement.getBoundingClientRect();
+    let left = 8;
+    let right = box.width - 8;
+    const side = this.layout.state() === 'duo-side' ? this.canvas.sideOf(anchor) : null;
+    if (side) {
+      const hinge = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hinge-x')) - box.left;
+      if (Number.isFinite(hinge)) {
+        if (side === 'left') right = Math.min(right, hinge - 12);
+        else left = Math.max(left, hinge + 12);
+      }
+    }
+    return { box, left, right };
+  }
+
+  /** The anchor's rectangle, in the layer's coordinates. */
+  private anchorRect(anchor: Element | { x: number; y: number }, box: DOMRect): { left: number; top: number; right: number; bottom: number } {
+    if (anchor instanceof Element) {
+      const rect = anchor.getBoundingClientRect();
+      return { left: rect.left - box.left, top: rect.top - box.top, right: rect.right - box.left, bottom: rect.bottom - box.top };
+    }
+    return { left: anchor.x - box.left, top: anchor.y - box.top, right: anchor.x - box.left, bottom: anchor.y - box.top };
+  }
+
+  private placeMenu(open: OpenMenu, fresh: boolean): void {
+    const root = this.host.nativeElement;
+    const menu = root.querySelector<HTMLElement>('.mx-menu:not(.mx-menu--sub)');
+    if (!menu) return;
+    const anchorElement = open.request.anchor instanceof Element ? open.request.anchor : null;
+    const { box, left: minX, right: maxX } = this.bounds(anchorElement);
+    const at = this.anchorRect(open.request.anchor, box);
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const pointLike = !anchorElement;
+    const align = open.request.align ?? (pointLike ? 'start' : (at.left + at.right) / 2 > (minX + maxX) / 2 ? 'end' : 'start');
+    let x = align === 'end' ? at.right - width : at.left;
+    x = Math.min(Math.max(x, minX), Math.max(minX, maxX - width));
+    const gap = pointLike ? 2 : 6;
+    const below = at.bottom + gap;
+    const above = at.top - gap - height;
+    const wantAbove = open.request.side === 'above';
+    let y = wantAbove ? (above >= 8 ? above : below) : below + height <= box.height - 8 ? below : above >= 8 ? above : Math.max(8, box.height - 8 - height);
+    y = Math.max(8, Math.min(y, box.height - 8 - height));
+    const fromAbove = y >= at.bottom;
+    menu.style.left = `${Math.round(x)}px`;
+    menu.style.top = `${Math.round(y)}px`;
+    menu.style.transformOrigin = `${align === 'end' ? 'right' : 'left'} ${fromAbove ? 'top' : 'bottom'}`;
+    menu.classList.add('is-placed');
+    const tray = root.querySelector<HTMLElement>('.mx-tray');
+    if (tray) {
+      const trayWidth = tray.offsetWidth;
+      const tx = Math.min(Math.max(at.left, minX), Math.max(minX, maxX - trayWidth));
+      const ty = Math.max(8, at.top - 8 - tray.offsetHeight);
+      tray.style.left = `${Math.round(tx)}px`;
+      tray.style.top = `${Math.round(ty)}px`;
+      tray.classList.add('is-placed');
+    }
+    const lift = open.request.lift;
+    const spot = root.querySelector<HTMLElement>('.mx-spot');
+    if (lift && spot) {
+      const rect = this.anchorRect(lift, box);
+      spot.style.left = `${Math.round(rect.left)}px`;
+      spot.style.top = `${Math.round(rect.top)}px`;
+      spot.style.width = `${Math.round(rect.right - rect.left)}px`;
+      spot.style.height = `${Math.round(rect.bottom - rect.top)}px`;
+      spot.style.borderRadius = getComputedStyle(lift).borderRadius;
+    }
+    const sub = root.querySelector<HTMLElement>('.mx-menu--sub');
+    const parentId = this.flyout()?.id;
+    const row = parentId ? menu.querySelector<HTMLElement>(`.mx-menu__item[data-id="${CSS.escape(parentId)}"]`) : null;
+    if (sub && row) {
+      const rect = row.getBoundingClientRect();
+      const subWidth = sub.offsetWidth;
+      const subHeight = sub.offsetHeight;
+      let sx = rect.right - box.left + 4;
+      if (sx + subWidth > maxX) sx = rect.left - box.left - 4 - subWidth;
+      sx = Math.min(Math.max(sx, minX), Math.max(minX, maxX - subWidth));
+      const sy = Math.max(8, Math.min(rect.top - box.top - 6, box.height - 8 - subHeight));
+      sub.style.left = `${Math.round(sx)}px`;
+      sub.style.top = `${Math.round(sy)}px`;
+      sub.classList.add('is-placed');
+    }
+    if (fresh) {
+      /* The first row takes the focus only for a keyboard opening (Enter or Space on the button); a click focuses the card. */
+      const keyboard = open.opener !== null && open.opener.matches(':focus-visible');
+      if (keyboard) this.items(0)[0]?.focus({ preventScroll: true });
+      else menu.focus({ preventScroll: true });
+    }
+  }
+
+  private placeSheet(sheet: OpenSheet): void {
+    const element = this.host.nativeElement.querySelector<HTMLElement>(`.mx-sheet[data-sheet="${sheet.id}"]`);
+    if (!element || element.classList.contains('is-placed')) return;
+    const anchor = sheet.options.anchor ?? null;
+    const { box, left: minX, right: maxX } = this.bounds(anchor ?? sheet.opener);
+    if (sheet.mode === 'popover') {
+      element.style.width = `${Math.min(sheet.options.width ?? 360, maxX - minX)}px`;
+      const at = anchor ? this.anchorRect(anchor, box) : { left: minX, top: box.height / 2, right: minX, bottom: box.height / 2 };
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
+      const x = Math.min(Math.max(at.left, minX), Math.max(minX, maxX - width));
+      const above = at.top - 8 - height;
+      const y = above >= 8 ? above : Math.max(8, Math.min(at.bottom + 8, box.height - 8 - height));
+      element.style.left = `${Math.round(x)}px`;
+      element.style.top = `${Math.round(y)}px`;
+      element.style.transformOrigin = `left ${above >= 8 ? 'bottom' : 'top'}`;
+    } else if (sheet.mode === 'dialog') {
+      const width = Math.min(sheet.options.width ?? 480, maxX - minX);
+      element.style.width = `${width}px`;
+      element.style.left = `${Math.round(minX + (maxX - minX - width) / 2)}px`;
+    } else {
+      const width = Math.min(maxX - minX + 16, 640);
+      element.style.width = `${width}px`;
+      element.style.left = `${Math.round(minX - 8 + (maxX - minX + 16 - width) / 2)}px`;
+      /* The open Duo upright: a sheet ends below the crease (45 %) or takes the whole height. */
+      if (this.layout.state() === 'duo-up') element.classList.toggle('is-tall', element.offsetHeight > box.height * 0.45);
+    }
+    element.classList.add('is-placed');
+    element.focus({ preventScroll: true });
+  }
+}
+
+/** Rows of a menu: the glyph of each, and whether it opens a submenu. */
+function toRows(items: MailMenuItem[]): MenuRow[] {
+  return items.map((item) => ({ item, glyph: mailIconOf(item.iconName), parent: !!item.children?.length }));
+}

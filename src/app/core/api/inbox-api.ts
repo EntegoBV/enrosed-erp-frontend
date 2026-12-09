@@ -145,6 +145,14 @@ export interface InboxAttachment {
   sizeBytes: number;
   /** Shown inside the body (a logo in a signature), not offered as a file. */
   inline: boolean;
+  /*
+   * Round 9 (design/be-contract.md 6.1), each optional: an older server leaves them out (null, null, false). The
+   * picture's size in pixels once its first thumbnail was made (null before: reserve a 4:3 box); `thumb`: a thumbnail
+   * can be asked (GET /attachments/{id}/thumb, capability `thumbs`).
+   */
+  width?: number | null;
+  height?: number | null;
+  thumb?: boolean;
 }
 
 export interface InboxMessage {
@@ -276,6 +284,28 @@ export interface InboxSummary {
   toAnswer: number;
   /** Round 8: Meldingen chats with unread mail (the count on the Chats list's Meldingen row); absent on an older server. */
   unreadNotices?: number;
+  /*
+   * Round 9 (design/be-contract.md 2, 4.6, 5.4), each optional: an older server leaves them out. `capabilities`: what
+   * this server can do (MailCapability words; absent = none), read again at every summary. `counts`: the figures of the
+   * chips and the Meldingen row (capability `fast`). `outbox`: the caller's own open sends.
+   */
+  capabilities?: string[];
+  counts?: InboxSummaryCounts;
+  outbox?: InboxOutboxCounts;
+}
+
+/** Round 9: how many rows GET /chats answers per scope and filter (be-contract 5.4). */
+export interface InboxSummaryCounts {
+  people: { all: number; unread: number; toAnswer: number; starred: number; archived: number };
+  notifications: { all: number; unread: number };
+}
+
+/** Round 9: the caller's own open sends; failed + maybeSent > 0 says a mail did not leave (be-contract 4.6). */
+export interface InboxOutboxCounts {
+  held: number;
+  sending: number;
+  failed: number;
+  maybeSent: number;
 }
 
 export type InboxMailboxStatus = 'CONNECTED' | 'NEEDS_RECONNECT';
@@ -369,8 +399,16 @@ export type InboxRemember = 'ADDRESS' | 'DOMAIN' | 'NONE';
 export class InboxApi {
   private readonly http = inject(HttpClient);
 
-  summary(): Promise<InboxSummary> {
-    return firstValueFrom(this.http.get<InboxSummary>(api('/api/inbox/summary')));
+  /**
+   * The counts and the change token. Round 9 (capability `fast`): with `token` (the last change token) the server
+   * answers 204 when nothing changed, which comes back as null: keep what you have (be-contract 5.2).
+   */
+  summary(): Promise<InboxSummary>;
+  summary(options: { token: string | null }): Promise<InboxSummary | null>;
+  summary(options?: { token: string | null }): Promise<InboxSummary | null> {
+    let params = new HttpParams();
+    if (options?.token) params = params.set('token', options.token);
+    return firstValueFrom(this.http.get<InboxSummary | null>(api('/api/inbox/summary'), { params }));
   }
 
   threads(query: InboxListQuery = {}): Promise<InboxThreadPage> {
@@ -438,8 +476,24 @@ export class InboxApi {
     return firstValueFrom(this.http.post<InboxThreadDetail>(api('/api/inbox/messages'), mailForm(input, files)));
   }
 
-  attachment(id: number): Promise<Blob> {
-    return firstValueFrom(this.http.get(api(`/api/inbox/attachments/${id}`), { responseType: 'blob' }));
+  /**
+   * A file's bytes. Round 9 (capability `fast`): `cache` lets the browser keep them (an id never changes its bytes),
+   * `inline` asks an inline disposition for pictures and PDFs (be-contract 6.2).
+   */
+  attachment(id: number, options: { cache?: boolean; inline?: boolean } = {}): Promise<Blob> {
+    let params = new HttpParams();
+    if (options.cache) params = params.set('cache', '1');
+    if (options.inline) params = params.set('inline', '1');
+    return firstValueFrom(this.http.get(api(`/api/inbox/attachments/${id}`), { params, responseType: 'blob' }));
+  }
+
+  /**
+   * Round 9 (capability `thumbs`): a JPEG thumbnail, `s` (320 px) or `m` (960 px). 404 `NO_THUMB` is final (show the
+   * tile), 409 `BUSY` asks again later (be-contract 6.3).
+   */
+  thumbnail(id: number, size: 's' | 'm' = 's'): Promise<Blob> {
+    const params = new HttpParams().set('size', size);
+    return firstValueFrom(this.http.get(api(`/api/inbox/attachments/${id}/thumb`), { params, responseType: 'blob' }));
   }
 
   parties(q: string): Promise<InboxPartyMatch[]> {

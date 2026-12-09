@@ -1,0 +1,110 @@
+/* ==========================================================================
+   Enrosed Mail, round 9: the kit atoms (web-architecture 3.4). Carried by MailApp. Prefix mu-. Every :hover sits in
+   @media (hover: hover); touch targets are 44 px; text fields are 16 px or more on touch (17).
+   ========================================================================== */
+@use 'mail-glass' as *;
+
+/* ---- a round icon button: 36 desk, 44 touch; the hit area is --em-sz-hit through ::after */
+app-mail-app .mu-disc { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--em-sz-header-button); height: var(--em-sz-header-button);
+  padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--em-c-ink2); cursor: pointer; text-decoration: none;
+  transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out, color var(--em-t-quick) var(--em-ease); }
+app-mail-app .mu-disc::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--em-sz-hit)); height: max(100%, var(--em-sz-hit)); transform: translate(-50%, -50%); }
+app-mail-app .mu-disc .mi { width: var(--em-sz-glyph); height: var(--em-sz-glyph); }
+app-mail-app .mu-disc:active:not(:disabled) { background: var(--em-c-pressed); transform: scale(var(--em-press-scale)); }
+app-mail-app .mu-disc:disabled { color: var(--em-c-faint); cursor: default; }
+app-mail-app .mu-disc:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-mail-app .mu-disc--accent { background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-mail-app .mu-disc--accent:active:not(:disabled) { background: var(--em-c-accent-deep); }
+app-mail-app .mu-disc--quiet { color: var(--em-c-ink2); }
+app-mail-app .mu-disc.is-on { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+@media (hover: hover) {
+  app-mail-app .mu-disc:not(.mu-disc--accent):not(:disabled):hover { background: var(--em-c-hover); }
+  app-mail-app .mu-disc--accent:not(:disabled):hover { background: var(--em-c-accent-deep); }
+}
+
+/* ---- a capsule text button */
+app-mail-app .mu-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--em-sp-6); flex: none;
+  min-height: var(--em-sz-header-button); padding: 0 var(--em-sp-16); border: 0; border-radius: var(--em-r-capsule);
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+  text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out; }
+app-mail-app .mu-btn .mi { width: 18px; height: 18px; }
+app-mail-app .mu-btn:active:not(:disabled) { transform: scale(var(--em-press-scale)); }
+app-mail-app .mu-btn:disabled { opacity: .45; cursor: default; }
+app-mail-app .mu-btn:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-mail-app .mu-btn--accent { background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-mail-app .mu-btn--quiet { background: transparent; color: var(--em-c-accent-deep); }
+app-mail-app .mu-btn--danger { background: transparent; color: var(--em-c-danger); }
+@media (hover: hover) {
+  app-mail-app .mu-btn:not(:disabled):hover { background: var(--em-c-neutral-soft); }
+  app-mail-app .mu-btn--accent:not(:disabled):hover { background: var(--em-c-accent-deep); }
+  app-mail-app :is(.mu-btn--quiet, .mu-btn--danger):not(:disabled):hover { background: var(--em-c-hover); }
+}
+
+/* ---- chips: ONE row of 32 px chips in a 44 px row that scrolls sideways and never wraps; its end fades while there is more */
+app-mail-app .mu-chips { display: flex; align-items: center; gap: var(--em-sz-chip-gap); height: var(--em-sz-chip-row); padding: 0 var(--em-sp-16);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; white-space: nowrap; }
+app-mail-app.mail--desk .mu-chips { padding: 0 var(--em-sp-12); }
+app-mail-app .mu-chips::-webkit-scrollbar { display: none; }
+app-mail-app .mu-chips.is-cut { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+app-mail-app .mu-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; height: var(--em-sz-chip); padding: 0 var(--em-sz-chip-pad-x); border: 0;
+  border-radius: var(--em-r-capsule); background: var(--em-c-tile-on-theirs); color: var(--em-c-ink2);
+  font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-sz-chip) var(--em-font); text-decoration: none; cursor: pointer;
+  transition: background-color var(--em-t-quick) var(--em-ease), color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out; }
+app-mail-app .mu-chip i { font-style: normal; font-weight: var(--em-fw-regular); font-variant-numeric: tabular-nums; }
+app-mail-app .mu-chip .mi { width: 14px; height: 14px; margin-right: -4px; }
+app-mail-app .mu-chip:active { transform: scale(var(--em-press-scale)); }
+app-mail-app .mu-chip[aria-pressed='true'] { background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-mail-app .mu-chip:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+@media (hover: hover) { app-mail-app .mu-chip:not([aria-pressed='true']):hover { background: var(--em-c-neutral-soft); } }
+
+/* ---- the count pill (accent; grey for Meldingen) */
+app-mail-app .mu-count { display: inline-block; flex: none; min-width: var(--em-sz-badge); height: var(--em-sz-badge); padding: 0 6px; border-radius: var(--em-r-capsule);
+  background: var(--em-c-accent); color: var(--em-c-on-accent); font: var(--em-fw-bold) var(--em-fs-caption)/var(--em-sz-badge) var(--em-font);
+  text-align: center; font-variant-numeric: tabular-nums; animation: mu-pop var(--em-t-quick) var(--em-ease); }
+app-mail-app .mu-count--grey { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
+@keyframes mu-pop { from { transform: scale(.6); opacity: 0; } }
+
+/* ---- a centred capsule: a day, the unread marker, a system line (capsule paint, never blurred) */
+app-mail-app .mu-pill { display: inline-flex; align-items: center; justify-content: center; gap: var(--em-sp-6); align-self: center; height: var(--em-sz-day-label); padding: 0 var(--em-sp-12);
+  border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6);
+  color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+
+/* ---- a capsule field (search, a short text) */
+app-mail-app .mu-field { position: relative; display: flex; align-items: center; gap: var(--em-sp-8); height: var(--em-sz-search); padding: 0 var(--em-sp-12);
+  border-radius: var(--em-r-capsule); background: var(--em-c-tile-on-theirs); color: var(--em-c-muted); }
+app-mail-app .mu-field .mi { width: 16px; height: 16px; }
+app-mail-app .mu-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--em-c-ink);
+  font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); -webkit-appearance: none; appearance: none; }
+app-mail-app:not(.mail--desk) .mu-field input { font-size: max(16px, var(--em-fs-body)); }
+app-mail-app .mu-field input::placeholder { color: var(--em-c-muted); opacity: 1; }
+app-mail-app .mu-field input::-webkit-search-cancel-button { display: none; }
+app-mail-app .mu-field:focus-within { box-shadow: 0 0 0 2px var(--em-c-accent-soft); }
+app-mail-app .mu-field kbd { min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--em-c-hairline-strong); border-radius: 5px; background: var(--em-c-surface);
+  color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-micro)/16px var(--em-font); text-align: center; }
+
+/* ---- the two-line row: mark, name and time, preview, side (chat list, relations, picker, tasks) */
+app-mail-app .mu-row { position: relative; display: grid; grid-template-columns: var(--em-sz-mark-list) minmax(0, 1fr); column-gap: var(--em-sz-row-gap); align-items: center;
+  min-height: var(--em-sz-row); padding: 0 var(--em-sz-row-pad-x); color: var(--em-c-ink); text-decoration: none; }
+app-mail-app .mu-row::after { content: ''; position: absolute; left: var(--em-sz-separator-inset); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
+
+/* ---- an empty state (one sentence at most), an amber or red line, first-load rows */
+app-mail-app .mu-empty { display: grid; justify-items: center; gap: var(--em-sp-12); padding: var(--em-sp-32) var(--em-sp-24); color: var(--em-c-ink2); text-align: center;
+  font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-mail-app .mu-empty b { color: var(--em-c-ink); font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-mail-app .mu-banner { display: flex; align-items: center; gap: var(--em-sp-12); min-height: 36px; padding: var(--em-sp-6) var(--em-sp-16); background: var(--em-c-amber-soft);
+  color: var(--em-c-amber); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); text-decoration: none; }
+app-mail-app .mu-banner > span { flex: 1; min-width: 0; }
+app-mail-app .mu-banner--danger { background: #fbe7e4; color: var(--em-c-danger); }
+app-mail-app .mu-skel { display: grid; gap: var(--em-sp-12); padding: var(--em-sp-12) var(--em-sp-16); }
+app-mail-app .mu-skel i { display: block; height: 52px; border-radius: var(--em-r-tint); background: linear-gradient(90deg, var(--em-c-tile-on-theirs), var(--em-c-surface), var(--em-c-tile-on-theirs));
+  background-size: 200% 100%; animation: mu-shine 1.2s linear infinite; }
+@keyframes mu-shine { to { background-position: -200% 0; } }
+
+/* ---- glass and capsule paint, press feedback, clamps, screen-reader text */
+app-mail-app .mu-glass { position: relative; isolation: isolate; @include m-glass; }
+app-mail-app .mu-capsule { @include m-capsule; }
+app-mail-app .mu-press { transition: transform var(--em-t-press) ease-out; }
+app-mail-app .mu-press:active:not(:disabled) { transform: scale(var(--em-press-scale)); }
+app-mail-app .mu-clamp-1 { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .mu-clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+app-mail-app .mu-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

@@ -6,8 +6,11 @@
     <!-- Who the chat is with, beside the list or on a desk; it sticks while the mails scroll. On a phone the page's bar
          names the chat (one header): the chat draws none of its own there. -->
     <header #head class="ibx-ch__head">
-      <button class="ibx-ch__who" type="button" [disabled]="!who.party && (!open || who.kind !== 'CONVERSATION')" [attr.aria-haspopup]="who.party ? null : 'dialog'"
-              [attr.title]="who.party ? 'Relatiekaart openen' : null" (click)="openWho()">
+      @if (onePane()) {
+        <!-- LEGACY r9: one pane, the head's back chevron (web-architecture 4.14: output back). -->
+        <button class="ios-circle ibx-ch__back" type="button" aria-label="Terug" (click)="back.emit()"><app-icon name="chevron-left" [size]="24" /></button>
+      }
+      <button class="ibx-ch__who" type="button" [attr.title]="who.party ? 'Relatiekaart' : 'Wie is dit?'" (click)="openWho()">
         <app-inbox-avatar [name]="who.name" [party]="who.party?.type ?? null" [kind]="who.kind" [size]="40" />
         <span class="ibx-ch__who-text">
           <b><span class="ibx-ch__name">{{ who.name }}</span>@if (who.starred) { <app-icon class="ibx-ch__star" name="star-fill" [size]="14" /> }
@@ -130,9 +133,13 @@
               <span class="ibx-b__foot">
                 @if (item.doc) {
                   <button class="ibx-b__quiet" type="button" aria-haspopup="dialog" (click)="openReader(item.mail)">Toon volledige mail</button>
-                } @else if (dutch.toggle) {
-                  <!-- Their mail in Dutch, in place: one quiet word to see the original, or the Dutch again. -->
-                  <button class="ibx-b__quiet" type="button" (click)="flipDutch(item.mail)">{{ dutch.toggle }}</button>
+                } @else {
+                  @if (dutch.toggle) {
+                    <!-- Their mail in Dutch, in place: one quiet word to see the original, or the Dutch again. -->
+                    <button class="ibx-b__quiet" type="button" (click)="flipDutch(item.mail)">{{ dutch.toggle }}</button>
+                  }
+                  <!-- LEGACY r9: every mail one press from the reader (web-reader's app-chat-reader). -->
+                  <button class="ibx-b__quiet" type="button" aria-haspopup="dialog" (click)="openReader(item.mail)">Volledige mail</button>
                 }
                 <span class="ibx-b__meta">@if (item.mail.direction === 'OUT' && item.mail.sentBy) { {{ item.mail.sentBy }} · }{{ item.time }}</span>
               </span>
@@ -183,6 +190,33 @@
         }
       </div>
     }
+    @if (outboxLines().length) {
+      <!-- LEGACY r9 (web-architecture 11.2): the chat's open sends as plain lines above the bar, with their undo. web-chat
+           draws them as pending bubbles with their state line instead. -->
+      <ul class="ibx-outbox" aria-label="Wordt verstuurd">
+        @for (entry of outboxLines(); track entry.clientId) {
+          <li class="ibx-outbox__line" [attr.data-state]="entry.state">
+            <span class="ibx-outbox__text">{{ entry.body || entry.subject || entry.fileNames.join(', ') }}</span>
+            @switch (entry.state) {
+              @case ('HELD') {
+                @if (entry.mine) { <button class="ibx-outbox__btn" type="button" (click)="undoSend(entry)">Ongedaan maken · {{ secondsLeft(entry) }} s</button> }
+                @else { <span class="ibx-outbox__word">Wacht</span> }
+              }
+              @case ('SENDING') { <span class="ibx-outbox__word">Wordt verstuurd</span> }
+              @case ('FAILED') {
+                <span class="ibx-outbox__word ibx-outbox__word--bad" [attr.title]="entry.message">Niet verzonden</span>
+                @if (entry.retryable) { <button class="ibx-outbox__btn" type="button" (click)="retrySend(entry)">Opnieuw</button> }
+                <button class="ibx-outbox__btn" type="button" (click)="editSend(entry)">Bewerken</button>
+              }
+              @case ('MAYBE_SENT') {
+                <span class="ibx-outbox__word ibx-outbox__word--amber" [attr.title]="entry.message">Mogelijk toch vertrokken</span>
+                <button class="ibx-outbox__btn" type="button" (click)="editSend(entry)">Wissen</button>
+              }
+            }
+          </li>
+        }
+      </ul>
+    }
     @if (open.canSend) {
       <app-chat-composer [detail]="open" [fixed]="fixedBar()" [ai]="aiAvailable()" [templates]="store.templates() ?? []" [facts]="facts()" [asides]="canNote()"
                          [language]="theirLanguage()" [short]="short()" (sent)="mailSent($event)" (note)="addNote()" (task)="addTask()" (resized)="barResized($event)" />
@@ -205,8 +239,9 @@
   <app-context-menu [title]="sub.title" [items]="subItems()" [anchor]="sub.anchor" [variant]="desk ? 'default' : 'ios'" (pick)="pickMore($event.id)" (closed)="subMenu.set(null)" />
 }
 @if (readerMail(); as mail) {
+  <!-- LEGACY r9: the reader stub of wave 1 (web-reader fills it); it lies over the chat's pane. -->
   @defer (on immediate) {
-    <app-chat-reader-sheet [mail]="mail" (closed)="readerId.set(null)" />
+    <app-chat-reader [mail]="mail" [canReply]="false" [notice]="reading()" (closed)="readerId.set(null)" (archive)="readerId.set(null); archive()" />
   }
 }
 @if (open) {

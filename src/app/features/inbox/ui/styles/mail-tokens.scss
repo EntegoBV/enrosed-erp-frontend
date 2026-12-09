@@ -1,0 +1,247 @@
+/* ==========================================================================
+   Enrosed Mail, round 9: the tokens (web-architecture 3.1, 3.2). Carried by MailApp (ViewEncapsulation.None): in the
+   page only while the mail app is open.
+   Part 1 is design/reference/tokens.css AS IT IS (written by the reference's build.mjs from tokens.json; a value is
+   never edited by hand here: change tokens.json, run build.mjs, copy again). Part 2 is the web's own: the kit remaps,
+   and the three rules for what stands outside app-mail-app.
+   ========================================================================== */
+
+/* ---- part 1: design/reference/tokens.css ---- */
+/* Enrosed Mail — round 9 tokens ("Serre"). Written by build.mjs from tokens.json: do not edit by hand.
+   One block, for the mail app's root element app-mail-app (DECISIONS 32). The root carries the class mail--desk on the
+   desk layout (DesktopViewport.active()) and mail--plain when "Achtergrond: effen" is chosen. Touch (phone, Duo) is the
+   base; the nested blocks override. Pasted into the component's own stylesheet, write :host in place of app-mail-app
+   (or the root element that carries mail--desk). The nesting is plain CSS nesting and valid SCSS.
+   The Duo's hinge is NOT here: it stays the one constant of DuoCanvas (--hinge-x on <html>). */
+app-mail-app {
+  /* colours (use and contrast: tokens.json) */
+  --em-c-ground: #efe9e1;
+  --em-c-surface: #ffffff;
+  --em-c-rail: #fbf9f7;
+  --em-c-bubble-theirs: #ffffff;
+  --em-c-bubble-ours: #d3f0de;
+  --em-c-bubble-note: #fdf6df;
+  --em-c-bubble-earlier: #f6f2ec;
+  --em-c-capsule: rgba(255,255,255,.86);
+  --em-c-tile-on-theirs: #f4f1ed;
+  --em-c-tile-on-ours: #edf9f2;
+  --em-c-accent-soft: #e9f5ee;
+  --em-c-neutral-soft: #ece7e1;
+  --em-c-hairline: #e9e3de;
+  --em-c-hairline-strong: #ddd5cb;
+  --em-c-ink: #1a1614;
+  --em-c-ink2: #4a423e;
+  --em-c-muted: #736a64;
+  --em-c-meta-ours: #4f6b5a;
+  --em-c-faint: #a9a099;
+  --em-c-accent: #1f7a4d;
+  --em-c-accent-deep: #17603c;
+  --em-c-on-accent: #ffffff;
+  --em-c-danger: #b42318;
+  --em-c-amber: #8a5300;
+  --em-c-amber-soft: #fdf0d5;
+  --em-c-note-ink: #7a5c12;
+  --em-c-star: #c7851d;
+  --em-c-capsule-solid: #fdfcfb;
+  --em-c-hover: rgba(26,22,20,.04);
+  --em-c-pressed: rgba(26,22,20,.08);
+  --em-c-scrim: rgba(26,22,20,.25);
+
+  /* type: six sizes, three weights. Touch is the base; .mail--desk overrides below */
+  --em-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --em-fw-regular: 400;
+  --em-fw-semibold: 600;
+  --em-fw-bold: 700;
+  --em-fs-title: 34px; --em-lh-title: 41px;
+  --em-fs-name: 17px; --em-lh-name: 22px;
+  --em-fs-body: 17px; --em-lh-body: 22px;
+  --em-fs-sub: 15px; --em-lh-sub: 20px;
+  --em-fs-meta: 13px; --em-lh-meta: 18px;
+  --em-fs-caption: 12px; --em-lh-caption: 16px;
+  --em-fs-micro: 11px; --em-lh-micro: 13px;
+
+  /* radii */
+  --em-r-bubble: 14px;
+  --em-r-bubble-join: 5px;
+  --em-r-inner: 10px;
+  --em-r-composer: 22px;
+  --em-r-card: 16px;
+  --em-r-tint: 12px;
+  --em-r-menu: 14px;
+  --em-r-sheet: 24px;
+  --em-r-tile: 10px;
+  --em-r-capsule: 999px;
+
+  /* spacing */
+  --em-sp-2: 2px; --em-sp-4: 4px; --em-sp-6: 6px; --em-sp-8: 8px; --em-sp-12: 12px; --em-sp-16: 16px; --em-sp-20: 20px; --em-sp-24: 24px; --em-sp-32: 32px;
+
+  /* sizes */
+  --em-sz-rail-narrow: 64px;
+  --em-sz-rail-item: 44px;
+  --em-sz-column-max: 820px;
+  --em-sz-column-pad: 12px;
+  --em-sz-row: 72px;
+  --em-sz-row-compact: 60px;
+  --em-sz-row-pinned: 60px;
+  --em-sz-row-pad-x: 16px;
+  --em-sz-row-gap: 12px;
+  --em-sz-separator-inset: 80px;
+  --em-sz-mark-list: 52px;
+  --em-sz-mark-header: 36px;
+  --em-sz-mark-card: 96px;
+  --em-sz-mark-compact: 40px;
+  --em-sz-mark-pinned: 40px;
+  --em-sz-mark-split-narrow: 44px;
+  --em-sz-badge: 20px;
+  --em-sz-list-header: 44px;
+  --em-sz-large-title-row: 52px;
+  --em-sz-search: 36px;
+  --em-sz-chip: 32px;
+  --em-sz-chip-row: 44px;
+  --em-sz-chip-pad-x: 14px;
+  --em-sz-chip-gap: 8px;
+  --em-sz-chat-header: 48px;
+  --em-sz-header-button: 44px;
+  --em-sz-glyph: 22px;
+  --em-sz-bubble-max: 520px;
+  --em-sz-bubble-max-pct: 72%;
+  --em-sz-bubble-side-room: 56px;
+  --em-sz-bubble-pad-x: 12px;
+  --em-sz-bubble-pad-y: 8px;
+  --em-sz-run-gap: 2px;
+  --em-sz-run-break: 12px;
+  --em-sz-tail-out: 5px;
+  --em-sz-tail-height: 10px;
+  --em-sz-bubble-inset: 4px;
+  --em-sz-strip-bar: 3px;
+  --em-sz-strip-pad-y: 6px;
+  --em-sz-strip-pad-x: 10px;
+  --em-sz-doc-tile: 56px;
+  --em-sz-doc-icon: 36px;
+  --em-sz-photo-max: 260px;
+  --em-sz-photo-gap: 2px;
+  --em-sz-day-label: 26px;
+  --em-sz-event-capsule: 32px;
+  --em-sz-state-line: 28px;
+  --em-sz-jump: 40px;
+  --em-sz-composer: 44px;
+  --em-sz-composer-margin: 8px;
+  --em-sz-composer-disc: 44px;
+  --em-sz-composer-lines: 6;
+  --em-sz-accessory: 40px;
+  --em-sz-reply-bar: 48px;
+  --em-sz-tray-tile: 56px;
+  --em-sz-tray: 72px;
+  --em-sz-menu-min-width: 220px;
+  --em-sz-menu-item: 44px;
+  --em-sz-popover: 360px;
+  --em-sz-reader-max: 720px;
+  --em-sz-picker: 480px;
+  --em-sz-tab-bar: 56px;
+  --em-sz-hit: 44px;
+  --em-sz-duo-hinge-guard: 12px;
+  --em-sz-duo-upright-list: 288px;
+  --em-sz-bubble-max-add: 48px;
+  --em-sz-media-grid: 304px;
+  --em-sz-composer-gap: 8px;
+  --em-sz-composer-field-pad-x: 14px;
+
+  /* tail of the last bubble of a run (clip-path on a box of 2 x tail-out by tail-height) */
+  --em-tail-ours: path("M0 10H10C7.1 9 5 6.2 5 0H0Z");
+  --em-tail-theirs: path("M10 10H0C2.9 9 5 6.2 5 0H10Z");
+
+  /* shadows */
+  --em-sh-bubble: 0 1px 0.5px rgba(26,22,20,.13);
+  --em-sh-float: 0 0 0 0.5px rgba(26,22,20,.08), 0 8px 24px rgba(60,40,20,.08);
+  --em-sh-menu: 0 0 0 0.5px rgba(26,22,20,.08), 0 12px 32px rgba(60,40,20,.16);
+  --em-sh-drawer: -12px 0 32px rgba(60,40,20,.12);
+
+  /* glass: at most three blurred elements on screen (tokens.json › glass.web.budget) */
+  --em-glass-fill: rgba(251,249,247,.72);
+  --em-glass-filter: blur(18px) saturate(160%);
+  --em-glass-edge: 1px solid rgba(255,255,255,.7);
+  --em-glass-bar-edge: 1px solid rgba(26,22,20,.07);
+  --em-glass-solid: #fbf9f7;
+
+  /* wallpaper: rose-leaf line art at 5 %; .mail--plain switches it off */
+  --em-wallpaper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'%3E%3Cg fill='none' stroke='%236f5f50' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' opacity='0.05'%3E%3Cg transform='translate(22 48) rotate(-28)'%3E%3Cpath d='M0 0C8-13 28-15 44 0C28 15 8 13 0 0Z'/%3E%3Cpath d='M1 0Q22-2 43 0'/%3E%3Cpath d='M10-1l6-6M20-1.5l7-7M30-1l6-5.5M10 1l6 6M20 1.5l7 7M30 1l6 5.5'/%3E%3C/g%3E%3Cg transform='translate(120 44)'%3E%3Cpath d='M0 0C1-4 7-4 8 1C9 7 1 11-5 7C-12 2-9-10 1-12C12-14 20-4 17 7C14 17 0 21-10 15'/%3E%3Cpath d='M-10 15C-19 9-20-5-12-13'/%3E%3Cpath d='M17 7C22-2 18-13 9-17'/%3E%3C/g%3E%3Cg transform='translate(205 62) rotate(24)'%3E%3Cpath d='M0 0C-13-9-13-26 0-32C13-26 13-9 0 0Z'/%3E%3Cpath d='M0-5C-2-13-2-21 0-27'/%3E%3C/g%3E%3Cg transform='translate(176 18) rotate(40) scale(0.6)' stroke-width='2.17'%3E%3Cpath d='M0 0C8-13 28-15 44 0C28 15 8 13 0 0Z'/%3E%3Cpath d='M1 0Q22-2 43 0'/%3E%3Cpath d='M10-1l6-6M20-1.5l7-7M30-1l6-5.5M10 1l6 6M20 1.5l7 7M30 1l6 5.5'/%3E%3C/g%3E%3Cg transform='translate(52 128) rotate(-12)'%3E%3Cpath d='M0 0C-7-4-8-14 0-20C8-14 7-4 0 0Z'/%3E%3Cpath d='M0-17C-2-12-2-8 0-4'/%3E%3Cpath d='M0 0C1 8 4 16 10 24'/%3E%3Cpath d='M3 10C9 6 14 8 16 12C11 15 6 14 3 10Z'/%3E%3C/g%3E%3Cg transform='translate(98 132) rotate(18)'%3E%3Cpath d='M0 0C8-13 28-15 44 0C28 15 8 13 0 0Z'/%3E%3Cpath d='M1 0Q22-2 43 0'/%3E%3Cpath d='M10-1l6-6M20-1.5l7-7M30-1l6-5.5M10 1l6 6M20 1.5l7 7M30 1l6 5.5'/%3E%3C/g%3E%3Cg transform='translate(184 140) rotate(-30)'%3E%3Cpath d='M0 0C-13-9-13-26 0-32C13-26 13-9 0 0Z'/%3E%3Cpath d='M0-5C-2-13-2-21 0-27'/%3E%3C/g%3E%3Cg transform='translate(232 118) rotate(60)'%3E%3Cpath d='M0 0C3-6 11-6 14 0C10 4 4 4 0 0Z'/%3E%3C/g%3E%3Cg transform='translate(222 206) scale(0.8)' stroke-width='1.63'%3E%3Cpath d='M0 0C1-4 7-4 8 1C9 7 1 11-5 7C-12 2-9-10 1-12C12-14 20-4 17 7C14 17 0 21-10 15'/%3E%3Cpath d='M-10 15C-19 9-20-5-12-13'/%3E%3Cpath d='M17 7C22-2 18-13 9-17'/%3E%3C/g%3E%3Cg transform='translate(120 214) rotate(-48)'%3E%3Cpath d='M0 0C8-13 28-15 44 0C28 15 8 13 0 0Z'/%3E%3Cpath d='M1 0Q22-2 43 0'/%3E%3Cpath d='M10-1l6-6M20-1.5l7-7M30-1l6-5.5M10 1l6 6M20 1.5l7 7M30 1l6 5.5'/%3E%3C/g%3E%3Cg transform='translate(48 228) rotate(12)'%3E%3Cpath d='M0 0C-13-9-13-26 0-32C13-26 13-9 0 0Z'/%3E%3Cpath d='M0-5C-2-13-2-21 0-27'/%3E%3C/g%3E%3Cg transform='translate(20 176) rotate(-20)'%3E%3Cpath d='M0 0C3-6 11-6 14 0C10 4 4 4 0 0Z'/%3E%3C/g%3E%3Cg transform='translate(146 96) rotate(-10) scale(0.6)' stroke-width='2.17'%3E%3Cpath d='M0 0C8-13 28-15 44 0C28 15 8 13 0 0Z'/%3E%3Cpath d='M1 0Q22-2 43 0'/%3E%3Cpath d='M10-1l6-6M20-1.5l7-7M30-1l6-5.5M10 1l6 6M20 1.5l7 7M30 1l6 5.5'/%3E%3C/g%3E%3Cg transform='translate(84 78) rotate(100)'%3E%3Cpath d='M0 0C3-6 11-6 14 0C10 4 4 4 0 0Z'/%3E%3C/g%3E%3Cg transform='translate(190 246) rotate(-160) scale(0.6)' stroke-width='2.17'%3E%3Cpath d='M0 0C8-13 28-15 44 0C28 15 8 13 0 0Z'/%3E%3Cpath d='M1 0Q22-2 43 0'/%3E%3Cpath d='M10-1l6-6M20-1.5l7-7M30-1l6-5.5M10 1l6 6M20 1.5l7 7M30 1l6 5.5'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --em-wallpaper-size: 260px;
+
+  /* motion */
+  --em-t-press: 90ms;
+  --em-t-quick: 160ms;
+  --em-t-move: 240ms;
+  --em-t-settle: 320ms;
+  --em-t-push: 280ms;
+  --em-t-swap: 120ms;
+  --em-ease: cubic-bezier(.2,.8,.2,1);
+  --em-ease-settle: cubic-bezier(.2,.9,.3,1);
+  --em-press-scale: 0.97;
+
+  &.mail--desk {
+    --em-fs-title: 20px; --em-lh-title: 26px;
+    --em-fs-name: 16px; --em-lh-name: 22px;
+    --em-fs-body: 14.5px; --em-lh-body: 20px;
+    --em-fs-sub: 13.5px; --em-lh-sub: 18px;
+    --em-fs-meta: 12px; --em-lh-meta: 16px;
+    --em-fs-micro: 11px; --em-lh-micro: 14px;
+    --em-sz-drawer: 360px;
+    --em-sz-column-pad: 24px;
+    --em-sz-list-header: 56px;
+    --em-sz-chat-header: 60px;
+    --em-sz-header-button: 36px;
+    --em-sz-glyph: 20px;
+    --em-sz-bubble-max: 560px;
+    --em-sz-day-label: 24px;
+    --em-sz-event-capsule: 28px;
+    --em-sz-state-line: 26px;
+    --em-sz-composer-margin: 12px;
+    --em-sz-composer-lines: 8;
+    --em-sz-accessory: 36px;
+    --em-sz-reply-bar: 44px;
+    --em-sz-menu-item: 36px;
+    --em-sz-hit: 32px;
+    --em-sz-bubble-max-add: 0px;
+    --em-sz-rail: 64px; --em-sz-list: 340px;
+    @media (min-width: 1100px) { --em-sz-rail: 72px; --em-sz-list: 340px; }
+    @media (min-width: 1280px) { --em-sz-rail: 72px; --em-sz-list: 360px; }
+    @media (min-width: 1440px) { --em-sz-rail: 72px; --em-sz-list: 400px; }
+    @media (min-width: 1680px) { --em-sz-rail: 72px; --em-sz-list: 420px; }
+  }
+  &.mail--plain { --em-wallpaper: none; }
+  @media (prefers-reduced-motion: reduce) {
+    --em-t-quick: 150ms; --em-t-move: 150ms; --em-t-settle: 150ms; --em-t-push: 150ms; --em-press-scale: 1;
+  }
+  @media (prefers-reduced-transparency: reduce) { --em-glass-fill: var(--em-glass-solid); --em-glass-filter: none; }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { --em-glass-fill: var(--em-glass-solid); --em-glass-filter: none; }
+}
+
+/* ---- part 2: the web's own ---- */
+
+/* Kit remaps: ERP pieces inside the mail app (sheets, the customer form) take its look without a changed kit file.
+   The accent is fixed: it does not follow the ERP's palette classes. Light only. */
+app-mail-app {
+  --rose: var(--em-c-accent); --rose-dark: var(--em-c-accent-deep); --rose-soft: var(--em-c-accent-soft);
+  --accent: var(--em-c-accent); --line: var(--em-c-hairline); --line-strong: var(--em-c-hairline-strong);
+  color-scheme: light;
+}
+
+/* Outside app-mail-app (web-architecture 3.2). Their colours are the token file's literal values, named:
+   #ffffff = --em-c-surface, #efe9e1 = --em-c-ground, rgba(255,255,255,.86) = --em-c-capsule, #1a1614 = --em-c-ink,
+   #4a423e = --em-c-ink2. web-proof checks them against tokens.json. */
+body:has(app-mail-app) { overflow: hidden; overscroll-behavior: none; background: #ffffff; }
+body:has(app-mail-app[data-front='main']), body:has(app-mail-app[data-front='drawer']) { background: #efe9e1; }
+/* Toasts (errors and push news; Afgehandeld's undo is the mail's own bar): capsule paint without blur, at the foot of
+   the list column with two panes and with a rail; the stack: above the tab bar on the list level, under the header
+   while a chat is in front (never over the writing bar). */
+body:has(app-mail-app) app-ui-host .toasts { right: auto; left: calc(env(safe-area-inset-left, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); width: min(376px, 100vw - 24px); margin: 0; }
+body:has(app-mail-app:is([data-layout='desk-wide'], [data-layout='desk'])) app-ui-host .toasts { left: 84px; width: 336px; }
+body:has(app-mail-app:is([data-layout='laptop'], [data-layout='duo-side'], [data-layout='compact'])) app-ui-host .toasts { left: 76px; width: min(316px, 100vw - 88px); }
+body:has(app-mail-app[data-layout='duo-up']) app-ui-host .toasts { width: 264px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); }
+body:has(app-mail-app[data-layout='stack'][data-tabs='show']) app-ui-host .toasts { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
+body:has(app-mail-app[data-panes='1'][data-front='main']) app-ui-host .toasts { top: calc(env(safe-area-inset-top, 0px) + 56px); bottom: auto; width: calc(100vw - 24px); }
+body:has(app-mail-app) app-ui-host .toast { border: 1px solid rgba(255,255,255,.7); border-radius: 16px; background: rgba(255,255,255,.86); color: #1a1614;
+  box-shadow: 0 0 0 .5px rgba(26,22,20,.08), 0 8px 24px rgba(60,40,20,.08); font-size: 13.5px; line-height: 18px; }
+/* The Duo's status paint takes the colour of what is under it: white, or the ground with a chat in front. */
+body:has(app-mail-app) .safe-paint { background: #ffffff; }
+body:has(app-mail-app[data-front='main']) .safe-paint { background: #efe9e1; }

@@ -1,164 +1,138 @@
 /* ==========================================================================
-   The chats of the mail app (/mail). Desk: inside the shell's side bar, the
-   list (heading, search, two-line rows) beside the open chat, each with its
-   own scroll. Phone: the kit's iOS page; search, one row of chips and one
-   inset group of swipe rows over the kit's tab bar; a chat is the next
-   screen. The open iPhone Duo shows both side by side (inbox-split.scss).
-   Desk and phone are two templates (DesktopViewport); the media
-   queries below only tune widths inside one of them, with the full
-   breakpoint lists. Encapsulation is off: every rule hangs on app-inbox-page
-   and kit classes are never restyled bare.
+   The Chats place in the round-9 frame (wave 1; web-list replaces this file by I/list/list.scss). The list's head
+   (design/reference SPEC-visual 2.2), one row of chips (2.3), the Meldingen row (2.4), the rows (2.5), search groups
+   (2.26), the idle main, the drawer's head. Every selector starts with app-inbox-page (encapsulation off); sizes and
+   colours are the reference's tokens on app-mail-app.
    ========================================================================== */
 
-app-inbox-page{display:block;min-width:0;height:100%}
+/* ---- the head: desk (56 + the search field), touch (a 44 px button row over the list; glass once the large title has
+   scrolled under it: blurred element 1 of a list on a phone) */
+app-inbox-page .ml-head { background: var(--em-c-surface); }
+app-inbox-page .ml-head__row { display: flex; align-items: center; gap: var(--em-sp-2); min-width: 0; }
+app-inbox-page .ml-head.is-desk .ml-head__row { height: var(--em-sz-list-header); padding: 0 10px 0 var(--em-sp-16); }
+app-inbox-page .ml-head.is-desk .ml-head__back { margin-left: -8px; }
+app-inbox-page .ml-head__title { flex: 1; min-width: 0; margin: 0; overflow: hidden; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font);
+  text-overflow: ellipsis; white-space: nowrap; }
+app-inbox-page .ml-head.is-desk .ml-search { margin: 0 var(--em-sp-12) var(--em-sp-8); }
+app-inbox-page .ml-head:not(.is-desk) { position: absolute; top: 0; left: 0; right: 0; z-index: 3; padding-top: var(--safe-t, 0px); background: transparent; }
+app-inbox-page .ml-head:not(.is-desk)::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-c-surface);
+  transition: opacity var(--em-t-quick) var(--em-ease); }
+app-inbox-page .ml-head:not(.is-desk).is-collapsed::before { background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter);
+  border-bottom: var(--em-glass-bar-edge); }
+app-inbox-page .ml-head:not(.is-desk) .ml-head__row { height: var(--em-sz-list-header); padding: 0 var(--em-sp-4); }
+app-inbox-page .ml-head__mid { display: grid; flex: 1; justify-items: center; min-width: 0; opacity: 0; transition: opacity var(--em-t-quick) var(--em-ease); }
+app-inbox-page .ml-head.is-collapsed .ml-head__mid { opacity: 1; }
+app-inbox-page .ml-head__name { max-width: 100%; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-inbox-page .ml-head__mid small { color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-inbox-page .ml-head__row--search { padding: 0 var(--em-sp-4) 0 var(--em-sp-12) !important; }
+app-inbox-page .ml-head__row--search .ml-search { flex: 1; }
+app-inbox-page .ml-head__cancel { padding: 0 var(--em-sp-8); }
+app-inbox-page .ml-search__clear { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--em-c-ink2); cursor: pointer; }
 
-/* ---- desk: list | chat */
-app-inbox-page .mail-page--desk{display:grid;grid-template-columns:minmax(300px,348px) minmax(0,1fr);height:100%;min-height:0}
-@media (min-width: 1480px){app-inbox-page .mail-page--desk{grid-template-columns:392px minmax(0,1fr)}}
-app-inbox-page .mail-list{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line);background:var(--surface)}
-app-inbox-page .mail-list__head{display:flex;align-items:center;gap:10px;min-height:56px;padding:12px 12px 6px 16px}
-app-inbox-page .mail-list__title{flex:1;min-width:0;margin:0;overflow:hidden;font-size:20px;font-weight:770;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .mail-list__filter{flex:none;color:var(--muted)}
-app-inbox-page .mail-list__filter.is-on{background:var(--rose-soft);color:var(--rose-dark)}
-app-inbox-page .mail-list__find{padding:6px 12px 10px}
-app-inbox-page .mail-page--desk .mail-search{width:100%}
-app-inbox-page .mail-page--desk .mail-search input{height:34px;border-radius:10px}
-/* One clear button: the field's own, not the browser's beside it. */
-app-inbox-page .mail-search input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
-app-inbox-page .mail-list__chips{padding:0 12px 10px}
-app-inbox-page .mail-list__chips .wk-chip{max-width:100%;font-weight:680;text-decoration:none}
-app-inbox-page .mail-list__chips .wk-chip app-icon{flex:none;margin-right:-4px}
-/* What narrows the list, as a chip that takes itself away; a long mailbox address is cut, not the chip row. */
-app-inbox-page .mail-chip__label{min-width:0;max-width:200px;overflow:hidden;text-overflow:ellipsis}
-app-inbox-page .mail-page--desk .mail-note{margin:0 12px 10px;border:0;border-radius:10px;padding:8px 10px 8px 12px;font-size:12.5px}
-app-inbox-page .mail-list__rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
-app-inbox-page .mail-list__rows .mail-note{margin-top:10px}
-app-inbox-page .mail-page--desk .mail-loading{padding:8px 14px}
-app-inbox-page .mail-page--desk .mail-more{display:grid;justify-items:center;padding:10px 14px 16px}
-app-inbox-page .mail-sync{display:flex;flex:none;align-items:center;gap:7px;margin:0;padding:7px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
-app-inbox-page .mail-sync .wk-dot{width:7px;height:7px}
-app-inbox-page .mail-pane{--ibx-pane-bg:var(--bg);min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--bg)}
-app-inbox-page .mail-pane__idle{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;color:var(--muted);font-size:13.5px}
-app-inbox-page .mail-pane__idle p{min-height:1.4em;margin:0}
-app-inbox-page .mail-pane .mail-loading--pane{max-width:520px;margin:0 auto;padding:40px 24px}
-app-inbox-page .mail-mark{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--muted-2)}
-app-inbox-page .mail-mark--ok{background:var(--rose-soft);color:var(--rose-dark)}
-app-inbox-page .mail-empty .mail-mark{width:52px;height:52px;margin-bottom:4px}
-app-inbox-page .mail-page--desk .mail-empty{padding:40px 20px}
+/* ---- the scroller: on touch it runs under the head; the large title (34 px in a 52 px row) scrolls away */
+app-inbox-page .ml-scroll { position: relative; scrollbar-width: thin; }
+app-mail-app:not(.mail--desk) app-inbox-page .ml-scroll { padding-top: calc(var(--safe-t, 0px) + var(--em-sz-list-header)); }
+app-mail-app[data-layout='stack'][data-tabs='show'] app-inbox-page .ml-scroll { padding-bottom: calc(max(8px, var(--safe-b, 0px) - 12px) + var(--em-sz-tab-bar) + 16px); }
+app-mail-app[data-layout='duo-up'] app-inbox-page .ml-scroll { padding-bottom: calc(max(8px, var(--safe-b, 0px) - 12px) + var(--em-sz-tab-bar) + 16px); }
+app-mail-app:is([data-layout='duo-side'], [data-layout='compact']) app-inbox-page .ml-scroll { padding-bottom: var(--safe-b, 0px); }
+app-inbox-page .ml-scroll.is-swapping .ml-rows { opacity: .55; transition: opacity var(--em-t-quick) linear .15s; }
+app-inbox-page .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px var(--em-sp-16) 0; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+/* Sticky from the scroller's padding edge: on touch that is right under the head (the scroller's top padding is the head). */
+app-inbox-page .ml-chips { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
 
-/* The example mailbox says so in one quiet line that leads to the real connection. */
-app-inbox-page .mail-demo{display:flex;align-items:center;gap:8px;margin:0 12px 10px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,#8157a3 7%,var(--surface));color:var(--ink-2);font-size:12.5px;font-weight:600;text-decoration:none}
-app-inbox-page .mail-demo>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .mail-demo app-icon{flex:none;color:var(--muted)}
-
-/* Another list is on its way (a chip, a kind, a search): the rows before it stay in view, a shade lighter once the
-   answer takes longer than a blink. No skeleton on every keystroke. */
-app-inbox-page #mail-rows>:is(.mail-rows,.mail-hits){transition:opacity var(--dur-1,.12s) var(--ease-out,ease)}
-app-inbox-page #mail-rows.is-swapping>:is(.mail-rows,.mail-hits){opacity:.55;transition-delay:.25s}
-
-/* ---- a row, two lines: the mark, the name with the time; what the newest mail says with the unread count */
-app-inbox-page .ibx-row{position:relative;display:flex;align-items:center;gap:12px;min-width:0;color:var(--ink);text-decoration:none;-webkit-tap-highlight-color:transparent}
-app-inbox-page .ibx-row__body{display:grid;flex:1;gap:3px;min-width:0}
-app-inbox-page .ibx-row__top{display:flex;align-items:baseline;gap:6px;min-width:0}
-app-inbox-page .ibx-row__name{flex:1;min-width:0;overflow:hidden;color:var(--ink-2);font-size:14px;font-weight:560;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .ibx-row.is-unread .ibx-row__name{color:var(--ink);font-weight:770}
-app-inbox-page .ibx-row__star{flex:none;align-self:center;color:#c7851d}
-app-inbox-page .ibx-row__time{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-app-inbox-page .ibx-row.is-unread .ibx-row__time{color:var(--rose-dark);font-weight:650}
-app-inbox-page .ibx-row .ibx-row__time.is-late{padding:0 6px;border-radius:6px;background:color-mix(in srgb,#c7851d 15%,var(--surface));color:#8a5208;font-weight:680}
-/* As tall as the count, with or without one: a row keeps its height when its chat is read. */
-app-inbox-page .ibx-row__sub{display:flex;align-items:center;gap:6px;min-width:0;min-height:18px;color:var(--muted);font-size:12.5px;line-height:1.35}
-app-inbox-page .ibx-row__subject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .ibx-row.is-unread .ibx-row__subject{color:var(--ink-2);font-weight:620}
-app-inbox-page .ibx-row__sent{margin-right:4px;color:var(--muted-2);vertical-align:-2px}
-app-inbox-page .ibx-row__snip{color:var(--muted-2);font-weight:400}
-app-inbox-page .ibx-row__clip{flex:none;color:var(--muted-2)}
-/* A reminder is set: the chat comes back by itself. The blue of what waits on the other side: a clock on a desk, the
-   day itself where the count would stand on a phone. */
-app-inbox-page .ibx-row__clock{display:grid;flex:none;place-items:center;color:#3b76b3}
-app-inbox-page .ibx-row__remind{flex:none;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,#3b76b3 13%,var(--surface));color:#2d5f93;font-size:12.5px;font-weight:650;line-height:22px;white-space:nowrap}
-app-inbox-page .ibx-row__pill{flex:none;height:18px;padding:0 7px;font-size:10.5px}
-app-inbox-page .ibx-row__count{display:inline-grid;flex:none;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rose);color:#fff;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1}
-/* Haste, in red: the one word a row adds to what the mail says. */
-app-inbox-page .ibx-row__tag{flex:none;padding:0 6px;border-radius:6px;background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger);font-size:11px;font-weight:650;line-height:18px;white-space:nowrap}
-
-app-inbox-page .mail-item{position:relative;border-bottom:1px solid var(--line)}
-app-inbox-page .mail-page--desk .ibx-row{padding:11px 14px 11px 12px}
-app-inbox-page .mail-page--desk .ibx-row:focus-visible{outline:2px solid var(--rose-dark);outline-offset:-2px}
-app-inbox-page .mail-page--desk .ibx-row.is-current{background:var(--rose-soft)}
-app-inbox-page .mail-page--desk .ibx-row.is-current::before{content:'';position:absolute;top:8px;bottom:8px;left:0;width:3px;border-radius:0 3px 3px 0;background:var(--rose)}
-/* Afgehandeld under the pointer: a round button over the end of the row's second line; left of an unread count (up to
-   "99+"), which stays readable. */
-app-inbox-page .mail-item__done{position:absolute;right:10px;bottom:8px;display:none;place-items:center;width:26px;height:26px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:var(--surface);color:var(--ink-2);box-shadow:0 1px 3px rgb(26 22 20/10%);cursor:pointer}
-app-inbox-page .mail-item.has-count .mail-item__done{right:50px}
-@media (hover:hover){
-  app-inbox-page .mail-page--desk .ibx-row:not(.is-current):hover{background:color-mix(in srgb,var(--surface-2) 70%,var(--bg))}
-  app-inbox-page .mail-item:hover .mail-item__done{display:grid}
-  app-inbox-page .mail-item__done:hover{border-color:#3b945a;background:color-mix(in srgb,#3b945a 12%,var(--surface));color:#2c7245}
+/* ---- a row: 72 high, mark 52, text from x 80, a hairline from x 80; two preview lines (one in compact) */
+app-inbox-page .ml-rows { position: relative; }
+app-inbox-page .ml-swipe { background: var(--em-c-surface); }
+app-inbox-page .ios-swipe__row { position: relative; background: var(--em-c-surface); }
+app-inbox-page .ml-row { --ml-mark: var(--em-sz-mark-list); --ml-pad: var(--em-sz-row-pad-x); --ml-gap: var(--em-sz-row-gap);
+  position: relative; display: grid; grid-template-columns: var(--ml-mark) minmax(0, 1fr); column-gap: var(--ml-gap); align-items: center; height: var(--em-sz-row);
+  padding: 0 var(--ml-pad); color: var(--em-c-ink); text-decoration: none; content-visibility: auto; contain-intrinsic-block-size: auto var(--em-sz-row);
+  -webkit-touch-callout: none; }
+app-inbox-page .ml-row::after { content: ''; position: absolute; left: calc(var(--ml-pad) + var(--ml-mark) + var(--ml-gap)); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
+app-inbox-page .ml-row::before { content: ''; position: absolute; inset: 1px 8px; border-radius: var(--em-r-tint); background: transparent; transition: background-color var(--em-t-quick) var(--em-ease); }
+app-inbox-page .ml-row > * { position: relative; }
+app-inbox-page .ml-row:active::before { background: var(--em-c-pressed); }
+app-inbox-page .ml-row.is-current::before { background: var(--em-c-accent-soft); }
+app-inbox-page .ml-row.is-current::after, app-inbox-page .ml-swipe:has(+ .ml-swipe .ml-row.is-current) .ml-row::after { opacity: 0; }
+app-inbox-page .ml-row:focus-visible { outline: 0; }
+app-inbox-page .ml-row:focus-visible::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
+@media (hover: hover) { app-inbox-page .ml-row:not(.is-current):hover::before { background: var(--em-c-hover); } }
+app-inbox-page .ml-row__mark { justify-self: center; }
+app-inbox-page .ml-row__body { display: grid; align-self: start; min-width: 0; padding-top: calc((var(--em-sz-row) - var(--em-lh-name) - 2 * var(--em-lh-sub)) / 2); }
+app-inbox-page .ml-row__top { display: flex; align-items: baseline; gap: var(--em-sp-8); min-width: 0; }
+app-inbox-page .ml-row__name { flex: 1; min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-inbox-page .ml-row__about { color: var(--em-c-muted); font-weight: var(--em-fw-regular); }
+app-inbox-page .ml-row__time { flex: none; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-name) var(--em-font); font-variant-numeric: tabular-nums; }
+app-inbox-page .ml-row.is-unread .ml-row__time { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
+app-inbox-page .ml-row__time.is-late { color: var(--em-c-amber); }
+app-inbox-page .ml-row.is-current .ml-row__time { color: var(--em-c-ink2); }
+app-inbox-page .ml-row.is-current.is-unread .ml-row__time { color: var(--em-c-accent-deep); }
+app-inbox-page .ml-row__bottom { display: flex; align-items: flex-start; gap: var(--em-sp-8); min-width: 0; }
+app-inbox-page .ml-row__preview { flex: 1; min-width: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); overflow-wrap: anywhere; }
+app-inbox-page .ml-row__lead { display: inline-flex; vertical-align: -2px; margin-right: 3px; color: var(--em-c-muted); }
+app-inbox-page .ml-row__lead .mi { stroke-width: 1.6; }
+app-inbox-page .ml-row__draft { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
+app-inbox-page .ml-row.is-current .ml-row__draft { color: var(--em-c-accent-deep); }
+app-inbox-page .ml-row .mu-count { margin-top: calc((var(--em-lh-sub) - var(--em-sz-badge)) / 2); }
+app-inbox-page .ml-row__remind { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-sub) var(--em-font); }
+app-inbox-page .ml-row__pill { flex: none; padding: 0 var(--em-sp-6); border-radius: var(--em-r-capsule); background: var(--em-c-neutral-soft); color: var(--em-c-ink2);
+  font: var(--em-fw-semibold) var(--em-fs-caption)/20px var(--em-font); }
+app-inbox-page .ml-row mark { border-radius: 3px; background: var(--em-c-accent-soft); color: var(--em-c-ink); font-weight: var(--em-fw-semibold); }
+/* The Meldingen row: 60 high, a 40 neutral mark in the 52 column, one line, a grey count. */
+app-inbox-page .ml-row--pin { height: var(--em-sz-row-pinned); contain-intrinsic-block-size: auto var(--em-sz-row-pinned); }
+app-inbox-page .ml-row--pin .ml-row__body { padding-top: calc((var(--em-sz-row-pinned) - var(--em-lh-name) - var(--em-lh-sub)) / 2); }
+app-inbox-page .ml-pin-mark { display: grid; place-items: center; width: var(--em-sz-mark-pinned); height: var(--em-sz-mark-pinned); border-radius: 50%;
+  background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
+app-inbox-page .ml-row__mark--pin { display: grid; place-items: center; }
+/* Hits: 64 high with a 40 mark. */
+app-inbox-page .ml-row--hit { --ml-mark: var(--em-sz-mark-compact); height: 64px; contain-intrinsic-block-size: auto 64px; }
+app-inbox-page .ml-row--hit .ml-row__body { padding-top: 3px; }
+/* compact (window under 480 high): 60 high, mark 40, one preview line. The open Duo upright: 12 side padding, mark 44, 10 gap. */
+app-mail-app[data-layout='compact'] app-inbox-page .ml-row:not(.ml-row--pin) { --ml-mark: var(--em-sz-mark-compact); height: var(--em-sz-row-compact); contain-intrinsic-block-size: auto var(--em-sz-row-compact); }
+app-mail-app[data-layout='compact'] app-inbox-page .ml-row:not(.ml-row--pin) .ml-row__body { padding-top: calc((var(--em-sz-row-compact) - var(--em-lh-name) - var(--em-lh-sub)) / 2); }
+app-mail-app[data-layout='compact'] app-inbox-page .ml-row .ml-row__preview { -webkit-line-clamp: 1; }
+app-mail-app[data-layout='duo-up'] app-inbox-page .ml-row { --ml-mark: var(--em-sz-mark-split-narrow); --ml-pad: 12px; --ml-gap: 10px; }
+/* The pointer's quick actions: two 28 px ghost buttons where the count stands (Afgehandeld, the row menu). */
+app-inbox-page .ml-row__hover { display: none; position: absolute; z-index: 1; right: 12px; top: 50%; gap: var(--em-sp-2); transform: translateY(-2px); }
+app-inbox-page .ml-row__act { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--em-c-surface); color: var(--em-c-ink2);
+  box-shadow: 0 0 0 1px var(--em-c-hairline); cursor: pointer; }
+@media (hover: hover) {
+  app-inbox-page .ios-swipe__row:hover .ml-row__hover { display: flex; }
+  app-inbox-page .ios-swipe__row:hover .ml-row :is(.mu-count, .ml-row__remind, .ml-row__pill) { visibility: hidden; }
+  app-inbox-page .ml-row__act:hover { background: var(--em-c-neutral-soft); }
 }
+/* The swipe's actions (touch): Afgehandeld in the accent, Ongelezen in ink2, Meer in neutral. */
+app-inbox-page .ios-swipe__btn { font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); gap: 4px; }
+app-inbox-page .ml-swipe__btn--done { background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-inbox-page .ml-swipe__btn--read { background: var(--em-c-ink2); color: var(--em-c-on-accent); }
+app-inbox-page .ml-swipe__btn--more { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
 
-/* ---- the mails a search found by their text: a group of their own under the chats, the searched words marked */
-app-inbox-page .mail-hits__title{margin:0;padding:14px 16px 6px;color:var(--muted);font-size:11.5px;font-weight:720;letter-spacing:.03em;text-transform:uppercase}
-app-inbox-page .mail-page--desk .mail-hits .ibx-row{border-top:1px solid var(--line)}
-app-inbox-page .ibx-row--hit .ibx-row__name{font-weight:620}
-app-inbox-page .ibx-row__about{color:var(--muted);font-weight:450}
-app-inbox-page .ibx-row mark{padding:0 1px;border-radius:3px;background:color-mix(in srgb,#c7851d 26%,var(--surface));color:var(--ink)}
+/* ---- search groups, more, the example-mail line */
+app-inbox-page .ml-group__head { display: flex; align-items: center; height: 32px; margin: var(--em-sp-8) 0 0; padding: 0 var(--em-sp-16); color: var(--em-c-ink2);
+  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-inbox-page .ml-more { display: grid; place-items: center; min-height: 56px; padding: var(--em-sp-8) var(--em-sp-16); }
+app-inbox-page .ml-more__busy { width: 18px; height: 18px; border: 2px solid var(--em-c-hairline-strong); border-top-color: var(--em-c-ink2); border-radius: 50%; animation: ml-spin .8s linear infinite; }
+@keyframes ml-spin { to { transform: rotate(360deg); } }
+app-inbox-page .ml-demo { display: flex; align-items: center; gap: var(--em-sp-8); min-height: 36px; padding: 0 var(--em-sp-16); color: var(--em-c-ink2); text-decoration: none;
+  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-inbox-page .ml-demo__tag { padding: 2px var(--em-sp-8); border-radius: var(--em-r-capsule); background: var(--em-c-amber-soft); color: var(--em-c-amber); }
 
-/* ---- phone */
-app-inbox-page .mail-phone{--ios-inset:16px}
-app-inbox-page .mail-phone .mail-search{margin:0 var(--ios-inset) 8px}
-/* The clear button: 32 px to see, 44 px to press. */
-app-inbox-page .mail-phone .mail-search .ios-search__clear::after{content:'';position:absolute;inset:-6px}
-/* One line of chips (P35), also beside the chat: what does not fit scrolls sideways inside the row, which ends 16 px in
-   from its edge (the kit's inset) and fades there while there is more (.is-cut), so a cut chip reads as "more". A count
-   is a figure in the chip's own colour, no badge. */
-app-inbox-page .mail-phone .mail-chips{flex-wrap:nowrap;gap:6px;margin-bottom:6px;scroll-padding-inline:16px}
-app-inbox-page .mail-phone .mail-chips.is-cut{-webkit-mask-image:linear-gradient(to left,rgb(0 0 0/30%),#000 28px);mask-image:linear-gradient(to left,rgb(0 0 0/30%),#000 28px)}
-app-inbox-page .mail-phone .mail-chips .ios-chip{padding:0 11px;text-decoration:none}
-app-inbox-page .mail-phone .mail-chips .ios-chip app-icon:last-child{margin-right:-4px}
-app-inbox-page .mail-chip__n{margin-left:2px;font-variant-numeric:tabular-nums;font-weight:760}
-/* Meldingen, pinned on top of Chats: the bell, the word, its unread chats as a rose figure (no pill). */
-app-inbox-page .mail-phone .mail-pin{margin-bottom:10px}
-app-inbox-page .mail-phone .ibx-row.mail-pin__row{min-height:60px;padding-block:7px}
-app-inbox-page .mail-pin__n{flex:none;color:var(--rose-dark);font-size:16px;font-weight:760;font-variant-numeric:tabular-nums}
-/* A chat's one header (P08): its name over who it is with, one button in the bar's title, each line cut short. */
-app-inbox-page .mail-who{display:grid;align-content:center;justify-items:center;width:100%;min-width:0;min-height:44px;padding:0 2px;border:0;background:none;color:var(--ink);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
-app-inbox-page .mail-who :is(b,small){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-app-inbox-page .mail-who__name{font-size:16px;font-weight:720;letter-spacing:-.01em;line-height:1.2}
-app-inbox-page .mail-who__line{color:var(--muted);font-size:12px;font-weight:500;line-height:1.3}
-app-inbox-page .mail-who:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:10px}
-/* Enrosed Mail's detail column with no chat chosen: one quiet line. */
-app-inbox-page .ios-page.mail-detail{display:grid;place-items:center;min-height:100dvh;padding:var(--safe-t,0px) 24px var(--safe-b,0px)}
-app-inbox-page .mail-detail__idle{margin:0;color:var(--muted);font-size:15px;font-weight:600}
-app-inbox-page .mail-phone .ios-circle.is-on{color:var(--rose-dark)}
-app-inbox-page .mail-phone .mail-note{margin-bottom:12px}
-app-inbox-page .mail-phone .mail-demo{margin:0 var(--ios-inset) 12px;padding:10px 12px;border-radius:14px;font-size:14px}
-app-inbox-page .mail-phone .mail-loading{margin:0 var(--ios-inset)}
-app-inbox-page .mail-phone .mail-rows{--ios-sep-inset:74px}
-app-inbox-page .mail-phone .ibx-row{gap:12px;min-height:70px;padding:11px 14px 11px 12px}
-app-inbox-page .mail-phone .ibx-row__body{gap:4px}
-app-inbox-page .mail-phone .ibx-row__name{color:var(--ink);font-size:16.5px;font-weight:600}
-app-inbox-page .mail-phone .ibx-row.is-unread .ibx-row__name{font-weight:790}
-app-inbox-page .mail-phone .ibx-row__time{font-size:13px}
-/* A starred chat: its time is tinted in the star's amber (a phone has no room for a small glyph); waiting long wins. */
-app-inbox-page .mail-phone .ibx-row__time.is-starred:not(.is-late){color:#a8610c;font-weight:700}
-app-inbox-page .mail-phone .ibx-row__sub{min-height:22px;font-size:14.5px}
-app-inbox-page .mail-phone .ibx-row__pill{height:22px;padding:0 9px;font-size:12px}
-app-inbox-page .mail-phone .ibx-row__count{min-width:22px;height:22px;padding:0 7px;border-radius:11px;font-size:12px}
-app-inbox-page .mail-phone .ibx-row__tag{padding:0 8px;border-radius:7px;font-size:12px;line-height:21px}
-app-inbox-page .mail-phone .mail-more{display:grid;justify-items:center;margin:14px var(--ios-inset) 0}
-app-inbox-page .mail-phone .mail-hits{margin:22px 0 0}
-/* "Afgehandeld" is the longest word a 76 px swipe button holds: a size smaller keeps it whole. */
-app-inbox-page .mail-rows .ios-swipe__btn{font-size:11px;letter-spacing:-.01em}
-/* The buttons stand behind a row only while it moves or is open (as in the native host, styles/host.scss): at rest a
-   row's edge on a half pixel let them show as green and blue hairlines under the rows. They stay until it slid shut. */
-app-inbox-page .mail-rows .ios-swipe__actions{opacity:0;transition:opacity 0s linear .25s}
-app-inbox-page .mail-rows .ios-swipe:is(.is-dragging,.is-open,:has(.ios-swipe__actions :focus-visible)) .ios-swipe__actions{opacity:1;transition-delay:0s}
-/* A chat takes the whole page on a phone: a column under the page bar, the chat as tall as the room that is left (a
-   short chat fills the screen), and no room kept for a tab bar that is not there. The padding rule is as specific as
-   the native host's own for a kit page's foot (styles/host.scss), and later than it. */
-app-inbox-page .mail-phone--chat{display:flex;flex-direction:column}
-app-inbox-page .mail-phone--chat>app-inbox-chat{flex:1 0 auto}
-:root app-inbox-page .ios-page.mail-phone.mail-phone--chat{padding-bottom:0}
-app-inbox-page .mail-phone--chat .mail-loading{margin-top:16px}
-/* The open iPhone Duo (the list beside the chat): inbox-split.scss. */
+/* ---- the main without a chat: the app's mark, its name and what waits, on the wallpaper */
+app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: var(--em-sp-8); min-height: 100%; padding: var(--em-sp-32) var(--em-sp-24); text-align: center; }
+app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: var(--em-sp-8); border-radius: 18px; background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-inbox-page .ml-idle__title { margin: 0; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+app-mail-app:not(.mail--desk) app-inbox-page .ml-idle__title { font-size: var(--em-fs-name); line-height: var(--em-lh-name); }
+app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--em-sp-8); margin-top: var(--em-sp-8); }
+app-inbox-page .ml-idle__waits .mu-btn { background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); }
+app-inbox-page .ml-idle__keys { margin: var(--em-sp-16) 0 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-inbox-page .ml-opening { padding: var(--em-sp-24); }
+
+/* ---- the drawer's head: close (beside, over) or back (a level of its own) */
+app-inbox-page .ml-drawer { display: contents; }
+app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: var(--em-sp-8); height: calc(var(--em-sz-list-header) + var(--safe-t, 0px)); padding: var(--safe-t, 0px) var(--em-sp-12) 0 var(--em-sp-4);
+  border-bottom: 1px solid var(--em-c-hairline); }
+app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: var(--em-sp-12); }
+app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-inbox-page .ml-drawer__body { padding-bottom: var(--safe-b, 0px); }

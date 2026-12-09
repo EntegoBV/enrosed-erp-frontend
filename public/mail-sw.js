@@ -18,7 +18,7 @@ const inMail = (client) => {
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { /* plain text */ }
-  const title = data.title || 'Enrosed CRM';
+  const title = data.title || 'Enrosed Mail';
   const body = data.body || '';
   const kind = data.kind || 'mail';
   const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/mail';

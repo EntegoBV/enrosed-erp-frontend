@@ -1,14 +1,14 @@
 {
-  "name": "Enrosed CRM",
-  "short_name": "CRM",
-  "description": "Mail, klanten en opvolging van Enrosed in één app.",
+  "name": "Enrosed Mail",
+  "short_name": "Enrosed Mail",
+  "description": "De mail, de relaties en de opvolging van Enrosed in één app.",
   "id": "/mail",
   "start_url": "/mail",
   "scope": "/",
   "display": "standalone",
   "lang": "nl",
-  "background_color": "#f2efeb",
-  "theme_color": "#f2efeb",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "/icons/mail-192.png",

@@ -1,246 +1,107 @@
-@let desk = desktop.active();
 @let openKey = chatKey();
-@let info = store.summary();
-@let side = split();
+@let desk = desktop.active();
+@let meldingen = automatic();
+<!-- One frame in every layout (round 9): the list, the chat in its seat, the relation card. CSS lays them out per state;
+     nothing here depends on the layout around the frame, a slot, the list or the chat. -->
+<app-mail-frame [open]="openKey || opening() ? 'main' : 'list'" [drawer]="cardOpen() && !!openKey" (back)="frameBack()"
+                [hostPage]="descriptor()" (hostAction)="hostAction($event)">
 
-@if (desk) {
-  <div class="mail-page mail-page--desk">
-    <section class="mail-list" aria-label="Chats">
-      <header class="mail-list__head">
-        <h1 class="mail-list__title">{{ heading() }}</h1>
-        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon mail-list__filter" type="button" aria-haspopup="menu" aria-label="Toon alleen" title="Toon alleen"
-                [class.is-on]="narrowed().length > 0" (click)="openFilter($event)"><app-icon name="filter" [size]="16" /></button>
-      </header>
-      <div class="mail-list__find">
-        <div class="wk-search mail-search">
-          <app-icon name="search" [size]="16" />
-          <input type="search" data-page-search autocomplete="off" [placeholder]="searchHint()" aria-label="Zoek in de chats"
-                 [value]="query()" (input)="search($any($event.target).value)" (keydown.escape)="clearSearch($event)" />
-          <kbd class="wk-kbd" aria-hidden="true">/</kbd>
-          <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
-        </div>
-      </div>
-      @if (narrowed().length) {
-        <div class="wk-chips mail-list__chips" role="group" aria-label="Filters">
-          @for (chip of narrowed(); track chip.key) {
-            <a class="wk-chip is-on" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true" [attr.aria-label]="chip.label + ' niet meer als filter'">
-              <span class="mail-chip__label">{{ chip.label }}</span><app-icon name="close" [size]="13" /></a>
-          }
-        </div>
-      }
-      <ng-container *ngTemplateOutlet="banners" />
-      <div class="mail-list__rows" #scroller id="mail-rows" [class.is-swapping]="swapping()" [attr.aria-busy]="loading()">
-        <ng-container *ngTemplateOutlet="states" />
-        @if (rows().length) {
-          <div class="mail-rows">
-            @for (row of rows(); track row.key) {
-              <!-- The row is the link; the button for Afgehandeld stands beside it, under the pointer only, left of an unread count. -->
-              <div class="mail-item" [class.has-count]="row.unread > 0">
-                <a class="ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="row.key === openKey" routerLink="/mail" [queryParams]="{ chat: row.key, m: null }"
-                   queryParamsHandling="merge" [attr.aria-current]="row.key === openKey ? 'true' : null" [attr.data-row]="row.key" (contextmenu)="openRowMenu($event, row)">
-                  <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
-                </a>
-                <button class="mail-item__done" type="button" tabindex="-1" [attr.aria-label]="(row.archived ? 'Terugzetten: ' : 'Afgehandeld: ') + row.name"
-                        [attr.title]="row.archived ? 'Terugzetten' : 'Afgehandeld'" (click)="doneByPointer(row)">
-                  <app-icon [name]="row.archived ? 'restore' : 'tick'" [size]="15" /></button>
-              </div>
-            }
-          </div>
-          <ng-container *ngTemplateOutlet="moreRows" />
+  <!-- ===================================================================== the list -->
+  <header mfList class="ml-head mf-head" [class.is-collapsed]="collapsed() || compact()" [class.is-search]="searchOpen()" [class.is-desk]="desk">
+    @if (desk) {
+      <div class="ml-head__row">
+        @if (meldingen) {
+          <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" title="Chats" (click)="closeNotices()"><app-mail-icon name="back" [size]="20" /></button>
         }
-        <!-- A search of the chats finds Meldingen too: its chats, then the mails found, one row per chat. -->
-        @if (notices().length) {
-          <section class="mail-hits" aria-labelledby="mail-notices-title">
-            <h2 class="mail-hits__title" id="mail-notices-title">In Meldingen</h2>
-            @for (row of notices(); track row.key) {
-              <a class="ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="row.key === openKey" routerLink="/mail" [queryParams]="{ chat: row.key, m: null }"
-                 queryParamsHandling="merge" [attr.aria-current]="row.key === openKey ? 'true' : null" [attr.data-row]="row.key">
-                <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
-              </a>
-            }
-            <ng-container *ngTemplateOutlet="noticesMore" />
-          </section>
-        }
-        @if (hitGroups().length) {
-          <section class="mail-hits" aria-labelledby="mail-hits-title">
-            <h2 class="mail-hits__title" id="mail-hits-title">In mails</h2>
-            @for (item of hitGroups(); track item.hit.chatKey) {
-              <a class="ibx-row ibx-row--hit" [class.is-current]="item.hit.chatKey === openKey && item.hit.messageId === focusMessage()" routerLink="/mail"
-                 [queryParams]="{ chat: item.hit.chatKey, m: item.hit.messageId }" queryParamsHandling="merge">
-                <ng-container *ngTemplateOutlet="hitBody; context: { $implicit: item }" />
-              </a>
-            }
-          </section>
+        <h1 class="ml-head__title">{{ heading() }}</h1>
+        @if (!meldingen) {
+          <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" title="Toon alleen" [class.is-on]="narrowed().length > 0"
+                  (click)="openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" [size]="20" /></button>
+          <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" title="Nieuw bericht (C)" [disabled]="!hasMailbox()"
+                  (click)="store.compose()"><app-mail-icon name="compose" [size]="20" /></button>
         }
       </div>
-      @if (info?.lastSyncAt) {
-        <p class="mail-sync"><span class="wk-dot" [class.tone-green]="!info!.needsReconnect" [class.tone-warn]="info!.needsReconnect > 0" aria-hidden="true"></span>Bijgewerkt {{ syncTime() }}</p>
-      }
-    </section>
-    <section class="ibx-pane mail-pane" [attr.aria-label]="openKey ? 'Chat' : null">
-      <ng-container *ngTemplateOutlet="reading" />
-    </section>
-  </div>
-} @else if (detailRole) {
-  <!-- Enrosed Mail's detail column (role 'detail'): the chat alone, never the list or a split. Without a chat a calm
-       empty page; "Nieuw bericht" (?nieuw=1) opens its picker over it. -->
-  @if (openKey) {
-    <div class="ios-page mail-phone mail-phone--chat">
-      <ng-container *ngTemplateOutlet="chatScreen; context: { $implicit: openKey }" />
-    </div>
-  } @else if (opening()) {
-    <div class="ios-page mail-phone mail-phone--chat">
-      <app-ios-nav title="Chat" [largeTitle]="false" [host]="openingHost()" />
-      <div class="mail-loading" role="status" aria-label="Chat openen"><app-skeleton kind="lines" [rows]="7" /></div>
-    </div>
-  } @else {
-    <div class="ios-page mail-phone mail-detail" [hostPage]="emptyHost">
-      <p class="mail-detail__idle">Kies een chat</p>
-    </div>
-  }
-} @else if (side) {
-  <!-- The open iPhone Duo: the list beside the chat, one native screen. Each column scrolls on its own under its own
-       header (the list's here, the chat's its head); held sideways they meet on the hinge, upright the list is 320 wide. -->
-  <div class="ios-page mail-phone mail--split" [class.mail--hinge]="side === 'hinge'" [class.mail--wide]="side === 'wide'"
-       [hostPage]="splitHost()" (hostAction)="splitAction($event)">
-    <div class="mail-phone__list" #scroller>
-      <header class="mail-colhead" #colhead>
-        @if (!bridge.present) {
-          @if (automatic()) {
-            <button class="ios-capsule ios-back" type="button" aria-label="Terug naar Chats" (click)="closeNotices()"><app-icon name="chevron-left" [size]="22" />Chats</button>
-          } @else {
-            <a class="ios-capsule ios-back" routerLink="/dashboard" aria-label="Naar de ERP"><app-icon name="chevron-left" [size]="22" />ERP</a>
-          }
-        }
-        <h1 class="mail-colhead__title">{{ phoneTitle() }}</h1>
-        @if (!automatic()) {
-          <span class="ios-glass-group">
-            <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Toon alleen" [class.is-on]="narrowed().length > 0" (click)="openFilter(null)">
-              <app-icon name="filter" [size]="20" /></button>
-            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
-          </span>
-        }
-      </header>
-      <ng-container *ngTemplateOutlet="listBody" />
-    </div>
-    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" [accessoryIcon]="automatic() ? null : 'pencil'" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
-                    (accessory)="store.compose()" />
-    <section class="ibx-pane mail-pane mail-pane--side" [attr.aria-label]="openKey ? 'Chat' : null">
-      <ng-container *ngTemplateOutlet="reading" />
-    </section>
-  </div>
-} @else {
-  <div class="ios-page mail-phone" [class.mail-phone--chat]="!!openKey || opening()">
-    @if (!openKey && !opening()) {
-      <div class="mail-phone__list" #scroller>
-        <app-ios-nav [title]="phoneTitle()" [backLabel]="automatic() ? 'Chats' : 'ERP'" [backUrl]="automatic() ? null : '/dashboard'"
-                     [backAriaLabel]="automatic() ? 'Terug naar Chats' : 'Naar de ERP'" (back)="closeNotices()" [host]="listHost()" (hostAction)="listAction($event)">
-          <span trail class="ios-glass-group">
-            @if (!automatic()) {
-              <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Toon alleen" [class.is-on]="narrowed().length > 0" (click)="openFilter(null)">
-                <app-icon name="filter" [size]="20" /></button>
-            }
-            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
-          </span>
-        </app-ios-nav>
-        <ng-container *ngTemplateOutlet="listBody" />
+      <ng-container *ngTemplateOutlet="searchBox" />
+    } @else if (searchOpen()) {
+      <div class="ml-head__row ml-head__row--search">
+        <ng-container *ngTemplateOutlet="searchBox" />
+        <button class="mu-btn mu-btn--quiet ml-head__cancel" type="button" (click)="closeSearch()">Annuleer</button>
       </div>
-      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('inbox')" [accessoryIcon]="automatic() ? null : 'pencil'" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
-                      (accessory)="store.compose()" />
-    } @else if (openKey) {
-      <ng-container *ngTemplateOutlet="chatScreen; context: { $implicit: openKey }" />
     } @else {
-      <app-ios-nav title="Chat" [largeTitle]="false" backLabel="" backAriaLabel="Terug naar Chats" (back)="closeChat()" [host]="openingHost()" />
-      <div class="mail-loading" role="status" aria-label="Chat openen"><app-skeleton kind="lines" [rows]="7" /></div>
+      <div class="ml-head__row">
+        @if (meldingen) {
+          <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" (click)="closeNotices()"><app-mail-icon name="back" [size]="24" /></button>
+        } @else {
+          <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Toon alleen' : 'Meer'" [class.is-on]="narrowed().length > 0"
+                  (click)="openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" [size]="22" /></button>
+        }
+        <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ heading() }}</b>@if (compact() && !meldingen) { <small>{{ viewWord() }}</small> }</span>
+        <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" [size]="22" /></button>
+        @if (!meldingen) {
+          <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" [disabled]="!hasMailbox()" (click)="store.compose()">
+            <app-mail-icon name="compose" [size]="22" /></button>
+        }
+      </div>
     }
-  </div>
-}
+  </header>
 
-<!-- A chat as a screen of its own (a phone, Enrosed Mail's detail column): ONE header, its bar. The name over the
-     who-line is one button (the card, or Koppelen), then Afgehandeld or Terugzetten and the '…'. Inside the app the
-     same comes from the descriptor (chatHost). -->
-<ng-template #chatScreen let-key>
-  <app-ios-nav [title]="chatTitle()" [largeTitle]="false" [titleView]="true" [backLabel]="detailRole ? null : ''" backAriaLabel="Terug naar Chats" (back)="closeChat()"
-               [host]="chatHost()" (hostAction)="chatAction($event)">
-    <button titleView class="mail-who" type="button" (click)="chat.openWho()">
-      <b class="mail-who__name">{{ chatTitle() }}</b>
-      @if (chat.row(); as who) { <small class="mail-who__line">{{ chat.whoLine(who) }}</small> }
-    </button>
-    <span trail class="ios-glass-group">
-      <button class="ios-circle" type="button" [attr.aria-label]="chat.row()?.archived ? 'Terugzetten' : 'Afgehandeld'" [disabled]="!chat.detail()" (click)="archiveOpen(chat)">
-        <app-icon [name]="chat.row()?.archived ? 'restore' : 'tick'" [size]="21" /></button>
-      <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="chat.openMore(null)"><app-icon name="more" [size]="22" /></button>
-    </span>
-  </app-ios-nav>
-  <app-inbox-chat #chat [chatKey]="key" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
-                  (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" />
-</ng-template>
-
-<!-- The phone's and the split's list: the search, one line of chips, the Meldingen row on top of Chats, the rows; a
-     search adds what it found in Meldingen and in the mails. -->
-<ng-template #listBody>
-  @let side = split();
-  @let openKey = chatKey();
-  <div class="ios-search mail-search">
-    <div class="ios-search__field">
-      <app-icon name="search" [size]="17" />
-      <!-- The list follows the words as they are typed: the keyboard's search key only puts the keyboard away. -->
-      <input type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="searchHint()" aria-label="Zoek in de chats"
-             [value]="query()" (input)="search($any($event.target).value)" (keydown.enter)="$any($event).isComposing || $any($event.target).blur()" />
-      <!-- Clearing keeps the cursor where it was (a focused field keeps the keyboard). -->
-      @if (query()) {
-        <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="search('')">
-          <app-icon name="close" [size]="16" /></button>
-      }
-    </div>
-  </div>
-  <!-- One line of chips that scrolls sideways when it does not fit: what narrows the list first (each takes itself
-       away), then the views with their figures; the pressed view is scrolled into sight. -->
-  <div class="ios-chips mail-chips" role="group" aria-label="Welke chats" #chips>
-    @for (chip of narrowed(); track chip.key) {
-      <a class="ios-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
-         [attr.aria-label]="chip.label + ' niet meer als filter'"><span class="mail-chip__label">{{ chip.label }}</span><app-icon name="close" [size]="13" /></a>
+  <div mfList class="ml-scroll mf-scroll" #scroller id="mail-rows" [class.is-swapping]="swapping()" [attr.aria-busy]="loading()">
+    @if (!desk && !compact() && !searchOpen()) { <h1 class="ml-title" #largetitle>{{ heading() }}</h1> }
+    @if (!compact()) {
+      <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views. -->
+      <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips>
+        @for (chip of narrowed(); track chip.key) {
+          <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
+             [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
+        }
+        @for (option of chipShows(); track option.id) {
+          <a class="mu-chip" data-view [attr.aria-pressed]="show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
+             [replaceUrl]="true">{{ option.chip }}@if (countOf(option.id); as n) {<i>{{ n }}</i>}</a>
+        }
+      </div>
     }
-    @for (option of chipShows(); track option.id) {
-      <a class="ios-chip" data-view [attr.aria-pressed]="show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge" [replaceUrl]="true">
-        {{ option.chip }}@if (countOf(option.id); as n) {<span class="mail-chip__n"> {{ n }}</span>}</a>
-    }
-  </div>
-  <ng-container *ngTemplateOutlet="banners" />
-  <div class="mail-phone__rows" id="mail-rows" [class.is-swapping]="swapping()" [attr.aria-busy]="loading()">
     @if (pinned()) {
       <!-- Meldingen: automatic senders, newsletters, our own system mail. A screen of its own, pushed (back 'Chats'). -->
-      <div class="ios-group mail-rows mail-pin">
-        <a class="ios-cell ibx-row mail-pin__row" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null }" queryParamsHandling="merge"
-           [attr.aria-label]="store.unreadNotices() ? 'Meldingen, ' + store.unreadNotices() + ' ongelezen' : 'Meldingen'">
-          <app-inbox-avatar name="Meldingen" kind="NOTIFICATION" [size]="46" />
-          <span class="ibx-row__body"><span class="ibx-row__name">Meldingen</span></span>
-          @if (store.unreadNotices(); as n) { <span class="mail-pin__n" aria-hidden="true">{{ n > 99 ? '99+' : n }}</span> }
-        </a>
-      </div>
+      <a class="ml-row ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }" queryParamsHandling="merge"
+         [attr.aria-label]="store.unreadNotices() ? 'Meldingen, ' + store.unreadNotices() + ' ongelezen' : 'Meldingen'">
+        <span class="ml-row__mark ml-row__mark--pin"><span class="ml-pin-mark"><app-mail-icon name="bell" [size]="22" /></span></span>
+        <span class="ml-row__body">
+          <span class="ml-row__top"><span class="ml-row__name">Meldingen</span></span>
+          <span class="ml-row__bottom"><span class="ml-row__preview mu-clamp-1">Automatische mail en nieuwsbrieven</span>
+            @if (store.unreadNotices(); as n) { <span class="mu-count mu-count--grey" aria-hidden="true">{{ n > 99 ? '99+' : n }}</span> }</span>
+        </span>
+      </a>
     }
+    <ng-container *ngTemplateOutlet="banners" />
     <ng-container *ngTemplateOutlet="states" />
     @if (rows().length) {
-      <div class="ios-group mail-rows">
+      <div class="ml-rows">
         @for (row of rows(); track row.key) {
-          <!-- To the right: Afgehandeld (a full swipe does it). To the left: read or unread, and the row's menu. -->
-          <div class="ios-swipe" appSwipeActions #swipe="swipeActions" [swipeStart]="1" [swipeEnd]="2" swipeFull="start" (swipeCommit)="swiped(row, $event); swipe.close()">
+          <!-- To the right: Afgehandeld (a full swipe does it). To the left: read or unread, and the row's menu. Touch only. -->
+          <div class="ios-swipe ml-swipe" appSwipeActions #swipe="swipeActions" [swipeStart]="1" [swipeEnd]="2" swipeFull="start" (swipeCommit)="swiped(row, $event); swipe.close()">
             <div class="ios-swipe__actions ios-swipe__actions--start">
               @if (row.archived) {
-                <button class="ios-swipe__btn tone-amber" type="button" (click)="archiveRow(row, false); swipe.close()"><app-icon name="restore" [size]="20" />Terugzetten</button>
+                <button class="ios-swipe__btn ml-swipe__btn--done" type="button" (click)="archiveRow(row, false); swipe.close()"><app-mail-icon name="restore" [size]="22" />Terugzetten</button>
               } @else {
-                <button class="ios-swipe__btn tone-green" type="button" (click)="archiveRow(row, true); swipe.close()"><app-icon name="tick" [size]="20" />Afgehandeld</button>
+                <button class="ios-swipe__btn ml-swipe__btn--done" type="button" (click)="archiveRow(row, true); swipe.close()"><app-mail-icon name="check" [size]="22" />Afgehandeld</button>
               }
             </div>
             <div class="ios-swipe__actions ios-swipe__actions--end">
-              <button class="ios-swipe__btn tone-blue" type="button" (click)="toggleRead(row); swipe.close()"><app-icon name="mail" [size]="20" />{{ row.unread > 0 ? 'Gelezen' : 'Ongelezen' }}</button>
-              <button class="ios-swipe__btn tone-grey" type="button" aria-haspopup="dialog" (click)="openRowMenu(null, row); swipe.close()"><app-icon name="more" [size]="20" />Meer</button>
+              <button class="ios-swipe__btn ml-swipe__btn--read" type="button" (click)="toggleRead(row); swipe.close()"><app-mail-icon name="mail" [size]="22" />{{ row.unread > 0 ? 'Gelezen' : 'Ongelezen' }}</button>
+              <button class="ios-swipe__btn ml-swipe__btn--more" type="button" aria-haspopup="menu" (click)="openRowMenu(null, row); swipe.close()"><app-mail-icon name="more" [size]="22" />Meer</button>
             </div>
             <div class="ios-swipe__row">
-              <a class="ios-cell ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="side && row.key === openKey" routerLink="/mail" [queryParams]="{ chat: row.key, m: null }"
-                 queryParamsHandling="merge" [replaceUrl]="rowReplaces()" [attr.data-row]="row.key">
+              <a class="ml-row ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="beside() && row.key === openKey" routerLink="/mail"
+                 [queryParams]="{ chat: row.key, m: null, kaart: null }" queryParamsHandling="merge" [replaceUrl]="rowReplaces()" [attr.aria-current]="row.key === openKey ? 'true' : null"
+                 [attr.data-row]="row.key" (contextmenu)="openRowMenu($event, row)">
                 <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
               </a>
+              <span class="ml-row__hover">
+                <button class="ml-row__act" type="button" tabindex="-1" [attr.aria-label]="(row.archived ? 'Terugzetten: ' : 'Afgehandeld: ') + row.name"
+                        [attr.title]="row.archived ? 'Terugzetten' : 'Afgehandeld'" (click)="doneByPointer(row)"><app-mail-icon [name]="row.archived ? 'restore' : 'check'" [size]="18" /></button>
+                <button class="ml-row__act" type="button" tabindex="-1" aria-haspopup="menu" [attr.aria-label]="'Meer: ' + row.name" title="Meer"
+                        (click)="openRowMenu(null, row, $any($event.currentTarget))"><app-mail-icon name="down" [size]="18" /></button>
+              </span>
             </div>
           </div>
         }
@@ -248,114 +109,147 @@
       <ng-container *ngTemplateOutlet="moreRows" />
     }
     @if (notices().length) {
-      <section class="ios-section mail-hits" aria-labelledby="mail-notices-title">
-        <div class="ios-section__head"><h2 id="mail-notices-title">In Meldingen</h2></div>
-        <div class="ios-group mail-rows">
-          @for (row of notices(); track row.key) {
-            <a class="ios-cell ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="side && row.key === openKey" routerLink="/mail" [queryParams]="{ chat: row.key, m: null }"
-               queryParamsHandling="merge" [replaceUrl]="rowReplaces()" [attr.data-row]="row.key">
-              <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
-            </a>
-          }
-        </div>
-        <ng-container *ngTemplateOutlet="noticesMore" />
+      <section class="ml-group" aria-labelledby="mail-notices-title">
+        <h2 class="ml-group__head" id="mail-notices-title">In Meldingen</h2>
+        @for (row of notices(); track row.key) {
+          <a class="ml-row ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="beside() && row.key === openKey" routerLink="/mail"
+             [queryParams]="{ chat: row.key, m: null, kaart: null }" queryParamsHandling="merge" [replaceUrl]="rowReplaces()" [attr.data-row]="row.key">
+            <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
+          </a>
+        }
+        @if (moreNotices()) {
+          <div class="ml-more"><a class="mu-btn" routerLink="/mail" [queryParams]="{ soort: 'meldingen', q: foundWords(), toon: null, chat: null, m: null }"
+                                  queryParamsHandling="merge">Meer in Meldingen</a></div>
+        }
       </section>
     }
     @if (hitGroups().length) {
-      <section class="ios-section mail-hits" aria-labelledby="mail-hits-title">
-        <div class="ios-section__head"><h2 id="mail-hits-title">In mails</h2></div>
-        <div class="ios-group mail-rows">
-          @for (item of hitGroups(); track item.hit.chatKey) {
-            <a class="ios-cell ibx-row ibx-row--hit" [class.is-current]="side && item.hit.chatKey === openKey" routerLink="/mail"
-               [queryParams]="{ chat: item.hit.chatKey, m: item.hit.messageId }" queryParamsHandling="merge" [replaceUrl]="rowReplaces()">
-              <ng-container *ngTemplateOutlet="hitBody; context: { $implicit: item }" />
-            </a>
-          }
-        </div>
+      <section class="ml-group" aria-labelledby="mail-hits-title">
+        <h2 class="ml-group__head" id="mail-hits-title">Berichten</h2>
+        @for (item of hitGroups(); track item.hit.chatKey) {
+          <a class="ml-row ml-row--hit" [class.is-current]="beside() && item.hit.chatKey === openKey" routerLink="/mail"
+             [queryParams]="{ chat: item.hit.chatKey, m: item.hit.messageId, kaart: null }" queryParamsHandling="merge" [replaceUrl]="rowReplaces()">
+            <app-inbox-avatar class="ml-row__mark" [name]="item.hit.chatName" [kind]="item.notice ? 'NOTIFICATION' : 'CONVERSATION'" [size]="40" />
+            <span class="ml-row__body">
+              <span class="ml-row__top">
+                <span class="ml-row__name">{{ item.hit.chatName }}@if (item.count > 1) {<span class="ml-row__about"> · {{ item.count }} mails</span>}</span>
+                <span class="ml-row__time">{{ item.time }}</span>
+              </span>
+              <!-- No white space between the pieces: a word found inside a word must stay one word. -->
+              <span class="ml-row__preview mu-clamp-2">@if (item.hit.direction === 'OUT') {<app-mail-icon class="ml-row__lead" name="tick" [size]="14" />}@for (part of item.parts; track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}</span>
+            </span>
+          </a>
+        }
       </section>
+    }
+  </div>
+
+  <!-- ===================================================================== the chat, in its seat -->
+  <!-- LEGACY r9 (11.2): the old chat scrolls in this seat (its desk mode, with its own head and writing bar); web-chat's
+       chat fills the seat instead. One instance for as long as ?chat= holds a key: another key re-uses it. -->
+  <div mfMain class="mf-chat ibx-pane" [attr.aria-label]="openKey ? 'Chat' : null">
+    @if (openKey) {
+      <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()" [ownMore]="true"
+                      (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
+    } @else if (opening()) {
+      <div class="mu-skel ml-opening" role="status" aria-label="Chat openen"><i></i><i></i><i></i></div>
+    } @else {
+      <!-- Nothing chosen (two panes): the app's mark and what waits; never a chat opened by itself (that marks mail read). -->
+      <div class="ml-idle">
+        <span class="ml-idle__mark" aria-hidden="true"><app-mail-icon name="mail" [size]="30" /></span>
+        <h2 class="ml-idle__title">Enrosed Mail</h2>
+        <p class="ml-idle__line">{{ ready() && rows().length ? 'Kies een chat om te lezen en te antwoorden.' : '' }}</p>
+        @if (!meldingen && (countOf('UNREAD') || countOf('TO_ANSWER'))) {
+          <div class="ml-idle__waits">
+            @if (countOf('UNREAD'); as n) { <a class="mu-btn" routerLink="/mail" [queryParams]="{ toon: 'ongelezen' }" queryParamsHandling="merge" [replaceUrl]="true">{{ n }} ongelezen</a> }
+            @if (countOf('TO_ANSWER'); as n) { <a class="mu-btn" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden' }" queryParamsHandling="merge" [replaceUrl]="true">{{ n }} te beantwoorden</a> }
+          </div>
+        }
+        @if (desk) { <p class="ml-idle__keys">C nieuw bericht · / zoeken · J K door de chats</p> }
+      </div>
+    }
+  </div>
+
+  <!-- ===================================================================== the relation card (&kaart=1) -->
+  <div mfDrawer class="ml-drawer">
+    @if (cardOpen() && openKey) {
+      @let who = chatView()?.row() ?? openRow();
+      <header class="ml-drawer__head mf-head">
+        <button class="mu-disc" type="button" [attr.aria-label]="beside() ? 'Relatiekaart sluiten' : 'Terug naar de chat'" (click)="closeCard()">
+          <app-mail-icon [name]="beside() ? 'close' : 'back'" [size]="beside() ? 20 : 24" /></button>
+        <b class="ml-drawer__title">{{ beside() ? 'Relatiekaart' : chatTitle() }}</b>
+      </header>
+      <div class="mf-scroll ml-drawer__body">
+        @if (who?.party; as party) {
+          @defer (on immediate) {
+            <app-crm-card mode="drawer" [type]="party.type" [id]="party.id" (closed)="closeCard()" (changed)="store.poll()" />
+          }
+        } @else if (chatView()?.detail(); as detail) {
+          @defer (on immediate) {
+            <app-crm-unknown-card [detail]="detail" [suggestion]="chatView()?.suggestion() ?? null" [finds]="chatView()?.finds() ?? []"
+                                  (link)="chatView()?.linkSuggested($event)" (choose)="chatView()?.pickMore('link')" (newContact)="chatView()?.newContact()"
+                                  (newCustomer)="chatView()?.newCustomer()" (closed)="closeCard()" />
+          }
+        }
+      </div>
+    }
+  </div>
+</app-mail-frame>
+
+<!-- The search field: desk under the head, always; touch in the head's place while searching. -->
+<ng-template #searchBox>
+  <div class="ml-search mu-field">
+    <app-mail-icon name="search" [size]="16" />
+    <!-- The list follows the words as they are typed: the keyboard's search key only puts the keyboard away. -->
+    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="searchHint()" aria-label="Zoek in de chats"
+           [value]="query()" (input)="search($any($event.target).value)" (keydown.escape)="clearSearch($event)"
+           (keydown.enter)="$any($event).isComposing || $any($event.target).blur()" />
+    @if (query()) {
+      <button class="ml-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="search('')">
+        <app-mail-icon name="close" [size]="16" /></button>
+    } @else if (desktop.active()) {
+      <kbd aria-hidden="true">/</kbd>
     }
   </div>
 </ng-template>
 
-<!-- 'Meer in Meldingen': the search gave as many Meldingen chats as it answers; the same words in Meldingen itself. -->
-<ng-template #noticesMore>
-  @if (moreNotices()) {
-    <div class="mail-more">
-      <a [class]="desktop.active() ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" routerLink="/mail"
-         [queryParams]="{ soort: 'meldingen', q: foundWords(), toon: null, chat: null, m: null }" queryParamsHandling="merge">Meer in Meldingen</a>
-    </div>
-  }
-</ng-template>
-
-<!-- The chat beside the list (desk, the open Duo), or what stands there while none is open. -->
-<ng-template #reading>
-  @if (chatKey(); as key) {
-    <app-inbox-chat #chat [chatKey]="key" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()" [ownMore]="true"
-                    (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" />
-  } @else if (opening()) {
-    <div class="mail-loading mail-loading--pane" role="status" aria-label="Chat openen"><app-skeleton kind="lines" [rows]="7" /></div>
-  } @else if (split()) {
-    <!-- The open Duo: a calm way in, never a chat opened by itself (opening one marks its mail read). -->
-    <div class="mail-pane__idle mail-calm">
-      <p class="mail-calm__hint">Kies een chat</p>
-      <div class="ios-group mail-calm__rows">
-        <a class="ios-cell mail-calm__row" routerLink="/mail" [queryParams]="{ toon: 'ongelezen', chat: null, m: null }" queryParamsHandling="merge" [replaceUrl]="true">
-          <span>Ongelezen</span><span class="mail-calm__n" [class.is-on]="countOf('UNREAD') > 0">{{ countOf('UNREAD') }}</span></a>
-        @if (!automatic()) {
-          <a class="ios-cell mail-calm__row" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden', chat: null, m: null }" queryParamsHandling="merge" [replaceUrl]="true">
-            <span>Te beantwoorden</span><span class="mail-calm__n" [class.is-on]="countOf('TO_ANSWER') > 0">{{ countOf('TO_ANSWER') }}</span></a>
-        }
-      </div>
-    </div>
-  } @else {
-    <div class="mail-pane__idle"><span class="mail-mark"><app-icon name="mail" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een chat' : '' }}</p></div>
-  }
-</ng-template>
-
 <!-- What stands above the rows when something needs saying: a broken connection, or that this is example mail. -->
 <ng-template #banners>
-  @let desk = desktop.active();
   @let info = store.summary();
   @if (info && info.needsReconnect > 0) {
-    <div [class]="desk ? 'wk-banner wk-banner--warn wk-banner--inset mail-note' : 'ios-banner mail-note'" role="status">
-      <span [class.wk-banner__text]="desk">{{ info.needsReconnect === 1 ? 'Een mailbox moet opnieuw gekoppeld worden.' : info.needsReconnect + ' mailboxen moeten opnieuw gekoppeld worden.' }}</span>
-      <a [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" routerLink="/mail/instellingen">Mailboxen</a>
-    </div>
+    <a class="mu-banner" routerLink="/mail/instellingen" role="status">
+      <span>{{ info.needsReconnect === 1 ? 'Een mailbox moet opnieuw gekoppeld worden.' : info.needsReconnect + ' mailboxen moeten opnieuw gekoppeld worden.' }}</span>
+      <app-mail-icon name="forward" [size]="16" /></a>
   } @else if (info?.demoOnly) {
-    <a class="mail-demo" routerLink="/mail/instellingen"><span class="wk-pill tone-plum">Voorbeeld</span><span>Gmail koppelen</span><app-icon name="chevron-right" [size]="14" /></a>
+    <a class="ml-demo" routerLink="/mail/instellingen"><span class="ml-demo__tag">Voorbeeld</span><span>Gmail koppelen</span><app-mail-icon name="forward" [size]="14" /></a>
   }
 </ng-template>
 
 <!-- Loading, a failed load and the empty list. -->
 <ng-template #states>
-  @let desk = desktop.active();
   @let info = store.summary();
   @if (listError(); as message) {
     @if (!rows().length) {
       <app-load-error title="De chats konden niet worden geladen" [message]="message" [busy]="loading()" (retry)="reload()" />
     } @else {
-      <div [class]="desk ? 'wk-banner wk-banner--danger wk-banner--inset mail-note' : 'ios-banner ios-banner--danger mail-note'" role="alert">
-        <span [class.wk-banner__text]="desk">{{ message }}</span>
-        <button [class]="desk ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button" (click)="reload(true)">Opnieuw</button>
-      </div>
+      <div class="mu-banner mu-banner--danger" role="alert"><span>{{ message }}</span>
+        <button class="mu-btn mu-btn--quiet" type="button" (click)="reload(true)">Opnieuw</button></div>
     }
   } @else if (!ready()) {
-    <div class="mail-loading" role="status" aria-label="Chats laden"><app-skeleton [kind]="desk ? 'list' : 'group'" [rows]="7" /></div>
+    <div class="mu-skel" role="status" aria-label="Chats laden"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   } @else if (!rows().length && !hitGroups().length && !notices().length) {
-    <div [class]="desk ? 'wk-empty mail-empty' : 'ios-empty mail-empty'">
+    <div class="mu-empty">
       @if (info && info.mailboxes === 0) {
-        <span class="mail-mark"><app-icon name="mail" [size]="26" /></span>
-        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen mailbox gekoppeld</h2>
-        <a [class]="desk ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--accent'" routerLink="/mail/instellingen">Mailbox koppelen</a>
+        <b>Nog geen mailbox gekoppeld</b>
+        <a class="mu-btn mu-btn--accent" routerLink="/mail/instellingen">Mailbox koppelen</a>
         @if (store.connections()?.demoAvailable) {
-          <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="addingDemo()" (click)="addDemo()">Voorbeeldmail bekijken</button>
+          <button class="mu-btn" type="button" [disabled]="addingDemo()" (click)="addDemo()">Voorbeeldmail bekijken</button>
         }
       } @else if (searching() || narrowed().length) {
-        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niets gevonden</h2>
-        @if (narrowed().length) { <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button> }
+        <b>Niets gevonden</b>
+        @if (narrowed().length) { <button class="mu-btn" type="button" (click)="clearFilters()">Filters wissen</button> }
       } @else {
-        <span class="mail-mark mail-mark--ok"><app-icon name="tick" [size]="26" /></span>
-        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">{{ emptyTitle() }}</h2>
+        <b>{{ emptyTitle() }}</b>
       }
     </div>
   }
@@ -363,71 +257,36 @@
 
 <ng-template #moreRows>
   @if (nextCursor()) {
-    <div #more class="mail-more">
-      @if (loadingMore()) { <app-skeleton kind="lines" [rows]="2" /> }
-      @else { <button [class]="desktop.active() ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="loadMore()">Meer laden</button> }
+    <div #more class="ml-more">
+      @if (loadingMore()) { <span class="ml-more__busy" role="status" aria-label="Meer chats laden"></span> }
+      @else { <button class="mu-btn" type="button" (click)="loadMore()">Meer laden</button> }
     </div>
   }
 </ng-template>
 
-<!-- One chat, both layouts, two lines: the mark, the name with the time; what the newest mail says (the reading's
-     line, else the subject and its first words, without the subject again when it was made from them) with the unread
-     count, else the reminder's day. A desk marks a star and a reminder with a small glyph; a phone tints the time of a
-     starred chat and names the reminder's day where the count would stand. -->
+<!-- One chat: the mark, the name with the time; what the newest mail says (the reading's line, else the subject and its
+     first words) with the unread count, else the reminder's day. A grey tick leads when the newest mail is ours, and
+     "Concept:" when a draft waits (decision 3). web-list rebuilds the row from view-models. -->
 <ng-template #rowBody let-row>
-  @let desk = desktop.active();
-  <app-inbox-avatar [name]="row.name" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="desk ? 38 : 46" />
-  <span class="ibx-row__body">
-    <span class="ibx-row__top">
-      <span class="ibx-row__name">{{ row.name }}</span>
-      @if (row.starred && desk) { <app-icon class="ibx-row__star" name="star-fill" [size]="13" /> }
-      <span class="ibx-row__time" [class.is-late]="lateOf(row)" [class.is-starred]="row.starred && !desk"
-            [attr.title]="lateOf(row) ? 'Wacht al langer dan twee dagen op ons antwoord' : null">{{ timeOf(row.lastMessageAt) }}</span>
+  <app-inbox-avatar class="ml-row__mark" [name]="row.name" [party]="row.party?.type ?? null" [kind]="row.kind" [size]="markSize()"
+                    [initials]="row.initials ?? null" [hue]="row.hue ?? null" />
+  <span class="ml-row__body">
+    <span class="ml-row__top">
+      <span class="ml-row__name">{{ row.name }}</span>
+      <span class="ml-row__time" [class.is-late]="lateOf(row)" [attr.title]="lateOf(row) ? 'Wacht al langer dan twee dagen op ons antwoord' : null">{{ timeOf(row.lastMessageAt) }}</span>
     </span>
-    <span class="ibx-row__sub">
-      <span class="ibx-row__subject">
-        @if (row.summary) { {{ row.summary }} }
-        @else { @if (row.lastDirection === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }{{ row.subject }}@if (snipOf(row); as snip) { <span class="ibx-row__snip">{{ row.subject ? ' · ' : '' }}{{ snip }}</span> } }
+    <span class="ml-row__bottom">
+      <span class="ml-row__preview mu-clamp-2">
+        @if (draftOf(row.key); as draft) {
+          <b class="ml-row__draft">Concept:</b> {{ draft }}
+        } @else {
+          @if (row.lastDirection === 'OUT') { <app-mail-icon class="ml-row__lead" name="tick" [size]="14" /> }
+          @if (row.summary) { {{ row.summary }} } @else { {{ row.subject }}@if (snipOf(row); as snip) {<span>{{ row.subject ? ' · ' : '' }}{{ snip }}</span>} }
+        }
       </span>
-      @if (row.urgent) { <span class="ibx-row__tag">Dringend</span> }
-      @if (row.hasAttachments) { <app-icon class="ibx-row__clip" name="clip" [size]="13" /> }
-      @if (pillOf(row); as pill) { <span class="wk-pill ibx-row__pill tone-grey">{{ pill }}</span> }
-      @if (row.unread > 0) { <span class="ibx-row__count" [attr.aria-label]="row.unread + ' ongelezen'">{{ row.unread > 99 ? '99+' : row.unread }}</span> }
-      @else if (reminderOf(row); as day) {
-        @if (desk) { <span class="ibx-row__clock" role="img" [attr.aria-label]="'Herinnering ' + day" [attr.title]="'Herinnering ' + day"><app-icon name="recent" [size]="14" /></span> }
-        @else { <span class="ibx-row__remind"><span class="sr-only">Herinnering </span>{{ day }}</span> }
-      }
+      @if (pillOf(row); as pill) { <span class="ml-row__pill">{{ pill }}</span> }
+      @if (row.unread > 0) { <span class="mu-count" [attr.aria-label]="row.unread + ' ongelezen'">{{ row.unread > 99 ? '99+' : row.unread }}</span> }
+      @else if (reminderOf(row); as day) { <span class="ml-row__remind"><app-mail-icon name="clock" [size]="14" /><span class="mu-sr">Herinnering </span>{{ day }}</span> }
     </span>
   </span>
 </ng-template>
-
-<!-- The mails one chat holds that the words found: whose chat, how many, the time of the newest; the line around the
-     words, marked; Meldingen's say so in one word. -->
-<ng-template #hitBody let-item>
-  <app-inbox-avatar [name]="item.hit.chatName" [kind]="item.notice ? 'NOTIFICATION' : 'CONVERSATION'" [size]="desktop.active() ? 38 : 46" />
-  <span class="ibx-row__body">
-    <span class="ibx-row__top">
-      <span class="ibx-row__name">{{ item.hit.chatName }}@if (item.count > 1) {<span class="ibx-row__about"> · {{ item.count }} mails</span>}</span>
-      <span class="ibx-row__time">{{ item.time }}</span>
-    </span>
-    <span class="ibx-row__sub">
-      <!-- No white space between the pieces: a word found inside a word must stay one word. -->
-      <span class="ibx-row__subject">@if (item.hit.direction === 'OUT') { <app-icon class="ibx-row__sent" name="reply" [size]="13" /> }@for (part of item.parts; track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}</span>
-      @if (item.notice) { <span class="wk-pill ibx-row__pill tone-grey">Melding</span> }
-    </span>
-  </span>
-</ng-template>
-
-<!-- Menus at host level, never inside a row (a swipe row is transformed: the kit's trap rule). One way out: the sheet's ×. -->
-@if (rowMenu(); as menu) {
-  <app-context-menu [title]="menu.row.name" [items]="rowMenuItems(menu.row)" [anchor]="menu.point" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pickRowMenu(menu, $event.id)" (closed)="rowMenu.set(null)" />
-}
-@if (reminderMenu(); as menu) {
-  <app-context-menu title="Herinner mij" [items]="reminderItems(menu.row)" [anchor]="menu.point" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pickReminder(menu.row, $event.id)" (closed)="reminderMenu.set(null)" />
-}
-@if (filterMenu() !== false) {
-  <app-context-menu title="Toon alleen" [items]="filterItems()" [anchor]="filterMenu() || null" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pickFilter($event.id)" (closed)="filterMenu.set(false)" />
-}

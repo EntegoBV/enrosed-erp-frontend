@@ -1,40 +1,115 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, computed, effect, inject } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { HostBridge } from '../../core/platform/host-bridge';
 
-/** How the mail app lays out a list beside a chat or a card on an open iPhone Duo. */
+/** The seven layouts of the mail app (web-architecture 2.2). */
+export type MailLayoutState = 'desk-wide' | 'desk' | 'laptop' | 'stack' | 'duo-side' | 'duo-up' | 'compact';
+/** How the relation card stands beside a chat: its own column, over the chat's right part, or a level of its own. */
+export type MailDrawerMode = 'beside' | 'over' | 'push';
+/** What a one-pane layout shows in front. */
+export type MailFront = 'list' | 'main' | 'drawer';
+/** @deprecated round 8: how the open iPhone Duo laid a list beside a chat. Read `MailLayout.state` instead. */
 export type MailSplit = 'hinge' | 'wide';
 
+/** The layouts with two panes side by side (list and main); the others show one at a time. */
+const TWO_PANES: ReadonlySet<MailLayoutState> = new Set(['desk-wide', 'desk', 'laptop', 'duo-side', 'duo-up']);
+
+/** What a mail frame reports while it is on screen (MailFrame), for the shell's attributes. */
+export interface MailFrameReport {
+  front: MailFront;
+  tabs: 'show' | 'hide';
+}
+
 /**
- * The mail split's layout (round 8): whether the open iPhone Duo shows the mail list beside a chat or a relation card.
- * - 'hinge': held sideways (DuoCanvas 'side'); the two meet on the hinge, the list's column ending at
- *   calc(var(--hinge-x) - var(--safe-l, 0px)) from the content's left edge.
- * - 'wide': upright (DuoCanvas 'up'); the list a 320 px column beside the chat (decision 2).
- * - null: one level at a time (folded, any other phone), on the desk, and in Enrosed Mail's detail web view
- *   (<html data-host-role="detail">: that view only ever shows the chat or the card).
- * <html data-mail-split="hinge|wide"> says the same to the mail stylesheets while a mail page is open; they compute the
- * columns inside their own rules (no variables here), and the mail pages register their joined screens themselves
- * (NavHistory.join). Lazy: only the mail pages inject it, never an initial-bundle file.
+ * The mail app's layout (round 9, web-architecture 2.2): one of seven states, first match wins, read through media
+ * query lists and DuoCanvas, never innerWidth.
+ *
+ * | state       | rule                                                                                         |
+ * | duo-side    | DuoCanvas.pose() 'side' (the open Duo held sideways)                                         |
+ * | duo-up      | DuoCanvas.pose() 'up', or a touch window 640-1023.98 px wide that is taller than wide         |
+ * | compact     | touch, landscape, under 500 px high (DuoCanvas.compact(), or the media query)                 |
+ * | desk-wide   | DesktopViewport.active() and 1440 px and wider                                               |
+ * | desk        | DesktopViewport.active() and 1280 px and wider                                               |
+ * | laptop      | DesktopViewport.active() and 900 px and wider                                                |
+ * | stack       | everything else: a phone, the folded Duo upright, a desk window under 900 px                 |
+ *
+ * Derived: `panes` (2 for desk-wide, desk, laptop, duo-side, duo-up), `drawer` (beside on desk-wide and desk, over on
+ * laptop, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter sends").
+ * Columns come from the state; manners from `pointer`: a narrow desk window is the stack with pointer manners.
+ *
+ * The shell (MailApp) writes the state on app-mail-app (data-layout, data-panes, data-input, data-front, data-tabs,
+ * data-hosted); `<html data-mail-layout>` carries it for the few rules outside the app while a /mail address is open.
+ * `split` and `<html data-mail-split>` stay for round 8's readers until web-proof removes them.
+ * Lazy: only mail files inject it, never an initial-bundle file.
  */
 @Injectable({ providedIn: 'root' })
 export class MailLayout {
   private readonly canvas = inject(DuoCanvas);
   private readonly desktop = inject(DesktopViewport);
-  private readonly root = inject(DOCUMENT).documentElement;
+  private readonly bridge = inject(HostBridge);
+  private readonly doc = inject(DOCUMENT);
+  private readonly root = this.doc.documentElement;
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
-  readonly split: Signal<MailSplit | null> = computed(() => {
+  private readonly wide = this.media('(min-width: 1440px)');
+  private readonly mid = this.media('(min-width: 1280px)');
+  private readonly narrow = this.media('(min-width: 900px)');
+  private readonly upright = this.media('(hover: none) and (min-width: 640px) and (max-width: 1023.98px) and (orientation: portrait)');
+  private readonly low = this.media('(hover: none) and (orientation: landscape) and (max-height: 499.98px)');
+  private readonly fine = this.media('(hover: hover) and (pointer: fine)');
+  private readonly installed = this.media('(display-mode: standalone)');
+
+  /** Inside the native host (the ERP's iOS app): the native bars carry title, back, actions and tabs. */
+  readonly hosted: boolean = this.bridge.present;
+
+  readonly state: Signal<MailLayoutState> = computed(() => {
     const pose = this.canvas.pose();
-    if (this.desktop.active() || this.root.getAttribute('data-host-role') === 'detail') return null;
-    return pose === 'side' ? 'hinge' : pose === 'up' ? 'wide' : null;
+    if (pose === 'side') return 'duo-side';
+    if (pose === 'up' || this.upright()) return 'duo-up';
+    if (this.canvas.compact() || this.low()) return 'compact';
+    if (this.desktop.active()) {
+      if (this.wide()) return 'desk-wide';
+      if (this.mid()) return 'desk';
+      if (this.narrow()) return 'laptop';
+    }
+    return 'stack';
+  });
+  readonly panes: Signal<1 | 2> = computed(() => (TWO_PANES.has(this.state()) ? 2 : 1));
+  readonly drawer: Signal<MailDrawerMode> = computed(() => {
+    const state = this.state();
+    return state === 'desk-wide' || state === 'desk' ? 'beside' : state === 'laptop' ? 'over' : 'push';
+  });
+  /** A mouse or a trackpad: hover chevrons, right-click menus, "Enter sends". */
+  readonly pointer: Signal<boolean> = this.fine;
+  /** The home-screen app (no browser bar): the frame's own edge swipe goes back there (web-architecture 7.3). */
+  readonly standalone: Signal<boolean> = computed(() => this.installed() || (this.doc.defaultView?.navigator as { standalone?: boolean } | undefined)?.standalone === true);
+  /** A rail at the left (desk, laptop, the open Duo held sideways, compact) instead of a tab bar; never inside the host. */
+  readonly rail: Signal<boolean> = computed(() => !this.hosted && this.state() !== 'stack' && this.state() !== 'duo-up');
+
+  /** What the mail frame on screen reports; null while the routed place has no frame (a round-8 place). */
+  private readonly report = signal<MailFrameReport | null>(null);
+  private reporter: object | null = null;
+  /** What a one-pane layout shows in front (the list when no frame reports). */
+  readonly front: Signal<MailFront> = computed(() => this.report()?.front ?? 'list');
+  /** Whether a one-pane layout shows the tab bar now. */
+  readonly tabs: Signal<'show' | 'hide'> = computed(() => this.report()?.tabs ?? 'show');
+  /** A mail frame is on screen (a round-9 place): the LEGACY rules of mail-frame.scss do not apply. */
+  readonly framed: Signal<boolean> = computed(() => this.report() !== null);
+
+  /** @deprecated round 8: 'hinge' (duo-side), 'wide' (duo-up), else null. Read `state`. */
+  readonly split: Signal<MailSplit | null> = computed(() => {
+    const state = this.state();
+    return state === 'duo-side' ? 'hinge' : state === 'duo-up' ? 'wide' : null;
   });
 
-  /** The settled URL: the mark stays on <html> only while a mail page is open (the service outlives the mail app). */
+  /** The settled URL: the marks stay on <html> only while a mail page is open (the service outlives the mail app). */
   private readonly url = toSignal(
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd), map((event) => event.urlAfterRedirects)),
     { initialValue: this.router.url },
@@ -42,10 +117,38 @@ export class MailLayout {
 
   constructor() {
     effect(() => {
-      const split = this.split();
       const mail = /^\/mail(?:[/?#]|$)/.test(this.url());
+      const split = this.split();
+      if (mail) this.root.setAttribute('data-mail-layout', this.state());
+      else this.root.removeAttribute('data-mail-layout');
       if (split && mail) this.root.setAttribute('data-mail-split', split);
       else this.root.removeAttribute('data-mail-split');
     });
+  }
+
+  /** The frame on screen says what it shows (MailFrame only); `owner` is the frame, so a leaving frame never clears a newer one's report. */
+  setReport(owner: object, report: MailFrameReport | null): void {
+    if (report === null) {
+      if (this.reporter !== owner) return;
+      this.reporter = null;
+      this.report.set(null);
+      return;
+    }
+    this.reporter = owner;
+    const before = this.report();
+    if (!before || before.front !== report.front || before.tabs !== report.tabs) this.report.set(report);
+  }
+
+  /** A media query as a signal, kept for the service's life (the root injector's). */
+  private media(query: string): Signal<boolean> {
+    const view = this.doc.defaultView;
+    const list = view && typeof view.matchMedia === 'function' ? view.matchMedia(query) : null;
+    const value = signal(list?.matches ?? false);
+    if (list) {
+      const change = (event: MediaQueryListEvent): void => value.set(event.matches);
+      list.addEventListener('change', change);
+      this.destroyRef.onDestroy(() => list.removeEventListener('change', change));
+    }
+    return value.asReadonly();
   }
 }

@@ -26,10 +26,12 @@ import { Skeleton } from '../../shared/skeleton';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
-import { ChatComposer, ChatDrafts } from './chat-composer';
+import { ChatComposer } from './chat-composer';
 import { guessLanguage, sameText } from './chat-language';
-import { ChatReaderSheet } from './chat-reader-sheet';
-import { NOTE_ICON, NOTE_LABEL, firstName, relationLink, taskWhen, telHref, type TemplateFacts } from './crm-model';
+import { ChatReader } from './chat/chat-reader';
+import { ChatDrafts } from './data/chat-drafts';
+import { MailOutbox, type OutboxEntry } from './data/mail-outbox';
+import { NOTE_ICON, NOTE_LABEL, firstName, taskWhen, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxBody } from './inbox-body';
@@ -38,6 +40,7 @@ import {
   attachmentIcon, clockTime, dayLabel, dayOf, dayWords, documentWord, euroWords, momentFacts, momentIcon, momentNote, momentRoute, momentTitle, momentTone,
   parseAddresses, partyRoute, restatesSubject, shiftDay, shortName, todayIso, workday,
 } from './inbox-model';
+import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
 
 /** One mail as the chat draws it. */
@@ -212,7 +215,7 @@ const DOC_MOMENT_MS = 15 * 60_000;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, InboxBody, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet,
-    CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReaderSheet,
+    CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
   ],
   host: { '[class.is-paned]': 'paned()' },
   templateUrl: './inbox-chat.html',
@@ -243,6 +246,14 @@ export class InboxChat {
   readonly changed = output<ChatRow>();
   readonly moved = output<ChatKey>();
   readonly closed = output<void>();
+  /* LEGACY r9 (web-architecture 11.2, frozen interface 4.14): the head's back chevron (one pane) and its name area (the card drawer). */
+  readonly back = output<void>();
+  readonly card = output<void>();
+  /** LEGACY r9: one pane (the back chevron shows), and the chat's open sends (plain lines above the bar, with their undo). */
+  private readonly layout = inject(MailLayout);
+  readonly outbox = inject(MailOutbox);
+  readonly onePane = computed(() => this.layout.panes() === 1);
+  readonly outboxLines = computed<readonly OutboxEntry[]>(() => this.outbox.pending(this.detail()?.chat.key ?? this.chatKey()));
 
   /** The chat as the server last gave its newest page: who it is with, and what only that page carries. */
   readonly detail = signal<ChatDetail | null>(null);
@@ -1839,18 +1850,41 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ who it is: the card, Koppelen */
 
-  /** The name in the head: the relation's card, or Koppelen for an address nobody linked yet. */
+  /**
+   * The name in the head (LEGACY r9): the card drawer beside the chat (the place opens it: &kaart=1) for a relation and
+   * for an address nobody linked yet (its drawer offers Koppelen). It no longer navigates to Relaties.
+   * @deprecated round 9: the head emits `card`.
+   */
   openWho(): void {
-    const row = this.row();
-    if (!row) return;
-    if (row.party) this.openCard();
-    else if (this.detail() && row.kind === 'CONVERSATION') this.linkOpen.set(true);
+    if (this.row()) this.card.emit();
   }
 
-  /** The relation's card in the CRM: who they are, their money and everything that happened. */
+  /** The relation card (the "…"'s Relatiekaart): the drawer beside the chat (LEGACY r9: `card`, the place opens it). */
   openCard(): void {
-    const party = this.row()?.party;
-    if (party) void this.router.navigate(relationLink(party.type, party.id));
+    if (this.row()) this.card.emit();
+  }
+
+  /* ------------------------------------------------------------ LEGACY r9: the open sends, as plain lines above the bar */
+
+  /** Seconds left of a held send's undo window ("Ongedaan maken · 8 s"). */
+  secondsLeft(entry: OutboxEntry): number {
+    return Math.max(0, Math.ceil((entry.holdEndsAt - this.outbox.now()) / 1000));
+  }
+
+  /** "Ongedaan maken": the send is taken back and its text, subject, recipients and files are in the bar again. */
+  async undoSend(entry: OutboxEntry): Promise<void> {
+    const back = await this.outbox.undo(entry.clientId);
+    if (back) this.composer()?.takeBack(back);
+  }
+
+  retrySend(entry: OutboxEntry): void {
+    void this.outbox.retry(entry.clientId);
+  }
+
+  /** "Bewerken" (failed) and "Wissen" (may have left): off the screen, the text back in the bar. */
+  async editSend(entry: OutboxEntry): Promise<void> {
+    const back = await this.outbox.discard(entry.clientId);
+    if (back && entry.state === 'FAILED') this.composer()?.takeBack(back);
   }
 
   /** One tap on the proposal: the chat's mail and this address belong to that relation from now on. */

@@ -1,0 +1,19 @@
+/* Enrosed Mail, round 9: the two glass recipes as mixins (web-architecture 3.5). Emits nothing by itself: a stylesheet
+   that needs them writes `@use '<path>/ui/styles/mail-glass' as *;`. The element gets position and z-index from its own
+   rule. The token block turns --em-glass-fill into the solid stand-in and the filter into none under
+   prefers-reduced-transparency and where backdrop-filter is missing.
+   Rules: the blur is on ::before, never on the element (a blurred bar is no ancestor of anything: it traps no fixed
+   child); at most three blurred elements on screen (the chat header or the list's collapsed bar, the writing field or
+   the tab bar, one open overlay); nothing that scrolls is blurred. */
+@mixin m-glass {
+  background: transparent;
+  &::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter);
+    border: var(--em-glass-edge); box-shadow: var(--em-sh-float);
+  }
+}
+/* Looks like glass, has no filter: day labels, capsules, the jump button, the plus disc, the undo bar's kin. */
+@mixin m-capsule {
+  background: var(--em-c-capsule); border: var(--em-glass-edge); box-shadow: var(--em-sh-float);
+}

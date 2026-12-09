@@ -91,6 +91,10 @@ export class CrmCard {
   readonly changed = output<void>();
   /** The relation's name, once it is known (the phone names its bar after it). */
   readonly named = output<string>();
+  /* LEGACY r9 (web-architecture 8.1, frozen in wave 1): where the card stands (the Relaties page, or the drawer beside a
+     chat) and the drawer's close. web-crm gives them their meaning; until then `mode` is ignored and `closed` never fires. */
+  readonly mode = input<'page' | 'drawer'>('page');
+  readonly closed = output<void>();
 
   readonly filters: readonly { id: TimelineFilter; label: string }[] = [
     { id: 'ALL', label: 'Alles' }, { id: 'MAIL', label: 'Mail' }, { id: 'DOCS', label: 'Documenten' }, { id: 'NOTES', label: 'Notities' },

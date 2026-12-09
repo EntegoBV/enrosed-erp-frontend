@@ -9,11 +9,10 @@ import type { MailSection } from './mail-store';
  * mail workspace's tab bar, the mail root's back and the compose button. Type imports only: this stays in the lazy
  * mail chunk, never imported from the ERP shell.
  *
- * Three hosts read the same pages:
- * - Enrosed (app 'erp'): the mail app is a workspace with four tabs of its own (tabBar 'mail' with workspaceTabs) and
- *   a back to where the person came from;
- * - Enrosed Mail (app 'mail'): the tabs are native, so the roots send tabBar 'mail' without tabs and no back;
- * - Enrosed Mail's detail column (role 'detail'): a chat, the picker, a card or the settings alone, tabBar 'hidden'.
+ * One host reads these pages: Enrosed, the ERP's iOS app (app 'erp'), where the mail app is a workspace with four tabs
+ * of its own (tabBar 'mail' with workspaceTabs) and a back to where the person came from. Round 9 removed what only
+ * served round 8's web views inside the native Enrosed Mail app (its 'detail' column and its native tabs): round 9's
+ * Enrosed Mail is native without web pages (decision 29, web-architecture 9.4).
  */
 
 /** The SF Symbols of the mail pages' items. */
@@ -44,13 +43,10 @@ const MAIL_TABS: readonly { id: MailSection; label: string; symbol: string; url:
 ];
 
 /**
- * The tab bar of a mail page, to spread into its descriptor. In Enrosed the four tabs, with the one mail number on
- * Chats (unread chats with people) and the tasks due on Opvolgen, each only from 1; in Enrosed Mail the tabs are
- * native ('mail', no tabs); its detail column has none ('hidden').
+ * The tab bar of a mail page, to spread into its descriptor: the four tabs, with the one mail number on Chats (unread
+ * chats with people) and the tasks due on Opvolgen, each only from 1. (`bridge` stays in the signature for its callers.)
  */
-export function mailWorkspace(bridge: HostBridge, summary: InboxSummary | null, active: MailSection): { tabBar: HostTabBar; workspaceTabs?: HostTab[] } {
-  if (bridge.role === 'detail') return { tabBar: 'hidden' };
-  if (bridge.app === 'mail') return { tabBar: 'mail' };
+export function mailWorkspace(_bridge: HostBridge, summary: InboxSummary | null, active: MailSection): { tabBar: HostTabBar; workspaceTabs?: HostTab[] } {
   const badges: Partial<Record<MailSection, number>> = { inbox: summary?.unreadChats, tasks: summary?.tasksDue };
   return {
     tabBar: 'mail',
@@ -65,11 +61,9 @@ export function mailWorkspace(bridge: HostBridge, summary: InboxSummary | null, 
 
 /**
  * The back of a mail root (Chats, Relaties, Opvolgen, Offertes) in Enrosed: to the ERP screen the person came from,
- * by its name ('Meer', 'Voorraad', 'Verkooporder'). None in Enrosed Mail, which is an app of its own, and none in its
- * detail column.
+ * by its name ('Meer', 'Voorraad', 'Verkooporder').
  */
-export function mailRootBack(bridge: HostBridge, ret: WorkspaceReturn): HostBack | null {
-  if (bridge.app === 'mail' || bridge.role === 'detail') return null;
+export function mailRootBack(_bridge: HostBridge, ret: WorkspaceReturn): HostBack | null {
   const label = ret.label();
   return { label: label.charAt(0).toLocaleUpperCase('nl') + label.slice(1), url: ret.phoneUrl() };
 }

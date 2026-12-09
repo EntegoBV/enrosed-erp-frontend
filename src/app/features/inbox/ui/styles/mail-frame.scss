@@ -1,0 +1,198 @@
+/* ==========================================================================
+   Enrosed Mail, round 9: the shell and the frame (web-architecture 2, 7, 9.2). Carried by MailApp (encapsulation
+   off); every selector starts with app-mail-app. The columns key on app-mail-app[data-layout] (seven states, written
+   from MailLayout); the panes on app-mail-frame[data-front]. No bare width media query here: widths come from the
+   tokens (the reference's list steps live in mail-tokens.scss under .mail--desk) and from the states.
+   ========================================================================== */
+
+/* ---- the box: fixed to the visual viewport (MailViewport writes --mf-vvt and --mf-vvh), the document never scrolls */
+app-mail-app {
+  --mf-rail-w: 0px; --mf-list-w: 100%; --mf-drawer-w: 0px;
+  --mt-head-h: calc(var(--em-sz-chat-header) + var(--safe-t, 0px));
+  --tabbar-h: 0px;
+  position: fixed; z-index: 1; left: 0; right: 0; top: var(--mf-vvt, 0px); height: var(--mf-vvh, 100dvh);
+  display: grid; grid-template-columns: var(--mf-rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  padding: 0 var(--safe-r, 0px) 0 var(--safe-l, 0px); overflow: hidden;
+  background: var(--em-c-surface); color: var(--em-c-ink);
+  font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
+  -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+app-mail-app :is(button, input, textarea, select) { font: inherit; }
+app-mail-app > :is(app-chat-picker, app-mail-icon-sprite) { display: contents; }
+app-mail-app .mi-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+app-mail-app .mi { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+app-mail-app .mi-host { display: inline-flex; flex: none; }
+
+/* ---- the seven states: rail, list and drawer widths (web-architecture 2.3) */
+app-mail-app:is([data-layout='desk-wide'], [data-layout='desk'], [data-layout='laptop']) {
+  --mf-rail-w: var(--em-sz-rail); --mf-list-w: var(--em-sz-list); --mf-drawer-w: var(--em-sz-drawer);
+}
+/* The open Duo held sideways: rail + list end on the hinge (the one constant of DuoCanvas). */
+app-mail-app[data-layout='duo-side'] { --mf-rail-w: var(--em-sz-rail-narrow); --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l, 0px)); }
+app-mail-app[data-layout='duo-up'] { --mf-list-w: var(--em-sz-duo-upright-list); }
+/* compact: a 56 px rail of glyphs only (web-architecture 2.3, [P]: the first look decides). */
+app-mail-app[data-layout='compact'] { --mf-rail-w: 56px; }
+/* Inside the native host the strip and the tab bar are native: no rail, no tab bar. */
+app-mail-app[data-hosted] { --mf-rail-w: 0px; }
+app-mail-app[data-hosted][data-layout='duo-side'] { --mf-list-w: calc(var(--hinge-x) - var(--safe-l, 0px)); }
+
+/* ---- the navigation: a rail */
+app-mail-app app-mail-nav { grid-column: 1; grid-row: 1; position: relative; z-index: 4; min-width: 0; min-height: 0; }
+app-mail-app[data-hosted] app-mail-nav { display: none; }
+app-mail-app .mn { height: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--em-sp-4);
+  padding: calc(var(--safe-t, 0px) + 12px) 0 calc(var(--safe-b, 0px) + 12px); background: var(--em-c-rail); border-right: 1px solid var(--em-c-hairline); }
+app-mail-app .mn__brand { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: var(--em-sp-12); border-radius: 10px;
+  background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-mail-app :is(.mn__places, .mn__foot) { display: flex; flex-direction: column; align-items: center; gap: var(--em-sp-4); }
+app-mail-app .mn__places { flex: 1; }
+app-mail-app .mn__item { position: relative; display: grid; place-items: center; width: var(--em-sz-rail-item); height: var(--em-sz-rail-item);
+  border-radius: var(--em-r-tint); color: var(--em-c-ink2); text-decoration: none;
+  transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out; }
+app-mail-app .mn__item .mi { width: 22px; height: 22px; }
+app-mail-app .mn__glyph { position: relative; display: grid; place-items: center; }
+app-mail-app .mn__item:active { background: var(--em-c-pressed); transform: scale(var(--em-press-scale)); }
+app-mail-app .mn__item.is-on { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-mail-app .mn__item:focus-visible, app-mail-app .mn__brand:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-mail-app .mn__label { display: none; }
+app-mail-app .mn__count { position: absolute; top: -6px; left: calc(100% - 7px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--em-r-capsule);
+  background: var(--em-c-accent); color: var(--em-c-on-accent); box-shadow: 0 0 0 2px var(--em-c-rail);
+  font: var(--em-fw-bold) var(--em-fs-micro)/16px var(--em-font); text-align: center; font-variant-numeric: tabular-nums; }
+app-mail-app .mn__dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--em-c-amber); box-shadow: 0 0 0 2px var(--em-c-rail); }
+@media (hover: hover) {
+  app-mail-app .mn__item:not(.is-on):hover { background: var(--em-c-hover); }
+  app-mail-app .mn__item::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; z-index: 5; height: 28px; padding: 0 10px;
+    border-radius: var(--em-r-capsule); background: var(--em-c-ink); color: var(--em-c-on-accent); font: var(--em-fw-regular) var(--em-fs-caption)/28px var(--em-font);
+    white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(-50%); transition: opacity var(--em-t-quick) var(--em-ease) 0s; }
+  app-mail-app .mn__item:hover::after { opacity: 1; transition-delay: 400ms; }
+}
+/* compact: glyphs only, no brand (the height is short). */
+app-mail-app[data-layout='compact'] .mn__brand { display: none; }
+
+/* ---- the navigation: a floating tab bar (stack: glass, blurred element 2 on a list; open Duo upright: capsule paint) */
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) app-mail-nav {
+  position: absolute; z-index: 6; left: calc(var(--safe-l, 0px) + 16px); right: calc(var(--safe-r, 0px) + 16px); bottom: max(8px, var(--safe-b, 0px) - 12px);
+  height: var(--em-sz-tab-bar); transition: transform var(--em-t-move) var(--em-ease), opacity var(--em-t-move) var(--em-ease), visibility 0s;
+}
+app-mail-app[data-layout='duo-up'] app-mail-nav { right: auto; left: calc(var(--safe-l, 0px) + 8px); width: calc(var(--mf-list-w) - 16px); }
+/* A full place (or a round-8 place) on the open Duo upright: the bar across the foot. */
+app-mail-app[data-layout='duo-up']:not(:has(app-mail-frame[data-span='split'])) app-mail-nav { right: calc(var(--safe-r, 0px) + 16px); left: calc(var(--safe-l, 0px) + 16px); width: auto; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn { position: relative; flex-direction: row; gap: 0; padding: var(--em-sp-4); border: 0; border-radius: 28px; background: transparent; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border: var(--em-glass-edge); box-shadow: var(--em-sh-float); }
+app-mail-app[data-layout='duo-up'] .mn::before { background: var(--em-c-capsule); -webkit-backdrop-filter: none; backdrop-filter: none; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) :is(.mn__brand, .mn__foot) { display: none; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__places { flex: 1; flex-direction: row; gap: 0; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__item { flex: 1; width: auto; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  border-radius: 24px; font: var(--em-fw-semibold) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__item .mi { width: 24px; height: 24px; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__item.is-on { background: rgba(26, 22, 20, .07); }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__label { display: block; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__item::after { content: none; }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__count { box-shadow: none; }
+/* The stack: the tab bar only at a place's root (data-tabs), never over a keyboard. */
+app-mail-app[data-layout='stack'][data-tabs='hide'] app-mail-nav { transform: translateY(calc(100% + 24px)); opacity: 0; visibility: hidden;
+  transition: transform var(--em-t-move) var(--em-ease), opacity var(--em-t-move) var(--em-ease), visibility 0s linear var(--em-t-move); }
+app-mail-app.is-kb app-mail-nav { visibility: hidden; opacity: 0; }
+
+/* ---- the routed place and its frame */
+app-mail-app .mail-main { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; }
+app-mail-app .mail-main > :has(> app-mail-frame) { display: contents; }
+app-mail-app app-mail-frame { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+app-mail-app app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  background: var(--em-c-surface); grid-column: 1; grid-row: 1; }
+app-mail-app .mf-head { flex: none; position: relative; z-index: 3; }
+app-mail-app .mf-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+app-mail-app .mf-foot { flex: none; }
+
+/* Two panes: list | main, the drawer beside (desk), over (laptop) or in the main's place (the open Duo). */
+app-mail-app[data-panes='2'] app-mail-frame { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); }
+app-mail-app[data-panes='2'] app-mail-frame > .mf-list { border-right: 1px solid var(--em-c-hairline); }
+app-mail-app[data-panes='2'] app-mail-frame > :is(.mf-main, .mf-drawer) { grid-column: 2; }
+app-mail-app[data-panes='2'] app-mail-frame[data-span='full'] { grid-template-columns: minmax(0, 1fr); }
+app-mail-app[data-panes='2'] app-mail-frame[data-span='full'] > .mf-list { display: none; }
+app-mail-app[data-panes='2'] app-mail-frame[data-span='full'] > :is(.mf-main, .mf-drawer) { grid-column: 1; }
+app-mail-app[data-layout='duo-side'] app-mail-frame > .mf-list { padding-inline-end: var(--em-sz-duo-hinge-guard); }
+/* beside: its own column from 1280; the column appears in one step, its content slides 24 px and fades in. */
+app-mail-app:is([data-layout='desk-wide'], [data-layout='desk']) app-mail-frame > .mf-drawer { display: none; }
+app-mail-app:is([data-layout='desk-wide'], [data-layout='desk']) app-mail-frame[data-drawer] { grid-template-columns: var(--mf-list-w) minmax(0, 1fr) var(--mf-drawer-w); }
+app-mail-app:is([data-layout='desk-wide'], [data-layout='desk']) app-mail-frame[data-drawer] > .mf-drawer { display: flex; grid-column: 3; border-left: 1px solid var(--em-c-hairline); }
+app-mail-app:is([data-layout='desk-wide'], [data-layout='desk']) app-mail-frame[data-drawer] > .mf-drawer > * { animation: mf-drawer-in var(--em-t-settle) var(--em-ease-settle); }
+@keyframes mf-drawer-in { from { opacity: 0; transform: translateX(24px); } }
+/* over: the right 360 px of the main, with the drawer shadow; slides in from the right. */
+app-mail-app[data-layout='laptop'] app-mail-frame > .mf-drawer { position: absolute; z-index: 4; top: 0; right: 0; bottom: 0; width: var(--mf-drawer-w);
+  box-shadow: var(--em-sh-drawer); transform: translateX(calc(100% + 32px)); visibility: hidden;
+  transition: transform var(--em-t-settle) var(--em-ease-settle), visibility 0s linear var(--em-t-settle); }
+app-mail-app[data-layout='laptop'] app-mail-frame[data-drawer] > .mf-drawer { transform: none; visibility: visible; transition: transform var(--em-t-settle) var(--em-ease-settle), visibility 0s; }
+/* push, two panes (the open Duo): the card is a level inside the main column; the chat stays under it. */
+app-mail-app:is([data-layout='duo-side'], [data-layout='duo-up']) app-mail-frame > .mf-drawer { z-index: 2; transform: translateX(100%); visibility: hidden;
+  transition: transform var(--em-t-push) var(--em-ease-settle), visibility 0s linear var(--em-t-push); }
+app-mail-app:is([data-layout='duo-side'], [data-layout='duo-up']) app-mail-frame[data-drawer] > .mf-drawer { transform: none; visibility: visible;
+  transition: transform var(--em-t-push) var(--em-ease-settle), visibility 0s; }
+app-mail-app:is([data-layout='duo-side'], [data-layout='duo-up']) app-mail-frame[data-drawer] > .mf-main { visibility: hidden; transition: visibility 0s linear var(--em-t-push); }
+
+/* One pane: the three panes on top of each other; the hidden ones are visibility: hidden and inert (never display: none,
+   their scroll survives). Below the front: a quarter to the left; above it: off to the right. Transforms exist only on
+   a hidden pane and while a pane moves (.is-moving: the push, --em-t-push). */
+app-mail-app[data-panes='1'] app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { position: absolute; inset: 0; }
+app-mail-app[data-panes='1'] app-mail-frame:is([data-front='main'], [data-front='drawer']) > .mf-list,
+app-mail-app[data-panes='1'] app-mail-frame[data-front='drawer'] > .mf-main { visibility: hidden; transform: translateX(-25%); }
+app-mail-app[data-panes='1'] app-mail-frame[data-front='list'] > :is(.mf-main, .mf-drawer),
+app-mail-app[data-panes='1'] app-mail-frame[data-front='main'] > .mf-drawer { visibility: hidden; transform: translateX(100%); }
+app-mail-app[data-panes='1'] app-mail-frame[data-span='full'] > .mf-list { display: none; }
+app-mail-app[data-panes='1'] app-mail-frame.is-moving > :is(.mf-list, .mf-main, .mf-drawer) {
+  transition: transform var(--em-t-push) var(--em-ease-settle), visibility 0s linear var(--em-t-push), box-shadow var(--em-t-push) var(--em-ease-settle); }
+app-mail-app[data-panes='1'] app-mail-frame.is-moving[data-front='list'] > .mf-list,
+app-mail-app[data-panes='1'] app-mail-frame.is-moving[data-front='main'] > .mf-main,
+app-mail-app[data-panes='1'] app-mail-frame.is-moving[data-front='drawer'] > .mf-drawer {
+  transition: transform var(--em-t-push) var(--em-ease-settle), visibility 0s, box-shadow var(--em-t-push) var(--em-ease-settle); }
+app-mail-app[data-panes='1'] app-mail-frame.is-moving:is([data-front='main'], [data-front='drawer']) > :is(.mf-main, .mf-drawer) { box-shadow: -8px 0 24px rgba(60, 40, 20, .08); }
+/* The back gesture (home-screen app): the front pane follows the finger, the pane below shows a quarter behind. */
+app-mail-app[data-panes='1'] app-mail-frame.has-edge > :is(.mf-main, .mf-drawer) { touch-action: pan-y pinch-zoom; }
+app-mail-app[data-panes='1'] app-mail-frame:is(.is-dragging, .is-releasing)[data-front='main'] > .mf-main,
+app-mail-app[data-panes='1'] app-mail-frame:is(.is-dragging, .is-releasing)[data-front='drawer'] > .mf-drawer { transform: translateX(var(--mf-drag, 0px)); box-shadow: -8px 0 24px rgba(60, 40, 20, .08); }
+app-mail-app[data-panes='1'] app-mail-frame:is(.is-dragging, .is-releasing)[data-front='main'] > .mf-list,
+app-mail-app[data-panes='1'] app-mail-frame:is(.is-dragging, .is-releasing)[data-front='drawer'] > .mf-main { visibility: visible; transform: translateX(calc(-25% + var(--mf-drag, 0px) / 4)); }
+app-mail-app[data-panes='1'] app-mail-frame.is-dragging > * { transition: none !important; }
+
+/* Reduced motion: nothing travels, panes cross-fade (the token block already makes every duration 150 ms). */
+@media (prefers-reduced-motion: reduce) {
+  app-mail-app[data-panes='1'] app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { transform: none !important; }
+  app-mail-app[data-panes='1'] app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer)[inert] { opacity: 0; }
+  app-mail-app[data-panes='1'] app-mail-frame.is-moving > * { transition: opacity var(--em-t-push) linear, visibility 0s linear var(--em-t-push) !important; }
+  app-mail-app:is([data-layout='laptop'], [data-layout='duo-side'], [data-layout='duo-up']) app-mail-frame > .mf-drawer { transform: none; }
+  app-mail-app app-mail-frame > .mf-drawer > * { animation: none !important; }
+}
+
+/* ---- inside the native host (web-architecture 9.2): the native bars carry title, back, actions and tabs */
+app-mail-app[data-hosted] app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { padding-bottom: var(--safe-b, 0px); }
+app-mail-app[data-hosted][data-panes='1'] { --mt-head-h: var(--safe-t, 0px); }
+app-mail-app[data-hosted][data-panes='1'] :is(.ml-head, .ml-title, .mt-head) { display: none; }
+app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a):not(.mt-who) { display: none; }
+
+/* ---- LEGACY r9 (web-architecture 11.2; web-proof removes this block) ---------------------------------------------
+   A round-8 place without an app-mail-frame (Relaties, Opvolgen, Offertes, Instellingen until their owner rewrites
+   them) scrolls inside .mail-main; the kit's tab bar and its compose disc are not drawn (the shell's navigation has
+   their job). The old chat in its seat (.mf-chat): it scrolls in its pane as on a desk in round 8. */
+app-mail-app .mail-main:not(:has(app-mail-frame)) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; --bg: var(--em-c-surface); }
+app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mail-main:not(:has(app-mail-frame)) { --tabbar-h: 72px; }
+app-mail-app :is(.ios-tabbar, .ios-accessory) { display: none !important; }
+app-mail-app .mf-chat { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; position: static;
+  --ibx-pane-bg: var(--em-c-ground); background: var(--em-c-ground) var(--em-wallpaper) 0 0 / var(--em-wallpaper-size); }
+app-mail-app[data-panes='1'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t, 0px); background: var(--em-c-ground); }
+app-mail-app[data-panes='2'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t, 0px); }
+app-mail-app[data-hosted][data-panes='1'] .mf-chat app-inbox-chat .ibx-ch__head { display: none; }
+app-mail-app[data-hosted][data-panes='2'] .mf-chat app-inbox-chat .ibx-ch__head :is(.ibx-ch__done, .ibx-ch__more, .ibx-ch__back) { display: none; }
+app-mail-app:not([data-panes='1']) .mf-chat .ibx-ch__back { display: none; }
+app-mail-app .mf-chat .ibx-ch__back { flex: none; margin-left: -8px; }
+app-mail-app .mf-chat .ibx-outbox { display: grid; gap: var(--em-sp-4); margin: 0 0 var(--em-sp-8); padding: 0; list-style: none; }
+app-mail-app .mf-chat .ibx-outbox__line { display: flex; align-items: center; justify-content: flex-end; gap: var(--em-sp-8); min-width: 0;
+  color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-app .mf-chat .ibx-outbox__text { min-width: 0; overflow: hidden; color: var(--em-c-ink2); font-weight: var(--em-fw-regular); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .mf-chat :is(.ibx-outbox__btn, .ibx-outbox__word) { flex: none; display: inline-flex; align-items: center; height: var(--em-sz-state-line); padding: 0 10px;
+  border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-accent-deep); font: inherit; }
+app-mail-app .mf-chat .ibx-outbox__btn { border: 0; cursor: pointer; }
+app-mail-app .mf-chat .ibx-outbox__word { color: var(--em-c-ink2); }
+app-mail-app .mf-chat .ibx-outbox__word--bad { color: var(--em-c-danger); }
+app-mail-app .mf-chat .ibx-outbox__word--amber { color: var(--em-c-amber); }
+/* The old chat's round buttons carry the kit's blur: in the seat they take capsule paint (glass budget: header, field, one overlay). */
+app-mail-app .mf-chat .ios-circle::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-capsule); }
