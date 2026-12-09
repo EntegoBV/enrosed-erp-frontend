@@ -24,8 +24,8 @@ import { FinanceState } from './finance-state';
   imports: [CashChart, Icon, Segmented],
   template: `
     @let k = state.kaslijn();
-    @if (state.cashInput().ticaVatIncomplete) { <p class="fin-hint" role="status">TICA-btw nog onvolledig: alleen geboekte afrekeningen tellen in de btw-prognose. <button class="wk-link" type="button" (click)="toTica()">Afrekeningen controleren ›</button></p> }
     @if (state.desk()) {
+      @if (state.cashInput().ticaVatIncomplete) { <p class="fin-hint" role="status">TICA-btw nog onvolledig: alleen geboekte afrekeningen tellen in de btw-prognose. <button class="wk-link" type="button" (click)="toTica()">Afrekeningen controleren ›</button></p> }
       <section class="wk-card fin-kaslijn" aria-labelledby="fin-kaslijn-title">
         <header class="fin-kaslijn__head">
           <h2 class="wk-card__title" id="fin-kaslijn-title">Kaslijn</h2>
@@ -64,6 +64,11 @@ import { FinanceState } from './finance-state';
           <app-segmented variant="ios" label="Kaslijn: weken vooruit" [options]="phoneSpans" [value]="'' + state.kaslijnWeeks()" (changed)="setWeeks($event)" /></div>
         <app-cash-chart variant="compact" [height]="150" [series]="series()" [today]="state.today()" [bufferEur]="k.bufferEur" [tight]="tight()"
                         [pins]="[]" [markers]="markers()" ariaLabel="Kaslijn: saldo per dag" />
+        <!-- P42: the TICA-btw note is one pressable line in the card, never a bare sentence at the screen's edge. -->
+        @if (state.cashInput().ticaVatIncomplete) {
+          <button class="fin-kaslijn-phone__tica" type="button" (click)="toTica()"
+                  aria-label="TICA-btw onvolledig: alleen geboekte afrekeningen tellen in de btw-prognose. Afrekeningen controleren">TICA-btw onvolledig ›</button>
+        }
         @if (banner(); as match) {
           <button class="fin-kaslijn-phone__banner" type="button" (click)="linkMatch(match)"><app-icon name="alert" [size]="15" />
             <span><b>{{ eurOf(match.amountEur) }} telt mogelijk dubbel</b> tot je {{ match.counterparty || 'deze transactie' }} van {{ dayShort(match.day) }} koppelt.</span></button>
@@ -85,6 +90,10 @@ import { FinanceState } from './finance-state';
       </section>
     }
   `,
+  /* The phone's TICA-btw line: the tint of the card's double-count banner, one line, a whole 44 pt row to press. */
+  styles: `.fin-kaslijn-phone__tica { display: flex; align-items: center; width: 100%; min-height: 44px; margin: 6px 0; padding: 0 12px;
+    border: 0; border-radius: 12px; background: var(--warn-soft); color: #7c450b; font: inherit; font-size: 13.5px; font-weight: 650;
+    text-align: left; cursor: pointer; }`,
 })
 export class KaslijnCard {
   readonly state = inject(FinanceState);
