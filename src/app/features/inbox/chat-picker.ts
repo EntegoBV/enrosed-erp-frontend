@@ -9,6 +9,7 @@ import { Sheet } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { InboxAvatar } from './inbox-avatar';
 import { searchWords, validAddress } from './inbox-model';
+import { KeyboardFit } from './keyboard-fit';
 
 /**
  * Someone chosen to write to: the chat to open, and the name to show until the chat says its own. `to`: the address
@@ -33,17 +34,20 @@ type PickOption =
  * An address nobody knows can be written to as it is ("Nieuw adres"), and "Nieuw contact" makes the accountant or
  * the carrier a contact first. Choosing someone answers `picked`; the shell opens that chat with the cursor in its
  * writing bar. A sheet on a phone, a dialog on a desk; arrows and Enter work from the field.
+ * While the keyboard stands (round 8, P28; keyboard-fit.ts) the card keeps above it: the field on top, the people
+ * scrolling under it; in a short visible height the picker takes the whole screen, as Messages' new message does
+ * (never across the open Duo's hinge: there the card keeps its column).
  * Rules below, all under app-chat-picker (encapsulation off, like the other mail screens).
  */
 @Component({
   selector: 'app-chat-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [Icon, Sheet, InboxAvatar, ContactSheet],
+  imports: [Icon, Sheet, InboxAvatar, ContactSheet, KeyboardFit],
   template: `
     @let desk = desktop.active();
     <app-sheet title="Nieuw bericht" [variant]="desk ? 'default' : 'ios'" [backdropCloses]="true" (closed)="closed.emit()">
-      <div body class="cpk" [class.cpk--phone]="!desk">
+      <div body class="cpk" [class.cpk--phone]="!desk" appKeyboardFit>
         <!-- The clear button keeps the cursor in the field (a phone keeps its keyboard), and is 44 px to press. -->
         @if (desk) {
           <div class="wk-search cpk__search">
@@ -138,6 +142,23 @@ type PickOption =
     app-chat-picker .cpk--phone .cpk__tile{width:44px;height:44px}
     app-chat-picker .cpk--phone .cpk__label{margin:10px 16px 6px;font-size:13px;font-weight:600;letter-spacing:.02em}
     app-chat-picker .cpk--phone .cpk__note{margin:12px 16px;font-size:15px}
+    /* The field is 44 px tall (P19); its clear button 44 px to press. */
+    app-chat-picker .cpk--phone .ios-search input{height:44px}
+    /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; the
+       field stays on top and the people scroll under it. !important: a keyboard is a passing state over every pose's own
+       placement (the Duo's columns keep their sides). */
+    app-chat-picker .overlay.is-kb{align-items:flex-start !important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px) !important}
+    /* The native title and items stand aside while a sheet is open (the contract's overlay): a strip pose starts at 24 pt. */
+    :root[data-host][data-host-strip] app-chat-picker .overlay.is-kb{--safe-t:24px}
+    app-chat-picker .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px) !important}
+    app-chat-picker .overlay.is-kb .sheet--ios .sheet__head{min-height:44px;padding-block:0}
+    app-chat-picker .overlay.is-kb .sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-top:0;padding-bottom:4px}
+    app-chat-picker .overlay.is-kb .cpk{flex:1;min-height:0}
+    app-chat-picker .overlay.is-kb .cpk>*{flex:none}
+    app-chat-picker .overlay.is-kb .cpk .cpk__list{flex:1 1 auto;height:auto;min-height:0}
+    /* A short visible height (not on the open Duo's two pages, where the card keeps its column): the whole screen. */
+    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px) !important}
+    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb.is-kb-short>.sheet{width:100%;max-width:none !important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none !important;border-radius:0 !important}
   `,
 })
 export class ChatPicker {
