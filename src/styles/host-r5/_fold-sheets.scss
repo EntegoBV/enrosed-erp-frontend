@@ -15,7 +15,9 @@
    Round 8 (2026-12-09): the new parts are keyed by the Duo's pose (styles/_duo.scss, core/platform/duo-canvas.ts), so the
    home-screen app on a Duo gets them too, and they hold for the mail pages as for the ERP ((1) and (2) stay the app's):
    (3) one rule for popups (decision 8): open sideways beside the control that opened them, upright never on the fold,
-   from the 24 pt top while the native title is hidden (P32), no focus ring after a native tap (P48). */
+   from the 24 pt top while the native title is hidden (P32), no focus ring after a native tap (P48);
+   (4) folded and held sideways (P14, compact height): full-height sheets, one row of controls above a list, two things
+   side by side. */
 @use '../duo';
 
 /* ---- (2) sheets: every width the phone shell shows */
@@ -100,4 +102,130 @@
 /* Sideways: the 480 px cap of the wide phone's tabs left them 82 px short of the search and the list. */
 @media (hover: none) and (orientation: landscape) and (min-width: 600px) and (max-width: 719.98px) {
   :root[data-host][data-host-device='duo'][data-host-strip] :is(app-purchase-list .pl--phone > .pl-tabs, app-sales-list .sl--phone > .sl-tabs) { max-width: none; }
+}
+
+/* ---- (4) the folded Duo held sideways (P14, duo.$compact: a height under 500 pt; titles are already in the bar). The
+   tall phone layout squeezed into 466 pt showed two to four rows of a list and sheets whose grab, head and foot took a
+   third of their card. Here a list starts by about y 180 in the app (the 82 pt bar with its title) and y 130 in the
+   home-screen app (its 44 pt bar): one 44 pt row of controls, a chips row only when it has chips, one-line notes. A
+   screen that holds two things shows them side by side, about 285 pt each, and no grid stands more than two across. Every
+   sheet runs the full height, from 8 pt under the top (the app's 24 pt bar while a sheet is open, P32) to 8 pt above the
+   home indicator, with a 44 pt head and one row of buttons. The trap rule holds: no transform, filter or contain here. */
+@media screen {
+  #{duo.$compact} {
+    /* -- sheets, the phone context menus included (app-context-menu's phone shape is an app-sheet) */
+    .overlay { align-items: flex-end; padding: calc(var(--safe-t, 0px) + 8px) calc(var(--safe-r, 0px) + 16px) calc(var(--safe-b, 0px) + 8px) calc(var(--safe-l, 0px) + 16px); }
+    .overlay > .sheet { max-width: 640px; height: calc(100dvh - var(--safe-t, 0px) - var(--safe-b, 0px) - 16px); max-height: none; padding-bottom: 0; border-radius: var(--r-lg); }
+    .overlay > .sheet.sheet--ios { border-radius: 26px; }
+    .overlay > .sheet > .sheet__grab { display: none; }
+    .overlay > .sheet > .sheet__head { min-height: 44px; padding: 0 0 0 16px; }
+    .overlay > .sheet > .sheet__head > .sheet__close { min-height: 44px; }
+    .overlay > .sheet.sheet--ios > .sheet__head { padding: 0 52px; }
+    .overlay > .sheet.sheet--ios > .sheet__head > h2 { font-size: 16px; }
+    /* One row: the buttons 44 pt, as wide as they share; a foot's text or field takes the rest, on one line. */
+    .overlay > .sheet > .sheet__foot { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+    .overlay > .sheet.sheet--ios > .sheet__foot,
+    .overlay > .sheet.sheet--ios > .sheet__foot::before { border-radius: 0 0 26px 26px; }
+    .overlay > .sheet.sheet--ios:has(> .sheet__foot:empty) > .sheet__body { padding-bottom: 16px; }
+    .overlay > .sheet > .sheet__foot > [foot]:not([style*='contents']) { display: flex; flex: 1 1 auto; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; margin: 0; }
+    .overlay > .sheet > .sheet__foot :is(.btn, .wk-btn, .ios-capsule) { flex: 1 1 0; min-width: 0; height: 44px; min-height: 44px; padding-block: 0; }
+    .overlay > .sheet > .sheet__foot:has(p, small, label, .hint) :is(.btn, .wk-btn, .ios-capsule) { flex: 0 0 auto; }
+    .overlay > .sheet > .sheet__foot :is(p, small, .hint, label:not(:has(input, select, textarea))) { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .overlay > .sheet > .sheet__foot label:has(input, select, textarea) { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; margin: 0; }
+    .overlay > .sheet > .sheet__foot label:has(input, select, textarea) :is(span, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The Transactie sheet: why it cannot link yet, on one line beside Koppelen and Volgende (finance-phone's own foot
+       wraps them under its id). */
+    #finance-workspace .overlay > .sheet > .sheet__foot > .fin-txd__foot--phone { flex-wrap: nowrap; }
+    #finance-workspace .overlay > .sheet > .sheet__foot .fin-txd__reason { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Prijzen aanpassen: Geldig tot and its date beside Bewaren. */
+    .overlay > .sheet > .sheet__foot .cps-until { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; }
+    .overlay > .sheet > .sheet__foot .cps-until > label { flex: none; margin: 0; white-space: nowrap; }
+    .overlay > .sheet > .sheet__foot .cps-until > app-date-field { flex: 1 1 120px; min-width: 0; }
+
+    /* -- lists: the segmented control and the search with its round filter share one 44 pt row (Verkoop, Inkoop, TICA);
+       the search takes the rest, at least 160 pt, and the segments drop their counts. */
+    :is(app-sales-list .sl--phone, app-purchase-list .pl--phone, app-tica-page .tl--phone) {
+      display: grid; grid-template-columns: auto minmax(160px, 1fr); column-gap: 8px; align-items: center; align-content: start; padding-top: 4px;
+    }
+    :is(.sl--phone, .pl--phone, .tl--phone) > * { grid-column: 1 / -1; }
+    :is(.sl--phone > .sl-tabs, .pl--phone > .pl-tabs, .tl--phone > .tl-tabs) { grid-area: 1 / 1; width: auto; max-width: none; margin: 0; }
+    :is(.sl--phone > .sl-isearch, .pl--phone > .pl-isearch, .tl--phone > .tl-isearch) { grid-area: 1 / 2; margin: 0; }
+    :is(.sl-tabs, .pl-tabs, .tl-tabs) .ios-seg__count { display: none; }
+    /* Producten: its search and filter already share a row; the chips stay below. */
+    app-product-list .plp { padding-top: 4px; }
+    app-product-list .plp > .plp-search { min-height: 44px; padding-block: 0; }
+    /* Klanten: the search beside the sort (its word for screen readers only), the status chips below. */
+    app-customer-list > .content { display: grid; grid-template-columns: minmax(160px, 1fr) auto; column-gap: 8px; align-items: center; align-content: start; padding-top: 4px; }
+    app-customer-list > .content > * { grid-column: 1 / -1; }
+    app-customer-list > .content > .search-bar { grid-area: 1 / 1; margin: 0; }
+    app-customer-list > .content > .search-bar > .input { height: 44px; min-height: 44px; }
+    app-customer-list > .content > .cl-sort--phone { grid-area: 1 / 2; margin: 0; }
+    app-customer-list > .content > .cl-sort--phone > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    app-customer-list > .content > .cl-sort--phone > .select { min-height: 44px; }
+    app-customer-list > .content > .chips { margin: 4px 0; }
+    /* Kosten & bank › Transacties: the search beside the chips. */
+    #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters { display: flex; align-items: center; gap: 8px; padding: 0 0 0 var(--ios-inset, 16px); }
+    #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters > .fin-ios-search { flex: 1 0 160px; padding: 0; }
+    #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters > .ios-chips { flex: 0 1 auto; min-width: 0; margin: 0; padding-left: 0; }
+    #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-caption { margin-block: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* A chips row stays only when it has chips, two points above and below. */
+    :is(.ios-chips, .chips):not(:has(> :is(button, a, label))) { display: none; }
+    :is(.sl-ichips, .tl-ichips, .plp-chips, .fin-tx-filters > .ios-chips) { padding-block: 2px; }
+    /* Banners and notes above a list: one line. */
+    :is(.fin-ios > .ios-banner, .tl-panel > .ios-banner, .sl--phone > .ios-banner, .pl--phone > .ios-banner) { min-height: 44px; margin-bottom: 8px; padding-block: 0; white-space: nowrap; }
+    :is(.fin-ios > .ios-banner, .tl-panel > .ios-banner, .sl--phone > .ios-banner, .pl--phone > .ios-banner) > :is(span, b, p) { overflow: hidden; text-overflow: ellipsis; }
+    app-purchase-list .pl-tracking-entry { padding-block: 4px 0; }
+    app-purchase-list .pl-tracking-link { padding-block: 3px; }
+    app-purchase-list .pl-tracking-link > span:nth-child(2) { display: flex; align-items: baseline; gap: 8px; }
+    app-purchase-list .pl-tracking-link > span:nth-child(2) > strong { flex: none; }
+    app-purchase-list .pl-tracking-link > span:nth-child(2) > small { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Groups closer together, and rows of two lines where the width allows: Klanten's name and contact left, country and
+       klant sinds right (as on the open Duo); Producten's colours and price on one line under the name. */
+    :is(.sl--phone, .plp, app-bank-movement-panel:not([mode])) .ios-section { margin-bottom: 12px; }
+    :is(.sl--phone, .plp, app-bank-movement-panel:not([mode])) .ios-section__head { padding-bottom: 4px; }
+    app-customer-list > .content .list-item__body { display: grid; grid-auto-flow: dense; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-items: baseline; }
+    app-customer-list > .content :is(.list-item__title, .list-item__title + .list-item__meta) { grid-column: 1; }
+    app-product-list .plp-body { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: baseline; }
+    app-product-list .plp-body > * { grid-column: 1 / -1; }
+    app-product-list .plp-body > .plp-meta { grid-column: 1; }
+    app-product-list .plp-body > .plp-meta + .plp-price { grid-area: 2 / 2; }
+
+    /* -- the sales document: the step band one 40 pt row of labels (no hints); a product model's totals under its name,
+       so the name shows whole beside the rail (P37). */
+    :is(app-sales-view, app-sales-editor) .workflow-nav { margin-block: 6px; padding: 2px; }
+    :is(app-sales-view, app-sales-editor) .workflow-nav :is(button, .workflow-nav__item) { flex-direction: row; gap: 6px; min-height: 40px; padding: 0 4px; }
+    :is(app-sales-view, app-sales-editor) .workflow-nav :is(button, .workflow-nav__item) > .workflow-nav__mark { width: 20px; height: 20px; }
+    :is(app-sales-view, app-sales-editor) .workflow-nav__copy small { display: none; }
+    app-sales-view .purchase-model__head { grid-template-columns: 48px minmax(0, 1fr) 20px; row-gap: 6px; }
+    app-sales-view .purchase-model__totals { grid-column: 2; grid-row: 2; }
+    app-sales-view .purchase-model__totals > :is(strong, small) { text-align: left; white-space: normal; }
+    app-sales-view .purchase-model__chevron { grid-column: 3; grid-row: 1 / span 2; }
+
+    /* -- two things side by side. Vandaag: Op de bank left, Te doen right. */
+    .home-phone__body > .home-phone__col:first-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    /* The product: the photo card left, the four figures two by two right; the stock one line per place. */
+    app-product-view .pph-card { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 14px; align-items: start; }
+    app-product-view .pph-card > * { grid-column: 1; }
+    app-product-view .pph-card > .pph-figs { grid-column: 2; grid-row: 1 / span 4; align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: -14px -14px -14px 0; border-top: 0; border-left: .5px solid var(--ios-sep); border-radius: 0 22px 22px 0; }
+    app-product-view .pph-card > .pph-figs > button { grid-template-columns: minmax(0, 1fr); padding-inline: 10px; }
+    app-product-view .pph-top { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    app-product-view .pph-photo { width: 96px; height: 96px; }
+    app-product-view .pph-title { font-size: 18px; }
+    app-product-view .pph-supplier { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    /* The colours scroll in the first column, ending on its edge with the chip rows' fade. */
+    app-product-view .pph-card > .pph-variants { margin-right: 0; padding-right: 16px; -webkit-mask-image: linear-gradient(to left, transparent, #000 16px); mask-image: linear-gradient(to left, transparent, #000 16px); }
+    app-product-view .pph-figs > button > span:has(> .pph-nw) { font-size: 0; line-height: 0; }
+    app-product-view .pph-figs > button > span > .pph-nw { display: block; overflow: hidden; font-size: 11.5px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+    /* Kosten & bank: the hero left, the rest (figures, Vraagt aandacht, the Kaslijn, the lists) right. Floats, as on the
+       open Duo (_dash.scss): each column runs on by itself. */
+    #finance-workspace app-bank-cockpit { display: flow-root; padding-left: 50%; }
+    #finance-workspace app-bank-cockpit > :is(.fin-hero, .fin-carousel) { float: left; clear: left; width: calc(100% - 32px); margin-left: calc(16px - 100%); }
+    /* The hero stays in sight while the list beside it scrolls (sticky is no containing block: the trap rule holds). */
+    #finance-workspace app-bank-cockpit > .fin-hero { position: sticky; top: calc(var(--appbar-h, 44px) + 8px); }
+    #finance-workspace app-bank-cockpit > .fin-widgets { grid-template-columns: minmax(0, 1fr); }
+    /* No grid more than two across under 700 pt: Analyses' figures, Vandaag's Cijfers blocks, a sales document's facts. */
+    .an-phone .an-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-w__figs:is(.home-w__figs--4, .home-w__figs--3) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    app-sales-view :is(.hero-details, .details-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 }
