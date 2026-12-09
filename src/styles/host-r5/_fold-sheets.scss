@@ -17,7 +17,8 @@
    (3) one rule for popups (decision 8): open sideways beside the control that opened them, upright never on the fold,
    from the 24 pt top while the native title is hidden (P32), no focus ring after a native tap (P48);
    (4) folded and held sideways (P14, compact height): full-height sheets, one row of controls above a list, two things
-   side by side. */
+   side by side;
+   (5) chip rows that scroll end in an inset and a fade (P35). */
 @use '../duo';
 
 /* ---- (2) sheets: every width the phone shell shows */
@@ -227,5 +228,20 @@
     .an-phone .an-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .home-w__figs:is(.home-w__figs--4, .home-w__figs--3) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     app-sales-view :is(.hero-details, .details-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+/* ---- (5) chip rows that scroll sideways (P35): folded upright a row ended flush at the strip or the card's edge with a
+   chip cut there, which read as the whole row. The row ends in a 16 pt inset (the kit's row has its own, Klanten's .chips
+   none) and fades out over it, so a chip under the edge reads as 'more'; scrolled to its end the last chip stands whole in
+   front of the fade. A mask, not an ::after: it fades on any background, takes no room and leaves every ::after as it is.
+   Not on the open Duo held sideways, where the rows wrap in their column (a wrapped chip at the edge would fade), and not
+   the mail rows (mail-chips, crm-chips: the mail screens end them themselves). */
+@media screen and (pointer: coarse) {
+  :where(:root:is([data-host], [data-duo]):not([data-duo-open='side'])) :is(.ios-chips:not(.mail-chips, .crm-chips, .crm-tl__chips), app-customer-list .chips, .ws-filterbar .wk-chips) {
+    padding-inline-end: 16px;
+    scroll-padding-inline: 16px;
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 16px);
+    mask-image: linear-gradient(to left, transparent, #000 16px);
   }
 }
