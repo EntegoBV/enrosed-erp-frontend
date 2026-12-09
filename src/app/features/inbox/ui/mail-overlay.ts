@@ -536,9 +536,20 @@ export class MailOverlays {
     const align = open.request.align ?? (pointLike ? 'start' : (at.left + at.right) / 2 > (minX + maxX) / 2 ? 'end' : 'start');
     let x = align === 'end' ? at.right - width : at.left;
     x = Math.min(Math.max(x, minX), Math.max(minX, maxX - width));
-    const gap = pointLike ? 2 : 6;
+    /* The touch tray (4.9): 8 above the lifted element; a menu that has no room under the element goes above the tray. */
+    const tray = root.querySelector<HTMLElement>('.mx-tray');
+    let trayTop: number | null = null;
+    if (tray) {
+      const trayWidth = tray.offsetWidth;
+      const tx = Math.min(Math.max(at.left, minX), Math.max(minX, maxX - trayWidth));
+      trayTop = Math.max(8, at.top - 8 - tray.offsetHeight);
+      tray.style.left = `${Math.round(tx)}px`;
+      tray.style.top = `${Math.round(trayTop)}px`;
+      tray.classList.add('is-placed');
+    }
+    const gap = tray ? 8 : pointLike ? 2 : 6;
     const below = at.bottom + gap;
-    const above = at.top - gap - height;
+    const above = (trayTop !== null ? trayTop - 8 : at.top - gap) - height;
     const wantAbove = open.request.side === 'above';
     let y = wantAbove ? (above >= 8 ? above : below) : below + height <= box.height - 8 ? below : above >= 8 ? above : Math.max(8, box.height - 8 - height);
     y = Math.max(8, Math.min(y, box.height - 8 - height));
@@ -547,15 +558,6 @@ export class MailOverlays {
     menu.style.top = `${Math.round(y)}px`;
     menu.style.transformOrigin = `${align === 'end' ? 'right' : 'left'} ${fromAbove ? 'top' : 'bottom'}`;
     menu.classList.add('is-placed');
-    const tray = root.querySelector<HTMLElement>('.mx-tray');
-    if (tray) {
-      const trayWidth = tray.offsetWidth;
-      const tx = Math.min(Math.max(at.left, minX), Math.max(minX, maxX - trayWidth));
-      const ty = Math.max(8, at.top - 8 - tray.offsetHeight);
-      tray.style.left = `${Math.round(tx)}px`;
-      tray.style.top = `${Math.round(ty)}px`;
-      tray.classList.add('is-placed');
-    }
     const lift = open.request.lift;
     const spot = root.querySelector<HTMLElement>('.mx-spot');
     if (lift && spot) {
