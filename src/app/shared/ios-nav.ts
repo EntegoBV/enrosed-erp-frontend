@@ -58,10 +58,11 @@ import { observeMirror } from './host-page';
  *
  * Folded and held sideways (an iPhone Duo's compact height, DuoCanvas.compact)
  * a plain large title folds into the bar from the start, as iOS does there:
- * the host gets largeTitle false (its bar shows the title inline and the page
- * no longer moves on scroll), the web bar shows its small title, and the
- * large block goes (host-r5/_lists.scss). Followed live, as a turn changes it.
- * A [hero] screen keeps its hero; keepLargeTitle keeps the title too (Vandaag).
+ * the host gets largeTitle false (its bar shows the title inline, the subtitle
+ * under it, and the page no longer moves on scroll), the web bar shows its
+ * small title over the subtitle, and the large block goes but for a [caption]
+ * (host-r5/_lists.scss). Followed live, as a turn changes it. A [hero] screen
+ * keeps its hero; keepLargeTitle keeps the title too (Vandaag).
  *
  * titleView puts the projected [titleView] block in the inline bar's title slot
  * instead of the text (a chat's name and its second line, one button); the
@@ -93,7 +94,8 @@ function stickLine(sentinel: HTMLElement, bar: HTMLElement): number {
         <ng-content select="[lead]" />
       </div>
       <div class="ios-nav__title" [class.ios-nav__title--view]="titleView()" [attr.role]="inline() ? 'heading' : null" [attr.aria-level]="inline() ? 1 : null"
-           [attr.aria-hidden]="inline() || condensed() ? null : 'true'">@if (titleView()) { <ng-content select="[titleView]" /> } @else { {{ title() }} }</div>
+           [attr.aria-hidden]="inline() || condensed() ? null : 'true'">@if (titleView()) { <ng-content select="[titleView]" /> } @else if (compactTitle() && subtitle()) {
+             <span class="ios-nav__line">{{ title() }}</span><span class="ios-nav__line ios-nav__sub"> {{ subtitle() }}</span> } @else { {{ title() }} }</div>
       <div class="ios-nav__trail"><ng-content select="[trail]" /></div>
     </header>
     @if (large) {

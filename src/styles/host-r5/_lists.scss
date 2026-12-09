@@ -89,14 +89,22 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
     :is(.content.ct, .ct-layout) > * { grid-column: 2; }
     .ct-layout > .ct-detail { grid-area: 1 / 1 / -1; }
     /* An empty, loading or failed list stands in the first column, never alone in the right half (P49: Track & trace with
-       no container read as a page that failed to load). */
-    :is(.content.ct, .ct-layout, #{$blocks}) > :is(.ct-empty, .ct-panel, app-load-error, .ios-empty, .wk-empty) { grid-column: 1; }
+       no container read as a page that failed to load). Not while containers are shown: the container fills the first
+       column from the top, and a failed re-read keeps its notice at the top of the second, above the filters. */
+    :is(.content.ct:not(:has(> .ct-layout)), #{$blocks}) > :is(.ct-empty, .ct-panel, app-load-error, .ios-empty, .wk-empty) { grid-column: 1; }
   }
 
   /* Folded and held sideways (P14): iOS shows no large titles in a compact height. The pages publish none to the app's bar
-     (IosNav, PageHeader) and their own bar shows the small title from the start; the large-title block goes. A [hero]
-     screen keeps its hero, Vandaag its title (IosNav keepLargeTitle). */
-  #{duo.$compact} :is(.ios-large:not(.ios-large--keep), .appbar__large) { display: none; }
+     (IosNav, PageHeader) and their own bar shows the small title from the start; the large title and its subtitle leave
+     the page for the bar. A [caption] stays, a line under the bar: a status, a warning with its retry (Open punten), a
+     folder's record link (Documenten & media). A [hero] screen keeps its hero, Vandaag its title (IosNav keepLargeTitle). */
+  #{duo.$compact} :is(.ios-large:not(.ios-large--keep) > :not([caption]), .appbar__large) { display: none; }
+  #{duo.$compact} .ios-large:not(.ios-large--keep):not(:has(> [caption]:not(:empty))) { display: none; }
+  /* The home-screen app's bar then shows the subtitle under the small title, as the app's native bar does: IosNav's two
+     lines here, PageHeader's own two-line bar (appbar--two). */
+  #{duo.$compact} .ios-nav__title:has(> .ios-nav__sub) { font-size: 15px; line-height: 1.2; }
+  #{duo.$compact} .ios-nav__line { display: block; overflow: hidden; text-overflow: ellipsis; }
+  #{duo.$compact} .ios-nav__sub { margin-top: 1px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
 }
 
 /* Home's task rows in every pose of the app (main, round 5): the context (the lowest balance, the oldest wait, the

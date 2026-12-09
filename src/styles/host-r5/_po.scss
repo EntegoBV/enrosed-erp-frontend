@@ -50,6 +50,10 @@ $po: "#{duo.$side} app-purchase-view .mpo-phone--view";
   #{$po} :is(.ios-large__sentinel, .mpo-tabs, .mpo-panes) { margin-left: var(--po-col); }
   #{$po} .mpo-tabs { top: var(--duo-bar-t); }
   #{$po} .mpo-tabs::before { inset: calc(-1 * var(--duo-bar-t)) -100vw 0 0; }
+  /* The band's -100vw runs on under the app's strip, where host.scss clips the shell. The home-screen app's shell has no
+     such clip, and the page scrolled sideways a window's width: there the order clips the band at the page's edge (a clip
+     is no scroll container, so the card and the tabs still stick). */
+  #{duo.$side}:not([data-host]) app-purchase-view .mpo-phone--view { overflow-x: clip; }
   #{$po} .mpo-panes { min-height: calc(100dvh - var(--duo-bar-t) - var(--mpo-tabs-h)); }
   /* A pane's figures are the phone's again: Lading and Volume side by side, the third across. */
   #{$po} .mpo-figures { --fig-n: 2; }

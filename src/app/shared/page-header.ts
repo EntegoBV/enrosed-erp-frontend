@@ -109,7 +109,8 @@ export interface PageHeaderParent {
  *
  * Folded and held sideways (an iPhone Duo's compact height, DuoCanvas.compact)
  * the large title folds into the bar from the start, as iOS does there: the
- * host gets largeTitle false, the web bar shows its small title, and the large
+ * host gets largeTitle false (its bar shows the subtitle under the title), the
+ * web bar shows its small title over the subtitle (appbar--two), and the large
  * block goes (host-r5/_lists.scss). Followed live, as a turn changes it.
  */
 @Component({
@@ -118,7 +119,7 @@ export interface PageHeaderParent {
   imports: [Icon, NotificationBell],
   template: `
     <header class="appbar" #bar [class.appbar--crumb]="!!crumb()" [class.appbar--large]="largeShown()"
-            [class.appbar--condensed]="condensed() || compactTitle()" [class.appbar--two]="!largeShown() && !!subtitle()"
+            [class.appbar--condensed]="condensed() || compactTitle()" [class.appbar--two]="inlineTitle() && !!subtitle()"
             [class.appbar--tight]="!desktop.active() && fold() === 'none'">
       @if (backControl(); as control) {
         @if (control.text) {
@@ -174,7 +175,7 @@ export interface PageHeaderParent {
           } @else {
             <h1 class="appbar__title" [attr.title]="title()"><span class="appbar__title-text" #titleText>{{ title() }}</span></h1>
           }
-          @if (subtitle() && !largeShown()) {
+          @if (subtitle() && inlineTitle()) {
             <div class="appbar__sub" [attr.title]="subtitle()">{{ subtitle() }}</div>
           }
         </div>
@@ -286,6 +287,8 @@ export class PageHeader {
   readonly largeShown = computed(() => !this.desktop.active() && (this.large() ?? parentOf(this.url()) === null));
   /** The large title folded into the bar: the Duo folded sideways (compact height). */
   readonly compactTitle = computed(() => this.largeShown() && this.canvas.compact());
+  /** The bar holds the title (and the subtitle under it) from the start: no large title, or one folded into the bar. */
+  readonly inlineTitle = computed(() => !this.largeShown() || this.compactTitle());
 
   /** True once the large title has scrolled under the bar. */
   readonly condensed = signal(false);
