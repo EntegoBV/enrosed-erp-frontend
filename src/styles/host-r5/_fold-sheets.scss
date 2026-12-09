@@ -107,10 +107,11 @@
 
 /* ---- (4) the folded Duo held sideways (P14, duo.$compact: a height under 500 pt; titles are already in the bar). The
    tall phone layout squeezed into 466 pt showed two to four rows of a list and sheets whose grab, head and foot took a
-   third of their card. Here one 44 pt row of controls, a chips row only when it has chips, one-line notes: a list with no
-   chips row starts by about y 180 in the app (the 82 pt bar with its title) and y 130 in the home-screen app (its 44 pt
-   bar); a chips row and a group head add about 64 pt. A screen that holds two things shows them side by side where both
-   fit whole (the product, Kosten & bank), and no grid stands more than two across. Every
+   third of their card. Here a list starts by about y 180 in the app (the 82 pt bar with its title) and y 130 in the
+   home-screen app (its 44 pt bar): one 44 pt row of controls, a chips row only when it has chips, one-line notes. (Open,
+   WES-B4: with a chips row and a group head the first row is still at ~200 / ~162; a target for those lists awaits
+   Emre's word.) A screen that holds two things shows them side by side where both fit whole (the product, Kosten & bank),
+   and no grid stands more than two across. Every
    sheet runs the full height, from 8 pt under the top (the app's 24 pt bar while a sheet is open, P32) to 8 pt above the
    home indicator, with a 44 pt head and one row of buttons. The trap rule holds: no transform, filter or contain here. */
 @media screen {
@@ -144,27 +145,30 @@
     .overlay > .sheet > .sheet__foot .cps-until > label { flex: none; margin: 0; white-space: nowrap; }
     .overlay > .sheet > .sheet__foot .cps-until > app-date-field { flex: 1 1 120px; min-width: 0; }
     /* What the full-height sheets must show inside their ~285 pt body (P14): */
-    /* Klant bewerken: the follow-up left and sticky, the fields right (as on the open Duo, _sales-doc.scss); stacked, the
-       follow-up alone was 388 pt tall and no field showed. */
-    app-customer-sheet [body]:has(> .cl-followup) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-items: start; }
+    /* Klant bewerken: the follow-up left, the fields right (as on the open Duo, _sales-doc.scss); stacked, the follow-up
+       alone was 388 pt tall and no field showed. 316 pt: the five status words whole (Verloren needs a 55 pt segment); it
+       scrolls with the form (taller than the body, sticky hid its last rows). */
+    app-customer-sheet [body]:has(> .cl-followup) { display: grid; grid-template-columns: 316px minmax(0, 1fr); column-gap: 16px; align-items: start; }
     app-customer-sheet [body]:has(> .cl-followup) > * { grid-column: 2; }
-    app-customer-sheet [body] > .cl-followup { grid-column: 1; grid-row: 1 / span 9; position: sticky; top: 0; margin: 0; }
-    /* Transactie: the hero in about 190 pt, so the list its foot points to starts in view: no second copy of the reference,
-       the raw bank text on one line, the saldo beside the status pills. */
+    app-customer-sheet [body] > .cl-followup { grid-column: 1; grid-row: 1 / span 9; margin: 0; }
+    /* Transactie: the hero in about 190 pt: the readable purpose (cleanSub, only there when it differs from the raw text)
+       on one line in place of the raw bank text, else the raw text on one line; the saldo beside the status pills. */
     #finance-workspace .overlay .fin-txd__hero { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
     #finance-workspace .overlay .fin-txd__hero > * { flex: 1 0 100%; min-width: 0; }
     #finance-workspace .overlay .fin-txd__hero > .fin-txd__pills { flex: 0 1 auto; }
     #finance-workspace .overlay .fin-txd__hero > .fin-txd__saldo { flex: 1 0 0; text-align: right; white-space: nowrap; }
-    #finance-workspace .overlay .fin-txd__clean { display: none; }
-    #finance-workspace .overlay .fin-txd__ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* Prijzen aanpassen: the search and its tools in one 44 pt row (the tools scroll, with the chip rows' fade), the
-       customer line on one line: about 2.5 price rows in view instead of 1.5. */
+    #finance-workspace .overlay .fin-txd__hero:has(> .fin-txd__clean) > .fin-txd__ref { display: none; }
+    #finance-workspace .overlay :is(.fin-txd__clean, .fin-txd__ref) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Prijzen aanpassen: a 160 pt search and its tools in one 44 pt row (the tools, 44 pt too, take the rest and scroll
+       with the chip rows' fade), the customer line on one line: about 2.5 price rows in view instead of 1.5. */
     .overlay .cps { gap: 8px; }
     .overlay .cps__for { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .overlay .cps-tools { display: flex; align-items: center; gap: 8px; }
-    .overlay .cps-tools > .cps-search { flex: 1 1 200px; min-width: 160px; }
+    .overlay .cps-tools > .cps-search { flex: 0 0 160px; }
     .overlay .cps-tools > .cps-tools__row { flex: 1 1 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline-end: 16px; -webkit-mask-image: linear-gradient(to left, transparent, #000 16px); mask-image: linear-gradient(to left, transparent, #000 16px); }
     .overlay .cps-tools__row > * { flex: none; }
+    .overlay .cps-tools__row :is(.chip, .input, .select, .btn) { min-height: 44px; }
+    .overlay .cps-tools__row .cps-pct__sign { width: 44px; height: 44px; }
 
     /* -- lists: the segmented control and the search with its round filter share one 44 pt row (Verkoop, Inkoop, TICA);
        the search takes the rest, at least 160 pt, and the segments drop their counts. */

@@ -127,19 +127,22 @@ export class Sheet implements AfterViewInit, OnDestroy {
     const side = this.span() ? null : this.duo.sideOf(this.returnFocus);
     if (side) overlay.dataset['side'] = side;
     /* Open upright, a bottom card starts under the fold's band (510, the fold + 34.5) or runs the full height from under the
-       bar: its natural height (the body unscrolled; while full, its content's own height) against the room below the band,
-       again whenever the card's size or the overlay's padding changes (the tab bar hides after the first measurement), so
-       a card that fits once the bar is gone comes back to the bottom: once only, so it can never flicker. The class waits a frame: a size change inside the
-       observer's own callback is a loop error. */
+       bar: its natural height against the room below the band, again whenever the card's size or the overlay's padding
+       changes (the tab bar hides after the first measurement), so a card that fits once the bar is gone comes back to the
+       bottom. One measure whether full or not (the end of the body's content, read afresh by a Range so later content and
+       display: contents count, below the body's top and scroll, plus its bottom padding), so the two states never disagree; it comes back once per pose, so it can never flicker. Off 'up' it
+       reads nothing. The class waits a frame: a size change inside the observer's own callback is a loop error. */
     const body = dialog.querySelector<HTMLElement>('.sheet__body')!;
     const range = document.createRange();
-    range.selectNodeContents(body);
-    let back = false;
+    let back = false, at: unknown;
     this.fold = new ResizeObserver(() => {
-      const s = getComputedStyle(body), was = dialog.classList.contains('sheet--full');
-      const full = this.duo.pose() === 'up' && dialog.offsetHeight - body.clientHeight
-        + (was && body.scrollHeight <= body.clientHeight
-          ? range.getBoundingClientRect().height + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + 4 : body.scrollHeight)
+      const pose = this.duo.pose(), was = dialog.classList.contains('sheet--full');
+      if (pose !== at) back = false, at = pose;
+      if (pose !== 'up' && !was) return;
+      range.selectNodeContents(body);
+      const full = pose === 'up' && dialog.offsetHeight - body.clientHeight + body.scrollTop
+        + range.getBoundingClientRect().bottom - body.getBoundingClientRect().top
+        + parseFloat(getComputedStyle(body).paddingBottom)
         > innerHeight - (FOLD_Y + 34.5) - parseFloat(getComputedStyle(overlay).paddingBottom);
       if (full !== was && (full || !back)) {
         back ||= !full;
