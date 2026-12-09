@@ -195,5 +195,8 @@ app-mail-app .mf-chat .ibx-outbox__btn { border: 0; cursor: pointer; }
 app-mail-app .mf-chat .ibx-outbox__word { color: var(--em-c-ink2); }
 app-mail-app .mf-chat .ibx-outbox__word--bad { color: var(--em-c-danger); }
 app-mail-app .mf-chat .ibx-outbox__word--amber { color: var(--em-c-amber); }
+/* The old chat's head sits on ground-tinted glass: its second line takes ink2 (reference 2.6 and contrast rule 3; muted
+   there measured 4.38 : 1). */
+app-mail-app .mf-chat .ibx-ch__who-text small { color: var(--em-c-ink2); }
 /* The old chat's round buttons carry the kit's blur: in the seat they take capsule paint (glass budget: header, field, one overlay). */
 app-mail-app .mf-chat .ios-circle::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-capsule); }
