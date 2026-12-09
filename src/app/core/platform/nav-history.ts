@@ -30,9 +30,10 @@
  * The screen below is the first entry under the current one that shows
  * another screen: the sections of one screen (/analyses/:section, whose
  * strip pushes an entry per section) count as one, as iOS never pushes for
- * in-screen sections. So do the URLs of a joined screen (JoinedScreen: a
- * list beside its detail, the mail split on the open Duo), while it is
- * joined. Back goes there in one step (history.go(-n)).
+ * in-screen sections. So do the entries a joined screen grouped
+ * (JoinedScreen: a list beside its detail, the mail split on the open Duo,
+ * NavEntry.screen), also after its page is gone. Back goes there in one
+ * step (history.go(-n)).
  *
  * lastUrlFor(path) keeps the last full URL seen per path, so "way up" can
  * return to the list with its filters (/sales?tab=facturen&scope=PARTNER)
@@ -52,6 +53,13 @@ export interface NavEntry {
    * The PWA's own below()/up()/back() do not read it.
    */
   root?: boolean;
+  /**
+   * The screen a join made this entry part of (joinScreens: the mail split's
+   * list and chats are one screen). It stays after the split's page is gone,
+   * as the native stack keeps that screen; a replace and a return by history
+   * keep it too. Without it the entry's screen is navScreen(url).
+   */
+  screen?: string;
 }
 
 export interface NavStack {
@@ -113,8 +121,12 @@ export function recordNavigation(stack: NavStack, nav: NavRecord): NavStack {
     const at = restoredEntry(stack, nav);
     if (at >= 0) {
       const entries = stack.entries.slice();
-      /* The restored entry now carries the pop's id (Angular rewrote its state) and the URL the router settled on. */
-      entries[at] = stack.entries[at].root ? { ...entry, root: true } : entry;
+      /* The restored entry now carries the pop's id (Angular rewrote its state) and the URL the router settled on; it
+         keeps being a root and the screen a join made it part of. */
+      const was = stack.entries[at];
+      if (was.root) entry.root = true;
+      entry.screen = was.screen;
+      entries[at] = entry;
       return { entries, index: at, lastUrls };
     }
     return { entries: [entry], index: 0, lastUrls };
@@ -122,10 +134,13 @@ export function recordNavigation(stack: NavStack, nav: NavRecord): NavStack {
 
   if (nav.replace && stack.index >= 0) {
     const entries = stack.entries.slice(0, stack.index + 1);
+    const was = stack.entries[stack.index];
     /* The screen that replaces a root (the sign-in's replaceUrl navigation to the dashboard or returnTo) is the root then. */
-    if (stack.entries[stack.index].root) entry.root = true;
-    /* A replace stays on its browser entry. */
-    if (entry.page === undefined && stack.entries[stack.index].page !== undefined) entry.page = stack.entries[stack.index].page;
+    if (was.root) entry.root = true;
+    /* A replace stays on its browser entry, and in its screen: the native stack replaced that screen in place (a
+       workspace tab tapped in the mail split). */
+    if (entry.page === undefined && was.page !== undefined) entry.page = was.page;
+    entry.screen = was.screen;
     entries[stack.index] = entry;
     return { entries, index: stack.index, lastUrls };
   }
@@ -160,6 +175,19 @@ export interface JoinedScreen {
   apart?: readonly string[];
 }
 
+/** The joined screen a URL is part of: its path, with the `apart` pairs the URL carries, sorted; undefined outside them. */
+function joinedScreen(url: string, joined: readonly JoinedScreen[]): string | undefined {
+  const path = navPath(url);
+  for (const { path: root, below, apart = [] } of joined) {
+    if (path === root || (below && path.startsWith(root + '/'))) {
+      const query = `&${url.split(/[?#]/)[1]}&`;
+      const pairs = apart.filter((pair) => query.includes(`&${pair}&`)).sort();
+      return pairs.length ? root + '?' + pairs.join('&') : root;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Which screen a URL shows, for "the screen below": the URL itself, or the
  * sectioned screen it is a section of (/analyses/sales → /analyses). A
@@ -170,24 +198,45 @@ export interface JoinedScreen {
  */
 export function navScreen(url: string, joined: readonly JoinedScreen[] = []): string {
   const path = navPath(url);
-  for (const { path: root, below, apart = [] } of joined) {
-    if (path === root || (below && path.startsWith(root + '/'))) {
-      const query = `&${url.split(/[?#]/)[1]}&`;
-      const pairs = apart.filter((pair) => query.includes(`&${pair}&`)).sort();
-      return pairs.length ? root + '?' + pairs.join('&') : root;
-    }
+  return joinedScreen(url, joined) ?? SECTIONED_SCREENS.find((root) => path === root || path.startsWith(root + '/')) ?? url;
+}
+
+/** The screen an entry shows: the one a join made it part of (NavEntry.screen), else its URL's (navScreen). */
+export function entryScreen(entry: NavEntry): string {
+  return entry.screen ?? navScreen(entry.url);
+}
+
+/**
+ * A join starts (`on`) or ends on the open page (NavHistory.join), at the
+ * current entry when the joined screen shows it:
+ * - on: the joined screen's own entries from the current one down, and the
+ *   entries below that already shared the current one's screen (a
+ *   workspace tab replaced that screen in place), become one screen, each
+ *   stamped with it (NavEntry.screen);
+ * - off (the split turned off, the page stays): those own entries are
+ *   screens of their own again, so the stack grows by the detail.
+ * A page that goes away keeps its entries joined: the caller leaves them,
+ * as the native stack still has them as one screen below the next.
+ */
+export function joinScreens(stack: NavStack, joined: readonly JoinedScreen[], on: boolean): NavStack {
+  const top = currentNavEntry(stack);
+  const screen = top && joinedScreen(top.url, joined);
+  if (!screen) return stack;
+  const shared = entryScreen(top);
+  const entries = stack.entries.slice();
+  for (let at = stack.index; at >= 0 && (joinedScreen(entries[at].url, joined) === screen || (on && entryScreen(entries[at]) === shared)); at--) {
+    entries[at] = { ...entries[at], screen: on ? screen : undefined };
   }
-  const sectioned = SECTIONED_SCREENS.find((root) => path === root || path.startsWith(root + '/'));
-  return sectioned ?? url;
+  return { ...stack, entries };
 }
 
 /** The first entry below the current one that shows another screen, and how many steps back it lies. */
-export function screenBelow(stack: NavStack, joined: readonly JoinedScreen[] = []): { entry: NavEntry; steps: number } | null {
+export function screenBelow(stack: NavStack): { entry: NavEntry; steps: number } | null {
   const current = currentNavEntry(stack);
   if (!current) return null;
-  const screen = navScreen(current.url, joined);
+  const screen = entryScreen(current);
   for (let at = stack.index - 1; at >= 0; at--) {
-    if (navScreen(stack.entries[at].url, joined) !== screen) return { entry: stack.entries[at], steps: stack.index - at };
+    if (entryScreen(stack.entries[at]) !== screen) return { entry: stack.entries[at], steps: stack.index - at };
   }
   return null;
 }
@@ -203,8 +252,8 @@ export function lastUrlFor(stack: NavStack, path: string): string | null {
  * navigation to the last URL seen for the parent's path, or the parent URL
  * itself.
  */
-export function upTarget(stack: NavStack, parentUrl: string, joined: readonly JoinedScreen[] = []): { back: true; steps: number } | { back: false; url: string } {
-  const below = screenBelow(stack, joined);
+export function upTarget(stack: NavStack, parentUrl: string): { back: true; steps: number } | { back: false; url: string } {
+  const below = screenBelow(stack);
   const parentPath = navPath(parentUrl);
   if (below && navPath(below.entry.url) === parentPath) return { back: true, steps: below.steps };
   return { back: false, url: lastUrlFor(stack, parentPath) ?? parentUrl };
@@ -218,16 +267,19 @@ export function upTarget(stack: NavStack, parentUrl: string, joined: readonly Jo
  * forward entries are left out. A root entry (the login page, and the
  * screen the sign-in replaces it with) starts the stack over, so the shell
  * pops to its root on sign-out and the signed-in screen is a root again.
- * The entries of a joined screen count once too. Empty while nothing was
- * recorded.
+ * The entries of a joined screen count once too (entryScreen). Empty while
+ * nothing was recorded.
  */
-export function hostStack(stack: NavStack, joined: readonly JoinedScreen[] = []): string[] {
+export function hostStack(stack: NavStack): string[] {
   const screens: string[] = [];
+  let last = '';
   for (let at = 0; at <= stack.index; at++) {
-    const { url, root } = stack.entries[at];
-    if (root) screens.length = 0;
-    if (screens.length && navScreen(screens[screens.length - 1], joined) === navScreen(url, joined)) screens[screens.length - 1] = url;
-    else screens.push(url);
+    const entry = stack.entries[at];
+    const screen = entryScreen(entry);
+    if (entry.root) screens.length = 0;
+    if (screens.length && screen === last) screens[screens.length - 1] = entry.url;
+    else screens.push(entry.url);
+    last = screen;
   }
   return screens;
 }
@@ -240,15 +292,15 @@ export function hostStack(stack: NavStack, joined: readonly JoinedScreen[] = [])
  * Never steps below a root entry: what history keeps under the login page
  * is not the shell's stack.
  */
-export function screensBelow(stack: NavStack, count: number, joined: readonly JoinedScreen[] = []): { entry: NavEntry; steps: number; short: number } | null {
+export function screensBelow(stack: NavStack, count: number): { entry: NavEntry; steps: number; short: number } | null {
   const current = currentNavEntry(stack);
   if (!current || count <= 0) return null;
-  let screen = navScreen(current.url, joined);
+  let screen = entryScreen(current);
   let remaining = count;
   let found: { entry: NavEntry; steps: number } | null = null;
   for (let at = stack.index - 1; at >= 0 && remaining > 0; at--) {
     if (stack.entries[at + 1].root) break;
-    const next = navScreen(stack.entries[at].url, joined);
+    const next = entryScreen(stack.entries[at]);
     if (next === screen) continue;
     screen = next;
     remaining--;
