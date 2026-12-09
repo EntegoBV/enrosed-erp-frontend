@@ -63,11 +63,12 @@ export function resolveSymbol(action: { symbol?: string; icon?: string; label: s
   return action.symbol ?? (action.icon ? HOST_SYMBOLS[action.icon] : undefined) ?? symbolForLabel(action.label);
 }
 
-/** The workspace a URL belongs to, for the tab-bar kind. */
-export function workspaceOf(url: string): 'costs' | 'files' | 'website' | null {
+/** The workspace a URL belongs to, for the tab-bar kind and the contributions (the mail app's four tabs: 'mail'). */
+export function workspaceOf(url: string): 'costs' | 'files' | 'website' | 'mail' | null {
   const path = url.split(/[?#]/)[0];
   if (path === '/costs' || path.startsWith('/costs/')) return 'costs';
   if (path === '/files' || path.startsWith('/files/')) return 'files';
   if (path === '/website' || path.startsWith('/website/')) return 'website';
+  if (path === '/mail' || path.startsWith('/mail/')) return 'mail';
   return null;
 }

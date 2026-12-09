@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationError, NavigationSkipped, NavigationStart, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -13,7 +13,7 @@ import type {
 import { HostBridge } from './host-bridge';
 import type { HostBridgeImplementation, HostContribution, HostPageSource } from './host-bridge';
 import { NavHistory } from './nav-history-service';
-import { navPath, navScreen } from './nav-history';
+import { navPath } from './nav-history';
 import { WorkspaceReturn } from './workspace-return';
 import { NAV_GROUPS, NAV_WORKSPACES, navItemActive, navItemIsNew, navItemUrl, navItemVisible } from './nav-items';
 import type { NavCountKey, NavItem } from './nav-items';
@@ -56,16 +56,42 @@ const HELD_ACTION_MS = 3000;
 const KEPT_STACK_WAIT_MS = 10_000;
 const FALLBACK_MS = 300;
 const REFRESH_TIMEOUT_MS = 15000;
+/** A sheet that hands over to the next one within this time keeps the native chrome hidden in between (P46). */
+const OVERLAY_HANDOVER_MS = 120;
 /** `nav` goes out a second after its last change. */
 const NAV_DEBOUNCE_MS = 1000;
-/** The lists that read `?q=` on open (customer-list, product-list, sales-list, purchase-list): native search hands the typed text over. */
+/**
+ * The lists that read `?q=` on open (customer-list, product-list, sales-list, purchase-list, the mail app's Chats):
+ * native search hands the typed text over.
+ */
 const NAV_SEARCH: HostNav['search'] = [
   { label: 'Klanten', url: '/customers?q=' }, { label: 'Producten', url: '/products?q=' },
-  { label: 'Verkoop', url: '/sales?q=' }, { label: 'Inkoop', url: '/purchasing?q=' },
+  { label: 'Verkoop', url: '/sales?q=' }, { label: 'Inkoop', url: '/purchasing?q=' }, { label: 'Mail', url: '/mail?q=' },
 ];
+/** The most rows a submenu carries (the contract's maxItems for `children`). */
+const CHILDREN_MAX = 24;
 
 function bellLabel(count: number): string {
   return count === 0 ? 'Meldingen' : count === 1 ? '1 klant wacht' : `${count} klanten wachten`;
+}
+
+/** True for the path itself and anything below it, never for a longer sibling (/mailbox). */
+function under(path: string, root: string): boolean {
+  return path === root || path.startsWith(root + '/');
+}
+
+/**
+ * The place of the mail app a URL stands in (round 8): the chats (/mail with any query, and /mail/<digits>), Relaties,
+ * Opvolgen or Offertes (its old address /mail/pijplijn too); null for anything else. Enrosed Mail draws these places
+ * natively, so a person's way from one to another there goes to the app (appLinkFor).
+ */
+function mailPlace(url: string): string | null {
+  const path = navPath(url);
+  if (path === '/mail' || /^\/mail\/\d+$/.test(path)) return 'chats';
+  if (under(path, '/mail/relaties')) return 'relaties';
+  if (under(path, '/mail/opvolgen')) return 'opvolgen';
+  if (under(path, '/mail/offertes') || under(path, '/mail/pijplijn')) return 'offertes';
+  return null;
 }
 
 /**
@@ -115,6 +141,11 @@ export class HostBridgeImpl implements HostBridgeImplementation {
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private publishedUrl: string | null = null;
   private navStartUrl: string | null = null;
+  /**
+   * The URL of the host's last `open` command, and the id of its navigation once that started, until it ended
+   * (NavigationEnd, Cancel, Error or Skipped): what the host opens itself is never handed to the other app again.
+   */
+  private hostOpen: { url: string; id: number } | null = null;
   private refreshFinish: (() => void) | null = null;
   /** The last `session` and `nav` this web view sent (JSON): each goes out again only when it changed. */
   private lastSession = '';
@@ -167,23 +198,30 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     const titleEditable = input?.titleEditable ?? src.titleEditable?.() ?? false;
     const back = input?.back !== undefined ? input.back ?? undefined : src.back?.() ?? undefined;
     const bell = src.bell?.() ?? null;
-    const overlay = this.bridge.overlays() > 0;
+    /* The hand-over state, not the count: a sheet that opens the next one keeps the native chrome hidden (P46). */
+    const overlay = this.bridge.overlayShown();
     const contribution = this.contributionFor(url);
 
     const ids = new Set<string>();
-    const normalise = (action: HostAction): HostAction => {
+    /* `checked` only as a boolean; `children` one level deep (theirs dropped), their ids the page's ids too. */
+    const normalise = (action: HostAction, child = false): HostAction => {
       ids.add(action.id);
       const symbol = resolveSymbol(action);
       const out: HostAction = { ...action, label: cleanLabel(action.label) };
       if (symbol) out.symbol = symbol;
       if (!out.badge) delete out.badge;
+      if (typeof out.checked !== 'boolean') delete out.checked;
+      delete out.children;
+      const children = child ? [] : (action.children ?? []).slice(0, CHILDREN_MAX)
+        .map((item): HostMenuItem => ('separator' in item ? item : normalise(item, true)));
+      if (children.some((item) => !('separator' in item))) out.children = children;
       return out;
     };
     const normaliseMenu = (items: readonly HostMenuItem[]): HostMenuItem[] => items.map((item) => ('separator' in item ? item : normalise(item)));
 
     let primary = (explicit ? input.primary : mirror?.primary) ?? undefined;
     if (primary) primary = normalise({ prominent: true, ...primary });
-    const actions = (explicit ? input.actions ?? [] : mirror?.actions ?? []).map(normalise);
+    const actions = (explicit ? input.actions ?? [] : mirror?.actions ?? []).map((action) => normalise(action));
     if (bell && !ids.has('bell')) {
       actions.push(normalise({ id: 'bell', label: bellLabel(bell.count), icon: 'bell', badge: bell.count || undefined }));
       /* The header's own bell is no page id: runAction opens it itself. */
@@ -196,7 +234,13 @@ export class HostBridgeImpl implements HostBridgeImplementation {
       menu.push(...normaliseMenu(contribution.menu));
     }
     const accessory = (explicit ? input.accessory : mirror?.accessory) ?? undefined;
-    const titleMenu = input?.titleMenu === 'auto' ? this.autoTitleMenu(url) : undefined;
+    /* 'auto': the section's pages; an array: the page's own rows, `nav:<url>` pages or page actions (a chat's Relatiekaart, Koppelen). */
+    const rows = input?.titleMenu;
+    const titleMenu = rows === 'auto' ? this.autoTitleMenu(url) : rows?.map((row) => {
+      const out: HostTitleRow = { ...row, symbol: resolveSymbol({ symbol: row.symbol || undefined, icon: row.icon, label: row.label }) ?? 'circle.dashed' };
+      if (!out.count) delete out.count;
+      return out;
+    });
     for (const row of titleMenu ?? []) ids.add(row.id);
     const workspaceTabs = input?.workspaceTabs ?? contribution?.workspaceTabs ?? mirror?.workspaceTabs ?? undefined;
 
@@ -211,7 +255,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     if (titleEditable) page.titleEditable = true;
     if (back) page.back = back;
     if (primary) page.primary = primary;
-    if (titleMenu) page.titleMenu = titleMenu;
+    if (titleMenu?.length) page.titleMenu = titleMenu;
     if (accessory) page.accessory = normalise({ prominent: accessory.icon === 'plus' || accessory.symbol === 'plus', ...accessory });
     if (workspaceTabs) page.workspaceTabs = workspaceTabs.map((tab) => ({ ...tab, symbol: tab.symbol || resolveSymbol({ icon: tab.icon, label: tab.label }) || 'circle.dashed' }));
     if (input?.guardsBack) page.guardsBack = true;
@@ -239,8 +283,9 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     });
   }
 
+  /** The screens below by their own names where they gave one (NavHistory.nameScreen: 'Verkoop › Offerte › ENR-2026-0031'). */
   private stackFor(url: string, title: string): HostStackEntry[] {
-    const entries: HostStackEntry[] = this.history.hostStack().map((entry) => ({ url: entry, title: screenLabel(entry) || returnLabel(entry) }));
+    const entries: HostStackEntry[] = this.history.hostStack().map((entry) => ({ url: entry, title: this.history.labelOf(entry) || returnLabel(entry) }));
     const top = entries[entries.length - 1];
     if (!top || top.url !== url) entries.push({ url, title });
     else top.title = title;
@@ -373,6 +418,8 @@ export class HostBridgeImpl implements HostBridgeImplementation {
       case 'back': this.history.popScreens(command.count ?? 1, () => this.webBack()); break;
       case 'open': {
         const nav: HostNavDirection = command.nav ?? 'push';
+        /* NavigationStart carries the URL as the router serialises it. */
+        this.hostOpen = { url: this.router.serializeUrl(this.router.parseUrl(command.url)), id: 0 };
         void this.router.navigateByUrl(command.url, { info: { nav }, replaceUrl: nav === 'replace' || nav === 'tab' });
         break;
       }
@@ -442,6 +489,27 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     void this.router.navigateByUrl(url, { info: { nav: 'pop' }, replaceUrl: true });
   }
 
+  /**
+   * Round 8's hand-offs between Enrosed and Enrosed Mail (contract openExternal): the app link a navigation goes to
+   * instead, or null to navigate here as always. Only a navigation a person started (imperative, never the first one
+   * of the document, never the host's own `open`: the caller leaves those out), never from or to /login:
+   * - in Enrosed Mail ('mail'), a route outside /mail opens Enrosed; a /mail route of another place than the page's
+   *   own opens Enrosed Mail there (it draws the places natively), but a relation card and /mail/instellingen open here;
+   * - in Enrosed with Enrosed Mail installed (mailApp), the way into /mail from outside it opens Enrosed Mail.
+   */
+  private appLinkFor(event: NavigationStart, from: string): string | null {
+    if (event.navigationTrigger !== 'imperative' || !this.router.navigated) return null;
+    const to = event.url;
+    const path = navPath(to);
+    if (navPath(from) === '/login' || path === '/login') return null;
+    if (this.bridge.app === 'mail') {
+      if (!under(path, '/mail')) return 'enrosed://app' + to;
+      if (/^\/mail\/relaties\/[^/]+\/[^/]+$/.test(path) || under(path, '/mail/instellingen')) return null;
+      return mailPlace(to) !== mailPlace(from) ? 'enrosedmail://app' + to : null;
+    }
+    return this.bridge.mailApp && under(path, '/mail') && !under(navPath(from), '/mail') ? 'enrosedmail://app' + to : null;
+  }
+
   /** Pull to refresh: the page's own refresh when it declares one, else the work queue; `refreshDone` either way. */
   private runRefresh(): void {
     const owner = this.owner;
@@ -504,9 +572,23 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationStart) {
         const from = this.router.url;
+        const open = this.hostOpen;
+        if (open && !open.id && open.url === event.url) open.id = event.id;
+        /* First: a person's way to the other app's part goes there as an app link, and this navigation never happens. */
+        const link = open?.id === event.id ? null : this.appLinkFor(event, from);
+        if (link) {
+          this.bridge.send({ type: 'openExternal', url: link });
+          /* Aborted (NavigationCancel, code Aborted) a microtask later, before it recognises anything: every listener has
+             seen this NavigationStart first. navStartUrl stays as it is, so our cancel branch stays silent; no nav.willChange. */
+          const navigation = this.router.currentNavigation();
+          queueMicrotask(() => navigation?.abort());
+          return;
+        }
         this.navStartUrl = event.url;
         const extras = this.router.currentNavigation()?.extras;
         const named = navInfoDirection(extras?.info);
+        /* One screen for the native stack: the sections of /analyses, a joined split (NavHistory.join). */
+        const sameScreen = this.history.screenOf(from) === this.history.screenOf(event.url);
         let direction: HostNavDirection;
         if (event.navigationTrigger === 'popstate') direction = 'pop';
         else if ((extras?.info as { nav?: string } | undefined)?.nav === 'replace') direction = 'replace';
@@ -515,11 +597,21 @@ export class HostBridgeImpl implements HostBridgeImplementation {
           const computed = named ?? navDirection(from, event.url, event.navigationTrigger ?? 'imperative', extras?.info, PHONE_TABS);
           /* One web view per native tab (design §2.4.5): the web's tab rule does not apply, and a new history entry
              that shows another screen grows the stack, so the shell pushes and needs its snapshot first. */
-          if (computed === 'tab' || (computed === 'none' && navScreen(from) !== navScreen(event.url))) direction = 'push';
+          if (computed === 'tab' || (computed === 'none' && !sameScreen)) direction = 'push';
           else direction = computed === 'none' ? 'replace' : computed;
         }
+        /* A step inside one screen never grows or shrinks the native stack: a tap in the mail split on the open Duo. */
+        if (sameScreen && (direction === 'push' || direction === 'pop')) direction = 'replace';
         this.bridge.send({ type: 'nav.willChange', direction, to: event.url });
-      } else if (event instanceof NavigationEnd) {
+        return;
+      }
+      /* The host's own navigation ended (a skip to the URL already open brings no NavigationStart, only its URL). */
+      const open = this.hostOpen;
+      if (open && (event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError || event instanceof NavigationSkipped)
+          && (open.id ? open.id === event.id : event instanceof NavigationSkipped && event.url === open.url)) {
+        this.hostOpen = null;
+      }
+      if (event instanceof NavigationEnd) {
         /* A redirect settled elsewhere: the host's latest URL must be the one the page will carry. */
         if (this.navStartUrl !== null && event.urlAfterRedirects !== this.navStartUrl) {
           this.bridge.send({ type: 'nav.willChange', direction: 'replace', to: event.urlAfterRedirects });
@@ -541,6 +633,25 @@ export class HostBridgeImpl implements HostBridgeImplementation {
         if (this.owner?.page) { this.pending = this.owner.page; this.scheduleFlush(); } else this.scheduleFallback();
       }
     });
+
+    /* `overlay` (P46): open as soon as a sheet is, closed only OVERLAY_HANDOVER_MS after the last one went, and a sheet
+       that opens meanwhile takes the close back unsent. '+' → Sjabloon or '…' → Herinner mij used to send true, false,
+       true a millisecond apart, and the shell showed its strip items, title and tab bar for a frame in between. */
+    const sheetOpen = computed(() => this.bridge.overlays() > 0);
+    let closing: ReturnType<typeof setTimeout> | undefined;
+    const tell = (open: boolean): void => {
+      this.bridge.overlayShown.set(open);
+      this.bridge.send({ type: 'overlay', open });
+    };
+    effect(() => {
+      const open = sheetOpen();
+      untracked(() => {
+        clearTimeout(closing);
+        const shown = this.bridge.overlayShown();
+        if (open && !shown) tell(true);
+        else if (!open && shown) closing = setTimeout(() => tell(false), OVERLAY_HANDOVER_MS);
+      });
+    }, { injector: this.injector });
 
     const auth = this.injector.get(Auth);
     const work = this.injector.get(WorkQueue);

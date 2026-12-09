@@ -28,6 +28,12 @@ export interface HostInfo {
   version: number;
   platform: 'ios';
   device: HostDevice;
+  /** Round 8: the native app around the page, Enrosed ('erp') or Enrosed Mail ('mail'). */
+  app: 'erp' | 'mail';
+  /** 'detail': Enrosed Mail's one detail web view of its chat split (the chat, the picker, a card, the settings alone). */
+  role: 'main' | 'detail';
+  /** Enrosed only: Enrosed Mail is installed, so a person's way into /mail opens that app. */
+  mailApp: boolean;
 }
 
 /** What the host's document-start script defines on `window`. */
@@ -35,6 +41,10 @@ export interface EnrosedHostGlobal {
   version?: number;
   platform?: string;
   device?: string;
+  /** Round 8, each optional: a missing or unknown value is the default (erp, main, false). */
+  app?: string;
+  role?: string;
+  mailApp?: boolean;
   /** Native → web: a command, as a JSON string or an object. */
   receive?: (json: string | object) => void;
   /** Registers the web's handler for one command type. */
@@ -56,22 +66,32 @@ export interface HostWindow {
 
 const UA_SUFFIX = /EnrosedHost\/(\d+)(?:\s*\(iOS;\s*(duo|phone)\))?/;
 
-/** The host behind this window, or null for a browser (the PWA). */
+/**
+ * The host behind this window, or null for a browser (the PWA). The user agent alone (no script yet) names no app:
+ * it is Enrosed's main web view without Enrosed Mail (erp, main, false).
+ */
 export function detectHost(win: HostWindow | null | undefined, userAgent?: string | null): HostInfo | null {
   const global = win?.enrosedHost;
-  if (global && typeof global === 'object') {
-    return { version: typeof global.version === 'number' ? global.version : HOST_VERSION, platform: 'ios', device: global.device === 'duo' ? 'duo' : 'phone' };
-  }
+  if (global && typeof global === 'object') return hostInfo(typeof global.version === 'number' ? global.version : HOST_VERSION, global.device, global);
   const ua = userAgent ?? win?.navigator?.userAgent ?? '';
   const match = UA_SUFFIX.exec(ua);
-  if (!match) return null;
-  return { version: Number(match[1]) || HOST_VERSION, platform: 'ios', device: match[2] === 'duo' ? 'duo' : 'phone' };
+  return match ? hostInfo(Number(match[1]) || HOST_VERSION, match[2]) : null;
+}
+
+/** The host's facts with their defaults: a missing or unknown value is a phone, Enrosed, the main web view, no Enrosed Mail. */
+function hostInfo(version: number, device: string | undefined, global?: EnrosedHostGlobal): HostInfo {
+  return {
+    version, platform: 'ios', device: device === 'duo' ? 'duo' : 'phone', app: global?.app === 'mail' ? 'mail' : 'erp',
+    role: global?.role === 'detail' ? 'detail' : 'main', mailApp: global?.mailApp === true,
+  };
 }
 
 /**
  * Marks the document for the host styles: `<html data-host="ios"
- * data-host-device="duo">`. Runs first in App's constructor, before the
- * nav rail and the Duo status bar, which host mode skips. Idempotent.
+ * data-host-device="duo" data-host-app="erp|mail">`, plus
+ * `data-host-role="detail"` in Enrosed Mail's detail web view only. Runs
+ * first in App's constructor, before the nav rail and the Duo status bar,
+ * which host mode skips. Idempotent.
  */
 export function installHost(doc: Document): HostInfo | null {
   const root = doc.documentElement;
@@ -79,6 +99,9 @@ export function installHost(doc: Document): HostInfo | null {
   if (!info) return null;
   if (root.dataset['host'] !== info.platform) root.dataset['host'] = info.platform;
   if (root.dataset['hostDevice'] !== info.device) root.dataset['hostDevice'] = info.device;
+  root.dataset['hostApp'] = info.app;
+  if (info.role === 'detail') root.dataset['hostRole'] = 'detail';
+  else delete root.dataset['hostRole'];
   installHostStyles(doc);
   return info;
 }
@@ -109,12 +132,17 @@ export function hostInstalled(doc: Document | null | undefined): boolean {
 
 /* ---------------------------------------------------------------- contract */
 
-export type HostTabBar = 'erp' | 'hidden' | 'costs' | 'files' | 'website';
+export type HostTabBar = 'erp' | 'hidden' | 'costs' | 'files' | 'website' | 'mail';
 export type HostStatusBar = 'dark' | 'light';
 export type HostHaptic = 'selection' | 'light' | 'medium' | 'success' | 'warning' | 'error';
 export type HostNavDirection = 'push' | 'pop' | 'replace' | 'tab';
 
-/** One toolbar or menu item. `icon` is an icon.ts name, `symbol` the SF Symbol (HOST_SYMBOLS resolves one from the other). */
+/**
+ * One toolbar or menu item. `icon` is an icon.ts name, `symbol` the SF Symbol (HOST_SYMBOLS resolves one from the other).
+ * Round 8: `checked` draws a menu row as a choice (ticked or not); `children` makes the item open a menu of those rows,
+ * one level deep. The host sends the chosen child's id; a host that draws no children sends the parent's own id, and
+ * the page then opens its own sheet with the same rows.
+ */
 export interface HostAction {
   id: string;
   label: string;
@@ -124,11 +152,16 @@ export interface HostAction {
   destructive?: boolean;
   disabled?: boolean;
   badge?: number;
+  checked?: boolean;
+  children?: HostMenuItem[];
 }
 
 export type HostMenuItem = HostAction | { separator: true };
 
-/** A row of the title menu (the section's pages, as the tab bar's long press lists them). */
+/**
+ * A row of the title menu (the section's pages, as the tab bar's long press lists them). `nav:<url>` rows open that
+ * page; since round 8 any other id is a page action with url '' (a chat's Relatiekaart or Koppelen).
+ */
 export interface HostTitleRow {
   id: string;
   label: string;
@@ -139,7 +172,7 @@ export interface HostTitleRow {
   url: string;
 }
 
-/** A tab of a workspace's own tab set (Kosten & bank, Documenten & media, Website). */
+/** A tab of a workspace's own tab set (Kosten & bank, Documenten & media, Website, the mail app inside Enrosed). */
 export interface HostTab {
   id: string;
   label: string;

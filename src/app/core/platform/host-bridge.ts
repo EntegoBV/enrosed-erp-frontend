@@ -3,7 +3,7 @@ import { DOCUMENT } from '@angular/common';
 import { askHost, detectHost, postHostMessage } from './host';
 import type {
   HostAction, HostAsk, HostBack, HostConfirmReply, HostHaptic, HostInfo, HostMenuItem, HostMessage, HostPromptReply, HostStatusBar, HostTab,
-  HostTabBar, HostWindow,
+  HostTabBar, HostTitleRow, HostWindow,
 } from './host';
 import { NavHistory } from './nav-history-service';
 
@@ -13,7 +13,8 @@ import { NavHistory } from './nav-history-service';
  * header fills title, subtitle, back, large title and the stack itself.
  * Action ids are the page's method names; `nav:<url>` ids navigate by
  * themselves, `ext:<url>` ids open outside the app, `workspaceBack` leaves
- * a workspace. `titleMenu: 'auto'` lists the tab's pages (tab-menu.ts).
+ * a workspace. `titleMenu: 'auto'` lists the tab's pages (tab-menu.ts); an
+ * array lists the page's own rows (`nav:<url>` pages or page actions).
  */
 export interface HostPageInput {
   title?: string;
@@ -27,7 +28,7 @@ export interface HostPageInput {
   actions?: HostAction[];
   menu?: HostMenuItem[];
   accessory?: HostAction | null;
-  titleMenu?: 'auto' | null;
+  titleMenu?: 'auto' | HostTitleRow[] | null;
   /** Overrides the tab-bar probe (the editors, the PO view keeping the ERP bar, a selection mode hiding it). */
   tabBar?: HostTabBar;
   workspaceTabs?: HostTab[] | null;
@@ -114,10 +115,21 @@ export class HostBridge {
   readonly present = this.info !== null;
   /** The device class the host reports: the iPhone Duo or another iPhone. */
   readonly device = this.info?.device ?? null;
+  /** The native app around the page: Enrosed ('erp', also the PWA's value) or Enrosed Mail ('mail'). */
+  readonly app = this.info?.app ?? 'erp';
+  /** 'detail' in Enrosed Mail's detail web view (the chat, the picker, a card or the settings alone), else 'main'. */
+  readonly role = this.info?.role ?? 'main';
+  /** Inside Enrosed: Enrosed Mail is installed, so a person's way into /mail goes to that app. */
+  readonly mailApp = this.info?.mailApp ?? false;
   /** The window's safe-area insets as the host last reported them; the bridge marks the Duo's strip poses from them (data-host-strip). */
   readonly insets = signal<{ top: number; right: number; bottom: number; left: number } | null>(null);
-  /** Open phone sheets; read by the implementation's compose. */
+  /** Open phone sheets (the exact count). */
   readonly overlays = signal(0);
+  /**
+   * What the host was told (host-bridge-impl.ts sends it, P46): true from the first sheet on, false only once none has
+   * been open for OVERLAY_HANDOVER_MS (120 ms). The page's `overlay` follows it.
+   */
+  readonly overlayShown = signal(false);
   readonly contributions = signal<ReadonlyMap<string, HostContribution>>(new Map());
 
   /* What the reload for a newer build reads (fresh-build-service.ts); plain fields, nothing renders from them. */
@@ -191,13 +203,13 @@ export class HostBridge {
     this.send({ type: 'haptic', kind });
   }
 
-  /** A phone sheet opened or closed: the native tab bar hides while one is open. */
+  /**
+   * A phone sheet opened or closed: the native chrome hides while one is open. The implementation tells the host from
+   * this count (its `overlay` effect): open as soon as one is, closed only OVERLAY_HANDOVER_MS after the last one, so '+' →
+   * Sjabloon or '…' → Herinner mij never shows the strip, the title and the tab bar for a frame in between (P46).
+   */
   overlay(open: boolean): void {
-    if (!this.present) return;
-    const before = untracked(() => this.overlays());
-    const after = Math.max(0, before + (open ? 1 : -1));
-    this.overlays.set(after);
-    if ((before > 0) !== (after > 0)) this.send({ type: 'overlay', open: after > 0 });
+    if (this.present) this.overlays.update((count) => Math.max(0, count + (open ? 1 : -1)));
   }
 
   /* ---------------------------------------------------------------- pages */
