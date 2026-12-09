@@ -139,6 +139,8 @@ $set: 'app-settings-page:has(app-settings-overview:not([hidden]) .set-phone)';
     app-pallet-calculator-page .pc-side .ios-switch { box-sizing: content-box; margin-block: -7px; border: 7px solid transparent; background-clip: padding-box; }
     /* The product groups wrap in the first column instead of scrolling sideways over the hinge (P35's rule). */
     app-pallet-calculator-page .pb-chips { flex-wrap: wrap; overflow: visible; }
+    /* Wrapped, every group chip is in view at once: each one 44 pt for a finger (round 9, the open point of round 8). */
+    app-pallet-calculator-page .pb-chips > .ios-chip { min-height: 44px; }
 
     /* ---- Instellingen (/settings) */
     #{$set} .set-phone { display: flow-root; }
