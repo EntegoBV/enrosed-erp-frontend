@@ -274,6 +274,8 @@ export interface InboxSummary {
   /** Chats (round 7, see chat-api.ts) with unread mail from the other side, and chats that wait on us. */
   unreadChats: number;
   toAnswer: number;
+  /** Round 8: Meldingen chats with unread mail (the count on the Chats list's Meldingen row); absent on an older server. */
+  unreadNotices?: number;
 }
 
 export type InboxMailboxStatus = 'CONNECTED' | 'NEEDS_RECONNECT';

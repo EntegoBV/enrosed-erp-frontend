@@ -9,10 +9,13 @@ import { Auth } from '../../core/api/auth';
 import { AppInstall } from '../../core/platform/app-install';
 import { useAppManifest } from '../../core/platform/app-manifest';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { HostBridge } from '../../core/platform/host-bridge';
 import { Icon } from '../../shared/icon';
 import { Ui } from '../../shared/ui';
 import { ChatDrafts } from './chat-composer';
 import { ChatPicker, type PickedChat } from './chat-picker';
+import { mailWorkspace } from './mail-host';
+import { MailLayout } from './mail-layout';
 import { MailPush, type MailPushNews } from './mail-push';
 import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
 
@@ -32,6 +35,10 @@ import { MailStore, SHOWS, kindOf, showOf, type ChatStart } from './mail-store';
  * "Nieuw bericht" lives here, above every screen: the people picker (chat-picker.ts), a chunk of its own.
  * While some chat holds unsent text the host carries data-unsaved: the app takes a newer build by itself (app.ts),
  * and core/platform/reload-guard.ts reads that mark, so the reload never comes under a half-written answer.
+ * Round 8: the shell holds MailLayout (the open iPhone Duo's split and its <html data-mail-split> mark) while it lives,
+ * and inside Enrosed (the native app 'erp') it gives every mail page the mail workspace's four tabs, so a page that
+ * publishes none of its own (a mirrored one, the bare page of the 300 ms fallback) never blinks the ERP's tab bar away
+ * (P10). Enrosed Mail draws its tabs natively: nothing is contributed there.
  * Rules in mail-app.scss, all under app-mail-app.
  */
 @Component({
@@ -124,6 +131,9 @@ export class MailApp {
   private readonly push = inject(MailPush);
   private readonly install = inject(AppInstall);
   private readonly document = inject(DOCUMENT);
+  private readonly bridge = inject(HostBridge);
+  /** Held for the app's lifetime: its effect keeps <html data-mail-split> with the Duo's pose. */
+  private readonly layout = inject(MailLayout);
 
   private readonly url = toSignal(
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd), map((event) => event.urlAfterRedirects)),
@@ -189,6 +199,16 @@ export class MailApp {
       });
     });
     const stop = this.store.watch();
+    /* Inside Enrosed every mail page stands in the mail workspace, with its four tabs and their numbers, from the very
+       first descriptor on, whatever page is open or still on its way (P10). */
+    const contributes = this.bridge.present && this.bridge.app === 'erp';
+    if (contributes) {
+      effect(() => {
+        const section = this.section();
+        const tabs = mailWorkspace(this.bridge, this.store.summary(), section === 'settings' ? 'inbox' : section).workspaceTabs;
+        this.bridge.contribute('mail', { tabBar: 'mail', workspaceTabs: tabs });
+      });
+    }
     /* While the app is open the page is the mail app's: its manifest and home-screen name ("Zet op beginscherm" makes an
        icon that starts at /mail), its touch icon, and its own icon on the browser tab. All of it goes back on leaving. */
     const swaps: [Element | null, string, string][] = [
@@ -201,6 +221,7 @@ export class MailApp {
     for (const [element, attribute, value] of swaps) element?.setAttribute(attribute, value);
     inject(DestroyRef).onDestroy(() => {
       stop();
+      if (contributes) this.bridge.contribute('mail', null);
       /* Leaving the app closes "Nieuw bericht": the store outlives the shell and would open it again on return. */
       this.store.picking.set(null);
       useAppManifest(this.document, 'staff');

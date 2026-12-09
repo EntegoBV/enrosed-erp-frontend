@@ -3,8 +3,8 @@
    list (heading, search, two-line rows) beside the open chat, each with its
    own scroll. Phone: the kit's iOS page; search, one row of chips and one
    inset group of swipe rows over the kit's tab bar; a chat is the next
-   screen. The unfolded iPhone Duo held sideways shows both, meeting on the
-   hinge. Desk and phone are two templates (DesktopViewport); the media
+   screen. The open iPhone Duo shows both side by side (inbox-split.scss).
+   Desk and phone are two templates (DesktopViewport); the media
    queries below only tune widths inside one of them, with the full
    breakpoint lists. Encapsulation is off: every rule hangs on app-inbox-page
    and kit classes are never restyled bare.
@@ -109,10 +109,27 @@ app-inbox-page .mail-phone{--ios-inset:16px}
 app-inbox-page .mail-phone .mail-search{margin:0 var(--ios-inset) 8px}
 /* The clear button: 32 px to see, 44 px to press. */
 app-inbox-page .mail-phone .mail-search .ios-search__clear::after{content:'';position:absolute;inset:-6px}
-/* Four chips do not fit a phone: a little tighter than the kit's, so the last one visibly peeks at the edge. */
-app-inbox-page .mail-phone .mail-chips{gap:6px;margin-bottom:6px}
+/* One line of chips (P35), also beside the chat: what does not fit scrolls sideways inside the row, which ends 16 px in
+   from its edge (the kit's inset) and fades there while there is more (.is-cut), so a cut chip reads as "more". A count
+   is a figure in the chip's own colour, no badge. */
+app-inbox-page .mail-phone .mail-chips{flex-wrap:nowrap;gap:6px;margin-bottom:6px;scroll-padding-inline:16px}
+app-inbox-page .mail-phone .mail-chips.is-cut{-webkit-mask-image:linear-gradient(to left,rgb(0 0 0/30%),#000 28px);mask-image:linear-gradient(to left,rgb(0 0 0/30%),#000 28px)}
 app-inbox-page .mail-phone .mail-chips .ios-chip{padding:0 11px;text-decoration:none}
 app-inbox-page .mail-phone .mail-chips .ios-chip app-icon:last-child{margin-right:-4px}
+app-inbox-page .mail-chip__n{margin-left:2px;font-variant-numeric:tabular-nums;font-weight:760}
+/* Meldingen, pinned on top of Chats: the bell, the word, its unread chats as a rose figure (no pill). */
+app-inbox-page .mail-phone .mail-pin{margin-bottom:10px}
+app-inbox-page .mail-phone .ibx-row.mail-pin__row{min-height:60px;padding-block:7px}
+app-inbox-page .mail-pin__n{flex:none;color:var(--rose-dark);font-size:16px;font-weight:760;font-variant-numeric:tabular-nums}
+/* A chat's one header (P08): its name over who it is with, one button in the bar's title, each line cut short. */
+app-inbox-page .mail-who{display:grid;align-content:center;justify-items:center;width:100%;min-width:0;min-height:44px;padding:0 2px;border:0;background:none;color:var(--ink);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+app-inbox-page .mail-who :is(b,small){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+app-inbox-page .mail-who__name{font-size:16px;font-weight:720;letter-spacing:-.01em;line-height:1.2}
+app-inbox-page .mail-who__line{color:var(--muted);font-size:12px;font-weight:500;line-height:1.3}
+app-inbox-page .mail-who:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:10px}
+/* Enrosed Mail's detail column with no chat chosen: one quiet line. */
+app-inbox-page .ios-page.mail-detail{display:grid;place-items:center;min-height:100dvh;padding:var(--safe-t,0px) 24px var(--safe-b,0px)}
+app-inbox-page .mail-detail__idle{margin:0;color:var(--muted);font-size:15px;font-weight:600}
 app-inbox-page .mail-phone .ios-circle.is-on{color:var(--rose-dark)}
 app-inbox-page .mail-phone .mail-note{margin-bottom:12px}
 app-inbox-page .mail-phone .mail-demo{margin:0 var(--ios-inset) 12px;padding:10px 12px;border-radius:14px;font-size:14px}
@@ -144,22 +161,4 @@ app-inbox-page .mail-phone--chat{display:flex;flex-direction:column}
 app-inbox-page .mail-phone--chat>app-inbox-chat{flex:1 0 auto}
 :root app-inbox-page .ios-page.mail-phone.mail-phone--chat{padding-bottom:0}
 app-inbox-page .mail-phone--chat .mail-loading{margin-top:16px}
-/* The wide phone (an unfolded iPhone Duo upright): the page's column is the kit's; nothing more to say. */
-
-/* ---- the unfolded iPhone Duo held sideways: the list left of the hinge, the chat right of it, each scrolling on its
-   own. The first column ends on the hinge (475.5 px from the page's left edge); the kit's 16 px insets keep both
-   columns clear of the fold. The box takes the room under whatever stands above it (--mail-top, measured).
-   The shell already keeps the side insets and the rail's lane clear (.shell pads by --safe-l / --safe-r), so nothing
-   in this box adds them again: doing so cost the chat 80 of its 315 px. */
-app-inbox-page .mail--split{display:grid;grid-template-columns:calc(475.5px - var(--safe-l,0px)) minmax(0,1fr);height:calc(100dvh - var(--mail-top,0px));min-height:0;padding:0;max-width:none}
-app-inbox-page .mail--split .mail-phone__list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-b,0px) + 96px)}
-/* The chat's column scrolls on its own, its head and writing bar sticky. No padding above or below: the head stands
-   flush on the top (nothing scrolls past above it) and the bar on the foot (a sticky element already keeps clear of
-   its scroller's padding, so a bottom padding lifted the bar twice: 42 px). The pane ends above the home indicator
-   instead, and the strip under it takes the pane's colour, so the bar reads as standing on the edge. */
-app-inbox-page .mail--split .mail-pane--side{margin-bottom:calc(var(--safe-b,0px) + 8px);padding:0 4px 0 0;box-shadow:0 calc(var(--safe-b,0px) + 8px) 0 var(--bg)}
-app-inbox-page .mail--split .ibx-row.is-current{background:var(--rose-soft)}
-/* The column is narrower than the chips: they wrap instead of running into the hinge. */
-app-inbox-page .mail--split .mail-chips{flex-wrap:wrap}
-/* The large title scrolls in the column under a bar that is glass from the start, never bare under its buttons. */
-app-inbox-page .mail--split .mail-phone__list .ios-nav::before{opacity:1;backdrop-filter:var(--ios-glass-filter);-webkit-backdrop-filter:var(--ios-glass-filter)}
+/* The open iPhone Duo (the list beside the chat): inbox-split.scss. */
