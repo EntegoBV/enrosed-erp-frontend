@@ -11,6 +11,7 @@ import { InboxApi, type InboxNote, type InboxParty, type InboxPartyType, type In
 import type { Country, Customer } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { HostBridge } from '../../core/platform/host-bridge';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { Icon } from '../../shared/icon';
@@ -66,10 +67,11 @@ interface FigureCell { label: string; value: string; sub: string | null; warn: b
     NgTemplateOutlet, RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CrmAiSheet, CustomerSheet, ContactSheet,
   ],
   templateUrl: './crm-card.html',
-  styleUrl: './crm.scss',
+  styleUrls: ['./crm.scss', './crm-duo.scss'],
 })
 export class CrmCard {
   readonly desktop = inject(DesktopViewport);
+  private readonly bridge = inject(HostBridge);
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
   private readonly crm = inject(CrmApi);
@@ -81,8 +83,10 @@ export class CrmCard {
 
   readonly type = input.required<InboxPartyType>();
   readonly id = input.required<number>();
-  /** A phone layout without a page bar for this card (the unfolded Duo held sideways, beside the list): its head carries the "…". */
+  /** A phone layout without a page bar for this card (the open Duo's split in the home-screen app): its head carries the "…". */
   readonly ownMore = input(false);
+  /** The head's own "…": never in Enrosed Mail's detail column, whose descriptor carries the card's rows (decision 2). */
+  readonly showMore = computed(() => this.ownMore() && this.bridge.role !== 'detail');
   /** A note or task changed: the list beside the card counts again. */
   readonly changed = output<void>();
   /** The relation's name, once it is known (the phone names its bar after it). */

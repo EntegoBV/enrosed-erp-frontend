@@ -48,48 +48,54 @@
   </div>
 } @else {
   <div class="ios-page crm crm-phone crm-pipe--phone">
-    <app-ios-nav title="Offertes" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP">
+    <app-ios-nav title="Offertes" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP" [host]="host()" (hostAction)="hostAction($event)">
       <span trail><a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a></span>
     </app-ios-nav>
-    <ng-container *ngTemplateOutlet="states" />
-    @if (ready) {
-      <ng-container *ngTemplateOutlet="figs" />
-      <!-- One block for the stages: on the unfolded Duo held sideways it stands left of the hinge, the figures right (mail-app.scss). -->
-      <div class="crm-pipe__stages">
-        @for (stage of stages(); track stage.stage) {
-          @if (stage.deals.length) {
-            <section class="ios-section" [attr.aria-label]="stage.label">
-              <div class="ios-section__head"><h2>{{ stage.label }}</h2><span class="ios-section__trail">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span></div>
-              <div class="ios-group">
-                @for (view of stage.deals; track view.deal.documentId) {
-                  <button class="ios-cell ios-cell--tall crm-deal-cell" [class.is-old]="view.old" type="button" aria-haspopup="dialog" (click)="openMenu(null, view)">
-                    <span class="ios-cell__body">
-                      <span class="ios-cell__title">{{ view.deal.party.name }}</span>
-                      <span class="ios-cell__sub">{{ view.deal.number }}@if (view.amount) { · {{ view.amount }} }</span>
-                      @if (view.valid) { <span class="ios-cell__sub crm-deal__valid">{{ view.valid }}</span> }
-                    </span>
-                    <span class="crm-deal__age">{{ view.age }}</span>
-                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                  </button>
-                }
-              </div>
-            </section>
+    <!-- On the open Duo held sideways the stages stand left of the hinge, the figures right of it (crm-duo.scss). -->
+    <div class="crm-pipe__cols">
+      <ng-container *ngTemplateOutlet="states" />
+      @if (ready) {
+        <!-- The three figures as one row, one word each; the whole meaning is in each figure's label. -->
+        <dl class="crm-stats crm-pipe__figs">
+          @for (cell of stats(); track cell.word) {
+            <div class="crm-stat" role="group" [attr.aria-label]="cell.says"><dt>{{ cell.word }}</dt><dd>{{ cell.value }}</dd></div>
           }
-        }
-        @if (empty()) {
-          <div class="ios-empty crm-empty">
-            <span class="crm-mark"><app-icon name="analytics" [size]="26" /></span>
-            <h2 class="ios-empty__title">Geen offertes onderweg</h2>
-          </div>
-        }
-      </div>
-    }
+        </dl>
+        <div class="crm-pipe__stages">
+          @for (stage of stages(); track stage.stage) {
+            @if (stage.deals.length) {
+              <section class="ios-section" [attr.aria-label]="stage.label">
+                <div class="ios-section__head"><h2>{{ stage.label }}</h2><span class="ios-section__trail">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span></div>
+                <div class="ios-group">
+                  @for (view of stage.deals; track view.deal.documentId) {
+                    <button class="ios-cell ios-cell--tall crm-deal-cell" [class.is-old]="view.old" type="button" aria-haspopup="dialog" (click)="openMenu(null, view)">
+                      <span class="ios-cell__body">
+                        <span class="ios-cell__title">{{ view.deal.party.name }}</span>
+                        <span class="ios-cell__sub">{{ view.deal.number }}@if (view.amount) { · {{ view.amount }} }@if (view.valid) { · <span class="crm-deal__valid">{{ view.valid }}</span> }</span>
+                      </span>
+                      <span class="crm-deal__age">{{ view.age }}</span>
+                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          }
+          @if (empty()) {
+            <div class="ios-empty crm-empty">
+              <span class="crm-mark"><app-icon name="analytics" [size]="26" /></span>
+              <h2 class="ios-empty__title">Geen offertes onderweg</h2>
+            </div>
+          }
+        </div>
+      }
+    </div>
     <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('pipeline')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
                     (accessory)="store.compose()" />
   </div>
 }
 
-<!-- Three figures, both layouts: what is open, what was agreed, the share won. -->
+<!-- Three figures on a desk: what is open, what was agreed, the share won. -->
 <ng-template #figs>
   <dl class="crm-figs crm-pipe__figs" style="--fig-n: 3">
     @for (cell of figures(); track cell.label) {
@@ -110,9 +116,10 @@
   }
 </ng-template>
 
+<!-- One way out of a menu: its ×. -->
 @if (menu(); as open) {
   <app-context-menu [title]="open.view.deal.party.name + ' · ' + open.view.deal.number" [items]="menuItems(open.view)" [anchor]="open.point" [variant]="desk ? 'default' : 'ios'"
-                    cancelLabel="Annuleren" (pick)="pick(open.view, $event.id)" (closed)="menu.set(null)" />
+                    (pick)="pick(open.view, $event.id)" (closed)="menu.set(null)" />
 }
 @if (taskSheet(); as view) {
   <app-crm-task-sheet [task]="null" [party]="view.deal.party" [documentId]="view.deal.documentId" [startTitle]="taskTitle(view)" source="PIPELINE"

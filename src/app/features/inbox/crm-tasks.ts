@@ -6,7 +6,9 @@ import { ChatApi, chatLink } from '../../core/api/chat-api';
 import { CrmApi, type CrmFollowUp, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
 import type { InboxParty, InboxTask } from '../../core/api/inbox-api';
+import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
@@ -19,6 +21,8 @@ import {
   TASK_GROUPS, fillTemplate, followUpFacts, followUpIcon, followUpLink, followUpTask, followUpTitle, followUpTone, reminderSubject, taskTone, taskWhen, templatesFor,
 } from './crm-model';
 import { CrmTaskSheet } from './crm-sheets';
+import { MAIL_SYMBOLS, mailRootBack, mailWorkspace } from './mail-host';
+import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
 
 const OWNER_KEY = 'enrosed.crm.tasks.owner';
@@ -31,8 +35,12 @@ interface TaskForm { task: InboxTask | null; party: InboxParty | null; documentI
  * usual time between two orders; the server reads them from the ERP's documents and the mail), then the follow-up
  * tasks by day: Te laat, Vandaag, Deze week, Later, Zonder dag. A tick finishes a task (the toast
  * undoes it); a task opens its form. Mij · Iedereen is remembered. The phones hear a task at its hour (InboxPush).
- * Desk: one calm column inside the shell's side bar. Phone: the kit's iOS page with the app's tab bar, "+" beside it.
- * Rules in crm.scss under .crm.
+ * Desk: one calm column inside the shell's side bar. Phone: the kit's iOS page with the app's tab bar, "+" beside it;
+ * a row is two lines, whom it is about over the day (a tinted figure) and what. On the open iPhone Duo held sideways
+ * (MailLayout 'hinge', round 8) the page is two pages meeting on the hinge, Voorstellen left and the days right; the
+ * window stays the one scroller and the title spans both. In the native host the page publishes its own descriptor:
+ * 'Nieuwe taak', Mijn taken · Iedereen as a menu of two ticked rows, the finished tasks and the settings in its '…'.
+ * Rules in crm.scss and crm-duo.scss under .crm.
  */
 @Component({
   selector: 'app-crm-tasks',
@@ -40,12 +48,16 @@ interface TaskForm { task: InboxTask | null; party: InboxParty | null; documentI
   encapsulation: ViewEncapsulation.None,
   imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Segmented, Skeleton, LoadError, ContextMenu, CrmTaskSheet],
   templateUrl: './crm-tasks.html',
-  styleUrl: './crm.scss',
+  styleUrls: ['./crm.scss', './crm-duo.scss'],
 })
 export class CrmTasks {
   readonly desktop = inject(DesktopViewport);
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
+  private readonly bridge = inject(HostBridge);
+  private readonly ret = inject(WorkspaceReturn);
+  /** The open iPhone Duo's split: held sideways ('hinge') the page is two pages. */
+  readonly split = inject(MailLayout).split;
   private readonly crm = inject(CrmApi);
   private readonly chat = inject(ChatApi);
   private readonly ui = inject(Ui);
@@ -64,11 +76,34 @@ export class CrmTasks {
   readonly busy = signal(false);
   readonly sheet = signal<TaskForm | null>(null);
   readonly proposalMenu = signal<CrmFollowUp | null>(null);
+  /** Mijn taken · Iedereen as the web's own sheet: a host that draws no submenus sends the parent's id. */
+  readonly ownerMenu = signal(false);
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** More than one colleague: only then does "van wie" mean anything. */
   readonly many = computed(() => (this.store.summary()?.staff.length ?? 1) > 1);
   readonly groups = computed(() => TASK_GROUPS.map((group) => ({ ...group, items: this.tasks().filter((task) => task.due === group.id) })).filter((group) => group.items.length));
+
+  /** The native host's descriptor (decision 3): a mail root with 'Nieuwe taak', whose tasks as ticked rows, the '…'. */
+  readonly host = computed<HostPageInput>(() => {
+    const me = this.owner() === 'ME';
+    const owner: HostPageInput['actions'] = this.many() ? [{
+      id: 'owner', label: me ? 'Mijn taken' : 'Iedereen', symbol: MAIL_SYMBOLS.owner,
+      children: [{ id: 'owner:ME', label: 'Mijn taken', checked: me }, { id: 'owner:ALL', label: 'Iedereen', checked: !me }],
+    }] : [];
+    return {
+      title: 'Opvolgen',
+      back: mailRootBack(this.bridge, this.ret),
+      accessory: { id: 'add', label: 'Nieuwe taak', symbol: MAIL_SYMBOLS.add, prominent: true },
+      actions: owner,
+      menu: [
+        { id: 'done', label: this.done() !== null ? 'Afgewerkte taken verbergen' : 'Afgewerkte taken tonen' }, { separator: true },
+        { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings },
+      ],
+      ...mailWorkspace(this.bridge, this.store.summary(), 'tasks'),
+      refreshable: true,
+    };
+  });
 
   private version = 0;
   private destroyed = false;
@@ -132,6 +167,30 @@ export class CrmTasks {
     void this.loadDone();
   }
 
+  /** The web's sheet of whose tasks: the same two ticked rows as the native menu. */
+  ownerItems(): ContextMenuItem[] {
+    const me = this.owner() === 'ME';
+    return [{ id: 'owner:ME', label: 'Mijn taken', checked: me }, { id: 'owner:ALL', label: 'Iedereen', checked: !me }];
+  }
+
+  /** A native item of this page (the descriptor's ids). */
+  hostAction(event: HostActionEvent): void {
+    switch (event.id) {
+      case 'add': this.add(); break;
+      case 'owner': this.ownerMenu.set(true); break;
+      case 'owner:ME': this.setOwner('ME'); break;
+      case 'owner:ALL': this.setOwner('ALL'); break;
+      case 'done': this.toggleDone(); break;
+      case 'settings': void this.router.navigate(['/mail/instellingen']); break;
+      case 'refresh': event.finish(Promise.all([this.load(true), this.store.poll()])); break;
+    }
+  }
+
+  pickOwner(id: string): void {
+    this.ownerMenu.set(false);
+    if (id === 'owner:ME' || id === 'owner:ALL') this.setOwner(id === 'owner:ME' ? 'ME' : 'ALL');
+  }
+
   setOwner(owner: 'ME' | 'ALL'): void {
     if (this.owner() === owner) return;
     this.owner.set(owner);
@@ -153,6 +212,22 @@ export class CrmTasks {
   aboutOf(task: InboxTask): string {
     const whose = this.owner() === 'ALL' && task.assigneeName ? task.assigneeName : null;
     return [task.party?.name, task.documentNumber, whose].filter(Boolean).join(' · ');
+  }
+
+  /** A phone row's first line: whom it is about, or the task itself when it is about nobody. */
+  whoOf(task: InboxTask): string {
+    return task.party?.name || task.title;
+  }
+
+  /** A phone row's second line after the day: what (the task, when the first line names the relation), the document, whose. */
+  whatOf(task: InboxTask): string {
+    const whose = this.owner() === 'ALL' && task.assigneeName ? task.assigneeName : null;
+    return [task.party?.name ? task.title : null, task.documentNumber, whose].filter(Boolean).join(' · ');
+  }
+
+  /** A proposal's second line: what it proposes and its facts, on one line. */
+  proposalLine(item: CrmFollowUp): string {
+    return [this.titleOf(item), this.factsOf(item)].filter(Boolean).join(' · ');
   }
 
   add(): void {
