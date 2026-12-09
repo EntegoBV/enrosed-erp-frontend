@@ -2249,15 +2249,29 @@ function toLine(mail: ChatMessage): string | null {
 }
 
 /**
- * The card of a mail the ERP sent with a document: its word and number ("Offerte ENR-2026-0002", the type from a
- * moment of the same document, else "Document"), and the total when a moment of it knows one.
+ * The kind of document an ERP mail's subject names, in the languages the ERP writes them ("Quotation ENR-2026-0002
+ * from Enrosed", "Demande d'offre … annulée"): the server leaves the moment of a mailed document out of the chat (the
+ * mail is that moment), so the subject is what is left to tell it. Null when it names none.
+ */
+function documentTypeOfSubject(subject: string | null | undefined): 'OFFERTE' | 'FACTUUR' | 'CREDITNOTA' | null {
+  const text = subject ?? '';
+  if (/\b(credit ?nota|credit ?note|avoir|gutschrift|nota di credito|nota de cr[eé]dito)\b/i.test(text)) return 'CREDITNOTA';
+  if (/\b(factuur|invoice|facture|rechnung|fattura|factura)\b/i.test(text)) return 'FACTUUR';
+  if (/\b(offerte|quotation|quote|devis|offre|angebot|preventivo|presupuesto|oferta)\b/i.test(text)) return 'OFFERTE';
+  return null;
+}
+
+/**
+ * The card of a mail the ERP sent with a document: its word and number ("Offerte ENR-2026-0002": the type from a
+ * moment of the same document, else from the mail's subject, else "Document"), and the total when a moment of it
+ * knows one.
  */
 function docCard(mail: ChatMessage, moments: InboxMoment[]): DocCard {
   const same = moments.filter((moment) => moment.documentId === mail.erpDocumentId);
-  const typed = same.find((moment) => !!moment.documentType);
+  const typed = same.find((moment) => !!moment.documentType)?.documentType ?? documentTypeOfSubject(mail.subject);
   const priced = same.filter((moment) => moment.amount !== null && moment.amount !== undefined).at(-1);
   const number = mail.erpDocumentNumber?.trim() || '';
-  const title = [documentWord(typed?.documentType) + (number ? ` ${number}` : ''), priced ? euroWords(priced.amount) : ''].filter(Boolean).join(' · ');
+  const title = [documentWord(typed) + (number ? ` ${number}` : ''), priced ? euroWords(priced.amount) : ''].filter(Boolean).join(' · ');
   return { id: mail.erpDocumentId!, number: number || 'document', title };
 }
 
