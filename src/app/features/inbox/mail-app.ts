@@ -58,6 +58,7 @@ const THEME_CHAT = '#efe9e1';
     '[attr.data-front]': 'layout.front()',
     '[attr.data-tabs]': 'layout.tabs()',
     '[attr.data-hosted]': "layout.hosted ? '' : null",
+    '[attr.data-nav]': 'layout.nav()',
     '[class.mail--desk]': 'desktop.active()',
     '[class.mail--plain]': "prefs.wallpaper() === 'plain'",
     '[attr.data-unsaved]': "drafts.unsaved() ? '' : null",

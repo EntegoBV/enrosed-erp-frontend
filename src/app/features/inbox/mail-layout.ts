@@ -90,8 +90,13 @@ export class MailLayout {
   readonly pointer: Signal<boolean> = this.fine;
   /** The home-screen app (no browser bar): the frame's own edge swipe goes back there (web-architecture 7.3). */
   readonly standalone: Signal<boolean> = computed(() => this.installed() || (this.doc.defaultView?.navigator as { standalone?: boolean } | undefined)?.standalone === true);
-  /** A rail at the left (desk, laptop, the open Duo held sideways, compact) instead of a tab bar; never inside the host. */
-  readonly rail: Signal<boolean> = computed(() => !this.hosted && this.state() !== 'stack' && this.state() !== 'duo-up');
+  /**
+   * The navigation's shape (the shell writes it as data-nav): a rail at the left (desk, laptop, the open Duo held
+   * sideways, compact), a floating tab bar (the stack, the open Duo upright), or none inside the native host.
+   */
+  readonly nav: Signal<'rail' | 'tabs' | 'none'> = computed(() => (this.hosted ? 'none' : this.state() === 'stack' || this.state() === 'duo-up' ? 'tabs' : 'rail'));
+  /** A rail at the left instead of a tab bar (data-nav 'rail'). */
+  readonly rail: Signal<boolean> = computed(() => this.nav() === 'rail');
 
   /** What the mail frame on screen reports; null while the routed place has no frame (a round-8 place). */
   private readonly report = signal<MailFrameReport | null>(null);

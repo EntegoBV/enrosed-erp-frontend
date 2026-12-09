@@ -478,7 +478,8 @@ export class InboxPage {
         return;
       }
       const head = root.parentElement?.querySelector<HTMLElement>('.ml-head');
-      const top = Math.round(head?.getBoundingClientRect().height ?? 44);
+      /* The bar takes the title once the large one is (nearly) under it: its last 12 px count as gone. */
+      const top = Math.round(head?.getBoundingClientRect().height ?? 44) + 12;
       const observer = new IntersectionObserver((entries) => {
         const entry = entries[entries.length - 1];
         this.collapsed.set(!!entry && !entry.isIntersecting && entry.boundingClientRect.top < entry.rootBounds!.top + 1);
