@@ -84,6 +84,7 @@ app-mail-app .mx-sheet__done { min-height: 44px; padding: 0 var(--em-sp-8); bord
 app-mail-app app-mail-undo { position: absolute; z-index: 7; bottom: calc(var(--safe-b, 0px) + 8px); left: calc(var(--safe-l, 0px) + var(--mf-rail-w) + 8px);
   width: calc(var(--mf-list-w) - 16px); pointer-events: none; }
 app-mail-app:is([data-layout='stack'], [data-layout='compact']) app-mail-undo { width: auto; right: calc(var(--safe-r, 0px) + 8px); }
+app-mail-app[data-layout='duo-side'] app-mail-undo { width: calc(var(--mf-list-w) - 8px - var(--em-sz-duo-hinge-guard)); }
 app-mail-app[data-layout='stack'][data-tabs='show'] app-mail-undo,
 app-mail-app[data-layout='duo-up'] app-mail-undo { bottom: calc(max(8px, var(--safe-b, 0px) - 12px) + var(--em-sz-tab-bar) + 8px); }
 app-mail-app .mx-undo { display: flex; align-items: center; gap: var(--em-sp-12); height: 44px; padding: 0 var(--em-sp-4) 0 var(--em-sp-16); border-radius: var(--em-r-tint);

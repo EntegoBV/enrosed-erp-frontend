@@ -46,7 +46,12 @@
   </header>
 
   <div mfList class="ml-scroll mf-scroll" #scroller id="mail-rows" [class.is-swapping]="swapping()" [attr.aria-busy]="loading()">
-    @if (!desk && !compact() && !searchOpen()) { <h1 class="ml-title" #largetitle>{{ heading() }}</h1> }
+    @if (layout.hosted && !beside()) {
+      <!-- Inside the native host on one pane the bars are native: the search field is the list's first row (9.2). -->
+      <div class="ml-hostsearch"><ng-container *ngTemplateOutlet="searchBox" /></div>
+    } @else if (!desk && !compact() && !searchOpen()) {
+      <h1 class="ml-title" #largetitle>{{ heading() }}</h1>
+    }
     @if (!compact()) {
       <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views. -->
       <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips>

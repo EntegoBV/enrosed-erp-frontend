@@ -6,7 +6,6 @@ import {
 import type { Signal } from '@angular/core';
 import { DuoCanvas } from '../../../core/platform/duo-canvas';
 import { HostBridge } from '../../../core/platform/host-bridge';
-import { sheetDragOffset, sheetDragOutcome } from '../../../shared/sheet-drag';
 import { MailLayout } from '../mail-layout';
 import { MailIcon, mailIconOf, type MailIconName } from './mail-icon';
 
@@ -77,6 +76,16 @@ interface OpenSheet {
 /** How long a sheet takes to leave before it is removed (the reference's `settle` is 320 ms; leaving is quicker). */
 const LEAVE_MS = 200;
 let serial = 0;
+
+/*
+ * A half sheet follows the finger down: the values of shared/sheet-drag.ts (the ERP kit's sheets), copied, not imported:
+ * that module lives only in the initial bundle, and a lazy import of it makes main.js export it (web-architecture 0.1).
+ */
+const DRAG_CLOSE_PX = 120;
+const DRAG_CLOSE_SPEED = 0.6;
+const RUBBER_BAND = 0.35;
+const dragOffset = (dy: number): number => (dy >= 0 ? dy : dy * RUBBER_BAND);
+const dragCloses = (dy: number, speed: number): boolean => dy > DRAG_CLOSE_PX || speed > DRAG_CLOSE_SPEED;
 
 /**
  * The mail app's one layer for menus, popovers, half sheets and dialogs (round 9, web-architecture 3.6). The layer
@@ -456,7 +465,7 @@ export class MailOverlays {
     const drag = this.drag;
     if (!drag) return;
     drag.dy = event.clientY - drag.y;
-    drag.element.style.setProperty('--mx-drag', `${Math.round(sheetDragOffset(drag.dy))}px`);
+    drag.element.style.setProperty('--mx-drag', `${Math.round(dragOffset(drag.dy))}px`);
   }
 
   dragEnd(event: PointerEvent, sheet: OpenSheet): void {
@@ -465,7 +474,7 @@ export class MailOverlays {
     this.drag = null;
     drag.element.classList.remove('is-dragging');
     const velocity = drag.dy / Math.max(1, event.timeStamp - drag.at);
-    if (event.type === 'pointerup' && sheetDragOutcome(drag.dy, velocity) === 'close') {
+    if (event.type === 'pointerup' && dragCloses(drag.dy, velocity)) {
       sheet.ref.close();
     } else {
       drag.element.style.removeProperty('--mx-drag');
@@ -483,20 +492,26 @@ export class MailOverlays {
     requestAnimationFrame(() => this.items(level)[index]?.focus({ preventScroll: true }));
   }
 
-  /** The layer's box and the band the anchor's page allows (the open Duo held sideways: never across the hinge). */
-  private bounds(anchor: Element | null): { box: DOMRect; left: number; right: number } {
+  /**
+   * The layer's box and the band the anchor's page allows: `left`/`right` for a floating box (8 from the edges),
+   * `edgeLeft`/`edgeRight` for an edge-to-edge one. The open Duo held sideways: never across the hinge, nothing within
+   * 12 px of it (--em-sz-duo-hinge-guard).
+   */
+  private bounds(anchor: Element | null): { box: DOMRect; left: number; right: number; edgeLeft: number; edgeRight: number } {
     const box = this.host.nativeElement.getBoundingClientRect();
     let left = 8;
     let right = box.width - 8;
+    let edgeLeft = 0;
+    let edgeRight = box.width;
     const side = this.layout.state() === 'duo-side' ? this.canvas.sideOf(anchor) : null;
     if (side) {
       const hinge = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hinge-x')) - box.left;
       if (Number.isFinite(hinge)) {
-        if (side === 'left') right = Math.min(right, hinge - 12);
-        else left = Math.max(left, hinge + 12);
+        if (side === 'left') { right = Math.min(right, hinge - 12); edgeRight = hinge - 12; }
+        else { left = Math.max(left, hinge + 12); edgeLeft = hinge + 12; }
       }
     }
-    return { box, left, right };
+    return { box, left, right, edgeLeft, edgeRight };
   }
 
   /** The anchor's rectangle, in the layer's coordinates. */
@@ -578,7 +593,7 @@ export class MailOverlays {
     const element = this.host.nativeElement.querySelector<HTMLElement>(`.mx-sheet[data-sheet="${sheet.id}"]`);
     if (!element || element.classList.contains('is-placed')) return;
     const anchor = sheet.options.anchor ?? null;
-    const { box, left: minX, right: maxX } = this.bounds(anchor ?? sheet.opener);
+    const { box, left: minX, right: maxX, edgeLeft, edgeRight } = this.bounds(anchor ?? sheet.opener);
     if (sheet.mode === 'popover') {
       element.style.width = `${Math.min(sheet.options.width ?? 360, maxX - minX)}px`;
       const at = anchor ? this.anchorRect(anchor, box) : { left: minX, top: box.height / 2, right: minX, bottom: box.height / 2 };
@@ -595,9 +610,9 @@ export class MailOverlays {
       element.style.width = `${width}px`;
       element.style.left = `${Math.round(minX + (maxX - minX - width) / 2)}px`;
     } else {
-      const width = Math.min(maxX - minX + 16, 640);
+      const width = Math.min(edgeRight - edgeLeft, 640);
       element.style.width = `${width}px`;
-      element.style.left = `${Math.round(minX - 8 + (maxX - minX + 16 - width) / 2)}px`;
+      element.style.left = `${Math.round((edgeLeft + (edgeRight - edgeLeft - width) / 2) * 2) / 2}px`;
       /* The open Duo upright: a sheet ends below the crease (45 %) or takes the whole height. */
       if (this.layout.state() === 'duo-up') element.classList.toggle('is-tall', element.offsetHeight > box.height * 0.45);
     }

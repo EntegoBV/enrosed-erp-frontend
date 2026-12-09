@@ -94,7 +94,8 @@ app-mail-app[data-layout='compact'] app-inbox-page .ml-row:not(.ml-row--pin) .ml
 app-mail-app[data-layout='compact'] app-inbox-page .ml-row .ml-row__preview { -webkit-line-clamp: 1; }
 app-mail-app[data-layout='duo-up'] app-inbox-page .ml-row { --ml-mark: var(--em-sz-mark-split-narrow); --ml-pad: 12px; --ml-gap: 10px; }
 /* The pointer's quick actions: two 28 px ghost buttons where the count stands (Afgehandeld, the row menu). */
-app-inbox-page .ml-row__hover { display: none; position: absolute; z-index: 1; right: 12px; top: 50%; gap: var(--em-sp-2); transform: translateY(-2px); }
+app-inbox-page .ml-row__hover { display: none; position: absolute; z-index: 1; right: 12px; gap: var(--em-sp-2);
+  top: calc((var(--em-sz-row) - var(--em-lh-name) - 2 * var(--em-lh-sub)) / 2 + var(--em-lh-name) - 4px); }
 app-inbox-page .ml-row__act { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--em-c-surface); color: var(--em-c-ink2);
   box-shadow: 0 0 0 1px var(--em-c-hairline); cursor: pointer; }
 @media (hover: hover) {
@@ -136,3 +137,16 @@ app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: var(-
 app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: var(--em-sp-12); }
 app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
 app-inbox-page .ml-drawer__body { padding-bottom: var(--safe-b, 0px); }
+
+/* ---- inside the native host (web-architecture 9.2): one pane, the bars are native and the search is the first row;
+   two panes, the head shows its title only */
+app-mail-app[data-hosted][data-panes='1'] app-inbox-page .ml-scroll { padding-top: var(--safe-t, 0px); }
+app-inbox-page .ml-hostsearch { padding: var(--em-sp-8) var(--em-sp-16); }
+app-mail-app[data-hosted][data-panes='2'] app-inbox-page .ml-head__mid { opacity: 1; }
+app-mail-app[data-hosted][data-panes='2'] app-inbox-page .ml-title { display: none; }
+app-mail-app[data-hosted][data-panes='2'] app-inbox-page .ml-scroll { padding-top: calc(var(--safe-t, 0px) + var(--em-sz-list-header)); }
+
+/* ---- the open Duo held sideways: nothing interactive within 12 px of the hinge (the list's own guard does not reach
+   the absolutely placed head; the card's back button stands 12 px off the hinge on the right page) */
+app-mail-app[data-layout='duo-side'] app-inbox-page .ml-head:not(.is-desk) { right: var(--em-sz-duo-hinge-guard); }
+app-mail-app[data-layout='duo-side'] app-inbox-page .ml-drawer__head { padding-left: var(--em-sz-duo-hinge-guard); }

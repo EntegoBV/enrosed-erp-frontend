@@ -12,7 +12,7 @@ app-mail-app {
   --tabbar-h: 0px;
   position: fixed; z-index: 1; left: 0; right: 0; top: var(--mf-vvt, 0px); height: var(--mf-vvh, 100dvh);
   display: grid; grid-template-columns: var(--mf-rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
-  padding: 0 var(--safe-r, 0px) 0 var(--safe-l, 0px); overflow: hidden;
+  padding: 0 var(--safe-r, 0px) 0 var(--safe-l, 0px); overflow: clip;
   background: var(--em-c-surface); color: var(--em-c-ink);
   font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
@@ -79,7 +79,7 @@ app-mail-app[data-layout='duo-up']:not(:has(app-mail-frame[data-span='split'])) 
 app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn { position: relative; flex-direction: row; gap: 0; padding: var(--em-sp-4); border: 0; border-radius: 28px; background: transparent; }
 app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border: var(--em-glass-edge); box-shadow: var(--em-sh-float); }
-app-mail-app[data-layout='duo-up'] .mn::before { background: var(--em-c-capsule); -webkit-backdrop-filter: none; backdrop-filter: none; }
+app-mail-app[data-layout='duo-up'] .mn::before { background: var(--em-c-capsule-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) :is(.mn__brand, .mn__foot) { display: none; }
 app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__places { flex: 1; flex-direction: row; gap: 0; }
 app-mail-app:is([data-layout='stack'], [data-layout='duo-up']) .mn__item { flex: 1; width: auto; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 1px;
@@ -97,8 +97,9 @@ app-mail-app.is-kb app-mail-nav { visibility: hidden; opacity: 0; }
 /* ---- the routed place and its frame */
 app-mail-app .mail-main { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; }
 app-mail-app .mail-main > :has(> app-mail-frame) { display: contents; }
-app-mail-app app-mail-frame { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-app-mail-app app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+/* clip, not hidden: nothing scrolls these boxes, not even a scrollIntoView from inside a pane. */
+app-mail-app app-mail-frame { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: clip; }
+app-mail-app app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: clip;
   background: var(--em-c-surface); grid-column: 1; grid-row: 1; }
 app-mail-app .mf-head { flex: none; position: relative; z-index: 3; }
 app-mail-app .mf-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
