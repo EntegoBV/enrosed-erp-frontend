@@ -4,6 +4,7 @@ import { ChatApi, chatKeyOfAddress, chatKeyOfParty, type ChatFilter, type ChatKe
 import { InboxApi, type InboxMailbox, type InboxMailboxes, type InboxParty, type InboxSummary } from '../../core/api/inbox-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { WorkQueue } from '../../core/api/work-queue';
+import { HostBridge } from '../../core/platform/host-bridge';
 import type { IosTab } from '../../shared/ios-tabbar';
 import { parseAddresses } from './inbox-model';
 import { MailPush } from './mail-push';
@@ -76,6 +77,7 @@ export class MailStore {
   private readonly work = inject(WorkQueue);
   private readonly push = inject(MailPush);
   private readonly router = inject(Router);
+  private readonly bridge = inject(HostBridge);
 
   readonly summary = signal<InboxSummary | null>(null);
   /** The mailboxes with what the server offers (Google set up or not, the example mailbox); null until read once. */
@@ -97,6 +99,8 @@ export class MailStore {
   readonly templates = signal<CrmTemplate[] | null>(null);
   /** My follow-up tasks of today and earlier: the number beside Opvolgen. */
   readonly tasksDue = computed(() => this.summary()?.tasksDue ?? 0);
+  /** Meldingen chats with unread mail: the figure on the Chats list's Meldingen row (0 on a server from before round 8). */
+  readonly unreadNotices = computed(() => this.summary()?.unreadNotices ?? 0);
 
   /** What a chat is called where no list row says it: the phone's bar over a chat opened from the picker or a relation's card. */
   private readonly names = new Map<ChatKey, string>();
@@ -106,14 +110,20 @@ export class MailStore {
   private pollAgain = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private watchers = 0;
+  /** The native host's lifecycle listener while the watch runs (HostBridge.onLifecycle's unsubscribe). */
+  private stopLifecycle: (() => void) | null = null;
 
-  /** Called by the shell while it lives; the returned function stops the watch. */
+  /**
+   * Called by the shell while it lives; the returned function stops the watch. Inside the native app the page stays
+   * 'visible' while the app sleeps: its `lifecycle active` (back to the app) asks too (P44).
+   */
   watch(): () => void {
     this.watchers++;
     if (this.watchers === 1) {
       this.timer = setInterval(() => void this.poll(), POLL_MS);
       document.addEventListener('visibilitychange', this.onVisible);
       window.addEventListener('focus', this.onVisible);
+      this.stopLifecycle = this.bridge.onLifecycle((state) => { if (state === 'active') void this.poll(); });
       void this.poll();
       void this.loadMailboxes();
     }
@@ -123,6 +133,8 @@ export class MailStore {
       clearInterval(this.timer);
       document.removeEventListener('visibilitychange', this.onVisible);
       window.removeEventListener('focus', this.onVisible);
+      this.stopLifecycle?.();
+      this.stopLifecycle = null;
     };
   }
 
@@ -145,9 +157,10 @@ export class MailStore {
       const summary = await this.api.summary();
       this.summary.set(summary);
       this.now.set(Date.now());
-      /* The ERP's door to the mail counts what waits on us; a server from before the chats only knows the open conversations. */
-      this.work.inboxOpen.set(summary.toAnswer ?? summary.open);
-      /* The number on the app's icon is the one on the Chats tab: chats with unread mail. */
+      /* The one mail number (decision 6): chats with people that hold unread mail, in the menu, on Meer and Vandaag as on
+         the Chats tab; a server from before the chats knows what waits on us, an older one its open conversations. */
+      this.work.inboxOpen.set(summary.unreadChats ?? summary.toAnswer ?? summary.open);
+      /* The number on the app's icon is the same: chats with unread mail. */
       this.push.badge(summary.unreadChats ?? 0);
       /* A mailbox came or went (connected in another tab, the example one added): the side list follows. */
       if ((this.connections()?.items.length ?? summary.mailboxes) !== summary.mailboxes) void this.loadMailboxes();

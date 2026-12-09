@@ -93,6 +93,15 @@ export interface ChatRow {
   language: string | null;
   urgent: boolean;
   topic: InboxTopic | null;
+  /*
+   * Round 8 (2026-12-09), each optional: an older server leaves them out. Which half of the mail the chat is in, the
+   * row's second line as the server words it, the mark's letters and its hue (one of 162, 24, 284, 206, 338, 46, 122,
+   * 250: background hsl(h 46% 91%), text hsl(h 48% 27%)).
+   */
+  scope?: ChatScope;
+  preview?: string;
+  initials?: string;
+  hue?: number;
 }
 
 /** A mail found by its text: shown under the chats while searching. */
@@ -105,6 +114,8 @@ export interface ChatHit {
   excerpt: string;
   sentAt: string;
   direction: InboxDirection;
+  /** Round 8: the half of the mail the hit's chat is in (with `withNotices` both halves answer); absent on an older server. */
+  scope?: ChatScope;
 }
 
 export interface ChatPage {
@@ -113,6 +124,8 @@ export interface ChatPage {
   nextCursor: string | null;
   /** Only with `q`, on the first page: up to 20 mails whose subject or text holds the words, newest first. */
   hits: ChatHit[];
+  /** Round 8, only with `withNotices`: up to 10 Meldingen chats the words find, the handled ones too; absent on an older server. */
+  notices?: ChatRow[];
 }
 
 export interface ChatListQuery {
@@ -122,6 +135,11 @@ export interface ChatListQuery {
   mailboxId?: number;
   /** Searches every chat, also the ones that are Afgehandeld: names, addresses, subjects and the text of mails. */
   q?: string;
+  /**
+   * Round 8: a search of the people's chats (scope people, `q` of 2 or more letters, no cursor) also answers the
+   * Meldingen chats it finds (`notices`), and its mail hits come from both halves. Sent as withNotices=true.
+   */
+  withNotices?: boolean;
   cursor?: string | null;
   limit?: number;
 }
@@ -303,6 +321,7 @@ export class ChatApi {
     set('kind', query.kind);
     set('mailboxId', query.mailboxId);
     set('q', query.q?.trim());
+    if (query.withNotices) set('withNotices', 'true');
     set('cursor', query.cursor);
     set('limit', query.limit);
     return firstValueFrom(this.http.get<ChatPage>(api('/api/inbox/chats'), { params }));

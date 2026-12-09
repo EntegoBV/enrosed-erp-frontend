@@ -94,7 +94,7 @@ export interface HomeTaskInput {
   /** The bell's action items (WorkQueue.actions()); `at` is an ISO instant. */
   customers: readonly { kind: string; title: string; orderNumber: string; customer: string | null; at: string | null; detail: string }[];
   loginRequests: number;
-  /** Inbox: mail conversations that wait on us (WorkQueue.inboxOpen); absent or 0 shows no row. */
+  /** Mail: the one mail number, chats with people that hold unread mail (WorkQueue.inboxOpen); absent or 0 shows no row. */
   inboxOpen?: number;
   /**
    * Container terms due now, one per order; label = containerName(). `terms` is how many payables of the order are due
@@ -512,9 +512,9 @@ function simpleTasks(input: HomeTaskInput): Candidate[] {
   const base = { escalated: false, eur: null, daysLate: 0, due: null, plannerId: null, actions: SYSTEM_ACTIONS };
   if ((input.inboxOpen ?? 0) > 0) {
     const n = input.inboxOpen ?? 0;
-    out.push({ ...base, key: 'inbox', source: 'inbox', tier: 'vandaag', title: 'Mail beantwoorden',
-      context: n === 1 ? 'Eén gesprek staat open' : `${n} gesprekken staan open`, chip: { label: 'Mail', tone: 'accent' }, count: n,
-      verb: 'Openen', target: { kind: 'route', path: ['/mail'] }, detail: String(n) });
+    out.push({ ...base, key: 'inbox', source: 'inbox', tier: 'vandaag', title: 'Ongelezen mail',
+      context: n === 1 ? 'Eén chat met nieuwe mail' : `${n} chats met nieuwe mail`, chip: { label: 'Mail', tone: 'accent' }, count: n,
+      verb: 'Lezen', target: { kind: 'route', path: ['/mail'], query: { toon: 'ongelezen' } }, detail: String(n) });
   }
   if (input.loginRequests > 0) {
     const n = input.loginRequests;
