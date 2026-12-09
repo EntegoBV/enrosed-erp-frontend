@@ -1,4 +1,5 @@
 import { PHONE_MEDIA } from './desktop-viewport';
+import { watchWindow } from './duo-canvas';
 
 /**
  * Where the phone's tab bar stands (2026-10-29, the iPhone Duo follow-up). iOS 27.1 apps on an iPhone Duo move
@@ -11,9 +12,14 @@ import { PHONE_MEDIA } from './desktop-viewport';
  * - the page sees the strip: one side's safe-area inset of STRIP_MIN px or more, the other side and the top
  *   (nearly) free. The tab bar stands in that strip, on its side (`data-side-strip` and `data-nav-rail` on
  *   <html>); the page already keeps clear of it through --safe-l / --safe-r;
- * - no strip, but a touch screen of the phone shell held sideways (an unfolded Duo whose strip iOS keeps outside
- *   the page, the Duo folded sideways, a landscape iPhone): the tab bar stands at the right edge, against the
- *   strip where there is one, and the page keeps clear of it (`data-nav-rail="right"`);
+ * - no strip, on the open Duo held sideways (duo-canvas.ts: the two-page canvas, round 8): the tab bar stands at the
+ *   page's left edge (`data-nav-rail="left"`). Its lane comes off the first page (399.5 | 391.5 pt), and both pages
+ *   still meet on the hinge, as every canvas rule measures the first column as the hinge less --safe-l. On the right
+ *   (Emre, 2026-10-29, before the canvas reached the home-screen app) the second page was 315.5 pt; reverting is the
+ *   one `duoSide` condition in navRailFor;
+ * - no strip, but another touch screen of the phone shell held sideways (the Duo folded sideways, a landscape
+ *   iPhone): the tab bar stands at the right edge, against the strip where there is one, and the page keeps clear
+ *   of it (`data-nav-rail="right"`);
  * - otherwise it stays at the bottom (no attribute).
  * styles/nav-rail.scss draws the rail; the shell opens the long-press menu beside it (tab-menu.ts
  * tabMenuSidePlacement). The decision functions are pure.
@@ -60,12 +66,15 @@ export interface NavRail {
   strip: RailSide | null;
 }
 
-/** The rail for the phone shell (phone), a sideways touch screen (landscape) and the page's safe-area insets. */
-export function navRailFor(phone: boolean, landscape: boolean, insets: SafeInsets): NavRail {
+/**
+ * The rail for the phone shell (phone), a sideways touch screen (landscape), the page's safe-area insets and the open
+ * Duo held sideways (duoSide: the left edge).
+ */
+export function navRailFor(phone: boolean, landscape: boolean, insets: SafeInsets, duoSide = false): NavRail {
   if (!phone) return { side: null, strip: null };
   const strip = stripSide(insets);
   if (strip) return { side: strip, strip };
-  return { side: landscape ? 'right' : null, strip: null };
+  return { side: duoSide ? 'left' : landscape ? 'right' : null, strip: null };
 }
 
 const PROBE_ATTR = 'data-safe-area-probe';
@@ -112,45 +121,20 @@ export function installNavRail(doc: Document): () => void {
   const landscape = view.matchMedia(RAIL_LANDSCAPE_MEDIA);
 
   const apply = (): void => {
-    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc));
+    /* The open Duo held sideways: the canvas's own mark (installDuoCanvas, duoOpenPose), so the rail and the two pages
+       follow one pose. */
+    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc), root.dataset['duoOpen'] === 'side');
     setData(root, 'sideStrip', rail.strip);
     setData(root, 'navRail', rail.side);
   };
 
   /* iOS can settle the insets after the resize, and a home-screen app's insets can arrive after its first frame:
-     each change is read next frame and again at 300 ms, and the start is read again at 1 s and 3 s. */
-  let frame = 0;
-  const timers = new Set<ReturnType<typeof setTimeout>>();
-  const later = (ms: number): void => {
-    const timer = setTimeout(() => { timers.delete(timer); apply(); }, ms);
-    timers.add(timer);
-  };
-  const schedule = (): void => {
-    view.cancelAnimationFrame(frame);
-    frame = view.requestAnimationFrame(apply);
-    later(300);
-  };
-  const shown = (): void => { if (doc.visibilityState === 'visible') schedule(); };
-
-  apply();
-  later(1000);
-  later(3000);
-  phone.addEventListener('change', schedule);
-  landscape.addEventListener('change', schedule);
-  view.addEventListener('resize', schedule);
-  view.addEventListener('orientationchange', schedule);
-  view.addEventListener('pageshow', schedule);
-  view.visualViewport?.addEventListener('resize', schedule);
-  doc.addEventListener('visibilitychange', shown);
+     each change is read next frame and again at 300 ms (watchWindow, the canvas's watcher: installed after it, the rail
+     reads its fresh mark at the same moments), and the start is read again at 1 s and 3 s. */
+  const unwatch = watchWindow(view, apply, [phone, landscape]);
+  const timers = [setTimeout(apply, 1000), setTimeout(apply, 3000)];
   return () => {
-    phone.removeEventListener('change', schedule);
-    landscape.removeEventListener('change', schedule);
-    view.removeEventListener('resize', schedule);
-    view.removeEventListener('orientationchange', schedule);
-    view.removeEventListener('pageshow', schedule);
-    view.visualViewport?.removeEventListener('resize', schedule);
-    doc.removeEventListener('visibilitychange', shown);
-    view.cancelAnimationFrame(frame);
+    unwatch();
     for (const timer of timers) clearTimeout(timer);
     probe.remove();
     setData(root, 'sideStrip', null);

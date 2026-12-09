@@ -1,0 +1,13 @@
+/* The iPhone Duo's poses for the stylesheets (round 8; no CSS output). core/platform/duo-canvas.ts marks <html> on a Duo,
+   in the app's web view and in the home-screen app alike, from the window's size and a touch screen:
+   - $side: open and held sideways, the two-page canvas. The hinge is var(--hinge-x) from the page's left edge; the first
+     column ends there less var(--safe-l) (the home-screen app's rail lane lives in body's --safe-l), computed inside each
+     rule, never on :root. Sticky bands stick at var(--duo-stick-t), content under a bar without a title starts at
+     var(--duo-bar-t) (both on body, host-r5/_lists.scss).
+   - $up: open and upright, the fold across at var(--fold-y) from the top.
+   - $compact: folded and held sideways (a height under 500 pt): no large titles.
+   Never type the hinge's number or an offset of it: var(--hinge-x).
+   Use: @use '../duo'; then a selector that interpolates duo.$side, followed by the page's own part. */
+$side: ":root[data-duo-open='side']";
+$up: ":root[data-duo-open='up']";
+$compact: ":root[data-compact-h]";

@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  computed,
   inject,
   input,
   output,
@@ -15,6 +16,7 @@ import { Icon } from './icon';
 import { observeLargeTitle } from './large-title';
 import { HostBridge } from '../core/platform/host-bridge';
 import type { HostActionEvent, HostPageInput } from '../core/platform/host-bridge';
+import { DuoCanvas } from '../core/platform/duo-canvas';
 import { observeMirror } from './host-page';
 
 /**
@@ -53,6 +55,18 @@ import { observeMirror } from './host-page';
  * publishes: title, subtitle, back, the large title's state, and either
  * the screen's explicit `[host]` items (delivered through `(hostAction)`)
  * or a mirror of the projected [lead]/[trail] buttons.
+ *
+ * Folded and held sideways (an iPhone Duo's compact height, DuoCanvas.compact)
+ * a plain large title folds into the bar from the start, as iOS does there:
+ * the host gets largeTitle false (its bar shows the title inline, the subtitle
+ * under it, and the page no longer moves on scroll), the web bar shows its
+ * small title over the subtitle, and the large block goes but for a [caption]
+ * (host-r5/_lists.scss). Followed live, as a turn changes it. A [hero] screen
+ * keeps its hero; keepLargeTitle keeps the title too (Vandaag).
+ *
+ * titleView puts the projected [titleView] block in the inline bar's title slot
+ * instead of the text (a chat's name and its second line, one button); the
+ * large title, the descriptor and the host's bar keep the text title.
  */
 /** Where the [below] sub-bar sticks (the sentinel's next sibling): its own computed top; the bar's height without one. */
 function stickLine(sentinel: HTMLElement, bar: HTMLElement): number {
@@ -66,7 +80,7 @@ function stickLine(sentinel: HTMLElement, bar: HTMLElement): number {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
-    <header #bar class="ios-nav" [class.ios-nav--large]="large" [class.ios-nav--condensed]="condensed() || !large" [class.ios-nav--stuck]="stuck()">
+    <header #bar class="ios-nav" [class.ios-nav--large]="large && !compactTitle()" [class.ios-nav--condensed]="condensed() || inline()" [class.ios-nav--stuck]="stuck()">
       <div class="ios-nav__lead">
         @if (backLabel() === '') {
           <button class="ios-circle" type="button" [attr.aria-label]="backAriaLabel()" (click)="goBack()">
@@ -79,13 +93,14 @@ function stickLine(sentinel: HTMLElement, bar: HTMLElement): number {
         }
         <ng-content select="[lead]" />
       </div>
-      <div class="ios-nav__title" [attr.role]="large ? null : 'heading'" [attr.aria-level]="large ? null : 1"
-           [attr.aria-hidden]="large && !condensed() ? 'true' : null">{{ title() }}</div>
+      <div class="ios-nav__title" [class.ios-nav__title--view]="titleView()" [attr.role]="inline() ? 'heading' : null" [attr.aria-level]="inline() ? 1 : null"
+           [attr.aria-hidden]="inline() || condensed() ? null : 'true'">@if (titleView()) { <ng-content select="[titleView]" /> } @else if (compactTitle() && subtitle()) {
+             <span class="ios-nav__line">{{ title() }}</span><span class="ios-nav__line ios-nav__sub"> {{ subtitle() }}</span> } @else { {{ title() }} }</div>
       <div class="ios-nav__trail"><ng-content select="[trail]" /></div>
     </header>
     @if (large) {
       @if (custom) { <ng-content select="[hero]" /> } @else {
-        <div class="ios-large">
+        <div class="ios-large" [class.ios-large--keep]="keepLargeTitle()">
           <h1 class="ios-large__title">{{ title() }}</h1>
           @if (subtitle()) { <p class="ios-large__sub">{{ subtitle() }}</p> }
           <ng-content select="[caption]" />
@@ -107,6 +122,10 @@ export class IosNav {
   readonly customLarge = input(false);
   /** The native host's page while a [hero] screen loads (see above). */
   readonly heroLoading = input(false);
+  /** Keeps the large title folded sideways too (Vandaag: the app's photo band stands under it). */
+  readonly keepLargeTitle = input(false);
+  /** The inline bar's title slot shows the projected [titleView] block instead of the text (see above). */
+  readonly titleView = input(false);
   readonly backLabel = input<string | null>(null);
   readonly backUrl = input<string | null>(null);
   readonly backAriaLabel = input('Terug');
@@ -129,6 +148,12 @@ export class IosNav {
   private largeRead: boolean | null = null;
   private customRead: boolean | null = null;
 
+  private readonly canvas = inject(DuoCanvas);
+  /** A plain large title folded into the bar: the Duo folded sideways (compact height), unless the screen keeps it. */
+  readonly compactTitle = computed(() => this.canvas.compact() && this.large && !this.custom && !this.keepLargeTitle());
+  /** The bar shows the title itself from the start: no large title, or one folded into it. */
+  readonly inline = computed(() => !this.large || this.compactTitle());
+
   constructor() {
     const destroyRef = inject(DestroyRef);
     const bridge = inject(HostBridge);
@@ -150,7 +175,7 @@ export class IosNav {
           if (label === null) return null;
           return { label: label || this.backAriaLabel().replace(/^Terug naar /, '') || 'Terug', url: this.backUrl() ?? '' };
         },
-        largeTitle: () => this.large || this.heroLoading(),
+        largeTitle: () => (this.large || this.heroLoading()) && !this.compactTitle(),
         condensed: () => this.condensed(),
         input: () => this.host(),
         mirror: () => mirror(),

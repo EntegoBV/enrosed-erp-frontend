@@ -37,7 +37,8 @@ import {
 } from './core/platform/tab-menu';
 import { installNavRail, readSafeInsets } from './core/platform/nav-rail';
 import { installDuoStatusBar } from './core/platform/duo-status-bar';
-import { installHost } from './core/platform/host';
+import { installDuoCanvas } from './core/platform/duo-canvas';
+import { installHost, installHostStyles } from './core/platform/host';
 import { HostBridge } from './core/platform/host-bridge';
 import type { TabMenu, TabMenuRow, TabPress } from './core/platform/tab-menu';
 import { ShortcutsSheet } from './shared/shortcuts-sheet';
@@ -286,14 +287,22 @@ export class App {
     if (!this.auth.isPartner()) void this.pushSetup.init();
     /* Smooth scrolls from code turn instant under prefers-reduced-motion. */
     installReducedMotionScroll(window as unknown as ReducedMotionWindow);
+    const destroyRef = inject(DestroyRef);
     if (this.host.present) {
+      /* The Duo's canvas (duo-canvas.ts): the hinge and the pose on <html>, before the first page publishes. */
+      destroyRef.onDestroy(installDuoCanvas(this.document, this.host.device === 'duo'));
       this.host.start();
       return;
     }
     /* On an iPhone Duo the home-screen app asks for a translucent status bar, so its side strip becomes the page's. */
     installDuoStatusBar(this.document);
+    /* On a Duo the home-screen app gets the app's two-page canvas too (host-r5.css, the Duo's own bundle), and its pose
+       is on <html> before the rail reads it. */
+    const duo = this.document.documentElement.hasAttribute('data-duo');
+    if (duo) installHostStyles(this.document);
+    destroyRef.onDestroy(installDuoCanvas(this.document, duo));
     /* The tab bar's place (bottom, or the iPhone Duo's side rail) is on <html> before the shell's first frame. */
-    inject(DestroyRef).onDestroy(installNavRail(this.document));
+    destroyRef.onDestroy(installNavRail(this.document));
   }
 
   /** The native host's bridge; `present` is false in a browser and nothing of it runs. */

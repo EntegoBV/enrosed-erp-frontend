@@ -70,7 +70,8 @@ const MENU: ContextMenuItem[] = [
     @let t = data.tasks();
     @let bellCount = data.work.actionCount();
     <div class="ios-page home-phone">
-      <app-ios-nav title="Vandaag" [subtitle]="subtitle()" [host]="hostPage()" (hostAction)="hostAction($event)">
+      <!-- keepLargeTitle: Vandaag keeps its large title folded sideways too, where the app's photo band stands under it. -->
+      <app-ios-nav title="Vandaag" [subtitle]="subtitle()" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
         <span trail class="ios-glass-group">
           <button class="ios-circle home-phone__bell" type="button" [attr.aria-label]="bellLabel()" (click)="bell.open()">
             <app-icon name="bell" [size]="20" />

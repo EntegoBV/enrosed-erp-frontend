@@ -9,9 +9,14 @@
      stands 10 px inside the right safe area, and on the pages that show it --safe-r grows by its lane
      (68 + 2 x 10 px), so the page, its header, the sheets, the toasts and the pills keep clear of it as they do of
      a notch; the home and Analyses keep one column until the page is wide enough for two (end of this file).
-   In the strip the rail is bottom-aligned like the system's bars: its top stays below the status cluster of the
-   upright poses (about 124 pt unfolded, 170 pt folded); folded sideways the status bar is hidden and native bars
-   start 24 pt from the top.
+   - :root[data-nav-rail='left'] without a strip: the open iPhone Duo held sideways (round 8, duo-canvas.ts). The
+     rail stands at the page's left edge and --safe-l grows by its lane, so the first page is 399.5 px and the second
+     391.5 px, meeting on the hinge (the canvas rules in host-r5.css measure the first column as the hinge less
+     --safe-l).
+   The rail and its '+' end 8 px above the home indicator (P37: a tap there competed with the home swipe): 627 of
+   669 px open sideways, 424 of 466 px folded sideways, 24 px from the edge without an indicator. In the strip the
+   rail's top stays below the status cluster of the upright poses (about 124 pt unfolded, 170 pt folded); folded
+   sideways the status bar is hidden and native bars start 24 pt from the top.
    The bar turns into a vertical capsule, 68 px wide (the widest label, Transacties, is 54.5 px at 9.5 px and
    -.02em; the cells keep 58), icon over label; the '+' is a circle beneath it (the trailing end of a horizontal
    bar). Below 380 px of height the labels go, as in the system's strip. Nothing at
@@ -50,8 +55,8 @@
       --rail-plus: 60px;
       /* between the capsule and the '+' beneath it */
       --rail-gap: 12px;
-      /* the system strip's bars end 24 pt above the screen's edge */
-      --rail-bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) - 10px));
+      /* 8 px above the home indicator (P37), 24 px off an edge without one */
+      --rail-bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 8px);
     }
     /* The rail's distance from its screen edge: 10 px inside the safe area, or centred in the Duo's strip. The
        lane the page keeps clear of it: the rail and 10 px on each side. */
@@ -61,20 +66,25 @@
     :root[data-side-strip='right'] { --rail-x: calc((env(safe-area-inset-right, 0px) - var(--rail-w)) / 2); }
     :root[data-side-strip='left'] { --rail-x: calc((env(safe-area-inset-left, 0px) - var(--rail-w)) / 2); }
     /* An iPhone Duo (duo-status-bar.ts) whose strip iOS keeps outside the page: unfolded sideways (the 867 px page;
-       the strip stays on the right in both turns) the rail stands against the page's edge, so beside the strip it is
-       as far right as the page goes, with 8 px to the content (Emre, 2026-10-29). Folded sideways (594 px) the strip
-       is on the camera's side, left or right, which the page cannot tell: the rail keeps its 10 px there. Folded
-       upright the bottom bar stays (a rail there cost 60 of 382 px; "fix zoals vroeger"). */
+       the strip stays on the right in both turns) the rail stands against the page's edge, with 8 px to the content:
+       at the left edge since round 8 (the two-page canvas), at the right one beside the strip before (Emre,
+       2026-10-29). Folded sideways (594 px) the strip is on the camera's side, left or right, which the page cannot
+       tell: the rail keeps its 10 px there. Folded upright the bottom bar stays (a rail there cost 60 of 382 px;
+       "fix zoals vroeger"). */
     @media (min-width: 800px) {
-      :root[data-duo][data-nav-rail='right']:not([data-side-strip]) { --rail-x: env(safe-area-inset-right, 0px); --rail-lane: calc(var(--rail-w) + 8px); }
+      :root[data-duo][data-nav-rail]:not([data-side-strip]) { --rail-x: 0px; --rail-lane: calc(var(--rail-w) + 8px); }
     }
     @media (max-height: 379.98px) { :root[data-nav-rail] { --rail-cell: 44px; --rail-plus: 52px; } }
 
-    /* The lane, without a strip: only on the pages that show a rail. The ERP bar is hidden by the editors, the
-       catalogue studio, the phone purchase order's dock and the workspace pages (styles.scss, product-editor-workspace,
-       purchase-phone, workspace-kit); a workspace's own bar (.ios-tabbar) always stands. */
-    :root[data-nav-rail='right']:not([data-side-strip]) body:is(:has(.ios-tabbar), :has(.shell > .tabbar):not(:has(app-purchase-editor, app-sales-editor, app-catalog-export, app-product-editor, app-purchase-view .mpo-dock, .shell--workspace-phone .ios-page))) {
-      --safe-r: calc(env(safe-area-inset-right, 0px) + var(--rail-lane));
+    /* The lane, without a strip: only on the pages that show a rail, on the rail's side (--rail-lane-r or -l). The ERP
+       bar is hidden by the editors, the catalogue studio, the phone purchase order's dock and the workspace pages
+       (styles.scss, product-editor-workspace, purchase-phone, workspace-kit); a workspace's own bar (.ios-tabbar) always
+       stands. */
+    :root[data-nav-rail='right'] { --rail-lane-r: var(--rail-lane); }
+    :root[data-nav-rail='left'] { --rail-lane-l: var(--rail-lane); }
+    :root[data-nav-rail]:not([data-side-strip]) body:is(:has(.ios-tabbar), :has(.shell > .tabbar):not(:has(app-purchase-editor, app-sales-editor, app-catalog-export, app-product-editor, app-purchase-view .mpo-dock, .shell--workspace-phone .ios-page))) {
+      --safe-r: calc(env(safe-area-inset-right, 0px) + var(--rail-lane-r, 0px));
+      --safe-l: calc(env(safe-area-inset-left, 0px) + var(--rail-lane-l, 0px));
     }
     /* No bar at the bottom. The home sizes its '+' and its bottom room by the bar's height (home-phone.scss): it keeps 60. */
     :root[data-nav-rail] body:not(:has(.ios-toolbar)) { --tabbar-h: 0px; }
@@ -159,7 +169,8 @@
   /* Two columns from 800 px (the home, home-phone.scss; Analyses, analyses.scss) assume a page of about 800 px. With
      the rail's lane and no strip a sideways iPhone (852 x 393, 59 px notch insets) keeps 646 px, too little for two
      phone columns (139 px widgets, 36 px agenda days): up to 928 px the lane keeps one column. Not on an iPhone Duo:
-     its page is 867 px and splits on the hinge below. These undo the 800 px blocks with the values below them. */
+     its page is 867 px and splits on the hinge (host-r5/_dash.scss). These undo the 800 px blocks with the values
+     below them. */
   @media (min-width: 800px) and (max-width: 927.98px) and (hover: none) {
     :root[data-nav-rail='right']:not([data-side-strip]):not([data-duo]) .ios-page.home-phone { max-width: var(--page-col, 760px); }
     /* The wrappers may stay display: contents: the sections then follow in document order, one column. Meer cijfers
@@ -176,22 +187,5 @@
     :root[data-nav-rail='right']:not([data-side-strip]):not([data-duo]) app-analyses-page .ios-page.an-phone { max-width: var(--page-col, 760px); }
     :root[data-nav-rail='right']:not([data-side-strip]):not([data-duo]) .an-phone :is(.an-cols, .an-col) { display: contents; }
     :root[data-nav-rail='right']:not([data-side-strip]):not([data-duo]) .an-phone :is(.an-kpis--5, .an-kpis--6) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  }
-
-  /* The unfolded iPhone Duo held sideways (duo-status-bar.ts marks it): its hinge runs down the middle of the
-     951 pt display, 475.5 pt from the page's left edge (the strip iOS keeps outside the page is on the right, so the
-     page starts at the display's edge; the same when the strip arrives as an inset). The page is 867 pt wide and
-     the rail's lane makes it narrower still, so a split in the page's middle put the second column on the fold
-     (Emre, 2026-10-29). The split stands on the hinge instead: the home's 8 px gap and the cards' 16 px insets
-     centre on it (home-phone.scss reads the left track from --home-col-1, for its two columns and for the quarter
-     tracks of the Cijfers blocks, whose middle gutter is the same 40 px on the hinge), Analyses' two columns meet on
-     it (no gap, 16 px card margins); the right column takes the smaller share (about 312 px at 867, 384 at 951).
-     From 860 px, so the 867 page splits too. Inside the native host (host.scss; no rail, no data-duo: App skips both
-     there) the shell reports the device, and the Duo's page spans the 951 pt display with the strip as its right
-     inset, so the same split stands on its hinge. */
-  @media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px) {
-    :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) .home-phone__body { --home-col-1: calc(475.5px - var(--safe-l) - 4px); }
-    :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) .home-phone__figures > .ios-widgets { --home-w: calc((var(--home-col-1) - 42px) / 2); }
-    :root:is([data-duo][data-nav-rail], [data-host][data-host-device='duo']) .an-phone .an-cols { grid-template-columns: calc(475.5px - var(--safe-l)) minmax(0, 1fr); }
   }
 }
