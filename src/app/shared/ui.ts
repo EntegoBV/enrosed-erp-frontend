@@ -127,17 +127,23 @@ export class Sheet implements AfterViewInit, OnDestroy {
     const side = this.span() ? null : this.duo.sideOf(this.returnFocus);
     if (side) overlay.dataset['side'] = side;
     /* Open upright, a bottom card starts under the fold's band (510, the fold + 34.5) or runs the full height from under the
-       bar: its natural height (the body unscrolled) against the room below the band, again whenever the card's size
-       changes. Once full it stays so (a card that grows past the band never comes back to it). The class waits a frame: a
-       size change inside the observer's own callback is a loop error (the card is still below the screen then, in its
-       first frame of mo-sheet-in). */
+       bar: its natural height (the body unscrolled; while full, its content's own height + 24, so it cannot flicker)
+       against the room below the band, again whenever the card's size or the overlay's padding changes (the tab bar hides
+       after the first measurement), so a card that fits once the bar is gone comes back to the bottom. The class waits a frame: a size change inside the
+       observer's own callback is a loop error. */
     const body = dialog.querySelector<HTMLElement>('.sheet__body')!;
-    (this.fold = new ResizeObserver(() => {
-      if (this.duo.pose() === 'up' && dialog.offsetHeight - body.clientHeight + body.scrollHeight
-        > innerHeight - (FOLD_Y + 34.5) - parseFloat(getComputedStyle(overlay).paddingBottom)) {
-        requestAnimationFrame(() => dialog.classList.add('sheet--full'));
-      }
-    })).observe(dialog);
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    this.fold = new ResizeObserver(() => {
+      const s = getComputedStyle(body);
+      const full = this.duo.pose() === 'up' && dialog.offsetHeight - body.clientHeight
+        + (dialog.classList.contains('sheet--full') && body.scrollHeight <= body.clientHeight
+          ? range.getBoundingClientRect().height + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + 24 : body.scrollHeight)
+        > innerHeight - (FOLD_Y + 34.5) - parseFloat(getComputedStyle(overlay).paddingBottom);
+      requestAnimationFrame(() => dialog.classList.toggle('sheet--full', full));
+    });
+    this.fold.observe(dialog);
+    this.fold.observe(overlay);
     Sheet.stack.push(this);
     this.registered = true;
     this.host.overlay(true);
@@ -212,7 +218,7 @@ export class Sheet implements AfterViewInit, OnDestroy {
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     const active = document.activeElement;
-    if (event.shiftKey && (active === first || !this.dialog?.nativeElement.contains(active))) {
+    if (event.shiftKey && (active === first || active === this.dialog?.nativeElement || !this.dialog?.nativeElement.contains(active))) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && (active === last || !this.dialog?.nativeElement.contains(active))) {
