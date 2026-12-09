@@ -260,6 +260,31 @@ export function countWords(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** What stands between the words of a file name: a cut lands beside it, never inside a word when it can help it. */
+const NAME_GAP = /[\s._-]/;
+
+/**
+ * A file name cut in the middle to at most `most` characters, its extension kept: "Offerte ENR-2026-0033 Crystal
+ * Dome.pdf" → "Offerte ENR…Dome.pdf" (22). The start keeps most of the room; the end starts at a whole word.
+ */
+export function middleCut(name: string, most: number): string {
+  const text = name.replace(/\s+/g, ' ').trim();
+  if (text.length <= most) return text;
+  const dot = text.lastIndexOf('.');
+  const ext = dot > 0 && /^\.[\p{L}\p{N}]{1,5}$/u.test(text.slice(dot)) ? text.slice(dot) : '';
+  const stem = text.slice(0, text.length - ext.length);
+  const room = Math.max(2, most - ext.length - 1);
+  const keep = Math.ceil(room * 0.7);
+  const head = stem.slice(0, keep).replace(/[\s._-]+$/u, '');
+  let tail = stem.slice(stem.length - (room - keep));
+  /* An end that starts inside a word begins at the next word instead. */
+  if (!NAME_GAP.test(stem.charAt(stem.length - tail.length - 1)) && !NAME_GAP.test(tail.charAt(0))) {
+    const gap = tail.search(NAME_GAP);
+    if (gap >= 0 && gap < tail.length - 1) tail = tail.slice(gap);
+  }
+  return `${head || stem.slice(0, keep)}…${tail.replace(/^[\s._-]+/u, '')}${ext}`;
+}
+
 /* ------------------------------------------------------------------ the ERP's moments */
 
 /*
