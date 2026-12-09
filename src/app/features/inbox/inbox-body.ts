@@ -4,9 +4,13 @@ import {
 import type { ChatMessage } from '../../core/api/chat-api';
 import { InboxApi } from '../../core/api/inbox-api';
 import { Icon } from '../../shared/icon';
+import { splitSignature } from './inbox-model';
 
 /** A stretch of plain mail text: words, or a link the reader can follow. */
 interface TextPart { text: string; url: string | null }
+
+/** A plain-text mail as a bubble draws it: the words, and what waits behind "•••" (the signature, the quoted mail). */
+interface PlainText { parts: TextPart[]; signature: string | null; quote: string | null }
 
 /** The picture types a mail may show inline. */
 const SAFE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
@@ -42,20 +46,24 @@ function linkify(text: string): TextPart[] {
  * only when the mail's HTML or the picture rule changed, never because the chat handed in a fresh object of the same
  * mail. In a bubble (`fit`) the frame is only as wide as its text wants to be, so a two-line answer makes a small
  * bubble; `sized` tells the chat each time the height settled, so it can keep its place.
+ * Plain text is calm (round 8, Emre: "vol text"): runs of blank lines become one, and the signature folds behind the
+ * same "•••" as the quote. `dutch` puts a Dutch reading in place of the mail's own text (the chat's "Vertalen"),
+ * drawn the same calm way; the quote then stays out (it was not translated).
  */
 @Component({
   selector: 'app-inbox-body',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
-  host: { '[class.is-fit]': 'fit() && drawn() && !!html()' },
+  host: { '[class.is-fit]': 'fit() && drawn() && !!html() && dutch() === null' },
   template: `
     @let mail = message();
-    @if (!mail.bodyLoaded) {
+    @let own = dutch() === null;
+    @if (own && !mail.bodyLoaded) {
       <p class="ibx-body__text">{{ mail.snippet }}</p>
-    } @else if (!mail.bodyReady) {
+    } @else if (own && !mail.bodyReady) {
       <p class="ibx-body__text">{{ mail.snippet }}</p>
       <p class="ibx-body__note">De volledige tekst is niet uit de mailbox gelezen.</p>
-    } @else if (html()) {
+    } @else if (own && html()) {
       @if (drawn()) {
         @if (remoteImages() && !imagesShown()) {
           <button class="ibx-body__chip" type="button" (click)="showImages.set(true)"><app-icon name="image" [size]="14" />Afbeeldingen tonen</button>
@@ -70,11 +78,15 @@ function linkify(text: string): TextPart[] {
         <p class="ibx-body__text">{{ mail.snippet }}</p>
       }
     } @else {
-      <p class="ibx-body__text">@for (part of text(); track $index) {@if (part.url) {<a [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else {{{ part.text }}}}</p>
-      @if (mail.quotedText) {
+      @let plain = text();
+      <p class="ibx-body__text">@for (part of plain.parts; track $index) {@if (part.url) {<a [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else {{{ part.text }}}}</p>
+      @if (plain.signature || plain.quote) {
         <button class="ibx-body__more" type="button" [attr.aria-expanded]="quoteOpen()" (click)="quoteOpen.set(!quoteOpen())"
-                [attr.aria-label]="quoteOpen() ? 'Eerdere berichten verbergen' : 'Eerdere berichten tonen'">•••</button>
-        @if (quoteOpen()) { <p class="ibx-body__text ibx-body__text--quote">{{ mail.quotedText }}</p> }
+                [attr.aria-label]="quoteOpen() ? 'Rest van de mail verbergen' : 'Rest van de mail tonen'">•••</button>
+        @if (quoteOpen()) {
+          @if (plain.signature) { <p class="ibx-body__text ibx-body__text--sig">{{ plain.signature }}</p> }
+          @if (plain.quote) { <p class="ibx-body__text ibx-body__text--quote">{{ plain.quote }}</p> }
+        }
       }
     }
   `,
@@ -86,6 +98,7 @@ function linkify(text: string): TextPart[] {
     .ibx-body__text { margin: 0; color: var(--ink); font-size: var(--ibx-body-size, 14.5px); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .ibx-body__text a { color: var(--rose-dark); }
     .ibx-body__text--quote { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
+    .ibx-body__text--sig { margin-top: 8px; color: var(--ink-2); }
     .ibx-body__note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
     .ibx-body__chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 0 0 10px; padding: 0 11px; border: 1px solid var(--line);
       border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
@@ -113,6 +126,8 @@ export class InboxBody {
   readonly fit = input(false);
   /** The bubble is near the view. An HTML mail gets its frame from then on; it is not taken away when the bubble leaves again. */
   readonly near = input(true);
+  /** A Dutch reading to show in place of the mail's own text (plain, calm); null shows the mail itself. */
+  readonly dutch = input<string | null>(null);
   /** The height settled (first paint, a picture that arrived, a fold that opened). */
   readonly sized = output<void>();
   /** The width the text asks for, in px, once measured. */
@@ -142,7 +157,17 @@ export class InboxBody {
     const mail = this.message();
     return mail.bodyLoaded && mail.bodyReady ? mail.bodyHtml : null;
   });
-  readonly text = computed(() => linkify(this.message().bodyText ?? this.message().snippet ?? ''));
+  /**
+   * Plain text as the bubble draws it: three line breaks or more are one blank line, the signature folds away with
+   * the quote. A Dutch reading takes the mail's own text's place, without the quote.
+   */
+  readonly text = computed<PlainText>(() => {
+    const dutch = this.dutch();
+    const mail = this.message();
+    const own = (dutch ?? mail.bodyText ?? mail.snippet ?? '').replace(/\r\n?/g, '\n').replace(/\n[ \t]*(?:\n[ \t]*){2,}/g, '\n\n').trim();
+    const split = splitSignature(own);
+    return { parts: linkify(split ? split.body : own), signature: split?.signature ?? null, quote: dutch === null ? mail.quotedText || null : null };
+  });
   /** True when the mail points at pictures on other servers, which stay away until asked for. */
   readonly remoteImages = computed(() => {
     const html = this.html() ?? '';

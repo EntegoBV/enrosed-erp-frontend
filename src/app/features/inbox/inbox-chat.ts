@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
   output, signal, untracked, viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
@@ -29,14 +28,15 @@ import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { ChatComposer, ChatDrafts } from './chat-composer';
 import { guessLanguage, sameText } from './chat-language';
+import { ChatReaderSheet } from './chat-reader-sheet';
 import { NOTE_ICON, NOTE_LABEL, firstName, relationLink, taskWhen, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxBody } from './inbox-body';
 import { InboxLinkSheet } from './inbox-link-sheet';
 import {
-  attachmentIcon, clockTime, dayLabel, dayOf, dayWords, momentFacts, momentIcon, momentNote, momentRoute, momentTitle, momentTone, parseAddresses, partyRoute,
-  shiftDay, todayIso, workday,
+  attachmentIcon, clockTime, dayLabel, dayOf, dayWords, documentWord, euroWords, momentFacts, momentIcon, momentNote, momentRoute, momentTitle, momentTone,
+  parseAddresses, partyRoute, restatesSubject, shiftDay, shortName, todayIso, workday,
 } from './inbox-model';
 import { MailStore } from './mail-store';
 
@@ -58,10 +58,19 @@ interface MailItem {
   time: string;
   /** A laid-out mail (tables) takes the chat's width instead of a bubble's. */
   wide: boolean;
-  /** What the mail asks, in one Dutch line (the automatic reading): shown under a mail that is not Dutch. */
+  /** What the mail asks, in one Dutch line (the automatic reading): shown under a mail that is not Dutch, when it says more than the subject. */
   gist: string | null;
-  /** The files a reader can take; pictures drawn inside the text are not listed again. */
+  /** The files a reader can take; pictures drawn inside the text are not listed again, nor the PDF of a document card. */
   files: InboxAttachment[];
+  /** A mail the ERP sent with a document: drawn as the document's card instead of the whole mail. */
+  doc: DocCard | null;
+}
+
+/** The card of a mail the ERP sent with a document: "Offerte ENR-2026-0002 · € 4.505,69", then "PDF · Openen in het ERP". */
+interface DocCard {
+  id: number;
+  number: string;
+  title: string;
 }
 
 /** One step the ERP took with this party (a document sent, a website request, a payment), between the mails. */
@@ -77,6 +86,8 @@ interface MomentItem {
   icon: string;
   tone: string;
   route: { path: string; query: Record<string, string> } | null;
+  /** The pill has a second line to open (facts, a note, the document). */
+  more: boolean;
 }
 
 /** An internal note written in this chat: ours alone, never sent. */
@@ -102,15 +113,38 @@ interface TaskItem {
 
 type ChatItem = MailItem | MomentItem | NoteItem | TaskItem;
 
-/** A mail in Dutch: asked from Claude here (it streams in), or kept on the server and folded open or shut by the reader. */
+/** A mail in Dutch, asked from Claude here: it streams in (busy); an empty text says the mail was Dutch already. */
 interface Translation {
   text: string;
   busy: boolean;
-  open: boolean;
 }
 
-/** What stands under an incoming mail about its Dutch reading: nothing, the button that asks for it, or the text folded open or shut. */
-type DutchState = 'none' | 'ask' | 'busy' | 'open' | 'closed';
+/**
+ * A mail's Dutch reading: none (Dutch, or nothing to show), one to ask from Claude, one on its way, or one to show
+ * (kept on the server, or asked here).
+ */
+type DutchState = 'none' | 'ask' | 'busy' | 'ready';
+
+/** What a bubble shows of its Dutch reading: the text in place of the mail's own (null: the mail itself), and its toggle's word. */
+interface DutchView {
+  text: string | null;
+  toggle: 'Origineel' | 'Vertaling' | null;
+}
+
+const NO_DUTCH: DutchView = { text: null, toggle: null };
+
+/** A second menu of the "…" (Herinner mij, Vertalen, Koppeling, Toegewezen aan): its parent's id, where the first stood. */
+interface SubMenu {
+  id: string;
+  title: string;
+  anchor: MenuPoint | null;
+}
+
+/**
+ * "Nu vertalen" (dutch) or "Origineel tonen" (original) per chat, for as long as the app stays open; a chat without
+ * one follows its own "Altijd vertalen".
+ */
+const SHOWN_LANGUAGE = new Map<ChatKey, 'dutch' | 'original'>();
 
 /** A telephone or website from an unknown sender's signature, to tap. */
 interface Find { key: string; icon: string; label: string; href: string; external: boolean }
@@ -123,6 +157,8 @@ const NEAR_MARGIN = '600px 0px';
 const STICK_MS = 2500;
 /** Under this height in sight the writing bar keeps lower caps (a phone held sideways, a keyboard up). */
 const SHORT_VIEW = 520;
+/** A moment of a document within this time of the mail the ERP sent it with is that mail: its card says it already. */
+const DOC_MOMENT_MS = 15 * 60_000;
 
 /**
  * One chat: every mail with one correspondent in one view, with the writing bar under it (round 7; Emre, 2026-12-07:
@@ -136,7 +172,12 @@ const SHORT_VIEW = 520;
  * Outputs: `changed` (the chat as a list row: once it is read in, and after anything changed), `moved` (the chat's
  * key changed, e.g. after linking: the host goes to the new key), `closed` (the chat asks to be left).
  * Methods the host calls: `refresh()` (something changed on the server), `focusComposer()`, `archive()`,
- * `openMore(event)`.
+ * `openMore(event)`, `openWho()`, `openCard()`, `whoLine(row)`, and the "…" as rows for its own bar: `moreItems()`
+ * (three groups; Herinner mij, Vertalen, Koppeling and Toegewezen aan carry their choices as `children`) with
+ * `pickMore(id)`, which takes every id of those rows and their children, and 'archive' and 'restore'.
+ *
+ * One header (round 8): on a phone the page's bar names the chat (the name, the who-line, the card), so the chat draws
+ * no head of its own there. Beside the list and on a desk the head stays: who it is, Afgehandeld and the "…".
  *
  * Reading. Theirs left, ours right, a line per day, "Nieuw" above the first unread mail, the sender's name only where
  * more than one person writes, and a subject line only where the subject changes; what the ERP did with the
@@ -154,23 +195,28 @@ const SHORT_VIEW = 520;
  * "Automatisch gekoppeld" with "Klopt niet" (which takes off only what the automatic reading linked), and for an
  * address nobody linked yet one quiet line: who it resembles with one tap to link it, else Koppelen and Nieuw
  * contact. The chat opens there, so it is in sight without a place of its own above the mails.
- * Their mail in Dutch: a button under an incoming mail that does not read as Dutch (its own words, else the chat's
- * language; a chat whose language nobody knows offers it too, and the server says when a mail was Dutch after all);
- * the translation streams in under the mail and the server keeps it. "Altijd vertalen" shows them by themselves and
- * asks for the missing ones, two at a time, as the mails come near the view.
- * The rules live in inbox-chat.scss, under app-inbox-chat and its wrapper .ibx-ch (encapsulation off, like the list).
+ * Their mail in Dutch (round 8: one chat-wide choice, no button per mail): with "Nu vertalen" (this chat, while the
+ * app stays open) or "Altijd vertalen" a mail that does not read as Dutch (its own words, else the chat's language; a
+ * chat whose language nobody knows counts too, and the server says when a mail was Dutch after all) shows its Dutch
+ * reading in place of its own text, with one quiet word to see the original. Missing readings are asked as the mails
+ * come near the view, two at a time; they stream in and the server keeps them.
+ * Calm (Emre: "vol text"): a mail the ERP sent with a document is that document's card, its whole mail one tap away
+ * in a reader sheet; the ERP's own moment of it is not drawn again. Moments are small pills that open a second line,
+ * notes a slim tinted line. Automatic mail (Meldingen) reads as a page: full width, the sender over each mail.
+ * The rules live in inbox-chat.scss and chat-calm.scss, under app-inbox-chat and its wrapper .ibx-ch (encapsulation
+ * off, like the list).
  */
 @Component({
   selector: 'app-inbox-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    RouterLink, NgTemplateOutlet, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, InboxBody, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet,
-    CrmNoteSheet, CrmTaskSheet, CrmAiSheet,
+    RouterLink, Icon, Skeleton, LoadError, ContextMenu, InboxAvatar, InboxBody, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet,
+    CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReaderSheet,
   ],
   host: { '[class.is-paned]': 'paned()' },
   templateUrl: './inbox-chat.html',
-  styleUrl: './inbox-chat.scss',
+  styleUrls: ['./inbox-chat.scss', './chat-calm.scss'],
 })
 export class InboxChat {
   readonly desktop = inject(DesktopViewport);
@@ -216,14 +262,25 @@ export class InboxChat {
   readonly marked = signal<number | null>(null);
   /** The mails whose bubble came near the view: their frame may be made. */
   readonly seen = signal<ReadonlySet<number>>(new Set<number>());
-  /** Mails in Dutch, by mail id: the ones asked for here and the ones the reader folded open or shut. */
+  /** Mails in Dutch asked for here, by mail id (the ones the server kept come with the mail). */
   private readonly translations = signal<Readonly<Record<number, Translation>>>({});
+  /** This chat's "Nu vertalen" (dutch) or "Origineel tonen" (original) while the app stays open; null follows "Altijd vertalen". */
+  private readonly shownLanguage = signal<'dutch' | 'original' | null>(null);
+  /** The mails whose bubble shows the other language than the chat does (a tap on "Origineel" or "Vertaling"). */
+  private readonly flipped = signal<ReadonlySet<number>>(new Set<number>());
   readonly downloading = signal<number | null>(null);
-  /** The moment whose document PDF is being made. */
+  /** The moment whose document PDF is being made ('x' and a mail's id: a document card's). */
   readonly pdfLoading = signal<string | null>(null);
   /** false: closed; null: the phone's sheet; a point: the desk popover. */
   readonly moreMenu = signal<MenuPoint | null | false>(false);
-  readonly remindMenu = signal<MenuPoint | null | false>(false);
+  /** A second menu of the "…", one at a time: in its place, never over it. */
+  readonly subMenu = signal<SubMenu | null>(null);
+  /** The moment pill whose second line is open. */
+  readonly openMoment = signal<string | null>(null);
+  /** Someone else's note, opened to read whole (one's own opens its sheet). */
+  readonly openNote = signal<number | null>(null);
+  /** The mail shown whole in the reader sheet (a document card's "Toon volledige mail"). */
+  readonly readerId = signal<number | null>(null);
   readonly linkOpen = signal(false);
   /** The note being written or changed, and the task; null when closed. */
   readonly noteSheet = signal<{ note: InboxNote | null } | null>(null);
@@ -250,8 +307,28 @@ export class InboxChat {
     const preview = this.preview();
     return this.detail()?.chat ?? (preview && preview.key === this.chatKey() ? preview : null);
   });
-  /** A phone whose page bar already names the chat: the head is one quiet line. */
+  /** A phone whose page bar already names the chat (the name, who it is, the card): the chat draws no head of its own. */
   readonly slim = computed(() => !this.desktop.active() && !this.ownMore());
+  /** Automatic mail nobody answers (Meldingen): read as a page, without bubbles and without a writing bar. */
+  readonly reading = computed(() => {
+    const detail = this.detail();
+    return !!detail && detail.chat.kind !== 'CONVERSATION' && !detail.canSend;
+  });
+  /** Their mail shows in Dutch: "Nu vertalen" for this chat, else its "Altijd vertalen" (unless "Origineel tonen"). */
+  readonly showDutch = computed(() => {
+    const shown = this.shownLanguage();
+    return shown === 'dutch' || (shown === null && this.detail()?.autoTranslate === true);
+  });
+  /** The rows of the second menu that is open: its parent's children, as they stand now. */
+  readonly subItems = computed<ContextMenuItem[]>(() => {
+    const id = this.subMenu()?.id;
+    return id ? this.moreItems().find((item) => item.id === id)?.children ?? [] : [];
+  });
+  /** The mail in the reader sheet, as it stands now (its body may still come). */
+  readonly readerMail = computed(() => {
+    const id = this.readerId();
+    return id === null ? null : this.mails().find((mail) => mail.id === id) ?? null;
+  });
   /** A phone whose page scrolls: the writing bar is fixed to the window's foot. */
   readonly fixedBar = computed(() => !this.desktop.active() && !this.paned());
   /** Little height in sight (a phone held sideways, a keyboard up): the writing bar keeps lower caps. */
@@ -307,21 +384,28 @@ export class InboxChat {
    * on the left is theirs), and what the ERP did with this party, our notes and our tasks, each at its moment.
    * Anything that is not a mail ends a run of one sender: the next bubble names its sender again. A conversation under
    * the same subject as the one before gets no line, nor does a subject that is only the mail's own first words (a
-   * first mail whose subject the server made from its text).
+   * first mail whose subject the server made from its text). A mail the ERP sent with a document is that document's
+   * card, and the ERP's moment of it (within a quarter of an hour) is not drawn again. Automatic mail names its
+   * sender over every mail (it reads as a page).
    */
   readonly items = computed<ChatItem[]>(() => {
     const detail = this.detail();
     if (!detail) return [];
     const mails = this.mails();
+    const moments = this.moments();
     const now = this.now();
     const fresh = this.firstUnread();
-    const named = new Set(mails.filter((mail) => mail.direction === 'IN').map(personOf)).size > 1;
+    const page = this.reading();
+    const named = page || new Set(mails.filter((mail) => mail.direction === 'IN').map(personOf)).size > 1;
     /* Notes and tasks from before the oldest mail read in wait for the page they belong to: above mails they have not
        met yet they would stand in the wrong place. */
     const from = this.olderCursor() && mails.length ? Date.parse(mails[0].sentAt) || 0 : Number.NEGATIVE_INFINITY;
+    const sent = mails.filter((mail) => mail.direction === 'OUT' && mail.erpDocumentId !== null);
+    const told = (moment: InboxMoment): boolean => moment.documentId !== null && sent.some((mail) => mail.erpDocumentId === moment.documentId
+      && Math.abs((Date.parse(mail.sentAt) || 0) - (Date.parse(moment.at) || 0)) <= DOC_MOMENT_MS);
     const all: { at: number; mail?: ChatMessage; moment?: InboxMoment; note?: InboxNote; task?: InboxTask }[] = [
       ...mails.map((mail) => ({ at: Date.parse(mail.sentAt) || 0, mail })),
-      ...this.moments().map((moment) => ({ at: Date.parse(moment.at) || 0, moment })),
+      ...moments.filter((moment) => !told(moment)).map((moment) => ({ at: Date.parse(moment.at) || 0, moment })),
       ...detail.notes.map((note) => ({ at: Date.parse(note.at) || 0, note })),
       ...detail.tasks.map((task) => ({ at: Date.parse(task.createdAt) || 0, task })),
     ];
@@ -341,9 +425,12 @@ export class InboxChat {
       if (entry.moment) {
         const moment = entry.moment;
         sender = '';
+        const facts = momentFacts(moment);
+        const note = momentNote(moment);
+        const route = momentRoute(moment);
         return {
-          type: 'moment', key: 'm' + moment.key, moment, day: dayText, time: clockTime(moment.at), title: momentTitle(moment),
-          facts: momentFacts(moment), note: momentNote(moment), icon: momentIcon(moment), tone: momentTone(moment), route: momentRoute(moment),
+          type: 'moment', key: 'm' + moment.key, moment, day: dayText, time: clockTime(moment.at), title: momentTitle(moment), facts, note,
+          icon: momentIcon(moment), tone: momentTone(moment), route, more: !!(facts || note || route || moment.documentId !== null),
         };
       }
       if (entry.note) {
@@ -364,7 +451,7 @@ export class InboxChat {
       const who = mail.direction === 'OUT' ? '\u0000us' : personOf(mail);
       const turn = mail.threadId !== thread;
       thread = mail.threadId;
-      const name = named && mail.direction === 'IN' && (who !== sender || newDay || turn) ? mail.from.name || mail.from.email : null;
+      const name = named && mail.direction === 'IN' && (page || who !== sender || newDay || turn) ? mail.from.name || mail.from.email : null;
       sender = who;
       let subject: string | null = null;
       if (turn) {
@@ -373,12 +460,16 @@ export class InboxChat {
         if (bare !== topic && !opensWith(text, mail)) subject = text || '(geen onderwerp)';
         topic = bare;
       }
+      const doc = mail.direction === 'OUT' && mail.erpDocumentId !== null ? docCard(mail, moments) : null;
+      /* The document's own PDF is the card's: it is not listed again. */
+      const own = doc ? `${doc.number}.pdf`.toLocaleLowerCase('en') : null;
       return {
         type: 'mail', key: 'x' + mail.id, mail, day: dayText, subject, fresh: mail.id === fresh,
         from: name, to: toLine(mail), time: clockTime(mail.sentAt), wide: !!mail.bodyHtml && /<table\b/i.test(mail.bodyHtml),
-        /* The one Dutch line of the automatic reading, under a mail that is not Dutch. */
-        gist: mail.direction === 'IN' && mail.summary && this.foreignMail(mail) === true ? mail.summary : null,
-        files: (mail.attachments ?? []).filter((file) => !file.inline),
+        /* The one Dutch line of the automatic reading, under a mail that is not Dutch, when it says more than the subject. */
+        gist: mail.direction === 'IN' && mail.summary && !restatesSubject(mail.summary, mail.subject) && this.foreignMail(mail) === true ? mail.summary : null,
+        files: (mail.attachments ?? []).filter((file) => !file.inline && file.fileName.toLocaleLowerCase('en') !== own),
+        doc,
       };
     });
   });
@@ -466,6 +557,14 @@ export class InboxChat {
   private barTop = 0;
   private keyboard = 0;
   private pane: HTMLElement | null = null;
+  /**
+   * Whether the reader stood at the newest mail at the last scroll: read before the window changes (a turn, a
+   * keyboard), so the newest mail stays in sight after it. A chat opens at its newest mail.
+   */
+  private wasAtEnd = true;
+  private scrollFrame = 0;
+  /** An invisible box as tall as the bottom inset (--safe-b), to read it in pixels. */
+  private insetProbe: HTMLElement | null = null;
 
   constructor() {
     effect(() => {
@@ -508,6 +607,8 @@ export class InboxChat {
       window.addEventListener('online', this.onOnline);
       window.visualViewport?.addEventListener('resize', this.onViewport);
       window.visualViewport?.addEventListener('scroll', this.onViewport);
+      /* The window's scroll and the pane's (scroll events do not bubble: caught on the way down). */
+      document.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
       if (typeof ResizeObserver !== 'undefined') {
         /* The chat grew or shrank (a short chat on a phone has room under it that the writing bar may use): measured on the next frame, never inside the observer's own round. */
         this.whole = new ResizeObserver(() => this.fitSoon());
@@ -524,8 +625,11 @@ export class InboxChat {
       window.removeEventListener('online', this.onOnline);
       window.visualViewport?.removeEventListener('resize', this.onViewport);
       window.visualViewport?.removeEventListener('scroll', this.onViewport);
+      document.removeEventListener('scroll', this.onScroll, { capture: true });
       this.pane?.removeEventListener('pointerdown', this.onPanePress);
+      this.insetProbe?.remove();
       cancelAnimationFrame(this.fitFrame);
+      cancelAnimationFrame(this.scrollFrame);
       cancelAnimationFrame(this.streamFrame);
       this.near?.disconnect();
       this.sizes?.disconnect();
@@ -546,9 +650,14 @@ export class InboxChat {
     this.marked.set(null);
     this.seen.set(new Set<number>());
     this.translations.set({});
+    this.shownLanguage.set(SHOWN_LANGUAGE.get(untracked(() => this.chatKey())) ?? null);
+    this.flipped.set(new Set<number>());
     this.linkOpen.set(false);
     this.moreMenu.set(false);
-    this.remindMenu.set(false);
+    this.subMenu.set(null);
+    this.openMoment.set(null);
+    this.openNote.set(null);
+    this.readerId.set(null);
     this.noteSheet.set(null);
     this.taskSheet.set(null);
     this.aiSheet.set(null);
@@ -572,6 +681,7 @@ export class InboxChat {
     this.stickUntil = 0;
     this.lastJson = '';
     this.barHeight = 0;
+    this.wasAtEnd = true;
     this.near?.disconnect();
     this.near = null;
     this.sizes?.disconnect();
@@ -1072,6 +1182,16 @@ export class InboxChat {
     this.fitSoon(true);
   };
 
+  /** The reader scrolled (or the view was put somewhere): whether it stands at the newest mail now, once a frame. */
+  private readonly onScroll = (): void => {
+    if (this.scrollFrame) return;
+    this.scrollFrame = requestAnimationFrame(() => {
+      this.scrollFrame = 0;
+      /* Not while a change of the window waits to be measured: that place is the one after the turn, not before it. */
+      if (!this.destroyed && !this.fitFrame) this.wasAtEnd = this.atEnd();
+    });
+  };
+
   /** The cursor went into the writing bar or out of it (a sheet's field keeps the keyboard up): the layout follows. */
   @HostListener('focusin')
   @HostListener('focusout')
@@ -1087,22 +1207,27 @@ export class InboxChat {
       const moved = this.fitViewport;
       this.fitViewport = false;
       if (this.destroyed) return;
-      const keyboard = this.keyboard;
-      /* Asked before the measures change: a reader at the newest mail stays there when the keyboard comes up. */
-      const atEnd = moved && this.atEnd();
+      /* Where the reader stood before the window changed (a turn, a keyboard coming up): a reader at the newest mail
+         stays there, also while the bubbles find their new height. */
+      const keep = moved && this.wasAtEnd && this.loaded();
       this.fit();
-      if (this.keyboard > keyboard && atEnd) requestAnimationFrame(() => this.toEnd());
+      if (keep) {
+        this.toEnd();
+        this.follow(true);
+      }
     });
   }
 
   /**
-   * The measures the layout needs, as custom properties on this element: how much of the window the keyboard covers
-   * (--ibx-kb; the bar stands above it), the pane's own bottom and top padding (--ibx-pane-pb: the sticky bar stays
-   * above it; --ibx-pane-pt: the sticky head covers it, so no mail shows above the head), the height in sight
-   * (--ibx-vh; the text field grows to 40 % of it), the room the chat keeps free under its last mail (--ibx-end-pad),
-   * how tall the chat is at least on a phone (--ibx-fill), where the head sticks on a phone (--ibx-stick) and how tall
-   * the sticky head is (--ibx-top; a line scrolled to stops under it). The classes: is-typing while a keyboard is up,
-   * is-writing while it is up for the writing bar itself (a sheet's field changes nothing of the chat's layout).
+   * The measures the layout needs, as custom properties on this element: how much of the keyboard reaches into the
+   * chat (--ibx-kb; the bar stands on it: in a pane only the part above the pane's foot), the pane's own bottom and top
+   * padding (--ibx-pane-pb: the sticky bar stays above it; --ibx-pane-pt: the sticky head covers it, so no mail shows
+   * above the head), how much of the bottom inset the bar keeps clear (--ibx-safe-b: none while the keyboard is up), the
+   * height in sight (--ibx-vh; the text field and the bar keep caps on it), the room the chat keeps free under its last
+   * mail (--ibx-end-pad), how tall the chat is at least on a phone (--ibx-fill), where a head sticks on a phone
+   * (--ibx-stick) and where a line scrolled to stops (--ibx-top: under the head, or under the page's bar on a phone,
+   * where the chat has no head). The classes: is-typing while a keyboard is up, is-writing while it is up for the
+   * writing bar itself (a sheet's field changes nothing of the chat's layout).
    */
   private fit(): void {
     const element = this.host.nativeElement;
@@ -1119,6 +1244,11 @@ export class InboxChat {
     this.keyboard = covered >= 80 ? covered : 0;
     const paneStyle = pane ? getComputedStyle(pane) : null;
     const paneFoot = paneStyle ? parseFloat(paneStyle.paddingBottom) || 0 : 0;
+    /* What lies under a pane's foot (the window's edge below it) is not the chat's: the keyboard and the bottom inset
+       count only as far as they reach above that foot. */
+    const below = pane ? Math.max(0, window.innerHeight - pane.getBoundingClientRect().bottom) : 0;
+    const keyboard = Math.max(0, this.keyboard - below);
+    const inset = this.keyboard > 0 ? 0 : Math.max(0, this.bottomInset() - below);
     element.style.setProperty('--ibx-pane-pt', `${paneStyle ? parseFloat(paneStyle.paddingTop) || 0 : 0}px`);
     /* A phone's page scrolls with the window: the chat is at least as tall as the room the page leaves it, so a short
        chat stands at the foot, just above the writing bar, as it does in a pane. */
@@ -1127,21 +1257,22 @@ export class InboxChat {
     element.style.setProperty('--ibx-fill', `${Math.max(0, Math.floor(fill))}px`);
     let room = 0;
     if (pane) {
-      room = Math.max(0, this.keyboard - paneFoot);
+      room = Math.max(0, keyboard - paneFoot);
     } else if (this.barHeight > 0) {
       /* The bar is fixed over the window's foot: the chat keeps as much free under its last mail as the page does not already give. */
       const under = document.documentElement.scrollHeight - (window.scrollY + element.getBoundingClientRect().bottom);
       room = Math.max(0, Math.ceil(this.barHeight + this.keyboard - under));
     }
-    /* On a phone the head sticks under the host's page bar, as tall as that bar is; without one, under the top inset. */
+    /* On a phone the page's bar sticks above the chat (it names the chat: there is no head of the chat's own); without one, the top inset. */
     const bar = pane ? null : this.barAbove();
     this.barTop = bar ?? 0;
     element.style.setProperty('--ibx-stick', bar === null ? 'var(--safe-t, 0px)' : `${bar}px`);
     const head = this.head()?.nativeElement;
-    const top = head ? (parseFloat(getComputedStyle(head).top) || 0) + head.offsetHeight + 8 : 72;
+    const top = head ? (parseFloat(getComputedStyle(head).top) || 0) + head.offsetHeight + 8 : (bar ?? 0) + 8;
     const height = Math.round(view?.height ?? window.innerHeight);
-    element.style.setProperty('--ibx-kb', `${this.keyboard}px`);
+    element.style.setProperty('--ibx-kb', `${keyboard}px`);
     element.style.setProperty('--ibx-pane-pb', `${paneFoot}px`);
+    element.style.setProperty('--ibx-safe-b', `${inset}px`);
     element.style.setProperty('--ibx-vh', `${height}px`);
     element.style.setProperty('--ibx-end-pad', `${room}px`);
     element.style.setProperty('--ibx-top', `${Math.round(top)}px`);
@@ -1149,6 +1280,18 @@ export class InboxChat {
     const active = document.activeElement;
     element.classList.toggle('is-writing', this.keyboard > 0 && !!active && !!element.querySelector('.cc')?.contains(active));
     this.short.set(height < SHORT_VIEW);
+  }
+
+  /** The bottom inset (the home indicator's room, --safe-b) in pixels, read off an invisible box as tall as it. */
+  private bottomInset(): number {
+    let probe = this.insetProbe;
+    if (!probe) {
+      probe = this.insetProbe = document.createElement('i');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;width:0;height:var(--safe-b,0px);visibility:hidden;pointer-events:none';
+      this.host.nativeElement.append(probe);
+    }
+    return probe.offsetHeight;
   }
 
   /** The height of the page bar that sticks above this chat (the host's app-ios-nav on a phone); null when there is none. */
@@ -1221,8 +1364,8 @@ export class InboxChat {
   }
 
   /**
-   * Afgehandeld: the chat leaves the list until a mail comes in. An undo toast puts it back with the states its
-   * conversations had; a phone goes back to the list.
+   * Afgehandeld: the chat leaves the list until a mail comes in. An undo toast says which chat and puts it back with
+   * the states its conversations had; a phone goes back to the list.
    */
   async archive(): Promise<void> {
     const detail = this.detail();
@@ -1234,7 +1377,7 @@ export class InboxChat {
       /* A phone goes back to the list: nothing to follow there. */
       const leaves = this.fixedBar();
       this.patch(answer.chat, !leaves);
-      this.ui.toast('Afgehandeld', 'ok', { label: 'Ongedaan maken', run: () => void this.unarchive(key, answer.undo) });
+      this.ui.toast(`Afgehandeld · ${shortName(detail.chat.name)}`, 'ok', { label: 'Ongedaan maken', run: () => void this.unarchive(key, answer.undo) });
       if (leaves && !this.destroyed) this.closed.emit();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
@@ -1259,61 +1402,93 @@ export class InboxChat {
 
   /** The "…" of a chat; the phone's page bar opens it too. */
   openMore(event: Event | null): void {
-    if (this.detail()) this.moreMenu.set(this.anchor(event, 280));
+    if (!this.detail()) return;
+    this.subMenu.set(null);
+    this.moreMenu.set(this.anchor(event, 280));
   }
 
+  /**
+   * The "…" in three groups (round 8, at most ten rows): the chat itself (read, star, Herinner mij), what we do with it
+   * (a note, a task, Claude's summary, Vertalen) and who it is (the card and Koppeling, or Koppelen; Toegewezen aan).
+   * Afgehandeld is not here: the page's bar and the head carry it. A row with `children` is a choice of choices: a
+   * native menu draws them as its submenu and sends the child's id; the web opens a second sheet with them.
+   */
   moreItems(): ContextMenuItem[] {
     const detail = this.detail();
     if (!detail) return [];
     const chat = detail.chat;
-    const me = this.auth.user()?.username ?? null;
     const items: ContextMenuItem[] = [
-      chat.archived ? { id: 'restore', label: 'Terugzetten', hint: 'Weer bij de chats', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'tick' },
       chat.unread > 0 ? { id: 'read', label: 'Als gelezen markeren', iconName: 'mail' } : { id: 'unread', label: 'Als ongelezen markeren', iconName: 'mail' },
       { id: 'star', label: chat.starred ? 'Ster weghalen' : 'Ster geven', iconName: chat.starred ? 'star-fill' : 'star' },
     ];
     if (detail.subjects.length) {
-      items.push({ id: 'remind', label: 'Herinner mij', hint: chat.reminderOn ? dayWords(chat.reminderOn, todayIso(this.now())) : undefined, iconName: 'recent' });
+      items.push({
+        id: 'remind', label: 'Herinner mij', hint: chat.reminderOn ? dayWords(chat.reminderOn, todayIso(this.now())) : undefined, iconName: 'recent',
+        children: this.remindItems().map((item) => ({ ...item, id: `remind:${item.id}` })),
+      });
     }
-    /* A chat in Dutch has nothing to translate; a switch that is on can always be put off. */
-    if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate)) {
-      items.push({ id: 'auto', label: 'Altijd vertalen', hint: 'Hun mails in het Nederlands', iconName: 'globe', checked: detail.autoTranslate });
+    const work: ContextMenuItem[] = [];
+    if (this.canNote()) work.push({ id: 'note', label: 'Notitie schrijven', hint: 'Alleen voor ons', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'check' });
+    if (this.aiAvailable() && detail.subjects.length) work.push({ id: 'summary', label: 'Samenvatten', hint: 'Door Claude, in het Nederlands', iconName: 'auto' });
+    /* A chat in Dutch has nothing to translate; what is on can always be put off. */
+    if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate || this.showDutch())) {
+      work.push({
+        id: 'translate', label: 'Vertalen', hint: 'Hun mails in het Nederlands', iconName: 'globe', children: [
+          { id: 'translate:now', label: this.showDutch() ? 'Origineel tonen' : 'Nu vertalen', iconName: 'globe' },
+          { id: 'translate:auto', label: 'Altijd vertalen', checked: detail.autoTranslate },
+        ],
+      });
     }
-    if (this.canNote()) {
-      items.push({ id: 'note', label: 'Notitie schrijven', hint: 'Alleen voor ons', iconName: 'note', divider: true });
-      items.push({ id: 'task', label: 'Taak maken', iconName: 'check' });
-    }
-    if (this.aiAvailable() && detail.subjects.length) items.push({ id: 'summary', label: 'Samenvatten', hint: 'Door Claude, in het Nederlands', iconName: 'auto' });
+    const who: ContextMenuItem[] = [];
     if (chat.party) {
-      items.push({ id: 'card', label: 'Relatiekaart', hint: chat.party.name, iconName: 'customers', divider: true });
-      items.push({ id: 'party', label: 'Gegevens bewerken', iconName: 'pencil' });
-      items.push({ id: 'link', label: 'Anders koppelen', iconName: 'link' });
-      items.push({ id: 'unlink', label: 'Ontkoppelen', iconName: 'unlink' });
-    } else {
-      items.push({ id: 'link', label: 'Koppelen', iconName: 'link', divider: true });
+      who.push({ id: 'card', label: 'Relatiekaart', hint: chat.party.name, iconName: 'customers' });
+      who.push({
+        id: 'koppeling', label: 'Koppeling', iconName: 'link', children: [
+          { id: 'party', label: 'Gegevens bewerken', iconName: 'pencil' }, { id: 'link', label: 'Anders koppelen', iconName: 'link' },
+          { id: 'unlink', label: 'Ontkoppelen', iconName: 'unlink' },
+        ],
+      });
+    } else if (chat.kind === 'CONVERSATION') {
+      who.push({ id: 'link', label: 'Koppelen', iconName: 'link' });
     }
     const staff = this.store.summary()?.staff ?? [];
     if (staff.length > 1) {
-      staff.forEach((person, index) => items.push({
-        id: `assign:${person.username}`, label: person.username === me ? 'Voor mij' : `Voor ${person.displayName}`, checked: chat.assignee === person.username,
-        divider: index === 0,
-      }));
-      items.push({ id: 'assign:', label: 'Voor niemand', checked: !chat.assignee });
+      const me = this.auth.user()?.username ?? null;
+      const owner = staff.find((person) => person.username === chat.assignee);
+      who.push({
+        id: 'assign', label: 'Toegewezen aan', hint: chat.assignee ? owner?.displayName ?? chat.assigneeName ?? chat.assignee : 'Niemand', iconName: 'tag', children: [
+          ...staff.map((person) => ({ id: `assign:${person.username}`, label: person.username === me ? 'Mij' : person.displayName, checked: chat.assignee === person.username })),
+          { id: 'assign:', label: 'Niemand', checked: !chat.assignee },
+        ],
+      });
     }
+    for (const group of [work, who]) if (group.length) items.push({ ...group[0], divider: true }, ...group.slice(1));
     return items;
   }
 
+  /**
+   * One row of the "…", of its second menus or of the host's bar: every id moreItems() gives, its children's ids,
+   * and 'archive' and 'restore'. A parent's id (a host that does not draw submenus sends it) opens its second menu.
+   */
   pickMore(id: string): void {
-    const anchor = this.moreMenu();
+    const anchor = this.moreMenu() || this.subMenu()?.anchor || null;
     this.moreMenu.set(false);
+    this.subMenu.set(null);
     const detail = this.detail();
     if (!detail) return;
+    const parent = this.moreItems().find((item) => item.id === id && !!item.children?.length);
+    if (parent) {
+      /* One sheet at a time: the second takes the first one's place. */
+      this.subMenu.set({ id, title: parent.label, anchor: this.desktop.active() ? anchor ?? this.anchor(null, 280) : null });
+      return;
+    }
     if (id === 'archive') void this.archive();
     else if (id === 'restore') void this.unarchive(detail.chat.key);
     else if (id === 'unread' || id === 'read') void this.setRead(id === 'read');
     else if (id === 'star') void this.act((key) => this.api.setStarred(key, !detail.chat.starred), 'De ster kon niet worden gewijzigd.');
-    else if (id === 'remind') this.remindMenu.set(anchor === false ? null : anchor);
-    else if (id === 'auto') void this.setAutoTranslate(!detail.autoTranslate);
+    else if (id.startsWith('remind:')) this.pickRemind(id.slice('remind:'.length));
+    else if (id === 'translate:now') this.translateNow();
+    else if (id === 'translate:auto' || id === 'auto') void this.setAutoTranslate(!detail.autoTranslate);
     else if (id === 'note') this.addNote();
     else if (id === 'task') this.addTask();
     else if (id === 'summary') void this.summarize();
@@ -1336,8 +1511,9 @@ export class InboxChat {
     return items;
   }
 
+  /** A day of "Herinner mij" (its own id, or the "…"'s 'remind:' one), or 'none'. */
   pickRemind(id: string): void {
-    this.remindMenu.set(false);
+    if (id.startsWith('remind:')) id = id.slice('remind:'.length);
     const today = todayIso(this.now());
     const choice = REMIND_DAYS.find((entry) => entry.id === id);
     const date = choice ? workday(shiftDay(today, choice.days)) : null;
@@ -1409,20 +1585,63 @@ export class InboxChat {
   /* ------------------------------------------------------------ their mail in Dutch */
 
   /**
-   * What stands under an incoming mail about its Dutch reading. A mail that reads as Dutch has none, also when an
-   * earlier ask kept a copy of its own text on the server. Any other mail offers it: one whose words say it is not
-   * Dutch, and one that cannot tell by itself in a chat that is not known as Dutch (the server answers when it was
-   * Dutch after all, and the button goes).
+   * An incoming mail's Dutch reading. A mail that reads as Dutch has none, also when an earlier ask kept a copy of its
+   * own text on the server. Any other mail has one: one whose words say it is not Dutch, and one that cannot tell by
+   * itself in a chat that is not known as Dutch (the server answers when it was Dutch after all, and it has none).
    */
-  dutchState(mail: ChatMessage): DutchState {
+  private dutchState(mail: ChatMessage): DutchState {
     if (mail.direction !== 'IN') return 'none';
     const local = this.translations()[mail.id];
     /* An entry without text: the mail turned out to be Dutch already. */
-    if (local) return local.busy ? 'busy' : !local.text ? 'none' : local.open ? 'open' : 'closed';
+    if (local) return local.busy ? 'busy' : local.text ? 'ready' : 'none';
     if (this.foreignMail(mail) === false) return 'none';
-    if (mail.translation) return this.detail()?.autoTranslate === true ? 'open' : 'closed';
+    if (mail.translation) return 'ready';
     if (!this.aiAvailable() || !mail.bodyLoaded || !mail.bodyReady) return 'none';
     return 'ask';
+  }
+
+  /**
+   * What a bubble shows while the chat shows their mail in Dutch: the Dutch text in place of the mail's own (while it
+   * streams in too), with "Origineel" to see the mail itself; a bubble turned back to its original offers
+   * "Vertaling", and so does a mail whose reading was not asked yet (the chat asks it by itself as it comes near).
+   */
+  dutchView(mail: ChatMessage): DutchView {
+    if (!this.showDutch()) return NO_DUTCH;
+    const state = this.dutchState(mail);
+    if (state === 'none') return NO_DUTCH;
+    if (state === 'ask' || this.flipped().has(mail.id)) return { text: null, toggle: 'Vertaling' };
+    const text = this.dutchText(mail);
+    return text ? { text, toggle: state === 'busy' ? null : 'Origineel' } : NO_DUTCH;
+  }
+
+  /** "Nu vertalen" for this chat (while the app stays open), or back to the originals when its mails show in Dutch. */
+  private translateNow(): void {
+    const key = this.detail()?.chat.key;
+    if (!key) return;
+    const atEnd = this.atEnd();
+    const shown = this.showDutch() ? 'original' : 'dutch';
+    SHOWN_LANGUAGE.set(key, shown);
+    this.shownLanguage.set(shown);
+    this.flipped.set(new Set<number>());
+    this.autoPaused = false;
+    this.pumpTranslations();
+    this.keepEnd(atEnd);
+  }
+
+  /** The quiet word on a bubble: its original, or its Dutch reading again (asked now when there is none yet). */
+  flipDutch(mail: ChatMessage): void {
+    const atEnd = this.atEnd();
+    const flipped = new Set(this.flipped());
+    const back = flipped.delete(mail.id);
+    if (!back && this.dutchState(mail) !== 'ask') flipped.add(mail.id);
+    this.flipped.set(flipped);
+    if (this.dutchState(mail) === 'ask') void this.translate(mail, false);
+    this.keepEnd(atEnd);
+  }
+
+  /** The texts changed language (and height): a reader who stood at the newest mail stays there while they settle. */
+  private keepEnd(atEnd: boolean): void {
+    if (atEnd) this.follow(true);
   }
 
   /**
@@ -1448,14 +1667,7 @@ export class InboxChat {
   }
 
   dutchText(mail: ChatMessage): string {
-    return this.translations()[mail.id]?.text ?? mail.translation ?? '';
-  }
-
-  /** The button under an incoming mail: asks for its Dutch reading, or folds the one that is there open or shut. */
-  toggleDutch(mail: ChatMessage): void {
-    const state = this.dutchState(mail);
-    if (state === 'ask') void this.translate(mail, false);
-    else if (state === 'open' || state === 'closed') this.translated(mail.id, { text: this.dutchText(mail), busy: false, open: state === 'closed' });
+    return this.translations()[mail.id]?.text || mail.translation || '';
   }
 
   private translated(id: number, translation: Translation | null): void {
@@ -1468,28 +1680,28 @@ export class InboxChat {
   }
 
   /**
-   * One mail in Dutch: it streams in under the mail and the server keeps it. By hand a failure says why; asked by
-   * "Altijd vertalen" the first failure says so once and stops the asking for this chat (a limit that was reached
-   * would otherwise be hit again for every mail).
+   * One mail in Dutch: it streams in in place of the mail's text and the server keeps it. By hand a failure says why;
+   * asked by the chat itself ("Nu vertalen", "Altijd vertalen") the first failure says so once and stops the asking
+   * for this chat (a limit that was reached would otherwise be hit again for every mail).
    */
   private async translate(mail: ChatMessage, auto: boolean): Promise<void> {
     if (this.translations()[mail.id]?.busy) return;
     /* A translation belongs to its mail: reading the same chat in again (the next search hit) keeps it coming. */
     const chat = this.chat;
     this.translating++;
-    this.translated(mail.id, { text: '', busy: true, open: true });
+    this.translated(mail.id, { text: '', busy: true });
     try {
       const result = await this.api.translateMail(mail.id, (soFar) => { if (chat === this.chat) this.streaming(mail.id, soFar); });
       if (chat !== this.chat || this.destroyed) return;
       this.streamed.delete(mail.id);
       if (result.language?.toLowerCase() === 'nl') {
-        /* The mail was Dutch already: nothing to show under it. */
-        this.translated(mail.id, { text: '', busy: false, open: false });
+        /* The mail was Dutch already: it shows as it is. */
+        this.translated(mail.id, { text: '', busy: false });
         if (!auto) this.ui.toast('Deze mail is al in het Nederlands.');
         return;
       }
       const atEnd = this.atEnd();
-      this.translated(mail.id, { text: result.truncated ? `${result.text}\n\n(Het vervolg van deze lange mail is niet vertaald.)` : result.text, busy: false, open: true });
+      this.translated(mail.id, { text: result.truncated ? `${result.text}\n\n(Het vervolg van deze lange mail is niet vertaald.)` : result.text, busy: false });
       if (atEnd) afterNextRender(() => this.toEnd(), { injector: this.injector });
     } catch (failure: unknown) {
       if (chat !== this.chat || this.destroyed) return;
@@ -1515,7 +1727,7 @@ export class InboxChat {
       const atEnd = this.atEnd();
       this.translations.update((known) => {
         const next = { ...known };
-        for (const [mail, soFar] of this.streamed) if (next[mail]?.busy) next[mail] = { text: soFar, busy: true, open: true };
+        for (const [mail, soFar] of this.streamed) if (next[mail]?.busy) next[mail] = { text: soFar, busy: true };
         return next;
       });
       this.streamed.clear();
@@ -1523,17 +1735,21 @@ export class InboxChat {
     });
   }
 
-  /** "Altijd vertalen": the mails near the view that have no Dutch reading yet are asked for, two at a time, the lowest first. */
+  /**
+   * While the chat shows their mail in Dutch: the mails near the view that have no Dutch reading yet are asked for,
+   * two at a time, the lowest first (not the ones turned back to their original).
+   */
   private pumpTranslations(): void {
-    const detail = this.detail();
-    if (!detail?.autoTranslate || !this.aiAvailable() || this.autoPaused || this.destroyed) return;
+    if (!this.showDutch() || !this.aiAvailable() || this.autoPaused || this.destroyed) return;
     const mails = this.mails();
+    const flipped = this.flipped();
     for (let at = mails.length - 1; at >= 0 && this.translating < 2; at--) {
       const mail = mails[at];
-      if (this.nearNow.has(mail.id) && this.dutchState(mail) === 'ask') void this.translate(mail, true);
+      if (this.nearNow.has(mail.id) && !flipped.has(mail.id) && this.dutchState(mail) === 'ask') void this.translate(mail, true);
     }
   }
 
+  /** "Altijd vertalen" on or off: the chat follows the switch again (a "Nu vertalen" or "Origineel tonen" of this session lets go). */
   private async setAutoTranslate(on: boolean): Promise<void> {
     const detail = this.detail();
     if (!detail) return;
@@ -1543,10 +1759,13 @@ export class InboxChat {
       if (!current || current.chat.key !== detail.chat.key) return;
       this.edits++;
       this.autoPaused = false;
-      /* What the reader folded by hand follows the switch again; a translation on its way stays, and so does what turned out to be Dutch. */
-      this.translations.update((known) => Object.fromEntries(Object.entries(known).filter(([, entry]) => entry.busy || !entry.text)));
+      const atEnd = this.atEnd();
+      SHOWN_LANGUAGE.delete(current.chat.key);
+      this.shownLanguage.set(null);
+      this.flipped.set(new Set<number>());
       this.detail.set({ ...current, autoTranslate: answer.autoTranslate });
       this.pumpTranslations();
+      this.keepEnd(atEnd);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Dat is niet gelukt.'), 'err');
     }
@@ -1940,16 +2159,43 @@ export class InboxChat {
   }
 
   /** The document of a moment as the customer got it (the ERP makes the PDF again, as it does everywhere). */
-  async documentPdf(moment: InboxMoment): Promise<void> {
-    if (moment.documentId === null || this.pdfLoading() !== null) return;
-    this.pdfLoading.set(moment.key);
+  documentPdf(moment: InboxMoment): void {
+    if (moment.documentId !== null) void this.pdf(moment.key, moment.documentId, moment.documentNumber);
+  }
+
+  /** The document of a document card (a mail the ERP sent with it), the same way. */
+  mailPdf(mail: ChatMessage): void {
+    if (mail.erpDocumentId !== null) void this.pdf('x' + mail.id, mail.erpDocumentId, mail.erpDocumentNumber);
+  }
+
+  private async pdf(key: string, documentId: number, number: string | null): Promise<void> {
+    if (this.pdfLoading() !== null) return;
+    this.pdfLoading.set(key);
     try {
-      saveBlob(await this.sales.quotePdf(moment.documentId), `${moment.documentNumber ?? 'document'}.pdf`);
+      saveBlob(await this.sales.quotePdf(documentId), `${number ?? 'document'}.pdf`);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'De PDF kon niet worden gemaakt.'), 'err');
     } finally {
       this.pdfLoading.set(null);
     }
+  }
+
+  /* ------------------------------------------------------------ the calm extras: moments, notes, the whole mail */
+
+  /** A moment pill opens its second line (the facts, the document) or closes it again. */
+  toggleMoment(key: string): void {
+    this.openMoment.update((open) => (open === key ? null : key));
+  }
+
+  /** A note: one's own opens its sheet; someone else's opens to read whole, or closes again. */
+  tapNote(note: InboxNote): void {
+    if (note.mine) this.editNote(note);
+    else this.openNote.update((open) => (open === note.id ? null : note.id));
+  }
+
+  /** A document card's "Toon volledige mail": the mail itself in the reader sheet. */
+  openReader(mail: ChatMessage): void {
+    this.readerId.set(mail.id);
   }
 }
 
@@ -2000,6 +2246,33 @@ function toLine(mail: ChatMessage): string | null {
   if (mail.to.length + mail.cc.length < 2) return null;
   const names = (list: ChatMessage['to']): string => list.map((address) => address.name || address.email).join(', ');
   return `aan ${names(mail.to)}${mail.cc.length ? ` · cc ${names(mail.cc)}` : ''}`;
+}
+
+/**
+ * The kind of document an ERP mail's subject names, in the languages the ERP writes them ("Quotation ENR-2026-0002
+ * from Enrosed", "Demande d'offre … annulée"): the server leaves the moment of a mailed document out of the chat (the
+ * mail is that moment), so the subject is what is left to tell it. Null when it names none.
+ */
+function documentTypeOfSubject(subject: string | null | undefined): 'OFFERTE' | 'FACTUUR' | 'CREDITNOTA' | null {
+  const text = subject ?? '';
+  if (/\b(credit ?nota|credit ?note|avoir|gutschrift|nota di credito|nota de cr[eé]dito)\b/i.test(text)) return 'CREDITNOTA';
+  if (/\b(factuur|invoice|facture|rechnung|fattura|factura)\b/i.test(text)) return 'FACTUUR';
+  if (/\b(offerte|quotation|quote|devis|offre|angebot|preventivo|presupuesto|oferta)\b/i.test(text)) return 'OFFERTE';
+  return null;
+}
+
+/**
+ * The card of a mail the ERP sent with a document: its word and number ("Offerte ENR-2026-0002": the type from a
+ * moment of the same document, else from the mail's subject, else "Document"), and the total when a moment of it
+ * knows one.
+ */
+function docCard(mail: ChatMessage, moments: InboxMoment[]): DocCard {
+  const same = moments.filter((moment) => moment.documentId === mail.erpDocumentId);
+  const typed = same.find((moment) => !!moment.documentType)?.documentType ?? documentTypeOfSubject(mail.subject);
+  const priced = same.filter((moment) => moment.amount !== null && moment.amount !== undefined).at(-1);
+  const number = mail.erpDocumentNumber?.trim() || '';
+  const title = [documentWord(typed) + (number ? ` ${number}` : ''), priced ? euroWords(priced.amount) : ''].filter(Boolean).join(' · ');
+  return { id: mail.erpDocumentId!, number: number || 'document', title };
 }
 
 /** A mail without what only arrives with its body: what a shell and the whole mail have in common. */

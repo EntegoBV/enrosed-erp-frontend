@@ -260,6 +260,85 @@ export function countWords(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** What stands between the words of a file name: a cut lands beside it, never inside a word when it can help it. */
+const NAME_GAP = /[\s._-]/;
+
+/**
+ * A file name cut in the middle to at most `most` characters, its extension kept: "Offerte ENR-2026-0033 Crystal
+ * Dome.pdf" → "Offerte ENR…Dome.pdf" (22). The start keeps most of the room; the end starts at a whole word.
+ */
+export function middleCut(name: string, most: number): string {
+  const text = name.replace(/\s+/g, ' ').trim();
+  if (text.length <= most) return text;
+  const dot = text.lastIndexOf('.');
+  const ext = dot > 0 && /^\.[\p{L}\p{N}]{1,5}$/u.test(text.slice(dot)) ? text.slice(dot) : '';
+  const stem = text.slice(0, text.length - ext.length);
+  const room = Math.max(2, most - ext.length - 1);
+  const keep = Math.ceil(room * 0.7);
+  const head = stem.slice(0, keep).replace(/[\s._-]+$/u, '');
+  let tail = stem.slice(stem.length - (room - keep));
+  /* An end that starts inside a word begins at the next word instead. */
+  if (!NAME_GAP.test(stem.charAt(stem.length - tail.length - 1)) && !NAME_GAP.test(tail.charAt(0))) {
+    const gap = tail.search(NAME_GAP);
+    if (gap >= 0 && gap < tail.length - 1) tail = tail.slice(gap);
+  }
+  return `${head || stem.slice(0, keep)}…${tail.replace(/^[\s._-]+/u, '')}${ext}`;
+}
+
+/** The words a mail's signature starts with, at the start of a line (Dutch, English, French, German, Italian, Spanish, Portuguese). */
+const SIGN_OFF = new RegExp('^(?:met vriendelijke groet(?:en)?|vriendelijke groeten|groeten|mvg|kind regards|best regards|regards|cordialement|bien à vous'
+  + '|mit freundlichen grüßen|viele grüße|cordiali saluti|saluti|un saludo|saludos|atenciosamente)(?![\\p{L}\\p{N}])', 'iu');
+
+/**
+ * A plain-text mail apart from its signature: the signature runs from a line "-- ", or from a line that starts with
+ * a sign-off ("Met vriendelijke groet", "Cordialement", "Kind regards") in the last 40 % of the text, to the end. The
+ * text before it comes back without its trailing blank lines; null when there is no signature (or nothing before it).
+ */
+export function splitSignature(text: string): { body: string; signature: string } | null {
+  const from = text.length * 0.6;
+  for (let at = 0; at < text.length;) {
+    const end = text.indexOf('\n', at);
+    const lineEnd = end < 0 ? text.length : end;
+    const line = text.slice(at, lineEnd);
+    if (line.trimEnd() === '--' || (at >= from && SIGN_OFF.test(line.trimStart()))) {
+      const body = text.slice(0, at).trimEnd();
+      return body ? { body, signature: text.slice(at).trim() } : null;
+    }
+    at = lineEnd + 1;
+  }
+  return null;
+}
+
+/* restatesSubject(): a reply or forward mark in front of a subject (on text whose spaces are single), punctuation. */
+const REPLY_MARK = /^(?:re|fw|fwd|aw|antw|tr|wg) ?: ?/;
+
+/** Lower case, without the reply and forward marks in front, punctuation as spaces, one space between words. */
+function plainLine(value: string): string {
+  let text = value.toLowerCase().replace(/\s+/g, ' ').trim();
+  for (let mark = REPLY_MARK.exec(text); mark; mark = REPLY_MARK.exec(text)) text = text.slice(mark[0].length);
+  return text.replace(/\p{P}/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function sameLine(line: string, subject: string): boolean {
+  return line === subject || (line.length >= 8 && subject.length >= 8 && Math.abs(line.length - subject.length) <= 12
+    && (line.endsWith(subject) || subject.includes(line)));
+}
+
+/**
+ * Whether the automatic Dutch line of a mail only says its subject again ("Schrijft over een levering: Carton abîmé
+ * à la livraison" under that subject): the server's own rule (InboxChats.restates), for a server that does not apply
+ * it yet. Also the part after a lead of at most six words and ": " counts.
+ */
+export function restatesSubject(summary: string | null | undefined, subject: string | null | undefined): boolean {
+  if (!summary || subject === null || subject === undefined) return false;
+  const about = plainLine(subject);
+  if (sameLine(plainLine(summary), about)) return true;
+  const colon = summary.indexOf(': ');
+  if (colon < 0) return false;
+  const lead = summary.slice(0, colon).replace(/\s+/g, ' ').trim();
+  return (lead ? lead.split(' ').length : 0) <= 6 && sameLine(plainLine(summary.slice(colon + 2)), about);
+}
+
 /* ------------------------------------------------------------------ the ERP's moments */
 
 /*
@@ -272,6 +351,11 @@ const DOCUMENT_WORD: Readonly<Record<string, string>> = { OFFERTE: 'Offerte', FA
 const TOPIC_WORD: Readonly<Record<string, string>> = {
   GENERAL: 'Algemene vraag', ORDER_DELIVERY: 'Bestelling en levering', PARTNERSHIP: 'Samenwerking',
 };
+
+/** The word for a document of the ERP: "Offerte", "Factuur", "Creditnota"; "Document" when the type is not known. */
+export function documentWord(type: string | null | undefined): string {
+  return DOCUMENT_WORD[type ?? ''] ?? 'Document';
+}
 
 /** What happened, in a few words: "Factuur verstuurd", "Aanvraag via de website", "Klant ging akkoord". */
 export function momentTitle(moment: InboxMoment): string {

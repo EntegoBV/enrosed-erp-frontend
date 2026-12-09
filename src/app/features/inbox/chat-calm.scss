@@ -1,0 +1,58 @@
+/* ==========================================================================
+   The calm chat of round 8 (Emre: "vol text"; "het moet echt gelijk
+   whatsapp zijn"), beside inbox-chat.scss in app-inbox-chat (encapsulation
+   off: every rule hangs on .ibx-ch or app-inbox-chat). A mail the ERP sent
+   with a document is that document's card; a bubble's foot carries one
+   quiet word (Origineel / Vertaling, Toon volledige mail); automatic mail
+   reads as a page; on a phone every small control reaches 44 px through its
+   ::after (the look stays the same). Phone sizes hang on .ibx-ch--phone and
+   come after the rules they tune.
+   ========================================================================== */
+
+/* ---- a mail the ERP sent with a document: its card (the document, its total; "PDF · Openen in het ERP") with the PDF
+        beside it; the whole mail waits behind "Toon volledige mail" */
+/* A card may take the column's width (the number is never cut): its title wraps to a second line rather than end in an ellipsis. */
+.ibx-ch .ibx-b.is-doc{width:min(100%,360px);max-width:100%}
+.ibx-ch .ibx-doc{display:flex;align-items:center;gap:2px;min-width:0;margin:1px -6px 0 -7px}
+.ibx-ch .ibx-doc__main{display:flex;flex:1;align-items:center;gap:10px;min-width:0;padding:4px 6px;border-radius:12px;color:var(--ink);text-decoration:none}
+.ibx-ch .ibx-doc__mark{display:grid;flex:none;place-items:center;width:38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--surface) 82%,transparent);color:var(--rose-dark)}
+.ibx-ch .ibx-doc__text{display:grid;gap:1px;min-width:0;line-height:1.3}
+.ibx-ch .ibx-doc__text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ibx-ch .ibx-doc__text b{display:-webkit-box;overflow:hidden;font-size:13.5px;font-weight:720;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:break-word;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.ibx-ch .ibx-doc__text small{color:var(--rose-dark);font-size:12px;font-weight:620}
+.ibx-ch .ibx-doc__pdf{position:relative;display:grid;flex:none;place-items:center;width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:var(--rose-dark);cursor:pointer}
+.ibx-ch .ibx-doc__pdf:disabled{opacity:.5;cursor:progress}
+
+/* ---- the one quiet word in a bubble's foot: the original or the Dutch reading again, the whole mail */
+.ibx-ch .ibx-b__quiet{position:relative;flex:none;height:22px;margin-left:-1px;padding:0 1px;border:0;background:none;color:var(--rose-dark);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* ---- automatic mail (Meldingen: newsletters, carriers): a page to read, not a chat. The mails take the column's width,
+        without a bubble's tint or corners, a hairline between them and the sender over each; no writing bar. */
+.ibx-ch--read .ibx-chat{justify-content:flex-start;gap:2px}
+.ibx-ch.ibx-ch--read .ibx-b{align-self:stretch;width:auto;max-width:none;padding:12px 0 8px;border-top:.5px solid var(--line-strong);border-radius:0;background:none;box-shadow:none}
+.ibx-ch--read :is(.ibx-day,.ibx-subj)+.ibx-b{border-top:0}
+.ibx-ch--read .ibx-b__from{margin-bottom:4px;color:var(--ink-2);font-size:12.5px;font-weight:700}
+
+/* ---- in the app beside the list, the strip carries the "…" (the page's descriptor): the head keeps Afgehandeld only */
+:root[data-host] .mail-pane--side app-inbox-chat .ibx-ch__head .ibx-ch__more{display:none}
+
+.ibx-ch :is(.ibx-doc__main,.ibx-doc__pdf,.ibx-b__quiet):focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+@media (hover:hover){
+  .ibx-ch .ibx-doc__main:hover b{color:var(--rose-dark)}
+  .ibx-ch .ibx-doc__pdf:not(:disabled):hover{background:color-mix(in srgb,var(--rose) 14%,transparent)}
+  .ibx-ch .ibx-b__quiet:hover{text-decoration:underline}
+}
+
+/* ---- phone: larger words, and 44 px to press (an invisible edge; the look stays the same) */
+.ibx-ch--phone .ibx-doc__text b{font-size:15px}
+.ibx-ch--phone .ibx-doc__text small{font-size:13.5px}
+.ibx-ch--phone .ibx-doc__mark{width:42px;height:42px;border-radius:12px}
+.ibx-ch--phone .ibx-doc__main{min-height:48px}
+.ibx-ch--phone .ibx-doc__pdf{width:40px;height:40px;border-radius:12px}
+.ibx-ch--phone .ibx-b__quiet{height:26px;font-size:13.5px}
+.ibx-ch--read.ibx-ch--phone .ibx-b__from{font-size:14px}
+.ibx-ch--phone :is(.ibx-m__pill,.ibx-m__pdf,.ibx-m__open,.ibx-doc__pdf,.ibx-b__quiet)::after{content:'';position:absolute;inset:-6px -2px}
+.ibx-ch--phone .ibx-m__pdf::after{inset:-4px}
+.ibx-ch--phone .ibx-doc__pdf::after{inset:-2px}
+.ibx-ch--phone .ibx-m__open::after{inset:-14px -4px}
+.ibx-ch--phone .ibx-b__quiet::after{inset:-9px -6px}
