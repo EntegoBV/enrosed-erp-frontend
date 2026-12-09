@@ -2,10 +2,10 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Location, ViewportScroller } from '@angular/common';
 import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationStart, Router, Scroll } from '@angular/router';
 import {
-  adoptNavStack, currentNavEntry, emptyNavStack, hostStack, keepNavStack, lastUrlFor, navPath, recordNavigation, screenBelow, screensBelow,
-  upTarget,
+  adoptNavStack, currentNavEntry, emptyNavStack, hostStack, keepNavStack, lastUrlFor, navPath, navScreen, recordNavigation, screenBelow,
+  screensBelow, upTarget,
 } from './nav-history';
-import type { NavRecord, NavStack } from './nav-history';
+import type { JoinedScreen, NavRecord, NavStack } from './nav-history';
 import { screenLabel } from './return-label';
 
 /** sessionStorage: the stack kept across a reload the app starts itself (nav-history.ts keepNavStack). */
@@ -24,6 +24,12 @@ const KEPT_KEY = 'enrosed.nav.kept';
  *   otherwise the last URL seen for the parent's path, or the parent;
  * - back(fallbackUrl): history back to the screen below when there is one,
  *   otherwise fallbackUrl.
+ * - join(screens): while a list shows its detail beside it (the mail split),
+ *   every URL of that screen counts as one screen (nav-history.ts
+ *   JoinedScreen), for all of the above and the native stack: one native
+ *   back leaves the whole split. Returns the release;
+ * - nameScreen(url, label): a screen names itself once it knows what it shows
+ *   (a sales document: 'Offerte'); labelOf(url) and belowLabel() then use it.
  *
  * Navigations it starts carry info { nav: 'pop' } for the phone motion.
  * Instantiated by the App shell so it records from the first navigation.
@@ -47,16 +53,20 @@ export class NavHistory {
   private pending: Omit<NavRecord, 'url'> | null = null;
   /** A back the guard refused: where the page stood, until its way forward again has passed the router's scroller. */
   private refused: { path: string; position: [number, number] } | null = null;
+  /** The screens joined right now (join). */
+  private readonly joined = signal<readonly JoinedScreen[]>([]);
+  /** The names screens gave themselves (nameScreen), by path. */
+  private readonly names = signal<Readonly<Record<string, string>>>({});
 
   readonly current = computed(() => currentNavEntry(this.stack())?.url ?? null);
-  private readonly screenBelow = computed(() => screenBelow(this.stack()));
+  private readonly screenBelow = computed(() => screenBelow(this.stack(), this.joined()));
   readonly below = computed(() => this.screenBelow()?.entry.url ?? null);
   readonly belowLabel = computed(() => {
     const below = this.below();
-    return below ? screenLabel(below) : '';
+    return below ? this.labelOf(below) : '';
   });
   /** The screens up to the current one, bottom first (nav-history.ts hostStack), for the native host's stack. */
-  readonly hostStack = computed(() => hostStack(this.stack()));
+  readonly hostStack = computed(() => hostStack(this.stack(), this.joined()));
 
   constructor() {
     this.router.events.subscribe((event) => {
@@ -77,7 +87,11 @@ export class NavHistory {
         const page = this.pageId();
         this.stack.update((stack) => recordNavigation(stack, { ...pending, url: event.urlAfterRedirects, page }));
       } else if (event instanceof NavigationCancel) {
-        if (event.code === NavigationCancellationCode.GuardRejected && this.pending?.id === event.id && this.pending.trigger === 'popstate') {
+        /* A navigation that never happened records nothing (an app link handed to the other app aborts it at its start). */
+        const pending = this.pending;
+        if (pending?.id !== event.id) return;
+        this.pending = null;
+        if (event.code === NavigationCancellationCode.GuardRejected && pending.trigger === 'popstate') {
           this.refused = { path: navPath(this.router.url), position: this.scroller.getScrollPosition() };
         }
       } else if (event instanceof Scroll) {
@@ -147,6 +161,35 @@ export class NavHistory {
     }
   }
 
+  /**
+   * Counts every URL of these screens as one screen until the returned function runs (it removes exactly these).
+   * The mail pages call it while their split is on; the host stack, the back label and the way back follow at once.
+   */
+  join(screens: readonly JoinedScreen[]): () => void {
+    const added = screens.map((screen) => ({ ...screen }));
+    this.joined.update((list) => [...list, ...added]);
+    return () => this.joined.update((list) => list.filter((screen) => !added.includes(screen)));
+  }
+
+  /** The screen a URL shows (nav-history.ts navScreen), joined screens included. */
+  screenOf(url: string): string {
+    return navScreen(url, this.joined());
+  }
+
+  /** A screen's own name for its path, once it knows it: '/sales/117' is an 'Offerte'. */
+  nameScreen(url: string, label: string): void {
+    const path = navPath(url);
+    this.names.update((names) => (names[path] === label ? names : { ...names, [path]: label }));
+  }
+
+  /**
+   * The phone label of a URL's screen: the name it gave itself, else return-label.ts screenLabel of its screen. A
+   * joined split is named after the list it shows (/mail?chat=x there: 'Chats'; a card in Relaties: 'Relaties').
+   */
+  labelOf(url: string): string {
+    return this.names()[navPath(url)] ?? screenLabel(this.screenOf(url));
+  }
+
   /** The last full URL seen for a path (with its query), or null. */
   lastUrlFor(path: string): string | null {
     return lastUrlFor(this.stack(), path);
@@ -154,12 +197,12 @@ export class NavHistory {
 
   /** Where up() goes as a link target (for an href that ⌘-click can open). */
   upHref(parentUrl: string): string {
-    const target = upTarget(this.stack(), parentUrl);
+    const target = upTarget(this.stack(), parentUrl, this.joined());
     return target.back ? (this.below() ?? parentUrl) : target.url;
   }
 
   up(parentUrl: string): void {
-    const target = upTarget(this.stack(), parentUrl);
+    const target = upTarget(this.stack(), parentUrl, this.joined());
     if (target.back) this.location.historyGo(-target.steps);
     else void this.router.navigateByUrl(target.url, { info: { nav: 'pop' } });
   }
@@ -171,7 +214,7 @@ export class NavHistory {
    * out, a folder's level up). Returns false when it had to fall back.
    */
   popScreens(count: number, webBack: () => void): boolean {
-    const target = screensBelow(this.stack(), count);
+    const target = screensBelow(this.stack(), count, this.joined());
     if (target) { this.location.historyGo(-target.steps); return true; }
     webBack();
     return false;

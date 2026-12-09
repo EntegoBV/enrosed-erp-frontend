@@ -53,7 +53,8 @@ export function returnLabel(url: string): string {
   if (under(path, '/more')) return 'Meer';
   if (under(path, '/dashboard')) return 'Dashboard';
   if (under(path, '/stock/inventaris')) return 'Jaarinventaris';
-  return 'ERP';
+  /* Any other screen by its phone name (/stock → Voorraad), so a workspace never says 'ERP' for a screen with a name. */
+  return screenLabel(url) || 'ERP';
 }
 
 /** Exposed for WorkspaceReturn, which keys refined labels by path. */
@@ -113,7 +114,7 @@ export function screenLabel(url: string): string {
   if (under(path, '/klantlogins')) return 'Login-aanvragen';
   if (under(path, '/contactaanvragen')) return 'Contactaanvragen';
   if (under(path, '/prospects')) return 'Prospects';
-  if (under(path, '/mail')) return 'Mail';
+  if (under(path, '/mail')) return mailLabel(path, url);
   if (under(path, '/suppliers')) return 'Leveranciers';
   if (under(path, '/countries')) return 'Landen & vracht';
   if (under(path, '/stock/inventaris')) return 'Jaarinventaris';
@@ -135,6 +136,20 @@ export function screenLabel(url: string): string {
   if (under(path, '/website')) return 'Website';
   if (under(path, '/voorwaarden')) return 'Voorwaarden';
   return '';
+}
+
+/**
+ * The mail app's screens by their place (round 8; `path` is under /mail): /mail is Meldingen with soort=meldingen,
+ * a Chat with chat=, else Chats; /mail/relaties/<kind>/<id> a Relatie; /mail/relaties, /mail/opvolgen,
+ * /mail/offertes and /mail/instellingen their own word; /mail/pijplijn (Offertes' old address) Offertes;
+ * /mail/<digits> (one conversation's old address, replaced by its chat) a Chat.
+ */
+function mailLabel(path: string, url: string): string {
+  const [, , place, card] = path.split('/');
+  if (!place) return /[?&]soort=meldingen\b/.test(url) ? 'Meldingen' : /[?&]chat=[^&#]/.test(url) ? 'Chat' : 'Chats';
+  if (card && place === 'relaties') return 'Relatie';
+  if (/^(relaties|opvolgen|offertes|instellingen)$/.test(place)) return place[0].toUpperCase() + place.slice(1);
+  return place === 'pijplijn' ? 'Offertes' : 'Chat';
 }
 
 /** The longest label a phone back capsule shows; longer ones become a chevron circle. */
