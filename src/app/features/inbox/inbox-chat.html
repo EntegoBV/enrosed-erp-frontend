@@ -1,28 +1,31 @@
 @let desk = desktop.active();
 @let open = detail();
 @let who = row();
-<div class="ibx-ch" [class.ibx-ch--phone]="!desk" [attr.aria-busy]="loading()">
-  @if (who) {
-    <!-- Who the chat is with; it sticks while the mails scroll. A phone whose page bar already names the chat keeps one quiet line. -->
-    <header #head class="ibx-ch__head" [class.is-slim]="slim()">
+<div class="ibx-ch" [class.ibx-ch--phone]="!desk" [class.ibx-ch--read]="reading()" [attr.aria-busy]="loading()">
+  @if (who && !slim()) {
+    <!-- Who the chat is with, beside the list or on a desk; it sticks while the mails scroll. On a phone the page's bar
+         names the chat (one header): the chat draws none of its own there. -->
+    <header #head class="ibx-ch__head">
       <button class="ibx-ch__who" type="button" [disabled]="!who.party && (!open || who.kind !== 'CONVERSATION')" [attr.aria-haspopup]="who.party ? null : 'dialog'"
               [attr.title]="who.party ? 'Relatiekaart openen' : null" (click)="openWho()">
-        <app-inbox-avatar [name]="who.name" [party]="who.party?.type ?? null" [kind]="who.kind" [size]="slim() ? 30 : 40" />
+        <app-inbox-avatar [name]="who.name" [party]="who.party?.type ?? null" [kind]="who.kind" [size]="40" />
         <span class="ibx-ch__who-text">
-          @if (!slim()) {
-            <b><span class="ibx-ch__name">{{ who.name }}</span>@if (who.starred) { <app-icon class="ibx-ch__star" name="star-fill" [size]="14" /> }
-              @if (who.party) { <app-icon class="ibx-ch__chev" name="chevron-right" [size]="14" /> }</b>
-          }
+          <b><span class="ibx-ch__name">{{ who.name }}</span>@if (who.starred) { <app-icon class="ibx-ch__star" name="star-fill" [size]="14" /> }
+            @if (who.party) { <app-icon class="ibx-ch__chev" name="chevron-right" [size]="14" /> }</b>
           <small>{{ whoLine(who) }}</small>
         </span>
-        @if (slim() && (who.party || who.kind === 'CONVERSATION')) { <app-icon class="ibx-ch__chev" name="chevron-right" [size]="16" /> }
       </button>
+      @let done = who.archived ? 'Terugzetten' : 'Afgehandeld';
       @if (desk) {
-        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" [disabled]="!open"
+        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon ibx-ch__done" type="button" [attr.aria-label]="done" [attr.title]="done" [disabled]="!open || busy()"
+                (click)="who.archived ? pickMore('restore') : archive()"><app-icon [name]="who.archived ? 'restore' : 'tick'" [size]="16" /></button>
+        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon ibx-ch__more" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" [disabled]="!open"
                 (click)="openMore($event)"><app-icon name="more" [size]="16" /></button>
-      } @else if (ownMore()) {
-        <!-- Beside the list (the Duo held sideways) no page bar carries the "…": the head does. -->
-        <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" [disabled]="!open" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
+      } @else {
+        <!-- Beside the list (the open Duo) no page bar carries these: the head does (in the app the strip carries the "…"). -->
+        <button class="ios-circle ibx-ch__done" type="button" [attr.aria-label]="done" [disabled]="!open || busy()" (click)="who.archived ? pickMore('restore') : archive()">
+          <app-icon [name]="who.archived ? 'restore' : 'tick'" [size]="20" /></button>
+        <button class="ios-circle ibx-ch__more" type="button" aria-haspopup="dialog" aria-label="Meer acties" [disabled]="!open" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
       }
     </header>
   }
@@ -47,54 +50,67 @@
         @for (item of items(); track item.key) {
           @if (item.day) { <li class="ibx-day" role="separator"><span>{{ item.day }}</span></li> }
           @if (item.type === 'moment') {
-            <li class="ibx-m" [attr.data-tone]="item.tone" [attr.data-kind]="item.moment.kind">
-              @if (item.route; as to) {
-                <a class="ibx-m__main" [routerLink]="to.path" [queryParams]="to.query" title="Openen in het ERP">
-                  <ng-container *ngTemplateOutlet="momentBody; context: { $implicit: item }" /></a>
-              } @else {
-                <span class="ibx-m__main"><ng-container *ngTemplateOutlet="momentBody; context: { $implicit: item }" /></span>
-              }
-              @if (item.moment.documentId !== null) {
-                <button class="ibx-m__pdf" type="button" [disabled]="pdfLoading() === item.moment.key" (click)="documentPdf(item.moment)"
-                        [attr.aria-label]="'PDF van ' + (item.moment.documentNumber || 'het document')" [attr.title]="'PDF van ' + (item.moment.documentNumber || 'het document')">
-                  <app-icon name="pdf" [size]="desk ? 17 : 20" /></button>
+            <!-- What the ERP did: a small pill in the middle; a tap opens its facts and the document. -->
+            @let shown = item.more && openMoment() === item.key;
+            <li class="ibx-m" [class.is-open]="shown" [attr.data-tone]="item.tone" [attr.data-kind]="item.moment.kind">
+              <button class="ibx-m__pill" type="button" [attr.aria-expanded]="item.more ? shown : null" [disabled]="!item.more" (click)="toggleMoment(item.key)">
+                <app-icon class="ibx-m__icon" [name]="item.icon" [size]="desk ? 13 : 15" /><span class="ibx-m__title">{{ item.title }}</span><span class="ibx-m__time">{{ item.time }}</span>
+              </button>
+              @if (shown) {
+                <span class="ibx-m__more">
+                  @if (item.route; as to) {
+                    <a class="ibx-m__open" [routerLink]="to.path" [queryParams]="to.query" title="Openen in het ERP">{{ item.facts || 'Openen in het ERP' }}</a>
+                  } @else if (item.facts) {
+                    <span class="ibx-m__facts">{{ item.facts }}</span>
+                  }
+                  @if (item.moment.documentId !== null) {
+                    <button class="ibx-m__pdf" type="button" [disabled]="pdfLoading() === item.moment.key" (click)="documentPdf(item.moment)"
+                            [attr.aria-label]="'PDF van ' + (item.moment.documentNumber || 'het document')" [attr.title]="'PDF van ' + (item.moment.documentNumber || 'het document')">
+                      <app-icon name="pdf" [size]="desk ? 16 : 18" /></button>
+                  }
+                  @if (item.note) { <span class="ibx-m__note">{{ item.note }}</span> }
+                </span>
               }
             </li>
           } @else if (item.type === 'note') {
-            <!-- An internal note: ours alone, never sent. The writer's own opens to change. -->
-            <li class="ibx-n" [attr.data-kind]="item.note.kind">
-              <button class="ibx-n__main" type="button" [disabled]="!item.note.mine" [attr.aria-haspopup]="item.note.mine ? 'dialog' : null" (click)="editNote(item.note)">
-                <span class="ibx-n__head"><app-icon [name]="item.icon" [size]="desk ? 14 : 16" /><span class="ibx-n__title">{{ item.title }}</span><span class="ibx-n__time">{{ item.time }}</span></span>
-                <span class="ibx-n__body">{{ item.note.body }}</span>
+            <!-- An internal note: ours alone, never sent. A slim tinted line; the writer's own opens to change, another's to read whole. -->
+            <li class="ibx-n" [class.is-open]="openNote() === item.note.id" [attr.data-kind]="item.note.kind">
+              <button class="ibx-n__main" type="button" [attr.aria-haspopup]="item.note.mine ? 'dialog' : null" [attr.aria-expanded]="item.note.mine ? null : openNote() === item.note.id"
+                      [attr.aria-label]="item.title + ': ' + item.note.body" (click)="tapNote(item.note)">
+                <app-icon [name]="item.icon" [size]="desk ? 13 : 15" /><span class="ibx-n__body">{{ item.note.body }}</span><span class="ibx-n__time">{{ item.note.by }} · {{ item.time }}</span>
               </button>
             </li>
           } @else if (item.type === 'task') {
             <li class="ibx-m ibx-k" [attr.data-tone]="item.task.doneAt ? 'good' : item.task.due === 'OVERDUE' ? 'bad' : 'accent'">
-              <button class="ibx-m__main" type="button" aria-haspopup="dialog" (click)="editTask(item.task)">
-                <span class="ibx-m__mark" aria-hidden="true"><app-icon name="check" [size]="desk ? 15 : 17" /></span>
-                <span class="ibx-m__text">
-                  <span class="ibx-m__title" [class.is-done]="item.task.doneAt !== null">{{ item.task.title }}</span>
-                  @if (item.facts) { <span class="ibx-m__facts">{{ item.facts }}</span> }
-                </span>
-                <span class="ibx-m__time">{{ item.time }}</span>
+              <button class="ibx-m__pill" type="button" aria-haspopup="dialog" (click)="editTask(item.task)">
+                <app-icon class="ibx-m__icon" name="check" [size]="desk ? 13 : 15" /><span class="ibx-m__title" [class.is-done]="item.task.doneAt !== null">{{ item.task.title }}</span>
+                @if (item.facts) { <span class="ibx-m__time">{{ item.facts }}</span> }
               </button>
             </li>
           } @else {
             <!-- "Nieuw" before the subject line: the chat opens at "Nieuw", and the subject of what is new is then in sight too. -->
             @if (item.fresh) { <li class="ibx-day ibx-day--new" role="separator"><span>Nieuw</span></li> }
             @if (item.subject) { <li class="ibx-subj" role="separator"><span>{{ item.subject }}</span></li> }
-            @let dutch = dutchState(item.mail);
-            <li class="ibx-b" [class.is-out]="item.mail.direction === 'OUT'" [class.is-wide]="item.wide" [class.is-marked]="marked() === item.mail.id"
-                [attr.id]="'ibx-m-' + item.mail.id" [attr.data-mail]="item.mail.id">
+            @let dutch = dutchView(item.mail);
+            <li class="ibx-b" [class.is-out]="item.mail.direction === 'OUT'" [class.is-wide]="item.wide && !item.doc && dutch.text === null" [class.is-doc]="!!item.doc"
+                [class.is-marked]="marked() === item.mail.id" [attr.id]="'ibx-m-' + item.mail.id" [attr.data-mail]="item.mail.id">
               @if (item.from) { <span class="ibx-b__from">{{ item.from }}</span> }
               @if (item.to) { <span class="ibx-b__to">{{ item.to }}</span> }
-              <app-inbox-body class="ibx-b__body" [message]="item.mail" [fit]="!item.wide" [near]="seen().has(item.mail.id)" (sized)="bodySized()" />
-              @if ((dutch === 'open' || dutch === 'busy') && dutchText(item.mail); as text) {
-                <!-- The mail in Dutch (Claude; kept on the server): to read, never part of the mail. -->
-                <div class="ibx-b__nl"><span class="ibx-b__nl-label">In het Nederlands</span>{{ text }}</div>
-              } @else if (item.gist) {
-                <!-- What the mail asks, in one Dutch line: the automatic reading of a mail that is not Dutch. -->
-                <p class="ibx-b__gist"><app-icon name="auto" [size]="desk ? 12 : 14" />{{ item.gist }}</p>
+              @if (item.doc; as doc) {
+                <!-- The ERP sent this mail with a document: the document's card, not the whole mail (that is one tap away). -->
+                <span class="ibx-doc">
+                  <a class="ibx-doc__main" [routerLink]="['/sales', doc.id]" title="Openen in het ERP">
+                    <span class="ibx-doc__mark" aria-hidden="true"><app-icon name="sales" [size]="desk ? 17 : 19" /></span>
+                    <span class="ibx-doc__text"><b>{{ doc.title }}</b><small>PDF · Openen in het ERP</small></span></a>
+                  <button class="ibx-doc__pdf" type="button" [disabled]="pdfLoading() === 'x' + item.mail.id" (click)="mailPdf(item.mail)"
+                          [attr.aria-label]="'PDF van ' + doc.number" [attr.title]="'PDF van ' + doc.number"><app-icon name="pdf" [size]="desk ? 17 : 20" /></button>
+                </span>
+              } @else {
+                <app-inbox-body class="ibx-b__body" [message]="item.mail" [fit]="!item.wide" [near]="seen().has(item.mail.id)" [dutch]="dutch.text" (sized)="bodySized()" />
+              }
+              @if (item.gist && dutch.text === null) {
+                <!-- What the mail asks, in one quiet Dutch line: the automatic reading of a mail that is not Dutch, when it says more than the subject. -->
+                <p class="ibx-b__gist">{{ item.gist }}</p>
               }
               @if (item.files.length) {
                 <ul class="ibx-b__files" aria-label="Bijlagen">
@@ -106,18 +122,17 @@
                   }
                 </ul>
               }
-              @if (item.mail.erpDocumentId) {
-                <!-- The ERP sent this mail with a document (through the chosen mailbox): the document is one tap away. -->
+              @if (item.mail.erpDocumentId && !item.doc) {
+                <!-- A mail about a document of the ERP: the document is one tap away. -->
                 <a class="ibx-b__doc" [routerLink]="['/sales', item.mail.erpDocumentId]" title="Openen in het ERP">
                   <app-icon name="sales" [size]="desk ? 15 : 17" /><span>{{ item.mail.erpDocumentNumber || 'Document' }} in het ERP</span></a>
               }
               <span class="ibx-b__foot">
-                @if (dutch !== 'none') {
-                  <!-- One button for their mail in Dutch: it asks for the translation, then folds it open or shut. -->
-                  <button class="ibx-b__tr" type="button" [disabled]="dutch === 'busy'" [attr.aria-expanded]="dutch === 'open' || dutch === 'closed' ? dutch === 'open' : null"
-                          (click)="toggleDutch(item.mail)">
-                    <app-icon [class.ibx-spin]="dutch === 'busy'" [name]="dutch === 'busy' ? 'refresh' : 'globe'" [size]="desk ? 13 : 15" />{{ dutch === 'ask' || dutch === 'busy' ? 'Vertaal' : 'Vertaling' }}
-                  </button>
+                @if (item.doc) {
+                  <button class="ibx-b__quiet" type="button" aria-haspopup="dialog" (click)="openReader(item.mail)">Toon volledige mail</button>
+                } @else if (dutch.toggle) {
+                  <!-- Their mail in Dutch, in place: one quiet word to see the original, or the Dutch again. -->
+                  <button class="ibx-b__quiet" type="button" (click)="flipDutch(item.mail)">{{ dutch.toggle }}</button>
                 }
                 <span class="ibx-b__meta">@if (item.mail.direction === 'OUT' && item.mail.sentBy) { {{ item.mail.sentBy }} · }{{ item.time }}</span>
               </span>
@@ -180,24 +195,19 @@
   }
 </div>
 
-<ng-template #momentBody let-item>
-  <span class="ibx-m__mark" aria-hidden="true"><app-icon [name]="item.icon" [size]="desktop.active() ? 15 : 17" /></span>
-  <span class="ibx-m__text">
-    <span class="ibx-m__title">{{ item.title }}</span>
-    @if (item.facts) { <span class="ibx-m__facts">{{ item.facts }}</span> }
-    @if (item.note) { <span class="ibx-m__note">{{ item.note }}</span> }
-  </span>
-  <span class="ibx-m__time">{{ item.time }}</span>
-</ng-template>
-
-<!-- Sheets and menus beside the chat, never inside it (the kit's trap rule); the forms are fetched when first asked for. -->
+<!-- Sheets and menus beside the chat, never inside it (the kit's trap rule); the forms are fetched when first asked for.
+     One way out of a menu: its ×. A second menu of the "…" takes the first one's place. -->
 @if (moreMenu() !== false) {
-  <app-context-menu [title]="who?.name || 'Chat'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
+  <app-context-menu [title]="who?.name || 'Chat'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'"
                     (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
 }
-@if (remindMenu() !== false) {
-  <app-context-menu title="Herinner mij" [items]="remindItems()" [anchor]="remindMenu() || null" [variant]="desk ? 'default' : 'ios'" cancelLabel="Annuleren"
-                    (pick)="pickRemind($event.id)" (closed)="remindMenu.set(false)" />
+@if (subMenu(); as sub) {
+  <app-context-menu [title]="sub.title" [items]="subItems()" [anchor]="sub.anchor" [variant]="desk ? 'default' : 'ios'" (pick)="pickMore($event.id)" (closed)="subMenu.set(null)" />
+}
+@if (readerMail(); as mail) {
+  @defer (on immediate) {
+    <app-chat-reader-sheet [mail]="mail" (closed)="readerId.set(null)" />
+  }
 }
 @if (open) {
   @if (linkOpen()) {
