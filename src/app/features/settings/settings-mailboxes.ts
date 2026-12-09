@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChatApi, type ChatSenders } from '../../core/api/chat-api';
@@ -29,7 +29,9 @@ import { rowTime } from '../inbox/inbox-model';
  * a Save.
  * Until the server has its Google client, the screen says so once and shows the redirect address Google asks for.
  * On the test environment an example mailbox can stand in, so the app can be tried before Google is set up.
- * On a phone every button is the kit's full-size capsule and every sender chip is as tall: 44 px to press.
+ * On a phone every button is the kit's full-size capsule and every sender chip is as tall: 44 px to press. The mail
+ * app's settings (round 8, Emre's calm rule) show the cards' explanations only behind their (i) (`help`): the rows
+ * then say what is, not how it works; unset (a desk, any other host) they show as always.
  */
 @Component({
   selector: 'app-settings-mailboxes',
@@ -38,6 +40,7 @@ import { rowTime } from '../inbox/inbox-model';
   template: `
     @let desk = desktop.active();
     @let info = data();
+    @let explain = explained();
     @if (error() && !info) {
       <div [class.wk-card]="desk"><app-load-error title="De mailboxen konden niet worden geladen" [message]="error()" [busy]="loading()" (retry)="load()" /></div>
     } @else if (!info) {
@@ -80,7 +83,7 @@ import { rowTime } from '../inbox/inbox-model';
                             [disabled]="busy() !== null || !canSendFrom(box, identity.email)" (click)="setPreferred(identity.email)"><span>{{ identity.email }}</span></button>
                   }
                 </span>
-                <small>Voor nieuwe berichten; een antwoord vertrekt vanuit het adres waar de ander naar schreef.</small>
+                @if (explain) { <small>Voor nieuwe berichten; een antwoord vertrekt vanuit het adres waar de ander naar schreef.</small> }
               </span>
             </div>
           }
@@ -89,10 +92,11 @@ import { rowTime } from '../inbox/inbox-model';
             <div class="smb-row smb-row--top">
               <span class="smb-label" [id]="'smb-erp-label-' + box.id">Offertes en facturen</span>
               <span class="smb-erp">
-                <input class="ios-switch" type="checkbox" role="switch" [checked]="box.erpSender" [disabled]="busy() !== null || !canSendErp(box)"
-                       [attr.aria-labelledby]="'smb-erp-label-' + box.id" [attr.aria-describedby]="'smb-erp-' + box.id"
-                       (change)="setErpSender(box, $any($event.target).checked)" />
-                <small [id]="'smb-erp-' + box.id">{{ erpWords(box) }}</small>
+                <label class="smb-switch">
+                  <input class="ios-switch" type="checkbox" role="switch" [checked]="box.erpSender" [disabled]="busy() !== null || !canSendErp(box)"
+                         [attr.aria-labelledby]="'smb-erp-label-' + box.id" [attr.aria-describedby]="explain ? 'smb-erp-' + box.id : null"
+                         (change)="setErpSender(box, $any($event.target).checked)" /></label>
+                @if (explain) { <small [id]="'smb-erp-' + box.id">{{ erpWords(box) }}</small> }
               </span>
             </div>
           }
@@ -100,7 +104,7 @@ import { rowTime } from '../inbox/inbox-model';
             <label class="smb-row smb-row--top">
               <span class="smb-label">Handtekening</span>
               <span class="smb-sign">
-                <textarea class="smb-text" rows="3" maxlength="2000" placeholder="Komt onder elke mail die je vanuit de ERP verstuurt"
+                <textarea class="smb-text" rows="3" maxlength="2000" [attr.placeholder]="explain ? 'Komt onder elke mail die je vanuit de ERP verstuurt' : 'Onder je mail vanuit het ERP'"
                           [value]="signatureOf(box)" (input)="signatures.set(with(signatures(), box.id, $any($event.target).value))"></textarea>
                 @if (signatureChanged(box)) {
                   <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="busy() !== null"
@@ -130,7 +134,10 @@ import { rowTime } from '../inbox/inbox-model';
       }
 
       <section [class]="desk ? 'wk-card smb-card smb-add' : 'smb-card smb-card--phone smb-add'" aria-label="Mailbox toevoegen">
-        @if (!info.items.length) { <p class="smb-lead">Koppel een Gmail-mailbox; de mail verschijnt dan in <a class="wk-link" routerLink="/mail">Mail</a>.</p> }
+        @if (!info.items.length) {
+          @if (desk) { <p class="smb-lead">Koppel een Gmail-mailbox; de mail verschijnt dan in <a class="wk-link" routerLink="/mail">Mail</a>.</p> }
+          @else { <p class="smb-lead">Koppel een Gmail-mailbox om je mail hier te lezen.</p> }
+        }
         <div class="smb-actions">
           <button [class]="desk ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="!info.googleConfigured || busy() !== null" (click)="connect()">
             <app-icon name="plus" [size]="16" />Mailbox koppelen</button>
@@ -138,7 +145,9 @@ import { rowTime } from '../inbox/inbox-model';
             <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="busy() !== null" (click)="addDemo()">Voorbeeldmailbox toevoegen</button>
           }
         </div>
-        @if (!info.googleConfigured) {
+        @if (!info.googleConfigured && !explain) {
+          <p class="smb-note smb-note--calm" role="status"><app-icon name="alert" [size]="15" /><span>Google is nog niet ingesteld</span></p>
+        } @else if (!info.googleConfigured) {
           <div class="smb-setup">
             <p>Google is op de server nog niet ingesteld. Geef Google bij het aanmaken van de koppeling dit adres:</p>
             <div class="smb-uri"><code>{{ info.redirectUri }}</code>
@@ -206,11 +215,19 @@ import { rowTime } from '../inbox/inbox-model';
       /* A sender is 44 px to press, like the capsules under it (the kit's full size on a phone, never its small one). */
       .smb-card--phone .smb-from__list .ios-chip { min-height: 44px; }
       .smb-from small { font-size: 13.5px; }
+      /* Segments 32 px tall, each 44 px to press; the switch's label is its 44 px (P19). */
+      .smb-card--phone app-segmented.ios-seg { height: 38px; }
+      :host ::ng-deep .smb-card--phone .ios-seg__opt { position: relative; }
+      :host ::ng-deep .smb-card--phone .ios-seg__opt::after { content: ''; position: absolute; inset: -6px 0; }
     }
+    .smb-switch { display: grid; flex: none; place-items: center; min-width: 51px; min-height: 44px; margin: -6px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   `,
 })
 export class SettingsMailboxes {
   readonly desktop = inject(DesktopViewport);
+  /** The mail app's (i): true shows the cards' explanations, false only their states; unset shows them as always. */
+  readonly help = input<boolean | null>(null);
+  readonly explained = computed(() => this.help() ?? true);
   private readonly api = inject(InboxApi);
   private readonly chat = inject(ChatApi);
   private readonly ui = inject(Ui);

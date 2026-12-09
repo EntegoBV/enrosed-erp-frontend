@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { ChatApi, type AiSettings } from '../../core/api/chat-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
@@ -29,6 +29,8 @@ const CARD_STYLES = `
   .cas-sub app-segmented { justify-self: start; }
   .cas-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; color: var(--ink-2); font-size: 13.5px; font-weight: 600; }
   .cas-test { justify-self: start; }
+  /* A switch in a row is held by a label of its own: 44 px to press around the 51 x 31 switch. */
+  .cas-switch { display: grid; flex: none; place-items: center; min-width: 51px; min-height: 44px; margin: -6px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
     .cas-text b { font-size: 16px; }
     .cas-text small { font-size: 13.5px; }
@@ -37,6 +39,10 @@ const CARD_STYLES = `
     .cas-sub app-segmented { justify-self: stretch; }
     .cas-line { min-height: 44px; font-size: 16px; }
     .cas-test { justify-self: stretch; min-height: 44px; }
+    /* Segments 32 px tall, each 44 px to press (P19). */
+    .cas-sub app-segmented.ios-seg { height: 38px; }
+    :host ::ng-deep .cas-sub .ios-seg__opt { position: relative; }
+    :host ::ng-deep .cas-sub .ios-seg__opt::after { content: ''; position: absolute; inset: -6px 0; }
   }
 `;
 
@@ -49,6 +55,7 @@ const CARD_STYLES = `
  * wants to hear (every mail, only relations, none; tasks at their hour and the ones a colleague gives; the weekday
  * morning overview) and a test banner. On an iPhone the switch only works inside the app on the Home Screen, and
  * the row says so. Everything here is this device's own; what the whole team shares (Claude) has its own block.
+ * On a phone the rows say only their state ('Aan', 'Geweigerd'); the settings' (i) shows the sentences (`help`).
  */
 @Component({
   selector: 'app-crm-app-settings',
@@ -56,14 +63,16 @@ const CARD_STYLES = `
   imports: [Icon, Segmented],
   template: `
     @let desk = desktop.active();
+    @let explain = explained();
     <section [class]="desk ? 'wk-card cas-card' : 'cas-card cas-card--phone'" aria-label="Deze app">
       <div class="cas-row">
         <span class="cas-mark" aria-hidden="true"><app-icon name="download" [size]="18" /></span>
-        <span class="cas-text"><b>App op dit toestel</b><small>{{ installWords() }}</small></span>
+        <span class="cas-text"><b>App op dit toestel</b>
+          @if (explain) { <small>{{ installWords() }}</small> } @else if (installState(); as state) { <small>{{ state }}</small> }</span>
         @if (install.installed()) { <span class="wk-pill tone-green">Geïnstalleerd</span> }
         @else if (install.canAsk()) { <button [class]="desk ? 'wk-btn wk-btn--primary wk-btn--sm' : 'ios-capsule ios-capsule--accent'" type="button" (click)="askInstall()">Installeren</button> }
       </div>
-      @if (!install.installed() && !install.canAsk()) {
+      @if (explain && !install.installed() && !install.canAsk()) {
         <ol class="cas-steps">
           @switch (install.platform()) {
             @case ('ios') {
@@ -84,9 +93,10 @@ const CARD_STYLES = `
       }
       <div class="cas-row">
         <span class="cas-mark" aria-hidden="true"><app-icon name="bell" [size]="18" /></span>
-        <span class="cas-text"><b id="cas-push">Meldingen op dit toestel</b><small id="cas-push-words">{{ pushWords() }}</small></span>
-        <input class="ios-switch" type="checkbox" role="switch" [checked]="push.enabled()" [disabled]="push.busy() || !push.supported()" aria-labelledby="cas-push"
-               aria-describedby="cas-push-words" (change)="togglePush($any($event.target))" />
+        <span class="cas-text"><b id="cas-push">Meldingen op dit toestel</b><small id="cas-push-words">{{ explain ? pushWords() : pushState() }}</small></span>
+        <label class="cas-switch">
+          <input class="ios-switch" type="checkbox" role="switch" [checked]="push.enabled()" [disabled]="push.busy() || !push.supported()" aria-labelledby="cas-push"
+                 aria-describedby="cas-push-words" (change)="togglePush($any($event.target))" /></label>
       </div>
       @if (push.enabled()) {
         <div class="cas-sub">
@@ -108,6 +118,10 @@ export class CrmAppSettings {
   readonly push = inject(MailPush);
   private readonly ui = inject(Ui);
 
+  /** The settings' (i): true shows this card's sentences, false only its states; unset (a desk) shows them as always. */
+  readonly help = input<boolean | null>(null);
+  readonly explained = computed(() => this.help() ?? true);
+
   readonly mailOptions: SegmentOption[] = [{ id: 'all', label: 'Alle mail' }, { id: 'known', label: 'Alleen relaties' }, { id: 'off', label: 'Geen mail' }];
   readonly testing = signal(false);
 
@@ -115,6 +129,17 @@ export class CrmAppSettings {
     if (this.install.installed()) return 'Je gebruikt de CRM als app.';
     if (this.install.canAsk()) return 'Een eigen icoon en venster, los van de browser.';
     return this.install.platform() === 'ios' ? 'Zet de CRM op het beginscherm van je iPhone.' : 'Zet de CRM als app op dit toestel.';
+  });
+
+  /** The install row's state in a word or two, when neither the pill nor the button says it. */
+  readonly installState = computed(() => (this.install.installed() || this.install.canAsk() ? null : 'Niet geïnstalleerd'));
+
+  /** The notifications' state in a word or two; the sentence behind it is pushWords, under the (i). */
+  readonly pushState = computed(() => {
+    if (this.push.hosted()) return 'Via de app';
+    if (!this.push.supported()) return this.install.platform() === 'ios' && !this.install.installed() ? 'Alleen als app' : 'Niet mogelijk';
+    if (this.push.permission() === 'denied') return 'Geweigerd';
+    return this.push.enabled() ? 'Aan' : 'Uit';
   });
 
   readonly pushWords = computed(() => {
@@ -195,26 +220,30 @@ export class CrmAppSettings {
  * all (the server holds the key; nothing to set here). Then the team's switch for the automatic reading (round 7;
  * Emre: "jij mag nieuwe inkomende mails zelf analyseren"): each new mail from a person is read once by the fast
  * model, which gives its language, one Dutch line and, when it is sure, the relation it belongs to. Nothing is ever
- * sent or handled by itself. The line under the switch says how many mails were read today.
+ * sent or handled by itself. The line under the switch says how many mails were read today. On a phone the
+ * explanations wait behind the settings' (i) (`help`); the count of today stays.
  */
 @Component({
   selector: 'app-crm-ai-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
+    @let explain = explained();
     <section [class]="desktop.active() ? 'wk-card cas-card' : 'cas-card cas-card--phone'" aria-label="Claude">
       <div class="cas-row">
         <span class="cas-mark" aria-hidden="true"><app-icon name="auto" [size]="18" /></span>
-        <span class="cas-text"><b>AI-hulp</b><small>{{ helpWords() }}</small></span>
+        <span class="cas-text"><b>AI-hulp</b>@if (explain) { <small>{{ helpWords() }}</small> }</span>
         <span [class]="'wk-pill ' + (available() ? 'tone-green' : 'tone-grey')">{{ available() ? 'Aan' : 'Uit' }}</span>
       </div>
       @if (settings(); as current) {
         @if (current.available) {
           <div class="cas-row">
             <span class="cas-mark" aria-hidden="true"><app-icon name="mail" [size]="18" /></span>
-            <span class="cas-text"><b id="cas-auto">Nieuwe mail laten lezen door Claude</b><small id="cas-auto-words">{{ autoWords(current) }}</small></span>
-            <input class="ios-switch" type="checkbox" role="switch" [checked]="current.auto" [disabled]="saving()" aria-labelledby="cas-auto" aria-describedby="cas-auto-words"
-                   (change)="setAuto($any($event.target))" />
+            <span class="cas-text"><b id="cas-auto">Claude leest nieuwe mail</b>
+              @if (explain ? autoWords(current) : todayWords(current); as words) { <small id="cas-auto-words">{{ words }}</small> }</span>
+            <label class="cas-switch">
+              <input class="ios-switch" type="checkbox" role="switch" [checked]="current.auto" [disabled]="saving()" aria-labelledby="cas-auto" aria-describedby="cas-auto-words"
+                     (change)="setAuto($any($event.target))" /></label>
           </div>
         }
       }
@@ -227,6 +256,10 @@ export class CrmAiSettings {
   private readonly chat = inject(ChatApi);
   private readonly store = inject(MailStore);
   private readonly ui = inject(Ui);
+
+  /** The settings' (i): true shows this card's sentences, false only its states; unset (a desk) shows them as always. */
+  readonly help = input<boolean | null>(null);
+  readonly explained = computed(() => this.help() ?? true);
 
   /** The team's choice with today's count; null until read (the first row then goes by the summary). */
   readonly settings = signal<AiSettings | null>(null);
@@ -254,6 +287,13 @@ export class CrmAiSettings {
     if (!current.auto) return what;
     const full = current.autoDailyMax > 0 && current.autoToday >= current.autoDailyMax;
     return `${what} Vandaag ${current.autoToday} gelezen${full ? ', het maximum voor een dag' : ''}.`;
+  }
+
+  /** Without the (i): only what the reading did today, while it is on. */
+  todayWords(current: AiSettings): string | null {
+    if (!current.auto) return null;
+    const full = current.autoDailyMax > 0 && current.autoToday >= current.autoDailyMax;
+    return `Vandaag ${current.autoToday} gelezen${full ? ' · maximum' : ''}`;
   }
 
   async setAuto(box: HTMLInputElement): Promise<void> {
