@@ -34,7 +34,9 @@
    split has none, its columns run to the foot (0,5,1). */
 :root[data-host] body .ios-page.crm-phone.crm--split{padding-bottom:0}
 .crm--split .crm-phone__list,.crm--split .crm-pane--side{min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-b,0px) + 16px)}
-.crm--split .crm-pane--side{padding-top:0;background:none}
+/* The card column is no query container (the phone card sets its own two columns of figures): a container that WebKit
+   made a containing block would hold the card's sheets inside this column (trap rule). */
+.crm--split .crm-pane--side{padding-top:0;background:none;container-type:normal}
 /* Upright in the home-screen app its tab bar stands at the foot, over both columns: their ends scroll clear of it. */
 :root:not([data-host])[data-mail-split='wide'] .crm--split :is(.crm-phone__list,.crm-pane--side){padding-bottom:calc(var(--ios-tabbar-h,60px) + var(--safe-b,0px) + 28px)}
 .crm--split .crm-rrow.is-current{background:var(--rose-soft)}
@@ -67,6 +69,8 @@
 /* ---- Opvolgen: rows of two lines, whom over the day (a tinted figure) and what (P18) */
 .crm-phone .crm-tasks .crm-row__title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-task__day{color:color-mix(in srgb,var(--tone,var(--muted)) 88%,var(--ink));font-weight:650}
+.crm-prop__days{color:var(--rose-dark);font-weight:650;font-variant-numeric:tabular-nums}
+.crm-prop__days[data-tone=warm]{color:#a8610c}
 .crm-todo__col{min-width:0}
 .crm-todo__none{display:grid;justify-items:center;gap:10px;padding:36px 24px;color:var(--muted);font-size:15px;text-align:center}
 .crm-todo__none p{margin:0}

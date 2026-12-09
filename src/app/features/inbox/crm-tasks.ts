@@ -225,9 +225,26 @@ export class CrmTasks {
     return [task.party?.name ? task.title : null, task.documentNumber, whose].filter(Boolean).join(' · ');
   }
 
-  /** A proposal's second line: what it proposes and its facts, on one line. */
-  proposalLine(item: CrmFollowUp): string {
-    return [this.titleOf(item), this.factsOf(item)].filter(Boolean).join(' · ');
+  /** A proposal in whole words, for a screen reader: what it proposes and its facts. */
+  proposalLabel(item: CrmFollowUp): string {
+    return [this.titleOf(item), this.factsOf(item)].filter(Boolean).join(', ');
+  }
+
+  /** A phone proposal's figure: the days it has waited ('5 d'), tinted as its mark. */
+  daysOf(item: CrmFollowUp): string {
+    return `${item.days} d`;
+  }
+
+  /** A phone proposal's second line after its figure: what waits, in a few words ('Demande de prix…', 'Offerte ENR-2026-0031 · geen reactie'). */
+  proposalWhat(item: CrmFollowUp): string {
+    const number = item.documentNumber ?? '';
+    switch (item.kind) {
+      case 'MAIL_WAITING': return item.subject || 'Wacht op ons antwoord';
+      case 'REORDER_DUE': return 'Tijd voor een nieuwe bestelling';
+      case 'REQUEST_OPEN': return `Aanvraag ${number} · nog geen offerte`.trim();
+      case 'QUOTE_SEEN': return `Offerte ${number} · bekeken`.trim();
+      default: return `Offerte ${number} · geen reactie`.trim();
+    }
   }
 
   add(): void {

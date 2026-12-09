@@ -49,7 +49,8 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     } @else {
       <!-- Two blocks in the phone's one column; on the open Duo held sideways they meet on the hinge (styles below). -->
       <div class="ios-page mset-phone">
-        <app-ios-nav title="Instellingen" [largeTitle]="false" [backLabel]="detail ? null : backLabel()" backAriaLabel="Terug" [host]="host()" (back)="goBack()" />
+        <app-ios-nav title="Instellingen" [largeTitle]="false" [backLabel]="detail ? null : backLabel()" [backAriaLabel]="'Terug naar ' + backLabel()" [host]="host()"
+                     (back)="goBack()" />
         <div class="mset-phone__cols">
           <div class="mset-phone__col">
             <section class="ios-section">

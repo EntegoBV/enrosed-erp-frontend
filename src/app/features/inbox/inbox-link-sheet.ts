@@ -120,11 +120,13 @@ function companyWord(domain: string): string | null {
     .ibx-ls__new { display: flex; gap: 10px; margin-right: auto; }
     @media (hover: hover) { .ibx-ls__row:hover { background: var(--surface-2); } .ibx-ls__row[aria-selected='true']:hover { background: var(--rose-soft); } }
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+      /* The kit's iOS sheet has no side room of its own: the search and the rows bring it, as in Nieuw bericht. */
+      .ibx-ls { padding: 0 var(--ios-inset, 16px); }
       .ibx-ls__foot { flex-wrap: wrap; }
       .ibx-ls__foot .btn { flex: 1; min-height: 44px; }
       .ibx-ls__new { flex-basis: 100%; margin-right: 0; }
       .ibx-ls__row { min-height: 60px; }
-      .ibx-ls__label { margin: 0 16px -4px; font-size: 13px; }
+      .ibx-ls__label { margin: 0 4px -4px; font-size: 13px; }
       /* Segments 32 px tall, each 44 px to press (P19). */
       .ibx-ls__keep app-segmented.ios-seg { height: 38px; }
       :host ::ng-deep .ibx-ls__keep .ios-seg__opt { position: relative; }

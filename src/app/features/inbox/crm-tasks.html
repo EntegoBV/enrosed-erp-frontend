@@ -85,9 +85,11 @@
               <div class="ios-section__head"><h2 id="crm-proposals-phone">Voorstellen</h2><span class="ios-section__trail">{{ proposals().length }}</span></div>
               <div class="ios-group ios-group--icons crm-props">
                 @for (item of proposals(); track item.key) {
-                  <button class="ios-cell ios-cell--tall crm-prop" type="button" aria-haspopup="dialog" (click)="proposalMenu.set(item)">
+                  <button class="ios-cell ios-cell--tall crm-prop" type="button" aria-haspopup="dialog" [attr.aria-label]="nameOf(item) + ', ' + proposalLabel(item)"
+                          (click)="proposalMenu.set(item)">
                     <span class="crm-row__mark" [attr.data-tone]="markOf(item)" aria-hidden="true"><app-icon [name]="iconOf(item)" [size]="17" /></span>
-                    <span class="ios-cell__body"><span class="ios-cell__title">{{ nameOf(item) }}</span><span class="ios-cell__sub">{{ proposalLine(item) }}</span></span>
+                    <span class="ios-cell__body"><span class="ios-cell__title">{{ nameOf(item) }}</span>
+                      <span class="ios-cell__sub"><b class="crm-prop__days" [attr.data-tone]="markOf(item)">{{ daysOf(item) }}</b> · {{ proposalWhat(item) }}</span></span>
                     <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                   </button>
                 }
@@ -145,7 +147,8 @@
   @if (whenOf(task); as when) { <span [class]="'wk-pill crm-task__when ' + toneOf(task)">{{ when }}</span> }
 </ng-template>
 
-<!-- One task on a phone, two lines: whom it is about; the day as a tinted figure, then what. -->
+<!-- One task on a phone, two lines: whom it is about; the day as a tinted figure, then what (a proposal the same way:
+     the days it waits, then what waits). -->
 <ng-template #taskRowPhone let-task>
   @let when = whenOf(task);
   @let what = whatOf(task);
