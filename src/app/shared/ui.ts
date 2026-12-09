@@ -24,6 +24,8 @@ import {
 } from './sheet-drag';
 import { deskViewport } from '../core/platform/desktop-viewport';
 import { HostBridge, plainText } from '../core/platform/host-bridge';
+import { DuoCanvas, FOLD_Y } from '../core/platform/duo-canvas';
+import type { DuoSide } from '../core/platform/duo-canvas';
 
 /* ------------------------------------------------------------------ sheet */
 
@@ -48,6 +50,13 @@ import { HostBridge, plainText } from '../core/platform/host-bridge';
  * taps. On a phone the grab and the head can drag it down to dismiss
  * (sheet-drag.ts); the ×, Escape and the backdrop stay the ways out for
  * keyboards and screen readers.
+ *
+ * On the iPhone Duo (round 8, duo-canvas.ts; the CSS in styles/host-r5/_fold-sheets.scss):
+ * - open and held sideways, a card opens in the page of the control that opened it (decision 8): the overlay says
+ *   which in data-side ('left' | 'right'); `span` marks a card that spans both pages on purpose;
+ * - open and upright, a card that would start on the fold runs the full height instead (sheet--full, P36);
+ * - a touch screen focuses the card itself, not its ×: a sheet a native button opened drew a focus ring round the ×
+ *   (P48).
  */
 @Component({
   selector: 'app-sheet',
@@ -55,7 +64,7 @@ import { HostBridge, plainText } from '../core/platform/host-bridge';
   host: { 'animate.leave': 'mo-leaving' },
   template: `
     <div #overlay class="overlay" (click)="onBackdrop($event)">
-      <div #dialog class="sheet" [class.sheet--wide]="wide()" [class.sheet--ios]="variant() === 'ios'"
+      <div #dialog class="sheet" [class.sheet--wide]="wide()" [class.sheet--ios]="variant() === 'ios'" [class.sheet--span]="span()"
            role="dialog" aria-modal="true"
            [attr.aria-labelledby]="headingId" tabindex="-1">
         <div class="sheet__grab" aria-hidden="true" (pointerdown)="dragStart($event)"></div>
@@ -88,15 +97,20 @@ export class Sheet implements AfterViewInit, OnDestroy {
   readonly variant = input<'default' | 'ios'>('default');
   /** A read-only dialog (nothing to lose): a click on the dimmed area closes it on the desk too. */
   readonly backdropCloses = input(false);
+  /** A card across both pages of the open Duo held sideways, on purpose: it has no side (decision 8). */
+  readonly span = input(false);
   readonly closed = output<void>();
 
   readonly headingId = `sheet-heading-${++Sheet.nextId}`;
   /* Inside the native host the tab bar hides while a sheet is open (its dim must not lie under a tappable bar). */
   private readonly host = inject(HostBridge);
+  private readonly duo = inject(DuoCanvas);
 
   @ViewChild('dialog', { static: true }) private dialog?: ElementRef<HTMLElement>;
   @ViewChild('overlay', { static: true }) private overlay?: ElementRef<HTMLElement>;
   private returnFocus: HTMLElement | null = null;
+  /** Keeps a card off the fold of the open Duo held upright (P36). */
+  private fold?: ResizeObserver;
   private registered = false;
   /** Set when the parent removed the sheet: a drag that asked to close then lets the leave animation finish. */
   private destroyed = false;
@@ -107,6 +121,23 @@ export class Sheet implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.returnFocus = document.activeElement instanceof HTMLElement
       ? document.activeElement : null;
+    const dialog = this.dialog!.nativeElement;
+    const overlay = this.overlay!.nativeElement;
+    /* Before the first paint: the page of its control, open sideways only (a native strip or bar button: the right). */
+    const side = this.span() ? null : this.duo.sideOf(this.returnFocus);
+    if (side) overlay.dataset['side'] = side;
+    /* Open upright, a bottom card starts under the fold's band (510, the fold + 34.5) or runs the full height from under the
+       bar: its natural height (the body unscrolled) against the room below the band, again whenever the card's size
+       changes. Once full it stays so (a card that grows past the band never comes back to it). The class waits a frame: a
+       size change inside the observer's own callback is a loop error (the card is still below the screen then, in its
+       first frame of mo-sheet-in). */
+    const body = dialog.querySelector<HTMLElement>('.sheet__body')!;
+    (this.fold = new ResizeObserver(() => {
+      if (this.duo.pose() === 'up' && dialog.offsetHeight - body.clientHeight + body.scrollHeight
+        > innerHeight - (FOLD_Y + 34.5) - parseFloat(getComputedStyle(overlay).paddingBottom)) {
+        requestAnimationFrame(() => dialog.classList.add('sheet--full'));
+      }
+    })).observe(dialog);
     Sheet.stack.push(this);
     this.registered = true;
     this.host.overlay(true);
@@ -117,12 +148,17 @@ export class Sheet implements AfterViewInit, OnDestroy {
     }
 
     queueMicrotask(() => {
-      const dialog = this.dialog?.nativeElement;
-      if (!dialog || Sheet.stack.at(-1) !== this) return;
+      if (Sheet.stack.at(-1) !== this) return;
       /* querySelector follows DOM order, not selector order. The close button
          precedes projected content, so resolve an explicit target separately. */
       const explicit = dialog.querySelector<HTMLElement>('[autofocus]')
         ?? dialog.querySelector<HTMLElement>('[data-initial-focus]');
+      /* A touch phone (the sheet that drags): the card itself, not its × (a native button reaches the page with no touch,
+         so the × showed a focus ring). The desk keeps the ×. */
+      if (!explicit && this.dragEnabled()) {
+        dialog.focus({ preventScroll: true });
+        return;
+      }
       const fallback = dialog.querySelector<HTMLElement>(
         '.sheet__close, .sheet__body input:not([type="hidden"]):not([disabled]), '
         + '.sheet__body select:not([disabled]), .sheet__body textarea:not([disabled]), '
@@ -135,6 +171,7 @@ export class Sheet implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.fold?.disconnect();
     this.stopDragListening();
     if (this.registered) {
       this.host.overlay(false);
@@ -358,8 +395,11 @@ export class Ui {
   private counter = 0;
   private readonly host = inject(HostBridge);
   private readonly document = inject(DOCUMENT);
+  private readonly duo = inject(DuoCanvas);
 
   readonly toasts = signal<ToastMessage[]>([]);
+  /** The page of the open Duo held sideways the toasts stand in: where the press before the last toast was (decision 8). */
+  readonly toastSide = signal<DuoSide | null>(null);
   readonly confirmRequest = signal<ConfirmRequest | null>(null);
 
   /**
@@ -369,6 +409,7 @@ export class Ui {
    */
   toast(text: string, kind: 'ok' | 'err' = 'ok', action?: ToastAction): number {
     const id = ++this.counter;
+    this.toastSide.set(this.duo.lastSide());
     if (this.host.present) this.host.haptic(kind === 'err' ? 'error' : 'success');
     this.toasts.update((list) => [...list, action ? { id, text, kind, action } : { id, text, kind }]);
     setTimeout(() => this.dismissToast(id), kind === 'err' ? 7000 : action ? 6000 : 3800);
@@ -527,7 +568,7 @@ export function confirmLeave(
       </app-sheet>
     }
 
-    <div class="toasts" aria-live="polite" aria-relevant="additions text">
+    <div class="toasts" [attr.data-side]="ui.toastSide()" aria-live="polite" aria-relevant="additions text">
       @for (toast of toasts(); track toast.id) {
         <div class="toast" animate.leave="mo-toast-leaving" [class.toast--err]="toast.kind === 'err'"
              [attr.role]="toast.kind === 'err' ? 'alert' : 'status'" aria-atomic="true">

@@ -1,4 +1,4 @@
-/* Round 5 (2026-11-13): fold-sheets. Every selector under :root[data-host]; see host-r5.scss.
+/* Round 5 (2026-11-13): fold-sheets. See host-r5.scss.
    (1) The folded iPhone Duo (Emre: "dichtgeklapt front screen kan ook beter"): upright a 382 px page beside the strip
    (a 466 px window), sideways 594 px with the strip on the left (678 px). Only those two poses: a strip and a window
    under 720 px (the unfolded upright Duo has no strip, the unfolded sideways one is 951 px).
@@ -11,7 +11,12 @@
    an e-mail address, a file name) breaks where it would run out of its line (break-word, not anywhere: that one also
    shrank the quote sheet's week field in a full row); a lone select or field never passes its row. The grid and field
    rules sit in :where() (zero specificity): a component's own columns or its own narrower cap (the 220 px 'Prijzen van
-   klant' select in Prijzen aanpassen, the 160 px fee field) keep winning. */
+   klant' select in Prijzen aanpassen, the 160 px fee field) keep winning.
+   Round 8 (2026-12-09): the new parts are keyed by the Duo's pose (styles/_duo.scss, core/platform/duo-canvas.ts), so the
+   home-screen app on a Duo gets them too, and they hold for the mail pages as for the ERP ((1) and (2) stay the app's):
+   (3) one rule for popups (decision 8): open sideways beside the control that opened them, upright never on the fold,
+   from the 24 pt top while the native title is hidden (P32), no focus ring after a native tap (P48). */
+@use '../duo';
 
 /* ---- (2) sheets: every width the phone shell shows */
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
@@ -19,22 +24,57 @@
   :root[data-host] .overlay > .sheet > .sheet__body { overflow-wrap: break-word; }
   :where(:root[data-host] .overlay > .sheet > .sheet__body :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range']))) { max-width: 100%; }
 }
-/* The unfolded Duo held sideways: a card as the desk's dialogs (Emre: "bij horizontaal moet eigenlijk beetje als desktop
-   view zijn"), but never across the hinge: it fills the first column, 16 px off the page's edge and off the hinge (444 px,
-   wider than the folded screen every sheet is made for), centred between the bar and the home indicator (the height
-   rule of styles.scss already leaves 12 px above and below). A wide sheet (Kost boeken, the payment sheets, the
-   product picker) took the whole page with the hinge through its amount field, and a 640 px card had it through the
-   Bewaren button. A sheet that spans both columns on purpose sets max-width: none (Klant bewerken, sales-doc). It enters
-   and leaves as the desk's dialog does (lift and fade, no grab): sliding up by its own height it started mid-screen.
-   A dragged card fades where the finger let it go. */
-@media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px) {
-  :root[data-host][data-host-device='duo'] {
-    .overlay { align-items: center; justify-content: flex-start; padding-top: calc(var(--safe-t) + 12px); }
-    .sheet { max-width: calc(475.5px - var(--safe-l, 0px) - 32px); animation: mo-lift-in var(--dur-2) var(--ease-out); }
-    .sheet__grab { display: none; }
-    app-sheet.mo-leaving .sheet { animation: mo-dialog-out var(--dur-out) var(--ease-in) forwards; }
-    app-sheet.mo-leaving .sheet[style*='drag-y'] { animation-name: mo-fade-out; }
+
+/* ---- (3) popups on the Duo (Sheet in shared/ui.ts sets the marks) */
+@media screen {
+  /* The open Duo held sideways (decision 8): a card as the desk's dialogs (Emre: "bij horizontaal moet eigenlijk beetje als
+     desktop view zijn"), in the page of the control that opened it, never across the hinge and never under the strip. The
+     overlay says which page in data-side: a native strip or bar button and a control in the right page open in the right
+     one (x 491.5..851 in both apps), a control in the left page in the left one (16..459.5 in the app; from the rail lane's
+     edge at home). Without a side (a sheet opened by the page itself) it stands left. A card that spans both pages on
+     purpose (span, and round 5's two-column Klant bewerken) runs from the left page's edge to the right one's. Centred
+     between the top and the home indicator: the top is 36 in the app (24 pt bar, its title hidden while a sheet is open,
+     + 12), the status bar's inset + 12 at home. The right edge is the strip's inset (env, not --safe-r: a card may lie over
+     the dimmed rail lane). It enters and leaves as the desk's dialog does (lift and fade, no grab, never sideways): sliding
+     up by its own height it started mid-screen. A dragged card fades where the finger let it go. */
+  #{duo.$side} .overlay {
+    --duo-sheet-t: calc(env(safe-area-inset-top, 0px) + 12px);
+    align-items: center;
+    justify-content: flex-start;
+    padding: var(--duo-sheet-t) calc(env(safe-area-inset-right, 0px) + 16px) calc(env(safe-area-inset-bottom, 0px) + 12px) calc(var(--safe-l, 0px) + 16px);
   }
+  #{duo.$side}[data-host][data-host-strip] .overlay { --duo-sheet-t: 36px; }
+  #{duo.$side} .overlay[data-side='right'] { padding-left: calc(var(--hinge-x) + 16px); }
+  #{duo.$side} .overlay > .sheet {
+    max-width: calc(var(--hinge-x) - var(--safe-l, 0px) - 32px);
+    max-height: calc(100dvh - var(--duo-sheet-t) - env(safe-area-inset-bottom, 0px) - 12px);
+    animation: mo-lift-in var(--dur-2) var(--ease-out);
+  }
+  #{duo.$side} .overlay > .sheet > .sheet__grab { display: none; }
+  #{duo.$side} app-sheet.mo-leaving > .overlay > .sheet { animation: mo-dialog-out var(--dur-out) var(--ease-in) forwards; }
+  #{duo.$side} app-sheet.mo-leaving > .overlay > .sheet[style*='drag-y'] { animation-name: mo-fade-out; }
+  #{duo.$side} .overlay > .sheet.sheet--span,
+  #{duo.$side} app-customer-sheet .overlay > .sheet:has(> .sheet__body > [body] > .cl-followup) { max-width: none; }
+  #{duo.$side} app-customer-sheet .overlay:has(> .sheet > .sheet__body > [body] > .cl-followup) { padding-left: calc(var(--safe-l, 0px) + 16px); }
+
+  /* The toasts stand in the page of the press before them (Ui.toastSide): a page's width less 16 on each side. */
+  #{duo.$side} .toasts[data-side] { margin: 0; }
+  #{duo.$side} .toasts[data-side='left'] { right: auto; left: calc(var(--safe-l, 0px) + 16px); width: calc(var(--hinge-x) - var(--safe-l, 0px) - 32px); }
+  #{duo.$side} .toasts[data-side='right'] { right: calc(env(safe-area-inset-right, 0px) + 16px); left: calc(var(--hinge-x) + 16px); width: auto; }
+
+  /* The open Duo held upright (P36): a bottom card starts under the fold's band, or runs from 8 pt under the bar to 12
+     above the home indicator (Sheet adds sheet--full when it would not fit below the band). */
+  #{duo.$up} .overlay > .sheet.sheet--full { height: calc(100dvh - var(--safe-t) - var(--safe-b) - 20px); max-height: none; }
+
+  /* The app's strip poses (P32): while a sheet is open the shell hides its title, so the bar is 24 pt on every page; a page
+     with a title always on kept --safe-t at 82 and its sheets started 58 pt lower than from a page with a large title.
+     Only the sheets: the page behind keeps its layout. */
+  :root[data-host][data-host-strip] .overlay { --safe-t: 24px; }
+
+  /* A native button opens a sheet without a touch on the page: Sheet focuses the card itself on a touch screen, and the
+     card draws no ring (P48). The home-screen app on a Duo too: a long press opens its menu from a timer, after which
+     Chrome counted the card's focus as a keyboard's. */
+  :root:is([data-host], [data-duo]) .overlay > .sheet:focus { outline: none; }
 }
 
 /* ---- (1) the folded Duo, upright and sideways */
