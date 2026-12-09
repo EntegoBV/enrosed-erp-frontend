@@ -214,8 +214,27 @@ export function observeMirror(host: ElementRef<Element>, destroyRef: DestroyRef,
   return mirror;
 }
 
-/** The rows of a context menu (ContextMenuItem) as host menu items. */
-export function menuRows(items: readonly { id: string; label: string; iconName?: string; danger?: boolean; disabled?: boolean; divider?: boolean }[]): HostMenuItem[] {
+/** A context menu row (ContextMenuItem) as menuRows reads it. */
+export interface MenuRowSource {
+  id: string;
+  label: string;
+  iconName?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  divider?: boolean;
+  checked?: boolean;
+  children?: readonly MenuRowSource[];
+}
+
+/**
+ * The rows of a context menu (ContextMenuItem) as host menu items: a `checked` row is a choice (ticked or not), and
+ * `children` make a submenu, one level deep (the children's own children are left out).
+ */
+export function menuRows(items: readonly MenuRowSource[]): HostMenuItem[] {
+  return rowsOf(items, false);
+}
+
+function rowsOf(items: readonly MenuRowSource[], nested: boolean): HostMenuItem[] {
   const out: HostMenuItem[] = [];
   for (const item of items) {
     if (item.divider && out.length) out.push({ separator: true });
@@ -223,6 +242,8 @@ export function menuRows(items: readonly { id: string; label: string; iconName?:
     if (item.iconName) row.icon = item.iconName;
     if (item.danger) row.destructive = true;
     if (item.disabled) row.disabled = true;
+    if (item.checked !== undefined) row.checked = item.checked;
+    if (!nested && item.children?.length) row.children = rowsOf(item.children, true);
     out.push(row);
   }
   return out;

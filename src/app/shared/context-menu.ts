@@ -32,6 +32,11 @@ export interface ContextMenuItem {
   disabled?: boolean;
   /** Draws a hairline above this item. */
   divider?: boolean;
+  /**
+   * A submenu, one level deep: the native host draws it (menuRows in shared/host-page.ts). This menu ignores it; the
+   * page opens a second sheet with these rows when the item itself is picked.
+   */
+  children?: ContextMenuItem[];
 }
 
 /**

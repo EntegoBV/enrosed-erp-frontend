@@ -2,10 +2,10 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Location, ViewportScroller } from '@angular/common';
 import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationStart, Router, Scroll } from '@angular/router';
 import {
-  adoptNavStack, currentNavEntry, emptyNavStack, hostStack, keepNavStack, lastUrlFor, navPath, recordNavigation, screenBelow, screensBelow,
-  upTarget,
+  adoptNavStack, currentNavEntry, emptyNavStack, hostStack, joinScreens, keepNavStack, lastUrlFor, navPath, navScreen, recordNavigation,
+  screenBelow, screensBelow, upTarget,
 } from './nav-history';
-import type { NavRecord, NavStack } from './nav-history';
+import type { JoinedScreen, NavRecord, NavStack } from './nav-history';
 import { screenLabel } from './return-label';
 
 /** sessionStorage: the stack kept across a reload the app starts itself (nav-history.ts keepNavStack). */
@@ -24,6 +24,14 @@ const KEPT_KEY = 'enrosed.nav.kept';
  *   otherwise the last URL seen for the parent's path, or the parent;
  * - back(fallbackUrl): history back to the screen below when there is one,
  *   otherwise fallbackUrl.
+ * - join(screens): while a list shows its detail beside it (the mail split),
+ *   its entries count as one screen (nav-history.ts JoinedScreen,
+ *   joinScreens), for all of the above and the native stack: one native
+ *   back leaves the whole split. Returns the release. The entries stay one
+ *   screen after the page has gone (the native stack keeps that screen);
+ *   only a release on the open page (the split turned off) parts them;
+ * - nameScreen(url, label): a screen names itself once it knows what it shows
+ *   (a sales document: 'Offerte'); labelOf(url) and belowLabel() then use it.
  *
  * Navigations it starts carry info { nav: 'pop' } for the phone motion.
  * Instantiated by the App shell so it records from the first navigation.
@@ -47,13 +55,20 @@ export class NavHistory {
   private pending: Omit<NavRecord, 'url'> | null = null;
   /** A back the guard refused: where the page stood, until its way forward again has passed the router's scroller. */
   private refused: { path: string; position: [number, number] } | null = null;
+  /**
+   * The screens joined right now (join): a new entry of theirs joins at once, and screenOf names a URL by them. The
+   * stack itself keeps who is joined (NavEntry.screen), so every reader below follows it through stack().
+   */
+  private joined: readonly JoinedScreen[] = [];
+  /** The names screens gave themselves (nameScreen), by path. */
+  private readonly names = signal<Readonly<Record<string, string>>>({});
 
   readonly current = computed(() => currentNavEntry(this.stack())?.url ?? null);
   private readonly screenBelow = computed(() => screenBelow(this.stack()));
   readonly below = computed(() => this.screenBelow()?.entry.url ?? null);
   readonly belowLabel = computed(() => {
     const below = this.below();
-    return below ? screenLabel(below) : '';
+    return below ? this.labelOf(below) : '';
   });
   /** The screens up to the current one, bottom first (nav-history.ts hostStack), for the native host's stack. */
   readonly hostStack = computed(() => hostStack(this.stack()));
@@ -75,9 +90,14 @@ export class NavHistory {
           : { id: event.id, trigger: 'imperative' as const, replace: false, restoredId: null };
         this.pending = null;
         const page = this.pageId();
-        this.stack.update((stack) => recordNavigation(stack, { ...pending, url: event.urlAfterRedirects, page }));
+        /* A tap inside a joined split: the new entry joins its screen. */
+        this.stack.update((stack) => joinScreens(recordNavigation(stack, { ...pending, url: event.urlAfterRedirects, page }), this.joined, true));
       } else if (event instanceof NavigationCancel) {
-        if (event.code === NavigationCancellationCode.GuardRejected && this.pending?.id === event.id && this.pending.trigger === 'popstate') {
+        /* A navigation that never happened records nothing (an app link handed to the other app aborts it at its start). */
+        const pending = this.pending;
+        if (pending?.id !== event.id) return;
+        this.pending = null;
+        if (event.code === NavigationCancellationCode.GuardRejected && pending.trigger === 'popstate') {
           this.refused = { path: navPath(this.router.url), position: this.scroller.getScrollPosition() };
         }
       } else if (event instanceof Scroll) {
@@ -145,6 +165,45 @@ export class NavHistory {
     } catch {
       /* Nothing was kept then. */
     }
+  }
+
+  /**
+   * Counts the entries of these screens as one screen, from the current one down and for every new one, until the
+   * returned function runs (it removes exactly these). The mail pages call it while their split is on; the host stack,
+   * the back label and the way back follow at once. The entries joined so far stay one screen when the page goes (a
+   * navigation is under way): the native stack keeps the split as one screen below the next. A release on the open page
+   * (the split turned off) parts them again, and the stack grows by the detail.
+   */
+  join(screens: readonly JoinedScreen[]): () => void {
+    const added = screens.map((screen) => ({ ...screen }));
+    this.joined = [...this.joined, ...added];
+    this.stack.update((stack) => joinScreens(stack, added, true));
+    return () => {
+      this.joined = this.joined.filter((screen) => !added.includes(screen));
+      if (!this.router.currentNavigation()) this.stack.update((stack) => joinScreens(stack, added, false));
+    };
+  }
+
+  /**
+   * The screen a URL shows now (nav-history.ts navScreen, the joined screens included): the one its entry joins when
+   * it is recorded. The entries already recorded keep their own (entryScreen), also after their split's page went.
+   */
+  screenOf(url: string): string {
+    return navScreen(url, this.joined);
+  }
+
+  /** A screen's own name for its path, once it knows it: '/sales/117' is an 'Offerte'. */
+  nameScreen(url: string, label: string): void {
+    const path = navPath(url);
+    this.names.update((names) => (names[path] === label ? names : { ...names, [path]: label }));
+  }
+
+  /**
+   * The phone label of a URL's screen: the name it gave itself, else return-label.ts screenLabel of its screen. A
+   * joined split is named after the list it shows (/mail?chat=x there: 'Chats'; a card in Relaties: 'Relaties').
+   */
+  labelOf(url: string): string {
+    return this.names()[navPath(url)] ?? screenLabel(this.screenOf(url));
   }
 
   /** The last full URL seen for a path (with its query), or null. */

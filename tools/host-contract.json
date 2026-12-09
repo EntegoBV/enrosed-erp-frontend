@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "enrosed-host-contract/1",
   "title": "Enrosed native host bridge, version 1",
-  "description": "Messages between the Angular ERP (web) and the enrosed-erp-ios shell (native). Web -> native messages travel as JSON strings through window.webkit.messageHandlers.enrosed.postMessage (fire and forget) or enrosedAsk.postMessage (a reply is awaited); native -> web commands arrive through window.enrosedHost.receive(json) and the per-type handlers registered with enrosedHost.on(type, fn), replayed after enrosedHost.ready(). Both sides tolerate unknown fields. The same file lives in both repositories; the web's tools/check-host.mjs validates every message the web emits against the `message` and `ask` definitions.",
+  "description": "Messages between the Angular ERP (web) and the enrosed-erp-ios shell (native). Web -> native messages travel as JSON strings through window.webkit.messageHandlers.enrosed.postMessage (fire and forget) or enrosedAsk.postMessage (a reply is awaited); native -> web commands arrive through window.enrosedHost.receive(json) and the per-type handlers registered with enrosedHost.on(type, fn), replayed after enrosedHost.ready(). Both sides tolerate unknown fields. The same file lives in both repositories; the web's tools/check-host.mjs validates every message the web emits against the `message` and `ask` definitions. Round 8 (additive, hostVersion stays 1): tabBar `mail`, `checked` and `children` on actions, page actions as title-menu rows, `app`, `role` and `mailApp` on window.enrosedHost, app links in openExternal, the overlay hand-over and the joined mail screens.",
   "oneOf": [{ "$ref": "#/$defs/message" }, { "$ref": "#/$defs/ask" }],
   "$defs": {
     "message": {
@@ -38,28 +38,30 @@
       "properties": {
         "type": { "const": "badges" },
         "sales": { "type": "integer", "minimum": 0, "description": "WorkQueue.actionCount: the Verkoop tab" },
-        "more": { "type": "integer", "minimum": 0, "description": "WorkQueue.loginRequestCount: the Meer tab" },
+        "more": { "type": "integer", "minimum": 0, "description": "WorkQueue.loginRequestCount + WorkQueue.inboxOpen: the Meer tab. inboxOpen is the one mail number, the unread chats with people (summary.unreadChats)" },
         "bell": { "type": "integer", "minimum": 0, "description": "the same number as sales (the bell never drifts from the tab)" }
       }
     },
     "navDirection": { "enum": ["push", "pop", "replace", "tab"] },
     "navWillChange": {
       "type": "object", "required": ["type", "direction", "to"],
-      "description": "Sent at NavigationStart with the requested URL; when the router settles on another URL (a redirect) a second one with direction replace and the final URL follows before the page.",
+      "description": "Sent at NavigationStart with the requested URL; when the router settles on another URL (a redirect) a second one with direction replace and the final URL follows before the page. Round 8: while the mail split is on (the open Duo shows a list beside a chat or a card), /mail with any query counts as one screen except /mail?soort=meldingen, and /mail/relaties with its cards counts as one screen: a move inside such a screen goes out as replace, and after a turn that ends or starts the split the same URL is published again one screen deeper or shallower. A URL handed to the other app (openExternal, see there) gets no nav.willChange.",
       "properties": { "type": { "const": "nav.willChange" }, "direction": { "$ref": "#/$defs/navDirection" }, "to": { "type": "string" } }
     },
     "action": {
       "type": "object", "required": ["id", "label"],
-      "description": "A toolbar or menu item. The web sends `symbol` (SF Symbol, resolved from HOST_SYMBOLS or the action's word) whenever it knows one and keeps `icon` (the web's icon name); unknown symbols fall back to circle.dashed. Ids: the page's method names; `nav:<url>` navigates, `ext:<url>` opens outside, `workspaceBack` leaves a workspace, `bell` opens the notifications, `editTitle` asks for the document number, `refresh` runs the page's refresh.",
+      "description": "A toolbar or menu item. The web sends `symbol` (SF Symbol, resolved from HOST_SYMBOLS or the action's word) whenever it knows one and keeps `icon` (the web's icon name); unknown symbols fall back to circle.dashed. Ids: the page's method names; `nav:<url>` navigates, `ext:<url>` opens outside, `workspaceBack` leaves a workspace, `bell` opens the notifications, `editTitle` asks for the document number, `refresh` runs the page's refresh. Round 8: `checked` draws a menu row as a choice, ticked when true and unticked when false (absent: a plain row). `children` (in menu rows and in primary, actions and accessory) makes the item open a menu of those rows, one level deep: children never carry children, and the host sends action {id} with the chosen child's id, never the parent's. A host that does not draw children sends the parent's own id, and the web then opens its own sheet with the same rows.",
       "properties": {
         "id": { "type": "string", "minLength": 1 }, "label": { "type": "string" }, "symbol": { "type": "string" }, "icon": { "type": "string" },
-        "prominent": { "type": "boolean" }, "destructive": { "type": "boolean" }, "disabled": { "type": "boolean" }, "badge": { "type": "integer", "minimum": 1 }
+        "prominent": { "type": "boolean" }, "destructive": { "type": "boolean" }, "disabled": { "type": "boolean" }, "badge": { "type": "integer", "minimum": 1 },
+        "checked": { "type": "boolean" }, "children": { "type": "array", "maxItems": 24, "items": { "$ref": "#/$defs/menuItem" } }
       }
     },
     "separator": { "type": "object", "required": ["separator"], "properties": { "separator": { "const": true } } },
     "menuItem": { "oneOf": [{ "$ref": "#/$defs/action" }, { "$ref": "#/$defs/separator" }] },
     "titleRow": {
       "type": "object", "required": ["id", "label", "symbol", "current", "url"],
+      "description": "A row of the title menu; the host sends action {id} for a row that is not current. `nav:<url>` rows open that page (url the same url); round 8: any other id is a page action (url empty), such as a chat's Relatiekaart or Koppelen.",
       "properties": {
         "id": { "type": "string" }, "label": { "type": "string" }, "symbol": { "type": "string" }, "icon": { "type": "string" },
         "count": { "type": "integer", "minimum": 1 }, "current": { "type": "boolean" }, "url": { "type": "string" }
@@ -74,7 +76,10 @@
     },
     "stackEntry": { "type": "object", "required": ["url", "title"], "properties": { "url": { "type": "string" }, "title": { "type": "string" } } },
     "back": { "type": "object", "required": ["label", "url"], "properties": { "label": { "type": "string" }, "url": { "type": "string", "description": "empty when the web's own back control decides (a workspace's way out, a folder up)" } } },
-    "tabBar": { "enum": ["erp", "hidden", "costs", "files", "website"] },
+    "tabBar": {
+      "enum": ["erp", "hidden", "costs", "files", "website", "mail"],
+      "description": "Round 8: `mail` is the mail workspace. In Enrosed its pages list workspaceTabs: inbox Chats /mail, relations Relaties /mail/relaties, tasks Opvolgen /mail/opvolgen, pipeline Offertes /mail/offertes, with numeric badges (Chats: unread chats with people; Opvolgen: tasks due). In Enrosed Mail the tabs are native: its root pages send `mail` without workspaceTabs, its detail pages `hidden`."
+    },
     "page": {
       "type": "object",
       "required": ["type", "url", "title", "chrome", "statusBar", "largeTitle", "condensed", "stack", "actions", "menu", "tabBar", "source"],
@@ -105,7 +110,11 @@
       }
     },
     "scroll": { "type": "object", "required": ["type", "condensed"], "properties": { "type": { "const": "scroll" }, "condensed": { "type": "boolean" } } },
-    "overlay": { "type": "object", "required": ["type", "open"], "properties": { "type": { "const": "overlay" }, "open": { "type": "boolean" } } },
+    "overlay": {
+      "type": "object", "required": ["type", "open"],
+      "description": "A phone sheet opened (true) or the last one closed (false). Round 8: the web sends false only after no sheet has been open for 120 ms, so a sheet that hands over to the next one never shows the native chrome in between; the page's `overlay` field follows the same state. While a sheet is open the shell hides its title, items, back and tab bar, so in a strip pose the web sizes sheets from the 24 pt top inset.",
+      "properties": { "type": { "const": "overlay" }, "open": { "type": "boolean" } }
+    },
     "haptic": { "type": "object", "required": ["type", "kind"], "properties": { "type": { "const": "haptic" }, "kind": { "enum": ["selection", "light", "medium", "success", "warning", "error"] } } },
     "file": {
       "type": "object", "required": ["type", "name", "mime", "base64"],
@@ -113,7 +122,11 @@
       "properties": { "type": { "const": "file" }, "name": { "type": "string" }, "mime": { "type": "string" }, "base64": { "type": "string" } }
     },
     "share": { "type": "object", "required": ["type", "title"], "properties": { "type": { "const": "share" }, "title": { "type": "string" }, "url": { "type": "string" }, "text": { "type": "string" } } },
-    "openExternal": { "type": "object", "required": ["type", "url"], "properties": { "type": { "const": "openExternal" }, "url": { "type": "string" } } },
+    "openExternal": {
+      "type": "object", "required": ["type", "url"],
+      "description": "Round 8: `url` is an https page, a mailto:/tel: link, or an app link: enrosed://app<route> for Enrosed, enrosedmail://app<route> or another enrosedmail:// link for Enrosed Mail. The web sends an app link instead of navigating, for a navigation a person started (never for the host's own open command, never from /login): in Enrosed Mail (app `mail`) for any route outside /mail (enrosed://app<route>) and for a /mail route of another place than the page's own (enrosedmail://app<route>; the places are the chats /mail, Relaties, Opvolgen, Offertes; a relation card and /mail/instellingen always open in place); in Enrosed with mailApp true for a /mail route from a page outside /mail (enrosedmail://app<route>). The web then stays on its page. The receiving shell opens the other app when it is installed; otherwise it sends open {url: <route>, nav: 'push'} back to the web view that sent the link.",
+      "properties": { "type": { "const": "openExternal" }, "url": { "type": "string" } }
+    },
     "refreshDone": { "type": "object", "required": ["type"], "properties": { "type": { "const": "refreshDone" } } },
     "log": { "type": "object", "required": ["type", "level", "text"], "properties": { "type": { "const": "log" }, "level": { "enum": ["info", "warn", "error"] }, "text": { "type": "string" } } },
 
@@ -234,7 +247,7 @@
       ]
     },
     "hostGlobal": {
-      "description": "What the document-start script defines: window.enrosedHost = { version: 1, platform: 'ios', device: 'duo' | 'phone', receive(json), on(type, fn), ready() }. The web registers one handler per command type with on(), then calls ready(); commands received before that are queued and replayed. Without on() the web replaces receive() with its own dispatcher."
+      "description": "What the document-start script defines: window.enrosedHost = { version: 1, platform: 'ios', device: 'duo' | 'phone', app: 'erp' | 'mail', role: 'main' | 'detail', mailApp: boolean, receive(json), on(type, fn), ready() }. The web registers one handler per command type with on(), then calls ready(); commands received before that are queued and replayed. Without on() the web replaces receive() with its own dispatcher. Round 8 (each field optional, a missing or unknown value is the default): `app` is the native app around the page, 'erp' (Enrosed) or 'mail' (Enrosed Mail), default 'erp'. `role` 'detail' marks the one detail web view of Enrosed Mail's chat split, default 'main': there the web renders only the chat (/mail?chat=<key>[&m=<id>]), the new-message picker (/mail?nieuw=1[&aan=<address>|&chat=<key>]), a relation card (/mail/relaties/<kind>/<id>) or the settings (/mail/instellingen), never the list or a split, publishes no back and uses tabBar 'hidden'; /mail alone is an empty page with title ''; the shell switches what it shows with open {url, nav: 'replace'}. `mailApp` (Enrosed only, default false) is true while Enrosed Mail is installed. The user-agent suffix stays EnrosedHost/1 (iOS; duo|phone)."
     }
   }
 }
