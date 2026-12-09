@@ -706,11 +706,18 @@ export class ChatComposer {
 
   constructor() {
     /* The field is as tall as what stands in it, measured once that is drawn: typed, put in from outside (a template,
-       a concept, a draft of another chat) or streaming in from Claude. The details take part of the height away. */
+       a concept, a draft of another chat) or streaming in from Claude. The other rows (the details, the files,
+       Claude's strip) take part of the bar's height away. */
     afterRenderEffect(() => {
       this.stream();
       this.body();
       this.open();
+      this.files();
+      this.aside();
+      this.asideOpen();
+      this.status();
+      this.lineShown();
+      this.short();
       this.grow();
     });
     /* A chat brings its own start: what was being written there, else an empty bar that follows the chat's defaults. */
@@ -775,9 +782,16 @@ export class ChatComposer {
       if (key !== this.loadedKey) return;
       untracked(() => this.keep(key, draft));
     });
-    /* The bar's height (a line more of text, the details open, a file) goes up to the chat, which keeps its newest mail clear of it. */
+    /* The bar's height (a line more of text, the details open, a file) goes up to the chat, which keeps its newest mail
+       clear of it. When the height in sight changes (a keyboard, a turn) the field keeps within what the bar may take. */
     let observer: ResizeObserver | null = null;
+    let frame = 0;
+    const regrow = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (!this.destroyed) this.grow(); });
+    };
     afterNextRender(() => {
+      window.visualViewport?.addEventListener('resize', regrow);
       const bar = this.bar()?.nativeElement;
       if (!bar || typeof ResizeObserver === 'undefined') return;
       let last = -1;
@@ -786,6 +800,7 @@ export class ChatComposer {
         if (height === last) return;
         last = height;
         this.resized.emit(height);
+        regrow();
       });
       observer.observe(bar);
     });
@@ -793,6 +808,8 @@ export class ChatComposer {
       this.destroyed = true;
       this.version++;
       observer?.disconnect();
+      window.visualViewport?.removeEventListener('resize', regrow);
+      cancelAnimationFrame(frame);
     });
   }
 
@@ -1023,12 +1040,30 @@ export class ChatComposer {
     }
   }
 
-  /** The text field is as tall as its text, up to its CSS maximum. */
+  /**
+   * The text field is as tall as its text, up to its CSS maximum (five lines; three or two on a short screen) and up
+   * to what the bar's own cap leaves it beside the other rows: the line, Claude's status and the files whole, the
+   * details and Claude's strip a little (they scroll inside). Folded sideways with the keyboard up the whole bar has
+   * little more than 100 px: the text then scrolls inside a smaller field rather than slide under the keyboard.
+   */
   private grow(): void {
     const field = this.field()?.nativeElement;
     if (!field) return;
     field.style.height = 'auto';
-    field.style.height = `${field.scrollHeight + 2}px`;
+    let height = field.scrollHeight + 2;
+    const form = field.closest<HTMLElement>('.cc__in');
+    const style = form ? getComputedStyle(form) : null;
+    const cap = style ? parseFloat(style.maxHeight) : Number.NaN;
+    if (form && style && Number.isFinite(cap)) {
+      const gap = parseFloat(style.rowGap) || 0;
+      let others = 0;
+      for (const child of Array.from(form.children) as HTMLElement[]) {
+        if (child.classList.contains('cc__row') || !child.offsetHeight) continue;
+        others += (child.matches('.cc__details, .cc__aside') ? Math.min(child.offsetHeight, 44) : child.offsetHeight) + gap;
+      }
+      height = Math.min(height, Math.max(cap - others, parseFloat(getComputedStyle(field).minHeight) || 0));
+    }
+    field.style.height = `${height}px`;
   }
 
   /** After a text was put in the field from outside: once it is drawn (its height follows by itself), the cursor stands at its end. */
