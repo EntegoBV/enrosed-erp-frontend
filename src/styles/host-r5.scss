@@ -2,14 +2,20 @@
    Round 5 of the native app (2026-11-13, Emre: "Bij horizontaal moet eigenlijk beetje als desktop view zijn ... niet
    perse dezelfde schermen als desktop, maar niet gelijk mobiel"; "Maak echt modern nieuw ui ux met animaties ...
    liquid glass"; "Dichtgeklapt front screen kan ook beter"). A global bundle of its own that the build does not inject
-   (angular.json: bundle host-r5, inject false): core/platform/host.ts links it inside the app only, after styles.css,
-   so the PWA and the desk never download it. Every selector still starts with :root[data-host].
+   (angular.json: bundle host-r5, inject false), so the desk and other phones never download it and the initial bundle
+   stays under its budget. Since round 8 it is linked after styles.css by the app (core/platform/host.ts, installHost)
+   and, on an iPhone Duo, by the web app itself, the home-screen app among them (app.ts, installHostStyles).
 
-   The wide landscape canvas (the unfolded iPhone Duo held sideways: a 951 x 669 window, the strip on the right, an
-   867 px page whose hinge runs 475.5 px from the page's left edge) uses this one media query, the hinge rule of
-   nav-rail.scss, and [data-host-device='duo']:
-     @media (hover: none) and (orientation: landscape) and (min-width: 860px) and (max-width: 960px) and (min-height: 560px)
-   Two columns always meet on the hinge: the first column ends at 475.5px - var(--safe-l), the second takes the rest.
+   The Duo's pose is a mark on <html>, html[data-duo-open='side'|'up'] (and data-compact-h folded sideways), set and kept
+   current by core/platform/duo-canvas.ts from the window's size and a touch screen; styles/_duo.scss names the
+   selectors ($side, $up, $compact). The selectors no longer all start with :root[data-host]: the canvas rules key on the
+   pose and serve both apps; a rule only for the app's web view still starts with :root[data-host].
+
+   The wide landscape canvas (the unfolded iPhone Duo held sideways: the app's 951 x 669 window with the strip as its
+   right inset, the home-screen app's 867 px window with its rail at the left edge): two pages meet on the hinge, which
+   runs var(--hinge-x) from the page's left edge (duo-canvas.ts, never typed as a number). The first column ends at
+   var(--hinge-x) - var(--safe-l), computed inside each rule (the rail's lane is in body's --safe-l); the second takes
+   the rest. Round 8 adds the editors (_editors.scss) and the remaining pages (_pages.scss).
    ========================================================================== */
 @use 'host-r5/lists';
 @use 'host-r5/dash';
@@ -17,3 +23,4 @@
 @use 'host-r5/sales-doc';
 @use 'host-r5/motion-glass';
 @use 'host-r5/fold-sheets';
+@use 'host-r5/editors';
