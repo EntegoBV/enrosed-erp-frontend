@@ -92,6 +92,11 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
        no container read as a page that failed to load). */
     :is(.content.ct, .ct-layout, #{$blocks}) > :is(.ct-empty, .ct-panel, app-load-error, .ios-empty, .wk-empty) { grid-column: 1; }
   }
+
+  /* Folded and held sideways (P14): iOS shows no large titles in a compact height. The pages publish none to the app's bar
+     (IosNav, PageHeader) and their own bar shows the small title from the start; the large-title block goes. A [hero]
+     screen keeps its hero, Vandaag its title (IosNav keepLargeTitle). */
+  #{duo.$compact} :is(.ios-large:not(.ios-large--keep), .appbar__large) { display: none; }
 }
 
 /* Home's task rows in every pose of the app (main, round 5): the context (the lowest balance, the oldest wait, the
