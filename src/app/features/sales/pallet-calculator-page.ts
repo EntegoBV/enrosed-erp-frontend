@@ -8,6 +8,7 @@ import { CatalogApi } from '../../core/api/catalog-api';
 import { messageOf } from '../../core/api/errors';
 import type { Category, PalletProfile, Product, ProductFamily } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { Icon } from '../../shared/icon';
 import { LoadError } from '../../shared/load-error';
@@ -236,10 +237,11 @@ function packOf(line: CalcLine): PackLine {
         </div>
 
         <div class="pc-side">
-          @if (desktop.active()) {
+          <!-- The open Duo held sideways shows the desk's side column too: its second page is never empty. -->
+          @if (desktop.active() || duoSide()) {
             <section class="pc-panel pc-set" aria-label="Pallet of kar"><ng-container [ngTemplateOutlet]="palletSettings" /></section>
           }
-          @if (desktop.active() || summaryKind() === 'choose' || summaryKind() === 'plan') {
+          @if (desktop.active() || duoSide() || summaryKind() === 'choose' || summaryKind() === 'plan') {
             <section class="pc-panel pc-sum" aria-live="polite" #sum>
               <p class="pc-eyebrow">Resultaat</p>
               @switch (summaryKind()) {
@@ -655,6 +657,9 @@ function packOf(line: CalcLine): PackLine {
 export class PalletCalculatorPage {
   private readonly catalog = inject(CatalogApi);
   readonly desktop = inject(DesktopViewport);
+  private readonly duo = inject(DuoCanvas);
+  /** The open Duo held sideways (duo-canvas.ts): the result and the pallet settings stand in the second page. */
+  readonly duoSide = computed(() => this.duo.pose() === 'side');
   private readonly hostBridge = inject(HostBridge);
   private readonly ui = inject(Ui);
   private readonly injector = inject(Injector);
