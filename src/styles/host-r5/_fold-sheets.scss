@@ -159,15 +159,15 @@
     #finance-workspace .overlay .fin-txd__hero > .fin-txd__saldo { flex: 1 0 0; text-align: right; white-space: nowrap; }
     #finance-workspace .overlay .fin-txd__hero:has(> .fin-txd__clean) > .fin-txd__ref { display: none; }
     #finance-workspace .overlay :is(.fin-txd__clean, .fin-txd__ref) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* Prijzen aanpassen: a 160 pt search and its tools in one 44 pt row (the tools, 44 pt too, take the rest and scroll
+    /* Prijzen aanpassen: a 150 pt search and its tools in one 44 pt row (the tools, 44 pt too, take the rest and scroll
        with the chip rows' fade), the customer line on one line: about 2.5 price rows in view instead of 1.5. */
     .overlay .cps { gap: 8px; }
     .overlay .cps__for { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .overlay .cps-tools { display: flex; align-items: center; gap: 8px; }
-    .overlay .cps-tools > .cps-search { flex: 0 0 160px; }
-    .overlay .cps-tools > .cps-tools__row { flex: 1 1 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline-end: 16px; -webkit-mask-image: linear-gradient(to left, transparent, #000 16px); mask-image: linear-gradient(to left, transparent, #000 16px); }
+    .overlay .cps-tools > .cps-search { flex: 0 0 150px; }
+    .overlay .cps-tools > .cps-tools__row { flex: 1 1 0; flex-wrap: nowrap; column-gap: 8px; overflow-x: auto; scrollbar-width: none; padding-inline-end: 16px; -webkit-mask-image: linear-gradient(to left, transparent, #000 16px); mask-image: linear-gradient(to left, transparent, #000 16px); }
     .overlay .cps-tools__row > * { flex: none; }
-    .overlay .cps-tools__row :is(.chip, .input, .select, .btn) { min-height: 44px; }
+    .overlay .cps-tools__row :is(.chip, .input, .select, .btn, .cps-reset) { min-height: 44px; }
     .overlay .cps-tools__row .cps-pct__sign { width: 44px; height: 44px; }
 
     /* -- lists: the segmented control and the search with its round filter share one 44 pt row (Verkoop, Inkoop, TICA);
