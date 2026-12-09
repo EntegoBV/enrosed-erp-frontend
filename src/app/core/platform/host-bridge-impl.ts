@@ -569,6 +569,18 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     }
     global?.ready?.();
 
+    /* `overlay` (P46): open as soon as a sheet is, closed only OVERLAY_HANDOVER_MS after the last one went, and a sheet
+       that opens meanwhile takes the close back unsent. '+' → Sjabloon or '…' → Herinner mij used to send true, false,
+       true a millisecond apart, and the shell showed its strip items, title and tab bar for a frame in between. */
+    let closing: ReturnType<typeof setTimeout> | undefined;
+    const tell = (open: boolean): void => {
+      clearTimeout(closing);
+      this.bridge.overlayShown.set(open);
+      this.bridge.send({ type: 'overlay', open });
+    };
+    /** The navigation under way to another screen (its id), for the overlay's close at its end. */
+    let leaving = 0;
+
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationStart) {
         const from = this.router.url;
@@ -589,6 +601,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
         const named = navInfoDirection(extras?.info);
         /* One screen for the native stack: the sections of /analyses, a joined split (NavHistory.join). */
         const sameScreen = this.history.screenOf(from) === this.history.screenOf(event.url);
+        leaving = sameScreen ? 0 : event.id;
         let direction: HostNavDirection;
         if (event.navigationTrigger === 'popstate') direction = 'pop';
         else if ((extras?.info as { nav?: string } | undefined)?.nav === 'replace') direction = 'replace';
@@ -617,6 +630,10 @@ export class HostBridgeImpl implements HostBridgeImplementation {
           this.bridge.send({ type: 'nav.willChange', direction: 'replace', to: event.urlAfterRedirects });
         }
         this.navStartUrl = null;
+        /* A sheet's row took the person to another screen (the bell's row, an Analyses drill row, the type picker), and
+           no sheet is open there: its chrome comes at once, as before P46, not bare for OVERLAY_HANDOVER_MS (the shell
+           hides the chrome of every screen of the tab while `overlay` is on). The hand-over wait stays for one screen. */
+        if (event.id === leaving && !this.bridge.overlays() && this.bridge.overlayShown()) tell(false);
         this.scheduleFallback();
       } else if (event instanceof NavigationError || event instanceof NavigationSkipped || (event instanceof NavigationCancel
           && event.code !== NavigationCancellationCode.Redirect
@@ -634,22 +651,16 @@ export class HostBridgeImpl implements HostBridgeImplementation {
       }
     });
 
-    /* `overlay` (P46): open as soon as a sheet is, closed only OVERLAY_HANDOVER_MS after the last one went, and a sheet
-       that opens meanwhile takes the close back unsent. '+' → Sjabloon or '…' → Herinner mij used to send true, false,
-       true a millisecond apart, and the shell showed its strip items, title and tab bar for a frame in between. */
+    /* The count drives `overlay` (tell, above). The close checks the count again when it fires: this effect runs a tick
+       after the count changes, so a sheet opened in the last moments of the wait may not have taken the close back yet. */
     const sheetOpen = computed(() => this.bridge.overlays() > 0);
-    let closing: ReturnType<typeof setTimeout> | undefined;
-    const tell = (open: boolean): void => {
-      this.bridge.overlayShown.set(open);
-      this.bridge.send({ type: 'overlay', open });
-    };
     effect(() => {
       const open = sheetOpen();
       untracked(() => {
         clearTimeout(closing);
         const shown = this.bridge.overlayShown();
         if (open && !shown) tell(true);
-        else if (!open && shown) closing = setTimeout(() => tell(false), OVERLAY_HANDOVER_MS);
+        else if (!open && shown) closing = setTimeout(() => { if (!this.bridge.overlays()) tell(false); }, OVERLAY_HANDOVER_MS);
       });
     }, { injector: this.injector });
 
