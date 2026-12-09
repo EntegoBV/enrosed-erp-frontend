@@ -193,7 +193,7 @@
     #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters > .fin-ios-search :is(.ios-search__field, input) { height: 44px; min-height: 44px; }
     /* Two or more accounts: their chips on a line of their own under the search and the filters (UX-08). */
     #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters > .ios-chips + .ios-chips { flex: 1 0 100%; }
-    #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters > .ios-chips { flex: 0 1 auto; min-width: 0; margin: 0; padding-left: 0; }
+    #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-filters > .ios-chips { flex: 999 1 0; min-width: 0; margin: 0; padding-left: 0; }
     #finance-workspace app-bank-movement-panel:not([mode]) > .fin-tx-caption { margin-block: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* A chips row stays only when it has chips, two points above and below. */
     :is(.ios-chips, .chips):not(:has(> :is(button, a, label))) { display: none; }
@@ -257,8 +257,9 @@
     .home-w__figs:is(.home-w__figs--4, .home-w__figs--3) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     app-sales-view :is(.hero-details, .details-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  /* A product model's totals under its name (P37), in the home-screen app only: beside its rail the name was cut; in the
-     app the name shows whole beside the totals and the card stays one row (UX-06). */
+  /* A product model's totals under its name (P37), in the home-screen app only: beside its rail the name was cut. In the
+     app the card keeps one row beside the totals (UX-06); a name too long for it takes a second line, not an ellipsis. */
+  #{duo.$compact}[data-host] app-sales-view .purchase-model__copy > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   #{duo.$compact}:not([data-host]) {
     app-sales-view .purchase-model__head { grid-template-columns: 48px minmax(0, 1fr) 20px; row-gap: 6px; }
     app-sales-view .purchase-model__totals { grid-column: 2; grid-row: 2; }
