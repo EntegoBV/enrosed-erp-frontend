@@ -34,7 +34,6 @@ app-mail-app[data-layout='duo-up'] { --mf-list-w: var(--em-sz-duo-upright-list);
 app-mail-app[data-layout='compact'] { --mf-rail-w: 56px; }
 /* Inside the native host the strip and the tab bar are native: no rail, no tab bar. */
 app-mail-app[data-hosted] { --mf-rail-w: 0px; }
-app-mail-app[data-hosted][data-layout='duo-side'] { --mf-list-w: calc(var(--hinge-x) - var(--safe-l)); }
 
 /* ---- the navigation: a rail */
 app-mail-app app-mail-nav { grid-column: 1; grid-row: 1; position: relative; z-index: 4; min-width: 0; min-height: 0; }
@@ -52,7 +51,7 @@ app-mail-app .mn__item .mi { width: 22px; height: 22px; }
 app-mail-app .mn__glyph { position: relative; display: grid; place-items: center; }
 app-mail-app .mn__item:active { background: var(--em-c-pressed); transform: scale(var(--em-press-scale)); }
 app-mail-app .mn__item.is-on { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
-app-mail-app .mn__item:focus-visible, app-mail-app .mn__brand:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-mail-app :is(.mn__item, .mn__brand):focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
 app-mail-app .mn__label { display: none; }
 app-mail-app .mn__count { position: absolute; top: -6px; left: calc(100% - 7px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--em-r-capsule);
   background: var(--em-c-accent); color: var(--em-c-on-accent); box-shadow: 0 0 0 2px var(--em-c-rail);
@@ -62,7 +61,7 @@ app-mail-app .mn__dot { position: absolute; top: -2px; right: -3px; width: 8px; 
   app-mail-app .mn__item:not(.is-on):hover { background: var(--em-c-hover); }
   app-mail-app .mn__item::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; z-index: 5; height: 28px; padding: 0 10px;
     border-radius: var(--em-r-capsule); background: var(--em-c-ink); color: var(--em-c-on-accent); font: var(--em-fw-regular) var(--em-fs-caption)/28px var(--em-font);
-    white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(-50%); transition: opacity var(--em-t-quick) var(--em-ease) 0s; }
+    white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(-50%); transition: opacity var(--em-t-quick) var(--em-ease); }
   app-mail-app .mn__item:hover::after { opacity: 1; transition-delay: 400ms; }
 }
 /* compact: glyphs only, no brand (the height is short). */
@@ -177,6 +176,8 @@ app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a)
 app-mail-app .mail-main:not(:has(app-mail-frame)) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; --bg: var(--em-c-surface); }
 app-mail-app[data-nav='tabs'] .mail-main:not(:has(app-mail-frame)) { --tabbar-h: 72px; }
 app-mail-app :is(.ios-tabbar, .ios-accessory) { display: none !important; }
+/* Relaties' round-8 split on the open Duo held sideways: its list ends on the fold, after the rail (it counted from 0). */
+app-mail-app[data-layout='duo-side'][data-nav] .ios-page.crm-phone.crm--split { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); }
 app-mail-app .mf-chat { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; position: static;
   --ibx-pane-bg: var(--em-c-ground); background: var(--em-c-ground) var(--em-wallpaper) 0 0 / var(--em-wallpaper-size); }
 app-mail-app[data-panes='1'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t); background: var(--em-c-ground); }
@@ -188,11 +189,10 @@ app-mail-app .mf-chat .ibx-ch__back { flex: none; margin-left: -8px; }
 app-mail-app .mf-chat .ibx-outbox { display: grid; gap: var(--em-sp-4); margin: 0 0 var(--em-sp-8); padding: 0; list-style: none; }
 app-mail-app .mf-chat .ibx-outbox__line { display: flex; align-items: center; justify-content: flex-end; gap: var(--em-sp-8); min-width: 0;
   color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-app-mail-app .mf-chat .ibx-outbox__text { min-width: 0; overflow: hidden; color: var(--em-c-ink2); font-weight: var(--em-fw-regular); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .mf-chat .ibx-outbox__text { min-width: 0; overflow: hidden; font-weight: var(--em-fw-regular); text-overflow: ellipsis; white-space: nowrap; }
 app-mail-app .mf-chat :is(.ibx-outbox__btn, .ibx-outbox__word) { flex: none; display: inline-flex; align-items: center; height: var(--em-sz-state-line); padding: 0 10px;
-  border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-accent-deep); font: inherit; }
-app-mail-app .mf-chat .ibx-outbox__btn { border: 0; cursor: pointer; }
-app-mail-app .mf-chat .ibx-outbox__word { color: var(--em-c-ink2); }
+  border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); font: inherit; }
+app-mail-app .mf-chat .ibx-outbox__btn { border: 0; cursor: pointer; color: var(--em-c-accent-deep); }
 app-mail-app .mf-chat .ibx-outbox__word--bad { color: var(--em-c-danger); }
 app-mail-app .mf-chat .ibx-outbox__word--amber { color: var(--em-c-amber); }
 /* The old chat's texts on the wallpaper and on its ground-tinted head take ink2 (reference 2.6, contrast rules 1 and 3;

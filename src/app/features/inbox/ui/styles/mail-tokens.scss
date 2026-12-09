@@ -224,6 +224,9 @@ app-mail-app {
   --rose: var(--em-c-accent); --rose-dark: var(--em-c-accent-deep); --rose-soft: var(--em-c-accent-soft);
   --accent: var(--em-c-accent); --line: var(--em-c-hairline); --line-strong: var(--em-c-hairline-strong);
   color-scheme: light;
+  /* The mail draws its own rail: the ERP's rail lane (styles/nav-rail.scss adds it to --safe-l / --safe-r on the body
+     while a kit .ios-tabbar is in the page) never applies inside. */
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
 }
 
 /* Outside app-mail-app (web-architecture 3.2). Their colours are the token file's literal values, named:
