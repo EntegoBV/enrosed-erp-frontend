@@ -1,0 +1,164 @@
+/* Round 8 (2026-12-09, P12/P13): the two editors on the open Duo held sideways, in the app and in the home-screen app.
+   Until now they kept the wide phone's 760 px column centred on the page, so the hinge ran through the fields, the
+   steps and the dock. Now two pages meet on the hinge, with the phone's own components and touch sizes (Emre: "niet per
+   se dezelfde schermen als desktop, maar niet gelijk mobiel"):
+   - the first page holds what says where you are: the quote's dark card and its four steps, the product's card and its
+     four tabs, as vertical lists of 54 px rows. The card scrolls with the page; the list then sticks under the bar,
+     so the next step is always one tap away. The bands host.scss draws behind the phone's step and tab bars
+     (::before, 100vw wide) go: a list in the first page is no bar across the window.
+   - the second page holds the form of the step or tab, as the folded phone shows it, and the dock (the arrows and the
+     step, in the home-screen app also Opslaan), 16 px inside that page and 12 px above the home indicator.
+   Floats, not a grid, as in round 5's sales document (_sales-doc.scss): the page's padding moves its flow past the hinge,
+   the first page's blocks float back with a negative margin (their margin box has no width, so nothing in the second
+   page makes room for them), and a float can stick for the whole page where a grid area would hold it in place. The
+   window stays the one scroller; no transform, filter or contain on an ancestor of a sheet or the dock.
+   The quote uses the read view's widths (the page's padding is the first column + 12 px), so Bewerken and back keep the
+   same two pages; the product uses its view's (the first column's cards 16 px off the hinge, the second's 16 px).
+   Only the phone template's classes; the desk and the other poses are untouched. */
+@use '../duo';
+
+/* The first column, from the content's left edge (the rail's lane is body's --safe-l): computed in each rule. */
+$c1: calc(var(--hinge-x) - var(--safe-l, 0px));
+
+@media screen {
+  #{duo.$side} {
+    /* ---- the quote editor: /sales/:id/edit (and /sales/new) */
+    /* Loaded only: the loading and error states keep their own centred column. */
+    app-sales-editor:has(> .sales-page) { --page-col: 100%; }
+    /* The view's top too (2 px + the 12 px of the card's margin under the bar), so Bewerken moves nothing. */
+    app-sales-editor .content.sales-page.erp-workspace--sales { padding-top: 2px; padding-left: calc(#{$c1} + 12px); }
+    app-sales-editor .quote-hero.erp-workspace__hero {
+      float: left;
+      width: calc(#{$c1} - 24px);
+      margin: 12px 0 0 calc(-1 * #{$c1});
+    }
+    /* The status button's screen-reader words ('Geschiedenis tonen') sit at the card's start, not running on over the hinge. */
+    app-sales-editor .quote-hero .history-button > .sr-only { top: 0; left: 0; }
+    /* The steps: out of the phone's grid (a grid area would hold them in place), a float under the card that sticks. */
+    app-sales-editor .workflow-layout.erp-workspace__layout { display: block; }
+    app-sales-editor .workflow-layout > .workflow-nav.workflow-nav.erp-workspace__section-nav {
+      float: left;
+      clear: left;
+      position: sticky;
+      top: calc(var(--duo-stick-t) + 8px);
+      grid-auto-flow: row;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      width: calc(#{$c1} - 24px);
+      max-width: none;
+      margin: 12px 0 0 calc(-1 * #{$c1});
+      padding: 6px;
+      /* the pill as at rest, stuck or not: the app's stuck band (host.scss) is a bar across the window */
+      border: 1px solid rgb(255 255 255 / 70%);
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--surface) 76%, transparent);
+      box-shadow: 0 10px 28px rgb(26 22 20 / 8%), inset 0 0 0 1px rgb(26 22 20 / 5%);
+      backdrop-filter: blur(20px) saturate(1.4);
+      -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    }
+    app-sales-editor .workflow-layout > .workflow-nav.workflow-nav.erp-workspace__section-nav::before { display: none; }
+    /* A row: the number or its mark, the step and its one-line hint (workflowHint). The step in view is tinted. */
+    app-sales-editor .workflow-nav.workflow-nav.erp-workspace__section-nav button {
+      min-height: 54px;
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: 14px;
+      font-size: 14px;
+      text-align: left;
+    }
+    app-sales-editor .workflow-nav.workflow-nav.erp-workspace__section-nav button > .workflow-nav__mark { width: 26px; height: 26px; font-size: 11.5px; }
+    app-sales-editor .workflow-nav.workflow-nav.erp-workspace__section-nav .workflow-nav__copy { justify-items: start; gap: 3px; text-align: left; }
+    app-sales-editor .workflow-nav.workflow-nav.erp-workspace__section-nav .workflow-nav__copy small { font-size: 12px; }
+    app-sales-editor .workflow-nav.workflow-nav.erp-workspace__section-nav .workflow-nav__active { background: var(--rose-soft); box-shadow: none; }
+    /* The dock in the second page (in the app host.scss leaves it the arrows and the step: Opslaan is in the strip). */
+    app-sales-editor .sales-mobile-dock.erp-workspace__mobile-dock {
+      right: calc(env(safe-area-inset-right, 0px) + 16px);
+      bottom: calc(var(--safe-b) + 12px);
+      left: calc(var(--hinge-x) + 16px);
+      max-width: none;
+      margin: 0;
+    }
+
+    /* ---- the product editor: /products/:id/edit and /products/new (#product-editor-workspace) */
+    #product-editor-workspace:has(> .product-editor-page) { --page-col: 100%; }
+    /* The card: the photo, the colour and size, the SKU with the colour arrows, then the price and the stock as two
+       figures. Its margin box runs to the page's edge, so the form's padding keeps it clear. */
+    #product-editor-workspace .product-mobile-identity.product-mobile-identity {
+      float: left;
+      grid-template-columns: 72px minmax(0, 1fr);
+      gap: 12px 14px;
+      width: calc(#{$c1} - 32px);
+      min-height: 0;
+      margin: 12px 0 0 16px;
+      padding: 14px 16px 12px;
+      border-radius: var(--ios-radius, 22px);
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgb(26 22 20 / 4%);
+    }
+    #product-editor-workspace .product-mobile-identity .product-mobile-photo { width: 72px; height: 72px; border-radius: 16px; }
+    #product-editor-workspace .product-mobile-identity .product-mobile-variant > strong { font-size: 16px; }
+    #product-editor-workspace .product-mobile-identity .product-mobile-metrics.product-mobile-metrics {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding-top: 10px;
+      border-top: .5px solid var(--ios-sep);
+    }
+    #product-editor-workspace .product-mobile-identity .product-mobile-metrics > button {
+      justify-items: start;
+      min-width: 0;
+      margin: 0;
+      padding: 0 0 0 14px;
+      text-align: left;
+    }
+    #product-editor-workspace .product-mobile-identity .product-mobile-metrics > button:first-child { padding-left: 0; }
+    #product-editor-workspace .product-mobile-identity .product-mobile-metrics small { font-size: 12px; }
+    #product-editor-workspace .product-mobile-identity .product-mobile-metrics b { font-size: 17px; white-space: normal; overflow-wrap: anywhere; }
+    /* The form in the second page; the tabs float back under the card and stick. */
+    #product-editor-workspace .content.product-editor-page { padding-top: 12px; padding-right: 16px; padding-left: calc(#{$c1} + 16px); }
+    #product-editor-workspace .product-editor-page > .subnav.subnav.erp-workspace__nav {
+      float: left;
+      clear: left;
+      top: calc(var(--duo-stick-t) + 8px);
+      width: calc(#{$c1} - 32px);
+      margin: 12px 0 0 calc(-1 * #{$c1});
+      padding: 0;
+    }
+    #product-editor-workspace .product-editor-page > .subnav.subnav.erp-workspace__nav::before { display: none; }
+    #product-editor-workspace .product-editor-page > .subnav.subnav.erp-workspace__nav .product-mobile-tabs.product-mobile-tabs {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+      height: auto;
+      padding: 4px;
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--ink) 7%, var(--bg));
+    }
+    #product-editor-workspace .product-mobile-tabs.product-mobile-tabs button {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 12px;
+      min-height: 52px;
+      padding: 0 14px;
+      border-radius: 16px;
+      font-size: 15px;
+    }
+    /* Two fields side by side only while each keeps 150 px; the four measures two by two. */
+    #product-editor-workspace .editor-canvas .identity-layout__main { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    #product-editor-workspace .editor-canvas .identity-layout__measurements .measure-grid--4,
+    #product-editor-workspace .editor-canvas .measure-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* The home-screen app's own bar runs over both pages: its title centres over the first (the buttons' track ends 24 px
+       before the hinge), as web-canvas does for the kit's bars. */
+    #product-editor-workspace .product-mobile-header { grid-template-columns: auto minmax(0, 1fr) minmax(auto, calc(100% + var(--safe-l, 0px) + 24px - var(--hinge-x))); }
+    #product-editor-workspace .product-mobile-header > .product-mobile-actions { justify-self: end; }
+    /* The dock (the home-screen app's; the app's Opslaan is in the strip) in the second page. */
+    #product-editor-workspace .product-editor-dock.product-editor-dock {
+      right: calc(env(safe-area-inset-right, 0px) + 16px);
+      left: calc(var(--hinge-x) + 16px);
+      max-width: none;
+      margin: 0;
+      border-radius: 25px;
+    }
+  }
+}

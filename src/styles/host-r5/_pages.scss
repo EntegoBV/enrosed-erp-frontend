@@ -1,0 +1,196 @@
+/* Round 8 (2026-12-09, P12/P13/P49): the seven remaining pages on the open Duo held sideways, in the app and in the
+   home-screen app: Agenda, Documenten & media, Palletberekening, Instellingen, TICA, Website and Douane. They kept the
+   wide phone's 760 px column centred on the page, so the hinge ran through the Agenda's Thursday, the photo tiles, the
+   fields and the card text. Each page now spans the window (--page-col: 100% on its host) and two pages meet on the
+   hinge (Emre: "niet per se dezelfde schermen als desktop, maar niet gelijk mobiel"): the phone's own components and
+   touch sizes, the cards of the first column 16 px off the hinge, those of the second 16 px past it, 16 px from the
+   page's edges, nothing on the hinge and nothing that scrolls sideways.
+   - Agenda: the month in the first column, sticky under the bar; Dag / Komend / Taken and the lists in the second.
+     The folded week (the strip that took over once the month scrolled away) goes: the month stays in view.
+   - Documenten & media: Recent in the first column as a grid of its ten newest, Mappen and the rest in the second; the
+     sub-bar stays one band (the kinds left, the search right). Inside a folder, in Recent and Archief a list runs on
+     both pages, row by row, each column its own card, and Tegels keep one tile size on both pages with the gutter on
+     the hinge. The file screen keeps the phone's column.
+   - Palletberekening: the tiles and the cards in the first column, the result and the pallet settings in the second,
+     sticky (pallet-calculator-page.ts renders the settings in this pose, as the desk does).
+   - Instellingen: the company and Bedrijf in the first column, the other groups in the second.
+   - TICA: the switch, the period chips, the notices and an empty day in the first column; the search, the day's sales,
+     the TICA-voorraad card and the settlements in the second.
+   - Website: the status and the four figures in the first column; Te doen and Recent gewijzigd in the second.
+   - Douane: the TARIC warning, the 'zonder HS-code' line and the footnote in the first column; the search and the tariff
+     rows in the second.
+   Floats where a page's flow decides (a block floats back into the first column and the window stays the one scroller),
+   a grid where the parts are few and fixed (Douane, the pallet page's own areas); no transform, filter or contain on an
+   ancestor of a sheet or a fixed bar. An empty, failed or loading list stands in the first column (P49). The page
+   stylesheets these screens use (home-agenda.scss, files-phone.scss, tica-page.scss, douane.scss, ...) stay as they are:
+   the pose's selector outranks them here. */
+@use '../duo';
+
+/* The first column, from the content's left edge (the rail's lane is body's --safe-l): computed in each rule. */
+$c1: calc(var(--hinge-x) - var(--safe-l, 0px));
+/* Documenten & media: the hub (with the Recent shelf) and the list screens; not the file screen (app-files-inspector). */
+$files: '#files-workspace .files-phone:not(:has(app-files-inspector))';
+$hub: '#files-workspace .files-phone:has(.files-shelf)';
+$list: '#{$files}:not(:has(.files-shelf))';
+/* Instellingen: the overview only (its other views are pushed screens of their own). */
+$set: 'app-settings-page:has(app-settings-overview:not([hidden]) .set-phone)';
+/* A block that stands in the first column, 16 px off the page's edge and the hinge: $left is its margin from its
+   parent's content edge ($right reaches the hinge with the kit's inset, so its margin box is the whole column). */
+@mixin first-column($left: 16px, $right: 16px) {
+  float: left;
+  clear: left;
+  width: calc(#{$c1} - 32px);
+  max-width: none;
+  margin-right: $right;
+  margin-left: $left;
+}
+
+@media screen {
+  #{duo.$side} {
+    :is(app-agenda-page, app-pallet-calculator-page, app-tica-page, app-website-admin-page, app-douane-page) { --page-col: 100%; }
+    #{$files} { --page-col: 100%; }
+    #{$set} { --page-col: 100%; }
+
+    /* ---- Agenda (/dashboard/agenda) */
+    .ios-page.home-agenda { display: flow-root; }
+    .home-agenda > :is(.ios-banner, .home-agenda__card) { @include first-column; }
+    .home-agenda > .home-agenda__card { position: sticky; top: calc(var(--duo-stick-t) + 8px); }
+    .home-agenda > .home-agenda__seg { margin-left: calc(#{$c1} + 16px); }
+    .home-agenda > .home-agenda__panel { margin-left: #{$c1}; }
+    .home-agenda .home-agenda__fold { display: none; }
+    .home-agenda > .home-agenda__seg.is-covered { visibility: visible; }
+
+    /* ---- Documenten & media (/files) */
+    #{$files} { display: flow-root; }
+    #{$files} .files-phone__subbar { grid-template-columns: calc(#{$c1} - 32px) minmax(0, 1fr); column-gap: 32px; }
+    #{$files} .files-phone__subbar > .ios-search { grid-area: 1 / 2; }
+    #{$files} .files-phone__subbar > .files-phone__kinds { grid-area: 1 / 1; }
+    /* The hub: Recent four across at the phone shelf's size, three rows for the ten newest, no sideways scroll. */
+    #{$hub} > .ios-section:has(> .files-shelf) { float: left; clear: left; width: #{$c1}; }
+    #{$hub} > .ios-section:not(:has(> .files-shelf)) { margin-left: #{$c1}; }
+    #{$hub} > .ios-section > .files-shelf {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      gap: 12px 10px;
+      overflow: visible;
+      scroll-snap-type: none;
+    }
+    #{$hub} > .ios-section > .files-shelf > .files-shelf__empty { grid-column: 1 / -1; }
+    #{$hub} > .ios-section > .files-shelf :is(.files-shelf__cell, .files-shelf__item) { width: auto; min-width: 0; }
+    #{$hub} > .ios-section > .files-shelf .files-shelf__item > :is(img, .files-ext, .skel) { width: 100%; height: auto; aspect-ratio: 1; }
+    /* A name takes two lines and its place one, wrapped inside the tile instead of running on under an ellipsis. */
+    #{$hub} > .ios-section > .files-shelf :is(.files-shelf__name, .files-shelf__where) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; white-space: normal; overflow-wrap: anywhere; }
+    #{$hub} > .ios-section > .files-shelf .files-shelf__name { -webkit-line-clamp: 2; }
+    /* A list screen: a notice and an empty state in the first column; a list on both pages, row by row, the gutter on
+       the hinge and each column its own card (a row ends before the hinge or starts after it). */
+    #{$list} > .ios-banner { max-width: calc(#{$c1} - 32px); }
+    #{$list} > .ios-section__foot { max-width: calc(#{$c1} - 64px); }
+    #{$list} > .ios-empty { max-width: #{$c1}; }
+    #{$list} > .ios-section > .ios-group:not(.files-phone__skel) {
+      display: grid;
+      grid-template-columns: calc(#{$c1} - 32px) minmax(0, 1fr);
+      column-gap: 32px;
+      overflow: visible;
+      border-radius: 0;
+      background: none;
+    }
+    #{$list} > .ios-section > .ios-group:not(.files-phone__skel) > * { background: var(--surface); }
+    #{$list} > .ios-section > .ios-group:not(.files-phone__skel) > :nth-child(-n + 2) { border-top-left-radius: var(--ios-radius); border-top-right-radius: var(--ios-radius); }
+    #{$list} > .ios-section > .ios-group:not(.files-phone__skel) > :nth-last-child(-n + 2) { border-bottom-right-radius: var(--ios-radius); border-bottom-left-radius: var(--ios-radius); }
+    #{$list} > .ios-section > .ios-group:not(.files-phone__skel) > :nth-child(2)::before { display: none; }
+    /* A row's place, size and date: one line, wrapped in its column instead of running on under an ellipsis. */
+    #{$list} > .ios-section > .ios-group .ios-cell__sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; white-space: normal; overflow-wrap: anywhere; }
+    /* Tegels: one tile size on both pages, four across the first (it ends 16 px before the hinge) and three across the
+       second; the 12 px track between them, with the gaps the 32 px gutter, is skipped. */
+    #{$list} > .ios-section > .files-tiles {
+      --t: calc((var(--hinge-x) - 62px) / 4);
+      grid-template-columns: repeat(4, var(--t)) 12px repeat(3, var(--t));
+      gap: 12px 10px;
+    }
+    #{$list} > .ios-section > .files-tiles > :nth-child(7n + 5) { grid-column-start: 6; }
+    #{$list} > .ios-section > .files-tiles .files-tiles__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+
+    /* ---- Palletberekening (/palletberekening): its own areas (the container query's), the tracks on the hinge. */
+    app-pallet-calculator-page .content.pc { padding-right: 16px; }
+    app-pallet-calculator-page .pc-gap { max-width: calc(#{$c1} - 28px); }
+    app-pallet-calculator-page .pc-grid {
+      display: grid;
+      grid-template-columns: calc(#{$c1} - 28px) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas: 'find side' 'list side';
+      align-items: start;
+      gap: 14px 32px;
+    }
+    app-pallet-calculator-page .pc-find { grid-area: find; }
+    app-pallet-calculator-page .pc-list { grid-area: list; }
+    app-pallet-calculator-page .pc-side {
+      grid-area: side;
+      position: sticky;
+      top: calc(var(--duo-stick-t) + 8px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    app-pallet-calculator-page .pc-side > .pc-sum { order: -2; }
+    /* The settings stand on the page now (the phone has them in a sheet): their segmented options and the switch reach
+       44 px for a finger, in the space around them, so nothing moves. */
+    app-pallet-calculator-page .pc-side .ios-seg__opt { margin-block: -7px; }
+    app-pallet-calculator-page .pc-side .ios-switch { box-sizing: content-box; margin-block: -7px; border: 7px solid transparent; background-clip: padding-box; }
+    /* The product groups wrap in the first column instead of scrolling sideways over the hinge (P35's rule). */
+    app-pallet-calculator-page .pb-chips { flex-wrap: wrap; overflow: visible; }
+
+    /* ---- Instellingen (/settings) */
+    #{$set} .set-phone { display: flow-root; }
+    #{$set} .set-phone > :is(.set-phone__id, .ios-section:first-of-type) { @include first-column(4px, 0px); }
+    #{$set} .set-phone > .ios-section:not(:first-of-type) { margin-right: 4px; margin-left: calc(#{$c1} + 4px); }
+
+    /* ---- TICA (/tica), both tabs: the settlements' parts join the page's flow (display: contents). */
+    app-tica-page .content.tl.tl--phone { display: flow-root; }
+    app-tica-page .tl--phone app-tica-settlements { display: contents; }
+    app-tica-page .tl--phone > .tl-tabs,
+    app-tica-page .tl--phone > .tl-panel > :is(.tl-ichips, .ios-banner, .ios-empty, app-load-error),
+    app-tica-page .tl--phone app-tica-settlements > :is(.ios-banner, div:has(> .ios-empty), div:has(> app-load-error)) { @include first-column(4px, 0px); }
+    app-tica-page .tl--phone > .tl-panel > .tl-ichips { flex-wrap: wrap; }
+    app-tica-page .tl--phone > .tl-isearch,
+    app-tica-page .tl--phone > .tl-panel > :is(.tl-loading, .tl-section, .tl-stock),
+    app-tica-page .tl--phone app-tica-settlements > :is(.tl-busy, .tl-loading, .tl-section, .tl-import) { margin-left: calc(#{$c1} + 4px); }
+    app-tica-page .tl--phone :is(.tl-panel, app-tica-settlements) > .tl-foot { margin-left: calc(#{$c1} + 20px); }
+
+    /* ---- Website (/website): the sync banner and the to-do list's hosts are display: contents. */
+    .ios-page.ws-ios { display: flow-root; }
+    .ws-ios > app-website-sync-status > .ios-banner,
+    .ws-ios > .ios-widgets { @include first-column; }
+    .ws-ios > :is(app-website-translation-queue, app-website-recent) > .ios-section { margin-left: #{$c1}; }
+
+    /* ---- Douane (/douane): a grid of few parts. The warning spans the rows of the search and the first tariffs; the
+       'zonder HS-code' line and the footnote follow it in the first column, the rows run in the second. */
+    app-douane-page .content.dt.dt--phone {
+      --ios-inset: 0px;
+      display: grid;
+      grid-template-columns: calc(#{$c1} - 32px) minmax(0, 1fr);
+      grid-template-rows: auto auto auto 1fr;
+      align-items: start;
+      column-gap: 32px;
+      padding-right: 16px;
+      padding-left: 16px;
+    }
+    app-douane-page .dt--phone > .dt-ibanner { grid-area: 1 / 1 / span 2; }
+    app-douane-page .dt--phone > .dt-isearch { grid-area: 1 / 2; }
+    app-douane-page .dt--phone > .dt-loading { grid-area: 2 / 2 / span 3; }
+    app-douane-page .dt--phone > :is(app-load-error, .ios-empty) { grid-area: 3 / 1 / span 2; }
+    app-douane-page .dt--phone > .ios-section { display: contents; }
+    app-douane-page .dt--phone > .ios-section > .ios-group { grid-area: 2 / 2 / span 3; }
+    app-douane-page .dt--phone > .ios-section > .dt-notes { grid-area: 3 / 1; }
+    app-douane-page .dt--phone > .ios-section > .ios-section__foot { grid-area: 4 / 1; }
+  }
+
+  /* Tegels beside the home-screen app's rail (its lane in --safe-l: the pages with a kit tab bar, nav-rail.scss): the
+     first column holds three, right-aligned to the gutter (the first track takes what is left). */
+  #{duo.$side}[data-nav-rail] body:has(.ios-tabbar) #{$list} > .ios-section > .files-tiles {
+    grid-template-columns: calc(#{$c1} - 62px - 3 * var(--t)) repeat(3, var(--t)) 12px repeat(3, var(--t));
+  }
+  #{duo.$side}[data-nav-rail] body:has(.ios-tabbar) #{$list} > .ios-section > .files-tiles > :nth-child(n) { grid-column-start: auto; }
+  #{duo.$side}[data-nav-rail] body:has(.ios-tabbar) #{$list} > .ios-section > .files-tiles > :nth-child(6n + 1) { grid-column-start: 2; }
+  #{duo.$side}[data-nav-rail] body:has(.ios-tabbar) #{$list} > .ios-section > .files-tiles > :nth-child(6n + 4) { grid-column-start: 6; }
+}
