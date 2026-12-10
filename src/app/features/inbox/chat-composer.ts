@@ -1208,7 +1208,7 @@ export class ChatComposer {
     const items: MailMenuItem[] = [{ id: 'file', label: 'Bestanden', iconName: 'clip' }];
     if (this.templates().length) items.push({ id: 'template', label: 'Sjabloon', iconName: 'file', children: this.templateItems() });
     items.push({ id: 'new', label: 'Nieuw onderwerp', iconName: 'compose', disabled: this.isNew() && this.target() === 'new' });
-    items.push({ id: 'details', label: 'Details', hint: 'Aan, Cc, Van', iconName: 'person' });
+    items.push({ id: 'details', label: 'Details', iconName: 'person' });
     if (this.ai() && this.answerable() && this.body().trim()) items.push({ id: 'draft', label: 'Concept van Claude', hint: 'met je tekst', iconName: 'sparkle' });
     if (this.asides()) {
       items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
