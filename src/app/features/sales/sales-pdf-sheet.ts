@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LANGUAGES, LanguageCode } from '../../core/api/models';
+import { LANGUAGES, LanguageCode, type LoadRecordView, type LoadUnit, type Product, type SalesOrderView } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import {
   NormalizedPackingSlipPdfOptions,
@@ -18,12 +18,18 @@ import {
   SalesPdfOptions,
   normalizePackingSlipPdfOptions,
   rememberPackingSlipDesign,
+  rememberPackingSlipLayout,
   rememberedPackingSlipDesign,
+  rememberedPackingSlipLayout,
   normalizeSalesPdfOptions,
 } from '../../core/api/sales-pdf-options';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import { Sheet, Ui } from '../../shared/ui';
+import { LoadRecordEditor } from './load-record-editor';
+import { orderedProducts, packingUnits, palletsOnSlip, recordWarnings, sourceText, unitLine } from './load-record-model';
+import { OrderPallets3d } from './order-pallets-3d';
+import { carrierWords } from './pallet-calculator-model';
 
 export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
 
@@ -31,7 +37,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
 @Component({
   selector: 'app-sales-pdf-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet],
+  imports: [FormsModule, LoadRecordEditor, OrderPallets3d, Sheet],
   template: `
     <app-sheet [title]="sheetTitle()" (closed)="close()">
       <div body>
@@ -337,6 +343,60 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
               >
             </div>
           </fieldset>
+          @if (palletsShown()) {
+            <div class="options-heading"><strong>Vorm</strong></div>
+            <fieldset class="pdf-option-group packing-options">
+              <div class="option-grid">
+                <label class="pdf-option pdf-option--extra"
+                  ><input
+                    type="radio"
+                    name="packing-layout"
+                    [checked]="packingOptions().layout === 'combined'"
+                    [disabled]="busy()"
+                    (change)="patchPacking({ layout: 'combined' })"
+                  />
+                  <span><b>Eén pakbon</b><small>Per {{ words().one }} gegroepeerd in één document.</small></span></label
+                >
+                <label class="pdf-option pdf-option--extra"
+                  ><input
+                    type="radio"
+                    name="packing-layout"
+                    [checked]="packingOptions().layout === 'per-pallet'"
+                    [disabled]="busy()"
+                    (change)="patchPacking({ layout: 'per-pallet' })"
+                  />
+                  <span
+                    ><b>Per {{ words().one }} een blad</b
+                    ><small>Eerst een overzicht, dan elke {{ words().one }} op een eigen blad.</small></span
+                  ></label
+                >
+              </div>
+            </fieldset>
+            <div class="options-heading">
+              <strong>{{ words().list }} op de pakbon</strong>
+              <small>{{ record() === undefined ? 'Laden…' : recordFailed() ? 'Laadindeling niet geladen' : source() }}</small>
+            </div>
+            <div class="lr">
+              @if (record() !== undefined) {
+                @if (listed().length) {
+                  <ul class="lr-list">
+                    @for (line of listed(); track $index) { <li>{{ line }}</li> }
+                    @if (packing().units.length > listed().length) {
+                      <li class="lr-more">en nog {{ packing().units.length - listed().length }}</li>
+                    }
+                  </ul>
+                }
+                @for (note of warnings(); track $index) { <p class="lr-warn">{{ note }}</p> }
+                <div class="lr-actions">
+                  <button class="btn btn--sm" type="button" [disabled]="busy() || recordFailed()" (click)="editorOpen.set(true)">Aanduiden</button>
+                  <button class="btn btn--sm" type="button" [disabled]="busy() || recordFailed() || !packing().units.length" (click)="view3d.set(true)">In 3D</button>
+                  @if (record()) {
+                    <button class="btn btn--sm lr-clear" type="button" [disabled]="busy() || clearing()" (click)="clearRecord()">Laadindeling wissen</button>
+                  }
+                </div>
+              }
+            </div>
+          }
           <div class="options-heading">
             <strong>Extra productinformatie</strong>
             <small>Standaard uit; de pakbon gebruikt automatisch de klanttaal.</small>
@@ -365,6 +425,16 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
               >
             </div>
           </fieldset>
+        }
+        @if (orderView(); as data) {
+          @if (editorOpen()) {
+            <app-load-record-editor [view]="data" [record]="record() ?? null" [products]="products()"
+                                    (saved)="recordChanged($event)" (closed)="editorOpen.set(false)" />
+          }
+          @if (view3d()) {
+            <app-order-pallets-3d [view]="data" [products]="products()" [record]="record() ?? null"
+                                  (saved)="recordChanged($event)" (closed)="view3d.set(false)" />
+          }
         }
       </div>
 
@@ -628,6 +698,42 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
       .packing-options {
         margin-top: 9px;
       }
+      .lr {
+        display: grid;
+        gap: 8px;
+        margin-top: 9px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: var(--surface-2);
+      }
+      .lr-list {
+        display: grid;
+        gap: 2px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .lr-more {
+        color: var(--muted);
+      }
+      .lr-warn {
+        margin: 0;
+        color: var(--warn);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .lr-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .lr-clear {
+        margin-left: auto;
+        color: var(--danger);
+      }
       .save-warning,
       .download-error {
         display: flex;
@@ -712,6 +818,10 @@ export class SalesPdfSheet implements OnInit {
   readonly dirty = input(false);
   readonly saving = input(false);
   readonly initialChoice = input<SalesPdfChoice | null>(null);
+  /** The order as last saved, for the pakbon's pallets (laadindeling, 2026-12-10); without it the sheet shows none. */
+  readonly orderView = input<SalesOrderView | null>(null, { alias: 'view' });
+  /** The catalogue: omdoos sizes for 3D, names of products no longer on the order. */
+  readonly products = input<readonly Product[]>([]);
   readonly closed = output<void>();
   readonly saveRequested = output<void>();
 
@@ -720,8 +830,33 @@ export class SalesPdfSheet implements OnInit {
   readonly choice = signal<SalesPdfChoice | null>(null);
   readonly documentOptions = signal<NormalizedSalesPdfOptions>(normalizeSalesPdfOptions());
   readonly packingOptions = signal<NormalizedPackingSlipPdfOptions>(
-    normalizePackingSlipPdfOptions({ design: rememberedPackingSlipDesign() }),
+    normalizePackingSlipPdfOptions({ design: rememberedPackingSlipDesign(), layout: rememberedPackingSlipLayout() }),
   );
+  /** The order's laadindeling: undefined until fetched (when the pakbon opens), null when there is none. */
+  readonly record = signal<LoadRecordView | null | undefined>(undefined);
+  readonly recordFailed = signal(false);
+  private recordAsked = false;
+  readonly clearing = signal(false);
+  readonly editorOpen = signal(false);
+  readonly view3d = signal(false);
+  /** The pallets section: a document with goods on pallets (no credit note, no loose cartons). */
+  readonly palletsShown = computed(() => {
+    const view = this.orderView();
+    return !!view && !this.creditNote() && palletsOnSlip(view);
+  });
+  readonly words = computed(() => carrierWords(this.orderView()?.order.palletProfile));
+  /** What the pakbon prints: the laadindeling, the order's own pallets, or the automatic ones. */
+  readonly packing = computed(() => {
+    const view = this.orderView();
+    return view ? packingUnits(view, this.record() ?? null) : { source: 'none' as const, units: [] as LoadUnit[] };
+  });
+  readonly source = computed(() => sourceText(this.packing().source, this.record() ?? null, this.words()));
+  /** "Pallet 1 · 3 producten · 42 omdozen", the first eight. */
+  readonly listed = computed(() => this.packing().units.slice(0, 8).map(unitLine));
+  readonly warnings = computed(() => {
+    const view = this.orderView();
+    return view && this.packing().source === 'record' ? recordWarnings(this.packing().units, orderedProducts(view)) : [];
+  });
   readonly documentBusy = signal(false);
   readonly packingBusy = signal(false);
   readonly busy = computed(() => this.documentBusy() || this.packingBusy());
@@ -758,6 +893,50 @@ export class SalesPdfSheet implements OnInit {
     if (!this.dirty() && this.initialChoice()) this.choice.set(this.initialChoice());
     /* A credit note has no packing slip: skip straight to its settings. */
     if (this.creditNote() && this.choice() !== 'DOCUMENT') this.choice.set('DOCUMENT');
+    if (this.choice() === 'PACKING_SLIP') this.askRecord();
+  }
+
+  /** The laadindeling, once, when the pakbon's settings open. */
+  private askRecord(): void {
+    const view = this.orderView();
+    if (this.recordAsked || !view || !this.palletsShown()) return;
+    this.recordAsked = true;
+    this.sales.loadRecord(view.order.id).then((record) => this.record.set(record), () => {
+      this.recordFailed.set(true);
+      this.record.set(null);
+    });
+  }
+
+  /** Kept from Aanduiden or 3D (or the newest after a conflict): the list follows. */
+  recordChanged(record: LoadRecordView | null): void {
+    this.record.set(record);
+    this.recordFailed.set(false);
+  }
+
+  /** Laadindeling wissen, with an undo that puts the same units back. */
+  async clearRecord(): Promise<void> {
+    const view = this.orderView();
+    const record = this.record();
+    if (!view || !record || this.clearing()) return;
+    this.clearing.set(true);
+    try {
+      await this.sales.clearLoadRecord(view.order.id);
+      this.record.set(null);
+      this.ui.toast('Laadindeling gewist', 'ok', { label: 'Ongedaan maken', run: () => void this.restore(view.order.id, record.units) });
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Wissen lukte niet.'), 'err');
+    } finally {
+      this.clearing.set(false);
+    }
+  }
+
+  private async restore(orderId: number, units: LoadUnit[]): Promise<void> {
+    try {
+      this.record.set(await this.sales.saveLoadRecord(orderId, units, null));
+      this.ui.toast('Laadindeling terug');
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Terugzetten lukte niet.'), 'err');
+    }
   }
 
   patchDocument(patch: SalesPdfOptions): void {
@@ -769,12 +948,14 @@ export class SalesPdfSheet implements OnInit {
       normalizePackingSlipPdfOptions({ ...current, ...patch }),
     );
     if (patch.design) rememberPackingSlipDesign(patch.design);
+    if (patch.layout) rememberPackingSlipLayout(patch.layout);
   }
 
   open(choice: SalesPdfChoice): void {
     if (this.dirty() || this.busy()) return;
     this.error.set(null);
     this.choice.set(choice);
+    if (choice === 'PACKING_SLIP') this.askRecord();
   }
 
   back(): void {
@@ -813,7 +994,9 @@ export class SalesPdfSheet implements OnInit {
     this.error.set(null);
     this.packingBusy.set(true);
     try {
-      const blob = await this.sales.packingSlip(this.orderId(), this.packingOptions());
+      /* A page per pallet only where the sheet offers it: a document without pallets gets the usual slip. */
+      const options = this.palletsShown() ? this.packingOptions() : { ...this.packingOptions(), layout: 'combined' as const };
+      const blob = await this.sales.packingSlip(this.orderId(), options);
       saveBlob(blob, `${this.safeFilename(this.orderNumber())}-pakbon.pdf`);
       this.ui.toast('Pakbon gedownload — zonder prijzen');
       this.closed.emit();

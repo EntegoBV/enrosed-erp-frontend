@@ -1253,7 +1253,7 @@ interface JourneyStep {
         <app-sales-pdf-sheet [orderId]="data.order.id" [orderNumber]="data.order.number"
                              [customerName]="customerName()" [customerLanguage]="customerLanguage()"
                              [invoice]="isInvoiceDoc()" [creditNote]="isCreditNoteDoc()" [agreementQuote]="!!advanceAgreement()" [dirty]="dirty()" [saving]="saving()"
-                             (saveRequested)="save()" (closed)="pdfSheet.set(false)" />
+                             [view]="data" [products]="products()" (saveRequested)="save()" (closed)="pdfSheet.set(false)" />
       }
 
       @if (customerSheet(); as customer) {

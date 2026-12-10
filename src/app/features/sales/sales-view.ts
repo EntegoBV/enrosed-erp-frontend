@@ -193,6 +193,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           [creditNote]="isCreditNote()"
           [agreementQuote]="!!advanceAgreement()"
           [initialChoice]="pdfInitialChoice()"
+          [view]="data"
+          [products]="products()"
           (closed)="closePdfSheet()"
         />
       }
