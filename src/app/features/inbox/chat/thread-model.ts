@@ -3,6 +3,7 @@ import type { InboxAttachment, InboxMoment, InboxNote, InboxTask } from '../../.
 import type { OutboxEntry, OutboxState } from '../data/mail-outbox';
 import { NOTE_LABEL, firstName, taskWhen } from '../crm-model';
 import { clockTime, dayOf, documentWord, euroWords, momentRoute, momentTitle, shiftDay, splitSignature, todayIso } from '../inbox-model';
+import { joinedSignOff, mailParts } from '../mail-words';
 
 /*
  * The thread of a chat as the view draws it (round 9, web-architecture 4.3; be-contract 3.2). Pure: no Angular, no DOM.
@@ -11,8 +12,8 @@ import { clockTime, dayOf, documentWord, euroWords, momentRoute, momentTitle, sh
  * entry has one, so the optimistic bubble and the stored mail are the same DOM node.
  */
 
-/** A stretch of text: words, or a link. */
-export interface TextPart { text: string; url: string | null }
+/** A stretch of text: words, or a link; `soft` words (a mail's greeting and sign-off) are drawn in the bubble's muted ink. */
+export interface TextPart { text: string; url: string | null; soft?: boolean }
 /** One paragraph of a bubble (paragraphs stand 6 px apart; a single line break stays a line break). */
 export type Paragraph = readonly TextPart[];
 
@@ -224,13 +225,65 @@ export function paragraphsOf(text: string): Paragraph[] {
   return text ? text.split(/\n\n/).map((block) => linkify(block)) : [];
 }
 
-const OWN = new WeakMap<ChatMessage, { text: string; paragraphs: Paragraph[]; long: boolean }>();
+/** A bubble's drawn paragraphs, by the writer's names and the text (a translation that streams in is a new text each time). */
+const SHAPED = new Map<string, Paragraph[]>();
+
+/**
+ * A bubble's paragraphs (the review's EE-7, so a mail reads like a message): the greeting that is the whole first line
+ * and the sign-off at the end are `soft` parts (the bubble's muted ink), the greeting sits tight above the words (no
+ * paragraph gap), a closing with a short name stands on one line ("Groeten, Griet"). mail-words.ts reads them with the
+ * list's own detectors; a text without them, or of nothing else, is drawn as it is. Copy and labels keep the text.
+ */
+export function bubbleParagraphs(text: string, names: readonly (string | null | undefined)[]): Paragraph[] {
+  const key = `${names.join('\u0001')}\u0000${text}`;
+  const known = SHAPED.get(key);
+  if (known) return known;
+  const parts = mailParts(text, names);
+  let shaped: Paragraph[];
+  if (!parts) shaped = paragraphsOf(text);
+  else {
+    const signOff = joinedSignOff(parts.signOff);
+    const drawn = `${parts.greeting ? `${parts.greeting}\n` : ''}${parts.words}${signOff ? parts.gap + signOff : ''}`;
+    const softTo = parts.greeting.length;
+    const softFrom = drawn.length - signOff.length;
+    shaped = [];
+    let at = 0;
+    for (const block of drawn.split('\n\n')) {
+      shaped.push(softened(linkify(block), at, softTo, softFrom));
+      at += block.length + 2;
+    }
+  }
+  if (SHAPED.size >= 600) SHAPED.clear();
+  SHAPED.set(key, shaped);
+  return shaped;
+}
+
+/** The parts of a paragraph that starts at `start`, with what lies before `softTo` and from `softFrom` on marked soft; links stay links. */
+function softened(parts: readonly TextPart[], start: number, softTo: number, softFrom: number): TextPart[] {
+  const out: TextPart[] = [];
+  let at = start;
+  for (const part of parts) {
+    const end = at + part.text.length;
+    if (part.url) out.push(part);
+    else {
+      const cuts = [at, ...[softTo, softFrom].filter((cut) => cut > at && cut < end), end];
+      for (let index = 0; index < cuts.length - 1; index++) {
+        const text = part.text.slice(cuts[index] - at, cuts[index + 1] - at);
+        out.push(cuts[index] < softTo || cuts[index] >= softFrom ? { text, url: null, soft: true } : { text, url: null });
+      }
+    }
+    at = end;
+  }
+  return out;
+}
+
+const OWN = new WeakMap<ChatMessage, { text: string; long: boolean }>();
 
 /**
  * The words a bubble shows (be-contract 3.2): `ownText` (the server took off earlier mails, signature and footer), else
  * round 8's reading of `bodyText` (blank lines joined, the signature folded off), else the first words of a shell.
  */
-export function ownWords(mail: ChatMessage): { text: string; paragraphs: Paragraph[]; long: boolean } {
+export function ownWords(mail: ChatMessage): { text: string; long: boolean } {
   const known = OWN.get(mail);
   if (known) return known;
   let text: string;
@@ -239,7 +292,7 @@ export function ownWords(mail: ChatMessage): { text: string; paragraphs: Paragra
     const whole = calm(mail.bodyText);
     text = splitSignature(whole)?.body ?? whole;
   } else text = calm(mail.bodyText ?? mail.snippet);
-  const words = { text, paragraphs: paragraphsOf(text), long: text.length > LONG_CHARS || (text.match(/\n/g)?.length ?? 0) > LONG_LINES };
+  const words = { text, long: text.length > LONG_CHARS || (text.match(/\n/g)?.length ?? 0) > LONG_LINES };
   OWN.set(mail, words);
   return words;
 }
@@ -578,7 +631,8 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
         ? { subject: bareSubject(answered.subject) || '(geen onderwerp)', words: firstWords(ownWords(answered).text), target: answered.id } : null;
       const item: PendingItem = {
         kind: 'pending', key: 'c' + pend.clientId, side: 'ours', first: true, last: true, carried: false, entry: pend, state: pend.state,
-        paragraphs: paragraphsOf(text), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
+        /* Drawn as the stored mail will be (the same node, `c<clientId>`): greeting and sign-off muted already. */
+        paragraphs: bubbleParagraphs(text, [input.me]), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
         /* A forward on its way (4.15) names what it passes on; the server's stored mail then shows it as its chain. */
         subjectLine: pend.input.forwardOfMessageId ? `Doorgestuurd · ${pend.input.forwardSubject || 'bericht'}` : thread === null && pend.subject ? pend.subject : null,
         reply, label: '',
@@ -596,7 +650,10 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const who = side === 'ours' ? '\u0000us' : personOf(mail);
     const words = ownWords(mail);
     const dutch = input.dutch(mail);
-    const shown = dutch !== null ? { text: dutch, paragraphs: paragraphsOf(calm(dutch)), long: false } : words;
+    /* Who may sign it (a bare first name at the end is a sign-off): the writer; for ours, me or the colleague who sent it. */
+    const signers = side === 'ours' ? [input.me, mail.sentBy] : [mail.from.name];
+    /* The text it shows (the Dutch reading too) with its greeting and sign-off muted; copy and the label keep the text whole. */
+    const shown = dutch !== null ? { text: dutch, paragraphs: bubbleParagraphs(calm(dutch), signers) } : { text: words.text, paragraphs: bubbleParagraphs(words.text, signers) };
     const doc = side === 'ours' && mail.erpDocumentId !== null ? docTile(mail, input.moments) : null;
     const { photos, files } = filesOf(mail, doc ? `${doc.number}.pdf`.toLocaleLowerCase('en') : null, input.pictured);
     const card = input.notice ? 'notice' : !doc && richOf(mail, false) ? 'rich' : null;

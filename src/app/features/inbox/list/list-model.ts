@@ -1,5 +1,6 @@
 import type { ChatFilter, ChatHit, ChatKey, ChatPending, ChatRow } from '../../../core/api/chat-api';
 import { initials, markWords, snippetAfterSubject } from '../inbox-model';
+import { greetingEnd, signOffAt } from '../mail-words';
 import { brusselsClock, chatTime, reminderWords } from '../ui/mail-kit';
 
 /* The time words live in the kit (ui/mail-kit.ts): the list, Relaties and the card say the same. */
@@ -92,30 +93,13 @@ export interface RowOverlay {
 /** Round 8's automatic reading put these before the words: no row starts with them on any server. */
 const READING = /^(?:schrijft(?:\s+over\s+[^:]{1,80})?|vraagt\s+[^:]{1,80}|antwoordt(?:\s+[^:]{1,60})?|bevestigt(?:\s+[^:]{1,60})?|stuurt\s+[^:]{1,80}):\s*/iu;
 /**
- * A greeting alone before the words ("Dag Emre,", "Bonjour Madame,"): the mail's own words start after it. Only when the
- * next word starts a sentence (a capital, a digit): "Dag Tine, in bijlage de prijslijst" is one sentence and stays.
- */
-const GREETING = /^(?:dag|beste|hallo|hoi|hi|hey|hello|dear|goedemorgen|goedemiddag|goedenavond|geachte|bonjour|bonsoir|cher|chère|madame|monsieur|salut|hola|buenos días|buongiorno|ciao|gentile|guten tag|liebe|lieber|sehr geehrte[rs]?|merhaba|sayın|witam|dzień dobry|olá|hej)(?=[\s,!])[^,.!?\n]{0,36}[,!]\s+/iu;
-/** What starts a sentence after a greeting (case-sensitive, apart from the greeting's own pattern). */
-const SENTENCE_START = /^[\p{Lu}\p{N}"'‘“(]/u;
-/**
  * Where an earlier mail starts inside the words (a reply that quotes): "Op do 10 dec 2026 om 01:30 schreef Naam <a@b>:",
  * "On Tue, Dec 8, 2026 at 10:12 Name <a@b> wrote:", "Le … a écrit :", an Outlook header block. The preview ends there.
  */
 const QUOTE = /\s(?:(?:op|on|le|am|el|il)\s(?=[^\n]{0,60}\d)[^\n]{4,160}?(?:schreef|wrote|a écrit|schrieb|escribió|ha scritto)(?:\s[^:\n]{0,120})?\s?:|-{2,}\s?(?:original message|oorspronkelijk bericht|message d'origine|doorgestuurd bericht|forwarded message|message transféré|weitergeleitete nachricht)|begin (?:doorgestuurd bericht|forwarded message):|(?:van|from|von):\s.{3,120}?(?:verzonden|sent|envoyé|gesendet):)/iu;
 /** A forward without words of its own starts with its separator: the row names it ("Doorgestuurd · <onderwerp>"). */
 const FORWARD_START = /^(?:-{2,}\s?(?:doorgestuurd bericht|forwarded message|message transféré|weitergeleitete nachricht|mensaje reenviado|messaggio inoltrato)|begin (?:doorgestuurd bericht|forwarded message):)/iu;
-/**
- * A sign-off at the end, after a sentence: a closing ("Groeten", "Met vriendelijke groet", "Kind regards",
- * "Cordialement", "Mit freundlichen Grüßen", …), a comma, and at most four words of name ("Groeten, Klant uit").
- */
-const SIGN_OFF = new RegExp(`([.!?…)\\]])\\s+(?:${[
-  '(?:met\\s+)?(?:(?:vriendelijke|hartelijke|beste|lieve|warme|fijne)\\s+)?groet(?:en|jes)?', 'mvg', 'grtz', 'groetjes',
-  '(?:kind|best|warm|warmest)\\s+regards', 'regards', 'best\\s+wishes', 'all\\s+the\\s+best', 'cheers',
-  '(?:bien\\s+)?cordialement', 'bien\\s+à\\s+vous', '(?:meilleures\\s+)?salutations(?:\\s+distinguées)?', 'amicalement', 'bonne\\s+(?:journée|soirée)',
-  'mit\\s+freundlichen\\s+grüßen', '(?:viele|liebe|beste|herzliche|freundliche)\\s+grüße', 'mfg',
-  '(?:un\\s+)?saludos?(?:\\s+cordiales)?', 'atentamente', '(?:cordiali|distinti)\\s+saluti', 'saygılarımla', 'pozdrawiam',
-].join('|')})(?=[\\s,.!]|$)[,.!]?(?:\\s+\\S{1,30}){0,4}\\s*$`, 'iu');
+/* The greeting and the sign-off are read by mail-words.ts: the bubbles draw the same ones muted (one set of detectors). */
 /** The longest preview kept (the row clamps it to two lines: a shorter string is less to lay out). */
 const PREVIEW_MOST = 220;
 
@@ -142,27 +126,15 @@ export function ownWords(text: string | null | undefined, context: WordsContext 
   }
   const quote = QUOTE.exec(words);
   if (quote && quote.index > 0) words = words.slice(0, quote.index).trim();
-  const greeting = GREETING.exec(words);
-  if (greeting && SENTENCE_START.test(words.slice(greeting[0].length))) words = words.slice(greeting[0].length);
+  words = words.slice(greetingEnd(words));
   for (const signature of context.signatures ?? []) {
     if (signature && words.endsWith(signature)) words = words.slice(0, words.length - signature.length).trim();
   }
   if (!words) return '';
-  words = withoutSignOff(words, context.names ?? []);
+  /* The sign-off at the end (a closing and a name, or a bare known first name) goes; never all of the words. */
+  const signOff = signOffAt(words, context.names ?? []);
+  if (signOff >= 0) words = words.slice(0, signOff);
   return words.length > PREVIEW_MOST ? `${words.slice(0, PREVIEW_MOST)}…` : words;
-}
-
-/** The words without the sign-off at their end (a closing and a name, or a bare known first name); never empty. */
-function withoutSignOff(words: string, names: readonly (string | null | undefined)[]): string {
-  const closing = SIGN_OFF.exec(words);
-  if (closing) return words.slice(0, closing.index + 1);
-  const known = names.map((name) => (name ?? '').trim().split(/\s+/)[0]).filter((name) => name.length > 1 && !name.includes('@'));
-  for (const name of new Set(known)) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const bare = new RegExp(`([.!?…])\\s+${escaped}(?:\\s+\\S{1,30}){0,3}\\s*$`, 'iu').exec(words);
-    if (bare) return words.slice(0, bare.index + 1);
-  }
-  return words;
 }
 
 /** The first names that may sign a row's mail: the person of the chat, and us (our own mail). */

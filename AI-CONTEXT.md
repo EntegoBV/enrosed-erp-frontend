@@ -7364,7 +7364,14 @@ never `scrollTop` arithmetic, no timers, no `wheel`/`touchmove` listeners. The t
 `chat/thread-model.ts` (pure): bubbles from the server's clean fields (`ownText`, `chain`, `subjectLine`,
 `inReplyToId`; round-8 fallbacks), runs with one tail, earlier-mail bubbles, jump lines, ERP capsules, notes, tasks,
 the unread marker, and pending sends (`MailOutbox.pending`, keyed `c<clientId>` so the waiting bubble becomes the
-stored mail). Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile). The scroll edge: a
+stored mail). A bubble (theirs, ours, a waiting send, a Dutch reading) draws the greeting that is the whole first line
+and the sign-off at the end in its muted ink (muted on white 5.28 : 1, metaOurs on ours 4.82 : 1), the greeting tight
+above the words and a closing with a short name on one line ("Groeten, Griet"; the name never breaks inside):
+`bubbleParagraphs` marks them as `soft` parts (`.mb__soft`) with the list's own detectors, which live in `mail-words.ts`
+(`mailParts`, `joinedSignOff`; the list's previews take the same greeting and sign-off off with `greetingEnd` and
+`signOffAt`). A greeting that runs on into a sentence on its line, and a mail of nothing but greeting and closing, stay
+as written; Kopiëren, the labels and the reader keep the text as written; the clamp counts the lines as drawn.
+Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile). The scroll edge: a
 mask on `.mt-scroll` fades the conversation out under the writing row (from 6 px above the row to its middle; no blur).
 A long press slides `.mt-thread` (a transform, back when the menu closes) so the tray fits above the lifted bubble and
 the menu under it; a bubble taller than that is cut above the menu with a fade (`.mx-spot.is-cut`).
