@@ -50,3 +50,13 @@ app-mail-search-panel .sp-tile__chat:focus-visible { outline: 2px solid var(--em
 app-mail-search-panel .sp-none { margin: 0; padding: 8px 16px 16px; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
 /* The narrow list of the open Duo upright (288) and compact: the name a line, the chat word under it. */
 app-mail-app:is([data-layout='duo-up'], [data-layout='compact']) app-mail-search-panel .sp-tile__chat { padding-inline: 6px 12px; }
+
+/* Fix round (F5): on a desk the search's chips wrap onto a second row instead of scrolling sideways (a mouse wheel
+   does not scroll sideways, and at 1070 'Van mij', 'Van hen' and 'Datum' stood out of sight). Touch keeps one row
+   that scrolls and fades at its end (markCut). */
+app-mail-app.mail--desk .mu-chips:has(> app-mail-search-panel) { flex-wrap: wrap; row-gap: var(--em-sp-6); height: auto; min-height: var(--em-sz-chip-row);
+  padding-block: var(--em-sp-6); overflow: visible; -webkit-mask-image: none; mask-image: none; }
+/* "Ook in berichten" after a files question found nothing */
+app-mail-search-panel .sp-wider { margin-left: var(--em-sp-8); padding: 0; border: 0; background: none; color: var(--em-c-accent-deep); cursor: pointer;
+  font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+@media (hover: hover) { app-mail-search-panel .sp-wider:hover { text-decoration: underline; } }

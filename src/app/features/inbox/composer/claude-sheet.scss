@@ -24,14 +24,15 @@ app-claude-sheet .mcs__switches { display: grid; border-radius: var(--em-r-tint)
 app-claude-sheet .mcs__sw { display: flex; align-items: center; gap: var(--em-sp-12); min-height: 40px; padding: 0 var(--em-sp-12); cursor: pointer; }
 app-claude-sheet .mcs__sw + .mcs__sw { border-top: 1px solid var(--em-c-hairline); }
 app-claude-sheet .mcs__sw > span { flex: 1; min-width: 0; }
-app-claude-sheet .mcs__sw.is-off { color: var(--em-c-faint); cursor: default; }
+app-claude-sheet .mcs__sw.is-off { color: var(--em-c-muted); cursor: default; }
+/* nothing to use: one quiet word where the switch stands */
+app-claude-sheet .mcs__sw.is-off > i { flex: none; color: var(--em-c-faint); font-style: normal; }
 app-claude-sheet .mcs__sw input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 13px;
   background: var(--em-c-hairline-strong); cursor: inherit; transition: background-color var(--em-t-quick) var(--em-ease); }
 app-claude-sheet .mcs__sw input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--em-c-surface);
   box-shadow: 0 1px 2px rgba(26, 22, 20, .2); transition: transform var(--em-t-quick) var(--em-ease); }
 app-claude-sheet .mcs__sw input:checked { background: var(--em-c-accent); }
 app-claude-sheet .mcs__sw input:checked::after { transform: translateX(18px); }
-app-claude-sheet .mcs__sw input:disabled { opacity: .5; }
 
 /* ---- u / je: a two-part segment */
 app-claude-sheet .mcs__seg { display: inline-flex; padding: 2px; border-radius: var(--em-r-capsule); background: var(--em-c-tile-on-theirs); }
@@ -52,6 +53,19 @@ app-mail-app:not(.mail--desk) app-claude-sheet .mcs__go { min-height: 44px; }
 @media (hover: hover) {
   app-claude-sheet .mcs__sw:not(.is-off):hover { background: var(--em-c-hover); }
 }
-/* A half sheet (touch) scrolls when it is short: "Schrijven" stays at its foot. */
-app-mail-app .mx-sheet[data-mode='half'] app-claude-sheet .mcs__foot { position: sticky; z-index: 1; bottom: 0; margin: 0 calc(-1 * var(--em-sp-16)) calc(-1 * var(--em-sp-16));
+/* A sheet or a popover that is short scrolls its groups: "Schrijven" stays at its foot (fix round: the popover of a low
+   screen too, the folded Duo sideways). */
+app-mail-app .mx-sheet app-claude-sheet .mcs__foot { position: sticky; z-index: 1; bottom: 0; margin: 0 calc(-1 * var(--em-sp-16)) calc(-1 * var(--em-sp-16));
   padding: var(--em-sp-12) var(--em-sp-16) var(--em-sp-16); border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
+app-mail-app .mx-sheet[data-mode='popover'] app-claude-sheet .mcs__foot { border-radius: 0 0 var(--em-r-menu) var(--em-r-menu); }
+/* Fix round (F2): Emre asked to see what Claude may do. The half sheet opens at its content's height, up to the top
+   inset, so Wat, Taal, Mag gebruiken, Aanspreken and Schrijven show without scrolling (the open Duo upright: is-tall
+   then takes the whole height, as every tall sheet there). The grabber closes it; "Klaar" beside "Schrijven" said
+   nothing, so it goes for this sheet. (These rules wait for this lazy file: they key on the sheet holding it.) */
+app-mail-app .mx-sheet[data-mode='half']:has(.mx-sheet__body app-claude-sheet) { max-height: calc(100% - var(--safe-t, 0px) - 8px); }
+app-mail-app .mx-sheet:has(.mx-sheet__body app-claude-sheet) .mx-sheet__done { display: none; }
+app-mail-app .mx-sheet:has(.mx-sheet__body app-claude-sheet) .mx-sheet__head { min-height: 40px; }
+/* The open Duo upright: a sheet taller than the crease takes the whole height (is-tall); the groups stay at its top and
+   "Schrijven" stands at its foot, where the thumb is. */
+app-mail-app .mx-sheet.is-tall app-claude-sheet.mcs { display: flex; flex-direction: column; min-height: 100%; }
+app-mail-app .mx-sheet.is-tall app-claude-sheet .mcs__foot { margin-top: auto; }

@@ -43,6 +43,9 @@ export interface FileQuery {
   before?: string;
   cursor?: string | null;
   limit?: number;
+  /** Fix round: the list's own narrowing (one mailbox; a kind of relation as GET /chats' kind). */
+  mailboxId?: number;
+  chatKind?: string;
 }
 
 /** What Claude understood of a question in plain words: filters only; every field may be null. */
@@ -81,12 +84,15 @@ export class MailSearchApi {
     }));
   }
 
-  /** GET /chats with the period that limits only its `hits` (capability `files`); the rest as ChatApi.list sends it. */
-  chats(query: ChatListQuery & { after?: string; before?: string }): Promise<ChatPage> {
+  /**
+   * GET /chats with the period and the direction that limit only its `hits` (capability `files`; direction since the
+   * fix round, an older server leaves it out and the list narrows by itself); the rest as ChatApi.list sends it.
+   */
+  chats(query: ChatListQuery & { after?: string; before?: string; direction?: 'IN' | 'OUT' }): Promise<ChatPage> {
     return firstValueFrom(this.http.get<ChatPage>(api('/api/inbox/chats'), {
       params: params({
         scope: query.scope, filter: query.filter, kind: query.kind, mailboxId: query.mailboxId, q: query.q?.trim(),
-        withNotices: query.withNotices, cursor: query.cursor, limit: query.limit, after: query.after, before: query.before,
+        withNotices: query.withNotices, cursor: query.cursor, limit: query.limit, after: query.after, before: query.before, direction: query.direction,
       }),
     }));
   }

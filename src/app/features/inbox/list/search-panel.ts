@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked,
 } from '@angular/core';
 import { saveBlob } from '../../../core/api/download';
 import { messageOf } from '../../../core/api/errors';
@@ -11,6 +11,7 @@ import { MailSearch, MailSearchApi, brusselsDay, fileDay, fileKind, monthPeriod,
 import type { InboxPage } from '../inbox-page';
 import { markWords, searchWords } from '../inbox-model';
 import { MailIcon, type MailIconName } from '../ui/mail-icon';
+import { markCut } from '../ui/mail-kit';
 
 /** Tiles in the Bestanden group beside the chats; "Alle bestanden" shows the whole list. */
 const TILES = 6;
@@ -122,7 +123,11 @@ interface Tile {
                 <button class="sp-tile__chat" type="button" [attr.aria-label]="'In chat tonen: ' + t.file.chatName" (click)="showInChat(t.file)">In chat tonen</button>
               </div>
             } @empty {
-              <p class="sp-none">Geen bestanden gevonden.</p>
+              <p class="sp-none">Geen bestanden gevonden.
+                @if (find.asked() && place().searching()) {
+                  <!-- Fix round (F9): Claude's question found no files: the same question in the mails, one press. -->
+                  <button class="sp-wider" type="button" (click)="wider()">Ook in berichten</button>
+                }</p>
             }
             @if (!find.filesOnly() && total() > tiles().length) {
               <div class="ml-more"><button class="mu-btn" type="button" (click)="setShow('FILES')">Alle bestanden</button></div>
@@ -179,9 +184,14 @@ export class SearchPanel {
     return show === 'DOC' || show === 'SHEET' || show === 'OTHER' ? show : null;
   });
 
-  /** The words to ask Claude about: 3 or more, not what Claude already answered. */
+  /**
+   * The words to ask Claude about: 3 or more, not what Claude already answered. When they found nothing at all, the
+   * empty list itself asks (fix round, F9), so this row steps aside.
+   */
   readonly askable = computed(() => {
     if (!this.find.ai()) return null;
+    const place = this.place();
+    if (place.ready() && !place.loading() && !place.rows().length && !place.hits().length && !place.notices().length && !this.find.fileTotal()) return null;
     const field = searchWords(this.place().query());
     if (field.split(/\s+/).length < 3) return null;
     const asked = this.find.asked();
@@ -195,17 +205,32 @@ export class SearchPanel {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    /* The chips' row fades at its end while there are more chips than it shows (fix round, F5: these chips arrive
+       after the row was measured, so the row is measured again when they change). */
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    afterRenderEffect(() => {
+      if (this.part() !== 'chips') return;
+      this.find.show();
+      this.find.direction();
+      this.find.period();
+      this.find.person();
+      this.total();
+      markCut(host.nativeElement.parentElement);
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       if (this.part() !== 'files') return;
       const files = this.find.files();
-      const query = this.find.fileQuery(this.place().query());
+      const query = { ...this.find.fileQuery(this.place().query()), ...this.scope() };
       const filesOnly = this.find.filesOnly();
       const searching = this.place().searching();
       untracked(() => {
         clearTimeout(timer);
         const key = JSON.stringify([query, filesOnly]);
-        if (!files || !searching || (!query.q && !query.person && !query.chat)) {
+        /* Words (or Claude's person or chat) ask for files; without words only the files view does (fix round, F8:
+           the newest files of every chat). */
+        const wordless = !query.q && !query.person && !query.chat;
+        if (!files || (searching ? wordless && !filesOnly : !filesOnly)) {
           this.version++;
           this.asked = '';
           this.found.set([]);
@@ -224,6 +249,16 @@ export class SearchPanel {
       if (this.part() === 'files') this.find.fileTotal.set(0);
     });
   }
+
+  /**
+   * What still narrows the list narrows the files too (fix round): one mailbox, a kind of relation. Meldingen is not a
+   * kind of relation: its files are those of every chat.
+   */
+  private readonly scope = computed(() => {
+    const place = this.place();
+    const kind = place.kind();
+    return { mailboxId: place.mailboxId() ?? undefined, chatKind: kind === 'ALL' || kind === 'NOTIFICATIONS' ? undefined : kind };
+  });
 
   private async load(query: ReturnType<MailSearch['fileQuery']>, filesOnly: boolean, key: string): Promise<void> {
     const version = ++this.version;
@@ -256,7 +291,7 @@ export class SearchPanel {
     const version = this.version;
     this.busy.set(true);
     try {
-      const page = await this.api.files({ ...this.find.fileQuery(this.place().query()), cursor, limit: PAGE });
+      const page = await this.api.files({ ...this.find.fileQuery(this.place().query()), ...this.scope(), cursor, limit: PAGE });
       if (version !== this.version) return;
       this.found.update((before) => [...before, ...(page.items ?? []).filter((file) => !before.some((known) => known.id === file.id))]);
       this.cursor.set(page.nextCursor);
@@ -287,6 +322,23 @@ export class SearchPanel {
 
   toggleDirection(direction: 'IN' | 'OUT'): void {
     this.find.direction.update((now) => (now === direction ? null : direction));
+  }
+
+  /**
+   * "Ook in berichten": the question that found no files looks in the chats and mails instead; Claude's person joins
+   * the words there (the chats search reads names as words), the period and the direction stay.
+   */
+  wider(): void {
+    const place = this.place();
+    const words = place.query().trim();
+    const person = this.find.person();
+    const asked = this.find.asked();
+    this.find.show.set('ALL');
+    if (person && !words.toLowerCase().includes(person.toLowerCase())) {
+      const field = `${words} ${person}`.trim();
+      if (asked) this.find.asked.set({ field, words: asked.words });
+      place.search(field);
+    }
   }
 
   dropPerson(): void {

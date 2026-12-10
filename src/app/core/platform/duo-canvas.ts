@@ -58,8 +58,8 @@ const pose = signal<DuoOpen | null>(null);
  * listeners; MailViewport reads it for a keyboard that shrinks the layout viewport.
  */
 export const typing = signal(false);
-/* What takes a keyboard (the app has no contenteditable editor). */
-const FIELD = 'input,textarea';
+/* What takes a keyboard (the app has no contenteditable editor); a switch, a box or a button brings none (fix round). */
+const FIELD = 'textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit],[type=file],[type=color])';
 const compact = signal(false);
 /** The last press on the page while the pose is 'side': where (clientX) and when. */
 let press = { x: 0, at: 0 };

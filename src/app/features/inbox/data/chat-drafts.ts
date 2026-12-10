@@ -79,8 +79,8 @@ const WRITE_MS = 400;
 /** At most this many drafts and this many characters of JSON are kept; the oldest go first. */
 const MOST_DRAFTS = 200;
 const MOST_CHARS = 256 * 1024;
-/** What a draft shows in the list ("Concept: ..."): its first words, on one line. */
-const PREVIEW_CHARS = 80;
+/** What a draft shows in the list ("Concept: ..."): its first words (fix round: as many as three lines take; the row clamps). */
+const PREVIEW_CHARS = 330;
 
 /** A fresh send id (be-contract 4.2: 8..64 of A-Z a-z 0-9 . _ : -). */
 export function newClientId(): string {
@@ -347,6 +347,7 @@ const EMPTY_DRAFT: ChatDraft = {
 /** The first words of a draft on one line; null without text. */
 function previewOf(draft: ChatDraft | null | undefined): string | null {
   const body = draft?.body.replace(/\s+/g, ' ').trim();
+  /* (list-model cuts a full-length one back to a word, with an ellipsis: that code stays out of the mail shell) */
   return body ? body.slice(0, PREVIEW_CHARS) : null;
 }
 

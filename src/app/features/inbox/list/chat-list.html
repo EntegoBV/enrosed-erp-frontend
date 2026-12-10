@@ -2,7 +2,8 @@
 @let desk = desktop.active();
 @let meldingen = p.automatic();
 @let searching = p.searching();
-@let filesOnly = searching && find.filesOnly();
+@let browsing = browsingFiles();
+@let filesOnly = (searching || browsing) && find.filesOnly();
 <!-- The head: desk 56 px (title, Toon alleen, Nieuw bericht) and the search field under it; touch a 44 px button row over
      the list ("…", Zoek, Nieuw bericht), glass once the large title has scrolled under it; the search takes its place. -->
 <header class="ml-head mf-head" [class.is-collapsed]="collapsed() || compact()" [class.is-search]="searchOpen()" [class.is-desk]="desk">
@@ -53,15 +54,27 @@
   } @else if (!desk && !compact() && !searchOpen()) {
     <h1 class="ml-title" #largetitle>{{ p.heading() }}</h1>
   }
-  @if (searching) {
-    <!-- While searching the chip row is the search's (UX round, plan 4): type, who sent it, the period; the search panel
-         is a lazy chunk, here and in two more places below (its parts). -->
+  @if (searching || browsing) {
+    <!-- While searching (or looking through the files without words) the chip row is the search's (UX round, plan 4):
+         type, who sent it, the period; the search panel is a lazy chunk, here and in two more places below (its parts).
+         What still narrows the list (a kind of relation, one mailbox, a view) stands first and takes itself away (fix
+         round: a filter that applies is never out of sight). -->
     <div class="ml-chipbar">
       <div class="ml-chips mu-chips" role="group" aria-label="Zoek in" #chips>
+        @for (chip of p.narrowed(); track chip.key) {
+          <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
+             [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
+        }
+        @if (p.show() !== 'ALL') {
+          <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="{ toon: null }" queryParamsHandling="merge" [replaceUrl]="true"
+             [attr.aria-label]="p.viewWord() + ' niet meer als filter'">{{ p.viewWord() }}<app-mail-icon name="close" [size]="14" /></a>
+        }
         @defer (on immediate) { <app-mail-search-panel part="chips" [place]="p" /> }
       </div>
     </div>
-    @defer (on immediate) { <app-mail-search-panel part="top" [place]="p" /> }
+    @if (searching) {
+      @defer (on immediate) { <app-mail-search-panel part="top" [place]="p" /> }
+    }
   } @else if (!compact()) {
     <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
          The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
@@ -75,10 +88,14 @@
           <a class="mu-chip" data-view [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
              [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
         }
+        @if (find.files() && !meldingen) {
+          <!-- Fix round (F8): straight into the files, without typing first: the newest files of every chat. -->
+          <button class="mu-chip" type="button" aria-pressed="false" (click)="find.show.set('FILES')">Bestanden</button>
+        }
       </div>
     </div>
   }
-  @if (p.pinned()) {
+  @if (p.pinned() && !filesOnly) {
     <!-- Meldingen: automatic senders, newsletters, our own system mail. A screen of its own, pushed (back 'Chats'). -->
     @let unread = store.unreadNotices();
     <a class="ml-row ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }" queryParamsHandling="merge"
@@ -103,7 +120,7 @@
       </div>
     }
   }
-  @if (searching && find.files()) {
+  @if ((searching || browsing) && find.files()) {
     <!-- Bestanden: after the chats, before In Meldingen (the search panel's 'files' part). -->
     @defer (on immediate) { <app-mail-search-panel part="files" [place]="p" /> }
   }
@@ -201,6 +218,11 @@
         }
       } @else if (p.searching()) {
         <span>Niets gevonden voor ‘{{ p.query().trim() }}’.</span>
+        @if (askHere()) {
+          <!-- Fix round (F9): a question in plain words that finds nothing is asked to Claude from here. -->
+          <button class="mu-btn mu-btn--accent" type="button" [disabled]="find.asking()" (click)="p.askClaude()">
+            <app-mail-icon name="sparkle" [size]="16" />{{ find.asking() ? 'Claude leest de vraag…' : 'Vraag Claude' }}</button>
+        }
       } @else if (p.narrowed().length) {
         <span>Niets gevonden.</span>
         <button class="mu-btn" type="button" (click)="p.clearFilters()">Filters wissen</button>

@@ -34,14 +34,33 @@ export interface ClaudeSheetHost {
   claudeWrite(choice: ClaudeChoice): void;
 }
 
-/** What is remembered per user on this device: Taal, the switches and Aanspreken (never Wat). */
+/** The three "Mag gebruiken" switches. */
+interface Switches {
+  useHistory: boolean;
+  useErp: boolean;
+  useNotes: boolean;
+}
+
+/**
+ * Fix round (cost, privacy): an answer and a task on the writer's own text keep their switches apart. An answer may use
+ * everything by default; a rework reads the mail it answers, and the ERP facts and notes only when asked for.
+ */
+const SWITCHES: Readonly<Record<'reply' | 'text', Switches>> = {
+  reply: { useHistory: true, useErp: true, useNotes: true },
+  text: { useHistory: true, useErp: false, useNotes: false },
+};
+
+/** What is remembered per user on this device: Taal, the switches (per group) and Aanspreken (never Wat). */
 interface Remembered {
   language?: AiLanguage;
   code?: string | null;
   formal?: boolean;
+  /* round 9 UX: one set of switches (read as the answer's) */
   useHistory?: boolean;
   useErp?: boolean;
   useNotes?: boolean;
+  reply?: Partial<Switches>;
+  text?: Partial<Switches>;
 }
 
 /** The languages "Andere…" lists when the server gives none (the server's list, plan 7.1), names in Dutch. */
@@ -111,13 +130,22 @@ const TASKS: readonly { id: AiTask; label: string }[] = [
       <!-- (shown for every task: the popover keeps the size it was placed with) -->
       <div class="mcs__group">
         <span class="mcs__label">Mag gebruiken</span>
+        <!-- Nothing to use (no ERP facts, no notes): a quiet "geen" in the switch's place, not a greyed switch that reads as "not allowed". -->
         <div class="mcs__switches">
-          <label class="mcs__sw"><span>Eerdere mails</span>
-            <input type="checkbox" role="switch" [checked]="useHistory()" (change)="useHistory.set($any($event.target).checked)" /></label>
-          <label class="mcs__sw" [class.is-off]="!erpHas()"><span>ERP-gegevens</span>
-            <input type="checkbox" role="switch" [checked]="useErp() && erpHas()" [disabled]="!erpHas()" (change)="useErp.set($any($event.target).checked)" /></label>
-          <label class="mcs__sw" [class.is-off]="!notesHas()"><span>Interne notities</span>
-            <input type="checkbox" role="switch" [checked]="useNotes() && notesHas()" [disabled]="!notesHas()" (change)="useNotes.set($any($event.target).checked)" /></label>
+          <label class="mcs__sw"><span>{{ group() === 'reply' ? 'Eerdere mails' : 'Hun laatste mail' }}</span>
+            <input type="checkbox" role="switch" [checked]="sw().useHistory" (change)="setSwitch('useHistory', $any($event.target).checked)" /></label>
+          @if (erpHas()) {
+            <label class="mcs__sw"><span>ERP-gegevens</span>
+              <input type="checkbox" role="switch" [checked]="sw().useErp" (change)="setSwitch('useErp', $any($event.target).checked)" /></label>
+          } @else {
+            <div class="mcs__sw is-off"><span>ERP-gegevens</span><i>geen</i></div>
+          }
+          @if (notesHas()) {
+            <label class="mcs__sw"><span>Interne notities</span>
+              <input type="checkbox" role="switch" [checked]="sw().useNotes" (change)="setSwitch('useNotes', $any($event.target).checked)" /></label>
+          } @else {
+            <div class="mcs__sw is-off"><span>Interne notities</span><i>geen</i></div>
+          }
         </div>
       </div>
       <div class="mcs__group mcs__group--row" role="radiogroup" aria-label="Aanspreken">
@@ -150,9 +178,10 @@ export class ClaudeSheet {
   readonly language = signal<AiLanguage>('MAIL');
   readonly code = signal<string | null>(null);
   readonly formal = signal(true);
-  readonly useHistory = signal(true);
-  readonly useErp = signal(true);
-  readonly useNotes = signal(true);
+  /** The switches of an answer and of a task on the text (fix round: kept apart). */
+  readonly switches = signal<Record<'reply' | 'text', Switches>>({ ...SWITCHES });
+  readonly group = computed<'reply' | 'text'>(() => (this.chosenTask() === 'REPLY' ? 'reply' : 'text'));
+  readonly sw = computed(() => this.switches()[this.group()]);
   readonly hint = signal('');
 
   readonly full = computed(() => this.bar().claudeFull());
@@ -180,22 +209,27 @@ export class ClaudeSheet {
     return ((options ? options.customerLanguage : null) ?? this.bar().claudeLanguages().customer)?.toLowerCase() || null;
   });
   private readonly list = computed(() => this.options()?.languages?.length ? this.options()!.languages : AI_LANGUAGES);
-  readonly otherList = computed(() => this.list());
+  /** Vertalen goes into a language other than Dutch: Andere's list leaves Dutch out then. */
+  readonly otherList = computed(() => (this.chosenTask() === 'TRANSLATE' ? this.list().filter((entry) => entry.code !== 'nl') : this.list()));
   /** Round 9's server writes an answer only in the mail's language: then the Taal row is left out for an answer. */
   readonly languageShown = computed(() => this.full() || this.chosenTask() === 'TRANSLATE');
   readonly languageOptions = computed(() => {
     const mail = this.mailCode();
     const customer = this.customerCode();
     const name = (code: string | null): string | null => languageName(code, this.list());
-    const options: { id: AiLanguage; label: string }[] = [{ id: 'MAIL', label: mail ? `Taal van de mail · ${name(mail)}` : 'Taal van de mail' }];
-    if (customer && customer !== mail) options.push({ id: 'CUSTOMER', label: `Taal van de klant · ${name(customer)}` });
-    /* Round 9's Vertalen goes into a language other than Dutch only. */
-    if (!this.full() && this.chosenTask() === 'TRANSLATE') return options.filter((option) => (option.id === 'MAIL' ? mail : customer) !== 'nl');
+    /* Emre's three: the customer's language, the mail's, another. When the two are one language, one chip names both. */
+    const same = !!customer && customer === mail;
+    const options: { id: AiLanguage; label: string }[] = [{ id: 'MAIL',
+      label: same ? `Taal van klant en mail · ${name(mail)}` : mail ? `Taal van de mail · ${name(mail)}` : 'Taal van de mail' }];
+    if (customer && !same) options.push({ id: 'CUSTOMER', label: `Taal van de klant · ${name(customer)}` });
+    /* Vertalen goes into a language other than Dutch only (and a known one): Dutch into Dutch says nothing. */
+    const translate = this.chosenTask() === 'TRANSLATE';
+    const kept = translate ? options.filter((option) => { const code = option.id === 'MAIL' ? mail : customer; return !!code && code !== 'nl'; }) : options;
     if (this.full()) {
       const other = this.language() === 'OTHER' ? name(this.code()) : null;
-      options.push({ id: 'OTHER', label: other ? `Andere · ${other}` : 'Andere…' });
+      kept.push({ id: 'OTHER', label: other ? `Andere · ${other}` : 'Andere…' });
     }
-    return options;
+    return kept;
   });
   readonly chosenLanguage = computed<AiLanguage>(() => {
     const chosen = this.language();
@@ -204,10 +238,10 @@ export class ClaudeSheet {
   });
   readonly erpHas = computed(() => this.options()?.hasErpFacts !== false);
   readonly notesHas = computed(() => this.options()?.hasNotes !== false);
-  /** Schrijven: a picked language must be named; a translation needs a language the client knows. */
+  /** Schrijven: a picked language must be named; a translation needs a language the client knows, and not Dutch. */
   readonly ready = computed(() => {
     if (this.chosenLanguage() === 'OTHER' && !this.code()) return false;
-    if (this.chosenTask() === 'TRANSLATE') return !!this.languageCode();
+    if (this.chosenTask() === 'TRANSLATE') return !!this.languageCode() && this.languageCode() !== 'nl';
     return true;
   });
   private readonly languageCode = computed(() => {
@@ -234,6 +268,11 @@ export class ClaudeSheet {
     this.language.set(id);
   }
 
+  setSwitch(name: keyof Switches, on: boolean): void {
+    const group = this.group();
+    this.switches.update((all) => ({ ...all, [group]: { ...all[group], [name]: on } }));
+  }
+
   /** A language from Andere's list. */
   pickOther(code: string): void {
     if (!/^[a-z]{2}$/.test(code)) return;
@@ -245,11 +284,15 @@ export class ClaudeSheet {
   write(): void {
     if (!this.ready()) return;
     const language = this.chosenLanguage();
+    const sw = this.sw();
     const choice: ClaudeChoice = {
       task: this.chosenTask(), language, code: this.languageCode(), formal: this.formal(),
-      useHistory: this.useHistory(), useErp: this.useErp() && this.erpHas(), useNotes: this.useNotes() && this.notesHas(), hint: this.hasText() ? '' : this.hint().trim(),
+      useHistory: sw.useHistory, useErp: sw.useErp && this.erpHas(), useNotes: sw.useNotes && this.notesHas(), hint: this.hasText() ? '' : this.hint().trim(),
     };
-    this.remember({ language, code: language === 'OTHER' ? this.code() : null, formal: this.formal(), useHistory: this.useHistory(), useErp: this.useErp(), useNotes: this.useNotes() });
+    const all = this.switches();
+    /* A translation's target is not the language to write in next time (fix round): Vertalen keeps the remembered one. */
+    const kept = choice.task === 'TRANSLATE' ? this.stored() : { language, code: language === 'OTHER' ? this.code() : null };
+    this.remember({ language: kept.language, code: kept.code, formal: this.formal(), reply: all.reply, text: all.text });
     this.bar().claudeWrite(choice);
   }
 
@@ -262,9 +305,23 @@ export class ClaudeSheet {
     this.language.set(kept.language === 'CUSTOMER' || kept.language === 'OTHER' ? kept.language : 'MAIL');
     this.code.set(typeof kept.code === 'string' && /^[a-z]{2}$/.test(kept.code) ? kept.code : null);
     this.formal.set(kept.formal !== false);
-    this.useHistory.set(kept.useHistory !== false);
-    this.useErp.set(kept.useErp !== false);
-    this.useNotes.set(kept.useNotes !== false);
+    const of = (saved: Partial<Switches> | undefined, base: Switches): Switches => ({
+      useHistory: typeof saved?.useHistory === 'boolean' ? saved.useHistory : base.useHistory,
+      useErp: typeof saved?.useErp === 'boolean' ? saved.useErp : base.useErp,
+      useNotes: typeof saved?.useNotes === 'boolean' ? saved.useNotes : base.useNotes,
+    });
+    /* The UX round kept one set: it is the answer's now. */
+    const old = { useHistory: kept.useHistory, useErp: kept.useErp, useNotes: kept.useNotes };
+    this.switches.set({ reply: of(kept.reply ?? old, SWITCHES.reply), text: of(kept.text, SWITCHES.text) });
+  }
+
+  /** The language remembered before this opening. */
+  private stored(): Remembered {
+    try {
+      return this.owner ? JSON.parse(localStorage.getItem(STORE_PREFIX + this.owner) ?? '{}') as Remembered : {};
+    } catch {
+      return {};
+    }
   }
 
   private remember(kept: Remembered): void {

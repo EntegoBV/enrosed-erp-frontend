@@ -303,7 +303,8 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
   let preview = base.preview;
   if (extra.draft) {
     lead = 'draft';
-    preview = extra.draft;
+    /* ChatDrafts keeps 330 characters of a draft; a full one is cut back to a word, with an ellipsis (fix round). */
+    preview = extra.draft.length >= 330 ? `${extra.draft.replace(/\s\S*$/, '')}…` : extra.draft;
   } else if (extra.pending) {
     lead = pendingLead(extra.pending.state);
     /* A send on its way reads as its mail will: with its greeting and closing (UX round, point 5), without our signature block. */

@@ -7557,8 +7557,8 @@ closes.
   rich: `item.text` flattened, ≤ 400 characters, no sentence cut). The clamp is measured with the bubbles' clamps
   (`measure()` now also reads `.mb__card-line`); a cut card shows "Lees meer" (`.mb__card-more`). The whole card opens
   the reader as before.
-- List: the row's measures live in list.scss, NOT in `--em-sz-row` (that token also sizes Relaties' rows and the kit's
-  `.mu-row`): `--ml-n: 3`, `--ml-h: 92px` touch, 88 on a desk (`@media (min-height: 480px)`); compact and under 480 px
+- List: the row's measures live in list.scss (`--em-sz-row` also sizes Relaties' rows and the kit's `.mu-row`):
+  `--ml-n: 3`; since the fix round a row follows its words (see below); compact and under 480 px
   high 1 line / 60; search hits 64 / 2; the pinned Meldingen row 60 / 1; Meldingen screen rows: subject + 2 lines of
   words. `PREVIEW_MOST` 330.
 
@@ -7658,6 +7658,33 @@ files-only chips). Tiles open through `InboxApi.attachment` + `saveBlob` (as the
 an old server). Capability gates: `files` (Bestanden, type chips, date chip, /files, after/before), `ai-search` plus
 `aiAvailable` (sparkle, ask row).
 
+
+### Fix round after the reviews (2026-12-10 night, `work/mail-r9/run/ux/RESULT.md`)
+
+- **List rows follow their words** (list.scss): `.ml-rows:not(.is-found) > .ml-row` is `height: auto; min-height:
+  var(--ml-h)` with rows `1fr name auto 1fr` and `--ml-py` 5 (desk 6). `--ml-h` is `--em-sz-row` (72) again: one line =
+  72 centred, three lines = 92 touch / 88 desk; compact 60. The swipe underlay already reads `offsetHeight`.
+- **Draft previews** keep 330 characters (`ChatDrafts`); list-model cuts a full one back to a word with "…" (that code
+  stays out of the mail shell).
+- **Claude's sheet**: a half sheet holding it opens at content height up to the top inset (`:has(app-claude-sheet)` in
+  claude-sheet.scss; "Klaar" hidden for it; the open Duo's `is-tall` puts Schrijven at the foot); the foot is sticky in
+  the popover too. Language chips: "Taal van klant en mail · X" when both are one; Vertalen offers no Dutch target and
+  Andere… leaves Dutch out; a translation's target is not remembered as the language. "Mag gebruiken": "geen" in place
+  of a greyed switch; the switches of an answer (`reply`) and of a rework (`text`: mail on, ERP and notes off) are
+  remembered apart. The request sends `languageCode` for every choice that shows one (the server uses it where it
+  knows none). An emptied field drops Claude's "Concept van Claude" line.
+- **Writer sheet (folded Duo)**: under 300 px visible (`is-low`, from visualViewport) it is all field: no conversation
+  strip, no grabber row, ⌄ beside Send. While open on a Duo without the strip inset, html/body take the sheet's ground
+  colour (Safari paints the side bar in the page colour; device-only), restored on close.
+- **Search**: while searching (or looking at files) the row shows the list's own narrowing first (kind, mailbox,
+  the view chip, each removable); on a desk the search chips wrap; `SearchPanel` re-runs `markCut` when its chips change.
+  A "Bestanden" chip in the normal row shows the newest files without words (`ChatList.browsingFiles`, `/files` with no
+  q); touch shows 3 found chats before the files (desk 5). Nothing found with 3+ words: the empty list itself has
+  "Vraag Claude" (the ask row steps aside); a files question with no files offers "Ook in berichten" (Alles, Claude's
+  person joins the words). `/files` gets `mailboxId`/`chatKind`; `/chats` gets `direction` (server-side, client filter
+  kept as fallback); a direction change reloads like a period change.
+- **Pose latch** (`duo-canvas.ts` FIELD): only text inputs and textareas latch; switches, boxes and buttons do not.
+- Budgets after the fix round: Initial 997.37 kB, mail shell 115.99 KiB.
 ## Laadindeling en pakbon per pallet (2026-12-10)
 
 Emre: the pakbon must follow what is really on each pallet, marked on the pakbon screen or kept from 3D. His answers:

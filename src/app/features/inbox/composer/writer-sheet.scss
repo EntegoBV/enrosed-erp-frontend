@@ -52,6 +52,18 @@ app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__plus { grid-row: 4; gr
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__go { grid-row: 4; grid-column: 3; }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__go.mc-leave { width: var(--em-sz-composer-disc); margin-left: 0; }
 
+/* ---- a low screen (fix round, F4: the folded Duo sideways with the keyboard up, under 300 px in sight): the sheet is
+   all field. No conversation above it and no grabber row: the ground takes the whole height, the field what is left
+   above the foot row, and ⌄ stands in the foot row beside Send. */
+app-chat-composer.mc.is-sheet.is-low:has(> app-writer-sheet) {
+  --ws-room: calc(var(--mf-vvh, 100dvh) - var(--em-sp-8) - var(--em-sz-composer-disc) - var(--em-sp-8) - var(--mc-foot)); padding-top: var(--em-sp-8); }
+app-chat-composer.is-sheet.is-low .ws__ground { grid-row: 1 / -1; margin-top: calc(-1 * var(--em-sp-8)); border-radius: 0; }
+app-chat-composer.is-sheet.is-low .ws__head { display: contents; }
+app-chat-composer.is-sheet.is-low :is(.ws__grab, .ws__title) { display: none; }
+app-chat-composer.is-sheet.is-low .ws__close { grid-row: 4; grid-column: 2; justify-self: end; align-self: center; }
+app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) > .mc__field { align-self: stretch; }
+app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) .mc__text { --mc-open-h: var(--ws-room); }
+
 /* ---- it slides up (move, 0.32 s) and follows a pull; Reduce Motion: it fades */
 app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),
 app-chat-composer.is-sheet :is(.ws__ground, .ws__head) {

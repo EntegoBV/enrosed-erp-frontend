@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, effect, inject, input, untracked } from '@angular/core';
 import { MailLayout } from '../mail-layout';
 
 /** What the writer sheet reads on the writing bar (ChatComposer is this; a type, so the two files make no cycle). */
@@ -10,6 +10,11 @@ export interface WriterSheetHost {
 /** A pull this far down (px), or a quick flick, closes the sheet. */
 const CLOSE_AT = 72;
 const FLICK = 0.6;
+/**
+ * Fix round (F4): below this visible height (the folded Duo sideways with its keyboard up: 190) the sheet drops the
+ * conversation kept above it and its grabber row (⌄ moves beside Send), so the field keeps three lines or more.
+ */
+const LOW_PX = 300;
 
 /**
  * The folded Duo's writer sheet (UX round, point 6.3): Emre's "iOS-venster naar boven ... de volledige breedte". On a
@@ -42,6 +47,38 @@ export class WriterSheet {
   private start: { y: number; at: number; id: number } | null = null;
 
   constructor() {
+    /* A low screen (sideways with the keyboard up): the sheet is all field (is-low on the bar, writer-sheet.scss). */
+    const view = typeof window === 'undefined' ? null : window.visualViewport;
+    const low = (): void => {
+      this.sheet()?.classList.toggle('is-low', (view?.height ?? window.innerHeight) < LOW_PX);
+    };
+    /*
+     * Fix round (F1, to be confirmed on his Duo only): Safari's home-screen app keeps the page out of the folded Duo's
+     * right bar and paints that bar in the page's background colour. While the sheet is open, that colour is the
+     * sheet's ground, so the bar can read as the sheet's own edge. Not where the page has the strip (the sheet runs
+     * into it there). The colours as they stood come back when the sheet goes.
+     */
+    const root = document.documentElement;
+    const painted: [HTMLElement, string][] = [];
+    afterNextRender(() => {
+      low();
+      view?.addEventListener('resize', low);
+      window.addEventListener('resize', low);
+      const ground = this.host.nativeElement.querySelector<HTMLElement>('.ws__ground');
+      const colour = ground ? getComputedStyle(ground).backgroundColor : '';
+      if (colour && root.hasAttribute('data-duo') && !root.hasAttribute('data-side-strip')) {
+        for (const element of [root, document.body]) {
+          painted.push([element, element.style.backgroundColor]);
+          element.style.backgroundColor = colour;
+        }
+      }
+    });
+    inject(DestroyRef).onDestroy(() => {
+      view?.removeEventListener('resize', low);
+      window.removeEventListener('resize', low);
+      this.sheet()?.classList.remove('is-low');
+      for (const [element, before] of painted) element.style.backgroundColor = before;
+    });
     /* Unfolded or turned into a pose with room (the open Duo, a desk window): the sheet goes, the bar is inline again. */
     const layout = inject(MailLayout);
     effect(() => {

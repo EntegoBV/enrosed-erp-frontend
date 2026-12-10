@@ -716,6 +716,10 @@ export class ChatComposer implements ClaudeSheetHost {
         this.claudeRef?.close();
       });
     });
+    /* Fix round (F12): an emptied field takes Claude's line along ("Concept van Claude" over nothing says nothing). */
+    effect(() => {
+      if (!this.body().trim() && this.busy() === null && untracked(() => this.aside()) !== null) untracked(() => this.aside.set(null));
+    });
     /* The conversation the target comes to in the chat's list is remembered, for when it leaves that list. */
     effect(() => {
       const listed = this.listed();
@@ -1728,7 +1732,8 @@ export class ChatComposer implements ClaudeSheetHost {
     let request: AiDraftRequest;
     if (this.claudeFull()) {
       request = { task: choice.task, language: choice.language, formal: choice.formal, useHistory: choice.useHistory, useErp: choice.useErp, useNotes: choice.useNotes };
-      if (choice.language === 'OTHER' && choice.code) request.languageCode = choice.code;
+      /* The code the sheet showed goes along for every choice (fix round): the server uses it where it knows none itself. */
+      if (choice.code) request.languageCode = choice.code;
       if (choice.task === 'REPLY') request.hint = text || choice.hint;
       else request.text = text;
     } else {

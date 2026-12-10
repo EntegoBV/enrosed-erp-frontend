@@ -456,12 +456,15 @@ export class InboxPage {
     effect(() => {
       if (!this.searching()) untracked(() => this.find.reset());
     });
-    /* The search's period (the date chip, Claude) changes the mails found: the list asks again at once. */
+    /* The search's period and direction (the chips, Claude) change the mails found: the list asks again at once. */
     let period = this.find.period();
+    let direction = this.find.direction();
     effect(() => {
       const now = this.find.period();
-      if (now === period) return;
+      const way = this.find.direction();
+      if (now === period && way === direction) return;
       period = now;
+      direction = way;
       untracked(() => { if (this.searching()) void this.reload(); });
     });
 
@@ -696,7 +699,7 @@ export class InboxPage {
     if (fresh) this.swapping.set(true);
     try {
       /* A period (the date chip, Claude) limits the mails found: the server's `files` /chats takes after/before. */
-      const page = query.after || query.before ? await this.searchApi.chats({ ...query, limit }) : await this.chats.list({ ...query, limit });
+      const page = query.after || query.before || query.direction ? await this.searchApi.chats({ ...query, limit }) : await this.chats.list({ ...query, limit });
       if (version !== this.listVersion || this.destroyed) return;
       if (fresh) {
         this.rows.set(this.pinnedFirst(page));
@@ -829,7 +832,7 @@ export class InboxPage {
    * The question for the list in view; a search of the people's chats also asks for the Meldingen it finds (P03). While
    * searching, the search's period (capability `files`) limits the mails found.
    */
-  private listQuery(): ChatListQuery & { after?: string; before?: string } {
+  private listQuery(): ChatListQuery & { after?: string; before?: string; direction?: 'IN' | 'OUT' } {
     const kind = this.kind();
     const q = searchWords(this.query()) || undefined;
     const people = kind !== 'NOTIFICATIONS';
@@ -840,6 +843,8 @@ export class InboxPage {
       scope: people ? 'people' : 'notifications', filter: this.show(), kind: people ? kind : 'ALL',
       mailboxId: this.mailboxId() ?? undefined, q, withNotices: people && !!q ? true : undefined, withPinned: pins ? true : undefined,
       after: period?.after, before: period?.before,
+      /* Van mij / Van hen narrow the mails found on the server (fix round): not only among the newest twenty. */
+      direction: (q && this.find.files() ? this.find.direction() : null) ?? undefined,
     };
   }
 
@@ -909,11 +914,12 @@ export class InboxPage {
       const answer = await this.searchApi.ask(question);
       if (this.destroyed) return;
       const before = this.find.period();
+      const way = this.find.direction();
       const words = this.find.apply(answer, question);
       this.query.set(words);
       clearTimeout(this.searchTimer);
-      /* A new period reloads by itself (the effect above). */
-      if (this.find.period() === before) void this.reload();
+      /* A new period or direction reloads by itself (the effect above). */
+      if (this.find.period() === before && this.find.direction() === way) void this.reload();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Claude kon de vraag niet lezen.'), 'err');
     } finally {

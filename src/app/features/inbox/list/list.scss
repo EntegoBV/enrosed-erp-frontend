@@ -7,14 +7,14 @@
    ========================================================================== */
 
 /* ---- the list: its host is display: contents (head and scroller are the frame slot's flex children); the row's
-   measures per shape: three preview lines (UX round, point 2) in 92 on touch, 88 on a desk (name + 3 lines + 5 or 6
-   above and under), mark 52; compact 60 / 40 / one line; search hits 64 / two lines; the 288 list of the open Duo
-   upright 12 side padding, mark 44, gap 10 (SPEC 2.5). The row's own height lives here, not in --em-sz-row: Relaties
-   keeps its 72. */
-app-mail-chat-list { display: contents; --ml-h: 92px; --ml-m: var(--em-sz-mark-list); --ml-mf: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
-  --ml-gap: var(--em-sz-row-gap); --ml-n: 3; --ml-l1: var(--em-lh-name);
+   measures per shape: up to three preview lines (UX round, point 2), the row as high as its words (fix round, F6:
+   at least 72, a one-line preview stays 72 with name and line centred, three lines give 92 on touch and 88 on a desk:
+   5 or 6 above and under), mark 52; compact 60 / 40 / one line; search hits 64 / two lines; the 288 list of the open
+   Duo upright 12 side padding, mark 44, gap 10 (SPEC 2.5). */
+app-mail-chat-list { display: contents; --ml-h: var(--em-sz-row); --ml-m: var(--em-sz-mark-list); --ml-mf: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
+  --ml-gap: var(--em-sz-row-gap); --ml-n: 3; --ml-l1: var(--em-lh-name); --ml-py: 5px;
  }
-@media (min-height: 480px) { app-mail-app.mail--desk app-mail-chat-list { --ml-h: 88px; } }
+app-mail-app.mail--desk app-mail-chat-list { --ml-py: 6px; }
 /* The type roles the place uses (SPEC 1.2) as shorthands, on the place (the list's and the drawer's ancestor): name 600,
    sub 400, caption 600. Resolved there, so the desk's sizes (app-mail-app.mail--desk) arrive. */
 app-inbox-page { --ml-f-name: 600 var(--em-fs-name)/var(--em-lh-name) var(--em-font); --ml-f-sub: 400 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
@@ -73,6 +73,10 @@ app-mail-chat-list .ml-row { --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--m
   grid-template-rows: var(--ml-pt) var(--ml-l1) auto 1fr;
   column-gap: var(--ml-gap); height: var(--ml-h); padding: 0 var(--ml-pad); background: var(--em-c-surface); color: var(--em-c-ink); text-decoration: none;
   content-visibility: auto; contain-intrinsic-block-size: auto var(--ml-h); -webkit-touch-callout: none; touch-action: pan-y; outline: 0; }
+/* A chat row follows its words (F6): at least --ml-h, its name and lines centred, at most --ml-n lines; the found chats
+   of a search keep their fixed one-line shape. (--ml-h stays the size a row is assumed to have before it is drawn.) */
+app-mail-chat-list .ml-rows:not(.is-found) > .ml-row { height: auto; min-height: var(--ml-h); grid-template-rows: 1fr var(--ml-l1) auto 1fr;
+  padding-block: var(--ml-py); }
 app-mail-chat-list .ml-row::before { content: ''; position: absolute; inset: 1px 8px; border-radius: var(--em-r-tint); background: transparent;
   transition: background-color var(--em-t-quick) var(--em-ease); }
 app-mail-chat-list .ml-row::after { content: ''; position: absolute; left: calc(var(--ml-pad) + var(--ml-m) + var(--ml-gap)); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }

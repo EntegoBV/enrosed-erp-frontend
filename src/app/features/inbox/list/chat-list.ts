@@ -26,8 +26,12 @@ import { SearchPanel } from './search-panel';
 /** Two lists of views with the same view objects in the same order are the same (a poll changes nothing then). */
 const sameViews = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((view, index) => view === b[index]);
 
-/** While a search also finds files, the chats it finds show this many first ("Alle chats" shows the rest): the files stay in sight. */
+/**
+ * While a search also finds files, the chats it finds show this many first ("Alle chats" shows the rest): the files stay
+ * in sight (fix round, F8: three on touch, where the screen is short).
+ */
 const CHATS_FOUND = 5;
+const CHATS_FOUND_TOUCH = 3;
 
 /** A row hovered this long with a pointer reads its chat into the cache (web-architecture 4.13, 11.6). */
 const PREFETCH_MS = 150;
@@ -420,12 +424,21 @@ export class ChatList {
     });
   });
   readonly rowViews = computed(() => this.views.map(this.place().rows(), this.env(), this.overlay()), { equal: sameViews });
+  /** Fix round (F8): the files without words (the "Bestanden" chip of the chips): the newest files of every chat. */
+  readonly browsingFiles = computed(() => this.find.files() && !this.place().searching() && this.find.show() !== 'ALL' && !this.compact());
+  /** Fix round (F9): the words found nothing and read as a question (3 words or more): the empty list asks Claude. */
+  readonly askHere = computed(() => {
+    const words = this.place().query().trim();
+    const asked = this.find.asked();
+    return this.find.ai() && words.split(/\s+/).length >= 3 && !(asked && asked.field === this.place().query());
+  });
   /** "Alle chats" was pressed for this search. */
   readonly chatsAll = signal(false);
   /** The rows drawn: while a search also finds files, its first chats only (CHATS_FOUND), so the Bestanden group stays near. */
   readonly shownRows = computed(() => {
     const all = this.rowViews();
-    return this.place().searching() && !this.chatsAll() && this.find.fileTotal() > 0 && all.length > CHATS_FOUND ? all.slice(0, CHATS_FOUND) : all;
+    const most = this.desktop.active() ? CHATS_FOUND : CHATS_FOUND_TOUCH;
+    return this.place().searching() && !this.chatsAll() && this.find.fileTotal() > 0 && all.length > most ? all.slice(0, most) : all;
   }, { equal: sameViews });
   /** "In Meldingen" while searching: the same rows in their compact shape, the subject as their line. */
   readonly noticeRows = computed(() => {
@@ -672,6 +685,7 @@ export class ChatList {
   closeSearch(): void {
     this.searchOpen.set(false);
     if (this.place().query()) this.place().search('');
+    else this.find.reset();
   }
 
   /**
