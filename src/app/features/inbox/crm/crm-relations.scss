@@ -14,8 +14,9 @@ app-mail-app app-crm-relations .crm-search__clear { display: grid; place-items: 
   color: var(--em-c-ink2); cursor: pointer; }
 app-mail-app app-crm-relations .crm-hostsearch { padding: var(--em-sp-8) var(--em-sp-16); }
 
-/* ---- one row of chips, sticky under the head */
-app-mail-app app-crm-relations .crm-chips { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
+/* ---- one row of chips, sticky under the head: the bar is sticky and opaque, the row in it fades its end (.is-cut is a
+   mask, which on a sticky row itself would show the rows passing under its end) */
+app-mail-app app-crm-relations .crm-chipbar { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
 
 /* ---- a relation: 72 high, mark 52, the name and when, where and one figure; a hairline from the text */
 app-mail-app app-crm-relations .crm-rrow { --crm-mark: var(--em-sz-mark-list); --crm-pad: var(--em-sz-row-pad-x); --crm-gap: var(--em-sz-row-gap);

@@ -40,8 +40,10 @@
     }
     @if (!compact() || layout.hosted) {
       <!-- ONE row of chips that scrolls sideways: what narrows the list first (each takes itself away), then the kinds.
-           Compact height puts them behind the head's menu, but inside the native host that head is the native bar. -->
-      <div class="mu-chips crm-chips" role="group" aria-label="Soort relatie" #chips>
+           Compact height puts them behind the head's menu, but inside the native host that head is the native bar.
+           The bar around the row is the sticky, opaque part; the row's faded end (.is-cut, a mask) then never shows the
+           rows that pass under it. -->
+      <div class="crm-chipbar"><div class="mu-chips crm-chips" role="group" aria-label="Soort relatie" #chips>
         @if (segmentLabel(); as label) {
           <a class="mu-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="label + ' niet meer als selectie'">{{ label }}<app-mail-icon name="close" [size]="14" /></a>
@@ -56,7 +58,7 @@
           <a class="mu-chip" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties" [queryParams]="{ soort: type() === option.id ? null : option.param }"
              queryParamsHandling="merge" [replaceUrl]="true">{{ option.label }}@if (countOf(option.id) !== null) {<i>{{ countOf(option.id) }}</i>}</a>
         }
-      </div>
+      </div></div>
     }
     <ng-container *ngTemplateOutlet="states" />
     @if (rows().length) {
