@@ -103,7 +103,6 @@ app-chat-composer .mc__globe {
   position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: var(--em-c-ink2); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-app-chat-composer .mc__globe::after { content: ''; position: absolute; inset: calc((32px - var(--em-sz-hit)) / 2); }
 app-chat-composer .mc__globe:disabled { color: var(--em-c-faint); cursor: progress; }
 app-chat-composer .mc__subject {
   flex: none; width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x); border: 0; border-bottom: 1px solid rgba(26, 22, 20, .08);
@@ -120,8 +119,9 @@ app-chat-composer :is(.mc__acc, .mc__subject) { flex: none; min-width: 0; transi
   height var(--em-t-move) var(--em-ease), margin var(--em-t-move) var(--em-ease), padding var(--em-t-move) var(--em-ease); }
 @starting-style { app-chat-composer .mc__acc { opacity: 0; transform: translateY(6px); } }
 /* 1 the reply bar: inset 6, white at 50 %, a 3 px accent bar, subject and first words one line each, a cross */
+/* (6 at its right: the cross's 44 px reach stays inside the bar, which clips for its accent bar's rounding) */
 app-chat-composer .mc__reply {
-  position: relative; display: flex; align-items: center; gap: var(--em-sp-4); height: var(--em-sz-reply-bar); margin: 6px 6px 0; padding: 0 var(--em-sp-4) 0 12px;
+  position: relative; display: flex; align-items: center; gap: var(--em-sp-4); height: var(--em-sz-reply-bar); margin: 6px 6px 0; padding: 0 6px 0 12px;
   overflow: hidden; border-radius: 14px; background: rgba(255, 255, 255, .5);
 }
 app-chat-composer .mc__reply::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--em-sz-strip-bar); background: var(--em-c-accent); }
@@ -133,10 +133,9 @@ app-chat-composer .mc__x {
   position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: var(--em-c-ink2); cursor: pointer;
 }
-app-chat-composer .mc__x::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2); }
+/* the crosses' and the globe's hit area: 44 on touch (32 with a pointer), around the glyph */
+app-chat-composer :is(.mc__x, .mc__globe)::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2); }
 app-mail-app:not(.mail--desk) app-chat-composer .mc__x { width: 32px; height: 32px; }
-/* the cross's 44 px reach stays inside the reply bar, which clips (its accent bar follows the radius) */
-app-mail-app:not(.mail--desk) app-chat-composer .mc__reply { padding-right: 6px; }
 /* 2 the recipients line: "Aan Ines, Rick +1 · cc Mirjam", a 12 px chevron; a press opens the details */
 app-chat-composer .mc__rcpt {
   display: flex; align-items: center; gap: var(--em-sp-4); width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x);

@@ -51,6 +51,8 @@ const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/we
 /** Accessory lines in their fixed order (web-architecture 5.1); the last ones give way first when room is short. */
 type Accessory = 'reply' | 'rcpt' | 'files' | 'tr';
 const GIVE_WAY: readonly Accessory[] = ['tr', 'rcpt', 'files', 'reply'];
+/** With the files tray opened by hand the other lines give way before it folds. */
+const FILES_LAST: readonly Accessory[] = ['tr', 'rcpt', 'reply', 'files'];
 /** A conversation whose newest mail is older than this gets a new subject by itself (D5). */
 const STALE_MS = 30 * 24 * 3600 * 1000;
 /** Claude's concept arrives in one answer; it is written into the field in this many steps (a short reveal, not a wait). */
@@ -128,60 +130,59 @@ interface TrLine {
         <button class="mc__fold" type="button" [attr.aria-label]="expanded() ? 'Minder regels tonen' : fold().hidden + ' regels meer tonen'"
                 (pointerdown)="$event.preventDefault()" (click)="expanded.set(!expanded())">{{ expanded() ? '−' : '+' + fold().hidden }}</button>
       }
-      @for (line of fold().shown; track line) {
-        @switch (line) {
-          @case ('reply') {
-            @if (reply(); as answering) {
-              <div class="mc__acc mc__reply" animate.leave="mc-leave">
-                <span class="mc__reply-text"><b>{{ answering.subject || 'Bericht' }}</b><span>{{ answering.words }}</span></span>
-                <button class="mc__x" type="button" aria-label="Niet meer op dit bericht antwoorden" title="Niet meer op dit bericht antwoorden"
-                        (pointerdown)="$event.preventDefault()" (click)="replyTo(null)"><app-mail-icon name="close" [size]="16" /></button>
-              </div>
+      <!-- The lines stand in a fixed order, each in its own slot: a slot never moves, so a line that leaves (its leave
+           animation running) cannot catch one that stays. -->
+      @let lines = fold().shown;
+      @if (lines.includes('reply')) {
+        @if (reply(); as answering) {
+          <div class="mc__acc mc__reply" animate.leave="mc-leave">
+            <span class="mc__reply-text"><b>{{ answering.subject || 'Bericht' }}</b><span>{{ answering.words }}</span></span>
+            <button class="mc__x" type="button" aria-label="Niet meer op dit bericht antwoorden" title="Niet meer op dit bericht antwoorden"
+                    (pointerdown)="$event.preventDefault()" (click)="replyTo(null)"><app-mail-icon name="close" [size]="16" /></button>
+          </div>
+        }
+      }
+      @if (lines.includes('rcpt')) {
+        <button #rcpt class="mc__acc mc__rcpt" animate.leave="mc-leave" type="button" aria-haspopup="dialog" title="Ontvangers en afzender"
+                (pointerdown)="$event.preventDefault()" (click)="openDetails(rcpt)">
+          <span class="mc__rcpt-text">{{ rcptWords() }}</span><app-mail-icon name="down" [size]="12" />
+        </button>
+      }
+      @if (lines.includes('files')) {
+        @if (fold().foldFiles && files().length) {
+          <button class="mc__acc mc__filesline" animate.leave="mc-leave" type="button" (pointerdown)="$event.preventDefault()" (click)="filesOpen.set(true)">
+            <app-mail-icon name="clip" [size]="16" /><span>{{ filesWords() }}</span></button>
+        } @else if (files().length) {
+          <ul class="mc__acc mc__files" animate.leave="mc-leave" aria-label="Bijlagen">
+            @for (tile of tiles(); track tile.file) {
+              <li class="mc__tile" [class.is-picture]="tile.url" [attr.title]="tile.name + ' · ' + tile.size">
+                @if (tile.url) { <img [src]="tile.url" alt="" draggable="false" /> }
+                @else { <span class="mc__tile-type" [class.is-pdf]="tile.pdf"><app-mail-icon [name]="tile.pdf ? 'pdf' : 'file'" [size]="22" /><b>{{ tile.ext }}</b></span> }
+                <span class="mu-sr">{{ tile.name }}, {{ tile.size }}</span>
+                <button class="mc__tile-x" type="button" [attr.aria-label]="tile.name + ' weghalen'" (pointerdown)="$event.preventDefault()"
+                        (click)="removeFile($index)"><app-mail-icon name="close" [size]="12" /></button>
+              </li>
             }
-          }
-          @case ('rcpt') {
-            <button #rcpt class="mc__acc mc__rcpt" animate.leave="mc-leave" type="button" aria-haspopup="dialog" title="Ontvangers en afzender"
-                    (pointerdown)="$event.preventDefault()" (click)="openDetails(rcpt)">
-              <span class="mc__rcpt-text">{{ rcptWords() }}</span><app-mail-icon name="down" [size]="12" />
-            </button>
-          }
-          @case ('files') {
-            @if (fold().foldFiles && files().length) {
-              <button class="mc__acc mc__filesline" animate.leave="mc-leave" type="button" (pointerdown)="$event.preventDefault()" (click)="expanded.set(true)">
-                <app-mail-icon name="clip" [size]="16" /><span>{{ filesWords() }}</span></button>
-            } @else if (files().length) {
-              <ul class="mc__acc mc__files" animate.leave="mc-leave" aria-label="Bijlagen">
-                @for (tile of tiles(); track tile.file) {
-                  <li class="mc__tile" [class.is-picture]="tile.url" [attr.title]="tile.name + ' · ' + tile.size">
-                    @if (tile.url) { <img [src]="tile.url" alt="" draggable="false" /> }
-                    @else { <span class="mc__tile-type" [class.is-pdf]="tile.pdf"><app-mail-icon [name]="tile.pdf ? 'pdf' : 'file'" [size]="22" /><b>{{ tile.ext }}</b></span> }
-                    <span class="mu-sr">{{ tile.name }}, {{ tile.size }}</span>
-                    <button class="mc__tile-x" type="button" [attr.aria-label]="tile.name + ' weghalen'" (pointerdown)="$event.preventDefault()"
-                            (click)="removeFile($index)"><app-mail-icon name="close" [size]="12" /></button>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <div class="mc__acc mc__filesline mc__lost" animate.leave="mc-leave">
-                <app-mail-icon name="clip" [size]="16" /><span>{{ lostWords() }}</span>
-                <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="pickFiles()">Kiezen</button>
-                <button class="mc__x" type="button" aria-label="Vergeten" title="Vergeten" (pointerdown)="$event.preventDefault()" (click)="lost.set([])">
-                  <app-mail-icon name="close" [size]="16" /></button>
-              </div>
+          </ul>
+        } @else {
+          <div class="mc__acc mc__filesline mc__lost" animate.leave="mc-leave">
+            <app-mail-icon name="clip" [size]="16" /><span>{{ lostWords() }}</span>
+            <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="pickFiles()">Kiezen</button>
+            <button class="mc__x" type="button" aria-label="Vergeten" title="Vergeten" (pointerdown)="$event.preventDefault()" (click)="lost.set([])">
+              <app-mail-icon name="close" [size]="16" /></button>
+          </div>
+        }
+      }
+      @if (lines.includes('tr')) {
+        @if (trLine(); as tr) {
+          <div #trEl class="mc__acc mc__tr" animate.leave="mc-leave" [class.is-busy]="tr.busy" role="status">
+            @if (tr.busy) { <app-mail-icon class="mc__spark" name="sparkle" [size]="16" /> }
+            <span class="mc__tr-lead">{{ tr.lead }}</span>
+            @for (action of tr.actions; track action.id) {
+              <span class="mc__dot" aria-hidden="true">·</span>
+              <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="trAction(action.id, trEl)">{{ action.label }}</button>
             }
-          }
-          @case ('tr') {
-            @if (trLine(); as tr) {
-              <div #trEl class="mc__acc mc__tr" animate.leave="mc-leave" [class.is-busy]="tr.busy" role="status">
-                @if (tr.busy) { <app-mail-icon class="mc__spark" name="sparkle" [size]="16" /> }
-                <span class="mc__tr-lead">{{ tr.lead }}</span>
-                @for (action of tr.actions; track action.id) {
-                  <span class="mc__dot" aria-hidden="true">·</span>
-                  <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="trAction(action.id, trEl)">{{ action.label }}</button>
-                }
-              </div>
-            }
-          }
+          </div>
         }
       }
       @if (isNew()) {
@@ -297,8 +298,10 @@ export class ChatComposer {
   readonly busy = signal<'translate' | 'draft' | 'template' | null>(null);
   /** The translation while it streams in (and Claude's concept while it is written in): shown in the field. */
   readonly stream = signal<string | null>(null);
-  /** The folded accessory lines are all shown (a press on "+N" or on the folded files line). */
+  /** Folded sideways: the lines that gave way are shown in place of the others (a press on "+N"). */
   readonly expanded = signal(false);
+  /** The files tray stays open, the other lines giving way first (a press on the folded files line). */
+  readonly filesOpen = signal(false);
   /**
    * The field's own cap (its max-height in px: what is in sight less the chat's header, 120 px of conversation and the
    * row's foot) and the text's height as it would stand (at most its lines): the accessory lines give way when they do
@@ -553,8 +556,9 @@ export class ChatComposer {
   /**
    * The accessory lines that show, in their order. They fit between the field's cap and the text as it stands (with
    * the subject line), so at least 120 px of conversation stay in sight under the header: when the room is short they
-   * give way, the last first (the files fold to one line before they go). Folded sideways at most two show; `hidden` is
-   * what "+N" adds by lifting that rule (never the height: "+N" shows only what still leaves the 120 px), 0 elsewhere.
+   * give way, the last first (the files fold to one line before they go). Folded sideways at most two show and the
+   * others fold into one count chip: "+N" shows the lines that gave way, the ones shown now giving way to them first,
+   * never past the 120 px (`hidden`: how many it brings; 0 outside compact, where lines give way without a chip).
    */
   readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean }>(() => {
     const all: Accessory[] = [];
@@ -567,13 +571,15 @@ export class ChatComposer {
     /* A line is 36 / 40 high (the subject line and the folded files line too); the reply bar stands 6 below the top. */
     const line = desk ? 36 : 40;
     const gap = 4;
-    const heights: Record<Accessory, number> = { reply: (desk ? 44 : 48) + 6, rcpt: line, files: 72, tr: line };
+    /* (the files a stored draft could not keep are one line, "Bijlage opnieuw toevoegen") */
+    const heights: Record<Accessory, number> = { reply: (desk ? 44 : 48) + 6, rcpt: line, files: this.files().length ? 72 : line, tr: line };
     const budget = this.cap() - this.textHeight() - (this.isNew() ? line + gap : 0);
-    const fit = (most: number): { shown: Accessory[]; foldFiles: boolean } => {
+    /* The lines give way in `order` (the files first fold to one line, last they go) until at most `most` fit. */
+    const fit = (most: number, order: readonly Accessory[]): { shown: Accessory[]; foldFiles: boolean } => {
       let shown = [...all];
       let foldFiles = false;
       const height = (): number => shown.reduce((sum, entry) => sum + (entry === 'files' && foldFiles ? line : heights[entry]) + gap, 0);
-      for (const entry of [...GIVE_WAY, 'files' as const]) {
+      for (const entry of [...order, 'files' as const]) {
         if (shown.length <= most && height() <= budget) break;
         if (!shown.includes(entry)) continue;
         if (entry === 'files' && !foldFiles && this.files().length) foldFiles = true;
@@ -581,11 +587,12 @@ export class ChatComposer {
       }
       return { shown, foldFiles };
     };
-    const open = fit(4);
-    if (this.layout.state() !== 'compact') return { ...open, hidden: 0 };
-    const closed = fit(2);
-    const more = open.shown.length - closed.shown.length;
-    return { ...(this.expanded() ? open : closed), hidden: more };
+    const order = this.filesOpen() ? FILES_LAST : GIVE_WAY;
+    if (this.layout.state() !== 'compact') return { ...fit(4, order), hidden: 0 };
+    const closed = fit(2, order);
+    const swapped = fit(4, [...GIVE_WAY.filter((entry) => closed.shown.includes(entry)), ...GIVE_WAY.filter((entry) => !closed.shown.includes(entry))]);
+    const more = swapped.shown.filter((entry) => !closed.shown.includes(entry)).length;
+    return { ...(this.expanded() && more ? swapped : closed), hidden: more };
   });
 
   private loadedKey: ChatKey | null = null;
@@ -631,6 +638,7 @@ export class ChatComposer {
         this.busy.set(null);
         this.stream.set(null);
         this.expanded.set(false);
+        this.filesOpen.set(false);
         this.detailsRef?.close();
       });
     });
@@ -717,29 +725,30 @@ export class ChatComposer {
     });
     /* The field's cap and the text's own height, read off the drawn row: the accessory lines give way when the room in
        sight is short (a keyboard, a phone held sideways) or the text grows. */
+    const read = (): void => {
+      const shape = this.shape()?.nativeElement;
+      const text = this.field()?.nativeElement;
+      if (shape) {
+        const max = parseFloat(getComputedStyle(shape).maxHeight);
+        this.cap.set(Number.isFinite(max) ? max : Number.POSITIVE_INFINITY);
+      }
+      if (text) {
+        /* The text's height as it would stand: its content (scrollHeight, also while the cap squeezes it), at most its lines. */
+        const style = getComputedStyle(text);
+        const most = parseFloat(style.maxHeight);
+        const least = parseFloat(style.minHeight) || 0;
+        this.textHeight.set(Math.round(Math.max(least, Math.min(text.scrollHeight, Number.isFinite(most) ? most : text.scrollHeight))));
+      }
+    };
     let frame = 0;
+    /* After a resize two frames on: MailViewport writes the visible height (--mf-vvh) in the frame after it. */
     const measure = (): void => {
       cancelAnimationFrame(frame);
-      /* Two frames on: MailViewport writes the visible height (--mf-vvh) in the frame after a resize. */
-      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => {
-        const shape = this.shape()?.nativeElement;
-        const text = this.field()?.nativeElement;
-        if (shape) {
-          const max = parseFloat(getComputedStyle(shape).maxHeight);
-          this.cap.set(Number.isFinite(max) ? max : Number.POSITIVE_INFINITY);
-        }
-        if (text) {
-          /* The text's height as it would stand: its content (scrollHeight, also while the cap squeezes it), at most its lines. */
-          const style = getComputedStyle(text);
-          const most = parseFloat(style.maxHeight);
-          const least = parseFloat(style.minHeight) || 0;
-          this.textHeight.set(Math.round(Math.max(least, Math.min(text.scrollHeight, Number.isFinite(most) ? most : text.scrollHeight))));
-        }
-      })));
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(read)));
     };
     effect(() => {
       /* What moves the cap or the text's height: the text, the subject line, the globe and the round button (the
-         field's width), the layout state, the keyboard. */
+         field's width), the layout state, the keyboard. Read once the row is drawn. */
       this.stream();
       this.body();
       this.isNew();
@@ -748,7 +757,10 @@ export class ChatComposer {
       this.layout.state();
       this.viewport.keyboard();
       this.desk();
-      afterNextRender(() => measure(), { injector: this.injector });
+      afterNextRender(() => {
+        if (!this.destroyed) read();
+      }, { injector: this.injector });
+      measure();
     });
     let observer: ResizeObserver | null = null;
     /* Where field-sizing is missing (older WebKit) the field grows by script, as round 8 did. */
@@ -1585,6 +1597,7 @@ export class ChatComposer {
     this.ccText.set('');
     this.bccText.set('');
     this.expanded.set(false);
+    this.filesOpen.set(false);
     this.detailsRef?.close();
   }
 }
