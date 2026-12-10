@@ -7396,9 +7396,10 @@ text cleaning), `fast` (light pages `bodies=40&html=0&files=1&stamp=`, 204 when 
 `outbox`, `forward`, `thumbs`, `legs`. A production backend without round 9 has none of them: every view works without
 (round-8 fallbacks), so the web can go live before the backend.
 
-**Second in line (4.15)**: Doorsturen (capability `forward` with `outbox`: the bubble menu or tray → "Nieuw bericht" titled
-"Doorsturen" → that chat's writing row shows the forward bar; the send is a new conversation with `forwardOfMessageId`,
-the server makes "Fwd: …"; `MailStore.forward`, `ChatComposer.forwardOf`) and Zoek in chat (capability `fast`: the
+**Second in line (4.15)**: Doorsturen (capability `forward` with `outbox`: the bubble menu or tray, or the reader's foot
+(the reader closes first, as for Beantwoorden) → "Nieuw bericht" titled "Doorsturen" → that chat's writing row shows
+the forward bar; the send is a new conversation with `forwardOfMessageId`, the server makes "Fwd: …";
+`MailStore.forward`, `ChatComposer.forwardOf`) and Zoek in chat (capability `fast`: the
 desk header's first disc, the "…" on touch; `GET /chat/search`, "1 van 2", ↑/Enter older, ↓ newer). Toon hele gesprek
 (`legs`) is not wired: the switch is off on the round-9 stack.
 
@@ -7408,7 +7409,8 @@ mode="drawer"` with its link lines bound, or `app-crm-unknown-card`), Relaties (
 (`crm-tasks.*`), Offertes (`crm-pipeline.*`), Instellingen (`mail-settings.ts`, `crm-settings.ts`; switches "Enter
 verstuurt" and "Achtergrond" in `MailPrefs`, per user); on a desk the three share one 1,200 px column, so their titles
 stand at one x. "Nieuw bericht" is `chat-picker.ts` (its own chunk). The reader (`chat/chat-reader.ts`, its own chunk;
-its actions in a white foot strip) shows the original through `inbox-body.ts`, the existing sandboxed frame:
+its actions in a white foot strip: Afgehandeld for a Meldingen mail, Doorsturen, Beantwoorden) shows the original
+through `inbox-body.ts`, the existing sandboxed frame:
 `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`, its own CSP, remote pictures only after
 "Afbeeldingen tonen". Never `allow-scripts`, never mail HTML through `innerHTML`. Host mode (inside the ERP's iOS app):
 explicit descriptors per place, the web hides its own bars (`[data-hosted]` rules in `mail-frame.scss`).
@@ -7419,7 +7421,12 @@ no lazy file may import a main-only module, see web-architecture 0.1). Lazy at t
 page 329.7 beyond the shell (the design's cap of 200 is not met: the new chat, writing bar, outbox and list),
 Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht" 20.1, the reader chunk 33.2 kB and the
 gallery 12.5 kB on first use; after the review round shell 114.9, `/mail` page 338.1, Instellingen 76.2, the reader 33.3 kB (InboxPage imports the picker's and the reader's files 0.8 s after its first render, so
-their first use does not wait for the network: the same chunks, nothing initial). A row press reads its chat at once
+their first use does not wait for the network: the same chunks, nothing initial); after web-polish (the muted greeting
+and sign-off, Doorsturen in the reader) shell 114.9, `/mail` page 340.3, Instellingen 76.2, "Nieuw bericht" 20.1, the
+reader 33.6 kB and the gallery 12.5 kB. **The orchestrator accepts these lazy chunks over their design caps**
+(2026-12-10): the `/mail` page (cap 200 KiB), the reader with the gallery (cap 25 kB together), Instellingen (cap 72
+KiB) and "Nieuw bericht" (cap 18 KiB). The shell keeps its 115 KiB cap and the initial bundle its 996.13 kB: new mail
+code goes in the lazy chunks. A row press reads its chat at once
 (`ChatCache.prefetch`; a mouse at pointerdown, a finger after a 40 ms rest) and the chat that opens waits for that read
 (`ChatCache.flying`) or shows a page read moments ago (`fresh`): one GET per open. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
 no composer, chat or body; no `/mail` route holds `H/ios-nav`, `H/ios-tabbar`, `H/swipe-actions` or `H/context-menu`.

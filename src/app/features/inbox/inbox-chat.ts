@@ -1720,8 +1720,7 @@ export class InboxChat {
     const view = this.dutchView(mail);
     const reply: MailMenuItem | null = canSend && !item.card ? { id: 'reply', label: 'Beantwoorden', iconName: 'reply' } : null;
     /* Doorsturen (4.15): only through the server's outbox, which carries what is passed on (be-contract 4.2). */
-    const forward: MailMenuItem | null = !item.card && this.store.can('forward') && this.store.can('outbox')
-      ? { id: 'forward', label: 'Doorsturen', iconName: 'forward-mail' } : null;
+    const forward: MailMenuItem | null = !item.card && this.canForward() ? { id: 'forward', label: 'Doorsturen', iconName: 'forward-mail' } : null;
     const translate: MailMenuItem | null = view.caption === 'dutch' ? { id: 'translate', label: 'Origineel tonen', iconName: 'globe' }
       : view.caption === 'original' || (mail.direction === 'IN' && this.aiAvailable() && this.dutchState(mail) !== 'none') ? { id: 'translate', label: 'Vertalen', iconName: 'globe' } : null;
     const full: MailMenuItem = { id: 'full', label: 'Volledige mail', iconName: 'mail' };
@@ -2385,6 +2384,15 @@ export class InboxChat {
   replyFromReader(mail: ChatMessage): void {
     this.readerId.set(null);
     this.reply(mail);
+  }
+
+  /** Doorsturen is offered (4.15): only through the server's outbox, which carries what is passed on (be-contract 4.2). */
+  readonly canForward = computed(() => this.store.can('forward') && this.store.can('outbox'));
+
+  /** The reader's "Doorsturen" (reference 2.24): the reader closes, as for Beantwoorden; "Nieuw bericht" asks to whom. */
+  forwardFromReader(mail: ChatMessage): void {
+    this.readerId.set(null);
+    this.forward(mail);
   }
 
   /** The mail in the reader, as it stands now (its body may still come). */

@@ -298,8 +298,8 @@
   <div class="mt-over">
     @if (readerMail(); as mail) {
       @defer (on immediate) {
-        <app-chat-reader [mail]="mail" [canReply]="!!open?.canSend && !reading()" [notice]="reading()" (closed)="readerId.set(null)" (reply)="replyFromReader($event)"
-                         (archive)="readerId.set(null); archive()" />
+        <app-chat-reader [mail]="mail" [canReply]="!!open?.canSend && !reading()" [canForward]="canForward()" [notice]="reading()" (closed)="readerId.set(null)"
+                         (reply)="replyFromReader($event)" (forward)="forwardFromReader($event)" (archive)="readerId.set(null); archive()" />
       }
     }
     @if (gallery(); as shown) {

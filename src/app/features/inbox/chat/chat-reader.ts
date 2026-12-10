@@ -63,10 +63,10 @@ function ratioOf(file: InboxAttachment): number {
 const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() === 'application/pdf' || /\.pdf$/i.test(file.fileName);
 
 /**
- * The reader: one mail as it came (round 9, web-architecture 4.11; design/reference SPEC-visual 2.24). Frozen interface
- * (11.3): inputs `mail` (required), `canReply` ("Beantwoorden"), `notice` (a Meldingen mail: "Afgehandeld"); outputs
- * `closed`, `reply`, `archive`. The host renders it in the chat pane's overlay seat (the old chat: at its root; the new
- * chat: `.mt-over`) and takes it away on `closed`.
+ * The reader: one mail as it came (round 9, web-architecture 4.11; design/reference SPEC-visual 2.24). Inputs `mail`
+ * (required), `canReply` ("Beantwoorden"), `canForward` ("Doorsturen"), `notice` (a Meldingen mail: "Afgehandeld");
+ * outputs `closed`, `reply`, `forward`, `archive`. The host renders it in the chat pane's overlay seat (`.mt-over`) and
+ * takes it away on `closed`.
  *
  * - It lies over the chat pane only (position: absolute; inset: 0; z-index 20, above the card that lies over a chat):
  *   with a pointer a white panel 16 px from the pane's edges that fades in from .98, the pane dimmed behind it; on
@@ -75,8 +75,8 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
  *   glass budget), the mail passes under it. A press on the name shows Van, Aan, Cc, Datum. The subject in the title
  *   size, then the mail whole in the existing sandboxed frame (InboxBody: no script rights, its own content
  *   policy, other servers' pictures only after "Afbeeldingen tonen"); the files under it (pictures as a grid with
- *   thumbnails, documents as tiles, a PDF with its first page when the server makes thumbnails); "Afgehandeld" and
- *   "Beantwoorden" float at the foot while the mail scrolls.
+ *   thumbnails, documents as tiles, a PDF with its first page when the server makes thumbnails); "Afgehandeld",
+ *   "Doorsturen" and "Beantwoorden" stand in the white foot strip while the mail scrolls.
  * - A page read without HTML (html=0) or a shell: the mail is read whole first (POST /chat/bodies, with HTML).
  * - Closed by Esc, the close disc, a press beside the panel; on touch by a drag down on the bar and by the back gesture
  *   (a drag from the left edge, one pane). The gallery opens from a picture over the same box; Esc closes it first.
@@ -160,9 +160,10 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
               }
             </div>
           }
-          @if (notice() || canReply()) {
+          @if (notice() || canForward() || canReply()) {
             <div class="rd-acts">
               @if (notice()) { <button class="mu-btn rd-act" type="button" (click)="archive.emit()"><app-mail-icon name="check" />Afgehandeld</button> }
+              @if (canForward()) { <button class="mu-btn rd-act" type="button" (click)="forward.emit(shown())"><app-mail-icon name="forward-mail" />Doorsturen</button> }
               @if (canReply()) { <button class="mu-btn mu-btn--accent rd-act" type="button" (click)="reply.emit(shown())"><app-mail-icon name="reply" />Beantwoorden</button> }
             </div>
           }
@@ -188,9 +189,13 @@ export class ChatReader {
 
   readonly mail = input.required<ChatMessage>();
   readonly canReply = input(false);
+  /** "Doorsturen" in the foot (reference 2.24): the server's outbox carries forwards (capabilities `forward` and `outbox`). */
+  readonly canForward = input(false);
   readonly notice = input(false);
   readonly closed = output<void>();
   readonly reply = output<ChatMessage>();
+  /** "Doorsturen": the host closes the reader and "Nieuw bericht" asks to whom, as the bubble menu's Doorsturen does. */
+  readonly forward = output<ChatMessage>();
   readonly archive = output<void>();
 
   /** The mail as read whole (with its HTML) when the chat's page did not bring it. */
