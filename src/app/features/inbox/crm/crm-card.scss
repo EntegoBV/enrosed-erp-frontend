@@ -44,8 +44,12 @@ app-mail-app app-crm-card .crm-act:focus-visible { outline: 0; }
 app-mail-app app-crm-card .crm-act:focus-visible .crm-act__disc { box-shadow: 0 0 0 2px var(--em-c-surface), 0 0 0 4px var(--em-c-accent); }
 @media (hover: hover) { app-mail-app app-crm-card .crm-act:not(:disabled):hover .crm-act__disc { background: var(--em-c-neutral-soft); } }
 
-/* ---- figures: 2 x 2 in the drawer and on a phone, one row of four where the page is wide */
-app-mail-app app-crm-card .crm-figs { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* ---- figures: 2 x 2 in the drawer and on touch, one row of four from a row of 584 px (four tiles of 140), never
+   three and one. The track's least width is half the row below 584 px and a quarter from there (the 1 px keeps the
+   count from rounding down); no width query (2.2) and no container query on the way to a pane (the trap rule). */
+app-mail-app app-crm-card .crm-figs {
+  grid-template-columns: repeat(auto-fit, minmax(calc(max((100% - 3 * var(--em-sp-8)) / 4, min((100% - var(--em-sp-8)) / 2, (584px - 100%) * 999)) - 1px), 1fr));
+}
 
 /* ---- how a customer buys */
 app-mail-app app-crm-card .crm-buy { display: flex; align-items: flex-start; gap: var(--em-sp-12); margin: 0; padding: 10px var(--em-sp-12); border-radius: var(--em-r-tint); background: var(--em-c-tile-on-theirs);
