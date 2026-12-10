@@ -5,7 +5,7 @@ import { SalesApi } from '../../core/api/sales-api';
 import { Icon } from '../../shared/icon';
 import { NumPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
-import { orderedProducts, packingUnits, placedCartons, relabelUnits, sameItems } from './load-record-model';
+import { orderedProducts, packingUnits, placedCartons, recordFits, relabelUnits, sameItems } from './load-record-model';
 import { carrierWords } from './pallet-calculator-model';
 import { PalletStepper } from './pallet-glyph';
 import { nextPalletLabel, palletTypeLabel } from './pallet-stack';
@@ -108,7 +108,7 @@ interface DraftUnit {
       </div>
       <div foot style="display:contents">
         <button class="btn" type="button" [disabled]="saving()" (click)="cancel()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="saving() || !(dirty() || !base())" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="saving() || !(dirty() || !base() || stale())" (click)="save()">{{ saving() ? 'Bewaren…' : 'Bewaren' }}</button>
       </div>
     </app-sheet>
   `,
@@ -161,6 +161,8 @@ export class LoadRecordEditor implements OnInit {
 
   /** The laadindeling this draft started from (a 409 brings the newest). */
   readonly base = signal<LoadRecordView | null>(null);
+  /** The kept laadindeling no longer fits the order: the draft starts from the order's pallets and may be kept as it is. */
+  readonly stale = computed(() => { const base = this.base(); return !!base?.units.length && !recordFits(this.view(), base.units); });
   readonly draft = signal<DraftUnit[]>([]);
   private start = '';
   private nextKey = 1;
@@ -343,10 +345,16 @@ export class LoadRecordEditor implements OnInit {
   async save(): Promise<void> {
     if (this.saving()) return;
     const orderId = this.view().order.id;
+    /* Kept only when it carries every omdoos of the order: the pakbon and the 3D use it only then (recordFits). */
+    const units = this.units();
+    if (units.length && !recordFits(this.view(), units)) {
+      this.error.set(`Zet eerst elke omdoos van de order op een ${this.words().one}: de pakbon gebruikt de laadindeling pas als ze klopt.`);
+      return;
+    }
     this.saving.set(true);
     this.error.set(null);
     try {
-      const saved = await this.sales.saveLoadRecord(orderId, this.units(), this.base()?.savedAt ?? null);
+      const saved = await this.sales.saveLoadRecord(orderId, units, this.base()?.savedAt ?? null);
       this.saved.emit(saved);
       this.ui.toast(saved ? 'Laadindeling bewaard · prijs en vracht blijven' : 'Laadindeling gewist');
       this.closed.emit();

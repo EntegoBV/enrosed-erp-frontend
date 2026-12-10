@@ -240,7 +240,7 @@ export class BookAsSheet {
       this.state.bookAsLine.set(null);
       this.state.openCostFromBank(row, { category: 'VERZEKERING', description: choice === 'BANKKOSTEN' ? 'Bankkosten' : 'Rente', party: row.counterparty || null,
         vatRegime: 'EXEMPT', vatRegimeConfirmed: true, vatPct: 0, supplierCountry: 'BE', costKind: 'SERVICES', expenseType: 'STANDARD', vatDeductiblePct: 100, taxDeductiblePct: 100,
-        amountInclEur: gross, amountExclEur: gross });
+        amountInclEur: gross, amountExclEur: gross }, [], { statement: true });
       return;
     }
     this.busy.set(true); this.error.set('');

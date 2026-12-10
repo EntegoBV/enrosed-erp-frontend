@@ -12,6 +12,8 @@ import { invoiceCoverage, invoiceFileText, invoiceLine, payeeInvoices, viaSuppli
 import { PurchaseInvoiceSheet, type InvoiceSheetAction, type InvoiceSheetSubmit } from '../purchasing/purchase-invoice-sheet';
 import { surplusQuestion } from '../purchasing/purchase-payment-links';
 import { BankAllocationSteps } from './bank-allocation-steps';
+import { BankLineExplain } from './bank-assist-cards';
+import { crypticLine } from './bank-assist-state';
 import { KEEP_LABEL, changePreview } from './bank-change-preview';
 import type { ChangePreview, KeepAs, LinkTarget } from './bank-change-preview';
 import { BankMovementPanel } from './bank-movement-panel';
@@ -79,7 +81,7 @@ interface InvoiceBlock {
 @Component({
   selector: 'app-transaction-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet],
+  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain],
   styleUrl: './bank-movement-panel.scss',
   host: { style: 'display: contents' },
   template: `
@@ -126,6 +128,8 @@ interface InvoiceBlock {
             @if (row.sourceReconciled) { <span class="wk-pill tone-ok">Afgepunt in Odoo ✓</span> }
             @if (!state.officialBankLine(row)) { <span class="wk-pill tone-grey">Historische registratie</span> }</span>
           <span class="fin-txd__saldo">{{ saldoAfter(row) }}</span>
+          <!-- Wat is dit? (2026-12-10): what Claude makes of the bank text, on request; never a booking. -->
+          <app-bank-line-explain [line]="row" [offer]="explainOffered()" />
           <!-- The phone row has no ⋯ any more: every line action (Intrekken too) is here, the sheet's own ⋯ at the top right (critique B6). -->
           @if (!state.desk()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
         </section>
@@ -409,6 +413,8 @@ export class TransactionDetail extends BankMovementPanel {
   readonly serverPending = SERVER_PENDING;
 
   readonly line = computed(() => this.state.bankStatements().find((row) => row.id === this.lineId()) ?? null);
+  /** "Wat is dit?" is offered on a line whose bank text says little, and on one still to link that no rule or AI match places. */
+  readonly explainOffered = computed(() => { const row = this.line(); return !!row && (this.status() === 'OPEN' || crypticLine(row)); });
   readonly suggestion = computed<LineSuggestion | undefined>(() => { const row = this.line(); return row ? this.suggestionOf(row) : undefined; });
   readonly status = computed(() => { const row = this.line(); return row ? lineStatus(row, this.suggestion()) : 'OPEN'; });
   /** The best match to link with one button: a document, term or payment (never a cost pattern: that one registers a cost). */

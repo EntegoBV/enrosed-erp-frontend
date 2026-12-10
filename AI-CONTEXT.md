@@ -4578,6 +4578,40 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   reading (no key, error, cap) everything opens as before plus "Niet automatisch gelezen".
   A new Aan wie takes the invoice's VAT number/IBAN/country after the save (PUT
   cost-parties). Container invoices on Kosten & bank save through `container-invoice-save.ts`.
+- Extra AI op Bank en Transacties (2026-12-10, `core/api/bank-assist-api.ts` for the backend's `/api/bank-assist`,
+  `bank-assist-state.ts` provided by CostsPage, `bank-assist-cards.ts` for the three pieces). Claude is asked only on his
+  act, one request at a time, ≤ 25 lines: "Wat is dit?" in a transaction's hero (offered on a cryptic line, `crypticLine`,
+  and on a line still to link without any match) shows one Dutch line, the merchant and "privé?" / "bankkosten?" pills;
+  answers are cached per tab (`sessionStorage['enrosed.bank.assist.proposals']`, keyed `lineId:hash(counterparty+reference)`);
+  `proposalFor(lineId)` is the seam for a later "Factuur zoeken in je mail". NO booking from a proposal: the owner
+  ruled (2026-12-10) a cost needs its invoice, so the planned "Zonder factuur boeken" sheet was dropped. "Vraag het je
+  bank": a field under Bank's account card with three example chips, and the Transacties search (desk toolbar and phone
+  field): text that `isBankQuestion` (ends with "?" or starts with hoeveel, wat, welke, wie, toon, laat, wanneer,
+  grootste, som) filters nothing and Enter asks it; Claude gets only the question, today and the Aan wie names, and
+  `bank-question.ts` (pure) computes the answer over the official lines of the active accounts plus the linked costs'
+  party/category (internal transfers and cancellations left out); "Toon in Transacties" only when one word, no
+  parties/categories/amounts and not "linked only". "Opvallend" (`bank-oddities.ts`, pure, no AI) in Vraagt aandacht:
+  double payment (≤ 10 days; two card payments only same/next day; last 60 days), higher than usual (> 2× the median
+  of ≥ 3 earlier payments in 12 months; never a container counterparty), a card subscription in ≥ 3 of the last 4
+  months without a vaste kost (opens the recurring sheet prefilled); at most 3, "Klopt zo" in
+  `localStorage['enrosed.bank.oddities.dismissed']`.
+- Factuur zoeken in je mail + geen nieuwe kost zonder factuur (2026-12-10, `core/api/mail-invoices-api.ts` for the
+  backend's `/api/mail-invoices` status/search/file, `mail-invoice-state.ts` provided by CostsPage, `mail-invoice-cards.ts`).
+  Searching is a plain Gmail search (no AI) over his connected mailboxes; words from `mailWords` (pure: no numbers, legal
+  forms or bank words, ≤ 4, plus the first name glued): at a transaction the typed name, `BankAssistState.proposalFor`
+  merchant/party, the Aan wie in the bank text, the bank title and the counterparty (never a card line's holder); on a
+  cost its Aan wie and aliases; day = bank day or cost date. Entry points: "Zoek in mail" beside "Factuur of bon zelf
+  opladen" (card "Gevonden in je mail", ≤ 3 hits; only the best likely invoice of the transaction on screen is read by
+  itself, once; others "Lezen"; "Gebruiken" = `readForLine` with the file, exactly a drop); a cost without a document
+  (inspector Documenten, cost menu "Zoek in mail": "Toevoegen" = `attach` + `afterRowAttach`); "Facturen zoeken in
+  mail" (Transacties toolbar mail icon, phone ⋯, Vraagt aandacht links on "nog te koppelen" and "kosten zonder factuur
+  of bon"): ≤ 25 rows searched one by one, per row the best hit, "Gebruiken"/"Toevoegen" one at a time, never bulk.
+  `InvoiceReadingState.read` keeps readings per File, so a read card file is not sent twice. Rule in `cost-sheet.ts`: a
+  NEW cost needs a queued or attached file, a "Bonnetje zonder factuur" picked or "Klopt"-ed by hand (a prefilled one
+  shows unconfirmed via `regimeValue`), or `FinanceState.costStatementDocument` (Boeken als Bankkosten/Rente passes
+  `{ statement: true }` to `openCostFromBank`); else Boeken is off with the foot note and "Zoek in mail" (card in the
+  sheet, "Toevoegen" queues the file and reads it). Editing, the vaste kost sheet and a pending registration are exempt;
+  Dupliceren and a cost pattern need their file again.
 - `transaction-detail.ts` is a BankMovementPanel, so the old allocation
   state machine and its tests carry over. By status: Suggestie (Beste match
   with "Wat verandert", the old preview under "Details", other candidates,
@@ -7743,3 +7777,30 @@ every status, also after acceptance or payment); 3D Bewaren keeps contents and p
   opens on that index of the record's pages when a record exists.
 - Checked: production and development builds (the six known warnings and the initial-budget warning, no new one;
   initial 993.6 kB, the error budget is 1 MB). Not yet seen live.
+
+## Laadindeling past niet meer + de grond in 3D (2026-12-10)
+
+Emre on ENR-2026-0043 (sales/138): "6 pallets nodig en maar 5 pallets in 3d". A laadindeling saved at 21:27 on 5
+pallets (116 omdozen); the 15x30 line grew from 44 to 66 omdozen after it, so the 3D (record first) and the pakbon left
+22 omdozen out. Then: "maak ook mogelijkheid om die cartonen even op de grond te slepen leuk om anders te bouwen".
+- **Fits or not** (`load-record-model.ts`): `recordFits(view, units)` = the record's omdozen per product equal those of
+  the order's own pallets (`plannedUnits`: hand pallets, else autoPallets; with none to compare, it stands), the same
+  rule as the backend's `QuoteService.recordFits`. `packingUnits` uses the record only when it fits.
+  `recordMismatchText` gives "116 omdozen, de order telt er 138" (or "andere omdozen dan de order").
+- 3D (`order-pallets-3d.ts`): a record that does not fit is not drawn; the order's pallets are, with the notice
+  "Bewaarde laadindeling (10 dec 21:27) past niet meer: 116 omdozen, de order telt er 138 · berekend getoond". Bewaren overwrites it.
+- Pakbon sheet: such a record gives the one warning "Bewaarde laadindeling past niet meer bij de order (…) · de pakbon
+  toont de berekende pallets"; the list shows what will print. Aanduiden starts from what prints, Bewaren is on while
+  the base record is stale, and refuses ("Zet eerst elke omdoos van de order op een pallet: …") a list that does not
+  carry every omdoos of the order.
+- **De grond** (pallet-builder*.ts, all builders: sales 3D, Palletberekening, the other carrier): `groundLayout` puts
+  omdozen set down in front of the carrier (+z, 30 cm past its spill), piles of three, rows as long as the carrier (at
+  least two piles); y = -base. The scene draws a light mat with a dashed edge (`setGround`), `groundAt` says whether the
+  pointer is on it (a ground box, or the mat + 20 cm; a carrier box in the way: no); `frameView` frames carrier + mat.
+  The builder keeps `ground` apart from `boxes` (figures, spills, panel counts are the carrier's only); drag a box onto
+  the mat (ghost on its next ground place) or "Grond" (G) to set it down, drag it back or "Terug" (G: `tapSpot`, else on
+  top in the middle). Ongedaan snapshots both lists. Chip "n op de grond". Automatisch / Zoals berekend / Leeg clear
+  the ground. Edit mode: `BuilderEdit.resumeGround`, `edited` emits `{ boxes, ground }`, the host's DraftPage has
+  `ground` (dirty while any), Naar… takes a ground box too, the panel's "van n" counts the ground, and Bewaren refuses
+  while omdozen lie on the ground ("Zet eerst de omdoos van de grond op een pallet"). Elsewhere the ground lasts while
+  the page shows (Palletberekening's kept build stores the carrier only).

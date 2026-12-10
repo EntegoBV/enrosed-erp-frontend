@@ -14,15 +14,25 @@ import { plannerLines, plannerSpec, type PlannerLine } from './shipping-planner-
 /** Where the pakbon's pallets come from, the server's order (first that applies). */
 export type PackingSource = 'record' | 'hand' | 'auto' | 'loose' | 'none';
 
-/** The pallets the pakbon prints, as the server picks them: loose cartons none, else the record, the hand pallets, the automatic ones. */
+/**
+ * The pallets the pakbon prints, as the server picks them (QuoteService.slipUnits): loose cartons none, else the record
+ * while it fits the order (recordFits), the hand pallets, the automatic ones.
+ */
 export function packingUnits(view: SalesOrderView, record: LoadRecordView | null): { source: PackingSource; units: LoadUnit[] } {
   const order = view.order;
   if (order.docType === 'CREDITNOTA') return { source: 'none', units: [] };
   if ((order.loadMode ?? 'PALLETS') !== 'PALLETS') return { source: 'loose', units: [] };
   const words = carrierWords(order.palletProfile);
-  if (record?.units.length) {
+  if (record?.units.length && recordFits(view, record.units)) {
     return { source: 'record', units: record.units.map((unit, index) => ({ ...unit, label: unit.label.trim() || `${words.label} ${index + 1}` })) };
   }
+  return plannedUnits(view);
+}
+
+/** The order's own pallets, as the pakbon prints them without a laadindeling: the hand pallets, else the automatic ones. */
+function plannedUnits(view: SalesOrderView): { source: PackingSource; units: LoadUnit[] } {
+  const order = view.order;
+  const words = carrierWords(order.palletProfile);
   if (order.pallets.length) {
     return {
       source: 'hand',
@@ -125,6 +135,26 @@ export function sourceText(source: PackingSource, record: LoadRecordView | null,
     case 'loose': return 'Losse dozen · geen pallets';
     default: return `Geen ${words.other}`;
   }
+}
+
+/**
+ * A laadindeling counts only while it carries exactly the omdozen per product the order's own pallets carry, as the
+ * server judges it (QuoteService.recordFits; 2026-12-10, ENR-2026-0043: kept on 5 pallets, the order then grew to 6 and
+ * the 3D and the pakbon left 22 omdozen out). Without pallets of the order to compare with it stands.
+ */
+export function recordFits(view: SalesOrderView, units: readonly Pick<LoadUnit, 'items'>[]): boolean {
+  const planned = plannedUnits(view).units;
+  if (!planned.length) return true;
+  return sameItems(units.flatMap((unit) => unit.items), planned.flatMap((unit) => unit.items));
+}
+
+/** "116 omdozen, de order telt er 107": what a laadindeling that no longer fits carries against the order's pallets; null when it fits. */
+export function recordMismatchText(view: SalesOrderView, record: LoadRecordView | null): string | null {
+  if (!record?.units.length || recordFits(view, record.units)) return null;
+  const count = (units: readonly Pick<LoadUnit, 'items'>[]) => units.reduce((sum, unit) => sum + unit.items.reduce((part, item) => part + Math.max(0, item.cartons), 0), 0);
+  const kept = count(record.units);
+  const wanted = count(plannedUnits(view).units);
+  return kept === wanted ? 'andere omdozen dan de order' : `${omdozen(kept)}, de order telt er ${wanted.toLocaleString('nl-BE')}`;
 }
 
 /** The same products with the same omdozen, whatever the order. */

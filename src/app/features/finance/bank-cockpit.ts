@@ -6,6 +6,8 @@ import { EurPipe } from '../../shared/pipes';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
 import { BankAccountCard, type AccountView } from './bank-account-card';
+import { BankOddities, BankQuestionCard } from './bank-assist-cards';
+import { BankAssistState } from './bank-assist-state';
 import { BankMovementPanel } from './bank-movement-panel';
 import { isLinkTarget } from './bank-match';
 import { bankTextOf } from './bank-text';
@@ -18,6 +20,7 @@ import { expenseOf, quarterOf } from './finance-metrics';
 import { periodRange } from './finance-sections';
 import { FinanceState } from './finance-state';
 import { KaslijnCard } from './kaslijn-card';
+import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 import { VooruitblikEquation } from './vooruitblik-equation';
 
@@ -46,7 +49,7 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
 @Component({
   selector: 'app-bank-cockpit',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, EurPipe, Segmented, Sheet, BankAccountCard, BankMovementPanel, KaslijnCard, VooruitblikEquation],
+  imports: [Icon, EurPipe, Segmented, Sheet, BankAccountCard, BankMovementPanel, KaslijnCard, VooruitblikEquation, BankQuestionCard, BankOddities],
   template: `
     @if (state.desk()) {
       <div class="fin-cockpit">
@@ -96,6 +99,8 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
             }
           </div>
         }
+        <!-- Vraag het je bank (2026-12-10): under the account, only when the server has the AI. -->
+        <app-bank-question [field]="true" place="bank" />
 
         <section class="wk-card fin-geld" aria-label="Geld">
           <button class="fin-geld__cell" type="button" (click)="state.go({ view: 'open' }, 'push')">
@@ -138,7 +143,8 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
                       <span [class]="'fin-attention__icon ' + toneClass(item)"><app-icon [name]="iconOf(item)" [size]="16" /></span>
                       <span class="fin-attention__text"><b>{{ item.title }}</b><small>{{ item.detail }}</small>
                         @if (item.split) { <small class="fin-attention__amount">{{ splitText(item) }}</small> }
-                        @else if (item.amountEur !== null) { <small class="fin-attention__amount">{{ item.amountEur | eur }}</small> }</span>
+                        @else if (item.amountEur !== null) { <small class="fin-attention__amount">{{ item.amountEur | eur }}</small> }
+                        @if (mailKind(item); as kind) { <button class="wk-link fin-attention__mail" type="button" (click)="mail?.openBatch(kind)"><app-icon name="mail" [size]="13" />Zoek in mail</button> }</span>
                       @if (trailVerb(item); as verb) {
                         <button class="wk-btn wk-btn--sm fin-attention__act" type="button" [disabled]="item.action === 'book' && state.booking()" (click)="act(item)">{{ verb }}</button>
                       } @else { <app-icon class="fin-attention__chev" name="chevron-right" [size]="15" /> }
@@ -146,9 +152,11 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
                   }
                 </ul>
                 @if (state.attention().length > attentionRows) { <button class="wk-link fin-attention__more" type="button" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">{{ expanded() ? 'Toon minder' : 'Toon alle ' + state.attention().length }}</button> }
-              } @else {
+              } @else if (!oddCount()) {
                 <div class="wk-empty"><span class="wk-empty__icon"><app-icon name="tick" [size]="22" /></span><p class="wk-empty__title">Alles bijgewerkt</p><p class="wk-empty__text">Niets vraagt nu je aandacht.</p></div>
               }
+              <!-- Opvallend (2026-12-10): rules over the bank, each with its action and Klopt zo. -->
+              <app-bank-oddities />
             </section>
           </div>
           <div class="fin-cockpit__main">
@@ -213,6 +221,7 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
           @for (account of state.accountsView(); track account.account) { <app-bank-account-card role="listitem" [account]="account" /> }
         </div>
       }
+      <app-bank-question [field]="true" place="bank" />
       <div class="ios-widgets fin-widgets">
         <button class="ios-widget" type="button" (click)="state.go({ view: 'open' }, 'push')">
           <span class="ios-widget__label"><span class="ios-tile ios-tile--soft tone-warn"><app-icon name="arrow-out" [size]="14" /></span>Nu te betalen</span>
@@ -237,6 +246,7 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
       </div>
       <section class="ios-section">
         <div class="ios-section__head"><h2>Vraagt aandacht</h2></div>
+        @if (state.attention().length || !oddCount()) {
         <div class="ios-group ios-group--icons fin-attention-phone">
           @for (item of phoneAttention(); track item.id) {
             <button class="ios-cell ios-cell--tall" type="button" (click)="open(item)">
@@ -245,11 +255,23 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
               <span class="ios-cell__trail"><span class="ios-cell__value">{{ phoneTrail(item) }}</span></span>
               <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
             </button>
+            @if (mailKind(item); as kind) {
+              <!-- Zoek in mail (2026-12-10): the invoices of these transactions or costs, one search after another; nothing is booked. -->
+              <button class="ios-cell" type="button" (click)="mail?.openBatch(kind)">
+                <span class="ios-cell__lead"><span class="ios-tile ios-tile--lg ios-tile--soft tone-blue"><app-icon name="mail" [size]="18" /></span></span>
+                <span class="ios-cell__body"><span class="ios-cell__title">Facturen zoeken in mail</span></span>
+                <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+              </button>
+            }
           } @empty {
-            <div class="ios-cell"><span class="ios-cell__lead"><span class="ios-tile ios-tile--lg tone-ok"><app-icon name="tick" [size]="18" /></span></span><span class="ios-cell__body"><span class="ios-cell__title">Alles bijgewerkt</span></span></div>
+            @if (!oddCount()) {
+              <div class="ios-cell"><span class="ios-cell__lead"><span class="ios-tile ios-tile--lg tone-ok"><app-icon name="tick" [size]="18" /></span></span><span class="ios-cell__body"><span class="ios-cell__title">Alles bijgewerkt</span></span></div>
+            }
           }
           @if (state.attention().length > phoneRows) { <button class="ios-cell ios-cell--action" type="button" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">{{ expanded() ? 'Toon minder' : 'Toon alle ' + state.attention().length }}</button> }
         </div>
+        }
+        <app-bank-oddities />
       </section>
       <app-kaslijn-card />
       @if (toLink().length) {
@@ -302,12 +324,25 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
       }
     }
   `,
+  styles: `
+    .fin-attention__mail { position: relative; z-index: 1; justify-self: start; margin-top: 2px; pointer-events: auto; font-size: 12px; }
+  `,
 })
 export class BankCockpit {
   readonly state = inject(FinanceState);
   private readonly sync = inject(OdooSyncState);
   private readonly router = inject(Router);
   readonly movementPanel = viewChild(BankMovementPanel);
+  private readonly assist = inject(BankAssistState, { optional: true });
+  /** Zoek in mail (2026-12-10) on "nog te koppelen" (the outgoing ones) and "kosten zonder factuur of bon". */
+  readonly mail = inject(MailInvoiceState, { optional: true });
+  mailKind(item: AttentionItem): 'line' | 'cost' | null {
+    if (item.kind === 'unlinked-incoming') return this.mail?.lineTargets().length ? 'line' : null;
+    if (item.kind === 'costs-without-document') return this.mail?.costTargets().length ? 'cost' : null;
+    return null;
+  }
+  /** The Opvallend rows below the attention list: with any, "Alles bijgewerkt" steps aside. */
+  readonly oddCount = computed(() => this.assist?.oddities().length ?? 0);
   /** "Toon alle n" unfolds the list; "Toon minder" folds it back to the first rows. */
   readonly expanded = signal(false);
   readonly attentionRows = ATTENTION_ROWS;

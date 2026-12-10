@@ -16,6 +16,7 @@ import { capsuleLabel } from '../../core/platform/return-label';
 import { AccountCheckSheet } from './account-check-sheet';
 import { AccountHistorySheet } from './account-history-sheet';
 import { AccountantPackageSheet } from './accountant-package-sheet';
+import { BankAssistState } from './bank-assist-state';
 import { BankMatchState } from './bank-match-state';
 import { BankMovementSheet } from './bank-movement-sheet';
 import { ArchivedAccountsSheet, BufferSheet, ExactLinksSheet, OdooSheet, UnbankedSheet } from './bank-sheets';
@@ -55,6 +56,8 @@ import { InvoiceBatchSheet, InvoiceReadingCard } from './invoice-reading-sheets'
 import { InvoicePreview } from './invoice-preview';
 import { InvoiceRegisterSheet } from './invoice-register-sheet';
 import { InvoicesPanel } from './invoices-panel';
+import { MailInvoiceBatchSheet } from './mail-invoice-cards';
+import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 import { PayablesPanel } from './payables-panel';
 import { PaySheet } from './pay-sheet';
@@ -82,7 +85,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 @Component({
   selector: 'app-costs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState, InvoiceReadingState],
+  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState, InvoiceReadingState, BankAssistState, MailInvoiceState],
   host: {
     id: 'finance-workspace', '(document:keydown)': 'onKey($event)',
     /* A bank-cost registration or bank link whose answer was lost waits for its retry in memory only, also with its sheet
@@ -94,7 +97,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     RecurringPanel, CostListsPanel, CostAnalysis, VatReturnPanel, CostSheet, RecurringSheet, BankAccountSheet, BankSheet, BankMovementSheet, PaySheet, AccountCheckSheet,
     AccountHistorySheet, AccountantPackageSheet, FinanceHelpSheet, CostPartySheet, FairSheet, TransactionDetail, BookAsSheet, ExactLinksSheet, UnbankedSheet,
     ArchivedAccountsSheet, OdooSheet, BufferSheet, InvoicesPanel, InvoicePreview, InvoiceRegisterSheet, InvoiceMarkSheet, ContainerInvoiceHost, InvoiceReadingCard,
-    InvoiceBatchSheet],
+    InvoiceBatchSheet, MailInvoiceBatchSheet],
   template: `
     @if (state.desk()) {
       <div class="wk-page fin-desk">
@@ -221,6 +224,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 
     <!-- Facturen lezen first: a popup opened from one of its rows stacks above it (later in the page); a transaction opened from it hides it. -->
     @if (reading.batch().length && !reading.batchHidden()) { <app-invoice-batch-sheet /> }
+    <!-- Facturen zoeken in mail: below the popup a row opens; it steps aside while a transaction it opened is on screen. -->
+    @if (mail.batch() && !mail.batchHidden()) { <app-mail-invoice-batch-sheet /> }
     @if (phoneLine(); as target) {
       <app-transaction-detail [lineId]="target.id" [order]="lineOrder()" />
     } @else if (phoneInspector(); as target) {
@@ -270,6 +275,8 @@ export class CostsPage {
   readonly finder = inject(InvoiceFinderState);
   /** Reading dropped invoices with Claude (2026-12-10): started with the page, so a photo from the home '+' is read too. */
   readonly reading = inject(InvoiceReadingState);
+  /** Factuur zoeken in je mail (2026-12-10): a plain Gmail search; its status is asked once with the page. */
+  readonly mail = inject(MailInvoiceState);
   readonly ret = inject(WorkspaceReturn);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -461,6 +468,8 @@ export class CostsPage {
       ...(this.state.archivedAccounts().length ? [{ id: 'archived', label: 'Gearchiveerde rekeningen', iconName: 'archive' }] : []),
       ...(this.state.location().view === 'bank' && this.state.location().tab === 'movements' && this.state.historicalCount() ? [{ id: 'historical', iconName: 'archive',
         label: this.state.showHistorical() ? 'Eerdere registraties verbergen' : `Eerdere registraties tonen (${this.state.historicalCount()})` }] : []),
+      ...(this.state.location().view === 'bank' && this.state.location().tab === 'movements' && this.mail.lineTargets().length
+        ? [{ id: 'mail', label: 'Facturen zoeken in mail', iconName: 'mail' }] : []),
     ];
   });
 
@@ -475,6 +484,7 @@ export class CostsPage {
     else if (id === 'odoo') this.sync.sheetOpen.set(true);
     else if (id === 'archived') this.state.archivedOpen.set(true);
     else if (id === 'historical') this.state.showHistorical.set(!this.state.showHistorical());
+    else if (id === 'mail') this.mail.openBatch('line');
   }
 
   phoneMore(): void {

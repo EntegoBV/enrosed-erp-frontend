@@ -4,6 +4,8 @@ import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { elementWidth } from '../../shared/workspace-layout';
+import { BankAssistState } from './bank-assist-state';
+import { isBankQuestion } from './bank-question';
 import { categoryChoices } from './cost-categories';
 import { syncMoment } from './finance-format';
 import { cashTotalOf } from './finance-metrics';
@@ -11,6 +13,7 @@ import { FinanceSectionApi } from './finance-section';
 import { FINANCE_TABS, financeNavOf } from './finance-sections';
 import { FinanceState } from './finance-state';
 import { InvoiceReadingState } from './invoice-reading-state';
+import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 
 type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 'party' | 'fair' | 'sync';
@@ -67,13 +70,16 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
             <label class="wk-search wk-search--collapsible">
               <app-icon name="search" [size]="16" />
               <input id="fin-search" type="search" [placeholder]="placeholder()" [attr.aria-label]="invoices() ? 'Zoeken in facturen' : 'Zoeken'" autocomplete="off" [value]="query()"
-                     (input)="typed($any($event.target).value)" (keydown.escape)="clearSearch($event)" />
+                     (input)="typed($any($event.target).value)" (keydown.escape)="clearSearch($event)" (keydown.enter)="askBank($event)" />
               <button class="wk-search__clear" type="button" aria-label="Zoekterm wissen" (click)="typed('')"><app-icon name="close" [size]="14" /></button>
             </label>
           }
           @if (syncShown()) {
             <button class="wk-btn fin-toolbar__sync" type="button" [class.is-busy]="sync.syncing()" [disabled]="sync.busy() || !sync.ready()" aria-label="Transacties ophalen"
                     [attr.title]="sync.ready() ? 'Transacties ophalen' : 'De Odoo-verbinding is nog niet klaar'" (click)="sync.syncBank()"><app-icon name="download" [size]="16" /><span class="fin-toolbar__label">{{ sync.syncing() ? 'Ophalen…' : compact() ? 'Ophalen' : 'Transacties ophalen' }}</span></button>
+          }
+          @if (transactions() && mail?.lineTargets()?.length) {
+            <button class="wk-btn wk-btn--ghost wk-btn--icon" type="button" aria-label="Facturen zoeken in mail" title="Facturen zoeken in mail" (click)="mail?.openBatch('line')"><app-icon name="mail" [size]="18" /></button>
           }
           @if (state.location().view === 'bank') {
             <button class="wk-btn wk-btn--ghost wk-btn--icon" type="button" aria-label="Hoe werkt je banksaldo?" title="Hoe werkt je banksaldo?" (click)="state.helpOpen.set(true)"><app-icon name="info" [size]="18" /></button>
@@ -96,6 +102,9 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
 })
 export class FinanceToolbar {
   private readonly reading = inject(InvoiceReadingState);
+  private readonly assist = inject(BankAssistState, { optional: true });
+  /** "Facturen zoeken in mail" on Transacties (2026-12-10). */
+  readonly mail = inject(MailInvoiceState, { optional: true });
   readonly state = inject(FinanceState);
   readonly sync = inject(OdooSyncState);
   readonly section = input<FinanceSectionApi | null>(null);
@@ -223,6 +232,14 @@ export class FinanceToolbar {
       this.timer = null;
       if (this.state.location().q !== value) this.state.go({ q: value });
     }, 400);
+  }
+
+  /** Vraag het je bank (2026-12-10): Enter on a question in the Transacties search asks it; the list ignores it as a filter. */
+  askBank(event: Event): void {
+    const text = this.query();
+    if (!this.transactions() || !this.assist?.available() || !isBankQuestion(text)) return;
+    event.preventDefault();
+    void this.assist.askQuestion(text, 'transactions');
   }
 
   clearSearch(event: Event): void {

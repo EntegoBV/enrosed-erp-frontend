@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CartonUp, PalletSpec } from './pallet-calculator-model';
-import { extentOf, type BuilderBox, type BuilderItem, type Deck, type Extent, type Solid, type SpillLevel } from './pallet-builder-model';
+import { extentOf, type BuilderBox, type BuilderItem, type Deck, type Extent, type GroundArea, type Solid, type SpillLevel } from './pallet-builder-model';
 
 /**
  * The three.js side of 3D laden: the pallet or the Deense kar, the omdozen
@@ -69,6 +69,10 @@ export class BuilderScene {
   private readonly carrier = new Group();
   private readonly boxes = new Group();
   private readonly ground: Mesh;
+  /** The ground beside the carrier where omdozen are set down (groundLayout): a light mat with a dashed edge. */
+  private readonly groundMat = new Group();
+  private groundArea: GroundArea | null = null;
+  private groundIds: ReadonlySet<number> = new Set();
   private readonly sun: DirectionalLight;
   private readonly looks = new Map<number, Look>();
   private readonly meshes = new Map<number, Mesh>();
@@ -143,7 +147,7 @@ export class BuilderScene {
     this.ground = new Mesh(new CircleGeometry(1, 64), new ShadowMaterial({ opacity: 0.16 }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
-    this.scene.add(this.ground, this.carrier, this.boxes);
+    this.scene.add(this.ground, this.groundMat, this.carrier, this.boxes);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
@@ -415,6 +419,52 @@ export class BuilderScene {
     return { centreX: point.x + halfL, centreZ: point.z + halfW };
   }
 
+  /**
+   * The ground beside the carrier and which boxes stand on it. The view frames it with the carrier; a larger ground
+   * (more piles) frames again only while the user has not turned the view.
+   */
+  setGround(area: GroundArea | null, ids: ReadonlySet<number>): void {
+    this.groundIds = ids;
+    const same = (a: GroundArea | null, b: GroundArea | null) => a === b || (!!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01
+      && Math.abs(a.lengthCm - b.lengthCm) < 0.01 && Math.abs(a.widthCm - b.widthCm) < 0.01);
+    if (same(area, this.groundArea) && this.groundMat.children.length === (area ? 2 : 0)) return;
+    this.groundArea = area;
+    disposeTree(this.groundMat);
+    this.groundMat.clear();
+    if (area) {
+      const pad = 6;
+      const x0 = area.x - pad - this.deck.lengthCm / 2; const x1 = area.x + area.lengthCm + pad - this.deck.lengthCm / 2;
+      const z0 = area.z - pad - this.deck.widthCm / 2; const z1 = area.z + area.widthCm + pad - this.deck.widthCm / 2;
+      const y = 0.2;
+      const fill = new BufferGeometry();
+      fill.setAttribute('position', new Float32BufferAttribute([x0, y, z0, x1, y, z1, x1, y, z0, x0, y, z0, x0, y, z1, x1, y, z1], 3));
+      this.groundMat.add(new Mesh(fill, new MeshBasicMaterial({ color: 0x8a7a68, transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide })));
+      const edge = new BufferGeometry();
+      edge.setAttribute('position', new Float32BufferAttribute([x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1, x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0], 3));
+      const lines = new LineSegments(edge, new LineDashedMaterial({ color: 0x8a7a68, dashSize: 5, gapSize: 4, transparent: true, opacity: 0.55 }));
+      lines.computeLineDistances();
+      this.groundMat.add(lines);
+    }
+    if (!this.moved) this.frameView(); else this.render();
+  }
+
+  /**
+   * Does the pointer point at the ground: at a box standing on it, or (missing every box) at the ground area, a hand
+   * around it included. A box on the carrier in the way: no.
+   */
+  groundAt(clientX: number, clientY: number): boolean {
+    const area = this.groundArea;
+    if (!area) return false;
+    this.ray(clientX, clientY);
+    const hit = this.raycaster.intersectObjects([...this.meshes.values()].filter((mesh) => mesh.visible), false)[0];
+    if (hit) return this.groundIds.has(hit.object.userData['id'] as number);
+    const point = new Vector3();
+    if (!this.raycaster.ray.intersectPlane(new Plane(Y_AXIS, 0), point)) return false;
+    const x = point.x + this.deck.lengthCm / 2; const z = point.z + this.deck.widthCm / 2;
+    const reach = 20;
+    return x >= area.x - reach && x <= area.x + area.lengthCm + reach && z >= area.z - reach && z <= area.z + area.widthCm + reach;
+  }
+
   /** Is this screen point over the canvas? */
   contains(clientX: number, clientY: number): boolean {
     const rect = this.canvas.getBoundingClientRect();
@@ -425,10 +475,18 @@ export class BuilderScene {
   frameView(): void {
     const { usableCm } = this.deck;
     /* The floor with its spill: omdozen may stand that far out, and the line around it must be in view. */
-    const lengthCm = this.deck.lengthCm + 2 * this.deck.spillXCm; const widthCm = this.deck.widthCm + 2 * this.deck.spillZCm;
+    let minX = -this.deck.lengthCm / 2 - this.deck.spillXCm; let maxX = -minX;
+    let minZ = -this.deck.widthCm / 2 - this.deck.spillZCm; let maxZ = -minZ;
+    /* The ground beside it too: what was set down there stays in view. */
+    const area = this.groundArea;
+    if (area) {
+      minX = Math.min(minX, area.x - this.deck.lengthCm / 2); maxX = Math.max(maxX, area.x + area.lengthCm - this.deck.lengthCm / 2);
+      minZ = Math.min(minZ, area.z - this.deck.widthCm / 2); maxZ = Math.max(maxZ, area.z + area.widthCm - this.deck.widthCm / 2);
+    }
+    const lengthCm = maxX - minX; const widthCm = maxZ - minZ;
     const top = this.base + usableCm;
     /* The whole carrier and its loading height in view, with room for the figures along the top. */
-    const target = new Vector3(0, top * 0.47, 0);
+    const target = new Vector3((minX + maxX) / 2, top * 0.47, (minZ + maxZ) / 2);
     /* Height and floor are fitted apart, so a tall phone screen shows the load as large as a wide desk does. */
     const footprint = Math.sqrt(lengthCm * lengthCm + widthCm * widthCm) / 2;
     /* Fitted into the free part under the figures: the virtual image is taller than the canvas by the inset. */
@@ -463,6 +521,7 @@ export class BuilderScene {
     for (const look of this.looks.values()) disposeLook(look);
     this.looks.clear();
     disposeTree(this.carrier);
+    disposeTree(this.groundMat);
     if (this.picked) disposeTree(this.picked, false);
     if (this.hovered) disposeTree(this.hovered, false);
     this.ground.geometry.dispose();

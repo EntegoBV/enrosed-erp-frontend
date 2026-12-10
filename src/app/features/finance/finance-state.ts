@@ -1169,6 +1169,7 @@ export class FinanceState {
       ...regimeItems,
       { id: 'duplicate', label: 'Dupliceren', iconName: 'copy' },
       { id: 'document', label: 'Document toevoegen…', iconName: 'clip' },
+      ...(this.mailCostSearch() && cost.id && cost.party?.trim() && !this.attachmentsFor(cost.id).length ? [{ id: 'mail', label: 'Zoek in mail', iconName: 'mail' }] : []),
       { id: 'amount', label: 'Kopieer bedrag', iconName: 'copy' },
       { id: 'delete', label: 'Verwijderen', iconName: 'trash', danger: true, divider: true },
     ];
@@ -1181,6 +1182,7 @@ export class FinanceState {
       else if (id === 'regime-pick') this.openCost(cost, [], { regime: true });
       else if (id === 'duplicate') this.duplicateCost(cost);
       else if (id === 'document') void this.pickFiles().then((files) => this.attach(cost.id!, files));
+      else if (id === 'mail') this.mailCostSearch()?.(cost);
       else if (id === 'amount') void this.copyAmount(cashTotalOf(cost));
       else if (id === 'delete') this.deleteCost(cost);
     } });
@@ -1234,13 +1236,24 @@ export class FinanceState {
   readonly costBankCreateConflict = signal('');
   /** Files picked before the cost exists (the '+' photo, a drop); they go up after the first save. */
   readonly costFiles = signal<File[]>([]);
+  /**
+   * The open new cost came from Boeken als Bankkosten / Rente: the bank statement is its document, so it books without
+   * a file (owner rule 2026-12-10: no other new cost books without its invoice, or a "Bonnetje zonder factuur" by hand).
+   */
+  readonly costStatementDocument = signal(false);
+  /** "Zoek in mail" on a cost (2026-12-10): set by MailInvoiceState while the server can search his mail; the cost menu offers it. */
+  readonly mailCostSearch = signal<((cost: CompanyCost) => void) | null>(null);
   private duplicating = false;
+  /** Dupliceren: the original's documents, linked to the copy once it is booked (a forwarder's invoice booked line by line). */
+  readonly costCarriedDocuments = signal<MediaAssetSummary[]>([]);
 
   /** The cost form; `regime: true` opens it on the Btw-regeling disclosure. */
   openCost(cost: CompanyCost | null, files: readonly File[] = [], options: { regime?: boolean } = {}): void {
     if (cost?.ticaSettlementId) { this.openTicaSettlement(cost.ticaSettlementId); return; }
     this.duplicating = false;
+    this.costCarriedDocuments.set([]);
     this.costBankTransaction.set(null);
+    this.costStatementDocument.set(false);
     this.costFiles.set([...files]);
     this.costSheetFocus.set(options.regime ? 'regime' : null);
     this.costDueError.set('');
@@ -1267,8 +1280,9 @@ export class FinanceState {
    * treatment and invoice date. `prefill` starts from more: Bankkosten and
    * Rente (Boeken als), or the latest cost of a cost pattern. `files` are
    * queued on the sheet ("Factuur of bon zelf opladen" picks them first).
+   * `statement`: Bankkosten / Rente, whose document is the bank statement.
    */
-  openCostFromBank(line: BankStatementLine, prefill: Partial<CompanyCost> = {}, files: readonly File[] = []): void {
+  openCostFromBank(line: BankStatementLine, prefill: Partial<CompanyCost> = {}, files: readonly File[] = [], options: { statement?: boolean } = {}): void {
     if (this.saving()) return;
     const current = this.bankStatements().find(row => row.id === line.id) ?? line;
     const registration = this.costBankCreatePending();
@@ -1298,13 +1312,25 @@ export class FinanceState {
       vatPct: null, vatRegime: null, vatRegimeConfirmed: false, supplierCountry: null,
       costKind: null, expenseType: null, vatDeductiblePct: null, taxDeductiblePct: null, ...prefill }, files, { regime: !prefill.vatRegime });
     this.costBankTransaction.set(current);
+    this.costStatementDocument.set(options.statement === true);
   }
 
-  /** A copy dated today, open, not tied to a recurring definition; its documents and payments stay with the original. */
+  /** The original's documents onto the copy (same files, one more link each); a failure leaves the copy without them and says so. */
+  private async linkCarried(costId: number, assets: readonly MediaAssetSummary[]): Promise<void> {
+    try {
+      for (const asset of assets) await this.media.addLink(asset.id, { targetType: 'COMPANY_COST', targetId: costId, role: 'INTERNAL' });
+      await this.reload(['attachments']);
+    } catch (failure: unknown) {
+      this.ui.toast(`De kost is geboekt, de factuur van het origineel niet: ${messageOf(failure, 'voeg ze opnieuw toe')}`, 'err');
+    }
+  }
+
+  /** A copy dated today, open, not tied to a recurring definition; its payments stay with the original, its documents come along. */
   duplicateCost(cost: CompanyCost): void {
     const { payments: _payments, paidEur: _paid, openEur: _open, cashTotalEur: _cash, bankStatementLineId: _line, ...rest } = cost;
     this.openCost({ ...rest, id: null, date: this.today(), paidOn: null, recurringCostId: null, createdAt: null });
     this.duplicating = true;
+    this.costCarriedDocuments.set(cost.id ? this.attachmentsFor(cost.id) : []);
   }
 
   /**
@@ -1348,6 +1374,9 @@ export class FinanceState {
         }
       }
       const text = this.duplicating && !draft.id ? 'Kost gedupliceerd' : draft.id ? 'Kost bewaard' : 'Kost geboekt';
+      const carried = !draft.id && saved.id ? this.costCarriedDocuments() : [];
+      this.costCarriedDocuments.set([]);
+      if (carried.length && saved.id) void this.linkCarried(saved.id, carried);
       /* A cost that just became paid can go onto the bank in one more tap, or right away when the form said so. */
       const newlyPaid = !!saved.paidOn && !before?.paidOn && !!saved.id;
       this.duplicating = false;
@@ -1402,6 +1431,9 @@ export class FinanceState {
       this.bankStatements.update(rows => [result.line, ...rows.filter(row => row.id !== result.line.id)]);
       this.costBankCreatePending.set(null); this.costBankTransaction.set(null); this.costDraft.set(null);
       this.duplicating = false;
+      const carried = this.costCarriedDocuments();
+      this.costCarriedDocuments.set([]);
+      if (carried.length && result.cost.id) void this.linkCarried(result.cost.id, carried);
       this.ui.toast('Kost bewaard en banktransactie gekoppeld', 'ok');
       void this.refreshBank(); void this.refreshCosts();
       if (result.cost.party) void this.reload(['parties']);

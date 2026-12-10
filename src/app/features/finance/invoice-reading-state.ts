@@ -150,12 +150,21 @@ export class InvoiceReadingState {
 
   readable(file: File | null | undefined): boolean { return !!file && isReadable(file); }
 
+  /** Readings per file object this visit: a file from the mail read for its card is not sent again by "Gebruiken". */
+  private readonly readings = new WeakMap<File, InvoiceReading>();
+
   /** One file to Claude; never throws. A cap answers the server's own sentence, everything else "Niet automatisch gelezen". */
   async read(file: File): Promise<ReadResult> {
     await this.ready;
     if (!this.available() || !isReadable(file)) return { failed: NOT_READ };
+    const known = this.readings.get(file);
+    if (known) return { reading: known };
     this.reads.update((count) => count + 1);
-    try { return { reading: await this.api.read(directlyReadable(file) ? file : await imageAsPdf(file)) }; }
+    try {
+      const reading = await this.api.read(directlyReadable(file) ? file : await imageAsPdf(file));
+      this.readings.set(file, reading);
+      return { reading };
+    }
     catch (failure) { return { failed: statusOf(failure) === 429 ? serverMessage(failure) ?? NOT_READ : NOT_READ }; }
     finally { this.reads.update((count) => count - 1); }
   }

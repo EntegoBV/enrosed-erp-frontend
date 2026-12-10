@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { FinanceApi, type CostOdooSource } from '../../core/api/finance-api';
@@ -33,18 +33,23 @@ import { duplicateCandidates } from './cost-suggestions';
 import { InvoiceReadingState } from './invoice-reading-state';
 import type { PartyFacts } from './invoice-reading-state';
 import type { InvoiceProposal } from './invoice-match';
+import { MailInvoiceCard } from './mail-invoice-cards';
+import { MailInvoiceState } from './mail-invoice-state';
 
 type AmountMode = 'excl' | 'incl';
 
 /** The regimes with an invoice behind them: the date field reads 'Factuurdatum'. */
 const INVOICE_REGIMES = new Set(['BE', 'EU_GOODS', 'EU_SERVICES', 'NON_EU_SERVICES', 'FOREIGN_VAT', 'EXEMPT']);
+/** Owner rule 2026-12-10: a new cost books only with its invoice, or as a receipt without one chosen by hand. */
+const NEEDS_DOCUMENT = 'Voeg de factuur toe of kies ‘Bonnetje zonder factuur’';
+const CONFIRM_NO_INVOICE = 'Voeg de factuur toe of tik Klopt bij ‘Bonnetje zonder factuur’';
 const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountInclEur as number) && (cost.amountInclEur as number) !== 0 ? cost.amountInclEur as number : 0);
 
 /** The cost form: book one, correct one, settle one. The amount comes first. */
 @Component({
   selector: 'app-cost-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Sheet, DateField, EurPipe, DateNlPipe, Icon, VatChoice, Segmented, PartyField, CostRegimeFields, BankTransactionPicker, AiFillNoteBanner],
+  imports: [FormsModule, RouterLink, Sheet, DateField, EurPipe, DateNlPipe, Icon, VatChoice, Segmented, PartyField, CostRegimeFields, BankTransactionPicker, AiFillNoteBanner, MailInvoiceCard],
   template: `
     <app-sheet variant="ios" [title]="draft().id ? 'Kost bewerken' : 'Kost boeken'" [wide]="true" (closed)="close()">
       <div body class="fin-sheet fin-form">
@@ -96,7 +101,7 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
                 @else { Incl. btw: <b>{{ cashTotalOf(draft()) | eur }}</b> }
               </span></div>
           }
-          <details app-cost-regime-fields class="fin-disclosure fin-field--wide" [class.is-ai]="ai('vatRegime')" [(open)]="regimeOpen" [value]="draft()" [category]="draft().category" [amountExclEur]="draft().amountExclEur"
+          <details app-cost-regime-fields class="fin-disclosure fin-field--wide" [class.is-ai]="ai('vatRegime')" [(open)]="regimeOpen" [value]="regimeValue()" [category]="draft().category" [amountExclEur]="draft().amountExclEur"
                    [countries]="state.countryChoices()" [date]="draft().date" [note]="derivedHint()" (changed)="applyRegime($event)"></details>
         </div>
         <div class="fin-group" [class.ios-group]="!state.desk()">
@@ -215,6 +220,7 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
             <span class="fin-hint">In de bibliotheek onder Kosten / {{ draft().date.slice(0, 4) }}</span>
           </div>
         </div>
+        @if (mailShown() && documentMissing()) { <app-mail-invoice-card class="fin-field--wide" searchKey="sheet" (take)="takeFromMail($event)" /> }
         @if (showError()) { <p class="fin-error fin-field--wide" role="alert">Vul een bedrag groter dan 0 in.</p> }
         @if (draft().id && !state.desk()) {
           <div class="ios-group fin-field--wide"><button class="ios-cell ios-cell--danger" type="button" [disabled]="state.saving()" (click)="state.deleteCost(draft())">Verwijderen</button></div>
@@ -223,9 +229,11 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
       </div>
       <div foot style="display:contents">
         @if (draft().id && state.desk()) { <button class="btn btn--danger" type="button" [disabled]="state.saving()" (click)="state.deleteCost(draft())">Verwijderen</button> }
-        @if (regimeProblem(); as problem) { <span class="fin-foot-note">{{ problem }}</span> }
+        @if (documentMissing()) {
+          <span class="fin-foot-note">{{ documentNote() }}@if (mailWords().length) { · <button class="wk-link" type="button" (click)="searchMail()">Zoek in mail</button> }</span>
+        } @else if (regimeProblem(); as problem) { <span class="fin-foot-note">{{ problem }}</span> }
         <span class="spacer"></span>
-        <button class="btn btn--primary" type="button" [disabled]="state.saving() || !basics() || !!regimeProblem() || !!dueProblem() || (bankCreatePending() && !!state.costBankCreateConflict())" (click)="save()">{{ state.saving() ? 'Bezig…' : bankCreatePending() ? 'Registratie bevestigen' : draft().id ? 'Bewaar' : 'Boeken' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="state.saving() || !basics() || !!regimeProblem() || !!dueProblem() || documentMissing() || (bankCreatePending() && !!state.costBankCreateConflict())" (click)="save()">{{ state.saving() ? 'Bezig…' : bankCreatePending() ? 'Registratie bevestigen' : draft().id ? 'Bewaar' : 'Boeken' }}</button>
       </div>
     </app-sheet>
   `,
@@ -292,6 +300,35 @@ export class CostSheet {
   readonly dropping = signal(false);
   readonly tried = signal(false);
   readonly attached = computed(() => this.state.attachmentsFor(this.draft().id));
+
+  /*
+   * No new cost without its invoice (owner rule 2026-12-10): a new cost books with a file queued or attached, as
+   * "Bonnetje zonder factuur" chosen by his hand (a pick or Klopt; never by a name, a pattern or the AI), or from Boeken
+   * als Bankkosten / Rente (the bank statement is the document). Editing a cost and the vaste kost sheet are untouched;
+   * a lost registration is confirmed as it was first sent.
+   */
+  private readonly noInvoiceHand = signal(false);
+  /** A new cost that still needs its document, whatever its regime. */
+  private readonly needsDocument = computed(() => !this.draft().id && !this.state.costStatementDocument() && !this.bankCreatePending()
+    && !this.pending().length && !this.attached().length && !this.state.costCarriedDocuments().length);
+  readonly documentMissing = computed(() => this.needsDocument() && !(this.draft().vatRegime === 'NO_INVOICE' && this.noInvoiceHand()));
+  readonly documentNote = computed(() => (this.draft().vatRegime === 'NO_INVOICE' ? CONFIRM_NO_INVOICE : NEEDS_DOCUMENT));
+  /** A "Bonnetje zonder factuur" that did not come from his hand reads unconfirmed, so its Klopt is his choice. */
+  readonly regimeValue = computed(() => {
+    const draft = this.draft();
+    return this.needsDocument() && draft.vatRegime === 'NO_INVOICE' && !this.noInvoiceHand() ? { ...draft, vatRegimeConfirmed: false } : draft;
+  });
+
+  /* Zoek in mail (2026-12-10): from the foot, for a new cost without its file; a found file joins the queue as a dropped one. */
+  private readonly mail = inject(MailInvoiceState, { optional: true });
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly mailShown = signal(false);
+  readonly mailWords = computed(() => {
+    if (!this.mail?.available() || !this.documentMissing()) return [];
+    const bank = this.bankOrigin(), party = this.draft().party;
+    return bank ? this.mail.lineWords(bank, party) : this.mail.costWords(party);
+  });
   readonly categories = computed(() => categoryChoices([...this.state.costs().map((cost) => cost.category), ...this.state.recurring().map((row) => row.category)]));
   readonly categoryChoice = computed(() => {
     if (this.customCategory()) return '__other__';
@@ -300,6 +337,7 @@ export class CostSheet {
   });
   readonly pendingNote = computed(() => {
     const files = this.pending();
+    if (!files.length && !this.draft().id && this.state.costCarriedDocuments().length) return 'De factuur van het origineel gaat mee';
     if (!files.length || this.draft().id) return '';
     const photos = files.every((file) => file.type.startsWith('image/'));
     if (files.length === 1) return `1 ${photos ? 'foto' : 'bestand'} gaat mee bij het boeken`;
@@ -333,7 +371,8 @@ export class CostSheet {
   readonly investmentSuggested = computed(() => suggestInvestment(this.draft()));
   readonly forwarderHint = computed(() => (this.draft().category ?? '').trim().toUpperCase() === 'TRANSPORT' && (this.regime() === 'EXEMPT' || this.importVat()));
   /** Open at first paint when the form was asked for it or the regime is still derived or unknown; the user takes over from there. */
-  readonly regimeOpen = signal(this.state.costSheetFocus() === 'regime' || !this.draft().vatRegimeConfirmed || this.draft().vatRegime == null);
+  readonly regimeOpen = signal(this.state.costSheetFocus() === 'regime' || !this.draft().vatRegimeConfirmed || this.draft().vatRegime == null
+    || (!this.draft().id && this.draft().vatRegime === 'NO_INVOICE' && !this.state.costFiles().length && !this.state.costStatementDocument()));
   /** 'Afgeleid van het land · controleer' after a party prefill, or the question a fair invoice raises; gone once a regime is picked or 'Klopt' is tapped. */
   readonly derivedHint = signal('');
   /** The regime was picked or confirmed by hand: no name or category prefills it any more, also when it reads like the blank default again. */
@@ -374,7 +413,7 @@ export class CostSheet {
     return this.state.cashRound() && draft.dueDate && draft.date && draft.dueDate < draft.date ? 'De vervaldag ligt vóór de kostdatum' : null;
   });
   readonly canSave = computed(() => this.basics() && (this.amount() > 0 || (!!this.source() && this.amount() < 0)) && !this.sourceLoading() && !this.sourceError() && !this.regimeProblem()
-    && !this.dueProblem());
+    && !this.dueProblem() && !this.documentMissing());
   readonly showError = computed(() => this.tried() && !(this.amount() > 0 || (!!this.source() && this.amount() < 0)));
 
   /* "Aan wie" */
@@ -460,6 +499,9 @@ export class CostSheet {
   /** A patch from the Btw-regeling fields; a new regime also refits the amount block. A pick or 'Klopt' settles the regime, so the 'afgeleid' line goes and no prefill follows. */
   applyRegime(patch: Partial<RegimeFields>): void {
     if ('vatRegime' in patch || patch.vatRegimeConfirmed) this.regimeTouched = true;
+    /* Only here, his own pick or Klopt, makes a receipt without an invoice bookable. */
+    if ('vatRegime' in patch) this.noInvoiceHand.set(patch.vatRegime === 'NO_INVOICE');
+    else if (patch.vatRegimeConfirmed && this.draft().vatRegime === 'NO_INVOICE') this.noInvoiceHand.set(true);
     this.writeRegime(patch);
   }
 
@@ -618,6 +660,7 @@ export class CostSheet {
   }
 
   close(): void {
+    this.mail?.clear('sheet');
     if (!this.bankCreatePending()) this.state.costFiles.set([]);
     this.state.costBankTransaction.set(null);
     this.state.costDraft.set(null);
@@ -702,6 +745,21 @@ export class CostSheet {
     if (!files.length) return;
     event.preventDefault();
     this.add(files);
+  }
+
+  /** "Zoek in mail" in the foot: the bank line's words (or the name) around its day; the card shows under the documents. */
+  searchMail(): void {
+    const words = this.mailWords();
+    if (!this.mail || !words.length) return;
+    const bank = this.bankOrigin();
+    this.mailShown.set(true);
+    void this.mail.search('sheet', words, bank ? this.state.lineDay(bank) : this.draft().date);
+    afterNextRender(() => this.host.nativeElement.querySelector('app-mail-invoice-card')?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+  }
+
+  /** "Toevoegen" on a mail of the card: queued and read as a file dropped here. */
+  takeFromMail(file: File): void {
+    this.add([file]);
   }
 
   unqueue(file: File): void {

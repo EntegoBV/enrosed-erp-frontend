@@ -6,6 +6,7 @@ import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { bankAccountKey } from './bank-reconciliation';
 import { BankAccountCard, type AccountView } from './bank-account-card';
+import { BankQuestionCard } from './bank-assist-cards';
 import { BankCockpit } from './bank-cockpit';
 import { BankMovementPanel } from './bank-movement-panel';
 import { dayMonth } from './finance-format';
@@ -27,7 +28,7 @@ type UnbankedItem = FinanceState['unbanked'] extends () => (infer T)[] ? T : nev
   selector: 'app-bank-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [{ provide: FINANCE_SECTION, useExisting: forwardRef(() => BankPanel) }],
-  imports: [Icon, EurPipe, BankMovementPanel, BankAccountCard, BankCockpit, FinanceFilters],
+  imports: [Icon, EurPipe, BankMovementPanel, BankAccountCard, BankCockpit, FinanceFilters, BankQuestionCard],
   template: `
     @if (state.location().tab === 'movements') {
       <!-- The phone's one account lives in Bank's hero: Transacties starts with its search (critique: 4½ rows a screen). -->
@@ -64,6 +65,8 @@ type UnbankedItem = FinanceState['unbanked'] extends () => (infer T)[] ? T : nev
       } @else if (exactCount(); as count) {
         <div class="ios-group fin-ios-single"><button class="ios-cell ios-cell--action" type="button" (click)="state.exactLinksOpen.set(true)">{{ count }} {{ count === 1 ? 'exacte suggestie' : 'exacte suggesties' }} koppelen</button></div>
       }
+      <!-- A question typed in the search (Vraag het je bank, 2026-12-10): the hint, then the answer above the list (the phone's sits under its own search). -->
+      @if (state.desk()) { <app-bank-question place="transactions" /> }
       <app-bank-movement-panel />
     } @else {
       <app-bank-cockpit />
