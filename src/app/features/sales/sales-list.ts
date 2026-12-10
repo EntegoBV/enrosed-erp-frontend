@@ -197,11 +197,12 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
               </div>
               @for (section of sections(); track section.key) {
                 @let shut = folded(section);
-                <div class="wk-group sl-sec" role="row">
+                <!-- The whole head folds and unfolds; the button is its keyboard way in (its click bubbles here). -->
+                <div class="wk-group sl-sec" role="row" [class.sl-sec--fold]="canFold()" (click)="toggleFold(section)">
                   <span class="wk-group__label" role="rowheader">
                     <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
-                            [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label" (click)="toggleFold(section)"><app-icon name="chevron-down" [size]="14" /></button>
-                    <span class="sl-sec__name" (click)="toggleFold(section)">{{ section.label }}</span>
+                            [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
+                    <span class="sl-sec__name">{{ section.label }}</span>
                     <span class="wk-group__count">· {{ section.count }}</span>
                     @if (section.money; as money) { <span class="sl-sec__money sl-nw" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
                   </span>

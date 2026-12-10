@@ -152,3 +152,5 @@ app-purchase-list .pl-loading{margin:0 var(--ios-inset)}
 app-purchase-list .pl-fcount{margin:0 calc(var(--ios-inset,16px) + 16px) 12px;color:var(--muted);font-size:13px}
 app-purchase-list .pl-fcount strong{color:var(--ink);font-weight:700}
 app-purchase-list .pl-fsupplier{gap:12px}
+app-purchase-list .pl-group--fold{cursor:pointer;user-select:none}
+app-purchase-list .pl-group--fold:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}

@@ -190,3 +190,5 @@ app-sales-list .ios-cell:has(>.sl-select__native:focus-visible){outline:3px soli
 /* ---- the new-document sheet: on a phone the iOS sheet body has no side padding of its own (its ios-groups bring theirs),
    so the plain fields keep the 16 px gutter here; the desk sheet is unchanged. */
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {app-sales-list .sheet--ios .sl-new{padding:0 var(--ios-inset,16px)}}
+app-sales-list .sl-sec--fold{cursor:pointer;user-select:none}
+app-sales-list .sl-sec--fold:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}

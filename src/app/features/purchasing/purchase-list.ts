@@ -149,12 +149,12 @@ function euro0(value: number): string { return EURO_0.format(value); }
               </div>
               @for (section of sections(); track section.key) {
                 @let shut = isFolded(section.key);
-                <div class="wk-group pl-group" role="row">
+                <!-- The whole head folds and unfolds; the button is its keyboard way in (its click bubbles here). -->
+                <div class="wk-group pl-group" role="row" [class.pl-group--fold]="canFold()" (click)="canFold() && toggleFold(section.key)">
                   <span class="wk-group__label" role="rowheader">
                     @if (canFold()) {
                       <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
-                              [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"
-                              (click)="toggleFold(section.key)"><app-icon name="chevron-down" [size]="14" /></button>
+                              [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
                     }
                     <span class="pl-group__name">{{ section.label }}</span>
                     <span class="wk-group__count">· {{ section.rows.length }}</span>
