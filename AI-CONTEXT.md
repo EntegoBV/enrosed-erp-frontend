@@ -7380,6 +7380,12 @@ text cleaning), `fast` (light pages `bodies=40&html=0&files=1&stamp=`, 204 when 
 `outbox`, `forward`, `thumbs`, `legs`. A production backend without round 9 has none of them: every view works without
 (round-8 fallbacks), so the web can go live before the backend.
 
+**Second in line (4.15)**: Doorsturen (capability `forward` with `outbox`: the bubble menu or tray → "Nieuw bericht" titled
+"Doorsturen" → that chat's writing row shows the forward bar; the send is a new conversation with `forwardOfMessageId`,
+the server makes "Fwd: …"; `MailStore.forward`, `ChatComposer.forwardOf`) and Zoek in chat (capability `fast`: the
+desk header's first disc, the "…" on touch; `GET /chat/search`, "1 van 2", ↑/Enter older, ↓ newer). Toon hele gesprek
+(`legs`) is not wired: the switch is off on the round-9 stack.
+
 **Places**: Chats (`inbox-page.ts`: address, data, actions, descriptors; the list is `list/chat-list.ts` with view-models
 from `list/list-model.ts` and one delegated swipe `list/list-swipe.ts`; the drawer `&kaart=1` holds `app-crm-card
 mode="drawer"` with its link lines bound, or `app-crm-unknown-card`), Relaties (`crm-relations.*`, split), Opvolgen
@@ -7392,9 +7398,9 @@ explicit descriptors per place, the web hides its own bars (`[data-hosted]` rule
 
 **Budgets** (production, `run/web-frame/lazy-sizes.py`): nothing of mail is in the initial bundle (Initial total
 996.13 kB with the merged tree; the error budget is 1,000 kB: no mail file may be imported from an initial file, and
-no lazy file may import a main-only module, see web-architecture 0.1). Lazy at the merge: shell 114.6 kB, `/mail`
-page 323.9 kB beyond the shell (the design's cap of 200 is not met: the new chat, writing bar, outbox and list),
-Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht" 20.1, the reader chunk 33.2 and the
+no lazy file may import a main-only module, see web-architecture 0.1). Lazy at the merge (KiB): shell 114.8, `/mail`
+page 329.7 beyond the shell (the design's cap of 200 is not met: the new chat, writing bar, outbox and list),
+Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht" 20.1, the reader chunk 33.2 kB and the
 gallery 12.5 kB on first use. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
 no composer, chat or body; no `/mail` route holds `H/ios-nav`, `H/ios-tabbar`, `H/swipe-actions` or `H/context-menu`.
 
