@@ -7366,11 +7366,27 @@ never `scrollTop` arithmetic, no timers, no `wheel`/`touchmove` listeners. The t
 the unread marker, and pending sends (`MailOutbox.pending`, keyed `c<clientId>` so the waiting bubble becomes the
 stored mail). A bubble (theirs, ours, a waiting send, a Dutch reading) draws the greeting that is the whole first line
 and the sign-off at the end in its muted ink (muted on white 5.28 : 1, metaOurs on ours 4.82 : 1), the greeting tight
-above the words and a closing with a short name on one line ("Groeten, Griet"; the name never breaks inside):
-`bubbleParagraphs` marks them as `soft` parts (`.mb__soft`) with the list's own detectors, which live in `mail-words.ts`
-(`mailParts`, `joinedSignOff`; the list's previews take the same greeting and sign-off off with `greetingEnd` and
-`signOffAt`). A greeting that runs on into a sentence on its line, and a mail of nothing but greeting and closing, stay
-as written; Kopiëren, the labels and the reader keep the text as written; the clamp counts the lines as drawn.
+above the words and a closing with a short name on one line ("Groeten, Griet"): `bubbleParagraphs` marks them as
+`soft` parts (`.mb__soft`) with the detectors in `mail-words.ts`, which the list shares (`greetingEnd`, `signOffAt` for
+its one-line previews; `mailParts`, `joinedSignOff` for bubbles). In a bubble the sign-off is whole lines at the end: a
+closing line, or a closing with the name on its line, with at most three name lines and two address or phone lines
+under it, or the writer's own name alone on the last line(s); else the list's closing or own name after the last
+sentence of the last line. What follows a closing must be a name (up to four capitalised words or particles, or the
+writer's name as the server knows it): "Groeten, Griet. Bel je me?", "Groeten doorgegeven aan Berat.", a PS under the
+name and "Bloemen zijn beschadigd." from "Bloemen De Smet" stay the writer's words, in ink. Thanks ("Thanks",
+"Bedankt", "Merci d'avance", "Teşekkürler") close a mail only with the writer's own name after them or a name line under
+them ("Teşekkürler Emre Bey." thanks the reader). "Dag", "Beste", "Liebe", "Lieber" greet only someone ("Dag 3 van de
+beurs!" and "Beste prijs tot nu toe!" are words). A one-line preview also ends at a capitalised closing with a name
+after any word (its line breaks are gone). Our mailbox signature (`store.mailboxes()[].signature`, one line each) under
+our own words is soft; an answer of files whose only text is that signature shows no words. The joined name is a
+`keep` part (`.mb__keep`, `white-space: nowrap`): the text keeps plain spaces for copy and search, and a name too wide
+for the line moves whole under the closing. A greeting that runs on into a sentence on its line, and a mail of nothing
+but greeting and closing, stay as written; Kopiëren, the labels and the reader keep the text as written. The clamp
+counts the lines as drawn; "Lees meer" only when words of the writer pass it: when nothing but the muted sign-off
+would be hidden the bubble is drawn whole (`InboxChat.whole`, `.mb.is-whole`, measured with the clamp on). The reply
+strip quotes the answered mail's first sentence after its greeting; a send on its way reads without greeting and
+sign-off in its list row too; a search hit's line keeps a greeting, sign-off, quote or signature that holds the
+searched word.
 Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile). The scroll edge: a
 mask on `.mt-scroll` fades the conversation out under the writing row (from 6 px above the row to its middle; no blur).
 A long press slides `.mt-thread` (a transform, back when the menu closes) so the tray fits above the lifted bubble and
@@ -7423,7 +7439,9 @@ Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht"
 gallery 12.5 kB on first use; after the review round shell 114.9, `/mail` page 338.1, Instellingen 76.2, the reader 33.3 kB (InboxPage imports the picker's and the reader's files 0.8 s after its first render, so
 their first use does not wait for the network: the same chunks, nothing initial); after web-polish (the muted greeting
 and sign-off, Doorsturen in the reader) shell 114.9, `/mail` page 340.3, Instellingen 76.2, "Nieuw bericht" 20.1, the
-reader 33.6 kB and the gallery 12.5 kB. **The orchestrator accepts these lazy chunks over their design caps**
+reader 33.6 kB and the gallery 12.5 kB; after web-polish's review round (the sign-off as whole lines, more closings,
+the whole bubble instead of "Lees meer", the kept name, the search hits) the `/mail` page 345.5, the others unchanged.
+**The orchestrator accepts these lazy chunks over their design caps**
 (2026-12-10): the `/mail` page (cap 200 KiB), the reader with the gallery (cap 25 kB together), Instellingen (cap 72
 KiB) and "Nieuw bericht" (cap 18 KiB). The shell keeps its 115 KiB cap and the initial bundle its 996.13 kB: new mail
 code goes in the lazy chunks. A row press reads its chat at once
