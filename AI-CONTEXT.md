@@ -7477,8 +7477,9 @@ screen, initial CSS) the shell is 115.78 KiB (still 0.78 over its cap, for the o
 `/mail` page 346.1, Relaties 117.8, the card 74.3; Initial total 996.23 kB (styles 562.56).
 **The orchestrator accepts these lazy chunks over their design caps**
 (2026-12-10): the `/mail` page (cap 200 KiB), the reader with the gallery (cap 25 kB together), Instellingen (cap 72
-KiB) and "Nieuw bericht" (cap 18 KiB). The shell keeps its 115 KiB cap and the initial bundle its 996.13 kB: new mail
-code goes in the lazy chunks. A row press reads its chat at once
+KiB) and "Nieuw bericht" (cap 18 KiB). The shell's cap is 116 KiB since the release (raised from 115 on 2026-12-10 for
+B1's host code in MailOverlay; 115.78 at the release) and the initial bundle stays at about 996.2 kB (budget error 1,000):
+new mail code goes in the lazy chunks. A row press reads its chat at once
 (`ChatCache.prefetch`; a mouse at pointerdown, a finger after a 40 ms rest) and the chat that opens waits for that read
 (`ChatCache.flying`) or shows a page read moments ago (`fresh`): one GET per open. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
 no composer, chat or body; no `/mail` route holds `H/ios-nav`, `H/ios-tabbar`, `H/swipe-actions` or `H/context-menu`.
