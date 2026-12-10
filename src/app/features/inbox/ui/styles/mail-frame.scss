@@ -175,4 +175,5 @@ app-mail-app[data-hosted] app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) {
 app-mail-app[data-hosted] .mf-main:has(> .mf-chat) { background: var(--em-c-ground); }
 app-mail-app[data-hosted][data-panes='1'] { --mt-head-h: var(--safe-t); }
 app-mail-app[data-hosted][data-panes='1'] :is(.ml-head, .ml-title, .mt-head) { display: none; }
-app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a):not(.mt-who) { display: none; }
+/* Two panes: the header's buttons are the native bar's; Zoek in chat keeps its own (older, newer, close: release B1). */
+app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a):not(.mt-who, .mt-find button) { display: none; }

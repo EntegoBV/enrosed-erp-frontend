@@ -41,7 +41,7 @@ import { dayWords, middleCut, parseAddresses, partyRoute, shiftDay, shortName, t
 import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
-import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
+import { MailOverlay, type MailMenuItem, type MailMenuRequest } from './ui/mail-overlay';
 import { MailUndo } from './ui/mail-undo';
 
 /** A mail in Dutch, asked from Claude here: it streams in (busy); an empty text says the mail was Dutch already. */
@@ -497,6 +497,9 @@ export class InboxChat {
       this.near?.disconnect();
       this.scroller?.destroy();
       this.gestureStop?.();
+      /* A menu of this chat closes with it (and the native host hears overlay(false)). */
+      const menu = this.overlay.openMenu();
+      if (menu && this.ownMenus.has(menu.request)) this.overlay.closeMenu(null);
     });
   }
 
@@ -1128,9 +1131,37 @@ export class InboxChat {
   /** The header's "…": the mail app's menu at its button (one level of submenus). */
   async openMenu(anchor: Element): Promise<void> {
     if (!this.detail()) return;
-    const id = await this.overlay.menu({ items: this.moreItems(), anchor, title: this.row()?.name || 'Chat', align: 'end' });
-    if (id) this.pickMore(id);
+    await this.chooseMore({ items: this.moreItems(), anchor, title: this.row()?.name || 'Chat', align: 'end' });
   }
+
+  /** The chat's menus (the "…", a parent's choices, a bubble's) close with it: a pick never reaches a chat that is gone. */
+  private readonly ownMenus = new WeakSet<MailMenuRequest>();
+
+  private async chooseMore(request: MailMenuRequest): Promise<void> {
+    this.ownMenus.add(request);
+    const id = await this.overlay.menu(request);
+    if (id && !this.destroyed) this.pickMore(id);
+  }
+
+  /**
+   * Where a parent row's choices open when a host sends the parent's id (a host that draws no submenus): at the header's
+   * "…". Inside the native app that button is the native bar's and the web's has no box (release B1): then at the chat's
+   * right edge, just under what lies over the conversation's top (the top inset, the web's header where it shows, the
+   * quiet line), the scroller's own top padding: never under the native bar.
+   */
+  private moreAnchor(): Element | { x: number; y: number } {
+    const button = this.host.nativeElement.querySelector('.mt-head__more');
+    if (button?.getClientRects().length) return button;
+    const pane = this.paneRef().nativeElement.getBoundingClientRect();
+    const top = parseFloat(getComputedStyle(this.boxRef().nativeElement).paddingTop) || 0;
+    return { x: pane.right - 8, y: pane.top + top };
+  }
+
+  /**
+   * Zoek in chat (4.15) needs `fast` and the web's header, its place: inside the native app on one pane that header is
+   * the native bar (the web's is not drawn), so the search is not offered there (release B1).
+   */
+  readonly findable = computed(() => this.store.can('fast') && !(this.layout.hosted && this.onePane()));
 
   /**
    * The "…" in three groups (round 8, at most ten rows): the chat itself (read, star, Herinner mij), what we do with it
@@ -1145,7 +1176,7 @@ export class InboxChat {
     const chat = detail.chat;
     const items: MailMenuItem[] = [
       /* Zoek in chat (4.15, `fast`): on a desk it is a header button of its own (reference 2.6), on touch the first row. */
-      ...(this.store.can('fast') && !this.desktop.active() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
+      ...(this.findable() && !this.desktop.active() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
       chat.unread > 0 ? { id: 'read', label: 'Markeer gelezen', iconName: 'mail' } : { id: 'unread', label: 'Markeer ongelezen', iconName: 'mail' },
       { id: 'star', label: chat.starred ? 'Ster weghalen' : 'Ster geven', iconName: chat.starred ? 'star-fill' : 'star' },
     ];
@@ -1204,8 +1235,7 @@ export class InboxChat {
     if (!detail) return;
     const parent = this.moreItems().find((item) => item.id === id && !!item.children?.length);
     if (parent) {
-      const anchor = this.host.nativeElement.querySelector('.mt-head__more') ?? this.host.nativeElement;
-      void this.overlay.menu({ items: parent.children ?? [], anchor, title: parent.label, align: 'end' }).then((child) => { if (child) this.pickMore(child); });
+      void this.chooseMore({ items: parent.children ?? [], anchor: this.moreAnchor(), title: parent.label, align: 'end' });
       return;
     }
     if (id === 'archive') void this.archive();
@@ -1675,9 +1705,11 @@ export class InboxChat {
       await new Promise<void>((done) => requestAnimationFrame(() => done()));
     }
     const back = lift ? await this.roomForMenu(lift, touch && items.length > 0 && tray.length > 0, (items.length ? items : tray).length) : null;
-    const id = await this.overlay.menu({
+    const request: MailMenuRequest = {
       items: items.length ? items : tray, anchor: lift ?? anchor, title: 'Bericht', lift, tray: touch && items.length ? tray : undefined,
-    });
+    };
+    this.ownMenus.add(request);
+    const id = await this.overlay.menu(request);
     back?.();
     if (id) this.bubbleAction(item, id);
   }
@@ -1809,7 +1841,7 @@ export class InboxChat {
   private findVersion = 0;
 
   openFind(): void {
-    if (!this.store.can('fast') || !this.detail()) return;
+    if (!this.findable() || !this.detail()) return;
     this.finding.set(true);
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.mt-find input')?.focus(), { injector: this.injector });
   }

@@ -4,6 +4,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { Signal } from '@angular/core';
+import { NavigationStart, Router } from '@angular/router';
 import { DuoCanvas } from '../../../core/platform/duo-canvas';
 import { HostBridge } from '../../../core/platform/host-bridge';
 import { MailLayout } from '../mail-layout';
@@ -61,6 +62,8 @@ interface OpenMenu {
   touch: boolean;
   /** Opened from the keyboard (Enter or Space on its button, "/", the context-menu key): its first row takes the focus. */
   keys: boolean;
+  /** The native host heard overlay(true) for it: closeMenu tells it false, once. */
+  told: boolean;
 }
 
 interface OpenSheet {
@@ -99,6 +102,9 @@ const dragCloses = (dy: number, speed: number): boolean => dy > DRAG_CLOSE_PX ||
  *   seven rows before it scrolls. On the open Duo held sideways it opens in the page of its anchor.
  * - `sheet(template, options)`: the caller's template in a popover (anchored, pointer), a half sheet (touch, from the
  *   foot), or a dialog (a desk); `auto` picks popover or half by the pointer. On touch the host hears overlay(true).
+ * Inside the native app every menu tells the host too (release B1): overlay(true) when it opens, overlay(false) once
+ * when it closes, whichever way (a pick, a press beside it, Esc, a turn, a navigation, the layer going); its bar, strip
+ * and tab bar give way meanwhile, and no menu starts under the native bar or the Duo's strip (hostInsets).
  * The ERP's app-sheet stays for the existing forms and is not routed through here.
  */
 @Injectable({ providedIn: 'root' })
@@ -117,6 +123,8 @@ export class MailOverlay {
   private lastWasKey = false;
 
   constructor() {
+    /* A navigation (the native back, a tab, a link) takes the menu's place with it. */
+    inject(Router).events.subscribe((event) => { if (event instanceof NavigationStart) this.closeMenu(null); });
     if (typeof document === 'undefined') return;
     document.addEventListener('keydown', () => { this.lastWasKey = true; }, { capture: true, passive: true });
     document.addEventListener('pointerdown', () => { this.lastWasKey = false; }, { capture: true, passive: true });
@@ -126,7 +134,9 @@ export class MailOverlay {
     this.closeMenu(null);
     return new Promise<string | null>((resolve) => {
       request.lift?.classList.add('is-lifted');
-      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer(), keys: this.lastWasKey });
+      const told = this.bridge.present;
+      if (told) this.bridge.overlay(true);
+      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer(), keys: this.lastWasKey, told });
     });
   }
 
@@ -147,6 +157,7 @@ export class MailOverlay {
     const open = untracked(() => this.openMenu());
     if (!open) return;
     this.openMenu.set(null);
+    if (open.told) this.bridge.overlay(false);
     open.request.lift?.classList.remove('is-lifted');
     giveBack(open.opener);
     open.resolve(value);
@@ -520,8 +531,10 @@ export class MailOverlays {
    */
   private bounds(anchor: Element | null): { box: DOMRect; left: number; right: number; edgeLeft: number; edgeRight: number } {
     const box = this.host.nativeElement.getBoundingClientRect();
-    let left = 8;
-    let right = box.width - 8;
+    /* Inside the native app a floating box also stays 8 off the side insets: the Duo's strip is the host's. */
+    const inset = this.hostInsets();
+    let left = 8 + inset.left;
+    let right = box.width - 8 - inset.right;
     let edgeLeft = 0;
     let edgeRight = box.width;
     const side = this.layout.state() === 'duo-side' ? this.canvas.sideOf(anchor) : null;
@@ -533,6 +546,17 @@ export class MailOverlays {
       }
     }
     return { box, left, right, edgeLeft, edgeRight };
+  }
+
+  /**
+   * Inside the native app, what its chrome takes (B1): the top inset (--safe-t: the status bar and the native bar, a
+   * constant on the Duo's strip poses) and the side insets (the Duo's strip). Elsewhere nothing.
+   */
+  private hostInsets(): { top: number; left: number; right: number } {
+    if (!this.layout.hosted) return { top: 0, left: 0, right: 0 };
+    const style = getComputedStyle(this.host.nativeElement);
+    const px = (name: string): number => parseFloat(style.getPropertyValue(name)) || 0;
+    return { top: px('--safe-t'), left: px('--safe-l'), right: px('--safe-r') };
   }
 
   /** The anchor's rectangle, in the layer's coordinates. */
@@ -572,8 +596,10 @@ export class MailOverlays {
     const below = at.bottom + gap;
     const above = (trayTop !== null ? trayTop - 8 : at.top - gap) - height;
     const wantAbove = open.request.side === 'above';
-    let y = wantAbove ? (above >= 8 ? above : below) : below + height <= box.height - 8 ? below : above >= 8 ? above : Math.max(8, box.height - 8 - height);
-    y = Math.max(8, Math.min(y, box.height - 8 - height));
+    /* The highest a menu may start: 8 under the layer's top, inside the native app 8 under its bar. */
+    const top = 8 + this.hostInsets().top;
+    let y = wantAbove ? (above >= top ? above : below) : below + height <= box.height - 8 ? below : above >= top ? above : Math.max(top, box.height - 8 - height);
+    y = Math.max(top, Math.min(y, box.height - 8 - height));
     const fromAbove = y >= at.bottom;
     menu.style.left = `${Math.round(x)}px`;
     menu.style.top = `${Math.round(y)}px`;
@@ -603,7 +629,7 @@ export class MailOverlays {
       let sx = rect.right - box.left + 4;
       if (sx + subWidth > maxX) sx = rect.left - box.left - 4 - subWidth;
       sx = Math.min(Math.max(sx, minX), Math.max(minX, maxX - subWidth));
-      const sy = Math.max(8, Math.min(rect.top - box.top - 6, box.height - 8 - subHeight));
+      const sy = Math.max(top, Math.min(rect.top - box.top - 6, box.height - 8 - subHeight));
       sub.style.left = `${Math.round(sx)}px`;
       sub.style.top = `${Math.round(sy)}px`;
       sub.classList.add('is-placed');

@@ -242,7 +242,11 @@ export class HostBridgeImpl implements HostBridgeImplementation {
       return out;
     });
     for (const row of titleMenu ?? []) ids.add(row.id);
-    const workspaceTabs = input?.workspaceTabs ?? contribution?.workspaceTabs ?? mirror?.workspaceTabs ?? undefined;
+    /* A /mail page that hides the tab bar itself (a chat, a relation card, Instellingen) carries no tabs: the shell of
+       round 8 (6bd6f79) reads 'hidden' with mail tabs as the mail tab bar (release M1). A page without its own tabBar
+       (the probe) keeps the workspace's tabs, from its first descriptor on (round 8, P10). */
+    const hidesTabs = input?.tabBar === 'hidden' && workspaceOf(url) === 'mail';
+    const workspaceTabs = hidesTabs ? undefined : input?.workspaceTabs ?? contribution?.workspaceTabs ?? mirror?.workspaceTabs ?? undefined;
 
     const stack = this.stackFor(url, title);
     owner.ids = ids;
