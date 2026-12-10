@@ -371,6 +371,9 @@ export class ChatList {
     const name = (this.auth.user()?.displayName ?? '').trim();
     return name.includes('@') ? '' : name.split(/\s+/)[0] ?? '';
   });
+  /** Our mailboxes' signatures, each on one line: our own previews end without them. */
+  private readonly signatures = computed(() => [...new Set((this.store.mailboxes() ?? [])
+    .map((box) => (box.signature ?? '').replace(/\s+/g, ' ').trim()).filter((text) => text.length >= 8))], { equal: (a, b) => a.join('|') === b.join('|') });
   /** The list's address without its chat: a row's link adds its own. */
   readonly hrefBase = computed(() => {
     const place = this.place();
@@ -391,9 +394,10 @@ export class ChatList {
     const notices = place.automatic();
     const filter = place.show();
     const me = this.me();
+    const signatures = this.signatures();
     return {
-      stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${filter}|${me}`, nowMs: untracked(() => this.store.now()), today: stamp.slice(0, 10), clean,
-      notices, filter, hrefBase: this.hrefBase(), me,
+      stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${filter}|${me}|${signatures.join('|')}`, nowMs: untracked(() => this.store.now()),
+      today: stamp.slice(0, 10), clean, notices, filter, hrefBase: this.hrefBase(), me, signatures,
     };
   }, { equal: (a, b) => a.stamp === b.stamp && a.hrefBase === b.hrefBase });
   /** What each row needs beyond the server's row: open beside the list, a draft, an open send of the client's own. */
@@ -418,7 +422,8 @@ export class ChatList {
   readonly hitRows = computed(() => {
     const place = this.place();
     this.stamp();
-    return hitViews(place.hits(), place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me());
+    return hitViews(place.hits(), place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me(),
+      this.signatures());
   });
 
   /** The Meldingen row's line: the newest sender and subject, else what Meldingen holds. */

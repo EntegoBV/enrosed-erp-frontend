@@ -71,6 +71,10 @@ app-inbox-chat .mt-scroll { position: absolute; inset: 0; display: flex; flex-di
      above the row) stays whole. A mask, no blur: the wallpaper (on .mt) stays still, the glass budget is unchanged. */
   --mt-edge: linear-gradient(to top, transparent calc(var(--mc-h, 56px) - 22px), #000 calc(var(--mc-h, 56px) + 6px));
   -webkit-mask: var(--mt-edge); mask: var(--mt-edge); }
+/* A long press on a bubble taller than the room (MailOverlay cuts its lift above the menu): the lift's foot fades into the
+   dim instead of a hard edge. Here, not in the overlay's sheet: only a chat lifts, and the shell's chunk stays small. */
+app-mail-app .mx-spot.is-cut { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+app-mail-app .mx-spot.is-cut::after { content: ''; position: absolute; inset: auto 0 0; height: 32px; background: linear-gradient(transparent, var(--em-c-scrim)); }
 /* With a pointer the scroll bar keeps its whole height (a strip at the right the fade leaves alone). */
 app-mail-app.mail--desk app-inbox-chat .mt-scroll { -webkit-mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat;
   mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat; }

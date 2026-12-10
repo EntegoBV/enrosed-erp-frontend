@@ -73,6 +73,8 @@ export interface ListEnv {
   hrefBase: string;
   /** The signed-in user's first name: our own mail's preview ends without it ("In bijlage onze offerte. Emre"). */
   me: string;
+  /** Our mailboxes' signatures on one line each: a preview ends without them (an answer with only files is no signature). */
+  signatures: readonly string[];
 }
 
 /** What only one row's look depends on beyond the server's row: decided per row, cheaply, on every pass. */
@@ -122,6 +124,8 @@ export interface WordsContext {
   subject?: string | null;
   /** A bare one of these at the end, after a sentence, is a sign-off ("Twee foto's als WebP. Griet"). */
   names?: readonly (string | null | undefined)[];
+  /** Our own signatures (one line each): taken off the end. */
+  signatures?: readonly string[];
 }
 
 /**
@@ -140,6 +144,10 @@ export function ownWords(text: string | null | undefined, context: WordsContext 
   if (quote && quote.index > 0) words = words.slice(0, quote.index).trim();
   const greeting = GREETING.exec(words);
   if (greeting && SENTENCE_START.test(words.slice(greeting[0].length))) words = words.slice(greeting[0].length);
+  for (const signature of context.signatures ?? []) {
+    if (signature && words.endsWith(signature)) words = words.slice(0, words.length - signature.length).trim();
+  }
+  if (!words) return '';
   words = withoutSignOff(words, context.names ?? []);
   return words.length > PREVIEW_MOST ? `${words.slice(0, PREVIEW_MOST)}…` : words;
 }
@@ -165,10 +173,12 @@ function signers(row: ChatRow, me: string): string[] {
 /** The preview of a row without overlay: the round-9 server's words (`clean`), else round 8's snippet after the subject. */
 function wordsOf(row: ChatRow, env: ListEnv): { lead: RowLead; preview: string } {
   const out = row.lastDirection === 'OUT';
-  const context: WordsContext = { subject: row.subject, names: signers(row, env.me) };
+  const context: WordsContext = { subject: row.subject, names: signers(row, env.me), signatures: out ? env.signatures : [] };
   if (env.clean && typeof row.preview === 'string') {
     const kind = row.previewKind ?? 'TEXT';
     const text = kind === 'EMPTY' ? '' : kind === 'TEXT' ? ownWords(row.preview, context) : row.preview.replace(/\s+/g, ' ').trim();
+    /* Words that were only our signature (an answer with files alone): its subject, as a mail without words reads. */
+    if (kind === 'TEXT' && !text && row.preview.trim()) return { lead: out ? 'tick' : row.hasAttachments ? 'clip' : '', preview: (row.subject ?? '').replace(/\s+/g, ' ').trim() };
     return { lead: out ? 'tick' : kind === 'FILES' ? 'clip' : '', preview: text };
   }
   const snippet = ownWords(row.subject ? snippetAfterSubject(row.subject, row.snippet) : row.snippet, context);
@@ -239,7 +249,7 @@ function baseOf(row: ChatRow, env: ListEnv): RowBase {
   const late = row.toAnswer && row.kind === 'CONVERSATION' && row.lastDirection === 'IN' && env.nowMs - Date.parse(row.lastMessageAt) > LATE_MS;
   /* A Meldingen row: the subject as its first line, the first words under it (SPEC 2.5, "Meldingen list rows"). */
   const subject = env.notices && notice ? (row.subject ?? '').replace(/\s+/g, ' ').trim() : '';
-  const preview = subject && words.preview === subject ? ownWords(row.snippet, { subject: row.subject, names: signers(row, env.me) }) : words.preview;
+  const preview = subject && words.preview === subject ? ownWords(row.snippet, { subject: row.subject, names: signers(row, env.me), signatures: env.signatures }) : words.preview;
   return {
     stamp: env.stamp,
     name: row.name || row.counterpartName || row.counterpartEmail,
@@ -355,7 +365,8 @@ export interface HitView {
  * The mails found, one row per chat (P03): the newest hit's line with the searched words marked, how many mails it
  * stands for, whether the chat is one of Meldingen. A tap opens the chat at that mail.
  */
-export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number, open: ChatKey | null, hrefBase: string, me = ''): HitView[] {
+export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number, open: ChatKey | null, hrefBase: string, me = '',
+                         signatures: readonly string[] = []): HitView[] {
   const today = brusselsClock(nowMs).day;
   const groups = new Map<ChatKey, ChatHit[]>();
   for (const hit of hits) {
@@ -365,7 +376,8 @@ export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number,
   }
   return [...groups.values()].map((group) => {
     const hit = group.reduce((newest, next) => (Date.parse(next.sentAt) > Date.parse(newest.sentAt) ? next : newest));
-    const text = ownWords(hit.excerpt, { subject: hit.subject, names: [hit.direction === 'OUT' ? me : hit.chatName, me] }) || hit.subject;
+    const text = ownWords(hit.excerpt, { subject: hit.subject, names: [hit.direction === 'OUT' ? me : hit.chatName, me], signatures: hit.direction === 'OUT' ? signatures : [] })
+      || hit.subject;
     const time = chatTime(hit.sentAt, nowMs, today);
     const more = group.length > 1 ? `${group.length} mails` : '';
     return {

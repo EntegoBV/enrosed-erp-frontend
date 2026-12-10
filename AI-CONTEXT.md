@@ -7364,16 +7364,25 @@ never `scrollTop` arithmetic, no timers, no `wheel`/`touchmove` listeners. The t
 `chat/thread-model.ts` (pure): bubbles from the server's clean fields (`ownText`, `chain`, `subjectLine`,
 `inReplyToId`; round-8 fallbacks), runs with one tail, earlier-mail bubbles, jump lines, ERP capsules, notes, tasks,
 the unread marker, and pending sends (`MailOutbox.pending`, keyed `c<clientId>` so the waiting bubble becomes the
-stored mail). Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile).
+stored mail). Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile). The scroll edge: a
+mask on `.mt-scroll` fades the conversation out under the writing row (from 6 px above the row to its middle; no blur).
+A long press slides `.mt-thread` (a transform, back when the menu closes) so the tray fits above the lifted bubble and
+the menu under it; a bubble taller than that is cut above the menu with a fade (`.mx-spot.is-cut`).
 
 **Sending** (`data/mail-outbox.ts`): every send goes through `MailOutbox.enqueue`, the field is empty in the same frame,
 the bubble has a clock and the state line "Ongedaan maken · 10 s" under it; then one grey tick. Two transports per
 send: the server outbox (`outbox` capability: `POST /outbox` with the draft's `clientId`, countdown from the server's
 `sendAt - now`, cancel, retry, dismiss) or the legacy hold (10 s on the client, one `ChatApi.send`). Refused: red mark,
 "Niet verzonden · Opnieuw" (only when retryable) and "Bewerken"; maybe sent: amber, "Mogelijk toch vertrokken" and
-"Wissen", never "Opnieuw". Bewerken and Wissen give the text back (`composer.takeBack`). Drafts are per user per chat
-in localStorage (`data/chat-drafts.ts`, 400 ms after a change, at once on pagehide); `unsaved` (a write waiting, files
-in a bar, a send the server does not have) is `data-unsaved`, which the fresh-build reload waits for.
+"Wissen", never "Opnieuw". Bewerken gives the text back (`composer.takeBack`); Wissen does not (the mail may have left:
+its text in the field would be one Enter from a second mail). While `summary.outbox.failed + maybeSent` (or this device's
+own failed or doubtful sends) is above 0 the list shows one amber line "Een mail is niet vertrokken" that opens that
+chat. A chat that moves (Koppelen, Ontkoppelen, its mail followed) takes its open sends along (`MailOutbox.move`; what
+was asked stays `input.key`) and its draft (`ChatDrafts.move`: the words being typed win over an older draft there).
+The round button's Claude sparkle ignores a press within 1 s of a send (a double-click on Send). A server undo hides
+the bubble at once and gives the text back on the server's yes. Drafts are per user per chat in localStorage
+(`data/chat-drafts.ts`, 400 ms after a change, at once on pagehide); `unsaved` (a write waiting, files in a bar, a send
+the server does not have) is `data-unsaved`, which the fresh-build reload waits for.
 
 **Capabilities** (`MailStore.can(word)` over `summary.capabilities`, read again at every summary): `clean` (server
 text cleaning), `fast` (light pages `bodies=40&html=0&files=1&stamp=`, 204 when unchanged, 10 s token poll, counts),
@@ -7390,8 +7399,9 @@ desk header's first disc, the "…" on touch; `GET /chat/search`, "1 van 2", ↑
 from `list/list-model.ts` and one delegated swipe `list/list-swipe.ts`; the drawer `&kaart=1` holds `app-crm-card
 mode="drawer"` with its link lines bound, or `app-crm-unknown-card`), Relaties (`crm-relations.*`, split), Opvolgen
 (`crm-tasks.*`), Offertes (`crm-pipeline.*`), Instellingen (`mail-settings.ts`, `crm-settings.ts`; switches "Enter
-verstuurt" and "Achtergrond" in `MailPrefs`, per user). "Nieuw bericht" is `chat-picker.ts` (its own chunk). The reader
-(`chat/chat-reader.ts`, its own chunk) shows the original through `inbox-body.ts`, the existing sandboxed frame:
+verstuurt" and "Achtergrond" in `MailPrefs`, per user); on a desk the three share one 1,200 px column, so their titles
+stand at one x. "Nieuw bericht" is `chat-picker.ts` (its own chunk). The reader (`chat/chat-reader.ts`, its own chunk;
+its actions in a white foot strip) shows the original through `inbox-body.ts`, the existing sandboxed frame:
 `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`, its own CSP, remote pictures only after
 "Afbeeldingen tonen". Never `allow-scripts`, never mail HTML through `innerHTML`. Host mode (inside the ERP's iOS app):
 explicit descriptors per place, the web hides its own bars (`[data-hosted]` rules in `mail-frame.scss`).
@@ -7401,7 +7411,10 @@ explicit descriptors per place, the web hides its own bars (`[data-hosted]` rule
 no lazy file may import a main-only module, see web-architecture 0.1). Lazy at the merge (KiB): shell 114.8, `/mail`
 page 329.7 beyond the shell (the design's cap of 200 is not met: the new chat, writing bar, outbox and list),
 Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht" 20.1, the reader chunk 33.2 kB and the
-gallery 12.5 kB on first use. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
+gallery 12.5 kB on first use (InboxPage imports the picker's and the reader's files 0.8 s after its first render, so
+their first use does not wait for the network: the same chunks, nothing initial). A row press reads its chat at once
+(`ChatCache.prefetch`; a mouse at pointerdown, a finger after a 40 ms rest) and the chat that opens waits for that read
+(`ChatCache.flying`) or shows a page read moments ago (`fresh`): one GET per open. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
 no composer, chat or body; no `/mail` route holds `H/ios-nav`, `H/ios-tabbar`, `H/swipe-actions` or `H/context-menu`.
 
 **The freeze is over** (web-architecture 11.2). Gone with web-proof: every `LEGACY r9` line, `InboxChat.ownMore /
