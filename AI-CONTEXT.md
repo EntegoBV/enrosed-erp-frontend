@@ -7392,8 +7392,10 @@ mask on `.mt-scroll` fades the conversation out under the writing row (from 6 px
 A long press slides `.mt-thread` (a transform, back when the menu closes) so the tray fits above the lifted bubble and
 the menu under it; a bubble taller than that is cut above the menu with a fade (`.mx-spot.is-cut`). It slides only as
 far as the tray or the menu needs, never down for the menu (`roomForMenu`'s shift is clamped at 0: a bubble with room
-under it stays put; it slid down by up to ~450 px before the release review, R1); inside the app the tray's room starts
-under the native bar (`--safe-t`), and MailOverlay never places a tray or a menu above `--safe-t` + 8 (F2).
+under it stays put; it slid down by up to ~450 px before the release review, R1), and the menu and its spot are placed
+once the slide has ended (`thread.getAnimations()`, a timer only as the fallback: a bare 160 ms timer could fire before
+the last frame and leave the spot where the bubble had been); inside the app the tray's room starts under the native
+bar (`--safe-t`), and MailOverlay never places a tray or a menu above `--safe-t` + 8 (F2).
 
 **Sending** (`data/mail-outbox.ts`): every send goes through `MailOutbox.enqueue`, the field is empty in the same frame,
 the bubble has a clock and the state line "Ongedaan maken · 10 s" under it; then one grey tick. Two transports per
@@ -7470,9 +7472,9 @@ the whole bubble instead of "Lees meer", the kept name, the search hits) the `/m
 After the release check's fixes (B1: MailOverlay tells the host and keeps hosted menus clear of its chrome; the toasts'
 side insets) the shell is 115.75 KiB, 0.75 over its cap (reported for the orchestrator's yes), the `/mail` page 345.9;
 Initial total 996.17 kB (the workspace foot's ellipsis, initial CSS). After the release review's round (only host menus
-tell, the tray and upward menus under the bar, the long press clamp; P48 on every touch screen, initial CSS) the shell is
-115.77 KiB (still 0.77 over its cap, for the orchestrator's yes or a cap of 116), the `/mail` page 346.0, Relaties
-117.8, the card 74.3; Initial total 996.23 kB (styles 562.56).
+tell, the tray and upward menus under the bar, the long press clamp and its wait for the slide; P48 on every touch
+screen, initial CSS) the shell is 115.78 KiB (still 0.78 over its cap, for the orchestrator's yes or a cap of 116), the
+`/mail` page 346.1, Relaties 117.8, the card 74.3; Initial total 996.23 kB (styles 562.56).
 **The orchestrator accepts these lazy chunks over their design caps**
 (2026-12-10): the `/mail` page (cap 200 KiB), the reader with the gallery (cap 25 kB together), Instellingen (cap 72
 KiB) and "Nieuw bericht" (cap 18 KiB). The shell keeps its 115 KiB cap and the initial bundle its 996.13 kB: new mail
