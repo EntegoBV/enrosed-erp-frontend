@@ -7500,6 +7500,145 @@ scroller and the keyboard: momentum, the real iOS keyboard, `backdrop-filter` co
 gestures need his phone (web-architecture 12.2). The round's logs, scripts and screenshots: `work/mail-r9/run/web-*`
 (per package) and `work/mail-r9/run/web-proof/` (the merged walk).
 
+## Enrosed Mail, UX round after round 9 (2026-12-10 evening)
+
+Emre's six points after using the live round-9 mail (plan: `work/mail-r9/run/ux/PLAN.md`; merge and checks:
+`work/mail-r9/run/ux/MERGE.md`). Branch `r9ux/web` = lane web-a (composer, three lines, Claude's sheet, our own words,
+the folded Duo's writer sheet) + lane web-b (pose latch, strip mode, search with files) + origin/main. The backend half
+is `r9ux/be` (contract: `work/mail-r9/design/be-contract.md` section 13): capabilities `ai-options`, `files`,
+`ai-search`; every new feature hides itself on a server without them.
+
+**Budgets after the merge (production build):** Initial total 997.27 kB (hard limit 1,000 kB; origin/main 996.97);
+the mail shell 115.99 KiB (cap 116, 10 bytes left: the next shell change needs a trim or a decision on the cap).
+New code goes in lazy chunks: Claude's sheet, the writer sheet, the search panel, the strip rules, `data/ai-api.ts`,
+`data/search-api.ts`.
+
+**How the lanes meet.** The writer sheet (web-a) relies on web-b's latch: a folded Duo upright stays `stack` while the
+keyboard shrinks the page, so the sheet never sees the left rail. With strip mode on, the sheet runs over the strip
+and the strip's chat actions (`.ml-stripacts`, z 6) stay under the sheet's scrim (dimmed, not pressable) until it
+closes.
+
+### The reply field opens (point 1)
+
+- `app-chat-composer` gets `is-open` while the text has the focus, holds text, streams, or Claude's sheet is open.
+  Open: the text is at least `--mc-open-h` (touch 3 lines = 88 px, compact 2 = 66, desk 112 px). At rest and empty it
+  is the 44 px row again (decision 24 holds at rest).
+- Caps: touch `--mc-lines: 8`; desk 14 lines and at most 45 % of the chat pane (`--mc-pane`, written on the host by
+  `read()` from the parent's clientHeight); compact 2. The field's own cap (`max-height` from `--mf-vvh`, 120 px of
+  conversation) and `fold()` are unchanged.
+- The text, its placeholder, ⤢ and the send hint live in `.mc__write` (the placeholder now sits at the text's top).
+- Desk only (`desk() && pointer()`): ⤢ / ⤡ (`large`, class `is-large`: about 70 % of the pane, within the field's cap;
+  Esc closes it first, then the reply bar, then blur) and "⌘ Enter" as a line of its own under the text while focused
+  and "Enter verstuurt" is off.
+- `menuFrom` and `openClaude` lend the focus (`lending`): the field does not collapse while a menu of the row is open.
+
+### Three lines (point 2)
+
+- Card (`card: 'rich' | 'notice'`): `.mb__card-line` is a 3-line clamp of `cardWords(item)` (notice: summary first;
+  rich: `item.text` flattened, ≤ 400 characters, no sentence cut). The clamp is measured with the bubbles' clamps
+  (`measure()` now also reads `.mb__card-line`); a cut card shows "Lees meer" (`.mb__card-more`). The whole card opens
+  the reader as before.
+- List: the row's measures live in list.scss, NOT in `--em-sz-row` (that token also sizes Relaties' rows and the kit's
+  `.mu-row`): `--ml-n: 3`, `--ml-h: 92px` touch, 88 on a desk (`@media (min-height: 480px)`); compact and under 480 px
+  high 1 line / 60; search hits 64 / 2; the pinned Meldingen row 60 / 1; Meldingen screen rows: subject + 2 lines of
+  words. `PREVIEW_MOST` 330.
+
+### Claude's sheet (point 3)
+
+- `composer/claude-sheet.ts` (+ .scss): its own lazy chunk, loaded by `openClaude` with a dynamic import together with
+  `GET /threads/{id}/ai/options` (capability `ai-options`) BEFORE `MailOverlay.sheet` opens it: MailOverlay places a
+  popover once, by the size it has at that moment, so nothing in the sheet may grow after it opened (Andere… is a native
+  `<select>` over its chip for that reason; "Mag gebruiken" shows for every task).
+- Drawn through `MountBar` (`[mcMount]`/`[mcBar]`, a 10-line directive in chat-composer.ts) instead of
+  NgComponentOutlet: NgComponentOutlet puts 2.5 kB into the initial bundle (@angular/common is one module there).
+- Openers: the round button on an empty field (Claude's sparkle), "+" › "Claude…" (with a conversation, and an
+  incoming mail or text), and the field's own sparkle `.mc__spark-in` (with text and AI; it replaced the globe and the
+  globe's direct translation: Vertalen is a task now).
+- Requests (new lazy file `data/ai-api.ts`, never core/api/crm-api.ts): with `ai-options` the whole choice (task,
+  language, languageCode for OTHER, formal, useHistory/useErp/useNotes; REPLY sends `hint` = the text or the notes
+  line, the other tasks `text`); without it exactly `{ hint }`, and Vertalen goes through the field's own
+  translate-text into the mail's or the chat's language when that is known and not Dutch (else Vertalen is not offered).
+- The result lands as round 9's concept (reveal, Dutch reading, "je tekst"); a Claude translation is a translation
+  (`kind: 'translated'`, its Dutch goes with the send).
+- Remembered per user in localStorage `enrosed.mail.claude.v1.<username>`: language (+ code), formal, the switches.
+  The user comes from the bar (`claudeUser`), not from Auth in the sheet.
+
+### Our own words (point 5)
+
+- `bubbleParagraphs(text, names, own, closing)`: for OUR mail `closing` is passed (null included). The mailbox
+  signature under the words is no longer drawn; `closingOf(signature)` (mail-words.ts: the closing line and at most two
+  name lines, never an address/phone/company line) ends the bubble when the words have no sign-off of their own.
+  Stored mail: from `signatureText`, else from the signature found under the words. Waiting bubble:
+  `ThreadInput.signatureOf(entry)` = the chosen mailbox's signature (the client always sends signature FULL by
+  default): mailbox from `input.mailboxId`, the sender's mailbox, or the conversation's.
+- The greeting/closing parts stay marked `soft` (the clamp's `whole()` rule reads `.mb__soft`); bubble.scss mutes them
+  only in `.mb--theirs`. Ours read in ink rgb(26,22,20).
+- list-model `ownWords(..., { ours: true })` keeps greeting and sign-off (only our signature block goes) for rows whose
+  newest mail is ours and for a waiting send. The server's own OUT preview rule (be lane) makes old rows say the same.
+
+### The folded Duo's writer sheet (point 6.3)
+
+- When: on focus of the text, `!layout.hosted && state in (stack, compact) && <html data-duo>`; never on the open Duo,
+  a phone, a desk or in the native app. Waits for the frame's `is-moving` push to end.
+- How: the composer itself gets `is-sheet`; `composer/writer-sheet.ts` (lazy, dynamic import, drawn by MountBar) adds
+  the scrim, the ground and the grabber row; writer-sheet.scss lays out the bar's own field / "+" / Send as a grid and
+  keys every rule on `app-chat-composer.is-sheet:has(> app-writer-sheet)` (nothing changes before the chunk is in).
+  Fixed over the visual viewport (`--mf-vvt`, `--mf-vvh`), x 0 to the page's right edge; the strip's paint
+  `.safe-paint--side` steps aside and `app-mail-nav` is hidden while it is open. The field: 4 lines or the room
+  (`--ws-room`: 64 px of conversation kept), grows to the room, then scrolls; the ground is solid (no extra blur).
+- Closes: a pull down on the grabber row (> 72 px or a flick), a press on the dimmed conversation, Esc, the ⌄ button,
+  Send (after the waiting bubble stands), and the layout leaving stack/compact (WriterSheet's effect). Closing blurs
+  the text; the draft stays.
+- inbox-chat hands the scroller `.ws__ground` as the bar while the sheet is open (`--mc-h` = the sheet's height).
+
+### Bundle rule learned here
+
+Any NEW dynamic-import entry from the inbox page whose module graph does not reach @angular/common's location module
+splits that module out of the initial main chunk (+0.2 kB of import glue in the initial bundle). Both sheets inject
+MailLayout (which reaches Router), for real uses (WriterSheet closes on unfold; ClaudeSheet focuses the notes line with
+a pointer), and the initial total stays 996.96 kB. Check `Initial total` after adding any lazy component.
+
+### The folded Duo: pose latch, strip mode (point 6.1, 6.2)
+
+**The pose latch (duo-canvas.ts).** `typing` (an exported signal) is true while an `input` or `textarea` has the focus,
+and for 600 ms after it lost it. `watchWindow` skips its `apply` while `typing()` holds and `innerWidth` is the width of
+the last apply; a width change (a turn, a fold) always goes through, and the focusout timer schedules a fresh apply.
+So the canvas (pose, compact) and the rail (`data-nav-rail`) never follow a keyboard that shrinks the layout
+viewport. `compactPose` needs `width >= 540`; MailLayout's compact media query and `RAIL_LANDSCAPE_MEDIA` carry
+`(min-width: 540px)`: the folded Duo upright (382) is never compact and never gets the sideways rail. MailLayout has
+no freeze of its own (the shell had no bytes for it): on a Duo its inputs are the latched pose and widths.
+`MailViewport` reads `typing` too: a window 80 px or more lower than at the focus, at the same width, is a keyboard
+(`is-kb`). Cost: initial +302 bytes of JS.
+
+**Strip mode (ui/mail-strip.ts).** A stylesheet chunk of its own (2.3 kB), injected once as `<style id="mail-strip">`,
+imported by `MailViewport.start` on touch screens only. Every rule starts with `:root[data-side-strip]` (nav-rail.ts's
+mark, from a one-sided inset of 72 or more), so nothing changes without the strip; `app-mail-app` gets no attribute of
+its own. With the strip: `app-mail-nav` stands in the strip (`grid-area: auto`, absolute, top 24 for the status
+area), places as a bottom-aligned column with their words and counts; `--em-sz-tab-bar: -8px` takes the tab bar's room
+back in every place's foot padding; in compact the rail's foot (Instellingen, ERP) stays under the places; the ERP's
+`.safe-paint--side` steps aside (it covered the strip's buttons; the mail's own fixed box paints the strip). In a chat
+on one pane `.ml-stripacts` (inbox-page.html: Afgehandeld/Terugzetten, Zoek in chat with `fast`, Meer) is fixed at the
+strip's top and the head's `.mt-head__tools` hide; it carries `hidden` so it never shows without these rules.
+Instellingen has one quiet line `Scherm <w> × <h> · rand rechts <r>` (`· links <l>` when non-zero), kept current on
+resize: Emre's screenshot tells whether his iOS gives the home-screen app the strip (memory: today it does not).
+
+### Search with files and a Claude ask (point 4)
+
+**Search (data/search-api.ts, list/search-panel.ts).** `MailSearchApi` (lazy, never in core/api): `files()`,
+`chats()` with after/before, `ask()` (POST /ai/search; the answer is checked again: unknown kind/direction null, bad
+dates dropped, after <= before, note cut at 120). `MailSearch` is provided by InboxPage (one per visit): `show`
+(ALL, FILES or a kind), `direction`, `period`, Claude's `person`/`chat`/`note`, `asked` (the field Claude filled and its
+words), `fileTotal`; it resets when the search is left. The list's period goes to `/chats` through
+`MailSearchApi.chats` only while a period is set. `SearchPanel` is one lazy chunk (17.2 kB) mounted three times by
+chat-list.html while searching (`part`: 'chips' inside the chip bar, 'top' above the chats, 'files' between the chats
+and In Meldingen); only the 'files' part asks `/files` (260 ms after the words settle; 6 tiles, 40 a page for the
+files-only chips). Tiles open through `InboxApi.attachment` + `saveBlob` (as the chat does), thumbs through
+`MailMedia.thumb(file, 's')`. File tiles and the ask row carry `data-walk`: ChatList's walk takes `a[data-open],
+[data-walk]:not(:disabled)` and Enter clicks a data-walk item. While files are found the Chats group shows 5 rows
+("Alle chats" for the rest), so the files stay near. Van mij / Van hen narrow `hits` client-side by direction (also on
+an old server). Capability gates: `files` (Bestanden, type chips, date chip, /files, after/before), `ai-search` plus
+`aiAvailable` (sparkle, ask row).
+
 ## Laadindeling en pakbon per pallet (2026-12-10)
 
 Emre: the pakbon must follow what is really on each pallet, marked on the pakbon screen or kept from 3D. His answers:
