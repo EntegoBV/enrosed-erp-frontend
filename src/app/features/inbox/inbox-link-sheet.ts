@@ -116,8 +116,8 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
     /* The search (the kit's capsule field); the lines: 56 (60 on touch), a 40 mark, the chosen one tinted with a tick. */
     app-inbox-link-sheet .mk{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
-    app-inbox-link-sheet .mk__top{display:flex;align-items:center;gap:8px;margin:4px 8px 8px}
-    app-inbox-link-sheet .mu-field{flex:1}
+    app-inbox-link-sheet .mk__top{display:flex;align-items:center;gap:8px;min-width:0;margin:4px 8px 8px}
+    app-inbox-link-sheet .mu-field{flex:1;min-width:0}
     app-inbox-link-sheet :is(.mk__clear,.mk__cancel,.mk__row){border:0;background:none;cursor:pointer}
     app-inbox-link-sheet .mk__clear{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
     app-inbox-link-sheet .mk__clear::after{content:'';position:absolute;inset:-11px}
