@@ -29,13 +29,19 @@ export interface RowView {
   preview: string;
   /** A Meldingen row: the subject as line 1 (ink2), the first words as line 2. Empty for a chat with people. */
   subject: string;
+  /** A chat of Meldingen on the Meldingen screen: its unread marks are grey, not the accent (automatic mail waits calmly). */
+  notice: boolean;
   unread: number;
   /** The accent count: '' without unread mail, '99+' above 99. */
   countText: string;
   /** "morgen", "ma 14 dec": the day a reminder brings the chat back (where the count stands when there is none). */
   reminder: string;
+  /** Pinned for the team (6.13): a small pin where the count would stand. */
+  pinned: boolean;
   /** The chat open beside the list (two panes): the soft-accent tint. */
   current: boolean;
+  /** The row right above the open one: its hairline gives way to the tint (no :has() in the stylesheet). */
+  beforeCurrent: boolean;
   /** "Afgehandeld" where the list holds the others too (search, beside its open chat). */
   archivedWord: string;
   /** The row's one accessible name. */
@@ -61,6 +67,7 @@ export interface ListEnv {
 /** What only one row's look depends on beyond the server's row: decided per row, cheaply, on every pass. */
 export interface RowOverlay {
   current: boolean;
+  beforeCurrent: boolean;
   /** "Concept:" and the draft's words. */
   draft: string | null;
   /** An open send of the client's own (the outbox's legacy transport), else the server's `pending`. */
@@ -219,6 +226,7 @@ interface RowBase {
   lead: RowLead;
   preview: string;
   subject: string;
+  notice: boolean;
   countText: string;
   reminder: string;
   archivedWord: string;
@@ -248,6 +256,7 @@ function baseOf(row: ChatRow, env: ListEnv): RowBase {
     lead: words.lead,
     preview,
     subject,
+    notice: env.notices && notice,
     countText: row.unread > 0 ? (row.unread > 99 ? '99+' : String(row.unread)) : '',
     reminder: reminderWords(row.reminderOn, env.today) ?? '',
     archivedWord: row.archived && env.filter !== 'ARCHIVED' ? 'Afgehandeld' : '',
@@ -267,8 +276,8 @@ export class RowViews {
   private readonly bases = new WeakMap<ChatRow, RowBase>();
   private readonly views = new Map<ChatKey, { base: RowBase; overlay: string; href: string; view: RowView }>();
 
-  /** The views of `rows`, in their order. `overlay(row)` says what the row's look needs beyond the server's row. */
-  map(rows: readonly ChatRow[], env: ListEnv, overlay: (row: ChatRow) => RowOverlay): RowView[] {
+  /** The views of `rows`, in their order. `overlay(row, next)` says what the row's look needs beyond the server's row. */
+  map(rows: readonly ChatRow[], env: ListEnv, overlay: (row: ChatRow, next: ChatRow | undefined) => RowOverlay): RowView[] {
     const out: RowView[] = new Array(rows.length);
     const seen = new Set<ChatKey>();
     for (let index = 0; index < rows.length; index++) {
@@ -278,8 +287,8 @@ export class RowViews {
         base = baseOf(row, env);
         this.bases.set(row, base);
       }
-      const extra = overlay(row);
-      const sign = `${extra.current ? 1 : 0}|${extra.draft ?? ''}|${extra.pending ? `${extra.pending.state}:${extra.pending.text}` : ''}`;
+      const extra = overlay(row, rows[index + 1]);
+      const sign = `${extra.current ? 1 : 0}${extra.beforeCurrent ? 1 : 0}|${extra.draft ?? ''}|${extra.pending ? `${extra.pending.state}:${extra.pending.text}` : ''}`;
       const href = `${env.hrefBase}chat=${encodeURIComponent(row.key)}`;
       const kept = this.views.get(row.key);
       seen.add(row.key);
@@ -316,8 +325,8 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string): R
   if (!base.countText && base.reminder) parts.push(`herinnering ${base.reminder}`);
   return {
     key: row.key, href, name: base.name, initials: base.initials, hue: base.hue, square: base.square, plain: base.plain, glyph: base.glyph,
-    time: base.time, timeTone: base.timeTone, lead, preview, subject: base.subject, unread: row.unread, countText: base.countText,
-    reminder: base.reminder, current: extra.current, archivedWord: base.archivedWord, label: parts.join(', '),
+    time: base.time, timeTone: base.timeTone, lead, preview, subject: base.subject, notice: base.notice, unread: row.unread, countText: base.countText,
+    reminder: base.reminder, pinned: !!row.pinned, current: extra.current, beforeCurrent: extra.beforeCurrent, archivedWord: base.archivedWord, label: parts.join(', '),
   };
 }
 

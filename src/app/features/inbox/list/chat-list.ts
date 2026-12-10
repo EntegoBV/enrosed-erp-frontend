@@ -19,6 +19,9 @@ import { MailMotion } from '../ui/mail-motion';
 import { RowViews, brusselsClock, chatTime, hitViews, serverPending, type ListEnv, type RowOverlay, type RowView } from './list-model';
 import { ListSwipe } from './list-swipe';
 
+/** Two lists of views with the same view objects in the same order are the same (a poll changes nothing then). */
+const sameViews = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((view, index) => view === b[index]);
+
 /** A row hovered this long with a pointer reads its chat into the cache (web-architecture 4.13, 11.6). */
 const PREFETCH_MS = 150;
 /** The sends that are still open (a SENT entry has settled into a mail). */
@@ -51,7 +54,7 @@ const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
       }
     </div>
     @for (v of views(); track v.key) {
-      <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-open]="v.key" [class.is-unread]="v.unread > 0" [class.is-current]="v.current"
+      <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-open]="v.key" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
          [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="v.label">
         <span class="ml-mark" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
         <span class="ml-top"><span class="ml-name">{{ v.name }}</span><span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
@@ -65,13 +68,15 @@ const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
               @case ('clock') {<svg class="mi ml-lead" focusable="false"><use href="#mi-clock" /></svg>}
               @case ('failed') {<svg class="mi ml-lead ml-lead--bad" focusable="false"><use href="#mi-alert" /></svg>}
               @case ('amber') {<svg class="mi ml-lead ml-lead--amber" focusable="false"><use href="#mi-warn" /></svg>}
-              @case ('draft') {<b class="ml-draft">Concept:</b> }
+              @case ('draft') {<b class="ml-draft">Concept:&#32;</b>}
             }{{ v.preview }}</span>
           }
           @if (v.countText) {
             @for (n of [v.countText]; track n) {<span class="mu-count ml-side">{{ n }}</span>}
           } @else if (v.archivedWord) {
             <span class="ml-side ml-word">{{ v.archivedWord }}</span>
+          } @else if (v.pinned) {
+            <span class="ml-side ml-pin" title="Vastgemaakt"><svg class="mi" focusable="false"><use href="#mi-pin" /></svg></span>
           } @else if (v.reminder) {
             <span class="ml-side ml-remind"><svg class="mi" focusable="false"><use href="#mi-clock" /></svg>{{ v.reminder }}</span>
           }
@@ -318,25 +323,30 @@ export class ChatList {
       stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${filter}`, nowMs: untracked(() => this.store.now()), today: stamp.slice(0, 10), clean,
       notices, filter, hrefBase: this.hrefBase(),
     };
-  });
+  }, { equal: (a, b) => a.stamp === b.stamp && a.hrefBase === b.hrefBase });
   /** What each row needs beyond the server's row: open beside the list, a draft, an open send of the client's own. */
-  private readonly overlay = computed<(row: ChatRow) => RowOverlay>(() => {
+  private readonly overlay = computed<(row: ChatRow, next: ChatRow | undefined) => RowOverlay>(() => {
     const place = this.place();
     const open = place.beside() ? place.chatKey() : null;
     this.drafts.version();
     const sends = new Map<ChatKey, { state: string; text: string }>();
     for (const entry of this.outbox.entries()) if (OPEN_SENDS.has(entry.state)) sends.set(entry.key, { state: entry.state, text: entry.body });
-    return (row) => ({
-      current: row.key === open, draft: this.drafts.preview(row.key), pending: sends.get(row.key) ?? serverPending(row.pending),
+    return (row, next) => ({
+      current: row.key === open, beforeCurrent: !!next && next.key === open, draft: this.drafts.preview(row.key),
+      pending: sends.get(row.key) ?? serverPending(row.pending),
     });
   });
-  readonly rowViews = computed(() => this.views.map(this.place().rows(), this.env(), this.overlay()));
+  readonly rowViews = computed(() => this.views.map(this.place().rows(), this.env(), this.overlay()), { equal: sameViews });
   /** "In Meldingen" while searching: the same rows in their compact shape, the subject as their line. */
-  readonly noticeRows = computed(() => this.noticeViews.map(this.place().notices(), { ...this.env(), notices: true }, this.overlay()));
+  readonly noticeRows = computed(() => {
+    const env = this.env();
+    return this.noticeViews.map(this.place().notices(), { ...env, notices: true, stamp: `${env.stamp}|n` }, this.overlay());
+  }, { equal: sameViews });
   /** "Berichten" while searching: one row per chat, the newest hit's words marked. */
   readonly hitRows = computed(() => {
     const place = this.place();
-    return hitViews(place.hits(), place.foundWords(), this.store.now(), place.beside() ? place.chatKey() : null, this.hrefBase());
+    this.stamp();
+    return hitViews(place.hits(), place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase());
   });
 
   /** The Meldingen row's line: the newest sender and subject, else what Meldingen holds. */

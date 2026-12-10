@@ -71,7 +71,7 @@ app-mail-chat-list .ml-row.is-hover::before { background: var(--em-c-hover); }
 @media (hover: hover) { app-mail-chat-list .ml-row:hover::before { background: var(--em-c-hover); } }
 app-mail-chat-list .ml-row:active::before { background: var(--em-c-pressed); }
 app-mail-chat-list .ml-row.is-current::before { background: var(--em-c-accent-soft); }
-app-mail-chat-list :is(.ml-row.is-current, .ml-row:has(+ .ml-row.is-current))::after { opacity: 0; }
+app-mail-chat-list :is(.ml-row.is-current, .ml-row.is-before)::after { opacity: 0; }
 app-mail-chat-list :is(.ml-row:focus-visible, .ml-row.is-walked)::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
 app-mail-chat-list .ml-mark { grid-column: 1; grid-row: 1 / -1; align-self: center; justify-self: center; display: grid; place-items: center; width: var(--ml-mark); height: var(--ml-mark);
   border-radius: 50%; background: hsl(var(--em-hue, 162) 46% 90%); color: hsl(var(--em-hue, 162) 50% 26%); font: var(--em-fw-semibold) var(--ml-mark-fs)/1 var(--em-font); user-select: none; }
@@ -84,6 +84,9 @@ app-mail-chat-list .ml-about { color: var(--em-c-muted); font-weight: var(--em-f
 app-mail-chat-list .ml-time { flex: none; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--ml-lh1) var(--em-font); font-variant-numeric: tabular-nums; }
 app-mail-chat-list .ml-time[data-tone='unread'] { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
 app-mail-chat-list .ml-time[data-tone='late'] { color: var(--em-c-amber); }
+/* Meldingen waits calmly (6.4): on the Meldingen screen its unread time is ink2 and its count grey, never the accent. */
+app-mail-chat-list .ml-row.is-notice .ml-time[data-tone='unread'] { color: var(--em-c-ink2); }
+app-mail-chat-list .ml-row.is-notice .mu-count { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
 app-mail-chat-list .ml-bot { grid-column: 2; grid-row: 3; display: flex; align-items: flex-start; gap: var(--em-sp-8); min-width: 0; }
 app-mail-chat-list .ml-prev { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--ml-lines); overflow: hidden; overflow-wrap: anywhere;
   color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
@@ -99,6 +102,8 @@ app-mail-app[data-layout='compact'] app-mail-chat-list .ml-words { display: none
 app-mail-chat-list .ml-side { flex: none; margin-top: calc((var(--em-lh-sub) - var(--em-sz-badge)) / 2); }
 app-mail-chat-list .ml-remind { display: inline-flex; align-items: center; gap: 3px; margin-top: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-sub) var(--em-font); }
 app-mail-chat-list .ml-remind .mi { width: 14px; height: 14px; }
+app-mail-chat-list .ml-pin { display: grid; place-items: center; width: var(--em-sz-badge); height: var(--em-sz-badge); color: var(--em-c-muted); }
+app-mail-chat-list .ml-pin .mi { width: 16px; height: 16px; }
 app-mail-chat-list .ml-word { height: var(--em-sz-badge); padding: 0 var(--em-sp-6); border-radius: var(--em-r-capsule); background: var(--em-c-neutral-soft); color: var(--em-c-ink2);
   font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-sz-badge) var(--em-font); }
 app-mail-chat-list .ml-row.is-hover .ml-side { visibility: hidden; }

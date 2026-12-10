@@ -256,9 +256,11 @@ export class ListSwipe {
     event.stopPropagation();
   };
 
+  /** A press anywhere else closes the open row; on another row of the list that press does nothing more (as on iOS). */
   private readonly onOutside = (event: PointerEvent): void => {
     const target = event.target as Node;
     if (this.openRow?.contains(target) || this.under.contains(target)) return;
+    if (this.box.contains(target)) this.swallowUntil = Date.now() + GHOST_CLICK_MS;
     this.close();
   };
 

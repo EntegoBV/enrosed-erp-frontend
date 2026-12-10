@@ -610,7 +610,7 @@ export class InboxPage {
       const page = await this.chats.list({ ...query, limit });
       if (version !== this.listVersion || this.destroyed) return;
       if (fresh) {
-        this.rows.set(page.items);
+        this.rows.set(this.pinnedFirst(page));
         this.nextCursor.set(page.nextCursor);
         this.listView()?.toTop();
       } else {
@@ -653,7 +653,7 @@ export class InboxPage {
   private takeQuiet(page: ChatPage, limit: number): void {
     const shown = this.rows();
     const before = new Map(shown.map((row) => [row.key, row]));
-    let items = page.items.map((row) => {
+    let items = this.pinnedFirst(page).map((row) => {
       const was = before.get(row.key);
       return was && sameRow(was, row) ? was : row;
     });
@@ -735,10 +735,20 @@ export class InboxPage {
     const kind = this.kind();
     const q = searchWords(this.query()) || undefined;
     const people = kind !== 'NOTIFICATIONS';
+    /* Round 9 (`fast`, 6.13): the whole list of people, nothing narrowed, starts with the chats pinned for the team. */
+    const pins = people && !q && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null && this.store.can('fast');
     return {
       scope: people ? 'people' : 'notifications', filter: this.show(), kind: people ? kind : 'ALL',
-      mailboxId: this.mailboxId() ?? undefined, q, withNotices: people && !!q ? true : undefined,
+      mailboxId: this.mailboxId() ?? undefined, q, withNotices: people && !!q ? true : undefined, withPinned: pins ? true : undefined,
     };
+  }
+
+  /** The pinned chats first (oldest pin first, as the server gives them), their keys left out of the rows below (be-contract 8.2). */
+  private pinnedFirst(page: ChatPage): ChatRow[] {
+    const pinned = page.pinned ?? [];
+    if (!pinned.length) return page.items;
+    const keys = new Set(pinned.map((row) => row.key));
+    return [...pinned.map((row) => (row.pinned ? row : { ...row, pinned: true })), ...page.items.filter((row) => !keys.has(row.key))];
   }
 
   /** A fresh page never drops the chat being read: its row stays where it stood until another is opened. */
@@ -1075,6 +1085,14 @@ export class InboxPage {
         children: this.reminderItems(row).map((item) => ({ ...item, id: `remind:${item.id}` })),
       });
     }
+    /* Round 9 (`fast`, 6.13): pinned for the team (at most three), and for an address without a relation the half of
+       the mail it belongs to. */
+    if (this.store.can('fast')) {
+      if (!row.archived && row.kind === 'CONVERSATION') items.push({ id: 'pin', label: row.pinned ? 'Losmaken' : 'Vastmaken', iconName: 'pin' });
+      if (!row.party && row.key.startsWith('e-')) {
+        items.push({ id: 'scope', label: (row.scope ?? (row.kind === 'NOTIFICATION' ? 'notifications' : 'people')) === 'notifications' ? 'Dit is een persoon' : 'Naar Meldingen', iconName: 'bell' });
+      }
+    }
     /* The relation card beside the chat (an address without a relation: who it may be, and Koppelen). */
     if (row.kind === 'CONVERSATION') items.push({ id: 'card', label: 'Relatiekaart', iconName: 'card', divider: true });
     return items;
@@ -1087,10 +1105,50 @@ export class InboxPage {
     else if (id === 'read') this.toggleRead(row);
     else if (id === 'star') this.toggleStar(row);
     else if (id.startsWith('remind:')) this.pickReminder(row, id.slice('remind:'.length));
+    else if (id === 'pin') void this.pin(row);
+    else if (id === 'scope') void this.moveScope(row);
     else if (id === 'card') {
       void this.router.navigate(['/mail'], {
         queryParams: { chat: row.key, m: null, kaart: 1 }, queryParamsHandling: 'merge', replaceUrl: this.rowReplaces() && this.beside(),
       });
+    }
+  }
+
+  /** Vastmaken / Losmaken (6.13): the row shows its pin at once; the list then reads itself again, the pinned chats first. */
+  private async pin(row: ChatRow): Promise<void> {
+    const on = !row.pinned;
+    await this.act(row, { ...row, pinned: on }, () => this.chats.setPinned(row.key, on), on ? 'Vastmaken is niet gelukt.' : 'Losmaken is niet gelukt.');
+    void this.reload(true);
+  }
+
+  /**
+   * "Naar Meldingen" / "Dit is een persoon" (6.13, be-contract 8.5): an address's mail goes to the other half from now on.
+   * Its row leaves the list at once; the undo bar can take it back (the rule the server had before).
+   */
+  private async moveScope(row: ChatRow): Promise<void> {
+    const now = row.scope ?? (row.kind === 'NOTIFICATION' ? 'notifications' : 'people');
+    const to = now === 'notifications' ? 'people' : 'notifications';
+    const index = this.rows().findIndex((entry) => entry.key === row.key);
+    if (index >= 0) this.reorder(() => this.rows.update((rows) => rows.filter((entry) => entry.key !== row.key)));
+    try {
+      await this.chats.setScope(row.key, to);
+      void this.store.poll();
+      this.undo.show({
+        text: `${to === 'notifications' ? 'Naar Meldingen' : 'Naar de chats'} · ${shortName(row.name)}`,
+        undo: async () => {
+          this.restoreRow(row, index);
+          try {
+            await this.chats.setScope(row.key, row.scopeRule ?? null);
+            void this.reload(true);
+            void this.store.poll();
+          } catch (failure: unknown) {
+            this.ui.toast(messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
+          }
+        },
+      });
+    } catch (failure: unknown) {
+      this.restoreRow(row, index);
+      this.ui.toast(messageOf(failure, 'Verplaatsen is niet gelukt.'), 'err');
     }
   }
 
@@ -1218,12 +1276,9 @@ export class InboxPage {
       event.preventDefault();
       this.chatView()?.focusComposer();
     } else if (key === 'e' && target) {
+      /* The list's Afgehandeld (its undo bar, 5 s); beside an open chat its row stays and the chat reads itself again. */
       event.preventDefault();
-      if (focused === null && this.chatView() && target.key === this.chatKey()) {
-        if (!target.archived) void this.chatView()?.archive();
-      } else {
-        void this.archiveRow(target, !target.archived);
-      }
+      void this.archiveRow(target, !target.archived);
     } else if (key === 'u' && target) {
       event.preventDefault();
       this.toggleRead(target);
