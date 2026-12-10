@@ -11,6 +11,7 @@ import { Sheet, Ui } from '../../shared/ui';
 import { AdvanceChoice, advanceBaseExcl, advancePreview, remainingToInvoiceExcl } from './sales-advance-billing';
 import { isWebOrderConflict, webOrderRevision } from './quote-status';
 import { WEB_ORDER_RELOADED } from './sales-invoice-actions';
+import { salesNumber } from '../../shared/sales-number';
 
 type Mode = 'P30' | 'P50' | 'PCT' | 'AMOUNT';
 
@@ -114,7 +115,7 @@ export class SalesAdvanceInvoiceSheet {
     this.busy.set(true); this.submitError.set('');
     try {
       const invoice = await this.sales.createAdvanceInvoice(this.view().order.id, request, webOrderRevision(this.view()));
-      this.ui.toast(`${invoice.order.number} aangemaakt · voorschot, niet verstuurd`);
+      this.ui.toast(`${salesNumber(invoice.order)} aangemaakt · voorschot, niet verstuurd`);
       /* Both outputs fire while the sheet is alive; the navigation may unmount the host. */
       this.created.emit(invoice);
       this.closed.emit();

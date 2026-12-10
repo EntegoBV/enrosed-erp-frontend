@@ -66,7 +66,7 @@ interface ProfitGroup {
           }
           @if (invoices().length) {
             <p class="vpf-note">{{ hasOpen() ? 'Het gefactureerde deel' : 'Gefactureerd' }}: de opbouw staat bij de marge van
-              @for (invoice of invoices(); track invoice.id) { <a class="wk-link" [routerLink]="['/sales', invoice.id]">{{ invoice.number }}</a>@if (!$last) {, } }.</p>
+              @for (invoice of invoices(); track invoice.id) { <a class="wk-link" [routerLink]="['/sales', invoice.id]">{{ invoice.number || 'Conceptfactuur' }}</a>@if (!$last) {, } }.</p>
           }
         </section>
       } @else {
@@ -99,7 +99,7 @@ interface ProfitGroup {
           }
           @if (invoices().length) {
             <p class="vpf-foot">{{ hasOpen() ? 'Het gefactureerde deel' : 'Gefactureerd' }}: de opbouw staat bij de marge van
-              @for (invoice of invoices(); track invoice.id) { <a [routerLink]="['/sales', invoice.id]">{{ invoice.number }}</a>@if (!$last) {, } }.</p>
+              @for (invoice of invoices(); track invoice.id) { <a [routerLink]="['/sales', invoice.id]">{{ invoice.number || 'Conceptfactuur' }}</a>@if (!$last) {, } }.</p>
           } @else if (hasOpen()) {
             <p class="vpf-foot">{{ headNote() }}</p>
           }

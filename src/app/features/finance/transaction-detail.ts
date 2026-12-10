@@ -28,6 +28,7 @@ import { containerName } from '../purchasing/container-name';
 import { SERVER_PENDING } from './finance-state';
 import { feePaymentPart, goodsAfterFee } from './transaction-fees';
 import type { FeeCard } from './transaction-fees';
+import { imageAsPdf } from '../../shared/image-to-pdf';
 
 const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const WEEKDAY_LONG = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -703,7 +704,7 @@ export class TransactionDetail extends BankMovementPanel {
     try {
       let documentId = submission.body.documentId ?? null;
       if (submission.file) {
-        const doc = await this.purchases.addDocument(orderId, submission.file, invoiceDocumentKind(submission.body.payee), null, null);
+        const doc = await this.purchases.addDocument(orderId, await imageAsPdf(submission.file), invoiceDocumentKind(submission.body.payee), null, null);
         documentId = doc.id;
         this.invoicing.update((current) => current ? { ...current, action: { ...current.action, documentId: doc.id, documentName: doc.originalFilename } } : current);
       }

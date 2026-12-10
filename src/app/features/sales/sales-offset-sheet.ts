@@ -9,6 +9,7 @@ import { EurPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
 import { isPartnerDocument } from './sales-payment-state';
 import { euro } from './sales-credit-note';
+import { salesNumber } from '../../shared/sales-number';
 
 interface OffsetTarget { id: number; number: string; openEur: number; customer: string; original: boolean }
 
@@ -27,7 +28,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
   template: `
     <app-sheet title="Verrekenen" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
       <div body class="cn-sheet cn-offset">
-        <p class="cn-hint">{{ credit().order.number }} · tegoed {{ tegoedEur() | eur }} incl. btw</p>
+        <p class="cn-hint">{{ credit().order.number || 'Creditnota' }} · tegoed {{ tegoedEur() | eur }} incl. btw</p>
         @if (loading()) {
           <p class="cn-hint" role="status">Openstaande facturen laden…</p>
         } @else if (loadError()) {
@@ -48,7 +49,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
             <small class="cn-hint">hoogstens {{ maxEur() | eur }}</small>
           </label>
           @if (chosenTarget(); as target) {
-            <p class="cn-sentence">{{ euro(amount() ?? 0) }} van {{ credit().order.number }} wordt verrekend met {{ target.number }}. Er beweegt geen geld op de bank.</p>
+            <p class="cn-sentence">{{ euro(amount() ?? 0) }} van {{ credit().order.number || 'deze creditnota' }} wordt verrekend met {{ target.number }}. Er beweegt geen geld op de bank.</p>
           }
         }
         @if (error()) { <p class="cn-error" role="alert">{{ error() }}</p> }
@@ -109,14 +110,14 @@ export class SalesOffsetSheet {
         const financing = await this.sourcing.partnerFinancing(container);
         targets = financing.documents
           .filter((doc) => doc.docType === 'FACTUUR' && ISSUED.has(doc.status) && doc.remainingEur > 0.005)
-          .map((doc) => ({ id: doc.id, number: doc.number, openEur: round2(doc.remainingEur), customer: financing.partnerName ?? '', original: doc.id === originalId }));
+          .map((doc) => ({ id: doc.id, number: salesNumber(doc), openEur: round2(doc.remainingEur), customer: financing.partnerName ?? '', original: doc.id === originalId }));
       } else {
         const [orders, customers] = await Promise.all([this.sales.orders(), this.sales.customers().catch(() => [] as Customer[])]);
         const names = new Map(customers.map((customer) => [customer.id, customer.company]));
         targets = orders
           .filter((view) => view.order.docType === 'FACTUUR' && view.order.customerId === credit.order.customerId && ISSUED.has(view.order.status)
             && !isPartnerDocument(view.order) && (view.paymentSummary?.remainingEur ?? 0) > 0.005)
-          .map((view) => ({ id: view.order.id, number: view.order.number, openEur: round2(view.paymentSummary!.remainingEur), customer: names.get(view.order.customerId) ?? '', original: view.order.id === originalId }));
+          .map((view) => ({ id: view.order.id, number: salesNumber(view.order), openEur: round2(view.paymentSummary!.remainingEur), customer: names.get(view.order.customerId) ?? '', original: view.order.id === originalId }));
       }
       targets.sort((left, right) => Number(right.original) - Number(left.original) || left.number.localeCompare(right.number, 'nl'));
       if (version !== this.version) return;

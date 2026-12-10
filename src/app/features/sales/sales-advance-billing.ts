@@ -1,6 +1,7 @@
 import type {
   QuoteStatus, SalesAdvanceDeduction, SalesAdvanceInvoice, SalesAdvanceInvoiceRequest, SalesAdvanceReceipt, SalesOrderView,
 } from '../../core/api/models';
+import { salesNumber } from '../../shared/sales-number';
 
 /*
  * Voorschotfacturen and the slotfactuur of a regular sale (a whole container
@@ -265,7 +266,8 @@ export function quoteSettlement(view: Pick<SalesOrderView, 'invoicedAs' | 'invoi
   if (!view || !(view.invoicedAsId || view.invoicedAs)) return null;
   const status = view.invoiceStatus;
   const state = !status ? '' : status === 'CONCEPT' ? 'nog in concept' : status === 'BETAALD' ? 'betaald' : 'uitgereikt';
-  return { id: view.invoicedAsId ?? null, number: view.invoicedAs || 'de slotfactuur', state };
+  /* A concept invoice has no number until it leaves (2026-12-10). */
+  return { id: view.invoicedAsId ?? null, number: view.invoicedAs || (status === 'CONCEPT' ? 'Conceptfactuur' : 'de slotfactuur'), state };
 }
 
 /** Who agreed to an accepted quote: the name of an online signature, else 'akkoord genoteerd' (staff noted it outside the link). */
@@ -297,7 +299,7 @@ export interface InvoiceConfirm { title: string; message: string; confirmLabel: 
  */
 export function invoiceConfirmOptions(view: SalesOrderView, escape: (value: string) => string, agreement = false): InvoiceConfirm | { refused: string } {
   const plan = finalInvoicePlan(view);
-  const number = escape(view.order.number);
+  const number = escape(salesNumber(view.order));
   if (!plan) {
     if (agreement) {
       return {

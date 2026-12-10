@@ -103,6 +103,7 @@ import { StockBatchApi } from '../../core/api/stock-batch-api';
 import type { SalesStockCost } from '../../core/api/stock-batch-models';
 import { batchFormat } from '../../core/api/stock-batch-units';
 import { ProductCostHistorySheet } from '../products/product-cost-history-sheet';
+import { salesNumber } from '../../shared/sales-number';
 
 /**
  * What the pallet fits of a draft depend on: the figures on screen belong to the draft when this matches. The spill in
@@ -135,9 +136,9 @@ function layoutKey(order: SalesOrder): string {
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill],
   template: `
     @if (view(); as data) {
-      <app-page-header [title]="data.order.number" [subtitle]="customerName()"
+      <app-page-header [title]="salesNumber(data.order)" [subtitle]="customerName()"
                        [showBack]="true" [showBell]="false"
-                       [titleEditable]="mobileCommercialEditable()"
+                       [titleEditable]="mobileCommercialEditable() && !!data.order.number"
                        (titleChange)="patch({ number: $event })"
                        [host]="hostPage()" (hostAction)="hostAction($event)">
         <div class="quote-header-actions">
@@ -1606,7 +1607,7 @@ function layoutKey(order: SalesOrder): string {
       @if (pdfSheet()) {
         <app-sales-pdf-sheet
           [orderId]="data.order.id"
-          [orderNumber]="data.order.number"
+          [orderNumber]="salesNumber(data.order)"
           [customerName]="customerName()"
           [customerLanguage]="customerLanguage()"
           [invoice]="isInvoiceDoc()"
@@ -2291,6 +2292,8 @@ function layoutKey(order: SalesOrder): string {
   `],
 })
 export class SalesEditor {
+  /** A concept invoice or credit note has no number until it leaves: the header reads "Conceptfactuur". */
+  readonly salesNumber = salesNumber;
   readonly unavailableLineCount = salesUnavailableLineCount;
   readonly restoreLine = signal<{ orderId: number; productId: number; description: string; unitsPerStep: number } | null>(null);
   readonly allProductsUnavailable = computed(() => salesAllProductsUnavailable(this.view()));
@@ -2492,7 +2495,7 @@ export class SalesEditor {
     this.mobileSplitOpen.set(false); this.mobileSplitBusy.set(false);
     if (this.view()?.order.id !== result.current.order.id || this.dirty()) return;
     this.adopt(result.current); this.refreshWorkQueue();
-    this.ui.toast(`Order gesplitst · ${result.later.order.number} voor de nalevering`);
+    this.ui.toast(`Order gesplitst · ${salesNumber(result.later.order)} voor de nalevering`);
   }
   mobileFulfillmentChanged(updated: SalesOrderView): void {
     if (this.view()?.order.id !== updated.order.id || this.dirty() || this.saving() || this.mobileSplitBusy()) return;
@@ -2652,7 +2655,7 @@ export class SalesEditor {
       /* The revision of this screen's copy, read inline: the node tests run this method without its imports. */
       const invoice = await this.sales.createInvoiceFrom(data.order.id, data.webOrder?.revision ?? null, invoiceNotesAgreement(data));
       this.refreshWorkQueue();
-      this.ui.toast(`${invoice.order.number} aangemaakt · niet verstuurd`);
+      this.ui.toast(`${salesNumber(invoice.order)} aangemaakt · niet verstuurd`);
       await this.router.navigate(['/sales', invoice.order.id]);
     } catch (failure: unknown) {
       this.actionFailed(failure, 'Factuur maken mislukt', data.order.id);
@@ -3194,7 +3197,7 @@ export class SalesEditor {
   issueCreditNote(thenView = false): void {
     const data = this.view();
     if (!data || !this.isCreditNoteDoc() || data.order.status !== 'CONCEPT' || this.dirty() || this.saving() || this.busy() || this.documentMutationBusy()) return;
-    this.ui.confirm({ title: 'Creditnota uitreiken', message: `<b>${escapeHtml(data.order.number)}</b> wordt vastgezet. Er gaat geen e-mail uit.`, confirmLabel: 'Uitreiken' },
+    this.ui.confirm({ title: 'Creditnota uitreiken', message: `<b>${escapeHtml(salesNumber(data.order))}</b> wordt vastgezet. Er gaat geen e-mail uit.`, confirmLabel: 'Uitreiken' },
       () => { void this.confirmIssueCreditNote(data.order.id, thenView); });
   }
   private async confirmIssueCreditNote(orderId: number, thenView: boolean): Promise<void> {
@@ -3213,7 +3216,7 @@ export class SalesEditor {
   cancelCreditNote(): void {
     const data = this.view();
     if (!data || !this.canCancelCreditNote() || this.busy()) return;
-    this.ui.confirm({ title: 'Creditnota annuleren', message: `<b>${escapeHtml(data.order.number)}</b> vervalt; het nummer blijft gereserveerd. De factuur telt weer volledig.`, confirmLabel: 'Creditnota annuleren', danger: true },
+    this.ui.confirm({ title: 'Creditnota annuleren', message: `<b>${escapeHtml(salesNumber(data.order))}</b> vervalt; het nummer blijft gereserveerd. De factuur telt weer volledig.`, confirmLabel: 'Creditnota annuleren', danger: true },
       async () => {
         if (this.view()?.order.id !== data.order.id || this.busy()) return;
         this.busy.set(true); this.documentMutationBusy.set(true);
@@ -3234,7 +3237,7 @@ export class SalesEditor {
       const before = stockById.has(line.productId) ? stockById.get(line.productId)! : null;
       return { name: line.description, photoUrl: line.photoUrl, qty: line.quantity, unitLabel: this.lineUnit(line.productId).plural, before, after: before === null ? null : before + line.quantity };
     });
-    this.returnSheet.set({ rows, pieces: data.priced.totals.pieces, number: data.order.number });
+    this.returnSheet.set({ rows, pieces: data.priced.totals.pieces, number: salesNumber(data.order) });
   }
   async confirmReturnGoods(): Promise<void> {
     const data = this.view();
@@ -4857,7 +4860,7 @@ export class SalesEditor {
         { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage() }, webOrderRevision(data));
       this.sendSheet.set(false);
       void this.work.refresh(true);
-      this.ui.toast(`Factuur ${invoice.order.number} verstuurd naar de klant`);
+      this.ui.toast(`Factuur ${salesNumber(invoice.order)} verstuurd naar de klant`);
       await this.router.navigate(['/sales', invoice.order.id]);
     } catch (failure: unknown) {
       this.actionFailed(failure, 'Factuur versturen mislukt', actingId);
@@ -4933,7 +4936,7 @@ export class SalesEditor {
     const data = this.view();
     if (!data || !this.canReopen(data) || this.busy() || this.saving() || this.sending() || this.documentMutationBusy() || this.dirty()) return;
     this.ui.confirm({ title: 'Terug naar concept',
-      message: `<b>${escapeHtml(data.order.number)}</b> wordt opnieuw bewerkbaar. De eerdere verzending blijft in de historiek. Er wordt geen e-mail verstuurd.`,
+      message: `<b>${escapeHtml(salesNumber(data.order))}</b> wordt opnieuw bewerkbaar. De eerdere verzending blijft in de historiek. Er wordt geen e-mail verstuurd.`,
       confirmLabel: 'Heropenen als concept',
     }, () => { void this.confirmReopen(data.order.id); });
   }
@@ -5021,7 +5024,7 @@ export class SalesEditor {
     /* Prefilled with number and customer: recognisable in any download
        folder, and the sequence number stays in the name by default. */
     this.pdfFilename.set(data
-      ? `${data.order.number} - ${this.customerName() || 'klant'}`.trim()
+      ? `${salesNumber(data.order)} - ${this.customerName() || 'klant'}`.trim()
       : '');
     this.pdfSheet.set(true);
   }
@@ -5030,7 +5033,7 @@ export class SalesEditor {
     const data = this.view();
     if (!data) return;
     const blob = await this.sales.packingSlip(data.order.id, { design: rememberedPackingSlipDesign(), layout: rememberedPackingSlipLayout() });
-    saveBlob(blob, `${data.order.number.replace(/[\/\\:*?"<>|]/g, '-')}-pakbon.pdf`);
+    saveBlob(blob, `${salesNumber(data.order).replace(/[\/\\:*?"<>|]/g, '-')}-pakbon.pdf`);
     this.pdfSheet.set(false);
     this.ui.toast('Pakbon gedownload — zonder prijzen, voor magazijn en transport');
   }
@@ -5042,7 +5045,7 @@ export class SalesEditor {
     try {
       const blob = await this.sales.quotePdf(data.order.id, language);
       const cleaned = this.pdfFilename().trim().replace(/[\\/:*?"<>|]+/g, '-');
-      saveBlob(blob, `${cleaned || data.order.number}.pdf`);
+      saveBlob(blob, `${cleaned || salesNumber(data.order)}.pdf`);
       this.pdfSheet.set(false);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'PDF maken mislukt'), 'err');
@@ -5124,7 +5127,7 @@ export class SalesEditor {
       {
         title: `${label} verwijderen`,
         message: `Weet je zeker dat je ${label.toLowerCase()} `
-          + `<b>${escapeHtml(data.order.number)}</b> van `
+          + `<b>${escapeHtml(salesNumber(data.order))}</b> van `
           + `<b>${escapeHtml(customer)}</b> wilt verwijderen?<br><br>`
           + (this.dirty() ? 'Niet-opgeslagen wijzigingen gaan ook verloren.<br><br>' : '')
           + TEMPORARY_DELETION_NOTICE,

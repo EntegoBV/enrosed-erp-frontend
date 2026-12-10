@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
+import { imageAsPdf } from '../../shared/image-to-pdf';
 import {
   BillApplyRequest, BillOverview,
   FreightRate, LandedCost, MarketSourceStatus, PurchaseArrivalRequest, PurchaseOrder, PurchaseOrderView, Supplier, Receipt,
@@ -272,7 +273,8 @@ export class SourcingApi {
    * payment. `assignAll` ('Voor alle deelbetalingen') points every payment of
    * the payee to it.
    */
-  addInvoiceWithFile(orderId: number, body: PurchaseInvoiceWrite, file: File, assignAll: boolean): Promise<PurchaseInvoice> {
+  async addInvoiceWithFile(orderId: number, body: PurchaseInvoiceWrite, photoOrFile: File, assignAll: boolean): Promise<PurchaseInvoice> {
+    const file = await imageAsPdf(photoOrFile);
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('payee', body.payee);
@@ -287,7 +289,8 @@ export class SourcingApi {
   }
 
   /** The file of an invoice that has none yet (multipart): it goes to the invoice, never to a payment. */
-  attachInvoiceFile(orderId: number, invoiceId: number, file: File, assignAll = false): Promise<PurchaseInvoice> {
+  async attachInvoiceFile(orderId: number, invoiceId: number, photoOrFile: File, assignAll = false): Promise<PurchaseInvoice> {
+    const file = await imageAsPdf(photoOrFile);
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('assignAll', String(assignAll));

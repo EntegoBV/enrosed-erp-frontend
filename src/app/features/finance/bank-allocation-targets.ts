@@ -1,5 +1,6 @@
 import type { CompanyCost, SalesOrderView } from '../../core/api/models';
 import type { ContainerPayable } from './payables';
+import { salesNumber } from '../../shared/sales-number';
 
 /** A local document or agreed purchase term. EUR on a purchase term is a budget, not a supplier invoice. */
 export interface BankAllocationTarget {
@@ -29,7 +30,7 @@ export function bankAllocationTargets(bankAmount: number, costs: readonly Compan
     const total = view.paymentSummary?.invoiceTotalEur ?? view.priced?.totals?.totalInclVat ?? 0;
     const available = direction > 0 ? view.paymentSummary?.remainingEur ?? Math.max(0, total) : view.paymentSummary?.refundableEur ?? 0;
     if (direction < 0 && available <= 0 && !(view.paymentSummary?.payments ?? []).some(payment => payment.amountEur < 0 && payment.offsetPaymentId == null)) continue;
-    rows.push({ key: `sales:${order.id}`, kind: 'sales', id: order.id, title: order.number, party: customerName(order.customerId), reference: order.number, date: order.orderDate ?? '',
+    rows.push({ key: `sales:${order.id}`, kind: 'sales', id: order.id, title: salesNumber(order), party: customerName(order.customerId), reference: salesNumber(order), date: order.orderDate ?? '',
       totalEur: total, openBankEur: direction * Math.max(0, available), paidEur: Math.max(0, Math.abs(total) - available),
       label: direction < 0 ? 'Terugbetaling klant' : 'Verkoopfactuur', estimated: false });
   }

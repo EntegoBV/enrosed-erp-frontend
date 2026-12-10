@@ -145,7 +145,7 @@ const DAY = 86_400_000;
         @case ('container') {
           @if (container(); as view) {
             <section class="wk-section fin-insp-hero">
-              <span class="fin-insp-party">{{ view.order.number }} · {{ statusOf(view) }}</span>
+              <span class="fin-insp-party">{{ view.order.number || 'Concept' }} · {{ statusOf(view) }}</span>
               <strong class="fin-insp-amount">{{ (view.reconciliation?.totals?.remainingEur ?? 0) | eur }}</strong>
               <span class="wk-amount--muted">nog open · verwacht</span>
             </section>

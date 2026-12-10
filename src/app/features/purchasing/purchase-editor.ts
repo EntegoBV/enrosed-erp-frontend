@@ -131,6 +131,7 @@ import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { PurchaseNacalcGlance } from './purchase-nacalc-glance';
 import { PurchaseStepConfirmSheet } from './purchase-step-confirm-sheet';
 import { TrackingReferenceHint } from './tracking-reference-hint';
+import { imageAsPdf, isInvoiceKind } from '../../shared/image-to-pdf';
 
 /**
  * Landed-cost calculation of a container.
@@ -2417,7 +2418,7 @@ export class PurchaseEditor {
     try {
       let documentId = submission.body.documentId ?? null;
       if (submission.file) {
-        const doc = await this.sourcing.addDocument(id, submission.file, invoiceDocumentKind(submission.body.payee), null, null);
+        const doc = await this.sourcing.addDocument(id, await imageAsPdf(submission.file), invoiceDocumentKind(submission.body.payee), null, null);
         documentId = doc.id;
         if (this.view()?.order.id === id) this.documents.update(current => [...(current ?? []), doc]);
         this.invoicing.update(current => current ? { ...current, documentId: doc.id, documentName: doc.originalFilename } : current);
@@ -3950,7 +3951,7 @@ export class PurchaseEditor {
     this.uploadingDocument.set(true);
     try {
       for (const file of files) {
-        const document = await this.sourcing.addDocument(data.order.id, file, doc.kind, doc.label || null, doc.paymentId);
+        const document = await this.sourcing.addDocument(data.order.id, isInvoiceKind(doc.kind) ? await imageAsPdf(file) : file, doc.kind, doc.label || null, doc.paymentId);
         if (this.view()?.order.id === data.order.id) this.documents.update(current => [...(current ?? []), document]);
         this.addingDocument.update(current => current ? { ...current, file: current.file === file ? null : current.file,
           files: current.files?.filter(item => item !== file) } : current);

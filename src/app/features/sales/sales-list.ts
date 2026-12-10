@@ -59,6 +59,7 @@ import {
   splitHead, statusLine, statusParts, tabOfAddress, trailEuro, wholeEuro,
   type LinePart, type PaymentCell, type PhoneHead, type PhoneLines, type SalesDocsFilter, type SalesSection, type SalesTab, type SectionKey,
 } from './sales-list-model';
+import { salesNumber, salesNumberShort } from '../../shared/sales-number';
 
 /** A summary tile (desk) or quick chip (phone); on: null for a plain tile, else whether its filter is on. */
 type TileId = 'ATTENTION' | 'WEBSITE' | 'OUTSTANDING' | 'VALUE' | 'TEGOED' | 'P_OPEN' | 'P_RECEIVED';
@@ -271,7 +272,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                                     title="Elk deel heeft een eigen document- en leverstatus.">
                               <span class="sl-cell">
                                 <b class="sl-name"><app-icon class="sl-chev" name="chevron-down" [size]="12" />{{ customerLabel(entry.rows[0].order.customerId) }}</b>
-                                <span class="sl-sub">{{ entry.rows[0].order.number }} · {{ head.sub }}<span class="sl-inhoud-inline"> · {{ entry.summary.pieces | num }} st</span></span>
+                                <span class="sl-sub">{{ salesNumber(entry.rows[0].order) }} · {{ head.sub }}<span class="sl-inhoud-inline"> · {{ entry.summary.pieces | num }} st</span></span>
                               </span>
                               <span class="sl-cell" data-hide="sm"><span class="sl-main">{{ entry.summary.pieces | num }} st</span></span>
                               <span class="sl-cell">
@@ -394,7 +395,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                                 title="Elk deel heeft een eigen document- en leverstatus.">
                           <span class="ios-cell__body">
                             <span class="sl-ptitle">{{ customerLabel(entry.rows[0].order.customerId) }}</span>
-                            <span class="sl-psub">{{ entry.rows[0].order.number }} · {{ head.sub }}</span>
+                            <span class="sl-psub">{{ salesNumber(entry.rows[0].order) }} · {{ head.sub }}</span>
                             @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
                           </span>
                           <span class="ios-cell__trail sl-ptrail">
@@ -471,7 +472,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
         @if (canArchive(row)) {
           <button class="swipe__archive" type="button" (click)="toggleArchive(row)"
                   [disabled]="archivingOrderId() !== null || containerDeletingId() !== null"
-                  [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + documentLabelOf(row) + ' ' + row.order.number">
+                  [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + documentLabelOf(row) + ' ' + salesNumberShort(row.order)">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M3 6h18v4H3z" /><path d="M5 10v9h14v-9" /><path d="M10 14h4" />
             </svg>
@@ -489,7 +490,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
            (dragstart)="$event.preventDefault()"
            (click)="blockWhenSwiped($event)">
           <span class="wk-td wk-td--wrap sl-cell" role="cell">
-            <b class="sl-name">{{ nested ? row.order.number : customerLabel(row.order.customerId) }}</b>
+            <b class="sl-name">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</b>
             <span class="sl-sub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }<span class="sl-inhoud-inline"> · <ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span></span>
           </span>
           <span class="wk-td wk-td--wrap sl-cell" role="cell" data-hide="sm"><ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span>
@@ -523,13 +524,13 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           }
         </a>
         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon sl-more" type="button" aria-haspopup="menu"
-                [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + row.order.number" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
+                [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
         @if (canDelete(row)) {
           <button class="swipe__delete" type="button"
                   [disabled]="deletingOrderId() !== null || containerDeletingId() !== null"
                   [attr.aria-busy]="deletingOrderId() === row.order.id"
                   (click)="remove(row)"
-                  [attr.aria-label]="documentLabelOf(row) + ' ' + row.order.number + ' verwijderen'"
+                  [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' verwijderen'"
                   [title]="documentLabelOf(row) + ' verwijderen'">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
                  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
@@ -557,7 +558,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
         @if (canArchive(row)) {
           <button class="swipe__archive" type="button" (click)="toggleArchive(row)"
                   [disabled]="archivingOrderId() !== null || containerDeletingId() !== null"
-                  [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + documentLabelOf(row) + ' ' + row.order.number">
+                  [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + documentLabelOf(row) + ' ' + salesNumberShort(row.order)">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M3 6h18v4H3z" /><path d="M5 10v9h14v-9" /><path d="M10 14h4" />
             </svg>
@@ -575,7 +576,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
            (dragstart)="$event.preventDefault()"
            (click)="blockWhenSwiped($event)">
           <span class="ios-cell__body">
-            <span class="sl-ptitle">{{ nested ? row.order.number : customerLabel(row.order.customerId) }}</span>
+            <span class="sl-ptitle">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</span>
             <span class="sl-psub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
             @if (attn.length) {
               <span class="sl-pattn"><b>{{ attn.length }}</b><span>{{ keepEuro(attn.join(' · ')) }}</span></span>
@@ -596,7 +597,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                   [disabled]="deletingOrderId() !== null || containerDeletingId() !== null"
                   [attr.aria-busy]="deletingOrderId() === row.order.id"
                   (click)="remove(row)"
-                  [attr.aria-label]="documentLabelOf(row) + ' ' + row.order.number + ' verwijderen'"
+                  [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' verwijderen'"
                   [title]="documentLabelOf(row) + ' verwijderen'">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
                  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
@@ -815,6 +816,9 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
   `,
 })
 export class SalesList {
+  /** A concept invoice or credit note has no number until it leaves. */
+  readonly salesNumber = salesNumber;
+  readonly salesNumberShort = salesNumberShort;
   readonly splitRow = signal<SalesOrderView | null>(null);
   readonly splitBusy = signal(false);
   readonly splitBlockReason = salesSplitBlockReason;
@@ -837,7 +841,7 @@ export class SalesList {
     this.splitBusy.set(false);
     this.splitRow.set(null);
     this.expandedGroups.update(keys => new Set([...keys, `split-${result.groupId}-${result.current.order.customerId ?? 'unknown'}`]));
-    this.ui.toast(`Order gesplitst · ${result.later.order.number} voor de nalevering`);
+    this.ui.toast(`Order gesplitst · ${salesNumber(result.later.order)} voor de nalevering`);
     void this.work.refresh(true);
     await this.load();
   }
@@ -1209,7 +1213,7 @@ export class SalesList {
         ? names ? [...names].join(' ') : `Inkoop #${purchaseId}`
         : '';
       /* Every word must occur, accents folded: 'cafe 2026' finds Café Brel's ENR-2026-0041. */
-      return matchesWords(this.customerName(row) + ' ' + row.order.number + ' ' + container + ' ' + (row.creditedInvoiceNumber ?? '') + ' '
+      return matchesWords(this.customerName(row) + ' ' + salesNumber(row.order) + ' ' + container + ' ' + (row.creditedInvoiceNumber ?? '') + ' '
         + (row.creditNotes ?? []).map((note) => note.number).join(' '), query);
     };
   }
@@ -1518,7 +1522,7 @@ export class SalesList {
         ? await this.sales.archiveOrder(id, revision) : await this.sales.unarchiveOrder(id, revision);
       this.leavingId.set(id);
       this.all.update((rows) => rows.map((candidate) => candidate.order.id === id ? updated : candidate));
-      this.ui.toast(toArchive ? `${label} ${row.order.number} gearchiveerd` : `${label} ${row.order.number} terug op de lijst`);
+      this.ui.toast(toArchive ? `${label} ${salesNumberShort(row.order)} gearchiveerd` : `${label} ${salesNumberShort(row.order)} terug op de lijst`);
     } catch (failure: unknown) {
       this.actionFailed(failure, toArchive ? 'Archiveren mislukt' : 'Terugzetten mislukt');
     } finally {
@@ -1545,7 +1549,7 @@ export class SalesList {
     this.ui.confirm(
       {
         title: `${label} verwijderen`,
-        message: `Weet je zeker dat je ${label.toLowerCase()} <b>${escapeHtml(order.number)}</b> `
+        message: `Weet je zeker dat je ${label.toLowerCase()} <b>${escapeHtml(salesNumber(order))}</b> `
           + `van <b>${escapeHtml(customer)}</b> wilt verwijderen?<br><br>`
           + ((order.docType ?? 'OFFERTE') === 'OFFERTE'
               && (order.status !== 'CONCEPT' || order.sentAt !== null)
@@ -1692,7 +1696,7 @@ export class SalesList {
       ? orders : [view, ...orders]);
     this.creating.set(false);
     this.ui.toast(
-      `Order ${view.order.number} is aangemaakt. Open hem vanuit het overzicht.`, 'err');
+      `Order ${salesNumber(view.order)} is aangemaakt. Open hem vanuit het overzicht.`, 'err');
   }
 
   /* ---- the list (Inkoop recipe, 2026-10-19): tabs, chips, customer groups, sums --------------------------------- */
@@ -1842,7 +1846,7 @@ export class SalesList {
   }
   /** The row's tooltip: the customer and the document with its links ('uit ENR-…', 'op factuur …'). */
   rowTitleOf(row: SalesOrderView): string {
-    return `${this.customerLabel(row.order.customerId)} · ${row.order.number} · ${this.docSubOf(row)}`;
+    return `${this.customerLabel(row.order.customerId)} · ${salesNumber(row.order)} · ${this.docSubOf(row)}`;
   }
   /** The one fact under the desk's status pill; the rest in the cell's tooltip. */
   statusLineOf(row: SalesOrderView): { shown: LinePart | null; rest: string | null } {
@@ -1907,7 +1911,7 @@ export class SalesList {
 
   /* ---- the row menu: Openen, the linked documents, Order splitsen, Archiveren, Verwijderen… */
   rowMenuTitle(row: SalesOrderView): string {
-    return `${this.webOrder(row) ? 'Bestelling' : this.documentLabelOf(row)} ${row.order.number}`;
+    return `${this.webOrder(row) ? 'Bestelling' : this.documentLabelOf(row)} ${salesNumberShort(row.order)}`;
   }
 
   rowMenuItems(row: SalesOrderView): ContextMenuItem[] {

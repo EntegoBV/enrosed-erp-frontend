@@ -17,7 +17,7 @@ export function invoicesOf(report: StaffPartnerReport): { id: number; number: st
   const seen = new Map<number, string>();
   for (const part of report.parts ?? []) {
     if (part.invoiceId != null && !part.open && !seen.has(part.invoiceId)) {
-      seen.set(part.invoiceId, part.invoiceNumber || `#${part.invoiceId}`);
+      seen.set(part.invoiceId, part.invoiceNumber || 'Conceptfactuur');
     }
   }
   return [...seen].map(([id, number]) => ({ id, number }));

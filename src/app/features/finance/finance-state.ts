@@ -71,6 +71,8 @@ import type { BookAsFee } from './transaction-fees';
 import type { OpenCost } from './payables';
 import { containerLines, salesDocLines, vatReturn, vatReturnCsv } from './vat-return';
 import type { VatReturn } from './vat-return';
+import { salesNumber } from '../../shared/sales-number';
+import { imageAsPdf } from '../../shared/image-to-pdf';
 
 /** A place the data comes from; each can fail on its own and keeps its last good value. */
 export type FinanceSource = 'costs' | 'recurring' | 'balances' | 'orders' | 'customers' | 'payments' | 'attachments'
@@ -492,7 +494,7 @@ export class FinanceState {
       const purpose: SalesPurpose = view.order.purpose ?? (view.order.partnerPurchaseOrderId ? 'PARTNER_ADVANCE' : 'STANDARD');
       const partner = view.order.purpose ? view.order.purpose !== 'STANDARD' : !!view.order.partnerPurchaseOrderId;
       return {
-        key: `invoice:${view.order.id}`, id: view.order.id, number: view.order.number, customerId: view.order.customerId,
+        key: `invoice:${view.order.id}`, id: view.order.id, number: salesNumber(view.order), customerId: view.order.customerId,
         customer: this.customerNames().get(view.order.customerId ?? -1) ?? '', kind: credit ? 'credit' as const : partner ? 'partner' as const : 'customer' as const,
         purpose, orderDate: view.order.orderDate, ageDays: Math.max(0, daysBetween(view.order.orderDate, this.today())),
         ...this.dueOf(view.order.orderDate, view.order.invoiceDueDate),
@@ -1477,7 +1479,8 @@ export class FinanceState {
     let done = 0;
     try {
       for (const file of files) {
-        const result = await this.media.upload(file);
+        /* A photo of the receipt goes up as a PDF. */
+        const result = await this.media.upload(await imageAsPdf(file));
         await this.media.addLink(result.asset.id, { targetType: 'COMPANY_COST', targetId: costId, role: 'INTERNAL' });
         done += 1;
       }
