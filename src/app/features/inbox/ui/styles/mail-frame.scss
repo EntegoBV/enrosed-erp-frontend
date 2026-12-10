@@ -102,8 +102,10 @@ app-mail-app .mf-head { flex: none; position: relative; z-index: 3; }
 app-mail-app .mf-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 app-mail-app .mf-foot { flex: none; }
 /* The chat's seat in the Chats place (2.5, 4.5): the chat fills it and scrolls itself (one bottom-anchored scroller);
-   its header takes the top inset, so the conversation runs under the glass up to the screen's edge. */
-app-mail-app .mf-chat { position: relative; flex: 1; min-height: 0; overflow: clip; }
+   its header takes the top inset, so the conversation runs under the glass up to the screen's edge. Without a chat the
+   seat shows the idle block on the wallpaper (6.12, reference 3.1). */
+app-mail-app .mf-chat { position: relative; flex: 1; min-height: 0; overflow: clip;
+  background: var(--em-c-ground) var(--em-wallpaper) 0 0 / var(--em-wallpaper-size); }
 
 /* Two panes: list | main, the drawer beside (desk), over (laptop) or in the main's place (the open Duo). */
 app-mail-frame[data-panes='2'] { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); }

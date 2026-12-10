@@ -73,6 +73,15 @@ export interface ChatStart {
   subject?: string;
   name?: string;
   to?: string;
+  /** Doorsturen (4.15): the mail passed on; the chosen chat's writing row shows it in the reply bar's place. */
+  forward?: MailForward;
+}
+
+/** A mail being passed on ("Doorsturen", capability `forward`): what the forward bar says about it. */
+export interface MailForward {
+  id: number;
+  subject: string;
+  words: string;
 }
 
 /** Old words of the address that an opened chat takes away with it (see inbox-page.ts, "old addresses"). */
@@ -115,7 +124,8 @@ export class MailStore {
   readonly writeAsks = signal(0);
   /** A text waiting to be put in the writing bar of a chat (a reminder chosen on Opvolgen, a first mail); the chat takes it once. */
   /** `to`: a chat started for one particular address of a relation: the answer goes to that address (a new subject when no conversation of the chat already goes to it). */
-  readonly pendingInsert = signal<{ threadId?: number | null; key?: string | null; text: string; subject?: string | null; to?: string | null } | null>(null);
+  readonly pendingInsert = signal<{ threadId?: number | null; key?: string | null; text: string; subject?: string | null; to?: string | null;
+    forward?: MailForward | null } | null>(null);
   /** The answer templates, read once and again after a change in the settings; null until read. */
   readonly templates = signal<CrmTemplate[] | null>(null);
   /** My follow-up tasks of today and earlier: the number beside Opvolgen. */
@@ -285,8 +295,8 @@ export class MailStore {
   startChat(key: ChatKey, start: ChatStart = {}): void {
     this.picking.set(null);
     if (start.name) this.names.set(key, start.name);
-    if (start.text || start.subject || start.to) {
-      this.pendingInsert.set({ key, text: start.text ?? '', subject: start.subject ?? null, to: start.to ?? null });
+    if (start.text || start.subject || start.to || start.forward) {
+      this.pendingInsert.set({ key, text: start.text ?? '', subject: start.subject ?? null, to: start.to ?? null, forward: start.forward ?? null });
     }
     this.writing.set(key);
     this.writeAsks.update((count) => count + 1);
@@ -307,6 +317,15 @@ export class MailStore {
     void this.router.navigate(['/mail'], {
       queryParams: { ...OLD_WORDS, chat: key, m: message, kaart: null }, queryParamsHandling: onList ? 'merge' : 'replace', replaceUrl: replaces,
     });
+  }
+
+  /**
+   * Doorsturen (4.15): "Nieuw bericht" opens to choose who gets the mail; that chat opens with the mail in its writing
+   * row's forward bar (MailApp.picked → write → pendingInsert). Only with the server's outbox and `forward`.
+   */
+  forward(mail: MailForward): void {
+    if (!this.can('forward') || !this.can('outbox')) return;
+    this.picking.set({ forward: mail });
   }
 
   /** The name a chat was met with outside the list (the picker, a relation's card); null when none was. */

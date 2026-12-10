@@ -5,7 +5,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
-  ChatApi, chatKeyOfParty, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSendResult, type ChatUndo,
+  ChatApi, chatKeyOfParty, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSearchHit, type ChatSendResult, type ChatUndo,
 } from '../../core/api/chat-api';
 import { ContactsApi, type Contact, type ContactInput } from '../../core/api/contacts-api';
 import { CrmApi } from '../../core/api/crm-api';
@@ -523,6 +523,7 @@ export class InboxChat {
     this.photoAsked.clear();
     this.measured.clear();
     this.readerId.set(null);
+    if (untracked(() => this.finding())) this.closeFind();
     this.gallery.set(null);
     this.linkOpen.set(false);
     this.noteSheet.set(null);
@@ -1109,6 +1110,8 @@ export class InboxChat {
     if (!detail) return [];
     const chat = detail.chat;
     const items: MailMenuItem[] = [
+      /* Zoek in chat (4.15, `fast`): on a desk it is a header button of its own (reference 2.6), on touch the first row. */
+      ...(this.store.can('fast') && !this.desktop.active() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
       chat.unread > 0 ? { id: 'read', label: 'Markeer gelezen', iconName: 'mail' } : { id: 'unread', label: 'Markeer ongelezen', iconName: 'mail' },
       { id: 'star', label: chat.starred ? 'Ster weghalen' : 'Ster geven', iconName: chat.starred ? 'star-fill' : 'star' },
     ];
@@ -1162,6 +1165,7 @@ export class InboxChat {
    * 'restore'. A parent's id (a host that draws no submenus sends it) opens its children as a menu of their own.
    */
   pickMore(id: string): void {
+    if (id === 'find') { this.openFind(); return; }
     const detail = this.detail();
     if (!detail) return;
     const parent = this.moreItems().find((item) => item.id === id && !!item.children?.length);
@@ -1635,8 +1639,8 @@ export class InboxChat {
 
   /**
    * The actions of a bubble. A pointer: one list (Beantwoorden, Kopiëren, Vertalen, Volledige mail, Taak maken, Toon
-   * alleen dit onderwerp). Touch: the quick ones in the tray above the lifted bubble (Beantwoorden, Vertalen, Taak), the
-   * rest in the menu. Doorsturen and Toon hele gesprek join with 4.15.
+   * alleen dit onderwerp; Doorsturen with the capability `forward`). Touch: the quick ones in the tray above the lifted
+   * bubble (Beantwoorden, Doorsturen, Vertalen, Taak), the rest in the menu.
    */
   private bubbleActions(item: ThreadItem, touch: boolean): { tray: MailMenuItem[]; items: MailMenuItem[] } {
     const copy: MailMenuItem = { id: 'copy', label: 'Kopiëren', iconName: 'copy' };
@@ -1656,19 +1660,19 @@ export class InboxChat {
     const canSend = !!this.detail()?.canSend;
     const view = this.dutchView(mail);
     const reply: MailMenuItem | null = canSend && !item.card ? { id: 'reply', label: 'Beantwoorden', iconName: 'reply' } : null;
-    /* Doorsturen (`forward`) and Toon hele gesprek (`legs`) are 4.15: the people picker, the forward bar and the list of
-       the whole conversation are not on this branch (web-proof wires them). Until then their rows stay out of the menu
-       rather than doing something else. */
+    /* Doorsturen (4.15): only through the server's outbox, which carries what is passed on (be-contract 4.2). */
+    const forward: MailMenuItem | null = !item.card && this.store.can('forward') && this.store.can('outbox')
+      ? { id: 'forward', label: 'Doorsturen', iconName: 'forward-mail' } : null;
     const translate: MailMenuItem | null = view.caption === 'dutch' ? { id: 'translate', label: 'Origineel tonen', iconName: 'globe' }
       : view.caption === 'original' || (mail.direction === 'IN' && this.aiAvailable() && this.dutchState(mail) !== 'none') ? { id: 'translate', label: 'Vertalen', iconName: 'globe' } : null;
     const full: MailMenuItem = { id: 'full', label: 'Volledige mail', iconName: 'mail' };
     const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Taak maken', iconName: 'task' } : null;
     const only: MailMenuItem | null = this.onlyThread() ? null : { id: 'only', label: 'Toon alleen dit onderwerp', iconName: 'filter' };
-    if (!touch) return { tray: [], items: [reply, copy, translate, full, task, only].filter((entry): entry is MailMenuItem => !!entry) };
-    /* Touch: the tray of the reference (2.19: Beantwoorden, Vertalen, Taak; Doorsturen comes with 4.15, a per-mail Ster
-       has no API), the rest in the menu under the bubble. */
+    if (!touch) return { tray: [], items: [reply, copy, translate, forward, full, task, only].filter((entry): entry is MailMenuItem => !!entry) };
+    /* Touch: the tray of the reference (2.19: Beantwoorden, Doorsturen, Vertalen, Taak; a per-mail Ster has no API), the
+       rest in the menu under the bubble. */
     return {
-      tray: [reply, translate, task].filter((entry): entry is MailMenuItem => !!entry),
+      tray: [reply, forward, translate, task].filter((entry): entry is MailMenuItem => !!entry),
       items: [copy, full, only].filter((entry): entry is MailMenuItem => !!entry),
     };
   }
@@ -1694,6 +1698,7 @@ export class InboxChat {
     if (id === 'reply') this.reply(mail);
     else if (id === 'translate') this.flipDutch(mail);
     else if (id === 'full') this.openReader(mail);
+    else if (id === 'forward') this.forward(mail);
     else if (id === 'task') this.addTask();
     else if (id === 'only') void this.showOnly(mail);
   }
@@ -1707,6 +1712,89 @@ export class InboxChat {
     if (!composer || !this.detail()?.canSend) return;
     composer.replyTo(mail);
     composer.focus();
+  }
+
+  /* ------------------------------------------------------------ Zoek in chat (4.15, capability `fast`) */
+
+  /** The header is a search field: the chat's mails that hold the words, newest first; up goes to older hits. */
+  readonly finding = signal(false);
+  readonly findHits = signal<readonly ChatSearchHit[]>([]);
+  readonly findTotal = signal(0);
+  readonly findAt = signal(0);
+  readonly findWords = computed(() => {
+    const hits = this.findHits();
+    if (!hits.length) return this.findAsked() ? 'Niets' : '';
+    return `${this.findAt() + 1} van ${Math.max(this.findTotal(), hits.length)}`;
+  });
+  private readonly findAsked = signal(false);
+  private findTimer: ReturnType<typeof setTimeout> | undefined;
+  private findVersion = 0;
+
+  openFind(): void {
+    if (!this.store.can('fast') || !this.detail()) return;
+    this.finding.set(true);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.mt-find input')?.focus(), { injector: this.injector });
+  }
+
+  closeFind(): void {
+    clearTimeout(this.findTimer);
+    this.findVersion++;
+    this.finding.set(false);
+    this.findHits.set([]);
+    this.findTotal.set(0);
+    this.findAt.set(0);
+    this.findAsked.set(false);
+  }
+
+  /** Typed words: asked 300 ms after the last key, from two characters. */
+  findTyped(words: string): void {
+    clearTimeout(this.findTimer);
+    const key = this.detail()?.chat.key;
+    const version = ++this.findVersion;
+    if (!key || words.trim().length < 2) {
+      this.findHits.set([]);
+      this.findAsked.set(false);
+      return;
+    }
+    this.findTimer = setTimeout(async () => {
+      try {
+        const answer = await this.api.chatSearch(key, words, 50);
+        if (version !== this.findVersion) return;
+        this.findHits.set(answer.hits ?? []);
+        this.findTotal.set(answer.total ?? answer.hits?.length ?? 0);
+        this.findAsked.set(true);
+        this.findAt.set(0);
+        if (answer.hits?.length) void this.revealMail(answer.hits[0].messageId);
+      } catch (failure: unknown) {
+        if (version === this.findVersion) this.ui.toast(messageOf(failure, 'Zoeken is niet gelukt.'), 'err');
+      }
+    }, 300);
+  }
+
+  /** The next hit: older (up, Enter) or newer (down). */
+  findStep(older: boolean): void {
+    const hits = this.findHits();
+    if (!hits.length) return;
+    const at = Math.min(hits.length - 1, Math.max(0, this.findAt() + (older ? 1 : -1)));
+    this.findAt.set(at);
+    void this.revealMail(hits[at].messageId);
+  }
+
+  findKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeFind();
+    } else if (event.key === 'Enter' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.findStep(event.key !== 'ArrowDown');
+    }
+  }
+
+  /** Doorsturen (4.15): "Nieuw bericht" chooses who gets it; that chat's writing row then shows the mail in its forward bar. */
+  forward(mail: ChatMessage): void {
+    const words = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    this.store.forward({ id: mail.id, subject: bareSubject(mail.subject) || '(geen onderwerp)', words });
   }
 
   /** "Toon alleen dit onderwerp": one conversation, with a chip under the header; with `fast` its own page. */
@@ -2171,7 +2259,16 @@ export class InboxChat {
       : !!pending.threadId && detail.subjects.some((entry) => entry.threadId === pending.threadId);
     if (!mine) return;
     this.store.pendingInsert.set(null);
-    if (!detail.canSend || (!pending.text && !pending.subject && !pending.to)) return;
+    if (!detail.canSend || (!pending.text && !pending.subject && !pending.to && !pending.forward)) return;
+    if (pending.forward) {
+      const forward = pending.forward;
+      afterNextRender(() => {
+        this.composer()?.forwardOf(forward, pending.to ?? null);
+        if (pending.text) this.composer()?.insert(pending.text);
+        this.composer()?.focus();
+      }, { injector: this.injector });
+      return;
+    }
     afterNextRender(() => this.composer()?.insert(pending.text, { threadId: pending.threadId ?? null, subject: pending.subject ?? null, to: pending.to ?? null }),
       { injector: this.injector });
   }

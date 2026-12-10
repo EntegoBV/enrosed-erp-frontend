@@ -19,7 +19,7 @@ import { MailOutbox, type OutboxDraft, type OutboxEntry } from './data/mail-outb
 import { MAX_ATTACHMENT_BYTES, parseAddresses, rowTime, validAddress } from './inbox-model';
 import { MailLayout } from './mail-layout';
 import { MailPrefs } from './mail-prefs';
-import { MailStore } from './mail-store';
+import { MailStore, type MailForward } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem, type MailMenuRequest, type MailSheetRef } from './ui/mail-overlay';
 import { MailViewport } from './ui/mail-viewport';
@@ -136,6 +136,13 @@ interface TrLine {
             <button class="mc__x" type="button" aria-label="Niet meer op dit bericht antwoorden" title="Niet meer op dit bericht antwoorden"
                     (pointerdown)="$event.preventDefault()" (click)="replyTo(null)"><app-mail-icon name="close" [size]="16" /></button>
           </div>
+        } @else if (forwarding(); as passing) {
+          <!-- Doorsturen (4.15): the mail passed on, in the reply bar's place; it goes along whole, with its files. -->
+          <div class="mc__acc mc__reply" animate.leave="mc-leave">
+            <span class="mc__reply-text"><b>Doorsturen · {{ passing.subject }}</b><span>{{ passing.words }}</span></span>
+            <button class="mc__x" type="button" aria-label="Niet doorsturen" title="Niet doorsturen"
+                    (pointerdown)="$event.preventDefault()" (click)="forwarding.set(null)"><app-mail-icon name="close" [size]="16" /></button>
+          </div>
         }
       }
       @if (lines.includes('rcpt')) {
@@ -227,7 +234,7 @@ export class ChatComposer {
   private readonly viewport = inject(MailViewport);
   private readonly bridge = inject(HostBridge);
   /** What a send of this bar answered (its reply bar, the conversation it went into): undo and "Bewerken" bring them back. */
-  private readonly sentWith = new Map<string, { reply: ComposerReply | null; held: ChatSubject | null }>();
+  private readonly sentWith = new Map<string, { reply: ComposerReply | null; held: ChatSubject | null; forward?: MailForward | null }>();
   private readonly injector = inject(Injector);
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
   private readonly shape = viewChild<ElementRef<HTMLElement>>('shape');
@@ -269,6 +276,8 @@ export class ChatComposer {
   readonly aside = signal<ComposerAside | null>(null);
   /** Round 9: the one mail this answer is written to (a bubble's "Beantwoorden"); its reply bar stands in the field. */
   readonly reply = signal<ComposerReply | null>(null);
+  /** Doorsturen (4.15): the mail this send passes on (a new conversation; the text is a note above it, may stay empty). */
+  readonly forwarding = signal<MailForward | null>(null);
   readonly toText = signal('');
   readonly ccText = signal('');
   readonly bccText = signal('');
@@ -437,6 +446,7 @@ export class ChatComposer {
       const bare = bareSubject(subject.subject);
       return bare ? `Antwoord: ${bare}` : name ? `Antwoord aan ${name}` : 'Antwoord';
     }
+    if (this.forwarding()) return 'Notitie bij het doorsturen';
     if (this.target() === null && this.stale()) return name ? `Nieuw bericht aan ${name}` : 'Nieuw bericht';
     return name ? `Bericht aan ${name}` : 'Bericht';
   });
@@ -496,7 +506,7 @@ export class ChatComposer {
   /** The round button: Send with text or files, Claude's concept on an empty field, stop while Claude writes, else none. */
   readonly go = computed<'send' | 'claude' | 'stop' | 'none'>(() => {
     if (this.busy() !== null) return 'stop';
-    if (this.body().trim() || this.files().length) return 'send';
+    if (this.body().trim() || this.files().length || this.forwarding()) return 'send';
     return this.ai() && this.answerable() ? 'claude' : 'none';
   });
   readonly goLabel = computed(() => ({ send: 'Versturen', claude: 'Concept van Claude', stop: 'Stoppen', none: '' })[this.go()]);
@@ -510,7 +520,7 @@ export class ChatComposer {
     if (this.busy() !== null || this.toWrong() || this.ccWrong() || this.bccWrong()) return false;
     /* Bcc leaves only through the server's outbox: never send without the Bcc the writer sees. */
     if (this.bcc().length && !this.canBcc()) return false;
-    if (!this.body().trim() && this.files().length === 0) return false;
+    if (!this.body().trim() && this.files().length === 0 && !this.forwarding()) return false;
     const to = this.toOverride();
     return to === null || to.length > 0 || validAddress(this.toText());
   });
@@ -543,7 +553,7 @@ export class ChatComposer {
    */
   readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean }>(() => {
     const all: Accessory[] = [];
-    if (this.reply()) all.push('reply');
+    if (this.reply() || this.forwarding()) all.push('reply');
     if (this.rcptShown()) all.push('rcpt');
     if (this.files().length || this.lost().length) all.push('files');
     if (this.trLine()) all.push('tr');
@@ -609,6 +619,8 @@ export class ChatComposer {
         this.aside.set(draft?.aside ?? null);
         this.pick.set(draft?.picked ?? null);
         this.reply.set(draft?.reply ?? null);
+        /* A forward belongs to the chat it was started in (4.15); another chat starts without it. */
+        this.forwarding.set(null);
         this.defaultsGiven = null;
         const files = this.drafts.filesOf(key);
         this.files.set([...files]);
@@ -877,6 +889,24 @@ export class ChatComposer {
     this.settle();
   }
 
+  /**
+   * Doorsturen (4.15): this mail is passed on from this chat. A new conversation (the server makes the subject
+   * "Fwd: …" when none is typed), the forwarded mail goes along whole with its files; the text is an optional note.
+   * `to`: an address chosen in "Nieuw bericht" for a relation with several.
+   */
+  forwardOf(forward: MailForward, to: string | null = null): void {
+    this.reply.set(null);
+    this.defaultsGiven = null;
+    this.forwarding.set(forward);
+    this.target.set('new');
+    this.subject.set('');
+    this.toOverride.set(to && validAddress(to) ? [to.trim()] : null);
+    this.ccOverride.set(null);
+    this.fromOverride.set(null);
+    this.pick.set(null);
+    this.settle();
+  }
+
   /** Files into the tray (the picker, a paste, a drop on the chat pane), within the 25 MB of a mail. */
   addFiles(added: File[]): void {
     if (!added.length) return;
@@ -921,6 +951,9 @@ export class ChatComposer {
     const sender = input.from ? this.fromOptions().find((option) => option.email.toLowerCase() === input.from?.toLowerCase()) : undefined;
     this.fromOverride.set(sender && sender !== this.usualFrom() ? senderId(sender) : null);
     this.reply.set(answered);
+    /* A forward that came back: the mail it passes on is back in its bar (the server may say why it did not leave). */
+    this.forwarding.set(input.forwardOfMessageId
+      ? { id: input.forwardOfMessageId, subject: kept?.forward?.subject ?? input.forwardSubject ?? '', words: kept?.forward?.words ?? '' } : null);
     if (input.dutch?.trim()) {
       this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated', language: this.chatLanguage() });
     }
@@ -1481,8 +1514,16 @@ export class ChatComposer {
     const subject = this.targetSubject();
     const sender = this.from();
     const reply = this.reply();
+    const forward = this.forwarding();
     const draft: OutboxDraft = { clientId: this.drafts.clientIdOf(key), key, body: this.body().replace(/\s+$/, '') };
-    if (subject) {
+    if (forward) {
+      /* Doorsturen: always a new conversation (be-contract 4.2); the server makes "Fwd: <onderwerp>" when none is typed. */
+      draft.forwardOfMessageId = forward.id;
+      draft.forwardSubject = forward.subject;
+      const typed = this.subject().trim();
+      draft.subject = typed || null;
+      if (sender) draft.mailboxId = sender.mailboxId;
+    } else if (subject) {
       draft.threadId = subject.threadId;
       if (reply && reply.threadId === subject.threadId) draft.replyToMessageId = reply.id;
     } else {
@@ -1499,7 +1540,7 @@ export class ChatComposer {
     if (sender) draft.from = sender.email;
     const aside = this.aside();
     if (aside?.kind === 'translated' && aside.restore) draft.dutch = aside.restore;
-    this.sentWith.set(draft.clientId, { reply, held: subject });
+    this.sentWith.set(draft.clientId, { reply, held: subject, forward });
     this.outbox.enqueue(draft, this.files());
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
     if (this.bridge.present) this.bridge.haptic('light');
@@ -1513,6 +1554,7 @@ export class ChatComposer {
     this.aside.set(null);
     this.pick.set(null);
     this.reply.set(null);
+    this.forwarding.set(null);
     this.defaultsGiven = null;
     this.files.set([]);
     this.lost.set([]);

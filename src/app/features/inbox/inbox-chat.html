@@ -9,7 +9,17 @@
     @if (onePane()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
     }
-    @if (who) {
+    @if (finding()) {
+      <!-- Zoek in chat (4.15): the header is the search; up goes to older hits, Enter too; Esc or the cross closes. -->
+      <div class="mt-find">
+        <label class="mu-field"><app-mail-icon name="search" /><input type="search" placeholder="Zoek in deze chat" aria-label="Zoek in deze chat" enterkeyhint="search"
+          (input)="findTyped($any($event.target).value)" (keydown)="findKey($event)" /></label>
+        <span class="mt-find__at" aria-live="polite">{{ findWords() }}</span>
+        <button class="mu-disc" type="button" aria-label="Ouder" title="Ouder" [disabled]="findAt() >= findHits().length - 1" (click)="findStep(true)"><app-mail-icon name="up" /></button>
+        <button class="mu-disc" type="button" aria-label="Nieuwer" title="Nieuwer" [disabled]="findAt() <= 0" (click)="findStep(false)"><app-mail-icon name="down" /></button>
+        <button class="mu-disc" type="button" aria-label="Zoeken sluiten" title="Zoeken sluiten" (click)="closeFind()"><app-mail-icon name="close" /></button>
+      </div>
+    } @else if (who) {
       <button class="mt-who" type="button" [attr.title]="who.party ? 'Relatiekaart' : 'Wie is dit?'" (click)="openCard()">
         <app-inbox-avatar class="mt-who__mark" [name]="who.name" [party]="who.party?.type ?? null" [kind]="who.kind" [size]="36"
                           [initials]="who.initials ?? null" [hue]="who.hue ?? null" />
@@ -19,6 +29,9 @@
         </span>
       </button>
       <span class="mt-head__tools">
+        @if (desk && store.can('fast') && open?.subjects?.length) {
+          <button class="mu-disc" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
+        }
         <button class="mu-disc" type="button" [attr.aria-label]="who.archived ? 'Terugzetten' : 'Afgehandeld'" [attr.title]="who.archived ? 'Terugzetten' : 'Afgehandeld'"
                 [disabled]="!open || busy()" (click)="who.archived ? pickMore('restore') : archive()"><app-mail-icon [name]="who.archived ? 'restore' : 'check'" /></button>
         @if (desk) {

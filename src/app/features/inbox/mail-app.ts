@@ -77,7 +77,7 @@ const THEME_PAGE = '#fbf9f7';
          scheduler to the initial bundle, which has no room to give). -->
     @if (store.picking(); as start) {
       @defer (on immediate) {
-        <app-chat-picker (picked)="picked($event, start)" (closed)="store.picking.set(null)" />
+        <app-chat-picker [heading]="start.forward ? 'Doorsturen' : 'Nieuw bericht'" (picked)="picked($event, start)" (closed)="store.picking.set(null)" />
       }
     }
     <app-mail-overlays />

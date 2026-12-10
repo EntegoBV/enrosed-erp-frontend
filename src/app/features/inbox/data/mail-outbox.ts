@@ -28,6 +28,13 @@ export interface OutboxDraft {
   mailboxId?: number | null;
   /** The Dutch text written before "Vertaal": the sent bubble can flip to it. */
   dutch?: string | null;
+  /**
+   * Doorsturen (4.15, capability `forward`): the mail passed on under the text (a forward is always a new conversation;
+   * its files go along). Only the server's outbox carries it.
+   */
+  forwardOfMessageId?: number | null;
+  /** The forwarded mail as the bubble names it while it is on its way ("Bestelling Valentijn"); never posted. */
+  forwardSubject?: string | null;
 }
 
 /** One send as the views see it. */
@@ -668,6 +675,11 @@ export class MailOutbox {
       this.patch(clientId, { state: 'FAILED', retryable: true, message: 'Geen verbinding; de mail is niet vertrokken.' });
       return;
     }
+    /* A forward leaves only through the server's outbox (be-contract 4.2): never a plain mail without what it passes on. */
+    if (entry.input.forwardOfMessageId) {
+      this.patch(clientId, { state: 'FAILED', retryable: false, message: 'Doorsturen kan hier nog niet.' });
+      return;
+    }
     this.patch(clientId, { state: 'SENDING' });
     const late = setTimeout(() => {
       if (this.find(clientId)?.state === 'SENDING') this.patch(clientId, { state: 'MAYBE_SENT', retryable: false, message: MAYBE_WORDS });
@@ -958,6 +970,7 @@ function outboxInput(draft: OutboxDraft): OutboxInput {
   if (draft.from) input.from = draft.from;
   if (!draft.threadId && draft.mailboxId) input.mailboxId = draft.mailboxId;
   if (draft.dutch?.trim()) input.dutch = draft.dutch;
+  if (draft.forwardOfMessageId) input.forwardOfMessageId = draft.forwardOfMessageId;
   return input;
 }
 

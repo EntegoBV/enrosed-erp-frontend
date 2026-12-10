@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, inject, output, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, inject, input, output, signal,
 } from '@angular/core';
 import { ChatApi, chatKeyOfAddress, chatKeyOfParty, type ChatKey, type ChatRecipient } from '../../core/api/chat-api';
 import type { Contact, ContactInput } from '../../core/api/contacts-api';
@@ -63,7 +63,7 @@ interface PickGroup {
   template: `
     @let desk = desktop.active();
     <app-search-sheet-styles />
-    <app-sheet title="Nieuw bericht" [variant]="desk ? 'default' : 'ios'" [backdropCloses]="true" (closed)="closed.emit()">
+    <app-sheet [title]="heading()" [variant]="desk ? 'default' : 'ios'" [backdropCloses]="true" (closed)="closed.emit()">
       <div body class="mp" appKeyboardFit>
         <div class="mp__field">
           <!-- The kit's field (on a desk without its capsule: the dialog's head). The clear button keeps the cursor in
@@ -201,6 +201,8 @@ export class ChatPicker {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  /** The sheet's title: "Nieuw bericht", or "Doorsturen" when a mail is passed on (4.15). */
+  readonly heading = input('Nieuw bericht');
   readonly picked = output<PickedChat>();
   readonly closed = output<void>();
 

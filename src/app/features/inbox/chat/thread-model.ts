@@ -579,9 +579,11 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
       const item: PendingItem = {
         kind: 'pending', key: 'c' + pend.clientId, side: 'ours', first: true, last: true, carried: false, entry: pend, state: pend.state,
         paragraphs: paragraphsOf(text), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
-        subjectLine: thread === null && pend.subject ? pend.subject : null, reply, label: '',
+        /* A forward on its way (4.15) names what it passes on; the server's stored mail then shows it as its chain. */
+        subjectLine: pend.input.forwardOfMessageId ? `Doorgestuurd · ${pend.input.forwardSubject || 'bericht'}` : thread === null && pend.subject ? pend.subject : null,
+        reply, label: '',
       };
-      item.label = `Jij, ${item.time}, ${stateWords(pend.state)}: ${text || pend.fileNames.join(', ')}`;
+      item.label = `Jij, ${item.time}, ${stateWords(pend.state)}: ${item.subjectLine && pend.input.forwardOfMessageId ? item.subjectLine + '. ' : ''}${text || pend.fileNames.join(', ')}`;
       join(target, item, above, 'ours', '\u0000us');
       target.items.push(item);
       above = { kind: 'pending', thread, side: 'ours', who: '\u0000us' };
