@@ -16,6 +16,7 @@ import { capsuleLabel } from '../../core/platform/return-label';
 import { AccountCheckSheet } from './account-check-sheet';
 import { AccountHistorySheet } from './account-history-sheet';
 import { AccountantPackageSheet } from './accountant-package-sheet';
+import { BankAssistState } from './bank-assist-state';
 import { BankMatchState } from './bank-match-state';
 import { BankMovementSheet } from './bank-movement-sheet';
 import { ArchivedAccountsSheet, BufferSheet, ExactLinksSheet, OdooSheet, UnbankedSheet } from './bank-sheets';
@@ -82,7 +83,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 @Component({
   selector: 'app-costs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState, InvoiceReadingState],
+  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState, InvoiceReadingState, BankAssistState],
   host: {
     id: 'finance-workspace', '(document:keydown)': 'onKey($event)',
     /* A bank-cost registration or bank link whose answer was lost waits for its retry in memory only, also with its sheet
