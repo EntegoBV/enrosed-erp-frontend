@@ -268,9 +268,81 @@ export function dayPill(day: string, nowMs: number): string {
 /** "4 dec" (another year: "4 dec 2025") for an instant; '' without one. */
 export function shortDate(at: string | null | undefined, nowMs: number): string {
   const day = dayOf(at);
-  if (!day) return '';
+  return day ? shortDay(day, nowMs) : '';
+}
+
+/** "4 dec" (another year: "4 dec 2025") for a day 'yyyy-MM-dd'. */
+function shortDay(day: string, nowMs: number): string {
   const words = `${Number(day.slice(8, 10))} ${MONTH_SHORT[Number(day.slice(5, 7)) - 1]}`;
   return day.slice(0, 4) === todayIso(nowMs).slice(0, 4) ? words : `${words} ${day.slice(0, 4)}`;
+}
+
+/**
+ * The months as mail clients write them in a quoted header, accents taken off, by their first three or four letters:
+ * Dutch, English, French, German, Spanish, Italian, Portuguese and Turkish. "juin" and "juil" before "jun" and "jul".
+ */
+const MONTH_STEMS: readonly [string, number][] = [
+  ['juin', 6], ['juil', 7], ['jan', 1], ['gen', 1], ['ene', 1], ['oca', 1], ['feb', 2], ['fev', 2], ['sub', 2], ['maa', 3], ['mrt', 3], ['mar', 3],
+  ['apr', 4], ['avr', 4], ['abr', 4], ['nis', 4], ['mei', 5], ['may', 5], ['mai', 5], ['mag', 5], ['jun', 6], ['giu', 6], ['haz', 6], ['jul', 7],
+  ['lug', 7], ['tem', 7], ['aug', 8], ['aou', 8], ['ago', 8], ['agu', 8], ['sep', 9], ['set', 9], ['eyl', 9], ['okt', 10], ['oct', 10],
+  ['ott', 10], ['out', 10], ['eki', 10], ['nov', 11], ['kas', 11], ['dec', 12], ['dez', 12], ['dic', 12], ['ara', 12],
+];
+
+/**
+ * The day a quoted header names ("Wed, Dec 2, 2026 at 9:40 AM", "zaterdag 5 december 2026 10:12", "8 dec 2026 om
+ * 10:12", "mer. 2 déc. 2026 à 09:40", "Mi., 2. Dez. 2026 um 09:40", "2026年12月2日", "02/12/2026"), as 'yyyy-MM-dd';
+ * null when it names none. The clock is never read: only the day is shown (24-hour rule, no AM/PM on a Dutch screen).
+ * A header without a year is of this year, or of the last one when the day is still to come.
+ */
+export function dayInText(text: string | null | undefined, nowMs: number): string | null {
+  if (!text) return null;
+  const flat = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\d{1,2}\s*[:：h]\s*\d{2}(\s*[:：]\s*\d{2})?/g, ' ');
+  const today = todayIso(nowMs);
+  const valid = (year: number, month: number, date: number): string | null => {
+    const at = new Date(Date.UTC(year, month - 1, date));
+    if (month < 1 || month > 12 || date < 1 || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== date) return null;
+    return at.toISOString().slice(0, 10);
+  };
+  const cjk = /(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]/.exec(text);
+  if (cjk) return valid(+cjk[1], +cjk[2], +cjk[3]);
+  const iso = /(?:^|\D)((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(flat);
+  if (iso) return valid(+iso[1], +iso[2], +iso[3]);
+  const numeric = /(?:^|\D)(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)?\d{2})(?!\d)/.exec(flat);
+  if (numeric) {
+    const first = +numeric[1];
+    const second = +numeric[2];
+    const year = numeric[3].length === 2 ? 2000 + +numeric[3] : +numeric[3];
+    /* Day first (as Europe writes it), unless only the other reading is a date or a 12-hour clock says it is American. */
+    const american = second > 12 || (first <= 12 && /\d\s*[ap]\.?m\b/i.test(text));
+    return american ? valid(year, first, second) : valid(year, second, first);
+  }
+  const tokens = flat.match(/[a-z]+|\d+/g) ?? [];
+  const yearAt = tokens.findIndex((token) => /^(19|20)\d{2}$/.test(token));
+  let monthAt = -1;
+  let month = 0;
+  tokens.forEach((token, at) => {
+    const stem = token.length >= 3 ? MONTH_STEMS.find(([start]) => token.startsWith(start)) : undefined;
+    /* Several month-like words ("mar." is Tuesday in French): the one nearest the year, else the last. */
+    if (stem && (monthAt < 0 || yearAt < 0 || Math.abs(at - yearAt) <= Math.abs(monthAt - yearAt))) {
+      monthAt = at;
+      month = stem[1];
+    }
+  });
+  if (monthAt < 0) return null;
+  const number = (at: number): number => (at >= 0 && at !== yearAt && /^\d{1,2}$/.test(tokens[at] ?? '') ? +tokens[at] : 0);
+  const date = number(monthAt - 1) || number(monthAt + 1) || (tokens[monthAt - 1] === 'de' ? number(monthAt - 2) : 0);
+  if (!date) return null;
+  if (yearAt >= 0) return valid(+tokens[yearAt], month, date);
+  const thisYear = Number(today.slice(0, 4));
+  const day = valid(thisYear, month, date);
+  return day && day > today ? valid(thisYear - 1, month, date) : day;
+}
+
+/** When an earlier mail was sent, as "2 dec" (another year: "2 dec 2025"): from `sentAt`, else from the header's words; '' when unknown. */
+export function partDay(part: Pick<ChainPart, 'sentAt' | 'sentText'>, nowMs: number): string {
+  if (part.sentAt) return shortDate(part.sentAt, nowMs);
+  const day = dayInText(part.sentText, nowMs);
+  return day ? shortDay(day, nowMs) : '';
 }
 
 /** One of the eight identity hues for a person: the same person always the same colour. */
@@ -355,10 +427,10 @@ function opensWith(subject: string, text: string): boolean {
   return at >= 0 && at <= 40;
 }
 
-/** "Eerder bericht · Tom Verhoeven, 4 dec" / "Doorgestuurd · van Lily Chen, 3 dec". */
+/** "Eerder bericht · Tom Verhoeven, 4 dec" / "Doorgestuurd · van Lily Chen, 3 dec" (the name alone when the day is unknown). */
 function earlierCaption(part: ChainPart, nowMs: number): string {
   const who = part.from?.name || part.from?.email || 'onbekend';
-  const when = part.sentAt ? shortDate(part.sentAt, nowMs) : part.sentText?.trim() || '';
+  const when = partDay(part, nowMs);
   return part.kind === 'FORWARD' ? `Doorgestuurd · van ${who}${when ? `, ${when}` : ''}` : `Eerder bericht · ${who}${when ? `, ${when}` : ''}`;
 }
 
@@ -537,7 +609,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
           const ourPart = !!part.from?.email && input.ours.has(part.from.email.toLowerCase());
           const other = input.nameOf(part.chatKey);
           const whom = ourPart ? `aan ${other || part.chatKey.replace(/^e-/, '')}` : `van ${part.from?.name || part.from?.email || other || 'onbekend'}`;
-          const when = part.sentAt ? shortDate(part.sentAt, now) : part.sentText?.trim() || '';
+          const when = partDay(part, now);
           target.items.push({ kind: 'jump', key: `j${mail.id}`, side, text: `Antwoord op bericht ${whom}${when ? ` · ${when}` : ''}`, chatKey: part.chatKey, messageId: part.messageId });
           above = null;
           continue;
@@ -627,9 +699,15 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
       while (start > 0 && (each.items[start - 1].kind === 'earlier' || each.items[start - 1].key === `j${input.firstUnread}`)) start--;
       const words = input.unreadCount === 1 ? '1 ongelezen bericht' : `${input.unreadCount} ongelezen berichten`;
       each.items.splice(start, 0, { kind: 'unread', key: 'unread', words });
-      /* The marker ends a run: the bubble under it starts one. */
+      /* The marker ends a run: the bubble above it ends its run (its tail), the bubble under it starts one (its name). */
+      const prev = each.items[start - 1];
+      if (prev && (prev.kind === 'mail' || prev.kind === 'pending')) prev.last = true;
       const next = each.items[start + 1];
-      if (next && (next.kind === 'mail' || next.kind === 'pending' || next.kind === 'earlier')) restart(each.items, start + 1);
+      if (next && (next.kind === 'mail' || next.kind === 'pending' || next.kind === 'earlier')) next.first = true;
+      if (next?.kind === 'mail' && next.side === 'theirs' && named && !next.card && !next.name) {
+        next.name = firstName(next.mail.from.name) || next.mail.from.name || next.mail.from.email;
+        next.hue = hueOf(next.mail.from.email || next.mail.from.name || '');
+      }
       break;
     }
   }
@@ -642,15 +720,6 @@ function join(day: ThreadDay, item: MailItem | PendingItem, above: { kind: strin
   if (!above || !prev || (prev.kind !== 'mail' && prev.kind !== 'pending') || prev.side !== side || above.who !== who || (prev.kind === 'mail' && prev.card)) return;
   prev.last = false;
   item.first = false;
-}
-
-/** The item at `at` starts a run again (something now stands above it). */
-function restart(items: ThreadItem[], at: number): void {
-  const item = items[at];
-  if (item.kind !== 'mail' && item.kind !== 'pending' && item.kind !== 'earlier') return;
-  item.first = true;
-  const prev = items[at - 1];
-  if (prev && (prev.kind === 'mail' || prev.kind === 'pending')) prev.last = true;
 }
 
 /** "verstuurd", "wordt verstuurd", "niet verzonden", "mogelijk toch vertrokken": a send's state in words (assistive technology). */
