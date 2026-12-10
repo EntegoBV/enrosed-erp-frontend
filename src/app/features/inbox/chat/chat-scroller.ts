@@ -180,6 +180,11 @@ export class ChatScroller {
     });
   }
 
+  /** The band a bubble can be seen in, in viewport pixels: from under the header's line to the writing row's top. */
+  sight(): { top: number; bottom: number } {
+    return { top: this.headLine() + HEAD_GAP, bottom: this.endLine() + BAR_GAP };
+  }
+
   /** Whether an element stands wholly between the header's line and the writing row. */
   inSight(element: Element): boolean {
     const rect = element.getBoundingClientRect();

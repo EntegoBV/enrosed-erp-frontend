@@ -583,11 +583,15 @@ export class MailOverlays {
     const spot = root.querySelector<HTMLElement>('.mx-spot');
     if (lift && spot) {
       const rect = this.anchorRect(lift, box);
+      /* A bubble taller than the room: the menu lies over its foot, and the lift ends 8 above the menu with a fade. */
+      const cut = y > rect.top + 48 && y < rect.bottom + gap;
+      const bottom = cut ? y - 8 : rect.bottom;
       spot.style.left = `${Math.round(rect.left)}px`;
       spot.style.top = `${Math.round(rect.top)}px`;
       spot.style.width = `${Math.round(rect.right - rect.left)}px`;
-      spot.style.height = `${Math.round(rect.bottom - rect.top)}px`;
+      spot.style.height = `${Math.round(bottom - rect.top)}px`;
       spot.style.borderRadius = getComputedStyle(lift).borderRadius;
+      spot.classList.toggle('is-cut', cut);
     }
     const sub = root.querySelector<HTMLElement>('.mx-menu--sub');
     const parentId = this.flyout()?.id;

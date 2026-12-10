@@ -439,7 +439,7 @@ export class InboxChat {
     /* A send of this chat settled with the server's answer: its mail joins the thread under the send's key. */
     effect(() => {
       const settled = this.outbox.settled();
-      if (settled) untracked(() => this.settle(settled.clientId, settled.asked, settled.result));
+      if (settled) untracked(() => this.settle(settled.clientId, settled.asked, settled.result, settled.origin));
     });
     /* A new open send: it enters with the flourish, the unread marker goes, the view goes to the newest. */
     effect(() => {
@@ -555,20 +555,31 @@ export class InboxChat {
     this.near?.disconnect();
     this.near = null;
     this.swapIn = had && this.layout.panes() === 2;
-    /* A chat seen before is drawn from the cache in the first frame (4.13); its refresh follows. */
-    const cached = untracked(() => this.focusMessage()) === null ? this.cache.get(key) : null;
+    /* A chat seen before is drawn from the cache in the first frame (4.13); its refresh follows. A page a prefetch read
+       in moments ago (a row hovered or pressed) is shown as read in, without a second read; one still on its way is
+       waited for instead of asked again. */
+    const direct = untracked(() => this.focusMessage()) === null;
+    const cached = direct ? this.cache.get(key) : null;
     if (cached) {
       this.version++;
       this.loading.set(false);
+      if (cached.fresh) {
+        this.stamp = this.store.can('fast') ? cached.detail.stamp ?? null : null;
+        this.show(tidy({ ...cached.detail, messages: cached.mails }), null);
+        return;
+      }
       this.show({ ...cached.detail, messages: cached.mails }, null, true);
       void this.refresh();
       return;
     }
-    void this.load();
+    void this.load(direct ? this.cache.flying(key) : null);
   }
 
-  /** Reads the chat's newest page, reaching back to the mail that was asked for when there is one. */
-  async load(): Promise<void> {
+  /**
+   * Reads the chat's newest page, reaching back to the mail that was asked for when there is one. `prefetched`: a read
+   * of that page on its way (its answer is this read's; when it fails the chat asks itself).
+   */
+  async load(prefetched: Promise<ChatDetail | null> | null = null): Promise<void> {
     const key = this.chatKey();
     const version = ++this.version;
     const through = untracked(() => this.focusMessage());
@@ -577,7 +588,10 @@ export class InboxChat {
     try {
       let detail: ChatDetail;
       try {
-        detail = await this.page(key, through);
+        const early = prefetched ? await prefetched : null;
+        if (version !== this.version || this.destroyed) return;
+        if (early) this.stamp = this.store.can('fast') ? early.stamp ?? null : null;
+        detail = early ?? await this.page(key, through);
       } catch (failure: unknown) {
         /* A mail that is not (or no longer) in this chat must not keep the chat itself shut: once more without it. */
         const status = (failure as { status?: number } | null)?.status;
@@ -1221,8 +1235,9 @@ export class InboxChat {
   /* ------------------------------------------------------------ words */
 
   /**
-   * The header's quiet line (and the host's subtitle): Afgehandeld or the reminder day first, then who it is: for a
-   * relation the firm or the person and the kind ("Bloemen De Backer · klant"), for an address nobody linked "Onbekend".
+   * The header's second line (and the host's subtitle): Afgehandeld or the reminder day first, then who it is: for a
+   * relation the firm or the person and the kind ("Bloemen De Backer · klant"); for an address nobody linked only the
+   * address, as WhatsApp shows the number of someone unknown (the quiet line under the header says "Onbekend adres").
    */
   whoLine(row: ChatRow): string {
     const parts: string[] = [];
@@ -1234,9 +1249,6 @@ export class InboxChat {
       const who = firm ?? person;
       if (who) parts.push(who);
       parts.push(KIND_WORD[row.party.type]);
-    } else if (row.kind === 'CONVERSATION') {
-      parts.push('Onbekend');
-      if (row.counterpartEmail && row.counterpartEmail !== row.name) parts.push(row.counterpartEmail);
     } else if (row.counterpartEmail && row.counterpartEmail !== row.name) {
       parts.push(row.counterpartEmail);
     }
@@ -1571,39 +1583,50 @@ export class InboxChat {
     void this.outbox.retry(entry.clientId);
   }
 
-  /** "Bewerken" (failed) and "Wissen" (may have left): off the screen, and the text is back in the bar (5.6). */
+  /**
+   * "Bewerken" (failed: it did not leave) puts the text back in the bar (5.6). "Wissen" (it may have left) only takes the
+   * amber bubble away: its text in the field would be one Enter away from a second mail (the reason it has no "Opnieuw").
+   */
   async editSend(entry: OutboxEntry): Promise<void> {
     const back = await this.outbox.discard(entry.clientId);
-    if (!back) return;
+    if (!back || entry.state !== 'FAILED') return;
     this.composer()?.takeBack(back);
     this.composer()?.focus();
   }
 
   /** A send of this chat settled (MailOutbox.settled): its mail joins the thread under the send's key, so the bubble simply becomes the mail. */
-  private settle(clientId: string, asked: ChatKey, result: ChatSendResult): void {
+  private settle(clientId: string, asked: ChatKey, result: ChatSendResult, origin: ChatKey = asked): void {
     const detail = this.detail();
     if (!detail || asked !== detail.chat.key) return;
     const ours = result.messages.filter((mail) => mail.direction === 'OUT');
     const stored = ours.find((mail) => mail.clientId === clientId) ?? ours.at(-1);
     if (stored && !stored.clientId) this.sentKeys.update((map) => new Map(map).set(stored.id, clientId));
-    this.mailSent({ asked, result });
+    this.mailSent({ asked, origin, result });
   }
 
-  /** A mail left: it stands in the chat now that the server answered (today's merge). */
-  private mailSent(event: { asked: ChatKey; result: ChatSendResult }): void {
+  /**
+   * A mail left: it stands in the chat now that the server answered (today's merge). A chat the mail took under another
+   * key (a first mail linked it) goes there; a send that came along with this chat when it moved stays here, whatever
+   * chat the server names for it (it may still name the one it was asked in).
+   */
+  private mailSent(event: { asked: ChatKey; origin: ChatKey; result: ChatSendResult }): void {
     const detail = this.detail();
     const result = event.result;
     if (!detail || event.asked !== detail.chat.key) return;
+    const follow = result.chat.key !== detail.chat.key && event.origin === detail.chat.key;
+    const chat = follow || result.chat.key === detail.chat.key ? result.chat : detail.chat;
     const known = new Set(this.mails().map((mail) => mail.id));
     const added = result.messages.filter((mail) => !known.has(mail.id));
-    if (!added.length && JSON.stringify(detail.chat) === JSON.stringify(result.chat)) return;
+    if (!added.length && JSON.stringify(detail.chat) === JSON.stringify(chat)) return;
     this.edits++;
     if (added.length) this.mails.update((mails) => [...mails, ...added]);
-    this.detail.set({ ...detail, chat: result.chat });
+    /* The sends still open go along with the chat. */
+    if (follow) this.outbox.move(detail.chat.key, result.chat.key);
+    this.detail.set({ ...detail, chat });
     this.firstUnread.set(null);
-    this.changed.emit(result.chat);
+    this.changed.emit(chat);
     void this.store.poll();
-    if (result.chat.key !== detail.chat.key) this.moved.emit(result.chat.key);
+    if (follow) this.moved.emit(result.chat.key);
     void this.refresh();
   }
 
@@ -1631,10 +1654,46 @@ export class InboxChat {
       this.scroller.reveal(lift, 'start');
       await new Promise<void>((done) => requestAnimationFrame(() => done()));
     }
+    const back = lift ? await this.roomForMenu(lift, touch && items.length > 0 && tray.length > 0, (items.length ? items : tray).length) : null;
     const id = await this.overlay.menu({
       items: items.length ? items : tray, anchor: lift ?? anchor, title: 'Bericht', lift, tray: touch && items.length ? tray : undefined,
     });
+    back?.();
     if (id) this.bubbleAction(item, id);
+  }
+
+  /**
+   * A lifted bubble gets its tray above and its menu under it (reference 2.19). The conversation slides up just as far
+   * as the menu needs under the bubble (the newest bubble cannot scroll any higher), never so far that the bubble's top
+   * leaves the band under the header and the tray; a bubble taller than that keeps its top in sight and the menu lies
+   * over its foot (the overlay cuts the lift off there with a fade). Returns how the conversation slides back.
+   */
+  private async roomForMenu(lift: Element, tray: boolean, rows: number): Promise<(() => void) | null> {
+    const scroller = this.scroller;
+    const app = this.host.nativeElement.closest('app-mail-app');
+    if (!scroller || !app) return null;
+    const box = app.getBoundingClientRect();
+    const rect = lift.getBoundingClientRect();
+    const style = getComputedStyle(app);
+    const row = parseFloat(style.getPropertyValue('--em-sz-menu-item')) || 44;
+    /* The menu's rows, its 6 px padding above and below, its 1 px edge and 2 px to spare. */
+    const menu = Math.min(rows, 7) * row + 16;
+    const sight = scroller.sight();
+    const top = Math.max(sight.top, box.top + 8 + (tray ? 56 : 0));
+    const bottom = Math.min(sight.bottom, box.bottom - 16 - menu);
+    /* Down when the bubble's top stands under the tray's room (a header lower than the tray is tall), else up for the menu. */
+    const down = top - rect.top;
+    const shift = Math.round(down > 0 ? -down : Math.min(rect.bottom - bottom, rect.top - top));
+    if (Math.abs(shift) < 1) return null;
+    const thread = this.threadRef().nativeElement;
+    const time = parseFloat(style.getPropertyValue('--em-t-quick')) || 160;
+    thread.style.transition = `transform ${time}ms var(--em-ease)`;
+    thread.style.transform = `translateY(${-shift}px)`;
+    await new Promise<void>((done) => setTimeout(done, time));
+    return () => {
+      thread.style.transform = '';
+      setTimeout(() => { if (!thread.style.transform) thread.style.removeProperty('transition'); }, time + 50);
+    };
   }
 
   /**
@@ -2118,6 +2177,8 @@ export class InboxChat {
     const composer = this.composer();
     if (composer) composer.carryTo(key);
     else this.drafts.move(before, key);
+    /* Its open sends go along: a held send keeps its undo in sight, a refusal its red line (5.6). */
+    this.outbox.move(before, key);
     this.movingTo = key;
     setTimeout(() => { if (this.movingTo === key) this.movingTo = null; }, 3000);
     this.moved.emit(key);

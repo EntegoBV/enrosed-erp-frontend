@@ -65,7 +65,15 @@ app-inbox-chat .mt-quiet__x::after { inset: -8px; }
 /* ---- THE scroller (4.5): a reversed box with one child, header and writing row lying over it */
 app-inbox-chat .mt-scroll { position: absolute; inset: 0; display: flex; flex-direction: column-reverse; overflow: hidden auto; overflow-anchor: none;
   overscroll-behavior: contain; padding: calc(var(--mt-head-h) + var(--mt-quiet-h) + 8px) 0 calc(var(--mc-h, 56px) + 10px);
-  scroll-padding-block: calc(var(--mt-head-h) + var(--mt-quiet-h) + 8px) calc(var(--mc-h, 56px) + 10px); }
+  scroll-padding-block: calc(var(--mt-head-h) + var(--mt-quiet-h) + 8px) calc(var(--mc-h, 56px) + 10px);
+  /* The scroll edge under the writing row (the system's own on native, 1.4): the conversation fades out from 6 px above
+     the row to the row's middle, so nothing runs sharp through its gaps or the inset under it; the newest bubble (10 px
+     above the row) stays whole. A mask, no blur: the wallpaper (on .mt) stays still, the glass budget is unchanged. */
+  --mt-edge: linear-gradient(to top, transparent calc(var(--mc-h, 56px) - 22px), #000 calc(var(--mc-h, 56px) + 6px));
+  -webkit-mask: var(--mt-edge); mask: var(--mt-edge); }
+/* With a pointer the scroll bar keeps its whole height (a strip at the right the fade leaves alone). */
+app-mail-app.mail--desk app-inbox-chat .mt-scroll { -webkit-mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat;
+  mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat; }
 app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
 app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
 

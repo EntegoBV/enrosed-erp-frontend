@@ -25,7 +25,7 @@
                           [initials]="who.initials ?? null" [hue]="who.hue ?? null" />
         <span class="mt-who__text">
           <b class="mt-who__name">{{ who.name }}@if (who.starred) {<app-mail-icon class="mt-who__star" name="star-fill" [size]="14" />}</b>
-          <small class="mt-who__line">{{ whoLine(who) }}</small>
+          @if (whoLine(who); as line) { <small class="mt-who__line">{{ line }}</small> }
         </span>
       </button>
       <span class="mt-head__tools">
