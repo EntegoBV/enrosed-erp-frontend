@@ -4,7 +4,8 @@ import {
   linkedSignal, signal, untracked, viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ChatKey, ChatRow } from '../../../core/api/chat-api';
+import { Auth } from '../../../core/api/auth';
+import { ChatApi, type ChatKey, type ChatRow } from '../../../core/api/chat-api';
 import { DesktopViewport } from '../../../core/platform/desktop-viewport';
 import { HostBridge } from '../../../core/platform/host-bridge';
 import { LoadError } from '../../../shared/load-error';
@@ -25,6 +26,10 @@ const sameViews = <T>(a: readonly T[], b: readonly T[]): boolean => a.length ===
 
 /** A row hovered this long with a pointer reads its chat into the cache (web-architecture 4.13, 11.6). */
 const PREFETCH_MS = 150;
+/** A finger that rests this long on a row (a tap, not the start of a scroll) reads its chat in before the tap ends. */
+const PRESS_PREFETCH_MS = 40;
+/** A finger that moves this far is scrolling or swiping, not tapping. */
+const PRESS_SLOP_PX = 8;
 /** The sends that are still open (a SENT entry has settled into a mail). */
 const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
 
@@ -99,6 +104,7 @@ export class ChatRows {
 
   private readonly layout = inject(MailLayout);
   private readonly cache = inject(ChatCache);
+  private readonly injector = inject(Injector);
   private readonly motion = inject(MailMotion);
   private readonly bridge = inject(HostBridge);
   private readonly box = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -111,12 +117,17 @@ export class ChatRows {
   /** The row under the pointer (the hover group stands at its end), and the 150 ms before its chat is read in. */
   private hoverRow: HTMLElement | null = null;
   private prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A row being pressed: where the press began, and the moment its chat is read in (a finger that rests). */
+  private press: { x: number; y: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
 
   constructor() {
     afterNextRender(() => {
       const box = this.box;
       box.addEventListener('pointerover', this.onOver, { passive: true });
       box.addEventListener('pointerleave', this.onLeave, { passive: true });
+      box.addEventListener('pointerdown', this.onDown, { passive: true });
+      box.addEventListener('pointermove', this.onPressMove, { passive: true });
+      box.addEventListener('pointercancel', this.onPressEnd, { passive: true });
       box.addEventListener('contextmenu', this.onMenu);
       this.swipe = new ListSwipe(box, this.under().nativeElement, {
         rowOf: (target) => {
@@ -137,10 +148,20 @@ export class ChatRows {
         opened: () => undefined,
       });
     });
+    /* The chat of the row under the pointer opened (a click, a key): its hover group takes the row's new tint, and its
+       hover read is not needed any more. */
+    effect(() => {
+      this.place().chatKey();
+      afterNextRender(() => this.hoverCurrent(), { injector: this.injector });
+    });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.prefetchTimer);
+      this.onPressEnd();
       this.box.removeEventListener('pointerover', this.onOver);
       this.box.removeEventListener('pointerleave', this.onLeave);
+      this.box.removeEventListener('pointerdown', this.onDown);
+      this.box.removeEventListener('pointermove', this.onPressMove);
+      this.box.removeEventListener('pointercancel', this.onPressEnd);
       this.box.removeEventListener('contextmenu', this.onMenu);
       this.swipe?.destroy();
     });
@@ -178,6 +199,46 @@ export class ChatRows {
     if (event.pointerType === 'mouse') this.unhover();
   };
 
+  /**
+   * A row pressed: its chat is read in now (4.13), so the chat that opens on the click finds it on its way. A mouse
+   * reads at once (the hover's own read is not needed any more); a finger only once it rests (a scroll starts on a
+   * row too), which still gains most of the time a tap takes.
+   */
+  private readonly onDown = (event: PointerEvent): void => {
+    clearTimeout(this.prefetchTimer);
+    this.onPressEnd();
+    if (!event.isPrimary || event.button > 0) return;
+    const key = this.rowOf((event.target as Element).closest<HTMLElement>('a.ml-row[data-row]'))?.key;
+    if (!key || key === this.place().chatKey()) return;
+    const read = (): void => {
+      this.press = null;
+      if (key !== this.place().chatKey()) this.cache.prefetch(key);
+    };
+    if (event.pointerType === 'mouse') {
+      read();
+      return;
+    }
+    this.press = { x: event.clientX, y: event.clientY, timer: setTimeout(read, PRESS_PREFETCH_MS) };
+  };
+
+  private readonly onPressMove = (event: PointerEvent): void => {
+    const press = this.press;
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP_PX) this.onPressEnd();
+  };
+
+  private readonly onPressEnd = (): void => {
+    clearTimeout(this.press?.timer);
+    this.press = null;
+  };
+
+  /** The hover group over the row that just became the open chat: its tint follows the row's (accentSoft, not hover). */
+  private hoverCurrent(): void {
+    const row = this.hoverRow;
+    if (!row?.isConnected) return;
+    this.hover().nativeElement.classList.toggle('is-current', row.classList.contains('is-current'));
+    if (row.dataset['row'] === this.place().chatKey()) clearTimeout(this.prefetchTimer);
+  }
+
   /** Places the group at a row's end with style writes only (no change detection) and reads its chat in after a rest. */
   private setHover(row: HTMLElement): void {
     this.hoverRow?.classList.remove('is-hover');
@@ -198,7 +259,7 @@ export class ChatRows {
     group.querySelector<HTMLElement>('[data-act="menu"]')?.setAttribute('aria-label', `Meer: ${name}`);
     clearTimeout(this.prefetchTimer);
     const key = found?.key;
-    if (key && key !== this.place().chatKey()) this.prefetchTimer = setTimeout(() => this.cache.prefetch(key), PREFETCH_MS);
+    if (key && key !== this.place().chatKey()) this.prefetchTimer = setTimeout(() => { if (key !== this.place().chatKey()) this.cache.prefetch(key); }, PREFETCH_MS);
   }
 
   private unhover(): void {
@@ -278,6 +339,8 @@ export class ChatList {
   readonly store = inject(MailStore);
   private readonly drafts = inject(ChatDrafts);
   private readonly outbox = inject(MailOutbox);
+  private readonly chats = inject(ChatApi);
+  private readonly auth = inject(Auth);
   private readonly injector = inject(Injector);
 
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
@@ -303,6 +366,11 @@ export class ChatList {
     const clock = brusselsClock(this.store.now());
     return `${clock.day} ${clock.hour}`;
   });
+  /** The signed-in user's first name: our own mail's preview ends without it. */
+  private readonly me = computed(() => {
+    const name = (this.auth.user()?.displayName ?? '').trim();
+    return name.includes('@') ? '' : name.split(/\s+/)[0] ?? '';
+  });
   /** The list's address without its chat: a row's link adds its own. */
   readonly hrefBase = computed(() => {
     const place = this.place();
@@ -322,9 +390,10 @@ export class ChatList {
     const clean = this.store.can('clean');
     const notices = place.automatic();
     const filter = place.show();
+    const me = this.me();
     return {
-      stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${filter}`, nowMs: untracked(() => this.store.now()), today: stamp.slice(0, 10), clean,
-      notices, filter, hrefBase: this.hrefBase(),
+      stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${filter}|${me}`, nowMs: untracked(() => this.store.now()), today: stamp.slice(0, 10), clean,
+      notices, filter, hrefBase: this.hrefBase(), me,
     };
   }, { equal: (a, b) => a.stamp === b.stamp && a.hrefBase === b.hrefBase });
   /** What each row needs beyond the server's row: open beside the list, a draft, an open send of the client's own. */
@@ -349,7 +418,7 @@ export class ChatList {
   readonly hitRows = computed(() => {
     const place = this.place();
     this.stamp();
-    return hitViews(place.hits(), place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase());
+    return hitViews(place.hits(), place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me());
   });
 
   /** The Meldingen row's line: the newest sender and subject, else what Meldingen holds. */
@@ -363,6 +432,29 @@ export class ChatList {
     const peek = this.place().peek();
     return peek ? chatTime(peek.lastMessageAt, this.store.now(), this.stamp().slice(0, 10)) : '';
   });
+  /**
+   * The user's own sends that did not leave (5.6: "Een mail is niet vertrokken"): the server's count (summary.outbox,
+   * also what another device or a closed tab left), else what this device holds (the round-8 transport).
+   */
+  readonly unsent = computed(() => {
+    const own = this.outbox.entries().filter((entry) => entry.mine && (entry.state === 'FAILED' || entry.state === 'MAYBE_SENT')).length;
+    const counts = this.store.summary()?.outbox;
+    return Math.max(own, counts ? counts.failed + counts.maybeSent : 0);
+  });
+
+  /** The banner opens the chat of such a send: this device's own first, else the first the server lists. */
+  async openUnsent(): Promise<void> {
+    const own = this.outbox.entries().find((entry) => entry.mine && (entry.state === 'FAILED' || entry.state === 'MAYBE_SENT'));
+    if (own) {
+      this.store.openChat(own.key);
+      return;
+    }
+    try {
+      const item = (await this.chats.outboxList({ mine: true })).items.find((entry) => entry.state === 'FAILED' || entry.state === 'MAYBE_SENT');
+      if (item) this.store.openChat(item.chatKey);
+    } catch { /* not reachable now: the banner stays, a press later asks again */ }
+  }
+
   /** The Meldingen row's grey count pops again when its figure changes (as a row's count does: RowView.pop). */
   readonly noticePop = linkedSignal<number, boolean>({
     source: () => this.store.unreadNotices(),

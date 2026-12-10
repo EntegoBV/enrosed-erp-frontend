@@ -71,6 +71,8 @@ export interface ListEnv {
   filter: ChatFilter;
   /** The address of the list without its chat ("/mail?toon=ster&"): a row's link adds its chat. */
   hrefBase: string;
+  /** The signed-in user's first name: our own mail's preview ends without it ("In bijlage onze offerte. Emre"). */
+  me: string;
 }
 
 /** What only one row's look depends on beyond the server's row: decided per row, cheaply, on every pass. */
@@ -98,31 +100,78 @@ const SENTENCE_START = /^[\p{Lu}\p{N}"'‘“(]/u;
  * Where an earlier mail starts inside the words (a reply that quotes): "Op do 10 dec 2026 om 01:30 schreef Naam <a@b>:",
  * "On Tue, Dec 8, 2026 at 10:12 Name <a@b> wrote:", "Le … a écrit :", an Outlook header block. The preview ends there.
  */
-const QUOTE = /\s(?:(?:op|on|le|am|el|il)\s(?=[^\n]{0,60}\d)[^\n]{4,160}?(?:schreef|wrote|a écrit|schrieb|escribió|ha scritto)(?:\s[^:\n]{0,120})?\s?:|-{2,}\s?(?:original message|oorspronkelijk bericht|message d'origine)|(?:van|from|von):\s.{3,120}?(?:verzonden|sent|envoyé|gesendet):)/iu;
+const QUOTE = /\s(?:(?:op|on|le|am|el|il)\s(?=[^\n]{0,60}\d)[^\n]{4,160}?(?:schreef|wrote|a écrit|schrieb|escribió|ha scritto)(?:\s[^:\n]{0,120})?\s?:|-{2,}\s?(?:original message|oorspronkelijk bericht|message d'origine|doorgestuurd bericht|forwarded message|message transféré|weitergeleitete nachricht)|begin (?:doorgestuurd bericht|forwarded message):|(?:van|from|von):\s.{3,120}?(?:verzonden|sent|envoyé|gesendet):)/iu;
+/** A forward without words of its own starts with its separator: the row names it ("Doorgestuurd · <onderwerp>"). */
+const FORWARD_START = /^(?:-{2,}\s?(?:doorgestuurd bericht|forwarded message|message transféré|weitergeleitete nachricht|mensaje reenviado|messaggio inoltrato)|begin (?:doorgestuurd bericht|forwarded message):)/iu;
+/**
+ * A sign-off at the end, after a sentence: a closing ("Groeten", "Met vriendelijke groet", "Kind regards",
+ * "Cordialement", "Mit freundlichen Grüßen", …), a comma, and at most four words of name ("Groeten, Klant uit").
+ */
+const SIGN_OFF = new RegExp(`([.!?…)\\]])\\s+(?:${[
+  '(?:met\\s+)?(?:(?:vriendelijke|hartelijke|beste|lieve|warme|fijne)\\s+)?groet(?:en|jes)?', 'mvg', 'grtz', 'groetjes',
+  '(?:kind|best|warm|warmest)\\s+regards', 'regards', 'best\\s+wishes', 'all\\s+the\\s+best', 'cheers',
+  '(?:bien\\s+)?cordialement', 'bien\\s+à\\s+vous', '(?:meilleures\\s+)?salutations(?:\\s+distinguées)?', 'amicalement', 'bonne\\s+(?:journée|soirée)',
+  'mit\\s+freundlichen\\s+grüßen', '(?:viele|liebe|beste|herzliche|freundliche)\\s+grüße', 'mfg',
+  '(?:un\\s+)?saludos?(?:\\s+cordiales)?', 'atentamente', '(?:cordiali|distinti)\\s+saluti', 'saygılarımla', 'pozdrawiam',
+].join('|')})(?=[\\s,.!]|$)[,.!]?(?:\\s+\\S{1,30}){0,4}\\s*$`, 'iu');
 /** The longest preview kept (the row clamps it to two lines: a shorter string is less to lay out). */
 const PREVIEW_MOST = 220;
 
-/** The mail's own words for a row: one line of text, the reading's prefix, a lone greeting and a quoted mail taken off. */
-export function ownWords(text: string | null | undefined): string {
+/** What a row's words are read with: the subject (a forward is named by it) and the first names writing in the chat. */
+export interface WordsContext {
+  subject?: string | null;
+  /** A bare one of these at the end, after a sentence, is a sign-off ("Twee foto's als WebP. Griet"). */
+  names?: readonly (string | null | undefined)[];
+}
+
+/**
+ * The mail's own words for a row: one line of text, the reading's prefix, a lone greeting, a quoted mail and the
+ * sign-off taken off; a forward without words of its own is named ("Doorgestuurd · Bestelling").
+ */
+export function ownWords(text: string | null | undefined, context: WordsContext = {}): string {
   let words = (text ?? '').replace(/\s+/g, ' ').trim();
   if (!words) return '';
   words = words.replace(READING, '');
+  if (FORWARD_START.test(words)) {
+    const subject = (context.subject ?? '').replace(/^\s*((re|fw|fwd|aw|wg|tr|antw|rv|doorst\.?)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
+    return subject ? `Doorgestuurd · ${subject}` : 'Doorgestuurd bericht';
+  }
   const quote = QUOTE.exec(words);
   if (quote && quote.index > 0) words = words.slice(0, quote.index).trim();
   const greeting = GREETING.exec(words);
   if (greeting && SENTENCE_START.test(words.slice(greeting[0].length))) words = words.slice(greeting[0].length);
+  words = withoutSignOff(words, context.names ?? []);
   return words.length > PREVIEW_MOST ? `${words.slice(0, PREVIEW_MOST)}…` : words;
 }
 
+/** The words without the sign-off at their end (a closing and a name, or a bare known first name); never empty. */
+function withoutSignOff(words: string, names: readonly (string | null | undefined)[]): string {
+  const closing = SIGN_OFF.exec(words);
+  if (closing) return words.slice(0, closing.index + 1);
+  const known = names.map((name) => (name ?? '').trim().split(/\s+/)[0]).filter((name) => name.length > 1 && !name.includes('@'));
+  for (const name of new Set(known)) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const bare = new RegExp(`([.!?…])\\s+${escaped}(?:\\s+\\S{1,30}){0,3}\\s*$`, 'iu').exec(words);
+    if (bare) return words.slice(0, bare.index + 1);
+  }
+  return words;
+}
+
+/** The first names that may sign a row's mail: the person of the chat, and us (our own mail). */
+function signers(row: ChatRow, me: string): string[] {
+  return [row.counterpartName, row.party ? null : row.name, me].filter((name): name is string => !!name && !name.includes('@'));
+}
+
 /** The preview of a row without overlay: the round-9 server's words (`clean`), else round 8's snippet after the subject. */
-function wordsOf(row: ChatRow, clean: boolean): { lead: RowLead; preview: string } {
+function wordsOf(row: ChatRow, env: ListEnv): { lead: RowLead; preview: string } {
   const out = row.lastDirection === 'OUT';
-  if (clean && typeof row.preview === 'string') {
+  const context: WordsContext = { subject: row.subject, names: signers(row, env.me) };
+  if (env.clean && typeof row.preview === 'string') {
     const kind = row.previewKind ?? 'TEXT';
-    const text = kind === 'EMPTY' ? '' : kind === 'TEXT' ? ownWords(row.preview) : row.preview.replace(/\s+/g, ' ').trim();
+    const text = kind === 'EMPTY' ? '' : kind === 'TEXT' ? ownWords(row.preview, context) : row.preview.replace(/\s+/g, ' ').trim();
     return { lead: out ? 'tick' : kind === 'FILES' ? 'clip' : '', preview: text };
   }
-  const snippet = ownWords(row.subject ? snippetAfterSubject(row.subject, row.snippet) : row.snippet);
+  const snippet = ownWords(row.subject ? snippetAfterSubject(row.subject, row.snippet) : row.snippet, context);
   if (snippet) return { lead: out ? 'tick' : '', preview: snippet };
   /* No words: a file (the newest conversation holds one), else the subject. */
   return { lead: out ? 'tick' : row.hasAttachments ? 'clip' : '', preview: (row.subject ?? '').replace(/\s+/g, ' ').trim() };
@@ -186,11 +235,11 @@ const LATE_MS = 48 * 3_600_000;
 function baseOf(row: ChatRow, env: ListEnv): RowBase {
   const notice = row.kind === 'NOTIFICATION' || row.scope === 'notifications';
   const plain = row.kind !== 'CONVERSATION';
-  const words = wordsOf(row, env.clean);
+  const words = wordsOf(row, env);
   const late = row.toAnswer && row.kind === 'CONVERSATION' && row.lastDirection === 'IN' && env.nowMs - Date.parse(row.lastMessageAt) > LATE_MS;
   /* A Meldingen row: the subject as its first line, the first words under it (SPEC 2.5, "Meldingen list rows"). */
   const subject = env.notices && notice ? (row.subject ?? '').replace(/\s+/g, ' ').trim() : '';
-  const preview = subject && words.preview === subject ? ownWords(row.snippet) : words.preview;
+  const preview = subject && words.preview === subject ? ownWords(row.snippet, { subject: row.subject, names: signers(row, env.me) }) : words.preview;
   return {
     stamp: env.stamp,
     name: row.name || row.counterpartName || row.counterpartEmail,
@@ -306,7 +355,7 @@ export interface HitView {
  * The mails found, one row per chat (P03): the newest hit's line with the searched words marked, how many mails it
  * stands for, whether the chat is one of Meldingen. A tap opens the chat at that mail.
  */
-export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number, open: ChatKey | null, hrefBase: string): HitView[] {
+export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number, open: ChatKey | null, hrefBase: string, me = ''): HitView[] {
   const today = brusselsClock(nowMs).day;
   const groups = new Map<ChatKey, ChatHit[]>();
   for (const hit of hits) {
@@ -316,7 +365,7 @@ export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number,
   }
   return [...groups.values()].map((group) => {
     const hit = group.reduce((newest, next) => (Date.parse(next.sentAt) > Date.parse(newest.sentAt) ? next : newest));
-    const text = ownWords(hit.excerpt) || hit.subject;
+    const text = ownWords(hit.excerpt, { subject: hit.subject, names: [hit.direction === 'OUT' ? me : hit.chatName, me] }) || hit.subject;
     const time = chatTime(hit.sentAt, nowMs, today);
     const more = group.length > 1 ? `${group.length} mails` : '';
     return {

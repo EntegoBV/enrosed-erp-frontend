@@ -141,6 +141,12 @@
 <!-- What stands above the rows when something needs saying: a broken connection, or that this is example mail. -->
 <ng-template #banners>
   @let info = store.summary();
+  @if (unsent() && !p.automatic() && !p.searching()) {
+    <!-- A send of the user's own failed or may have left (5.6): one amber line that opens its chat. -->
+    <button class="mu-banner ml-banner" type="button" role="status" (click)="openUnsent()">
+      <span>{{ unsent() === 1 ? 'Een mail is niet vertrokken' : unsent() + ' mails zijn niet vertrokken' }}</span>
+      <app-mail-icon name="forward" [size]="16" /></button>
+  }
   @if (info && info.needsReconnect > 0) {
     <a class="mu-banner ml-banner" routerLink="/mail/instellingen" role="status">
       <span>{{ info.needsReconnect === 1 ? 'Een mailbox moet opnieuw gekoppeld worden.' : info.needsReconnect + ' mailboxen moeten opnieuw gekoppeld worden.' }}</span>

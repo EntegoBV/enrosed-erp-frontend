@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
@@ -317,7 +317,7 @@ export class InboxPage {
     const chat = this.chatView();
     const row = chat?.row() ?? this.openRow();
     return {
-      title: this.chatTitle(), subtitle: chat && row ? chat.whoLine(row) : null, largeTitle: false,
+      title: this.chatTitle(), subtitle: chat && row ? chat.whoLine(row) || null : null, largeTitle: false,
       back: { label: this.history.belowLabel() || 'Chats', url: '' },
       ...this.chatItems(chat, row), tabBar: 'hidden',
     };
@@ -432,6 +432,17 @@ export class InboxPage {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    /* "Nieuw bericht" and "Volledige mail" are chunks of their own: read in once the list stands, so their first press
+       does not wait for the network (on a phone 0.3 to 0.4 s). Plain imports of the same files: no new chunk, nothing
+       in the initial bundle; not when the device asks to save data. */
+    afterNextRender(() => {
+      const timer = setTimeout(() => {
+        if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+        void import('./chat-picker').catch(() => undefined);
+        void import('./chat/chat-reader').catch(() => undefined);
+      }, 800);
+      destroyRef.onDestroy(() => clearTimeout(timer));
+    });
     /* The address says what is shown. Both halves of it call the same reader, which looks at the address as a whole. */
     merge(this.route.paramMap, this.route.queryParamMap).pipe(takeUntilDestroyed(destroyRef)).subscribe(() => this.readAddress());
 

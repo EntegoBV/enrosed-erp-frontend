@@ -166,6 +166,8 @@ app-mail-chat-list .ml-more { display: grid; place-items: center; min-height: 56
 app-mail-chat-list .ml-more__busy { width: 18px; height: 18px; border: 2px solid var(--em-c-hairline-strong); border-top-color: var(--em-c-ink2); border-radius: 50%; animation: ml-spin .8s linear infinite; }
 @keyframes ml-spin { to { transform: rotate(360deg); } }
 app-mail-chat-list .ml-skel i { height: calc(var(--ml-h) - 20px); }
+/* "Een mail is niet vertrokken" (5.6): the amber line as a button that opens its chat */
+app-mail-chat-list button.ml-banner { width: 100%; min-height: 44px; border: 0; text-align: left; cursor: pointer; }
 
 /* ---- inside the native host (web-architecture 9.2): one pane, the bars are native and the search is the first row;
    two panes, the head shows its title only */
