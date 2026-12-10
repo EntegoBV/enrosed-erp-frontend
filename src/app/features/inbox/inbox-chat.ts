@@ -1745,7 +1745,10 @@ export class InboxChat {
     const time = parseFloat(style.getPropertyValue('--em-t-quick')) || 160;
     thread.style.transition = `transform ${time}ms var(--em-ease)`;
     thread.style.transform = `translateY(${-shift}px)`;
-    await new Promise<void>((done) => setTimeout(done, time));
+    /* The menu and the spot are placed from the bubble where it ends: wait for the slide itself (getAnimations starts it
+       now), not for a timer that may fire before its last frame (the spot then stayed where the bubble was). */
+    const sliding = thread.getAnimations().map((animation) => animation.finished.then(() => undefined, () => undefined));
+    await Promise.race([Promise.all(sliding), new Promise<void>((done) => setTimeout(done, time + 150))]);
     return () => {
       thread.style.transform = '';
       setTimeout(() => { if (!thread.style.transform) thread.style.removeProperty('transition'); }, time + 50);
