@@ -1,6 +1,8 @@
 /*
  * A mail's own words, read the same way everywhere (round 9): the greeting before them and the sign-off after them.
  * The list's previews take both off (list/list-model.ts); a bubble draws them in its muted ink (chat/thread-model.ts).
+ * UX round (point 5): only for THEIR mail. Our own mail keeps its greeting and closing in the list, and our bubbles
+ * draw them in the normal ink.
  * One set of detectors for both, in the languages they know: Dutch, English, French, German, Spanish, Italian,
  * Portuguese, Turkish, Polish, Greek and Chinese. Pure: no Angular, no DOM. Lives in the /mail page's lazy chunk.
  */
@@ -226,6 +228,24 @@ export function mailParts(text: string, names: Names): MailParts | null {
   const space = tail.slice(0, tail.length - tail.trimStart().length);
   const gap = !signOff ? '' : /\n[ \t]*\n/.test(space) ? '\n\n' : space.includes('\n') ? '\n' : ' ';
   return { greeting, words, gap, signOff };
+}
+
+/**
+ * The closing a signature starts with (UX round, point 5: our own words stay): "Met vriendelijke groet,\nEmre\nEnrosed
+ * \nwww.enrosed.com" gives "Met vriendelijke groet,\nEmre\nEnrosed". The closing line and at most two name lines under
+ * it (three lines in all); an address, a telephone or any other line ends it (the company block is never shown). Null
+ * when the signature does not start with a closing (thanks count only with a name on their line).
+ */
+export function closingOf(signature: string | null | undefined): string | null {
+  const lines = (signature ?? '').replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+  const head = lines[0] ? CLOSING_LINE.exec(lines[0]) : null;
+  if (!head || !(head[1] || head[2].trim()) || (head[2].trim() && !nameOnly(head[2], [], 4))) return null;
+  const kept = [lines[0]];
+  for (const line of lines.slice(1)) {
+    if (kept.length >= 3 || CONTACT.test(line) || !nameOnly(line, [], 4)) break;
+    kept.push(line);
+  }
+  return kept.join('\n');
 }
 
 /** A closing alone on its line ("Groeten,", "Viele Grüße", "Thanks,"): a short name under it joins its line. */

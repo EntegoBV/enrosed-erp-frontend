@@ -7,11 +7,14 @@
    ========================================================================== */
 
 /* ---- the list: its host is display: contents (head and scroller are the frame slot's flex children); the row's
-   measures per shape: 72 / mark 52 / two preview lines; compact and search hits 60 / 40 / one line; the 288 list of
-   the open Duo upright 12 side padding, mark 44, gap 10 (SPEC 2.5) */
-app-mail-chat-list { display: contents; --ml-h: var(--em-sz-row); --ml-m: var(--em-sz-mark-list); --ml-mf: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
-  --ml-gap: var(--em-sz-row-gap); --ml-n: 2; --ml-l1: var(--em-lh-name);
+   measures per shape: three preview lines (UX round, point 2) in 92 on touch, 88 on a desk (name + 3 lines + 5 or 6
+   above and under), mark 52; compact 60 / 40 / one line; search hits 64 / two lines; the 288 list of the open Duo
+   upright 12 side padding, mark 44, gap 10 (SPEC 2.5). The row's own height lives here, not in --em-sz-row: Relaties
+   keeps its 72. */
+app-mail-chat-list { display: contents; --ml-h: 92px; --ml-m: var(--em-sz-mark-list); --ml-mf: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
+  --ml-gap: var(--em-sz-row-gap); --ml-n: 3; --ml-l1: var(--em-lh-name);
  }
+@media (min-height: 480px) { app-mail-app.mail--desk app-mail-chat-list { --ml-h: 88px; } }
 /* The type roles the place uses (SPEC 1.2) as shorthands, on the place (the list's and the drawer's ancestor): name 600,
    sub 400, caption 600. Resolved there, so the desk's sizes (app-mail-app.mail--desk) arrive. */
 app-inbox-page { --ml-f-name: 600 var(--em-fs-name)/var(--em-lh-name) var(--em-font); --ml-f-sub: 400 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
@@ -103,6 +106,8 @@ app-mail-chat-list .mi.ml-lead--amber { color: var(--em-c-amber); stroke-width: 
 app-mail-chat-list .ml-draft { color: var(--em-c-accent); font-weight: 600; }
 /* A Meldingen row: the subject (ink2) over the first words, one line each; one line in compact. */
 app-mail-chat-list .ml-prev--notice { display: grid; }
+/* (with three lines a Meldingen row's first words take two under its subject) */
+app-mail-chat-list .ml-prev--notice .ml-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 app-mail-chat-list :is(.ml-head__title, .ml-head__name, .ml-name, .ml-subj, .ml-words) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 app-mail-chat-list .ml-subj { color: var(--em-c-ink2); }
 app-mail-app[data-layout='compact'] app-mail-chat-list .ml-words { display: none; }

@@ -29,7 +29,7 @@ import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
 import { ChatScroller } from './chat/chat-scroller';
 import { MailMedia } from './chat/mail-media';
-import { bareSubject, buildThread, firstWords, itemsOf, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
+import { bareSubject, buildThread, itemsOf, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { ChatCache } from './data/chat-cache';
@@ -78,6 +78,8 @@ type CustomerPrefill = Partial<Pick<Customer, 'company' | 'contact' | 'email' | 
 
 /** A bubble whose body is asked for comes within this distance of the view: 1,200 px above it, 600 px below (4.5). */
 const NEAR_MARGIN = '1200px 0px 600px 0px';
+/** A card's words: about three lines' worth and some (the clamp shows three). */
+const CARD_CHARS = 400;
 /** A new or sent bubble keeps its entrance class this long (the flourish takes --em-t-move). */
 const ARRIVED_MS = 900;
 /** The ring of a mail that was jumped to fades in 900 ms (the reference's "selected"). */
@@ -405,6 +407,23 @@ export class InboxChat {
   private gestureStop: (() => void) | null = null;
 
   constructor() {
+    /* UX round, point 6.3: with the writer sheet open the conversation's foot is the sheet's ground (it stands over the
+       whole screen; the conversation ends above it), and the bar again once it closed. The ground comes with the
+       sheet's lazy part: looked for over a few frames. */
+    effect(() => {
+      const open = this.composer()?.sheet() ?? false;
+      untracked(() => {
+        let frames = 0;
+        const look = (): void => {
+          if (this.destroyed) return;
+          this.rendered();
+          const ground = this.paneRef().nativeElement.querySelector(':scope > app-chat-composer.is-sheet .ws__ground');
+          if (open && !ground && ++frames < 30) requestAnimationFrame(look);
+          else if (open) this.scroller?.toNewest();
+        };
+        afterNextRender(look, { injector: this.injector });
+      });
+    });
     effect(() => {
       const key = this.chatKey();
       untracked(() => {
@@ -820,7 +839,8 @@ export class InboxChat {
   private rendered(): void {
     if (this.destroyed || !this.scroller) return;
     const pane = this.paneRef().nativeElement;
-    const bar = pane.querySelector(':scope > app-chat-composer.mc') ?? pane.querySelector(':scope > .mt-foot');
+    const bar = pane.querySelector(':scope > app-chat-composer.is-sheet .ws__ground') ?? pane.querySelector(':scope > app-chat-composer.mc')
+      ?? pane.querySelector(':scope > .mt-foot');
     this.scroller.setBar(bar);
     this.scroller.invalidate();
     this.watch();
@@ -940,7 +960,7 @@ export class InboxChat {
     let changed: Set<string> | null = null;
     let grown: Set<string> | null = null;
     for (const key of this.nearKeys) {
-      const text = thread.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] > .mb__box > .mb__text`);
+      const text = thread.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] > .mb__box > :is(.mb__text, .mb__card-line)`);
       if (!text) continue;
       const record = `${text.textContent?.length ?? 0}@${text.clientWidth}`;
       if (this.measured.get(key) === record) continue;
@@ -2460,9 +2480,15 @@ export class InboxChat {
     return id === null ? null : this.mails().find((mail) => mail.id === id) ?? this.threadPage()?.mails.find((mail) => mail.id === id) ?? null;
   });
 
-  /** The first words of a text (a card's content line). */
-  firstLine(text: string): string {
-    return firstWords(text, 140);
+  /**
+   * A card's words (UX round, point 2): a Meldingen card its one-line reading first; a laid-out mail its own words, on
+   * one line and about 400 characters (the card shows three lines of them, then "Lees meer"), never cut at a sentence.
+   */
+  cardWords(item: MailItem): string {
+    const flat = item.text.replace(/\s+/g, ' ').trim();
+    if (item.card === 'notice' && item.mail.summary) return item.mail.summary;
+    if (!flat) return item.mail.summary ?? '';
+    return flat.length > CARD_CHARS ? `${flat.slice(0, CARD_CHARS).replace(/\s+\S*$/, '')}…` : flat;
   }
 }
 

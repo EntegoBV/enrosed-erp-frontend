@@ -1,12 +1,13 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, TemplateRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
+  ChangeDetectionStrategy, Component, DestroyRef, Directive, ElementRef, Injector, TemplateRef, ViewContainerRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
   output, signal, untracked, viewChild,
 } from '@angular/core';
-import type { WritableSignal } from '@angular/core';
+import type { OnInit, Type, WritableSignal } from '@angular/core';
 import {
   ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatSender, type ChatSubject,
 } from '../../core/api/chat-api';
-import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
+import type { CrmTemplate } from '../../core/api/crm-api';
+import { Auth } from '../../core/api/auth';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
@@ -14,6 +15,9 @@ import { formatBytes } from '../../shared/format-bytes';
 import { Ui } from '../../shared/ui';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
+import { guessLanguage } from './chat-language';
+import type { ClaudeChoice, ClaudeSheetHost } from './composer/claude-sheet';
+import { AiApi, type AiDraftRequest, type AiOptions, type AiTask } from './data/ai-api';
 import { ChatDrafts, type ChatDraft, type ComposerAside, type ComposerReply } from './data/chat-drafts';
 import { MailOutbox, type OutboxDraft, type OutboxEntry } from './data/mail-outbox';
 import { MAX_ATTACHMENT_BYTES, parseAddresses, rowTime, validAddress } from './inbox-model';
@@ -56,6 +60,22 @@ const STALE_MS = 30 * 24 * 3600 * 1000;
 const REVEAL_STEPS = 18;
 /** After a send the round button (now Claude's sparkle) answers a press only after this long: a double press sends once. */
 const CLAUDE_AFTER_SEND_MS = 1_000;
+
+/**
+ * Draws a lazily loaded component of the bar (Claude's sheet) in place, with the bar as its `bar` input, at once (so a
+ * popover is placed by its drawn size). A few lines of its own: @angular/common's NgComponentOutlet would land in the
+ * initial bundle.
+ */
+@Directive({ selector: '[mcMount]' })
+export class MountBar implements OnInit {
+  readonly type = input.required<Type<unknown>>({ alias: 'mcMount' });
+  readonly bar = input.required<unknown>({ alias: 'mcBar' });
+  private readonly slot = inject(ViewContainerRef);
+
+  ngOnInit(): void {
+    this.slot.createComponent(this.type()).setInput('bar', this.bar());
+  }
+}
 
 /** Two address lists with the same addresses (null = none chosen by hand). */
 function sameList(a: readonly string[] | null, b: readonly string[] | null): boolean {
@@ -113,14 +133,22 @@ interface TrLine {
   selector: 'app-chat-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, ComposerDetails],
+  imports: [MailIcon, ComposerDetails, MountBar],
   styleUrl: './composer/composer.scss',
   host: {
     class: 'mc',
     '[class.is-busy]': 'busy() !== null',
+    '[class.is-open]': 'opened()',
+    '[class.is-large]': 'large() && opened() && desk()',
+    '[class.is-sheet]': 'sheet()',
     '[attr.data-go]': 'go()',
   },
   template: `
+    @if (sheet() && writerType(); as type) {
+      <!-- The folded Duo's writer sheet (UX round, point 6.3): the bar itself becomes the sheet; this adds its grabber,
+           title and the dimmed conversation that closes it (its own lazy chunk). -->
+      <ng-container [mcMount]="type" [mcBar]="this" />
+    }
     <button #plus class="mc__plus" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
             (pointerdown)="$event.preventDefault()" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
 
@@ -195,22 +223,32 @@ interface TrLine {
         <input #subjectField class="mc__subject" animate.leave="mc-leave" type="text" maxlength="250" autocomplete="off" placeholder="Onderwerp, mag leeg blijven" aria-label="Onderwerp"
                [value]="subject()" (input)="subject.set($any($event.target).value)" (keydown)="subjectKey($event)" />
       }
-      <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-globe]="globe()" [attr.aria-label]="placeholder()"
-                [readOnly]="stream() !== null" [value]="stream() ?? body()" (input)="typedBody($any($event.target))" (keydown)="bodyKey($event)"
-                (paste)="pastedBody($event)"></textarea>
-      @if (!body() && stream() === null) {
-        <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
-        <span class="mc__ph" aria-hidden="true">{{ placeholder() }}</span>
-      }
-      @if (globe()) {
-        <button #globeEl class="mc__globe" type="button" [attr.aria-haspopup]="chatLanguage() ? null : 'menu'" [attr.aria-label]="translateTitle()"
-                [title]="translateTitle()" [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (click)="translate(globeEl, $event)">
-          <app-mail-icon name="globe" [size]="20" /></button>
+      <div class="mc__write">
+        <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-globe]="inField()" [class.has-big]="bigShown()"
+                  [attr.aria-label]="placeholder()" [readOnly]="stream() !== null" [value]="stream() ?? body()" (input)="typedBody($any($event.target))"
+                  (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
+        @if (!body() && stream() === null) {
+          <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
+          <span class="mc__ph" aria-hidden="true">{{ placeholder() }}</span>
+        }
+        @if (bigShown()) {
+          <!-- A desk: the large writing panel (UX round, point 1); Esc or this again closes it. -->
+          <button class="mc__big" type="button" [attr.aria-label]="large() ? 'Kleiner' : 'Groter'" [title]="large() ? 'Kleiner (Esc)' : 'Groter'"
+                  [attr.aria-pressed]="large()" (pointerdown)="$event.preventDefault()" (click)="large.set(!large()); focus()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="large() ? 'M4 14h6v6M3 21l7-7M20 10h-6V4M21 3l-7 7' : 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'" /></svg></button>
+        }
+        @if (hintShown()) { <span class="mc__hint" aria-hidden="true">{{ sendKeys() }}</span> }
+      </div>
+      @if (inField()) {
+        <!-- With text and Claude: the sparkle opens Claude (verbeteren, korter, vertalen, ...); it took the globe's place. -->
+        <button #sparkEl class="mc__globe mc__spark-in" type="button" aria-haspopup="dialog" aria-label="Claude" title="Claude"
+                [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (click)="openClaude(sparkEl, $event)">
+          <app-mail-icon name="sparkle" [size]="20" /></button>
       }
     </div>
 
     @if (go() !== 'none') {
-      <button class="mc__go" animate.leave="mc-leave" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="$event.preventDefault()"
+      <button #goEl class="mc__go" animate.leave="mc-leave" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="$event.preventDefault()"
               (click)="goPressed($event)">
         <span class="mc__g mc__g--send"><app-mail-icon name="send" [size]="22" /></span>
         <span class="mc__g mc__g--claude"><app-mail-icon name="sparkle" [size]="22" /></span>
@@ -221,12 +259,16 @@ interface TrLine {
 
     <ng-template #detailsSheet><app-composer-details [bar]="this" /></ng-template>
     <ng-template #dutchSheet><p class="mc-dutch">{{ aside()?.text }}</p></ng-template>
+    <!-- Claude's sheet: its own lazy chunk, loaded before the sheet opens (MailOverlay places a popover by its drawn size). -->
+    <ng-template #claudeSheet>@if (claudeType(); as type) { <ng-container [mcMount]="type" [mcBar]="this" /> }</ng-template>
   `,
 })
-export class ChatComposer {
+export class ChatComposer implements ClaudeSheetHost {
   private readonly desktop = inject(DesktopViewport);
   private readonly chats = inject(ChatApi);
-  private readonly crm = inject(CrmApi);
+  private readonly aiApi = inject(AiApi);
+  private readonly auth = inject(Auth);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ui = inject(Ui);
   private readonly drafts = inject(ChatDrafts);
   private readonly outbox = inject(MailOutbox);
@@ -246,6 +288,8 @@ export class ChatComposer {
   private readonly subjectField = viewChild<ElementRef<HTMLInputElement>>('subjectField');
   private readonly detailsSheet = viewChild.required<TemplateRef<unknown>>('detailsSheet');
   private readonly dutchSheet = viewChild.required<TemplateRef<unknown>>('dutchSheet');
+  private readonly claudeSheet = viewChild.required<TemplateRef<unknown>>('claudeSheet');
+  private readonly goEl = viewChild<ElementRef<HTMLElement>>('goEl');
 
   /** The chat being written in: its conversations, senders and language. */
   readonly detail = input.required<ChatDetail>();
@@ -461,25 +505,51 @@ export class ChatComposer {
     const language = this.theirs();
     return language && language !== 'nl' ? language : null;
   });
-  readonly translateTitle = computed(() => {
-    const name = chatLanguageName(this.chatLanguage());
-    return name ? `Vertaal naar het ${name}` : 'Vertaal naar een andere taal';
-  });
   /**
-   * The globe inside the field's end: with text, with Claude, in a chat that is not Dutch (unknown asks which language).
-   * Not while the text already is in their language (a translation, or Claude's concept written in it): a second press
-   * would translate the translation, and "je tekst" must keep the writer's own Dutch.
+   * UX round, point 3: inside the field's end, with text and Claude, the sparkle that opens Claude (it took the globe's
+   * place: "Vertalen" is one of Claude's tasks now). Only where there is a conversation to ask about.
    */
-  readonly globe = computed(() => {
-    if (!this.ai() || !this.body().trim() || this.theirs() === 'nl') return false;
-    const aside = this.aside();
-    if (!aside) return true;
-    const kind = aside.kind ?? (aside.back === 'Terugzetten' ? 'translated' : 'concept');
-    if (kind === 'translated') return false;
-    /* Claude's concept is in their language when it comes with a Dutch reading, or says so. */
-    const reading = aside.label !== 'Je tekst' && !!aside.text.trim();
-    return !reading && !(!!aside.language && aside.language.toLowerCase() !== 'nl');
+  readonly inField = computed(() => this.ai() && !!this.body().trim() && this.targetSubject() !== null);
+  /** The server knows Claude's new choices (capability `ai-options`, plan 7.1). */
+  readonly claudeFull = computed(() => this.ai() && (this.store.summary()?.capabilities?.includes('ai-options') ?? false));
+  /**
+   * The languages the client tells by itself (the sheet's fallback without `ai-options`): the newest incoming mail's,
+   * read by guessLanguage, else the other side's; the customer's is the chat row's own.
+   */
+  readonly claudeLanguages = computed(() => {
+    const subject = this.targetSubject();
+    const incoming = this.detail().messages.filter((mail) => mail.direction === 'IN' && (!subject || mail.threadId === subject.threadId));
+    const newest = incoming.reduce<ChatMessage | null>((best, mail) => (!best || Date.parse(mail.sentAt) > Date.parse(best.sentAt) ? mail : best), null);
+    const read = newest ? guessLanguage(newest.ownText ?? newest.bodyText ?? newest.snippet) : null;
+    return { mail: read ?? this.theirs(), customer: this.detail().chat.language?.toLowerCase() || null };
   });
+
+  /* ---- UX round, point 1: the field opens when it is pressed */
+
+  /** The text has the focus (a menu that borrows it for a moment keeps it: `lending`). */
+  readonly focused = signal(false);
+  /** Open: at least three lines (compact two, a desk four); an empty field at rest is the one row again (decision 24). */
+  readonly opened = computed(() => this.focused() || !!this.body() || this.stream() !== null || this.claudeOpen());
+  /** A desk's large writing panel (⤢): about 70 % of the chat pane, the same column. */
+  readonly large = signal(false);
+  readonly bigShown = computed(() => this.desk() && this.layout.pointer() && this.opened() && !this.sheet());
+  /** "⌘ Enter" in the field's foot while it has the focus, with a pointer, when Enter is a new line. */
+  readonly hintShown = computed(() => this.desk() && this.layout.pointer() && this.focused() && !this.prefs.enterSends());
+  readonly sendKeys = computed(() => (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘ Enter' : 'Ctrl Enter'));
+  /** Claude's sheet is open. */
+  readonly claudeOpen = signal(false);
+  /** Claude's sheet, once its lazy chunk is in. */
+  readonly claudeType = signal<Type<unknown> | null>(null);
+  /** The server's choices for the conversation (ai-options), asked before the sheet opens: a popover is placed by its size. */
+  readonly claudeOptions = signal<AiOptions | null>(null);
+  readonly claudeUser = computed(() => this.auth.user()?.username ?? null);
+
+  /* ---- UX round, point 6.3: the folded Duo's writer sheet */
+
+  /** The bar stands as a sheet over the whole width, from the keyboard up (folded Duo outside the app only). */
+  readonly sheet = signal(false);
+  /** The writer sheet's own parts, once its lazy chunk is in. */
+  readonly writerType = signal<Type<unknown> | null>(null);
   /** The translation or Claude line. */
   readonly trLine = computed<TrLine | null>(() => {
     const busy = this.busy();
@@ -500,7 +570,7 @@ export class ChatComposer {
     return { busy: false, lead: 'Concept van Claude', actions };
   });
   /** A mail to answer with an incoming mail in it: Claude can write a concept (D9). */
-  private readonly answerable = computed(() => {
+  readonly canAnswer = computed(() => {
     const subject = this.targetSubject();
     if (!subject) return false;
     const mails = this.detail().messages.filter((mail) => mail.threadId === subject.threadId);
@@ -510,7 +580,7 @@ export class ChatComposer {
   readonly go = computed<'send' | 'claude' | 'stop' | 'none'>(() => {
     if (this.busy() !== null) return 'stop';
     if (this.body().trim() || this.files().length || this.forwarding()) return 'send';
-    return this.ai() && this.answerable() ? 'claude' : 'none';
+    return this.ai() && this.canAnswer() ? 'claude' : 'none';
   });
   readonly goLabel = computed(() => ({ send: 'Versturen', claude: 'Concept van Claude', stop: 'Stoppen', none: '' })[this.go()]);
   readonly goTitle = computed(() => {
@@ -596,6 +666,10 @@ export class ChatComposer {
   private version = 0;
   private destroyed = false;
   private detailsRef: MailSheetRef | null = null;
+  private claudeRef: MailSheetRef | null = null;
+  /** A menu of the row borrows the text's focus for a moment (menuFrom): the field stays open meanwhile. */
+  private lending = false;
+  private sheetTimer = 0;
   /** What the details were opened from: their popover stays above it. */
   private anchorEl: Element | null = null;
   /** The recipients and sender the server's reply defaults put in (they go again with the reply bar). */
@@ -637,7 +711,9 @@ export class ChatComposer {
         this.stream.set(null);
         this.expanded.set(false);
         this.filesOpen.set(false);
+        this.large.set(false);
         this.detailsRef?.close();
+        this.claudeRef?.close();
       });
     });
     /* The conversation the target comes to in the chat's list is remembered, for when it leaves that list. */
@@ -723,6 +799,9 @@ export class ChatComposer {
     const read = (): void => {
       const shape = this.shape()?.nativeElement;
       const text = this.field()?.nativeElement;
+      /* The chat pane's height: a desk's caps (45 % for the text, 70 % for the large panel) are parts of it. */
+      const pane = this.host.nativeElement.parentElement;
+      if (pane) this.host.nativeElement.style.setProperty('--mc-pane', `${pane.clientHeight}px`);
       if (shape) {
         const max = parseFloat(getComputedStyle(shape).maxHeight);
         this.cap.set(Number.isFinite(max) ? max : Number.POSITIVE_INFINITY);
@@ -747,7 +826,10 @@ export class ChatComposer {
       this.stream();
       this.body();
       this.isNew();
-      this.globe();
+      this.inField();
+      this.opened();
+      this.large();
+      this.sheet();
       this.go();
       this.layout.state();
       this.viewport.keyboard();
@@ -778,6 +860,8 @@ export class ChatComposer {
       window.visualViewport?.removeEventListener('resize', measure);
       window.removeEventListener('resize', measure);
       this.detailsRef?.close();
+      this.claudeRef?.close();
+      clearTimeout(this.sheetTimer);
       for (const url of this.urls.values()) URL.revokeObjectURL(url);
       this.urls.clear();
     });
@@ -1214,6 +1298,14 @@ export class ChatComposer {
         event.preventDefault();
         event.stopPropagation();
         this.replyTo(null);
+      } else if (this.large() && this.desk()) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.large.set(false);
+      } else if (this.sheet()) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeSheet();
       } else {
         (event.target as HTMLElement).blur();
       }
@@ -1287,12 +1379,15 @@ export class ChatComposer {
   private async menuFrom(request: MailMenuRequest, event?: MouseEvent): Promise<string | null> {
     const field = this.field()?.nativeElement;
     const lent = !!field && !!event && event.detail > 0 && document.activeElement === field;
+    this.lending = lent;
     if (lent) field.blur();
     const id = await this.overlay.menu(request);
     if (lent && field.isConnected && !this.destroyed) {
       const active = document.activeElement;
       if (!active || active === document.body || active.closest('app-mail-overlays')) field.focus({ preventScroll: true });
     }
+    this.lending = false;
+    if (field && document.activeElement !== field) this.focused.set(false);
     return id;
   }
 
@@ -1304,7 +1399,7 @@ export class ChatComposer {
     if (this.templates().length) items.push({ id: 'template', label: 'Sjabloon', iconName: 'file', children: this.templateItems() });
     items.push({ id: 'new', label: 'Nieuw onderwerp', iconName: 'compose', disabled: this.isNew() && this.target() === 'new' });
     items.push({ id: 'details', label: 'Details', iconName: 'person' });
-    if (this.ai() && this.answerable() && this.body().trim()) items.push({ id: 'draft', label: 'Concept van Claude', hint: 'met je tekst', iconName: 'sparkle' });
+    if (this.ai() && this.targetSubject() && (this.canAnswer() || this.body().trim())) items.push({ id: 'claude', label: 'Claude…', iconName: 'sparkle' });
     if (this.asides()) {
       items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
       items.push({ id: 'task', label: 'Taak', iconName: 'task' });
@@ -1315,7 +1410,7 @@ export class ChatComposer {
     else if (id.startsWith('tpl:')) void this.pickTemplate(id.slice(4));
     else if (id === 'new') this.pickTarget('new');
     else if (id === 'details') this.openDetails(this.shape()?.nativeElement ?? plus);
-    else if (id === 'draft') void this.draft();
+    else if (id === 'claude') void this.openClaude(this.goEl()?.nativeElement ?? this.shape()?.nativeElement ?? plus);
     else if (id === 'note') this.note.emit();
     else if (id === 'task') this.task.emit();
   }
@@ -1362,22 +1457,6 @@ export class ChatComposer {
   }
 
   /* ------------------------------------------------------------ Claude: the own text in their language, a concept */
-
-  /** The globe: straight to the chat's language, or a menu of languages when it is not known. */
-  async translate(anchor: Element, event?: MouseEvent): Promise<void> {
-    const language = this.chatLanguage();
-    if (language) {
-      void this.runTranslate(language);
-      return;
-    }
-    const last = this.lang();
-    const id = await this.menuFrom({
-      items: CHAT_LANGUAGES.map((entry) => ({ id: entry.id, label: entry.label, checked: entry.id === last })), anchor, title: 'Vertaal naar', side: 'above', align: 'end',
-    }, event);
-    if (!id) return;
-    this.lang.set(id);
-    void this.runTranslate(id);
-  }
 
   /** A press on the translation line's action: the own text back, or Claude's Dutch reading in a popover. */
   trAction(id: 'restore' | 'dutch', anchor: Element): void {
@@ -1426,20 +1505,23 @@ export class ChatComposer {
    * press away. The concept lands in the field (written in with a short reveal), never in the mail: the writer reads
    * it, changes it and sends it.
    */
-  private async draft(): Promise<void> {
+  private async draft(request: AiDraftRequest = { hint: this.body().trim() }, task: AiTask = 'REPLY'): Promise<void> {
     const subject = this.targetSubject();
     if (!subject || this.busy() !== null) return;
+    /* What "je tekst" puts back: the text as it stood (the notes of an answer, the text a task reworked). */
     const hint = this.body().trim();
     const version = this.version;
     this.busy.set('draft');
     try {
-      const draft = await this.crm.aiDraft(subject.threadId, hint);
+      const draft = await this.aiApi.draft(subject.threadId, request);
       if (version !== this.version) return;
       await this.reveal(draft.text, version);
       if (version !== this.version) return;
       this.body.set(draft.text);
       const back = 'Mijn tekst terug';
-      this.aside.set(draft.dutch ? { label: 'Zo leest het in het Nederlands', text: draft.dutch, restore: hint || null, back, kind: 'concept', language: draft.language }
+      /* A translation by Claude is a translation: "je tekst" keeps the writer's words, and they go with the mail as its Dutch. */
+      if (task === 'TRANSLATE' && hint) this.aside.set({ label: 'Je tekst', text: hint, restore: hint, back: 'Terugzetten', kind: 'translated', language: draft.language });
+      else this.aside.set(draft.dutch ? { label: 'Zo leest het in het Nederlands', text: draft.dutch, restore: hint || null, back, kind: 'concept', language: draft.language }
         : hint ? { label: 'Je tekst', text: hint, restore: hint, back, kind: 'concept', language: draft.language } : { label: 'Concept', text: '', restore: null, back, kind: 'concept', language: draft.language });
       if (draft.truncated) this.ui.toast('Concept van Claude, op de nieuwste mails');
       this.settle();
@@ -1490,7 +1572,7 @@ export class ChatComposer {
     if (go === 'send') this.sendNow();
     /* The second press of a double-click (or tap) on Send lands on the button that just turned to Claude's sparkle: it
        asks Claude nothing. A press that means it comes a moment later. */
-    else if (go === 'claude' && (event?.detail ?? 0) < 2 && performance.now() - this.sentAt > CLAUDE_AFTER_SEND_MS) void this.draft();
+    else if (go === 'claude' && (event?.detail ?? 0) < 2 && performance.now() - this.sentAt > CLAUDE_AFTER_SEND_MS) void this.openClaude(this.goEl()?.nativeElement ?? null, event);
     else if (go === 'stop') this.stopClaude();
   }
 
@@ -1571,7 +1653,129 @@ export class ChatComposer {
     this.bccText.set('');
     this.expanded.set(false);
     this.filesOpen.set(false);
+    this.large.set(false);
     this.detailsRef?.close();
+    /* The writer sheet closes once the waiting bubble stands in the conversation (it is drawn in the next frame). */
+    if (this.sheet()) afterNextRender(() => requestAnimationFrame(() => this.closeSheet()), { injector: this.injector });
+  }
+
+  /* ------------------------------------------------------------ UX round: the field opens, Claude's sheet, the writer sheet */
+
+  /** The text took the focus: the field opens (CSS); on a folded Duo outside the app the bar becomes the writer sheet. */
+  focused$(): void {
+    this.focused.set(true);
+    if (!this.sheet() && this.sheetable()) this.openSheet();
+  }
+
+  blurred(): void {
+    if (!this.lending) this.focused.set(false);
+  }
+
+  /**
+   * Claude (point 3): a popover at the button on a desk, a half sheet on touch (folded sideways a popover, as the
+   * details). On touch the text lets go of the focus: the sheet's chips are pressed, not typed.
+   */
+  async openClaude(anchor: Element | null, event?: MouseEvent): Promise<void> {
+    if (this.claudeRef || this.claudeOpen() || !this.ai() || !this.targetSubject() || this.busy() !== null) return;
+    /* The sheet's chunk (the first time) and the server's choices come first; claudeOpen keeps a second press out meanwhile. */
+    const thread = this.targetSubject()!.threadId;
+    const version = this.version;
+    this.claudeOpen.set(true);
+    const [loaded, options] = await Promise.all([
+      this.claudeType() ?? import('./composer/claude-sheet').then((chunk) => chunk.ClaudeSheet, () => null),
+      this.claudeFull() ? this.aiApi.options(thread).catch(() => null) : Promise.resolve(null),
+    ]);
+    this.claudeOpen.set(false);
+    if (this.destroyed || version !== this.version) return;
+    if (!loaded) {
+      this.ui.toast('Claude kon niet openen. Probeer het opnieuw.', 'err');
+      return;
+    }
+    this.claudeType.set(loaded);
+    this.claudeOptions.set(options);
+    const field = this.field()?.nativeElement;
+    if (field && document.activeElement === field && !this.layout.pointer()) field.blur();
+    else if (field && event && event.detail > 0 && document.activeElement === field) {
+      /* A mouse press keeps the cursor in the text; the popover takes the focus and gives it back when it closes. */
+      this.lending = true;
+      field.blur();
+      this.lending = false;
+    }
+    this.claudeOpen.set(true);
+    const ref = this.overlay.sheet(this.claudeSheet(), { mode: this.sheetMode(), anchor: anchor ?? this.shape()?.nativeElement ?? null, title: 'Claude', width: 380 });
+    this.claudeRef = ref;
+    void ref.closed.then(() => {
+      if (this.claudeRef !== ref) return;
+      this.claudeRef = null;
+      this.claudeOpen.set(false);
+    });
+  }
+
+  /**
+   * "Schrijven" in Claude's sheet: the call, and the result in the field as round 9's concept (reveal, the Dutch
+   * reading, "je tekst"). The server without `ai-options` gets round 9's `{ hint }`; its Vertalen is the field's own
+   * translation (translate-text).
+   */
+  claudeWrite(choice: ClaudeChoice): void {
+    this.claudeRef?.close();
+    const text = this.body().trim();
+    if (choice.task === 'TRANSLATE' && !this.claudeFull()) {
+      if (!choice.code || !text) return;
+      this.lang.set(choice.code);
+      void this.runTranslate(choice.code);
+      return;
+    }
+    let request: AiDraftRequest;
+    if (this.claudeFull()) {
+      request = { task: choice.task, language: choice.language, formal: choice.formal, useHistory: choice.useHistory, useErp: choice.useErp, useNotes: choice.useNotes };
+      if (choice.language === 'OTHER' && choice.code) request.languageCode = choice.code;
+      if (choice.task === 'REPLY') request.hint = text || choice.hint;
+      else request.text = text;
+    } else {
+      request = { hint: text || choice.hint };
+    }
+    void this.draft(request, choice.task);
+  }
+
+  /** The conversation's name for the writer sheet's title. */
+  sheetTitle(): string {
+    const chat = this.detail().chat;
+    return chat.name?.trim() || chat.counterpartEmail || '';
+  }
+
+  /** The writer sheet goes; the text stays as the draft, the one-row bar shows it, the keyboard goes down. */
+  closeSheet(): void {
+    clearTimeout(this.sheetTimer);
+    if (!this.sheet()) return;
+    this.sheet.set(false);
+    const field = this.field()?.nativeElement;
+    if (field && document.activeElement === field) field.blur();
+  }
+
+  /**
+   * The writer sheet (point 6.3) only on a folded Duo outside the native app: the layout is the stack or compact, the
+   * page says it is a Duo (<html data-duo>), and no host is around. From existing signals only.
+   */
+  private sheetable(): boolean {
+    const state = this.layout.state();
+    return !this.layout.hosted && (state === 'stack' || state === 'compact') && document.documentElement.hasAttribute('data-duo');
+  }
+
+  /** Fixed to the screen only once the pane's push has ended (a fixed box inside a moving pane is placed by the pane). */
+  private openSheet(): void {
+    clearTimeout(this.sheetTimer);
+    if (this.host.nativeElement.closest('app-mail-frame')?.classList.contains('is-moving')) {
+      this.sheetTimer = window.setTimeout(() => {
+        if (!this.destroyed && document.activeElement === this.field()?.nativeElement) this.openSheet();
+      }, 120);
+      return;
+    }
+    this.sheet.set(true);
+    if (!this.writerType()) {
+      void import('./composer/writer-sheet').then((chunk) => {
+        if (!this.destroyed) this.writerType.set(chunk.WriterSheet);
+      }, () => this.sheet.set(false));
+    }
   }
 }
 

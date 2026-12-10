@@ -100,8 +100,8 @@ const QUOTE = /\s(?:(?:op|on|le|am|el|il)\s(?=[^\n]{0,60}\d)[^\n]{4,160}?(?:schr
 /** A forward without words of its own starts with its separator: the row names it ("Doorgestuurd · <onderwerp>"). */
 const FORWARD_START = /^(?:-{2,}\s?(?:doorgestuurd bericht|forwarded message|message transféré|weitergeleitete nachricht|mensaje reenviado|messaggio inoltrato)|begin (?:doorgestuurd bericht|forwarded message):)/iu;
 /* The greeting and the sign-off are read by mail-words.ts: the bubbles draw the same ones muted (one set of detectors). */
-/** The longest preview kept (the row clamps it to two lines: a shorter string is less to lay out). */
-const PREVIEW_MOST = 220;
+/** The longest preview kept (the row clamps it to three lines, UX round point 2: a shorter string is less to lay out). */
+const PREVIEW_MOST = 330;
 
 /** What a row's words are read with: the subject (a forward is named by it) and the first names writing in the chat. */
 export interface WordsContext {
@@ -112,6 +112,8 @@ export interface WordsContext {
   signatures?: readonly string[];
   /** The searched words: a quoted mail, greeting, signature or sign-off that holds one of them stays (a search hit shows what was found). */
   keep?: string;
+  /** Our own mail (UX round, point 5): its greeting and closing stay; only our signature block is taken off. */
+  ours?: boolean;
 }
 
 /**
@@ -128,14 +130,14 @@ export function ownWords(text: string | null | undefined, context: WordsContext 
   }
   const quote = QUOTE.exec(words);
   if (quote && quote.index > 0 && !holds(words.slice(quote.index), context.keep)) words = words.slice(0, quote.index).trim();
-  const greeting = greetingEnd(words);
+  const greeting = context.ours ? 0 : greetingEnd(words);
   if (!holds(words.slice(0, greeting), context.keep)) words = words.slice(greeting);
   for (const signature of context.signatures ?? []) {
     if (signature && words.endsWith(signature) && !holds(signature, context.keep)) words = words.slice(0, words.length - signature.length).trim();
   }
   if (!words) return '';
   /* The sign-off at the end (a closing and a name, or a bare known first name) goes; never all of the words. */
-  const signOff = signOffAt(words, context.names ?? []);
+  const signOff = context.ours ? -1 : signOffAt(words, context.names ?? []);
   if (signOff >= 0 && !holds(words.slice(signOff), context.keep)) words = words.slice(0, signOff);
   return words.length > PREVIEW_MOST ? `${words.slice(0, PREVIEW_MOST)}…` : words;
 }
@@ -153,7 +155,7 @@ function signers(row: ChatRow, me: string): string[] {
 /** The preview of a row without overlay: the round-9 server's words (`clean`), else round 8's snippet after the subject. */
 function wordsOf(row: ChatRow, env: ListEnv): { lead: RowLead; preview: string } {
   const out = row.lastDirection === 'OUT';
-  const context: WordsContext = { subject: row.subject, names: signers(row, env.me), signatures: out ? env.signatures : [] };
+  const context: WordsContext = { subject: row.subject, names: signers(row, env.me), signatures: out ? env.signatures : [], ours: out };
   if (env.clean && typeof row.preview === 'string') {
     const kind = row.previewKind ?? 'TEXT';
     const text = kind === 'EMPTY' ? '' : kind === 'TEXT' ? ownWords(row.preview, context) : row.preview.replace(/\s+/g, ' ').trim();
@@ -304,8 +306,8 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
     preview = extra.draft;
   } else if (extra.pending) {
     lead = pendingLead(extra.pending.state);
-    /* A send on its way reads as its mail will: without the greeting and the sign-off. */
-    preview = ownWords(extra.pending.text, { names: [env.me], signatures: env.signatures }) || preview;
+    /* A send on its way reads as its mail will: with its greeting and closing (UX round, point 5), without our signature block. */
+    preview = ownWords(extra.pending.text, { names: [env.me], signatures: env.signatures, ours: true }) || preview;
   }
   const parts = [base.name];
   /* A pinned chat stands on top for a reason the label gives too (6.13). */

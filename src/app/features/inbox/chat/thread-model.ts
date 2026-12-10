@@ -3,7 +3,7 @@ import type { InboxAttachment, InboxMoment, InboxNote, InboxTask } from '../../.
 import type { OutboxEntry, OutboxState } from '../data/mail-outbox';
 import { NOTE_LABEL, firstName, taskWhen } from '../crm-model';
 import { clockTime, dayOf, documentWord, euroWords, momentRoute, momentTitle, shiftDay, splitSignature, todayIso } from '../inbox-model';
-import { greetingEnd, joinedSignOff, mailParts } from '../mail-words';
+import { closingOf, greetingEnd, joinedSignOff, mailParts } from '../mail-words';
 
 /*
  * The thread of a chat as the view draws it (round 9, web-architecture 4.3; be-contract 3.2). Pure: no Angular, no DOM.
@@ -184,6 +184,11 @@ export interface ThreadInput {
   pictured?: (file: InboxAttachment) => boolean;
   /** Our mailboxes' signatures, each on one line (the list's): soft under our own words, left out of a mail that only carries files. */
   signatures?: readonly string[];
+  /**
+   * UX round (point 5): the signature an open send will carry (its mailbox's, signature FULL), as written: its closing
+   * ends the waiting bubble as it will end the stored one. Null: none known.
+   */
+  signatureOf?: (entry: OutboxEntry) => string | null;
 }
 
 /** A moment of a document within this time of the mail the ERP sent it with is that mail (its tile says it already). */
@@ -240,15 +245,19 @@ const SHAPED = new Map<string, Paragraph[]>();
  * ("Groeten, Griet") and the name is kept whole (`keep`: CSS, the text keeps its plain spaces for copy and search).
  * mail-words.ts reads them with the list's own detectors; a text without them, or of nothing else, is drawn as it is.
  * Copy and labels keep the text as written.
+ * UX round (point 5): for OUR mail (`closing` given, null included) the mailbox signature under the words is not drawn;
+ * only its closing (closingOf: "Met vriendelijke groet, Emre", at most three lines, never the company block) ends the
+ * bubble, when the words do not end with a sign-off of their own. The parts stay marked soft (the clamp's whole() rule
+ * reads them); our bubble draws them in its normal ink (bubble.scss).
  */
-export function bubbleParagraphs(text: string, names: readonly (string | null | undefined)[], own = -1): Paragraph[] {
-  const key = `${own}\u0002${names.join('\u0001')}\u0000${text}`;
+export function bubbleParagraphs(text: string, names: readonly (string | null | undefined)[], own = -1, closing?: string | null): Paragraph[] {
+  const key = `${own}\u0002${closing === undefined ? '\u0004' : closing ?? ''}\u0003${names.join('\u0001')}\u0000${text}`;
   const known = SHAPED.get(key);
   if (known) return known;
   const body = own > 0 ? text.slice(0, own).trimEnd() : text;
   const parts = mailParts(body, names);
   let shaped: Paragraph[];
-  if (!parts && own <= 0) shaped = paragraphsOf(text);
+  if (!parts && (closing === undefined ? own <= 0 : !closing && own <= 0)) shaped = paragraphsOf(text);
   else {
     let drawn = parts ? `${parts.greeting ? `${parts.greeting}\n` : ''}${parts.words}` : body;
     /* Soft: what lies before `softTo` and from `softFrom` on; `keep`: the joined name. */
@@ -262,7 +271,15 @@ export function bubbleParagraphs(text: string, names: readonly (string | null | 
       keep = signOff.name ? [softFrom + signOff.name[0], softFrom + signOff.name[1]] : null;
       drawn += signOff.text;
     }
-    if (own > 0) {
+    if (closing !== undefined) {
+      if (closing && !signOff) {
+        const joined = joinedSignOff(closing);
+        drawn += '\n\n';
+        softFrom = Math.min(softFrom, drawn.length);
+        if (joined.name) keep = [drawn.length + joined.name[0], drawn.length + joined.name[1]];
+        drawn += joined.text;
+      }
+    } else if (own > 0) {
       drawn += /\n[ \t]*\n/.test(text.slice(body.length, own)) ? '\n\n' : '\n';
       softFrom = Math.min(softFrom, drawn.length);
       drawn += text.slice(own).trim().split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
@@ -687,8 +704,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
         ? { subject: bareSubject(answered.subject) || '(geen onderwerp)', words: quoted(ownWords(answered).text, signersOf(answered, input.me)), target: answered.id } : null;
       const item: PendingItem = {
         kind: 'pending', key: 'c' + pend.clientId, side: 'ours', first: true, last: true, carried: false, entry: pend, state: pend.state,
-        /* Drawn as the stored mail will be (the same node, `c<clientId>`): greeting and sign-off muted already. */
-        paragraphs: bubbleParagraphs(text, [input.me]), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
+        /* Drawn as the stored mail will be (the same node, `c<clientId>`): greeting, words, and the closing of the
+           signature it will carry (UX round, point 5: our own words in the normal ink). */
+        paragraphs: bubbleParagraphs(text, [input.me], -1, closingOf(input.signatureOf?.(pend))), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
         /* A forward on its way (4.15) names what it passes on; the server's stored mail then shows it as its chain. */
         subjectLine: pend.input.forwardOfMessageId ? `Doorgestuurd · ${pend.input.forwardSubject || 'bericht'}` : thread === null && pend.subject ? pend.subject : null,
         reply, label: '',
@@ -714,8 +732,11 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const own = side === 'ours' && dutch === null ? signatureAt(words.text, input.signatures ?? []) : -1;
     const filesOnly = own === 0 && (files.length > 0 || photos.length > 0 || !!doc);
     /* The text it shows (the Dutch reading too) with its greeting and sign-off muted; copy and the label keep the text whole. */
+    /* Ours (UX round, point 5): the closing of the signature it carried (the server's signatureText, else the one found
+       under the words) ends the bubble; the company block does not. */
+    const closing = side === 'ours' ? closingOf(typeof mail.signatureText === 'string' ? mail.signatureText : own > 0 ? words.text.slice(own) : null) : undefined;
     const shown = dutch !== null ? { text: dutch, paragraphs: bubbleParagraphs(calm(dutch), signers) }
-      : { text: words.text, paragraphs: filesOnly ? [] : bubbleParagraphs(words.text, signers, own) };
+      : { text: words.text, paragraphs: filesOnly ? [] : bubbleParagraphs(words.text, signers, own, closing) };
     const card = input.notice ? 'notice' : !doc && richOf(mail, false) ? 'rich' : null;
     const chain = mail.chainState === 'SPLIT' ? (mail.chain ?? []) : [];
     const client = mail.clientId ?? input.sentKeys.get(mail.id) ?? null;

@@ -1,0 +1,57 @@
+/* ==========================================================================
+   Enrosed Mail, UX round: Claude from the writing bar (point 3), drawn in MailOverlay's layer: a popover with a pointer
+   on a desk, a half sheet on touch. Groups 12 apart; chips are the kit's (.mu-chip, pressed = accent); switches are
+   native checkboxes drawn as 44 x 26 toggles; one quiet rule line above "Schrijven". Carried by ClaudeSheet
+   (encapsulation off, lazy); every selector starts with app-claude-sheet. Prefix mcs-.
+   ========================================================================== */
+
+app-claude-sheet.mcs { display: grid; gap: var(--em-sp-12); padding: var(--em-sp-12) var(--em-sp-16) var(--em-sp-16); color: var(--em-c-ink);
+  font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-claude-sheet .mcs__group { display: grid; gap: var(--em-sp-6); min-width: 0; }
+app-claude-sheet .mcs__group--row { grid-template-columns: 1fr auto; align-items: center; }
+app-claude-sheet .mcs__label { color: var(--em-c-muted); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-claude-sheet .mcs__chips { display: flex; flex-wrap: wrap; gap: var(--em-sp-6); min-width: 0; }
+app-claude-sheet .mcs__chips .mu-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Andere…: a chip with the device's own list over it (invisible, the chip's size) */
+app-claude-sheet .mcs__other { position: relative; }
+app-claude-sheet .mcs__other select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+app-claude-sheet .mcs__other:has(select:focus-visible) { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-claude-sheet .mu-chip:focus-visible, app-claude-sheet .mcs__seg button:focus-visible, app-claude-sheet .mcs__sw input:focus-visible {
+  outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+
+/* ---- switches: a row each, the label left, a toggle right */
+app-claude-sheet .mcs__switches { display: grid; border-radius: var(--em-r-tint); background: var(--em-c-tile-on-theirs); }
+app-claude-sheet .mcs__sw { display: flex; align-items: center; gap: var(--em-sp-12); min-height: 40px; padding: 0 var(--em-sp-12); cursor: pointer; }
+app-claude-sheet .mcs__sw + .mcs__sw { border-top: 1px solid var(--em-c-hairline); }
+app-claude-sheet .mcs__sw > span { flex: 1; min-width: 0; }
+app-claude-sheet .mcs__sw.is-off { color: var(--em-c-faint); cursor: default; }
+app-claude-sheet .mcs__sw input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 13px;
+  background: var(--em-c-hairline-strong); cursor: inherit; transition: background-color var(--em-t-quick) var(--em-ease); }
+app-claude-sheet .mcs__sw input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--em-c-surface);
+  box-shadow: 0 1px 2px rgba(26, 22, 20, .2); transition: transform var(--em-t-quick) var(--em-ease); }
+app-claude-sheet .mcs__sw input:checked { background: var(--em-c-accent); }
+app-claude-sheet .mcs__sw input:checked::after { transform: translateX(18px); }
+app-claude-sheet .mcs__sw input:disabled { opacity: .5; }
+
+/* ---- u / je: a two-part segment */
+app-claude-sheet .mcs__seg { display: inline-flex; padding: 2px; border-radius: var(--em-r-capsule); background: var(--em-c-tile-on-theirs); }
+app-claude-sheet .mcs__seg button { min-width: 48px; height: 28px; padding: 0 var(--em-sp-12); border: 0; border-radius: var(--em-r-capsule); background: transparent;
+  color: var(--em-c-ink2); cursor: pointer; font: var(--em-fw-semibold) var(--em-fs-sub)/28px var(--em-font); }
+app-claude-sheet .mcs__seg button[aria-pressed='true'] { background: var(--em-c-surface); color: var(--em-c-ink); box-shadow: 0 1px 2px rgba(26, 22, 20, .12); }
+
+/* ---- the notes line, the rule and Schrijven */
+app-claude-sheet .mcs__hint { width: 100%; height: 40px; margin: 0; padding: 0 var(--em-sp-12); border: 1px solid var(--em-c-hairline-strong); border-radius: var(--em-r-tint);
+  background: var(--em-c-surface); color: var(--em-c-ink); outline: 0; font: inherit; }
+app-claude-sheet .mcs__hint:focus { border-color: var(--em-c-accent); }
+app-claude-sheet .mcs__hint::placeholder { color: var(--em-c-muted); opacity: 1; }
+app-mail-app:not(.mail--desk) app-claude-sheet .mcs__hint { height: 44px; font-size: var(--em-fs-body); }
+app-claude-sheet .mcs__foot { display: flex; align-items: center; gap: var(--em-sp-12); }
+app-claude-sheet .mcs__rule { flex: 1; min-width: 0; margin: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-claude-sheet .mcs__go { flex: none; }
+app-mail-app:not(.mail--desk) app-claude-sheet .mcs__go { min-height: 44px; }
+@media (hover: hover) {
+  app-claude-sheet .mcs__sw:not(.is-off):hover { background: var(--em-c-hover); }
+}
+/* A half sheet (touch) scrolls when it is short: "Schrijven" stays at its foot. */
+app-mail-app .mx-sheet[data-mode='half'] app-claude-sheet .mcs__foot { position: sticky; z-index: 1; bottom: 0; margin: 0 calc(-1 * var(--em-sp-16)) calc(-1 * var(--em-sp-16));
+  padding: var(--em-sp-12) var(--em-sp-16) var(--em-sp-16); border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }

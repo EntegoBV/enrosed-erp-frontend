@@ -11,7 +11,10 @@
    ========================================================================== */
 
 app-chat-composer.mc {
-  --mc-lines: var(--em-sz-composer-lines);
+  /* UX round, point 1: the text grows to 8 lines on touch (14 on a desk, at most 45 % of the chat pane), then scrolls;
+     pressed, it opens to 3 lines (compact 2, a desk 112 px). */
+  --mc-lines: 8;
+  --mc-open-h: calc(3 * var(--em-lh-body) + 2 * var(--mc-pad-y));
   --mc-pad-y: calc((var(--em-sz-composer) - var(--em-lh-body)) / 2);
   --mc-acc: var(--em-sz-accessory);
   /* The row's foot under the field: the margin and the bottom inset (the hosted pane pads the inset itself). */
@@ -29,8 +32,9 @@ app-mail-app.mail--desk app-chat-composer.mc {
    ERP's iOS app the pane already pads its foot by the native bars' inset. */
 app-mail-app:is(.is-kb, [data-hosted]) app-chat-composer.mc { padding-bottom: var(--em-sz-composer-margin); }
 app-mail-app.is-kb:not([data-hosted]) app-chat-composer.mc { --mc-foot: var(--em-sz-composer-margin); }
-/* Folded sideways (compact height): the text grows to two lines. */
-app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
+/* Folded sideways (compact height): the text grows to two lines and opens to two. */
+app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; --mc-open-h: calc(2 * var(--em-lh-body) + 2 * var(--mc-pad-y)); }
+app-mail-app.mail--desk app-chat-composer.mc { --mc-lines: 14; --mc-open-h: 112px; }
 /* The open Duo held sideways: the chat is the right page, which starts on the fold; nothing interactive within 12 px
    of it (--em-sz-duo-hinge-guard). */
 app-mail-app[data-layout='duo-side'] app-chat-composer.mc { left: var(--em-sz-duo-hinge-guard); }
@@ -45,7 +49,7 @@ app-chat-composer .mc__go {
     opacity var(--em-t-quick) var(--em-ease);
 }
 app-chat-composer :is(.mc__plus, .mc__go):active { transform: scale(var(--em-press-scale)); }
-app-chat-composer :is(.mc__plus, .mc__go, .mc__globe, .mc__x, .mc__act, .mc__fold, .mc__rcpt, .mc__filesline, .mc__tile-x):focus-visible {
+app-chat-composer :is(.mc__plus, .mc__go, .mc__globe, .mc__big, .mc__x, .mc__act, .mc__fold, .mc__rcpt, .mc__filesline, .mc__tile-x):focus-visible {
   outline: 2px solid var(--em-c-accent); outline-offset: 2px;
 }
 app-chat-composer .mc__go[data-go='send'] { border-color: transparent; background: var(--em-c-accent); color: var(--em-c-on-accent); }
@@ -73,18 +77,43 @@ app-chat-composer .mc__field {
   border-radius: var(--em-r-composer); pointer-events: auto; cursor: text;
   @include m-glass;
 }
+/* The text and what stands on it (the placeholder, a desk's ⤢ and its "⌘ Enter"), the field's last part. */
+app-chat-composer .mc__write { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; }
 app-chat-composer .mc__text {
   display: block; flex: 0 1 auto; width: 100%; min-width: 0; min-height: var(--em-sz-composer);
   max-height: calc(var(--mc-lines) * var(--em-lh-body) + 2 * var(--mc-pad-y));
   margin: 0; padding: var(--mc-pad-y) var(--em-sz-composer-field-pad-x); border: 0; border-radius: var(--em-r-composer); background: transparent;
   color: var(--em-c-ink); font: inherit; resize: none; outline: 0; overflow-y: auto; overscroll-behavior: contain; field-sizing: content;
-  scrollbar-width: thin;
+  scrollbar-width: thin; transition: min-height var(--em-t-settle) var(--em-ease);
 }
+/* Pressed (or holding text, or Claude's sheet open): open to its lines; an empty field at rest is the one row again. */
+app-chat-composer.mc.is-open .mc__text { min-height: var(--mc-open-h); }
+app-mail-app.mail--desk app-chat-composer .mc__text { max-height: min(calc(var(--mc-lines) * var(--em-lh-body) + 2 * var(--mc-pad-y)), calc(var(--mc-pane, 100vh) * .45)); }
+/* A desk's large writing panel: about 70 % of the chat pane, within the field's own cap. */
+app-chat-composer.mc.is-large .mc__text { --mc-large: min(calc(var(--mc-pane, 100vh) * .7), calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 120px - var(--mc-foot)));
+  min-height: var(--mc-large); max-height: var(--mc-large); }
 app-chat-composer .mc__text.has-globe { padding-right: calc(var(--em-sz-composer-field-pad-x) + 32px); }
+app-chat-composer .mc__text.has-big { padding-right: calc(var(--em-sz-composer-field-pad-x) + 24px); }
 app-chat-composer .mc__ph {
-  position: absolute; left: 0; right: 0; bottom: 0; height: var(--em-sz-composer); padding: var(--mc-pad-y) var(--em-sz-composer-field-pad-x);
+  position: absolute; left: 0; right: 0; top: 0; height: var(--em-sz-composer); padding: var(--mc-pad-y) var(--em-sz-composer-field-pad-x);
   overflow: hidden; color: var(--em-c-ink2); white-space: nowrap; text-overflow: ellipsis; pointer-events: none;
 }
+app-chat-composer .mc__text.has-big ~ .mc__ph { padding-right: calc(var(--em-sz-composer-field-pad-x) + 24px); }
+/* ⤢ / ⤡ in the field's top right corner (a desk, while the field is open) */
+app-chat-composer .mc__big {
+  position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--em-c-muted); cursor: pointer; animation: mc-in var(--em-t-quick) var(--em-ease);
+}
+app-chat-composer .mc__big svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+app-chat-composer .mc__big[aria-pressed='true'] { color: var(--em-c-accent-deep); }
+/* "⌘ Enter" in the field's foot, quiet: a line of its own under the text (scrolled text never runs under it) */
+app-chat-composer .mc__hint {
+  flex: none; margin-top: -8px; padding: 0 var(--em-sz-composer-field-pad-x) 6px; color: var(--em-c-faint); text-align: right; pointer-events: none;
+  font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); animation: mc-in var(--em-t-quick) var(--em-ease);
+}
+app-chat-composer .mc__text.has-globe ~ .mc__hint { padding-right: calc(var(--em-sz-composer-field-pad-x) + 32px); }
+@keyframes mc-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { app-chat-composer .mc__text { transition: none; } }
 app-chat-composer .mc__text:read-only { color: var(--em-c-ink2); }
 /* The globe: inside the field's end, on the last line. */
 app-chat-composer .mc__globe {
@@ -92,6 +121,7 @@ app-chat-composer .mc__globe {
   background: transparent; color: var(--em-c-ink2); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 app-chat-composer .mc__globe:disabled { color: var(--em-c-faint); cursor: progress; }
+app-chat-composer .mc__spark-in { color: var(--em-c-accent-deep); }
 app-chat-composer .mc__subject {
   flex: none; width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x); border: 0; border-bottom: 1px solid rgba(26, 22, 20, .08);
   border-radius: var(--em-r-composer) var(--em-r-composer) 0 0; background: transparent; color: var(--em-c-ink); outline: 0;
@@ -184,7 +214,8 @@ app-chat-composer .mc__fold {
 }
 app-chat-composer .mc__fold::after { content: ''; position: absolute; inset: calc((22px - var(--em-sz-hit)) / 2) -6px; }
 @media (hover: hover) {
-  app-chat-composer :is(.mc__globe, .mc__x):hover { background: var(--em-c-hover); color: var(--em-c-ink); }
+  app-chat-composer :is(.mc__globe, .mc__x, .mc__big):hover { background: var(--em-c-hover); color: var(--em-c-ink); }
+  app-chat-composer .mc__spark-in:hover { color: var(--em-c-accent-deep); }
   app-chat-composer :is(.mc__rcpt, button.mc__filesline):hover { color: var(--em-c-ink); }
   app-chat-composer .mc__act:hover { text-decoration: underline; }
   app-chat-composer .mc__tile-x:hover { background: var(--em-c-ink); }

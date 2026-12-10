@@ -1,0 +1,276 @@
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MailLayout } from '../mail-layout';
+import type { Signal } from '@angular/core';
+import type { AiLanguage, AiOptions, AiTask } from '../data/ai-api';
+import { MailIcon } from '../ui/mail-icon';
+
+/** What the sheet hands back: the writing bar makes the call and puts the result in the field (as round 9's concept). */
+export interface ClaudeChoice {
+  task: AiTask;
+  language: AiLanguage;
+  /** Two letters: the language picked under "Andere…", else the one MAIL or CUSTOMER stands for (null when unknown). */
+  code: string | null;
+  formal: boolean;
+  useHistory: boolean;
+  useErp: boolean;
+  useNotes: boolean;
+  /** "Wat moet erin?" (an empty field only). */
+  hint: string;
+}
+
+/** What the sheet reads on the writing bar (ChatComposer is this; a type, so the two files make no cycle). */
+export interface ClaudeSheetHost {
+  readonly body: Signal<string>;
+  /** There is an incoming mail to answer: "Antwoord schrijven" is offered. */
+  readonly canAnswer: Signal<boolean>;
+  /** The server knows the new choices (capability `ai-options`); without, the sheet asks only what round 9 can do. */
+  readonly claudeFull: Signal<boolean>;
+  /** The languages the client can tell by itself (the chat row's, the newest incoming mail read by guessLanguage). */
+  readonly claudeLanguages: Signal<{ mail: string | null; customer: string | null }>;
+  /** The server's choices for this conversation, asked before the sheet opens (null: not known). */
+  readonly claudeOptions: Signal<AiOptions | null>;
+  /** Who is signed in: the choices are remembered per user on this device. */
+  readonly claudeUser: Signal<string | null>;
+  claudeWrite(choice: ClaudeChoice): void;
+}
+
+/** What is remembered per user on this device: Taal, the switches and Aanspreken (never Wat). */
+interface Remembered {
+  language?: AiLanguage;
+  code?: string | null;
+  formal?: boolean;
+  useHistory?: boolean;
+  useErp?: boolean;
+  useNotes?: boolean;
+}
+
+/** The languages "Andere…" lists when the server gives none (the server's list, plan 7.1), names in Dutch. */
+export const AI_LANGUAGES: readonly { code: string; name: string }[] = [
+  { code: 'nl', name: 'Nederlands' }, { code: 'en', name: 'Engels' }, { code: 'fr', name: 'Frans' }, { code: 'de', name: 'Duits' },
+  { code: 'es', name: 'Spaans' }, { code: 'it', name: 'Italiaans' }, { code: 'pt', name: 'Portugees' }, { code: 'pl', name: 'Pools' },
+  { code: 'tr', name: 'Turks' }, { code: 'el', name: 'Grieks' },
+];
+
+/** "Duits" for de; the code in capitals for one the list does not name; null without one. */
+export function languageName(code: string | null | undefined, list: readonly { code: string; name: string }[] = AI_LANGUAGES): string | null {
+  if (!code) return null;
+  const lower = code.toLowerCase();
+  return list.find((entry) => entry.code === lower)?.name ?? AI_LANGUAGES.find((entry) => entry.code === lower)?.name ?? code.toUpperCase();
+}
+
+const STORE_PREFIX = 'enrosed.mail.claude.v1.';
+
+const TASKS: readonly { id: AiTask; label: string }[] = [
+  { id: 'IMPROVE', label: 'Verbeteren' }, { id: 'SHORTER', label: 'Korter' }, { id: 'FORMAL', label: 'Formeler' },
+  { id: 'FRIENDLY', label: 'Vriendelijker' }, { id: 'TRANSLATE', label: 'Vertalen' }, { id: 'REPLY', label: 'Antwoord schrijven' },
+];
+
+/**
+ * Claude, from the writing bar (UX round, point 3; plan section 3): a popover at its button on a desk, a half sheet on
+ * touch (MailOverlay). Wat (one choice), Taal (the mail's, the customer's when it differs, another), Mag gebruiken (three
+ * switches, greyed when the server says a block holds nothing), Aanspreken (u / je), an optional line of notes, and
+ * "Schrijven". Nothing is sent by Claude: the result lands in the field. Lazy: the bar opens it through @defer.
+ */
+@Component({
+  selector: 'app-claude-sheet',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  imports: [MailIcon],
+  styleUrl: './claude-sheet.scss',
+  template: `
+    <div class="mcs__group" role="radiogroup" aria-label="Wat">
+      <span class="mcs__label" aria-hidden="true">Wat</span>
+      <div class="mcs__chips">
+        @for (task of tasks(); track task.id) {
+          <button class="mu-chip" type="button" role="radio" [attr.aria-pressed]="task.id === chosenTask()" [attr.aria-checked]="task.id === chosenTask()"
+                  (click)="task$.set(task.id)">{{ task.label }}</button>
+        }
+      </div>
+    </div>
+    @if (languageShown()) {
+      <div class="mcs__group" role="radiogroup" aria-label="Taal">
+        <span class="mcs__label" aria-hidden="true">Taal</span>
+        <div class="mcs__chips">
+          @for (option of languageOptions(); track option.id) {
+            @if (option.id === 'OTHER') {
+              <!-- Andere…: the device's own list (a picker on touch), so the sheet keeps its size. -->
+              <label class="mu-chip mcs__other" [attr.aria-pressed]="chosenLanguage() === 'OTHER'">{{ option.label }}
+                <select aria-label="Andere taal" (change)="pickOther($any($event.target).value)">
+                  <option value="" [selected]="!code() || chosenLanguage() !== 'OTHER'" disabled>Andere taal</option>
+                  @for (entry of otherList(); track entry.code) { <option [value]="entry.code" [selected]="chosenLanguage() === 'OTHER' && entry.code === code()">{{ entry.name }}</option> }
+                </select></label>
+            } @else {
+              <button class="mu-chip" type="button" role="radio" [attr.aria-pressed]="option.id === chosenLanguage()" [attr.aria-checked]="option.id === chosenLanguage()"
+                      (click)="pickLanguage(option.id)">{{ option.label }}</button>
+            }
+          }
+        </div>
+      </div>
+    }
+    @if (full()) {
+      <!-- (shown for every task: the popover keeps the size it was placed with) -->
+      <div class="mcs__group">
+        <span class="mcs__label">Mag gebruiken</span>
+        <div class="mcs__switches">
+          <label class="mcs__sw"><span>Eerdere mails</span>
+            <input type="checkbox" role="switch" [checked]="useHistory()" (change)="useHistory.set($any($event.target).checked)" /></label>
+          <label class="mcs__sw" [class.is-off]="!erpHas()"><span>ERP-gegevens</span>
+            <input type="checkbox" role="switch" [checked]="useErp() && erpHas()" [disabled]="!erpHas()" (change)="useErp.set($any($event.target).checked)" /></label>
+          <label class="mcs__sw" [class.is-off]="!notesHas()"><span>Interne notities</span>
+            <input type="checkbox" role="switch" [checked]="useNotes() && notesHas()" [disabled]="!notesHas()" (change)="useNotes.set($any($event.target).checked)" /></label>
+        </div>
+      </div>
+      <div class="mcs__group mcs__group--row" role="radiogroup" aria-label="Aanspreken">
+        <span class="mcs__label" aria-hidden="true">Aanspreken</span>
+        <div class="mcs__seg">
+          <button type="button" role="radio" [attr.aria-pressed]="formal()" [attr.aria-checked]="formal()" (click)="formal.set(true)">u</button>
+          <button type="button" role="radio" [attr.aria-pressed]="!formal()" [attr.aria-checked]="!formal()" (click)="formal.set(false)">je</button>
+        </div>
+      </div>
+    }
+    @if (!hasText()) {
+      <input class="mcs__hint" type="text" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
+             [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="write()" />
+    }
+    <div class="mcs__foot">
+      <p class="mcs__rule">Verzint geen prijzen of data; open plekken staan tussen [ ].</p>
+      <button class="mu-btn mu-btn--accent mcs__go" type="button" [disabled]="!ready()" (click)="write()">
+        <app-mail-icon name="sparkle" [size]="18" />Schrijven</button>
+    </div>
+  `,
+  host: { class: 'mcs' },
+})
+export class ClaudeSheet {
+
+  readonly bar = input.required<ClaudeSheetHost>();
+
+  /** The server's choices for this conversation (capability `ai-options`), asked by the bar before it opened this. */
+  readonly options = computed<AiOptions | null>(() => (this.full() ? this.bar().claudeOptions() : null));
+  readonly task$ = signal<AiTask | null>(null);
+  readonly language = signal<AiLanguage>('MAIL');
+  readonly code = signal<string | null>(null);
+  readonly formal = signal(true);
+  readonly useHistory = signal(true);
+  readonly useErp = signal(true);
+  readonly useNotes = signal(true);
+  readonly hint = signal('');
+
+  readonly full = computed(() => this.bar().claudeFull());
+  readonly hasText = computed(() => !!this.bar().body().trim());
+  /** Wat: an empty field writes an answer; with text, the text can be reworked (round 9's server: an answer, or Vertalen). */
+  readonly tasks = computed(() => {
+    const answer = this.bar().canAnswer();
+    if (!this.hasText()) return TASKS.filter((task) => task.id === 'REPLY');
+    /* Round 9's server: an answer, or the field's own translation into a language other than Dutch that is known. */
+    const foreign = [this.mailCode(), this.customerCode()].some((code) => !!code && code !== 'nl');
+    const offered = this.full() ? TASKS : TASKS.filter((task) => (task.id === 'TRANSLATE' && foreign) || task.id === 'REPLY');
+    return offered.filter((task) => task.id !== 'REPLY' || answer);
+  });
+  readonly chosenTask = computed<AiTask>(() => {
+    const tasks = this.tasks();
+    const chosen = this.task$();
+    if (chosen && tasks.some((task) => task.id === chosen)) return chosen;
+    return tasks.some((task) => task.id === 'IMPROVE') ? 'IMPROVE' : tasks[0]?.id ?? 'REPLY';
+  });
+
+  /** The mail's and the customer's language: the server's, else what the client tells by itself. */
+  private readonly mailCode = computed(() => (this.options()?.mailLanguage ?? this.bar().claudeLanguages().mail)?.toLowerCase() || null);
+  private readonly customerCode = computed(() => {
+    const options = this.options();
+    return ((options ? options.customerLanguage : null) ?? this.bar().claudeLanguages().customer)?.toLowerCase() || null;
+  });
+  private readonly list = computed(() => this.options()?.languages?.length ? this.options()!.languages : AI_LANGUAGES);
+  readonly otherList = computed(() => this.list());
+  /** Round 9's server writes an answer only in the mail's language: then the Taal row is left out for an answer. */
+  readonly languageShown = computed(() => this.full() || this.chosenTask() === 'TRANSLATE');
+  readonly languageOptions = computed(() => {
+    const mail = this.mailCode();
+    const customer = this.customerCode();
+    const name = (code: string | null): string | null => languageName(code, this.list());
+    const options: { id: AiLanguage; label: string }[] = [{ id: 'MAIL', label: mail ? `Taal van de mail · ${name(mail)}` : 'Taal van de mail' }];
+    if (customer && customer !== mail) options.push({ id: 'CUSTOMER', label: `Taal van de klant · ${name(customer)}` });
+    /* Round 9's Vertalen goes into a language other than Dutch only. */
+    if (!this.full() && this.chosenTask() === 'TRANSLATE') return options.filter((option) => (option.id === 'MAIL' ? mail : customer) !== 'nl');
+    if (this.full()) {
+      const other = this.language() === 'OTHER' ? name(this.code()) : null;
+      options.push({ id: 'OTHER', label: other ? `Andere · ${other}` : 'Andere…' });
+    }
+    return options;
+  });
+  readonly chosenLanguage = computed<AiLanguage>(() => {
+    const chosen = this.language();
+    const options = this.languageOptions();
+    return options.some((option) => option.id === chosen) ? chosen : options[0]?.id ?? 'MAIL';
+  });
+  readonly erpHas = computed(() => this.options()?.hasErpFacts !== false);
+  readonly notesHas = computed(() => this.options()?.hasNotes !== false);
+  /** Schrijven: a picked language must be named; a translation needs a language the client knows. */
+  readonly ready = computed(() => {
+    if (this.chosenLanguage() === 'OTHER' && !this.code()) return false;
+    if (this.chosenTask() === 'TRANSLATE') return !!this.languageCode();
+    return true;
+  });
+  private readonly languageCode = computed(() => {
+    const language = this.chosenLanguage();
+    return language === 'OTHER' ? this.code() : language === 'CUSTOMER' ? this.customerCode() : this.mailCode();
+  });
+
+  private owner: string | null = null;
+
+  constructor() {
+    /* With a pointer and an empty field the notes line takes the cursor (Enter writes); on touch no keyboard comes up by itself. */
+    const layout = inject(MailLayout);
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    afterNextRender(() => {
+      if (layout.pointer()) host.nativeElement.querySelector<HTMLInputElement>('.mcs__hint')?.focus({ preventScroll: true });
+    });
+    effect(() => {
+      const user = this.bar().claudeUser();
+      untracked(() => this.read(user));
+    });
+  }
+
+  pickLanguage(id: AiLanguage): void {
+    this.language.set(id);
+  }
+
+  /** A language from Andere's list. */
+  pickOther(code: string): void {
+    if (!/^[a-z]{2}$/.test(code)) return;
+    this.code.set(code);
+    this.language.set('OTHER');
+  }
+
+  /** Schrijven: the choice is remembered (Taal, switches, Aanspreken) and handed to the bar, which closes the sheet. */
+  write(): void {
+    if (!this.ready()) return;
+    const language = this.chosenLanguage();
+    const choice: ClaudeChoice = {
+      task: this.chosenTask(), language, code: this.languageCode(), formal: this.formal(),
+      useHistory: this.useHistory(), useErp: this.useErp() && this.erpHas(), useNotes: this.useNotes() && this.notesHas(), hint: this.hasText() ? '' : this.hint().trim(),
+    };
+    this.remember({ language, code: language === 'OTHER' ? this.code() : null, formal: this.formal(), useHistory: this.useHistory(), useErp: this.useErp(), useNotes: this.useNotes() });
+    this.bar().claudeWrite(choice);
+  }
+
+  private read(user: string | null): void {
+    this.owner = user;
+    let kept: Remembered = {};
+    try {
+      kept = user ? JSON.parse(localStorage.getItem(STORE_PREFIX + user) ?? '{}') as Remembered : {};
+    } catch { /* unreadable or blocked: the defaults */ }
+    this.language.set(kept.language === 'CUSTOMER' || kept.language === 'OTHER' ? kept.language : 'MAIL');
+    this.code.set(typeof kept.code === 'string' && /^[a-z]{2}$/.test(kept.code) ? kept.code : null);
+    this.formal.set(kept.formal !== false);
+    this.useHistory.set(kept.useHistory !== false);
+    this.useErp.set(kept.useErp !== false);
+    this.useNotes.set(kept.useNotes !== false);
+  }
+
+  private remember(kept: Remembered): void {
+    if (!this.owner) return;
+    try {
+      localStorage.setItem(STORE_PREFIX + this.owner, JSON.stringify(kept));
+    } catch { /* storage full or blocked: the choice holds for this opening only */ }
+  }
+}

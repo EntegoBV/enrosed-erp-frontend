@@ -85,7 +85,8 @@
                       <span class="mb__card-time">{{ item.time }}</span>
                     </span>
                     <b class="mb__card-title">{{ item.mail.subject || '(geen onderwerp)' }}</b>
-                    <span class="mb__card-line">{{ item.mail.summary || firstLine(item.text) }}</span>
+                    <span class="mb__card-line">{{ cardWords(item) }}</span>
+                    @if (clamped().has(item.key)) { <span class="mb__card-more" aria-hidden="true">Lees meer</span> }
                   </button>
                 </article>
               } @else if (item.kind === 'mail' || item.kind === 'pending') {
