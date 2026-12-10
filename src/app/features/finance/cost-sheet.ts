@@ -310,7 +310,7 @@ export class CostSheet {
   private readonly noInvoiceHand = signal(false);
   /** A new cost that still needs its document, whatever its regime. */
   private readonly needsDocument = computed(() => !this.draft().id && !this.state.costStatementDocument() && !this.bankCreatePending()
-    && !this.pending().length && !this.attached().length);
+    && !this.pending().length && !this.attached().length && !this.state.costCarriedDocuments().length);
   readonly documentMissing = computed(() => this.needsDocument() && !(this.draft().vatRegime === 'NO_INVOICE' && this.noInvoiceHand()));
   readonly documentNote = computed(() => (this.draft().vatRegime === 'NO_INVOICE' ? CONFIRM_NO_INVOICE : NEEDS_DOCUMENT));
   /** A "Bonnetje zonder factuur" that did not come from his hand reads unconfirmed, so its Klopt is his choice. */
@@ -337,6 +337,7 @@ export class CostSheet {
   });
   readonly pendingNote = computed(() => {
     const files = this.pending();
+    if (!files.length && !this.draft().id && this.state.costCarriedDocuments().length) return 'De factuur van het origineel gaat mee';
     if (!files.length || this.draft().id) return '';
     const photos = files.every((file) => file.type.startsWith('image/'));
     if (files.length === 1) return `1 ${photos ? 'foto' : 'bestand'} gaat mee bij het boeken`;

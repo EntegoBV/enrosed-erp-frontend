@@ -258,15 +258,20 @@ export class BankAssistState {
 
   private readonly dismissed = signal<readonly string[]>(readJson<string[]>('local', ODDITIES_KEY, []).filter((id) => typeof id === 'string'));
   private readonly allOddities = computed(() => {
-    const recurringLines = new Set<number>(), containerLines = new Set<number>();
+    const recurringLines = new Set<number>(), containerLines = new Set<number>(), names = new Map<number, string>();
     for (const cost of this.state.costs()) {
+      if (cost.party?.trim()) {
+        if (cost.bankStatementLineId != null) names.set(cost.bankStatementLineId, cost.party);
+        for (const payment of cost.payments ?? []) if (payment.bankStatementLineId != null) names.set(payment.bankStatementLineId, cost.party);
+      }
       if (!cost.recurringCostId) continue;
       if (cost.bankStatementLineId != null) recurringLines.add(cost.bankStatementLineId);
       for (const payment of cost.payments ?? []) if (payment.bankStatementLineId != null) recurringLines.add(payment.bankStatementLineId);
     }
     for (const payment of this.state.payments()) if (payment.bankStatementLineId != null) containerLines.add(payment.bankStatementLineId);
     return bankOddities({ today: this.state.today(), lines: this.activeLines(), lineDay: (line) => this.state.lineDay(line), recurringLineIds: recurringLines,
-      containerLineIds: containerLines, recurringNames: this.state.recurring().flatMap((row) => [row.name, row.party ?? '']).filter(Boolean) });
+      containerLineIds: containerLines, recurringNames: this.state.recurring().flatMap((row) => [row.name, row.party ?? '']).filter(Boolean),
+      nameOf: (line) => names.get(line.id) ?? (this.proposalFor(line.id)?.merchant || null) });
   });
   /** At most three, without the ones he called right. */
   readonly oddities = computed<BankOddity[]>(() => {

@@ -47,6 +47,8 @@ export interface OdditiesInput {
   containerLineIds: ReadonlySet<number>;
   /** The names and parties of his vaste kosten. */
   recurringNames: readonly string[];
+  /** A readable name for a line when one is known (the Aan wie of its cost); else the bank's title. */
+  nameOf?: (line: BankStatementLine) => string | null | undefined;
 }
 
 export const DOUBLE_DAYS = 10;
@@ -94,7 +96,7 @@ export function bankOddities(input: OdditiesInput): BankOddity[] {
   const recentFrom = addDays(today, -RECENT_DAYS);
   const rows: Row[] = input.lines
     .filter((line) => line.amountEur < 0 && !line.classification && !line.ticaSettlementId)
-    .map((line) => ({ line, key: counterpartyKey(line), day: input.lineDay(line), cents: -cents(line.amountEur), name: bankTextOf(line).title }))
+    .map((line) => ({ line, key: counterpartyKey(line), day: input.lineDay(line), cents: -cents(line.amountEur), name: input.nameOf?.(line)?.trim() || bankTextOf(line).title }))
     .filter((row) => !!row.key && row.cents > 0 && row.day <= today)
     .sort((left, right) => left.day.localeCompare(right.day) || left.line.id - right.line.id);
   const byKey = new Map<string, Row[]>();
