@@ -13,6 +13,7 @@ import { FinanceSectionApi } from './finance-section';
 import { FINANCE_TABS, financeNavOf } from './finance-sections';
 import { FinanceState } from './finance-state';
 import { InvoiceReadingState } from './invoice-reading-state';
+import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 
 type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 'party' | 'fair' | 'sync';
@@ -77,6 +78,9 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
             <button class="wk-btn fin-toolbar__sync" type="button" [class.is-busy]="sync.syncing()" [disabled]="sync.busy() || !sync.ready()" aria-label="Transacties ophalen"
                     [attr.title]="sync.ready() ? 'Transacties ophalen' : 'De Odoo-verbinding is nog niet klaar'" (click)="sync.syncBank()"><app-icon name="download" [size]="16" /><span class="fin-toolbar__label">{{ sync.syncing() ? 'Ophalen…' : compact() ? 'Ophalen' : 'Transacties ophalen' }}</span></button>
           }
+          @if (transactions() && mail?.lineTargets()?.length) {
+            <button class="wk-btn wk-btn--ghost wk-btn--icon" type="button" aria-label="Facturen zoeken in mail" title="Facturen zoeken in mail" (click)="mail?.openBatch('line')"><app-icon name="mail" [size]="18" /></button>
+          }
           @if (state.location().view === 'bank') {
             <button class="wk-btn wk-btn--ghost wk-btn--icon" type="button" aria-label="Hoe werkt je banksaldo?" title="Hoe werkt je banksaldo?" (click)="state.helpOpen.set(true)"><app-icon name="info" [size]="18" /></button>
           }
@@ -99,6 +103,8 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
 export class FinanceToolbar {
   private readonly reading = inject(InvoiceReadingState);
   private readonly assist = inject(BankAssistState, { optional: true });
+  /** "Facturen zoeken in mail" on Transacties (2026-12-10). */
+  readonly mail = inject(MailInvoiceState, { optional: true });
   readonly state = inject(FinanceState);
   readonly sync = inject(OdooSyncState);
   readonly section = input<FinanceSectionApi | null>(null);

@@ -20,6 +20,7 @@ import { expenseOf, quarterOf } from './finance-metrics';
 import { periodRange } from './finance-sections';
 import { FinanceState } from './finance-state';
 import { KaslijnCard } from './kaslijn-card';
+import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 import { VooruitblikEquation } from './vooruitblik-equation';
 
@@ -142,7 +143,8 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
                       <span [class]="'fin-attention__icon ' + toneClass(item)"><app-icon [name]="iconOf(item)" [size]="16" /></span>
                       <span class="fin-attention__text"><b>{{ item.title }}</b><small>{{ item.detail }}</small>
                         @if (item.split) { <small class="fin-attention__amount">{{ splitText(item) }}</small> }
-                        @else if (item.amountEur !== null) { <small class="fin-attention__amount">{{ item.amountEur | eur }}</small> }</span>
+                        @else if (item.amountEur !== null) { <small class="fin-attention__amount">{{ item.amountEur | eur }}</small> }
+                        @if (mailKind(item); as kind) { <button class="wk-link fin-attention__mail" type="button" (click)="mail?.openBatch(kind)"><app-icon name="mail" [size]="13" />Zoek in mail</button> }</span>
                       @if (trailVerb(item); as verb) {
                         <button class="wk-btn wk-btn--sm fin-attention__act" type="button" [disabled]="item.action === 'book' && state.booking()" (click)="act(item)">{{ verb }}</button>
                       } @else { <app-icon class="fin-attention__chev" name="chevron-right" [size]="15" /> }
@@ -253,6 +255,14 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
               <span class="ios-cell__trail"><span class="ios-cell__value">{{ phoneTrail(item) }}</span></span>
               <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
             </button>
+            @if (mailKind(item); as kind) {
+              <!-- Zoek in mail (2026-12-10): the invoices of these transactions or costs, one search after another; nothing is booked. -->
+              <button class="ios-cell" type="button" (click)="mail?.openBatch(kind)">
+                <span class="ios-cell__lead"><span class="ios-tile ios-tile--lg ios-tile--soft tone-blue"><app-icon name="mail" [size]="18" /></span></span>
+                <span class="ios-cell__body"><span class="ios-cell__title">Facturen zoeken in mail</span></span>
+                <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+              </button>
+            }
           } @empty {
             @if (!oddCount()) {
               <div class="ios-cell"><span class="ios-cell__lead"><span class="ios-tile ios-tile--lg tone-ok"><app-icon name="tick" [size]="18" /></span></span><span class="ios-cell__body"><span class="ios-cell__title">Alles bijgewerkt</span></span></div>
@@ -314,6 +324,9 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
       }
     }
   `,
+  styles: `
+    .fin-attention__mail { position: relative; z-index: 1; justify-self: start; margin-top: 2px; pointer-events: auto; font-size: 12px; }
+  `,
 })
 export class BankCockpit {
   readonly state = inject(FinanceState);
@@ -321,6 +334,13 @@ export class BankCockpit {
   private readonly router = inject(Router);
   readonly movementPanel = viewChild(BankMovementPanel);
   private readonly assist = inject(BankAssistState, { optional: true });
+  /** Zoek in mail (2026-12-10) on "nog te koppelen" (the outgoing ones) and "kosten zonder factuur of bon". */
+  readonly mail = inject(MailInvoiceState, { optional: true });
+  mailKind(item: AttentionItem): 'line' | 'cost' | null {
+    if (item.kind === 'unlinked-incoming') return this.mail?.lineTargets().length ? 'line' : null;
+    if (item.kind === 'costs-without-document') return this.mail?.costTargets().length ? 'cost' : null;
+    return null;
+  }
   /** The Opvallend rows below the attention list: with any, "Alles bijgewerkt" steps aside. */
   readonly oddCount = computed(() => this.assist?.oddities().length ?? 0);
   /** "Toon alle n" unfolds the list; "Toon minder" folds it back to the first rows. */

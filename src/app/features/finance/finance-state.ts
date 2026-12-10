@@ -1169,6 +1169,7 @@ export class FinanceState {
       ...regimeItems,
       { id: 'duplicate', label: 'Dupliceren', iconName: 'copy' },
       { id: 'document', label: 'Document toevoegen…', iconName: 'clip' },
+      ...(this.mailCostSearch() && cost.id && cost.party?.trim() && !this.attachmentsFor(cost.id).length ? [{ id: 'mail', label: 'Zoek in mail', iconName: 'mail' }] : []),
       { id: 'amount', label: 'Kopieer bedrag', iconName: 'copy' },
       { id: 'delete', label: 'Verwijderen', iconName: 'trash', danger: true, divider: true },
     ];
@@ -1181,6 +1182,7 @@ export class FinanceState {
       else if (id === 'regime-pick') this.openCost(cost, [], { regime: true });
       else if (id === 'duplicate') this.duplicateCost(cost);
       else if (id === 'document') void this.pickFiles().then((files) => this.attach(cost.id!, files));
+      else if (id === 'mail') this.mailCostSearch()?.(cost);
       else if (id === 'amount') void this.copyAmount(cashTotalOf(cost));
       else if (id === 'delete') this.deleteCost(cost);
     } });
@@ -1234,6 +1236,8 @@ export class FinanceState {
   readonly costBankCreateConflict = signal('');
   /** Files picked before the cost exists (the '+' photo, a drop); they go up after the first save. */
   readonly costFiles = signal<File[]>([]);
+  /** "Zoek in mail" on a cost (2026-12-10): set by MailInvoiceState while the server can search his mail; the cost menu offers it. */
+  readonly mailCostSearch = signal<((cost: CompanyCost) => void) | null>(null);
   private duplicating = false;
 
   /** The cost form; `regime: true` opens it on the Btw-regeling disclosure. */

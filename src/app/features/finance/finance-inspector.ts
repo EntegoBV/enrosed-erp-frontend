@@ -15,6 +15,8 @@ import { dayMonth, dayMonthYear } from './finance-format';
 import { REVERSE_CHARGE, acquisitionValueOf, cashTotalOf, expenseOf, intervalLabel, isInvestment, monthlyEquivalentEur, occurrencesBetween, addDays, openOf, paidOf, regimeLabel, revisionUntil, vatOf } from './finance-metrics';
 import { FinanceState, InspectTarget, formatEuro } from './finance-state';
 import { incomingPurposeLabel, paymentMomentLabel, uniqueIncomingPayments } from './incoming-money';
+import { MailInvoiceCard } from './mail-invoice-cards';
+import { MailInvoiceState } from './mail-invoice-state';
 import { daysBetween } from './payables';
 
 const STATUS_LABEL: Readonly<Record<string, string>> = { CONCEPT: 'Concept', BESTELD: 'Besteld', ONDERWEG: 'Onderweg', ONTVANGEN: 'Ontvangen' };
@@ -32,7 +34,7 @@ const DAY = 86_400_000;
   selector: 'app-finance-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
-  imports: [RouterLink, Icon, EurPipe, Skeleton, CostPaymentsSection, ContainerPaymentTreeView],
+  imports: [RouterLink, Icon, EurPipe, Skeleton, CostPaymentsSection, ContainerPaymentTreeView, MailInvoiceCard],
   template: `
     @let t = target();
     @if (layout() === 'foot') {
@@ -118,7 +120,10 @@ const DAY = 86_400_000;
               @if (layout() === 'pane') {
                 <div class="fin-dropzone" [class.is-over]="dropping()">
                   <span>{{ state.uploading() ? 'Opladen…' : 'Sleep een factuur of bon hierheen' }}</span>
-                  <button class="wk-btn wk-btn--sm" type="button" [disabled]="state.uploading()" (click)="addDocument(cost.id!)"><app-icon name="plus" [size]="14" />Document</button>
+                  <span class="fin-dropzone__acts">
+                    @if (mailOffered()) { <button class="wk-btn wk-btn--sm" type="button" [disabled]="mailBusy()" (click)="mail?.searchCost(cost)"><app-icon name="mail" [size]="14" />Zoek in mail</button> }
+                    <button class="wk-btn wk-btn--sm" type="button" [disabled]="state.uploading()" (click)="addDocument(cost.id!)"><app-icon name="plus" [size]="14" />Document</button>
+                  </span>
                 </div>
               } @else {
                 <div class="fin-doc-buttons">
@@ -126,9 +131,12 @@ const DAY = 86_400_000;
                     <input class="fin-hidden" type="file" accept="image/*" capture="environment" [disabled]="state.uploading()" (change)="picked($event, cost.id!)" /></label>
                   <label class="ios-capsule ios-capsule--tinted"><app-icon name="document" [size]="18" />Bestand kiezen
                     <input class="fin-hidden" type="file" multiple accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" [disabled]="state.uploading()" (change)="picked($event, cost.id!)" /></label>
+                  @if (mailOffered()) { <button class="ios-capsule ios-capsule--tinted" type="button" [disabled]="mailBusy()" (click)="mail?.searchCost(cost)"><app-icon name="mail" [size]="18" />Zoek in mail</button> }
                 </div>
                 @if (state.uploading()) { <p class="fin-hint" role="status">Opladen…</p> }
               }
+              <!-- Zoek in mail (2026-12-10): the mails of this cost's Aan wie around its date; Toevoegen hangs the file on it. -->
+              @if (mail && !documents().length) { <app-mail-invoice-card class="fin-insp-mail" [searchKey]="'cost:' + cost.id" [cost]="cost" /> }
             </section>
             @if (cost.notes) { <section class="wk-section"><h3 class="wk-section__title">Notities</h3><p class="fin-notes">{{ cost.notes }}</p></section> }
             @if (layout() === 'pane') {
@@ -237,6 +245,10 @@ const DAY = 86_400_000;
       }
     }
   `,
+  styles: `
+    .fin-dropzone__acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+    .fin-insp-mail { margin-top: 10px; }
+  `,
 })
 export class FinanceInspector {
   readonly state = inject(FinanceState);
@@ -248,6 +260,13 @@ export class FinanceInspector {
 
   readonly cost = computed(() => this.target().kind === 'cost' ? this.state.costs().find((row) => row.id === this.target().id) ?? null : null);
   readonly documents = computed(() => this.state.attachmentsFor(this.cost()?.id));
+  /** Zoek in mail (provided by CostsPage): on a cost without a document whose Aan wie gives words to search with. */
+  readonly mail = inject(MailInvoiceState, { optional: true });
+  readonly mailOffered = computed(() => {
+    const cost = this.cost();
+    return !!cost?.id && !cost.ticaSettlementId && !this.documents().length && !!this.mail?.available() && this.mail.costWords(cost.party).length > 0;
+  });
+  readonly mailBusy = computed(() => this.mail?.entry(`cost:${this.cost()?.id}`)?.status === 'searching');
   readonly container = computed<PurchaseOrderView | null>(() => this.target().kind === 'container'
     ? this.state.purchaseViews().find((view) => view.order.id === this.target().id) ?? null : null);
   readonly invoice = computed(() => this.target().kind === 'invoice'
