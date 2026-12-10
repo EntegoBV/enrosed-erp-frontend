@@ -91,19 +91,22 @@ app-inbox-chat .mt-jump__count { position: absolute; top: -6px; left: -6px; min-
 
 /* ---- an ERP moment and a task: one centred capsule each (reference 2.12) */
 app-inbox-chat .mt-cap { display: flex; justify-content: center; margin-top: var(--em-sz-run-break); }
-app-inbox-chat .mt-cap__in { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px var(--em-sp-6); max-width: calc(100% - 24px);
-  min-height: var(--em-sz-event-capsule); padding: 5px 10px 5px 8px; border-radius: calc(var(--em-sz-event-capsule) / 2); background: var(--em-c-capsule);
+/* Inline content: a capsule that does not fit wraps to centred lines with its glyph at the start and its chevron at the end. */
+app-inbox-chat .mt-cap__in { display: inline-block; max-width: calc(100% - 24px); padding: calc((var(--em-sz-event-capsule) - var(--em-lh-caption)) / 2) 10px
+  calc((var(--em-sz-event-capsule) - var(--em-lh-caption)) / 2) 8px; border-radius: calc(var(--em-sz-event-capsule) / 2); background: var(--em-c-capsule);
   box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);
   text-align: center; text-decoration: none; transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out; }
 app-inbox-chat a.mt-cap__in:active { transform: scale(var(--em-press-scale)); }
 app-inbox-chat .mt-cap__words b { color: var(--em-c-ink); font-weight: var(--em-fw-semibold); }
 app-inbox-chat .mt-cap__time { font-variant-numeric: tabular-nums; }
-app-inbox-chat .mt-cap__state { margin-left: var(--em-sp-6); color: var(--em-c-accent-deep); font-weight: var(--em-fw-semibold); }
-app-inbox-chat .mt-cap .mi-host { color: var(--em-c-ink2); }
+app-inbox-chat .mt-cap__words .mt-cap__state { margin-left: var(--em-sp-6); color: var(--em-c-accent-deep); font-weight: var(--em-fw-semibold); }
+app-inbox-chat .mt-cap .mi-host { display: inline-block; margin-right: var(--em-sp-6); color: var(--em-c-ink2); vertical-align: -3px; }
+app-inbox-chat .mt-cap .mt-cap__chev { margin: 0 0 0 var(--em-sp-6); vertical-align: -1px; }
 app-inbox-chat .mt-cap__in.is-lifted { background: var(--em-c-surface); box-shadow: var(--em-sh-menu); transform: scale(1.02); }
 app-inbox-chat .mt-cap--task .mt-cap__words { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-app-inbox-chat .mt-check { position: relative; display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--em-c-ink2);
-  border-radius: 50%; background: transparent; color: var(--em-c-on-accent); cursor: pointer; }
+app-inbox-chat .mt-check { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: var(--em-sp-6); padding: 0;
+  border: 1.5px solid var(--em-c-ink2); border-radius: 50%; background: transparent; color: var(--em-c-on-accent); vertical-align: -4px; cursor: pointer; }
+app-inbox-chat .mt-check .mi-host { margin: 0; vertical-align: 0; color: inherit; }
 app-inbox-chat .mt-check::after { content: ''; position: absolute; inset: -13px; }
 app-inbox-chat .mt-cap--task.is-done .mt-check { border-color: var(--em-c-accent); background: var(--em-c-accent); }
 app-inbox-chat .mt-cap--task.is-done .mt-cap__words { text-decoration: line-through; }
