@@ -54,65 +54,57 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
       @for (slide of slides(); track slide.file.id) {
         <figure class="gl-slide" [attr.data-at]="slide.offset" [style.--gl-at]="slide.offset" [attr.aria-hidden]="slide.offset !== 0 ? 'true' : null">
           @if (slide.url; as src) {
-            <img class="gl-img" [src]="src" [alt]="slide.file.fileName" draggable="false" />
+            <img [src]="src" [alt]="slide.file.fileName" draggable="false" />
           } @else if (slide.none) {
-            <span class="gl-none"><app-mail-icon name="image" [size]="40" /><span>Geen voorbeeld</span></span>
+            <span><app-mail-icon name="image" [size]="40" />Geen voorbeeld</span>
           }
         </figure>
       }
     </div>
     <div class="gl-top">
       <button class="gl-disc" type="button" aria-label="Sluiten" (click)="close()"><app-mail-icon name="close" [size]="22" /></button>
-      <span class="gl-count" aria-live="polite">@if (photos().length > 1) {{{ at() + 1 }} van {{ photos().length }}}</span>
+      <b aria-live="polite">@if (photos().length > 1) {{{ at() + 1 }} van {{ photos().length }}}</b>
       <button class="gl-disc" type="button" aria-label="Downloaden" [disabled]="saving() || !current()" (click)="download()"><app-mail-icon name="download" [size]="22" /></button>
     </div>
     @if (photos().length > 1) {
-      <button class="gl-disc gl-step gl-step--back" type="button" aria-label="Vorige" [disabled]="at() === 0" (click)="step(-1)"><app-mail-icon name="back" [size]="22" /></button>
-      <button class="gl-disc gl-step gl-step--next" type="button" aria-label="Volgende" [disabled]="at() >= photos().length - 1" (click)="step(1)"><app-mail-icon name="forward" [size]="22" /></button>
+      <button class="gl-disc gl-step" type="button" aria-label="Vorige" [disabled]="at() === 0" (click)="step(-1)"><app-mail-icon name="back" [size]="22" /></button>
+      <button class="gl-disc gl-step" type="button" aria-label="Volgende" [disabled]="at() >= photos().length - 1" (click)="step(1)"><app-mail-icon name="forward" [size]="22" /></button>
     }
     @if (current(); as file) { <p class="gl-name">{{ file.fileName }}</p> }
   `,
   styles: `
-    app-chat-gallery { position: absolute; inset: 0; z-index: 21; display: block; overflow: hidden; outline: 0; color: #fff; touch-action: none;
-      user-select: none; -webkit-user-select: none; font: var(--em-fw-regular, 400) var(--em-fs-caption, 12px)/var(--em-lh-caption, 16px) var(--em-font, sans-serif);
-      animation: gl-in var(--em-t-quick, 160ms) var(--em-ease, ease); transition: opacity var(--em-t-quick, 160ms) var(--em-ease, ease); }
-    app-chat-gallery::before { content: ''; position: absolute; inset: 0; background: rgb(16, 13, 12); opacity: calc(1 - var(--gl-fade, 0)); }
+    app-chat-gallery { position: absolute; inset: 0; z-index: 21; display: block; overflow: hidden; outline: 0; color: #fff; touch-action: none; user-select: none;
+      -webkit-user-select: none; font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); animation: gl-in var(--em-t-quick);
+      transition: opacity var(--em-t-quick); }
+    app-chat-gallery::before { content: ''; position: absolute; inset: 0; background: #100d0c; opacity: calc(1 - var(--gl-fade, 0)); }
     app-chat-gallery.is-leaving { opacity: 0; pointer-events: none; }
     @keyframes gl-in { from { opacity: 0; } }
     app-chat-gallery .gl-stage { position: absolute; inset: 0; cursor: zoom-out; }
     /* One definite cell, so the picture's max-height resolves: a portrait picture fits the height, a small one is not blown up. */
-    app-chat-gallery .gl-slide { position: absolute; inset: calc(var(--safe-t, 0px) + 64px) 0 calc(var(--safe-b, 0px) + 44px); display: grid;
-      grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; margin: 0;
-      padding: 0 var(--em-sp-12, 12px); transform: translate3d(calc(var(--gl-at) * (100% + ${GAP_PX}px) + var(--gl-dx, 0px)), 0, 0); }
-    app-chat-gallery .gl-slide[data-at='0'] { transform: translate3d(var(--gl-dx, 0px), var(--gl-dy, 0px), 0); }
-    app-chat-gallery:is(.is-sliding, .is-springing) .gl-slide { transition: transform var(--em-t-move, 240ms) var(--em-ease, ease); }
-    app-chat-gallery .gl-img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; cursor: default; -webkit-user-drag: none;
-      animation: gl-in var(--em-t-quick, 160ms) var(--em-ease, ease); }
-    app-chat-gallery .gl-none { display: grid; justify-items: center; gap: var(--em-sp-8, 8px); color: rgba(255, 255, 255, .78);
-      font: var(--em-fw-semibold, 600) var(--em-fs-sub, 13.5px)/var(--em-lh-sub, 18px) var(--em-font, sans-serif); }
+    app-chat-gallery .gl-slide { position: absolute; inset: calc(var(--safe-t) + 64px) 0 calc(var(--safe-b) + 44px); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      place-items: center; margin: 0; padding: 0 12px; transform: translate(calc(var(--gl-at) * (100% + ${GAP_PX}px) + var(--gl-dx, 0px))); }
+    app-chat-gallery .gl-slide[data-at='0'] { transform: translate(var(--gl-dx, 0px), var(--gl-dy, 0px)); }
+    app-chat-gallery:is(.is-sliding, .is-springing) .gl-slide { transition: transform var(--em-t-move) var(--em-ease); }
+    app-chat-gallery .gl-slide img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: default; -webkit-user-drag: none; animation: gl-in var(--em-t-quick); }
+    app-chat-gallery .gl-slide > span { display: grid; justify-items: center; gap: 8px; font-weight: 600; opacity: .8; }
     app-chat-gallery :is(.gl-top, .gl-step, .gl-name) { z-index: 2; opacity: calc(1 - 2 * var(--gl-fade, 0)); }
-    app-chat-gallery .gl-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-12, 12px);
-      padding: calc(var(--safe-t, 0px) + 10px) var(--em-sp-12, 12px) 10px; pointer-events: none; }
-    app-chat-gallery .gl-disc { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-      background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer; pointer-events: auto;
-      transition: background-color var(--em-t-quick, 160ms) var(--em-ease, ease), transform var(--em-t-press, 90ms) ease-out; }
-    app-chat-gallery .gl-disc:active:not(:disabled) { transform: scale(var(--em-press-scale, .97)); background: rgba(255, 255, 255, .24); }
+    app-chat-gallery .gl-top { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: calc(var(--safe-t) + 10px) 12px 10px;
+      pointer-events: none; }
+    app-chat-gallery .gl-disc { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+      background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer; pointer-events: auto; transition: transform var(--em-t-press) ease-out; }
+    app-chat-gallery .gl-disc:active:not(:disabled) { transform: scale(var(--em-press-scale)); background: rgba(255, 255, 255, .24); }
     app-chat-gallery .gl-disc:disabled { opacity: .35; cursor: default; }
     app-chat-gallery .gl-disc:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    app-chat-gallery .gl-count { font-weight: var(--em-fw-semibold, 600); font-variant-numeric: tabular-nums; }
-    app-chat-gallery .gl-step { position: absolute; top: 50%; display: none; margin-top: -22px; }
-    app-chat-gallery .gl-step--back { left: var(--em-sp-12, 12px); }
-    app-chat-gallery .gl-step--next { right: var(--em-sp-12, 12px); }
-    app-chat-gallery .gl-name { position: absolute; left: var(--em-sp-16, 16px); right: var(--em-sp-16, 16px); bottom: calc(var(--safe-b, 0px) + 14px); margin: 0;
-      overflow: hidden; color: rgba(255, 255, 255, .86); text-align: center; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+    app-chat-gallery .gl-top b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    app-chat-gallery .gl-step { position: absolute; top: calc(50% - 22px); left: 12px; display: none; }
+    app-chat-gallery .gl-step + .gl-step { left: auto; right: 12px; }
+    app-chat-gallery .gl-name { position: absolute; inset: auto 16px calc(var(--safe-b) + 14px); margin: 0; overflow: hidden; opacity: .86; text-align: center; text-overflow: ellipsis;
+      white-space: nowrap; pointer-events: none; }
     @media (hover: hover) {
       app-chat-gallery .gl-step { display: grid; }
       app-chat-gallery .gl-disc:not(:disabled):hover { background: rgba(255, 255, 255, .24); }
     }
-    @media (prefers-reduced-motion: reduce) {
-      app-chat-gallery .gl-slide { transition: none !important; }
-      app-chat-gallery .gl-slide:not([data-at='0']) { visibility: hidden; }
-    }
+    @media (prefers-reduced-motion: reduce) { app-chat-gallery .gl-slide:not([data-at='0']) { visibility: hidden; } }
   `,
 })
 export class ChatGallery {
@@ -320,7 +312,7 @@ export class ChatGallery {
     if (!drag.axis) {
       /* A tap beside the picture closes (the picture itself, the buttons: nothing). */
       const target = drag.target as Element | null;
-      if (event.type === 'pointerup' && Math.hypot(drag.dx, drag.dy) < TAP_PX && !target?.closest?.('.gl-img, button')) this.close();
+      if (event.type === 'pointerup' && Math.hypot(drag.dx, drag.dy) < TAP_PX && !target?.closest?.('img, button')) this.close();
       return;
     }
     if (drag.axis === 'x') {

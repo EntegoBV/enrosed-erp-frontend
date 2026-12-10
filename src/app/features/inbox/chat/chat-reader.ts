@@ -1,6 +1,5 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output, signal, untracked,
-  viewChild,
 } from '@angular/core';
 import { ChatApi, type ChatMessage } from '../../../core/api/chat-api';
 import { saveBlob } from '../../../core/api/download';
@@ -91,18 +90,18 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
   imports: [ChatGallery, InboxAvatar, InboxBody, MailIcon],
   host: {
     role: 'dialog', 'aria-modal': 'true', '[attr.aria-label]': 'subject()', 'data-kit-overlay': '',
-    '[class.is-leaving]': 'leaving()', '(document:keydown.escape)': 'escape($event)',
+    '[class.is-leaving]': 'leaving()', '[class.is-touch]': '!layout.pointer()', '[class.is-one]': 'layout.panes() === 1',
+    '(document:keydown.escape)': 'escape($event)',
   },
   template: `
     <div class="rd-scrim" (click)="close()"></div>
     <section class="rd-panel">
       <header class="rd-bar">
-        <span class="rd-grab" aria-hidden="true"></span>
         <button class="rd-who" type="button" [attr.aria-expanded]="facts()" aria-controls="rd-facts" (click)="facts.set(!facts())">
           <app-inbox-avatar [name]="sender()" [size]="36" [kind]="notice() ? 'NOTIFICATION' : 'CONVERSATION'" />
-          <span class="rd-who__text">
+          <span>
             <b>{{ sender() }}</b>
-            <small>@if (address(); as from) {<span>{{ from }}</span>}<span class="rd-who__when">{{ address() ? '· ' : '' }}{{ when() }}</span><app-mail-icon class="rd-who__more" [name]="facts() ? 'up' : 'down'" [size]="12" /></small>
+            <small>@if (address(); as from) {<span>{{ from }}</span>}<span>{{ address() ? '· ' : '' }}{{ when() }}</span><app-mail-icon [name]="facts() ? 'up' : 'down'" [size]="12" /></small>
           </span>
         </button>
         <button class="mu-disc rd-close" type="button" aria-label="Sluiten" (click)="close()"><app-mail-icon name="close" /></button>
@@ -128,9 +127,9 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
                   @for (file of grid(); track file.id; let i = $index) {
                     <button class="rd-photo" type="button" (click)="openGallery(i)"
                             [attr.aria-label]="more > 0 && i === grid().length - 1 ? 'Nog ' + (more + 1) + ' foto\\'s' : 'Foto: ' + file.fileName">
-                      <app-mail-icon class="rd-photo__mark" name="image" [size]="22" />
+                      <app-mail-icon name="image" [size]="22" />
                       @if (thumbs().get(file.id); as src) { <img [src]="src" alt="" draggable="false" [class.is-in]="loaded().has(file.id)" (load)="shownPicture(file.id)" /> }
-                      @if (more > 0 && i === grid().length - 1) { <span class="rd-photo__more">+{{ more + 1 }}</span> }
+                      @if (more > 0 && i === grid().length - 1) { <b>+{{ more + 1 }}</b> }
                     </button>
                   }
                 </div>
@@ -139,15 +138,15 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
                 <ul class="rd-docs" aria-label="Bijlagen">
                   @for (file of docs(); track file.id) {
                     <li>
-                      <button class="rd-doc" type="button" [class.is-busy]="saving() === file.id" [disabled]="saving() === file.id" (click)="download(file)"
+                      <button class="rd-doc" type="button" [disabled]="saving() === file.id" (click)="download(file)"
                               [attr.aria-label]="'Downloaden: ' + file.fileName + ', ' + meta(file)">
                         @if (paged(file)) {
                           <!-- The first page's box stands before the page arrives (it never jumps), a quiet sheet if it never does. -->
                           <span class="rd-doc__page">@if (thumbs().get(file.id); as page) {<img [src]="page" alt="" draggable="false" [class.is-in]="loaded().has(file.id)" (load)="shownPicture(file.id)" />}</span>
                         }
                         <span class="rd-doc__row">
-                          <span class="rd-doc__icon" [class.is-pdf]="pdf(file)"><app-mail-icon [name]="pdf(file) ? 'pdf' : 'file'" [size]="22" /></span>
-                          <span class="rd-doc__text"><b>{{ name(file) }}</b><i>{{ meta(file) }}</i></span>
+                          <span [class.is-pdf]="pdf(file)"><app-mail-icon [name]="pdf(file) ? 'pdf' : 'file'" [size]="22" /></span>
+                          <span><b>{{ name(file) }}</b><i>{{ meta(file) }}</i></span>
                           <app-mail-icon class="rd-doc__get" name="download" [size]="20" />
                         </span>
                       </button>
@@ -167,7 +166,8 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
       </div>
     </section>
     @if (galleryAt(); as start) {
-      <app-chat-gallery [photos]="photos()" [start]="start - 1" (closed)="galleryAt.set(null)" />
+      <!-- The gallery is a chunk of its own: read on the first picture's press, not with the reader. -->
+      @defer (on immediate) { <app-chat-gallery [photos]="photos()" [start]="start - 1" (closed)="galleryAt.set(null)" /> }
     }
   `,
   styleUrl: './reader.scss',
@@ -176,11 +176,10 @@ export class ChatReader {
   private readonly chats = inject(ChatApi);
   private readonly inbox = inject(InboxApi);
   private readonly media = inject(MailMedia);
-  private readonly layout = inject(MailLayout);
+  readonly layout = inject(MailLayout);
   private readonly bridge = inject(HostBridge);
   private readonly ui = inject(Ui);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly gallery = viewChild(ChatGallery);
 
   readonly mail = input.required<ChatMessage>();
   readonly canReply = input(false);
@@ -318,13 +317,14 @@ export class ChatReader {
     this.timer = setTimeout(() => { if (!this.gone) this.closed.emit(); }, reduced ? LEAVE_REDUCED_MS : LEAVE_MS);
   }
 
-  /** Esc: the gallery first, then the reader. A layer above that took it already (a menu) leaves it alone. */
+  /**
+   * Esc: the gallery first (it hears Esc itself, after this listener: it is left to it), then the reader. A layer above
+   * that took it already (a menu) leaves it alone.
+   */
   escape(event: Event): void {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || this.galleryAt() !== null) return;
     event.preventDefault();
-    const gallery = this.gallery();
-    if (gallery) gallery.close();
-    else this.close();
+    this.close();
   }
 
   retry(): void {

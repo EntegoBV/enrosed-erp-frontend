@@ -3,128 +3,105 @@
    ChatReader (encapsulation off); every selector starts with app-chat-reader. The gallery carries its own few rules
    (chat-gallery.ts): the chat opens it without the reader too.
    With a pointer: a white panel 16 px from the chat pane's edges, radius 16, menu shadow, the pane dimmed 25 %; it fades
-   in from .98. On touch: a full-height sheet, radius 24 at the top, that rises from the foot. The bar is glass (it takes
-   the chat header's place in the glass budget of three): the mail passes under it, so its texts are ink and ink2.
+   in from .98. On touch (.is-touch): a full-height sheet, radius 24 at the top; on one pane (.is-one) it rises from the
+   foot. The bar is glass (it takes the chat header's place in the glass budget of three): the mail passes under it, so
+   its texts are ink and ink2. Spacing is the token scale written as px (2 4 6 8 12 16 20 24 32): this file has a budget.
    ========================================================================== */
 
-app-chat-reader { position: absolute; inset: 0; z-index: 20; display: block; overflow: hidden;
-  color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); }
+app-chat-reader { --rd-f-name: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font);
+  --rd-f-sub: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); --rd-f-cap: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);
+  --rd-t: var(--em-t-move) var(--em-ease);
+  position: absolute; inset: 0; z-index: 20; display: block; overflow: hidden; color: var(--em-c-ink); }
 app-chat-reader.is-leaving { pointer-events: none; }
-app-chat-reader .rd-scrim { position: absolute; inset: 0; background: var(--em-c-scrim); opacity: calc(1 - var(--rd-p, 0));
-  animation: rd-fade var(--em-t-settle) var(--em-ease-settle); transition: opacity var(--em-t-move) var(--em-ease); }
-app-chat-reader.is-leaving .rd-scrim { opacity: 0; }
+app-chat-reader .rd-scrim { position: absolute; inset: 0; background: var(--em-c-scrim); opacity: calc(1 - var(--rd-p, 0)); animation: rd-fade var(--em-t-settle); }
+app-chat-reader.is-leaving .rd-scrim { opacity: 0; transition: opacity var(--rd-t); }
 
-/* ---- the panel (pointer) */
-app-chat-reader .rd-panel { position: absolute; inset: var(--em-sp-16); display: block; overflow: hidden; isolation: isolate;
-  border-radius: var(--em-r-card); background: var(--em-c-surface); box-shadow: var(--em-sh-menu);
-  animation: rd-in var(--em-t-settle) var(--em-ease-settle); transition: opacity var(--em-t-move) var(--em-ease), transform var(--em-t-move) var(--em-ease); }
+/* ---- the panel (pointer), the sheet (touch) */
+app-chat-reader .rd-panel { position: absolute; inset: 16px; overflow: hidden; isolation: isolate; border-radius: var(--em-r-card); background: var(--em-c-surface);
+  box-shadow: var(--em-sh-menu); animation: rd-in var(--em-t-settle) var(--em-ease-settle); transition: opacity var(--rd-t), transform var(--rd-t); }
 app-chat-reader.is-leaving .rd-panel { opacity: 0; transform: scale(.98); }
 @keyframes rd-in { from { opacity: 0; transform: scale(.98); } }
 @keyframes rd-fade { from { opacity: 0; } }
-
-/* ---- the sheet (touch): the whole pane below the status bar. One pane: it rises from the foot and goes down again;
-   two panes (the Duo): it fades in from .98 like the panel (web-architecture 7.2). A drag down on the bar or back from
-   the left edge (one pane) closes it the way the finger went. */
-app-mail-app[data-input='touch'] app-chat-reader .rd-panel { inset: calc(var(--safe-t) + 10px) 0 0; border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; }
-app-mail-app[data-input='touch'][data-panes='1'] app-chat-reader .rd-panel { animation-name: rd-rise; }
+app-chat-reader.is-touch .rd-panel { inset: calc(var(--safe-t) + 10px) 0 0; border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; }
+app-chat-reader.is-touch.is-one .rd-panel { animation-name: rd-rise; }
 @keyframes rd-rise { from { transform: translateY(100%); } }
-app-mail-app[data-input='touch'][data-panes='1'] app-chat-reader.is-leaving .rd-panel, app-chat-reader.is-leaving.is-flung .rd-panel { opacity: 1; transform: translateY(100%); }
-app-mail-app[data-input][data-panes] app-chat-reader.is-leaving.is-sideways .rd-panel { opacity: 1; transform: translateX(100%); }
-app-chat-reader.is-dragging .rd-panel { transition: none; transform: translate3d(var(--rd-dx, 0px), var(--rd-dy, 0px), 0); }
-app-chat-reader.is-dragging .rd-scrim { transition: none; }
+app-chat-reader.is-touch.is-one.is-leaving .rd-panel, app-chat-reader.is-leaving.is-flung .rd-panel { opacity: 1; transform: translateY(100%); }
+app-chat-reader.is-leaving.is-sideways.is-sideways .rd-panel { opacity: 1; transform: translateX(100%); }
+app-chat-reader.is-dragging :is(.rd-panel, .rd-scrim) { transition: none; }
+app-chat-reader.is-dragging .rd-panel { transform: translate(var(--rd-dx, 0), var(--rd-dy, 0)); }
 
-/* ---- the bar: 60 high, glass on ::before (never on the bar: no blurred ancestor), the bar's edge only */
-app-chat-reader .rd-bar { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: var(--em-sp-12);
-  height: 60px; padding: 0 var(--em-sp-12) 0 var(--em-sp-16); }
-app-chat-reader .rd-bar::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-glass-fill);
-  -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
-app-mail-app[data-input='touch'] app-chat-reader .rd-bar { padding: 0 var(--em-sp-8) 0 var(--em-sp-16); touch-action: none; }
-app-chat-reader .rd-grab { display: none; }
-app-mail-app[data-input='touch'] app-chat-reader .rd-grab { position: absolute; top: 5px; left: 50%; display: block; width: 36px; height: 5px; margin-left: -18px;
-  border-radius: 3px; background: var(--em-c-faint); }
-app-chat-reader .rd-who { display: flex; flex: 1; align-items: center; gap: var(--em-sp-12); min-width: 0; height: 48px; padding: 0 var(--em-sp-8) 0 0; border: 0;
-  border-radius: var(--em-r-tint); background: transparent; color: inherit; text-align: left; cursor: pointer;
-  transition: background-color var(--em-t-quick) var(--em-ease); }
-app-chat-reader .rd-who:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
-app-chat-reader .rd-who__text { display: grid; min-width: 0; }
-app-chat-reader .rd-who b { overflow: hidden; color: var(--em-c-ink); font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font);
-  text-overflow: ellipsis; white-space: nowrap; }
-app-chat-reader .rd-who small { display: flex; align-items: center; gap: var(--em-sp-4); min-width: 0; color: var(--em-c-ink2);
-  font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); font-variant-numeric: tabular-nums; }
-app-chat-reader .rd-who small > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-app-chat-reader .rd-who small > .rd-who__when { flex: none; }
-app-chat-reader .rd-who__more .mi { width: 12px; height: 12px; stroke-width: 2; }
-app-chat-reader .rd-close { margin-left: auto; }
-@media (hover: hover) { app-chat-reader .rd-who:hover { background: var(--em-c-hover); } }
+/* ---- the bar: 60 high; glass on ::before (never on the bar: no blurred ancestor), the bar's edge only */
+app-chat-reader .rd-bar { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 12px 0 16px; }
+app-chat-reader .rd-bar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter);
+  backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
+app-chat-reader.is-touch .rd-bar { padding-right: 8px; touch-action: none; }
+app-chat-reader.is-touch .rd-bar::after { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 3px; background: var(--em-c-faint); }
+app-chat-reader .rd-who { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 48px; padding: 0 8px 0 0; border: 0; border-radius: var(--em-r-tint);
+  background: none; color: inherit; text-align: left; cursor: pointer; }
+app-chat-reader .rd-who > span { display: grid; min-width: 0; }
+app-chat-reader .rd-who b { overflow: hidden; font: var(--rd-f-name); text-overflow: ellipsis; white-space: nowrap; }
+app-chat-reader .rd-who small { display: flex; align-items: center; gap: 4px; color: var(--em-c-ink2); font: var(--rd-f-cap); font-variant-numeric: tabular-nums; white-space: nowrap; }
+app-chat-reader .rd-who small > span { overflow: hidden; text-overflow: ellipsis; }
+app-chat-reader .rd-who small > span + span { flex: none; }
+app-chat-reader .rd-who small .mi { width: 12px; height: 12px; stroke-width: 2; }
+app-chat-reader :is(.rd-who, .rd-photo, .rd-doc):focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  app-chat-reader .rd-who:hover { background: var(--em-c-hover); }
+  app-chat-reader .rd-doc:hover .rd-doc__get { opacity: 1; }
+}
 
-/* ---- the reader's own scroller: under the bar, the column at most 720 wide and centred */
-/* The space under the mail is the column's (a sticky foot counts from the scroller's padding edge, so it has none below). */
-app-chat-reader .rd-scroll { position: absolute; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; outline: 0;
-  padding: 60px 0 0; scroll-padding-top: 60px; }
-/* On touch the reader's scroller leaves sideways moves to the back gesture (a drag from the left edge). */
-app-mail-app[data-input='touch'] app-chat-reader .rd-scroll { touch-action: pan-y pinch-zoom; }
-app-chat-reader .rd-col { box-sizing: border-box; max-width: calc(var(--em-sz-reader-max) + 2 * var(--em-sp-24)); margin: 0 auto; padding: 0 var(--em-sp-24) var(--em-sp-24); }
-app-mail-app[data-input='touch'] app-chat-reader .rd-col { max-width: calc(var(--em-sz-reader-max) + 2 * var(--em-sp-16)); padding: 0 var(--em-sp-16) calc(var(--safe-b) + var(--em-sp-16)); }
-app-chat-reader .rd-subject { margin: var(--em-sp-24) 0 var(--em-sp-16); color: var(--em-c-ink); font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font);
-  overflow-wrap: anywhere; }
-app-mail-app[data-input='touch'] app-chat-reader .rd-subject { margin-top: var(--em-sp-16); }
+/* ---- the reader's own scroller under the bar; the column at most 720 wide, centred. The space under the mail is the
+   column's (a sticky foot counts from the scroller's padding edge). On touch it leaves sideways moves to the back gesture. */
+app-chat-reader .rd-scroll { position: absolute; inset: 0; z-index: 1; overflow: hidden auto; overscroll-behavior: contain; outline: 0; padding-top: 60px; scroll-padding-top: 60px; }
+app-chat-reader.is-touch .rd-scroll { touch-action: pan-y pinch-zoom; }
+app-chat-reader .rd-col { box-sizing: border-box; max-width: calc(var(--em-sz-reader-max) + 48px); margin: 0 auto; padding: 0 24px 24px; }
+app-chat-reader.is-touch .rd-col { max-width: calc(var(--em-sz-reader-max) + 32px); padding: 0 16px calc(var(--safe-b) + 16px); }
+app-chat-reader .rd-subject { margin: 24px 0 16px; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); overflow-wrap: anywhere; }
+app-chat-reader.is-touch .rd-subject { margin-top: 16px; }
 app-chat-reader .rd-body { --ibx-body-size: var(--em-fs-body); --ibx-body-lh: 1.45; --ibx-link: var(--em-c-accent); }
 
 /* Van, Aan, Cc, Datum: rows 40 high, the label 72 wide in caption muted, the value in sub ink (reference 2.22) */
-app-chat-reader .rd-facts { display: grid; grid-template-columns: 72px minmax(0, 1fr); margin: var(--em-sp-16) 0 0; padding: 0 0 var(--em-sp-4);
-  border-bottom: 1px solid var(--em-c-hairline); animation: rd-fade var(--em-t-quick) var(--em-ease); }
-app-chat-reader .rd-facts dt { padding: 11px 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/18px var(--em-font); }
-app-chat-reader .rd-facts dd { margin: 0; padding: 11px 0; color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
-  overflow-wrap: anywhere; user-select: text; }
-app-chat-reader .rd-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--em-sp-8); margin: var(--em-sp-12) 0 0; color: var(--em-c-ink2);
-  font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-chat-reader .rd-facts { display: grid; grid-template-columns: 72px minmax(0, 1fr); margin: 16px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--em-c-hairline);
+  font: var(--rd-f-sub); animation: rd-fade var(--em-t-quick); }
+app-chat-reader .rd-facts :is(dt, dd) { margin: 0; padding: 11px 0; line-height: 18px; overflow-wrap: anywhere; }
+app-chat-reader .rd-facts dt { color: var(--em-c-muted); font-size: var(--em-fs-caption); }
+app-chat-reader .rd-failed { margin: 12px 0 0; color: var(--em-c-ink2); font: var(--rd-f-sub); }
 
 /* ---- the files: pictures as a grid (each cell has its box before the picture comes), documents as tiles */
-app-chat-reader .rd-files { display: grid; gap: var(--em-sp-8); margin-top: var(--em-sp-24); }
-app-chat-reader .rd-photos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--em-sz-photo-gap); width: min(100%, var(--em-sz-media-grid));
-  overflow: hidden; border-radius: var(--em-r-inner); }
+app-chat-reader .rd-files { display: grid; gap: 8px; margin-top: 24px; }
+app-chat-reader .rd-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: min(100%, var(--em-sz-media-grid)); overflow: hidden; border-radius: var(--em-r-inner); }
 app-chat-reader .rd-photos.is-one { grid-template-columns: 1fr; width: min(100%, var(--em-sz-photo-max)); }
 app-chat-reader .rd-photo { position: relative; display: grid; place-items: center; aspect-ratio: 151 / 113; overflow: hidden; padding: 0; border: 0;
-  background: var(--em-c-tile-on-theirs); color: var(--em-c-faint); cursor: zoom-in; transition: transform var(--em-t-press) ease-out; }
-app-chat-reader .rd-photos.is-one .rd-photo { aspect-ratio: var(--rd-ratio, 4 / 3); }
-app-chat-reader .rd-photos[data-n='3'] .rd-photo:nth-child(3) { grid-column: 1 / -1; aspect-ratio: 304 / 113; }
-app-chat-reader .rd-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0;
-  transition: opacity var(--em-t-quick) var(--em-ease); }
-app-chat-reader .rd-photo img.is-in { opacity: 1; }
-app-chat-reader .rd-photo__more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(26, 22, 20, .45); color: #fff;
-  font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
-app-chat-reader .rd-photo:active { transform: scale(var(--em-press-scale)); }
-app-chat-reader .rd-photo:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-faint); cursor: zoom-in; }
+app-chat-reader .is-one .rd-photo { aspect-ratio: var(--rd-ratio, 4 / 3); }
+app-chat-reader [data-n='3'] .rd-photo:nth-child(3) { grid-column: 1 / -1; aspect-ratio: 304 / 113; }
+app-chat-reader :is(.rd-photo, .rd-doc__page) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--em-t-quick); }
+app-chat-reader :is(.rd-photo, .rd-doc__page) img.is-in { opacity: 1; }
+app-chat-reader .rd-photo > b { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(26, 22, 20, .45); color: #fff;
+  font: var(--em-fw-bold) var(--em-fs-title)/1 var(--em-font); }
+app-chat-reader :is(.rd-photo, .rd-doc, .rd-act) { transition: transform var(--em-t-press) ease-out; }
+app-chat-reader :is(.rd-photo, .rd-doc):active { transform: scale(var(--em-press-scale)); }
 
-app-chat-reader .rd-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--em-sp-8); margin: 0; padding: 0; list-style: none; }
+app-chat-reader .rd-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 app-chat-reader .rd-doc { position: relative; display: flex; flex-direction: column; width: 100%; overflow: hidden; padding: 0; border: 0; border-radius: var(--em-r-inner);
-  background: var(--em-c-tile-on-theirs); color: var(--em-c-ink); text-align: left; cursor: pointer; transition: transform var(--em-t-press) ease-out; }
-app-chat-reader .rd-doc:active:not(:disabled) { transform: scale(var(--em-press-scale)); }
-app-chat-reader .rd-doc:disabled { cursor: progress; }
-app-chat-reader .rd-doc:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
-app-chat-reader .rd-doc__page { position: relative; display: block; overflow: hidden; width: calc(100% - 2 * var(--em-sz-bubble-inset)); height: 120px;
-  margin: var(--em-sz-bubble-inset) var(--em-sz-bubble-inset) 0; border-radius: 6px; background: var(--em-c-surface); box-shadow: 0 0 0 1px var(--em-c-hairline); }
-app-chat-reader .rd-doc__page img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0;
-  transition: opacity var(--em-t-quick) var(--em-ease); }
-app-chat-reader .rd-doc__page img.is-in { opacity: 1; }
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-ink); text-align: left; cursor: pointer; }
+app-chat-reader .rd-doc:disabled { opacity: .6; cursor: progress; }
+app-chat-reader .rd-doc__page { position: relative; height: 120px; margin: 4px 4px 0; overflow: hidden; border-radius: 6px; background: var(--em-c-surface);
+  box-shadow: 0 0 0 1px var(--em-c-hairline); }
+app-chat-reader .rd-doc__page img { object-position: top; }
 app-chat-reader .rd-doc__row { display: flex; align-items: center; gap: 10px; min-height: var(--em-sz-doc-tile); padding: 10px 12px 10px 10px; }
-app-chat-reader .rd-doc__icon { display: grid; flex: none; place-items: center; width: var(--em-sz-doc-icon); height: var(--em-sz-doc-icon); border-radius: 8px;
-  background: var(--em-c-surface); color: var(--em-c-ink2); }
-app-chat-reader .rd-doc__icon.is-pdf { color: var(--em-c-danger); }
-app-chat-reader .rd-doc__text { display: grid; flex: 1; min-width: 0; }
-app-chat-reader .rd-doc__text b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere;
+app-chat-reader .rd-doc__row > :first-child { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--em-c-surface);
+  color: var(--em-c-ink2); }
+app-chat-reader .rd-doc__row > .is-pdf { color: var(--em-c-danger); }
+app-chat-reader .rd-doc__row > span + span { display: grid; flex: 1; min-width: 0; }
+app-chat-reader .rd-doc b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere;
   font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-app-chat-reader .rd-doc__text i { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); font-style: normal; }
-app-chat-reader .rd-doc__get { color: var(--em-c-ink2); opacity: 0; transition: opacity var(--em-t-quick) var(--em-ease); }
-app-chat-reader .rd-doc.is-busy::after { content: ''; position: absolute; left: 0; bottom: 0; width: 40%; height: 2px; background: var(--em-c-accent);
-  animation: rd-busy 1s linear infinite; }
-@keyframes rd-busy { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (hover: hover) { app-chat-reader .rd-doc:hover .rd-doc__get { opacity: 1; } }
+app-chat-reader .rd-doc i { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); font-style: normal; }
+app-chat-reader .rd-doc__get { color: var(--em-c-ink2); opacity: 0; }
 
 /* ---- Afgehandeld, Beantwoorden: capsule buttons that float at the foot while the mail scrolls (no blur) */
-app-chat-reader .rd-acts { position: sticky; z-index: 2; bottom: var(--em-sp-12); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--em-sp-8);
-  margin-top: var(--em-sp-24); pointer-events: none; }
-app-mail-app[data-input='touch'] app-chat-reader .rd-acts { bottom: calc(var(--safe-b) + var(--em-sp-8)); }
+app-chat-reader .rd-acts { position: sticky; z-index: 2; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; pointer-events: none; }
+app-chat-reader.is-touch .rd-acts { bottom: calc(var(--safe-b) + 8px); }
 app-chat-reader .rd-act { box-shadow: var(--em-sh-float); pointer-events: auto; }
 app-chat-reader .rd-act .mi { width: 18px; height: 18px; }
 
