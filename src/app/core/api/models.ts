@@ -2983,17 +2983,19 @@ export interface CatalogImportResult {
 /**
  * Which products go into the photo ZIP. ACTIVE = active, non-demo products;
  * WEBSITE = active products whose series is published on the website;
- * ALL = every product including inactive ones (demo pieces never).
+ * ALL includes inactive products; SELECTED includes only the supplied IDs. Demo pieces never go in the ZIP.
  */
-export type ProductPhotoExportScope = 'ACTIVE' | 'WEBSITE' | 'ALL';
+export type ProductPhotoExportScope = 'ACTIVE' | 'WEBSITE' | 'ALL' | 'SELECTED';
 
-/** ALL = every photo of the SKU as the ERP carousel shows it; WEBSITE = the public gallery only. */
-export type ProductPhotoExportPhotos = 'ALL' | 'WEBSITE';
+/** ALL = ERP carousel, WEBSITE = public gallery, CATALOGUE = print catalogue photos. */
+export type ProductPhotoExportPhotos = 'ALL' | 'WEBSITE' | 'CATALOGUE';
 
 /** POST /api/products/photo-export */
 export interface ProductPhotoExportRequest {
   scope: ProductPhotoExportScope;
   photos: ProductPhotoExportPhotos;
+  /** Included only for SELECTED scope. */
+  productIds?: number[];
   /** Language of the LEESMIJ/README file inside the ZIP. */
   language: LanguageCode;
 }

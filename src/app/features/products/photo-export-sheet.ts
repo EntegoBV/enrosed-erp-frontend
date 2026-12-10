@@ -5,6 +5,7 @@ import {
   OnDestroy,
   computed,
   inject,
+  input,
   output,
   signal,
 } from '@angular/core';
@@ -15,11 +16,15 @@ import { messageOf } from '../../core/api/errors';
 import {
   LANGUAGES,
   LanguageCode,
+  Product,
   ProductPhotoExportPhotos,
   ProductPhotoExportResult,
   ProductPhotoExportScope,
 } from '../../core/api/models';
 import { Sheet, Ui } from '../../shared/ui';
+import {
+  catalogSearchMatch, catalogSearchText, catalogSearchWords, deselectProductIds, selectProductIds,
+} from './catalog-product-selection-state';
 import {
   DEFAULT_PHOTO_EXPORT_REQUEST,
   PHOTO_EXPORT_PHOTO_SETS,
@@ -70,6 +75,35 @@ interface PhotoExportProblem {
                       (click)="setScope(choice.value)">{{ choice.label }}</button>
             }
           </div>
+          @if (scope() === 'SELECTED') {
+            <div class="export-picker">
+              @if (loadingProducts()) {
+                <p class="export-note" role="status">Producten laden…</p>
+              } @else if (productsError(); as error) {
+                <p class="export-error" role="alert">{{ error }}
+                  <button class="linklike" type="button" (click)="loadProducts()">Opnieuw proberen</button>
+                </p>
+              } @else {
+                <label class="sr-only" for="photo-export-search">Producten zoeken</label>
+                <input id="photo-export-search" class="input" type="search" placeholder="Zoek naam, SKU, kleur, maat of barcode…"
+                       [ngModel]="query()" (ngModelChange)="query.set($event)" />
+                <div class="export-picker__status">
+                  <b aria-live="polite">{{ selected().size }} gekozen</b>
+                  <label><input type="checkbox" [checked]="selectedOnly()" (change)="selectedOnly.set(!selectedOnly())" /> Toon alleen selectie</label>
+                </div>
+                <div class="export-picker__rows" role="group" aria-label="Producten voor de ZIP">
+                  @for (row of visibleProducts(); track row.id) {
+                    <label class="export-picker__row">
+                      <input type="checkbox" [checked]="selected().has(row.id)" (change)="toggleProduct(row.id)" />
+                      <span><b>{{ row.name }}</b><small>{{ row.details }}</small></span>
+                    </label>
+                  } @empty {
+                    <p class="export-note">{{ selectedOnly() && !selected().size ? 'Nog geen producten gekozen.' : 'Geen producten gevonden.' }}</p>
+                  }
+                </div>
+              }
+            </div>
+          }
         </fieldset>
 
         <fieldset class="export-option" [disabled]="preparing()">
@@ -115,7 +149,7 @@ interface PhotoExportProblem {
           @if (!result.productCount) {
             <p class="export-note">Geen producten voor deze keuze; de ZIP bevat alleen het LEESMIJ-bestand.</p>
           } @else if (!result.photoCount) {
-            <p class="export-note">Deze producten hebben nog geen foto’s; de ZIP bevat alleen het LEESMIJ-bestand.</p>
+            <p class="export-note">Voor deze keuze zijn er geen foto’s. De ZIP bevat alleen het LEESMIJ-bestand.</p>
           }
         }
       </div>
@@ -125,7 +159,7 @@ interface PhotoExportProblem {
         @if (prepared()) {
           <button class="btn btn--primary" type="button" (click)="download()">ZIP downloaden</button>
         } @else {
-          <button class="btn btn--primary" type="button" [disabled]="preparing()" (click)="prepare()">
+          <button class="btn btn--primary" type="button" [disabled]="!canPrepare()" (click)="prepare()">
             {{ preparing() ? 'ZIP voorbereiden…' : 'ZIP voorbereiden' }}
           </button>
         }
@@ -143,6 +177,18 @@ interface PhotoExportProblem {
     .export-chips { flex-wrap: wrap; overflow: visible; margin-bottom: 0; padding-bottom: 0; }
     .export-chips .chip { min-height: 36px; }
     .export-chips .chip:disabled { opacity: .55; cursor: not-allowed; }
+    .export-picker { margin-top: 12px; }
+    .export-picker > input { width: 100%; }
+    .export-picker__status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; font-size: 12px; }
+    .export-picker__status label, .export-picker__row { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+    .export-picker input[type=checkbox] { flex: none; width: 16px; height: 16px; accent-color: var(--rose); }
+    .export-picker__rows { max-height: min(230px, 30dvh); overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; }
+    .export-picker__row { gap: 10px; padding: 5px 10px; }
+    .export-picker__row + .export-picker__row { border-top: 1px solid var(--line); }
+    .export-picker__row span { min-width: 0; overflow-wrap: anywhere; }
+    .export-picker__row b, .export-picker__row small { display: block; font-size: 13px; }
+    .export-picker__row small { color: var(--muted); font-size: 12px; }
+    .export-picker__rows .export-note { margin: 10px; }
     .export-language { margin-bottom: 4px; }
     .export-ready {
       display: flex; align-items: flex-start; gap: 11px; margin-top: 14px; padding: 12px;
@@ -171,6 +217,25 @@ export class PhotoExportSheet implements OnDestroy {
   private readonly document = inject(DOCUMENT);
 
   readonly closed = output<void>();
+  readonly availableProducts = input<Product[] | null>(null);
+  private readonly products = signal<Product[] | null>(null);
+  readonly loadingProducts = signal(false);
+  readonly productsError = signal<string | null>(null);
+  readonly query = signal('');
+  readonly selectedOnly = signal(false);
+  readonly selected = signal<ReadonlySet<number>>(new Set());
+
+  private readonly choices = computed(() => (this.products() ?? [])
+    .filter(product => product.id != null && !product.demo)
+    .map(product => ({
+      id: product.id!, name: product.name,
+      details: [product.sku, product.colour, product.variantSize, product.active ? null : 'Inactief'].filter(Boolean).join(' · '),
+      search: catalogSearchText(product),
+    })));
+  readonly visibleProducts = computed(() => {
+    const words = catalogSearchWords(this.query());
+    return this.choices().filter(row => (!this.selectedOnly() || this.selected().has(row.id)) && catalogSearchMatch(row.search, words));
+  });
 
   readonly scopes = PHOTO_EXPORT_SCOPES;
   readonly photoSets = PHOTO_EXPORT_PHOTO_SETS;
@@ -182,6 +247,7 @@ export class PhotoExportSheet implements OnDestroy {
 
   readonly preparing = signal(false);
   readonly prepared = signal<ProductPhotoExportResult | null>(null);
+  readonly canPrepare = computed(() => !this.preparing() && (this.scope() !== 'SELECTED' || this.selected().size > 0));
   readonly started = signal(false);
   readonly problem = signal<PhotoExportProblem | null>(null);
 
@@ -203,6 +269,26 @@ export class PhotoExportSheet implements OnDestroy {
     if (value === this.scope()) return;
     this.scope.set(value);
     this.resetPrepared();
+    if (value === 'SELECTED') void this.loadProducts();
+  }
+
+  async loadProducts(): Promise<void> {
+    if (this.products() || this.loadingProducts()) return;
+    this.loadingProducts.set(true);
+    this.productsError.set(null);
+    try {
+      const products = this.availableProducts() ?? await this.catalog.products();
+      if (!this.destroyed) this.products.set(products);
+    } catch (failure) {
+      if (!this.destroyed) this.productsError.set(messageOf(failure, 'De producten konden niet worden geladen.'));
+    } finally {
+      if (!this.destroyed) this.loadingProducts.set(false);
+    }
+  }
+
+  toggleProduct(id: number): void {
+    this.selected.update(ids => ids.has(id) ? deselectProductIds(ids, [id]) : selectProductIds(ids, [id]));
+    this.resetPrepared();
   }
 
   setPhotos(value: ProductPhotoExportPhotos): void {
@@ -222,13 +308,14 @@ export class PhotoExportSheet implements OnDestroy {
   }
 
   async prepare(): Promise<void> {
-    if (this.preparing()) return;
+    if (!this.canPrepare()) return;
     const generation = ++this.generation;
     this.problem.set(null);
     this.preparing.set(true);
     try {
       const result = await this.catalog.preparePhotoExport(photoExportRequest({
         scope: this.scope(),
+        productIds: [...this.selected()],
         photos: this.photos(),
         language: this.language(),
       }));

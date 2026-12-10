@@ -21,11 +21,13 @@ export const PHOTO_EXPORT_SCOPES: readonly PhotoExportChoice<ProductPhotoExportS
   { value: 'ACTIVE', label: 'Actieve producten' },
   { value: 'WEBSITE', label: 'Op de website' },
   { value: 'ALL', label: 'Alle producten' },
+  { value: 'SELECTED', label: 'Zelf kiezen' },
 ];
 
 export const PHOTO_EXPORT_PHOTO_SETS: readonly PhotoExportChoice<ProductPhotoExportPhotos>[] = [
   { value: 'ALL', label: 'Alle foto’s' },
   { value: 'WEBSITE', label: 'Alleen websitefoto’s' },
+  { value: 'CATALOGUE', label: 'Alleen catalogusfoto’s' },
 ];
 
 const LANGUAGE_CODES: readonly LanguageCode[] = ['NL', 'FR', 'EN', 'DE', 'ES', 'PL', 'PT', 'TR', 'EL'];
@@ -38,13 +40,14 @@ export const DEFAULT_PHOTO_EXPORT_REQUEST: Readonly<ProductPhotoExportRequest> =
 
 /** Whatever the sheet holds, the backend only ever receives one of its known values. */
 export function photoExportRequest(
-  options: Partial<Record<keyof ProductPhotoExportRequest, string | null>> = {},
+  options: Partial<ProductPhotoExportRequest> = {},
 ): ProductPhotoExportRequest {
   const scope = PHOTO_EXPORT_SCOPES.find((choice) => choice.value === options.scope)?.value;
   const photos = PHOTO_EXPORT_PHOTO_SETS.find((choice) => choice.value === options.photos)?.value;
   const language = LANGUAGE_CODES.find((code) => code === options.language);
   return {
     scope: scope ?? DEFAULT_PHOTO_EXPORT_REQUEST.scope,
+    ...(scope === 'SELECTED' ? { productIds: options.productIds ?? [] } : {}),
     photos: photos ?? DEFAULT_PHOTO_EXPORT_REQUEST.photos,
     language: language ?? DEFAULT_PHOTO_EXPORT_REQUEST.language,
   };
