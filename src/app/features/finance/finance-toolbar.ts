@@ -4,6 +4,8 @@ import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { elementWidth } from '../../shared/workspace-layout';
+import { BankAssistState } from './bank-assist-state';
+import { isBankQuestion } from './bank-question';
 import { categoryChoices } from './cost-categories';
 import { syncMoment } from './finance-format';
 import { cashTotalOf } from './finance-metrics';
@@ -67,7 +69,7 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
             <label class="wk-search wk-search--collapsible">
               <app-icon name="search" [size]="16" />
               <input id="fin-search" type="search" [placeholder]="placeholder()" [attr.aria-label]="invoices() ? 'Zoeken in facturen' : 'Zoeken'" autocomplete="off" [value]="query()"
-                     (input)="typed($any($event.target).value)" (keydown.escape)="clearSearch($event)" />
+                     (input)="typed($any($event.target).value)" (keydown.escape)="clearSearch($event)" (keydown.enter)="askBank($event)" />
               <button class="wk-search__clear" type="button" aria-label="Zoekterm wissen" (click)="typed('')"><app-icon name="close" [size]="14" /></button>
             </label>
           }
@@ -96,6 +98,7 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
 })
 export class FinanceToolbar {
   private readonly reading = inject(InvoiceReadingState);
+  private readonly assist = inject(BankAssistState, { optional: true });
   readonly state = inject(FinanceState);
   readonly sync = inject(OdooSyncState);
   readonly section = input<FinanceSectionApi | null>(null);
@@ -223,6 +226,14 @@ export class FinanceToolbar {
       this.timer = null;
       if (this.state.location().q !== value) this.state.go({ q: value });
     }, 400);
+  }
+
+  /** Vraag het je bank (2026-12-10): Enter on a question in the Transacties search asks it; the list ignores it as a filter. */
+  askBank(event: Event): void {
+    const text = this.query();
+    if (!this.transactions() || !this.assist?.available() || !isBankQuestion(text)) return;
+    event.preventDefault();
+    void this.assist.askQuestion(text, 'transactions');
   }
 
   clearSearch(event: Event): void {

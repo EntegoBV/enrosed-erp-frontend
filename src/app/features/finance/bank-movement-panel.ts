@@ -12,6 +12,9 @@ import { EurPipe } from '../../shared/pipes';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { FinanceState } from './finance-state';
 import { InvoiceReadingState } from './invoice-reading-state';
+import { BankQuestionCard } from './bank-assist-cards';
+import { BankAssistState } from './bank-assist-state';
+import { isBankQuestion } from './bank-question';
 import { bankAccountKey } from './bank-reconciliation';
 import { bankTextOf, type BankText } from './bank-text';
 import { dayMonthYear, signedEur as signedMoney } from './finance-format';
@@ -70,7 +73,7 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
  */
 @Component({
   selector: 'app-bank-movement-panel', changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EurPipe, Icon, MenuTrigger, SwipeActions],
+  imports: [EurPipe, Icon, MenuTrigger, SwipeActions, BankQuestionCard],
   styleUrl: './bank-movement-panel.scss',
   template: `
     @if (error() && !selected()) { <p class="fin-error" role="alert">{{ error() }}</p> }
@@ -155,7 +158,8 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
     } @else {
       <div class="fin-tx-filters">
         <div class="ios-search fin-ios-search"><label class="ios-search__field"><app-icon name="search" [size]="16" />
-          <input type="search" placeholder="Bedrag, naam of mededeling" aria-label="Zoeken in transacties" [value]="search()" (input)="search.set($any($event.target).value); shown.set(12)" />
+          <input type="search" placeholder="Bedrag, naam of mededeling" aria-label="Zoeken in transacties" [value]="search()" (input)="search.set($any($event.target).value); shown.set(12)"
+                 (keydown.enter)="askBank($event)" />
           <button class="ios-search__clear" type="button" aria-label="Zoekterm wissen" (click)="search.set('')"><app-icon name="close" [size]="14" /></button></label></div>
         <div class="ios-chips" role="group" aria-label="Filters">
           <button class="ios-chip" type="button" [attr.aria-pressed]="directionFilter() === 'ALL' && linkFilter() !== 'UNLINKED_IN'" (click)="setChip('ALL')">Alles</button>
@@ -174,6 +178,7 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
           </div>
         }
       </div>
+      @if (!compact()) { <app-bank-question place="transactions" /> }
       @if (phoneFiltersOpen()) {
         <div class="bank-period">
           <label>Vanaf<input type="date" [value]="from()" (change)="from.set($any($event.target).value); shown.set(12)" /></label>
@@ -271,6 +276,15 @@ export class BankMovementPanel {
   readonly directionFilter = signal<DirectionFilter>('ALL');
   readonly linkFilter = signal<LinkFilter>('ALL');
   readonly search = signal('');
+  /** Vraag het je bank (2026-12-10): a search that reads as a question filters nothing; Enter asks it instead. */
+  protected readonly bankAssist = inject(BankAssistState, { optional: true });
+  readonly searchText = computed(() => { const text = this.search(); return this.bankAssist?.available() && isBankQuestion(text) ? '' : text; });
+  askBank(event: Event): void {
+    const text = this.search();
+    if (!this.bankAssist?.available() || !isBankQuestion(text)) return;
+    event.preventDefault();
+    void this.bankAssist.askQuestion(text, 'transactions');
+  }
   readonly from = signal('');
   readonly to = signal('');
   readonly shown = signal(12);
@@ -960,7 +974,7 @@ export class BankMovementPanel {
   readonly hasFilters = computed(() => !!this.search().trim() || this.directionFilter() !== 'ALL' || this.linkFilter() !== 'ALL' || !!this.from() || !!this.to());
   readonly filteredLines = computed(() => {
     if (this.invalidPeriod()) return [];
-    const search = this.search().trim();
+    const search = this.searchText().trim();
     return this.state.bankStatements().filter(row => {
       if (!this.state.showHistorical() && !this.state.officialBankLine(row)) return false;
       if (this.state.archivedBankLine(row) && !this.accountFilter()) return false;
