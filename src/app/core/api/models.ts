@@ -2135,6 +2135,32 @@ export interface OrderPallet {
   source?: string | null;
 }
 
+/**
+ * One omdoos of a laadindeling as 3D placed it (pallet-builder-model's BuilderBox): key is the product id, x/y/z in cm
+ * on the real floor, up the side it stands on, turned a quarter turn on the floor.
+ */
+export interface LoadBox { id: number; key: number; x: number; y: number; z: number; up: 'h' | 'w' | 'l'; turned: boolean }
+
+/** One pallet (or kar) of a laadindeling: what was really loaded on it, and in 3D how (boxes; null when marked by list). */
+export interface LoadUnit {
+  label: string;
+  type: string | null;
+  heightCm: number | null;
+  items: { productId: number; cartons: number }[];
+  boxes: LoadBox[] | null;
+}
+
+/**
+ * The laadindeling of a sales order (2026-12-10, GET/PUT/DELETE /api/sales-orders/{id}/load-record): a record of what
+ * was loaded on which pallet, apart from the order. It never changes the price, the freight or the pallet count; the
+ * pakbon follows it.
+ */
+export interface LoadRecordView {
+  units: LoadUnit[];
+  savedAt: string;
+  savedBy: string | null;
+}
+
 /** One pallet of the server's automatic layout: bottom to top, each product in whole layers of its own. */
 export interface AutoPallet {
   items: { productId: number; cartons: number; layers: number }[];
@@ -2983,17 +3009,19 @@ export interface CatalogImportResult {
 /**
  * Which products go into the photo ZIP. ACTIVE = active, non-demo products;
  * WEBSITE = active products whose series is published on the website;
- * ALL = every product including inactive ones (demo pieces never).
+ * ALL includes inactive products; SELECTED includes only the supplied IDs. Demo pieces never go in the ZIP.
  */
-export type ProductPhotoExportScope = 'ACTIVE' | 'WEBSITE' | 'ALL';
+export type ProductPhotoExportScope = 'ACTIVE' | 'WEBSITE' | 'ALL' | 'SELECTED';
 
-/** ALL = every photo of the SKU as the ERP carousel shows it; WEBSITE = the public gallery only. */
-export type ProductPhotoExportPhotos = 'ALL' | 'WEBSITE';
+/** ALL = ERP carousel, WEBSITE = public gallery, CATALOGUE = print catalogue photos. */
+export type ProductPhotoExportPhotos = 'ALL' | 'WEBSITE' | 'CATALOGUE';
 
 /** POST /api/products/photo-export */
 export interface ProductPhotoExportRequest {
   scope: ProductPhotoExportScope;
   photos: ProductPhotoExportPhotos;
+  /** Included only for SELECTED scope. */
+  productIds?: number[];
   /** Language of the LEESMIJ/README file inside the ZIP. */
   language: LanguageCode;
 }

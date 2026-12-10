@@ -11,7 +11,8 @@ import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { CARRIERS, CARRIER_WORDS, type CarrierKind, type CartonUp, type PalletSpec } from './pallet-calculator-model';
 import {
   MAX_BUILDER_BOXES, collides, deckOf, dropBuild, extentOf, insideFirst, landing, loadBuild, nearestSpot, packedWithOne, placesNear, relaidWithOne, ridersOf, sameBuild,
-  saveBuild, settle, sidesOf, sized, solidsOf, spillOf, spotHangs, tapSpot, type BuilderBox, type BuilderItem, type Landing, type Solid, type Spill, type SpillLevel,
+  saveBuild, settle, sidesOf, sized, solidsOf, spillOf, spotHangs, tapSpot, type BuilderBox, type BuilderEdit, type BuilderItem, type Landing, type Solid, type Spill,
+  type SpillLevel,
 } from './pallet-builder-model';
 import { BuilderScene } from './pallet-builder-scene';
 import { ALL_SIDES, UPRIGHT } from './pallet-pack';
@@ -118,6 +119,10 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
  * tip and move, none comes or goes, "Zoals berekend" lays them back, and
  * nothing is kept. With carrierSwitch the top of the view gets Pallet |
  * Deense kar (the order's view-only switch); the host answers carrierPicked.
+ * With edit (a sales order's laadindeling, 2026-12-10) the host keeps every
+ * page's draft: the view opens on it, says every change (edited), shows the
+ * host's own buttons (Bewaren, Naar…) and hands "Zoals berekend" to it;
+ * without edit (Palletberekening, the other carrier) none of this exists.
  * three.js loads with this screen only (a @defer on the page).
  */
 @Component({
@@ -149,7 +154,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
             <app-icon name="restore" [size]="16" /><span class="pb3-lbl">Ongedaan</span>
           </button>
           @if (fixed()) {
-            <button class="pb3-btn" type="button" [disabled]="!initialBoxes()?.length || pristine()" (click)="autoFill()" aria-label="Zoals berekend leggen"
+            <button class="pb3-btn" type="button" [disabled]="edit() ? !edit()!.dirty : !initialBoxes()?.length || pristine()" (click)="autoFill()" aria-label="Zoals berekend leggen"
                     title="Leg alles terug zoals berekend">
               <app-icon name="auto" [size]="16" /><span class="pb3-lbl">Zoals berekend</span>
             </button>
@@ -162,6 +167,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
               <app-icon name="trash" [size]="16" /><span class="pb3-lbl">Leeg</span>
             </button>
           }
+          @if (edit()?.tools; as tools) { <ng-container [ngTemplateOutlet]="tools" /> }
         </div>
       </header>
 
@@ -329,6 +335,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
               <button type="button" (click)="copy()" title="Nog één (D)"><app-icon name="copy" [size]="17" /><span>+1</span></button>
               <button type="button" class="pb3-pick__out" (click)="remove()" title="Weg (Delete)"><app-icon name="trash" [size]="17" /><span>Weg</span></button>
             }
+            @if (edit()?.pick; as extra) { <ng-container [ngTemplateOutlet]="extra" [ngTemplateOutletContext]="{ $implicit: selectedBox() }" /> }
             <button type="button" class="pb3-pick__close" (click)="selected.set(null)" aria-label="Klaar" title="Klaar (Esc)"><app-icon name="close" [size]="15" /></button>
           </div>
         </div>
@@ -591,6 +598,13 @@ export class PalletBuilder {
   readonly carrierSwitch = input(false);
   readonly carrierPicked = output<CarrierKind>();
   readonly closed = output<void>();
+  /**
+   * A sales order's laadindeling (2026-12-10): with edit the view opens on the page's draft (resume), says every change
+   * (edited: the boxes, also when a page opens), and "Zoals berekend" asks the host (resetAsked). Null: as before.
+   */
+  readonly edit = input<BuilderEdit | null>(null);
+  readonly edited = output<BuilderBox[]>();
+  readonly resetAsked = output<void>();
 
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
 
@@ -803,6 +817,11 @@ export class PalletBuilder {
         else saveBuild(key, boxes);
       });
     });
+    /* Edit mode: every change (and every page as it opens) goes to the host, which keeps the page's draft. */
+    effect(() => {
+      const boxes = this.boxes();
+      untracked(() => { if (this.loaded && this.edit()) this.edited.emit(boxes); });
+    });
     /* Another carrier (the next pallet, or other omdozen on this one): start again from what the host gives. */
     effect(() => {
       this.buildKey(); this.storeKey();
@@ -907,6 +926,8 @@ export class PalletBuilder {
 
   /** What the view opens on: the build kept under the key (the user's own, made on this very count), else the carrier as the host gives it. */
   private opening(): BuilderBox[] {
+    const resume = this.edit()?.resume;
+    if (resume) return settle([...resume], this.itemMap());
     const key = this.keptKey;
     const kept = key ? settle(loadBuild(key, this.itemMap()), this.itemMap()) : [];
     return kept.length ? kept : this.startBoxes();
@@ -1061,6 +1082,8 @@ export class PalletBuilder {
 
   autoFill(): void {
     if (this.fixed()) {
+      /* Edit mode: every page back as it opened, which is the host's (a box may have gone to another page). */
+      if (this.edit()) { this.resetAsked.emit(); return; }
       /* Zoals berekend: the given omdozen back where the count puts them (undo brings the moved ones back). */
       const initial = this.initialBoxes();
       if (!initial?.length) return;

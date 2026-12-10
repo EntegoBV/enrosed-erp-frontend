@@ -1,4 +1,4 @@
-import type { Product, SalesOrderView } from '../../core/api/models';
+import type { LoadUnit, Product, SalesOrderView } from '../../core/api/models';
 import { productSalesUnit } from '../products/product-sales-unit';
 import { deckOf, packedPlace, settle, stackAbove, type BuilderBox, type BuilderItem, type Deck, type LayerStock } from './pallet-builder-model';
 import {
@@ -107,7 +107,7 @@ export interface PalletBuild {
   items: BuilderItem[];
   boxes: BuilderBox[];
   /** Omdozen 3D cannot draw: without omdoos sizes, or too large for the pallet drawn (the planner's "Omdoos te groot"). */
-  missing: { name: string; cartons: number; why: 'sizes' | 'size' }[];
+  missing: { productId: number; name: string; cartons: number; why: 'sizes' | 'size' }[];
   /** The catalogue's omdoos now lays more or fewer per layer than the order counted (sizes changed since). */
   differs: boolean;
 }
@@ -206,7 +206,7 @@ interface Loadable {
   kinds: PackKind[];
   /** Per kind's key, its products and how many of each still go to a box, in order. */
   members: Map<number, { productId: number; left: number }[]>;
-  unmeasured: { name: string; cartons: number }[];
+  unmeasured: { productId: number; name: string; cartons: number }[];
 }
 
 function loadable(entries: readonly { productId: number; cartons: number }[], stocks: ReadonlyMap<number, Stock>): Loadable {
@@ -218,7 +218,7 @@ function loadable(entries: readonly { productId: number; cartons: number }[], st
     if (!(cartons > 0)) continue;
     const stock = stocks.get(entry.productId);
     if (!stock) continue;
-    if (!stock.measured) { unmeasured.push({ name: stock.name, cartons }); continue; }
+    if (!stock.measured) { unmeasured.push({ productId: entry.productId, name: stock.name, cartons }); continue; }
     const length = packUnits(stock.lengthCm); const width = packUnits(stock.widthCm); const height = packUnits(stock.heightCm);
     const weight = packUnits(stock.weightKg);
     /* One omdoos size is one kind, its heaviest colour's weight for all: colours a few grams apart still share layers. */
@@ -300,7 +300,7 @@ function sizesChanged(stock: Stock, spec: PlannerSpec): boolean {
 }
 
 function finished(boxes: BuilderBox[], counts: ReadonlyMap<number, number>, stocks: ReadonlyMap<number, Stock>,
-  unmeasured: Loadable['unmeasured'], tooLarge: { name: string; cartons: number }[], spec: PlannerSpec): PalletBuild {
+  unmeasured: Loadable['unmeasured'], tooLarge: Loadable['unmeasured'], spec: PlannerSpec): PalletBuild {
   const items = new Map<number, BuilderItem>();
   for (const [productId, cartons] of counts) {
     const stock = stocks.get(productId);
@@ -405,11 +405,11 @@ export function orderLoad3d(view: SalesOrderView, spec: PlannerSpec, lines: read
   const copiedOf = packedDoc ? copiedLoader(spec, cartonOf, deck, ALL_SIDES) : null;
   const builds = listed.map((pallet, index) => {
     const unmeasured: Loadable['unmeasured'] = [];
-    const tooLarge: { name: string; cartons: number }[] = [];
+    const tooLarge: Loadable['unmeasured'] = [];
     for (const item of pallet.items) {
       const stock = stocks.get(item.productId);
       if (!stock || !(item.cartons > 0) || drawable.get(item.productId)) continue;
-      (stock.measured ? tooLarge : unmeasured).push({ name: stock.name, cartons: Math.floor(item.cartons) });
+      (stock.measured ? tooLarge : unmeasured).push({ productId: item.productId, name: stock.name, cartons: Math.floor(item.cartons) });
     }
     const boxes: BuilderBox[] = [];
     const counts = new Map<number, number>();
@@ -450,6 +450,48 @@ export function orderLoad3d(view: SalesOrderView, spec: PlannerSpec, lines: read
 }
 
 /**
+ * The order's laadindeling in 3D (2026-12-10): every unit is a page. A unit with boxes (kept from 3D) stands exactly as it
+ * was kept, an omdoos whose product has no sizes now left out and named; a unit marked by list (no boxes) is laid out as
+ * a listed hand pallet is (orderLoad3d's listed branch, without a measured height: the record's height is no measure).
+ */
+export function recordLoad3d(view: SalesOrderView, units: readonly LoadUnit[], spec: PlannerSpec, lines: readonly PlannerLine[],
+  products: ReadonlyMap<number, Product>): OrderLoad3d {
+  if (!units.length || (view.order.loadMode ?? 'PALLETS') !== 'PALLETS') return EMPTY_LOAD;
+  const word = carrierWords(spec.profile).label;
+  const own = palletTypeLabel(spec.profile);
+  const listed: OrderPallet3d[] = units.map((unit, index) => {
+    const type = normalizeManualPalletType(unit.type ?? '');
+    return {
+      label: unit.label.trim() || `${word} ${index + 1}`, items: unit.items.map(({ productId, cartons }) => ({ productId, cartons })),
+      measuredCm: null, ownType: type && type !== own ? type : null,
+    };
+  });
+  const byList = units.some((unit) => !unit.boxes)
+    ? orderLoad3d({ ...view, order: { ...view.order, pallets: units.map((unit, index) => ({
+      id: null, label: listed[index].label, type: unit.type ?? own, heightCm: null, items: listed[index].items.map((item) => ({ ...item })), source: null,
+    })) } }, spec, lines, products)
+    : null;
+  const lineOf = new Map(lines.map((line) => [line.productId, line]));
+  const stocks = new Map<number, Stock>();
+  const builds = units.map((unit, index) => {
+    if (!unit.boxes) return byList?.builds[index] ?? EMPTY_BUILD;
+    for (const box of unit.boxes) if (!stocks.has(box.key)) stocks.set(box.key, stockOf(box.key, lineOf, products));
+    const counts = new Map<number, number>();
+    const unmeasured = new Map<number, number>();
+    const boxes: BuilderBox[] = [];
+    for (const box of unit.boxes) {
+      if (stocks.get(box.key)?.measured) {
+        boxes.push({ ...box });
+        counts.set(box.key, (counts.get(box.key) ?? 0) + 1);
+      } else unmeasured.set(box.key, (unmeasured.get(box.key) ?? 0) + 1);
+    }
+    const missing = [...unmeasured].map(([productId, cartons]) => ({ productId, name: stocks.get(productId)?.name ?? 'Verwijderd product', cartons }));
+    return finished(boxes, counts, stocks, missing, [], spec);
+  });
+  return { pallets: listed, builds, source: 'listed', counted: null, listed, matchesList: true };
+}
+
+/**
  * The order's omdozen on another carrier than its own (the 3D's view-only Pallet | Deense kar switch), for a look:
  * every carrier as full as it goes, the first before the next, as a new PACKED document on that carrier would count,
  * apart from the server's guard that keeps whole layers when those need fewer. The order, its count, its freight and
@@ -484,13 +526,13 @@ export function orderLoadOn(lines: readonly PlannerLine[], products: ReadonlyMap
   const placed = plan.pallets.map((packed) => buildOf(packed, goods.members, floor));
   /* What the plan left: a kind that fits no side of this carrier (or weighs more than it carries) is too large; any
      other was left over the limit of carriers. */
-  const tooLarge: { name: string; cartons: number }[] = [];
+  const tooLarge: Loadable['unmeasured'] = [];
   let capped = false;
   for (const kind of goods.kinds) {
     if (!(plan.left.get(kind.key) ?? 0)) continue;
     if (packPallets([{ ...kind, count: 1 }], deck, 1).pallets.length) { capped = true; continue; }
     for (const member of goods.members.get(kind.key) ?? []) {
-      if (member.left > 0) tooLarge.push({ name: stocks.get(member.productId)?.name ?? 'Verwijderd product', cartons: member.left });
+      if (member.left > 0) tooLarge.push({ productId: member.productId, name: stocks.get(member.productId)?.name ?? 'Verwijderd product', cartons: member.left });
     }
   }
   const pallets: OrderPallet3d[] = placed.map(({ counts }, index) => ({

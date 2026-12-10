@@ -1016,7 +1016,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               <dd class="num">{{ unitMargin() | eur }}</dd>
             </dl>
           </div>
-          <app-product-channel-price [product]="draft()" [editable]="true" [disabled]="formWriteBusy()" />
+          <app-product-channel-price [product]="draft()" [initialLocationId]="ticaStockLocationId()" [initialLocationName]="ticaLocation()" [editable]="true" [disabled]="formWriteBusy()" />
         </div>
       </section>
 
@@ -2000,6 +2000,8 @@ export class ProductEditor implements OnDestroy {
   readonly id = input<string>('');
   /** ?tab=stock opens that section straight away (the view page links here). */
   readonly tab = input<string>('');
+  readonly ticaStockLocationId = input<string>('');
+  readonly ticaLocation = input<string>('');
   /** ?tab=media&kies=catalogus (or website, offertes) opens that picker of the photo section once. */
   readonly kies = input<string>('');
   readonly action = input<string>('');

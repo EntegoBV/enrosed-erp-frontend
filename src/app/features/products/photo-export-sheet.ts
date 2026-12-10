@@ -5,6 +5,7 @@ import {
   OnDestroy,
   computed,
   inject,
+  input,
   output,
   signal,
 } from '@angular/core';
@@ -15,11 +16,14 @@ import { messageOf } from '../../core/api/errors';
 import {
   LANGUAGES,
   LanguageCode,
+  Product,
+  ProductFamily,
   ProductPhotoExportPhotos,
   ProductPhotoExportResult,
   ProductPhotoExportScope,
 } from '../../core/api/models';
 import { Sheet, Ui } from '../../shared/ui';
+import { ExportProductPicker } from './export-product-picker';
 import {
   DEFAULT_PHOTO_EXPORT_REQUEST,
   PHOTO_EXPORT_PHOTO_SETS,
@@ -45,7 +49,7 @@ interface PhotoExportProblem {
 @Component({
   selector: 'app-photo-export-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet],
+  imports: [ExportProductPicker, FormsModule, Sheet],
   template: `
     <app-sheet title="Foto’s exporteren" (closed)="close()">
       <div body [attr.aria-busy]="preparing()">
@@ -70,6 +74,12 @@ interface PhotoExportProblem {
                       (click)="setScope(choice.value)">{{ choice.label }}</button>
             }
           </div>
+          @if (pickerOpened()) {
+            <div [hidden]="scope() !== 'SELECTED'">
+              <app-export-product-picker [availableProducts]="availableProducts()" [availableFamilies]="availableFamilies()"
+                                         [selected]="selected()" (selectedChange)="setSelected($event)" groupLabel="Producten voor de ZIP" />
+            </div>
+          }
         </fieldset>
 
         <fieldset class="export-option" [disabled]="preparing()">
@@ -115,7 +125,7 @@ interface PhotoExportProblem {
           @if (!result.productCount) {
             <p class="export-note">Geen producten voor deze keuze; de ZIP bevat alleen het LEESMIJ-bestand.</p>
           } @else if (!result.photoCount) {
-            <p class="export-note">Deze producten hebben nog geen foto’s; de ZIP bevat alleen het LEESMIJ-bestand.</p>
+            <p class="export-note">Voor deze keuze zijn er geen foto’s. De ZIP bevat alleen het LEESMIJ-bestand.</p>
           }
         }
       </div>
@@ -125,7 +135,7 @@ interface PhotoExportProblem {
         @if (prepared()) {
           <button class="btn btn--primary" type="button" (click)="download()">ZIP downloaden</button>
         } @else {
-          <button class="btn btn--primary" type="button" [disabled]="preparing()" (click)="prepare()">
+          <button class="btn btn--primary" type="button" [disabled]="!canPrepare()" (click)="prepare()">
             {{ preparing() ? 'ZIP voorbereiden…' : 'ZIP voorbereiden' }}
           </button>
         }
@@ -171,6 +181,10 @@ export class PhotoExportSheet implements OnDestroy {
   private readonly document = inject(DOCUMENT);
 
   readonly closed = output<void>();
+  readonly availableProducts = input<Product[] | null>(null);
+  readonly availableFamilies = input<ProductFamily[] | null>(null);
+  readonly pickerOpened = signal(false);
+  readonly selected = signal<ReadonlySet<number>>(new Set());
 
   readonly scopes = PHOTO_EXPORT_SCOPES;
   readonly photoSets = PHOTO_EXPORT_PHOTO_SETS;
@@ -182,6 +196,7 @@ export class PhotoExportSheet implements OnDestroy {
 
   readonly preparing = signal(false);
   readonly prepared = signal<ProductPhotoExportResult | null>(null);
+  readonly canPrepare = computed(() => !this.preparing() && (this.scope() !== 'SELECTED' || this.selected().size > 0));
   readonly started = signal(false);
   readonly problem = signal<PhotoExportProblem | null>(null);
 
@@ -203,6 +218,12 @@ export class PhotoExportSheet implements OnDestroy {
     if (value === this.scope()) return;
     this.scope.set(value);
     this.resetPrepared();
+    if (value === 'SELECTED') this.pickerOpened.set(true);
+  }
+
+  setSelected(ids: ReadonlySet<number>): void {
+    this.selected.set(ids);
+    this.resetPrepared();
   }
 
   setPhotos(value: ProductPhotoExportPhotos): void {
@@ -222,13 +243,14 @@ export class PhotoExportSheet implements OnDestroy {
   }
 
   async prepare(): Promise<void> {
-    if (this.preparing()) return;
+    if (!this.canPrepare()) return;
     const generation = ++this.generation;
     this.problem.set(null);
     this.preparing.set(true);
     try {
       const result = await this.catalog.preparePhotoExport(photoExportRequest({
         scope: this.scope(),
+        productIds: [...this.selected()],
         photos: this.photos(),
         language: this.language(),
       }));

@@ -31,6 +31,46 @@ export interface BookingDraft {
   note: string;
   /** The received container a damage or shortage report points at. */
   containerId: number | null;
+  /** Only for a move: stock units per typed count (1 per piece, the carton's contents per omdoos). */
+  moveSize?: number;
+}
+
+/** What a move is typed in: the product's own unit, its display, or the outer carton. */
+export type MoveStep = 'UNIT' | 'PACKAGE' | 'CARTON';
+
+export interface MoveStepOption {
+  step: MoveStep;
+  /** Stock units in one of these. */
+  size: number;
+  /** "Per stolp", "Per display", "Per omdoos". */
+  label: string;
+  one: string;
+  other: string;
+}
+
+const wholeAbove1 = (value: number | null | undefined): value is number =>
+  value != null && Number.isSafeInteger(value) && value >= 2;
+
+/**
+ * The ways a move can be counted. Empty when the product's unit is the only
+ * one (no carton contents, no display): the sheet then shows no choice.
+ */
+export function moveStepOptions(unit: { singular: string; plural: string }, piecesPerCarton: number | null | undefined,
+                                packagePieces: number | null | undefined): MoveStepOption[] {
+  const options: MoveStepOption[] = [
+    { step: 'UNIT', size: 1, label: `Per ${unit.singular}`, one: unit.singular, other: unit.plural },
+  ];
+  if (wholeAbove1(packagePieces)) options.push({ step: 'PACKAGE', size: packagePieces, label: 'Per display', one: 'display', other: 'displays' });
+  if (wholeAbove1(piecesPerCarton)) options.push({ step: 'CARTON', size: piecesPerCarton, label: 'Per omdoos', one: 'omdoos', other: 'omdozen' });
+  return options.length > 1 ? options : [];
+}
+
+/** The stock units a draft books: a move counts its typed figure times the chosen size. */
+export function bookedQuantity(draft: Pick<BookingDraft, 'kind' | 'quantity' | 'moveSize'>): number | null {
+  if (draft.quantity === null) return null;
+  if (draft.kind !== 'TRANSFER') return draft.quantity;
+  const total = draft.quantity * Math.max(1, draft.moveSize ?? 1);
+  return Number.isSafeInteger(total) ? total : null;
 }
 
 export interface BookingKindOption {
@@ -215,7 +255,8 @@ function levelOf(levels: readonly BookingLevel[], locationId: number | null): Bo
 
 /** What the booking does, before anything is saved; null while there is no figure. */
 export function bookingPreview(draft: BookingDraft, levels: readonly BookingLevel[], fallbackBefore = 0): BookingPreview | null {
-  if (draft.quantity === null) return null;
+  const amount = bookedQuantity(draft);
+  if (draft.quantity === null || amount === null) return null;
   const level = levelOf(levels, draft.locationId);
   const location = level?.name ?? 'Voorraad';
   const before = level?.quantity ?? fallbackBefore;
@@ -224,17 +265,17 @@ export function bookingPreview(draft: BookingDraft, levels: readonly BookingLeve
     const looseChanged = (draft.loosePieces ?? level?.loosePieces ?? 0) !== (level?.loosePieces ?? 0);
     return { state: delta === 0 && !looseChanged ? 'same' : 'change', location, before, after: draft.quantity, delta, to: null };
   }
-  const after = before - draft.quantity;
-  if (after < 0) return { state: 'short', location, before, after, delta: -draft.quantity, to: null };
+  const after = before - amount;
+  if (after < 0) return { state: 'short', location, before, after, delta: -amount, to: null };
   if (draft.kind === 'TRANSFER') {
     const target = levelOf(levels, draft.toLocationId);
     if (!target || target.locationId === draft.locationId) return null;
     return {
-      state: 'move', location, before, after, delta: -draft.quantity,
-      to: { location: target.name, before: target.quantity, after: target.quantity + draft.quantity },
+      state: 'move', location, before, after, delta: -amount,
+      to: { location: target.name, before: target.quantity, after: target.quantity + amount },
     };
   }
-  return { state: draft.quantity === 0 ? 'same' : 'change', location, before, after, delta: -draft.quantity, to: null };
+  return { state: amount === 0 ? 'same' : 'change', location, before, after, delta: -amount, to: null };
 }
 
 /** The primary stays off until the booking changes something that can change. */
@@ -261,6 +302,8 @@ export interface BookingToastInput {
   container: string | null;
   toLocation: string | null;
   unit: { singular: string; plural: string };
+  /** A move typed per omdoos or display: the typed figure and its words, shown before the units. */
+  step?: { count: number; one: string; other: string } | null;
 }
 
 /** The host's toast after a booking. */
@@ -271,7 +314,11 @@ export function bookingToast(input: BookingToastInput): string {
     case 'DAMAGED': return `Beschadigd geboekt${on}`;
     case 'SHORTAGE': return `Tekort geboekt${on}`;
     case 'DEMO': return 'Demo geboekt';
-    default: return `${input.quantity.toLocaleString('nl-BE')} ${input.quantity === 1 ? input.unit.singular : input.unit.plural} naar ${input.toLocation ?? 'de andere locatie'}`;
+    default: {
+      const units = `${input.quantity.toLocaleString('nl-BE')} ${input.quantity === 1 ? input.unit.singular : input.unit.plural}`;
+      const step = input.step ? `${input.step.count.toLocaleString('nl-BE')} ${input.step.count === 1 ? input.step.one : input.step.other} (${units})` : units;
+      return `${step} naar ${input.toLocation ?? 'de andere locatie'}`;
+    }
   }
 }
 

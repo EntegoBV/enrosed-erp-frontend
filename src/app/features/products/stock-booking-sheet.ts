@@ -7,12 +7,13 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Sheet, Ui } from '../../shared/ui';
 import { productSalesUnit } from './product-sales-unit';
+import { packageStepPieces } from './product-order-step';
 import { stockAmountText } from './stock-quantity';
 import { receivedContainersFor, type ReceivedContainer } from './received-containers';
 import {
   bookingHelp, bookingKinds, bookingLabel, bookingNeedsContainer, bookingNotePlaceholder, bookingPreview, bookingReady,
-  bookingSubtitle, bookingToast, containerOptionLabel, countText, newBookingDraft, parseCount, refreshBookingDraft, switchBookingKind,
-  type BookingDraft, type BookingKind, type BookingLevel,
+  bookingSubtitle, bookingToast, bookedQuantity, containerOptionLabel, countText, moveStepOptions, newBookingDraft, parseCount,
+  refreshBookingDraft, switchBookingKind, type BookingDraft, type BookingKind, type BookingLevel, type MoveStep,
 } from './stock-booking';
 
 /** What a host hears after a booking: enough to refresh its figures. */
@@ -72,10 +73,18 @@ export interface StockBooked {
               </label>
             }
           }
+          @if (draft().kind === 'TRANSFER' && moveOptions().length) {
+            <div class="bk-field bk-field--wide bk-per">
+              <span class="bk-field__label">Verplaats per</span>
+              <app-segmented class="bk-per__choice" [variant]="desktop.active() ? 'desk' : 'ios'" label="Verplaats per"
+                             [options]="moveSegments()" [value]="moveOption()!.step" (changed)="setMoveStep($any($event))" />
+              @if (moveOption()!.size > 1) { <small class="bk-hint">{{ moveHint() }}</small> }
+            </div>
+          }
           <label class="bk-field">
-            <span class="bk-field__label">{{ draft().kind === 'RECOUNT' ? 'Getelde ' + units().plural : 'Aantal ' + units().plural }}</span>
+            <span class="bk-field__label">{{ quantityLabel() }}</span>
             <input #quantity class="input bk-field__control bk-qty" type="text" inputmode="numeric" autocomplete="off"
-                   [attr.aria-label]="draft().kind === 'RECOUNT' ? 'Getelde ' + units().plural : 'Aantal ' + units().plural"
+                   [attr.aria-label]="quantityLabel()"
                    [value]="raw()" (input)="setQuantity($any($event.target).value)" (keydown.enter)="submitFromField($event)" />
           </label>
           @if (draft().kind === 'RECOUNT' && unitPieces() > 1) {
@@ -185,8 +194,39 @@ export class StockBookingSheet {
   readonly primaryLabel = computed(() => bookingLabel(this.draft().kind));
   readonly needsContainer = computed(() => bookingNeedsContainer(this.draft().kind));
   readonly containers = computed(() => this.containersIn() ?? this.loadedContainers() ?? []);
-  readonly preview = computed(() => bookingPreview(this.draft(), this.levels(), this.product().stockQuantity ?? 0));
-  readonly ready = computed(() => bookingReady(this.draft(), this.levels(), this.product().stockQuantity ?? 0));
+  /** Per stolp / per display / per omdoos for a move; empty when the product has only its own unit. */
+  readonly moveOptions = computed(() =>
+    moveStepOptions(this.units(), this.product().carton?.piecesPerCarton, packageStepPieces(this.product())));
+  /** The last choice is remembered on this browser, as long as the product offers it. */
+  readonly moveStep = signal<MoveStep>(StockBookingSheet.savedMoveStep());
+  readonly moveOption = computed(() => {
+    const options = this.moveOptions();
+    return options.find((option) => option.step === this.moveStep()) ?? options[0] ?? null;
+  });
+  readonly moveSegments = computed<SegmentOption[]>(() => this.moveOptions().map((option) => ({ id: option.step, label: option.label })));
+  /** What the typed figure counts: omdozen for a move per omdoos, else the product's unit. */
+  readonly quantityLabel = computed(() => {
+    const draft = this.draft();
+    if (draft.kind === 'RECOUNT') return 'Getelde ' + this.units().plural;
+    const option = draft.kind === 'TRANSFER' ? this.moveOption() : null;
+    return 'Aantal ' + (option?.other ?? this.units().plural);
+  });
+  /** The draft as the rules read it: a move carries the size of its step. */
+  private readonly ruled = computed<BookingDraft>(() => {
+    const draft = this.draft();
+    return draft.kind === 'TRANSFER' ? { ...draft, moveSize: this.moveOption()?.size ?? 1 } : draft;
+  });
+  /** "1 omdoos = 24 stolpen", or "3 omdozen = 72 stolpen" once a figure is typed. */
+  readonly moveHint = computed(() => {
+    const option = this.moveOption();
+    if (!option) return '';
+    const count = this.draft().quantity ?? 1;
+    const units = bookedQuantity({ kind: 'TRANSFER', quantity: count, moveSize: option.size });
+    const unit = this.units();
+    return `${this.count(count)} ${count === 1 ? option.one : option.other} = ${units === null ? '—' : `${this.count(units)} ${units === 1 ? unit.singular : unit.plural}`}`;
+  });
+  readonly preview = computed(() => bookingPreview(this.ruled(), this.levels(), this.product().stockQuantity ?? 0));
+  readonly ready = computed(() => bookingReady(this.ruled(), this.levels(), this.product().stockQuantity ?? 0));
   readonly optionLabel = containerOptionLabel;
 
   /** What the host opened the sheet on; a new kind or location from the host starts a fresh draft. */
@@ -239,6 +279,21 @@ export class StockBookingSheet {
     } finally {
       this.containersLoading.set(false);
     }
+  }
+
+  private static readonly moveStepKey = 'enrosed.stockMove.step';
+  private static savedMoveStep(): MoveStep {
+    try {
+      const saved = localStorage.getItem(StockBookingSheet.moveStepKey);
+      return saved === 'CARTON' || saved === 'PACKAGE' ? saved : 'UNIT';
+    } catch {
+      return 'UNIT';
+    }
+  }
+
+  setMoveStep(step: MoveStep): void {
+    this.moveStep.set(step);
+    try { localStorage.setItem(StockBookingSheet.moveStepKey, step); } catch { /* private mode: only this sheet remembers */ }
   }
 
   count(value: number): string {
@@ -310,10 +365,11 @@ export class StockBookingSheet {
 
   async submit(): Promise<void> {
     const product = this.product();
-    const draft = this.draft();
+    const draft = this.ruled();
     const preview = this.preview();
-    if (product.id === null || this.busy() || !this.ready() || !preview || draft.quantity === null) return;
-    const quantity = draft.quantity;
+    const quantity = bookedQuantity(draft);
+    if (product.id === null || this.busy() || !this.ready() || !preview || draft.quantity === null || quantity === null) return;
+    const step = draft.kind === 'TRANSFER' && (draft.moveSize ?? 1) > 1 ? this.moveOption() : null;
     const note = draft.note.trim() || null;
     const container = this.needsContainer() ? this.containers().find((item) => item.id === draft.containerId) ?? null : null;
     this.busy.set(true);
@@ -341,6 +397,7 @@ export class StockBookingSheet {
         ? `${preview.location}: ${this.recountAmount()} · hertelling geboekt` : bookingToast({
         kind: draft.kind, delta: preview.delta, quantity, location: preview.location, container: container?.name ?? null,
         toLocation: preview.to?.location ?? null, unit: this.units(),
+        step: step ? { count: draft.quantity, one: step.one, other: step.other } : null,
       }));
       this.booked.emit({ kind: draft.kind, delta: preview.delta, locationName: preview.location, containerId: container?.id ?? null, product: saved });
     } catch (failure: unknown) {
