@@ -110,6 +110,8 @@ export interface WordsContext {
   names?: readonly (string | null | undefined)[];
   /** Our own signatures (one line each): taken off the end. */
   signatures?: readonly string[];
+  /** The searched words: a quoted mail, greeting, signature or sign-off that holds one of them stays (a search hit shows what was found). */
+  keep?: string;
 }
 
 /**
@@ -125,16 +127,22 @@ export function ownWords(text: string | null | undefined, context: WordsContext 
     return subject ? `Doorgestuurd · ${subject}` : 'Doorgestuurd bericht';
   }
   const quote = QUOTE.exec(words);
-  if (quote && quote.index > 0) words = words.slice(0, quote.index).trim();
-  words = words.slice(greetingEnd(words));
+  if (quote && quote.index > 0 && !holds(words.slice(quote.index), context.keep)) words = words.slice(0, quote.index).trim();
+  const greeting = greetingEnd(words);
+  if (!holds(words.slice(0, greeting), context.keep)) words = words.slice(greeting);
   for (const signature of context.signatures ?? []) {
-    if (signature && words.endsWith(signature)) words = words.slice(0, words.length - signature.length).trim();
+    if (signature && words.endsWith(signature) && !holds(signature, context.keep)) words = words.slice(0, words.length - signature.length).trim();
   }
   if (!words) return '';
   /* The sign-off at the end (a closing and a name, or a bare known first name) goes; never all of the words. */
   const signOff = signOffAt(words, context.names ?? []);
-  if (signOff >= 0) words = words.slice(0, signOff);
+  if (signOff >= 0 && !holds(words.slice(signOff), context.keep)) words = words.slice(0, signOff);
   return words.length > PREVIEW_MOST ? `${words.slice(0, PREVIEW_MOST)}…` : words;
+}
+
+/** Whether words about to be taken off hold a searched word (review RR-2: a hit's line keeps what was found). */
+function holds(part: string, keep: string | undefined): boolean {
+  return !!keep && !!part && markWords(part, keep).some((piece) => piece.hit);
 }
 
 /** The first names that may sign a row's mail: the person of the chat, and us (our own mail). */
@@ -278,7 +286,7 @@ export class RowViews {
       /* A count that stays but shows another figure pops again (a count that appears pops as it is made). */
       const was = kept?.view;
       const pop = !!was && (was.countText && base.countText && was.countText !== base.countText ? !was.pop : was.pop);
-      const view = viewOf(row, base, extra, href, pop);
+      const view = viewOf(row, base, extra, href, pop, env);
       this.views.set(row.key, { base, overlay: sign, href, view });
       out[index] = view;
     }
@@ -288,7 +296,7 @@ export class RowViews {
   }
 }
 
-function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, pop: boolean): RowView {
+function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, pop: boolean, env: ListEnv): RowView {
   let lead = base.lead;
   let preview = base.preview;
   if (extra.draft) {
@@ -296,7 +304,8 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
     preview = extra.draft;
   } else if (extra.pending) {
     lead = pendingLead(extra.pending.state);
-    preview = extra.pending.text.replace(/\s+/g, ' ').trim().slice(0, PREVIEW_MOST) || preview;
+    /* A send on its way reads as its mail will: without the greeting and the sign-off. */
+    preview = ownWords(extra.pending.text, { names: [env.me], signatures: env.signatures }) || preview;
   }
   const parts = [base.name];
   /* A pinned chat stands on top for a reason the label gives too (6.13). */
@@ -348,7 +357,7 @@ export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number,
   }
   return [...groups.values()].map((group) => {
     const hit = group.reduce((newest, next) => (Date.parse(next.sentAt) > Date.parse(newest.sentAt) ? next : newest));
-    const text = ownWords(hit.excerpt, { subject: hit.subject, names: [hit.direction === 'OUT' ? me : hit.chatName, me], signatures: hit.direction === 'OUT' ? signatures : [] })
+    const text = ownWords(hit.excerpt, { subject: hit.subject, names: [hit.direction === 'OUT' ? me : hit.chatName, me], signatures: hit.direction === 'OUT' ? signatures : [], keep: words })
       || hit.subject;
     const time = chatTime(hit.sentAt, nowMs, today);
     const more = group.length > 1 ? `${group.length} mails` : '';
