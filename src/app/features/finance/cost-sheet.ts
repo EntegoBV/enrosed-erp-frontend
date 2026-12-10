@@ -56,7 +56,11 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
         }
         <fieldset [disabled]="bankCreatePending()" style="display:contents" aria-label="Kostgegevens">
         @if (bankOrigin(); as bank) {
-          <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}. Datum en mededeling zijn overgenomen van de bank: controleer de factuurdatum en het factuurnummer. Kies de btw-regeling en het percentage volgens je factuur of bon.</p>
+          @if (aiNote()) {
+            <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}.</p>
+          } @else {
+            <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}. Datum en mededeling zijn overgenomen van de bank: controleer de factuurdatum en het factuurnummer. Kies de btw-regeling en het percentage volgens je factuur of bon.</p>
+          }
         }
         @if (pendingNote(); as note) { <p class="fin-hint fin-field--wide">{{ note }}</p> }
         @if (draft().recurringCostId) {

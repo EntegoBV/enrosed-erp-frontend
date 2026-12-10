@@ -313,9 +313,10 @@ export class InvoiceReadingState {
     return { prefill: { ...rest, ...(amounts ?? {}) }, warnings, filled };
   }
 
-  /** A new name learns its VAT number, IBAN and country from the invoice, if they are valid. */
+  /** A new name, or a known one that misses some of them, learns the VAT number, IBAN and country of the invoice (valid ones only; afterCostSaved fills only empty fields). */
   learnable(proposal: InvoiceProposal): PartyFacts | null {
-    if (!proposal.partyNew) return null;
+    const known = proposal.party;
+    if (!proposal.partyNew && !(known && (!known.vatNumber || !known.iban || !known.country))) return null;
     const supplier = proposal.reading.supplier;
     const vat = cleanVatNumber(supplier?.vatNumber);
     const iban = (supplier?.iban ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');

@@ -95,7 +95,12 @@ const compact = (text: string | null | undefined): string => (text ?? '').normal
 const ibanOf = (text: string | null | undefined): string => (text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 /** A VAT number without spaces, dots and its country prefix ('BE 0123.456.789' → '0123456789'). */
 const vatOf = (text: string | null | undefined): string => (text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^[A-Z]{2}(?=[0-9A-Z]{5})/, '');
+const REGIME_WORDS: Partial<Record<VatRegime, string>> = {
+  BE: 'België', EU_GOODS: 'EU · goederen', EU_SERVICES: 'EU · dienst', NON_EU_SERVICES: 'buiten de EU · dienst', FOREIGN_VAT: 'buitenlandse btw',
+  EXEMPT: 'vrijgesteld', OUT_OF_SCOPE: 'niet in de aangifte', NO_INVOICE: 'bonnetje zonder factuur', IMPORT_VAT_PAID: 'invoer-btw',
+};
 const nameKey = (text: string | null | undefined): string => partyWords(text).join(' ');
+const glued = (text: string | null | undefined): string => partyWords(text).join('').normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
 const dayNumber = (day: string): number => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000;
 const isDay = (day: string | null | undefined): day is string => !!day && /^\d{4}-\d{2}-\d{2}$/.test(day);
 const ddmm = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
@@ -107,6 +112,9 @@ const free = (line: BankStatementLine): boolean => line.allocated !== true && li
 export function sameParty(left: string | null | undefined, right: string | null | undefined): boolean {
   if (!left?.trim() || !right?.trim()) return false;
   if (nameKey(left) && nameKey(left) === nameKey(right)) return true;
+  /* "Royal FloraHolland" is "Royal Flora Holland": the words glued together, one standing whole in the other. */
+  const a = glued(left), b = glued(right);
+  if (a.length >= 8 && b.length >= 8 && (a === b || a.includes(b) || b.includes(a))) return true;
   return partyMatches(left, { counterparty: right, reference: '' })
     || partyMatches(right, { counterparty: left, reference: '' });
 }
@@ -146,7 +154,7 @@ function findParty(reading: InvoiceReading, parties: readonly CostParty[]): { pa
   if (iban.length >= 12) { const party = parties.find((row) => ibanOf(row.iban) === iban); if (party) return { party, by: 'iban' }; }
   if (!name.trim()) return null;
   const named = parties.filter((row) => [row.name, ...(row.aliases ?? [])].some((alias) => sameParty(alias, name)));
-  const exact = named.find((row) => nameKey(row.name) === nameKey(name));
+  const exact = named.find((row) => nameKey(row.name) === nameKey(name)) ?? named.find((row) => glued(row.name) === glued(name));
   const party = exact ?? named.sort((left, right) => nameKey(right.name).length - nameKey(left.name).length)[0];
   return party ? { party, by: 'name' } : null;
 }
@@ -304,10 +312,15 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
     regime = regimeHint.vatRegime;
     put('vatRegime', regime);
     draft.vatRegimeConfirmed = true;
+    /* His own choice for this name wins; say so when the invoice itself reads otherwise. */
+    if (reading.vatRegime && reading.vatRegime !== regime && reading.confidence !== 'LOW') {
+      warnings.push(`Factuur lijkt ${REGIME_WORDS[reading.vatRegime] ?? reading.vatRegime}${reading.vatRegimeReason ? ` (${reading.vatRegimeReason.replace(/\.$/, '')})` : ''}, bij ${partyName} staat ${REGIME_WORDS[regime] ?? regime}`);
+    }
   } else if (reading.vatRegime) {
     regime = reading.vatRegime;
     put('vatRegime', regime);
-    draft.vatRegimeConfirmed = false;
+    /* A clearly read invoice: the tinted regime in the popup is what he checks; Boeken is the confirmation. */
+    draft.vatRegimeConfirmed = reading.confidence === 'HIGH';
   }
   const supplierCountry = /^[A-Z]{2}$/.test(country) ? country : regimeHint?.country ?? null;
   if (supplierCountry) put('supplierCountry', supplierCountry);
@@ -333,9 +346,13 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   else if (duplicate) target = 'cost-existing';
   else if (containerLike) target = 'container';
   else target = 'cost';
+  /* A container invoice names its supplier, not an "Aan wie" of the costs. */
+  const shownReasons = target === 'container' && (container?.supplier || supplier?.name)
+    ? [`Leverancier: ${container?.supplier || supplier?.name}`, ...reasons.filter((reason) => !reason.startsWith('Aan wie herkend'))]
+    : reasons;
 
   return { reading, party: found?.party ?? null, partyName, partyNew, supplier, container, bankLine: picked?.line ?? null, bankDay: picked?.day ?? null, bankChoices, duplicate,
-    costDraft: draft, target, reasons: reasons.slice(0, 4), filled, warnings, totalEur };
+    costDraft: draft, target, reasons: shownReasons.slice(0, 4), filled, warnings, totalEur };
 }
 
 /** "Aan wie · € 1.234,56 · → transactie 12/11", for one row of Facturen lezen. */
