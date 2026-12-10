@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { FormsModule } from '@angular/forms';
 import type { Currency, Payee, PurchaseInvoice, PurchaseInvoiceFile, PurchaseInvoiceWrite } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { AiFillNoteBanner, type AiFillNote } from '../../shared/ai-fill-note';
 import { DateField } from '../../shared/date-field';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
@@ -21,6 +22,14 @@ export interface InvoiceSheetAction {
   file?: PurchaseInvoiceFile;
   documentId?: number | null;
   documentName?: string | null;
+  /**
+   * A new invoice read from its file (Kosten & bank, 2026-12-10): what the form starts with, the file included. The
+   * user still checks and saves; a field from the reading is tinted until it is edited.
+   */
+  prefill?: { number?: string | null; invoiceDate?: string | null; amount?: number | null; currency?: Currency | null; file?: File | null } | null;
+  /** The banner of that reading, or "Niet automatisch gelezen". */
+  note?: AiFillNote | null;
+  noteFailed?: string | null;
 }
 
 /** What the host writes once the sheet is confirmed: upload the new file (if any), then POST or PUT. */
@@ -62,11 +71,12 @@ function localIsoDay(date = new Date()): string {
 @Component({
   selector: 'app-purchase-invoice-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet, Segmented, DateField],
+  imports: [FormsModule, Sheet, Segmented, DateField, AiFillNoteBanner],
   template: `
     @let form = state();
     <app-sheet [title]="action().invoice ? 'Factuur aanpassen' : 'Factuur toevoegen'" variant="ios" [wide]="true" (closed)="cancel.emit()">
       <div body class="pay-sheet invoice-sheet" [attr.inert]="busy() ? '' : null">
+        @if (action().note || action().noteFailed) { <app-ai-fill-note [note]="action().note ?? null" [failed]="action().noteFailed ?? null" /> }
         <div class="pay-sheet__who">
           <span class="pay-sheet__label">Bij wie?</span>
           <app-segmented label="Bij wie?" [variant]="desk() ? 'desk' : 'ios'" [options]="payees" [value]="form.payee" (changed)="patch({ payee: $any($event) })" />
@@ -74,20 +84,20 @@ function localIsoDay(date = new Date()): string {
         <div class="form-grid pay-sheet__grid">
           <div class="field">
             <label [for]="ids + '-number'">Factuurnummer</label>
-            <input class="input" [id]="ids + '-number'" maxlength="64" autocomplete="off" placeholder="Bijv. CI-2026-118"
+            <input class="input" [id]="ids + '-number'" maxlength="64" autocomplete="off" placeholder="Bijv. CI-2026-118" [class.is-ai]="marked('number')"
                    [ngModel]="form.number" (ngModelChange)="patch({ number: $event })" />
           </div>
           <div class="field">
             <label [for]="ids + '-date'">Factuurdatum</label>
-            <app-date-field [fieldId]="ids + '-date'" [value]="form.invoiceDate" (valueChange)="patch({ invoiceDate: $event })" />
+            <app-date-field [class.is-ai]="marked('invoiceDate')" [fieldId]="ids + '-date'" [value]="form.invoiceDate" (valueChange)="patch({ invoiceDate: $event })" />
             @if (form.invoiceDate > today) { <span class="hint hint--warn" role="alert">De factuurdatum kan niet in de toekomst liggen.</span> }
           </div>
           <div class="field span-2 pay-sheet__amount">
             <label [for]="ids + '-amount'">Bedrag</label>
             <div class="input-affix">
-              <input class="input num right" [id]="ids + '-amount'" type="text" inputmode="decimal" autocomplete="off"
+              <input class="input num right" [id]="ids + '-amount'" type="text" inputmode="decimal" autocomplete="off" [class.is-ai]="marked('amountInput')"
                      [ngModel]="form.amountInput" (ngModelChange)="setAmount($event)" />
-              <select class="input-affix__suffix" aria-label="Munt" [ngModel]="form.currency" (ngModelChange)="patch({ currency: $event, amountEurInput: '' })">
+              <select class="input-affix__suffix" aria-label="Munt" [class.is-ai]="marked('currency')" [ngModel]="form.currency" (ngModelChange)="patch({ currency: $event, amountEurInput: '' })">
                 <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option>
               </select>
             </div>
@@ -138,7 +148,9 @@ function localIsoDay(date = new Date()): string {
       </div>
     </app-sheet>
   `,
-  styles: `.invoice-sheet__file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .invoice-sheet__file span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }`,
+  styles: `.invoice-sheet__file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .invoice-sheet__file span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+    .is-ai { background-color: color-mix(in srgb, var(--rose-soft, #fbeee9) 60%, var(--surface, #fff)); }
+    app-date-field.is-ai { display: block; border-radius: 10px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--rose, #b5654f) 22%, transparent); }`,
 })
 export class PurchaseInvoiceSheet {
   private readonly viewport = inject(DesktopViewport);
@@ -167,7 +179,7 @@ export class PurchaseInvoiceSheet {
     // Only a new action resets the form: the host's retry state (an uploaded file) does not wipe what was typed.
     computation: (action, previous) => untracked(() => {
       if (previous && previous.source.invoice?.id === action.invoice?.id && previous.source.file?.documentId === action.file?.documentId
-        && previous.source.payee === action.payee) {
+        && previous.source.payee === action.payee && previous.source.prefill === action.prefill) {
         return action.documentId != null ? { ...previous.value, file: null } : previous.value;
       }
       const invoice = action.invoice;
@@ -176,10 +188,29 @@ export class PurchaseInvoiceSheet {
           currency: invoice.currency, amountEurInput: invoice.currency === 'EUR' ? '' : amountText(invoice.amountEur), notes: invoice.notes ?? '',
           file: null, replaceFile: false };
       }
+      const read = action.prefill;
+      if (read) {
+        return { payee: action.payee, number: read.number ?? '', invoiceDate: read.invoiceDate || localIsoDay(), amountInput: amountText(read.amount),
+          currency: read.currency ?? 'EUR', amountEurInput: '', notes: '', file: read.file ?? null, replaceFile: false };
+      }
       return { payee: action.payee, number: '', invoiceDate: localIsoDay(), amountInput: '', currency: 'EUR', amountEurInput: '', notes: '',
         file: null, replaceFile: false };
     }),
   });
+  /** The fields a reading filled, until they are edited. */
+  private readonly aiMarks = linkedSignal<InvoiceSheetAction, ReadonlySet<string>>({
+    source: () => this.action(),
+    computation: (action, previous) => {
+      if (previous && previous.source.prefill === action.prefill) return previous.value;
+      const read = action.prefill;
+      if (!read) return new Set<string>();
+      return new Set([read.number ? 'number' : '', read.invoiceDate ? 'invoiceDate' : '', read.amount != null ? 'amountInput' : '', read.currency ? 'currency' : ''].filter(Boolean));
+    },
+  });
+  marked(field: string): boolean { return this.aiMarks().has(field); }
+  private unmark(fields: readonly string[]): void {
+    if (fields.some((field) => this.aiMarks().has(field))) this.aiMarks.update((marks) => new Set([...marks].filter((field) => !fields.includes(field))));
+  }
 
   readonly amount = computed(() => parsePurchasePaymentAmount(this.state().amountInput));
   readonly amountEur = computed(() => parsePurchasePaymentAmount(this.state().amountEurInput));
@@ -248,6 +279,7 @@ export class PurchaseInvoiceSheet {
 
   /** A changed USD/CNY amount drops the euro that belonged to the old one (as the payment sheet does): empty means the order rate. */
   setAmount(raw: string): void {
+    this.unmark(['amountInput']);
     this.state.update(form => {
       const changed = parsePurchasePaymentAmount(raw) !== parsePurchasePaymentAmount(form.amountInput);
       return { ...form, amountInput: raw, ...(changed && form.currency !== 'EUR' ? { amountEurInput: '' } : {}) };
@@ -255,6 +287,7 @@ export class PurchaseInvoiceSheet {
   }
 
   patch(changes: Partial<InvoiceForm>): void {
+    this.unmark(Object.keys(changes));
     this.state.update(form => ({ ...form, ...changes }));
   }
 
