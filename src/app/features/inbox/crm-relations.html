@@ -8,13 +8,15 @@
   <!-- ===================================================================== the list -->
   <header mfList class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
     @if (desk) {
+      @let selectWord = layout.rail() ? 'Selectie en volgorde' : 'Meer';
       <div class="crm-head__row">
         <h1 class="crm-head__title">Relaties</h1>
-        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Selectie en volgorde" title="Selectie en volgorde" [class.is-on]="selecting()"
+        <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="selectWord" [attr.title]="selectWord" [class.is-on]="selecting()"
                 (click)="openSelect($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
         <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Nieuwe relatie" title="Nieuwe relatie" (click)="openNew($event)"><app-mail-icon name="plus" /></button>
       </div>
-      <ng-container *ngTemplateOutlet="searchBox" />
+      <!-- Inside the native host the search is the list's first row (below), never in a head. -->
+      @if (!layout.hosted) { <ng-container *ngTemplateOutlet="searchBox" /> }
     } @else if (searchOpen()) {
       <div class="crm-head__row crm-head__row--search">
         <ng-container *ngTemplateOutlet="searchBox" />
@@ -32,8 +34,9 @@
   </header>
 
   <div mfList class="crm-scroll mf-scroll" #listBox [attr.aria-busy]="loading()">
-    @if (layout.hosted && !beside()) {
-      <!-- Inside the native host on one pane the bars are native: the search field is the list's first row (9.2). -->
+    @if (layout.hosted) {
+      <!-- Inside the native host the bars are native (9.2): the search field is the list's first row, with one pane and with
+           two (whose web head shows its title only; Selectie and Nieuwe relatie are then in the native bar, splitHost). -->
       <div class="crm-hostsearch"><ng-container *ngTemplateOutlet="searchBox" /></div>
     } @else if (!desk && !compact() && !searchOpen()) {
       <h1 class="crm-title" #largetitle>Relaties</h1>

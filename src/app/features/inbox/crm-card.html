@@ -18,7 +18,7 @@
     <header class="crm-card__top">
       @if (data) {
         <app-inbox-avatar class="crm-card__mark" [name]="data.name" [party]="data.type" [size]="96" />
-        <h2 class="crm-card__name">{{ data.name }}</h2>
+        <h2 class="crm-card__name" [attr.title]="data.name">{{ data.name }}</h2>
         @if (metaLine(data); as line) { <p class="crm-card__sub">{{ line }}</p> }
         @if (data.type === 'CUSTOMER') {
           <button #pill [class]="'crm-pill crm-card__pill ' + pillTone(data)" type="button" aria-haspopup="menu" [disabled]="busy()" title="Status wijzigen"

@@ -28,7 +28,9 @@ app-mail-app app-crm-tasks .crm-days[data-tone='warm'] { color: var(--em-c-amber
 /* ---- the open Duo held sideways: two pages on the hinge (the main's left page is exactly the list's width) */
 app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); gap: 0; max-width: none; padding-inline: 0; }
 app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__tasks { padding: 0 var(--em-sz-duo-hinge-guard) 0 var(--em-sp-16); }
-app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__props { padding: 0 var(--em-sp-16) 0 var(--em-sz-duo-hinge-guard); }
+/* The right page starts 16 px after the fold, as a page does: a row's box at the bare 12 px guard (487.5) is hit from
+   x 487 in Chrome, which snaps it to whole pixels (round 9 review F1, the band scan). */
+app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__props { padding: 0 var(--em-sp-16); }
 app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-head__mid { justify-items: start; padding-left: var(--em-sp-8); }
 
 /* ---- a round mark of a row (a proposal): warm asks for our work, accent waits on someone else */

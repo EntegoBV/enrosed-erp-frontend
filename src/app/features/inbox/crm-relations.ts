@@ -18,6 +18,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { HostPage, menuRows } from '../../shared/host-page';
+import { keyContext } from '../../shared/key-context';
 import { Ui } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
@@ -87,7 +88,7 @@ const JOINED = [{ path: '/mail/relaties', below: true }] as const;
   selector: 'app-crm-relations',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { '(click)': 'rememberList($event)' },
+  host: { '(click)': 'rememberList($event)', '(window:keydown)': 'onKey($event)' },
   imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, InboxAvatar, CrmCard, CustomerSheet, ContactSheet, HostPage],
   templateUrl: './crm-relations.html',
   styleUrl: './crm/crm-relations.scss',
@@ -183,11 +184,8 @@ export class CrmRelations {
     largeTitle: false,
     back: mailRootBack(this.bridge, this.ret),
     accessory: composeAction(this.hasMailbox()),
-    actions: [{
-      id: 'select', label: 'Selectie', symbol: this.selecting() ? MAIL_SYMBOLS.filterOn : MAIL_SYMBOLS.filter, children: menuRows(this.selectionItems()),
-    }],
-    menu: [...LIST_ROWS.map((row): HostMenuItem => ({ ...row, disabled: row.id === 'export' && this.exporting() })), { separator: true },
-      { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings }],
+    actions: [this.selectAction()],
+    menu: this.listRows(),
     ...mailWorkspace(this.bridge, this.store.summary(), 'relations'),
   }));
 
@@ -203,17 +201,24 @@ export class CrmRelations {
 
   /**
    * Two panes, one native screen: a large title the web draws in its list column (so the native bar shows none and is
-   * never condensed), the mail root's back and compose, the open card's Mail and '…', the mail tabs.
+   * never condensed), the mail root's back and compose, the mail tabs. The web heads show their titles only there (9.2),
+   * so the bar carries the list's Selectie always, then the open card's Mail; its '…' holds the open card's rows, then
+   * the list's own (export, a new customer or contact) and Instellingen (round 9 review F2; the search field is the
+   * list's first row).
    */
-  readonly splitHost = computed<HostPageInput>(() => ({
-    title: 'Relaties',
-    largeTitle: true,
-    back: mailRootBack(this.bridge, this.ret),
-    accessory: composeAction(this.hasMailbox()),
-    actions: this.opened() ? this.cardActions() : [],
-    menu: this.opened() ? this.cardMenu() : [],
-    ...mailWorkspace(this.bridge, this.store.summary(), 'relations'),
-  }));
+  readonly splitHost = computed<HostPageInput>(() => {
+    const card: HostMenuItem[] = this.opened() ? this.cardMenu() : [];
+    if (card.length) card.push({ separator: true });
+    return {
+      title: 'Relaties',
+      largeTitle: true,
+      back: mailRootBack(this.bridge, this.ret),
+      accessory: composeAction(this.hasMailbox()),
+      actions: [this.selectAction(), ...(this.opened() ? this.cardActions() : [])],
+      menu: [...card, ...this.listRows()],
+      ...mailWorkspace(this.bridge, this.store.summary(), 'relations'),
+    };
+  });
 
   /** The descriptor of what is in front: the split with two panes, else the card or the list. */
   readonly host = computed<HostPageInput>(() => (this.beside() ? this.splitHost() : this.opened() ? this.cardHost() : this.listHost()));
@@ -529,18 +534,29 @@ export class CrmRelations {
     card.pickMore(event.id);
   }
 
-  /** The split's native items: compose and refresh for both columns, the rest is the open card's. */
+  /** The split's native items: compose and refresh for both columns, Selectie and the list's own rows, the rest is the open card's. */
   splitAction(event: HostActionEvent): void {
     if (event.id === 'refresh') { event.finish(Promise.all([this.refresh(), this.cardRef()?.load(true)])); return; }
     if (event.id === 'compose') { this.store.compose(); return; }
     if (event.id === 'back') return;
-    if (event.id === 'select' || event.id.includes(':')) { this.listAction(event); return; }
+    if (event.id === 'select' || event.id === 'settings' || event.id.includes(':') || LIST_ROWS.some((row) => row.id === event.id)) { this.listAction(event); return; }
     this.cardAction(event);
   }
 
   /** A refresh: the counts, the rows as many as shown, the labels. */
   private refresh(): Promise<unknown> {
     return Promise.all([this.store.poll(), this.reload(true), this.loadTags()]);
+  }
+
+  /** The list's Selectie as a native menu of ticked rows (who, the order, the labels). */
+  private selectAction(): HostAction {
+    return { id: 'select', label: 'Selectie', symbol: this.selecting() ? MAIL_SYMBOLS.filterOn : MAIL_SYMBOLS.filter, children: menuRows(this.selectionItems()) };
+  }
+
+  /** The list's own '…' rows: the export, a new customer or contact, Instellingen. */
+  private listRows(): HostMenuItem[] {
+    return [...LIST_ROWS.map((row): HostMenuItem => ({ ...row, disabled: row.id === 'export' && this.exporting() })), { separator: true },
+      { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings }];
   }
 
   /** The card's one native action: Mail, greyed while it has no address or no mailbox is connected. */
@@ -604,6 +620,23 @@ export class CrmRelations {
     this.contactSheet.set(false);
     void this.reload(true);
     void this.router.navigate(relationLink('CONTACT', contact.id), { queryParamsHandling: 'preserve', replaceUrl: this.rowReplaces() });
+  }
+
+  /* ------------------------------------------------------------ keys (desk) */
+
+  /**
+   * A desk's "/" goes to the search field (its key hint says so), as on Chats: never while typing, never under a menu
+   * or a sheet, never with a modifier (round 9 review F4). The app's own "/" is off in the bare mail shell.
+   */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.key !== '/' || !this.desktop.active() || event.defaultPrevented || event.altKey) return;
+    const context = keyContext(event, null);
+    if (context.typing || context.overlayOpen || context.mod) return;
+    const field = this.searchField()?.nativeElement;
+    if (!field) return;
+    event.preventDefault();
+    field.focus();
+    field.select();
   }
 
   /* ------------------------------------------------------------ the card as a pushed level */

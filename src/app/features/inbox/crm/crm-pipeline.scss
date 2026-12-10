@@ -53,5 +53,6 @@ app-mail-app app-crm-pipeline .crm-dealrow.is-old .crm-deal__age { background: v
 /* ---- the open Duo held sideways: two pages on the hinge (the main's left page is exactly the list's width) */
 app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); gap: 0; align-items: start; max-width: none; padding-inline: 0; }
 app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe__page:first-child { padding: 0 var(--em-sz-duo-hinge-guard) 0 var(--em-sp-16); }
-app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe__page + .crm-pipe__page { padding: 0 var(--em-sp-16) 0 var(--em-sz-duo-hinge-guard); }
+/* The right page starts 16 px after the fold (a box at the bare 12 px guard is hit from x 487, see crm-tasks.scss). */
+app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe__page + .crm-pipe__page { padding: 0 var(--em-sp-16); }
 app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-head__mid { justify-items: start; padding-left: var(--em-sp-8); }

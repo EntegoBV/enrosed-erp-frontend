@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EnvironmentInjector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input, output,
+  signal, untracked, viewChild,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationSkipped, Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import { chatKeyOfParty, chatLink } from '../../core/api/chat-api';
 import { ContactsApi, type Contact } from '../../core/api/contacts-api';
@@ -94,6 +97,8 @@ export class CrmCard {
   private readonly contacts = inject(ContactsApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
+  /** For a wait that outlives the card (afterDrawer): the application's render, not this view's. */
+  private readonly env = inject(EnvironmentInjector);
 
   readonly type = input.required<InboxPartyType>();
   readonly id = input.required<number>();
@@ -459,10 +464,45 @@ export class CrmCard {
   /**
    * The relation's chat, ready to write in. An address that was clicked (one of its addresses, a contact person) is
    * where the mail goes; "Mail" alone writes in the chat as it stands, to the people of its newest conversation. From the
-   * drawer this goes to the chat beside it (the card closes, MailStore.openChat).
+   * drawer this goes to the chat beside it (the card closes, MailStore.openChat); where the drawer is a level of its own
+   * it first steps back to that chat (afterDrawer), so Back never finds the card again.
    */
   mail(card: CrmCardData, address?: string): void {
-    this.store.compose(address ? [address] : [], { type: card.type, id: card.id, name: card.name });
+    const party = { type: card.type, id: card.id, name: card.name };
+    this.afterDrawer(() => this.store.compose(address ? [address] : [], party));
+  }
+
+  /**
+   * Where the drawer is a history level of its own (one pane: the phone, the Duo folded, compact height), a way to the
+   * chat beside it first closes that level (the place steps back to the chat), then goes on once that navigation has
+   * ended. History then never holds [chat, card, chat]: a browser or system Back from the chat never reopens the card
+   * (round 9 review F7). It goes on after the render that took the level away, so the chat is in front (no longer
+   * inert) when its writing bar takes the cursor. With two panes the card's level takes no history step, and the way
+   * goes on at once. The wait outlives this card (it is gone once its level closes), and gives up after 1.5 s, when the
+   * place did not navigate.
+   */
+  private afterDrawer(then: () => void): void {
+    if (!this.drawer() || this.layout.panes() !== 1) {
+      then();
+      return;
+    }
+    const env = this.env;
+    let done = false;
+    const go = (navigated: boolean): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      sub.unsubscribe();
+      if (navigated) afterNextRender(then, { injector: env });
+      else then();
+    };
+    /* Only an ended navigation brings a render for sure; a cancelled or skipped one goes on at once. */
+    const sub = this.router.events.subscribe((event) => {
+      if (event instanceof NavigationEnd) go(true);
+      else if (event instanceof NavigationCancel || event instanceof NavigationError || event instanceof NavigationSkipped) go(false);
+    });
+    const timer = setTimeout(() => go(false), 1500);
+    this.closed.emit();
   }
 
   addNote(kind: InboxNote['kind']): void {
@@ -702,9 +742,19 @@ export class CrmCard {
         await this.crm.convertProspect(card.id, customer.id);
         this.changed.emit();
         void this.store.poll();
-        /* Beside a chat: the customer's chat takes the prospect's place (its key changed); else the customer's card. */
-        if (this.drawer()) this.store.openChat(chatKeyOfParty('CUSTOMER', customer.id));
-        else void this.router.navigate(relationLink('CUSTOMER', customer.id));
+        /* Beside a chat: the customer's chat takes the prospect's place (its key changed); else the customer's card. With
+           one pane the card's level closes first and the customer's chat then replaces the prospect's history entry,
+           so no Back leads to the prospect that is gone (two panes: openChat replaces by itself). */
+        if (this.drawer()) {
+          const key = chatKeyOfParty('CUSTOMER', customer.id);
+          const router = this.router;
+          const store = this.store;
+          const onePane = this.layout.panes() === 1;
+          this.afterDrawer(() => {
+            if (onePane) void router.navigate(['/mail'], { queryParams: { chat: key, m: null, kaart: null }, queryParamsHandling: 'merge', replaceUrl: true });
+            else store.openChat(key);
+          });
+        } else void this.router.navigate(relationLink('CUSTOMER', customer.id));
       } catch (failure: unknown) {
         this.ui.toast(messageOf(failure, 'De klant is gemaakt, maar de gegevens van de prospect zijn niet overgezet.'), 'err');
       }

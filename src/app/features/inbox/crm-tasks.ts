@@ -312,7 +312,7 @@ export class CrmTasks {
       if (finish) {
         /* The mail's undo bar, 5 s (D14): no toast. */
         this.undo.show({
-          text: `Taak klaar · ${this.whoOf(task)}`,
+          text: `Taak klaar · ${task.title}`,
           undo: () => this.crm.changeTask(task.id, { done: false }).then(() => { void this.load(true); void this.store.poll(); }, () => undefined),
         });
       }
