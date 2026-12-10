@@ -8,11 +8,12 @@
  * the newest mail out of sight. Growth above the reader (an older page, a body further up) does not move the view.
  *
  * One ResizeObserver is the only script that moves the view by itself. Its targets: the writing row (its height goes
- * to --mc-h on the chat pane), the thread and the box (the box only to keep the records true). The rule: at the bottom,
- * do nothing; scrolled up, when the thread's size changed, put the first item in sight back where it stood under the
- * header's line. A change of the box or the row alone is not compensated: the conversation rides up with the row and
- * the keyboard, as in WhatsApp. `hold(element)` makes the next change of the thread keep that element instead, pinned
- * or not ("Lees meer", a translation that flips).
+ * to --mc-h on the chat pane), the thread, the box and the header. The rule: at the bottom, do nothing; scrolled up,
+ * when the thread's size changed or the layout changed (a new width of the box, a new header), put the first item in
+ * sight back where it stood under the header's line, through every round in which that change arrives. A change of the
+ * box's height or of the row alone is not compensated: the conversation rides up with the row and the keyboard, as in
+ * WhatsApp. `hold(element)` makes the next change of the thread keep that element instead, pinned or not ("Lees meer",
+ * a translation that flips).
  *
  * Positions are read with getBoundingClientRect and moved with scrollBy; no code computes with scrollTop (its sign
  * differs between engines in a reversed box). The one absolute position used is the box's start, scrollTo({ top: 0 }),
@@ -254,9 +255,6 @@ export class ChatScroller {
       const moved = keep.getBoundingClientRect().top - (this.headLine() + was);
       /* Same frame: nothing is painted in between. */
       if (Math.abs(moved) >= 0.5) this.box.scrollBy({ top: moved, behavior: 'instant' as ScrollBehavior });
-      trace('keep', { keep: (keep as HTMLElement).dataset?.['k'], was, moved: Math.round(moved * 10) / 10 });
-    } else if (grew) {
-      trace('grew', { pinned: this.isPinned, keep: !!keep });
     }
     if (grew) this.held = null;
     this.mark();
@@ -296,7 +294,6 @@ export class ChatScroller {
     }
     this.anchor = found >= 0 ? items[found] : null;
     this.anchorTop = this.anchor ? this.anchor.getBoundingClientRect().top - line : 0;
-    trace('mark', { k: (this.anchor as HTMLElement | null)?.dataset?.['k'], top: Math.round(this.anchorTop * 10) / 10, pinned: this.isPinned });
     const days = (this.sections ??= this.thread.querySelectorAll(this.parts.days));
     let stuck: Element | null = null;
     for (let at = days.length - 1; at >= 0; at--) {
@@ -320,10 +317,4 @@ export class ChatScroller {
   }
 
   private lastPinned = true;
-}
-
-/* TEMPORARY (web-chat look): a trace of the scroller's records when window.__mtTrace is an array. */
-function trace(what: string, data: Record<string, unknown>): void {
-  const sink = (globalThis as { __mtTrace?: unknown[] }).__mtTrace;
-  if (Array.isArray(sink)) sink.push({ what, t: Math.round(performance.now()), ...data });
 }
