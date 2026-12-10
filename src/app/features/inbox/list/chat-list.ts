@@ -20,9 +20,14 @@ import { MailMotion } from '../ui/mail-motion';
 import { RowViews, brusselsClock, chatTime, hitViews, serverPending, type ListEnv, type RowOverlay, type RowView } from './list-model';
 import { markCut, revealPressed, watchCut, watchLargeTitle } from '../ui/mail-kit';
 import { ListSwipe } from './list-swipe';
+import { MailSearch } from '../data/search-api';
+import { SearchPanel } from './search-panel';
 
 /** Two lists of views with the same view objects in the same order are the same (a poll changes nothing then). */
 const sameViews = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((view, index) => view === b[index]);
+
+/** While a search also finds files, the chats it finds show this many first ("Alle chats" shows the rest): the files stay in sight. */
+const CHATS_FOUND = 5;
 
 /** A row hovered this long with a pointer reads its chat into the cache (web-architecture 4.13, 11.6). */
 const PREFETCH_MS = 150;
@@ -327,7 +332,7 @@ export class ChatRows {
   selector: 'app-mail-chat-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows],
+  imports: [NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows, SearchPanel],
   templateUrl: './chat-list.html',
   styleUrl: './list.scss',
 })
@@ -337,6 +342,8 @@ export class ChatList {
   readonly desktop = inject(DesktopViewport);
   readonly layout = inject(MailLayout);
   readonly store = inject(MailStore);
+  /** The search's chips, Claude's filters and the files found (InboxPage's; the lazy search panel draws them). */
+  readonly find = inject(MailSearch);
   private readonly drafts = inject(ChatDrafts);
   private readonly outbox = inject(MailOutbox);
   private readonly chats = inject(ChatApi);
@@ -413,6 +420,13 @@ export class ChatList {
     });
   });
   readonly rowViews = computed(() => this.views.map(this.place().rows(), this.env(), this.overlay()), { equal: sameViews });
+  /** "Alle chats" was pressed for this search. */
+  readonly chatsAll = signal(false);
+  /** The rows drawn: while a search also finds files, its first chats only (CHATS_FOUND), so the Bestanden group stays near. */
+  readonly shownRows = computed(() => {
+    const all = this.rowViews();
+    return this.place().searching() && !this.chatsAll() && this.find.fileTotal() > 0 && all.length > CHATS_FOUND ? all.slice(0, CHATS_FOUND) : all;
+  }, { equal: sameViews });
   /** "In Meldingen" while searching: the same rows in their compact shape, the subject as their line. */
   readonly noticeRows = computed(() => {
     const env = this.env();
@@ -422,7 +436,10 @@ export class ChatList {
   readonly hitRows = computed(() => {
     const place = this.place();
     this.stamp();
-    return hitViews(place.hits(), place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me(),
+    /* Van mij / Van hen (the search's chip, or Claude's) narrow the mails found by who sent them. */
+    const direction = this.find.direction();
+    const hits = direction ? place.hits().filter((hit) => hit.direction === direction) : place.hits();
+    return hitViews(hits, place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me(),
       this.signatures());
   });
 
@@ -580,11 +597,14 @@ export class ChatList {
     });
     effect((onCleanup) => onCleanup(watchCut(this.chipRow()?.nativeElement)));
 
-    /* A search that is left (cleared, another view) walks nowhere. */
+    /* A search that is left (cleared, another view) walks nowhere; new words show their first chats again. */
     effect(() => {
       this.place().query();
       this.place().hits();
-      untracked(() => this.walk(null));
+      untracked(() => {
+        this.walk(null);
+        this.chatsAll.set(false);
+      });
     });
 
     destroyRef.onDestroy(() => this.moreObserver?.disconnect());
@@ -672,7 +692,9 @@ export class ChatList {
       const item = this.walked >= 0 ? this.walkable()[this.walked] : null;
       if (item) {
         event.preventDefault();
-        this.openElement(item);
+        /* A file tile or the ask row (the search panel's data-walk) does what its press does. */
+        if (item.hasAttribute('data-walk')) item.click();
+        else this.openElement(item);
       } else {
         (event.target as HTMLElement).blur();
       }
@@ -706,10 +728,10 @@ export class ChatList {
     if (this.moveFocus(target, event.key === 'ArrowDown' ? 1 : -1)) event.preventDefault();
   }
 
-  /** The rows a key walks: chats, found Meldingen chats, found mails, in their order on screen. */
+  /** The rows a key walks: the ask row, chats, file tiles, found Meldingen chats, found mails, in their order on screen. */
   private walkable(): HTMLElement[] {
     const list = this.scroller()?.nativeElement;
-    return list ? [...list.querySelectorAll<HTMLElement>('a[data-open]')] : [];
+    return list ? [...list.querySelectorAll<HTMLElement>('a[data-open], [data-walk]:not(:disabled)')] : [];
   }
 
   private walk(index: number | null): void {

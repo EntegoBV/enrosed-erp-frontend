@@ -1,6 +1,8 @@
 @let p = place();
 @let desk = desktop.active();
 @let meldingen = p.automatic();
+@let searching = p.searching();
+@let filesOnly = searching && find.filesOnly();
 <!-- The head: desk 56 px (title, Toon alleen, Nieuw bericht) and the search field under it; touch a 44 px button row over
      the list ("…", Zoek, Nieuw bericht), glass once the large title has scrolled under it; the search takes its place. -->
 <header class="ml-head mf-head" [class.is-collapsed]="collapsed() || compact()" [class.is-search]="searchOpen()" [class.is-desk]="desk">
@@ -51,7 +53,16 @@
   } @else if (!desk && !compact() && !searchOpen()) {
     <h1 class="ml-title" #largetitle>{{ p.heading() }}</h1>
   }
-  @if (!compact()) {
+  @if (searching) {
+    <!-- While searching the chip row is the search's (UX round, plan 4): type, who sent it, the period; the search panel
+         is a lazy chunk, here and in two more places below (its parts). -->
+    <div class="ml-chipbar">
+      <div class="ml-chips mu-chips" role="group" aria-label="Zoek in" #chips>
+        @defer (on immediate) { <app-mail-search-panel part="chips" [place]="p" /> }
+      </div>
+    </div>
+    @defer (on immediate) { <app-mail-search-panel part="top" [place]="p" /> }
+  } @else if (!compact()) {
     <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
          The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
     <div class="ml-chipbar">
@@ -80,17 +91,23 @@
   }
   <ng-container *ngTemplateOutlet="banners" />
   <ng-container *ngTemplateOutlet="states" />
-  @if (p.rows().length) {
-    @if (p.searching()) { <h2 class="ml-group__head">Chats</h2> }
-    <app-mail-chat-rows [views]="rowViews()" [place]="p" [class.is-found]="p.searching()" />
-    @if (p.nextCursor()) {
+  @if (p.rows().length && !filesOnly) {
+    @if (searching) { <h2 class="ml-group__head">Chats</h2> }
+    <app-mail-chat-rows [views]="shownRows()" [place]="p" [class.is-found]="p.searching()" />
+    @if (shownRows().length < rowViews().length) {
+      <div class="ml-more"><button class="mu-btn" type="button" (click)="chatsAll.set(true)">Alle chats</button></div>
+    } @else if (p.nextCursor()) {
       <div #more class="ml-more">
         @if (p.loadingMore()) { <span class="ml-more__busy" role="status" aria-label="Meer chats laden"></span> }
         @else { <button class="mu-btn" type="button" (click)="p.loadMore()">Meer laden</button> }
       </div>
     }
   }
-  @if (noticeRows().length) {
+  @if (searching && find.files()) {
+    <!-- Bestanden: after the chats, before In Meldingen (the search panel's 'files' part). -->
+    @defer (on immediate) { <app-mail-search-panel part="files" [place]="p" /> }
+  }
+  @if (noticeRows().length && !filesOnly) {
     <section class="ml-group" aria-labelledby="mail-notices-title">
       <h2 class="ml-group__head" id="mail-notices-title">In Meldingen</h2>
       @for (v of noticeRows(); track v.key) {
@@ -106,7 +123,7 @@
       }
     </section>
   }
-  @if (hitRows().length) {
+  @if (hitRows().length && !filesOnly) {
     <section class="ml-group" aria-labelledby="mail-hits-title">
       <h2 class="ml-group__head" id="mail-hits-title">Berichten</h2>
       @for (h of hitRows(); track h.key) {
@@ -134,6 +151,12 @@
         <app-mail-icon name="close" [size]="16" /></button>
     } @else if (desk) {
       <kbd aria-hidden="true">/</kbd>
+    }
+    @if (find.ai()) {
+      <!-- Vraag Claude (capability ai-search): the words as a question in plain words ("de offerte van Anna vorige maand"). -->
+      <button class="ml-search__clear" type="button" aria-label="Vraag Claude" title="Vraag Claude" [style.color]="'var(--em-c-accent-deep)'"
+              [disabled]="!p.query().trim() || find.asking()" (pointerdown)="$event.preventDefault()" (click)="p.askClaude()">
+        <app-mail-icon name="sparkle" [size]="16" /></button>
     }
   </div>
 </ng-template>
@@ -168,7 +191,7 @@
     }
   } @else if (!p.ready()) {
     <div class="mu-skel ml-skel" role="status" aria-label="Chats laden"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  } @else if (!p.rows().length && !hitRows().length && !noticeRows().length) {
+  } @else if (!p.rows().length && !hitRows().length && !noticeRows().length && !(p.searching() && (find.fileTotal() || find.filesOnly()))) {
     <div class="mu-empty">
       @if (info && info.mailboxes === 0) {
         <b>Nog geen mailbox gekoppeld</b>
