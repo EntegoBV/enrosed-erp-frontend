@@ -22,7 +22,9 @@ const MOVE_MS = 340;
  *   which one is in front is a push of 280 ms (the incoming pane from the right, the leaving one a quarter to the left).
  * - `span` 'full': no list column (Opvolgen, Offertes, Instellingen); `root` false: a pushed full page.
  * - `(back)`: the edge swipe of the home-screen app went back (one pane, not inside the native host); the place steps
- *   back in history and the move finishes from where the finger left it.
+ *   back in history and the move finishes from where the finger left it. The gesture listens with plain DOM listeners
+ *   (never template listeners: in this zoneless app each of those would check the place's whole view, its list
+ *   included, on every mouse move), and follows a finger only while one is down at the edge.
  * The frame reports what is in front to MailLayout, and the shell writes it on app-mail-app (data-front, data-tabs).
  * Trap rule: a pane at rest has no transform, filter, backdrop-filter, contain or will-change (an ERP sheet opened inside
  * must see the viewport); transforms exist only while a pane moves or while it is hidden.
@@ -40,10 +42,6 @@ const MOVE_MS = 340;
     '[attr.data-layout]': 'layout.state()',
     '[attr.data-drawer-as]': 'layout.drawer()',
     '[class.has-edge]': 'edge()',
-    '(pointerdown)': 'down($event)',
-    '(pointermove)': 'move($event)',
-    '(pointerup)': 'up($event)',
-    '(pointercancel)': 'cancel()',
   },
   template: `
     <section class="mf-list" [attr.inert]="listHidden() ? '' : null" [attr.aria-hidden]="listHidden() ? 'true' : null"><ng-content select="[mfList]" /></section>
@@ -101,11 +99,39 @@ export class MailFrame {
         }
       });
     });
+    /* The back gesture starts with a plain pointerdown (no change detection); the rest of a drag is heard only while a
+       finger that went down at the edge is on the glass. */
+    const down = (event: PointerEvent): void => this.down(event);
+    this.host.addEventListener('pointerdown', down, { passive: true });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.moveTimer);
       clearTimeout(this.releaseTimer);
+      this.host.removeEventListener('pointerdown', down);
+      this.unfollow();
       this.layout.setReport(this, null);
     });
+  }
+
+  private readonly onMove = (event: PointerEvent): void => this.move(event);
+  private readonly onUp = (event: PointerEvent): void => this.up(event);
+  private readonly onCancel = (): void => this.cancel();
+  private following = false;
+
+  /** Hears the drag's moves and its end (only between an edge press and its release). */
+  private follow(): void {
+    if (this.following) return;
+    this.following = true;
+    this.host.addEventListener('pointermove', this.onMove, { passive: true });
+    this.host.addEventListener('pointerup', this.onUp, { passive: true });
+    this.host.addEventListener('pointercancel', this.onCancel, { passive: true });
+  }
+
+  private unfollow(): void {
+    if (!this.following) return;
+    this.following = false;
+    this.host.removeEventListener('pointermove', this.onMove);
+    this.host.removeEventListener('pointerup', this.onUp);
+    this.host.removeEventListener('pointercancel', this.onCancel);
   }
 
   /** Transitions on for one move (a pane at rest carries no transform and no transition). */
@@ -117,14 +143,15 @@ export class MailFrame {
 
   /* ------------------------------------------------------------ the back gesture (web-architecture 7.3) */
 
-  down(event: PointerEvent): void {
-    if (!this.edge() || event.pointerType !== 'touch' || this.drag) return;
+  private down(event: PointerEvent): void {
+    if (event.pointerType !== 'touch' || this.drag || !this.edge()) return;
     const box = this.host.getBoundingClientRect();
     if (event.clientX - box.left > EDGE_PX) return;
     this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, dx: 0, locked: false, width: box.width };
+    this.follow();
   }
 
-  move(event: PointerEvent): void {
+  private move(event: PointerEvent): void {
     const drag = this.drag;
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
@@ -132,6 +159,7 @@ export class MailFrame {
     if (!drag.locked) {
       if (Math.abs(dy) > AXIS_LOCK_PX && Math.abs(dy) >= Math.abs(dx)) {
         this.drag = null;
+        this.unfollow();
         return;
       }
       if (Math.abs(dx) < AXIS_LOCK_PX || dx < 0) return;
@@ -143,10 +171,11 @@ export class MailFrame {
     this.host.style.setProperty('--mf-drag', `${Math.round(drag.dx)}px`);
   }
 
-  up(event: PointerEvent): void {
+  private up(event: PointerEvent): void {
     const drag = this.drag;
     if (!drag || event.pointerId !== drag.id) return;
     this.drag = null;
+    this.unfollow();
     if (!drag.locked) return;
     const speed = drag.dx / Math.max(1, event.timeStamp - drag.at);
     this.host.classList.remove('is-dragging');
@@ -162,10 +191,11 @@ export class MailFrame {
     }
   }
 
-  cancel(): void {
+  private cancel(): void {
     if (!this.drag) return;
     const locked = this.drag.locked;
     this.drag = null;
+    this.unfollow();
     this.host.classList.remove('is-dragging');
     if (locked) this.snapBack();
   }

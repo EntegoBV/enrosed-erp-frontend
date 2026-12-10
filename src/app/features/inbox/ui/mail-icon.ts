@@ -85,10 +85,10 @@ export function mailIconOf(name: string | null | undefined): MailIconName | null
 
 /**
  * One glyph of the mail app (round 9, web-architecture 3.7): `<app-mail-icon name="chats" [size]="22" />` draws
- * `<svg class="mi"><use href="#mi-chats"/></svg>` from the one hidden sprite the shell renders (MailIconSprite). The
- * size is the svg's width and height attributes; a stylesheet may size `.mi` by CSS instead (for instance
- * `width: var(--em-sz-glyph)`: 20 desk, 22 touch), CSS wins over the attributes. The ERP's app-icon (initial bundle)
- * gets no new glyph; new mail views use this one only.
+ * `<svg class="mi"><use href="#mi-chats"/></svg>` from the one hidden sprite the shell renders (MailIconSprite).
+ * Without a size the glyph follows the token `--em-sz-glyph` (20 desk, 22 touch; mail-kit.scss); a given size is the
+ * svg's width and height attributes. A component's own rule on `.mi` (one class or more) wins over both. The ERP's
+ * app-icon (initial bundle) gets no new glyph; new mail views use this one only.
  */
 @Component({
   selector: 'app-mail-icon',
@@ -98,7 +98,8 @@ export function mailIconOf(name: string | null | undefined): MailIconName | null
 })
 export class MailIcon {
   readonly name = input.required<MailIconName>();
-  readonly size = input(20);
+  /** px; null (none given): the token --em-sz-glyph, 20 desk and 22 touch. */
+  readonly size = input<number | null>(null);
 }
 
 /** The sprite: every glyph once, as a <symbol>. Rendered once by the shell (MailApp). */

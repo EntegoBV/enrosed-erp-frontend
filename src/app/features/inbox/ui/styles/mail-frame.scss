@@ -19,9 +19,6 @@ app-mail-app {
 }
 app-mail-app :is(button, input, textarea, select) { font: inherit; }
 app-mail-app > :is(app-chat-picker, app-mail-icon-sprite) { display: contents; }
-app-mail-app .mi-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
-app-mail-app .mi { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-app-mail-app .mi-host { display: inline-flex; flex: none; }
 
 /* ---- the seven states: rail, list and drawer widths (web-architecture 2.3) */
 app-mail-app:is([data-layout='desk-wide'], [data-layout='desk'], [data-layout='laptop']) {
@@ -88,10 +85,11 @@ app-mail-app[data-nav='tabs'] .mn__item.is-on { background: rgba(26, 22, 20, .07
 app-mail-app[data-nav='tabs'] .mn__label { display: block; }
 app-mail-app[data-nav='tabs'] .mn__item::after { content: none; }
 app-mail-app[data-nav='tabs'] .mn__count { box-shadow: none; }
-/* The stack: the tab bar only at a place's root (data-tabs), never over a keyboard. */
+/* The stack: the tab bar only at a place's root (data-tabs), never over a keyboard. A rail stays (its column would be a
+   blank strip). */
 app-mail-app[data-layout='stack'][data-tabs='hide'] app-mail-nav { transform: translateY(calc(100% + 24px)); opacity: 0; visibility: hidden;
   transition: transform var(--em-t-move) var(--em-ease), opacity var(--em-t-move) var(--em-ease), visibility 0s linear var(--em-t-move); }
-app-mail-app.is-kb app-mail-nav { visibility: hidden; opacity: 0; }
+app-mail-app.is-kb[data-nav='tabs'] app-mail-nav { visibility: hidden; opacity: 0; }
 
 /* ---- the routed place and its frame */
 app-mail-app .mail-main { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; }
@@ -118,13 +116,16 @@ app-mail-frame[data-drawer-as='beside'][data-drawer] { grid-template-columns: va
 app-mail-frame[data-drawer-as='beside'][data-drawer] > .mf-drawer { display: flex; grid-column: 3; border-left: 1px solid var(--em-c-hairline); }
 app-mail-frame[data-drawer-as='beside'][data-drawer] > .mf-drawer > * { animation: mf-drawer-in var(--em-t-settle) var(--em-ease-settle); }
 @keyframes mf-drawer-in { from { opacity: 0; transform: translateX(24px); } }
+/* Stacking, one context (app-mail-app; a pane never makes its own: an ERP sheet inside must stay above the shell):
+   pane content (heads, bars, pills) stays below 10; the drawer that lies over the chat or is pushed into its page is
+   10; the reader and the gallery that cover the chat pane are 20 and 21; the overlay layer 50; ERP sheets 100. */
 /* over: the right 360 px of the main, with the drawer shadow; slides in from the right. */
-app-mail-frame[data-drawer-as='over'] > .mf-drawer { position: absolute; z-index: 4; top: 0; right: 0; bottom: 0; width: var(--mf-drawer-w);
+app-mail-frame[data-drawer-as='over'] > .mf-drawer { position: absolute; z-index: 10; top: 0; right: 0; bottom: 0; width: var(--mf-drawer-w);
   box-shadow: var(--em-sh-drawer); transform: translateX(calc(100% + 32px)); visibility: hidden;
   transition: transform var(--em-t-settle) var(--em-ease-settle), visibility 0s linear var(--em-t-settle); }
 app-mail-frame[data-drawer-as='over'][data-drawer] > .mf-drawer { transform: none; visibility: visible; transition: transform var(--em-t-settle) var(--em-ease-settle), visibility 0s; }
 /* push, two panes (the open Duo): the card is a level inside the main column; the chat stays under it. */
-app-mail-frame[data-panes='2'][data-drawer-as='push'] > .mf-drawer { z-index: 2; transform: translateX(100%); visibility: hidden;
+app-mail-frame[data-panes='2'][data-drawer-as='push'] > .mf-drawer { z-index: 10; transform: translateX(100%); visibility: hidden;
   transition: transform var(--em-t-push) var(--em-ease-settle), visibility 0s linear var(--em-t-push); }
 app-mail-frame[data-panes='2'][data-drawer-as='push'][data-drawer] > .mf-drawer { transform: none; visibility: visible;
   transition: transform var(--em-t-push) var(--em-ease-settle), visibility 0s; }
@@ -163,8 +164,10 @@ app-mail-frame[data-panes='1'].is-dragging > * { transition: none !important; }
   app-mail-frame > .mf-drawer > * { animation: none !important; }
 }
 
-/* ---- inside the native host (web-architecture 9.2): the native bars carry title, back, actions and tabs */
+/* ---- inside the native host (web-architecture 9.2): the native bars carry title, back, actions and tabs. A pane pads
+   its foot (and the chat its top) by the bars' insets; the chat's ground runs under them to the page's edge (2.28). */
 app-mail-app[data-hosted] app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { padding-bottom: var(--safe-b); }
+app-mail-app[data-hosted] .mf-main:has(> .mf-chat) { background: var(--em-c-ground); }
 app-mail-app[data-hosted][data-panes='1'] { --mt-head-h: var(--safe-t); }
 app-mail-app[data-hosted][data-panes='1'] :is(.ml-head, .ml-title, .mt-head) { display: none; }
 app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a):not(.mt-who) { display: none; }
@@ -183,6 +186,8 @@ app-mail-app .mf-chat { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: 
 app-mail-app[data-panes='1'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t); background: var(--em-c-ground); }
 app-mail-app[data-panes='2'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t); }
 app-mail-app[data-hosted][data-panes='1'] .mf-chat app-inbox-chat .ibx-ch__head { display: none; }
+/* Its head (20 on touch) stays under the drawer (10) that is pushed over the chat. */
+app-mail-app .mf-chat .ibx-ch .ibx-ch__head { z-index: 5; }
 app-mail-app[data-hosted][data-panes='2'] .mf-chat app-inbox-chat .ibx-ch__head :is(.ibx-ch__done, .ibx-ch__more, .ibx-ch__back) { display: none; }
 app-mail-app:not([data-panes='1']) .mf-chat .ibx-ch__back { display: none; }
 app-mail-app .mf-chat .ibx-ch__back { flex: none; margin-left: -8px; }

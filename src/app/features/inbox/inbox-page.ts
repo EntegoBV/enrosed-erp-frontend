@@ -204,6 +204,12 @@ export class InboxPage {
   private revealPending = false;
   /** Where the open chat stands, or last stood, in the list: J and K go on from there. */
   private lastIndex = 0;
+  /**
+   * The first row wholly in view and how far it stood below the line where rows start to show (under the touch head and
+   * the sticky chips), noted while the list scrolls; null at the list's top. A turn, a fold or a resize puts that row
+   * back there (the head and the rows' height differ per layout, and iOS has no scroll anchoring).
+   */
+  private anchor: { key: string; offset: number } | null = null;
   private moreObserver: IntersectionObserver | null = null;
   /** When the button under the pointer last handled a chat (DONE_AGAIN_MS). */
   private doneAt = 0;
@@ -301,16 +307,18 @@ export class InboxPage {
   /**
    * The list's native chrome on one pane (web-architecture 9.1). Chats: the way back to where the person came from,
    * Nieuw bericht, 'Toon alleen' as a menu of choices, Instellingen in the '…', the mail tabs. Meldingen: back 'Chats',
-   * nothing to write or narrow. One title row always (largeTitle false): the strip poses keep one top inset.
+   * nothing to write or narrow. One title row always (largeTitle false): the strip poses keep one top inset. No
+   * descriptor is `refreshable`: every pane scrolls in its own scroller, which the web view's pull never sees; fresh mail
+   * comes from the poll and from the app becoming active (web-architecture 9.1).
    */
   readonly listHost = computed<HostPageInput>(() => {
     const workspace = mailWorkspace(this.bridge, this.store.summary(), 'inbox');
     if (this.automatic()) {
-      return { title: 'Meldingen', largeTitle: false, back: { label: 'Chats', url: '' }, accessory: null, actions: [], menu: [SETTINGS_ROW], ...workspace, refreshable: true };
+      return { title: 'Meldingen', largeTitle: false, back: { label: 'Chats', url: '' }, accessory: null, actions: [], menu: [SETTINGS_ROW], ...workspace };
     }
     return {
       title: 'Chats', largeTitle: false, back: mailRootBack(this.bridge, this.returns), accessory: composeAction(this.hasMailbox()),
-      actions: [this.filterAction()], menu: [SETTINGS_ROW], ...workspace, refreshable: true,
+      actions: [this.filterAction()], menu: [SETTINGS_ROW], ...workspace,
     };
   });
 
@@ -324,7 +332,7 @@ export class InboxPage {
     return {
       title: this.chatTitle(), subtitle: chat && row ? chat.whoLine(row) : null, largeTitle: false,
       back: { label: this.history.belowLabel() || 'Chats', url: '' },
-      ...this.chatItems(chat, row), tabBar: 'hidden', refreshable: true,
+      ...this.chatItems(chat, row), tabBar: 'hidden',
     };
   });
 
@@ -346,7 +354,7 @@ export class InboxPage {
       title: this.phoneTitle(), largeTitle: true,
       back: notices ? { label: 'Chats', url: '' } : mailRootBack(this.bridge, this.returns),
       accessory: notices ? null : composeAction(this.hasMailbox()),
-      ...items, ...mailWorkspace(this.bridge, this.store.summary(), 'inbox'), refreshable: true,
+      ...items, ...mailWorkspace(this.bridge, this.store.summary(), 'inbox'),
     };
   });
 
@@ -457,6 +465,35 @@ export class InboxPage {
       if (!this.beside()) return;
       const release = this.history.join([{ path: '/mail', apart: ['soort=meldingen'] }]);
       onCleanup(release);
+    });
+
+    /* The list keeps the row that was first in view through a change of layout (anchor). */
+    effect((onCleanup) => {
+      const list = this.scroller()?.nativeElement;
+      if (!list) return;
+      let frame = 0;
+      const note = (): void => {
+        if (!frame) frame = requestAnimationFrame(() => { frame = 0; this.anchor = this.firstInView(list); });
+      };
+      list.addEventListener('scroll', note, { passive: true });
+      onCleanup(() => {
+        list.removeEventListener('scroll', note);
+        cancelAnimationFrame(frame);
+      });
+    });
+    let shown: { layout: string; panes: 1 | 2 } | null = null;
+    effect(() => {
+      const layout = `${this.layout.state()} ${this.desktop.active()}`;
+      const panes = this.layout.panes();
+      untracked(() => {
+        const anchor = this.anchor;
+        if (shown && layout !== shown.layout && anchor) {
+          /* Two panes again with a chat open: its row in sight too (as the effect below does), after the anchor. */
+          const reveal = panes === 2 && shown.panes === 1 && this.chatKey() !== null;
+          afterNextRender(() => this.keepAnchor(anchor, reveal), { injector: this.injector });
+        }
+        shown = { layout, panes };
+      });
     });
 
     /* Two panes that start with a chat open (a deep link, a turn from one pane): its row is brought into sight. */
@@ -571,6 +608,42 @@ export class InboxPage {
     if (rect.top < top) list.scrollTop -= Math.ceil(top - rect.top);
     else if (rect.bottom > box.bottom) list.scrollTop += Math.ceil(rect.bottom - box.bottom);
     return true;
+  }
+
+  /** Where rows start to show in the list's scroller: under its top padding (the touch head) and the sticky chips. */
+  private rowsTop(list: HTMLElement): number {
+    return list.getBoundingClientRect().top + (parseFloat(getComputedStyle(list).paddingTop) || 0) + (this.chipRow()?.nativeElement.offsetHeight ?? 0);
+  }
+
+  /**
+   * The first row wholly in view (its key, and its top against rowsTop): the one read first, whatever the height of a
+   * row cut off above it. Null at the list's top or without rows.
+   */
+  private firstInView(list: HTMLElement): { key: string; offset: number } | null {
+    if (list.scrollTop < 1) return null;
+    const items = list.querySelectorAll<HTMLElement>('.ml-rows > .ml-item');
+    const top = this.rowsTop(list);
+    /* The rows stand in order: the first whose top is on or below the line (else the last one). */
+    let low = 0;
+    let high = items.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (items[mid].getBoundingClientRect().top >= top - 0.5) high = mid;
+      else low = mid + 1;
+    }
+    const item = items[Math.min(low, items.length - 1)];
+    const key = item?.querySelector('[data-row]')?.getAttribute('data-row');
+    return item && key ? { key, offset: item.getBoundingClientRect().top - top } : null;
+  }
+
+  /** After a change of layout: the noted row back where it stood; with `reveal` then the open chat's row in sight beside it. */
+  private keepAnchor(anchor: { key: string; offset: number }, reveal: boolean): void {
+    const list = this.scroller()?.nativeElement;
+    const item = list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(anchor.key)}"]`)?.closest<HTMLElement>('.ml-item');
+    if (!list || !item) return;
+    const shift = item.getBoundingClientRect().top - (this.rowsTop(list) + anchor.offset);
+    if (Math.abs(shift) >= 1) list.scrollTop += Math.round(shift);
+    if (reveal) this.revealOpenRow();
   }
 
   /* ------------------------------------------------------------ the address */
@@ -1288,13 +1361,22 @@ export class InboxPage {
 
   /**
    * J/K walk the list, R goes to the writing bar, E marks Afgehandeld, U turns read and unread, C starts a new
-   * message, "/" goes to the search: only on a desk, never while typing or under a sheet.
+   * message, "/" goes to the search, Esc closes the relation card: only on a desk, never while typing or under a sheet
+   * (a menu of the overlay layer and the reader take their own Esc first).
    */
   @HostListener('window:keydown', ['$event'])
   onKey(event: KeyboardEvent): void {
     if (!this.desktop.active() || event.defaultPrevented || event.altKey) return;
     const context = keyContext(event, null);
     if (context.typing || context.overlayOpen || context.mod) return;
+    if (event.key === 'Escape') {
+      /* The card beside the chat, or over it on a laptop (web-architecture 8.1: Esc or its cross). */
+      if (this.cardOpen() && !this.overlay.anyOpen()) {
+        event.preventDefault();
+        this.closeCard();
+      }
+      return;
+    }
     const key = event.key.toLowerCase();
     const open = this.openRow();
     if (key === 'j' || key === 'k') {
@@ -1305,7 +1387,8 @@ export class InboxPage {
       const next = Math.min(rows.length - 1, Math.max(0, at >= 0 ? at + (key === 'j' ? 1 : -1) : this.lastIndex - (key === 'j' ? 0 : 1)));
       if (next === at) return;
       event.preventDefault();
-      void this.router.navigate(['/mail'], { queryParams: { chat: rows[next].key, m: null }, queryParamsHandling: 'merge' });
+      /* As a row's tap: beside an open chat the next one replaces it, so Back never walks through the chats (decision 25). */
+      void this.router.navigate(['/mail'], { queryParams: { chat: rows[next].key, m: null, kaart: null }, queryParamsHandling: 'merge', replaceUrl: this.rowReplaces() });
       afterNextRender(() => this.host.nativeElement.querySelector(`[data-row="${CSS.escape(rows[next].key)}"]`)?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
     } else if (key === 'r' && this.chatView()) {
       event.preventDefault();

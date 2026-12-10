@@ -82,33 +82,26 @@
     @if (rows().length) {
       <div class="ml-rows">
         @for (row of rows(); track row.key) {
-          <!-- To the right: Afgehandeld (a full swipe does it). To the left: read or unread, and the row's menu. Touch only. -->
-          <div class="ios-swipe ml-swipe" appSwipeActions #swipe="swipeActions" [swipeStart]="1" [swipeEnd]="2" swipeFull="start" (swipeCommit)="swiped(row, $event); swipe.close()">
-            <div class="ios-swipe__actions ios-swipe__actions--start">
-              @if (row.archived) {
-                <button class="ios-swipe__btn ml-swipe__btn--done" type="button" (click)="archiveRow(row, false); swipe.close()"><app-mail-icon name="restore" [size]="22" />Terugzetten</button>
-              } @else {
-                <button class="ios-swipe__btn ml-swipe__btn--done" type="button" (click)="archiveRow(row, true); swipe.close()"><app-mail-icon name="check" [size]="22" />Afgehandeld</button>
-              }
+          @if (desk) {
+            <!-- A desk: the row with its two buttons under the pointer; no swipe (its listeners would check the whole page on every mouse move). -->
+            <div class="ml-item"><ng-container *ngTemplateOutlet="rowItem; context: { $implicit: row }" /></div>
+          } @else {
+            <!-- Touch: to the right Afgehandeld (a full swipe does it); to the left read or unread, and the row's menu. -->
+            <div class="ios-swipe ml-swipe ml-item" appSwipeActions #swipe="swipeActions" [swipeStart]="1" [swipeEnd]="2" swipeFull="start" (swipeCommit)="swiped(row, $event); swipe.close()">
+              <div class="ios-swipe__actions ios-swipe__actions--start">
+                @if (row.archived) {
+                  <button class="ios-swipe__btn ml-swipe__btn--done" type="button" (click)="archiveRow(row, false); swipe.close()"><app-mail-icon name="restore" [size]="22" />Terugzetten</button>
+                } @else {
+                  <button class="ios-swipe__btn ml-swipe__btn--done" type="button" (click)="archiveRow(row, true); swipe.close()"><app-mail-icon name="check" [size]="22" />Afgehandeld</button>
+                }
+              </div>
+              <div class="ios-swipe__actions ios-swipe__actions--end">
+                <button class="ios-swipe__btn ml-swipe__btn--read" type="button" (click)="toggleRead(row); swipe.close()"><app-mail-icon name="mail" [size]="22" />{{ row.unread > 0 ? 'Gelezen' : 'Ongelezen' }}</button>
+                <button class="ios-swipe__btn ml-swipe__btn--more" type="button" aria-haspopup="menu" (click)="openRowMenu(null, row); swipe.close()"><app-mail-icon name="more" [size]="22" />Meer</button>
+              </div>
+              <div class="ios-swipe__row"><ng-container *ngTemplateOutlet="rowItem; context: { $implicit: row }" /></div>
             </div>
-            <div class="ios-swipe__actions ios-swipe__actions--end">
-              <button class="ios-swipe__btn ml-swipe__btn--read" type="button" (click)="toggleRead(row); swipe.close()"><app-mail-icon name="mail" [size]="22" />{{ row.unread > 0 ? 'Gelezen' : 'Ongelezen' }}</button>
-              <button class="ios-swipe__btn ml-swipe__btn--more" type="button" aria-haspopup="menu" (click)="openRowMenu(null, row); swipe.close()"><app-mail-icon name="more" [size]="22" />Meer</button>
-            </div>
-            <div class="ios-swipe__row">
-              <a class="ml-row ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="beside() && row.key === openKey" routerLink="/mail"
-                 [queryParams]="{ chat: row.key, m: null, kaart: null }" queryParamsHandling="merge" [replaceUrl]="rowReplaces()" [attr.aria-current]="row.key === openKey ? 'true' : null"
-                 [attr.data-row]="row.key" (contextmenu)="openRowMenu($event, row)">
-                <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
-              </a>
-              <span class="ml-row__hover">
-                <button class="ml-row__act" type="button" tabindex="-1" [attr.aria-label]="(row.archived ? 'Terugzetten: ' : 'Afgehandeld: ') + row.name"
-                        [attr.title]="row.archived ? 'Terugzetten' : 'Afgehandeld'" (click)="doneByPointer(row)"><app-mail-icon [name]="row.archived ? 'restore' : 'check'" [size]="18" /></button>
-                <button class="ml-row__act" type="button" tabindex="-1" aria-haspopup="menu" [attr.aria-label]="'Meer: ' + row.name" title="Meer"
-                        (click)="openRowMenu(null, row, $any($event.currentTarget))"><app-mail-icon name="down" [size]="18" /></button>
-              </span>
-            </div>
-          </div>
+          }
         }
       </div>
       <ng-container *ngTemplateOutlet="moreRows" />
@@ -267,6 +260,22 @@
       @else { <button class="mu-btn" type="button" (click)="loadMore()">Meer laden</button> }
     </div>
   }
+</ng-template>
+
+<!-- A chat's row in the list (desk and touch): the link, and the two quick buttons that show under the pointer. -->
+<ng-template #rowItem let-row>
+  @let current = chatKey();
+  <a class="ml-row ibx-row" [class.is-unread]="row.unread > 0" [class.is-current]="beside() && row.key === current" routerLink="/mail"
+     [queryParams]="{ chat: row.key, m: null, kaart: null }" queryParamsHandling="merge" [replaceUrl]="rowReplaces()" [attr.aria-current]="row.key === current ? 'true' : null"
+     [attr.data-row]="row.key" (contextmenu)="openRowMenu($event, row)">
+    <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
+  </a>
+  <span class="ml-row__hover">
+    <button class="ml-row__act" type="button" tabindex="-1" [attr.aria-label]="(row.archived ? 'Terugzetten: ' : 'Afgehandeld: ') + row.name"
+            [attr.title]="row.archived ? 'Terugzetten' : 'Afgehandeld'" (click)="doneByPointer(row)"><app-mail-icon [name]="row.archived ? 'restore' : 'check'" [size]="18" /></button>
+    <button class="ml-row__act" type="button" tabindex="-1" aria-haspopup="menu" [attr.aria-label]="'Meer: ' + row.name" title="Meer"
+            (click)="openRowMenu(null, row, $any($event.currentTarget))"><app-mail-icon name="down" [size]="18" /></button>
+  </span>
 </ng-template>
 
 <!-- One chat: the mark, the name with the time; what the newest mail says (the reading's line, else the subject and its

@@ -4,6 +4,13 @@
    ========================================================================== */
 @use 'mail-glass' as *;
 
+/* ---- a glyph (app-mail-icon, web-architecture 3.7): without a size it follows --em-sz-glyph (20 desk, 22 touch);
+   [size] writes the svg's width and height, and a rule of a component (one class or more) still wins over both. */
+app-mail-app .mi-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+app-mail-app .mi { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+app-mail-app :where(.mi:not([width])) { width: var(--em-sz-glyph); height: var(--em-sz-glyph); }
+app-mail-app .mi-host { display: inline-flex; flex: none; }
+
 /* ---- a round icon button: 36 desk, 44 touch; the hit area is --em-sz-hit through ::after */
 app-mail-app .mu-disc { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--em-sz-header-button); height: var(--em-sz-header-button);
   padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--em-c-ink2); cursor: pointer; text-decoration: none;

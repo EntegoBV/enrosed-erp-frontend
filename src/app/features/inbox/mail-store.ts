@@ -7,6 +7,7 @@ import { WorkQueue } from '../../core/api/work-queue';
 import { HostBridge } from '../../core/platform/host-bridge';
 import type { IosTab } from '../../shared/ios-tabbar';
 import { parseAddresses } from './inbox-model';
+import { MailLayout } from './mail-layout';
 import { MailPush } from './mail-push';
 import type { MailIconName } from './ui/mail-icon';
 
@@ -97,6 +98,8 @@ export class MailStore {
   private readonly push = inject(MailPush);
   private readonly router = inject(Router);
   private readonly bridge = inject(HostBridge);
+  /** One pane or two: opening a chat beside an open one replaces its history entry. */
+  private readonly layout = inject(MailLayout);
 
   readonly summary = signal<InboxSummary | null>(null);
   /** The mailboxes with what the server offers (Google set up or not, the example mailbox); null until read once. */
@@ -293,12 +296,18 @@ export class MailStore {
   /**
    * Goes to a chat (/mail?chat=<key>, with ?m= at one of its mails) from anywhere in the app. On the chat list the
    * list stays as it is: its view, kind and mailbox stay in the address. From another screen the address is the
-   * chat alone (that screen's own words, like the ?soort= of Relaties, do not come along).
+   * chat alone (that screen's own words, like the ?soort= of Relaties, do not come along). As a row's tap: with two
+   * panes and a chat open already, the new one takes its history entry (Back never walks through chats, decision 25),
+   * and the relation card closes.
    */
   openChat(key: ChatKey, message: number | null = null): void {
-    const path = this.router.url.split(/[?#]/)[0];
+    const url = this.router.url;
+    const path = url.split(/[?#]/)[0];
     const onList = path === '/mail' || /^\/mail\/\d+$/.test(path);
-    void this.router.navigate(['/mail'], { queryParams: { ...OLD_WORDS, chat: key, m: message }, queryParamsHandling: onList ? 'merge' : 'replace' });
+    const replaces = onList && this.layout.panes() === 2 && this.router.parseUrl(url).queryParamMap.get('chat') !== null;
+    void this.router.navigate(['/mail'], {
+      queryParams: { ...OLD_WORDS, chat: key, m: message, kaart: null }, queryParamsHandling: onList ? 'merge' : 'replace', replaceUrl: replaces,
+    });
   }
 
   /** The name a chat was met with outside the list (the picker, a relation's card); null when none was. */
