@@ -47,54 +47,54 @@ function companyWord(domain: string): string | null {
   selector: 'app-inbox-link-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { '[class.mk-t]': '!desktop.active()' },
+  host: { '[class.mlk-t]': '!desktop.active()' },
   imports: [Sheet, MailIcon, Segmented, InboxAvatar, KeyboardFit],
   template: `
     @let desk = desktop.active();
     <app-sheet title="Koppelen" [variant]="desk ? 'default' : 'ios'" (closed)="closed.emit()">
-      <div body class="mk" appKeyboardFit>
-        <div class="mk__top">
+      <div body class="mlk" appKeyboardFit>
+        <div class="mlk__top">
         <label class="mu-field"><app-mail-icon name="search" [size]="16" />
           <!-- A desk types at once (the sheet puts its first focus here); a phone keeps its keyboard down until the field is touched. -->
           <input #field type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek op naam of adres" [attr.data-initial-focus]="desk ? '' : null"
                  aria-label="Zoek klant, leverancier, prospect of contact" [value]="query()" (input)="search($any($event.target).value)" />
           @if (query()) {
             <!-- The clear button keeps the cursor in the field (a phone keeps its keyboard). -->
-            <button class="mk__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
+            <button class="mlk__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
               <app-mail-icon name="close" [size]="12" /></button>
           }
         </label>
         <!-- Only above a keyboard in a short visible height, where the title row (and its ×) makes room for the lines. -->
-        <button class="mk__cancel" type="button" (click)="closed.emit()">Annuleer</button>
+        <button class="mlk__cancel" type="button" (click)="closed.emit()">Annuleer</button>
         </div>
-        @if (error(); as message) { <p class="mk__note mk__note--error" role="alert">{{ message }}</p> }
+        @if (error(); as message) { <p class="mlk__note mlk__note--error" role="alert">{{ message }}</p> }
         @if (shown().length) {
-          @if (guessing()) { <p class="mk__label" id="mk-likely">Waarschijnlijk</p> }
-          <div class="mk__list" role="listbox" [attr.aria-label]="guessing() ? 'Waarschijnlijk' : 'Gevonden'">
+          @if (guessing()) { <p class="mlk__label" id="mlk-likely">Waarschijnlijk</p> }
+          <div class="mlk__list" role="listbox" [attr.aria-label]="guessing() ? 'Waarschijnlijk' : 'Gevonden'">
             @for (match of shown(); track match.type + ':' + match.id) {
-              <button class="mk__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
+              <button class="mlk__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
                 <app-inbox-avatar [name]="match.name" [party]="match.type" [size]="40" />
-                <span class="mk__text"><span class="mk__name">{{ match.name }}</span><span class="mk__line">{{ label(match) }}</span></span>
-                @if (isPicked(match)) { <app-mail-icon class="mk__tick" name="check" [size]="20" /> }
+                <span class="mlk__text"><span class="mlk__name">{{ match.name }}</span><span class="mlk__line">{{ label(match) }}</span></span>
+                @if (isPicked(match)) { <app-mail-icon class="mlk__tick" name="check" [size]="20" /> }
               </button>
             }
           </div>
         } @else if (searched() && !searching()) {
-          <p class="mk__note">Niets gevonden.</p>
+          <p class="mlk__note">Niets gevonden.</p>
         }
         @if (picked()) {
-          <div class="mk__keep">
-            <span class="mk__label">Onthouden voor</span>
+          <div class="mlk__keep">
+            <span class="mlk__label">Onthouden voor</span>
             <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Onthouden voor" [options]="rememberOptions()" [value]="remember()"
                            (changed)="remember.set($any($event))" />
           </div>
         }
       </div>
       <!-- No Annuleren: the sheet's × is the one way out. -->
-      <div foot class="mk__foot">
+      <div foot class="mlk__foot">
         <button class="mu-btn" type="button" [disabled]="saving()" (click)="createContact.emit()"><span>Nieuw contact</span></button>
         <button class="mu-btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()"><span>Nieuwe klant</span></button>
-        <button class="mu-btn mu-btn--accent mk__go" type="button" [disabled]="!picked() || saving()" (click)="save()"><span>Koppelen</span></button>
+        <button class="mu-btn mu-btn--accent mlk__go" type="button" [disabled]="!picked() || saving()" (click)="save()"><span>Koppelen</span></button>
       </div>
     </app-sheet>
   `,
@@ -103,9 +103,9 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .overlay{background:var(--em-c-scrim)}
     app-inbox-link-sheet .overlay>.sheet{background:var(--em-c-surface)}
     /* A desk: a search dialog of 480 px 96 px from the top (the field stays put while the answers come), radius 16. */
-    app-inbox-link-sheet:not(.mk-t) .overlay{align-items:flex-start;padding-top:96px}
-    app-inbox-link-sheet:not(.mk-t) .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
-    :root app-inbox-link-sheet.mk-t .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mk-b,0) var(--mk-b,0)}
+    app-inbox-link-sheet:not(.mlk-t) .overlay{align-items:flex-start;padding-top:96px}
+    app-inbox-link-sheet:not(.mlk-t) .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
+    :root app-inbox-link-sheet.mlk-t .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mk-b,0) var(--mk-b,0)}
     app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-inbox-link-sheet{--mk-b:var(--em-r-sheet)}
     app-inbox-link-sheet .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
     app-inbox-link-sheet .sheet .sheet__head{min-height:52px;border-bottom:0}
@@ -115,41 +115,41 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
     app-inbox-link-sheet .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
     /* The search (the kit's capsule field); the lines: 56 (60 on touch), a 40 mark, the chosen one tinted with a tick. */
-    app-inbox-link-sheet .mk{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
-    app-inbox-link-sheet .mk__top{display:flex;align-items:center;gap:8px;min-width:0;margin:4px 8px 8px}
+    app-inbox-link-sheet .mlk{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+    app-inbox-link-sheet .mlk__top{display:flex;align-items:center;gap:8px;min-width:0;margin:4px 8px 8px}
     app-inbox-link-sheet .mu-field{flex:1;min-width:0}
-    app-inbox-link-sheet :is(.mk__clear,.mk__cancel,.mk__row){border:0;background:none;cursor:pointer}
-    app-inbox-link-sheet .mk__clear{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
-    app-inbox-link-sheet .mk__clear::after{content:'';position:absolute;inset:-11px}
-    app-inbox-link-sheet .mk__cancel::after{content:'';position:absolute;inset:-4px}
-    app-inbox-link-sheet .mk__clear .mi{width:12px;height:12px}
-    app-inbox-link-sheet .mk__cancel{position:relative;display:none;height:36px;padding:0 4px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
-    app-inbox-link-sheet .mk__label{margin:0;padding:0 8px;color:var(--em-c-muted);font:600 var(--em-fs-caption)/32px var(--em-font)}
-    app-inbox-link-sheet .mk__list{display:grid;gap:2px}
-    app-inbox-link-sheet .mk__row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;min-height:56px;padding:6px 8px;border-radius:var(--em-r-tint);color:var(--em-c-ink);text-align:left}
-    app-inbox-link-sheet.mk-t .mk__row{min-height:60px}
-    app-inbox-link-sheet .mk__row[aria-selected='true']{background:var(--em-c-accent-soft)}
-    app-inbox-link-sheet .mk__row:active{background:var(--em-c-pressed)}
-    app-inbox-link-sheet :is(.mk__row,.mk__clear,.mk__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
-    app-inbox-link-sheet .mk__text{display:grid;flex:1;gap:1px;min-width:0}
-    app-inbox-link-sheet :is(.mk__name,.mk__line){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    app-inbox-link-sheet .mk__name{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
-    app-inbox-link-sheet .mk__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
-    app-inbox-link-sheet .mk__tick{color:var(--em-c-accent-deep)}
-    app-inbox-link-sheet .mk__note{margin:0;padding:8px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
-    app-inbox-link-sheet .mk__note--error{color:var(--em-c-danger)}
-    app-inbox-link-sheet .mk__keep{display:grid;grid-template-columns:minmax(0,1fr);padding:8px 8px 0}
-    app-inbox-link-sheet .mk__keep app-segmented{min-width:0;max-width:100%}
-    app-inbox-link-sheet .mk__keep .mk__label{padding:0;line-height:24px}
+    app-inbox-link-sheet :is(.mlk__clear,.mlk__cancel,.mlk__row){border:0;background:none;cursor:pointer}
+    app-inbox-link-sheet .mlk__clear{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-inbox-link-sheet .mlk__clear::after{content:'';position:absolute;inset:-11px}
+    app-inbox-link-sheet .mlk__cancel::after{content:'';position:absolute;inset:-4px}
+    app-inbox-link-sheet .mlk__clear .mi{width:12px;height:12px}
+    app-inbox-link-sheet .mlk__cancel{position:relative;display:none;height:36px;padding:0 4px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-inbox-link-sheet .mlk__label{margin:0;padding:0 8px;color:var(--em-c-muted);font:600 var(--em-fs-caption)/32px var(--em-font)}
+    app-inbox-link-sheet .mlk__list{display:grid;gap:2px}
+    app-inbox-link-sheet .mlk__row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;min-height:56px;padding:6px 8px;border-radius:var(--em-r-tint);color:var(--em-c-ink);text-align:left}
+    app-inbox-link-sheet.mlk-t .mlk__row{min-height:60px}
+    app-inbox-link-sheet .mlk__row[aria-selected='true']{background:var(--em-c-accent-soft)}
+    app-inbox-link-sheet .mlk__row:active{background:var(--em-c-pressed)}
+    app-inbox-link-sheet :is(.mlk__row,.mlk__clear,.mlk__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
+    app-inbox-link-sheet .mlk__text{display:grid;flex:1;gap:1px;min-width:0}
+    app-inbox-link-sheet :is(.mlk__name,.mlk__line){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    app-inbox-link-sheet .mlk__name{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-inbox-link-sheet .mlk__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
+    app-inbox-link-sheet .mlk__tick{color:var(--em-c-accent-deep)}
+    app-inbox-link-sheet .mlk__note{margin:0;padding:8px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
+    app-inbox-link-sheet .mlk__note--error{color:var(--em-c-danger)}
+    app-inbox-link-sheet .mlk__keep{display:grid;grid-template-columns:minmax(0,1fr);padding:8px 8px 0}
+    app-inbox-link-sheet .mlk__keep app-segmented{min-width:0;max-width:100%}
+    app-inbox-link-sheet .mlk__keep .mlk__label{padding:0;line-height:24px}
     app-inbox-link-sheet :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
-    @media (hover:hover){app-inbox-link-sheet .mk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}
+    @media (hover:hover){app-inbox-link-sheet .mlk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}
     /* The foot: the two new ones, then Koppelen (accent) at the end; on touch two rows (Koppelen across). */
-    app-inbox-link-sheet .mk__foot{display:flex;flex-wrap:wrap;gap:8px;width:100%}
-    app-inbox-link-sheet .mk__foot span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-    app-inbox-link-sheet .mk__go{margin-left:auto}
-    app-inbox-link-sheet.mk-t .mk__foot .mu-btn{flex:1 1 0;min-width:0}
-    app-inbox-link-sheet.mk-t .mk__foot .mk__go{flex-basis:100%;margin:0}
-    app-inbox-link-sheet.mk-t .mk__keep app-segmented{height:38px}
+    app-inbox-link-sheet .mlk__foot{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+    app-inbox-link-sheet .mlk__foot span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+    app-inbox-link-sheet .mlk__go{margin-left:auto}
+    app-inbox-link-sheet.mlk-t .mlk__foot .mu-btn{flex:1 1 0;min-width:0}
+    app-inbox-link-sheet.mlk-t .mlk__foot .mlk__go{flex-basis:100%;margin:0}
+    app-inbox-link-sheet.mlk-t .mlk__keep app-segmented{height:38px}
     /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; its
        search on top, the lines scrolling under it and the foot, one row of buttons, in view. !important: a keyboard is a
        passing state over every pose's own placement. A strip pose of the host starts at 24 pt while a sheet is open. */
@@ -159,19 +159,19 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .overlay.is-kb .sheet__head{min-height:44px;padding-block:0}
     app-inbox-link-sheet .overlay.is-kb>.sheet>.sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:4px}
     app-inbox-link-sheet .overlay.is-kb .sheet__foot{padding-block:8px}
-    app-inbox-link-sheet .is-kb .mk{display:flex;flex:1;flex-direction:column;min-height:0}
-    app-inbox-link-sheet .is-kb .mk>*{flex:none}
-    app-inbox-link-sheet .is-kb .mk>.mk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-    app-inbox-link-sheet .is-kb .mk__row{min-height:56px}
-    app-inbox-link-sheet .is-kb .mk__foot{flex-wrap:nowrap}
-    app-inbox-link-sheet .is-kb .mk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
+    app-inbox-link-sheet .is-kb .mlk{display:flex;flex:1;flex-direction:column;min-height:0}
+    app-inbox-link-sheet .is-kb .mlk>*{flex:none}
+    app-inbox-link-sheet .is-kb .mlk>.mlk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+    app-inbox-link-sheet .is-kb .mlk__row{min-height:56px}
+    app-inbox-link-sheet .is-kb .mlk__foot{flex-wrap:nowrap}
+    app-inbox-link-sheet .is-kb .mlk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
     /* A short visible height (not on the open Duo's two pages, where a card keeps its page): the whole screen, no grab and
        no title row (Annuleer beside the field closes it), the label of the choice gone. */
     :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important}
     :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb-short>.sheet{width:100%;max-width:none!important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none!important;border-radius:0!important}
-    app-inbox-link-sheet .is-kb-short :is(.sheet__grab,.sheet__head,.mk__keep>.mk__label){display:none}
-    app-inbox-link-sheet .is-kb-short .mk__cancel{display:block}
-    app-inbox-link-sheet .is-kb-short .mk__top{margin-block:4px}
+    app-inbox-link-sheet .is-kb-short :is(.sheet__grab,.sheet__head,.mlk__keep>.mlk__label){display:none}
+    app-inbox-link-sheet .is-kb-short .mlk__cancel{display:block}
+    app-inbox-link-sheet .is-kb-short .mlk__top{margin-block:4px}
   `,
 })
 export class InboxLinkSheet {
