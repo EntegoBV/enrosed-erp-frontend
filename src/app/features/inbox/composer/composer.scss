@@ -34,7 +34,7 @@ app-mail-app[data-layout='duo-side'] app-chat-composer.mc { left: var(--em-sz-du
 
 /* LEGACY r9 (web-architecture 11.2, until web-proof): beside round 8's chat (this package's own branch) the row sticks at
    the foot of the old chat's pane: inside its column on a desk, 8 from the pane's sides on touch. */
-.ibx-ch > app-chat-composer.mc {
+app-mail-app .ibx-ch > app-chat-composer.mc {
   position: sticky; left: auto; right: auto; bottom: 0; z-index: 4; align-self: center; width: 100%; max-width: var(--em-sz-column-max);
   margin-top: var(--em-sp-8);
 }

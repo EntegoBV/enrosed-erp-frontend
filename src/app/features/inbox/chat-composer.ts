@@ -475,7 +475,8 @@ export class ChatComposer {
       return { busy: false, lead: name ? `Vertaald naar ${name}` : 'Vertaald', actions: aside.restore !== null ? [{ id: 'restore', label: 'je tekst' }] : [] };
     }
     const actions: TrLine['actions'] = [];
-    if (aside.label !== 'Je tekst') actions.push({ id: 'dutch', label: 'in het Nederlands' });
+    /* Claude's Dutch reading is one press away only when there is one (a concept in another language). */
+    if (aside.label !== 'Je tekst' && aside.text.trim()) actions.push({ id: 'dutch', label: 'in het Nederlands' });
     if (aside.restore !== null) actions.push({ id: 'restore', label: 'je tekst' });
     return { busy: false, lead: 'Concept van Claude', actions };
   });
