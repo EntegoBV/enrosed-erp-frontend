@@ -6,6 +6,7 @@ import { saveBlob } from '../../../core/api/download';
 import { messageOf } from '../../../core/api/errors';
 import { InboxApi, type InboxAttachment } from '../../../core/api/inbox-api';
 import { Ui } from '../../../shared/ui';
+import { MailLayout } from '../mail-layout';
 import { MailIcon } from '../ui/mail-icon';
 import { MailMedia } from './mail-media';
 
@@ -27,9 +28,10 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
 
 /**
  * The pictures of a chat or of one mail, one at a time (round 9, web-architecture 4.11; frozen interface 11.3). It lies
- * over its pane: over the chat pane with two panes, the whole screen with one (position: absolute; inset: 0; z-index 21,
- * above the reader's 20). Its host gives `photos` (MailMedia.chatPictures for a chat, the mail's own pictures for the
- * reader) and `start`.
+ * over its pane with two panes (position: absolute; inset: 0; z-index 21, above the reader's 20); with one pane it is the
+ * whole screen, the compact state's rail included (position: fixed on the app's own box, which follows the visual
+ * viewport). Its host gives `photos` (MailMedia.chatPictures for a chat, the mail's own pictures for the reader) and
+ * `start`.
  *
  * - The picture shown first is the server's 960 px thumbnail (capability `thumbs`), then the whole picture; its two
  *   neighbours are read beside it, so a swipe never waits. A file that gives no picture (HEIC, a damaged file) shows its
@@ -38,7 +40,8 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
  *   Esc, the close button, a press beside the picture and a drag down close it. It fades in and out (--em-t-quick).
  * - Gestures listen with plain DOM listeners (zoneless: a template listener per pointer move would check the whole
  *   place); only a finger or a mouse that went down on the stage is followed.
- * - It carries `data-kit-overlay`, so the place's shortcuts (J, K, E, U ...) rest while it is open.
+ * - It carries `data-kit-overlay`, so the place's shortcuts (J, K, E, U ...) rest while it is open. Tab goes round inside
+ *   it; when it closes the focus goes back where it was (the picture that opened it).
  */
 @Component({
   selector: 'app-chat-gallery',
@@ -47,9 +50,10 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
   imports: [MailIcon],
   host: {
     role: 'dialog', 'aria-modal': 'true', 'aria-label': "Foto's", tabindex: '-1', 'data-kit-overlay': '',
-    '[class.is-leaving]': 'leaving()', '(document:keydown)': 'key($event)',
+    '[class.is-leaving]': 'leaving()', '[class.is-screen]': 'layout.panes() === 1', '(document:keydown)': 'key($event)',
   },
   template: `
+    <i class="mu-sr" tabindex="0" aria-hidden="true" (focus)="wrap($event, false)"></i>
     <div class="gl-stage">
       @for (slide of slides(); track slide.file.id) {
         <figure class="gl-slide" [attr.data-at]="slide.offset" [style.--gl-at]="slide.offset" [attr.aria-hidden]="slide.offset !== 0 ? 'true' : null">
@@ -71,11 +75,13 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
       <button class="gl-disc gl-step" type="button" aria-label="Volgende" [disabled]="at() >= photos().length - 1" (click)="step(1)"><app-mail-icon name="forward" [size]="22" /></button>
     }
     @if (current(); as file) { <p class="gl-name">{{ file.fileName }}</p> }
+    <i class="mu-sr" tabindex="0" aria-hidden="true" (focus)="wrap($event, true)"></i>
   `,
   styles: `
     app-chat-gallery { position: absolute; inset: 0; z-index: 21; display: block; overflow: hidden; outline: 0; color: #fff; touch-action: none; user-select: none;
       -webkit-user-select: none; font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); animation: gl-in var(--em-t-quick);
       transition: opacity var(--em-t-quick); }
+    app-chat-gallery.is-screen { position: fixed; inset: var(--mf-vvt, 0px) 0 auto; height: var(--mf-vvh, 100dvh); }
     app-chat-gallery::before { content: ''; position: absolute; inset: 0; background: #100d0c; opacity: calc(1 - var(--gl-fade, 0)); }
     app-chat-gallery.is-leaving { opacity: 0; pointer-events: none; }
     @keyframes gl-in { from { opacity: 0; } }
@@ -113,6 +119,9 @@ export class ChatGallery {
   private readonly ui = inject(Ui);
   private readonly changes = inject(ChangeDetectorRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly layout = inject(MailLayout);
+  /** Where the focus was when the gallery opened (the picture pressed): it goes back there when the gallery closes. */
+  private readonly before = (globalThis.document?.activeElement as HTMLElement | null) ?? null;
 
   readonly photos = input.required<readonly InboxAttachment[]>();
   readonly start = input(0);
@@ -181,6 +190,8 @@ export class ChatGallery {
       clearTimeout(this.timer);
       this.host.querySelector('.gl-stage')?.removeEventListener('pointerdown', down as EventListener);
       this.unfollow();
+      const active = globalThis.document?.activeElement;
+      if (this.before?.isConnected && (!active || active === globalThis.document.body || this.host.contains(active))) this.before.focus({ preventScroll: true });
     });
   }
 
@@ -190,6 +201,13 @@ export class ChatGallery {
     this.leaving.set(true);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => { if (!this.gone) this.closed.emit(); }, 170);
+  }
+
+  /** A focus edge got the focus: from inside it goes round to the other end, from outside to the edge's own end. */
+  wrap(event: FocusEvent, end: boolean): void {
+    const from = event.relatedTarget as Node | null;
+    const all = [...this.host.querySelectorAll<HTMLElement>('button:not(:disabled)')].filter((el) => el.getClientRects().length);
+    (end === (!from || this.host.contains(from)) ? all[0] : all[all.length - 1])?.focus();
   }
 
   step(by: -1 | 1): void {

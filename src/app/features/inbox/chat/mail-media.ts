@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { ChatApi, errorCodeOf, type ChatFile, type ChatKey, type ChatMessage } from '../../../core/api/chat-api';
 import { readableFailure } from '../../../core/api/errors';
 import { InboxApi, type InboxAttachment } from '../../../core/api/inbox-api';
@@ -24,9 +24,12 @@ type Failure = 'final' | 'later';
  *
  * - `thumb(file, size)`: with the capability `thumbs` and `file.thumb` the server's JPEG thumbnail (`s` 320 px for grids
  *   and tiles, a PDF's first page included; `m` 960 px for a single picture and the gallery's first paint); without it
- *   the whole picture when it is png, jpeg, gif or webp and at most 2 MB; else null (a tile).
+ *   the whole picture when it is png, jpeg, gif or webp and at most 2 MB; else null (a tile). A thumbnail refused for
+ *   good (404 `NO_THUMB`) falls back the same way: the whole picture when it may be read whole, else the file is
+ *   `refused` from then on and `pictured` turns false (a document tile; a PDF without its page).
  * - `full(file)`: the whole picture (png, jpeg, gif, webp), else null. Asked first in the line: someone looks at it.
- * - `pictured(file)`: whether a file is drawn as a picture (grid, gallery) or as a document tile.
+ * - `pictured(file)`: whether a file is drawn as a picture (grid, gallery) or as a document tile; `refused(file)`: no
+ *   picture of it can be shown (a signal underneath: views that read either follow it).
  * - `chatPictures(key, mails)`: a chat's pictures for the gallery, oldest first (with `fast` from GET /chat/files).
  *
  * The bytes are read with the app's HttpClient (an <img> cannot carry the login), three at a time; 120 URLs are kept and
@@ -46,11 +49,14 @@ export class MailMedia {
   private readonly made = new Map<string, string>();
   private running = 0;
   private readonly waiting: (() => void)[] = [];
+  /** Files no picture of which can be shown (a refused thumbnail, no whole picture to fall back on). */
+  private readonly none = signal<ReadonlySet<number>>(new Set());
 
   thumb(file: InboxAttachment, size: 's' | 'm'): Promise<string | null> {
-    if (this.store.can('thumbs') && file.thumb) return this.url(`t${size}${file.id}`, () => this.api.thumbnail(file.id, size), false);
-    if (!SAFE_PICTURE.test(file.mimeType) || file.sizeBytes > WHOLE_MOST) return Promise.resolve(null);
-    return this.whole(file, false);
+    if (!this.store.can('thumbs') || !file.thumb) return this.plain(file) ? this.whole(file, false) : Promise.resolve(null);
+    const key = `t${size}${file.id}`;
+    /* A null that stays known is final (NO_THUMB, not a picture): the whole picture, or nothing for good. */
+    return this.url(key, () => this.api.thumbnail(file.id, size), false).then((url) => (url || !this.urls.has(key) ? url : this.fallback(file)));
   }
 
   full(file: InboxAttachment): Promise<string | null> {
@@ -65,9 +71,13 @@ export class MailMedia {
 
   /** A picture the app can show (a grid cell, the gallery) rather than a document tile; never an inline picture. */
   pictured(file: InboxAttachment): boolean {
-    if (file.inline || !/^image\//i.test(file.mimeType)) return false;
-    if (this.store.can('thumbs') && file.thumb) return true;
-    return SAFE_PICTURE.test(file.mimeType) && file.sizeBytes <= WHOLE_MOST;
+    if (file.inline || !/^image\//i.test(file.mimeType) || this.refused(file)) return false;
+    return (this.store.can('thumbs') && !!file.thumb) || this.plain(file);
+  }
+
+  /** No picture of this file can be shown: its thumbnail was refused for good and it may not be read whole. */
+  refused(file: InboxAttachment): boolean {
+    return this.none().has(file.id);
   }
 
   /**
@@ -92,6 +102,18 @@ export class MailMedia {
       } catch { /* the mails read in, below */ }
     }
     return mails.flatMap((mail) => mail.attachments.filter((file) => this.pictured(file)));
+  }
+
+  /** Png, jpeg, gif or webp of at most 2 MB: may be read whole for a cell. */
+  private plain(file: InboxAttachment): boolean {
+    return SAFE_PICTURE.test(file.mimeType) && file.sizeBytes <= WHOLE_MOST;
+  }
+
+  /** After a final refusal of a thumbnail: the whole picture; when that cannot be (or ends final too) the file is refused. */
+  private async fallback(file: InboxAttachment): Promise<string | null> {
+    const url = this.plain(file) ? await this.whole(file, false) : null;
+    if (!url && (!this.plain(file) || this.urls.has(`f${file.id}`))) this.none.update((set) => new Set(set).add(file.id));
+    return url;
   }
 
   /** The whole picture; the gallery's reads go first in the line. */

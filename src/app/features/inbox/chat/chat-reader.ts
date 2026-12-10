@@ -90,13 +90,15 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
   imports: [ChatGallery, InboxAvatar, InboxBody, MailIcon],
   host: {
     role: 'dialog', 'aria-modal': 'true', '[attr.aria-label]': 'subject()', 'data-kit-overlay': '',
-    '[class.is-leaving]': 'leaving()', '[class.is-touch]': '!layout.pointer()', '[class.is-one]': 'layout.panes() === 1',
+    '[class.is-leaving]': 'leaving()', '[class.is-touch]': '!layout.pointer()', '[class.is-one]': 'layout.panes() === 1', '[class.is-low]': "layout.state() === 'compact'",
     '(document:keydown.escape)': 'escape($event)',
   },
   template: `
     <div class="rd-scrim" (click)="close()"></div>
+    <!-- Tab goes round inside the reader: these two edges hand the focus to the other end. -->
+    <i class="mu-sr" tabindex="0" aria-hidden="true" (focus)="wrap($event, false)"></i>
     <section class="rd-panel">
-      <header class="rd-bar">
+      <header class="rd-bar mu-glass">
         <button class="rd-who" type="button" [attr.aria-expanded]="facts()" aria-controls="rd-facts" (click)="facts.set(!facts())">
           <app-inbox-avatar [name]="sender()" [size]="36" [kind]="notice() ? 'NOTIFICATION' : 'CONVERSATION'" />
           <span>
@@ -108,6 +110,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
       </header>
       <div class="rd-scroll" tabindex="-1">
         <div class="rd-col">
+          <i class="rd-edge"></i>
           @if (facts()) {
             <dl class="rd-facts" id="rd-facts">
               @for (row of factRows(); track row.label) { <dt>{{ row.label }}</dt><dd>{{ row.value }}</dd> }
@@ -126,7 +129,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
                 @let more = photos().length - grid().length;
                 <div class="rd-photos" [class.is-one]="photos().length === 1" [attr.data-n]="grid().length" [style.--rd-ratio]="single()">
                   @for (file of grid(); track file.id; let i = $index) {
-                    <button class="rd-photo" type="button" (click)="openGallery(i)"
+                    <button class="rd-photo mu-press" type="button" (click)="openGallery(i)"
                             [attr.aria-label]="more > 0 && i === grid().length - 1 ? 'Nog ' + (more + 1) + ' foto\\'s' : 'Foto: ' + file.fileName">
                       <app-mail-icon name="image" [size]="22" />
                       @if (thumbs().get(file.id); as src) { <img [src]="src" alt="" draggable="false" [class.is-in]="loaded().has(file.id)" (load)="shownPicture(file.id)" /> }
@@ -137,9 +140,9 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
               }
               @if (docs().length) {
                 <ul class="rd-docs" aria-label="Bijlagen">
-                  @for (file of docs(); track file.id) {
+                  @for (file of docs(); track file.id; let i = $index) {
                     <li>
-                      <button class="rd-doc" type="button" [disabled]="saving() === file.id" (click)="download(file)"
+                      <button class="rd-doc mu-press" type="button" [class.is-two]="tall().has(i)" [disabled]="saving() === file.id" (click)="download(file)"
                               [attr.aria-label]="'Downloaden: ' + file.fileName + ', ' + meta(file)">
                         @if (paged(file)) {
                           <!-- The first page's box stands before the page arrives (it never jumps), a quiet sheet if it never does. -->
@@ -147,7 +150,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
                         }
                         <span class="rd-doc__row">
                           <span [class.is-pdf]="pdf(file)"><app-mail-icon [name]="pdf(file) ? 'pdf' : 'file'" [size]="22" /></span>
-                          <span><b>{{ name(file) }}</b><i>{{ meta(file) }}</i></span>
+                          <span><b class="mu-clamp-2">{{ name(file) }}</b><i>{{ meta(file) }}</i></span>
                           <app-mail-icon class="rd-doc__get" name="download" [size]="20" />
                         </span>
                       </button>
@@ -166,9 +169,10 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
         </div>
       </div>
     </section>
+    <i class="mu-sr" tabindex="0" aria-hidden="true" (focus)="wrap($event, true)"></i>
     @if (galleryAt(); as start) {
       <!-- The gallery is a chunk of its own: read on the first picture's press, not with the reader. -->
-      @defer (on immediate) { <app-chat-gallery [photos]="photos()" [start]="start - 1" (closed)="galleryAt.set(null)" /> }
+      @defer (on immediate) { <app-chat-gallery [photos]="photos()" [start]="start - 1" (closed)="galleryShut()" /> }
     }
   `,
   styleUrl: './reader.scss',
@@ -203,6 +207,10 @@ export class ChatReader {
   /** Object URLs of the pictures and PDF pages read so far (MailMedia owns and revokes them). */
   readonly thumbs = signal<ReadonlyMap<number, string>>(new Map());
   readonly loaded = signal<ReadonlySet<number>>(new Set());
+  /** Per document: the characters of its name that the tile's two lines hold, measured (none yet: the whole name). */
+  private readonly room = signal<ReadonlyMap<number, number>>(new Map());
+  /** Documents (by place) whose name row is 72 high: a name of two lines, or a tile beside one in its row (reference 2.17). */
+  readonly tall = signal<ReadonlySet<number>>(new Set());
 
   /** What the reader draws: the mail read whole when there is one, else the chat's own object. */
   readonly shown = computed(() => {
@@ -253,6 +261,8 @@ export class ChatReader {
   });
 
   private fetching: number | null = null;
+  /** The tiles and widths the names were last fitted to. */
+  private fitted = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private gone = false;
   private told = false;
@@ -288,15 +298,22 @@ export class ChatReader {
     });
     const isolate = (event: Event): void => event.stopPropagation();
     const down = (event: PointerEvent): void => this.down(event);
+    /* The document names are fitted to their tiles' width: when the column changes (files arrive, a fold, a turn). */
+    let frame = 0;
+    let sizes: ResizeObserver | undefined;
     afterNextRender(() => {
       /* The old chat's own wheel and touch listeners (round 8) need not hear the reader's scrolling. */
       this.host.addEventListener('wheel', isolate, { passive: true });
       this.host.addEventListener('touchmove', isolate, { passive: true });
       this.host.querySelector('.rd-panel')?.addEventListener('pointerdown', down as EventListener);
       this.host.querySelector<HTMLElement>('.rd-scroll')?.focus({ preventScroll: true });
+      sizes = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => this.fit()); });
+      sizes.observe(this.host.querySelector('.rd-col')!);
     });
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
+      sizes?.disconnect();
+      cancelAnimationFrame(frame);
       clearTimeout(this.timer);
       this.unfollow();
       this.host.removeEventListener('wheel', isolate);
@@ -338,6 +355,23 @@ export class ChatReader {
     this.galleryAt.set(index + 1);
   }
 
+  /** The gallery closed: the focus goes back to the picture that opened it (a press does not focus a button in WebKit). */
+  galleryShut(): void {
+    const at = this.galleryAt() ?? 1;
+    this.galleryAt.set(null);
+    this.host.querySelectorAll<HTMLElement>('.rd-photo')[Math.min(at, GRID_MOST) - 1]?.focus();
+  }
+
+  /**
+   * One of the two focus edges got the focus. From inside (Tab past the last control, Shift+Tab before the first, out
+   * of the mail's frame) it goes round to the other end; from outside it goes to the edge's own end.
+   */
+  wrap(event: FocusEvent, end: boolean): void {
+    const from = event.relatedTarget as Node | null;
+    const all = [...this.host.querySelectorAll<HTMLElement>('.rd-panel :is(button:enabled, a, iframe)')].filter((el) => el.getClientRects().length);
+    (end === (!from || this.host.contains(from)) ? all[0] : all.at(-1))?.focus();
+  }
+
   shownPicture(id: number): void {
     if (!this.loaded().has(id)) this.loaded.update((set) => new Set(set).add(id));
   }
@@ -359,17 +393,51 @@ export class ChatReader {
     return isPdf(file);
   }
 
-  /** A PDF whose first page the server makes (capability `thumbs`): its tile shows that page above the name. */
+  /** A PDF whose first page the server makes (capability `thumbs`): its tile shows that page above the name (not once refused). */
   paged(file: InboxAttachment): boolean {
-    return isPdf(file) && !!file.thumb && this.media.thumbs();
+    return isPdf(file) && !!file.thumb && this.media.thumbs() && !this.media.refused(file);
+  }
+
+  /** The name whole, or cut in the middle when the tile's two lines do not hold it, so the extension stays ("Offerte ENR…Dome.pdf"). */
+  name(file: InboxAttachment): string {
+    return middleCut(file.fileName, this.room().get(file.id) ?? 1e3);
   }
 
   /**
-   * The name cut in the middle, so its end and extension stay ("Offerte ENR…Dome.pdf"), short enough for the tile's two
-   * lines: the narrowest tile holds about 48 characters in the desk size and 34 in the touch size.
+   * Measures each document name in its tile (a hidden copy of the name, unclamped): the whole name when two lines hold
+   * it, else the longest middle cut that fits. A name row is 72 high when its name, or one beside it in its row, takes
+   * two lines (56 otherwise), so the tiles of a row line up.
    */
-  name(file: InboxAttachment): string {
-    return middleCut(file.fileName, this.layout.pointer() ? 48 : 34);
+  private fit(): void {
+    const names = [...this.host.querySelectorAll<HTMLElement>('.rd-doc b')];
+    const docs = this.docs();
+    const key = docs.map((file, i) => `${file.id}:${names[i]?.clientWidth}`).join();
+    if (!names.length || names.length !== docs.length || key === this.fitted) return;
+    this.fitted = key;
+    const columns = getComputedStyle(names[0].closest('ul')!).gridTemplateColumns.split(' ').length;
+    const room = new Map<number, number>();
+    const two = docs.map((file, i) => {
+      const b = names[i];
+      /* A plain <b> beside it: the name's own font, no clamp. */
+      const probe = document.createElement('b');
+      probe.style.cssText = `position:absolute;visibility:hidden;display:block;width:${b.clientWidth}px`;
+      b.after(probe);
+      const line = parseFloat(getComputedStyle(b).lineHeight);
+      const lines = (most: number): number => { probe.textContent = middleCut(file.fileName, most); return Math.round(probe.scrollHeight / line); };
+      let most = file.fileName.length;
+      if (lines(most) > 2) {
+        let low = 8;
+        let high = most - 1;
+        while (low < high) { const mid = (low + high + 1) >> 1; if (lines(mid) > 2) high = mid - 1; else low = mid; }
+        most = low;
+      }
+      room.set(file.id, most);
+      const wraps = lines(most) > 1;
+      probe.remove();
+      return wraps;
+    });
+    this.room.set(room);
+    this.tall.set(new Set(docs.map((_, i) => i).filter((i) => two.slice(i - (i % columns), i - (i % columns) + columns).includes(true))));
   }
 
   /** "PDF · 184 kB". */

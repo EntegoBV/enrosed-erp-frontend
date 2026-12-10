@@ -286,6 +286,11 @@ export class InboxBody {
       const doc = frame.contentDocument;
       if (!doc) return;
       doc.body?.classList.toggle('ibx-quote-open', this.unfolded());
+      /* A key typed after a click into the mail stays in the frame's own document: the reader passes Esc on to the page,
+         where the reader and the gallery close on it. Our listener, added from outside: the frame still runs no script. */
+      if (this.whole()) doc.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') this.host.nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
       /* Pictures arrive after the text: every one that loads can change the height. */
       doc.addEventListener('load', () => this.measure(), true);
       this.measure();
