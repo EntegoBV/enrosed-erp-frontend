@@ -21,10 +21,11 @@ app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt 
 app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt-head { display: none; }
 
 /* ---- the header: a glass bar edge to edge (60 desk, 48 touch, 44 compact, under the top inset) */
+/* The bar's edge is the glass's own last row (not a border of the bar): the buttons keep the bar's whole height (44 in compact). */
 app-inbox-chat .mt-head { position: absolute; inset: 0 0 auto 0; z-index: 3; display: flex; align-items: center; gap: var(--em-sp-12);
-  height: var(--mt-head-h); padding: var(--safe-t) 10px 0 16px; border-bottom: var(--em-glass-bar-edge); }
+  height: var(--mt-head-h); padding: var(--safe-t) 10px 0 16px; }
 app-inbox-chat .mt-head::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-glass-fill);
-  -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); }
+  -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
 app-inbox-chat .mt-head__back { margin: 0 -8px 0 -12px; }
 app-inbox-chat .mt-who { display: flex; align-items: center; gap: var(--em-sp-12); flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none;
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -44,8 +45,7 @@ app-mail-app[data-layout='compact'] app-inbox-chat .mt-who__mark { width: 28px; 
    the header stays the one blurred element; like the header, the band takes the taps over it. Where the header is not
    drawn (the host's one pane: its native bar names the chat) the line carries that band itself; folded sideways with
    the keyboard up it gives its room to the conversation. */
-app-inbox-chat .mt.has-quiet .mt-head { border-bottom-color: transparent; }
-app-inbox-chat .mt.has-quiet .mt-head::before { bottom: calc(-1px - var(--mt-quiet-h)); border-bottom: var(--em-glass-bar-edge); }
+app-inbox-chat .mt.has-quiet .mt-head::before { bottom: calc(-1 * var(--mt-quiet-h)); }
 app-inbox-chat .mt-quiet { position: absolute; z-index: 3; top: var(--mt-head-h); left: 0; right: 0; display: flex; align-items: center; justify-content: center;
   height: var(--mt-quiet-h); padding: 0 var(--em-sp-12); }
 app-mail-app[data-hosted][data-panes='1'] app-inbox-chat .mt-quiet::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--em-glass-fill);
@@ -120,7 +120,7 @@ app-inbox-chat .mt-cap--task .mt-cap__words::after { content: ''; position: abso
 app-inbox-chat .mt-check { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: var(--em-sp-6); padding: 0;
   border: 1.5px solid var(--em-c-ink2); border-radius: 50%; background: transparent; color: var(--em-c-on-accent); vertical-align: -4px; cursor: pointer; }
 app-inbox-chat .mt-check .mi-host { margin: 0; vertical-align: 0; color: inherit; }
-app-inbox-chat .mt-check::after { content: ''; position: absolute; inset: -13px; }
+app-inbox-chat .mt-check::after { content: ''; position: absolute; inset: -15px; }
 app-inbox-chat .mt-cap--task.is-done .mt-check { border-color: var(--em-c-accent); background: var(--em-c-accent); }
 app-inbox-chat .mt-cap--task.is-done .mt-cap__words { text-decoration: line-through; }
 @media (hover: hover) {
@@ -173,15 +173,16 @@ app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > app-chat-composer:no
 
 /* ---- touch: every target reaches 44 x 44 without changing the look (its hit area reaches past its words or glyph); the
    parts such an area may lie over stay on top of it (links in a text, the reply strip, a file). A capsule's area stays
-   in the 12 px around it. */
+   in the 12 px around it. The recipients line clips its own words (ellipsis), so its area is padding that its margins
+   take back. */
 app-mail-app[data-input='touch'] app-inbox-chat {
   :is(.mb__more, .mb__to, .mt-jumpline button, a.mt-cap__in) { position: relative; }
-  :is(.mb__more, .mb__to, .mt-jumpline button, a.mt-cap__in, .mt-jump)::after { content: ''; position: absolute; }
-  .mb__more::after { inset: -11px -6px; }
-  .mb__to::after { inset: -13px -4px; }
+  :is(.mb__more, .mt-jumpline button, a.mt-cap__in, .mt-jump)::after { content: ''; position: absolute; }
+  .mb__more::after { inset: -14px -6px -11px; }
+  .mb__to { margin: -13px 0 -11px; padding: 13px 0; }
   .mt-jumpline button::after { inset: -12px -4px; }
   :is(a.mt-cap__in, .mt-cap--task .mt-cap__words)::after { inset: -6px 0; }
-  .mt-jump::after { inset: -2px; }
+  .mt-jump::after { inset: -3px; }
   :is(.mb__text a, .mb__reply, .mb__file) { position: relative; z-index: 1; }
 }
 
