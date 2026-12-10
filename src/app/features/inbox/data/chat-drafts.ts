@@ -162,20 +162,24 @@ export class ChatDrafts {
     return this.drafts.get(key) ?? null;
   }
 
-  /** Keeps what is written in a chat; its send id stays the same until the draft is sent or cleared. */
+  /**
+   * Keeps what is written in a chat; its send id stays the same until the draft is sent or cleared. `version` moves only
+   * when the chat's preview changed (typing past the first words reads nothing again in the list).
+   */
   set(key: ChatKey, draft: ChatDraft): void {
     this.mine();
     const before = this.drafts.get(key);
     this.drafts.set(key, { ...draft, at: Date.now(), clientId: before?.clientId ?? newClientId() });
-    this.changed();
+    this.changed(previewOf(before) !== previewOf(draft));
   }
 
   clear(key: ChatKey): void {
     this.mine();
     const files = this.attached.delete(key);
     if (files) this.recountFiles();
+    const before = this.drafts.get(key);
     if (!this.drafts.delete(key)) return;
-    this.changed();
+    this.changed(previewOf(before) !== null);
   }
 
   /** A chat got another key (linked, unlinked): what was being written goes with it, its files too. */
@@ -197,8 +201,7 @@ export class ChatDrafts {
   /** The first words of a chat's draft, on one line ("Concept:" in the list); null without text. */
   preview(key: ChatKey): string | null {
     this.mine();
-    const body = this.drafts.get(key)?.body.replace(/\s+/g, ' ').trim();
-    return body ? body.slice(0, PREVIEW_CHARS) : null;
+    return previewOf(this.drafts.get(key));
   }
 
   /** The files a chat's writing bar holds (memory only: gone after a reload); empty without any. */
@@ -225,7 +228,7 @@ export class ChatDrafts {
     if (draft) return draft.clientId;
     const id = newClientId();
     this.drafts.set(key, { ...EMPTY_DRAFT, at: Date.now(), clientId: id });
-    this.changed();
+    this.changed(false);
     return id;
   }
 
@@ -235,7 +238,7 @@ export class ChatDrafts {
     const id = newClientId();
     const draft = this.drafts.get(key);
     this.drafts.set(key, { ...(draft ?? EMPTY_DRAFT), at: Date.now(), clientId: id });
-    this.changed();
+    this.changed(false);
     return id;
   }
 
@@ -309,9 +312,9 @@ export class ChatDrafts {
     this.changes.update((count) => count + 1);
   }
 
-  private changed(): void {
+  private changed(previewMoved = true): void {
     this.recount();
-    this.changes.update((count) => count + 1);
+    if (previewMoved) this.changes.update((count) => count + 1);
     clearTimeout(this.timer);
     this.writing.set(true);
     this.timer = setTimeout(() => {
@@ -352,6 +355,12 @@ export class ChatDrafts {
 const EMPTY_DRAFT: ChatDraft = {
   body: '', target: null, held: null, subject: '', to: null, cc: null, from: null, lang: null, aside: null, picked: null, bcc: null, reply: null, fileNames: [],
 };
+
+/** The first words of a draft on one line; null without text. */
+function previewOf(draft: ChatDraft | null | undefined): string | null {
+  const body = draft?.body.replace(/\s+/g, ' ').trim();
+  return body ? body.slice(0, PREVIEW_CHARS) : null;
+}
 
 /** A draft worth a place on the device: text, or a choice of where it goes (a send id alone is not). */
 function worthKeeping(draft: ChatDraft): boolean {

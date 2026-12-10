@@ -9,6 +9,7 @@ import {
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { HostBridge } from '../../core/platform/host-bridge';
 import { formatBytes } from '../../shared/format-bytes';
 import { Ui } from '../../shared/ui';
 import { ComposerDetails } from './composer/composer-details';
@@ -221,6 +222,7 @@ export class ChatComposer {
   private readonly prefs = inject(MailPrefs);
   private readonly overlay = inject(MailOverlay);
   private readonly viewport = inject(MailViewport);
+  private readonly bridge = inject(HostBridge);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The sends this bar handed to the outbox: `sent` is still emitted when one settles (until web-proof). */
   private readonly handed = new Set<string>();
@@ -1415,6 +1417,8 @@ export class ChatComposer {
     this.handed.add(draft.clientId);
     this.sentWith.set(draft.clientId, { reply, held: subject });
     this.outbox.enqueue(draft, this.files());
+    /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
+    if (this.bridge.present) this.bridge.haptic('light');
     this.body.set('');
     this.subject.set('');
     this.target.set(null);

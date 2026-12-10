@@ -23,8 +23,9 @@ app-chat-composer.mc {
 app-mail-app.mail--desk app-chat-composer.mc {
   left: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2); right: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2);
 }
-/* A keyboard is up: the row stands on it (the box follows the visual viewport), without the bottom inset. */
-app-mail-app.is-kb app-chat-composer.mc { padding-bottom: var(--em-sz-composer-margin); }
+/* A keyboard is up: the row stands on it (the box follows the visual viewport), without the bottom inset. Inside the
+   ERP's iOS app the pane already pads its foot by the native bars' inset. */
+app-mail-app:is(.is-kb, [data-hosted]) app-chat-composer.mc { padding-bottom: var(--em-sz-composer-margin); }
 /* Folded sideways (compact height): the text grows to two lines. */
 app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
 
@@ -101,6 +102,8 @@ app-chat-composer .mc__subject {
   font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
 }
 app-chat-composer .mc__acc + .mc__subject { border-radius: 0; }
+/* On touch a text field is 17 px (iOS zooms into a smaller one). */
+app-mail-app:not(.mail--desk) app-chat-composer .mc__subject { font-size: var(--em-fs-body); line-height: var(--em-lh-body); }
 app-chat-composer .mc__subject::placeholder { color: var(--em-c-ink2); opacity: 1; font-weight: var(--em-fw-regular); }
 
 /* ---- accessory lines, each only when needed; they come in with `move` */
@@ -121,7 +124,8 @@ app-chat-composer .mc__x {
   position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: var(--em-c-ink2); cursor: pointer;
 }
-app-chat-composer .mc__x::after { content: ''; position: absolute; inset: calc((28px - var(--em-sz-hit)) / 2); }
+app-chat-composer .mc__x::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2); }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__x { width: 32px; height: 32px; }
 /* 2 the recipients line: "Aan Ines, Rick +1 · cc Mirjam", a 12 px chevron; a press opens the details */
 app-chat-composer .mc__rcpt {
   display: flex; align-items: center; gap: var(--em-sp-4); width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x);
