@@ -7290,3 +7290,62 @@ AI-CONTEXT, "Inbox round 7"; decisions and the builders' reports in `work/mail-c
 - **Checked** before the merge: each stream's development build clean; the production builds of fe-chat and fe-list
   found no mail code in the initial chunks. Nothing was seen in a browser then; the live look on desk, phone and the
   Duo poses follows the merge.
+
+## Laadindeling en pakbon per pallet (2026-12-10)
+
+Emre: the pakbon must follow what is really on each pallet, marked on the pakbon screen or kept from 3D. His answers:
+both pakbon forms as a choice; marking never changes price, freight or pallet count (a separate *laadindeling*, allowed in
+every status, also after acceptance or payment); 3D Bewaren keeps contents and placement. Design and backend contract:
+`work/laadindeling/DESIGN.md` (EnrosedProgram); the backend keeps `sales_load_record` apart from the order.
+- **API** (`sales-api.ts`): `loadRecord(id)` (null on 204), `saveLoadRecord(id, units, baseSavedAt?)` (null when an empty
+  list removed it; `baseSavedAt` = the savedAt the screen opened on, null when there was none; 409 "De laadindeling is
+  intussen gewijzigd…"), `clearLoadRecord(id)`. Models `LoadRecordView`, `LoadUnit`, `LoadBox` (= BuilderBox's shape).
+  `PackingSlipPdfOptions.layout` 'combined' | 'per-pallet' → `layout=per-pallet` only when chosen, remembered per browser
+  (`enrosed.packingSlip.layout`, like the design); the editor's quick pakbon download sends it too.
+- **Pure model** `load-record-model.ts`: `packingUnits(view, record)` = the server's pick (loose cartons none, else the
+  record, else hand pallets, else `autoPallets` with "Pallet n"/"Kar n", the profile's type, the height rounded up),
+  `orderedProducts`, `palletsOnSlip` (no credit note, no loose cartons, goods with omdozen), `recordWarnings` ("2 omdozen
+  Rose staan op geen pallet", "Rose: 3 omdozen meer dan de order"), `unitLine`, `savedAtText` ("10 dec 14:20", 24 h),
+  `sourceText`, `sameItems`, `relabelUnits`.
+- **Pakbon instellen** (`sales-pdf-sheet.ts`, inputs `view` and `products` from sales-desk, sales-view, sales-editor):
+  under Ontwerp, only where `palletsOnSlip`: **Vorm** (Eén pakbon / Per pallet een blad; "kar" words on a kar) and
+  **Pallets op de pakbon** (source line, at most 8 `unitLine`s + "en nog n", record warnings in orange, buttons
+  Aanduiden · In 3D · Laadindeling wissen (undo toast that PUTs the units back with baseSavedAt null)). The record is
+  fetched once when the pakbon settings open; a failed fetch disables Aanduiden and In 3D. The editor and the 3D render
+  inside the sheet's body (the Sheet leaves Escape/Tab to `app-order-pallets-3d` in its dialog; the editor is a nested
+  sheet on the stack). The download sends per-pallet only while the section shows.
+- **Aanduiden** (`load-record-editor.ts`, `app-load-record-editor`, `<app-sheet title="Aanduiden" variant="ios" wide>`:
+  nested iOS sheet on the phone, 940 px dialog on the desk with cards in `auto-fill minmax(280px,1fr)`): starts from
+  `packingUnits`; per pallet a card with `app-pallet-stepper` (md) per product (+ capped at the order's loose omdozen,
+  0 removes the product), the move icon opens an inline row "[n] naar [Pallet 2 ▾ / Nieuwe pallet] Verplaats", "Product
+  erbij" (a select of products with loose omdozen: all of them go on, the stepper takes some off), the trash on an
+  empty pallet, "Pallet toevoegen"; then Producten: placed / ordered with "n los" (orange) / "n te veel" (red) / "alles".
+  Bewaren is on when something changed or no record exists (keeping the automatic layout as it is). A unit whose items
+  equal its origin keeps origin's boxes and height; a changed one goes with boxes and height null. Labels "Pallet n"
+  follow their place. 409: the message + "Hieronder staat de nieuwste.", the newest is loaded and the sheet's summary
+  follows. Annuleren/×/Escape with changes asks "Wijzigingen weggooien?".
+- **3D** (`order-pallets-3d.ts`): input `record` (alias of `given`; undefined → fetched in ngOnInit, "3D laden…" until
+  then). With record units it opens on `recordLoad3d` (order-pallets-3d-model.ts): boxed units exactly as kept (an
+  omdoos whose product has no sizes now left out and named), list units as a listed hand pallet (orderLoad3d over a view
+  whose `order.pallets` are the units, heights null so no "Gemeten"); the notice starts "Laadindeling · 10 dec 14:20".
+  Edit mode (own carrier, saved non-credit order on pallets, record known): `PalletBuilder.edit` = `{ resume, dirty,
+  tools, pick }`; the builder emits `edited` on every boxes change (and when a page opens) and the host keeps a
+  `DraftPage[]` (label, type, boxes, `missing` = omdozen 3D cannot draw, `rev`); `buildKey` carries the page's rev and an
+  `epoch`, so a page is laid again only when a box left or came (Naar…), on Zoals berekend (`resetAsked` → draft null)
+  and after Bewaren. Naar… (wrapper's template in the chosen box's bar) opens a small menu "Naar Pallet n / Naar nieuwe
+  pallet / Annuleren" (`.op3-layer`, z-index 195, over the builder's 190); the box goes where `tapSpot` puts one more,
+  else on top in the middle (`landing`), the source page settles. Bewaren (rose button in the bar's tools, only while
+  dirty; icon-only on the phone) saves every non-empty page: items counted from its boxes (+ its `missing`, then without
+  boxes), heightCm = ceil(base + highest top), type = the page's own type or `palletTypeLabel`; toast "Laadindeling
+  bewaard · prijs en vracht blijven", `saved` output to the host. Closing (×/Escape) with changes: own question
+  Bewaren / Weggooien / Annuleren in `.op3-layer` (not `ui.confirm`: its sheet can sit under the 3D when no sheet is
+  open), keys stopped with stopImmediatePropagation while the menu or question shows (the wrapper's document listener
+  is registered before the deferred builder's). The other-carrier switch passes `edit` null: view only as before.
+- **Builder** (`pallet-builder.ts`): only `edit` (default null), `edited`, `resetAsked` and two `ngTemplateOutlet`s (the
+  host's tools and pick buttons, styled by the host: no new builder styles, still ~40 B under its 16 kB warning).
+  Without `edit` every path is as before (Palletberekening's 3D laden, storeKey, Zoals berekend on `pristine`).
+- Known limits: undo history is cleared when a box goes to another page (the page is laid again); a host that closes
+  its 3D on reload/leave (`pallets3d.set(null)`) drops an unsaved 3D draft without asking; the planner's row 3D button
+  opens on that index of the record's pages when a record exists.
+- Checked: production and development builds (the six known warnings and the initial-budget warning, no new one;
+  initial 993.6 kB, the error budget is 1 MB). Not yet seen live.
