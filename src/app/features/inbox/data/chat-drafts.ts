@@ -272,6 +272,8 @@ export class ChatDrafts {
     this.attached.clear();
     this.recountFiles();
     this.readStored(false);
+    /* What was just read is on the device: only a change after this moment counts as not written yet. */
+    this.writtenAt = Date.now();
     this.recount();
     this.changes.update((count) => count + 1);
   }

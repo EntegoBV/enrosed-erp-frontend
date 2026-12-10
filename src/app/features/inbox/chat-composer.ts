@@ -56,6 +56,12 @@ const STALE_MS = 30 * 24 * 3600 * 1000;
 /** Claude's concept arrives in one answer; it is written into the field in this many steps (a short reveal, not a wait). */
 const REVEAL_STEPS = 18;
 
+/** Two address lists with the same addresses (null = none chosen by hand). */
+function sameList(a: readonly string[] | null, b: readonly string[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.length === b.length && a.every((email) => b.some((other) => other.toLocaleLowerCase('en') === email.toLocaleLowerCase('en')));
+}
+
 /** A file of the tray as the tile draws it. */
 interface Tile {
   file: File;
@@ -553,6 +559,8 @@ export class ChatComposer {
   private detailsRef: MailSheetRef | null = null;
   /** What the details were opened from: their popover stays above it. */
   private anchorEl: Element | null = null;
+  /** The recipients and sender the server's reply defaults put in (they go again with the reply bar). */
+  private defaultsGiven: { to: string[] | null; cc: string[] | null; from: string | null } | null = null;
   /** Object URLs of the tray's pictures, revoked when their tile goes. */
   private readonly urls = new Map<File, string>();
 
@@ -577,6 +585,7 @@ export class ChatComposer {
         this.aside.set(draft?.aside ?? null);
         this.pick.set(draft?.picked ?? null);
         this.reply.set(draft?.reply ?? null);
+        this.defaultsGiven = null;
         const files = this.drafts.filesOf(key);
         this.files.set([...files]);
         this.lost.set(files.length ? [] : [...(draft?.fileNames ?? [])]);
@@ -787,8 +796,17 @@ export class ChatComposer {
   replyTo(mail: ChatMessage | null): void {
     if (!mail) {
       this.reply.set(null);
+      /* The recipients the server gave for that one mail go with its reply bar; recipients changed by hand stay. */
+      const given = this.defaultsGiven;
+      this.defaultsGiven = null;
+      if (given && sameList(this.toOverride(), given.to) && sameList(this.ccOverride(), given.cc)) {
+        this.toOverride.set(null);
+        this.ccOverride.set(null);
+        if (this.fromOverride() === given.from) this.fromOverride.set(null);
+      }
       return;
     }
+    this.defaultsGiven = null;
     const text = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim();
     this.reply.set({ id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: text.slice(0, 140) });
     if (!this.subjects().some((entry) => entry.threadId === mail.threadId)) this.held.set(this.subjectOf(mail));
@@ -1041,6 +1059,7 @@ export class ChatComposer {
       if (!same(cc, this.cc())) this.ccOverride.set(cc);
       const sender = defaults.from ? this.fromOptions().find((option) => option.email.toLowerCase() === defaults.from?.toLowerCase()) : undefined;
       if (sender && this.fromOverride() === null && sender !== this.usualFrom()) this.fromOverride.set(senderId(sender));
+      this.defaultsGiven = { to: this.toOverride(), cc: this.ccOverride(), from: this.fromOverride() };
     } catch { /* the conversation's own recipients stay: they are what an answer there gets by itself */ }
   }
 
@@ -1429,6 +1448,7 @@ export class ChatComposer {
     this.aside.set(null);
     this.pick.set(null);
     this.reply.set(null);
+    this.defaultsGiven = null;
     this.files.set([]);
     this.lost.set([]);
     this.toText.set('');
