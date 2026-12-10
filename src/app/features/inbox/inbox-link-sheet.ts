@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ChatApi, type ChatKey } from '../../core/api/chat-api';
 import { InboxApi, type InboxPartyMatch, type InboxRemember } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Sheet, Ui } from '../../shared/ui';
 import { InboxAvatar } from './inbox-avatar';
 import { PARTY_LABEL } from './inbox-model';
-import { KeyboardFit } from './keyboard-fit';
+import { KeyboardFit, SearchSheetStyles } from './keyboard-fit';
+import { MailIcon } from './ui/mail-icon';
 
 /** Mail providers whose addresses say nothing about the company behind them: no "whole domain" choice for these. */
 const PUBLIC_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|aol|gmx|web|t-online|proton|protonmail|telenet|skynet|proximus|scarlet|ziggo|kpnmail|hetnet|home|planet|xs4all|orange|wanadoo|free|sfr|laposte|libero)\./i;
@@ -38,125 +38,132 @@ function companyWord(domain: string): string | null {
  * stand under 'Waarschijnlijk' (a mail provider's address offers none); typing replaces them. The sheet's × is its
  * one way out. While a keyboard stands the card keeps above it, its search on top, the results scrolling under it and
  * its foot in view (keyboard-fit.ts); in a short visible height it takes the whole screen.
+ * Round 9 (web-architecture 8.7): the ERP kit's sheet in the mail app's look: a search dialog of 480 px 96 px from the
+ * top on a desk (the field stays put while the answers come), a sheet with radius 24 on touch; lines of 56 (60 on
+ * touch) with a 40 mark, the chosen one tinted with a tick; capsule buttons. Rules below, under app-inbox-link-sheet
+ * (encapsulation off).
  */
 @Component({
   selector: 'app-inbox-link-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, Icon, Segmented, InboxAvatar, KeyboardFit],
+  encapsulation: ViewEncapsulation.None,
+  host: { '[class.mlk-t]': '!desktop.active()' },
+  imports: [Sheet, MailIcon, Segmented, InboxAvatar, KeyboardFit, SearchSheetStyles],
   template: `
     @let desk = desktop.active();
+    <app-search-sheet-styles />
     <app-sheet title="Koppelen" [variant]="desk ? 'default' : 'ios'" (closed)="closed.emit()">
-      <div body class="ibx-ls" appKeyboardFit>
-        <div [class]="desk ? 'wk-search ibx-ls__search' : 'ios-search__field ibx-ls__search'">
-          <app-icon name="search" [size]="desk ? 16 : 17" />
+      <div body class="mlk" appKeyboardFit>
+        <div class="mlk__top">
+        <label class="mu-field"><app-mail-icon name="search" [size]="16" />
           <!-- A desk types at once (the sheet puts its first focus here); a phone keeps its keyboard down until the field is touched. -->
           <input #field type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek op naam of adres" [attr.data-initial-focus]="desk ? '' : null"
                  aria-label="Zoek klant, leverancier, prospect of contact" [value]="query()" (input)="search($any($event.target).value)" />
-          @if (!desk && query()) {
-            <!-- The clear button keeps the cursor in the field (a phone keeps its keyboard), 44 px to press. -->
-            <button class="ibx-ls__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
-              <app-icon name="close" [size]="16" /></button>
+          @if (query()) {
+            <!-- The clear button keeps the cursor in the field (a phone keeps its keyboard). -->
+            <button class="mlk__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
+              <app-mail-icon name="close" [size]="12" /></button>
           }
+        </label>
+        <!-- Only above a keyboard in a short visible height, where the title row (and its ×) makes room for the lines. -->
+        <button class="mlk__cancel" type="button" (click)="closed.emit()">Annuleer</button>
         </div>
-        @if (error(); as message) { <p class="ibx-ls__note ibx-ls__note--error" role="alert">{{ message }}</p> }
+        @if (error(); as message) { <p class="mlk__note mlk__note--error" role="alert">{{ message }}</p> }
         @if (shown().length) {
-          @if (guessing()) { <p class="ibx-ls__label" id="ibx-ls-likely">Waarschijnlijk</p> }
-          <div class="ibx-ls__list" role="listbox" [attr.aria-label]="guessing() ? 'Waarschijnlijk' : 'Gevonden'">
+          @if (guessing()) { <p class="mlk__label" id="mlk-likely">Waarschijnlijk</p> }
+          <div class="mlk__list" role="listbox" [attr.aria-label]="guessing() ? 'Waarschijnlijk' : 'Gevonden'">
             @for (match of shown(); track match.type + ':' + match.id) {
-              <button class="ibx-ls__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
-                <app-inbox-avatar [name]="match.name" [party]="match.type" [size]="34" />
-                <span class="ibx-ls__body"><b>{{ match.name }}</b><small>{{ label(match) }}</small></span>
-                @if (isPicked(match)) { <app-icon class="ibx-ls__tick" name="tick" [size]="18" /> }
+              <button class="mlk__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
+                <app-inbox-avatar [name]="match.name" [party]="match.type" [size]="40" />
+                <span class="mlk__text"><span class="mlk__name mu-clamp-1">{{ match.name }}</span><span class="mlk__line mu-clamp-1">{{ label(match) }}</span></span>
+                @if (isPicked(match)) { <app-mail-icon class="mlk__tick" name="check" [size]="20" /> }
               </button>
             }
           </div>
         } @else if (searched() && !searching()) {
-          <p class="ibx-ls__note">Niets gevonden.</p>
+          <p class="mlk__note">Niets gevonden.</p>
         }
         @if (picked()) {
-          <div class="ibx-ls__keep">
-            <span class="ibx-ls__keep-label">Onthouden voor</span>
+          <div class="mlk__keep">
+            <span class="mlk__label">Onthouden voor</span>
             <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Onthouden voor" [options]="rememberOptions()" [value]="remember()"
                            (changed)="remember.set($any($event))" />
           </div>
         }
       </div>
       <!-- No Annuleren: the sheet's × is the one way out. -->
-      <div foot class="ibx-ls__foot">
-        <span class="ibx-ls__new">
-          <button class="btn" type="button" [disabled]="saving()" (click)="createContact.emit()">Nieuw contact</button>
-          <button class="btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()">Nieuwe klant</button>
-        </span>
-        <button class="btn btn--primary" type="button" [disabled]="!picked() || saving()" (click)="save()">Koppelen</button>
+      <div foot class="mlk__foot">
+        <button class="mu-btn" type="button" [disabled]="saving()" (click)="createContact.emit()">Nieuw contact</button>
+        <button class="mu-btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()">Nieuwe klant</button>
+        <button class="mu-btn mu-btn--accent mlk__go" type="button" [disabled]="!picked() || saving()" (click)="save()">Koppelen</button>
       </div>
     </app-sheet>
   `,
   styles: `
-    .ibx-ls { display: grid; gap: 12px; min-width: 0; }
-    .ibx-ls__search { position: relative; width: 100%; }
-    .ibx-ls__search.ios-search__field > app-icon { position: absolute; top: 50%; left: 10px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
-    .ibx-ls__search.ios-search__field input { width: 100%; height: 44px; padding: 0 44px 0 34px; border: 0; border-radius: 12px;
-      background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: 16px; outline: none; appearance: none; -webkit-appearance: none; }
-    .ibx-ls__search input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; appearance: none; }
-    .ibx-ls__clear { position: absolute; top: 50%; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-      background: none; color: var(--muted); transform: translateY(-50%); cursor: pointer; }
-    .ibx-ls__label { margin: 0 4px -4px; color: var(--muted); font-size: 12.5px; font-weight: 650; }
-    .ibx-ls__list { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-    .ibx-ls__row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line);
-      background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-    .ibx-ls__row:first-child { border-top: 0; }
-    .ibx-ls__row[aria-selected='true'] { background: var(--rose-soft); }
-    .ibx-ls__row:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
-    .ibx-ls__body { display: grid; flex: 1; gap: 1px; min-width: 0; }
-    .ibx-ls__body b { overflow: hidden; font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-    .ibx-ls__body small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-    .ibx-ls__tick { flex: none; color: var(--rose-dark); }
-    .ibx-ls__note { margin: 4px 2px; color: var(--muted); font-size: 13.5px; }
-    .ibx-ls__note--error { color: var(--danger); }
-    .ibx-ls__keep { display: grid; gap: 6px; }
-    .ibx-ls__keep-label { color: var(--muted); font-size: 12.5px; font-weight: 600; }
-    .ibx-ls__keep app-segmented { width: 100%; }
-    .ibx-ls__foot { display: flex; justify-content: flex-end; gap: 10px; width: 100%; }
-    .ibx-ls__new { display: flex; gap: 10px; margin-right: auto; }
-    @media (hover: hover) { .ibx-ls__row:hover { background: var(--surface-2); } .ibx-ls__row[aria-selected='true']:hover { background: var(--rose-soft); } }
-    @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
-      /* The kit's iOS sheet has no side room of its own: the search and the rows bring it, as in Nieuw bericht. */
-      .ibx-ls { padding: 0 var(--ios-inset, 16px); }
-      .ibx-ls__foot { flex-wrap: wrap; }
-      .ibx-ls__foot .btn { flex: 1; min-height: 44px; }
-      .ibx-ls__new { flex-basis: 100%; margin-right: 0; }
-      .ibx-ls__row { min-height: 60px; }
-      .ibx-ls__label { margin: 0 4px -4px; font-size: 13px; }
-      /* Segments 32 px tall, each 44 px to press (P19). */
-      .ibx-ls__keep app-segmented.ios-seg { height: 38px; }
-      :host ::ng-deep .ibx-ls__keep .ios-seg__opt { position: relative; }
-      :host ::ng-deep .ibx-ls__keep .ios-seg__opt::after { content: ''; position: absolute; inset: -6px 0; }
-    }
-
-    /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; its
-       search stays on top, the rows scroll under it and the foot, one row of buttons, stays in view. !important: a keyboard
-       is a passing state over every pose's own placement (the Duo's columns keep their sides). */
-    :host ::ng-deep .overlay.is-kb { align-items: flex-start !important; padding-top: calc(var(--kb-vv-top, 0px) + var(--safe-t, 0px) + 6px) !important; }
-    /* The native title and items stand aside while a sheet is open (the contract's overlay): a strip pose starts at 24 pt. */
-    :host-context(:root[data-host][data-host-strip]) ::ng-deep .overlay.is-kb { --safe-t: 24px; }
-    :host ::ng-deep .overlay.is-kb > .sheet { max-height: calc(var(--kb-vv-h, 100dvh) - var(--safe-t, 0px) - 12px) !important; }
-    :host ::ng-deep .overlay.is-kb .sheet--ios .sheet__head { min-height: 44px; padding-block: 0; }
-    :host ::ng-deep .overlay.is-kb .sheet__body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-top: 0; padding-bottom: 4px; }
-    :host ::ng-deep .overlay.is-kb .sheet__foot { padding-top: 8px; padding-bottom: 8px; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls > * { flex: none; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls > .ibx-ls__list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls__row { min-height: 56px; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls__foot { flex-wrap: nowrap; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls__new { flex: 2 1 0; flex-basis: auto; min-width: 0; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls__foot .btn { min-width: 0; padding-inline: 8px; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-    :host ::ng-deep .overlay.is-kb .ibx-ls__foot .btn--primary { flex: 1 0 auto; }
-    /* A short visible height (not on the open Duo's two pages, where a card keeps its column): the whole screen. */
-    :host-context(:root:not([data-duo-open='side'])) ::ng-deep .overlay.is-kb.is-kb-short { padding: calc(var(--kb-vv-top, 0px) + var(--safe-t, 0px)) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px) !important; }
-    :host-context(:root:not([data-duo-open='side'])) ::ng-deep .overlay.is-kb.is-kb-short > .sheet {
-      width: 100%; max-width: none !important; height: calc(var(--kb-vv-h, 100dvh) - var(--safe-t, 0px)); max-height: none !important; border-radius: 0 !important; }
-    :host-context(:root:not([data-duo-open='side'])) ::ng-deep .overlay.is-kb.is-kb-short .sheet__foot { border-radius: 0 !important; }
-    :host-context(:root:not([data-duo-open='side'])) ::ng-deep .overlay.is-kb.is-kb-short .sheet__foot::before { border-radius: 0 !important; }
+    app-inbox-link-sheet{display:contents}
+    app-inbox-link-sheet .overlay{background:var(--em-c-scrim)}
+    app-inbox-link-sheet .overlay>.sheet{background:var(--em-c-surface)}
+    /* A desk: a search dialog of 480 px 96 px from the top (the field stays put while the answers come), radius 16. */
+    app-inbox-link-sheet:not(.mlk-t) .overlay{align-items:flex-start;padding-top:96px}
+    app-inbox-link-sheet:not(.mlk-t) .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
+    :root app-inbox-link-sheet.mlk-t .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mk-b,0) var(--mk-b,0)}
+    app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-inbox-link-sheet{--mk-b:var(--em-r-sheet)}
+    app-inbox-link-sheet .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
+    app-inbox-link-sheet .sheet .sheet__head{min-height:52px;border-bottom:0}
+    app-inbox-link-sheet .sheet .sheet__head h2{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-inbox-link-sheet .sheet__close{color:var(--em-c-ink2)}
+    app-inbox-link-sheet .overlay>.sheet>.sheet__body{padding:0 8px 12px}
+    app-inbox-link-sheet .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
+    app-inbox-link-sheet .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+    /* The search (the kit's capsule field); the lines: 56 (60 on touch), a 40 mark, the chosen one tinted with a tick. */
+    app-inbox-link-sheet .mlk{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+    app-inbox-link-sheet .mlk__top{display:flex;align-items:center;gap:8px;min-width:0;margin:4px 8px 8px}
+    app-inbox-link-sheet .mu-field{flex:1;min-width:0}
+    app-inbox-link-sheet :is(.mlk__clear,.mlk__cancel,.mlk__row){border:0;background:none;cursor:pointer}
+    app-inbox-link-sheet .mlk__clear{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-inbox-link-sheet .mlk__clear::after{content:'';position:absolute;inset:-11px}
+    app-inbox-link-sheet .mlk__cancel::after{content:'';position:absolute;inset:-4px}
+    app-inbox-link-sheet .mlk__clear .mi{width:12px;height:12px}
+    app-inbox-link-sheet .mlk__cancel{position:relative;display:none;height:36px;padding:0 4px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-inbox-link-sheet .mlk__label{margin:0;padding:0 8px;color:var(--em-c-muted);font:600 var(--em-fs-caption)/32px var(--em-font)}
+    app-inbox-link-sheet .mlk__list{display:grid;gap:2px}
+    app-inbox-link-sheet .mlk__row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;min-height:56px;padding:6px 8px;border-radius:var(--em-r-tint);color:var(--em-c-ink);text-align:left}
+    app-inbox-link-sheet.mlk-t .mlk__row{min-height:60px}
+    app-inbox-link-sheet .mlk__row[aria-selected='true']{background:var(--em-c-accent-soft)}
+    app-inbox-link-sheet .mlk__row:active{background:var(--em-c-pressed)}
+    app-inbox-link-sheet :is(.mlk__row,.mlk__clear,.mlk__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
+    app-inbox-link-sheet .mlk__text{display:grid;flex:1;gap:1px;min-width:0}
+    app-inbox-link-sheet .mlk__name{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-inbox-link-sheet .mlk__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
+    app-inbox-link-sheet .mlk__tick{color:var(--em-c-accent-deep)}
+    app-inbox-link-sheet .mlk__note{margin:0;padding:8px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
+    app-inbox-link-sheet .mlk__note--error{color:var(--em-c-danger)}
+    app-inbox-link-sheet .mlk__keep{display:grid;grid-template-columns:minmax(0,1fr);padding:8px 8px 0}
+    app-inbox-link-sheet .mlk__keep app-segmented{min-width:0;max-width:100%}
+    app-inbox-link-sheet .mlk__keep .mlk__label{padding:0;line-height:24px}
+    app-inbox-link-sheet :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
+    @media (hover:hover){app-inbox-link-sheet .mlk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}
+    /* The foot: the two new ones, then Koppelen (accent) at the end; on touch two rows (Koppelen across); one row above a
+       keyboard and in a low window (compact: the fold rules of S/host-r5/_fold-sheets.scss keep a foot on one row there). */
+    app-inbox-link-sheet .mlk__foot{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+    app-inbox-link-sheet .mlk__go{margin-left:auto}
+    app-inbox-link-sheet.mlk-t .mlk__foot .mu-btn{flex:1 1 0;min-width:0}
+    app-inbox-link-sheet.mlk-t .mlk__foot .mlk__go{flex-basis:100%;margin:0}
+    :is(app-inbox-link-sheet .is-kb,app-mail-app[data-layout='compact'] app-inbox-link-sheet) .mlk__foot{flex-wrap:nowrap}
+    :is(app-inbox-link-sheet .is-kb,app-mail-app[data-layout='compact'] app-inbox-link-sheet) .mlk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
+    app-inbox-link-sheet.mlk-t .ios-seg__opt{position:relative}
+    app-inbox-link-sheet.mlk-t .ios-seg__opt::after{content:'';position:absolute;inset:-7px 0}
+    /* Above the keyboard (the placement: keyboard-fit.ts): the search on top, the lines scrolling under it and the foot in
+       view; in a short visible height no label over the choice, and Annuleer beside the field (the title row and its ×
+       are gone). */
+    app-inbox-link-sheet .overlay.is-kb>.sheet>.sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:4px}
+    app-inbox-link-sheet .overlay.is-kb .sheet__foot{padding-block:8px}
+    app-inbox-link-sheet .is-kb .mlk{display:flex;flex:1;flex-direction:column;min-height:0}
+    app-inbox-link-sheet .is-kb .mlk>*{flex:none}
+    app-inbox-link-sheet .is-kb .mlk>.mlk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+    app-inbox-link-sheet .is-kb-short .mlk__keep>.mlk__label{display:none}
+    app-inbox-link-sheet .is-kb-short .mlk__cancel{display:block}
+    app-inbox-link-sheet .is-kb-short .mlk__top{margin-block:4px}
   `,
 })
 export class InboxLinkSheet {
@@ -249,8 +256,9 @@ export class InboxLinkSheet {
     field.focus();
   }
 
+  /** The kind, the one fact (place, country, status) and the address, in the picker's words ("klant · Kleve, DE · …"). */
   label(match: InboxPartyMatch): string {
-    return [PARTY_LABEL[match.type], match.meta, match.email].filter(Boolean).join(' · ');
+    return [PARTY_LABEL[match.type].toLocaleLowerCase('nl'), match.meta, match.email].filter(Boolean).join(' · ');
   }
 
   isPicked(match: InboxPartyMatch): boolean {

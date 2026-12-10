@@ -4,12 +4,13 @@ import {
 import { ChatApi, chatKeyOfAddress, chatKeyOfParty, type ChatKey, type ChatRecipient } from '../../core/api/chat-api';
 import type { Contact, ContactInput } from '../../core/api/contacts-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { Icon } from '../../shared/icon';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { Sheet } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { InboxAvatar } from './inbox-avatar';
-import { searchWords, validAddress } from './inbox-model';
-import { KeyboardFit } from './keyboard-fit';
+import { PARTY_LABEL, searchWords, validAddress } from './inbox-model';
+import { KeyboardFit, SearchSheetStyles } from './keyboard-fit';
+import { MailIcon } from './ui/mail-icon';
 
 /**
  * Someone chosen to write to: the chat to open, and the name to show until the chat says its own. `to`: the address
@@ -27,77 +28,99 @@ type PickOption =
   | { kind: 'address'; id: string; address: string }
   | { kind: 'contact'; id: string };
 
+/** The lines under one label ("Recent", "Relaties", "Adressen"; none for the two action lines), with their place in the whole. */
+interface PickGroup {
+  id: string;
+  label: string | null;
+  entries: { option: PickOption; index: number }[];
+}
+
 /**
  * "Nieuw bericht" (round 7; Emre: "nieuwe mail is raar, doe gelijk iMessage/WhatsApp"): no form up front, only the
- * question to whom. A search field with the cursor in it, the newest chats under "Recent" until something is typed,
- * then the people the server finds by name or address (relations of every kind, contacts, addresses seen in mail).
- * An address nobody knows can be written to as it is ("Nieuw adres"), and "Nieuw contact" makes the accountant or
- * the carrier a contact first. Choosing someone answers `picked`; the shell opens that chat with the cursor in its
- * writing bar. A sheet on a phone, a dialog on a desk; arrows and Enter work from the field.
+ * question to whom. Round 9 (design/reference SPEC-visual 2.25, web-architecture 8.7):
+ * - with a pointer a command field: a 480 px dialog 96 px from the top of the window, radius 16, the window dimmed 25 %;
+ *   the field row (52) is its head, Esc or a click beside it closes it; arrows walk the lines, the pointer too, Enter
+ *   chooses; Tab stays on the field, its clear button and the way out (the lines are options of the field, no stops);
+ * - on touch a full-height sheet with the field focused, lines 60 high; folded sideways (compact) without its title
+ *   row, so the people stay in sight above the keyboard; on the open Duo held sideways on the right page, where the
+ *   chat will open.
+ * Before anything is typed the newest chats stand under "Recent"; then the people the server finds by name or address,
+ * as "Relaties" (customers, suppliers, prospects, contacts) and "Adressen" (addresses seen in mail). A typed address
+ * nobody has comes first as "Gebruik dit adres"; "Nieuw contact" (the accountant, the carrier) comes last. Choosing
+ * someone answers `picked`; the shell opens that chat with the cursor in its writing bar.
  * While the keyboard stands (round 8, P28; keyboard-fit.ts) the card keeps above it: the field on top, the people
- * scrolling under it; in a short visible height the picker takes the whole screen, as Messages' new message does
- * (never across the open Duo's hinge: there the card keeps its column).
- * Rules below, all under app-chat-picker (encapsulation off, like the other mail screens).
+ * scrolling under it; in a short visible height the picker takes the whole screen without its grab, title row and
+ * labels, as Messages' new message does (never across the open Duo's hinge: there the card keeps its page).
+ * Rules below, all under app-chat-picker (encapsulation off, like the other mail screens); what it shares with Koppelen
+ * (the field's touch hit area, the place above a keyboard) is in keyboard-fit.ts (SearchSheetStyles).
  */
 @Component({
   selector: 'app-chat-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [Icon, Sheet, InboxAvatar, ContactSheet, KeyboardFit],
+  host: { '[class.mp-t]': '!desktop.active()' },
+  imports: [MailIcon, Sheet, InboxAvatar, ContactSheet, KeyboardFit, SearchSheetStyles],
   template: `
     @let desk = desktop.active();
+    <app-search-sheet-styles />
     <app-sheet title="Nieuw bericht" [variant]="desk ? 'default' : 'ios'" [backdropCloses]="true" (closed)="closed.emit()">
-      <div body class="cpk" [class.cpk--phone]="!desk" appKeyboardFit>
-        <!-- The clear button keeps the cursor in the field (a phone keeps its keyboard), and is 44 px to press. -->
-        @if (desk) {
-          <div class="wk-search cpk__search">
-            <app-icon name="search" [size]="16" />
-            <input #field type="search" autofocus autocomplete="off" spellcheck="false" placeholder="Naam of e-mailadres" aria-label="Aan wie" aria-controls="cpk-list"
-                   [attr.aria-activedescendant]="highlight() ? 'cpk-' + active() : null" [value]="query()" (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
-            <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
-              <app-icon name="close" [size]="14" /></button>
-          </div>
-        } @else {
-          <div class="ios-search cpk__search">
-            <div class="ios-search__field">
-              <app-icon name="search" [size]="17" />
-              <input #field type="search" autofocus autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" placeholder="Naam of e-mailadres"
-                     aria-label="Aan wie" aria-controls="cpk-list" [attr.aria-activedescendant]="highlight() ? 'cpk-' + active() : null" [value]="query()"
-                     (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
-              @if (query()) {
-                <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
-                  <app-icon name="close" [size]="16" /></button>
+      <div body class="mp" appKeyboardFit>
+        <div class="mp__field">
+          <!-- The kit's field (on a desk without its capsule: the dialog's head). The clear button keeps the cursor in
+               the field (a phone keeps its keyboard). -->
+          <label class="mp__box mu-field"><app-mail-icon name="search" [size]="16" />
+            <input #field type="search" autofocus autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" placeholder="Naam of e-mailadres"
+                   aria-label="Aan wie" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="mp-list"
+                   [attr.aria-activedescendant]="highlight() && active() >= 0 ? 'mp-' + active() : null" [value]="query()"
+                   (input)="search($any($event.target).value)" (keydown)="onKey($event)" />
+            @if (query()) {
+              <button class="mp__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="clear(field)">
+                <app-mail-icon name="close" [size]="12" /></button>
+            }
+          </label>
+          @if (desk) {
+            <button class="mp__esc" type="button" aria-label="Sluiten" title="Sluiten (Esc)" (click)="closed.emit()">esc</button>
+          } @else {
+            <button class="mp__cancel" type="button" (click)="closed.emit()">Annuleer</button>
+          }
+        </div>
+        <!-- No Tab stop in the list (tabindex -1, also for Chrome's focusable scroller): the field walks it with the arrows
+             (aria-activedescendant), so the sheet's focus trap holds the field, its clear button and the way out. A press
+             in the list leaves the cursor in the field (no focus on the scroller; a phone keeps its keyboard). -->
+        <div class="mp__list" id="mp-list" role="listbox" aria-label="Aan wie" tabindex="-1" [attr.aria-busy]="loading()" (mousedown)="$event.preventDefault()" #list>
+          @if (failed()) { <p class="mp__note" role="alert">Zoeken is niet gelukt.</p> }
+          @else if (asked() && !people().length && !newAddress()) { <p class="mp__note">Niemand gevonden</p> }
+          @else if (!settled()) { <div class="mu-skel" aria-hidden="true"><i></i><i></i><i></i></div> }
+          <!-- The line Enter takes stands tinted (on a phone once something is typed); Enter takes no other. The lines are
+               options, no buttons: a button is a stop of the trap even with tabindex -1, and Enter on a focused one took
+               a line that was not the tinted one. -->
+          @for (group of groups(); track group.id) {
+            <div class="mp__group" [attr.role]="group.label ? 'group' : null" [attr.aria-labelledby]="group.label ? 'mp-g-' + group.id : null">
+              @if (group.label) { <p class="mp__label" [id]="'mp-g-' + group.id">{{ group.label }}</p> }
+              @for (entry of group.entries; track entry.option.id) {
+                @let option = entry.option;
+                @let lit = highlight() && entry.index === active();
+                <div class="mp__row" role="option" [id]="'mp-' + entry.index" [attr.data-i]="entry.index" [class.is-active]="lit"
+                     [attr.aria-selected]="lit" [attr.aria-haspopup]="option.kind === 'contact' ? 'dialog' : null" (click)="choose(option)">
+                  @switch (option.kind) {
+                    @case ('person') {
+                      <app-inbox-avatar [name]="option.person.name" [party]="option.person.party?.type ?? null" [size]="40" />
+                      <span class="mp__text"><span class="mp__name mu-clamp-1">{{ option.person.name }}</span>
+                        @if (lineOf(option.person); as line) { <span class="mp__line mu-clamp-1">{{ line }}</span> }</span>
+                    }
+                    @case ('address') {
+                      <span class="mp__mark" aria-hidden="true"><app-mail-icon name="mail" [size]="20" /></span>
+                      <span class="mp__text"><span class="mp__name">Gebruik dit adres</span><span class="mp__line mu-clamp-1">{{ option.address }}</span></span>
+                    }
+                    @case ('contact') {
+                      <span class="mp__mark" aria-hidden="true"><app-mail-icon name="plus" [size]="20" /></span>
+                      <span class="mp__text"><span class="mp__name">Nieuw contact</span></span>
+                    }
+                  }
+                </div>
               }
             </div>
-          </div>
-        }
-        <div class="cpk__list" id="cpk-list" [attr.aria-busy]="loading()">
-          @if (failed()) { <p class="cpk__note" role="alert">Zoeken is niet gelukt.</p> }
-          @else if (!asked()) { @if (people().length) { <p class="cpk__label">Recent</p> } }
-          @else if (!people().length && !newAddress()) { <p class="cpk__note">Niemand gevonden</p> }
-          <!-- The line Enter takes stands highlighted (on a phone once something is typed); Enter takes no other. -->
-          <div class="cpk__group" role="listbox" aria-label="Aan wie">
-            @for (option of options(); track option.id; let index = $index) {
-              <button class="cpk__row" type="button" role="option" [id]="'cpk-' + index" [class.is-active]="highlight() && index === active()"
-                      [attr.aria-selected]="highlight() && index === active()" [attr.aria-haspopup]="option.kind === 'contact' ? 'dialog' : null" (click)="choose(option)">
-                @switch (option.kind) {
-                  @case ('person') {
-                    <app-inbox-avatar [name]="option.person.name" [party]="option.person.party?.type ?? null" [size]="desk ? 36 : 44" />
-                    <span class="cpk__text"><span class="cpk__name">{{ option.person.name }}</span>
-                      @if (metaOf(option.person); as meta) { <span class="cpk__meta">{{ meta }}</span> }</span>
-                  }
-                  @case ('address') {
-                    <span class="cpk__tile" aria-hidden="true"><app-icon name="mail" [size]="desk ? 17 : 20" /></span>
-                    <span class="cpk__text"><span class="cpk__name">Nieuw adres</span><span class="cpk__meta">{{ option.address }}</span></span>
-                  }
-                  @case ('contact') {
-                    <span class="cpk__tile" aria-hidden="true"><app-icon name="plus" [size]="desk ? 17 : 20" /></span>
-                    <span class="cpk__text"><span class="cpk__name">Nieuw contact</span></span>
-                  }
-                }
-              </button>
-            }
-          </div>
+          }
         </div>
       </div>
     </app-sheet>
@@ -110,60 +133,71 @@ type PickOption =
     }
   `,
   styles: `
-    app-chat-picker{display:contents}
-    app-chat-picker .cpk{display:flex;flex-direction:column;gap:10px;min-width:0}
-    app-chat-picker .cpk .cpk__search{width:100%}
-    app-chat-picker .cpk .wk-search input{height:38px;border-radius:10px;font-size:14px}
-    /* The list keeps one height, so the dialog does not jump while the answers come and the field stays where it is. */
-    app-chat-picker .cpk__list{height:min(52dvh,440px);margin:0 -8px;overflow-y:auto;overscroll-behavior:contain}
-    app-chat-picker .cpk__label{margin:4px 8px;color:var(--muted);font-size:11.5px;font-weight:720;letter-spacing:.03em;text-transform:uppercase}
-    app-chat-picker .cpk__note{margin:10px 8px;color:var(--muted);font-size:13px}
-    app-chat-picker .cpk__row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-width:0;padding:8px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
-    app-chat-picker .cpk__row:focus-visible{outline:2px solid var(--rose);outline-offset:-2px}
-    app-chat-picker .cpk__row.is-active{background:var(--rose-soft)}
-    @media (hover:hover){app-chat-picker .cpk__row:not(.is-active):hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}}
-    /* One clear button: the field's own, not the browser's beside it. */
-    app-chat-picker .cpk__search input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
-    app-chat-picker .cpk__search .ios-search__clear::after{content:'';position:absolute;inset:-6px}
-    app-chat-picker .cpk__text{display:grid;flex:1;gap:1px;min-width:0}
-    app-chat-picker .cpk__name{overflow:hidden;font-size:14px;font-weight:620;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
-    app-chat-picker .cpk__meta{overflow:hidden;color:var(--muted);font-size:12.5px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
-    app-chat-picker .cpk__tile{display:grid;flex:none;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--rose-soft);color:var(--rose-dark)}
-    /* Phone: the kit's sheet has no side padding of its own; the people stand in one inset group of 60 px rows. The
-       list is as tall as the sheet can be, so the field sits high on the screen, clear of the keyboard. */
-    app-chat-picker .cpk--phone{gap:8px;padding:0 var(--ios-inset,16px)}
-    app-chat-picker .cpk--phone .cpk__list{height:min(calc(92dvh - 170px - var(--safe-b,0px)),calc(100dvh - var(--safe-t,0px) - var(--safe-b,0px) - 200px));min-height:120px;margin:0}
-    app-chat-picker .cpk--phone .cpk__group{overflow:hidden;border-radius:var(--ios-radius,22px);background:var(--surface)}
-    app-chat-picker .cpk--phone .cpk__row{min-height:60px;padding:8px 14px 8px 12px;border-radius:0}
-    app-chat-picker .cpk--phone .cpk__row+.cpk__row::before{content:'';position:absolute;top:0;right:0;left:68px;height:.5px;background:var(--ios-sep)}
-    app-chat-picker .cpk--phone .cpk__row:active{background:color-mix(in srgb,var(--ink) 6%,var(--surface))}
-    app-chat-picker .cpk--phone .cpk__name{font-size:16.5px;font-weight:600}
-    app-chat-picker .cpk--phone .cpk__meta{font-size:14px}
-    app-chat-picker .cpk--phone .cpk__tile{width:44px;height:44px}
-    app-chat-picker .cpk--phone .cpk__label{margin:10px 16px 6px;font-size:13px;font-weight:600;letter-spacing:.02em}
-    app-chat-picker .cpk--phone .cpk__note{margin:12px 16px;font-size:15px}
-    /* The field is 44 px tall (P19); its clear button 44 px to press. */
-    app-chat-picker .cpk--phone .ios-search input{height:44px}
-    /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; the
-       field stays on top and the people scroll under it. !important: a keyboard is a passing state over every pose's own
-       placement (the Duo's columns keep their sides). */
-    app-chat-picker .overlay.is-kb{align-items:flex-start !important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px) !important}
-    /* The native title and items stand aside while a sheet is open (the contract's overlay): a strip pose starts at 24 pt. */
-    :root[data-host][data-host-strip] app-chat-picker .overlay.is-kb{--safe-t:24px}
-    app-chat-picker .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px) !important}
-    app-chat-picker .overlay.is-kb .sheet--ios .sheet__head{min-height:44px;padding-block:0}
-    app-chat-picker .overlay.is-kb .sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-top:0;padding-bottom:4px}
-    app-chat-picker .overlay.is-kb .cpk{flex:1;min-height:0}
-    app-chat-picker .overlay.is-kb .cpk>*{flex:none}
-    app-chat-picker .overlay.is-kb .cpk .cpk__list{flex:1 1 auto;height:auto;min-height:0}
-    /* A short visible height (not on the open Duo's two pages, where the card keeps its column): the whole screen. */
-    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px) !important}
-    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb.is-kb-short>.sheet{width:100%;max-width:none !important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none !important;border-radius:0 !important}
+    app-chat-picker{display:contents;--mp-name:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    /* The dim of the mail app (25 %), also under "Nieuw contact"; the rest only on the picker's own sheet (app-chat-picker>app-sheet). */
+    app-chat-picker .overlay{background:var(--em-c-scrim)}
+    app-chat-picker>app-sheet>.overlay>.sheet{background:var(--em-c-surface)}
+    app-chat-picker>app-sheet .sheet__foot{display:none}
+    app-chat-picker>app-sheet .sheet__body{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden}
+    app-chat-picker .mp{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
+    /* The field row: on a desk the dialog's head (52; the kit's field without its capsule, a 16 px glyph, body); on touch
+       the kit's capsule field under the title row (44 to press: search-sheet styles in keyboard-fit.ts). */
+    app-chat-picker .mp__field{display:flex;flex:none;align-items:center;gap:8px;height:52px;padding:0 12px 0 16px;border-bottom:1px solid var(--em-c-hairline)}
+    app-chat-picker .mp__box{flex:1;min-width:0}
+    app-chat-picker:not(.mp-t) .mp__box.mu-field{height:100%;gap:12px;padding:0;border-radius:0;background:none;box-shadow:none;cursor:text}
+    app-chat-picker:not(.mp-t) .mp__box input{font-size:var(--em-fs-body)}
+    app-chat-picker :is(.mp__esc,.mp__clear,.mp__cancel){border:0;background:none;cursor:pointer}
+    app-chat-picker :is(.mp__clear,.mp__mark){display:grid;flex:none;place-items:center;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-chat-picker .mp__clear{position:relative;width:22px;height:22px;padding:0}
+    app-chat-picker .mp__clear::after{content:'';position:absolute;inset:-11px}
+    app-chat-picker .mp__clear .mi{width:12px;height:12px}
+    app-chat-picker .mp__esc{height:22px;padding:0 6px;border:1px solid var(--em-c-hairline-strong);border-radius:6px;color:var(--em-c-ink2);font:600 11px/20px var(--em-font)}
+    app-chat-picker .mp__cancel{position:relative;display:none;height:36px;padding:0 4px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-chat-picker .mp__cancel::after{content:'';position:absolute;inset:-4px}
+    app-chat-picker :is(.mp__esc,.mp__clear,.mp__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
+    /* The people: labels (caption 600, 32 high), lines of 56 with a 40 mark; the one under the arrows or the pointer tinted (inset 8, radius 12). */
+    app-chat-picker .mp__list{flex:1 1 auto;min-height:0;max-height:min(440px,100dvh - 200px);padding:8px 0;overflow-y:auto;overscroll-behavior:contain}
+    app-chat-picker .mp__label{margin:0;padding:0 16px;color:var(--em-c-muted);font:600 var(--em-fs-caption)/32px var(--em-font)}
+    app-chat-picker .mp__note{margin:0;padding:12px 16px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
+    app-chat-picker .mp__row{display:flex;align-items:center;gap:12px;min-height:56px;margin:0 8px;padding:6px 8px;border-radius:var(--em-r-tint);color:var(--em-c-ink);cursor:pointer}
+    app-chat-picker .mp__row.is-active{background:var(--em-c-accent-soft)}
+    app-chat-picker .mp__row:active{background:var(--em-c-pressed)}
+    app-chat-picker .mp__mark{width:40px;height:40px}
+    app-chat-picker .mp__mark .mi{width:20px;height:20px}
+    app-chat-picker .mp__text{display:grid;flex:1;gap:1px;min-width:0}
+    app-chat-picker .mp__name{font:var(--mp-name)}
+    app-chat-picker .mp__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
+    /* A desk: the dialog, 480 wide and 96 from the top, radius 16, the menu shadow; the field row is its head. */
+    app-chat-picker:not(.mp-t)>app-sheet>.overlay{align-items:flex-start;padding-top:96px}
+    app-chat-picker:not(.mp-t)>app-sheet .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
+    app-chat-picker:not(.mp-t)>app-sheet .sheet__head{display:none}
+    /* Touch: the full height, the title row (name 600) over the capsule field, lines of 60. */
+    app-chat-picker.mp-t>app-sheet .sheet{height:calc(100% - var(--safe-t,0px) - 8px);max-height:none}
+    :root app-chat-picker.mp-t>app-sheet>.overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mp-b,0) var(--mp-b,0)}
+    app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-chat-picker{--mp-b:var(--em-r-sheet)}
+    app-chat-picker>app-sheet .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
+    app-chat-picker.mp-t>app-sheet .sheet__head h2{font:var(--mp-name)}
+    app-chat-picker>app-sheet .sheet__close{color:var(--em-c-ink2)}
+    app-chat-picker.mp-t .mp__field{height:auto;padding:4px 16px 8px;border:0}
+    app-chat-picker.mp-t .mp__list{max-height:none;padding-top:0}
+    app-chat-picker.mp-t .mp__row{min-height:60px}
+    /* Folded sideways (compact) and above a keyboard in a short visible height: no title row, Annuleer beside the field,
+       lines of 56. */
+    app-mail-app[data-layout='compact'] app-chat-picker>app-sheet .sheet__head{display:none}
+    :is(app-mail-app[data-layout='compact'] app-chat-picker,app-chat-picker .is-kb-short) .mp__cancel{display:block}
+    :is(app-mail-app[data-layout='compact'] app-chat-picker,app-chat-picker .is-kb-short) .mp__row{min-height:56px}
+    /* Above the keyboard (the placement: keyboard-fit.ts): the field on top, the people under it; in a short visible height
+       only the field and the people. */
+    app-chat-picker .overlay.is-kb>.sheet>.sheet__body{padding-top:0;padding-bottom:4px}
+    app-chat-picker .overlay.is-kb-short>.sheet>.sheet__body{padding-bottom:0!important}
+    app-chat-picker .overlay.is-kb-short .mp__label{display:none}
+    app-chat-picker .overlay.is-kb-short .mp__field{padding-block:4px}
   `,
 })
 export class ChatPicker {
   readonly desktop = inject(DesktopViewport);
   private readonly api = inject(ChatApi);
+  private readonly duo = inject(DuoCanvas);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -178,22 +212,42 @@ export class ChatPicker {
   readonly failed = signal(false);
   /** What a new contact starts with; null while its form is closed. */
   readonly contactStart = signal<Partial<ContactInput> | null>(null);
+  /** The first answer is in (until then three skeleton lines hold the place). */
+  readonly settled = signal(false);
 
   /** A typed address that none of the people shown has: it can be written to as it is. */
   readonly newAddress = computed(() => {
     const typed = this.query().trim().toLocaleLowerCase('en');
     return validAddress(typed) && !this.people().some((person) => person.email?.toLocaleLowerCase('en') === typed) ? typed : null;
   });
-  readonly options = computed<PickOption[]>(() => {
-    const options: PickOption[] = this.people().map((person) => ({ kind: 'person', id: `p:${person.key}`, person }));
+  /**
+   * The lines in their groups, in the order they stand: the typed address first ("Gebruik dit adres": Enter writes to
+   * what was typed), then "Recent" before anything is asked, else "Relaties" and "Adressen", then "Nieuw contact" once
+   * something is typed.
+   */
+  readonly groups = computed<PickGroup[]>(() => {
+    const groups: PickGroup[] = [];
+    let index = 0;
+    const add = (id: string, label: string | null, options: PickOption[]): void => {
+      if (options.length) groups.push({ id, label, entries: options.map((option) => ({ option, index: index++ })) });
+    };
+    const lines = (people: ChatRecipient[]): PickOption[] => people.map((person) => ({ kind: 'person', id: `p:${person.key}`, person }));
     const address = this.newAddress();
-    if (address) options.push({ kind: 'address', id: 'address', address });
-    options.push({ kind: 'contact', id: 'contact' });
-    return options;
+    if (address) add('address', null, [{ kind: 'address', id: 'address', address }]);
+    const people = this.people();
+    if (this.asked() === '') {
+      add('recent', 'Recent', lines(people));
+    } else {
+      add('relations', 'Relaties', lines(people.filter((person) => !!person.party)));
+      add('addresses', 'Adressen', lines(people.filter((person) => !person.party)));
+    }
+    if (this.query().trim()) add('contact', null, [{ kind: 'contact', id: 'contact' }]);
+    return groups;
   });
-  /** The line Enter chooses: where the arrows went, else the first one (a typed new address rather than someone who looks like it). */
+  readonly options = computed<PickOption[]>(() => this.groups().flatMap((group) => group.entries.map((entry) => entry.option)));
+  /** The line Enter chooses: where the arrows or the pointer went, else the first one. */
   private readonly moved = signal<number | null>(null);
-  readonly active = computed(() => Math.min(this.options().length - 1, this.moved() ?? (this.newAddress() ? this.people().length : 0)));
+  readonly active = computed(() => Math.min(this.options().length - 1, this.moved() ?? 0));
   /** Whether that line stands highlighted: always on a desk; on a phone once something is typed or an arrow was used. */
   readonly highlight = computed(() => this.desktop.active() || this.query().trim() !== '' || this.moved() !== null);
 
@@ -206,7 +260,8 @@ export class ChatPicker {
   private shownId: string | null = null;
   /**
    * The words an Enter was pressed for while their answer was still on its way (a fast typist's "ines⏎"): it acts
-   * once that answer is on screen, on the line it puts first. Typing on, an arrow or a failed answer lets go of it.
+   * once that answer is on screen, on the line it puts first. Typing on, an arrow, the pointer or a failed answer lets
+   * go of it.
    */
   private readonly enterFor = signal<string | null>(null);
 
@@ -226,9 +281,35 @@ export class ChatPicker {
         if (option?.id === id) this.choose(option);
       }));
     });
+    /* The pointer walks the lines as the arrows do (one tinted line, the one Enter takes). A plain listener: a moving
+       mouse runs no change detection unless the line under it changes. Only a mouse that really moved counts (the first
+       report after opening, and the ones a browser sends when the list scrolls or changes under a resting mouse, do not). */
+    let list: HTMLElement | null = null;
+    let lastX: number | null = null;
+    let lastY: number | null = null;
+    const hover = (event: PointerEvent): void => {
+      if (event.pointerType !== 'mouse') return;
+      const still = lastX === null || (event.clientX === lastX && event.clientY === lastY);
+      lastX = event.clientX;
+      lastY = event.clientY;
+      if (still) return;
+      const row = event.target instanceof Element ? event.target.closest<HTMLElement>('.mp__row') : null;
+      const index = row ? Number(row.dataset['i']) : NaN;
+      if (!Number.isInteger(index) || index === this.active()) return;
+      this.enterFor.set(null);
+      this.moved.set(index);
+    };
+    afterNextRender(() => {
+      const root = this.host.nativeElement;
+      list = root.querySelector<HTMLElement>('.mp__list');
+      list?.addEventListener('pointermove', hover, { passive: true });
+      /* The open Duo held sideways: the sheet lies on the right page, where the chat will open (reference 2.25). */
+      if (this.duo.pose() === 'side') root.querySelector<HTMLElement>('.overlay')?.setAttribute('data-side', 'right');
+    });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.timer);
+      list?.removeEventListener('pointermove', hover);
     });
   }
 
@@ -252,6 +333,7 @@ export class ChatPicker {
       const found = await this.api.recipients(words);
       if (version !== this.version || this.destroyed) return;
       const seen = new Set<ChatKey>();
+      this.settled.set(true);
       this.people.set(found.filter((person) => !seen.has(person.key) && !!seen.add(person.key)));
       this.asked.set(words);
       this.failed.set(false);
@@ -259,6 +341,7 @@ export class ChatPicker {
       if (version !== this.version || this.destroyed) return;
       /* The same words may be asked again: the next keystroke tries anew. An Enter that waited for them takes nothing. */
       this.asking = null;
+      this.settled.set(true);
       this.people.set([]);
       this.asked.set(words);
       this.failed.set(true);
@@ -279,10 +362,11 @@ export class ChatPicker {
     if (event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      this.enterFor.set(null);
       const count = this.options().length;
+      if (!count) return;
+      this.enterFor.set(null);
       this.moved.set((this.active() + (event.key === 'ArrowDown' ? 1 : count - 1)) % count);
-      afterNextRender(() => this.host.nativeElement.querySelector('.cpk__row.is-active')?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+      afterNextRender(() => this.host.nativeElement.querySelector('.mp__row.is-active')?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const option = this.options()[this.active()];
@@ -333,9 +417,13 @@ export class ChatPicker {
     this.picked.emit({ key: chatKeyOfParty('CONTACT', contact.id), name: contact.name });
   }
 
-  /** The quiet line under a name: what they are to us, and the address a first mail goes to. */
-  metaOf(person: ChatRecipient): string {
+  /**
+   * The quiet line under a name: the kind of relation, the one fact the server has (the place, the country, the role:
+   * it tells two namesakes apart) and the address a first mail goes to; one line, cut at its end. Koppelen's lines say
+   * the same in the same words.
+   */
+  lineOf(person: ChatRecipient): string {
     const address = person.email ? (person.email === person.name ? null : person.email) : 'geen e-mailadres';
-    return [person.meta, address].filter(Boolean).join(' · ');
+    return [person.party && PARTY_LABEL[person.party.type].toLocaleLowerCase('nl'), person.meta, address].filter(Boolean).join(' · ');
   }
 }
