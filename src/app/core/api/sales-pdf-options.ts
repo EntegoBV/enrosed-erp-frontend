@@ -28,21 +28,43 @@ export interface NormalizedSalesPdfOptions {
 
 /** The pakbon's two designs: v1 as it always was, v2 in the new purchase order's family. */
 export type PackingSlipDesign = 'v1' | 'v2';
+/** "Eén pakbon" (grouped per pallet in one document) or "Per pallet een blad" (an overview, then a page per pallet). */
+export type PackingSlipLayout = 'combined' | 'per-pallet';
 
 /** The packing slip has no commercial switches: it can only add packing identifiers. */
 export interface PackingSlipPdfOptions {
   showOuterCarton?: boolean;
   showBarcode?: boolean;
   design?: PackingSlipDesign;
+  layout?: PackingSlipLayout;
 }
 
 export interface NormalizedPackingSlipPdfOptions {
   showOuterCarton: boolean;
   showBarcode: boolean;
   design: PackingSlipDesign;
+  layout: PackingSlipLayout;
 }
 
 const PACKING_SLIP_DESIGN_KEY = 'enrosed.packingSlip.design';
+const PACKING_SLIP_LAYOUT_KEY = 'enrosed.packingSlip.layout';
+
+/** The pakbon form last chosen in this browser; one pakbon when nothing is stored or storage is blocked. */
+export function rememberedPackingSlipLayout(): PackingSlipLayout {
+  try {
+    return localStorage.getItem(PACKING_SLIP_LAYOUT_KEY) === 'per-pallet' ? 'per-pallet' : 'combined';
+  } catch {
+    return 'combined';
+  }
+}
+
+export function rememberPackingSlipLayout(layout: PackingSlipLayout): void {
+  try {
+    localStorage.setItem(PACKING_SLIP_LAYOUT_KEY, layout);
+  } catch {
+    /* a convenience only */
+  }
+}
 
 /** The pakbon design last chosen in this browser; v1 when nothing is stored or storage is blocked. */
 export function rememberedPackingSlipDesign(): PackingSlipDesign {
@@ -81,6 +103,7 @@ export function normalizePackingSlipPdfOptions(
     showOuterCarton: options.showOuterCarton ?? false,
     showBarcode: options.showBarcode ?? false,
     design: options.design === 'v2' ? 'v2' : 'v1',
+    layout: options.layout === 'per-pallet' ? 'per-pallet' : 'combined',
   };
 }
 
@@ -107,5 +130,7 @@ export function packingSlipPdfQuery(options: PackingSlipPdfOptions = {}): string
   query.set('showBarcode', String(resolved.showBarcode));
   /* Only v2 names itself, so every link to the first design stays exactly as it was. */
   if (resolved.design === 'v2') query.set('design', 'v2');
+  /* Likewise only the page per pallet names itself. */
+  if (resolved.layout === 'per-pallet') query.set('layout', 'per-pallet');
   return query.toString();
 }

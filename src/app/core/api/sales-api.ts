@@ -8,7 +8,7 @@ import {
   NotificationFeed, PortalCatalogItem, PortalQuote, QuoteEvent, QuoteRevision, SalesOrder,
   SalesOrderView, SalesPayment, SalesPaymentRequest, IncomingPaymentRow, SalesPurpose, SalesPaymentPlan, Carrier, CarrierShipQuote, DocumentType, AuctionSettlementRequest, FromPurchaseOrderRequest,
   SalesSplitEligibility, SalesSplitRequest, SalesSplitPreview, SalesSplitCommitRequest, SalesSplitResult,
-  CreditNoteProposal, CreditNoteRequest, SalesAdvanceInvoiceRequest, WebOrderAgreement,
+  CreditNoteProposal, CreditNoteRequest, SalesAdvanceInvoiceRequest, WebOrderAgreement, LoadRecordView, LoadUnit,
 } from './models';
 import {
   PackingSlipPdfOptions, SalesPdfOptions, packingSlipPdfQuery, salesPdfQuery,
@@ -417,6 +417,26 @@ export class SalesApi {
     const query = packingSlipPdfQuery(options);
     return firstValueFrom(this.http.get(
       api(`/api/sales-orders/${id}/packing-slip?${query}`), { responseType: 'blob' }));
+  }
+
+  /** The order's laadindeling; null when none is kept (204). */
+  async loadRecord(id: number): Promise<LoadRecordView | null> {
+    const record = await firstValueFrom(this.http.get<LoadRecordView | null>(api(`/api/sales-orders/${id}/load-record`)));
+    return record && Array.isArray(record.units) ? record : null;
+  }
+
+  /**
+   * Keeps the laadindeling (an empty list removes it). baseSavedAt: the savedAt it was opened on, null when there was
+   * none; the server answers 409 when it changed since. Left out, nothing is checked.
+   */
+  async saveLoadRecord(id: number, units: LoadUnit[], baseSavedAt?: string | null): Promise<LoadRecordView | null> {
+    const body = baseSavedAt === undefined ? { units } : { units, baseSavedAt };
+    const record = await firstValueFrom(this.http.put<LoadRecordView | null>(api(`/api/sales-orders/${id}/load-record`), body));
+    return record && Array.isArray(record.units) && record.units.length ? record : null;
+  }
+
+  clearLoadRecord(id: number): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(api(`/api/sales-orders/${id}/load-record`)));
   }
 
   /**
