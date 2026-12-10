@@ -7,42 +7,62 @@
   } @else if (error(); as error) {
     <p class="pcp-error" role="alert">{{ error }} <button class="linklike" type="button" (click)="load()">Opnieuw proberen</button></p>
   } @else {
-    <div class="pcp-current"><strong>{{ price()?.priceExclVat == null ? 'Nog geen TICA-prijs' : (price()!.priceExclVat | eur: 2) }}</strong>
-      @if (price()?.priceExclVat != null) { <span>per {{ unitLabel(price()?.unit) }} · excl. btw</span> }
-      <small>{{ price()?.source === 'MANUAL' ? 'Zelf ingesteld' : price()?.source === 'TICA' ? 'Uit TICA · laatste prijs zonder korting' : 'Prijs nog niet bekend' }}@if (price()?.updatedAt) { · {{ moment(price()!.updatedAt) }}}</small>
-    </div>
-    @if (price()?.source === 'MANUAL' && price()?.observedPriceExclVat != null) {
-      <p class="pcp-observed">Laatste prijs zonder korting uit TICA: <b>{{ price()!.observedPriceExclVat | eur: 2 }}</b> per {{ unitLabel(price()?.observedUnit) }}, excl. btw · {{ moment(price()!.observedAt) }}.</p>
+    @if (!addingLocation()) {
+      <div class="pcp-scope">
+        <label class="field"><span>TICA-locatie</span>
+          <select class="select" [ngModel]="location() ?? ''" (ngModelChange)="selectLocation($event)" [disabled]="editing() || saving() || disabled()">
+            <option value="">Algemeen · alle locaties</option>
+            @for (name of locations(); track name) { <option [value]="name">{{ name }}</option> }
+          </select>
+        </label>
+        @if (editable() && !editing() && generalPrice()?.inherited != null) {
+          <button type="button" class="linklike" (click)="edit(true)" [disabled]="saving() || disabled()">Nieuwe locatie</button>
+        }
+      </div>
+      <div class="pcp-current"><strong>{{ displayPrice(price()?.priceExclVat) }}</strong>
+        @if (price()?.priceExclVat != null) { <span>per {{ unitLabel(price()?.unit) }} · excl. btw</span> }
+        <small>{{ price()?.inherited ? 'Algemene TICA-prijs' : price()?.source === 'MANUAL' ? (location() ? 'Eigen prijs voor deze locatie' : 'Zelf ingesteld') : price()?.source === 'TICA' ? 'Uit TICA · laatste prijs zonder korting' : 'Prijs nog niet bekend' }}@if (price()?.updatedAt) { · {{ moment(price()!.updatedAt) }}}</small>
+      </div>
+      @if (price()?.source === 'MANUAL' && price()?.observedPriceExclVat != null) {
+        <p class="pcp-observed">Laatste prijs zonder korting uit TICA: <b>{{ displayPrice(price()!.observedPriceExclVat) }}</b> per {{ unitLabel(price()?.observedUnit) }}, excl. btw · {{ moment(price()!.observedAt) }}.</p>
+      }
     }
     @if (editable()) {
       @if (editing()) {
+        @if (addingLocation()) {
+          <label class="field pcp-name"><span>Naam van de TICA-locatie</span>
+            <input class="input" type="text" maxlength="160" [ngModel]="locationName()" (ngModelChange)="locationName.set($event)" [disabled]="saving() || disabled()" />
+          </label>
+        }
         <div class="pcp-fields">
           <label class="field"><span>TICA-prijs excl. btw</span><div class="input-affix"><input class="input num" appDecimal inputmode="decimal" [ngModel]="amount()" (ngModelChange)="setAmount($event)" [disabled]="saving() || disabled()" aria-label="TICA-prijs exclusief btw" /><span class="input-affix__suffix">EUR</span></div></label>
           <label class="field"><span>Prijs per</span><select class="select" [ngModel]="unit()" (ngModelChange)="unit.set($event)" [disabled]="saving() || disabled()">
             <option value="PIECE">{{ salesUnit().piece.one }}</option><option value="DISPLAY">display</option><option value="TICA_ARTICLE">TICA-artikel</option>
           </select></label>
         </div>
-        <p class="pcp-hint">Deze prijs bewaar je apart met de knop hieronder. De catalogusprijs en eerdere verkopen veranderen niet.</p>
+        <p class="pcp-hint">{{ addingLocation() || location() ? 'Deze prijs geldt alleen voor deze locatie.' : 'Deze prijs geldt voor alle TICA-locaties zonder eigen prijs.' }}</p>
         @if (dirty()) { <p class="pcp-dirty" role="status">TICA-prijs nog niet opgeslagen</p> }
         <div class="pcp-actions"><button class="btn btn--primary" type="button" [disabled]="saving() || disabled() || !dirty()" (click)="save()">{{ saving() ? 'Opslaan…' : 'TICA-prijs opslaan' }}</button><button class="btn" type="button" [disabled]="saving() || disabled()" (click)="cancel()">Annuleren</button></div>
       } @else {
-        <div class="pcp-actions"><button class="btn btn--sm" type="button" [disabled]="saving() || disabled()" (click)="edit()">{{ price()?.source === 'MANUAL' ? 'Prijs aanpassen' : 'Zelf een prijs instellen' }}</button>
-          @if (price()?.manualPriceExclVat != null) { <button class="btn btn--sm" type="button" [disabled]="saving() || disabled()" (click)="useObserved()">Prijs uit TICA gebruiken</button> }
+        <div class="pcp-actions"><button class="btn btn--sm" type="button" [disabled]="saving() || disabled()" (click)="edit()">{{ price()?.manualPriceExclVat != null ? 'Prijs aanpassen' : location() ? 'Locatieprijs instellen' : 'Zelf een prijs instellen' }}</button>
+          @if (price()?.manualPriceExclVat != null) { <button class="btn btn--sm" type="button" [disabled]="saving() || disabled()" (click)="clearOverride()">{{ location() ? 'Algemene TICA-prijs gebruiken' : 'Prijs uit TICA gebruiken' }}</button> }
         </div>
       }
     } @else {
-      <a [routerLink]="['/products', product().id, 'edit']" [queryParams]="{ tab: 'sales' }" class="pcp-edit">TICA-prijs bewerken ›</a>
+      <a [routerLink]="['/products', product().id, 'edit']" [queryParams]="{ tab: 'sales', ticaLocation: location() }" class="pcp-edit">TICA-prijs bewerken ›</a>
     }
     @if (formError(); as error) { <p class="pcp-error" role="alert">{{ error }}</p> }
-    <div class="pcp-history">
-      <button class="linklike" type="button" [attr.aria-expanded]="historyOpen()" (click)="toggleHistory()">{{ historyOpen() ? 'Prijsgeschiedenis verbergen' : 'Prijsgeschiedenis bekijken' }}</button>
-      @if (historyOpen()) {
-        @if (historyLoading()) { <p class="pcp-hint">Geschiedenis laden…</p> }
-        @else if (historyError(); as error) { <p class="pcp-error" role="alert">{{ error }} <button class="linklike" type="button" (click)="loadHistory()">Opnieuw proberen</button></p> }
-        @else {
-          <ol>@for (row of history(); track row.id) { <li><span><b>{{ row.priceExclVat == null ? 'Geen automatische prijs beschikbaar' : (row.priceExclVat | eur: 2) }}</b>@if (row.priceExclVat != null) { per {{ unitLabel(row.unit) }} · excl. btw }<small>{{ row.source === 'MANUAL' ? 'Zelf ingesteld' : 'Uit TICA' }} · {{ moment(row.changedAt) }}@if (row.changedBy) { · {{ row.changedBy }}}</small></span></li> } @empty { <li>Nog geen prijswijzigingen.</li> }</ol>
+    @if (!addingLocation()) {
+      <div class="pcp-history">
+        <button class="linklike" type="button" [attr.aria-expanded]="historyOpen()" (click)="toggleHistory()">{{ historyOpen() ? 'Prijsgeschiedenis verbergen' : 'Prijsgeschiedenis bekijken' }}</button>
+        @if (historyOpen()) {
+          @if (historyLoading()) { <p class="pcp-hint">Geschiedenis laden…</p> }
+          @else if (historyError(); as error) { <p class="pcp-error" role="alert">{{ error }} <button class="linklike" type="button" (click)="loadHistory()">Opnieuw proberen</button></p> }
+          @else {
+            <ol>@for (row of history(); track row.id) { <li><span><b>{{ displayPrice(row.priceExclVat) }}</b>@if (row.priceExclVat != null) { per {{ unitLabel(row.unit) }} · excl. btw }<small>{{ row.source === 'GENERAL' ? 'Algemene TICA-prijs hersteld' : row.source === 'MANUAL' ? 'Zelf ingesteld' : 'Uit TICA' }} · {{ moment(row.changedAt) }}@if (row.changedBy) { · {{ row.changedBy }}}</small></span></li> } @empty { <li>Nog geen prijswijzigingen.</li> }</ol>
+          }
         }
-      }
-    </div>
+      </div>
+    }
   }
 </section>
