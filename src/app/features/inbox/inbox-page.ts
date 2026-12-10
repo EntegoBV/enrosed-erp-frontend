@@ -1,8 +1,7 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect,
-  inject, signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
-import { Location, NgTemplateOutlet } from '@angular/common';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
@@ -19,16 +18,14 @@ import { NavHistory } from '../../core/platform/nav-history-service';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { HostPage, menuRows } from '../../shared/host-page';
 import { keyContext } from '../../shared/key-context';
-import { LoadError } from '../../shared/load-error';
-import { SwipeActions } from '../../shared/swipe-actions';
 import { Ui } from '../../shared/ui';
 import { CrmCard } from './crm-card';
-import { ChatDrafts } from './data/chat-drafts';
 import { KIND_WORD } from './crm-model';
 import { CrmUnknownCard } from './crm/crm-unknown-card';
-import { InboxAvatar } from './inbox-avatar';
 import { InboxChat } from './inbox-chat';
-import { markWords, parseAddresses, reminderChoices, reminderDay, rowTime, searchWords, shortName, snippetAfterSubject } from './inbox-model';
+import { parseAddresses, reminderChoices, reminderDay, searchWords, shortName } from './inbox-model';
+import { ChatList } from './list/chat-list';
+import { sameRow } from './list/list-model';
 import { MAIL_SYMBOLS, composeAction, mailRootBack, mailWorkspace } from './mail-host';
 import { MailLayout } from './mail-layout';
 import { KINDS, MailStore, SHOWS, kindOf, showOf, type MailKind } from './mail-store';
@@ -49,8 +46,6 @@ const LIST_ACTIONS = new Set(['compose', 'filter', 'settings', 'back']);
 /** The settings row of the lists' native '…'. */
 const SETTINGS_ROW = { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings };
 
-/** How long someone's mail may wait before its row says so. */
-const LATE_MS = 48 * 3_600_000;
 /** How long "Ongedaan maken" stands on the undo bar (decision 14: 5 s), and a moment more before the read that goes with Afgehandeld. */
 const UNDO_MS = 5_500;
 /** The views as chips, in the reference's order (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld. */
@@ -76,8 +71,10 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
  * chat what is written. With one pane a row pushes the chat (one history entry) and Back returns; with two panes a row
  * replaces (Back never walks through chats, decision 25). The list's head: the title, the menu ("…", or a filter glyph
  * with a rail), Nieuw bericht; the chips are ONE row (Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld, and what
- * narrows the list first); the Meldingen row stands on top of Alle in every layout. web-list finishes the list (rows as
- * view-models, the shared swipe and hover, search groups, keys); web-chat replaces the chat in its seat.
+ * narrows the list first); the Meldingen row stands on top of Alle in every layout. The list itself is app-mail-chat-list
+ * (I/list/, web-architecture 6): rows printed from view-models, one shared hover group, swipe and undo bar, search
+ * groups, keys; this place keeps the address, the data, the actions, the chat, the drawer and the descriptors.
+ * web-chat replaces the chat in its seat.
  *
  * What is shown is in the address: ?chat=<key> (the open chat; the list stays as it is while one opens), ?m=<mail>
  * (a mail to stand at), ?toon= (ongelezen, beantwoorden, ster, afgehandeld; none is Alle), ?soort= (klanten,
@@ -96,9 +93,8 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   selector: 'app-inbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, LoadError, SwipeActions, HostPage, InboxAvatar, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard],
+  imports: [RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   templateUrl: './inbox-page.html',
-  styleUrl: './inbox-page.scss',
 })
 export class InboxPage {
   readonly desktop = inject(DesktopViewport);
@@ -109,7 +105,6 @@ export class InboxPage {
   readonly layout = inject(MailLayout);
   private readonly overlay = inject(MailOverlay);
   private readonly undo = inject(MailUndo);
-  private readonly drafts = inject(ChatDrafts);
   private readonly chats = inject(ChatApi);
   private readonly inbox = inject(InboxApi);
   private readonly ui = inject(Ui);
@@ -118,19 +113,10 @@ export class InboxPage {
   private readonly location = inject(Location);
   private readonly history = inject(NavHistory);
   private readonly returns = inject(WorkspaceReturn);
-  private readonly injector = inject(Injector);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The open chat (the one chat component of the place: a pose change re-uses it). */
   readonly chatView = viewChild<InboxChat>('chat');
-  private readonly more = viewChild<ElementRef<HTMLElement>>('more');
-  /** The list's own scroller (every layout). */
-  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
-  /** The touch list's large title: once it scrolled under the button row, that row shows the title on glass. */
-  private readonly largeTitle = viewChild<ElementRef<HTMLElement>>('largetitle');
-  /** The row of chips. */
-  private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
-  /** The search field (desk: always; touch: while searching). */
-  private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchinput');
+  /** The list (one instance in every layout: its scroll, its search and its rows survive a turn). */
+  readonly listView = viewChild(ChatList);
 
   /** The views as chips (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld. */
   readonly shows = CHIP_ORDER.map((id) => SHOWS.find((show) => show.id === id)!);
@@ -138,10 +124,6 @@ export class InboxPage {
   private readonly noticeShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'UNREAD');
   /** Two panes side by side (desk, laptop, the open Duo): a row replaces, the open chat's row stays beside it. */
   readonly beside = computed(() => this.layout.panes() === 2);
-  /** The touch list's large title has scrolled away: the button row shows the title, on glass. */
-  readonly collapsed = signal(false);
-  /** Touch: the search field takes the button row's place. */
-  readonly searchOpen = signal(false);
   /** The relation card beside the open chat (?kaart=1). */
   readonly cardOpen = signal(false);
   /** The card was pushed from the chat on one pane: its back is a step back in history. */
@@ -164,6 +146,9 @@ export class InboxPage {
   readonly hits = signal<ChatHit[]>([]);
   private readonly hitWords = signal('');
   readonly nextCursor = signal<string | null>(null);
+
+  /** The newest Meldingen chat: the Meldingen row on top of Chats says who wrote and about what (SPEC-visual 2.4). */
+  readonly peek = signal<ChatRow | null>(null);
 
   /** The list answered once: rows and the empty state may show. */
   readonly ready = signal(false);
@@ -200,23 +185,14 @@ export class InboxPage {
   private readonly scopeWords: Record<'people' | 'notices', string> = { people: '', notices: '' };
   /** The ?q= each half last took from the address: the same one again (a merge keeps it there) never retypes its search. */
   private readonly addressWords: Record<'people' | 'notices', string> = { people: '', notices: '' };
-  /** Two panes opened with a chat (a deep link, a turn): its row is brought into the list's sight once it is there. */
-  private revealPending = false;
   /** Where the open chat stands, or last stood, in the list: J and K go on from there. */
   private lastIndex = 0;
-  /**
-   * The first row wholly in view and how far it stood below the line where rows start to show (under the touch head and
-   * the sticky chips), noted while the list scrolls; null at the list's top. A turn, a fold or a resize puts that row
-   * back there (the head and the rows' height differ per layout, and iOS has no scroll anchoring).
-   */
-  private anchor: { key: string; offset: number } | null = null;
-  private moreObserver: IntersectionObserver | null = null;
   /** When the button under the pointer last handled a chat (DONE_AGAIN_MS). */
   private doneAt = 0;
   /** The reads that wait for Afgehandeld's undo to have had its time (archiveRow), per chat. */
   private readonly pendingReads = new Map<ChatKey, ReturnType<typeof setTimeout>>();
-  /** Each row's first words as its second line shows them (snipOf); a row is a new object whenever it changes. */
-  private readonly snips = new WeakMap<ChatRow, string>();
+  /** The newest question for the Meldingen row's line (an older answer arriving later is dropped). */
+  private peekAsked = 0;
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** Meldingen: automatic senders, newsletters and our own system mail, a place of its own beside the chats. */
@@ -242,6 +218,8 @@ export class InboxPage {
    * narrowed; never in Meldingen itself.
    */
   readonly pinned = computed(() => !this.automatic() && this.show() === 'ALL' && !this.searching() && !this.narrowed().length);
+  /** The kind's word in the address (?soort=), for the rows' links. */
+  readonly kindParam = computed(() => KINDS.find((entry) => entry.id === this.kind())?.param ?? null);
   /** The list's title: Chats, or Meldingen. */
   readonly heading = computed(() => (this.automatic() ? 'Meldingen' : 'Chats'));
   readonly phoneTitle = this.heading;
@@ -258,7 +236,6 @@ export class InboxPage {
       default: return this.automatic() ? 'Geen meldingen' : 'Alles afgehandeld';
     }
   });
-  readonly syncTime = computed(() => rowTime(this.store.summary()?.lastSyncAt, this.store.now()));
   /**
    * What narrows the list beside its view, each as a chip that takes itself away: the kind, the mailbox. Met ster is a
    * view of its own (a chip of the row, decision 3); Meldingen is a screen of its own (the row on top of Chats).
@@ -272,28 +249,6 @@ export class InboxPage {
     const box = this.mailboxId();
     if (box !== null) chips.push({ key: 'box', label: this.store.mailboxes()?.find((entry) => entry.id === box)?.email ?? 'Eén mailbox', clear: { box: null } });
     return chips;
-  });
-  /**
-   * The mails found, one row per chat (P03: a name's nine mails were nine equal rows): the newest mail's line with the
-   * searched words marked, how many mails it stands for, whether the chat is one of Meldingen. A tap opens the chat at
-   * that newest mail.
-   */
-  readonly hitGroups = computed(() => {
-    const now = this.store.now();
-    const words = this.hitWords();
-    const groups = new Map<ChatKey, ChatHit[]>();
-    for (const hit of this.hits()) {
-      const group = groups.get(hit.chatKey);
-      if (group) group.push(hit);
-      else groups.set(hit.chatKey, [hit]);
-    }
-    return [...groups.values()].map((hits) => {
-      const hit = hits.reduce((newest, next) => (Date.parse(next.sentAt) > Date.parse(newest.sentAt) ? next : newest));
-      return {
-        hit, count: hits.length, notice: hits.some((entry) => entry.scope === 'notifications'),
-        time: rowTime(hit.sentAt, now), parts: markWords(hit.excerpt || hit.subject, words),
-      };
-    });
   });
   /** 'Meer in Meldingen': the search answered as many Meldingen chats as it gives, so there may be more. */
   readonly moreNotices = computed(() => this.notices().length >= NOTICES_MOST);
@@ -467,64 +422,6 @@ export class InboxPage {
       onCleanup(release);
     });
 
-    /* The list keeps the row that was first in view through a change of layout (anchor). */
-    effect((onCleanup) => {
-      const list = this.scroller()?.nativeElement;
-      if (!list) return;
-      let frame = 0;
-      const note = (): void => {
-        if (!frame) frame = requestAnimationFrame(() => { frame = 0; this.anchor = this.firstInView(list); });
-      };
-      list.addEventListener('scroll', note, { passive: true });
-      onCleanup(() => {
-        list.removeEventListener('scroll', note);
-        cancelAnimationFrame(frame);
-      });
-    });
-    let shown: { layout: string; panes: 1 | 2 } | null = null;
-    effect(() => {
-      const layout = `${this.layout.state()} ${this.desktop.active()}`;
-      const panes = this.layout.panes();
-      untracked(() => {
-        const anchor = this.anchor;
-        if (shown && layout !== shown.layout && anchor) {
-          /* Two panes again with a chat open: its row in sight too (as the effect below does), after the anchor. */
-          const reveal = panes === 2 && shown.panes === 1 && this.chatKey() !== null;
-          afterNextRender(() => this.keepAnchor(anchor, reveal), { injector: this.injector });
-        }
-        shown = { layout, panes };
-      });
-    });
-
-    /* Two panes that start with a chat open (a deep link, a turn from one pane): its row is brought into sight. */
-    effect(() => {
-      const beside = this.beside();
-      untracked(() => {
-        if (!beside || this.chatKey() === null) return;
-        this.revealPending = true;
-        afterNextRender(() => { if (this.revealOpenRow()) this.revealPending = false; }, { injector: this.injector });
-      });
-    });
-
-    /* The touch list's large title: once it has scrolled under the button row, that row shows the title on glass. */
-    effect((onCleanup) => {
-      const title = this.largeTitle()?.nativeElement;
-      const root = this.scroller()?.nativeElement;
-      if (!title || !root || typeof IntersectionObserver === 'undefined') {
-        untracked(() => this.collapsed.set(false));
-        return;
-      }
-      const head = root.parentElement?.querySelector<HTMLElement>('.ml-head');
-      /* The bar takes the title once the large one is (nearly) under it: its last 12 px count as gone. */
-      const top = Math.round(head?.getBoundingClientRect().height ?? 44) + 12;
-      const observer = new IntersectionObserver((entries) => {
-        const entry = entries[entries.length - 1];
-        this.collapsed.set(!!entry && !entry.isIntersecting && entry.boundingClientRect.top < entry.rootBounds!.top + 1);
-      }, { root, rootMargin: `-${top}px 0px 0px 0px`, threshold: 0 });
-      observer.observe(title);
-      onCleanup(() => observer.disconnect());
-    });
-
     /* A chat opened to write in keeps that only while it is the open one. */
     effect(() => {
       const key = this.chatKey();
@@ -542,108 +439,24 @@ export class InboxPage {
       });
     });
 
-    /* The sentinel under the rows: reaching it reads the next page. The list scrolls on its own in every layout, so its
-       scroller is the root and the next page is on its way 240 px before the end. Not while a search found mails: they
-       stand under the chats, and chats read in by themselves would keep pushing them out of reach ("Meer laden" still
-       reads more). */
+    /* The Meldingen row's line (the newest sender and subject): asked when the row shows and whenever the mail moved. */
+    let peeked = '';
     effect(() => {
-      const sentinel = this.more()?.nativeElement;
-      const root = this.scroller()?.nativeElement ?? null;
-      this.moreObserver?.disconnect();
-      this.moreObserver = null;
-      if (!sentinel || typeof IntersectionObserver === 'undefined') return;
-      this.moreObserver = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !this.hits().length) void this.loadMore();
-      }, { root, rootMargin: '240px' });
-      this.moreObserver.observe(sentinel);
-    });
-
-    /* The chips scroll sideways: the pressed view is brought into sight when the list opens on it or comes back to it,
-       and the row fades at its end while there is more (P35). Their figures change their width. */
-    afterRenderEffect(() => {
-      const row = this.chipRow()?.nativeElement;
-      this.show();
-      this.store.summary();
-      this.narrowed();
-      if (!row) return;
-      revealPressed(row);
-      markCut(row);
-    });
-    effect((onCleanup) => {
-      const row = this.chipRow()?.nativeElement;
-      if (!row) return;
-      const update = (): void => markCut(row);
-      row.addEventListener('scroll', update, { passive: true });
-      const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-      resize?.observe(row);
-      onCleanup(() => {
-        row.removeEventListener('scroll', update);
-        resize?.disconnect();
+      const pinned = this.pinned();
+      const asked = `${this.store.changes()}|${this.store.unreadNotices()}`;
+      untracked(() => {
+        if (!pinned || (asked === peeked && this.peek())) return;
+        peeked = asked;
+        void this.peekNotices();
       });
     });
+
     destroyRef.onDestroy(() => {
       this.destroyed = true;
       /* The store outlives the page: a chat that was opened to write in is not opened that way again on return. */
       this.store.writing.set(null);
       clearTimeout(this.searchTimer);
-      this.moreObserver?.disconnect();
     });
-  }
-
-  /* ------------------------------------------------------------ the list's place */
-
-  /**
-   * Brings the open chat's row into the list's own scroller, as little as it takes, under the sticky chips. False while
-   * the row is not drawn yet (the list is still on its way).
-   */
-  private revealOpenRow(): boolean {
-    const key = this.chatKey();
-    const list = this.scroller()?.nativeElement;
-    if (key === null || !list || !this.beside()) return false;
-    const row = list.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
-    if (!row) return false;
-    const box = list.getBoundingClientRect();
-    const rect = row.getBoundingClientRect();
-    const top = box.top + (this.chipRow()?.nativeElement.offsetHeight ?? 0) + 8;
-    if (rect.top < top) list.scrollTop -= Math.ceil(top - rect.top);
-    else if (rect.bottom > box.bottom) list.scrollTop += Math.ceil(rect.bottom - box.bottom);
-    return true;
-  }
-
-  /** Where rows start to show in the list's scroller: under its top padding (the touch head) and the sticky chips. */
-  private rowsTop(list: HTMLElement): number {
-    return list.getBoundingClientRect().top + (parseFloat(getComputedStyle(list).paddingTop) || 0) + (this.chipRow()?.nativeElement.offsetHeight ?? 0);
-  }
-
-  /**
-   * The first row wholly in view (its key, and its top against rowsTop): the one read first, whatever the height of a
-   * row cut off above it. Null at the list's top or without rows.
-   */
-  private firstInView(list: HTMLElement): { key: string; offset: number } | null {
-    if (list.scrollTop < 1) return null;
-    const items = list.querySelectorAll<HTMLElement>('.ml-rows > .ml-item');
-    const top = this.rowsTop(list);
-    /* The rows stand in order: the first whose top is on or below the line (else the last one). */
-    let low = 0;
-    let high = items.length;
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      if (items[mid].getBoundingClientRect().top >= top - 0.5) high = mid;
-      else low = mid + 1;
-    }
-    const item = items[Math.min(low, items.length - 1)];
-    const key = item?.querySelector('[data-row]')?.getAttribute('data-row');
-    return item && key ? { key, offset: item.getBoundingClientRect().top - top } : null;
-  }
-
-  /** After a change of layout: the noted row back where it stood; with `reveal` then the open chat's row in sight beside it. */
-  private keepAnchor(anchor: { key: string; offset: number }, reveal: boolean): void {
-    const list = this.scroller()?.nativeElement;
-    const item = list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(anchor.key)}"]`)?.closest<HTMLElement>('.ml-item');
-    if (!list || !item) return;
-    const shift = item.getBoundingClientRect().top - (this.rowsTop(list) + anchor.offset);
-    if (Math.abs(shift) >= 1) list.scrollTop += Math.round(shift);
-    if (reveal) this.revealOpenRow();
   }
 
   /* ------------------------------------------------------------ the address */
@@ -799,7 +612,7 @@ export class InboxPage {
       if (fresh) {
         this.rows.set(page.items);
         this.nextCursor.set(page.nextCursor);
-        this.scroller()?.nativeElement.scrollTo({ top: 0 });
+        this.listView()?.toTop();
       } else {
         this.takeQuiet(page, limit);
       }
@@ -809,9 +622,8 @@ export class InboxPage {
       this.hitWords.set(this.searched);
       this.listError.set(null);
       this.ready.set(true);
-      this.watchMore();
-      /* A split that started with a chat open: its row once the rows are drawn. */
-      if (this.revealPending) afterNextRender(() => { if (this.revealOpenRow()) this.revealPending = false; }, { injector: this.injector });
+      /* The list looks at its sentinel anew, and a split that started with a chat open shows its row once it is drawn. */
+      this.listView()?.loaded();
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
       this.listError.set(messageOf(failure, 'De chats konden niet worden geladen.'));
@@ -834,11 +646,17 @@ export class InboxPage {
 
   /**
    * A background refresh's answer. One answer holds at most a hundred rows; a list scrolled further keeps its older
-   * rows under the fresh ones (they still follow the old cursor), so it never collapses under the reader.
+   * rows under the fresh ones (they still follow the old cursor), so it never collapses under the reader. A row the
+   * server did not change keeps its object (its view is not made again, web-architecture 6.2); a list whose order
+   * changed slides its rows to their new places (a chat that got mail goes to the top, 6.11).
    */
   private takeQuiet(page: ChatPage, limit: number): void {
     const shown = this.rows();
-    let items = page.items;
+    const before = new Map(shown.map((row) => [row.key, row]));
+    let items = page.items.map((row) => {
+      const was = before.get(row.key);
+      return was && sameRow(was, row) ? was : row;
+    });
     let cursor = page.nextCursor;
     const last = items[items.length - 1];
     if (shown.length > limit && cursor && last) {
@@ -850,8 +668,25 @@ export class InboxPage {
         cursor = this.nextCursor();
       }
     }
-    this.rows.set(this.withOpenRow(items));
-    this.nextCursor.set(cursor);
+    const next = this.withOpenRow(items);
+    if (next.length === shown.length && next.every((row, index) => row === shown[index])) {
+      this.nextCursor.set(cursor);
+      return;
+    }
+    const moved = next.length !== shown.length || next.some((row, index) => row.key !== shown[index]?.key);
+    const apply = (): void => {
+      this.rows.set(next);
+      this.nextCursor.set(cursor);
+    };
+    if (moved) this.reorder(apply);
+    else apply();
+  }
+
+  /** A change of the rows' order or number: the list slides the rows in sight (FLIP); without the list it just changes. */
+  private reorder(apply: () => void): void {
+    const list = this.listView();
+    if (list) list.flip(apply);
+    else apply();
   }
 
   async loadMore(): Promise<void> {
@@ -875,18 +710,24 @@ export class InboxPage {
     } finally {
       this.loadingMore.set(false);
       /* A short page can leave the sentinel in view, and the observer only tells when that changes: look again. */
-      if (added > 0) this.watchMore();
+      if (added > 0) this.listView()?.loaded();
     }
   }
 
-  /** Looks at the sentinel anew once the rows are drawn: an observer reports again when it starts to watch. */
-  private watchMore(): void {
-    afterNextRender(() => {
-      const sentinel = this.more()?.nativeElement;
-      if (!sentinel || !this.moreObserver) return;
-      this.moreObserver.unobserve(sentinel);
-      this.moreObserver.observe(sentinel);
-    }, { injector: this.injector });
+  /** The newest Meldingen chat, for the Meldingen row's line. */
+  private async peekNotices(): Promise<void> {
+    const asked = ++this.peekAsked;
+    try {
+      const page = await this.chats.list({ scope: 'notifications', filter: 'ALL', limit: 1 });
+      if (asked === this.peekAsked && !this.destroyed) this.peek.set(page.items[0] ?? null);
+    } catch { /* the row keeps the words it had */ }
+  }
+
+  /** A row, a found Meldingen chat or a found mail (at that mail): with two panes and a chat open it replaces, else it pushes. */
+  openRowChat(key: ChatKey, message: number | null = null): void {
+    void this.router.navigate(['/mail'], {
+      queryParams: { chat: key, m: message, kaart: null }, queryParamsHandling: 'merge', replaceUrl: this.rowReplaces(),
+    });
   }
 
   /** The question for the list in view; a search of the people's chats also asks for the Meldingen it finds (P03). */
@@ -983,15 +824,6 @@ export class InboxPage {
     return show === 'UNREAD' ? people?.unread ?? info.unreadChats ?? 0 : show === 'TO_ANSWER' ? people?.toAnswer ?? info.toAnswer ?? 0 : 0;
   }
 
-  /** The mark's size: 52 in the list, 44 in the open Duo's upright 288 list, 40 in compact (the reference's marks). */
-  readonly markSize = computed(() => (this.compact() ? 40 : this.layout.state() === 'duo-up' ? 44 : 52));
-
-  /** "Concept:" and the words of a chat's draft (kept on the device); the list follows every change of the drafts. */
-  draftOf(key: ChatKey): string | null {
-    this.drafts.version();
-    return this.drafts.preview(key);
-  }
-
   /** No mailbox yet, on a server that offers the example one (test, local): one press shows what the app does. */
   readonly addingDemo = signal(false);
 
@@ -1009,36 +841,7 @@ export class InboxPage {
     }
   }
 
-  /* ------------------------------------------------------------ rows */
-
-  /** Someone's mail that has waited more than two days for our answer: its time is tinted, here and on the phone. */
-  lateOf(row: ChatRow): boolean {
-    return row.toAnswer && row.kind === 'CONVERSATION' && row.lastDirection === 'IN' && this.store.now() - Date.parse(row.lastMessageAt) > LATE_MS;
-  }
-
-  timeOf(at: string): string {
-    return rowTime(at, this.store.now());
-  }
-
-  /** The first words after the subject; a subject the server made from them is not said twice ("Tot morgen! · Tot morgen!"). */
-  snipOf(row: ChatRow): string {
-    let snip = this.snips.get(row);
-    if (snip === undefined) {
-      snip = row.subject ? snippetAfterSubject(row.subject, row.snippet) : row.snippet ?? '';
-      this.snips.set(row, snip);
-    }
-    return snip;
-  }
-
-  /** "morgen", "ma 14 dec": the day a chat comes back by itself; a desk row shows a clock with it as its title, a phone row the day itself. */
-  reminderOf(row: ChatRow): string | null {
-    return reminderDay(row.reminderOn, this.store.now());
-  }
-
-  /** A handled chat says so where the list holds the others too: among search results, beside its open chat. */
-  pillOf(row: ChatRow): string | null {
-    return row.archived && this.show() !== 'ARCHIVED' ? 'Afgehandeld' : null;
-  }
+  /* ------------------------------------------------------------ the open chat */
 
   /** The open chat changed (read, Afgehandeld, a sent mail, a link): its row follows where it stands, and so do the counts. */
   chatChanged(row: ChatRow): void {
@@ -1122,6 +925,8 @@ export class InboxPage {
    */
   async archiveRow(row: ChatRow, archived: boolean): Promise<void> {
     const reads = archived && row.unread > 0;
+    /* Where the row stood: its undo puts it back there at once, as it was (unread too), before the server confirms. */
+    const index = this.rows().findIndex((entry) => entry.key === row.key);
     /* A read still waiting for this chat goes: it is handled again, or put back by hand. */
     this.dropRead(row.key);
     this.place(archived ? { ...row, archived: true, toAnswer: false, unread: 0 } : { ...row, archived: false }, false);
@@ -1140,6 +945,7 @@ export class InboxPage {
         text: `Afgehandeld · ${shortName(answer.chat.name || row.name)}`,
         undo: () => {
           this.dropRead(row.key);
+          this.restoreRow(row, index);
           void this.undoArchive(row.key, answer.undo);
         },
       });
@@ -1162,6 +968,17 @@ export class InboxPage {
       if (this.destroyed) void this.store.poll();
       else this.place(next);
     } catch { /* the chat stays unread: Ongelezen still lists it */ }
+  }
+
+  /** Afgehandeld taken back: the row as it was, at the place it left (the server's answer follows with a quiet refresh). */
+  private restoreRow(row: ChatRow, index: number): void {
+    if (index < 0 || !this.fits(row)) return;
+    const rows = this.rows();
+    if (rows.some((entry) => entry.key === row.key)) {
+      this.rows.set(rows.map((entry) => (entry.key === row.key ? row : entry)));
+      return;
+    }
+    this.reorder(() => this.rows.update((list) => [...list.slice(0, index), row, ...list.slice(index)]));
   }
 
   private dropRead(key: ChatKey): void {
@@ -1191,18 +1008,26 @@ export class InboxPage {
   toggleRead(row: ChatRow): void {
     /* Read or unread by hand wins over the read Afgehandeld still has waiting. */
     this.dropRead(row.key);
-    void this.act(() => this.chats.setRead(row.key, row.unread > 0));
+    const read = row.unread > 0;
+    void this.act(row, { ...row, unread: read ? 0 : 1 }, () => this.chats.setRead(row.key, read), read ? 'Als gelezen markeren is niet gelukt.' : 'Als ongelezen markeren is niet gelukt.');
   }
 
   toggleStar(row: ChatRow): void {
-    void this.act(() => this.chats.setStarred(row.key, !row.starred));
+    void this.act(row, { ...row, starred: !row.starred }, () => this.chats.setStarred(row.key, !row.starred), 'De ster is niet gelukt.');
   }
 
-  private async act(action: () => Promise<ChatRow>): Promise<void> {
+  /**
+   * Read, ster, herinner from the list (web-architecture 6.11): the row changes at once (it leaves a view it no longer
+   * fits), the server's answer follows; a refusal puts the row back as it was, with one line.
+   */
+  private async act(row: ChatRow, next: ChatRow, action: () => Promise<ChatRow>, failed: string): Promise<void> {
+    const index = this.rows().findIndex((entry) => entry.key === row.key);
+    this.place(next, false);
     try {
       this.place(await action());
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Dat is niet gelukt.'), 'err');
+      this.restoreRow(row, index);
+      this.ui.toast(messageOf(failure, failed), 'err');
     }
   }
 
@@ -1214,18 +1039,14 @@ export class InboxPage {
   private place(row: ChatRow, settled = true): void {
     const reading = row.key === this.chatKey();
     const stays = this.fits(row) || (reading && this.beside());
-    this.rows.update((rows) => (stays ? rows.map((entry) => (entry.key === row.key ? row : entry)) : rows.filter((entry) => entry.key !== row.key)));
+    if (stays) this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
+    else if (this.rows().some((entry) => entry.key === row.key)) this.reorder(() => this.rows.update((rows) => rows.filter((entry) => entry.key !== row.key)));
     if (!settled) return;
     if (reading) {
       this.openFallback.set(row);
       void this.chatView()?.refresh();
     }
     void this.store.poll();
-  }
-
-  /** A full swipe to the right: Afgehandeld, the house's "done" side; on a handled chat it puts it back. */
-  swiped(row: ChatRow, side: 'start' | 'end'): void {
-    if (side === 'start') void this.archiveRow(row, !row.archived);
   }
 
   /**
@@ -1236,7 +1057,7 @@ export class InboxPage {
     if (event?.type === 'contextmenu' && getSelection()?.toString()) return;
     event?.preventDefault();
     const at: Element | { x: number; y: number } = event && event.type === 'contextmenu' ? { x: event.clientX, y: event.clientY }
-      : anchor ?? this.host.nativeElement.querySelector(`[data-row="${CSS.escape(row.key)}"]`) ?? { x: 24, y: 120 };
+      : anchor ?? document.querySelector(`app-mail-chat-list [data-row="${CSS.escape(row.key)}"]`) ?? { x: 24, y: 120 };
     const id = await this.overlay.menu({ items: this.rowMenuItems(row), anchor: at, title: row.name });
     if (id) this.pickRowMenu(row, id);
   }
@@ -1254,6 +1075,8 @@ export class InboxPage {
         children: this.reminderItems(row).map((item) => ({ ...item, id: `remind:${item.id}` })),
       });
     }
+    /* The relation card beside the chat (an address without a relation: who it may be, and Koppelen). */
+    if (row.kind === 'CONVERSATION') items.push({ id: 'card', label: 'Relatiekaart', iconName: 'card', divider: true });
     return items;
   }
 
@@ -1264,6 +1087,11 @@ export class InboxPage {
     else if (id === 'read') this.toggleRead(row);
     else if (id === 'star') this.toggleStar(row);
     else if (id.startsWith('remind:')) this.pickReminder(row, id.slice('remind:'.length));
+    else if (id === 'card') {
+      void this.router.navigate(['/mail'], {
+        queryParams: { chat: row.key, m: null, kaart: 1 }, queryParamsHandling: 'merge', replaceUrl: this.rowReplaces() && this.beside(),
+      });
+    }
   }
 
   /** "Herinner mij": the days the chat can come back on, the chosen one ticked; a set day can be taken away. */
@@ -1278,7 +1106,9 @@ export class InboxPage {
   /** A day, or 'none': taking a reminder away brings the chat back to "Te beantwoorden" on a server with `fast` (decision 14). */
   pickReminder(row: ChatRow, id: string): void {
     const off = id === 'none';
-    void this.act(() => this.chats.setReminder(row.key, off ? null : id, { reopen: off && this.store.can('fast') }));
+    const reopen = off && this.store.can('fast');
+    const next: ChatRow = { ...row, reminderOn: off ? null : id, toAnswer: reopen ? true : row.toAnswer };
+    void this.act(row, next, () => this.chats.setReminder(row.key, off ? null : id, { reopen }), 'De herinnering is niet gelukt.');
   }
 
   /* ------------------------------------------------------------ the head's menu and the kinds */
@@ -1345,40 +1175,34 @@ export class InboxPage {
     void this.router.navigate(['/mail'], { queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  /* ------------------------------------------------------------ search (touch: the search field takes the head's place) */
-
-  openSearch(): void {
-    this.searchOpen.set(true);
-    afterNextRender(() => this.searchField()?.nativeElement.focus(), { injector: this.injector });
-  }
-
-  closeSearch(): void {
-    this.searchOpen.set(false);
-    if (this.query()) this.search('');
-  }
-
-  /* ------------------------------------------------------------ keys (desk) */
+  /* ------------------------------------------------------------ keys (a pointer, web-architecture 6.9) */
 
   /**
-   * J/K walk the list, R goes to the writing bar, E marks Afgehandeld, U turns read and unread, C starts a new
-   * message, "/" goes to the search, Esc closes the relation card: only on a desk, never while typing or under a sheet
-   * (a menu of the overlay layer and the reader take their own Esc first).
+   * J/K open the next or previous chat (beside an open chat it replaces it: Back never walks through chats); ↓ and ↑ walk
+   * the rows while one has the focus (the list's own keys; Enter opens it); E marks Afgehandeld and U read or unread, the
+   * row in focus or else the open chat; C starts a new message; R goes to the writing bar; "/" to the search. Esc closes,
+   * in this order: an open menu and the reader (they take their own Esc first), the relation card, the search. With a
+   * pointer only (a narrow desk window too), never while typing or under a sheet.
    */
   @HostListener('window:keydown', ['$event'])
   onKey(event: KeyboardEvent): void {
-    if (!this.desktop.active() || event.defaultPrevented || event.altKey) return;
+    if (!(this.desktop.active() || this.layout.pointer()) || event.defaultPrevented || event.altKey) return;
     const context = keyContext(event, null);
-    if (context.typing || context.overlayOpen || context.mod) return;
+    if (context.typing || context.overlayOpen || context.mod || this.overlay.anyOpen()) return;
     if (event.key === 'Escape') {
-      /* The card beside the chat, or over it on a laptop (web-architecture 8.1: Esc or its cross). */
-      if (this.cardOpen() && !this.overlay.anyOpen()) {
+      if (this.cardOpen()) {
         event.preventDefault();
         this.closeCard();
+      } else if (this.query()) {
+        event.preventDefault();
+        this.search('');
       }
       return;
     }
     const key = event.key.toLowerCase();
-    const open = this.openRow();
+    /* A row the arrow keys walked to (its link has the focus) is what E and U act on. */
+    const focused = (event.target as Element | null)?.closest?.('a.ml-row[data-row]')?.getAttribute('data-row') ?? null;
+    const target = (focused !== null ? this.rows().find((row) => row.key === focused) : null) ?? this.openRow();
     if (key === 'j' || key === 'k') {
       const rows = this.rows();
       if (!rows.length) return;
@@ -1387,48 +1211,30 @@ export class InboxPage {
       const next = Math.min(rows.length - 1, Math.max(0, at >= 0 ? at + (key === 'j' ? 1 : -1) : this.lastIndex - (key === 'j' ? 0 : 1)));
       if (next === at) return;
       event.preventDefault();
-      /* As a row's tap: beside an open chat the next one replaces it, so Back never walks through the chats (decision 25). */
-      void this.router.navigate(['/mail'], { queryParams: { chat: rows[next].key, m: null, kaart: null }, queryParamsHandling: 'merge', replaceUrl: this.rowReplaces() });
-      afterNextRender(() => this.host.nativeElement.querySelector(`[data-row="${CSS.escape(rows[next].key)}"]`)?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+      this.lastIndex = next;
+      this.openRowChat(rows[next].key);
+      this.listView()?.bringIntoView(rows[next].key);
     } else if (key === 'r' && this.chatView()) {
       event.preventDefault();
       this.chatView()?.focusComposer();
-    } else if (key === 'e' && this.chatView() && !open?.archived) {
+    } else if (key === 'e' && target) {
       event.preventDefault();
-      void this.chatView()?.archive();
-    } else if (key === 'u' && open) {
+      if (focused === null && this.chatView() && target.key === this.chatKey()) {
+        if (!target.archived) void this.chatView()?.archive();
+      } else {
+        void this.archiveRow(target, !target.archived);
+      }
+    } else if (key === 'u' && target) {
       event.preventDefault();
-      this.toggleRead(open);
+      this.toggleRead(target);
     } else if (key === 'c' && this.hasMailbox()) {
       event.preventDefault();
       this.store.compose();
     } else if (key === '/') {
-      const field = this.host.nativeElement.querySelector<HTMLInputElement>('[data-page-search]');
-      if (!field) return;
       event.preventDefault();
-      field.focus();
-      field.select();
+      this.listView()?.focusSearch();
     }
   }
-}
-
-/**
- * Scrolls a sideways chip row so its pressed view chip stands whole in sight, the row's inset beside it. Only the row
- * moves (never the page, as scrollIntoView could); a chip in sight already leaves it as it is.
- */
-function revealPressed(row: HTMLElement): void {
-  const chip = row.querySelector<HTMLElement>('[data-view][aria-pressed="true"]');
-  if (!chip || row.scrollWidth <= row.clientWidth) return;
-  const box = row.getBoundingClientRect();
-  const rect = chip.getBoundingClientRect();
-  const inset = 16;
-  if (rect.right > box.right - inset) row.scrollLeft += Math.ceil(rect.right - box.right + inset);
-  else if (rect.left < box.left + inset) row.scrollLeft -= Math.ceil(box.left + inset - rect.left);
-}
-
-/** Marks a sideways chip row that has more to its right (.is-cut: its end fades), as it stands now. */
-function markCut(row: HTMLElement): void {
-  row.classList.toggle('is-cut', Math.ceil(row.scrollLeft + row.clientWidth) < row.scrollWidth - 1);
 }
 
 /** The conversation of an old /mail/<id> address; null for today's /mail. */
