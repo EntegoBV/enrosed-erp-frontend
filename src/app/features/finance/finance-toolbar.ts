@@ -10,6 +10,7 @@ import { cashTotalOf } from './finance-metrics';
 import { FinanceSectionApi } from './finance-section';
 import { FINANCE_TABS, financeNavOf } from './finance-sections';
 import { FinanceState } from './finance-state';
+import { InvoiceReadingState } from './invoice-reading-state';
 import { OdooSyncState } from './odoo-sync-state';
 
 type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 'party' | 'fair' | 'sync';
@@ -94,6 +95,7 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
   `,
 })
 export class FinanceToolbar {
+  private readonly reading = inject(InvoiceReadingState);
   readonly state = inject(FinanceState);
   readonly sync = inject(OdooSyncState);
   readonly section = input<FinanceSectionApi | null>(null);
@@ -245,7 +247,8 @@ export class FinanceToolbar {
     const input = event.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (files.length) this.state.openCost(null, files);
+    /* Read like a drop (one file prefilled, several in Facturen lezen); without reading the cost opens as before. */
+    if (files.length) void this.reading.handleFiles(files);
   }
 
   newMenu(event: MouseEvent): void {

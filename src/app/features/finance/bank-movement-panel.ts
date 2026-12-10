@@ -11,6 +11,7 @@ import { SwipeActions } from '../../shared/swipe-actions';
 import { EurPipe } from '../../shared/pipes';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { FinanceState } from './finance-state';
+import { InvoiceReadingState } from './invoice-reading-state';
 import { bankAccountKey } from './bank-reconciliation';
 import { bankTextOf, type BankText } from './bank-text';
 import { dayMonthYear, signedEur as signedMoney } from './finance-format';
@@ -611,10 +612,17 @@ export class BankMovementPanel {
    * detail stays open behind it, so a cancelled sheet leaves it as it was.
    */
   async uploadOwnInvoice(): Promise<void> {
-    const bank = this.selected(); if (!bank || bank.amountEur >= 0 || this.busy()) return;
+    const bank = this.selected(); if (!bank || bank.amountEur >= 0 || this.busy() || this.ownReading()) return;
     const files = await this.state.pickFiles();
-    if (this.selected()?.id === bank.id) this.state.openCostFromBank(bank, {}, files);
+    if (this.selected()?.id !== bank.id) return;
+    /* Read first (2026-12-10): the cost opens prefilled, or the detail recommends the container or the existing cost. */
+    if (this.reading && files.length) await this.reading.readForLine(bank, files);
+    else this.state.openCostFromBank(bank, {}, files);
   }
+  /** Reads invoices with Claude (provided by CostsPage); absent elsewhere. */
+  protected readonly reading = inject(InvoiceReadingState, { optional: true });
+  /** This transaction's own invoice is being read ("Lezen…" on its upload button). */
+  readonly ownReading = computed(() => { const id = this.selected()?.id; return id != null && this.reading?.lineBusy() === id; });
   async linkLocalDocument(): Promise<void> {
     const bank = this.selected(), target = this.localDocument(); if (!bank || !target || !this.canLinkLocal()) return;
     const amount = parsePurchasePaymentAmount(this.purchaseAmountInput()), currency = this.purchaseCurrency();

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { FinanceApi, type CostOdooSource } from '../../core/api/finance-api';
 import { messageOf } from '../../core/api/errors';
 import { CompanyCost, VatRegime } from '../../core/api/models';
+import { AiFillNoteBanner, type AiFillNote } from '../../shared/ai-fill-note';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
 import { bankTransactionDay } from '../../shared/bank-transaction-options';
@@ -29,6 +30,9 @@ import { rankParties } from './party-suggestions';
 import type { PartyCandidate } from './party-suggestions';
 import { VatChoice } from './vat-choice';
 import { duplicateCandidates } from './cost-suggestions';
+import { InvoiceReadingState } from './invoice-reading-state';
+import type { PartyFacts } from './invoice-reading-state';
+import type { InvoiceProposal } from './invoice-match';
 
 type AmountMode = 'excl' | 'incl';
 
@@ -40,10 +44,11 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
 @Component({
   selector: 'app-cost-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Sheet, DateField, EurPipe, DateNlPipe, Icon, VatChoice, Segmented, PartyField, CostRegimeFields, BankTransactionPicker],
+  imports: [FormsModule, RouterLink, Sheet, DateField, EurPipe, DateNlPipe, Icon, VatChoice, Segmented, PartyField, CostRegimeFields, BankTransactionPicker, AiFillNoteBanner],
   template: `
     <app-sheet variant="ios" [title]="draft().id ? 'Kost bewerken' : 'Kost boeken'" [wide]="true" (closed)="close()">
       <div body class="fin-sheet fin-form">
+        @if (sheetReading() || aiNote() || aiFailed()) { <app-ai-fill-note class="fin-field--wide" [note]="aiNote()" [reading]="sheetReading()" [failed]="aiFailed()" /> }
         @if (bankCreatePending()) {
           @if (state.costBankCreateConflict(); as conflict) {
             <p class="fin-error fin-field--wide" role="alert">{{ conflict }} <button class="fin-inline-btn" type="button" [disabled]="state.saving()" (click)="state.reviewCostBankConflict()">Banktransactie vernieuwen en bekijken</button></p>
@@ -51,7 +56,11 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
         }
         <fieldset [disabled]="bankCreatePending()" style="display:contents" aria-label="Kostgegevens">
         @if (bankOrigin(); as bank) {
-          <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}. Datum en mededeling zijn overgenomen van de bank: controleer de factuurdatum en het factuurnummer. Kies de btw-regeling en het percentage volgens je factuur of bon.</p>
+          @if (aiNote()) {
+            <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}.</p>
+          } @else {
+            <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}. Datum en mededeling zijn overgenomen van de bank: controleer de factuurdatum en het factuurnummer. Kies de btw-regeling en het percentage volgens je factuur of bon.</p>
+          }
         }
         @if (pendingNote(); as note) { <p class="fin-hint fin-field--wide">{{ note }}</p> }
         @if (draft().recurringCostId) {
@@ -65,7 +74,7 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
         </div> }
         <label class="fin-amount fin-field--wide">
           <span class="fin-sr">{{ amountLabel() }}</span><i aria-hidden="true">€</i>
-          <input type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" [attr.data-initial-focus]="draft().id ? null : ''"
+          <input type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" [attr.data-initial-focus]="draft().id ? null : ''" [class.is-ai]="ai('amountExclEur') || ai('amountInclEur')"
                  [readOnly]="sourceLocked()" [ngModel]="amount() || null" (ngModelChange)="setAmount(+($event || 0))" />
         </label>
         @if (amountNote(); as note) { <p class="fin-hint fin-field--wide">{{ note }}</p> }
@@ -76,9 +85,9 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
           @if (vatShown() && (!sourceLocked() || reverseCharge())) {
             <div class="fin-field fin-field--wide fin-field--stack"><span>Btw</span>
               @if (bankOrigin()) {
-                <input class="input" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="Kies het percentage" aria-label="Btw-percentage volgens factuur"
+                <input class="input" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="Kies het percentage" aria-label="Btw-percentage volgens factuur" [class.is-ai]="ai('vatPct')"
                   [ngModel]="draft().vatPct" (ngModelChange)="setVat($event === null || $event === '' ? null : +$event)" />
-              } @else { <app-vat-choice [value]="draft().vatPct" (changed)="setVat($event)" /> }
+              } @else { <app-vat-choice [class.is-ai]="ai('vatPct')" [value]="draft().vatPct" (changed)="setVat($event)" /> }
               <span class="fin-hint">
                 @if (bankOrigin() && draft().vatPct == null) { Het bankbedrag bevat geen btw-informatie. Neem het percentage over van je factuur. }
                 @else if (reverseCharge()) { btw verlegd {{ draft().vatPct ?? 0 }} % · <b>{{ vatOf(draft()) | eur }}</b> · niet aan de leverancier, wel in de aangifte }
@@ -87,21 +96,21 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
                 @else { Incl. btw: <b>{{ cashTotalOf(draft()) | eur }}</b> }
               </span></div>
           }
-          <details app-cost-regime-fields class="fin-disclosure fin-field--wide" [(open)]="regimeOpen" [value]="draft()" [category]="draft().category" [amountExclEur]="draft().amountExclEur"
+          <details app-cost-regime-fields class="fin-disclosure fin-field--wide" [class.is-ai]="ai('vatRegime')" [(open)]="regimeOpen" [value]="draft()" [category]="draft().category" [amountExclEur]="draft().amountExclEur"
                    [countries]="state.countryChoices()" [date]="draft().date" [note]="derivedHint()" (changed)="applyRegime($event)"></details>
         </div>
         <div class="fin-group" [class.ios-group]="!state.desk()">
           <label class="fin-field fin-field--wide"><span class="req">Omschrijving</span>
-            <input class="input" placeholder="bijv. Standhuur TICA oktober" [ngModel]="draft().description" (ngModelChange)="patch({ description: $event })" /></label>
+            <input class="input" placeholder="bijv. Standhuur TICA oktober" [class.is-ai]="ai('description')" [ngModel]="draft().description" (ngModelChange)="patch({ description: $event })" /></label>
           <div class="fin-field"><span class="req">{{ dateLabel() }}</span>
-            @if (sourceLocked()) { <span>{{ draft().date | dateNl }}</span> } @else { <app-date-field fieldId="k-date" [value]="draft().date" (valueChange)="patch({ date: $event })" /> }</div>
+            @if (sourceLocked()) { <span>{{ draft().date | dateNl }}</span> } @else { <app-date-field fieldId="k-date" [class.is-ai]="ai('date')" [value]="draft().date" (valueChange)="patch({ date: $event })" /> }</div>
           @if (state.cashRound()) {
-            <div class="fin-field"><span>Vervalt op</span><app-date-field fieldId="k-due" [value]="draft().dueDate ?? ''" (valueChange)="patch({ dueDate: $event || null }); state.costDueError.set('')" />
+            <div class="fin-field"><span>Vervalt op</span><app-date-field fieldId="k-due" [class.is-ai]="ai('dueDate')" [value]="draft().dueDate ?? ''" (valueChange)="patch({ dueDate: $event || null }); state.costDueError.set('')" />
               <small class="fin-hint">Leeg = de kostdatum telt in de kaslijn</small>
               @if (dueProblem() || state.costDueError(); as problem) { <small class="fin-error" role="alert">{{ problem }}</small> }</div>
           }
           <label class="fin-field"><span class="req">Categorie</span>
-            <select class="select" [ngModel]="categoryChoice()" (ngModelChange)="pickCategory($event)">
+            <select class="select" [class.is-ai]="ai('category')" [ngModel]="categoryChoice()" (ngModelChange)="pickCategory($event)">
               @for (category of categories(); track category.code) { <option [value]="category.code">{{ category.label }}</option> }
               <option value="__other__">Eigen categorie…</option>
             </select>
@@ -133,11 +142,11 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
               }
             </select></label>
           <div class="fin-field fin-field--combo"><span><label for="k-party">Aan wie</label></span>
-            @if (sourceLocked()) { <span>{{ draft().party }}</span> } @else { <app-party-field fieldId="k-party" placeholder="bijv. TICA Trends & Trade" [value]="draft().party ?? ''" [candidates]="state.partySuggestions()" [maxlength]="200"
+            @if (sourceLocked()) { <span>{{ draft().party }}</span> } @else { <app-party-field fieldId="k-party" [class.is-ai]="ai('party')" placeholder="bijv. TICA Trends & Trade" [value]="draft().party ?? ''" [candidates]="state.partySuggestions()" [maxlength]="200"
                              (valueChange)="typeParty($event)" (picked)="pickParty($event)" (committed)="commitParty()" /> }
             @if (newParty()) { <span class="fin-hint">Nieuw: komt na het boeken in de lijst Aan wie.</span> }</div>
           <label class="fin-field"><span>Factuurnummer</span>
-            <input class="input" [readOnly]="sourceLocked()" [ngModel]="draft().reference" (ngModelChange)="patch({ reference: $event })" /></label>
+            <input class="input" [readOnly]="sourceLocked()" [class.is-ai]="ai('reference')" [ngModel]="draft().reference" (ngModelChange)="patch({ reference: $event })" /></label>
         </div>
         @if (filledFrom(); as filled) {
           <p class="fin-hint fin-field--wide">Categorie, btw en {{ filled.regime ? 'btw-regeling' : 'kanaal' }} overgenomen {{ filled.party.stored ? 'uit de lijst Aan wie voor' : 'van je vorige kost aan' }} {{ filled.party.name }}.</p>
@@ -220,6 +229,10 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
       </div>
     </app-sheet>
   `,
+  styles: `
+    .is-ai { background-color: color-mix(in srgb, var(--rose-soft, #fbeee9) 60%, var(--surface, #fff)) !important; }
+    app-date-field.is-ai, app-party-field.is-ai, app-vat-choice.is-ai, details.is-ai { border-radius: 10px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--rose, #b5654f) 20%, transparent); }
+  `,
 })
 export class CostSheet {
   readonly state = inject(FinanceState);
@@ -247,6 +260,24 @@ export class CostSheet {
   readonly abs = Math.abs;
   readonly vatOf = vatOf;
   readonly draft = linkedSignal<CompanyCost>(() => this.state.costDraft() ?? blankCost(this.state.today()));
+
+  /* A read invoice (2026-12-10): the banner and the tinted fields of the reading the sheet opened with, or of a file read here. */
+  private readonly reading = inject(InvoiceReadingState, { optional: true });
+  private readonly entry = this.reading?.noteFor(this.state.costDraft()) ?? null;
+  /** The draft as the sheet opened: a field still equal to it is untouched and may take what a reading says. */
+  private readonly initial = this.draft();
+  readonly localNote = signal<AiFillNote | null>(null);
+  readonly localFailed = signal<string | null>(null);
+  readonly sheetReading = signal(false);
+  readonly aiNote = computed(() => this.localNote() ?? this.entry?.note ?? null);
+  readonly aiFailed = computed(() => this.localFailed() ?? (this.localNote() ? null : this.entry?.failed ?? null));
+  /** The fields the reading filled; a field leaves the set when it is edited. */
+  readonly aiMarks = signal<ReadonlySet<string>>(this.entry?.filled ?? new Set<string>());
+  ai(field: string): boolean { return this.aiMarks().has(field); }
+  /** What a new name learns from the invoice after the save. */
+  private learn: PartyFacts | null = this.entry?.learn ?? null;
+  /** A sheet opened from a reading, or one that read a file already, does not read again. */
+  private readTried = !!this.entry?.note;
   /** Excl. for a new cost; incl. when the cost being edited was entered that way. */
   readonly mode = signal<AmountMode>(storedIncl(this.draft()) ? 'incl' : 'excl');
   /** The figure in the field: what was typed, in the active mode. */
@@ -382,9 +413,16 @@ export class CostSheet {
   readonly bankCreatePending = computed(() => !this.draft().id && this.state.costBankCreatePending()?.line.id === this.selectedBank()?.id && !!this.state.costBankCreatePending());
 
   patch(changes: Partial<CompanyCost>): void {
+    const before = this.draft();
     this.draft.update((draft) => ({ ...draft, ...changes, ...(this.sourceLocked() ? {
       date: draft.date, party: draft.party, reference: draft.reference, amountExclEur: draft.amountExclEur, amountInclEur: draft.amountInclEur,
     } : {}) }));
+    const marks = this.aiMarks();
+    if (marks.size) {
+      const after = this.draft() as unknown as Record<string, unknown>, was = before as unknown as Record<string, unknown>;
+      const kept = [...marks].filter((field) => after[field] === was[field]);
+      if (kept.length !== marks.size) this.aiMarks.set(new Set(kept));
+    }
   }
 
   /* ---- amount: the typed figure is kept, the other side follows */
@@ -596,7 +634,60 @@ export class CostSheet {
     if (!files.length) return;
     const id = this.draft().id;
     if (id) void this.state.attach(id, files);
-    else this.pending.update((queue) => [...queue, ...files]);
+    else {
+      this.pending.update((queue) => [...queue, ...files]);
+      void this.readInSheet(files);
+    }
+  }
+
+  /**
+   * A file dropped, picked or photographed into a new cost that no reading filled yet: the first readable one is read
+   * and fills only the fields nobody touched since the sheet opened. The bank is never chosen from here.
+   */
+  private async readInSheet(files: File[]): Promise<void> {
+    const reading = this.reading;
+    const file = files.find((row) => reading?.readable(row));
+    if (!reading || !file || this.readTried || this.draft().id || this.bankCreatePending()) return;
+    this.readTried = true;
+    this.localFailed.set(null);
+    this.sheetReading.set(true);
+    const result = await reading.read(file);
+    this.sheetReading.set(false);
+    if (this.draft().id || this.state.costDraft() === null) return;
+    if ('failed' in result) { this.localFailed.set(result.failed); return; }
+    const proposal = reading.propose(result.reading);
+    this.applyProposal(proposal, file.name);
+    this.learn = reading.learnable(proposal);
+  }
+
+  private applyProposal(proposal: InvoiceProposal, fileName: string): void {
+    const fill = proposal.costDraft, start = this.initial;
+    const untouched = (key: keyof CompanyCost): boolean => this.draft()[key] === start[key];
+    const applied = new Set<string>();
+    const simple: (keyof CompanyCost)[] = ['date', 'dueDate', 'reference', 'description', 'party', 'salesChannel', ...(this.customCategory() ? [] : ['category' as const])];
+    const patch: Partial<CompanyCost> = {};
+    for (const key of simple) {
+      if (fill[key] === undefined || !untouched(key)) continue;
+      (patch as Record<string, unknown>)[key] = fill[key];
+      applied.add(key);
+    }
+    if (applied.size) this.patch(patch);
+    if (fill.vatRegime && !this.regimeTouched && untouched('vatRegime') && untouched('supplierCountry')) {
+      this.writeRegime({ vatRegime: fill.vatRegime, vatRegimeConfirmed: fill.vatRegimeConfirmed ?? false, ...(fill.supplierCountry ? { supplierCountry: fill.supplierCountry } : {}) });
+      applied.add('vatRegime');
+      if (!fill.vatRegimeConfirmed) this.regimeOpen.set(true);
+    }
+    if ((fill.amountExclEur !== undefined || fill.amountInclEur !== undefined) && untouched('amountExclEur') && untouched('amountInclEur') && untouched('vatPct')) {
+      const incl = fill.amountInclEur ?? null;
+      this.patch({ amountExclEur: fill.amountExclEur ?? 0, amountInclEur: incl, vatPct: fill.vatPct ?? null });
+      this.mode.set(incl !== null && incl > 0 ? 'incl' : 'excl');
+      this.typedIncl = this.mode() === 'incl';
+      this.totalKept = false;
+      for (const key of ['amountExclEur', 'amountInclEur', 'vatPct']) if (proposal.filled.has(key)) applied.add(key);
+    }
+    if (!proposal.bankLine && fill.paidOn && untouched('paidOn')) { this.patch({ paidOn: fill.paidOn }); applied.add('paidOn'); }
+    this.aiMarks.set(new Set([...applied].filter((key) => proposal.filled.has(key))));
+    this.localNote.set({ fileName, reasons: proposal.reasons, warnings: proposal.warnings });
   }
 
   dragOver(event: DragEvent): void {
@@ -635,6 +726,7 @@ export class CostSheet {
     const saved = await this.state.saveCost({ ...this.draft(), ...(bank ? { paidOn: bankTransactionDay(bank) } : {}) }, { bankTransaction: bank });
     if (saved?.id && files.length) void this.state.attach(saved.id, files);
     if (saved) this.state.costFiles.set([]);
+    if (saved && this.reading) void this.reading.afterCostSaved(saved, this.learn, this.entry?.batchRow ?? null);
   }
 
   pickCategory(value: string): void {

@@ -8,7 +8,7 @@ import { SourcingApi } from '../../core/api/sourcing-api';
 import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { Sheet } from '../../shared/ui';
-import { invoiceCoverage, invoiceDocumentKind, invoiceFileText, invoiceLine, payeeInvoices, viaSupplier } from '../purchasing/purchase-invoices';
+import { invoiceCoverage, invoiceFileText, invoiceLine, payeeInvoices, viaSupplier } from '../purchasing/purchase-invoices';
 import { PurchaseInvoiceSheet, type InvoiceSheetAction, type InvoiceSheetSubmit } from '../purchasing/purchase-invoice-sheet';
 import { surplusQuestion } from '../purchasing/purchase-payment-links';
 import { BankAllocationSteps } from './bank-allocation-steps';
@@ -23,12 +23,15 @@ import { BankMatchState } from './bank-match-state';
 import { CLASSIFICATION_LABEL } from './cash-forecast';
 import { dayMonth as ddmm } from './cash-format';
 import { ContainerSplit } from './container-split';
+import { agreedByPayee, invoiceEurAt, saveContainerInvoice } from './container-invoice-save';
 import { dayMonth, dayMonthYear, signedEur as signedMoney } from './finance-format';
 import { containerName } from '../purchasing/container-name';
 import { SERVER_PENDING } from './finance-state';
 import { feePaymentPart, goodsAfterFee } from './transaction-fees';
 import type { FeeCard } from './transaction-fees';
-import { imageAsPdf } from '../../shared/image-to-pdf';
+import { AI_READS } from '../../shared/ai-fill-note';
+import type { BankAllocationTarget } from './bank-allocation-targets';
+import type { LineAdvice } from './invoice-reading-state';
 
 const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const WEEKDAY_LONG = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -81,7 +84,8 @@ interface InvoiceBlock {
   host: { style: 'display: contents' },
   template: `
     @if (state.desk()) {
-      <div class="fin-txd">
+      <div class="fin-txd fin-txd--drop" (dragover)="detailDragOver($event)" (dragleave)="detailDragLeave($event)" (drop)="detailDrop($event)">
+        @if (detailDropping()) { <div class="wk-drop">{{ dropText() }}</div> }
         <header class="wk-inspector__head fin-txd__head">
           <span class="fin-txd__position">{{ positionText() }}</span>
           @if (position(); as pos) {
@@ -125,6 +129,32 @@ interface InvoiceBlock {
           <!-- The phone row has no ⋯ any more: every line action (Intrekken too) is here, the sheet's own ⋯ at the top right (critique B6). -->
           @if (!state.desk()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
         </section>
+
+        @if (advice(); as tip) {
+          <!-- A read invoice of this transaction that is a container's or already a cost (2026-12-10): a recommendation, never a link by itself. -->
+          <section class="wk-section" aria-label="Aanbeveling uit de factuur">
+            <div class="fin-txd__match">
+              <div class="fin-txd__match-head"><b>{{ adviceTitle(tip) }}</b><button class="wk-link" type="button" aria-label="Aanbeveling sluiten" (click)="dismissAdvice()">Sluiten</button></div>
+              <span class="fin-hint">Uit {{ tip.fileName }}</span>
+              @if (tip.proposal.reasons.length) { <div class="fin-txd__reasons">@for (reason of tip.proposal.reasons; track reason) { <span class="wk-pill wk-pill--outline">{{ reason }}</span> }</div> }
+              @for (warning of adviceWarnings(tip, row); track warning) { <p class="fin-hint fin-hint--warn">{{ warning }}</p> }
+              @if (tip.linking) {
+                <p class="fin-hint">Controleer hieronder en koppel. Daarna opent Factuur toevoegen met deze factuur.</p>
+              } @else {
+                <div class="fin-txd__ai-actions">
+                  @if (tip.kind === 'container') {
+                    @if (adviceTarget(tip, row); as target) { <button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" [disabled]="busy()" (click)="adviceLink(tip, target)">Als containerbetaling koppelen</button> }
+                    @else { <button class="wk-btn wk-btn--sm btn" type="button" [disabled]="invoiceBusy()" (click)="adviceInvoiceOnly(tip)">Factuur bij {{ tip.proposal.container?.orderNumber }} zetten</button> }
+                  } @else {
+                    <button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" [disabled]="busy()" (click)="adviceLinkCost(tip, row)">Die kost koppelen</button>
+                  }
+                  <button class="wk-link" type="button" (click)="adviceAsCost(tip, row)">{{ tip.kind === 'container' ? 'Toch als kost boeken' : 'Toch als nieuwe kost' }}</button>
+                </div>
+              }
+              <details class="fin-txd__details"><summary>Wat leest de AI?</summary><p class="fin-hint">{{ aiReads }}</p></details>
+            </div>
+          </section>
+        }
 
         @switch (status()) {
           @case ('BOOKED') {
@@ -171,7 +201,7 @@ interface InvoiceBlock {
                   }
                   @if (block.missing || block.add) {
                     <p class="fin-txd__line fin-txd__invoice">@if (block.missing) { <span>{{ block.missing }}</span> }
-                      @if (block.add) { <button class="wk-link" type="button" [disabled]="invoiceBusy()" (click)="addInvoice(block)">Factuur toevoegen…</button> }</p>
+                      @if (block.add) { <button class="wk-link" type="button" [disabled]="invoiceBusy() || invoiceReading()" (click)="addInvoice(block)">{{ invoiceReading() ? 'Factuur lezen…' : 'Factuur toevoegen…' }}</button> }</p>
                   }
                 }
               </section>
@@ -664,21 +694,134 @@ export class TransactionDetail extends BankMovementPanel {
   readonly invoiceBusy = signal(false);
   readonly invoicingView = computed(() => { const open = this.invoicing(); return open ? this.state.purchaseViews().find((view) => view.order.id === open.orderId) ?? null : null; });
   /** The Afspraak per payee for the sheet's comparison; Bijkomende kosten have none. */
-  readonly invoicingAgreed = computed<Partial<Record<Payee, number | null>>>(() => Object.fromEntries((this.invoicingView()?.reconciliation?.streams ?? [])
-    .map((stream) => [stream.payee, stream.payee === 'OTHER' ? null : stream.plannedEur])));
+  readonly invoicingAgreed = computed<Partial<Record<Payee, number | null>>>(() => agreedByPayee(this.invoicingView()));
   /** An invoice's euro at the container rate (the transport rate for Douane & transport), as purchase-editor's invoiceEurOf. */
-  readonly invoiceEurOf = (amount: number, currency: Currency, payee: Payee): number => {
-    const order = this.invoicingView()?.order;
-    if (!order || currency === 'EUR') return amount;
-    const usdToEur = payee === 'LOGISTICS' && order.usdToEurTransport ? order.usdToEurTransport : order.usdToEurGoods ?? 1;
-    return currency === 'USD' ? amount * usdToEur : amount * (order.cnyToUsd ?? 1) * usdToEur;
-  };
+  readonly invoiceEurOf = (amount: number, currency: Currency, payee: Payee): number => invoiceEurAt(this.invoicingView()?.order, amount, currency, payee);
   /** "Factuur toevoegen…": the invoice sheet for a container payee, the file dialog for a cost (its documents in the library). */
   addInvoice(block: InvoiceBlock): void {
     const add = block.add;
-    if (!add || this.invoiceBusy()) return;
+    if (!add || this.invoiceBusy() || this.invoiceReading()) return;
     if ('costId' in add) void this.state.pickFiles().then((files) => this.state.attach(add.costId, files));
+    /* With reading (2026-12-10): the file first, read, then the sheet prefilled; without a file the sheet as before. */
+    else if (this.reading?.available()) void this.state.pickFiles('application/pdf,image/*').then((files) => this.addInvoiceWith(block, files));
     else this.invoicing.set({ orderId: add.orderId, action: { payee: add.payee } });
+  }
+  /** A container payee's "Factuur toevoegen…" with a file (picked or dropped): read, then the sheet with what it says. */
+  async addInvoiceWith(block: InvoiceBlock, files: readonly File[]): Promise<void> {
+    const add = block.add;
+    if (!add || 'costId' in add) return;
+    const file = files[0];
+    if (!file || !this.reading) { this.invoicing.set({ orderId: add.orderId, action: { payee: add.payee } }); return; }
+    this.invoiceReading.set(true);
+    try { this.invoicing.set({ orderId: add.orderId, action: await this.reading.readContainerFile(file, add.payee) }); }
+    finally { this.invoiceReading.set(false); }
+  }
+  /** "Factuur lezen…" on the link while a picked container invoice is read. */
+  readonly invoiceReading = signal(false);
+
+  /* ---- a read invoice of this transaction (2026-12-10) */
+  readonly aiReads = AI_READS;
+  /** The recommendation for this transaction, while it is open (not linked or booked; a pending "koppelen" stays until it is linked). */
+  readonly advice = computed<LineAdvice | null>(() => {
+    const tip = this.reading?.adviceFor(this.lineId()) ?? null;
+    return tip && (tip.linking || (this.status() !== 'LINKED' && this.status() !== 'BOOKED')) ? tip : null;
+  });
+  adviceTitle(tip: LineAdvice): string {
+    const proposal = tip.proposal;
+    if (tip.kind === 'existing') return `Deze factuur staat al als kost: ${proposal.duplicate?.description || proposal.duplicate?.reference || 'kost'}`;
+    const container = proposal.container;
+    const who = proposal.supplier?.name ?? (container?.payee === 'SUPPLIER' ? container.supplier : null) ?? proposal.partyName;
+    return `Dit lijkt een factuur${who ? ' van ' + who : ''} voor ${container?.orderNumber ?? 'een container'}`;
+  }
+  /** The proposal's warnings about this transaction: its own amount against the invoice's. */
+  adviceWarnings(tip: LineAdvice, row: BankStatementLine): string[] {
+    const total = tip.proposal.totalEur;
+    const own = tip.proposal.warnings.filter((warning) => !warning.startsWith('Factuur €'));
+    return total !== null && Math.abs(cents(total) - cents(Math.abs(row.amountEur))) > 2 ? [...own, `Factuur ${euro.format(total)} — transactie ${euro.format(Math.abs(row.amountEur))}`] : own;
+  }
+  /** The container term this transaction most likely pays: an open part of the likely payee, the one of the line's amount first. */
+  adviceTarget(tip: LineAdvice, row: BankStatementLine): BankAllocationTarget | null {
+    const parts = tip.proposal.container?.parts ?? [];
+    const payee = tip.proposal.container?.payee;
+    const exact = parts.find((part) => Math.abs(cents(part.remainingEur) - cents(Math.abs(row.amountEur))) <= 2);
+    const part = exact ?? parts.find((item) => item.payee === payee) ?? parts[0];
+    return part ? this.localDocuments().find((document) => document.key === part.key) ?? null : null;
+  }
+  /** "Als containerbetaling koppelen": that term chosen in the steps (its preview and Koppelen in the foot); the file waits for the link. */
+  adviceLink(tip: LineAdvice, target: BankAllocationTarget): void {
+    if (this.busy()) return;
+    this.view.set('search');
+    this.setAllocationStep('documents');
+    this.chooseLocalDocument(target);
+    this.reading?.advice.set({ ...tip, linking: true });
+  }
+  /** No open term: the invoice goes onto the container only, prefilled. */
+  adviceInvoiceOnly(tip: LineAdvice): void {
+    const container = tip.proposal.container;
+    if (!container || !this.reading) return;
+    this.invoicing.set({ orderId: container.orderId, action: this.reading.containerAction(tip.proposal, tip.files[0] ?? null, container.payee,
+      { fileName: tip.fileName, reasons: tip.proposal.reasons, warnings: tip.proposal.warnings }) });
+    this.reading.advice.set(null);
+  }
+  /** "Die kost koppelen": the file goes onto that cost, and the cost is linked through the existing step when it can be. */
+  async adviceLinkCost(tip: LineAdvice, row: BankStatementLine): Promise<void> {
+    const cost = tip.proposal.duplicate;
+    if (!cost?.id || this.busy()) return;
+    this.reading?.advice.set(null);
+    void this.state.attach(cost.id, tip.files);
+    const target = this.localDocuments().find((document) => document.key === `cost:${cost.id}`);
+    if (!target || this.selected()?.id !== row.id) return;
+    this.view.set('search');
+    this.setAllocationStep('documents');
+    this.chooseLocalDocument(target);
+    if (this.canLinkLocal()) await this.linkLocalDocument();
+  }
+  adviceAsCost(tip: LineAdvice, row: BankStatementLine): void {
+    this.reading?.advice.set(null);
+    this.reading?.openCostOnLine(tip.proposal, row, tip.files, tip.fileName);
+  }
+  dismissAdvice(): void { this.reading?.advice.set(null); }
+
+  /* ---- a file dropped on the transaction (desk) */
+  readonly detailDropping = signal(false);
+  /** An open outgoing transaction takes its own invoice; a linked one with one part takes that part's invoice. */
+  private readonly dropKind = computed<'own' | 'block' | null>(() => {
+    const row = this.line();
+    if (!row) return null;
+    const status = this.status();
+    if (status !== 'LINKED' && status !== 'BOOKED') return row.amountEur < 0 ? 'own' : null;
+    return status === 'LINKED' && this.invoiceBlocks().filter((block) => !!block.add).length === 1 ? 'block' : null;
+  });
+  readonly dropText = computed(() => this.dropKind() === 'own'
+    ? (this.reading?.available() ? 'Laat los: AI leest de factuur van deze transactie' : 'Laat los om de factuur bij deze transactie te boeken')
+    : 'Laat los om de factuur toe te voegen');
+  detailDragOver(event: DragEvent): void {
+    if (!this.dropKind() || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
+    event.preventDefault();
+    this.detailDropping.set(true);
+  }
+  detailDragLeave(event: DragEvent): void {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node) || !(event.currentTarget as HTMLElement).contains(next)) this.detailDropping.set(false);
+  }
+  detailDrop(event: DragEvent): void {
+    this.detailDropping.set(false);
+    const kind = this.dropKind(), row = this.line();
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (!kind || !row || !files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (kind === 'own') {
+      if (this.busy() || this.ownReading()) return;
+      if (this.reading) void this.reading.readForLine(row, files);
+      else this.state.openCostFromBank(row, {}, files);
+      return;
+    }
+    const block = this.invoiceBlocks().find((item) => !!item.add);
+    const add = block?.add;
+    if (!block || !add) return;
+    if ('costId' in add) void this.state.attach(add.costId, files);
+    else void this.addInvoiceWith(block, files);
   }
   /** "Gegevens invullen" on an invoice file without data (a PI): it becomes the invoice with data, its file kept. */
   fillInvoice(fill: { orderId: number; file: PurchaseInvoiceFile }): void {
@@ -702,15 +845,8 @@ export class TransactionDetail extends BankMovementPanel {
     const orderId = open.orderId;
     this.invoiceBusy.set(true);
     try {
-      let documentId = submission.body.documentId ?? null;
-      if (submission.file) {
-        const doc = await this.purchases.addDocument(orderId, await imageAsPdf(submission.file), invoiceDocumentKind(submission.body.payee), null, null);
-        documentId = doc.id;
-        this.invoicing.update((current) => current ? { ...current, action: { ...current.action, documentId: doc.id, documentName: doc.originalFilename } } : current);
-      }
-      const body = { ...submission.body, documentId };
-      if (submission.invoiceId != null) await this.purchases.updateInvoice(orderId, submission.invoiceId, body);
-      else await this.purchases.addInvoice(orderId, body);
+      await saveContainerInvoice(this.purchases, orderId, submission, (doc) =>
+        this.invoicing.update((current) => current ? { ...current, action: { ...current.action, documentId: doc.id, documentName: doc.originalFilename } } : current));
       this.invoicing.set(null);
       this.ui.toast('Factuur bewaard', 'ok');
       await this.state.reload(['containers']);
@@ -828,6 +964,19 @@ export class TransactionDetail extends BankMovementPanel {
     effect(() => {
       if (!this.engineKey()) return;
       untracked(() => { this.follow.set(true); this.surplus.set(null); this.keepAs.set('TRANSACTIEKOSTEN'); });
+    });
+    /* "Als containerbetaling koppelen" went through: "Factuur toevoegen…" of that container opens with the read invoice. */
+    effect(() => {
+      const tip = this.reading?.advice(), row = this.line(), status = this.status();
+      if (!tip?.linking || !row || tip.lineId !== row.id || status !== 'LINKED') return;
+      untracked(() => {
+        const container = tip.proposal.container, reading = this.reading;
+        reading?.advice.set(null);
+        const payment = container ? this.linkedPurchases().find((item) => item.orderId === container.orderId) : undefined;
+        if (!container || !payment || !reading) return;
+        this.invoicing.set({ orderId: container.orderId, action: reading.containerAction(tip.proposal, tip.files[0] ?? null, payment.payee ?? container.payee,
+          { fileName: tip.fileName, reasons: tip.proposal.reasons.filter((reason) => !/^(Bedrag gelijk|Transactie van|Mededeling)/.test(reason)), warnings: [] }) });
+      });
     });
     /* The proof files of the linked purchase payments (round 2's list). */
     effect(() => {

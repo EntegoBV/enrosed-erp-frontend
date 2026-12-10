@@ -1278,10 +1278,11 @@ export class PurchaseDeskStyles {}
           (alsoLoad)="loadAlso(data.order.id, data.order.supplierId ?? null, pay.payee)"
           (patch)="paying.set({ ...pay, ...$event })" (amountInput)="setPaymentAmount($event)" (amountEurInput)="setPaymentAmountEur($event)" (payeeChange)="setPaymentPayee($event)"
           (partInput)="setPaymentPart($event.part, $event.raw)" (confirm)="confirmPayment()" (cancel)="closePayment()" (remove)="removeEditing($event)"
-          (originChanged)="refreshPaymentState()" (unlinkLine)="unlinkSheetLine($event)" (removeProof)="removeSheetProof($event)" (removePart)="removeSheetPart($event)" (openDocument)="openDocumentFile({ documentId: $event, name: null })" />
+          (originChanged)="refreshPaymentState()" (split)="splitFromSheet($event.line, $event.paymentId)" (unlinkLine)="unlinkSheetLine($event)" (removeProof)="removeSheetProof($event)" (removePart)="removeSheetPart($event)" (openDocument)="openDocumentFile({ documentId: $event, name: null })" />
       }
       @if (bankLinking()) {
-        <app-purchase-bank-link-sheet [orderId]="data.order.id" [orderLineIds]="orderLineIds()" (closed)="bankLinking.set(false)" (linked)="afterBankLink()" />
+        <app-purchase-bank-link-sheet [orderId]="data.order.id" [orderLineIds]="orderLineIds()" [startLine]="bankLinkStart()?.line ?? null" [startPaymentId]="bankLinkStart()?.paymentId ?? null"
+          (closed)="closeBankLink()" (linked)="afterBankLink()" />
       }
       @if (invoicing(); as invoiceAction) {
         <app-purchase-invoice-sheet [action]="invoiceAction" [invoices]="data.invoices ?? []" [agreed]="agreedByPayee()"

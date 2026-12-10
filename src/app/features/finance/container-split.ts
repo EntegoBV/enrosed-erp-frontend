@@ -45,8 +45,14 @@ export interface SplitSource {
 
 /** One part of the transaction, by its own id (a container holds several); key: a term's key, 'p:{id}' for an open payment, 'fee' for Transactiekosten. */
 interface Row { id: number; orderId: number; key: string; amountInput: string; }
-/** How the amounts were set: by Afspraak, equally (1/n), or typed (null). */
-type Mode = 'AFSPRAAK' | 'EQUAL' | null;
+/**
+ * How the amounts were set: by Afspraak, equally (1/n), typed (null), or in
+ * order ('ORDER', Emre 2026-12-10: "eerst de eerste regel vullen met het
+ * transactie bedrag daarna de andere zodat ik zelf niet moet gaan tellen"):
+ * each row keeps its amount as far as the transaction reaches, the last row
+ * takes what is left.
+ */
+type Mode = 'AFSPRAAK' | 'EQUAL' | 'ORDER' | null;
 
 /**
  * "Splitsen" of an outgoing transaction (owner addition 2026-10-15, real
@@ -113,7 +119,7 @@ export class ContainerSplit {
   readonly source = input<SplitSource | null>(null);
   get state(): SplitSource { return this.source() ?? this.finance!; }
   /** Where the split starts: the container of the best match, else the counterparty's name. */
-  readonly hint = input<{ orderId: number | null; counterparty: string; paymentId?: number | null; termKey?: string | null }>({ orderId: null, counterparty: '' });
+  readonly hint = input<{ orderId: number | null; counterparty: string; paymentId?: number | null; termKey?: string | null; inOrder?: boolean }>({ orderId: null, counterparty: '' });
   readonly done = output<void>();
 
   readonly query = signal('');
@@ -178,7 +184,12 @@ export class ContainerSplit {
     effect(() => {
       const hint = this.hint();
       const container = this.containers().find((row) => row.orderId === hint.orderId);
-      untracked(() => { if (container && !this.rows().length) this.toggle(container, { paymentId: hint.paymentId ?? null, termKey: hint.termKey ?? null }); });
+      untracked(() => {
+        if (!container || this.rows().length) return;
+        // From a payment's 'Splitsen' (purchase payment sheet): that payment keeps its amount, the next parts take the rest.
+        if (hint.inOrder) this.mode.set('ORDER');
+        this.toggle(container, { paymentId: hint.paymentId ?? null, termKey: hint.termKey ?? null });
+      });
     });
   }
 
@@ -226,17 +237,21 @@ export class ContainerSplit {
     const first = this.rows()[0];
     const start = splitStart(container, first ? splitTarget(this.containers(), first.key) : null, prefer);
     if (!start || this.taken(null).includes(start.key)) return;
-    this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: start.key, amountInput: amountText(start.amountEur) }]);
+    // The first part never starts above the transaction: a smaller transfer paid that much of it.
+    const amountEur = first ? start.amountEur : Math.min(start.amountEur, cents(this.lineEur()) / 100);
+    this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: start.key, amountInput: amountText(amountEur) }]);
   }
   /**
    * '+ Deel': the next part of this container (splitNextPart), on what is
-   * left of the transaction. A small rest (up to € 100) with no
+   * left of the transaction; the amounts then go in order (mode 'ORDER'). A small rest (up to € 100) with no
    * Transactiekosten yet is the bank's fee: that part starts as
    * Transactiekosten of the rest (the other parts keep the remainder).
    */
   addPart(container: SplitContainer): void {
     const own = this.rowsOf(container.orderId);
     if (!own.length) return;
+    // The parts fill in order from here: the rows before keep their amounts, the new part takes what is left.
+    this.mode.set('ORDER');
     const rest = cents(this.lineEur()) - this.rows().reduce((sum, row) => sum + cents(parse(row.amountInput) ?? 0), 0);
     if (rest > 0 && rest <= 10000 && !this.rows().some((row) => row.key === SPLIT_FEE_KEY)) {
       this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: SPLIT_FEE_KEY, amountInput: amountText(rest / 100) }]);
@@ -274,6 +289,7 @@ export class ContainerSplit {
   private withMode(rows: Row[]): void {
     const mode = this.mode();
     if (!mode || rows.length < 2) { this.rows.set(rows); return; }
+    if (mode === 'ORDER') { this.rows.set(this.inOrder(rows, rows.length - 1)); return; }
     const amounts = splitSpread(this.lineEur(), rows.map((row) => {
       const container = this.containers().find((item) => item.orderId === row.orderId);
       const fee = row.key === SPLIT_FEE_KEY;
@@ -281,9 +297,36 @@ export class ContainerSplit {
     }), splitCents);
     this.rows.set(amounts ? rows.map((row, index) => row.key === SPLIT_FEE_KEY ? row : { ...row, amountInput: amountText(amounts[index]) }) : rows);
   }
-  /** A typed amount: the amounts stay as typed from now on; typed Transactiekosten keep the mode, the other parts share the rest. */
+  /**
+   * 'ORDER': the rows before `fill` keep their amounts as far as the
+   * transaction reaches (the first row first), `fill` takes what is left
+   * (empty when nothing is), the rows after it keep theirs.
+   */
+  private inOrder(rows: Row[], fill: number): Row[] {
+    let left = cents(this.lineEur());
+    const amounts = rows.map((row, index) => {
+      if (index === fill) return 0;
+      const own = Math.max(0, Math.min(cents(parse(row.amountInput) ?? 0), index < fill ? left : Number.MAX_SAFE_INTEGER));
+      left -= own;
+      return own;
+    });
+    return rows.map((row, index) => index === fill ? { ...row, amountInput: left > 0 ? amountText(left / 100) : '' }
+      : index < fill && amounts[index] !== cents(parse(row.amountInput) ?? 0) ? { ...row, amountInput: amounts[index] > 0 ? amountText(amounts[index] / 100) : '' } : row);
+  }
+  /**
+   * A typed amount: the amounts stay as typed from now on; typed Transactiekosten keep the mode, the other parts share the rest.
+   * In order ('ORDER') the typed row stays and the last row takes the rest (the first row when the last one is typed).
+   */
   setAmount(rowId: number, text: string): void {
     const rows = this.rows().map((row) => row.id === rowId ? { ...row, amountInput: text } : row);
+    if (this.mode() === 'ORDER' && rows.length > 1) {
+      // Only the filling row changes: the typed one is never rewritten under the cursor.
+      const typed = rows.findIndex((row) => row.id === rowId);
+      const fill = typed === rows.length - 1 ? 0 : rows.length - 1;
+      const left = cents(this.lineEur()) - rows.reduce((sum, row, index) => index === fill ? sum : sum + cents(parse(row.amountInput) ?? 0), 0);
+      this.rows.set(rows.map((row, index) => index === fill ? { ...row, amountInput: left > 0 ? amountText(left / 100) : '' } : row));
+      return;
+    }
     if (rows.find((row) => row.id === rowId)?.key === SPLIT_FEE_KEY && this.mode()) { this.withMode(rows); return; }
     this.mode.set(null);
     this.rows.set(rows);

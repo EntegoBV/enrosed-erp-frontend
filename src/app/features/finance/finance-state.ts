@@ -987,7 +987,8 @@ export class FinanceState {
 
     /* The phone home's '+' hands over a photo to book or a movement to note; the movement form waits for the accounts. */
     const request = this.intake.take();
-    if (request?.kind === 'cost') this.openCost(null, request.files);
+    /* A photo waits for InvoiceReadingState (provided beside this state), which reads it like a drop and opens the cost. */
+    if (request?.kind === 'cost') this.intakeFiles = request.files;
     else if (request?.kind === 'movement') {
       const waiting = effect(() => {
         if (!this.loadedAt()) return;
@@ -995,6 +996,14 @@ export class FinanceState {
         waiting.destroy();
       });
     }
+  }
+
+  /** The phone home's '+' photo, until InvoiceReadingState takes it. */
+  private intakeFiles: File[] | null = null;
+  takeIntakeFiles(): File[] | null {
+    const files = this.intakeFiles;
+    this.intakeFiles = null;
+    return files;
   }
 
   /**

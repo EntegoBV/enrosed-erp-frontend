@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
 import { ContextMenuItem } from '../../shared/context-menu';
 import { FinanceState } from './finance-state';
+import { InvoiceReadingState } from './invoice-reading-state';
 
 /**
  * The phone's '+': an action sheet with what can be added, the section's own
@@ -17,6 +18,7 @@ import { FinanceState } from './finance-state';
   `,
 })
 export class FinanceCreateMenu {
+  private readonly reading = inject(InvoiceReadingState);
   private readonly state = inject(FinanceState);
   private readonly photo = viewChild.required<ElementRef<HTMLInputElement>>('photo');
 
@@ -55,6 +57,7 @@ export class FinanceCreateMenu {
     const input = event.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (files.length) this.state.openCost(null, files);
+    /* Read like a drop (one file prefilled, several in Facturen lezen); without reading the cost opens as before. */
+    if (files.length) void this.reading.handleFiles(files);
   }
 }

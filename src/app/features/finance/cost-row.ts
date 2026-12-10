@@ -9,6 +9,7 @@ import { dayMonth } from './finance-format';
 import { cashTotalOf, openOf, paidOf, regimeLabel, regimeToConfirm, reverseChargeOf, vatOf } from './finance-metrics';
 import { costLateDays } from './finance-attention';
 import { FinanceState } from './finance-state';
+import { InvoiceReadingState } from './invoice-reading-state';
 import { daysBetween } from './payables';
 
 /**
@@ -121,6 +122,7 @@ import { daysBetween } from './payables';
 })
 export class CostRow {
   readonly state = inject(FinanceState);
+  private readonly reading = inject(InvoiceReadingState, { optional: true });
   readonly cost = input.required<CompanyCost>();
   readonly layout = input<'grid' | 'inset'>('grid');
   readonly columns = input<'payable' | 'ledger'>('ledger');
@@ -187,5 +189,7 @@ export class CostRow {
     event.preventDefault();
     event.stopPropagation();
     void this.state.attach(this.cost().id!, files);
+    /* A cost without its number or amount: the file is read too and a toast offers to fill the empty fields. */
+    void this.reading?.afterRowAttach(this.cost(), files);
   }
 }
