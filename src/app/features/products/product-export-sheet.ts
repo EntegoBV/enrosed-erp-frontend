@@ -63,7 +63,7 @@ import { PhotoExportSheet } from './photo-export-sheet';
                                              [selected]="productIds()" (selectedChange)="setProducts($event)" groupLabel="Producten voor de PDF" />
                 </div>
               }
-              @if (!custom()) { <p class="export-note">Producten met voorraad of een eigen verkoopprijs op dit verkooppunt.</p> }
+              @if (!custom()) { <p class="export-note">Producten die hier nu of vroeger op voorraad waren, of waarvoor een eigen verkoopprijs is ingesteld.</p> }
               @if (custom() && productIds().size > 1000) { <p class="export-error" role="alert">Kies maximaal 1000 producten per PDF.</p> }
             </fieldset>
             @if (downloadError(); as error) {
