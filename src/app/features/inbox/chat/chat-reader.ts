@@ -364,9 +364,12 @@ export class ChatReader {
     return isPdf(file) && !!file.thumb && this.media.thumbs();
   }
 
-  /** The name cut in the middle, so its end and extension stay ("Offerte ENR…Dome.pdf"); two lines at most. */
+  /**
+   * The name cut in the middle, so its end and extension stay ("Offerte ENR…Dome.pdf"), short enough for the tile's two
+   * lines: the narrowest tile holds about 48 characters in the desk size and 34 in the touch size.
+   */
   name(file: InboxAttachment): string {
-    return middleCut(file.fileName, 60);
+    return middleCut(file.fileName, this.layout.pointer() ? 48 : 34);
   }
 
   /** "PDF · 184 kB". */

@@ -99,6 +99,7 @@ app-chat-reader .rd-doc b { display: -webkit-box; overflow: hidden; -webkit-box-
   font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
 app-chat-reader .rd-doc i { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); font-style: normal; }
 app-chat-reader .rd-doc__get { color: var(--em-c-ink2); opacity: 0; }
+app-chat-reader.is-touch .rd-doc__get { display: none; }
 
 /* ---- Afgehandeld, Beantwoorden: capsule buttons that float at the foot while the mail scrolls (no blur) */
 app-chat-reader .rd-acts { position: sticky; z-index: 2; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; pointer-events: none; }
