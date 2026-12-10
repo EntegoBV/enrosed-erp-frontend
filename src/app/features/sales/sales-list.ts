@@ -1988,24 +1988,26 @@ export class SalesList {
       credit && roundedAway(credit.openEur) ? `${eur(credit.openEur)} tegoed` : null].filter((fact): fact is string => !!fact);
   }
 
-  /* ---- sections folded shut: history folds by default, a choice is remembered on this device ---------- */
+  /* ---- every section starts folded (Emre: "standaard alles inklappen"); an opened one stays open for this browser
+     session (back from a document keeps it), a new visit starts folded; a search or filter shows them all ---------- */
   private readonly foldChoices = signal<ReadonlyMap<string, boolean>>(new Map());
   private static readonly FOLD_KEY = 'enrosed.verkoop.sections';
-  /** While searching or filtering only a choice folds: a default fold would hide what was asked for. */
+  readonly canFold = computed(() => !this.activeFilterCount() && !this.query().trim());
   folded(section: SalesSection): boolean {
-    const choice = this.foldChoices().get(`${this.docTab()}:${section.key}`);
-    if (choice !== undefined) return choice;
-    return section.foldByDefault && !this.activeFilterCount();
+    if (!this.canFold()) return false;
+    return this.foldChoices().get(`${this.docTab()}:${section.key}`) ?? true;
   }
   toggleFold(section: SalesSection): void {
+    if (!this.canFold()) return;
     const next = new Map(this.foldChoices());
     next.set(`${this.docTab()}:${section.key}`, !this.folded(section));
     this.foldChoices.set(next);
-    try { localStorage.setItem(SalesList.FOLD_KEY, JSON.stringify([...next])); } catch { /* a convenience: without storage the fold lasts this visit */ }
+    try { sessionStorage.setItem(SalesList.FOLD_KEY, JSON.stringify([...next])); } catch { /* without storage the fold lasts this view */ }
   }
   private restoreFolds(): void {
     try {
-      const raw = JSON.parse(localStorage.getItem(SalesList.FOLD_KEY) ?? '[]');
+      localStorage.removeItem(SalesList.FOLD_KEY);
+      const raw = JSON.parse(sessionStorage.getItem(SalesList.FOLD_KEY) ?? '[]');
       if (Array.isArray(raw)) {
         this.foldChoices.set(new Map(raw.filter((pair): pair is [string, boolean] =>
           Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'boolean')));

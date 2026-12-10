@@ -1129,27 +1129,25 @@ export class PurchaseList {
     }
   }
 
-  /* ---- stage sections folded shut, remembered per tab on this device; a search or quick filter shows them all ---- */
+  /* ---- every stage section starts folded (Emre: "standaard alles inklappen"); an opened one stays open for this
+     browser session (back from a container keeps it), a new visit starts folded; a search or quick filter shows them all ---- */
   private readonly foldChoices = signal<Record<string, boolean>>({});
   private static readonly FOLD_KEY = 'enrosed.inkoop.stages';
   readonly canFold = computed(() => this.query().trim() === '' && this.statusFilter() === 'ALL');
   private foldId(key: StageKey): string { return (this.archiveTab() ? 'archive:' : 'active:') + key; }
   isFolded(key: StageKey): boolean {
     if (!this.canFold()) return false;
-    const choice = this.foldChoices()[this.foldId(key)];
-    if (choice !== undefined) return choice;
-    /* Received history stays shut on the working list once it is more than a few rows. */
-    return key === 'ONTVANGEN' && !this.archiveTab()
-      && (this.sections().find((section) => section.key === 'ONTVANGEN')?.rows.length ?? 0) > 3;
+    return this.foldChoices()[this.foldId(key)] ?? true;
   }
   toggleFold(key: StageKey): void {
     const next = { ...this.foldChoices(), [this.foldId(key)]: !this.isFolded(key) };
     this.foldChoices.set(next);
-    try { localStorage.setItem(PurchaseList.FOLD_KEY, JSON.stringify(next)); } catch { /* a convenience: without storage the fold lasts this visit */ }
+    try { sessionStorage.setItem(PurchaseList.FOLD_KEY, JSON.stringify(next)); } catch { /* without storage the fold lasts this view */ }
   }
   private restoreFolds(): void {
     try {
-      const raw: unknown = JSON.parse(localStorage.getItem(PurchaseList.FOLD_KEY) ?? '{}');
+      localStorage.removeItem(PurchaseList.FOLD_KEY);
+      const raw: unknown = JSON.parse(sessionStorage.getItem(PurchaseList.FOLD_KEY) ?? '{}');
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
         this.foldChoices.set(Object.fromEntries(Object.entries(raw).filter(([, value]) => typeof value === 'boolean')) as Record<string, boolean>);
       }
