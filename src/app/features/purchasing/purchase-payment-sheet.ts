@@ -129,6 +129,12 @@ export interface PurchasePaymentDraft {
   shareOwn?: number | null;
   shareMode?: ShareMode;
   shareProposed?: boolean;
+  /**
+   * 'Splitsen' of a new payment on a larger transaction (Emre, 2026-12-10):
+   * the payment is saved as typed, then Kosten & bank's split opens on the
+   * transaction with this payment as its first part.
+   */
+  bankSplit?: boolean;
 }
 
 let nextSheetId = 0;
@@ -177,6 +183,18 @@ let nextSheetId = 0;
         @if (!pay.id) {
           @if (!bankLinked() && !creditOffset()) {
             <app-bank-transaction-picker direction="OUTGOING" heading="Transactie toevoegen" [amount]="pickerEur()" [selected]="pay.bankTransaction ?? null" [disabled]="busy() || !!pay.bankLinkPending" (selectedChange)="chooseBank($event)" />
+          }
+          @if (newSurplusEur() > 0) {
+            <!-- A transaction larger than the typed payment: split it (this payment as typed, the rest elsewhere) or let the payment follow it. -->
+            <div class="pay-sheet__surplus" role="group" [attr.aria-label]="newSurplusText()">
+              <b>{{ newSurplusText() }}</b>
+              <div class="pay-sheet__surplusopts">
+                <button class="pay-sheet__option" type="button" [attr.aria-pressed]="!!pay.bankSplit" [disabled]="busy() || !!pay.bankLinkPending" (click)="patch.emit({ bankSplit: true })">
+                  Splitsen<small>{{ transferEur() | eur }} hier, de rest verdelen</small></button>
+                <button class="pay-sheet__option" type="button" [attr.aria-pressed]="false" [disabled]="busy() || !!pay.bankLinkPending" (click)="adjustToLine()">
+                  Bedrag aanpassen naar {{ lineEur() | eur }}<small>Hele transactie op deze betaling</small></button>
+              </div>
+            </div>
           }
           @if (alsoOffered()) {
             <!-- One transfer for several containers: each part becomes a payment on its own container, all on this transaction (one atomic save). -->
@@ -276,6 +294,10 @@ let nextSheetId = 0;
                             @if (shareOffered()) {
                               <button class="pay-sheet__option" type="button" [attr.aria-pressed]="pay.surplus === 'SHARE'" [disabled]="busy()" (click)="chooseSurplus('SHARE')">
                                 Verdelen over containers<small>Deze transactie betaalde ook andere containers</small></button>
+                            }
+                            @if (splitOffered()) {
+                              <button class="pay-sheet__option" type="button" [attr.aria-pressed]="false" [disabled]="busy()" (click)="splitSaved()">
+                                Splitsen…<small>Over containers, termijnen of transactiekosten</small></button>
                             }
                             @if (foreignPayment()) {
                               <button class="pay-sheet__option" type="button" [attr.aria-pressed]="false" [disabled]="busy()" (click)="chooseSurplus(null)">
@@ -710,9 +732,9 @@ let nextSheetId = 0;
       <div foot style="display:contents">
         @if (summaryLine(); as summary) { <p class="pay-sheet__summary" role="status">{{ summary }}</p> }
         <button class="btn" type="button" (click)="cancel.emit()">Annuleren</button>
-        <button class="btn btn--primary" type="button" [disabled]="busy() || !((pay.amount ?? 0) > 0) || pay.files.length > proofSlots() || !pay.paidOn || partsInvalid() || saveBlocked()"
+        <button class="btn btn--primary" type="button" [disabled]="busy() || !((pay.amount ?? 0) > 0) || pay.files.length > proofSlots() || !pay.paidOn || partsInvalid() || saveBlocked() || (newSurplusEur() > 0 && !pay.bankSplit)"
                 (click)="confirm.emit()">{{ busy() ? 'Bezig…' : retrying() ? 'Koppeling opnieuw proberen' : pay.addTransfer && shownPending().length ? 'Transactie toevoegen'
-                  : pendingPlan().kind === 'share' ? 'Verdelen en koppelen' : (pay.id ? 'Wijziging bewaren' : 'Betaling bewaren') }}</button>
+                  : pendingPlan().kind === 'share' ? 'Verdelen en koppelen' : newSurplusEur() > 0 && pay.bankSplit ? 'Bewaren en splitsen' : (pay.id ? 'Wijziging bewaren' : 'Betaling bewaren') }}</button>
       </div>
     </app-sheet>
   `,
@@ -794,6 +816,8 @@ export class PurchasePaymentSheet {
   readonly removePart = output<LedgerPart>();
   readonly openDocument = output<number>();
   readonly originChanged = output<void>();
+  /** 'Splitsen…' on a saved payment's larger transaction: the host opens the split on it with this payment as the first part. */
+  readonly split = output<{ line: BankStatementLine; paymentId: number }>();
   readonly originLabel = paymentOriginLabel;
 
   readonly ids = `payment-sheet-${++nextSheetId}`;
@@ -1394,14 +1418,47 @@ export class PurchasePaymentSheet {
     this.patch.emit(share ? this.shared(this.draft().shareMode, after) ?? { alsoParts: after } : this.withParts(before, after));
   }
 
+  /* ---- 'Splitsen' (Emre, 2026-12-10): a transaction larger than the payment, the rest to other parts or containers */
+  /** A new EUR payment (not the supplier's: its 'Verdelen over containers' and 'Dekt meer' stand above) whose typed amount is below the picked transaction. */
+  private readonly splitsNew = computed(() => {
+    const pay = this.draft();
+    return !pay.id && pay.payee !== 'SUPPLIER' && pay.currency === 'EUR' && !this.creditOffset() && this.roundOnServer();
+  });
+  /** How much the picked transaction is above the typed payment; 0 when it is not (two-cent rule). */
+  readonly newSurplusEur = computed(() => {
+    const line = this.draft().bankTransaction, own = this.transferEur();
+    if (!this.splitsNew() || !line || !(own > 0)) return 0;
+    const extra = Math.round((Math.abs(line.amountEur) - own) * 100);
+    return extra > 2 ? extra / 100 : 0;
+  });
+  readonly newSurplusText = computed(() => surplusQuestion(this.newSurplusEur()));
+  adjustToLine(): void {
+    const total = this.lineEur();
+    this.patch.emit({ amount: total, amountInput: amountInputText(total), bankSplit: false });
+  }
+  /** Offered on a saved EUR payment's one larger transaction, beside the other choices (never for 'Transactie toevoegen' or a credit offset). */
+  readonly splitOffered = computed(() => {
+    const pay = this.draft(), part = this.pendingPart();
+    return this.roundOnServer() && !!pay.id && !this.creditOffset() && !pay.addTransfer && !!this.pendingLine() && !!part && part.currency === 'EUR';
+  });
+  splitSaved(): void {
+    const line = this.pendingLine(), part = this.pendingPart();
+    if (line && part && !this.busy()) this.split.emit({ line, paymentId: part.id });
+  }
+
   chooseBank(row: BankStatementLine | null): void {
     const pay = this.draft();
     if (this.busy() || pay.bankLinkPending) return;
-    if (!row) { this.patch.emit({ bankTransaction: null, bankLinkError: '', alsoOpen: false, alsoParts: [] }); return; }
+    if (!row) { this.patch.emit({ bankTransaction: null, bankLinkError: '', alsoOpen: false, alsoParts: [], bankSplit: false }); return; }
     const total = Math.abs(row.amountEur);
+    // A typed payment below the transaction stays as typed: the sheet asks 'Splitsen' or 'Bedrag aanpassen'.
+    if (this.splitsNew() && this.transferEur() > 0 && Math.round((total - this.transferEur()) * 100) > 2) {
+      this.patch.emit({ bankTransaction: row, paidOn: bankTransactionDay(row), bankLinkError: '', bankSplit: false });
+      return;
+    }
     const parts = (pay.freightAmount ?? 0) + (pay.separateAmount ?? 0) + alsoTotalEur(pay.alsoParts);
     const goods = Math.round((total - parts) * 100) / 100;
-    this.patch.emit({ bankTransaction: row, paidOn: bankTransactionDay(row), bankLinkError: '',
+    this.patch.emit({ bankTransaction: row, paidOn: bankTransactionDay(row), bankLinkError: '', bankSplit: false,
       ...(pay.id || bankAmountsMatch(this.transferEur(), total) ? {} : pay.currency === 'EUR' ? { amount: goods, amountInput: amountInputText(goods) }
         : { amountEur: total, amountEurInput: amountInputText(total) }) });
   }

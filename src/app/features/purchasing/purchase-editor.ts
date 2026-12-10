@@ -1126,10 +1126,11 @@ function storedQuantityUnit(): 'piece' | 'carton' {
           (alsoLoad)="loadAlso(data.order.id, data.order.supplierId ?? null, pay.payee)"
           (patch)="paying.set({ ...pay, ...$event })" (amountInput)="setPaymentAmount($event)" (amountEurInput)="setPaymentAmountEur($event)" (payeeChange)="setPaymentPayee($event)"
           (partInput)="setPaymentPart($event.part, $event.raw)" (confirm)="confirmPayment()" (cancel)="closePayment()" (remove)="removeEditing($event)"
-          (originChanged)="refreshPaymentState()" (unlinkLine)="unlinkSheetLine($event)" (removeProof)="removeSheetProof($event)" (removePart)="removeSheetPart($event)" (openDocument)="openDocumentFile({ documentId: $event, name: null })" />
+          (originChanged)="refreshPaymentState()" (split)="splitFromSheet($event.line, $event.paymentId)" (unlinkLine)="unlinkSheetLine($event)" (removeProof)="removeSheetProof($event)" (removePart)="removeSheetPart($event)" (openDocument)="openDocumentFile({ documentId: $event, name: null })" />
       }
       @if (bankLinking()) {
-        <app-purchase-bank-link-sheet [orderId]="data.order.id" [orderLineIds]="orderLineIds()" (closed)="bankLinking.set(false)" (linked)="afterBankLink()" />
+        <app-purchase-bank-link-sheet [orderId]="data.order.id" [orderLineIds]="orderLineIds()" [startLine]="bankLinkStart()?.line ?? null" [startPaymentId]="bankLinkStart()?.paymentId ?? null"
+          (closed)="closeBankLink()" (linked)="afterBankLink()" />
       }
       @if (invoicing(); as invoiceAction) {
         <app-purchase-invoice-sheet [action]="invoiceAction" [invoices]="data.invoices ?? []" [agreed]="agreedByPayee()"
@@ -2734,6 +2735,21 @@ export class PurchaseEditor {
   async confirmPayment(): Promise<void> {
     const data = this.view();
     const pay = this.paying();
+    // 'Splitsen' of a new payment on a larger transaction: the payment is saved as typed (without the transaction), then the split
+    // opens on the transaction with it as the first part. A save that fails keeps the choice for the retry.
+    if (data && pay && !pay.id && pay.bankSplit && pay.bankTransaction && !this.payingBusy()
+      && Math.round((Math.abs(pay.bankTransaction.amountEur) - this.paymentTransferEur()) * 100) > 2) {
+      const line = pay.bankTransaction;
+      this.lastSavedPaymentId = null;
+      this.paying.set({ ...pay, bankTransaction: null, bankSplit: false, alsoOpen: false, alsoParts: [] });
+      await this.confirmPayment();
+      const savedId = this.lastSavedPaymentId;
+      if (this.view()?.order.id !== data.order.id) return;
+      const after = this.paying();
+      if (!after && savedId != null) { this.bankLinkStart.set({ line, paymentId: savedId }); this.bankLinking.set(true); }
+      else if (after && after.id == null) this.paying.set({ ...after, bankTransaction: line, bankSplit: true });
+      return;
+    }
     if (!data || !pay || pay.amount === null || !Number.isFinite(pay.amount) || !((pay.amount ?? 0) > 0)
       || !pay.paidOn || this.payingBusy() || this.paymentStateLoading() || this.paymentStateError()
       || this.dirty() || this.paymentPlanBusy()) return;
@@ -2904,6 +2920,7 @@ export class PurchaseEditor {
         else saved = pay.id ? await this.sourcing.updatePayment(data.order.id, pay.id, goods) : await this.sourcing.addPayment(data.order.id, goods);
       }
       paymentSaved = true;
+      this.lastSavedPaymentId = saved.id;
       if (this.view()?.order.id !== data.order.id) return;
       const planned = frozen ? { ...frozen, goodsEur: saved.amountEur } : fresh.length ? { goodsEur: saved.amountEur, parts: fresh } : undefined;
       // The same sheet (an inline invoice may have patched it in step 1): record what was saved, so a retry never posts it again.
@@ -3297,13 +3314,29 @@ export class PurchaseEditor {
    * after a dirty order is saved (the payments rewrite its diary).
    */
   readonly bankLinking = signal(false);
-  requestBankLink(): void { this.whenSaved(() => { if (this.view() && !this.payingBusy()) this.bankLinking.set(true); }); }
+  /** 'Splitsen' from the payment sheet: the split opens on that transaction with that payment as its first part. */
+  readonly bankLinkStart = signal<{ line: BankStatementLine; paymentId: number } | null>(null);
+  requestBankLink(): void { this.whenSaved(() => { if (this.view() && !this.payingBusy()) { this.bankLinkStart.set(null); this.bankLinking.set(true); } }); }
+  closeBankLink(): void { this.bankLinking.set(false); this.bankLinkStart.set(null); }
+  /**
+   * 'Splitsen…' on a saved payment's larger transaction (Emre, 2026-12-10):
+   * the payment sheet closes (nothing in it was saved yet) and Kosten & bank's
+   * split opens on the transaction, this payment ticked on its own amount.
+   */
+  splitFromSheet(line: BankStatementLine, paymentId: number): void {
+    if (this.payingBusy() || !this.view()) return;
+    this.paying.set(null);
+    this.bankLinkStart.set({ line, paymentId });
+    this.bankLinking.set(true);
+  }
+  /** The payment the last confirmPayment wrote (or found written): 'Splitsen' of a new payment opens the split on it. */
+  private lastSavedPaymentId: number | null = null;
   /** The lines this order's payments already sit on: the picker leaves them out. */
   readonly orderLineIds = computed(() => [...new Set((this.payments() ?? []).map(payment => payment.bankStatementLineId)
     .filter((id): id is number => id != null))]);
   async afterBankLink(): Promise<void> {
     const id = this.view()?.order.id;
-    this.bankLinking.set(false);
+    this.closeBankLink();
     if (id == null) return;
     await Promise.all([this.refreshPaymentState(id), this.reloadBankLines(), this.loadPaymentRows(id, true)]);
   }

@@ -72,6 +72,14 @@ export class PurchaseBankLinkSheet implements OnInit {
   readonly orderId = input.required<number>();
   /** The order's payments as the screen has them: the transactions already on it stay out of the picker. */
   readonly orderLineIds = input<readonly number[]>([]);
+  /**
+   * 'Splitsen…' from the payment sheet (Emre, 2026-12-10: "bij transactie
+   * toevoegen bij transport als die hoger is moet ik het daar ook al die
+   * transactie kunnen splitsen"): the sheet opens on that transaction, with
+   * that open payment ticked on its own amount; the next parts take the rest.
+   */
+  readonly startLine = input<BankStatementLine | null>(null);
+  readonly startPaymentId = input<number | null>(null);
   readonly closed = output<void>();
   /** Booked: the host reloads the payments and the bank lines. */
   readonly linked = output<void>();
@@ -117,6 +125,8 @@ export class PurchaseBankLinkSheet implements OnInit {
     const line = this.line(), orderId = this.orderId();
     const counterparty = line?.counterparty ?? '';
     if (!line) return { orderId, counterparty };
+    const start = this.startPaymentId();
+    if (start != null && line.id === this.startLine()?.id) return { orderId, counterparty, paymentId: start, inOrder: true };
     const amount = cents(Math.abs(line.amountEur));
     const open = this.rows().filter((row) => row.orderId === orderId && row.bankStatementLineId == null && !row.creditOffset && row.amountEur > 0);
     const payment = open.find((row) => Math.abs(cents(row.amountEur) - amount) <= 2);
@@ -131,7 +141,11 @@ export class PurchaseBankLinkSheet implements OnInit {
     return transport ? { orderId, counterparty, termKey: transport.key } : { orderId, counterparty };
   });
 
-  ngOnInit(): void { void this.load(); }
+  ngOnInit(): void {
+    const start = this.startLine();
+    if (start) this.line.set(start);
+    void this.load();
+  }
 
   async load(): Promise<void> {
     this.state.set('loading');
