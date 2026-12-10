@@ -32,8 +32,9 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
  * Notifications: one switch for this device, then what it wants to hear (every mail, only relations, none; tasks at
  * their hour; the weekday morning overview) and a test banner. On an iPhone the switch only works inside the app on the
  * Home Screen, and the row says so.
- * Round 9 (web-architecture 8.6): "Enter verstuurt" (decision 8; only with a pointer, where Enter can send) and the
- * chat's background, patroon or effen (decision 19), both MailPrefs: per user on this device, at once.
+ * Round 9 (web-architecture 8.6): "Enter verstuurt" (decision 8; only with a pointer, where Enter can send; off by
+ * default since the release check, M4) and the chat's background, patroon or effen (decision 19), both MailPrefs: per
+ * user on this device, at once.
  * The rows say their state; the settings' (i) shows the sentences (`help`).
  */
 @Component({
@@ -97,7 +98,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
           <span class="ms-text"><b id="ms-enter">Enter verstuurt</b>@if (explain) { <small id="ms-enter-words">{{ enterWords }}</small> }</span>
           <label class="ms-switch">
             <input class="ios-switch" type="checkbox" role="switch" [checked]="prefs.enterSends()" aria-labelledby="ms-enter"
-                   [attr.aria-describedby]="explain ? 'ms-enter-words' : null" (change)="prefs.enterSends.set($any($event.target).checked)" /></label>
+                   [attr.aria-describedby]="explain ? 'ms-enter-words' : null" (change)="prefs.setEnterSends($any($event.target).checked)" /></label>
         </div>
       }
       <div class="ms-row">
@@ -148,7 +149,8 @@ export class CrmAppSettings {
 
   readonly mailOptions: SegmentOption[] = [{ id: 'all', label: 'Alle mail' }, { id: 'known', label: 'Alleen relaties' }, { id: 'off', label: 'Geen mail' }];
   readonly wallOptions: SegmentOption[] = [{ id: 'pattern', label: 'Patroon' }, { id: 'plain', label: 'Effen' }];
-  readonly enterWords = `Shift+Enter is een nieuwe regel. Uit: ${MAC ? '⌘' : 'Ctrl'}+Enter verstuurt.`;
+  /** Under the (i): the keys of both states (off, the default, is how the mail app wrote before round 9). */
+  readonly enterWords = `Uit: Enter is een nieuwe regel, ${MAC ? '⌘' : 'Ctrl'}+Enter verstuurt. Aan: Enter verstuurt, Shift+Enter is een nieuwe regel.`;
   readonly testing = signal(false);
 
   readonly installWords = computed(() => {
@@ -189,7 +191,7 @@ export class CrmAppSettings {
   }
 
   setWallpaper(choice: string): void {
-    this.prefs.wallpaper.set(choice === 'plain' ? 'plain' : 'pattern');
+    this.prefs.setWallpaper(choice === 'plain' ? 'plain' : 'pattern');
   }
 
   async togglePush(box: HTMLInputElement): Promise<void> {

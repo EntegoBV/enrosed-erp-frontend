@@ -37,7 +37,8 @@ export interface MailFrameReport {
  * | stack       | everything else: a phone, the folded Duo upright, a desk window under 900 px                 |
  *
  * Derived: `panes` (2 for desk-wide, desk, laptop, duo-side, duo-up), `drawer` (beside on desk-wide and desk, over on
- * laptop, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter sends").
+ * laptop, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter verstuurt"
+ * when switched on).
  * Columns come from the state; manners from `pointer`: a narrow desk window is the stack with pointer manners.
  *
  * The shell (MailApp) writes the state on app-mail-app (data-layout, data-panes, data-input, data-front, data-tabs,
@@ -82,7 +83,7 @@ export class MailLayout {
     const state = this.state();
     return state === 'desk-wide' || state === 'desk' ? 'beside' : state === 'laptop' ? 'over' : 'push';
   });
-  /** A mouse or a trackpad: hover chevrons, right-click menus, "Enter sends". */
+  /** A mouse or a trackpad: hover chevrons, right-click menus, "Enter verstuurt" (MailPrefs, off by default). */
   readonly pointer: Signal<boolean> = this.fine;
   /** The home-screen app (no browser bar): the frame's own edge swipe goes back there (web-architecture 7.3). */
   readonly standalone: Signal<boolean> = computed(() => this.installed() || (this.doc.defaultView?.navigator as { standalone?: boolean } | undefined)?.standalone === true);

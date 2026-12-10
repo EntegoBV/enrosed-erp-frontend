@@ -94,10 +94,11 @@ interface TrLine {
  * The details (Aan, Cc, Bcc, Van, Onderwerp) open from the recipients line or the "+" as a popover with a pointer and a
  * half sheet on touch (composer/composer-details.ts); they never push a row into the chat.
  *
- * Keys: with a pointer Enter sends and Shift+Enter is a new line (MailPrefs.enterSends off: Cmd/Ctrl+Enter sends); on
- * touch the return key is a new line. Esc closes the reply bar, else leaves the field. "/" in an empty field lists the
- * templates. Files come from the "+", a paste (a screenshot) and a drop (the chat pane is the target: the chat calls
- * `addFiles`). What is typed stays per chat on the device (ChatDrafts), the files in memory while the app is open.
+ * Keys: with a pointer Enter is a new line and Cmd/Ctrl+Enter sends (MailPrefs.enterSends, off by default); with
+ * "Enter verstuurt" on, Enter sends and Shift+Enter is a new line; on touch the return key is a new line. Esc closes
+ * the reply bar, else leaves the field. "/" in an empty field lists the templates. Files come from the "+", a paste
+ * (a screenshot) and a drop (the chat pane is the target: the chat calls `addFiles`). What is typed stays per chat on
+ * the device (ChatDrafts), the files in memory while the app is open.
  *
  * Kept from round 8, as it was: which conversation an answer goes into and that it never slides to another one by
  * itself (target, held, listed, targetSubject), the pick that came with a start, `insert`, `answering`, `carryTo`, the
@@ -1194,10 +1195,10 @@ export class ChatComposer {
   }
 
   /**
-   * Keys of the text (web-architecture 5.3): with a pointer Enter sends and Shift+Enter is a new line (the switch off:
-   * Cmd/Ctrl+Enter sends); on touch the return key is a new line; Cmd/Ctrl+Enter sends everywhere. Never while a
-   * composition is open, never with nothing to send. Esc closes the reply bar, else leaves the field. "/" in an empty
-   * field lists the templates.
+   * Keys of the text (web-architecture 5.3): with a pointer and "Enter verstuurt" on, Enter sends and Shift+Enter is a
+   * new line; off (the default, M4) Enter is a new line; on touch the return key is a new line; Cmd/Ctrl+Enter sends
+   * everywhere. Never while a composition is open, never with nothing to send. Esc closes the reply bar, else leaves
+   * the field. "/" in an empty field lists the templates.
    */
   bodyKey(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
