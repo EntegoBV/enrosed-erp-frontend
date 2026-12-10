@@ -234,7 +234,7 @@ app-mail-app {
    #4a423e = --em-c-ink2. web-proof checks them against tokens.json. */
 body:has(app-mail-app) { overflow: hidden; overscroll-behavior: none; background: #ffffff; }
 /* data-status (MailApp): the chat's ground with the chat in front on one pane; Instellingen's tinted page (#f4f1ed =
-   --em-c-tile-on-theirs) under its glass head (#fbf9f7 = --em-glass-solid); else white. */
+   --em-c-tile-on-theirs) under its glass head (#fbf9f7 = --em-glass-solid, also the Duo's status paint there); else white. */
 body:has(app-mail-app[data-status='ground']) { background: #efe9e1; }
 body:has(app-mail-app[data-status='page']) { background: #f4f1ed; }
 /* Toasts (errors and push news; Afgehandeld's undo is the mail's own bar): capsule paint without blur, at the foot of
@@ -257,5 +257,4 @@ body:has(app-mail-app) app-ui-host .toast__action:is(:hover, :focus-visible) { b
    (:root[data-duo] outweighs styles/nav-rail.scss's own :root[data-duo] .safe-paint--top.) */
 :root[data-duo] body:has(app-mail-app) .safe-paint { background: #ffffff; }
 :root[data-duo] body:has(app-mail-app[data-status='ground']) .safe-paint { background: #efe9e1; }
-:root[data-duo] body:has(app-mail-app[data-status='page']) .safe-paint { background: #f4f1ed; }
-:root[data-duo] body:has(app-mail-app[data-status='page']) .safe-paint--top { background: #fbf9f7; }
+:root[data-duo] body:has(app-mail-app[data-status='page']) .safe-paint { background: #fbf9f7; }

@@ -6945,6 +6945,11 @@ rules (states, matching, sync, security). On the test environment only at the ti
 **Since round 7 (2026-12-08) the mail is chats per correspondent** (last section of this chapter). The map and rules
 below are current; the round sections after them say how the app grew, corrected where round 7 changed them.
 
+**Since round 9 (2026-12-10) the view layer is new** (WhatsApp-like frame, bubbles, one scroller, outbox): read
+"Enrosed Mail, round 9" at the very end of this chapter first. Where the older text below disagrees about the shell,
+the list, the chat, the writing bar, the styles or the Duo, round 9 wins; the data layer and the API contracts below
+are still true.
+
 **Where things are** (`src/app/features/inbox/` unless said otherwise)
 - Contracts with the backend (keep each in step): `core/api/inbox-api.ts` (conversations, mailboxes, the summary with
   `unreadChats`, `toAnswer`, `tasksDue`, `aiAvailable`), `core/api/chat-api.ts` (`ChatApi`: chats, chat keys,
@@ -7290,3 +7295,121 @@ AI-CONTEXT, "Inbox round 7"; decisions and the builders' reports in `work/mail-c
 - **Checked** before the merge: each stream's development build clean; the production builds of fe-chat and fe-list
   found no mail code in the initial chunks. Nothing was seen in a browser then; the live look on desk, phone and the
   Duo poses follows the merge.
+
+## Enrosed Mail, round 9 (2026-12-10)
+
+Emre (2026-12-09): "ik wil dat de ERP Mail beter gelijk whatsapp is […] Ook de webversie op dekstop en op iphone duo
+is momenteel helemaal niet ok. Maak een moderne ui ux […] glass efects en snappy." Round 9 rewrote the view layer of
+`/mail` (data layer and contracts kept). The binding design: `work/mail-r9/design/web-architecture.md` (structure,
+behaviour), `work/mail-r9/design/reference/` (the look: `SPEC-visual.md`, `tokens.json`/`tokens.css`, check shots),
+`work/mail-r9/design/be-contract.md` (the round-9 API, every field optional), `work/mail-r9/design/DECISIONS.md`.
+Built in nine packages (web-frame, web-erp-duo-sheets; web-list, web-chat, web-reader, web-composer, web-crm,
+web-settings; web-proof merged them into `r9/web` and ended the freeze). Light only, 24-hour times, Dutch words.
+
+**The frame** (`ui/mail-frame.ts`, `ui/styles/mail-frame.scss`). `app-mail-app` is one fixed box that follows the
+visual viewport (`MailViewport`: `--mf-vvt`, `--mf-vvh`, `.is-kb` while a touch keyboard is up); the document never
+scrolls, every pane has its own scroller. Inside: `app-mail-nav` (a rail, or a floating glass tab bar), the routed
+place, `app-mail-undo` (the one 5 s undo bar), `app-mail-overlays` (the one layer for menus and sheets, last child).
+Every place renders exactly one `app-mail-frame [open] [drawer] [span] [root] (back)` with three slots: `mfList`,
+`mfMain`, `mfDrawer`. The slots are always mounted; a turn, fold or resize only changes attributes and CSS moves the
+panes (never an `@if` on the layout around a slot, the list or the chat). One pane: the panes lie on top of each other,
+the hidden ones `visibility: hidden` + `inert` (scroll kept), the push is two transforms (280 ms), the home-screen app
+has an edge swipe back (24 px). Stacking: pane content < 10, the card drawer over the chat 10, reader and gallery 20 /
+21, overlay layer 50, ERP sheets 100; no pane makes its own stacking context (an ERP `app-sheet` inside must reach the
+viewport).
+
+**Seven layout states** (`MailLayout.state`, written as `data-layout` on `app-mail-app`; first match wins):
+`duo-side` (DuoCanvas pose side), `duo-up` (pose up, or a touch window 640–1023 px upright), `compact` (touch,
+landscape, under 500 px high), `desk-wide` (DesktopViewport, ≥ 1440), `desk` (≥ 1280), `laptop` (≥ 900), `stack`
+(the rest). `panes` 2 for desk-wide, desk, laptop, duo-side, duo-up. Drawer: beside (desk-wide, desk), over (laptop),
+push (others). `pointer()` = hover + fine pointer (hover chevrons, right-click, Enter sends). Also on the box:
+`data-panes data-input data-front data-tabs data-nav data-hosted data-unsaved data-status`, `.mail--desk`,
+`.mail--plain` (wallpaper off); `<html data-mail-layout>` while a `/mail` address is open. Widths: rail 72 (64 under
+1100, 64 on duo-side, 56 in compact), list 340 / 360 from 1280 / 400 from 1440 / 420 from 1680, drawer 360, conversation
+column ≤ 820; duo-side: rail + list end on `--hinge-x` (DuoCanvas, the one constant; never type 475.5), nothing to
+press within 12 px of the fold (16 on the right page in practice: Chrome hits a box at exactly 12.0 px from 0.6 px
+nearer); duo-up list 288.
+
+**Tokens** (`ui/styles/mail-tokens.scss` = the reference's `tokens.css` pasted as is, on `app-mail-app`; change values
+in `design/reference/tokens.json` and re-run its `build.mjs`, never by hand here): `--em-c-*` colours (ground `#efe9e1`,
+ours `#d3f0de`, accent `#1f7a4d`, accent-deep `#17603c` for accent text on any tint), `--em-fs/lh-*` six sizes per
+surface (desk 20/16/14.5/13.5/12/11, touch 34/17/15/13/12/11), three weights, `--em-r-*`, `--em-sp-*`, `--em-sz-*`,
+`--em-t-*` motion (press 90, quick 160, move 240, settle 320, push 280, swap 120; 150 under reduced motion), glass
+(`--em-glass-*`). Contrast rules: no text under 4.5 : 1; muted text only on white (never on the wallpaper or glass).
+Rules outside the box (body ground, toasts, the Duo's `.safe-paint`) carry the literal values with the token named,
+keyed on `body:has(app-mail-app…)` and on `data-status` (ground with the chat in front on one pane, page under
+Instellingen, else white). Kit remaps (`--rose`, `--accent`, `--line`) give ERP sheets inside mail the mail look.
+
+**Styles** (all lazy, `ViewEncapsulation.None`, every selector under `app-mail-app` or the component's tag; target ≤ 14 kB
+minified, none may reach the 16 kB warning): the four shell sheets in `ui/styles/` (tokens, frame, kit `mu-*` atoms,
+overlay `mx-*`), `list/list.scss` (`ml-`), `chat/thread.scss` + `chat/bubble.scss` (`mt-`, `mb-`), `chat/reader.scss`
+(`rd-`), `composer/composer.scss` + `composer-details.scss` (`mc-`), CRM: one carrier `crm/crm-styles.ts`
+(`MailCrmStyles`, renders `crm-base.scss` once; each screen renders `<app-mail-crm-styles hidden />` first) plus one
+sheet per screen (`crm-`). Glass: the blur sits on `::before`, at most three blurred elements on screen (chat header,
+writing field, one open overlay; on a phone list the collapsed title bar and the tab bar); day pills, capsules, the
+jump button and the plus disc are capsule paint without blur; nothing that scrolls is blurred. Glyphs: `app-mail-icon`
+(`ui/mail-icon.ts`, one sprite rendered by MailApp; `H/icon.ts` is initial and gets no mail glyph). Script helpers of
+the kit: `ui/mail-kit.ts` (time words `chatTime`/`reminderWords`, chip fade `markCut`/`watchCut`/`revealPressed`,
+`watchLargeTitle`).
+
+**The chat: ONE bottom-anchored scroller** (`chat/chat-scroller.ts`, web-architecture 4.5). `.mt-scroll` is
+`display: flex; flex-direction: column-reverse; overflow-anchor: none` with one child (`.mt-thread`, oldest first):
+`scrollTop` 0 is the newest, negative upward, in Chrome and WebKit alike. The header (glass) and the writing row
+(`app-chat-composer.mc`, three floating shapes) lie OVER it (absolute), never inside (a sticky bar in a reversed
+scroller scrolls away in WebKit); the bottom padding is `--mc-h` from one ResizeObserver. The only script that moves
+the view: at the bottom nothing (the layout keeps the bottom); scrolled up, when the thread changes size, the first item
+in sight goes back where it stood (`scrollBy` in the same frame); `hold(el)` keeps one element ("Lees meer", a
+translation flip); `reveal(el)` for a hit or the unread marker; `toNewest()`. Positions from `getBoundingClientRect`,
+never `scrollTop` arithmetic, no timers, no `wheel`/`touchmove` listeners. The thread is drawn from
+`chat/thread-model.ts` (pure): bubbles from the server's clean fields (`ownText`, `chain`, `subjectLine`,
+`inReplyToId`; round-8 fallbacks), runs with one tail, earlier-mail bubbles, jump lines, ERP capsules, notes, tasks,
+the unread marker, and pending sends (`MailOutbox.pending`, keyed `c<clientId>` so the waiting bubble becomes the
+stored mail). Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile).
+
+**Sending** (`data/mail-outbox.ts`): every send goes through `MailOutbox.enqueue`, the field is empty in the same frame,
+the bubble has a clock and the state line "Ongedaan maken · 10 s" under it; then one grey tick. Two transports per
+send: the server outbox (`outbox` capability: `POST /outbox` with the draft's `clientId`, countdown from the server's
+`sendAt - now`, cancel, retry, dismiss) or the legacy hold (10 s on the client, one `ChatApi.send`). Refused: red mark,
+"Niet verzonden · Opnieuw" (only when retryable) and "Bewerken"; maybe sent: amber, "Mogelijk toch vertrokken" and
+"Wissen", never "Opnieuw". Bewerken and Wissen give the text back (`composer.takeBack`). Drafts are per user per chat
+in localStorage (`data/chat-drafts.ts`, 400 ms after a change, at once on pagehide); `unsaved` (a write waiting, files
+in a bar, a send the server does not have) is `data-unsaved`, which the fresh-build reload waits for.
+
+**Capabilities** (`MailStore.can(word)` over `summary.capabilities`, read again at every summary): `clean` (server
+text cleaning), `fast` (light pages `bodies=40&html=0&files=1&stamp=`, 204 when unchanged, 10 s token poll, counts),
+`outbox`, `forward`, `thumbs`, `legs`. A production backend without round 9 has none of them: every view works without
+(round-8 fallbacks), so the web can go live before the backend.
+
+**Places**: Chats (`inbox-page.ts`: address, data, actions, descriptors; the list is `list/chat-list.ts` with view-models
+from `list/list-model.ts` and one delegated swipe `list/list-swipe.ts`; the drawer `&kaart=1` holds `app-crm-card
+mode="drawer"` with its link lines bound, or `app-crm-unknown-card`), Relaties (`crm-relations.*`, split), Opvolgen
+(`crm-tasks.*`), Offertes (`crm-pipeline.*`), Instellingen (`mail-settings.ts`, `crm-settings.ts`; switches "Enter
+verstuurt" and "Achtergrond" in `MailPrefs`, per user). "Nieuw bericht" is `chat-picker.ts` (its own chunk). The reader
+(`chat/chat-reader.ts`, its own chunk) shows the original through `inbox-body.ts`, the existing sandboxed frame:
+`sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`, its own CSP, remote pictures only after
+"Afbeeldingen tonen". Never `allow-scripts`, never mail HTML through `innerHTML`. Host mode (inside the ERP's iOS app):
+explicit descriptors per place, the web hides its own bars (`[data-hosted]` rules in `mail-frame.scss`).
+
+**Budgets** (production, `run/web-frame/lazy-sizes.py`): nothing of mail is in the initial bundle (Initial total
+996.13 kB with the merged tree; the error budget is 1,000 kB: no mail file may be imported from an initial file, and
+no lazy file may import a main-only module, see web-architecture 0.1). Lazy at the merge: shell 114.6 kB, `/mail`
+page 323.9 kB beyond the shell (the design's cap of 200 is not met: the new chat, writing bar, outbox and list),
+Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht" 20.1, the reader chunk 33.2 and the
+gallery 12.5 kB on first use. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
+no composer, chat or body; no `/mail` route holds `H/ios-nav`, `H/ios-tabbar`, `H/swipe-actions` or `H/context-menu`.
+
+**The freeze is over** (web-architecture 11.2). Gone with web-proof: every `LEGACY r9` line, `InboxChat.ownMore /
+openMore / openWho`, `ChatComposer.fixed / short / resized / sent`, `ChatDrafts.dirty / holdFiles`, `MailLayout.split`,
+`<html data-mail-split>`, `MailStore.tabs`, InboxBody's bubble mode (it is the reader's body only), the dead exports of
+`inbox-model.ts`, `crm.scss`, `inbox-chat.scss`, `inbox-page.scss`, `chat-calm.scss`, `mail-app.scss`. Mail views use
+no `H/ios-nav`, `H/ios-tabbar`, `H/swipe-actions` or `H/context-menu` any more (menus go through `MailOverlay.menu`,
+sheets of mail's own through `MailOverlay.sheet`, ERP forms stay `app-sheet`).
+
+**Traps.** A keyboard opening of a menu is decided by the last input (`MailOverlay` listens to keydown and pointerdown),
+not by `:focus-visible` (a focused text field always matches it). DuoCanvas reads the screen once at start: a page that
+starts as a phone or a desk never becomes duo-side (walk the Duo poses from a Duo start). `content-visibility: auto`
+keeps 2,000 rows cheap; one DOM change still restyles the page because of the global `:has()` rules (72 in the ERP's
+initial CSS, about 19 in mail's), 22–41 ms with 2,000 rows. Only headless Chrome and a desktop WebKit checked the
+scroller and the keyboard: momentum, the real iOS keyboard, `backdrop-filter` cost on the Duo and the home-screen app's
+gestures need his phone (web-architecture 12.2). The round's logs, scripts and screenshots: `work/mail-r9/run/web-*`
+(per package) and `work/mail-r9/run/web-proof/` (the merged walk).
