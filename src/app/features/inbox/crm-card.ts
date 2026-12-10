@@ -97,6 +97,8 @@ export class CrmCard {
 
   readonly type = input.required<InboxPartyType>();
   readonly id = input.required<number>();
+  /** @deprecated round 8 (the open Duo's split drew the card's own "…"): declared and harmless; the actions row has Meer now. */
+  readonly ownMore = input(false);
   /** A note or task changed: the list beside the card counts again. */
   readonly changed = output<void>();
   /** The relation's name, once it is known (the phone names its bar after it). */

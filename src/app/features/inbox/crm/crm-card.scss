@@ -134,3 +134,7 @@ app-mail-app app-crm-card .crm-foot__btn:focus-visible { outline: 2px solid var(
 app-mail-app app-crm-card :is(.crm-fig--wait, .crm-skel) { background: linear-gradient(90deg, var(--em-c-tile-on-theirs), var(--em-c-surface), var(--em-c-tile-on-theirs)); background-size: 200% 100%;
   animation: mu-shine 1.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { app-mail-app app-crm-card :is(.crm-fig--wait, .crm-skel) { animation: none; } }
+
+/* ---- compact height (the Duo folded sideways, 466 px): a 64 mark and tighter steps, so the facts come into sight sooner */
+app-mail-app[data-layout='compact'] app-crm-card .crm-card { gap: var(--em-sp-16); padding-top: var(--em-sp-16); }
+app-mail-app[data-layout='compact'] app-crm-card :is(.crm-card__mark, .crm-skel--mark) { width: 64px; height: 64px; margin-bottom: var(--em-sp-8); font-size: var(--em-fs-name); }

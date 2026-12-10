@@ -36,9 +36,9 @@ app-mail-app app-crm-pipeline .crm-deal__more { position: absolute; top: 6px; ri
 app-mail-app app-crm-pipeline .crm-deal:focus-within .crm-deal__more { opacity: 1; }
 app-mail-app app-crm-pipeline .crm-deal__more:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 1px; }
 @media (hover: hover) {
-  app-crm-pipeline .crm-deal:hover { box-shadow: var(--em-sh-menu); }
-  app-crm-pipeline .crm-deal:hover .crm-deal__more { opacity: 1; }
-  app-crm-pipeline .crm-deal__more:hover { background: var(--em-c-neutral-soft); }
+  app-mail-app app-crm-pipeline .crm-deal:hover { box-shadow: var(--em-sh-menu); }
+  app-mail-app app-crm-pipeline .crm-deal:hover .crm-deal__more { opacity: 1; }
+  app-mail-app app-crm-pipeline .crm-deal__more:hover { background: var(--em-c-neutral-soft); }
 }
 
 /* ---- touch: the stages with quotes, rows of two lines and the age as a figure (amber after a week) */

@@ -36,13 +36,13 @@
     <!-- Four actions (Bellen only with a telephone) and Meer: 44 px discs with their word. -->
     <div class="crm-acts" role="toolbar" aria-label="Acties voor deze relatie">
       <button class="crm-act" type="button" [disabled]="!data || !canMail(data)" (click)="data && mail(data)">
-        <span class="crm-act__disc"><app-mail-icon name="mail" /></span>Mail</button>
+        <span class="crm-act__disc"><app-mail-icon name="mail" [size]="22" /></span>Mail</button>
       @if (data?.phone; as phone) {
-        <a class="crm-act" [attr.href]="tel(phone)" (click)="called()"><span class="crm-act__disc"><app-mail-icon name="phone" /></span>Bellen</a>
+        <a class="crm-act" [attr.href]="tel(phone)" (click)="called()"><span class="crm-act__disc"><app-mail-icon name="phone" [size]="22" /></span>Bellen</a>
       }
-      <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addNote('NOTE')"><span class="crm-act__disc"><app-mail-icon name="note" /></span>Notitie</button>
-      <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addTask()"><span class="crm-act__disc"><app-mail-icon name="task" /></span>Taak</button>
-      <button class="crm-act" type="button" aria-haspopup="menu" [disabled]="!data" (click)="openMore($event)"><span class="crm-act__disc"><app-mail-icon name="more" /></span>Meer</button>
+      <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addNote('NOTE')"><span class="crm-act__disc"><app-mail-icon name="note" [size]="22" /></span>Notitie</button>
+      <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addTask()"><span class="crm-act__disc"><app-mail-icon name="task" [size]="22" /></span>Taak</button>
+      <button class="crm-act" type="button" aria-haspopup="menu" [disabled]="!data" (click)="openMore($event)"><span class="crm-act__disc"><app-mail-icon name="more" [size]="22" /></span>Meer</button>
     </div>
 
     <!-- The figures, 2 x 2 tiles of 64 px; they stand while the card loads, so nothing jumps. -->
