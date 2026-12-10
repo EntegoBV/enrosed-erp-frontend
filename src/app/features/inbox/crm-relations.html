@@ -51,7 +51,7 @@
              [attr.aria-label]="'Label ' + label + ' niet meer als selectie'">{{ label }}<app-mail-icon name="close" [size]="14" /></a>
         }
         <a class="mu-chip" [attr.aria-pressed]="type() === 'ALL'" routerLink="/mail/relaties" [queryParams]="{ soort: null }" queryParamsHandling="merge"
-           [replaceUrl]="true">Alle@if (total(); as n) {<i>{{ n }}</i>}</a>
+           [replaceUrl]="true">Alle@if (total() !== null) {<i>{{ total() }}</i>}</a>
         @for (option of types; track option.id) {
           <a class="mu-chip" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties" [queryParams]="{ soort: type() === option.id ? null : option.param }"
              queryParamsHandling="merge" [replaceUrl]="true">{{ option.label }}@if (countOf(option.id) !== null) {<i>{{ countOf(option.id) }}</i>}</a>
