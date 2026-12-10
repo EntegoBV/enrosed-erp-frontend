@@ -1,5 +1,5 @@
 import type { ChatFilter, ChatHit, ChatKey, ChatPending, ChatRow } from '../../../core/api/chat-api';
-import { markWords, snippetAfterSubject } from '../inbox-model';
+import { initials, markWords, snippetAfterSubject } from '../inbox-model';
 
 /*
  * The chat list's view-models (round 9, web-architecture 6.2-6.4): pure functions, no Angular. A row is printed from a
@@ -34,6 +34,11 @@ export interface RowView {
   unread: number;
   /** The accent count: '' without unread mail, '99+' above 99. */
   countText: string;
+  /**
+   * Turns over each time the count's figure changes on a row that keeps its count: the template swaps the count's
+   * animation name with it, which plays the pop again on the same element (6.11), without re-creating it.
+   */
+  pop: boolean;
   /** "morgen", "ma 14 dec": the day a reminder brings the chat back (where the count stands when there is none). */
   reminder: string;
   /** Pinned for the team (6.13): a small pin where the count would stand. */
@@ -191,7 +196,12 @@ export function serverPending(pending: ChatPending | null | undefined): { state:
 
 /* ------------------------------------------------------------------ the mark */
 
-/** Eight calm identity hues; a name without a hue from the server always gets the same one (as inbox-avatar does). */
+/**
+ * The mark's letters are inbox-model's `initials(name)` (one rule for the list, the chat's header and the card). Its hue,
+ * when the server gives none, is the hash of inbox-model's `identityStyle` and inbox-avatar's: the same eight hues for the
+ * same name. Here as a number, because the list paints the reference's colours from `--em-hue` (SPEC-visual 1.1: hue
+ * 46% 90% and 50% 26%), where `identityStyle` gives round 8's colours as two custom properties.
+ */
 const IDENTITY_HUES = [162, 24, 284, 206, 338, 46, 122, 250];
 
 export function hueOf(name: string): number {
@@ -199,15 +209,6 @@ export function hueOf(name: string): number {
   let hash = 0;
   for (const char of text) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
   return IDENTITY_HUES[hash % IDENTITY_HUES.length];
-}
-
-/** Up to two letters for a mark: "Tuincentrum De Linde" → "TD", "lily@x.cn" → "L". */
-export function lettersOf(name: string | null | undefined): string {
-  const words = (name ?? '').replace(/[^\p{L}\p{N}\s@.&-]/gu, ' ').split(/[\s.&@-]+/).filter(Boolean);
-  if (!words.length) return '?';
-  const first = [...words[0]][0] ?? '';
-  const second = words.length > 1 ? [...words[1]][0] ?? '' : '';
-  return (first + second).toLocaleUpperCase('nl');
 }
 
 /* ------------------------------------------------------------------ rows */
@@ -246,7 +247,7 @@ function baseOf(row: ChatRow, env: ListEnv): RowBase {
   return {
     stamp: env.stamp,
     name: row.name || row.counterpartName || row.counterpartEmail,
-    initials: (row.initials ?? '').trim() || lettersOf(row.name || row.counterpartEmail),
+    initials: (row.initials ?? '').trim() || initials(row.name || row.counterpartEmail),
     hue: typeof row.hue === 'number' && Number.isFinite(row.hue) ? Math.round(row.hue) : hueOf(row.name ?? ''),
     square: row.party?.type === 'SUPPLIER',
     plain,
@@ -296,7 +297,10 @@ export class RowViews {
         out[index] = kept.view;
         continue;
       }
-      const view = viewOf(row, base, extra, href);
+      /* A count that stays but shows another figure pops again (a count that appears pops as it is made). */
+      const was = kept?.view;
+      const pop = !!was && (was.countText && base.countText && was.countText !== base.countText ? !was.pop : was.pop);
+      const view = viewOf(row, base, extra, href, pop);
       this.views.set(row.key, { base, overlay: sign, href, view });
       out[index] = view;
     }
@@ -306,7 +310,7 @@ export class RowViews {
   }
 }
 
-function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string): RowView {
+function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, pop: boolean): RowView {
   let lead = base.lead;
   let preview = base.preview;
   if (extra.draft) {
@@ -317,6 +321,8 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string): R
     preview = extra.pending.text.replace(/\s+/g, ' ').trim().slice(0, PREVIEW_MOST) || preview;
   }
   const parts = [base.name];
+  /* A pinned chat stands on top for a reason the label gives too (6.13). */
+  if (row.pinned) parts.push('vastgemaakt');
   if (row.unread > 0) parts.push(row.unread === 1 ? '1 ongelezen' : `${row.unread} ongelezen`);
   if (base.time) parts.push(base.time);
   if (base.archivedWord) parts.push(base.archivedWord);
@@ -325,7 +331,7 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string): R
   if (!base.countText && base.reminder) parts.push(`herinnering ${base.reminder}`);
   return {
     key: row.key, href, name: base.name, initials: base.initials, hue: base.hue, square: base.square, plain: base.plain, glyph: base.glyph,
-    time: base.time, timeTone: base.timeTone, lead, preview, subject: base.subject, notice: base.notice, unread: row.unread, countText: base.countText,
+    time: base.time, timeTone: base.timeTone, lead, preview, subject: base.subject, notice: base.notice, unread: row.unread, countText: base.countText, pop,
     reminder: base.reminder, pinned: !!row.pinned, current: extra.current, beforeCurrent: extra.beforeCurrent, archivedWord: base.archivedWord, label: parts.join(', '),
   };
 }
@@ -368,7 +374,7 @@ export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number,
     const more = group.length > 1 ? `${group.length} mails` : '';
     return {
       key: hit.chatKey, messageId: hit.messageId, href: `${hrefBase}chat=${encodeURIComponent(hit.chatKey)}&m=${hit.messageId}`,
-      name: hit.chatName, initials: lettersOf(hit.chatName), hue: hueOf(hit.chatName), notice: group.some((entry) => entry.scope === 'notifications'),
+      name: hit.chatName, initials: initials(hit.chatName), hue: hueOf(hit.chatName), notice: group.some((entry) => entry.scope === 'notifications'),
       more, time, out: hit.direction === 'OUT', parts: markWords(text, words), current: hit.chatKey === open,
       label: [hit.chatName, more, time, text].filter(Boolean).join(', '),
     };

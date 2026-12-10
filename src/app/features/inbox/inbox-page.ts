@@ -52,6 +52,8 @@ const UNDO_MS = 5_500;
 const CHIP_ORDER: readonly ChatFilter[] = ['ALL', 'UNREAD', 'TO_ANSWER', 'STARRED', 'ARCHIVED'];
 /** A second press this soon after the button under the pointer handled a chat is the same press (a double click, the next row sliding under it). */
 const DONE_AGAIN_MS = 450;
+/** "/" on one pane goes back to the list first; its search takes the cursor if the list is in front within this time. */
+const SEARCH_AFTER_BACK_MS = 2_000;
 
 /** The old words for one relation's mail in the address, each with the kind of chat it now opens. */
 const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
@@ -95,6 +97,28 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   encapsulation: ViewEncapsulation.None,
   imports: [RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   templateUrl: './inbox-page.html',
+  /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
+     what waits, on the wallpaper; the drawer's head: close (beside, over) or back (a level of its own). The type
+     shorthands --ml-f-* are set on app-inbox-page by list.scss. */
+  styles: `
+    app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 32px 24px; text-align: center; }
+    app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 18px; background: var(--em-c-accent);
+      color: var(--em-c-on-accent); }
+    app-inbox-page .ml-idle__title { margin: 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+    app-mail-app:not(.mail--desk) app-inbox-page .ml-idle__title { font-size: var(--em-fs-name); line-height: var(--em-lh-name); }
+    app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--ml-f-sub); }
+    app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+    app-inbox-page .ml-idle__waits .mu-btn { background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2); }
+    app-inbox-page .ml-idle__keys { margin: 16px 0 0; color: var(--em-c-ink2); font: var(--ml-f-cap); font-weight: 400; }
+    app-inbox-page .ml-opening { padding: 24px; }
+    app-inbox-page .ml-drawer { display: contents; }
+    app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: 8px; height: calc(var(--em-sz-list-header) + var(--safe-t, 0px));
+      padding: var(--safe-t, 0px) 12px 0 4px; border-bottom: 1px solid var(--em-c-hairline); }
+    app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: 12px; }
+    app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--ml-f-name); text-overflow: ellipsis; white-space: nowrap; }
+    app-inbox-page .ml-drawer__body { padding-bottom: var(--safe-b, 0px); }
+    app-mail-app[data-layout='duo-side'] app-inbox-page .ml-drawer__head { padding-left: var(--em-sz-duo-hinge-guard); }
+  `,
 })
 export class InboxPage {
   readonly desktop = inject(DesktopViewport);
@@ -193,6 +217,8 @@ export class InboxPage {
   private readonly pendingReads = new Map<ChatKey, ReturnType<typeof setTimeout>>();
   /** The newest question for the Meldingen row's line (an older answer arriving later is dropped). */
   private peekAsked = 0;
+  /** When "/" left a chat on one pane to search (the list's field takes the cursor once the list is in front). */
+  private searchAfterBack = 0;
 
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** Meldingen: automatic senders, newsletters and our own system mail, a place of its own beside the chats. */
@@ -412,13 +438,27 @@ export class InboxPage {
       untracked(() => void this.refresh());
     });
 
-    /* Back from a chat on one pane: the list (mounted all along, its scroll kept) takes in what changed. */
+    /* `fast` learnt after the list answered (a cold start on /mail asks the list before the summary is in): the pinned
+       chats come in quietly, sliding in on top (6.13). A list still on its way takes them in when it answers (reload). */
+    effect(() => {
+      const fast = this.store.can('fast');
+      untracked(() => {
+        if (fast && !this.loading() && this.pinsMissing()) void this.reload(true);
+      });
+    });
+
+    /* Back from a chat on one pane: the list (mounted all along, its scroll kept) takes in what changed; after "/" its
+       search field takes the cursor. */
     let wasOpen: ChatKey | null = null;
     effect(() => {
       const open = this.chatKey();
       const beside = this.beside();
       untracked(() => {
-        if (wasOpen !== null && open === null && !beside) void this.reload(true);
+        if (wasOpen !== null && open === null && !beside) {
+          void this.reload(true);
+          if (Date.now() - this.searchAfterBack < SEARCH_AFTER_BACK_MS) this.listView()?.focusSearch();
+        }
+        if (open === null) this.searchAfterBack = 0;
         wasOpen = open;
       });
     });
@@ -609,8 +649,10 @@ export class InboxPage {
   async reload(quiet = false): Promise<void> {
     const version = ++this.listVersion;
     const query = this.listQuery();
-    /* A refresh keeps rows only of the question they answered: with another one on its way (words typed, a chip) it becomes that list. */
-    const fresh = !quiet || JSON.stringify(query) !== JSON.stringify(this.shown);
+    /* A refresh keeps rows only of the question they answered: with another one on its way (words typed, a chip) it becomes
+       that list. The pinned chats on top are no other list: a refresh takes them in quietly (`fast` can be learnt after
+       the first list went out). */
+    const fresh = !quiet || !sameList(query, this.shown);
     const limit = fresh ? PAGE : Math.min(MOST, Math.max(PAGE, this.rows().length));
     this.searched = query.q ?? '';
     this.loading.set(true);
@@ -633,6 +675,12 @@ export class InboxPage {
       this.ready.set(true);
       /* The list looks at its sentinel anew, and a split that started with a chat open shows its row once it is drawn. */
       this.listView()?.loaded();
+      /* The summary said `fast` while this question was on its way: the pinned chats follow at once, quietly (the rows in
+         view are this answer's, so they are not dimmed meanwhile). */
+      if (this.pinsMissing()) {
+        this.swapping.set(false);
+        void this.reload(true);
+      }
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
       this.listError.set(messageOf(failure, 'De chats konden niet worden geladen.'));
@@ -750,6 +798,11 @@ export class InboxPage {
       scope: people ? 'people' : 'notifications', filter: this.show(), kind: people ? kind : 'ALL',
       mailboxId: this.mailboxId() ?? undefined, q, withNotices: people && !!q ? true : undefined, withPinned: pins ? true : undefined,
     };
+  }
+
+  /** The list in view was asked without the pinned chats, which the question of now would bring (`fast` came later). */
+  private pinsMissing(): boolean {
+    return !!this.shown && !this.shown.withPinned && !!this.listQuery().withPinned;
   }
 
   /** The pinned chats first (oldest pin first, as the server gives them), their keys left out of the rows below (be-contract 8.2). */
@@ -1206,6 +1259,8 @@ export class InboxPage {
         const count = this.countOf(show.id);
         items.push({ id: `view:${show.param ?? ''}`, label: show.chip, hint: count ? String(count) : undefined, checked: this.show() === show.id });
       }
+      /* Meldingen narrows by its two views only (a kind or a mailbox is a choice among the chats with people). */
+      if (this.automatic()) return items;
     }
     if (rail) {
       const boxes = kinds.filter((item) => item.id.startsWith('box:'));
@@ -1245,11 +1300,12 @@ export class InboxPage {
   /* ------------------------------------------------------------ keys (a pointer, web-architecture 6.9) */
 
   /**
-   * J/K open the next or previous chat (beside an open chat it replaces it: Back never walks through chats); ↓ and ↑ walk
-   * the rows while one has the focus (the list's own keys; Enter opens it); E marks Afgehandeld and U read or unread, the
-   * row in focus or else the open chat; C starts a new message; R goes to the writing bar; "/" to the search. Esc closes,
-   * in this order: an open menu and the reader (they take their own Esc first), the relation card, the search. With a
-   * pointer only (a narrow desk window too), never while typing or under a sheet.
+   * J/K open the next or previous chat (beside an open chat it replaces it: Back never walks through chats) and take the
+   * focus along to its row; ↓ and ↑ walk the rows while one has the focus (the list's own keys; Enter opens it); E marks
+   * Afgehandeld and U read or unread, the row the keyboard focused or else the open chat; C starts a new message; R goes
+   * to the writing bar; "/" to the search (on one pane from a chat: back to the list first). Esc closes, in this order: an
+   * open menu and the reader (they take their own Esc first), the relation card, the search. With a pointer only (a
+   * narrow desk window too), never while typing or under a sheet.
    */
   @HostListener('window:keydown', ['$event'])
   onKey(event: KeyboardEvent): void {
@@ -1267,20 +1323,26 @@ export class InboxPage {
       return;
     }
     const key = event.key.toLowerCase();
-    /* A row the arrow keys walked to (its link has the focus) is what E and U act on. */
-    const focused = (event.target as Element | null)?.closest?.('a.ml-row[data-row]')?.getAttribute('data-row') ?? null;
-    const target = (focused !== null ? this.rows().find((row) => row.key === focused) : null) ?? this.openRow();
+    /* E and U act on a row the keyboard reached (↑ ↓, Tab, J K: its focus ring shows), else on the open chat. A row that
+       a mouse click focused does not count (the tinted, open chat is what the reader means then); it lets go of the
+       focus, so Chrome draws no ring on it for this key. */
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('a.ml-row[data-row]') : null;
+    const keyed = !!row && !!this.listView()?.keyed(row);
+    if (row && !keyed && /^[jkeu]$/.test(key)) row.blur();
+    const focused = keyed ? row?.getAttribute('data-row') ?? null : null;
+    const target = (focused !== null ? this.rows().find((entry) => entry.key === focused) : null) ?? this.openRow();
     if (key === 'j' || key === 'k') {
       const rows = this.rows();
       if (!rows.length) return;
-      const at = rows.findIndex((row) => row.key === this.chatKey());
+      const at = rows.findIndex((entry) => entry.key === this.chatKey());
       /* Without an open chat in the list: J takes the row where the last one stood, K the one above it. */
       const next = Math.min(rows.length - 1, Math.max(0, at >= 0 ? at + (key === 'j' ? 1 : -1) : this.lastIndex - (key === 'j' ? 0 : 1)));
       if (next === at) return;
       event.preventDefault();
       this.lastIndex = next;
       this.openRowChat(rows[next].key);
-      this.listView()?.bringIntoView(rows[next].key);
+      /* The keyboard's focus goes along: the opened row and the focused one stay the same row. */
+      this.listView()?.bringIntoView(rows[next].key, true);
     } else if (key === 'r' && this.chatView()) {
       event.preventDefault();
       this.chatView()?.focusComposer();
@@ -1296,9 +1358,24 @@ export class InboxPage {
       this.store.compose();
     } else if (key === '/') {
       event.preventDefault();
-      this.listView()?.focusSearch();
+      if (!this.beside() && this.chatKey() !== null && !this.cardOpen()) {
+        /* One pane with a chat in front (a narrow desk window): the search is the list's, so back to the list first; the
+           field takes the cursor once the list is in front (the effect on the open chat). */
+        this.searchAfterBack = Date.now();
+        this.closeChat();
+      } else {
+        this.listView()?.focusSearch();
+      }
     }
   }
+}
+
+/**
+ * Two questions for the list ask for the same list. `withPinned` does not count: it only adds the pinned chats on top,
+ * which a quiet refresh takes in like any other change (so a refresh never throws the reader back to the top for it).
+ */
+function sameList(a: ChatListQuery, b: ChatListQuery | null): boolean {
+  return !!b && JSON.stringify({ ...a, withPinned: undefined }) === JSON.stringify({ ...b, withPinned: undefined });
 }
 
 /** The conversation of an old /mail/<id> address; null for today's /mail. */

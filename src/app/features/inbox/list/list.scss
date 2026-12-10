@@ -1,9 +1,9 @@
 /* ==========================================================================
    Enrosed Mail, round 9: the chat list (web-architecture 6; design/reference SPEC-visual 2.2-2.5, 2.26, 3). Carried
    by ChatList (encapsulation off): the head (2.2), the search field, ONE row of chips (2.3), the Meldingen row (2.4),
-   the rows (2.5), the hover group and the swipe's underlay (6.6, 6.7), the search groups (2.26), the states; and the
-   Chats place's idle main and drawer head (6.12, 8.1), under app-inbox-page. Sizes and colours are the reference's
-   tokens on app-mail-app; the row's own measures are --ml-* on the list, per layout. Pane content stays below z-index 10.
+   the rows (2.5), the hover group and the swipe's underlay (6.6, 6.7), the search groups (2.26), the states (the Chats
+   place's idle main and drawer head are InboxPage's own styles). Sizes and colours are the reference's tokens on
+   app-mail-app; the row's own measures are --ml-* on the list, per layout. Pane content stays below z-index 10.
    ========================================================================== */
 
 /* ---- the list: its host is display: contents (head and scroller are the frame slot's flex children); the row's
@@ -44,8 +44,10 @@ app-mail-chat-list .ml-head__mid small { color: var(--em-c-ink2); font: 400 var(
 app-mail-chat-list .ml-head__row--search { padding: 0 4px 0 12px !important; }
 app-mail-chat-list .ml-head__row--search .ml-search { flex: 1; }
 app-mail-chat-list .ml-head__cancel { padding: 0 8px; }
-app-mail-chat-list .ml-search__clear { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent;
-  color: var(--em-c-ink2); cursor: pointer; }
+app-mail-chat-list .ml-search__clear { position: relative; display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--em-c-ink2); cursor: pointer; }
+/* Touch: the 28 px look keeps a 44 px hit. */
+app-mail-app:not(.mail--desk) app-mail-chat-list .ml-search__clear::after { content: ''; position: absolute; inset: -8px; }
 app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) { right: var(--em-sz-duo-hinge-guard); }
 
 /* ---- the scroller: on touch it runs under the head (its top padding is the head); a floating tab bar keeps the last
@@ -57,7 +59,8 @@ app-mail-app:is([data-layout='stack'][data-tabs='show'], [data-layout='duo-up'])
 app-mail-app:is([data-layout='duo-side'], [data-layout='compact']) app-mail-chat-list .ml-scroll { padding-bottom: var(--safe-b, 0px); }
 app-mail-chat-list .ml-scroll.is-swapping :is(.ml-rows, .ml-group) { opacity: .55; transition: opacity var(--em-t-quick) linear .15s; }
 app-mail-chat-list .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px 16px 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
-app-mail-chat-list .ml-chips { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
+/* The chip bar sticks, painted; the kit's fade (a mask) is on the chip row inside it, so rows never show through the fade. */
+app-mail-chat-list .ml-chipbar { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
 
 /* ---- a row (SPEC 2.5): mark 52 centred, text from x 80 top-aligned ((72 - name - 2 lines) / 2 above it), name 600 and
    the time on its baseline, two preview lines (one in compact), the count at the right of line 1; a hairline from x 80;
@@ -104,9 +107,12 @@ app-mail-chat-list :is(.ml-head__title, .ml-head__name, .ml-name, .ml-subj, .ml-
 app-mail-chat-list .ml-subj { color: var(--em-c-ink2); }
 app-mail-app[data-layout='compact'] app-mail-chat-list .ml-words { display: none; }
 app-mail-chat-list .ml-side { flex: none; margin-top: calc((var(--em-lh-sub) - var(--em-sz-badge)) / 2); }
+/* A count whose figure changed pops again: another animation name restarts it on the same element (RowView.pop). */
+app-mail-chat-list .mu-count.is-pop { animation-name: ml-pop; }
+@keyframes ml-pop { from { transform: scale(.6); opacity: 0; } }
 app-mail-chat-list .ml-remind { display: inline-flex; align-items: center; gap: 3px; margin-top: 0; color: var(--em-c-muted); font: 400 var(--em-fs-meta)/var(--em-lh-sub) var(--em-font); }
 app-mail-chat-list .ml-remind .mi { width: 14px; height: 14px; }
-app-mail-chat-list .ml-pin { display: grid; place-items: center; width: var(--em-sz-badge); height: var(--em-sz-badge); color: var(--em-c-muted); }
+app-mail-chat-list .ml-pin { display: grid; place-items: center; width: 16px; height: var(--em-sz-badge); color: var(--em-c-muted); }
 app-mail-chat-list .ml-pin .mi { width: 16px; height: 16px; }
 app-mail-chat-list .ml-word { padding: 0 8px; font-weight: 600; }
 app-mail-chat-list .ml-row.is-hover .ml-side { visibility: hidden; }
@@ -118,16 +124,17 @@ app-mail-chat-list .ml-mark--pin { width: var(--em-sz-mark-pinned); height: var(
 app-mail-chat-list .ml-row--hit { --ml-h: 64px; --ml-m: var(--em-sz-mark-compact); --ml-mf: var(--em-fs-caption); --ml-n: 2; --ml-l1: var(--em-lh-sub); }
 app-mail-chat-list .ml-row--hit .ml-name { font-size: var(--em-fs-sub); }
 
-/* ---- the pointer's hover group (6.6): one per list, laid at the hovered row's end over its preview lines; the count gives way */
-app-mail-chat-list .ml-hover { position: absolute; z-index: 2; top: 0; right: 8px; display: none; align-items: center; gap: 2px;
+/* ---- the pointer's hover group (6.6): one per list, laid at the hovered row's end over its preview lines; the count gives
+   way: its two buttons stand centred where the count stood (on preview line 1), the fade covers both lines */
+app-mail-chat-list .ml-hover { position: absolute; z-index: 2; top: 0; right: 8px; display: none; align-items: flex-start; gap: 2px;
   padding-right: max(0px, var(--ml-pad) - 14px);
   height: calc(var(--ml-n) * var(--em-lh-sub));
   padding-left: 20px; --ml-tint: color-mix(in srgb, var(--em-c-ink) 4%, var(--em-c-surface));
   background: linear-gradient(90deg, transparent, var(--ml-tint) 18px); }
 app-mail-chat-list .ml-hover.is-current { --ml-tint: var(--em-c-accent-soft); }
 app-mail-chat-list .ml-hover.is-on { display: flex; }
-app-mail-chat-list .ml-hover__btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--em-c-ink2);
-  cursor: pointer; transition: background-color var(--em-t-quick) var(--em-ease); }
+app-mail-chat-list .ml-hover__btn { display: grid; place-items: center; width: 28px; height: 28px; margin-top: calc((var(--em-lh-sub) - 28px) / 2); padding: 0; border: 0;
+  border-radius: 50%; background: transparent; color: var(--em-c-ink2); cursor: pointer; transition: background-color var(--em-t-quick) var(--em-ease); }
 app-mail-chat-list .ml-hover__btn .mi { width: 18px; height: 18px; }
 app-mail-chat-list .ml-hover__btn:hover { background: var(--em-c-pressed); }
 app-mail-chat-list .ml-hover:not(.is-archived) .ml-hover__back, app-mail-chat-list .ml-hover.is-archived .ml-hover__done { display: none; }
@@ -167,23 +174,3 @@ app-mail-chat-list .ml-hostsearch { padding: 8px 16px; }
 app-mail-app[data-hosted][data-panes='2'] app-mail-chat-list .ml-head__mid { opacity: 1; }
 app-mail-app[data-hosted][data-panes='2'] app-mail-chat-list .ml-title { display: none; }
 app-mail-app[data-hosted][data-panes='2'] app-mail-chat-list .ml-scroll { padding-top: calc(var(--safe-t, 0px) + var(--em-sz-list-header)); }
-
-/* ---- the Chats place's main without a chat (6.12): the app's mark, its name and what waits, on the wallpaper */
-app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 32px 24px; text-align: center; }
-app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 18px; background: var(--em-c-accent); color: var(--em-c-on-accent); }
-app-inbox-page .ml-idle__title { margin: 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
-app-mail-app:not(.mail--desk) app-inbox-page .ml-idle__title { font-size: var(--em-fs-name); line-height: var(--em-lh-name); }
-app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--ml-f-sub); }
-app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
-app-inbox-page .ml-idle__waits .mu-btn { background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2); }
-app-inbox-page .ml-idle__keys { margin: 16px 0 0; color: var(--em-c-ink2); font: var(--ml-f-cap); font-weight: 400; }
-app-inbox-page .ml-opening { padding: 24px; }
-
-/* ---- the drawer's head: close (beside, over) or back (a level of its own) */
-app-inbox-page .ml-drawer { display: contents; }
-app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: 8px; height: calc(var(--em-sz-list-header) + var(--safe-t, 0px)); padding: var(--safe-t, 0px) 12px 0 4px;
-  border-bottom: 1px solid var(--em-c-hairline); }
-app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: 12px; }
-app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--ml-f-name); text-overflow: ellipsis; white-space: nowrap; }
-app-inbox-page .ml-drawer__body { padding-bottom: var(--safe-b, 0px); }
-app-mail-app[data-layout='duo-side'] app-inbox-page .ml-drawer__head { padding-left: var(--em-sz-duo-hinge-guard); }

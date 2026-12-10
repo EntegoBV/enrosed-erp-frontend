@@ -31,11 +31,14 @@
         <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Toon alleen' : 'Meer'" [class.is-on]="p.narrowed().length > 0"
                 (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
       }
-      <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact() && !meldingen) { <small>{{ p.viewWord() }}</small> }</span>
+      <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
       <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
       @if (!meldingen) {
         <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" [disabled]="!p.hasMailbox()" (click)="store.compose()">
           <app-mail-icon name="compose" /></button>
+      } @else if (compact()) {
+        <!-- compact hides the chips: Meldingen's two views (Alle, Ongelezen) are this button's menu. -->
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" (click)="p.openHeadMenu($event)"><app-mail-icon name="filter" /></button>
       }
     </div>
   }
@@ -49,16 +52,19 @@
     <h1 class="ml-title" #largetitle>{{ p.heading() }}</h1>
   }
   @if (!compact()) {
-    <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views. -->
-    <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips>
-      @for (chip of p.narrowed(); track chip.key) {
-        <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
-           [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
-      }
-      @for (option of p.chipShows(); track option.id) {
-        <a class="mu-chip" data-view [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
-           [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
-      }
+    <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
+         The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
+    <div class="ml-chipbar">
+      <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips>
+        @for (chip of p.narrowed(); track chip.key) {
+          <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
+             [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
+        }
+        @for (option of p.chipShows(); track option.id) {
+          <a class="mu-chip" data-view [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
+             [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
+        }
+      </div>
     </div>
   }
   @if (p.pinned()) {
@@ -69,7 +75,7 @@
       <span class="ml-mark ml-mark--pin is-plain"><app-mail-icon name="bell" [size]="22" /></span>
       <span class="ml-top"><span class="ml-name">Meldingen</span><span class="ml-time">{{ peekTime() }}</span></span>
       <span class="ml-bot"><span class="ml-prev">{{ peekLine() }}</span>
-        @if (unread) { @for (n of [unread > 99 ? '99+' : '' + unread]; track n) {<span class="mu-count mu-count--grey ml-side">{{ n }}</span>} }</span>
+        @if (unread) {<span class="mu-count mu-count--grey ml-side" [class.is-pop]="noticePop()">{{ unread > 99 ? '99+' : unread }}</span>}</span>
     </a>
   }
   <ng-container *ngTemplateOutlet="banners" />

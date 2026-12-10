@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input,
-  signal, untracked, viewChild,
+  linkedSignal, signal, untracked, viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ChatKey, ChatRow } from '../../../core/api/chat-api';
@@ -71,12 +71,13 @@ const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
               @case ('draft') {<b class="ml-draft">Concept:&#32;</b>}
             }{{ v.preview }}</span>
           }
+          @if (v.pinned) {
+            <span class="ml-side ml-pin" title="Vastgemaakt"><svg class="mi" focusable="false"><use href="#mi-pin" /></svg></span>
+          }
           @if (v.countText) {
-            @for (n of [v.countText]; track n) {<span class="mu-count ml-side">{{ n }}</span>}
+            <span class="mu-count ml-side" [class.is-pop]="v.pop">{{ v.countText }}</span>
           } @else if (v.archivedWord) {
             <span class="mu-count mu-count--grey ml-side ml-word">{{ v.archivedWord }}</span>
-          } @else if (v.pinned) {
-            <span class="ml-side ml-pin" title="Vastgemaakt"><svg class="mi" focusable="false"><use href="#mi-pin" /></svg></span>
           } @else if (v.reminder) {
             <span class="ml-side ml-remind"><svg class="mi" focusable="false"><use href="#mi-clock" /></svg>{{ v.reminder }}</span>
           }
@@ -361,9 +362,19 @@ export class ChatList {
     const peek = this.place().peek();
     return peek ? chatTime(peek.lastMessageAt, this.store.now(), this.stamp().slice(0, 10)) : '';
   });
+  /** The Meldingen row's grey count pops again when its figure changes (as a row's count does: RowView.pop). */
+  readonly noticePop = linkedSignal<number, boolean>({
+    source: () => this.store.unreadNotices(),
+    computation: (count, before) => (before && before.source && count && count !== before.source ? !before.value : before?.value ?? false),
+  });
 
   /** The row walked to with the arrow keys from the search field (its index among the walkable rows), -1 for none. */
   private walked = -1;
+  /**
+   * The row the keyboard gave the focus (Tab, ↑ ↓, J K), told when it took the focus: its ring showed then. A row a
+   * pointer focused does not count, although Chrome rings it too once any key goes down.
+   */
+  private keyRow: HTMLElement | null = null;
   /**
    * The first row wholly in view and how far it stood below the line where rows start to show (under the touch head and
    * the sticky chips), noted while the list scrolls; null at the list's top. A turn, a fold or a resize puts that row
@@ -378,13 +389,22 @@ export class ChatList {
     const destroyRef = inject(DestroyRef);
 
     /* A plain click on a row, a found Meldingen chat or a found mail opens it (delegated: no listener per row). A
-       middle click or one with a modifier keeps the link's own manners (a new tab). */
+       middle click or one with a modifier keeps the link's own manners (a new tab). How a row got the focus is noted
+       when it gets it (keyRow). */
     effect((onCleanup) => {
       const list = this.scroller()?.nativeElement;
       if (!list) return;
       const click = (event: MouseEvent): void => this.open(event);
+      const focusin = (event: FocusEvent): void => {
+        const row = (event.target as Element).closest<HTMLElement>('a.ml-row[data-row]');
+        this.keyRow = row?.matches(':focus-visible') ? row : null;
+      };
       list.addEventListener('click', click);
-      onCleanup(() => list.removeEventListener('click', click));
+      list.addEventListener('focusin', focusin);
+      onCleanup(() => {
+        list.removeEventListener('click', click);
+        list.removeEventListener('focusin', focusin);
+      });
     });
 
     /* The row first in view is noted while the list scrolls (rAF-throttled, no change detection). */
@@ -519,13 +539,23 @@ export class ChatList {
     else apply();
   }
 
-  /** A row (by key) into the list's own scroller, as little as it takes (J, K, the arrow keys). */
-  bringIntoView(key: ChatKey): void {
+  /**
+   * A row (by key) into the list's own scroller, as little as it takes (J, K, the arrow keys). With `focus` the row takes
+   * the keyboard's focus too (J and K: the focus goes along with the chat that opens, so E and U act on that one).
+   */
+  bringIntoView(key: ChatKey, focus = false): void {
     afterNextRender(() => {
       const list = this.scroller()?.nativeElement;
       const row = list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
-      if (list && row) this.reveal(list, row);
+      if (!list || !row) return;
+      this.reveal(list, row);
+      if (focus) row.focus({ preventScroll: true });
     }, { injector: this.injector });
+  }
+
+  /** Whether the keyboard put the focus on this row (E and U act on it then, else on the open chat). */
+  keyed(row: Element): boolean {
+    return row === this.keyRow;
   }
 
   /** The search field takes the cursor (/ on a desk; touch: the search takes the button row's place first). */
@@ -667,9 +697,9 @@ export class ChatList {
     return true;
   }
 
-  /** Where rows start to show in the list's scroller: under its top padding (the touch head) and the sticky chips. */
+  /** Where rows start to show in the list's scroller: under its top padding (the touch head) and the sticky chip bar. */
   private rowsTop(list: HTMLElement): number {
-    return list.getBoundingClientRect().top + (parseFloat(getComputedStyle(list).paddingTop) || 0) + (this.chipRow()?.nativeElement.offsetHeight ?? 0);
+    return list.getBoundingClientRect().top + (parseFloat(getComputedStyle(list).paddingTop) || 0) + (this.chipRow()?.nativeElement.parentElement?.offsetHeight ?? 0);
   }
 
   /** The first row wholly in view (its key, and its top against rowsTop); null at the list's top or without rows. */
