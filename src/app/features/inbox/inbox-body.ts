@@ -4,6 +4,7 @@ import {
 import type { ChatMessage } from '../../core/api/chat-api';
 import { InboxApi } from '../../core/api/inbox-api';
 import { Icon } from '../../shared/icon';
+import { MailMedia } from './chat/mail-media';
 import { splitSignature } from './inbox-model';
 
 /** A stretch of plain mail text: words, or a link the reader can follow. */
@@ -16,6 +17,14 @@ interface PlainText { parts: TextPart[]; signature: string | null; quote: string
 const SAFE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
 
 const URL_IN_TEXT = /(https?:\/\/[^\s<>"')\]]+[^\s<>"')\].,;:!?])/g;
+
+/** An attribute that points at a picture on another server: renamed until the reader asks for the pictures. */
+const REMOTE_ATTRIBUTE = /\s(src|srcset|background)(\s*=\s*["']?\s*https?:)/gi;
+
+/** The mail's HTML with every <img src/srcset> and `background` that points at another server renamed (data-ibx-…). */
+function quietRemote(html: string): string {
+  return html.replace(/<[a-z][^>]*\s(?:src|srcset|background)\s*=\s*["']?\s*https?:[^>]*>/gi, (tag) => tag.replace(REMOTE_ATTRIBUTE, ' data-ibx-$1$2'));
+}
 
 /** Plain text with its web addresses as links. */
 function linkify(text: string): TextPart[] {
@@ -49,15 +58,19 @@ function linkify(text: string): TextPart[] {
  * Plain text is calm (round 8, Emre: "vol text"): runs of blank lines become one, and the signature folds behind the
  * same "•••" as the quote. `dutch` puts a Dutch reading in place of the mail's own text (the chat's "Vertalen"),
  * drawn the same calm way; the quote then stays out (it was not translated).
+ * Round 9 (web-architecture 4.11): `whole` is the reader's mode. The mail is shown as it came: an HTML mail with its
+ * quote and signature open from the start and no "•••"; a plain mail as `bodyText`, a blank line and `quotedText`, with
+ * links; the frame as wide as the reader's column, a wider mail zoomed to fit. The frame itself is the same in both
+ * modes: no script rights, its own content policy, other servers' pictures only after "Afbeeldingen tonen".
  */
 @Component({
   selector: 'app-inbox-body',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
-  host: { '[class.is-fit]': 'fit() && drawn() && !!html() && dutch() === null' },
+  host: { '[class.is-fit]': 'fit() && !whole() && drawn() && !!html() && dutch() === null', '[class.is-whole]': 'whole()' },
   template: `
     @let mail = message();
-    @let own = dutch() === null;
+    @let own = dutch() === null || whole();
     @if (own && !mail.bodyLoaded) {
       <p class="ibx-body__text">{{ mail.snippet }}</p>
     } @else if (own && !mail.bodyReady) {
@@ -66,16 +79,23 @@ function linkify(text: string): TextPart[] {
     } @else if (own && html()) {
       @if (drawn()) {
         @if (remoteImages() && !imagesShown()) {
-          <button class="ibx-body__chip" type="button" (click)="showImages.set(true)"><app-icon name="image" [size]="14" />Afbeeldingen tonen</button>
+          <button class="ibx-body__chip" type="button" (click)="showImages.set(true)"><app-icon name="image" [size]="whole() ? 18 : 14" />Afbeeldingen tonen</button>
         }
         <iframe #frame class="ibx-body__frame" title="Tekst van het bericht" scrolling="no" referrerpolicy="no-referrer"
                 sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" [style.height.px]="height()"></iframe>
-        @if (mail.hasQuote) {
+        @if (mail.hasQuote && !whole()) {
           <button class="ibx-body__more" type="button" [attr.aria-expanded]="quoteOpen()" (click)="quoteOpen.set(!quoteOpen())"
                   [attr.aria-label]="quoteOpen() ? 'Eerdere berichten verbergen' : 'Eerdere berichten tonen'">•••</button>
         }
       } @else {
         <p class="ibx-body__text">{{ mail.snippet }}</p>
+      }
+    } @else if (whole()) {
+      <!-- The reader: the mail as it came, its signature and the earlier mails included. -->
+      @let all = wholeText();
+      <p class="ibx-body__text">@for (part of all.parts; track $index) {@if (part.url) {<a [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else {{{ part.text }}}}</p>
+      @if (all.quote; as quote) {
+        <p class="ibx-body__text ibx-body__text--quote">@for (part of quote; track $index) {@if (part.url) {<a [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else {{{ part.text }}}}</p>
       }
     } @else {
       @let plain = text();
@@ -114,10 +134,24 @@ function linkify(text: string): TextPart[] {
       .ibx-body__more { position: relative; height: 28px; padding: 0 14px; font-size: 15px; }
       .ibx-body__chip::after, .ibx-body__more::after { content: ''; position: absolute; inset: -8px -4px; }
     }
+    /* The reader (whole): the mail app's sizes and colours (tokens on app-mail-app, with fallbacks), the quote as a quiet
+       block under the words, "Afbeeldingen tonen" a capsule button (36 desk, 44 touch). */
+    :host(.is-whole) .ibx-body__text { color: var(--em-c-ink, #1a1614); font-size: var(--em-fs-body, 14.5px); line-height: var(--em-lh-body, 20px); }
+    :host(.is-whole) .ibx-body__text a { color: var(--em-c-accent, #1f7a4d); }
+    :host(.is-whole) .ibx-body__text--quote { margin-top: var(--em-sp-16, 16px); padding-left: 12px; border-left: 3px solid var(--em-c-hairline-strong, #ddd5cb);
+      color: var(--em-c-ink2, #4a423e); }
+    :host(.is-whole) .ibx-body__note { color: var(--em-c-muted, #736a64); font-size: var(--em-fs-caption, 12px); line-height: var(--em-lh-caption, 16px); }
+    :host(.is-whole) .ibx-body__chip { position: relative; gap: 6px; height: var(--em-sz-header-button, 36px); margin: 0 0 var(--em-sp-16, 16px); padding: 0 16px;
+      border: 0; background: var(--em-c-tile-on-theirs, #f4f1ed); color: var(--em-c-ink2, #4a423e); font-size: var(--em-fs-sub, 13.5px); font-weight: 600;
+      line-height: var(--em-lh-sub, 18px); transition: transform var(--em-t-press, 90ms) ease-out; }
+    :host(.is-whole) .ibx-body__chip:active { transform: scale(var(--em-press-scale, .97)); }
+    :host(.is-whole) .ibx-body__chip:focus-visible { outline-color: var(--em-c-accent, #1f7a4d); }
+    @media (hover: hover) { :host(.is-whole) .ibx-body__chip:hover { border-color: transparent; background: var(--em-c-neutral-soft, #ece7e1); } }
   `,
 })
 export class InboxBody {
   private readonly api = inject(InboxApi);
+  private readonly media = inject(MailMedia);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
 
@@ -128,6 +162,11 @@ export class InboxBody {
   readonly near = input(true);
   /** A Dutch reading to show in place of the mail's own text (plain, calm); null shows the mail itself. */
   readonly dutch = input<string | null>(null);
+  /**
+   * Round 9: the reader's mode (web-architecture 4.11). The mail whole, as it came: the earlier mails and the signature
+   * open from the start, no "•••", no Dutch reading, the frame as wide as its column.
+   */
+  readonly whole = input(false);
   /** The height settled (first paint, a picture that arrived, a fold that opened). */
   readonly sized = output<void>();
   /** The width the text asks for, in px, once measured. */
@@ -139,6 +178,8 @@ export class InboxBody {
   /** Asked for, or a mail the ERP made itself (a quote, an invoice): its pictures are our own, nobody counts the look. */
   readonly imagesShown = computed(() => this.showImages() || !!this.message().erpDocumentId);
   readonly quoteOpen = signal(false);
+  /** The folded part (earlier mails) is open: asked for in a bubble, always in the reader. */
+  private readonly unfolded = computed(() => this.whole() || this.quoteOpen());
   /**
    * True from the first time the bubble was near the view, and from then on. A latch read while the template is
    * drawn, so a mail that is near at its first paint has its frame in that paint and not one later.
@@ -168,6 +209,16 @@ export class InboxBody {
     const split = splitSignature(own);
     return { parts: linkify(split ? split.body : own), signature: split?.signature ?? null, quote: dutch === null ? mail.quotedText || null : null };
   });
+  /**
+   * The reader's plain text (whole): `bodyText` with its signature, then the earlier mails (`quotedText`) as a block of
+   * their own (be-contract 3.2: "bodyText, then a blank line, then quotedText"). Runs of blank lines become one; no word goes.
+   */
+  readonly wholeText = computed<{ parts: TextPart[]; quote: TextPart[] | null }>(() => {
+    const mail = this.message();
+    const calm = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\n[ \t]*(?:\n[ \t]*){2,}/g, '\n\n').trim();
+    const quote = mail.quotedText ? calm(mail.quotedText) : '';
+    return { parts: linkify(calm(mail.bodyText ?? mail.snippet ?? '')), quote: quote ? linkify(quote) : null };
+  });
   /** True when the mail points at pictures on other servers, which stay away until asked for. */
   readonly remoteImages = computed(() => {
     const html = this.html() ?? '';
@@ -191,7 +242,7 @@ export class InboxBody {
     });
     /* Folding the quote is a class on the frame's body, then the height follows. */
     effect(() => {
-      const open = this.quoteOpen();
+      const open = this.unfolded();
       const frame = this.frame()?.nativeElement;
       const body = frame?.contentDocument?.body;
       if (!body) return;
@@ -222,15 +273,24 @@ export class InboxBody {
     this.releaseUrls();
     const style = getComputedStyle(this.host.nativeElement);
     const ink = style.getPropertyValue('--ink').trim() || '#1a1614';
-    const link = style.getPropertyValue('--rose-dark').trim() || '#145c39';
+    const link = style.getPropertyValue('--ibx-link').trim() || style.getPropertyValue('--rose-dark').trim() || '#145c39';
     const line = style.getPropertyValue('--line-strong').trim() || '#d8d0c9';
     const size = style.getPropertyValue('--ibx-body-size').trim() || '14.5px';
+    const leading = style.getPropertyValue('--ibx-body-lh').trim() || '1.55';
     const pictures = images ? "data: blob: https: http:" : 'data: blob:';
+    /* Until they are asked for, pictures on other servers are not even named in the frame (no request, nothing for the
+       content policy to refuse); the policy stays the lock for what this misses (a picture in CSS). */
+    const shown = images ? html : quietRemote(html);
     frame.onload = () => {
       if (version !== this.renderVersion) return;
       const doc = frame.contentDocument;
       if (!doc) return;
-      doc.body?.classList.toggle('ibx-quote-open', this.quoteOpen());
+      doc.body?.classList.toggle('ibx-quote-open', this.unfolded());
+      /* A key typed after a click into the mail stays in the frame's own document: the reader passes Esc on to the page,
+         where the reader and the gallery close on it. Our listener, added from outside: the frame still runs no script. */
+      if (this.whole()) doc.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') this.host.nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
       /* Pictures arrive after the text: every one that loads can change the height. */
       doc.addEventListener('load', () => this.measure(), true);
       this.measure();
@@ -244,14 +304,14 @@ export class InboxBody {
     frame.srcdoc = `<!doctype html><html lang="und"><head><meta charset="utf-8">`
       + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${pictures}; style-src 'unsafe-inline'; font-src data:">`
       + `<meta name="referrer" content="no-referrer"><base target="_blank"><style>`
-      + `html{color-scheme:light}body{display:flow-root;margin:0;padding:0;color:${ink};font:${size}/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}`
+      + `html{color-scheme:light}body{display:flow-root;margin:0;padding:0;color:${ink};font:${size}/${leading} -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}`
       + `${first},${first}>:first-child,${first}>:first-child>:first-child{margin-top:0}`
       + `${last},${last}>:last-child,${last}>:last-child>:last-child{margin-bottom:0}`
       + `img{max-width:100%;height:auto}a{color:${link}}pre{white-space:pre-wrap}table{max-width:100%}`
       + `blockquote{margin:0 0 0 .8ex;padding-left:1ex;border-left:2px solid ${line}}`
       + `[data-inbox-quote]{display:none}body.ibx-quote-open [data-inbox-quote]{display:block;margin-top:10px}`
       + `img[data-inbox-cid]:not([src]){display:none}`
-      + `</style></head><body>${html}</body></html>`;
+      + `</style></head><body>${shown}</body></html>`;
   }
 
   /** Fits a mail wider than the pane and makes the frame as tall as the text. */
@@ -261,7 +321,7 @@ export class InboxBody {
     const body = doc?.body;
     if (!frame || !doc || !body) return;
     body.style.zoom = '';
-    if (this.fit()) {
+    if (this.fit() && !this.whole()) {
       /* What the text would take on one line, capped by CSS at what the bubble may be: the frame follows at once. */
       body.style.width = 'max-content';
       const natural = Math.ceil(body.getBoundingClientRect().width) + 1;
@@ -275,7 +335,8 @@ export class InboxBody {
     const available = frame.clientWidth;
     if (available <= 0) return;
     const needed = doc.documentElement.scrollWidth;
-    if (needed > available + 1) body.style.zoom = String(Math.max(0.3, available / needed));
+    /* The reader fits a wide mail whole (a newsletter of 2,000 px on a phone too); a bubble keeps a floor of 30 %. */
+    if (needed > available + 1) body.style.zoom = String(Math.max(this.whole() ? 0.1 : 0.3, available / needed));
     const height = Math.ceil(body.getBoundingClientRect().height);
     if (height > 0 && Math.abs(height - this.height()) >= 1) {
       this.height.set(height);
@@ -289,6 +350,14 @@ export class InboxBody {
     await Promise.all(pictures.map(async (picture) => {
       const id = Number(picture.getAttribute('data-inbox-cid'));
       if (!Number.isFinite(id) || id <= 0) return;
+      /* A picture the mail lists: through MailMedia (one read for the bubble and the reader, three at a time, the same
+         lock on the type; the URL is MailMedia's to keep and to revoke). */
+      const file = this.message().attachments.find((attachment) => attachment.id === id);
+      if (file) {
+        const url = await this.media.full(file);
+        if (url && version === this.renderVersion) picture.src = url;
+        return;
+      }
       try {
         const blob = await this.api.attachment(id);
         if (version !== this.renderVersion) return;
