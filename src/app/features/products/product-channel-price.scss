@@ -7,8 +7,7 @@
 .pcp-scope { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; margin-top: 16px; }
 .pcp-scope .field { flex: 1 1 170px; min-width: 0; margin-bottom: 0; }
 .pcp-scope .select { width: 100%; }
-.pcp-scope button { min-height: 44px; }
-.pcp-name { margin-top: 16px; }
+.pcp-manage { display: inline-flex; align-items: center; min-height: 44px; font-size: 12px; text-decoration: none; }
 .pcp-current { display: flex; flex-direction: column; gap: 4px; margin: 15px 0; }
 .pcp-current strong { font-size: 22px; color: var(--rose-dark); font-variant-numeric: tabular-nums; }
 .pcp-current span { font-size: 12px; }
