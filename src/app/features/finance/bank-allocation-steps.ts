@@ -81,6 +81,12 @@ import { MailInvoiceState } from './mail-invoice-state';
             @if (p.visibleLocalDocuments().length < p.localMatches().length) { <button class="btn btn--sm" type="button" (click)="p.localShown.set(p.localShown() + 60)">Meer tonen · nog {{ p.localMatches().length - p.visibleLocalDocuments().length }}</button> }
             }
             @if (p.localDocument(); as document) {
+              <!-- A chosen (or suggested) document hides the list above, not the mail: its invoice may still be only in the mail (2026-12-10). -->
+              @if (row.amountEur < 0 && only() !== 'preview' && mailWords().length) {
+                <div class="bank-alloc-create"><div><b>Factuur in je mail</b><p>Zoek de factuur van deze betaling</p></div>
+                  <span class="bank-alloc-create__actions"><button class="btn" type="button" [disabled]="p.busy() || mailSearching()" (click)="searchMail(row)"><app-icon name="mail" [size]="15" />Zoek in mail</button></span></div>
+                @if (mail) { <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="p.busy() || p.ownReading()" (upload)="p.uploadOwnInvoice()" /> }
+              }
               @if (p.localPreview(); as preview) {
                 <section class="bank-alloc-preview" aria-label="Gekozen document controleren">
                   @if (only() !== 'preview') {
