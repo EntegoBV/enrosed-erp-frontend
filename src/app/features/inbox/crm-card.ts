@@ -18,7 +18,8 @@ import { formatBytes } from '../../shared/format-bytes';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CRM_STATUSES } from '../customers/customer-form';
 import { CustomerSheet } from '../customers/customer-sheet';
-import { crmGlyph, markCut, watchCut, whenWords } from './crm/crm-kit';
+import { crmGlyph } from './crm/crm-kit';
+import { chatTime, markCut, watchCut } from './ui/mail-kit';
 import { MailCrmStyles } from './crm/crm-styles';
 import { NOTE_ICON, NOTE_LABEL, TO_ANSWER, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref, waitsOnUs } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
@@ -102,8 +103,6 @@ export class CrmCard {
 
   readonly type = input.required<InboxPartyType>();
   readonly id = input.required<number>();
-  /** @deprecated round 8 (the open Duo's split drew the card's own "…"): declared and harmless; the actions row has Meer now. */
-  readonly ownMore = input(false);
   /** A note or task changed: the list beside the card counts again. */
   readonly changed = output<void>();
   /** The relation's name, once it is known (the phone names its bar after it). */
@@ -332,7 +331,7 @@ export class CrmCard {
   }
 
   fileFacts(file: CrmFile): string {
-    return [formatBytes(file.sizeBytes), file.direction === 'OUT' ? 'van ons' : null, whenWords(file.at, this.store.now())].filter(Boolean).join(' · ');
+    return [formatBytes(file.sizeBytes), file.direction === 'OUT' ? 'van ons' : null, chatTime(file.at, this.store.now())].filter(Boolean).join(' · ');
   }
 
   fileGlyph(file: CrmFile): MailIconName {
@@ -413,11 +412,11 @@ export class CrmCard {
     const login = card.webLogin;
     if (!login) return null;
     const state = login.status === 'ACTIVE' ? 'Actief' : login.status === 'INVITED' ? 'Uitgenodigd' : login.status === 'DISABLED' ? 'Uitgezet' : login.status.toLowerCase();
-    return `${state}${login.lastLoginAt ? ' · laatst ' + whenWords(login.lastLoginAt, this.store.now()) : ''}`;
+    return `${state}${login.lastLoginAt ? ' · laatst ' + chatTime(login.lastLoginAt, this.store.now()) : ''}`;
   }
 
   personLine(person: CrmPerson): string {
-    return [person.email, person.mails === 1 ? '1 mail' : `${person.mails} mails`, whenWords(person.lastAt, this.store.now())].join(' · ');
+    return [person.email, person.mails === 1 ? '1 mail' : `${person.mails} mails`, chatTime(person.lastAt, this.store.now())].join(' · ');
   }
 
   siteHref(site: string): string {
@@ -429,7 +428,7 @@ export class CrmCard {
   }
 
   private row(item: CrmTimelineItem, now: number, today: string): TimelineRow {
-    const base = { key: item.key, kind: item.kind, time: whenWords(item.at, now), pill: null, route: null, note: null };
+    const base = { key: item.key, kind: item.kind, time: chatTime(item.at, now), pill: null, route: null, note: null };
     if (item.thread) {
       const thread = item.thread;
       const open = waitsOnUs(thread, today);

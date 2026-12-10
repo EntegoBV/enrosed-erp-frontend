@@ -73,7 +73,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
  *   touch a full-height sheet that rises from the foot (one pane: the whole screen). The list beside it stays usable.
  * - Bar: the sender's mark, name, address and day, and a close disc; glass (it takes the chat header's place in the
  *   glass budget), the mail passes under it. A press on the name shows Van, Aan, Cc, Datum. The subject in the title
- *   size, then the mail whole in the existing sandboxed frame (InboxBody `whole`: no script rights, its own content
+ *   size, then the mail whole in the existing sandboxed frame (InboxBody: no script rights, its own content
  *   policy, other servers' pictures only after "Afbeeldingen tonen"); the files under it (pictures as a grid with
  *   thumbnails, documents as tiles, a PDF with its first page when the server makes thumbnails); "Afgehandeld" and
  *   "Beantwoorden" float at the foot while the mail scrolls.
@@ -118,7 +118,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
           }
           <!-- At most three lines of the title size; a press shows the whole subject. -->
           <h1 class="rd-subject" [class.is-open]="subjectOpen()" [attr.title]="subject()" (click)="subjectOpen.set(!subjectOpen())">{{ subject() }}</h1>
-          <app-inbox-body class="rd-body" [message]="shown()" [whole]="true" />
+          <app-inbox-body class="rd-body" [message]="shown()" />
           @if (failed()) {
             <p class="rd-failed"><span>De volledige mail kon niet gelezen worden.</span>
               <button class="mu-btn mu-btn--quiet" type="button" (click)="retry()">Opnieuw</button></p>

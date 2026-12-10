@@ -105,7 +105,7 @@ export function newClientId(): string {
  * Round 9 changes the meaning of "unsaved" (web-architecture 5.5): stored drafts survive a reload, so `unsaved` is
  * only what a reload would lose: a write still waiting, files in a writing bar, a send the server does not have yet
  * (`holdOutbox`, set by MailOutbox). The shell marks itself data-unsaved with it, and the reload for a newer build
- * (core/platform/reload-guard.ts) waits for it. `dirty` keeps round 8's meaning (some chat holds text).
+ * (core/platform/reload-guard.ts) waits for it.
  */
 @Injectable({ providedIn: 'root' })
 export class ChatDrafts {
@@ -113,12 +113,9 @@ export class ChatDrafts {
   private readonly drafts = new Map<ChatKey, StoredDraft>();
   /** The files of each chat's writing bar, in memory only (a File cannot be stored). */
   private readonly attached = new Map<ChatKey, readonly File[]>();
-  private readonly holding = signal(false);
   private readonly changes = signal(0);
   private readonly writing = signal(false);
   private readonly files = signal(false);
-  /** LEGACY r9: round 8's writing bar said itself that it held files (`holdFiles`); the round-9 bar keeps them here. */
-  private readonly filesHeld = signal(false);
   private readonly outbox = signal(false);
   /** Whose drafts these are. */
   private owner: string | null = null;
@@ -126,12 +123,10 @@ export class ChatDrafts {
   /** When this tab last wrote the map: a change made after it is not on the device yet. */
   private writtenAt = 0;
 
-  /** @deprecated round 8: true while some chat holds unsent text. Use `unsaved`. */
-  readonly dirty = this.holding.asReadonly();
   /** Moves with every change of any draft: the list reads `preview` again. */
   readonly version = this.changes.asReadonly();
   /** What a reload would lose: a write still waiting, files in a writing bar, a send the server does not have yet. */
-  readonly unsaved = computed(() => this.writing() || this.files() || this.filesHeld() || this.outbox());
+  readonly unsaved = computed(() => this.writing() || this.files() || this.outbox());
 
   constructor() {
     /* Signing in or out swaps the map at once; every use below checks again, whatever ran first. */
@@ -242,11 +237,6 @@ export class ChatDrafts {
     return id;
   }
 
-  /** LEGACY r9: round 8's writing bar holds files. The round-9 bar keeps its files here (`setFiles`) instead. */
-  holdFiles(held: boolean): void {
-    this.filesHeld.set(held);
-  }
-
   /** A send the server does not have yet (a reload would lose it): set by MailOutbox. */
   holdOutbox(held: boolean): void {
     this.outbox.set(held);
@@ -274,7 +264,6 @@ export class ChatDrafts {
     this.readStored(false);
     /* What was just read is on the device: only a change after this moment counts as not written yet. */
     this.writtenAt = Date.now();
-    this.recount();
     this.changes.update((count) => count + 1);
   }
 
@@ -310,12 +299,10 @@ export class ChatDrafts {
       if (!theirs || theirs.at < draft.at) this.drafts.set(chat, draft);
     }
     if (!other) return;
-    this.recount();
     this.changes.update((count) => count + 1);
   }
 
   private changed(previewMoved = true): void {
-    this.recount();
     if (previewMoved) this.changes.update((count) => count + 1);
     clearTimeout(this.timer);
     this.writing.set(true);
@@ -341,12 +328,6 @@ export class ChatDrafts {
       if (kept.length) localStorage.setItem(key, text);
       else localStorage.removeItem(key);
     } catch { /* storage full or blocked: the drafts stay in memory for this session */ }
-  }
-
-  private recount(): void {
-    let any = false;
-    for (const draft of this.drafts.values()) if (draft.body.trim()) { any = true; break; }
-    this.holding.set(any);
   }
 
   private recountFiles(): void {

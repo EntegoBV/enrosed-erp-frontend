@@ -173,6 +173,11 @@ export interface ThreadInput {
   nameOf: (key: ChatKey) => string | null;
   /** Only this conversation ("Toon alleen dit onderwerp"); null: all. */
   thread: number | null;
+  /**
+   * Whether a file is drawn as a picture (grid, gallery) or as a document tile: MailMedia.pictured, which follows the
+   * server's thumbnails and a picture refused for good (a refused one becomes a tile). Without it: png, jpeg, gif, webp.
+   */
+  pictured?: (file: InboxAttachment) => boolean;
 }
 
 /** A moment of a document within this time of the mail the ERP sent it with is that mail (its tile says it already). */
@@ -359,14 +364,14 @@ export function personOf(mail: Pick<ChatMessage, 'from'>): string {
   return (mail.from.name || mail.from.email || '').trim().toLowerCase();
 }
 
-/** Pictures the app may draw (png, jpeg, gif, webp) and the other files, signature pictures left out. */
-export function filesOf(mail: ChatMessage, without: string | null = null): { photos: InboxAttachment[]; files: InboxAttachment[] } {
+/** Pictures the app may draw (`pictured`, else png, jpeg, gif, webp) and the other files, signature pictures left out. */
+export function filesOf(mail: ChatMessage, without: string | null = null, pictured?: (file: InboxAttachment) => boolean): { photos: InboxAttachment[]; files: InboxAttachment[] } {
   const photos: InboxAttachment[] = [];
   const files: InboxAttachment[] = [];
   for (const file of mail.attachments ?? []) {
     if (file.inline) continue;
     if (without && file.fileName.toLocaleLowerCase('en') === without) continue;
-    (SAFE_PICTURE.test(file.mimeType) ? photos : files).push(file);
+    ((pictured ? pictured(file) : SAFE_PICTURE.test(file.mimeType)) ? photos : files).push(file);
   }
   return { photos, files };
 }
@@ -591,7 +596,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const dutch = input.dutch(mail);
     const shown = dutch !== null ? { text: dutch, paragraphs: paragraphsOf(calm(dutch)), long: false } : words;
     const doc = side === 'ours' && mail.erpDocumentId !== null ? docTile(mail, input.moments) : null;
-    const { photos, files } = filesOf(mail, doc ? `${doc.number}.pdf`.toLocaleLowerCase('en') : null);
+    const { photos, files } = filesOf(mail, doc ? `${doc.number}.pdf`.toLocaleLowerCase('en') : null, input.pictured);
     const card = input.notice ? 'notice' : !doc && richOf(mail, false) ? 'rich' : null;
     const chain = mail.chainState === 'SPLIT' ? (mail.chain ?? []) : [];
     const client = mail.clientId ?? input.sentKeys.get(mail.id) ?? null;

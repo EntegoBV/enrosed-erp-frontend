@@ -5,7 +5,6 @@ import { InboxApi, type InboxMailbox, type InboxMailboxes, type InboxParty, type
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { WorkQueue } from '../../core/api/work-queue';
 import { HostBridge } from '../../core/platform/host-bridge';
-import type { IosTab } from '../../shared/ios-tabbar';
 import { parseAddresses } from './inbox-model';
 import { MailLayout } from './mail-layout';
 import { MailPush } from './mail-push';
@@ -320,16 +319,5 @@ export class MailStore {
     try {
       this.templates.set(await this.crm.templates());
     } catch { /* the chat simply offers no quick answers */ }
-  }
-
-  /** @deprecated round 8: the kit tab bar of the round-8 places (MailNav draws the places from round 9 on). */
-  tabs(active: MailSection): IosTab[] {
-    const info = this.summary();
-    return [
-      { id: 'inbox', label: 'Chats', icon: 'inbox', link: '/mail', active: active === 'inbox', badge: info?.unreadChats || null, info: { nav: 'tab' } },
-      { id: 'relations', label: 'Relaties', icon: 'customers', link: '/mail/relaties', active: active === 'relations', info: { nav: 'tab' } },
-      { id: 'tasks', label: 'Opvolgen', icon: 'check', link: '/mail/opvolgen', active: active === 'tasks', badge: info?.tasksDue || null, info: { nav: 'tab' } },
-      { id: 'pipeline', label: 'Offertes', icon: 'sales', link: '/mail/offertes', active: active === 'pipeline', info: { nav: 'tab' } },
-    ];
   }
 }

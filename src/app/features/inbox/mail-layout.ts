@@ -14,9 +14,6 @@ export type MailLayoutState = 'desk-wide' | 'desk' | 'laptop' | 'stack' | 'duo-s
 export type MailDrawerMode = 'beside' | 'over' | 'push';
 /** What a one-pane layout shows in front. */
 export type MailFront = 'list' | 'main' | 'drawer';
-/** @deprecated round 8: how the open iPhone Duo laid a list beside a chat. Read `MailLayout.state` instead. */
-export type MailSplit = 'hinge' | 'wide';
-
 /** The layouts with two panes side by side (list and main); the others show one at a time. */
 const TWO_PANES: ReadonlySet<MailLayoutState> = new Set(['desk-wide', 'desk', 'laptop', 'duo-side', 'duo-up']);
 
@@ -45,7 +42,6 @@ export interface MailFrameReport {
  *
  * The shell (MailApp) writes the state on app-mail-app (data-layout, data-panes, data-input, data-front, data-tabs,
  * data-hosted); `<html data-mail-layout>` carries it for the few rules outside the app while a /mail address is open.
- * `split` and `<html data-mail-split>` stay for round 8's readers until web-proof removes them.
  * Lazy: only mail files inject it, never an initial-bundle file.
  */
 @Injectable({ providedIn: 'root' })
@@ -98,21 +94,13 @@ export class MailLayout {
   /** A rail at the left instead of a tab bar (data-nav 'rail'). */
   readonly rail: Signal<boolean> = computed(() => this.nav() === 'rail');
 
-  /** What the mail frame on screen reports; null while the routed place has no frame (a round-8 place). */
+  /** What the mail frame on screen reports; null while the routed place shows no frame (between two places). */
   private readonly report = signal<MailFrameReport | null>(null);
   private reporter: object | null = null;
   /** What a one-pane layout shows in front (the list when no frame reports). */
   readonly front: Signal<MailFront> = computed(() => this.report()?.front ?? 'list');
   /** Whether a one-pane layout shows the tab bar now. */
   readonly tabs: Signal<'show' | 'hide'> = computed(() => this.report()?.tabs ?? 'show');
-  /** A mail frame is on screen (a round-9 place): the LEGACY rules of mail-frame.scss do not apply. */
-  readonly framed: Signal<boolean> = computed(() => this.report() !== null);
-
-  /** @deprecated round 8: 'hinge' (duo-side), 'wide' (duo-up), else null. Read `state`. */
-  readonly split: Signal<MailSplit | null> = computed(() => {
-    const state = this.state();
-    return state === 'duo-side' ? 'hinge' : state === 'duo-up' ? 'wide' : null;
-  });
 
   /** The settled URL: the marks stay on <html> only while a mail page is open (the service outlives the mail app). */
   private readonly url = toSignal(
@@ -123,11 +111,8 @@ export class MailLayout {
   constructor() {
     effect(() => {
       const mail = /^\/mail(?:[/?#]|$)/.test(this.url());
-      const split = this.split();
       if (mail) this.root.setAttribute('data-mail-layout', this.state());
       else this.root.removeAttribute('data-mail-layout');
-      if (split && mail) this.root.setAttribute('data-mail-split', split);
-      else this.root.removeAttribute('data-mail-split');
     });
   }
 

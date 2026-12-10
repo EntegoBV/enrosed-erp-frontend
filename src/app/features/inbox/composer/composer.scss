@@ -35,17 +35,6 @@ app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
    of it (--em-sz-duo-hinge-guard). */
 app-mail-app[data-layout='duo-side'] app-chat-composer.mc { left: var(--em-sz-duo-hinge-guard); }
 
-/* LEGACY r9 (web-architecture 11.2, until web-proof): beside round 8's chat (this package's own branch) the row sticks at
-   the foot of the old chat's pane: inside its column on a desk, 8 from the pane's sides on touch. */
-app-mail-app .ibx-ch > app-chat-composer.mc {
-  position: sticky; left: auto; right: auto; bottom: 0; z-index: 4; align-self: center; width: 100%; max-width: var(--em-sz-column-max);
-  margin-top: var(--em-sp-8);
-}
-app-mail-app:not(.mail--desk) .ibx-ch > app-chat-composer.mc {
-  align-self: stretch; width: auto; max-width: none; margin-inline: calc(var(--em-sz-composer-margin) - var(--ibx-pad, 16px));
-}
-app-mail-app[data-layout='duo-side'] .ibx-ch > app-chat-composer.mc { margin-left: calc(var(--em-sz-duo-hinge-guard) - var(--ibx-pad, 16px)); }
-
 /* ---- the two discs: 44, capsule paint (no blur) */
 app-chat-composer .mc__plus,
 app-chat-composer .mc__go {
@@ -84,7 +73,6 @@ app-chat-composer .mc__field {
   border-radius: var(--em-r-composer); pointer-events: auto; cursor: text;
   @include m-glass;
 }
-app-chat-composer.is-drop .mc__field::before { background: var(--em-c-accent-soft); border: 1px dashed var(--em-c-accent); }
 app-chat-composer .mc__text {
   display: block; flex: 0 1 auto; width: 100%; min-width: 0; min-height: var(--em-sz-composer);
   max-height: calc(var(--mc-lines) * var(--em-lh-body) + 2 * var(--mc-pad-y));

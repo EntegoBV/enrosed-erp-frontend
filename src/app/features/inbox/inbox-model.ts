@@ -1,26 +1,23 @@
-import type { InboxAttachment, InboxMoment, InboxParty, InboxPartyType, InboxState, InboxThreadRow } from '../../core/api/inbox-api';
+import type { InboxAttachment, InboxMoment, InboxParty, InboxPartyType } from '../../core/api/inbox-api';
 
 /*
  * The words, tones and small sums of the Inbox. Pure and import-free (types aside), so every Inbox screen, the
  * customer's Gesprekken block and the home say the same thing.
  */
 
-/** One word per state, the same on a row, in a conversation and on a button. */
-export const STATE_LABEL: Readonly<Record<InboxState, string>> = { OPEN: 'Open', WAITING: 'Wacht', DONE: 'Afgehandeld' };
-
-/** The kit tone of a state pill: amber asks for us, blue waits on them, grey is done. */
-export const STATE_TONE: Readonly<Record<InboxState, string>> = { OPEN: 'tone-amber', WAITING: 'tone-blue', DONE: 'tone-grey' };
-
 export const PARTY_LABEL: Readonly<Record<InboxPartyType, string>> = { CUSTOMER: 'Klant', SUPPLIER: 'Leverancier', PROSPECT: 'Prospect', CONTACT: 'Contact' };
 
-/** The name a row and a conversation carry: the company when we know it, else the person who wrote. */
-export function threadName(row: Pick<InboxThreadRow, 'party' | 'counterpartName' | 'counterpartEmail'>): string {
-  return row.party?.name || row.counterpartName || row.counterpartEmail;
-}
-
-/** Up to two letters for an avatar: "Tuincentrum De Linde" → "TD", "lily@x.cn" → "L". */
+/**
+ * Up to two letters for an avatar: "Tuincentrum De Linde" → "TD". A bare address takes the letters of its local part
+ * only: "lily@x.cn" → "L", "rick.arends@…" → "RA", "lisa.1405@…" → "L" (never a digit or the mail domain's letter).
+ */
 export function initials(name: string | null | undefined): string {
-  const words = (name ?? '').replace(/[^\p{L}\p{N}\s@.&-]/gu, ' ').split(/[\s.&@-]+/).filter(Boolean);
+  const text = (name ?? '').trim();
+  if (/^[^\s@]+@[^\s@]+$/.test(text)) {
+    const letters = text.slice(0, text.indexOf('@')).split(/[._+-]+/).filter((word) => /^\p{L}/u.test(word)).map((word) => [...word][0]);
+    return letters.length ? letters.slice(0, 2).join('').toLocaleUpperCase('nl') : '@';
+  }
+  const words = text.replace(/[^\p{L}\p{N}\s@.&-]/gu, ' ').split(/[\s.&@-]+/).filter(Boolean);
   if (!words.length) return '?';
   const first = [...words[0]][0] ?? '';
   const second = words.length > 1 ? [...words[1]][0] ?? '' : '';
@@ -84,16 +81,6 @@ export function rowTime(at: string | null | undefined, nowMs: number): string {
   return dayWords(then.day, today);
 }
 
-/** The time on a message: "vandaag · 08:12", "gisteren · 16:05", "zo 15 nov · 08:12". */
-export function messageTime(at: string | null | undefined, nowMs: number): string {
-  const ms = at ? Date.parse(at) : Number.NaN;
-  if (Number.isNaN(ms)) return '';
-  const then = clock(ms);
-  const today = clock(nowMs).day;
-  const day = then.day === today ? 'vandaag' : then.day === shiftDay(today, -1) ? 'gisteren' : dayWords(then.day, today);
-  return `${day} · ${then.time}`;
-}
-
 /** The 24-hour time alone, as a chat bubble carries it: "16:41". */
 export function clockTime(at: string | null | undefined): string {
   const ms = at ? Date.parse(at) : Number.NaN;
@@ -142,15 +129,6 @@ export function followUpChoices(nowMs: number): FollowUpChoice[] {
     choice('7', 'Over een week', 7),
     choice('14', 'Over twee weken', 14),
   ];
-}
-
-/** "opvolgen morgen", "opvolgen ma 14 dec": the day a waiting conversation comes back. Null without a date. */
-export function followUpWords(date: string | null | undefined, nowMs: number): string | null {
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const today = todayIso(nowMs);
-  if (date === today) return 'opvolgen vandaag';
-  if (date === shiftDay(today, 1)) return 'opvolgen morgen';
-  return `opvolgen ${dayWords(date, today)}`;
 }
 
 /** The days "Herinner mij" offers for a chat: the follow-up days that have a date. */
@@ -231,12 +209,6 @@ export function attachmentIcon(file: Pick<InboxAttachment, 'mimeType' | 'fileNam
   if (type === 'application/pdf' || /\.pdf$/i.test(file.fileName)) return 'pdf';
   if (type.startsWith('image/')) return 'image';
   return 'document';
-}
-
-/** Whether the browser can show the file itself (a new tab) instead of saving it. */
-export function opensInline(file: Pick<InboxAttachment, 'mimeType'>): boolean {
-  const type = file.mimeType.toLowerCase();
-  return type === 'application/pdf' || /^image\/(png|jpe?g|gif|webp)$/.test(type);
 }
 
 /** The largest mail Gmail takes, attachments included (25 MB). */

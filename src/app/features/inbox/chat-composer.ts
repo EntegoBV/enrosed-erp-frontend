@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import type { WritableSignal } from '@angular/core';
 import {
-  ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatSendResult, type ChatSender, type ChatSubject,
+  ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatSender, type ChatSubject,
 } from '../../core/api/chat-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
@@ -23,9 +23,6 @@ import { MailStore } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem, type MailMenuRequest, type MailSheetRef } from './ui/mail-overlay';
 import { MailViewport } from './ui/mail-viewport';
-
-/* LEGACY r9: ChatDrafts lives in data/chat-drafts.ts from round 9 on; this re-export keeps old imports working. */
-export { ChatDrafts } from './data/chat-drafts';
 
 /** The languages "Vertaal" offers when a chat's own language is not known (or is Dutch). */
 const CHAT_LANGUAGES: readonly { id: string; label: string }[] = [
@@ -107,7 +104,7 @@ interface TrLine {
  *
  * Sending goes through MailOutbox (the server's outbox with capability `outbox`, else the old synchronous call after a
  * 10 s hold on the client): the field is empty in the same frame and the thread draws the waiting mail. A refusal gives
- * the text back (`MailOutbox.returned`). `sent` is still emitted when a send of this bar settles (LEGACY r9).
+ * the text back (`MailOutbox.returned`). The chat follows `MailOutbox.settled` for the mail the server stored.
  */
 @Component({
   selector: 'app-chat-composer',
@@ -117,7 +114,6 @@ interface TrLine {
   styleUrl: './composer/composer.scss',
   host: {
     class: 'mc',
-    '[class.is-drop]': 'dropping()',
     '[class.is-busy]': 'busy() !== null',
     '[attr.data-go]': 'go()',
   },
@@ -230,9 +226,6 @@ export class ChatComposer {
   private readonly overlay = inject(MailOverlay);
   private readonly viewport = inject(MailViewport);
   private readonly bridge = inject(HostBridge);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** The sends this bar handed to the outbox: `sent` is still emitted when one settles (until web-proof). */
-  private readonly handed = new Set<string>();
   /** What a send of this bar answered (its reply bar, the conversation it went into): undo and "Bewerken" bring them back. */
   private readonly sentWith = new Map<string, { reply: ComposerReply | null; held: ChatSubject | null }>();
   private readonly injector = inject(Injector);
@@ -246,8 +239,6 @@ export class ChatComposer {
 
   /** The chat being written in: its conversations, senders and language. */
   readonly detail = input.required<ChatDetail>();
-  /** @deprecated round 9: ignored (the row floats at the foot of its pane in every layout). */
-  readonly fixed = input(false);
   /** The server has a key for Claude: Vertaal and the concept are offered. */
   readonly ai = input(false);
   readonly templates = input<readonly CrmTemplate[]>([]);
@@ -257,17 +248,8 @@ export class ChatComposer {
   readonly asides = input(true);
   /** The other side's language (two letters): the chat's own, else what their mails read as; null while nobody can tell. */
   readonly language = input<string | null>(null);
-  /** @deprecated round 9: ignored (compact and the keyboard come from the shell's attributes). */
-  readonly short = input(false);
-  /**
-   * The mail left: the chat it was written in, and what the server made of it (the chat's row afterwards, the mail itself).
-   * @deprecated round 9: emitted when the outbox settles a send of this bar; follow MailOutbox.settled instead.
-   */
-  readonly sent = output<{ asked: ChatKey; result: ChatSendResult }>();
   readonly note = output<void>();
   readonly task = output<void>();
-  /** @deprecated round 9: the chat's own observer reads the row's height. LEGACY r9: still emitted for round 8's chat. */
-  readonly resized = output<number>();
 
   readonly desk = computed(() => this.desktop.active());
   readonly body = signal('');
@@ -293,7 +275,6 @@ export class ChatComposer {
   readonly files = signal<File[]>([]);
   /** Names of files a stored draft held: a File cannot be stored, so they have to be added again after a reload. */
   readonly lost = signal<string[]>([]);
-  readonly dropping = signal(false);
   /** What Claude is doing for this text; null when nothing. */
   readonly busy = signal<'translate' | 'draft' | 'template' | null>(null);
   /** The translation while it streams in (and Claude's concept while it is written in): shown in the field. */
@@ -686,13 +667,10 @@ export class ChatComposer {
         }
       }
     });
-    /* LEGACY r9: a send of this bar settled in the outbox: the old `sent` still tells the chat (today's mailSent merge). */
+    /* A send of this bar settled: what it answered is no longer needed for an undo or "Bewerken". */
     effect(() => {
       const settled = this.outbox.settled();
-      if (!settled || !this.handed.has(settled.clientId)) return;
-      this.handed.delete(settled.clientId);
-      this.sentWith.delete(settled.clientId);
-      untracked(() => { if (!this.destroyed) this.sent.emit({ asked: settled.asked, result: settled.result }); });
+      if (settled) this.sentWith.delete(settled.clientId);
     });
     /* The outbox hears which chat this bar shows: a send of it that comes back is told here; any other there. */
     effect(() => {
@@ -762,24 +740,11 @@ export class ChatComposer {
       }, { injector: this.injector });
       measure();
     });
-    let observer: ResizeObserver | null = null;
     /* Where field-sizing is missing (older WebKit) the field grows by script, as round 8 did. */
     const sizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
     afterNextRender(() => {
       window.visualViewport?.addEventListener('resize', measure);
       window.addEventListener('resize', measure);
-      /* LEGACY r9: round 8's chat keeps its newest mail clear of the bar through `resized`; the new chat observes the row. */
-      if (typeof ResizeObserver !== 'undefined') {
-        let last = -1;
-        observer = new ResizeObserver(() => {
-          const height = Math.round(this.host.nativeElement.getBoundingClientRect().height);
-          if (height === last) return;
-          last = height;
-          this.resized.emit(height);
-        });
-        observer.observe(this.host.nativeElement);
-      }
-      this.legacyDrop();
     });
     if (!sizing) {
       effect(() => {
@@ -793,10 +758,8 @@ export class ChatComposer {
       this.version++;
       this.outbox.showing(this, null);
       cancelAnimationFrame(frame);
-      observer?.disconnect();
       window.visualViewport?.removeEventListener('resize', measure);
       window.removeEventListener('resize', measure);
-      this.dropOff?.();
       this.detailsRef?.close();
       for (const url of this.urls.values()) URL.revokeObjectURL(url);
       this.urls.clear();
@@ -934,7 +897,6 @@ export class ChatComposer {
   takeBack(entry: OutboxEntry): void {
     const input = entry.input;
     const kept = this.sentWith.get(entry.clientId);
-    this.handed.delete(entry.clientId);
     this.sentWith.delete(entry.clientId);
     const typed = this.body().trim();
     this.body.set(typed && typed !== entry.body.trim() ? `${entry.body}\n\n${this.body()}` : entry.body);
@@ -1275,37 +1237,6 @@ export class ChatComposer {
     this.files.update((files) => files.filter((_, at) => at !== index));
   }
 
-  /** LEGACY r9: beside round 8's chat (no drop target of its own) the old chat's root takes files dropped on it. */
-  private dropOff: (() => void) | null = null;
-
-  private legacyDrop(): void {
-    const host = this.host.nativeElement;
-    const pane = host.closest<HTMLElement>('.ibx-ch');
-    if (!pane || host.closest('.mt')) return;
-    const over = (event: DragEvent): void => {
-      if (!event.dataTransfer?.types.includes('Files')) return;
-      event.preventDefault();
-      this.dropping.set(true);
-    };
-    const leave = (event: DragEvent): void => {
-      if (!pane.contains(event.relatedTarget as Node | null)) this.dropping.set(false);
-    };
-    const drop = (event: DragEvent): void => {
-      this.dropping.set(false);
-      if (!event.dataTransfer?.files.length || event.defaultPrevented) return;
-      event.preventDefault();
-      this.addFiles(Array.from(event.dataTransfer.files));
-    };
-    pane.addEventListener('dragover', over);
-    pane.addEventListener('dragleave', leave);
-    pane.addEventListener('drop', drop);
-    this.dropOff = () => {
-      pane.removeEventListener('dragover', over);
-      pane.removeEventListener('dragleave', leave);
-      pane.removeEventListener('drop', drop);
-    };
-  }
-
   /* ------------------------------------------------------------ the "+" */
 
   /**
@@ -1541,7 +1472,7 @@ export class ChatComposer {
   /**
    * Round 9 (web-architecture 5.6): the send goes to the outbox, which shows it at once and holds it 10 s ("Ongedaan
    * maken"), then sends it; the bar is empty in the same frame. The draft's send id goes along, so a repeated try never
-   * makes a second mail. `sent` is still emitted when the outbox settles this send (LEGACY r9).
+   * makes a second mail. The chat draws the waiting mail and goes to the newest (MailOutbox.pending).
    */
   async send(): Promise<void> {
     for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
@@ -1568,18 +1499,10 @@ export class ChatComposer {
     if (sender) draft.from = sender.email;
     const aside = this.aside();
     if (aside?.kind === 'translated' && aside.restore) draft.dutch = aside.restore;
-    this.handed.add(draft.clientId);
     this.sentWith.set(draft.clientId, { reply, held: subject });
     this.outbox.enqueue(draft, this.files());
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
     if (this.bridge.present) this.bridge.haptic('light');
-    /* LEGACY r9: beside round 8's chat the view goes to its end, where the waiting send's line stands above the row (the
-       new chat does this itself: scroller.toNewest() at enqueue). */
-    afterNextRender(() => {
-      const host = this.host.nativeElement;
-      const pane = host.closest('.mt') ? null : host.closest<HTMLElement>('.mf-chat');
-      pane?.scrollTo({ top: pane.scrollHeight });
-    }, { injector: this.injector });
     this.body.set('');
     this.subject.set('');
     this.target.set(null);

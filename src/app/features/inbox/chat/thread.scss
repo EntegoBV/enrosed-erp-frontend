@@ -6,10 +6,7 @@
    ========================================================================== */
 @use '../ui/styles/mail-glass' as *;
 
-/* The seat: the frame's LEGACY rules scroll the old chat in .mf-chat; the new chat fills it and scrolls itself, and
-   its header takes the top inset (the conversation runs under the glass up to the screen's edge). */
-app-mail-app .mf-chat:has(> app-inbox-chat) { position: relative; overflow: clip; }
-app-mail-app[data-panes] .mf-main:has(> .mf-chat > app-inbox-chat) { padding-top: 0; }
+/* The chat fills its seat (.mf-chat, mail-frame.scss) and scrolls itself; its header takes the top inset. */
 app-inbox-chat { position: absolute; inset: 0; display: block; }
 
 app-inbox-chat .mt { position: relative; height: 100%; overflow: clip; color: var(--em-c-ink); --mt-quiet-h: 0px;
@@ -156,20 +153,9 @@ app-inbox-chat .mt-foot { position: absolute; z-index: 3; left: 0; right: 0; bot
 app-inbox-chat .mt-foot--warn { background: var(--em-c-amber-soft); color: var(--em-c-amber); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
 app-inbox-chat .mt-foot__words { flex: 1; min-width: 0; max-width: 560px; }
 
-/* ---- the writing row lies over the scroller at the pane's foot (4.5): web-composer's floating row (app-chat-composer.mc) */
-app-inbox-chat .mt > app-chat-composer.mc { position: absolute; z-index: 3; bottom: 0; inset-inline: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2);
-  padding-bottom: calc(var(--em-sz-composer-margin) + var(--safe-b)); }
-app-mail-app:not(.mail--desk) app-inbox-chat .mt > app-chat-composer.mc { inset-inline: var(--em-sz-composer-margin); }
-/* LEGACY r9 (11.2): until that row arrives, the old bar's .cc stands at the pane's foot (its host has no box of its own). */
-app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; margin: 0;
-  padding: 4px max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2) calc(var(--em-sz-composer-margin) + var(--safe-b)); }
-app-mail-app:not(.mail--desk) app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { padding-inline: var(--em-sz-composer-margin); }
-/* The open Duo held sideways: nothing interactive within 12 px of the hinge (the chat's page starts there). */
-app-mail-app[data-layout='duo-side'] app-inbox-chat .mt > app-chat-composer.mc { inset-inline-start: var(--em-sz-duo-hinge-guard); }
-app-mail-app[data-layout='duo-side'] app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { padding-left: var(--em-sz-duo-hinge-guard); }
-/* With the keyboard up (and inside the host, whose pane already ends above its bar) the row drops the bottom inset. */
-app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > :is(app-chat-composer.mc, .mt-foot),
-app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { padding-bottom: var(--em-sz-composer-margin); }
+/* ---- the writing row lies over the scroller at the pane's foot (4.5): its box rules are the row's own (composer.scss).
+   With the keyboard up (and inside the host, whose pane already ends above its bar) the quiet foot drops the inset too. */
+app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > .mt-foot { padding-bottom: var(--em-sz-composer-margin); }
 
 /* ---- touch: every target reaches 44 x 44 without changing the look (its hit area reaches past its words or glyph); the
    parts such an area may lie over stay on top of it (links in a text, the reply strip, a file). A capsule's area stays

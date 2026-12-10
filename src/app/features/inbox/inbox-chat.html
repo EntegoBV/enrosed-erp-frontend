@@ -270,8 +270,8 @@
 
   @if (open) {
     @if (open.canSend) {
-      <app-chat-composer [detail]="open" [fixed]="false" [ai]="aiAvailable()" [templates]="store.templates() ?? []" [facts]="facts()" [asides]="canNote()"
-                         [language]="theirLanguage()" [short]="short()" (sent)="mailSent($event)" (note)="addNote()" (task)="addTask()" />
+      <app-chat-composer [detail]="open" [ai]="aiAvailable()" [templates]="store.templates() ?? []" [facts]="facts()" [asides]="canNote()"
+                         [language]="theirLanguage()" (note)="addNote()" (task)="addTask()" />
     } @else if (open.chat.kind === 'CONVERSATION') {
       <div class="mt-foot mt-foot--warn" role="status"><span class="mt-foot__words">Deze mailbox moet opnieuw gekoppeld worden; antwoorden kan tot dan niet.</span>
         <a class="mu-btn" routerLink="/mail/instellingen">Mailboxen</a></div>

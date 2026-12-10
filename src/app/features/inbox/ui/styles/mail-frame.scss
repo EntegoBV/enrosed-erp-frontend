@@ -101,6 +101,9 @@ app-mail-frame > :is(.mf-list, .mf-main, .mf-drawer) { position: relative; displ
 app-mail-app .mf-head { flex: none; position: relative; z-index: 3; }
 app-mail-app .mf-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 app-mail-app .mf-foot { flex: none; }
+/* The chat's seat in the Chats place (2.5, 4.5): the chat fills it and scrolls itself (one bottom-anchored scroller);
+   its header takes the top inset, so the conversation runs under the glass up to the screen's edge. */
+app-mail-app .mf-chat { position: relative; flex: 1; min-height: 0; overflow: clip; }
 
 /* Two panes: list | main, the drawer beside (desk), over (laptop) or in the main's place (the open Duo). */
 app-mail-frame[data-panes='2'] { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); }
@@ -171,37 +174,3 @@ app-mail-app[data-hosted] .mf-main:has(> .mf-chat) { background: var(--em-c-grou
 app-mail-app[data-hosted][data-panes='1'] { --mt-head-h: var(--safe-t); }
 app-mail-app[data-hosted][data-panes='1'] :is(.ml-head, .ml-title, .mt-head) { display: none; }
 app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a):not(.mt-who) { display: none; }
-
-/* ---- LEGACY r9 (web-architecture 11.2; web-proof removes this block) ---------------------------------------------
-   A round-8 place without an app-mail-frame (Relaties, Opvolgen, Offertes, Instellingen until their owner rewrites
-   them) scrolls inside .mail-main; the kit's tab bar and its compose disc are not drawn (the shell's navigation has
-   their job). The old chat in its seat (.mf-chat): it scrolls in its pane as on a desk in round 8. */
-app-mail-app .mail-main:not(:has(app-mail-frame)) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; --bg: var(--em-c-surface); }
-app-mail-app[data-nav='tabs'] .mail-main:not(:has(app-mail-frame)) { --tabbar-h: 72px; }
-app-mail-app :is(.ios-tabbar, .ios-accessory) { display: none !important; }
-/* Relaties' round-8 split on the open Duo held sideways: its list ends on the fold, after the rail (it counted from 0). */
-app-mail-app[data-layout='duo-side'][data-nav] .ios-page.crm-phone.crm--split { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); }
-app-mail-app .mf-chat { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; position: static;
-  --ibx-pane-bg: var(--em-c-ground); background: var(--em-c-ground) var(--em-wallpaper) 0 0 / var(--em-wallpaper-size); }
-app-mail-app[data-panes='1'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t); background: var(--em-c-ground); }
-app-mail-app[data-panes='2'] .mf-main:has(> .mf-chat) { padding-top: var(--safe-t); }
-app-mail-app[data-hosted][data-panes='1'] .mf-chat app-inbox-chat .ibx-ch__head { display: none; }
-/* Its head (20 on touch) stays under the drawer (10) that is pushed over the chat. */
-app-mail-app .mf-chat .ibx-ch .ibx-ch__head { z-index: 5; }
-app-mail-app[data-hosted][data-panes='2'] .mf-chat app-inbox-chat .ibx-ch__head :is(.ibx-ch__done, .ibx-ch__more, .ibx-ch__back) { display: none; }
-app-mail-app:not([data-panes='1']) .mf-chat .ibx-ch__back { display: none; }
-app-mail-app .mf-chat .ibx-ch__back { flex: none; margin-left: -8px; }
-app-mail-app .mf-chat .ibx-outbox { display: grid; gap: var(--em-sp-4); margin: 0 0 var(--em-sp-8); padding: 0; list-style: none; }
-app-mail-app .mf-chat .ibx-outbox__line { display: flex; align-items: center; justify-content: flex-end; gap: var(--em-sp-8); min-width: 0;
-  color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-app-mail-app .mf-chat .ibx-outbox__text { min-width: 0; overflow: hidden; font-weight: var(--em-fw-regular); text-overflow: ellipsis; white-space: nowrap; }
-app-mail-app .mf-chat :is(.ibx-outbox__btn, .ibx-outbox__word) { flex: none; display: inline-flex; align-items: center; height: var(--em-sz-state-line); padding: 0 10px;
-  border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); font: inherit; }
-app-mail-app .mf-chat .ibx-outbox__btn { border: 0; cursor: pointer; color: var(--em-c-accent-deep); }
-app-mail-app .mf-chat .ibx-outbox__word--bad { color: var(--em-c-danger); }
-app-mail-app .mf-chat .ibx-outbox__word--amber { color: var(--em-c-amber); }
-/* The old chat's texts on the wallpaper and on its ground-tinted head take ink2 (reference 2.6, contrast rules 1 and 3;
-   muted there measured 4.38 : 1). */
-app-mail-app .mf-chat :is(.ibx-ch__who-text small, .ibx-ch__empty, .ibx-older, .ibx-subj, .ibx-m__more, .ibx-foot) { color: var(--em-c-ink2); }
-/* The old chat's round buttons carry the kit's blur: in the seat they take capsule paint (glass budget: header, field, one overlay). */
-app-mail-app .mf-chat .ios-circle::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-capsule); }

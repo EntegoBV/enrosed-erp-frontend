@@ -117,7 +117,11 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
     app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: 12px; }
     app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--ml-f-name); text-overflow: ellipsis; white-space: nowrap; }
     app-inbox-page .ml-drawer__body { padding-bottom: var(--safe-b, 0px); }
-    app-mail-app[data-layout='duo-side'] app-inbox-page .ml-drawer__head { padding-left: var(--em-sz-duo-hinge-guard); }
+    app-mail-app[data-panes='1'] app-inbox-page .ml-drawer__head:not(.is-named) .ml-drawer__title { opacity: 0; }
+    app-inbox-page .ml-drawer__title { transition: opacity var(--em-t-quick) var(--em-ease); }
+    /* The open Duo held sideways: nothing to press within 12 px of the fold (a box that starts exactly 12 px after it is
+       hit from 0.6 px nearer in Chrome, so the head starts 16 px in, as the CRM pages' right halves do). */
+    app-mail-app[data-layout='duo-side'] app-inbox-page .ml-drawer__head { padding-left: 16px; }
   `,
 })
 export class InboxPage {
@@ -150,6 +154,8 @@ export class InboxPage {
   readonly beside = computed(() => this.layout.panes() === 2);
   /** The relation card beside the open chat (?kaart=1). */
   readonly cardOpen = signal(false);
+  /** On a level of its own the drawer's head names the chat once the card's own name has scrolled under it. */
+  readonly cardNameGone = signal(false);
   /** The card was pushed from the chat on one pane: its back is a step back in history. */
   private cardPushed = false;
 
@@ -574,6 +580,7 @@ export class InboxPage {
     /* The relation card beside the open chat (round 9): &kaart=1. */
     const card = chat !== null && params.get('kaart') === '1';
     if (card && !this.cardOpen()) this.cardPushed = pushed && !this.beside();
+    if (card !== this.cardOpen()) this.cardNameGone.set(false);
     this.cardOpen.set(card);
     /* Only a change of what is shown reads the list again (or words the address brought); opening a chat keeps it. */
     const what = [this.show(), this.kind(), this.mailboxId()].join('|');
@@ -975,6 +982,13 @@ export class InboxPage {
     } else {
       void this.router.navigate(['/mail'], { queryParams: { kaart: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
+  }
+
+  drawerScrolled(body: HTMLElement): void {
+    if (this.beside()) return;
+    const name = body.querySelector<HTMLElement>('.crm-card__name, .uc-name');
+    const gone = !!name && name.getBoundingClientRect().bottom <= body.getBoundingClientRect().top + 4;
+    if (gone !== this.cardNameGone()) this.cardNameGone.set(gone);
   }
 
   /** The frame's back gesture (one pane, the home-screen app): one level back. */

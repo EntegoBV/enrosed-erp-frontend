@@ -43,7 +43,6 @@ import { MailStore } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
 import { MailUndo } from './ui/mail-undo';
-import { MailViewport } from './ui/mail-viewport';
 
 /** A mail in Dutch, asked from Claude here: it streams in (busy); an empty text says the mail was Dutch already. */
 interface Translation {
@@ -109,7 +108,6 @@ const OLDER_MARK_MS = 300;
  * `back` (the header's back chevron, one pane), `card` (the header's name area: the relation card drawer).
  * Methods the place calls: `refresh()`, `focusComposer()`, `archive()`, `moreItems()`, `pickMore(id)`, `whoLine(row)`,
  * `row()`, `detail()`, `newContact()`, `newCustomer()`, `linkSuggested(hit)`, `unlink(onlyAi)`, `suggestion()`, `finds()`.
- * Deprecated and harmless (11.2): input `ownMore`, methods `openMore(event)`, `openWho()`.
  * Styles: chat/thread.scss (header, scroller, pills, marker, jump button, capsules) and chat/bubble.scss (bubbles),
  * encapsulation off, every selector under app-inbox-chat.
  */
@@ -140,7 +138,6 @@ export class InboxChat {
   private readonly drafts = inject(ChatDrafts);
   private readonly overlay = inject(MailOverlay);
   private readonly undoBar = inject(MailUndo);
-  private readonly viewport = inject(MailViewport);
   private readonly media = inject(MailMedia);
   private readonly cache = inject(ChatCache);
   private readonly bridge = inject(HostBridge);
@@ -156,8 +153,6 @@ export class InboxChat {
   readonly preview = input<ChatRow | null>(null);
   readonly focusMessage = input<number | null>(null);
   readonly writing = input(false);
-  /** @deprecated round 9 (11.2): the chat draws its own header in every layout; ignored. */
-  readonly ownMore = input(false);
   readonly changed = output<ChatRow>();
   readonly moved = output<ChatKey>();
   readonly closed = output<void>();
@@ -232,7 +227,6 @@ export class InboxChat {
   /** A mouse or a trackpad: the hover chevron, right-click, double-click. */
   readonly pointer = this.layout.pointer;
   /** Little height in sight (a phone held sideways, a keyboard up): the writing bar keeps lower caps. */
-  readonly short = computed(() => this.layout.state() === 'compact' || this.viewport.keyboard());
   private readonly loaded = computed(() => this.detail() !== null);
   /** The server has a key for Claude: without one none of its help is offered. */
   readonly aiAvailable = computed(() => this.store.summary()?.aiAvailable === true);
@@ -276,6 +270,7 @@ export class InboxChat {
       firstUnread: this.firstUnread(), unreadCount: this.unreadCount(), older: !!this.olderCursor() && !only, notice: this.reading(),
       me: this.auth.user()?.displayName ?? null, ours: this.ours(), sentKeys: this.sentKeys(),
       dutch: (mail) => this.dutchView(mail).text, nameOf: (key) => this.store.nameOf(key), thread: only?.id ?? null,
+      pictured: (file) => this.media.pictured(file),
     });
   });
   /** The language the chat has (the automatic reading, the rules, the relation; two letters); null while nobody knows. */
@@ -801,8 +796,7 @@ export class InboxChat {
   private rendered(): void {
     if (this.destroyed || !this.scroller) return;
     const pane = this.paneRef().nativeElement;
-    /* LEGACY r9 (11.2): the old writing bar has no box of its own (display: contents): its .cc is the row. */
-    const bar = pane.querySelector(':scope > app-chat-composer.mc') ?? pane.querySelector(':scope > app-chat-composer > .cc') ?? pane.querySelector(':scope > .mt-foot');
+    const bar = pane.querySelector(':scope > app-chat-composer.mc') ?? pane.querySelector(':scope > .mt-foot');
     this.scroller.setBar(bar);
     this.scroller.invalidate();
     this.watch();
@@ -1006,7 +1000,7 @@ export class InboxChat {
   private pumpPhotos(): void {
     for (const mail of this.mails()) {
       if (!this.nearNow.has(mail.id)) continue;
-      const pictures = (mail.attachments ?? []).filter((file) => !file.inline && /^image\/(png|jpeg|gif|webp)$/i.test(file.mimeType));
+      const pictures = (mail.attachments ?? []).filter((file) => this.media.pictured(file));
       const size = pictures.length === 1 ? 'm' : 's';
       for (const file of pictures.slice(0, 4)) {
         if (this.photoAsked.has(file.id)) continue;
@@ -1101,12 +1095,6 @@ export class InboxChat {
     if (!this.detail()) return;
     const id = await this.overlay.menu({ items: this.moreItems(), anchor, title: this.row()?.name || 'Chat', align: 'end' });
     if (id) this.pickMore(id);
-  }
-
-  /** @deprecated round 9 (11.2): the header opens the menu itself; kept for the place, harmless. */
-  openMore(event: Event | null): void {
-    const target = event?.currentTarget instanceof Element ? event.currentTarget : this.host.nativeElement.querySelector('.mt-head__more');
-    if (target) void this.openMenu(target);
   }
 
   /**
@@ -1560,11 +1548,6 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ who it is: the card, Koppelen */
 
-  /** @deprecated round 9 (11.2): the header's name area emits `card`. */
-  openWho(): void {
-    if (this.row()) this.card.emit();
-  }
-
   /** The relation card (the header's name area, the "…"'s Relatiekaart): the drawer beside the chat (the place opens it). */
   openCard(): void {
     if (this.row()) this.card.emit();
@@ -1584,13 +1567,12 @@ export class InboxChat {
     void this.outbox.retry(entry.clientId);
   }
 
-  /** "Bewerken" (failed) and "Wissen" (may have left): off the screen; a failed one's text back in the bar. */
+  /** "Bewerken" (failed) and "Wissen" (may have left): off the screen, and the text is back in the bar (5.6). */
   async editSend(entry: OutboxEntry): Promise<void> {
     const back = await this.outbox.discard(entry.clientId);
-    if (back && entry.state === 'FAILED') {
-      this.composer()?.takeBack(back);
-      this.composer()?.focus();
-    }
+    if (!back) return;
+    this.composer()?.takeBack(back);
+    this.composer()?.focus();
   }
 
   /** A send of this chat settled (MailOutbox.settled): its mail joins the thread under the send's key, so the bubble simply becomes the mail. */
@@ -1603,8 +1585,8 @@ export class InboxChat {
     this.mailSent({ asked, result });
   }
 
-  /** A mail left: it stands in the chat now that the server answered (today's merge; also the old bar's `sent`). */
-  mailSent(event: { asked: ChatKey; result: ChatSendResult }): void {
+  /** A mail left: it stands in the chat now that the server answered (today's merge). */
+  private mailSent(event: { asked: ChatKey; result: ChatSendResult }): void {
     const detail = this.detail();
     const result = event.result;
     if (!detail || event.asked !== detail.chat.key) return;
@@ -1724,8 +1706,6 @@ export class InboxChat {
     const composer = this.composer();
     if (!composer || !this.detail()?.canSend) return;
     composer.replyTo(mail);
-    /* LEGACY r9 (11.2): the old bar has no reply bar yet; it at least answers in that mail's conversation. */
-    composer.insert('', { threadId: mail.threadId });
     composer.focus();
   }
 

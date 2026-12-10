@@ -9,11 +9,11 @@
   <app-mail-chat-list mfList [place]="this" />
 
   <!-- ===================================================================== the chat, in its seat -->
-  <!-- LEGACY r9 (11.2): the old chat scrolls in this seat (its desk mode, with its own head and writing bar); web-chat's
-       chat fills the seat instead. One instance for as long as ?chat= holds a key: another key re-uses it. -->
-  <div mfMain class="mf-chat ibx-pane" [attr.aria-label]="openKey ? 'Chat' : null">
+  <!-- The chat fills its seat and scrolls itself (one bottom-anchored scroller, 4.5). One instance for as long as ?chat=
+       holds a key: another key re-uses it. -->
+  <div mfMain class="mf-chat" [attr.aria-label]="openKey ? 'Chat' : null">
     @if (openKey) {
-      <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()" [ownMore]="true"
+      <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
                       (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
     } @else if (opening()) {
       <div class="mu-skel ml-opening" role="status" aria-label="Chat openen"><i></i><i></i><i></i></div>
@@ -42,15 +42,19 @@
   <div mfDrawer class="ml-drawer">
     @if (cardOpen() && openKey) {
       @let who = chatView()?.row() ?? openRow();
-      <header class="ml-drawer__head mf-head">
+      <!-- The head: close (beside, over) or back (a level of its own). On a level of its own the chat's name shows only
+           once the card's own name has scrolled under the head (it would stand twice on the first screen). -->
+      <header class="ml-drawer__head mf-head" [class.is-named]="!beside() && cardNameGone()">
         <button class="mu-disc" type="button" [attr.aria-label]="beside() ? 'Relatiekaart sluiten' : 'Terug naar de chat'" (click)="closeCard()">
           <app-mail-icon [name]="beside() ? 'close' : 'back'" [size]="beside() ? 20 : 24" /></button>
-        <b class="ml-drawer__title">{{ beside() ? 'Relatiekaart' : chatTitle() }}</b>
+        <b class="ml-drawer__title">{{ beside() ? (who?.party ? 'Relatiekaart' : 'Onbekend adres') : chatTitle() }}</b>
       </header>
-      <div class="mf-scroll ml-drawer__body">
+      <div class="mf-scroll ml-drawer__body" #drawerBody (scroll)="drawerScrolled($any($event.currentTarget))">
         @if (who?.party; as party) {
           @defer (on immediate) {
-            <app-crm-card mode="drawer" [type]="party.type" [id]="party.id" (closed)="closeCard()" (changed)="store.poll()" />
+            <app-crm-card mode="drawer" [type]="party.type" [id]="party.id" (closed)="closeCard()" (changed)="store.poll()"
+                          [linkable]="true" [autoLinked]="chatView()?.detail()?.linkSource === 'AI'"
+                          (relink)="chatView()?.pickMore('link')" (unlink)="chatView()?.unlink()" (unlinkAuto)="chatView()?.unlink(true)" />
           }
         } @else if (chatView()?.detail(); as detail) {
           @defer (on immediate) {
