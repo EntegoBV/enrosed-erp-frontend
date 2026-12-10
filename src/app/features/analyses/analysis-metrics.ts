@@ -8,6 +8,7 @@ import type {
   PartnerFinancing,
   SalesAccounting,
 } from '../../core/api/models';
+import { salesNumber } from '../../shared/sales-number';
 
 export interface AnalysisOptions {
   /** Inclusive order-date cohort. Empty bounds mean all available orders. */
@@ -952,10 +953,10 @@ export function partnerFinancingAnalysis(
       costFinalized: summary?.costFinalized ?? false,
       awaitingSettlement: purchase.order.status === 'ONTVANGEN' && !settled
         && !(finite(summary?.remainingQuantity) > 0 && finiteNonNegative(summary?.openReportedQuantity) >= finite(summary?.remainingQuantity)),
-      documents: summary ? summary.documents.map((doc) => ({ id: doc.id, number: doc.number, docType: doc.docType === 'FACTUUR' ? 'FACTUUR' : doc.docType === 'CREDITNOTA' ? 'CREDITNOTA' : 'OFFERTE', settlement: doc.purpose === 'PARTNER_SETTLEMENT', status: doc.status })) : docs
+      documents: summary ? summary.documents.map((doc) => ({ id: doc.id, number: salesNumber(doc), docType: doc.docType === 'FACTUUR' ? 'FACTUUR' : doc.docType === 'CREDITNOTA' ? 'CREDITNOTA' : 'OFFERTE', settlement: doc.purpose === 'PARTNER_SETTLEMENT', status: doc.status })) : docs
         .slice()
         .sort((left, right) => left.order.id - right.order.id)
-        .map((view) => ({ id: view.order.id, number: view.order.number, docType: view.order.docType === 'FACTUUR' ? 'FACTUUR' : view.order.docType === 'CREDITNOTA' ? 'CREDITNOTA' : 'OFFERTE', settlement: settlement(view), status: view.order.status })),
+        .map((view) => ({ id: view.order.id, number: salesNumber(view.order), docType: view.order.docType === 'FACTUUR' ? 'FACTUUR' : view.order.docType === 'CREDITNOTA' ? 'CREDITNOTA' : 'OFFERTE', settlement: settlement(view), status: view.order.status })),
     });
   }
   rows.sort((left, right) => right.purchaseOrderId - left.purchaseOrderId);
@@ -1156,7 +1157,7 @@ function attentionOrders(
     if (docType(row) === 'CREDITNOTA') {
       /* A credit note never asks for a payment; an open tegoed asks to be settled. */
       if (isIssuedClaim(row) && finiteNonNegative(row.paymentSummary?.creditEur) > 0) {
-        return [{ orderId: row.order.id, number: row.order.number, docType: 'CREDITNOTA', status: row.order.status, customerId: row.order.customerId,
+        return [{ orderId: row.order.id, number: salesNumber(row.order), docType: 'CREDITNOTA', status: row.order.status, customerId: row.order.customerId,
           customerName: customerNames.get(row.order.customerId) ?? 'Geen klant', orderDate: row.order.orderDate, dueDate: null,
           calculatedValueEur: finiteNonNegative(row.paymentSummary?.creditEur), reasons: ['Tegoed af te handelen'], severity: 'warning' }];
       }
@@ -1197,7 +1198,7 @@ function attentionOrders(
     if (!reasons.length) return [];
     return [{
       orderId: row.order.id,
-      number: row.order.number,
+      number: salesNumber(row.order),
       docType: docType(row),
       status: row.order.status,
       customerId: row.order.customerId,
@@ -1534,7 +1535,7 @@ export function salesDocumentRows(
     const due = isoDayOrNull(order.invoiceDueDate);
     return [{
       id: order.id,
-      number: order.number,
+      number: salesNumber(order),
       kind,
       status: order.status,
       advance,
@@ -1607,7 +1608,7 @@ export function salesLineRows(orders: readonly SalesOrderView[], productId: numb
     return row.priced.lines.flatMap((line, index): SalesLineRow[] => line.productId !== productId ? [] : [{
       key: `${row.order.id}:${index}`,
       documentId: row.order.id,
-      number: row.order.number,
+      number: salesNumber(row.order),
       kind,
       customerId: row.order.customerId,
       orderDate: row.order.orderDate,

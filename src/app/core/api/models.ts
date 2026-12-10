@@ -2180,7 +2180,7 @@ export interface SalesOrder {
   sourcePurchaseOrderId?: number | null;
   paymentPlan?: SalesPaymentPlan | null;
   id: number;
-  number: string;
+  number: string | null;
   customerId: number | null;
   countryCode: string | null;
   orderDate: string;
@@ -2446,7 +2446,7 @@ export interface SalesPaymentSummary {
 }
 export interface PartnerFinancingDocument {
   id: number;
-  number: string;
+  number: string | null;
   purpose: SalesPurpose;
   docType: DocumentType;
   status: QuoteStatus;
@@ -2518,7 +2518,7 @@ export interface PartnerSettlementAvailability {
     openReportedQuantity?: number | null; openReportedNetEur?: number | null;
   }[];
   settlements: {
-    invoiceId: number; number: string; status: QuoteStatus; finalSettlement: boolean;
+    invoiceId: number; number: string | null; status: QuoteStatus; finalSettlement: boolean;
     quantity: number; revenueEur: number; costEur: number; advanceEur: number; invoiceTotalEur: number;
   }[];
 }
@@ -2734,7 +2734,7 @@ export interface SalesAdvanceBilling {
 export interface SalesAdvanceReceipt { receivedOn: string; amountEur: number }
 export interface SalesAdvanceInvoice {
   id: number;
-  number: string;
+  number: string | null;
   status: QuoteStatus;
   invoiceDate: string;
   percentage: number | null;
@@ -2772,7 +2772,7 @@ export interface SalesAdvanceInvoiceRequest {
 /** A live credit note of an invoice. */
 export interface CreditNoteLink {
   id: number;
-  number: string;
+  number: string | null;
   status: QuoteStatus;
   totalInclVatEur: number;
   creditReason: CreditReason | null;

@@ -18,6 +18,7 @@ import type {
   BankLineKind, CashForecastInput, ForecastAccount, ForecastAdvanceRow, ForecastBankLine, ForecastContainerRow, ForecastHistory,
   ForecastInvoice, ForecastMovement, ForecastOpenQuote, ForecastOrder, ForecastOrderLine, ForecastProduct, ForecastQuote, Iso,
 } from './cash-forecast';
+import { salesNumber } from '../../shared/sales-number';
 
 /*
  * Builds the cash forecast's input from the API data both pages load, with
@@ -392,7 +393,7 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     const order = row.view.order;
     const partner = order.purpose ? order.purpose !== 'STANDARD' : !!order.partnerPurchaseOrderId;
     return {
-      salesOrderId: order.id, number: order.number, party: nameOf(order.customerId), partner, advance: order.purpose === 'PARTNER_ADVANCE',
+      salesOrderId: order.id, number: salesNumber(order), party: nameOf(order.customerId), partner, advance: order.purpose === 'PARTNER_ADVANCE',
       dueDate: isoDay(order.invoiceDueDate) ?? addDays(order.orderDate, 30), remainingEur: row.remainingEur, delayDays: partner ? 0 : delayOf(order.customerId),
     };
   });
@@ -441,10 +442,10 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
       advanceCents += netExcl;
       const received = Math.min(netExcl, Math.max(0, Math.round(cents(view.paymentSummary?.receivedEur) * fullExcl / fullIncl)));
       const paidDay = paidDayOf(view);
-      if (received) advances.push({ date: paidDay ?? today, amountEur: eur(received), title: view.order.number, paid: true, approx: !paidDay });
+      if (received) advances.push({ date: paidDay ?? today, amountEur: eur(received), title: salesNumber(view.order), paid: true, approx: !paidDay });
       if (netExcl > received) {
         const due = isoDay(view.order.invoiceDueDate) ?? addDays(view.order.orderDate, 30);
-        advances.push({ date: due < today ? today : due, amountEur: eur(netExcl - received), title: view.order.number, paid: false, approx: due < today });
+        advances.push({ date: due < today ? today : due, amountEur: eur(netExcl - received), title: salesNumber(view.order), paid: false, approx: due < today });
       }
     }
     for (const row of advanceRows.filter(row => row.orderId === forecastOrder.orderId)) {
@@ -470,7 +471,7 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     if ((order.docType ?? 'OFFERTE') !== 'OFFERTE' || order.archivedAt) continue;
     const totalIncl = cents(view.priced?.totals?.totalInclVat);
     if (['VERZONDEN', 'BEKEKEN', 'WIJZIGING_GEVRAAGD'].includes(order.status) && totalIncl > 0 && isoDay(order.validUntil)) {
-      openQuotes.push({ salesOrderId: order.id, number: order.number, party: nameOf(order.customerId), validUntil: isoDay(order.validUntil)!, valueInclEur: eur(totalIncl) });
+      openQuotes.push({ salesOrderId: order.id, number: salesNumber(order), party: nameOf(order.customerId), validUntil: isoDay(order.validUntil)!, valueInclEur: eur(totalIncl) });
     }
     if (order.status !== 'GEACCEPTEERD' || (order.purpose && order.purpose !== 'STANDARD')) continue;
     if (view.invoicedAsId && view.invoiceStatus !== 'CONCEPT') continue;
@@ -481,7 +482,7 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     const deliveries = (view.priced?.lines ?? []).map((line) => isoDay(line.deliveryDate)).filter((day): day is Iso => !!day).sort();
     const week = view.priced?.lines?.[0]?.deliveryWeek ?? order.lines?.[0]?.deliveryWeek ?? null;
     const terms = (order.paymentTerms ?? '').trim() || (customerTerms.get(order.customerId ?? -1) ?? '').trim() || null;
-    quotes.push({ salesOrderId: order.id, number: order.number, party: nameOf(order.customerId), deliveryDate: deliveries.length ? deliveries[deliveries.length - 1] : null,
+    quotes.push({ salesOrderId: order.id, number: salesNumber(order), party: nameOf(order.customerId), deliveryDate: deliveries.length ? deliveries[deliveries.length - 1] : null,
       deliveryWeek: week && /^\d{4}-W\d{2}$/.test(week) ? week : null, paymentTerms: terms, amountInclEur: eur(amount),
       vatEur: eur(Math.round(cents(view.priced?.totals?.vatAmount) * amount / totalIncl)) });
   }

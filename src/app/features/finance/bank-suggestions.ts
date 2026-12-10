@@ -7,6 +7,7 @@ import { AI_SIGNAL_WORDS, candidateKey, isLinkTarget, linkHistory, maskNumbers, 
 import type { LinkHistory, OdooBill } from './bank-match';
 import { bankTextOf } from './bank-text';
 import type { ContainerPayable } from './payables';
+import { salesNumber } from '../../shared/sales-number';
 
 /*
  * What a bank transaction most likely pays (spec-bank-forecast §3.8): every
@@ -168,7 +169,7 @@ function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedRec
       const day = payment.receivedAt.slice(0, 10);
       out.push({ target: { kind: 'sales-existing', salesOrderId: view.order.id, paymentId: payment.id, title: `Factuur ${view.order.number}`, amountEur: Math.abs(payment.amountEur),
         receivedOn: day, account: payment.bankAccount ? label(payment.bankAccount) : null },
-      amountEur: Math.abs(payment.amountEur), existing: true, open: false, po: null, invoices: [view.order.number], reference: payment.reference, party: input.customerName(view.order.customerId) || null, day });
+      amountEur: Math.abs(payment.amountEur), existing: true, open: false, po: null, invoices: [salesNumber(view.order)], reference: payment.reference, party: input.customerName(view.order.customerId) || null, day });
     }
   }
   /*

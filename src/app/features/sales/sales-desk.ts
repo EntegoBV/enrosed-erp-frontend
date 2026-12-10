@@ -59,6 +59,7 @@ import { SalesAdvanceDeductions } from './sales-advance-deductions';
 import { SalesAdvanceInvoiceSheet } from './sales-advance-invoice-sheet';
 import { ProductCostHistorySheet } from '../products/product-cost-history-sheet';
 import { SALES_CHANNELS, channelChoices, channelCode } from './sales-channels';
+import { salesNumber } from '../../shared/sales-number';
 
 type RailTab = 'order' | 'delivery' | 'check' | 'status' | 'payments';
 
@@ -102,9 +103,9 @@ interface JourneyStep {
     }
 
     @if (view(); as data) {
-      <app-page-header [title]="data.order.number" [subtitle]="customerName()"
+      <app-page-header [title]="salesNumber(data.order)" [subtitle]="customerName()"
                        [showBack]="true" [showBell]="false"
-                       [titleEditable]="commercialEditable()"
+                       [titleEditable]="commercialEditable() && !!data.order.number"
                        (titleChange)="patch({ number: $event })">
         @if (data.order.sourcePurchaseOrderId && !data.order.partnerPurchaseOrderId) { <p class="tiny muted">Reguliere verkoop uit <a [routerLink]="['/purchasing', data.order.sourcePurchaseOrderId]" [attr.title]="containerNumber() ? 'Inkooporder ' + containerNumber() : null">{{ containerLabel() || 'deze container' }}</a>.</p> }
         @if (data.order.partnerPurchaseOrderId) {
@@ -175,7 +176,7 @@ interface JourneyStep {
                 @else { · geldig tot {{ data.order.validUntil | dateNl }} }
                 @if (lastEvent(); as event) { · {{ event.summary }} ({{ event.at | dateTimeNl }}) }</p>
               @if (data.creditNotes?.length) {
-                <p class="desk-hero__meta desk-credit-meta">@for (note of data.creditNotes; track note.id) { <a class="desk-hero__link" [routerLink]="['/sales', note.id]">{{ note.status === 'CONCEPT' ? 'Creditnota in concept ' + note.number : 'Gecrediteerd ' + (note.totalInclVatEur | eur) + ' · ' + note.number }} ›</a> }</p>
+                <p class="desk-hero__meta desk-credit-meta">@for (note of data.creditNotes; track note.id) { <a class="desk-hero__link" [routerLink]="['/sales', note.id]">{{ note.status === 'CONCEPT' ? 'Creditnota in concept' + (note.number ? ' ' + note.number : '') : 'Gecrediteerd ' + (note.totalInclVatEur | eur) + ' · ' + note.number }} ›</a> }</p>
               }
               @if (data.order.sourceQuoteId && data.sourceQuoteNumber) {
                 <p class="desk-hero__meta"><a class="desk-hero__link" [routerLink]="['/sales', data.order.sourceQuoteId]">Uit offerte {{ data.sourceQuoteNumber }} ›</a></p>
@@ -1250,7 +1251,7 @@ interface JourneyStep {
       @if (splitOpen()) { <app-sales-split-sheet [view]="data" [dirty]="dirty()" [externalBusy]="saving() || sending() || invoiceBusy()" (busyChange)="splitBusy.set($event)" (saved)="splitSaved($event)" (closed)="closeSplit()" /> }
 
       @if (pdfSheet()) {
-        <app-sales-pdf-sheet [orderId]="data.order.id" [orderNumber]="data.order.number"
+        <app-sales-pdf-sheet [orderId]="data.order.id" [orderNumber]="salesNumber(data.order)"
                              [customerName]="customerName()" [customerLanguage]="customerLanguage()"
                              [invoice]="isInvoiceDoc()" [creditNote]="isCreditNoteDoc()" [agreementQuote]="!!advanceAgreement()" [dirty]="dirty()" [saving]="saving()"
                              [view]="data" [products]="products()" (saveRequested)="save()" (closed)="pdfSheet.set(false)" />
@@ -1620,7 +1621,7 @@ export class SalesDesk extends SalesEditor {
     this.splitOpen.set(false); this.splitBusy.set(false);
     if (this.view()?.order.id !== result.current.order.id) return;
     this.adopt(result.current); this.refreshWorkQueue();
-    this.ui.toast(`Order gesplitst · ${result.later.order.number} voor de nalevering`);
+    this.ui.toast(`Order gesplitst · ${salesNumber(result.later.order)} voor de nalevering`);
   }
   fulfillmentChanged(updated: SalesOrderView): void {
     if (this.view()?.order.id !== updated.order.id || this.dirty()) return;
@@ -1796,7 +1797,7 @@ export class SalesDesk extends SalesEditor {
       /* The revision of this screen's copy, read inline: the node tests run this method without its imports. */
       const invoice = await this.sales.createInvoiceFrom(data.order.id, data.webOrder?.revision ?? null, invoiceNotesAgreement(data));
       this.refreshWorkQueue();
-      this.ui.toast(`${invoice.order.number} aangemaakt · niet verstuurd`);
+      this.ui.toast(`${salesNumber(invoice.order)} aangemaakt · niet verstuurd`);
       await this.router.navigate(['/sales', invoice.order.id]);
     } catch (failure: unknown) {
       this.actionFailed(failure, 'Factuur maken mislukt', data.order.id);
@@ -1847,7 +1848,7 @@ export class SalesDesk extends SalesEditor {
       return { name: line.description, photoUrl: line.photoUrl, qty, booked: splits[index].booked, unitLabel: this.lineUnit(line.productId).plural,
                before, after: before === null ? null : before - qty };
     });
-    this.shipSheet.set({ rows, pieces: data.priced.totals.pieces, number: data.order.number });
+    this.shipSheet.set({ rows, pieces: data.priced.totals.pieces, number: salesNumber(data.order) });
   }
 
   shipHasNegative(): boolean {

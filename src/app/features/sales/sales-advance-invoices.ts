@@ -33,7 +33,7 @@ export function advanceInvoicePurchaseId(order: SalesOrder): number | null {
                    [routerLink]="row.invoiceId ? ['/sales', row.invoiceId] : ['/purchasing', purchaseId]"
                    [queryParams]="row.invoiceId ? null : { section: 'payments' }">
                   <span class="advance-invoice__label">{{ row.label }}</span><strong>{{ row.amountEur | eur }} <small>excl. btw</small></strong>
-                  <span>{{ row.invoiceNumber || 'Nog geen factuur' }} @if (row.invoiceId === order().id) { · deze factuur }</span>
+                  <span>{{ row.invoiceNumber || (row.invoiceId ? 'Conceptfactuur' : 'Nog geen factuur') }} @if (row.invoiceId === order().id) { · deze factuur }</span>
                   <small>{{ rowNote(row) }}</small>
                 </a>
               }

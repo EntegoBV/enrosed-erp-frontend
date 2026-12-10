@@ -9,6 +9,7 @@ import { Sheet, Ui } from '../../shared/ui';
 import { auctionLineSplit, auctionTotals } from './partner-settlement';
 import { partialSettlementPreview } from './partner-settlement-progress';
 import { containerPhrase } from '../purchasing/container-name';
+import { salesNumber } from '../../shared/sales-number';
 
 /** One product of the container as it appears on the partner's statement. */
 export interface AuctionSheetLine {
@@ -73,7 +74,7 @@ export interface AuctionSheetLine {
               <p class="hint as__reported">{{ openReported() | num }} {{ openReported() === 1 ? 'stuk staat' : 'stuks staan' }} al in Veilingverkopen: die factureer je daar.
                 <a routerLink="/veilingverkopen" (click)="closed.emit()">Veilingverkopen ›</a></p>
             }
-            @if (available.settlements.length) { <details><summary>Eerdere afrekeningen · {{ available.settlements.length }}</summary><div class="as__history">@for (previous of available.settlements; track previous.invoiceId) { <a [routerLink]="['/sales', previous.invoiceId]"><b>{{ previous.number }} · {{ previous.finalSettlement ? 'slot' : 'deelveiling' }}</b><span>{{ previous.quantity | num }} stuks · {{ previous.invoiceTotalEur | eur }} excl. btw · {{ previous.status === 'CONCEPT' ? 'concept / gereserveerd' : 'uitgereikt' }}</span></a> }</div></details> }
+            @if (available.settlements.length) { <details><summary>Eerdere afrekeningen · {{ available.settlements.length }}</summary><div class="as__history">@for (previous of available.settlements; track previous.invoiceId) { <a [routerLink]="['/sales', previous.invoiceId]"><b>{{ previous.number || 'Conceptfactuur' }} · {{ previous.finalSettlement ? 'slot' : 'deelveiling' }}</b><span>{{ previous.quantity | num }} stuks · {{ previous.invoiceTotalEur | eur }} excl. btw · {{ previous.status === 'CONCEPT' ? 'concept / gereserveerd' : 'uitgereikt' }}</span></a> }</div></details> }
           }
         }
         @if (financingError()) { <p class="hint is-bad" role="alert">{{ financingError() }}</p> }
@@ -342,7 +343,7 @@ export class AuctionSettlementSheet {
           .map((line) => ({ productId: line.productId, quantity: this.soldOf(line), proceedsEur: this.proceedsOf(line.productId), landedUnitCostEur: line.landedUnitEur })),
         note: this.note().trim() || null,
       });
-      this.ui.toast(`Veilingafrekening ${created.order.number} gemaakt: ${this.finalAmount().toLocaleString('nl-BE', { style: 'currency', currency: 'EUR' })}`, 'ok');
+      this.ui.toast(`Veilingafrekening ${salesNumber(created.order)} gemaakt: ${this.finalAmount().toLocaleString('nl-BE', { style: 'currency', currency: 'EUR' })}`, 'ok');
       this.closed.emit();
       await this.router.navigate(['/sales', created.order.id, 'edit']);
     } catch (failure: unknown) {

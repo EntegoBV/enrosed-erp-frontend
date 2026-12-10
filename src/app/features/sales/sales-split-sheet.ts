@@ -19,7 +19,7 @@ type SplitLane = 'current' | 'later';
   template: `
     <app-sheet title="Order splitsen" [wide]="true" (closed)="close()">
       <div body class="split">
-        <p class="split__intro"><b>{{ eligibility()?.sourceNumber || view().order.number }}</b><span>Verplaats producten naar de nalevering. Wat je verplaatst, gaat van de oorspronkelijke order af.</span></p>
+        <p class="split__intro"><b>{{ eligibility()?.sourceNumber || view().order.number || 'Conceptfactuur' }}</b><span>Verplaats producten naar de nalevering. Wat je verplaatst, gaat van de oorspronkelijke order af.</span></p>
         @if (dirty()) { <p class="split__notice" role="status">Sla eerst je wijzigingen op. Splitsen gebruikt de opgeslagen order.</p> }
         @if (error()) { <div class="split__error" role="alert">{{ error() }} @if (!eligibility() && !loading()) { <button type="button" class="btn btn--sm" [disabled]="dirty() || saving()" (click)="load()">Opnieuw laden</button> }</div> }
         @if (loading()) { <p class="split__loading" role="status">Producten en afspraken controleren…</p> }

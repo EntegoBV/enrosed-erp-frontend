@@ -18,6 +18,7 @@ import { ReceiptDraft, receiptLocalParts, receiptRequest } from '../../shared/re
 import { companyReceiptAccount, receiptAccountChoices, receiptAccountValue, type ReceiptBankAccount } from './receipt-bank-account';
 import { creditNoteSettlement, isCreditNote, isOffsetPayment } from './sales-credit-note';
 import { leaveInvoice } from './sales-invoice-minimum';
+import { salesNumber } from '../../shared/sales-number';
 
 /**
  * Money on a claim document. An invoice shows 'Ontvangen & open'; a credit
@@ -71,7 +72,7 @@ import { leaveInvoice } from './sales-invoice-minimum';
           @if (view().creditNotes?.length) {
             <div class="receipts__credit-links">
               @for (note of view().creditNotes; track note.id) {
-                <a [routerLink]="['/sales', note.id]">{{ note.status === 'CONCEPT' ? 'Creditnota in concept ' + note.number : (note.totalInclVatEur | eur) + ' gecrediteerd via ' + note.number }} ›</a>
+                <a [routerLink]="['/sales', note.id]">{{ note.status === 'CONCEPT' ? 'Creditnota in concept' + (note.number ? ' ' + note.number : '') : (note.totalInclVatEur | eur) + ' gecrediteerd via ' + note.number }} ›</a>
               }
             </div>
           }
@@ -102,7 +103,7 @@ import { leaveInvoice } from './sales-invoice-minimum';
     @if (draft(); as draft) {
       <app-sheet [title]="draft.direction === 'REFUND' ? (draft.id ? 'Terugbetaling corrigeren' : 'Terugbetaling registreren') : (draft.id ? 'Ontvangst corrigeren' : 'Ontvangst registreren')" (closed)="close()">
         <div body>
-          <p class="receipts__hint">{{ view().order.number }} · noteer de werkelijk uitgevoerde bankbeweging. Een registratie voert zelf geen bankbetaling uit.</p>
+          <p class="receipts__hint">{{ view().order.number || 'Concept' }} · noteer de werkelijk uitgevoerde bankbeweging. Een registratie voert zelf geen bankbetaling uit.</p>
           @if (summary()?.legacyPaidMarker) { <p class="receipts__warning">Een nieuwe ontvangst telt bovenop de historische betaling. Gebruik Corrigeren bij de bestaande ontvangst om het oorspronkelijke bedrag of tijdstip recht te zetten.</p> }
           <app-bank-transaction-picker [direction]="draft.direction === 'REFUND' ? 'OUTGOING' : 'INCOMING'" [amount]="draft.amount" [selected]="selectedBank()" [disabled]="busy()" (selectedChange)="chooseBank($event)" />
           @if (selectedBankDifference() !== null && selectedBankDifference() !== 0) { <p class="receipts__hint">Verschil bank − bestaande betaling: {{ selectedBankDifference()! | eur }}. De oorspronkelijke bedragen blijven behouden; maximaal € 0,02 is toegestaan.</p> }
@@ -250,7 +251,7 @@ export class SalesReceipts implements OnDestroy {
     if (payment.offsetOrderId != null) {
       if (payment.offsetOrderId === (view.order.creditedInvoiceId ?? view.creditedInvoiceId) && view.creditedInvoiceNumber) return view.creditedInvoiceNumber;
       const note = view.creditNotes?.find((item) => item.id === payment.offsetOrderId);
-      if (note) return note.number;
+      if (note) return salesNumber({ number: note.number, docType: 'CREDITNOTA' });
     }
     const match = /^Verrekening (\S+) met (\S+)/.exec(payment.reference ?? '');
     if (match) return match[1] === view.order.number ? match[2] : match[2] === view.order.number ? match[1] : (this.credit() ? match[2] : match[1]);

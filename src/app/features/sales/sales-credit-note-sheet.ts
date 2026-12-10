@@ -11,6 +11,7 @@ import { EurPipe, NumPipe } from '../../shared/pipes';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { CREDIT_REASON_CHOICES, creditDraftTotals, creditReasonLabel, creditRequestFrom, euro, partnerCreditPrefill } from './sales-credit-note';
+import { salesNumber } from '../../shared/sales-number';
 
 interface SheetLine {
   productId: number;
@@ -330,7 +331,7 @@ export class SalesCreditNoteSheet {
     this.advanceId.set(id);
     this.retryAdvanceId.set(null);
     this.existingNotes.set([]);
-    void this.sales.order(id).then((invoice) => { if (version === this.version) this.existingNotes.set((invoice.creditNotes ?? []).map((note) => note.number)); }).catch(() => undefined);
+    void this.sales.order(id).then((invoice) => { if (version === this.version) this.existingNotes.set((invoice.creditNotes ?? []).map((note) => salesNumber({ number: note.number, docType: 'CREDITNOTA' }))); }).catch(() => undefined);
     if (proposal.purpose === 'PARTNER_ADVANCE' && !this.partnerProposal() && proposal.partnerShortfall) this.partnerProposal.set(proposal.partnerShortfall);
     this.loadPendingNotes(version);
     this.fillDraft(proposal);
@@ -345,8 +346,8 @@ export class SalesCreditNoteSheet {
     void this.sourcing.partnerFinancing(partner.purchaseOrderId).then((financing) => {
       if (version !== this.version) return;
       this.pendingNotes.set(financing.documents
-        .filter((doc) => doc.docType === 'CREDITNOTA' && doc.status === 'CONCEPT' && numbers.includes(doc.number))
-        .map((doc) => ({ id: doc.id, number: doc.number })));
+        .filter((doc) => doc.docType === 'CREDITNOTA' && doc.status === 'CONCEPT' && numbers.includes(salesNumber(doc)))
+        .map((doc) => ({ id: doc.id, number: salesNumber(doc) })));
     }).catch(() => undefined);
   }
 
@@ -483,7 +484,7 @@ export class SalesCreditNoteSheet {
     this.busy.set(true); this.submitError.set('');
     try {
       const view = await this.sales.createCreditNote(targetId, request);
-      this.ui.toast(`${view.order.number} aangemaakt · concept`, 'ok');
+      this.ui.toast(`${salesNumber(view.order)} aangemaakt · concept`, 'ok');
       /* Both outputs fire while the sheet is still alive; the navigation may unmount the host. */
       this.created.emit(view);
       this.closed.emit();

@@ -36,6 +36,7 @@ import {
   adjustConsequence, carveForeignText, carveText, foreignLinkWarning, linkChange, linkNotice, pendingLinkPlan, surplusQuestion, transferCompanions,
   type BankPartSurplus, type ForeignLink, type LinkChangeRow,
 } from '../purchasing/purchase-payment-links';
+import { salesNumber } from '../../shared/sales-number';
 
 type DirectionFilter = 'ALL' | 'INCOMING' | 'OUTGOING';
 /** UNLINKED_IN is the retained URL-compatible name for all transactions still to link. */
@@ -1022,7 +1023,7 @@ export class BankMovementPanel {
   readonly manualMatches = computed(() => this.existingMatches().filter(match => match.salesOrderId === this.manualInvoice()));
   readonly manualNewMatch = computed<BankMatch | null>(() => {
     const view = this.invoiceMap().get(this.manualInvoice());
-    return view && this.canCreateOn(view) ? { salesOrderId: view.order.id, number: view.order.number,
+    return view && this.canCreateOn(view) ? { salesOrderId: view.order.id, number: salesNumber(view.order),
       existingPaymentId: null, openEur: this.available(view), score: 0, reason: 'Nieuwe boeking', receivedAt: null, reference: null } : null;
   });
   readonly chosenInvoiceHasExistingMatches = computed(() => this.existingMatches().some(match => match.salesOrderId === this.choice()?.salesOrderId)

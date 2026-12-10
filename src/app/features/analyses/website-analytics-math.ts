@@ -1,5 +1,6 @@
 import type { WebsitePageRow } from '../../core/api/analytics-api';
 import type { Customer, Product, ProductFamily, SalesOrderView } from '../../core/api/models';
+import { salesNumber } from '../../shared/sales-number';
 
 /**
  * The small sums behind the website report's headline cards, and the rows
@@ -127,7 +128,7 @@ export function websiteRequestRows(
     }
     const total = view.priced?.totals?.total;
     rows.push({
-      id: order.id, number: order.number, docType: order.docType === 'FACTUUR' ? 'FACTUUR' : 'OFFERTE', orderDate: day,
+      id: order.id, number: salesNumber(order), docType: order.docType === 'FACTUUR' ? 'FACTUUR' : 'OFFERTE', orderDate: day,
       customerId: order.customerId, customerName: order.customerId === null ? null : companies.get(order.customerId) ?? null,
       countryCode: order.countryCode, products, valueExclEur: typeof total === 'number' && Number.isFinite(total) ? total : 0, view,
     });

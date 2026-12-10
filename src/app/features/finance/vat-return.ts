@@ -1,6 +1,7 @@
 import type { TicaAnalyticsDay, TicaSettlement } from '../../core/api/tica-api';
 import type { Clearance, PurchaseOrderView, SalesOrderView } from '../../core/api/models';
 import type { ReturnLine } from './finance-metrics';
+import { salesNumber } from '../../shared/sales-number';
 
 /*
  * The quarterly VAT return (form 625) built from three sources: the cost
@@ -156,7 +157,7 @@ export function salesDocLines(views: readonly SalesOrderView[], customerName: (i
     if (!docType || order.status === 'CONCEPT' || DEAD_STATUSES.has(order.status)) continue;
     const totals = view.priced?.totals;
     lines.push({
-      id: order.id, number: order.number, customer: customerName(order.customerId), date: order.orderDate, docType,
+      id: order.id, number: salesNumber(order), customer: customerName(order.customerId), date: order.orderDate, docType,
       treatment: totals?.vatTreatment ?? '', ratePct: Number.isFinite(totals?.vatRatePct) ? totals!.vatRatePct : 0,
       baseEur: Math.abs(cents(totals?.total)) / 100, vatEur: Math.abs(cents(totals?.vatAmount)) / 100,
     });

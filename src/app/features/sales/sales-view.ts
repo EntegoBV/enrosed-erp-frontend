@@ -79,6 +79,7 @@ import { SalesPdfChoice, SalesPdfSheet } from './sales-pdf-sheet';
 import { shippedPallets } from './pallet-stack';
 import { carrierNoun, carrierWords, type CarrierWords } from './pallet-calculator-model';
 import { freightGap, isKarOrder } from './shipping-planner-model';
+import { salesNumber } from '../../shared/sales-number';
 
 type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control' | 'sales-status';
 
@@ -187,7 +188,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       @if (pdfSheet()) {
         <app-sales-pdf-sheet
           [orderId]="data.order.id"
-          [orderNumber]="data.order.number"
+          [orderNumber]="salesNumber(data.order)"
           [customerName]="customerName()"
           [customerLanguage]="customer()?.language ?? 'NL'"
           [invoice]="isInvoice()"
@@ -206,7 +207,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       }
 
       @if (desktop.active()) {
-        <app-page-header [title]="data.order.number" [subtitle]="customerName()"
+        <app-page-header [title]="salesNumber(data.order)" [subtitle]="customerName()"
                          [showBack]="true" [showBell]="false">
           @if (canCancel()) {
             <button class="btn btn--sm" type="button" [disabled]="cancelling()" (click)="openCancel()">
@@ -373,7 +374,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             }
             <span><small>BTW</small><b>{{ data.priced.totals.vatLegalMention ? 'verlegd · 0%' : (data.priced.totals.vatRatePct | pct: 0) }}</b></span>
             @if (isInvoice() && data.creditNotes?.length) {
-              <a class="hero-details__credited" [routerLink]="['/sales', data.creditNotes![0].id]"><small>Gecrediteerd</small><b>{{ data.creditNotes![0].status === 'CONCEPT' ? data.creditNotes![0].number + ' · concept' : (data.creditedEur | eur) + ' · ' + data.creditNotes![0].number }}{{ data.creditNotes!.length > 1 ? ' +' + (data.creditNotes!.length - 1) : '' }} ›</b></a>
+              <a class="hero-details__credited" [routerLink]="['/sales', data.creditNotes![0].id]"><small>Gecrediteerd</small><b>{{ data.creditNotes![0].status === 'CONCEPT' ? (data.creditNotes![0].number || 'Creditnota') + ' · concept' : (data.creditedEur | eur) + ' · ' + data.creditNotes![0].number }}{{ data.creditNotes!.length > 1 ? ' +' + (data.creditNotes!.length - 1) : '' }} ›</b></a>
             }
           </div>
 
@@ -1376,6 +1377,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   `],
 })
 export class SalesView {
+  /** A concept invoice or credit note has no number until it leaves: the header reads "Conceptfactuur". */
+  readonly salesNumber = salesNumber;
   readonly splitOpen = signal(false);
   readonly splitBusy = signal(false);
   readonly splitBlockReason = salesSplitBlockReason;
@@ -1396,7 +1399,7 @@ export class SalesView {
     this.splitOpen.set(false); this.splitBusy.set(false);
     if (this.view()?.order.id !== result.current.order.id) return;
     this.view.set(result.current); void this.work.refresh(true);
-    this.ui.toast(`Order gesplitst · ${result.later.order.number} voor de nalevering`);
+    this.ui.toast(`Order gesplitst · ${salesNumber(result.later.order)} voor de nalevering`);
     void this.load(result.current.order.id);
   }
   fulfillmentChanged(updated: SalesOrderView): void {
@@ -1475,7 +1478,7 @@ export class SalesView {
   issueCreditNote(): void {
     const data = this.view();
     if (!data || !this.isCreditNote() || data.order.status !== 'CONCEPT' || this.invoiceBusy()) return;
-    this.ui.confirm({ title: 'Creditnota uitreiken', message: `<b>${escapeHtml(data.order.number)}</b> wordt vastgezet. Er gaat geen e-mail uit.`, confirmLabel: 'Uitreiken' }, async () => {
+    this.ui.confirm({ title: 'Creditnota uitreiken', message: `<b>${escapeHtml(salesNumber(data.order))}</b> wordt vastgezet. Er gaat geen e-mail uit.`, confirmLabel: 'Uitreiken' }, async () => {
       if (this.view()?.order.id !== data.order.id || this.invoiceBusy()) return;
       this.invoiceBusy.set(true);
       try { this.paymentReceived(await this.sales.issueInvoice(data.order.id)); void this.work.refresh(true); this.ui.toast('Creditnota uitgereikt'); }
@@ -1486,7 +1489,7 @@ export class SalesView {
   cancelCredit(): void {
     const data = this.view();
     if (!data || !this.canCancelCredit() || this.invoiceBusy()) return;
-    this.ui.confirm({ title: 'Creditnota annuleren', message: `<b>${escapeHtml(data.order.number)}</b> vervalt; het nummer blijft gereserveerd. De factuur telt weer volledig.`, confirmLabel: 'Creditnota annuleren', danger: true }, async () => {
+    this.ui.confirm({ title: 'Creditnota annuleren', message: `<b>${escapeHtml(salesNumber(data.order))}</b> vervalt; het nummer blijft gereserveerd. De factuur telt weer volledig.`, confirmLabel: 'Creditnota annuleren', danger: true }, async () => {
       if (this.view()?.order.id !== data.order.id || this.invoiceBusy()) return;
       this.invoiceBusy.set(true);
       try { this.paymentReceived(await this.sales.cancelQuote(data.order.id, '', false)); void this.work.refresh(true); this.ui.toast('Creditnota geannuleerd'); }
@@ -1501,7 +1504,7 @@ export class SalesView {
       const before = stockById.has(line.productId) ? stockById.get(line.productId)! : null;
       return { name: line.description, photoUrl: line.photoUrl, qty: line.quantity, unitLabel: this.lineUnit(line.productId).plural, before, after: before === null ? null : before + line.quantity };
     });
-    this.returnSheet.set({ rows, number: data.order.number });
+    this.returnSheet.set({ rows, number: salesNumber(data.order) });
   }
   async confirmReturnGoods(): Promise<void> {
     const data = this.view();
@@ -1559,7 +1562,7 @@ export class SalesView {
       menu.push({ id: 'openSplit', label: 'Order splitsen', disabled: this.invoiceBusy() || this.sendingQuote() });
     }
     return {
-      title: data.order.number, subtitle: strip ? null : this.customerName(), back: { label: this.hostBridge.belowLabel() || 'Verkoop', url: '' },
+      title: salesNumber(data.order), subtitle: strip ? null : this.customerName(), back: { label: this.hostBridge.belowLabel() || 'Verkoop', url: '' },
       primary: take ? { id: 'openTake', label: 'In verwerking nemen', disabled: this.invoiceBusy() } : canEdit ? edit : null,
       actions: [...(take && canEdit ? [edit] : []), { id: 'downloadPdf', label: 'PDF', icon: 'pdf', disabled: this.downloading() }],
       menu, tabBar: 'erp',
@@ -1924,7 +1927,7 @@ export class SalesView {
       this.sendSheetOpen.set(false);
       this.sendMessage.set('');
       void this.work.refresh(true);
-      this.ui.toast(`Factuur ${invoice.order.number} verstuurd naar de klant`);
+      this.ui.toast(`Factuur ${salesNumber(invoice.order)} verstuurd naar de klant`);
       await this.routerNav.navigate(['/sales', invoice.order.id]);
     } catch (failure: unknown) {
       this.actionFailed(failure, 'Factuur versturen mislukt', data.order.id);
@@ -1960,7 +1963,7 @@ export class SalesView {
     const data = this.view();
     if (!data || !this.canReopen(data) || this.invoiceBusy() || this.sendingQuote() || this.splitBusy()) return;
     this.ui.confirm({ title: 'Terug naar concept',
-      message: `<b>${escapeHtml(data.order.number)}</b> wordt opnieuw bewerkbaar. De eerdere verzending blijft in de historiek. Er wordt geen e-mail verstuurd.`,
+      message: `<b>${escapeHtml(salesNumber(data.order))}</b> wordt opnieuw bewerkbaar. De eerdere verzending blijft in de historiek. Er wordt geen e-mail verstuurd.`,
       confirmLabel: 'Heropenen als concept',
     }, () => { void this.confirmReopen(data.order.id); });
   }
@@ -2025,7 +2028,7 @@ export class SalesView {
       /* The revision of this screen's copy, read inline: the node tests run this method without its imports. */
       const invoice = await this.sales.createInvoiceFrom(data.order.id!, data.webOrder?.revision ?? null, invoiceNotesAgreement(data));
       void this.work.refresh(true);
-      this.ui.toast(`${invoice.order.number} aangemaakt · niet verstuurd`);
+      this.ui.toast(`${salesNumber(invoice.order)} aangemaakt · niet verstuurd`);
       await this.routerNav.navigate(['/sales', invoice.order.id]);
     } catch (failure: unknown) {
       this.actionFailed(failure, 'Factuur maken mislukt', data.order.id);
@@ -2081,7 +2084,7 @@ export class SalesView {
       return { name: line.description, photoUrl: line.photoUrl, qty, booked: splits[index].booked, unitLabel: this.lineUnit(line.productId).plural,
                before, after: before === null ? null : before - qty };
     });
-    this.shipSheet.set({ rows, pieces: data.priced.totals.pieces, number: data.order.number });
+    this.shipSheet.set({ rows, pieces: data.priced.totals.pieces, number: salesNumber(data.order) });
   }
 
   shipHasNegative(): boolean {
@@ -2121,7 +2124,7 @@ export class SalesView {
       {
         title: `${label} verwijderen`,
         message: `Weet je zeker dat je ${label.toLowerCase()} `
-          + `<b>${escapeHtml(data.order.number)}</b> van `
+          + `<b>${escapeHtml(salesNumber(data.order))}</b> van `
           + `<b>${escapeHtml(customer)}</b> wilt verwijderen?<br><br>`
           + TEMPORARY_DELETION_NOTICE,
         confirmLabel: 'Verwijderen',

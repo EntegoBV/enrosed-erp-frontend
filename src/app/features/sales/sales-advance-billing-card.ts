@@ -37,7 +37,7 @@ import { canCreateInvoiceFromQuote } from './sales-invoice-actions';
               @let state = paymentState(advance);
               <li>
                 <a class="adv-row" [routerLink]="['/sales', advance.id]">
-                  <span class="adv-row__who"><b>{{ advance.number }}</b><small>{{ advance.percentage != null ? pct(advance.percentage) + ' %' : 'Vast bedrag' }}@if (day(advance.invoiceDate)) { · {{ day(advance.invoiceDate) }} }</small></span>
+                  <span class="adv-row__who"><b>{{ advance.number || 'Conceptfactuur' }}</b><small>{{ advance.percentage != null ? pct(advance.percentage) + ' %' : 'Vast bedrag' }}@if (day(advance.invoiceDate)) { · {{ day(advance.invoiceDate) }} }</small></span>
                   <span class="adv-row__money"><b>{{ advance.amountExclEur | eur }} <small>excl. btw</small></b><small>{{ advance.totalInclVatEur | eur }} incl. btw</small></span>
                   <span [class]="'adv-pill adv-pill--' + state.cls"><i aria-hidden="true"></i>{{ state.label }}</span>
                 </a>
@@ -51,7 +51,7 @@ import { canCreateInvoiceFromQuote } from './sales-invoice-actions';
           <div class="adv-sum__rest"><dt>Nog te factureren</dt><dd>{{ (settled() ? 0 : remaining()) | eur }}</dd></div>
         </dl>
         @if (settled(); as s) {
-          <p class="adv-note">Slotfactuur @if (s.id) { <a [routerLink]="['/sales', s.id]">{{ s.number }}</a> } @else { {{ s.number }} } verrekent deze voorschotfacturen@if (s.state) { · {{ s.state }}}.</p>
+          <p class="adv-note">Slotfactuur @if (s.id) { <a [routerLink]="['/sales', s.id]">{{ s.number === 'Conceptfactuur' ? '(concept)' : s.number }}</a> } @else { {{ s.number }} } verrekent deze voorschotfacturen@if (s.state) { · {{ s.state }}}.</p>
         } @else {
           @if (block(); as reason) { @if (advances().length || view().order.freight === 'TE_BEPALEN') { <p class="adv-note">{{ reason }}</p> } }
           @if (plan(); as p) {

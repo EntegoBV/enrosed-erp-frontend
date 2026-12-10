@@ -23,6 +23,7 @@ import { shortCompany } from './home-figures';
 import { filingDeadlineOf, homeMarkersOf, vatCashByDeadline } from './home-priority';
 import type { CoverageSource, HomeTarget, HomeTaskInput, LaterState } from './home-priority';
 import type { PlannerMilestone } from './planner-cards';
+import { salesNumber } from '../../shared/sales-number';
 
 /*
  * The adapters between the API data the home loads and the pure models
@@ -101,7 +102,7 @@ export function advancesOf(financing: PartnerFinancingAnalysis): HomeTaskInput['
 export function invoicesOverdueOf(sales: readonly SalesOrderView[], customers: readonly Customer[], today: string): HomeTaskInput['invoicesOverdue'] {
   const names = new Map(customers.map((customer) => [customer.id, customer.company]));
   return overdueInvoiceRows(sales, today).map(({ view, outstandingEur, dueDate }) => ({
-    id: view.order.id, number: view.order.number, customer: names.get(view.order.customerId ?? -1) || 'onbekende klant', dueDate, remainingEur: outstandingEur,
+    id: view.order.id, number: salesNumber(view.order), customer: names.get(view.order.customerId ?? -1) || 'onbekende klant', dueDate, remainingEur: outstandingEur,
   }));
 }
 
