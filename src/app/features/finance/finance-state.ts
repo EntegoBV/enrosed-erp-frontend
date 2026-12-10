@@ -1236,6 +1236,11 @@ export class FinanceState {
   readonly costBankCreateConflict = signal('');
   /** Files picked before the cost exists (the '+' photo, a drop); they go up after the first save. */
   readonly costFiles = signal<File[]>([]);
+  /**
+   * The open new cost came from Boeken als Bankkosten / Rente: the bank statement is its document, so it books without
+   * a file (owner rule 2026-12-10: no other new cost books without its invoice, or a "Bonnetje zonder factuur" by hand).
+   */
+  readonly costStatementDocument = signal(false);
   /** "Zoek in mail" on a cost (2026-12-10): set by MailInvoiceState while the server can search his mail; the cost menu offers it. */
   readonly mailCostSearch = signal<((cost: CompanyCost) => void) | null>(null);
   private duplicating = false;
@@ -1245,6 +1250,7 @@ export class FinanceState {
     if (cost?.ticaSettlementId) { this.openTicaSettlement(cost.ticaSettlementId); return; }
     this.duplicating = false;
     this.costBankTransaction.set(null);
+    this.costStatementDocument.set(false);
     this.costFiles.set([...files]);
     this.costSheetFocus.set(options.regime ? 'regime' : null);
     this.costDueError.set('');
@@ -1271,8 +1277,9 @@ export class FinanceState {
    * treatment and invoice date. `prefill` starts from more: Bankkosten and
    * Rente (Boeken als), or the latest cost of a cost pattern. `files` are
    * queued on the sheet ("Factuur of bon zelf opladen" picks them first).
+   * `statement`: Bankkosten / Rente, whose document is the bank statement.
    */
-  openCostFromBank(line: BankStatementLine, prefill: Partial<CompanyCost> = {}, files: readonly File[] = []): void {
+  openCostFromBank(line: BankStatementLine, prefill: Partial<CompanyCost> = {}, files: readonly File[] = [], options: { statement?: boolean } = {}): void {
     if (this.saving()) return;
     const current = this.bankStatements().find(row => row.id === line.id) ?? line;
     const registration = this.costBankCreatePending();
@@ -1302,6 +1309,7 @@ export class FinanceState {
       vatPct: null, vatRegime: null, vatRegimeConfirmed: false, supplierCountry: null,
       costKind: null, expenseType: null, vatDeductiblePct: null, taxDeductiblePct: null, ...prefill }, files, { regime: !prefill.vatRegime });
     this.costBankTransaction.set(current);
+    this.costStatementDocument.set(options.statement === true);
   }
 
   /** A copy dated today, open, not tied to a recurring definition; its documents and payments stay with the original. */
