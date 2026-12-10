@@ -369,6 +369,8 @@ export class InboxChat {
   private lastJson = '';
   /** With `fast`: the stamp of the last page (a 204 says nothing changed). */
   private stamp: string | null = null;
+  /** This chat was read in before `fast` was known and has been asked light once since. */
+  private lightAsked = false;
   /** The mail the view goes to when the chat is drawn (a search hit, an old link). */
   private goal: number | null = null;
   /** The view stands where the chat opens: only then may scrolling near the top read older mails. */
@@ -380,6 +382,8 @@ export class InboxChat {
   private keepUnread = false;
   /** The mails whose bubble is near the view right now. */
   private readonly nearNow = new Set<number>();
+  /** The bubbles near the view whose clamp is measured (a mail's and an earlier mail's), by item key. */
+  private readonly nearKeys = new Set<string>();
   private readonly attempts = new Map<number, number>();
   private fetching: number | null = null;
   private bodiesFailed = 0;
@@ -391,8 +395,8 @@ export class InboxChat {
   private streamFrame = 0;
   private near: IntersectionObserver | null = null;
   private readonly watched = new WeakSet<Element>();
-  /** The text length each bubble's clamp was measured at (a body that came is measured again). */
-  private readonly measured = new Map<string, number>();
+  /** The text length and width each bubble's clamp was measured at (a body that came, another column width: measured again). */
+  private readonly measured = new Map<string, string>();
   private readonly photoAsked = new Set<number>();
   /** The open sends this chat has drawn already (a new one enters with the flourish and takes the view to the end). */
   private knownPending = new Set<string>();
@@ -417,6 +421,16 @@ export class InboxChat {
         if (id === null || !this.detail()) return;
         if (!this.loading() && this.mails().some((mail) => mail.id === id)) this.goTo(id);
         else void this.load();
+      });
+    });
+    /* A chat read in before the first summary said whether the server has the light page (a deep link at the app's start)
+       is read once more, light, when it turns out to have it: from then on its refreshes carry the stamp (4.13). */
+    effect(() => {
+      const light = this.store.can('fast') && this.loaded() && !this.loading();
+      untracked(() => {
+        if (!light || this.stamp !== null || this.lightAsked) return;
+        this.lightAsked = true;
+        void this.refresh();
       });
     });
     /* A new chat: the cursor stands in the writing bar. */
@@ -464,6 +478,8 @@ export class InboxChat {
         this.far.set(state.far);
         if (state.pinned && this.unseen()) this.unseen.set(0);
       });
+      /* Another column width (a turn, a fold, the card drawer, a window) wraps every bubble anew: their clamps are measured again. */
+      this.scroller.onWidth(() => this.measure());
       window.addEventListener('online', this.onOnline);
       this.gestureStop = this.gestures(this.threadRef().nativeElement);
       this.dropZone(this.paneRef().nativeElement);
@@ -523,6 +539,7 @@ export class InboxChat {
     this.error.set(null);
     this.chat++;
     this.nearNow.clear();
+    this.nearKeys.clear();
     this.attempts.clear();
     this.streamed.clear();
     this.fetching = null;
@@ -537,6 +554,7 @@ export class InboxChat {
     this.goal = null;
     this.lastJson = '';
     this.stamp = null;
+    this.lightAsked = false;
     this.knownPending = new Set(untracked(() => this.outbox.pending(key)).map((entry) => entry.clientId));
     this.near?.disconnect();
     this.near = null;
@@ -588,10 +606,12 @@ export class InboxChat {
     }
   }
 
-  /** The first page as a round-9 server gives it light (every stored body as text, files on shells), else today's page. */
+  /**
+   * The first page as a round-9 server gives it light (every stored body as text, files on shells), else today's page.
+   * A chat opened at the app's start (a deep link) asks at once in today's shape, which every server answers: it does
+   * not wait for the first summary to learn whether the light page exists; its refreshes ask light once that is known.
+   */
   private async page(key: ChatKey, through: number | null): Promise<ChatDetail> {
-    /* A chat opened at the app's start (a deep link) waits a moment for the first summary: its words say whether the light page exists. */
-    for (let waited = 0; waited < 900 && !this.store.summary() && !this.destroyed; waited += 60) await new Promise((done) => setTimeout(done, 60));
     const fast = this.store.can('fast');
     const options = fast ? { bodies: 40, html: false, files: true, stamp: '' } : {};
     const detail = await this.api.detail(key, through ? { ...options, through } : options);
@@ -845,17 +865,24 @@ export class InboxChat {
     }), ARRIVED_MS);
   }
 
-  /** Watches what is drawn: the bubbles near the view (bodies, pictures, clamps) and the line that asks for older mails. */
+  /**
+   * Watches what is drawn: the bubbles near the view (bodies, pictures, clamps), the earlier mails (their clamp) and the
+   * line that asks for older mails.
+   */
   private watch(): void {
     if (this.destroyed) return;
     if (!this.near && typeof IntersectionObserver !== 'undefined') {
       this.near = new IntersectionObserver((entries) => this.sighted(entries), { root: this.boxRef().nativeElement, rootMargin: NEAR_MARGIN });
     }
-    for (const element of Array.from(this.threadRef().nativeElement.querySelectorAll<HTMLElement>('[data-mail], .mt-older'))) {
+    for (const element of Array.from(this.threadRef().nativeElement.querySelectorAll<HTMLElement>('[data-mail], .mb--earlier[data-k], .mt-older'))) {
       if (this.watched.has(element)) continue;
       this.watched.add(element);
-      if (this.near) this.near.observe(element);
-      else if (element.dataset['mail']) this.nearNow.add(Number(element.dataset['mail']));
+      if (this.near) {
+        this.near.observe(element);
+        continue;
+      }
+      if (element.dataset['mail']) this.nearNow.add(Number(element.dataset['mail']));
+      if (element.dataset['k']) this.nearKeys.add(element.dataset['k']);
     }
     if (!this.near) {
       this.pumpBodies();
@@ -871,6 +898,9 @@ export class InboxChat {
         older = entry.isIntersecting;
         continue;
       }
+      const key = element.dataset['k'];
+      if (key && entry.isIntersecting) this.nearKeys.add(key);
+      else if (key) this.nearKeys.delete(key);
       const id = Number(element.dataset['mail']);
       if (!id) continue;
       if (entry.isIntersecting) this.nearNow.add(id);
@@ -884,20 +914,18 @@ export class InboxChat {
   }
 
   /**
-   * Whether a bubble near the view is cut by its clamp (16 lines on a desk, 12 on touch): measured once per text, in
-   * the observer's batch or after a drawing, never on scroll.
+   * Whether a bubble near the view is cut by its clamp (16 lines on a desk, 12 on touch, an earlier mail 6): measured
+   * once per text and width, in the observer's batch, after a drawing or when the column's width changed; never on scroll.
    */
   private measure(): void {
     const thread = this.threadRef().nativeElement;
     let changed: Set<string> | null = null;
-    for (const id of this.nearNow) {
-      const bubble = thread.querySelector<HTMLElement>(`[data-mail="${id}"]`);
-      const key = bubble?.dataset['k'];
-      const text = bubble?.querySelector<HTMLElement>('.mb__text');
-      if (!bubble || !key || !text) continue;
-      const length = text.textContent?.length ?? 0;
-      if (this.measured.get(key) === length) continue;
-      this.measured.set(key, length);
+    for (const key of this.nearKeys) {
+      const text = thread.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] > .mb__box > .mb__text`);
+      if (!text) continue;
+      const record = `${text.textContent?.length ?? 0}@${text.clientWidth}`;
+      if (this.measured.get(key) === record) continue;
+      this.measured.set(key, record);
       const cut = text.scrollHeight > text.clientHeight + 1;
       if (cut !== this.clamped().has(key)) {
         changed ??= new Set(this.clamped());
@@ -1084,14 +1112,16 @@ export class InboxChat {
   /**
    * The "…" in three groups (round 8, at most ten rows): the chat itself (read, star, Herinner mij), what we do with it
    * (a note, a task, Claude's summary, Vertalen) and who it is (the card and Koppeling, or Koppelen; Toegewezen aan).
-   * Afgehandeld is not here: the header carries it. A row with `children` is a choice of choices (a submenu).
+   * Afgehandeld is not here: the header carries it. A row with `children` is a choice of choices (a submenu). Short
+   * words (reference 2.20) and a hint only for a state (the reminder's day, who has it), so no word is cut at the
+   * menu's 280 px on a phone.
    */
   moreItems(): MailMenuItem[] {
     const detail = this.detail();
     if (!detail) return [];
     const chat = detail.chat;
     const items: MailMenuItem[] = [
-      chat.unread > 0 ? { id: 'read', label: 'Als gelezen markeren', iconName: 'mail' } : { id: 'unread', label: 'Als ongelezen markeren', iconName: 'mail' },
+      chat.unread > 0 ? { id: 'read', label: 'Markeer gelezen', iconName: 'mail' } : { id: 'unread', label: 'Markeer ongelezen', iconName: 'mail' },
       { id: 'star', label: chat.starred ? 'Ster weghalen' : 'Ster geven', iconName: chat.starred ? 'star-fill' : 'star' },
     ];
     if (detail.subjects.length) {
@@ -1101,11 +1131,11 @@ export class InboxChat {
       });
     }
     const work: MailMenuItem[] = [];
-    if (this.canNote()) work.push({ id: 'note', label: 'Notitie schrijven', hint: 'Alleen voor ons', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'check' });
-    if (this.aiAvailable() && detail.subjects.length) work.push({ id: 'summary', label: 'Samenvatten', hint: 'Door Claude, in het Nederlands', iconName: 'auto' });
+    if (this.canNote()) work.push({ id: 'note', label: 'Notitie', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'task' });
+    if (this.aiAvailable() && detail.subjects.length) work.push({ id: 'summary', label: 'Samenvatten', iconName: 'auto' });
     if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate || this.showDutch())) {
       work.push({
-        id: 'translate', label: 'Vertalen', hint: 'Hun mails in het Nederlands', iconName: 'globe', children: [
+        id: 'translate', label: 'Vertalen', iconName: 'globe', children: [
           { id: 'translate:now', label: this.showDutch() ? 'Origineel tonen' : 'Nu vertalen', iconName: 'globe' },
           { id: 'translate:auto', label: 'Altijd vertalen', checked: detail.autoTranslate },
         ],
@@ -1113,7 +1143,7 @@ export class InboxChat {
     }
     const who: MailMenuItem[] = [];
     if (chat.party) {
-      who.push({ id: 'card', label: 'Relatiekaart', hint: chat.party.name, iconName: 'customers' });
+      who.push({ id: 'card', label: 'Relatiekaart', iconName: 'customers' });
       who.push({
         id: 'koppeling', label: 'Koppeling', iconName: 'link', children: [
           { id: 'party', label: 'Gegevens bewerken', iconName: 'pencil' }, { id: 'link', label: 'Anders koppelen', iconName: 'link' },
@@ -1128,7 +1158,8 @@ export class InboxChat {
       const me = this.auth.user()?.username ?? null;
       const owner = staff.find((person) => person.username === chat.assignee);
       who.push({
-        id: 'assign', label: 'Toegewezen aan', hint: chat.assignee ? owner?.displayName ?? chat.assigneeName ?? chat.assignee : 'Niemand', iconName: 'tag', children: [
+        id: 'assign', label: 'Toegewezen aan', hint: chat.assignee ? firstName(owner?.displayName ?? chat.assigneeName ?? chat.assignee) || chat.assignee : 'Niemand',
+        iconName: 'tag', children: [
           ...staff.map((person) => ({ id: `assign:${person.username}`, label: person.username === me ? 'Mij' : person.displayName, checked: chat.assignee === person.username })),
           { id: 'assign:', label: 'Niemand', checked: !chat.assignee },
         ],
@@ -1780,15 +1811,22 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ the delegated listeners: right-click, double-click, long press, swipe */
 
-  /** A right-click on a bubble: its menu at the pointer (inside a text selection the browser's own menu stays). */
+  /**
+   * A right-click on a bubble: its menu at the pointer. The browser's own menu stays inside a text selection, on a link
+   * and on what has no menu of its own (the unread marker, a jump line, a task). On touch the long press owns the
+   * bubbles (gestures(), which also keeps the browser's callout away from them).
+   */
   onContextMenu(event: MouseEvent): void {
+    if (!this.layout.pointer()) return;
     const target = event.target as Element | null;
     const item = this.itemOf(target);
     if (!item || target?.closest('a[href]')) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed && selection.toString().trim() && target && selection.containsNode(target, true)) return;
+    const { tray, items } = this.bubbleActions(item, false);
+    if (!items.length && !tray.length) return;
     event.preventDefault();
-    if (this.layout.pointer()) void this.openBubbleMenu(item, { x: event.clientX, y: event.clientY }, false);
+    void this.openBubbleMenu(item, { x: event.clientX, y: event.clientY }, false);
   }
 
   /** A double-click on a bubble answers it (a pointer only). */

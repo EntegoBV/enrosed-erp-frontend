@@ -49,6 +49,8 @@ export interface ScrollerParts {
 const PINNED_PX = 48;
 /** The scroller's top padding is the header's line plus this. */
 const HEAD_GAP = 8;
+/** The scroller's bottom padding is the writing row (--mc-h) plus this (thread.scss). */
+const BAR_GAP = 10;
 /** How long after the last scroll event the box still counts as scrolling (a stuck day pill fades after it). */
 const SCROLLING_MS = 1000;
 /** A layout change arrives in a few rounds (the viewport, then its insets, then the classes): within this time after one, every change keeps the first item in sight. */
@@ -61,6 +63,9 @@ export class ChatScroller {
   private readonly parts: ScrollerParts;
   private readonly observer: ResizeObserver | null;
   private bar: Element | null = null;
+  /** The row's own height as last observed, and the --mc-h last written (-1: none). */
+  private barBlock = 0;
+  private barHeight = -1;
   private anchor: Element | null = null;
   /** The anchor's top, measured from the header's line. */
   private anchorTop = 0;
@@ -80,6 +85,7 @@ export class ChatScroller {
   private list: NodeListOf<Element> | null = null;
   private sections: NodeListOf<Element> | null = null;
   private readonly listeners: ((state: ScrollerState) => void)[] = [];
+  private readonly widthListeners: (() => void)[] = [];
   private scrolling: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
@@ -104,7 +110,10 @@ export class ChatScroller {
     if (this.bar) this.observer?.unobserve(this.bar);
     this.bar = bar;
     if (bar) this.observer?.observe(bar, { box: 'border-box' });
-    else this.pane.style.setProperty('--mc-h', '0px');
+    else {
+      this.barBlock = 0;
+      this.writeBar();
+    }
   }
 
   /** The items changed without the thread's size changing (a re-keyed item): the anchors are looked up again. */
@@ -185,6 +194,11 @@ export class ChatScroller {
     listener({ pinned: this.isPinned, far: this.isFar });
   }
 
+  /** The box got another width (a turn, a fold, a layout state, the card drawer): told in the observer's round, after the reader was put back. */
+  onWidth(listener: () => void): void {
+    this.widthListeners.push(listener);
+  }
+
   destroy(): void {
     this.destroyed = true;
     this.box.removeEventListener('scroll', this.onScroll);
@@ -192,6 +206,7 @@ export class ChatScroller {
     clearTimeout(this.scrolling);
     cancelAnimationFrame(this.heldFrame);
     this.listeners.length = 0;
+    this.widthListeners.length = 0;
   }
 
   /* ------------------------------------------------------------ inside */
@@ -222,12 +237,14 @@ export class ChatScroller {
     let turned = false;
     let taller = false;
     let headed = false;
+    let barred = false;
     for (const entry of entries) {
       const size = entry.borderBoxSize?.[0];
       const rect = size ? null : entry.target.getBoundingClientRect();
       const block = Math.round(size?.blockSize ?? rect!.height);
       if (entry.target === this.bar) {
-        this.pane.style.setProperty('--mc-h', `${block}px`);
+        this.barBlock = block;
+        barred = true;
       } else if (entry.target === this.thread) {
         grew = true;
         this.threadHeight = size?.blockSize ?? rect!.height;
@@ -243,6 +260,8 @@ export class ChatScroller {
         this.headHeight = block;
       }
     }
+    /* The row's height, again when the box or the header changed: what the box can hold under the header changed with them. */
+    if (barred || taller || headed) this.writeBar();
     /* A new width (a turn, a fold, a layout state, the drawer) or a new header re-lays everything out: the reader keeps the
        first item in sight, through every round of the change. A new height alone (a keyboard, a browser bar, with the
        header that goes with a keyboard in compact) keeps the distance to the end, as WhatsApp does. */
@@ -258,6 +277,21 @@ export class ChatScroller {
     }
     if (grew) this.held = null;
     this.mark();
+    if (turned) for (const listener of this.widthListeners) listener();
+  }
+
+  /**
+   * The row's height as --mc-h, never more than the box can hold under its top padding: a bottom padding taller than
+   * the box grows the box itself (a keyboard over the folded Duo held sideways leaves about 100 px), and a size this
+   * observer watches must not change inside its own round ("ResizeObserver loop completed with undelivered
+   * notifications"). Read before the write, so nothing is laid out twice.
+   */
+  private writeBar(): void {
+    const room = Math.floor(this.pane.getBoundingClientRect().height - (parseFloat(getComputedStyle(this.box).paddingTop) || 0) - BAR_GAP);
+    const height = Math.max(0, Math.min(this.barBlock, room));
+    if (height === this.barHeight) return;
+    this.barHeight = height;
+    this.pane.style.setProperty('--mc-h', `${height}px`);
   }
 
   /** The line under the header (and the quiet line under it): what stands above it is out of the reader's sight. */
