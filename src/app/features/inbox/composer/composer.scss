@@ -14,6 +14,8 @@ app-chat-composer.mc {
   --mc-lines: var(--em-sz-composer-lines);
   --mc-pad-y: calc((var(--em-sz-composer) - var(--em-lh-body)) / 2);
   --mc-acc: var(--em-sz-accessory);
+  /* The row's foot under the field: the margin and the bottom inset (the hosted pane pads the inset itself). */
+  --mc-foot: calc(var(--em-sz-composer-margin) + var(--safe-b, 0px));
   position: absolute; z-index: 3; bottom: 0; left: var(--em-sz-composer-margin); right: var(--em-sz-composer-margin);
   display: flex; align-items: flex-end; gap: var(--em-sz-composer-gap); min-width: 0;
   padding-bottom: calc(var(--em-sz-composer-margin) + var(--safe-b, 0px)); pointer-events: none;
@@ -26,6 +28,7 @@ app-mail-app.mail--desk app-chat-composer.mc {
 /* A keyboard is up: the row stands on it (the box follows the visual viewport), without the bottom inset. Inside the
    ERP's iOS app the pane already pads its foot by the native bars' inset. */
 app-mail-app:is(.is-kb, [data-hosted]) app-chat-composer.mc { padding-bottom: var(--em-sz-composer-margin); }
+app-mail-app.is-kb:not([data-hosted]) app-chat-composer.mc { --mc-foot: var(--em-sz-composer-margin); }
 /* Folded sideways (compact height): the text grows to two lines. */
 app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
 /* The open Duo held sideways: the chat is the right page, which starts on the fold; nothing interactive within 12 px
@@ -73,10 +76,11 @@ app-chat-composer .mc__g--stop i { width: 12px; height: 12px; border-radius: 3px
   app-chat-composer .mc__go[data-go='send']:hover { background: var(--em-c-accent-deep); }
 }
 
-/* ---- the field: glass, radius 22 (a capsule at one line), its lines above the text */
+/* ---- the field: glass, radius 22 (a capsule at one line), its lines above the text; at least 120 px of conversation
+   stay in sight between the chat's header and the field (the composer's fold() reads this cap) */
 app-chat-composer .mc__field {
   position: relative; z-index: 0; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--em-sp-4);
-  min-height: var(--em-sz-composer); max-height: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 120px);
+  min-height: var(--em-sz-composer); max-height: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 120px - var(--mc-foot));
   border-radius: var(--em-r-composer); pointer-events: auto; cursor: text;
   @include m-glass;
 }
@@ -99,6 +103,7 @@ app-chat-composer .mc__globe {
   position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: var(--em-c-ink2); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
+app-chat-composer .mc__globe::after { content: ''; position: absolute; inset: calc((32px - var(--em-sz-hit)) / 2); }
 app-chat-composer .mc__globe:disabled { color: var(--em-c-faint); cursor: progress; }
 app-chat-composer .mc__subject {
   flex: none; width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x); border: 0; border-bottom: 1px solid rgba(26, 22, 20, .08);
@@ -130,6 +135,8 @@ app-chat-composer .mc__x {
 }
 app-chat-composer .mc__x::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2); }
 app-mail-app:not(.mail--desk) app-chat-composer .mc__x { width: 32px; height: 32px; }
+/* the cross's 44 px reach stays inside the reply bar, which clips (its accent bar follows the radius) */
+app-mail-app:not(.mail--desk) app-chat-composer .mc__reply { padding-right: 6px; }
 /* 2 the recipients line: "Aan Ines, Rick +1 · cc Mirjam", a 12 px chevron; a press opens the details */
 app-chat-composer .mc__rcpt {
   display: flex; align-items: center; gap: var(--em-sp-4); width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x);
@@ -157,7 +164,9 @@ app-chat-composer .mc__tile-x {
   position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 2px solid var(--em-c-surface);
   border-radius: 50%; background: var(--em-c-ink2); color: var(--em-c-on-accent); cursor: pointer;
 }
-app-chat-composer .mc__tile-x::after { content: ''; position: absolute; inset: calc((20px - var(--em-sz-hit)) / 2); }
+/* Its hit area (from its 16 px inside the border) reaches down and inward over the tile: the tray clips 10 above the
+   tile, and the next tile starts 8 to the right. */
+app-chat-composer .mc__tile-x::after { content: ''; position: absolute; inset: -6px -4px calc(22px - var(--em-sz-hit)) calc(20px - var(--em-sz-hit)); }
 app-chat-composer .mc__tile-x .mi { stroke-width: 2.5; }
 /* the tray folded to one line, and the files a stored draft could not keep */
 app-chat-composer .mc__filesline {

@@ -21,7 +21,7 @@ import { MailLayout } from './mail-layout';
 import { MailPrefs } from './mail-prefs';
 import { MailStore } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
-import { MailOverlay, type MailMenuItem, type MailSheetRef } from './ui/mail-overlay';
+import { MailOverlay, type MailMenuItem, type MailMenuRequest, type MailSheetRef } from './ui/mail-overlay';
 import { MailViewport } from './ui/mail-viewport';
 
 /* LEGACY r9: ChatDrafts lives in data/chat-drafts.ts from round 9 on; this re-export keeps old imports working. */
@@ -121,7 +121,7 @@ interface TrLine {
   },
   template: `
     <button #plus class="mc__plus" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
-            (pointerdown)="$event.preventDefault()" (click)="openPlus()"><app-mail-icon name="plus" [size]="22" /></button>
+            (pointerdown)="$event.preventDefault()" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
 
     <div #shape class="mc__field" (click)="shapeClick($event)">
       @if (fold().hidden > 0) {
@@ -197,7 +197,7 @@ interface TrLine {
       }
       @if (globe()) {
         <button #globeEl class="mc__globe" type="button" [attr.aria-haspopup]="chatLanguage() ? null : 'menu'" [attr.aria-label]="translateTitle()"
-                [title]="translateTitle()" [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (click)="translate(globeEl)">
+                [title]="translateTitle()" [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (click)="translate(globeEl, $event)">
           <app-mail-icon name="globe" [size]="20" /></button>
       }
     </div>
@@ -299,8 +299,13 @@ export class ChatComposer {
   readonly stream = signal<string | null>(null);
   /** The folded accessory lines are all shown (a press on "+N" or on the folded files line). */
   readonly expanded = signal(false);
-  /** The height in sight (the visual viewport): the accessory lines give way when it is short. */
-  private readonly room = signal(typeof window === 'undefined' ? 900 : window.visualViewport?.height ?? window.innerHeight);
+  /**
+   * The field's own cap (its max-height in px: what is in sight less the chat's header, 120 px of conversation and the
+   * row's foot) and the text's height as it would stand (at most its lines): the accessory lines give way when they do
+   * not fit between the two. Read off the drawn row, so the lines follow the one rule the stylesheet keeps.
+   */
+  private readonly cap = signal(Number.POSITIVE_INFINITY);
+  private readonly textHeight = signal(44);
 
   private readonly key = computed(() => this.detail().chat.key);
   readonly subjects = computed<ChatSubject[]>(() => this.detail().subjects ?? []);
@@ -436,9 +441,13 @@ export class ChatComposer {
     const subject = this.targetSubject();
     return subject ? bareSubject(subject.subject) || '(geen onderwerp)' : 'Nieuw onderwerp';
   });
-  /** Where the answer goes, in the field until something is typed (D5). */
+  /**
+   * Where the answer goes, in the field until something is typed (D5). The chat's name only when it says something the
+   * row does not: not an address, and not when the recipients line names the people already ("Bericht" for a new chat).
+   */
   readonly placeholder = computed(() => {
-    const name = this.detail().chat.name?.trim() ?? '';
+    const own = this.detail().chat.name?.trim() ?? '';
+    const name = own && !own.includes('@') && !this.rcptShown() ? own : '';
     const subject = this.targetSubject();
     if (subject) {
       const bare = bareSubject(subject.subject);
@@ -459,8 +468,21 @@ export class ChatComposer {
     const name = chatLanguageName(this.chatLanguage());
     return name ? `Vertaal naar het ${name}` : 'Vertaal naar een andere taal';
   });
-  /** The globe inside the field's end: with text, with Claude, in a chat that is not Dutch (unknown asks which language). */
-  readonly globe = computed(() => this.ai() && !!this.body().trim() && this.theirs() !== 'nl');
+  /**
+   * The globe inside the field's end: with text, with Claude, in a chat that is not Dutch (unknown asks which language).
+   * Not while the text already is in their language (a translation, or Claude's concept written in it): a second press
+   * would translate the translation, and "je tekst" must keep the writer's own Dutch.
+   */
+  readonly globe = computed(() => {
+    if (!this.ai() || !this.body().trim() || this.theirs() === 'nl') return false;
+    const aside = this.aside();
+    if (!aside) return true;
+    const kind = aside.kind ?? (aside.back === 'Terugzetten' ? 'translated' : 'concept');
+    if (kind === 'translated') return false;
+    /* Claude's concept is in their language when it comes with a Dutch reading, or says so. */
+    const reading = aside.label !== 'Je tekst' && !!aside.text.trim();
+    return !reading && !(!!aside.language && aside.language.toLowerCase() !== 'nl');
+  });
   /** The translation or Claude line. */
   readonly trLine = computed<TrLine | null>(() => {
     const busy = this.busy();
@@ -528,7 +550,12 @@ export class ChatComposer {
     const lost = this.lost();
     return lost.length === 1 ? `Bijlage opnieuw toevoegen: ${lost[0]}` : `${lost.length} bijlagen opnieuw toevoegen`;
   });
-  /** The accessory lines that show, in their order; the ones that gave way (folded sideways at most two show). */
+  /**
+   * The accessory lines that show, in their order. They fit between the field's cap and the text as it stands (with
+   * the subject line), so at least 120 px of conversation stay in sight under the header: when the room is short they
+   * give way, the last first (the files fold to one line before they go). Folded sideways at most two show; `hidden` is
+   * what "+N" adds by lifting that rule (never the height: "+N" shows only what still leaves the 120 px), 0 elsewhere.
+   */
   readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean }>(() => {
     const all: Accessory[] = [];
     if (this.reply()) all.push('reply');
@@ -537,24 +564,28 @@ export class ChatComposer {
     if (this.trLine()) all.push('tr');
     if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false };
     const desk = this.desk();
-    const compact = this.layout.state() === 'compact';
-    const keyboard = this.viewport.keyboard();
-    const heights: Record<Accessory, number> = { reply: desk ? 44 : 48, rcpt: desk ? 36 : 40, files: 72, tr: desk ? 36 : 40 };
-    const head = compact && keyboard ? 0 : desk ? 60 : 48;
-    const budget = this.room() - head - 120 - 44 - (this.isNew() ? 40 : 0);
-    let shown = [...all];
-    let foldFiles = false;
-    const height = (): number => shown.reduce((sum, line) => sum + (line === 'files' && foldFiles ? heights.rcpt : heights[line]) + 4, 0);
-    /* "+N" pressed lifts the two-line rule of compact, never the height: the text line always keeps its room. */
-    const most = compact && !this.expanded() ? 2 : 4;
-    const fits = (): boolean => shown.length <= most && height() <= budget;
-    for (const line of [...GIVE_WAY, 'files' as const]) {
-      if (fits()) break;
-      if (!shown.includes(line)) continue;
-      if (line === 'files' && !foldFiles && this.files().length) foldFiles = true;
-      else shown = shown.filter((entry) => entry !== line);
-    }
-    return { shown, hidden: all.length - shown.length, foldFiles };
+    /* A line is 36 / 40 high (the subject line and the folded files line too); the reply bar stands 6 below the top. */
+    const line = desk ? 36 : 40;
+    const gap = 4;
+    const heights: Record<Accessory, number> = { reply: (desk ? 44 : 48) + 6, rcpt: line, files: 72, tr: line };
+    const budget = this.cap() - this.textHeight() - (this.isNew() ? line + gap : 0);
+    const fit = (most: number): { shown: Accessory[]; foldFiles: boolean } => {
+      let shown = [...all];
+      let foldFiles = false;
+      const height = (): number => shown.reduce((sum, entry) => sum + (entry === 'files' && foldFiles ? line : heights[entry]) + gap, 0);
+      for (const entry of [...GIVE_WAY, 'files' as const]) {
+        if (shown.length <= most && height() <= budget) break;
+        if (!shown.includes(entry)) continue;
+        if (entry === 'files' && !foldFiles && this.files().length) foldFiles = true;
+        else shown = shown.filter((other) => other !== entry);
+      }
+      return { shown, foldFiles };
+    };
+    const open = fit(4);
+    if (this.layout.state() !== 'compact') return { ...open, hidden: 0 };
+    const closed = fit(2);
+    const more = open.shown.length - closed.shown.length;
+    return { ...(this.expanded() ? open : closed), hidden: more };
   });
 
   private loadedKey: ChatKey | null = null;
@@ -655,8 +686,14 @@ export class ChatComposer {
       this.sentWith.delete(settled.clientId);
       untracked(() => { if (!this.destroyed) this.sent.emit({ asked: settled.asked, result: settled.result }); });
     });
+    /* The outbox hears which chat this bar shows: a send of it that comes back is told here; any other there. */
+    effect(() => {
+      const chat = { key: this.key(), name: this.detail().chat.name };
+      untracked(() => this.outbox.showing(this, chat));
+    });
     /* A send that came back (refused before anything was stored, or an undo that reached the server late): its text is
-       back in the field of its chat, with the server's sentence; recipients that need a look open the details. */
+       back in the field of its chat, with the server's sentence; recipients that need a look open the details. When
+       the chat is not in front (a phone on its list), the sentence offers the way back to it. */
     let seenReturn = untracked(() => this.outbox.returned());
     effect(() => {
       const back = this.outbox.returned();
@@ -673,16 +710,46 @@ export class ChatComposer {
         } else if (back.code === 'REPLY_TARGET_GONE') {
           this.reply.set(null);
         }
-        this.ui.toast(back.message, back.code === 'CANCELLED' ? 'ok' : 'err');
-        if (back.details) afterNextRender(() => this.openDetails(), { injector: this.injector });
+        const inSight = this.layout.panes() === 2 || this.layout.front() === 'main';
+        this.ui.toast(back.message, back.code === 'CANCELLED' ? 'ok' : 'err', inSight ? undefined : { label: 'Openen', run: () => this.store.openChat(back.entry.key) });
+        if (back.details && inSight) afterNextRender(() => this.openDetails(), { injector: this.injector });
       });
     });
-    /* The height in sight: the accessory lines give way when it is short (a keyboard, a phone held sideways). */
+    /* The field's cap and the text's own height, read off the drawn row: the accessory lines give way when the room in
+       sight is short (a keyboard, a phone held sideways) or the text grows. */
     let frame = 0;
     const measure = (): void => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => this.room.set(window.visualViewport?.height ?? window.innerHeight));
+      /* Two frames on: MailViewport writes the visible height (--mf-vvh) in the frame after a resize. */
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => {
+        const shape = this.shape()?.nativeElement;
+        const text = this.field()?.nativeElement;
+        if (shape) {
+          const max = parseFloat(getComputedStyle(shape).maxHeight);
+          this.cap.set(Number.isFinite(max) ? max : Number.POSITIVE_INFINITY);
+        }
+        if (text) {
+          /* The text's height as it would stand: its content (scrollHeight, also while the cap squeezes it), at most its lines. */
+          const style = getComputedStyle(text);
+          const most = parseFloat(style.maxHeight);
+          const least = parseFloat(style.minHeight) || 0;
+          this.textHeight.set(Math.round(Math.max(least, Math.min(text.scrollHeight, Number.isFinite(most) ? most : text.scrollHeight))));
+        }
+      })));
     };
+    effect(() => {
+      /* What moves the cap or the text's height: the text, the subject line, the globe and the round button (the
+         field's width), the layout state, the keyboard. */
+      this.stream();
+      this.body();
+      this.isNew();
+      this.globe();
+      this.go();
+      this.layout.state();
+      this.viewport.keyboard();
+      this.desk();
+      afterNextRender(() => measure(), { injector: this.injector });
+    });
     let observer: ResizeObserver | null = null;
     /* Where field-sizing is missing (older WebKit) the field grows by script, as round 8 did. */
     const sizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
@@ -712,6 +779,7 @@ export class ChatComposer {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.version++;
+      this.outbox.showing(this, null);
       cancelAnimationFrame(frame);
       observer?.disconnect();
       window.visualViewport?.removeEventListener('resize', measure);
@@ -858,21 +926,27 @@ export class ChatComposer {
     this.sentWith.delete(entry.clientId);
     const typed = this.body().trim();
     this.body.set(typed && typed !== entry.body.trim() ? `${entry.body}\n\n${this.body()}` : entry.body);
+    const mail = input.replyToMessageId ? this.detail().messages.find((message) => message.id === input.replyToMessageId) : undefined;
+    const answered = kept?.reply ?? (mail ? { id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) } : null);
     if (input.threadId) {
       if (kept?.held && kept.held.threadId === input.threadId) this.held.set(kept.held);
-      this.target.set(input.threadId);
+      /* The chat's newest conversation stays the chat's own choice (as `choose` keeps it), unless one mail was answered:
+         emptied, the bar then follows the chat again instead of holding on to a conversation nothing is written for. */
+      this.target.set(!answered && input.threadId === this.subjects()[0]?.threadId && !this.stale() ? null : input.threadId);
       this.subject.set('');
     } else {
       this.target.set('new');
       this.subject.set(input.subject ?? entry.subject ?? '');
     }
-    this.toOverride.set(input.to?.length ? [...input.to] : null);
-    this.ccOverride.set(input.cc?.length ? [...input.cc] : null);
+    /* Recipients only as the writer's own when they are not the conversation's (or the chat's) own. */
+    const ownTo = this.defaultTo();
+    const ownCc = this.targetSubject()?.cc.map((address) => address.email) ?? [];
+    this.toOverride.set(input.to?.length && !sameList(input.to, ownTo) ? [...input.to] : null);
+    this.ccOverride.set(input.cc?.length && !sameList(input.cc, ownCc) ? [...input.cc] : input.cc?.length || !ownCc.length ? null : []);
     this.bccList.set(input.bcc?.length ? [...input.bcc] : []);
     const sender = input.from ? this.fromOptions().find((option) => option.email.toLowerCase() === input.from?.toLowerCase()) : undefined;
     this.fromOverride.set(sender && sender !== this.usualFrom() ? senderId(sender) : null);
-    const mail = input.replyToMessageId ? this.detail().messages.find((message) => message.id === input.replyToMessageId) : undefined;
-    this.reply.set(kept?.reply ?? (mail ? { id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) } : null));
+    this.reply.set(answered);
     if (input.dutch?.trim()) {
       this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated', language: this.chatLanguage() });
     }
@@ -943,7 +1017,7 @@ export class ChatComposer {
     const field = this.field()?.nativeElement;
     const typing = !!field && document.activeElement === field;
     this.anchorEl = anchor ?? this.shape()?.nativeElement ?? null;
-    const ref = this.overlay.sheet(this.detailsSheet(), { mode: 'auto', anchor: this.anchorEl, title: 'Details', width: 360 });
+    const ref = this.overlay.sheet(this.detailsSheet(), { mode: this.sheetMode(), anchor: this.anchorEl, title: 'Details', width: 360 });
     this.detailsRef = ref;
     if (typing && !this.layout.pointer()) requestAnimationFrame(() => requestAnimationFrame(() => field?.focus({ preventScroll: true })));
     void ref.closed.then(() => {
@@ -958,6 +1032,14 @@ export class ChatComposer {
 
   closeDetails(): void {
     this.detailsRef?.close();
+  }
+
+  /**
+   * How the bar's own sheets open: a popover with a pointer, a half sheet on touch; folded sideways (compact height)
+   * always a popover (the reference's 3.4), since a half sheet of 60 % shows one row above the keyboard there.
+   */
+  private sheetMode(): 'auto' | 'popover' {
+    return this.layout.state() === 'compact' ? 'popover' : 'auto';
   }
 
   /** What the details were opened from (the recipients line, the field); null when they are not open. */
@@ -1214,8 +1296,27 @@ export class ChatComposer {
 
   /* ------------------------------------------------------------ the "+" */
 
+  /**
+   * A menu opened from a button of the row. A press on "+" or the globe leaves the cursor in the text (their pointerdown
+   * is prevented), and a focused text field always matches :focus-visible, which MailOverlay reads as a keyboard
+   * opening: its first row would take the focus and look chosen. For a click made with a mouse or a finger (detail > 0;
+   * a key's click has 0) the text lets go of the focus while the menu is open, and takes it back when the menu closes
+   * with the focus nowhere in particular, as MailOverlay gives it back to the element that had it.
+   */
+  private async menuFrom(request: MailMenuRequest, event?: MouseEvent): Promise<string | null> {
+    const field = this.field()?.nativeElement;
+    const lent = !!field && !!event && event.detail > 0 && document.activeElement === field;
+    if (lent) field.blur();
+    const id = await this.overlay.menu(request);
+    if (lent && field.isConnected && !this.destroyed) {
+      const active = document.activeElement;
+      if (!active || active === document.body || active.closest('app-mail-overlays')) field.focus({ preventScroll: true });
+    }
+    return id;
+  }
+
   /** "+" (D16): Bestanden, Sjabloon ▸, Nieuw onderwerp, Details, Notitie, Taak; Claude's concept from what is typed. */
-  async openPlus(): Promise<void> {
+  async openPlus(event?: MouseEvent): Promise<void> {
     const plus = this.plus()?.nativeElement;
     if (!plus) return;
     const items: MailMenuItem[] = [{ id: 'file', label: 'Bestanden', iconName: 'clip' }];
@@ -1227,7 +1328,7 @@ export class ChatComposer {
       items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
       items.push({ id: 'task', label: 'Taak', iconName: 'task' });
     }
-    const id = await this.overlay.menu({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: 'start' });
+    const id = await this.menuFrom({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: 'start' }, event);
     if (!id) return;
     if (id === 'file') this.pickFiles();
     else if (id.startsWith('tpl:')) void this.pickTemplate(id.slice(4));
@@ -1282,16 +1383,16 @@ export class ChatComposer {
   /* ------------------------------------------------------------ Claude: the own text in their language, a concept */
 
   /** The globe: straight to the chat's language, or a menu of languages when it is not known. */
-  async translate(anchor: Element): Promise<void> {
+  async translate(anchor: Element, event?: MouseEvent): Promise<void> {
     const language = this.chatLanguage();
     if (language) {
       void this.runTranslate(language);
       return;
     }
     const last = this.lang();
-    const id = await this.overlay.menu({
+    const id = await this.menuFrom({
       items: CHAT_LANGUAGES.map((entry) => ({ id: entry.id, label: entry.label, checked: entry.id === last })), anchor, title: 'Vertaal naar', side: 'above', align: 'end',
-    });
+    }, event);
     if (!id) return;
     this.lang.set(id);
     void this.runTranslate(id);
@@ -1300,7 +1401,7 @@ export class ChatComposer {
   /** A press on the translation line's action: the own text back, or Claude's Dutch reading in a popover. */
   trAction(id: 'restore' | 'dutch', anchor: Element): void {
     if (id === 'restore') this.restore();
-    else this.overlay.sheet(this.dutchSheet(), { mode: 'auto', anchor, title: 'In het Nederlands', width: 360 });
+    else this.overlay.sheet(this.dutchSheet(), { mode: this.sheetMode(), anchor, title: 'In het Nederlands', width: 360 });
   }
 
   /**
@@ -1320,8 +1421,12 @@ export class ChatComposer {
         if (version === this.version) this.stream.set(soFar);
       });
       if (version !== this.version) return;
+      /* "je tekst" stays the writer's own Dutch, also when a translation is translated once more. */
+      const before = this.aside();
+      const translated = !!before && (before.kind ?? (before.back === 'Terugzetten' ? 'translated' : 'concept')) === 'translated';
+      const own = translated && before.restore !== null ? before.restore : text;
       this.body.set(result.text);
-      this.aside.set({ label: 'Je tekst', text, restore: text, back: 'Terugzetten', kind: 'translated', language: result.language ?? to });
+      this.aside.set({ label: 'Je tekst', text: own, restore: own, back: 'Terugzetten', kind: 'translated', language: result.language ?? to });
       if (result.truncated) this.ui.toast('Alleen het begin is vertaald; je eigen tekst staat erboven.', 'err');
     } catch (failure: unknown) {
       if (version === this.version) this.ui.toast(messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.'), 'err');

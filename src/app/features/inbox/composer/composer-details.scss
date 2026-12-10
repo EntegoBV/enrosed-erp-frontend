@@ -12,6 +12,9 @@ app-composer-details .mcd__row {
 }
 app-composer-details .mcd__row:first-child { border-top: 0; }
 app-composer-details .mcd__label { flex: none; width: 72px; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+/* An address row whose chips wrap keeps its label on the first line (that line is the field's 28 / 32 and 2 above it). */
+app-composer-details div.mcd__row { align-items: flex-start; }
+app-composer-details div.mcd__row > .mcd__label { display: flex; align-items: center; min-height: 32px; }
 app-composer-details .mcd__chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--em-sp-4); padding: 2px 0; }
 app-composer-details .mcd__chip {
   display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; height: 24px; padding: 0 2px 0 10px; border-radius: var(--em-r-capsule);
@@ -52,4 +55,5 @@ app-mail-app .mx-sheet[data-mode='half'] app-composer-details { padding-top: 0; 
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details :is(.mcd__row, .mcd__option) { min-height: 44px; padding-left: var(--em-sp-16); padding-right: var(--em-sp-16); }
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__option { padding-left: 104px; }
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__input { height: 32px; }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details div.mcd__row > .mcd__label { min-height: 36px; }
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__chip { height: 28px; }

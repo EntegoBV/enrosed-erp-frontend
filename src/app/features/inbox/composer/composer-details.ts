@@ -63,7 +63,7 @@ export interface ComposerDetailsHost {
           }
           <input class="mcd__input" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" [attr.data-field]="row.kind"
                  [attr.aria-labelledby]="'mcd-' + row.kind" [class.is-wrong]="row.wrong" [placeholder]="row.list.length ? '' : row.hint" [value]="row.text"
-                 (input)="bar().typed(row.kind, $any($event.target).value)" (keydown)="bar().addressKey(row.kind, $event)" (blur)="bar().commit(row.kind)"
+                 (input)="typed(row.kind, $any($event.target))" (keydown)="bar().addressKey(row.kind, $event)" (blur)="bar().commit(row.kind)"
                  (paste)="bar().pasted(row.kind, $event)" />
         </span>
       </div>
@@ -143,6 +143,18 @@ export class ComposerDetails {
     if (bar.canBcc() || bar.bcc().length) rows.push({ kind: 'bcc', label: 'Bcc', list: bar.bcc(), text: bar.bccText(), wrong: bar.bccWrong(), hint: '' });
     return rows;
   });
+
+  /**
+   * A change in an address field. An address that came in one piece (a keyboard's suggestion, dictation, autofill)
+   * becomes a chip while the field's text stays '' → '': the binding sees no change, so the field is set here to what
+   * is left of it.
+   */
+  typed(kind: AddressField, field: HTMLInputElement): void {
+    const bar = this.bar();
+    bar.typed(kind, field.value);
+    const left = (kind === 'to' ? bar.toText : kind === 'cc' ? bar.ccText : bar.bccText)();
+    if (field.value !== left) field.value = left;
+  }
 
   toggle(which: 'from' | 'subject'): void {
     this.open.update((open) => (open === which ? null : which));
