@@ -79,7 +79,8 @@ app-inbox-chat .mb--ours .mb__to { color: var(--em-c-meta-ours); }
 /* The text: paragraphs 6 apart, a single line break stays one; 12 lines on touch, 16 on a desk, then "Lees meer". */
 app-inbox-chat .mb__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
 app-mail-app.mail--desk app-inbox-chat .mb__text { -webkit-line-clamp: 16; }
-app-inbox-chat .mb.is-open .mb__text { display: block; -webkit-line-clamp: unset; overflow: visible; }
+/* Opened ("Lees meer"), or whole because the clamp would hide nothing but the muted sign-off. */
+app-inbox-chat .mb:is(.is-open, .is-whole) .mb__text { display: block; -webkit-line-clamp: unset; overflow: visible; }
 app-inbox-chat .mb__text :is(p, .mb__p), app-inbox-chat :is(.mb__fwd, .mb__line) { display: block; margin: 0; white-space: pre-wrap; }
 app-inbox-chat .mb__text :is(p, .mb__p) + :is(p, .mb__p) { margin-top: 6px; }
 app-inbox-chat .mb__text a { color: var(--em-c-accent); text-decoration: none; }
@@ -87,6 +88,7 @@ app-inbox-chat .mb--ours .mb__text a { color: var(--em-c-accent-deep); }
 /* The greeting line and the sign-off: the bubble's muted ink (white: muted 5.28 : 1; ours: metaOurs 4.82 : 1). */
 app-inbox-chat .mb__soft { color: var(--em-c-muted); }
 app-inbox-chat .mb--ours .mb__soft { color: var(--em-c-meta-ours); }
+app-inbox-chat .mb__keep { white-space: nowrap; }
 app-inbox-chat .mb__fwd { color: var(--em-c-ink2); }
 app-inbox-chat .mb__line--caption { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-body) var(--em-font); }
 app-inbox-chat .mb--ours .mb__line--caption { color: var(--em-c-meta-ours); }

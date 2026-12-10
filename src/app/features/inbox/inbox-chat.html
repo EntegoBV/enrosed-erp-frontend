@@ -103,7 +103,7 @@
                 <article class="mb" [attr.data-k]="item.key" [attr.data-mail]="mail?.mail.id ?? null" [attr.id]="mail ? 'm-' + mail.mail.id : null"
                          [class.mb--ours]="ours" [class.mb--theirs]="!ours" [class.is-first]="item.first" [class.is-last]="item.last" [class.is-carried]="item.carried"
                          [class.is-new]="arrived().has(item.key)" [class.is-marked]="!!mail && marked() === mail.mail.id" [class.is-clamped]="more"
-                         [class.is-open]="expanded().has(item.key)" [class.has-photos]="!!mail?.photos.length" [class.is-over-photo]="overPhoto"
+                         [class.is-open]="expanded().has(item.key)" [class.is-whole]="whole().has(item.key)" [class.has-photos]="!!mail?.photos.length" [class.is-over-photo]="overPhoto"
                          [class.is-pending]="!!pend" [attr.data-state]="pend?.state ?? null" [attr.aria-label]="item.label">
                   <div class="mb__box">
                     @if (mail?.name; as name) { <span class="mb__name" [style.--em-hue]="mail.hue">{{ name }}</span> }
@@ -153,10 +153,10 @@
                       <p class="mb__fwd">{{ line }}@if (tail === 'fwd') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}</p>
                     }
                     @if (item.paragraphs.length) {
-                      <!-- The greeting line and the sign-off are soft parts: the bubble's muted ink (thread-model's bubbleParagraphs). -->
+                      <!-- The greeting line and the sign-off are soft parts, the bubble's muted ink; a name joined to its closing is kept whole (thread-model's bubbleParagraphs). -->
                       <div class="mb__text">@for (para of item.paragraphs; track $index; let last = $last) {<p>@for (part of para; track $index) {@if (part.url) {<a
-                        [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft">{{ part.text
-                        }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}</p>}</div>
+                        [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft" [class.mb__keep]="part.keep">{{
+                        part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}</p>}</div>
                     }
                     @if (more) {
                       <p class="mb__line"><button class="mb__more" type="button" (click)="readMore(mail!, $any($event.currentTarget))">Lees meer</button>@if (tail === 'more') {<span

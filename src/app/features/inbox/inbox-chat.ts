@@ -204,6 +204,8 @@ export class InboxChat {
   readonly expanded = signal<ReadonlySet<string>>(new Set<string>());
   /** Bubbles whose text is cut by the clamp (measured once when they come near), by item key. */
   readonly clamped = signal<ReadonlySet<string>>(new Set<string>());
+  /** Bubbles the clamp would cut only in their muted sign-off: drawn whole instead of "Lees meer" (review EYE-5), by item key. */
+  readonly whole = signal<ReadonlySet<string>>(new Set<string>());
   /** "Toon alleen dit onderwerp": one conversation of the chat; null shows all of them. */
   readonly onlyThread = signal<{ id: number; subject: string } | null>(null);
   /** With `fast`: that conversation's own page (else the mails read in are filtered). */
@@ -270,9 +272,12 @@ export class InboxChat {
       firstUnread: this.firstUnread(), unreadCount: this.unreadCount(), older: !!this.olderCursor() && !only, notice: this.reading(),
       me: this.auth.user()?.displayName ?? null, ours: this.ours(), sentKeys: this.sentKeys(),
       dutch: (mail) => this.dutchView(mail).text, nameOf: (key) => this.store.nameOf(key), thread: only?.id ?? null,
-      pictured: (file) => this.media.pictured(file),
+      pictured: (file) => this.media.pictured(file), signatures: this.signatures(),
     });
   });
+  /** Our mailboxes' signatures, each on one line (as the list reads them): soft under our own words. */
+  private readonly signatures = computed(() => [...new Set((this.store.mailboxes() ?? [])
+    .map((box) => (box.signature ?? '').replace(/\s+/g, ' ').trim()).filter((text) => text.length >= 8))], { equal: (a, b) => a.join('|') === b.join('|') });
   /** The language the chat has (the automatic reading, the rules, the relation; two letters); null while nobody knows. */
   private readonly language = computed(() => this.detail()?.chat.language?.toLowerCase() || null);
   /**
@@ -515,6 +520,7 @@ export class InboxChat {
     this.flipped.set(new Set<number>());
     this.expanded.set(new Set<string>());
     this.clamped.set(new Set<string>());
+    this.whole.set(new Set<string>());
     this.onlyThread.set(null);
     this.threadPage.set(null);
     this.unseen.set(0);
@@ -929,20 +935,34 @@ export class InboxChat {
   private measure(): void {
     const thread = this.threadRef().nativeElement;
     let changed: Set<string> | null = null;
+    let grown: Set<string> | null = null;
     for (const key of this.nearKeys) {
       const text = thread.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] > .mb__box > .mb__text`);
       if (!text) continue;
       const record = `${text.textContent?.length ?? 0}@${text.clientWidth}`;
       if (this.measured.get(key) === record) continue;
       this.measured.set(key, record);
-      const cut = text.scrollHeight > text.clientHeight + 1;
+      /* Measured under the clamp: a bubble drawn whole for its sign-off takes the clamp back while it is measured. */
+      const bubble = text.closest('.mb');
+      const wasWhole = !!bubble?.classList.contains('is-whole');
+      if (wasWhole) bubble!.classList.remove('is-whole');
+      const over = text.scrollHeight > text.clientHeight + 1;
+      const whole = over && onlySignOffBeyond(text);
+      if (wasWhole) bubble!.classList.add('is-whole');
+      const cut = over && !whole;
       if (cut !== this.clamped().has(key)) {
         changed ??= new Set(this.clamped());
         if (cut) changed.add(key);
         else changed.delete(key);
       }
+      if (whole !== this.whole().has(key)) {
+        grown ??= new Set(this.whole());
+        if (whole) grown.add(key);
+        else grown.delete(key);
+      }
     }
     if (changed) this.clamped.set(changed);
+    if (grown) this.whole.set(grown);
   }
 
   /* ------------------------------------------------------------ bodies on demand */
@@ -2411,6 +2431,26 @@ const REMIND_DAYS: readonly { id: string; label: string; days: number }[] = [
   { id: 'd1', label: 'Morgen', days: 1 }, { id: 'd3', label: 'Over 3 dagen', days: 3 }, { id: 'd7', label: 'Over een week', days: 7 },
   { id: 'd14', label: 'Over twee weken', days: 14 },
 ];
+
+/**
+ * Whether all that a bubble's clamp hides is its muted sign-off (review EYE-5): the writer's words end within the clamp.
+ * Then the bubble is drawn whole, so "Lees meer" never opens only "Groeten, Griet" nor cuts the last real line.
+ */
+function onlySignOffBeyond(text: HTMLElement): boolean {
+  /* The sign-off: the muted parts that end the last paragraph (the time's space and a link of the sign-off aside). */
+  let signOff: Element | null = null;
+  for (let node = text.lastElementChild?.lastChild ?? null; node; node = node.previousSibling) {
+    if (node instanceof Element && node.classList.contains('mb__soft')) signOff = node;
+    else if (!(node instanceof Element && (node.classList.contains('mb__space') || node.tagName === 'A')) && node.nodeType !== Node.COMMENT_NODE && node.textContent?.trim()) break;
+  }
+  if (!signOff) return false;
+  const words = document.createRange();
+  words.setStart(text, 0);
+  words.setEndBefore(signOff);
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const rect of words.getClientRects()) if (rect.height > 0) bottom = Math.max(bottom, rect.bottom);
+  return bottom > Number.NEGATIVE_INFINITY && bottom <= text.getBoundingClientRect().top + text.clientHeight + 1;
+}
 
 /** A page as the screen reads it: a list the server left out counts as empty. */
 function tidy(detail: ChatDetail): ChatDetail {
