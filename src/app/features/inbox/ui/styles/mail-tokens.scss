@@ -233,7 +233,10 @@ app-mail-app {
    #ffffff = --em-c-surface, #efe9e1 = --em-c-ground, rgba(255,255,255,.86) = --em-c-capsule, #1a1614 = --em-c-ink,
    #4a423e = --em-c-ink2. web-proof checks them against tokens.json. */
 body:has(app-mail-app) { overflow: hidden; overscroll-behavior: none; background: #ffffff; }
-body:has(app-mail-app[data-panes='1'][data-front='main']) { background: #efe9e1; }
+/* data-status (MailApp): the chat's ground with the chat in front on one pane; Instellingen's tinted page (#f4f1ed =
+   --em-c-tile-on-theirs) under its glass head (#fbf9f7 = --em-glass-solid); else white. */
+body:has(app-mail-app[data-status='ground']) { background: #efe9e1; }
+body:has(app-mail-app[data-status='page']) { background: #f4f1ed; }
 /* Toasts (errors and push news; Afgehandeld's undo is the mail's own bar): capsule paint without blur, at the foot of
    the list column with two panes and with a rail; the stack: above the tab bar on the list level, under the header
    while a chat is in front (never over the writing bar). */
@@ -245,8 +248,14 @@ body:has(app-mail-app[data-layout='stack'][data-tabs='show']) app-ui-host .toast
 body:has(app-mail-app[data-panes='1'][data-front='main']) app-ui-host .toasts { top: calc(env(safe-area-inset-top, 0px) + 56px); bottom: auto; width: calc(100vw - 24px); }
 body:has(app-mail-app) app-ui-host .toast { border: 1px solid rgba(255,255,255,.7); border-radius: 16px; background: rgba(255,255,255,.86); color: #1a1614;
   box-shadow: 0 0 0 .5px rgba(26,22,20,.08), 0 8px 24px rgba(60,40,20,.08); font-size: 13.5px; line-height: 18px; }
+/* The toast's action ("Openen", "Ongedaan maken", "Noteren") on the light toast: accent-deep on the soft accent
+   (#17603c = --em-c-accent-deep, #e9f5ee = --em-c-accent-soft; the kit's white-on-dark action would not show). */
+body:has(app-mail-app) app-ui-host .toast__action { background: #e9f5ee; color: #17603c; }
+body:has(app-mail-app) app-ui-host .toast__action:is(:hover, :focus-visible) { background: #dcefe3; outline-color: #17603c; }
 /* The Duo's status paint takes the colour of what is under it: white (a list, the card), or the ground with the chat in
    front on one pane.
    (:root[data-duo] outweighs styles/nav-rail.scss's own :root[data-duo] .safe-paint--top.) */
 :root[data-duo] body:has(app-mail-app) .safe-paint { background: #ffffff; }
-:root[data-duo] body:has(app-mail-app[data-panes='1'][data-front='main']) .safe-paint { background: #efe9e1; }
+:root[data-duo] body:has(app-mail-app[data-status='ground']) .safe-paint { background: #efe9e1; }
+:root[data-duo] body:has(app-mail-app[data-status='page']) .safe-paint { background: #f4f1ed; }
+:root[data-duo] body:has(app-mail-app[data-status='page']) .safe-paint--top { background: #fbf9f7; }

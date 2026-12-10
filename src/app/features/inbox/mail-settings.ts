@@ -139,11 +139,6 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     /* Inside the native host the native bar has the title and the back (the descriptor), on one pane and on two: the
        page's own head goes, and the blocks start under the bar's inset. */
     app-mail-app[data-hosted] app-mail-settings .ms-head{display:none}
-    /* The Duo's status paint (styles/nav-rail.scss .safe-paint--top, 82 pt on the open Duo upright) takes the colour of
-       what is under it (mail-tokens.scss 3.2 knows white and the ground): here the glass head over the tinted page, so
-       the glass's solid colour (#fbf9f7 = --em-glass-solid), not a white band. Outside app-mail-app, as 3.2's rules;
-       web-proof may fold it into them (a status colour per place) and drop it here. */
-    :root[data-duo] body:has(app-mail-app[data-panes][data-front] app-mail-settings) .safe-paint--top{background:#fbf9f7}
   `,
 })
 export class MailSettings {

@@ -59,6 +59,8 @@ interface OpenMenu {
   /** What had the focus: it gets it back. */
   opener: HTMLElement | null;
   touch: boolean;
+  /** Opened from the keyboard (Enter or Space on its button, "/", the context-menu key): its first row takes the focus. */
+  keys: boolean;
 }
 
 interface OpenSheet {
@@ -108,12 +110,23 @@ export class MailOverlay {
   /** The layer's: the sheets on screen, the newest last. */
   readonly openSheets = signal<readonly OpenSheet[]>([]);
   readonly anyOpen: Signal<boolean> = computed(() => this.openMenu() !== null || this.openSheets().some((sheet) => !sheet.leaving));
+  /**
+   * The last input was a key, not a pointer: a menu opened now is a keyboard opening. (A focused text field always
+   * matches :focus-visible, so the opener's focus ring cannot tell a click on "+" beside the field from a key.)
+   */
+  private lastWasKey = false;
+
+  constructor() {
+    if (typeof document === 'undefined') return;
+    document.addEventListener('keydown', () => { this.lastWasKey = true; }, { capture: true, passive: true });
+    document.addEventListener('pointerdown', () => { this.lastWasKey = false; }, { capture: true, passive: true });
+  }
 
   menu(request: MailMenuRequest): Promise<string | null> {
     this.closeMenu(null);
     return new Promise<string | null>((resolve) => {
       request.lift?.classList.add('is-lifted');
-      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer() });
+      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer(), keys: this.lastWasKey });
     });
   }
 
@@ -283,6 +296,8 @@ export class MailOverlays {
   /** Touch: the submenu shown in place of the rows; pointer: the submenu shown beside its row. Each belongs to one menu. */
   private readonly swap = signal<{ menu: number; item: MailMenuItem } | null>(null);
   private readonly fly = signal<{ menu: number; item: MailMenuItem } | null>(null);
+  /** When a pointer's hover last opened a flyout (the click that follows it keeps it open). */
+  private flownAt = 0;
   readonly swapped = computed(() => { const swap = this.swap(); return swap && swap.menu === this.overlay.openMenu()?.id ? swap.item : null; });
   readonly flyout = computed(() => { const fly = this.fly(); return fly && fly.menu === this.overlay.openMenu()?.id ? fly.item : null; });
   readonly rows = computed<MenuRow[]>(() => toRows(this.swapped()?.children ?? this.overlay.openMenu()?.request.items ?? []));
@@ -343,7 +358,11 @@ export class MailOverlays {
         this.fly.set(null);
         this.focusSoon(0, 0);
       } else {
-        this.fly.set(this.flyout()?.id === item.id ? null : { menu: open.id, item });
+        /* A pointer's hover opened the flyout just before the click most people make: the click keeps it open (a click
+           toggles it only when it was not opened by that hover, e.g. a second click on an open parent long after). */
+        const shown = this.flyout()?.id === item.id;
+        const justHovered = shown && performance.now() - this.flownAt < 600;
+        this.fly.set(shown && !justHovered ? null : { menu: open.id, item });
         if (event.detail === 0) this.focusSoon(1, 0);
       }
       return;
@@ -364,8 +383,10 @@ export class MailOverlays {
     if (!(button as HTMLButtonElement).disabled) button.focus({ preventScroll: true });
     const open = this.overlay.openMenu();
     if (!open || open.touch || !item) return;
-    if (item.children?.length) this.fly.set({ menu: open.id, item });
-    else if (button.closest('.mx-menu--sub') === null) this.fly.set(null);
+    if (item.children?.length) {
+      if (this.flyout()?.id !== item.id) this.flownAt = performance.now();
+      this.fly.set({ menu: open.id, item });
+    } else if (button.closest('.mx-menu--sub') === null) this.fly.set(null);
   }
 
   /** Keys inside a menu (level 0, or the flyout 1): arrows, Home, End, Enter, Space, right and left, type-ahead. */
@@ -585,8 +606,7 @@ export class MailOverlays {
     }
     if (fresh) {
       /* The first row takes the focus only for a keyboard opening (Enter or Space on the button); a click focuses the card. */
-      const keyboard = open.opener !== null && open.opener.matches(':focus-visible');
-      if (keyboard) this.items(0)[0]?.focus({ preventScroll: true });
+      if (open.keys) this.items(0)[0]?.focus({ preventScroll: true });
       else menu.focus({ preventScroll: true });
     }
   }

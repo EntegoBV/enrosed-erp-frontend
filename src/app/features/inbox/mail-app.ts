@@ -25,6 +25,8 @@ import { MailViewport } from './ui/mail-viewport';
 /** What the browser and the home-screen app paint behind the status bar: white over a list or a card, the chat's ground over a chat. */
 const THEME_LIST = '#ffffff';
 const THEME_CHAT = '#efe9e1';
+/** Instellingen: its glass head over the tinted page (--em-glass-solid). */
+const THEME_PAGE = '#fbf9f7';
 
 /**
  * Enrosed Mail (/mail): an app of its own beside the ERP (Emre, 2026-12-07: "een aparte email app, buiten de app"),
@@ -62,6 +64,7 @@ const THEME_CHAT = '#efe9e1';
     '[class.mail--desk]': 'desktop.active()',
     '[class.mail--plain]': "prefs.wallpaper() === 'plain'",
     '[attr.data-unsaved]': "drafts.unsaved() ? '' : null",
+    '[attr.data-status]': 'status()',
   },
   imports: [RouterOutlet, ChatPicker, MailIconSprite, MailNav, MailOverlays, MailUndoBar],
   template: `
@@ -107,6 +110,15 @@ export class MailApp {
     const path = this.url().split(/[?#]/)[0];
     return path.startsWith('/mail/instellingen') ? 'settings' : path.startsWith('/mail/relaties') ? 'relations' : path.startsWith('/mail/opvolgen') ? 'tasks'
       : path.startsWith('/mail/offertes') ? 'pipeline' : 'inbox';
+  });
+  /**
+   * What stands behind the status bar and in an overscroll (web-architecture 3.2): the chat's ground with the chat itself
+   * in front on one pane, Instellingen's tinted page under its glass head, else white (a list, a card). The theme colour,
+   * the body and the Duo's status paint follow it (mail-tokens.scss).
+   */
+  readonly status = computed<'ground' | 'page' | 'white'>(() => {
+    if (this.section() === 'settings') return 'page';
+    return this.section() === 'inbox' && this.layout.panes() === 1 && this.layout.front() === 'main' ? 'ground' : 'white';
   });
   /** The navigation's lit place (Meldingen is part of Chats). */
   readonly place = computed<MailPlace['id']>(() => this.section());
@@ -157,8 +169,8 @@ export class MailApp {
     for (const [element, attribute, value] of swaps) element?.setAttribute(attribute, value);
     effect(() => {
       /* The chat's ground only with the chat itself in front: the relation card in front is white (3.2). */
-      const chat = this.layout.panes() === 1 && this.layout.front() === 'main';
-      theme?.setAttribute('content', chat ? THEME_CHAT : THEME_LIST);
+      const status = this.status();
+      theme?.setAttribute('content', status === 'ground' ? THEME_CHAT : status === 'page' ? THEME_PAGE : THEME_LIST);
     });
     inject(DestroyRef).onDestroy(() => {
       stop();
