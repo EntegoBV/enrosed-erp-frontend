@@ -16,7 +16,6 @@ import { InvoiceReadingState } from './invoice-reading-state';
 
 /** The server takes 1–4 words of at most 40 characters. */
 const MAX_WORDS = 4;
-const MAX_TOKENS = 4;
 const SEARCHES_KEPT = 60;
 /** Downloaded files kept in memory this visit (each ≤ 20 MB). */
 const FILES_KEPT = 8;
@@ -42,7 +41,8 @@ const phraseKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\
 
 /**
  * The words a mail search takes (pure): each source cleaned to letters, digits, space and .&'- (what the server keeps),
- * without numbers, legal forms or the bank's own words, at most four words and 40 characters; no doubles; plus the
+ * without numbers, legal forms or the bank's own words: the first two words of each, and the first word alone when it is
+ * a name of five letters or more; no doubles; plus the
  * first name glued ("Q-Park" → "qpark", as sender addresses write it). At most four.
  */
 export function mailWords(sources: readonly (string | null | undefined)[]): string[] {
@@ -59,8 +59,11 @@ export function mailWords(sources: readonly (string | null | undefined)[]): stri
       .map((token) => token.replace(/^[.&'-]+|[.&'-]+$/g, ''))
       .filter((token) => !!token && /\p{L}/u.test(token) && !/\d/.test(token) && !/^x{2,}$/i.test(token)
         && !LEGAL.has(token.toLowerCase().replace(/\./g, '')) && !GENERIC.has(token.toLowerCase()));
-    const phrase = tokens.slice(0, MAX_TOKENS).join(' ').slice(0, 40).trim();
+    /* Gmail matches a quoted phrase as a whole: a bank title ("ANTHROPIC CLAUDE SUB DUBLIN") holds places and codes the
+       mail does not, so take the first two words, and the first word alone when it is a name on its own (≥ 5 letters). */
+    const phrase = tokens.slice(0, 2).join(' ').slice(0, 40).trim();
     if (phrase) push(phrase);
+    if (tokens.length >= 2 && tokens[0].replace(/[^\p{L}]/gu, '').length >= 5) push(tokens[0].slice(0, 40));
   }
   const glued = words[0]?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') ?? '';
   if (glued.length >= 4 && glued.length <= 40 && glued !== words[0].toLowerCase()) push(glued);
