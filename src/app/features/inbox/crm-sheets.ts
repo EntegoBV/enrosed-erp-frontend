@@ -54,7 +54,7 @@ const SHEET_STYLES = `
   app-mail-app .msh-about .mi{width:16px;height:16px}
   app-mail-app .msh-about--note,app-mail-app .msh-about--note b{color:var(--em-c-note-ink)}
   app-mail-app .msh-about .mu-btn{min-height:32px;margin-left:auto;padding:0 8px}
-  app-mail-app .msh-days{display:flex;flex-wrap:wrap;gap:6px}
+  app-mail-app .msh-days{display:flex;flex-wrap:wrap;gap:8px}
   app-mail-app:not(.mail--desk) .msh-days .mu-chip{height:40px;line-height:40px}
   app-mail-app .msh-when{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px}
   app-mail-app .msh-matches{display:grid;overflow:hidden;border:1px solid var(--em-c-hairline);border-radius:var(--em-r-inner)}
@@ -71,12 +71,16 @@ const SHEET_STYLES = `
   app-mail-app .msh-wait .mi{color:var(--em-c-accent-deep)}
   app-mail-app .msh-ai{margin:0;white-space:pre-line;overflow-wrap:anywhere}
   app-mail-app .msh-error{margin:0;color:var(--em-c-danger);font-size:var(--em-fs-sub)}
-  app-mail-app .msh-tags{display:flex;flex-wrap:wrap;gap:6px;min-height:28px}
+  app-mail-app .msh-tags{display:flex;flex-wrap:wrap;gap:8px;min-height:28px}
   app-mail-app .msh-tag{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px 0 12px;border:0;border-radius:var(--em-r-capsule);background:var(--em-c-accent-soft);color:var(--em-c-accent-deep);font:600 var(--em-fs-caption)/28px var(--em-font);cursor:pointer}
   app-mail-app .msh-tag .mi{width:14px;height:14px}
   app-mail-app .msh-tag--off{padding:0 12px;background:var(--em-c-tile-on-theirs);color:var(--em-c-ink2)}
   app-mail-app .msh-tags__none{color:var(--em-c-muted);font-size:var(--em-fs-sub);line-height:28px}
   app-mail-app:not(.mail--desk) .msh-tag{height:36px;line-height:36px}
+  /* Touch: 44 to press (the note's segments 30, the day chips 40, the labels 36), the rows 8 apart so no two overlap. */
+  app-mail-app:not(.mail--desk) :is(.msh .ios-seg__opt,.msh-days .mu-chip,.msh-tag){position:relative}
+  app-mail-app:not(.mail--desk) :is(.msh .ios-seg__opt,.msh-days .mu-chip,.msh-tag)::after{content:'';position:absolute;inset:-4px 0}
+  app-mail-app:not(.mail--desk) .msh .ios-seg__opt::after{inset:-7px 0}
   app-mail-app .msh :is(.msh-match,.msh-tag,.msh-about button):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:1px}
 `;
 
