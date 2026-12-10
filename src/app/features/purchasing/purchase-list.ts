@@ -24,8 +24,10 @@ import { keyContext } from '../../shared/key-context';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { containerPayables } from '../finance/payables';
 import { containerName, containerNumberHint } from './container-name';
-import { statusTone } from './purchase-phone-model';
-import { dayParts, fillTone, groupSums, keepEuro, listPayments, matchesQuery, phoneTrail, statusLine, type ListPayment } from './purchase-list-model';
+import {
+  fillTone, groupSums, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, shortSupplier, stageSections, statusLine,
+  supplierMark, type ListPayment, type StageKey,
+} from './purchase-list-model';
 import { CbmPipe, DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
 import { messageOf } from '../../core/api/errors';
 import { SupplierAddress } from '../../shared/supplier-address';
@@ -57,8 +59,14 @@ export class PurchaseListStyles {}
 const NOT_KNOWN_YET = '\u00a0';
 
 const PURCHASE_STATUS_LABEL: Record<string, string> = {
-  CONCEPT: 'Concept', BESTELD: 'Besteld', ONDERWEG: 'Vertrokken', ONTVANGEN: 'Ontvangen',
+  CONCEPT: 'Concept', BESTELD: 'Besteld', ONDERWEG: 'Onderweg', ONTVANGEN: 'Ontvangen',
 };
+
+/** The quick filters: everything, due now, on the water, or what waits on us. */
+type QuickFilter = 'ALL' | 'DUE' | 'ONDERWEG' | 'ATTENTION';
+
+const EURO_0 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 });
+function euro0(value: number): string { return EURO_0.format(value); }
 
 @Component({
   selector: 'app-purchase-list',
@@ -73,45 +81,58 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
                        [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
         <div class="wk-search pl-search">
           <app-icon name="search" [size]="16" />
-          <input #searchField type="search" data-page-search [placeholder]="compactBar() ? 'Zoek container of PO' : 'Zoek container, PO of leverancier'" aria-label="Inkooporders zoeken"
+          <input #searchField type="search" data-page-search [placeholder]="compactBar() ? 'Container of PO' : 'Zoek container, PO of leverancier'" aria-label="Inkooporders zoeken"
                  autocomplete="off" [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="escapeSearch($event)" />
           <kbd class="wk-kbd" aria-hidden="true">/</kbd>
           <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
         </div>
-        <button class="btn btn--primary btn--sm" type="button" (click)="startNew()"><app-icon name="plus" [size]="16" />Nieuw</button>
+        @if (supplierChoices().length > 1 || supplierFilter() !== null) {
+          <span class="wk-chip pl-select" [class.is-on]="supplierFilter() !== null" [attr.title]="supplierFilter() !== null ? supplierName(supplierFilter()!) : null">
+            @if (supplierFilter() !== null) { @let mark = markOf(supplierFilter()!); <span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span> }
+            <span class="pl-select__label">{{ supplierFilter() === null ? 'Leverancier' : shortSupplier(supplierName(supplierFilter()!)) }}</span><app-icon name="chevron-down" [size]="12" />
+            <select class="pl-select__native" aria-label="Filter op leverancier" [ngModel]="supplierFilter()" (ngModelChange)="supplierFilter.set($event)">
+              <option [ngValue]="null">Alle leveranciers</option>
+              @for (supplier of supplierChoices(); track supplier.id) { <option [ngValue]="supplier.id">{{ supplier.name }}</option> }
+            </select>
+          </span>
+        }
+        <a class="wk-btn wk-btn--icon pl-track" routerLink="/purchasing/tracking" title="Track & trace" aria-label="Track &amp; trace"><app-icon name="globe" [size]="16" /></a>
+        <button class="btn btn--primary btn--sm pl-new-btn" type="button" title="Nieuwe calculatie (N)" (click)="startNew()"><app-icon name="plus" [size]="16" /><span class="pl-new-btn__label">Nieuw</span></button>
       }
     </app-page-header>
 
-    <div class="content pl-tracking-entry">
-      <a class="pl-tracking-link" routerLink="/purchasing/tracking">
-        <span class="pl-tracking-link__icon"><app-icon name="globe" [size]="21" /></span>
-        <span><strong>Track &amp; trace</strong><small>Containerstatus, aankomst en locatie op de kaart</small></span>
-        <app-icon name="chevron-right" [size]="17" />
-      </a>
-    </div>
-
     @if (desktop.active()) {
       <div class="content pl">
-        <!-- Status chips with their counts (they follow the search), and what the shown containers still ask. -->
-        <div class="wk-subbar pl-subbar">
-          <div class="wk-chips" role="group" aria-label="Filter op status">
-            @for (chip of chips(); track chip.key) {
-              <button class="wk-chip" type="button" [class.tone-warn]="chip.key === 'ATTENTION' && chip.count > 0"
-                      [attr.aria-pressed]="statusFilter() === chip.key" [disabled]="chip.key !== 'ALL' && !chip.count && statusFilter() !== chip.key"
-                      (click)="statusFilter.set(chip.key)">{{ chip.label }} @if (ready()) { <span class="wk-seg__count">{{ chip.count }}</span> }</button>
+        <!-- Up to three tiles that filter the list; only once the list is known (no false '€ 0'). -->
+        @if (ready() && pile().length) {
+          @let tile = quick();
+          <div class="pl-tiles" role="group" aria-label="Snelfilters">
+            <button class="pl-tile" type="button" [class.pl-tile--warn]="tile.nowEur > 0" [attr.aria-pressed]="statusFilter() === 'DUE'"
+                    [disabled]="!tile.due && statusFilter() !== 'DUE'" (click)="toggleQuick('DUE')">
+              <span class="pl-tile__label">Nu te betalen</span>
+              <span class="pl-tile__value">{{ tile.nowEur | eur: 0 }}</span>
+              @if (tile.laterEur > 0) { <span class="pl-tile__sub">{{ tile.laterEur | eur: 0 }} later</span> }
+            </button>
+            <button class="pl-tile" type="button" [attr.aria-pressed]="statusFilter() === 'ONDERWEG'"
+                    [disabled]="!tile.onderweg && statusFilter() !== 'ONDERWEG'" (click)="toggleQuick('ONDERWEG')">
+              <span class="pl-tile__label">Onderweg</span>
+              <span class="pl-tile__value">{{ tile.onderweg }} <small>container{{ tile.onderweg === 1 ? '' : 's' }}</small></span>
+              @if (tile.next) { <span class="pl-tile__sub">aankomst {{ tile.next }}</span> }
+            </button>
+            @if (tile.attention > 0 || statusFilter() === 'ATTENTION') {
+              <button class="pl-tile pl-tile--warn" type="button" [attr.aria-pressed]="statusFilter() === 'ATTENTION'" (click)="toggleQuick('ATTENTION')">
+                <span class="pl-tile__label">Actie vereist</span>
+                <span class="pl-tile__value">{{ tile.attention }}</span>
+              </button>
             }
           </div>
-          <!-- The counts and sums only once the list is known: while it loads or failed they would read '0' and '€ 0'. -->
-          @if (ready()) {
-            <span class="wk-subbar__end pl-subbar__end">{{ filtered().length }} van {{ pile().length }} · Nu te betalen <b class="pl-warn pl-nw">{{ shownSums().nowEur | eur: 0 }}</b> · Later <span class="pl-nw">{{ shownSums().laterEur | eur: 0 }}</span></span>
-          }
-        </div>
+        }
 
         @if (loadError(); as error) {
           <div class="wk-card"><app-load-error [message]="error" [busy]="loading()" (retry)="reload()" /></div>
         } @else if (loading()) {
           <div class="wk-card pl-card" role="status" aria-label="Inkooporders laden"><app-skeleton kind="table" [rows]="8" /></div>
-        } @else if (!supplierSections().length) {
+        } @else if (!sections().length) {
           <div class="wk-card">
             <ng-container *ngTemplateOutlet="emptyState" />
           </div>
@@ -120,25 +141,30 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
             <div class="wk-table pl-table" role="table" [attr.aria-label]="archiveTab() ? 'Archief' : 'Inkooporders'">
               <div class="wk-thead" role="row">
                 <span class="wk-th" role="columnheader">Container</span>
-                <span class="wk-th" role="columnheader" data-hide="sm">Lading</span>
-                <span class="wk-th" role="columnheader">Status</span>
+                <span class="wk-th pl-col-lading" role="columnheader">Lading</span>
+                <span class="wk-th" role="columnheader">Planning</span>
                 <span class="wk-th" role="columnheader">Betaling</span>
                 <span class="wk-th wk-th--num" role="columnheader">Totaal geland</span>
                 <span class="wk-th" role="columnheader"><span class="sr-only">Acties</span></span>
               </div>
-              @for (group of supplierSections(); track group.supplierId) {
+              @for (section of sections(); track section.key) {
+                @let shut = isFolded(section.key);
                 <div class="wk-group pl-group" role="row">
                   <span class="wk-group__label" role="rowheader">
-                    <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!folded(group.supplierId)"
-                            [attr.aria-label]="(folded(group.supplierId) ? 'Toon de orders van ' : 'Verberg de orders van ') + group.name"
-                            (click)="toggleFold(group.supplierId)"><app-icon name="chevron-down" [size]="14" /></button>
-                    <span class="pl-group__name">{{ group.name }}</span>
-                    <span class="wk-group__count">· {{ group.rows.length }} order{{ group.rows.length === 1 ? '' : 's' }}@if (group.sums.nowEur > 0) { · <span class="pl-warn pl-nw">{{ group.sums.nowEur | eur: 0 }} nu te betalen</span> }</span>
+                    @if (canFold()) {
+                      <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
+                              [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"
+                              (click)="toggleFold(section.key)"><app-icon name="chevron-down" [size]="14" /></button>
+                    }
+                    <span class="pl-group__name">{{ section.label }}</span>
+                    <span class="wk-group__count">· {{ section.rows.length }}</span>
+                    @if (section.nowEur > 0) { <span class="pl-group__sum pl-warn pl-nw">{{ section.nowEur | eur: 0 }} nu te betalen</span> }
                   </span>
                 </div>
-                @if (!folded(group.supplierId)) {
-                  @for (row of group.rows; track row.order.id) {
+                @if (!shut) {
+                  @for (row of section.rows; track row.order.id) {
                     @let pay = paymentOf(row);
+                    @let mark = markOf(row.order.supplierId);
                     <div class="swipe pl-swipe" role="none"
                          [animate.leave]="leavingId() === row.order.id ? 'mo-leave' : ''"
                          [class.swipe--open]="rowOpenSide(row.order.id) === 'end'"
@@ -154,7 +180,7 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
                         </svg>
                         <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
                       </button>
-                      <a class="wk-tr wk-tr--link swipe__row pl-row" role="row" [routerLink]="['/purchasing', row.order.id]"
+                      <a class="wk-tr wk-tr--link swipe__row pl-row" role="row" [routerLink]="['/purchasing', row.order.id]" [attr.title]="rowTitle(row)"
                          (pointerdown)="startSwipe($event, row)"
                          (pointermove)="moveSwipe($event, row)"
                          (pointerup)="finishSwipe($event, row)"
@@ -166,22 +192,22 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
                          (keydown)="rowKey($event, row)">
                         <span class="wk-td wk-td--wrap pl-cell" role="cell">
                           <b class="pl-name">{{ containerName(row.order) }}</b>
-                          <span class="pl-sub">{{ subLine(row) }}@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }<span class="pl-lading-inline"> · <span class="pl-nw">{{ shortContainer(row.order.containerType) }}</span> · <span class="pl-nw">{{ row.costing.totals.cartons | num }} dozen</span> · <span class="pl-nw">{{ row.costing.totals.cbm | cbm }}</span>@if (fillOf(row); as fill) { · <span [class]="'pl-fill pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span></span>
+                          <span class="pl-sub pl-who"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-who__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span>@if (poHint(row); as po) {<span class="pl-po"> · <span class="pl-nw">{{ po }}</span></span>}@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }<span class="pl-lading-inline"> · <span class="pl-nw">{{ shortContainer(row.order.containerType) }}</span>@if (fillOf(row); as fill) { · <span [class]="'pl-fill pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span></span>
                         </span>
-                        <span class="wk-td wk-td--wrap pl-cell" role="cell" data-hide="sm">
+                        <span class="wk-td wk-td--wrap pl-cell pl-col-lading" role="cell">
                           <span class="pl-main"><span class="pl-nw">{{ shortContainer(row.order.containerType) }}</span> · <span class="pl-nw">{{ row.costing.totals.cartons | num }} dozen</span></span>
                           <span class="pl-sub"><span class="pl-nw">{{ row.costing.totals.cbm | cbm }}</span>@if (fillOf(row); as fill) { · <span [class]="'pl-fill pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>
                         </span>
                         <span class="wk-td wk-td--wrap pl-cell" role="cell">
-                          <span class="wk-pill" [class]="statusTone(row.order.status)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ statusLabel(row.order.status) }}</span>
-                          <span class="pl-sub">{{ statusLineOf(row) }}</span>
+                          <span class="pl-main pl-plan" [class.pl-muted]="row.order.status === 'CONCEPT'">{{ planningOf(row) }}</span>
+                          @if (row.order.status === 'ONTVANGEN' && row.order.stockBooked === false) { <span class="pl-sub pl-warn">nog bij te boeken</span> }
                         </span>
                         <span class="wk-td wk-td--wrap pl-cell" role="cell">
                           @switch (pay?.state) {
                             @case ('due') { <span class="pl-main pl-warn pl-nw">{{ pay!.nowEur | eur: 0 }} nu</span>@if (pay!.laterEur > 0) { <span class="pl-sub pl-nw">{{ pay!.laterEur | eur: 0 }} later</span> } }
                             @case ('later') { <span class="pl-main">Niets nu</span><span class="pl-sub pl-nw">{{ pay!.laterEur | eur: 0 }} later</span> }
                             @case ('paid') { <span class="pl-main pl-ok">Alles betaald</span> }
-                            @case ('concept') { <span class="pl-main pl-muted">—</span><span class="pl-sub">nog niet besteld</span> }
+                            @case ('concept') { <span class="pl-main pl-muted">—</span> }
                             @default { <span class="pl-main pl-muted">—</span> }
                           }
                         </span>
@@ -222,41 +248,60 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
       <div class="content pl pl--phone">
         <app-segmented variant="ios" class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
                        [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
-        <!-- The search and, on its right, the status filter as a round button over the native picker (no separate filter row: five rows stay in view). -->
+        <!-- The search, the Filters circle (badge = choices made there) and Track & trace. -->
         <div class="ios-search pl-isearch">
           <div class="ios-search__field">
             <app-icon name="search" [size]="17" />
-            <input type="search" data-page-search [placeholder]="smallPhone() ? 'Zoek container of PO' : 'Zoek container, PO of product'" aria-label="Inkooporders zoeken"
+            <input type="search" data-page-search placeholder="Zoek container of PO" aria-label="Inkooporders zoeken"
                    autocomplete="off" enterkeyhint="search" [value]="query()" (input)="query.set($any($event.target).value)" />
             @if (query()) {
               <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="16" /></button>
             }
           </div>
-          <span class="pl-filter" [class.pl-filter--on]="statusFilter() !== 'ALL'">
+          <button class="pl-filter" type="button" [class.pl-filter--on]="filterCount() > 0" aria-haspopup="dialog"
+                  [attr.aria-label]="filterCount() ? 'Filters, ' + filterCount() + ' aan' : 'Filters'" (click)="filtersOpen.set(true)">
             <app-icon name="filter" [size]="20" />
-            @if (statusFilter() !== 'ALL') { <span class="pl-filter__badge" aria-hidden="true">{{ filtered().length }}</span> }
-            <select class="pl-filter__native" aria-label="Filter op status" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
-              @for (chip of chips(); track chip.key) {
-                <option [value]="chip.key" [disabled]="chip.key !== 'ALL' && !chip.count && statusFilter() !== chip.key">{{ chip.label }}{{ chip.key !== 'ALL' && chip.count ? ' (' + chip.count + ')' : '' }}</option>
-              }
-            </select>
-          </span>
+            @if (filterCount()) { <span class="pl-filter__badge" aria-hidden="true">{{ filterCount() }}</span> }
+          </button>
+          <a class="pl-filter" routerLink="/purchasing/tracking" aria-label="Track &amp; trace" title="Track & trace"><app-icon name="globe" [size]="20" /></a>
         </div>
+        @if (ready()) {
+          @let tile = quick();
+          @if (tile.nowEur > 0 || tile.attention > 0 || statusFilter() === 'DUE' || statusFilter() === 'ATTENTION') {
+            <div class="pl-quick" role="group" aria-label="Snelfilters">
+              @if (tile.nowEur > 0 || statusFilter() === 'DUE') {
+                <button class="pl-qchip pl-qchip--warn" type="button" [attr.aria-pressed]="statusFilter() === 'DUE'" (click)="toggleQuick('DUE')">{{ tile.nowEur | eur: 0 }} nu te betalen <span aria-hidden="true">›</span></button>
+              }
+              @if (tile.attention > 0 || statusFilter() === 'ATTENTION') {
+                <button class="pl-qchip" type="button" [attr.aria-pressed]="statusFilter() === 'ATTENTION'" (click)="toggleQuick('ATTENTION')">Actie vereist <b>{{ tile.attention }}</b></button>
+              }
+            </div>
+          }
+        }
 
         @if (loadError(); as error) {
           <app-load-error [message]="error" [busy]="loading()" (retry)="reload()" />
         } @else if (loading()) {
           <div class="pl-loading" role="status" aria-label="Inkooporders laden"><app-skeleton kind="group" [rows]="5" /></div>
-        } @else if (!supplierSections().length) {
+        } @else if (!sections().length) {
           <ng-container *ngTemplateOutlet="emptyState" />
         } @else {
-          @for (group of supplierSections(); track group.supplierId) {
+          @for (section of sections(); track section.key) {
+            @let shut = isFolded(section.key);
             <section class="ios-section pl-section">
-              <div class="ios-section__head"><span class="pl-supplier" role="heading" aria-level="2">{{ group.name }}</span><span class="ios-section__trail">{{ group.rows.length }}</span></div>
+              <div class="ios-section__head">
+                @if (canFold()) {
+                  <h2><button class="pl-shead" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section.key)">{{ section.label }}<app-icon name="chevron-down" [size]="14" /></button></h2>
+                } @else {
+                  <h2>{{ section.label }}</h2>
+                }
+                <span class="ios-section__trail">{{ section.rows.length }}</span>
+              </div>
+              @if (!shut) {
               <div class="ios-group">
-                @for (row of group.rows; track row.order.id) {
+                @for (row of section.rows; track row.order.id) {
                   @let pay = paymentOf(row);
-                  @let trail = trailOf(row);
+                  @let mark = markOf(row.order.supplierId);
                   <div class="swipe pl-swipe" role="none"
                        [animate.leave]="leavingId() === row.order.id ? 'mo-leave' : ''"
                        [class.swipe--open]="rowOpenSide(row.order.id) === 'end'"
@@ -282,18 +327,15 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
                        (click)="blockWhenSwiped($event)">
                       <span class="ios-cell__body">
                         <span class="pl-ptitle">{{ containerName(row.order) }}</span>
-                        <span class="pl-psub">{{ subLine(row) }}@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
+                        <span class="pl-psub pl-pwho"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-pwho__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span><span class="pl-pwho__facts">&nbsp;· {{ phoneContainer(row.order.containerType) }}@if (fillOf(row); as fill) { · <span [class]="'pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
                         @if (row.attention?.length) {
                           <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ keepEuro(row.attention!.join(' · ')) }}</span></span>
                         }
                       </span>
                       <span class="ios-cell__trail pl-ptrail">
                         <span class="pl-ptotal">{{ row.costing.totals.totalEur | eur: 0 }}</span>
-                        <span class="wk-pill" [class]="statusTone(row.order.status)">{{ statusLabel(row.order.status) }}</span>
-                        @if (trail.due) { <span class="pl-pline pl-warn">{{ pay!.nowEur | eur: 0 }} nu</span> } @else {
-                          @let day = dayParts(trail.text);
-                          <span class="pl-pline pl-pline--day">{{ day.lead }}<span class="pl-nw">{{ day.day }}</span></span>
-                        }
+                        @if (pay?.state === 'due') { <span class="pl-pline pl-warn">{{ pay!.nowEur | eur: 0 }} nu</span> }
+                        @else { <span class="pl-pline">{{ planningOf(row) }}</span> }
                       </span>
                     </a>
                     @if (row.order.status !== 'ONTVANGEN') {
@@ -313,6 +355,7 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
                   </div>
                 }
               </div>
+              }
             </section>
           }
         }
@@ -326,10 +369,10 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
           <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">Zoek op herkenbare naam, PO-nummer, leverancier of product.</p>
           <button [class]="desktop.active() ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="query.set('')">Zoekopdracht wissen</button>
         </div>
-      } @else if (statusFilter() !== 'ALL') {
+      } @else if (filterCount()) {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
-          <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">Niets met deze status</h2>
-          <button [class]="desktop.active() ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="statusFilter.set('ALL')">Alle tonen</button>
+          <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">Niets met deze filters</h2>
+          <button [class]="desktop.active() ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Alle tonen</button>
         </div>
       } @else if (archiveTab()) {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
@@ -350,6 +393,51 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
     @if (rowMenu(); as menu) {
       <app-context-menu class="pl-menu" [title]="containerName(menu.row.order)" [items]="rowMenuItems(menu.row)" [anchor]="menu.anchor"
                         variant="ios" cancelLabel="Annuleren" (pick)="pickRowMenu($event, menu.row)" (closed)="rowMenu.set(null)" />
+    }
+
+    <!-- The phone's Filters: the quick filters of the desk tiles and the supplier, each as a list with a tick. -->
+    @if (filtersOpen()) {
+      <app-sheet variant="ios" title="Filters" (closed)="filtersOpen.set(false)">
+        <div body class="pl-fsheet">
+          @if (ready()) { <p class="pl-fcount" aria-live="polite"><strong>{{ filtered().length }}</strong> van {{ pile().length }}</p> }
+          <section class="ios-section">
+            <div class="ios-section__head"><h2>Tonen</h2></div>
+            <div class="ios-group" role="radiogroup" aria-label="Tonen">
+              @for (option of quickOptions(); track option.key) {
+                <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="statusFilter() === option.key" (click)="statusFilter.set(option.key)">
+                  <span class="ios-cell__body"><span class="ios-cell__title">{{ option.label }}</span></span>
+                  @if (ready()) { <span class="ios-cell__value" [class.pl-warn]="option.key === 'DUE' && option.warn">{{ option.value }}</span> }
+                  @if (statusFilter() === option.key) { <app-icon class="ios-cell__tick" name="tick" [size]="18" /> }
+                </button>
+              }
+            </div>
+          </section>
+          @if (supplierChoices().length > 1 || supplierFilter() !== null) {
+            <section class="ios-section">
+              <div class="ios-section__head"><h2>Leverancier</h2></div>
+              <div class="ios-group" role="radiogroup" aria-label="Leverancier">
+                <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="supplierFilter() === null" (click)="supplierFilter.set(null)">
+                  <span class="ios-cell__body"><span class="ios-cell__title">Alle leveranciers</span></span>
+                  @if (supplierFilter() === null) { <app-icon class="ios-cell__tick" name="tick" [size]="18" /> }
+                </button>
+                @for (supplier of supplierChoices(); track supplier.id) {
+                  @let mark = markOf(supplier.id);
+                  <button class="ios-cell pl-fsupplier" type="button" role="radio" [attr.aria-checked]="supplierFilter() === supplier.id" (click)="supplierFilter.set(supplier.id)">
+                    <span class="pl-mark pl-mark--lg" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span>
+                    <span class="ios-cell__body"><span class="ios-cell__title">{{ supplier.name }}</span></span>
+                    @if (supplierFilter() === supplier.id) { <app-icon class="ios-cell__tick" name="tick" [size]="18" /> }
+                  </button>
+                }
+              </div>
+            </section>
+          }
+        </div>
+        <div foot style="display:contents">
+          @if (filterCount()) { <button class="btn" type="button" (click)="clearFilters()">Filters wissen</button> }
+          <span class="spacer"></span>
+          <button class="btn btn--primary" type="button" (click)="filtersOpen.set(false)">Klaar</button>
+        </div>
+      </app-sheet>
     }
 
     @if (picking()) {
@@ -461,9 +549,8 @@ export class PurchaseList {
 
   readonly containerLabel = containerLabel;
   readonly containerName = containerName;
-  readonly statusTone = statusTone;
   readonly keepEuro = keepEuro;
-  readonly dayParts = dayParts;
+  readonly shortSupplier = shortSupplier;
   readonly desktop = inject(DesktopViewport);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
@@ -476,11 +563,12 @@ export class PurchaseList {
   readonly auth = inject(Auth);
 
   readonly orders = signal<PurchaseOrderView[]>([]);
-  readonly statusOptions: { key: string; label: string }[] = [
-    { key: 'ALL', label: 'Alle' }, { key: 'CONCEPT', label: 'Concept' }, { key: 'BESTELD', label: 'Besteld' },
-    { key: 'ONDERWEG', label: 'Vertrokken' }, { key: 'ONTVANGEN', label: 'Ontvangen' }, { key: 'ATTENTION', label: 'Actie vereist' },
-  ];
-  readonly statusFilter = signal('ALL');
+  /** The quick filter behind the tiles (desk) and the Filters sheet (phone). */
+  readonly statusFilter = signal<QuickFilter>('ALL');
+  /** One supplier, or all (null). */
+  readonly supplierFilter = signal<number | null>(null);
+  /** The phone's Filters sheet. */
+  readonly filtersOpen = signal(false);
   /** The drawer under the working list. */
   readonly archiveTab = signal(false);
   readonly activeOrders = computed(() => this.orders().filter((row) => !row.order.archivedAt));
@@ -496,82 +584,99 @@ export class PurchaseList {
   readonly query = signal('');
   /** The current tab's containers. */
   readonly pile = computed(() => this.archiveTab() ? this.archivedOrders() : this.activeOrders());
-  private readonly searched = computed(() => {
+  /** The pile after the search and the supplier: what the tiles count. */
+  private readonly scoped = computed(() => {
     const query = this.query();
-    return this.pile().filter((row) => matchesQuery(row, this.supplierName(row.order.supplierId), query));
-  });
-  private readonly statusCounts = computed(() => {
-    const counts = new Map<string, number>();
-    let attention = 0;
-    for (const row of this.searched()) {
-      counts.set(row.order.status, (counts.get(row.order.status) ?? 0) + 1);
-      if (row.attention?.length) attention++;
-    }
-    counts.set('ATTENTION', attention);
-    return counts;
+    const supplier = this.supplierFilter();
+    return this.pile().filter((row) => (supplier === null || row.order.supplierId === supplier)
+      && matchesQuery(row, this.supplierName(row.order.supplierId), query));
   });
   readonly filtered = computed(() => {
     const key = this.statusFilter();
-    const pile = this.searched();
-    const rows = key === 'ALL' ? pile
-      : key === 'ATTENTION' ? pile.filter((row) => row.attention?.length)
-      : pile.filter((row) => row.order.status === key);
-    /* Newest first: the order you placed this week is the one you want. */
-    return rows.slice().sort((a, b) => b.order.orderDate.localeCompare(a.order.orderDate)
-      || (b.order.id ?? 0) - (a.order.id ?? 0));
+    const rows = this.scoped();
+    if (key === 'ALL') return rows;
+    if (key === 'ATTENTION') return rows.filter((row) => row.attention?.length);
+    if (key === 'DUE') return rows.filter((row) => this.paymentOf(row)?.state === 'due');
+    return rows.filter((row) => row.order.status === key);
   });
 
-  /** One block per supplier, ordered by whoever has the newest order; with what the block still asks now. */
-  readonly supplierSections = computed(() => {
-    const groups = new Map<number, { supplierId: number; name: string; rows: PurchaseOrderView[]; sums: { nowEur: number; laterEur: number } }>();
-    for (const row of this.filtered()) {
-      const id = row.order.supplierId;
-      let group = groups.get(id);
-      if (!group) {
-        group = { supplierId: id, name: this.supplierName(id), rows: [], sums: { nowEur: 0, laterEur: 0 } };
-        groups.set(id, group);
-      }
-      group.rows.push(row);
-    }
-    for (const group of groups.values()) group.sums = groupSums(group.rows.map((row) => this.paymentOf(row)));
-    return [...groups.values()];
-  });
+  /** One section per stage (Onderweg, Besteld, Calculaties, Ontvangen), with what it still asks now. */
+  readonly sections = computed(() => stageSections(this.filtered()).map((section) => ({
+    ...section, nowEur: groupSums(section.rows.map((row) => this.paymentOf(row))).nowEur,
+  })));
 
   /** The Betaling column: the same open container amounts as Kosten & bank's Te betalen (F10). */
   private readonly payments = computed(() => { const rows = this.orders(); return listPayments(rows, containerPayables(rows)); });
   paymentOf(row: PurchaseOrderView): ListPayment | undefined { return this.payments().get(row.order.id); }
-  readonly shownSums = computed(() => groupSums(this.filtered().map((row) => this.paymentOf(row))));
 
-  /** Status chips with their counts; they follow the search. */
-  readonly chips = computed(() => this.statusOptions.map((option) => ({
-    ...option, count: option.key === 'ALL' ? this.searched().length : this.statusCounts().get(option.key) ?? 0,
-  })));
+  /** The tiles' figures; they follow the search and the supplier, not the quick filter itself. */
+  readonly quick = computed(() => {
+    const rows = this.scoped();
+    const sums = groupSums(rows.map((row) => this.paymentOf(row)));
+    const onderweg = rows.filter((row) => row.order.status === 'ONDERWEG');
+    return {
+      nowEur: sums.nowEur, laterEur: sums.laterEur, all: rows.length,
+      due: rows.filter((row) => this.paymentOf(row)?.state === 'due').length,
+      onderweg: onderweg.length, next: nextArrival(onderweg.map((row) => row.order)),
+      attention: rows.filter((row) => row.attention?.length).length,
+    };
+  });
+  /** Pressing a pressed tile shows everything again. */
+  toggleQuick(key: QuickFilter): void {
+    this.statusFilter.set(this.statusFilter() === key ? 'ALL' : key);
+  }
+  /** The phone sheet's rows: the tiles as a list. */
+  readonly quickOptions = computed(() => {
+    const tile = this.quick();
+    const euro = euro0(tile.nowEur);
+    return [
+      { key: 'ALL' as const, label: 'Alles', value: String(tile.all), warn: false },
+      { key: 'DUE' as const, label: 'Nu te betalen', value: euro, warn: tile.nowEur > 0 },
+      { key: 'ONDERWEG' as const, label: 'Onderweg', value: String(tile.onderweg), warn: false },
+      { key: 'ATTENTION' as const, label: 'Actie vereist', value: String(tile.attention), warn: false },
+    ];
+  });
+  /** Suppliers that have orders (either tab), by name. */
+  readonly supplierChoices = computed(() => {
+    const ids = new Set(this.orders().map((row) => row.order.supplierId));
+    return [...ids].map((id) => ({ id, name: this.supplierName(id) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'nl-BE'));
+  });
+  readonly filterCount = computed(() => (this.statusFilter() !== 'ALL' ? 1 : 0) + (this.supplierFilter() !== null ? 1 : 0));
+  clearFilters(): void {
+    this.statusFilter.set('ALL');
+    this.supplierFilter.set(null);
+  }
+
   readonly tabOptions = computed<SegmentOption[]>(() => [
     { id: 'active', label: 'Inkooporders', count: this.ready() ? this.activeOrders().length : null },
     { id: 'archive', label: 'Archief', count: this.ready() ? this.archivedOrders().length : null },
   ]);
   readonly deskSubtitle = computed(() => this.ready() ? `${this.activeOrders().length} containercalculaties` : NOT_KNOWN_YET);
-  /** The phone's large-title caption: the count and what is due now; with a search or filter, what shows of how many. */
+  /** The phone's large-title caption: what is due now on this tab, else the count; with a search or filter, what shows of how many. */
   readonly phoneCaption = computed(() => {
     if (!this.ready()) return NOT_KNOWN_YET;
-    const narrowed = this.query().trim() !== '' || this.statusFilter() !== 'ALL';
-    const now = narrowed ? this.shownSums().nowEur : groupSums(this.pile().map((row) => this.paymentOf(row))).nowEur;
-    const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(now);
-    const head = narrowed ? `${this.filtered().length} van ${this.pile().length}`
-      : this.archiveTab() ? `${this.archivedOrders().length} in het archief` : `${this.activeOrders().length} containercalculaties`;
-    return now > 0 ? `${head} · ${euro} ${narrowed ? 'nu' : 'nu te betalen'}` : head;
+    if (this.query().trim() !== '' || this.filterCount()) return `${this.filtered().length} van ${this.pile().length}`;
+    const now = groupSums(this.pile().map((row) => this.paymentOf(row))).nowEur;
+    if (now > 0) return `${euro0(now)} nu te betalen`;
+    return this.archiveTab() ? `${this.archivedOrders().length} in het archief` : `${this.activeOrders().length} containers`;
   });
 
-  /** '{PO} · {maker} · {orderdatum}': the PO number only when the title is a name, the maker only when known (F12). */
-  subLine(row: PurchaseOrderView): string {
-    const parts = [containerNumberHint(containerName(row.order), row.order.number), row.createdBy?.displayName || null,
-      new DateNlPipe().transform(row.order.orderDate)];
-    return parts.filter(Boolean).join(' · ');
+  /** The PO number under the name, only when the name is not the number (F12). */
+  poHint(row: PurchaseOrderView): string | null { return containerNumberHint(containerName(row.order), row.order.number) || null; }
+  /** What left the row (full supplier, maker, order day) as its tooltip. */
+  rowTitle(row: PurchaseOrderView): string {
+    return [this.supplierName(row.order.supplierId), row.order.number, row.createdBy?.displayName ? `door ${row.createdBy.displayName}` : null,
+      `besteld ${new DateNlPipe().transform(row.order.orderDate)}`, statusLine(row.order)].filter(Boolean).join(' · ');
   }
-  statusLineOf(row: PurchaseOrderView): string { return statusLine(row.order); }
-  trailOf(row: PurchaseOrderView): { text: string; due: boolean } { return phoneTrail(row.order, this.paymentOf(row)); }
+  planningOf(row: PurchaseOrderView): string { return planningLine(row.order); }
+  markOf(supplierId: number): { initials: string; color: string } { return supplierMark(supplierId, this.supplierName(supplierId)); }
   shortContainer(type: string | null | undefined): string {
     return CONTAINER_TYPES.find((option) => option.value === type)?.shortLabel ?? containerLabel(type);
+  }
+  /** The phone row's size: '40 ft' (the desk's Lading and the detail keep 'HQ'). */
+  phoneContainer(type: string | null | undefined): string {
+    return this.shortContainer(type).split(' ').slice(0, 2).join(' ');
   }
   /** The fill as the desk shows it: none for a container priced delivered duty paid (no own loading). */
   fillOf(row: PurchaseOrderView): { pct: number; tone: string } | null {
@@ -604,8 +709,6 @@ export class PurchaseList {
 
   /** Up to 1100px wide the toolbar is tight: the search gets a shorter placeholder so neither it nor the title is cut (N10). */
   readonly compactBar = signal(false);
-  /** Phones under 375px: 'Zoek container, PO of product' would lose its last letters, so the phone search reads like the compact desk. */
-  readonly smallPhone = signal(false);
 
   constructor() {
     this.readSearch(this.route.snapshot.queryParamMap);
@@ -615,14 +718,14 @@ export class PurchaseList {
       filter((_, index) => index > 0 && (this.router.currentNavigation()?.extras.info as { nav?: string } | undefined)?.nav === 'replace'),
       takeUntilDestroyed(),
     ).subscribe((params) => {
-      this.statusFilter.set('ALL');
+      this.clearFilters();
       this.showArchive(false);
       this.openRow.set(null);
       this.readSearch(params);
     });
     if (typeof matchMedia === 'function') {
       const destroyRef = inject(DestroyRef);
-      for (const [query, target] of [['(max-width: 1100px)', this.compactBar], ['(max-width: 374px)', this.smallPhone]] as const) {
+      for (const [query, target] of [['(max-width: 1100px)', this.compactBar]] as const) {
         const media = matchMedia(query);
         const follow = (): void => target.set(media.matches);
         follow();
@@ -851,10 +954,12 @@ export class PurchaseList {
   /** Openen names the container in a line (N11); Archiveren or Terugzetten; Verwijderen… unless received. */
   rowMenuItems(row: PurchaseOrderView): ContextMenuItem[] {
     const order = row.order;
-    const total = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(row.costing.totals.totalEur);
+    const total = euro0(row.costing.totals.totalEur);
     const received = order.status === 'ONTVANGEN' && order.receivedOn ? ` · ontvangen ${new DateNlPipe().transform(order.receivedOn)}` : '';
+    const maker = row.createdBy?.displayName ? ` · ${row.createdBy.displayName}` : '';
+    const po = containerNumberHint(containerName(order), order.number) ? ` · ${order.number}` : '';
     const items: ContextMenuItem[] = [
-      { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: `${this.supplierName(order.supplierId)} · ${this.statusLabel(order.status)} · ${total}${received}` },
+      { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: `${this.supplierName(order.supplierId)}${po}${maker} · besteld ${new DateNlPipe().transform(order.orderDate)} · ${this.statusLabel(order.status)} · ${total}${received}` },
       { id: 'archive', label: order.archivedAt ? 'Terugzetten uit archief' : 'Archiveren', iconName: order.archivedAt ? 'restore' : 'archive',
         hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief', disabled: this.archivingOrderId() !== null },
     ];
@@ -1024,20 +1129,30 @@ export class PurchaseList {
     }
   }
 
-  /* ---- supplier groups folded shut, remembered on this device ---------- */
-  private readonly foldedIds = signal<Set<number>>(new Set());
-  private static readonly FOLD_KEY = 'enrosed.inkoop.folded';
-  folded(supplierId: number): boolean { return this.foldedIds().has(supplierId); }
-  toggleFold(supplierId: number): void {
-    const next = new Set(this.foldedIds());
-    if (next.has(supplierId)) next.delete(supplierId); else next.add(supplierId);
-    this.foldedIds.set(next);
-    try { localStorage.setItem(PurchaseList.FOLD_KEY, JSON.stringify([...next])); } catch { /* a convenience: without storage the fold lasts this visit */ }
+  /* ---- stage sections folded shut, remembered per tab on this device; a search or quick filter shows them all ---- */
+  private readonly foldChoices = signal<Record<string, boolean>>({});
+  private static readonly FOLD_KEY = 'enrosed.inkoop.stages';
+  readonly canFold = computed(() => this.query().trim() === '' && this.statusFilter() === 'ALL');
+  private foldId(key: StageKey): string { return (this.archiveTab() ? 'archive:' : 'active:') + key; }
+  isFolded(key: StageKey): boolean {
+    if (!this.canFold()) return false;
+    const choice = this.foldChoices()[this.foldId(key)];
+    if (choice !== undefined) return choice;
+    /* Received history stays shut on the working list once it is more than a few rows. */
+    return key === 'ONTVANGEN' && !this.archiveTab()
+      && (this.sections().find((section) => section.key === 'ONTVANGEN')?.rows.length ?? 0) > 3;
+  }
+  toggleFold(key: StageKey): void {
+    const next = { ...this.foldChoices(), [this.foldId(key)]: !this.isFolded(key) };
+    this.foldChoices.set(next);
+    try { localStorage.setItem(PurchaseList.FOLD_KEY, JSON.stringify(next)); } catch { /* a convenience: without storage the fold lasts this visit */ }
   }
   private restoreFolds(): void {
     try {
-      const raw = JSON.parse(localStorage.getItem(PurchaseList.FOLD_KEY) ?? '[]');
-      if (Array.isArray(raw)) this.foldedIds.set(new Set(raw.filter((id): id is number => Number.isInteger(id))));
+      const raw: unknown = JSON.parse(localStorage.getItem(PurchaseList.FOLD_KEY) ?? '{}');
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        this.foldChoices.set(Object.fromEntries(Object.entries(raw).filter(([, value]) => typeof value === 'boolean')) as Record<string, boolean>);
+      }
     } catch { /* nothing remembered */ }
   }
 

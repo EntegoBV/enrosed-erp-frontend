@@ -1,17 +1,28 @@
 /*
- * The Verkoop list on the Inkoop recipe (2026-10-19): what a row, a customer
- * group and the subbar say beyond the document itself. The money reads the
- * receivable the component hands in (finance's invoiceReceivable), so the
- * list never disagrees with Kosten & bank. Pure and node-tested: type-only
- * imports.
+ * The Verkoop list (Overzicht-rust, 2026-12-10): four tabs, rows flat inside
+ * status sections with the customer as the row title, summary tiles instead
+ * of chips. The money reads the receivable the component hands in (finance's
+ * invoiceReceivable), so the list never disagrees with Kosten & bank. Pure:
+ * type-only imports.
  */
 import type { SalesOrder, SalesOrderView } from '../../core/api/models';
 import type { SalesContainerGroup, SalesContainerStatus, SalesListEntry, SalesSplitGroup } from './sales-list-groups';
 
-export type SalesTab = 'OFFERTE' | 'FACTUUR' | 'ARCHIEF';
-export type SalesScope = 'STANDARD' | 'PARTNER' | 'ALL';
+export type SalesTab = 'OFFERTE' | 'FACTUUR' | 'PARTNER' | 'ARCHIEF';
 /** Within Facturen: everything, only invoices, or only credit notes. */
 export type SalesDocsFilter = 'all' | 'f' | 'cn';
+
+/**
+ * The tab an address asks for. Old links keep working: scope=PARTNER (any tab but Archief) is Partners,
+ * scope ALL/STANDARD with tab=FACTUUR is Facturen; lower-case and plural words are read too.
+ */
+export function tabOfAddress(tab: string | null, scope: string | null): SalesTab | null {
+  const raw = (tab ?? '').trim().toUpperCase();
+  const word = ({ OFFERTES: 'OFFERTE', FACTUREN: 'FACTUUR', PARTNERS: 'PARTNER' } as Record<string, string>)[raw] ?? raw;
+  if (word === 'ARCHIEF') return 'ARCHIEF';
+  if (word === 'PARTNER' || (scope ?? '').toUpperCase() === 'PARTNER') return 'PARTNER';
+  return word === 'FACTUUR' || word === 'OFFERTE' ? word : null;
+}
 
 /** What finance knows of a document's money (invoiceReceivable): the list reads only these. */
 export interface ListReceivable { receivedEur: number; remainingEur: number; creditEur: number }
@@ -114,48 +125,170 @@ export function listMoney(rows: readonly SalesOrderView[], receivableOf: (row: S
   return { openEur: open / 100, overdueEur: overdue / 100, overdueCount, tegoedEur: tegoed / 100, offerEur: offer / 100 };
 }
 
-/** One block per customer: its entries in list order (newest first), how many documents and what it still owes. */
-export interface SalesCustomerSection {
-  /** The customer id; 0 for documents without one. Also the fold key. */
-  id: number;
-  name: string;
-  entries: SalesListEntry[];
-  /** Documents in the block, the members of a partner container or split order included. */
-  count: number;
-  money: ListMoney;
-}
-
 /** The documents an entry stands for. */
 export function entryRows(entry: SalesListEntry): readonly SalesOrderView[] {
   return entry.kind === 'DOCUMENT' ? [entry.row] : entry.rows;
 }
 
-/** Whose entry it is: both group kinds are already keyed per customer (sales-list-groups). */
-export function entryCustomerId(entry: SalesListEntry): number | null {
-  if (entry.kind === 'PARTNER_CONTAINER') return entry.customerId;
-  return entryRows(entry)[0]?.order.customerId ?? null;
+/* ---- status sections (Overzicht-rust) ------------------------------------------------------------------------- */
+
+export type SectionKey = 'ACTIE' | 'WEBSITE' | 'CONCEPT' | 'VERSTUURD' | 'GEACCEPTEERD' | 'AFGESLOTEN'
+  | 'VERVALLEN' | 'OPEN' | 'CREDIT' | 'BETAALD' | 'GEANNULEERD'
+  | 'CONTAINERS' | 'LOSSE' | 'A_OFFERTES' | 'A_FACTUREN' | 'A_PARTNERS';
+
+/** Each tab's sections in their order; a section shows only when it has rows. */
+export const TAB_SECTIONS: Record<SalesTab, readonly { key: SectionKey; label: string }[]> = {
+  OFFERTE: [{ key: 'ACTIE', label: 'Actie vereist' }, { key: 'WEBSITE', label: 'Websitebestellingen' }, { key: 'CONCEPT', label: 'Concept' },
+    { key: 'VERSTUURD', label: 'Verstuurd' }, { key: 'GEACCEPTEERD', label: 'Geaccepteerd' }, { key: 'AFGESLOTEN', label: 'Afgesloten' }],
+  FACTUUR: [{ key: 'VERVALLEN', label: 'Vervallen' }, { key: 'OPEN', label: 'Nog te ontvangen' }, { key: 'CONCEPT', label: 'Concept' },
+    { key: 'CREDIT', label: 'Creditnota’s' }, { key: 'BETAALD', label: 'Betaald' }, { key: 'GEANNULEERD', label: 'Geannuleerd' }],
+  PARTNER: [{ key: 'CONTAINERS', label: 'Containers' }, { key: 'LOSSE', label: 'Losse documenten' }],
+  ARCHIEF: [{ key: 'A_OFFERTES', label: 'Offertes' }, { key: 'A_FACTUREN', label: 'Facturen' }, { key: 'A_PARTNERS', label: 'Partners' }],
+};
+
+/** What the component knows of a row beyond the document: the amber line, the website queue, the partner purpose. */
+export interface SectionFacts { needsAction: boolean; website: boolean; partner: boolean }
+
+/** Where a quote stands; the first that applies wins. */
+export function offerSection(order: Pick<SalesOrder, 'status'>, facts: Pick<SectionFacts, 'needsAction' | 'website'>): SectionKey {
+  if (facts.needsAction) return 'ACTIE';
+  if (facts.website) return 'WEBSITE';
+  switch (order.status) {
+    case 'CONCEPT': return 'CONCEPT';
+    case 'VERZONDEN': case 'UITGEREIKT': case 'BEKEKEN': case 'WIJZIGING_GEVRAAGD': return 'VERSTUURD';
+    case 'GEACCEPTEERD': case 'BETAALD': return 'GEACCEPTEERD';
+    default: return 'AFGESLOTEN';
+  }
 }
 
-/** Call on the grouped, filtered list: the customer whose newest document comes first leads. */
-export function customerSections(entries: readonly SalesListEntry[], nameOf: (customerId: number | null) => string,
-  receivableOf: (row: SalesOrderView) => ListReceivable, today: string): SalesCustomerSection[] {
-  const sections = new Map<number, SalesCustomerSection>();
+/** Where an invoice or credit note stands: overdue, open, concept, credit notes, settled, cancelled. */
+export function invoiceSection(order: Pick<SalesOrder, 'docType' | 'status'>, pay: Pick<PaymentCell, 'state' | 'overdue'>): SectionKey {
+  if (order.status === 'CONCEPT') return 'CONCEPT';
+  if (docTypeOf(order) === 'CREDITNOTA') return 'CREDIT';
+  if (CLOSED.has(order.status)) return 'GEANNULEERD';
+  if (pay.state === 'open') return pay.overdue ? 'VERVALLEN' : 'OPEN';
+  return 'BETAALD';
+}
+
+/** The archive by kind of document. */
+export function archiveSection(order: Pick<SalesOrder, 'docType'>, partner: boolean): SectionKey {
+  return partner ? 'A_PARTNERS' : docTypeOf(order) === 'OFFERTE' ? 'A_OFFERTES' : 'A_FACTUREN';
+}
+
+/** A section: 'Vervallen · 3' on the left, its money on the right; folded by default when it is history. */
+export interface SalesSection {
+  key: SectionKey;
+  label: string;
+  entries: SalesListEntry[];
+  /** Documents in the section, the members of a container or split order included. */
+  count: number;
+  /** The section's sum: what is open on the open sections, else the total; null when it says nothing. */
+  money: { text: string; warn: boolean; hint: string } | null;
+  foldByDefault: boolean;
+}
+
+/** Newest first: the document date, then the id (a later document of the same day). */
+export function newestFirst(a: SalesOrderView, b: SalesOrderView): number {
+  const left = a.order.orderDate ?? '', right = b.order.orderDate ?? '';
+  return left !== right ? (left < right ? 1 : -1) : b.order.id - a.order.id;
+}
+
+function newestOf(rows: readonly SalesOrderView[]): SalesOrderView | null {
+  return rows.reduce<SalesOrderView | null>((best, row) => (!best || newestFirst(row, best) < 0 ? row : best), null);
+}
+
+/** A credit note's total counts against the sum. */
+const signedTotal = (row: SalesOrderView): number => (docTypeOf(row.order) === 'CREDITNOTA' ? -1 : 1) * (row.priced?.totals?.total ?? 0);
+
+function sectionMoney(tab: SalesTab, key: SectionKey, rows: readonly SalesOrderView[],
+  receivableOf: (row: SalesOrderView) => ListReceivable, today: string): SalesSection['money'] {
+  if (tab === 'ARCHIEF' || key === 'AFGESLOTEN' || key === 'GEANNULEERD') return null;
+  const money = listMoney(rows, receivableOf, today);
+  if (key === 'VERVALLEN' || key === 'OPEN' || ((key === 'CONTAINERS' || key === 'LOSSE') && money.openEur > 0)) {
+    return money.openEur > 0 ? { text: `${wholeEuro(money.openEur)} open`, warn: money.overdueEur > 0, hint: 'Nog te ontvangen, incl. btw' } : null;
+  }
+  if (key === 'CREDIT') return money.tegoedEur > 0 ? { text: `${wholeEuro(money.tegoedEur)} tegoed`, warn: false, hint: 'Open tegoed, incl. btw' } : null;
+  const total = rows.filter((row) => !CLOSED.has(row.order.status)).reduce((sum, row) => sum + cents(signedTotal(row)), 0) / 100;
+  return total !== 0 ? { text: total < 0 ? `− ${wholeEuro(-total)}` : wholeEuro(total), warn: false, hint: 'Totaal excl. btw' } : null;
+}
+
+/**
+ * The grouped, filtered list (newest first) cut into the tab's sections. A container or split order goes where its
+ * most pressing member goes. On Partners the containers with money open lead, then the newest.
+ */
+export function buildSections(tab: SalesTab, entries: readonly SalesListEntry[], sectionOf: (row: SalesOrderView) => SectionKey,
+  receivableOf: (row: SalesOrderView) => ListReceivable, today: string): SalesSection[] {
+  const order = TAB_SECTIONS[tab];
+  const rank = new Map(order.map((section, index) => [section.key, index]));
+  const buckets = new Map<SectionKey, SalesListEntry[]>();
   for (const entry of entries) {
-    const customerId = entryCustomerId(entry);
-    const id = customerId ?? 0;
-    let section = sections.get(id);
-    if (!section) {
-      section = { id, name: nameOf(customerId), entries: [], count: 0, money: listMoney([], receivableOf, today) };
-      sections.set(id, section);
-    }
-    section.entries.push(entry);
+    const key = tab === 'PARTNER' ? (entry.kind === 'PARTNER_CONTAINER' ? 'CONTAINERS' : 'LOSSE')
+      : entryRows(entry).map(sectionOf).reduce((best, key) => ((rank.get(key) ?? 99) < (rank.get(best) ?? 99) ? key : best));
+    const bucket = buckets.get(key) ?? [];
+    bucket.push(entry);
+    buckets.set(key, bucket);
   }
-  for (const section of sections.values()) {
-    const rows = section.entries.flatMap((entry) => entryRows(entry));
-    section.count = rows.length;
-    section.money = listMoney(rows, receivableOf, today);
+  const containers = buckets.get('CONTAINERS');
+  if (containers) {
+    const openOf = (entry: SalesListEntry): boolean => listMoney(entryRows(entry), receivableOf, today).openEur > 0;
+    containers.sort((a, b) => Number(openOf(b)) - Number(openOf(a))
+      || newestFirst(newestOf(entryRows(a))!, newestOf(entryRows(b))!));
   }
-  return [...sections.values()];
+  const sections: SalesSection[] = [];
+  for (const { key, label } of order) {
+    const bucket = buckets.get(key);
+    if (!bucket?.length) continue;
+    const rows = bucket.flatMap((entry) => [...entryRows(entry)]);
+    sections.push({ key, label, entries: bucket, count: tab === 'PARTNER' && key === 'CONTAINERS' ? bucket.length : rows.length,
+      money: sectionMoney(tab, key, rows, receivableOf, today),
+      foldByDefault: key === 'AFGESLOTEN' || key === 'GEANNULEERD' || (key === 'BETAALD' && rows.length > 5) || (tab === 'ARCHIEF' && sections.length > 0) });
+  }
+  return sections;
+}
+
+/** The tab's own word for a document kind: on Offertes none, on Facturen only when it is not a plain invoice. */
+export function shortKind(tab: SalesTab, kind: string): string {
+  const word = kind.startsWith('Creditnota') ? 'Creditnota' : kind === 'Voorschotfactuur' ? 'Voorschot' : kind === 'Verkoopfactuur' ? 'Factuur' : kind;
+  if (tab === 'OFFERTE') return kind === 'Offerte' ? '' : word;
+  if (tab === 'FACTUUR') return word === 'Factuur' ? '' : word;
+  return word;
+}
+
+/** '11/11' this year, '11/11/25' before. */
+export function shortDay(value: string | null | undefined, today: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
+  if (!match) return '';
+  return match[1] === today.slice(0, 4) ? `${match[3]}/${match[2]}` : `${match[3]}/${match[2]}/${match[1].slice(2)}`;
+}
+
+/** A server text with amounts in it: the euro sign never wraps away from its figure. */
+export function keepEuro(text: string): string {
+  return text.replace(/€ (?=[\d−-])/g, '€\u00a0');
+}
+
+/**
+ * The one fact under the status pill: the first that carries a tone (a website state, a delivery, 'vervalt' past
+ * due), else the first; the others go to the cell's tooltip.
+ */
+export function statusLine(parts: readonly LinePart[]): { shown: LinePart | null; rest: string | null } {
+  const shown = parts.find((part) => !!part.cls) ?? parts[0] ?? null;
+  const rest = parts.filter((part) => part !== shown).map((part) => part.text);
+  return { shown, rest: rest.length ? rest.join(' · ') : null };
+}
+
+/**
+ * A partner container in one pill: Concept while a member is not issued, then Open (Vervallen once past due),
+ * a credit note's tegoed, else what its members say together (containerPill). title: every member status.
+ */
+export function containerOnePill(entry: SalesContainerGroup, receivableOf: (row: SalesOrderView) => ListReceivable, today: string):
+  { label: string; cls: string; title: string } | null {
+  const money = listMoney(entry.rows, receivableOf, today);
+  const title = entry.summary.statuses.map((status) => `${status.count} ${status.label.toLocaleLowerCase('nl-BE')}${status.inactive ? ' (buiten totaal)' : ''}`).join(', ');
+  const pill = entry.summary.draftCount > 0 ? { label: 'Concept', cls: 'neutral' }
+    : money.openEur > 0 ? (money.overdueCount > 0 ? { label: 'Vervallen', cls: 'danger' } : { label: 'Open', cls: 'rose' })
+    : money.tegoedEur > 0 ? { label: 'Tegoed open', cls: 'gold' }
+    : containerPill(entry.summary.statuses);
+  return pill ? { ...pill, title } : null;
 }
 
 /** A status class of quote-status (statusOf, the web and delivery pills) as a kit tone. */
@@ -245,32 +378,21 @@ export function paymentCell(order: Pick<SalesOrder, 'docType' | 'status'>, money
   return openEur > 0 ? { state: 'open', openEur, receivedEur, overdue } : { state: 'settled', openEur: 0, receivedEur, overdue: false };
 }
 
-/** A status-line part that names a day: the phone shows it on the trail, not on the facts line. */
-const DAY_FACT = /^(geldig tot|vervalt) /;
-
 /**
- * The phone row. facts: the website and delivery facts, the muted line under
- * the number. trail: the third trailing line, '€ x open' (warn once overdue),
- * else '€ x tegoed' while a credit note still holds one (its pill says the
- * rest: never 'verrekend · afgehandeld' beside 'Afgehandeld'), else the day
- * of 'geldig tot' / 'vervalt'; amounts in trail euros. unshown: the day the
- * trail gives up for the open amount, for the menu's Openen hint.
+ * The phone row's one line under the total: '€ x open' (warn once overdue), else '€ x tegoed' while a credit note
+ * still holds one, else the status pill. unshown: the status facts the row leaves to the menu's Openen hint.
  */
 export interface PhoneLines {
-  facts: LinePart[];
-  trail: { kind: 'open' | 'credit' | 'day' | 'none'; text: string; overdue: boolean };
-  unshown: string | null;
+  trail: { kind: 'open' | 'credit' | 'pill'; text: string; overdue: boolean };
+  unshown: string[];
 }
 
 /** tegoedEur: what a credit note still holds (null on any other document). */
 export function phoneLines(parts: readonly LinePart[], pay: Pick<PaymentCell, 'state' | 'overdue' | 'openEur'>, tegoedEur: number | null): PhoneLines {
-  const facts = parts.filter((part) => !DAY_FACT.test(part.text));
-  const dated = parts.find((part) => DAY_FACT.test(part.text)) ?? null;
-  if (pay.state === 'open') return { facts, trail: { kind: 'open', text: `${trailEuro(pay.openEur)} open`, overdue: pay.overdue }, unshown: dated?.text ?? null };
-  if (pay.state === 'credit' && cents(tegoedEur) > 0) {
-    return { facts, trail: { kind: 'credit', text: `${trailEuro(tegoedEur!)} tegoed`, overdue: false }, unshown: dated?.text ?? null };
-  }
-  return { facts, trail: dated ? { kind: 'day', text: dated.text, overdue: dated.cls === 'danger' } : { kind: 'none', text: '', overdue: false }, unshown: null };
+  const unshown = parts.map((part) => part.text);
+  if (pay.state === 'open') return { trail: { kind: 'open', text: `${trailEuro(pay.openEur)} open`, overdue: pay.overdue }, unshown };
+  if (pay.state === 'credit' && cents(tegoedEur) > 0) return { trail: { kind: 'credit', text: `${trailEuro(tegoedEur!)} tegoed`, overdue: false }, unshown };
+  return { trail: { kind: 'pill', text: '', overdue: false }, unshown };
 }
 
 /* ---- the phone's partner-container and split-order heads (2026-10-20) ------------------------------------------ */
@@ -327,6 +449,12 @@ export function containerPill(statuses: readonly SalesContainerStatus[]): { labe
   return { label: best.label, cls: best.cls };
 }
 
+/** '3 facturen', or '4 documenten' once a credit note is among them. */
+export function containerCount(entry: SalesContainerGroup): string {
+  return entry.rows.some((row) => row.order.docType === 'CREDITNOTA')
+    ? countText(entry.rows.length, 'document', 'documenten') : countText(entry.rows.length, 'factuur', 'facturen');
+}
+
 /** What a container's head says beside its total: what its invoices hold, else a credit note's open tegoed, else one pill. */
 function containerStatus(entry: SalesContainerGroup, money: ListMoney): PhoneHead['status'] {
   if (money.openEur > 0) return { kind: 'open', text: `${trailEuro(money.openEur)} open`, cls: '', overdue: money.overdueCount > 0 };
@@ -336,11 +464,10 @@ function containerStatus(entry: SalesContainerGroup, money: ListMoney): PhoneHea
 }
 
 /** A partner container's head: '€ x open' while its invoices hold money, '€ x tegoed' while only a credit note does, else one pill. */
-export function containerHead(entry: SalesContainerGroup, receivableOf: (row: SalesOrderView) => ListReceivable, today: string,
+export function containerHead(entry: SalesContainerGroup, customer: string, receivableOf: (row: SalesOrderView) => ListReceivable, today: string,
   reasonsOf: (row: SalesOrderView) => readonly string[]): PhoneHead {
-  const credits = entry.rows.some((row) => row.order.docType === 'CREDITNOTA');
   return {
-    sub: `Partnercontainer · ${credits ? countText(entry.rows.length, 'document', 'documenten') : countText(entry.rows.length, 'factuur', 'facturen')}`,
+    sub: `${customer} · ${containerCount(entry)}`,
     total: signedTrail(entry.summary.totalEur),
     status: containerStatus(entry, listMoney(entry.rows, receivableOf, today)),
     attention: headAttention(entry.rows, reasonsOf),
@@ -361,7 +488,7 @@ export function splitHead(entry: SalesSplitGroup, reasonsOf: (row: SalesOrderVie
     : shippedCount ? { text: shippedCount >= parts ? 'Verzonden' : 'Deels verzonden', cls: 'ok' }
     : pieces > 0 ? { text: 'Leveringen gepland', cls: 'blue' } : null;
   return {
-    sub: `Gesplitste order · ${parts === 2 ? '2 delen' : `${parts} van 2 delen`}${pieces > 0 ? ` · ${new Intl.NumberFormat('nl-BE').format(pieces)} stuks` : ''}`,
+    sub: `gesplitst · ${parts === 2 ? '2 delen' : `${parts} van 2 delen`}`,
     total: signedTrail(entry.summary.totalEur),
     status: pill ? { kind: 'pill', ...pill, overdue: false } : null,
     attention: headAttention(entry.rows, reasonsOf),
@@ -411,12 +538,13 @@ export function documentSub(parts: { kind: string; date: string | null | undefin
 }
 
 /**
- * The phone's large-title caption: the tab's count, on Facturen with what
- * is still to receive; with a search or a filter, what shows of how many.
+ * The phone's large-title caption: the tab's count, on Facturen what is still to receive, on Partners what is
+ * open; with a search or a filter, what shows of how many.
  */
 export function listCaption(tab: SalesTab, shown: number, pile: number, narrowed: boolean, openEur: number): string {
   if (narrowed) return `${shown} van ${pile}${openEur > 0 ? ` · ${wholeEuro(openEur)} open` : ''}`;
   if (tab === 'OFFERTE') return countText(pile, 'offerte', 'offertes');
   if (tab === 'ARCHIEF') return `${pile} in het archief`;
+  if (tab === 'PARTNER') return countText(pile, 'container', 'containers') + (openEur > 0 ? ` · ${wholeEuro(openEur)} open` : '');
   return countText(pile, 'factuur', 'facturen') + (openEur > 0 ? ` · ${wholeEuro(openEur)} te ontvangen` : '');
 }

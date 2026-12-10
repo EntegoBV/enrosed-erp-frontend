@@ -1,6 +1,6 @@
 /*
- * The Inkoop list (Inkoop redesign I1, 2026-10-17): what a row and a group
- * say beyond the order itself. The payment column reads the same open
+ * The Inkoop list (Inkoop redesign I1, 2026-10-17; stage sections 2026-12-10):
+ * what a row and a section say beyond the order itself. The payment column reads the same open
  * container amounts as Kosten & bank's Te betalen (containerPayables of
  * finance/payables.ts, handed in), so the two never disagree. Pure and
  * node-tested: type-only imports.
@@ -42,7 +42,7 @@ export function listPayments(views: readonly PurchaseOrderView[],
   return out;
 }
 
-/** The sums of a set of rows' payment cells (a supplier group, the filtered list). */
+/** The sums of a set of rows' payment cells (a stage section, the tiles). */
 export function groupSums(payments: readonly (ListPayment | undefined)[]): { nowEur: number; laterEur: number } {
   let now = 0, later = 0;
   for (const payment of payments) {
@@ -95,12 +95,6 @@ export function fillTone(fillPercent: number, overflowCbm = 0): 'ok' | 'warn' | 
   return overflowCbm <= 0 && fillPercent >= 97 ? 'ok' : '';
 }
 
-/** The phone's third trailing line: what is due now, else the status day. */
-export function phoneTrail(order: Parameters<typeof statusLine>[0], payment: ListPayment | undefined): { text: string; due: boolean } {
-  if (payment?.state === 'due') return { text: '', due: true };
-  return { text: order.status === 'CONCEPT' ? 'calculatie' : statusLine({ ...order, stockBooked: null }), due: false };
-}
-
 /**
  * The phone's status line split before its day: 'verwacht ' + '20/11/2026'. The row lets the line break
  * there when a long container name needs the room, never inside the day. A line without a day stays whole.
@@ -114,4 +108,79 @@ export function dayParts(text: string): { lead: string; day: string } {
 /** A server text with amounts in it ('Betaling open: … (€ 4500,00)'): the euro sign never wraps away from its figure (N9). */
 export function keepEuro(text: string): string {
   return text.replace(/€ (?=[\d−-])/g, '€\u00a0');
+}
+
+/* ---- Overzicht-rust (2026-12-10): stages instead of suppliers, the supplier as a mark in the row ---- */
+
+/** The list's sections, in this order; each shows only when it has rows. */
+export type StageKey = 'ONDERWEG' | 'BESTELD' | 'CONCEPT' | 'ONTVANGEN';
+export const STAGE_ORDER: readonly { key: StageKey; label: string }[] = [
+  { key: 'ONDERWEG', label: 'Onderweg' }, { key: 'BESTELD', label: 'Besteld' },
+  { key: 'CONCEPT', label: 'Calculaties' }, { key: 'ONTVANGEN', label: 'Ontvangen' },
+];
+
+type StageOrder = Pick<PurchaseOrder, 'id' | 'status' | 'orderDate' | 'expectedArrival' | 'receivedOn' | 'shippedOn'>;
+
+/** Ascending with empty days last. */
+function ascDay(a: string | null | undefined, b: string | null | undefined): number {
+  if (!a) return b ? 1 : 0;
+  if (!b) return -1;
+  return a.localeCompare(b);
+}
+
+/** Within a stage: what comes next on top. Onderweg/Besteld by arrival, Calculaties newest, Ontvangen latest received. */
+export function stageCompare(a: StageOrder, b: StageOrder): number {
+  switch (a.status) {
+    case 'ONDERWEG': return ascDay(a.expectedArrival, b.expectedArrival) || ascDay(a.shippedOn, b.shippedOn) || a.id - b.id;
+    case 'BESTELD': return ascDay(a.expectedArrival, b.expectedArrival) || ascDay(a.orderDate, b.orderDate) || a.id - b.id;
+    case 'ONTVANGEN': return ascDay(b.receivedOn, a.receivedOn) || b.orderDate.localeCompare(a.orderDate) || b.id - a.id;
+    default: return b.orderDate.localeCompare(a.orderDate) || b.id - a.id;
+  }
+}
+
+/** Rows split into the stage sections (empty ones left out), each sorted. */
+export function stageSections<T extends { order: StageOrder }>(rows: readonly T[]): { key: StageKey; label: string; rows: T[] }[] {
+  return STAGE_ORDER.map((stage) => ({
+    ...stage,
+    rows: rows.filter((row) => row.order.status === stage.key).sort((a, b) => stageCompare(a.order, b.order)),
+  })).filter((section) => section.rows.length > 0);
+}
+
+/** 'dd/mm' of an ISO day, or null. */
+export function shortDay(value: string | null | undefined): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
+  return match ? `${match[3]}/${match[2]}` : null;
+}
+
+/** The Planning cell: one short line, the stage itself is the section head. */
+export function planningLine(order: Pick<PurchaseOrder, 'status' | 'orderDate' | 'expectedArrival' | 'shippedOn' | 'receivedOn'>): string {
+  const expected = shortDay(order.expectedArrival);
+  switch (order.status) {
+    case 'CONCEPT': return 'calculatie';
+    case 'BESTELD': return expected ? `verwacht ${expected}` : shortDay(order.orderDate) ? `besteld ${shortDay(order.orderDate)}` : 'besteld';
+    case 'ONDERWEG': return expected ? `verwacht ${expected}` : shortDay(order.shippedOn) ? `vertrokken ${shortDay(order.shippedOn)}` : 'vertrokken';
+    default: return shortDay(order.receivedOn) ? `ontvangen ${shortDay(order.receivedOn)}` : 'ontvangen';
+  }
+}
+
+/** The soonest expected arrival among the given orders, as 'dd/mm'. */
+export function nextArrival(orders: readonly Pick<PurchaseOrder, 'expectedArrival'>[]): string | null {
+  const days = orders.map((order) => order.expectedArrival).filter((day): day is string => !!day).sort();
+  return days.length ? shortDay(days[0]) : null;
+}
+
+/** Muted, non-status hues for the supplier mark; white text reads on each. */
+const MARK_HUES = ['#5b7c99', '#8a6d9e', '#6b8f71', '#a07a55', '#4f8a8b', '#9a6b7b', '#7a7f4e', '#6a6fa8'];
+
+/** A supplier's round mark: the first letters of its first two words, on a colour that stays with the supplier id. */
+export function supplierMark(id: number, name: string): { initials: string; color: string } {
+  const words = name.normalize('NFD').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  const initials = words.slice(0, 2).map((word) => word.charAt(0)).join('').toLocaleUpperCase('nl-BE') || '?';
+  const index = ((Number.isFinite(id) ? Math.trunc(id) : 0) % MARK_HUES.length + MARK_HUES.length) % MARK_HUES.length;
+  return { initials, color: MARK_HUES[index] };
+}
+
+/** The supplier in a row: its first two words (the full name goes in the title). */
+export function shortSupplier(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).join(' ');
 }

@@ -14,14 +14,14 @@ import { SalesMenuTrigger } from './sales-menu-trigger';
 import { isSalesMenuInteractiveChild } from './sales-menu-gesture';
 import type { PartnerContainerDeletionResult } from '../../core/api/partner-container-deletion-api';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, inject, signal, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { filter } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { SalesApi } from '../../core/api/sales-api';
-import { Country, Customer, LANGUAGES, QuoteStatus, SalesOrder, SalesOrderView } from '../../core/api/models';
+import { Country, Customer, LANGUAGES, SalesOrder, SalesOrderView } from '../../core/api/models';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { PageHeader } from '../../shared/page-header';
 import { WorkQueue } from '../../core/api/work-queue';
@@ -34,7 +34,7 @@ import type { MenuPoint } from '../../shared/context-menu-position';
 import { LoadError } from '../../shared/load-error';
 import { keyContext } from '../../shared/key-context';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { CbmPipe, DateNlPipe, EurPipe, NumPipe, PctPipe } from '../../shared/pipes';
+import { CbmPipe, EurPipe, NumPipe, PctPipe } from '../../shared/pipes';
 import { channelCode, channelLabel } from './sales-channels';
 import {
   actionNeeded, countsAsNewWebsiteItem, customerCanStillChange,
@@ -53,12 +53,16 @@ import {
   ROW_LONG_PRESS_SLOP_PX, RowSwipeSide, clampRowSwipeOffset, restingRowOffset,
   rowSwipeDecision,
 } from '../../shared/row-actions';
-import { dayParts, keepEuro } from '../purchasing/purchase-list-model';
 import {
-  containerHead, containerHint, countText, customerSections, documentSub, invoiceOverdue, listCaption, listMoney, matchesWords, paymentCell, phoneLines,
-  roundedAway, salesTone, splitHead, statusParts, trailEuro,
-  type LinePart, type PaymentCell, type PhoneHead, type PhoneLines, type SalesDocsFilter, type SalesScope, type SalesTab,
+  archiveSection, buildSections, containerCount, containerHead, containerHint, containerOnePill, countText, documentSub, invoiceOverdue, invoiceSection,
+  keepEuro, listCaption, listMoney, matchesWords, newestFirst, offerSection, paymentCell, phoneLines, roundedAway, salesTone, shortDay, shortKind,
+  splitHead, statusLine, statusParts, tabOfAddress, trailEuro, wholeEuro,
+  type LinePart, type PaymentCell, type PhoneHead, type PhoneLines, type SalesDocsFilter, type SalesSection, type SalesTab, type SectionKey,
 } from './sales-list-model';
+
+/** A summary tile (desk) or quick chip (phone); on: null for a plain tile, else whether its filter is on. */
+type TileId = 'ATTENTION' | 'WEBSITE' | 'OUTSTANDING' | 'VALUE' | 'TEGOED' | 'P_OPEN' | 'P_RECEIVED';
+interface SalesTile { id: TileId; label: string; value: string; sub: string | null; warn: boolean; on: boolean | null; hint: string | null }
 
 /**
  * The list's area stylesheet (Verkoop on the Inkoop recipe, 2026-10-19):
@@ -87,7 +91,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
-            EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet],
+            EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet],
   template: `
     <app-sales-list-styles />
     <app-page-header title="Verkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -96,14 +100,39 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                        [value]="docTab()" (changed)="switchTab($any($event))" />
         <div class="wk-search sl-search">
           <app-icon name="search" [size]="16" />
-          <input #searchField id="sales-search" type="search" data-page-search [placeholder]="compactBar() ? 'Zoek klant of nummer' : 'Zoek klant, factuur of container'"
+          <input #searchField id="sales-search" type="search" data-page-search [placeholder]="compactBar() ? 'Zoek' : 'Zoek klant of nummer'"
                  aria-label="Zoek klant, documentnummer of containerreferentie" autocomplete="off"
                  [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="escapeSearch($event)" />
           <kbd class="wk-kbd" aria-hidden="true">/</kbd>
           <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
         </div>
-        <button class="btn btn--primary btn--sm" type="button" (click)="startNew()">
-          @if (businessScope() === 'PARTNER') { Container kiezen } @else { <app-icon name="plus" [size]="16" />Nieuw }
+        @if (customersWithOrders().length > 1 || customerFilter() !== '') {
+          <span class="wk-chip sl-select" [class.is-on]="customerFilter() !== ''" [attr.title]="customerFilter() === '' ? null : activeCustomerLabel()">
+            <span class="sl-select__label">{{ customerFilter() === '' ? 'Klant' : activeCustomerLabel() }}</span><app-icon name="chevron-down" [size]="12" />
+            <select class="sl-select__native" aria-label="Filter op klant" [ngModel]="customerFilter()" (ngModelChange)="customerFilter.set($event)">
+              <option [ngValue]="''">Alle klanten</option>
+              @for (customer of customersWithOrders(); track customer.id) {
+                <option [ngValue]="customer.id">{{ customerLabel(customer.id) }}</option>
+              }
+            </select>
+          </span>
+        }
+        @if (docTab() === 'FACTUUR') {
+          <span class="wk-chip sl-select" [class.is-on]="docsFilter() !== 'all'">
+            <span class="sl-select__label">{{ docsFilter() === 'f' ? 'Facturen' : docsFilter() === 'cn' ? 'Creditnota’s' : 'Filter' }}</span><app-icon name="chevron-down" [size]="12" />
+            <select class="sl-select__native" aria-label="Facturen of creditnota’s" (change)="filterDocs($any($event.target).value)">
+              @for (option of docsOptions(); track option.id) {
+                <option [value]="option.id" [selected]="docsFilter() === option.id">{{ option.label }}@if (ready()) { ({{ option.count }}) }</option>
+              }
+            </select>
+          </span>
+        }
+        <!-- Up to 1100 px the button keeps its icon only: four tabs, the search and the chips need the room. -->
+        <button class="btn btn--primary btn--sm sl-new-btn" type="button" (click)="startNew()" [class.sl-new-btn--icon]="compactBar()"
+                [attr.aria-label]="compactBar() ? (docTab() === 'PARTNER' ? 'Container kiezen' : 'Nieuw') : null"
+                [attr.title]="compactBar() ? (docTab() === 'PARTNER' ? 'Container kiezen' : 'Nieuw (N)') : null">
+          @if (docTab() === 'PARTNER') { @if (compactBar()) { <app-icon name="purchase" [size]="16" /> } @else { Container kiezen } }
+          @else { <app-icon name="plus" [size]="16" />@if (!compactBar()) { Nieuw } }
         </button>
       }
     </app-page-header>
@@ -112,63 +141,32 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
     @if (desktop.active()) {
       <div class="content sl">
-        <!-- Soort verkoop, the status chips with their counts (they follow the search), the tab's own toggles, the customer;
-             at the end what the shown documents still hold. -->
-        <div #subbar class="wk-subbar sl-subbar">
-          <span class="wk-chip sl-select" [class.is-on]="businessScope() !== 'ALL'" [attr.title]="scopeHint()">
-            <span class="sl-select__label">{{ scopeLabel() }}</span><app-icon name="chevron-down" [size]="12" />
-            <select class="sl-select__native" aria-label="Soort verkoop" (change)="switchScope($any($event.target).value)">
-              <option value="ALL" [selected]="businessScope() === 'ALL'">Alles</option>
-              <option value="STANDARD" [selected]="businessScope() === 'STANDARD'">Reguliere verkoop</option>
-              <option value="PARTNER" [selected]="businessScope() === 'PARTNER'">Partnercontainers</option>
-            </select>
-          </span>
-          <div class="wk-chips" role="group" aria-label="Filter op status">
-            @for (chip of chips(); track chip.value) {
-              <button class="wk-chip" type="button" [attr.aria-pressed]="!attentionOnly() && filter() === chip.value"
-                      (click)="selectStatus(chip.value)">{{ chip.label }} @if (ready()) { <span class="wk-seg__count">{{ chip.count }}</span> }</button>
+        <!-- What the tab holds, as tiles; a tile with a filter narrows the list (pressed again: everything). -->
+        @if (ready() && (tiles().length || activeFilterCount())) {
+          <div class="sl-tiles" role="group" aria-label="Samenvatting">
+            @for (tile of tiles(); track tile.id) {
+              @if (tile.on !== null) {
+                <button class="sl-tile" type="button" [class.sl-tile--warn]="tile.warn" [attr.aria-pressed]="tile.on" [attr.title]="tile.hint" (click)="pickTile(tile.id)">
+                  <span class="sl-tile__label">{{ tile.label }}</span>
+                  <span class="sl-tile__value">{{ tile.value }}</span>
+                  @if (tile.sub) { <span class="sl-tile__sub" [class.sl-warn]="tile.warn">{{ tile.sub }}</span> }
+                </button>
+              } @else {
+                <div class="sl-tile sl-tile--plain" [attr.title]="tile.hint">
+                  <span class="sl-tile__label">{{ tile.label }}</span>
+                  <span class="sl-tile__value">{{ tile.value }}</span>
+                  @if (tile.sub) { <span class="sl-tile__sub">{{ tile.sub }}</span> }
+                </div>
+              }
             }
-            <button class="wk-chip" type="button" [class.tone-warn]="actionCount() > 0" [attr.aria-pressed]="attentionOnly()"
-                    [disabled]="!actionCount() && !attentionOnly()" (click)="pickAttention()">Actie vereist @if (ready()) { <span class="wk-seg__count">{{ actionCount() }}</span> }</button>
+            @if (activeFilterCount()) {
+              <span class="sl-tiles__end">
+                <span class="sl-muted">{{ rows().length }} van {{ pile().length }}</span>
+                <button class="wk-btn wk-btn--ghost wk-btn--sm sl-clear" type="button" (click)="clearFilters()">Filters wissen</button>
+              </span>
+            }
           </div>
-          @if (docTab() === 'OFFERTE' && (websiteRequests().length || ordersToTake().length || websiteOnly() || toTakeOnly())) {
-            <div class="wk-chips" role="group" aria-label="Websitebestellingen">
-              @if (websiteRequests().length || websiteOnly()) {
-                <button class="wk-chip" type="button" [attr.aria-pressed]="websiteOnly()" (click)="websiteOnly.set(!websiteOnly())">Website <span class="wk-seg__count">{{ websiteRequests().length }}</span></button>
-              }
-              @if (ordersToTake().length || toTakeOnly()) {
-                <button class="wk-chip" type="button" [attr.aria-pressed]="toTakeOnly()" (click)="toTakeOnly.set(!toTakeOnly())">In verwerking te nemen <span class="wk-seg__count">{{ ordersToTake().length }}</span></button>
-              }
-            </div>
-          } @else if (docTab() === 'FACTUUR') {
-            <div class="wk-chips" role="group" aria-label="Facturen of creditnota’s">
-              <button class="wk-chip" type="button" [attr.aria-pressed]="outstandingOnly()" title="Inclusief openstaande facturen en creditnota’s met een tegoed in het archief."
-                      (click)="filterOutstanding(!outstandingOnly())">Nog te ontvangen</button>
-              <button class="wk-chip" type="button" [attr.aria-pressed]="docsFilter() === 'f'" (click)="filterDocs(docsFilter() === 'f' ? 'all' : 'f')">Facturen @if (ready()) { <span class="wk-seg__count">{{ docsCounts().f }}</span> }</button>
-              <button class="wk-chip" type="button" [attr.aria-pressed]="docsFilter() === 'cn'" (click)="filterDocs(docsFilter() === 'cn' ? 'all' : 'cn')">Creditnota’s @if (ready()) { <span class="wk-seg__count">{{ docsCounts().cn }}</span> }</button>
-            </div>
-          }
-          @if (customersWithOrders().length > 1 || customerFilter() !== '') {
-            <span class="wk-chip sl-select" [class.is-on]="customerFilter() !== ''">
-              <span class="sl-select__label">{{ customerFilter() === '' ? 'Klant' : activeCustomerLabel() }}</span><app-icon name="chevron-down" [size]="12" />
-              <select class="sl-select__native" aria-label="Filter op klant" [ngModel]="customerFilter()" (ngModelChange)="customerFilter.set($event)">
-                <option [ngValue]="''">Alle klanten</option>
-                @for (customer of customersWithOrders(); track customer.id) {
-                  <option [ngValue]="customer.id">{{ customerLabel(customer.id) }}</option>
-                }
-              </select>
-            </span>
-          }
-          <!-- The counts and sums only once the list is known: while it loads or failed they would read '0' and '€ 0'.
-               'n van m' only when something narrows the list (else the tab and 'Alle' say it) and 'Open' as on the rows:
-               at 1080 the Facturen subbar keeps to two lines. -->
-          @if (ready()) {
-            <span class="wk-subbar__end sl-subbar__end">@if (activeFilterCount()) { {{ rows().length }} van {{ pile().length }} · }@if (docTab() === 'OFFERTE') { Waarde <b>{{ shownMoney().offerEur | eur: 0 }}</b> excl. btw } @else { Open <b [class.sl-warn]="shownMoney().overdueEur > 0">{{ shownMoney().openEur | eur: 0 }}</b>@if (shownMoney().overdueEur > 0) { · Vervallen <span class="sl-warn sl-nw">{{ shownMoney().overdueEur | eur: 0 }}</span> }@if (shownMoney().tegoedEur > 0) { · Tegoeden <span class="sl-nw">{{ shownMoney().tegoedEur | eur: 0 }}</span> } }</span>
-          }
-          @if (activeFilterCount()) {
-            <button class="wk-btn wk-btn--ghost wk-btn--sm sl-clear" type="button" (click)="clearFilters()">Filters wissen</button>
-          }
-        </div>
+        }
 
         <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
         @if (ready() && loadError(); as error) {
@@ -182,72 +180,73 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           <div class="wk-card"><app-load-error title="Verkoopoverzicht kon niet worden geladen" [message]="error" [busy]="loading()" (retry)="load()" /></div>
         } @else if (!ready()) {
           <div class="wk-card sl-card" role="status" aria-label="Verkoopdocumenten laden"><app-skeleton kind="table" [rows]="8" /></div>
-        } @else if (!customerSections().length) {
+        } @else if (!sections().length) {
           <div class="wk-card">
             <ng-container *ngTemplateOutlet="emptyState" />
           </div>
         } @else {
           <div class="wk-card sl-card">
-            <div class="wk-table sl-table" [class.sl-table--quotes]="docTab() === 'OFFERTE'" id="sales-document-results" role="table"
-                 [attr.aria-label]="docTab() === 'OFFERTE' ? 'Offertes' : docTab() === 'FACTUUR' ? 'Facturen' : 'Archief'">
+            <div class="wk-table sl-table" [class.sl-table--quotes]="docTab() === 'OFFERTE'" id="sales-document-results" role="table" [attr.aria-label]="tabLabel()">
               <div class="wk-thead" role="row">
-                <span class="wk-th" role="columnheader">Document</span>
+                <span class="wk-th" role="columnheader">{{ docTab() === 'PARTNER' ? 'Container' : 'Klant · document' }}</span>
                 <span class="wk-th" role="columnheader" data-hide="sm">Inhoud</span>
                 <span class="wk-th" role="columnheader">Status</span>
                 @if (docTab() !== 'OFFERTE') { <span class="wk-th" role="columnheader">Betaling</span> }
                 <span class="wk-th wk-th--num" role="columnheader">Totaal excl. btw</span>
                 <span class="wk-th" role="columnheader"><span class="sr-only">Acties</span></span>
               </div>
-              @for (section of customerSections(); track section.id) {
-                <div class="wk-group sl-group" role="row">
+              @for (section of sections(); track section.key) {
+                @let shut = folded(section);
+                <div class="wk-group sl-sec" role="row">
                   <span class="wk-group__label" role="rowheader">
-                    <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!folded(section.id)"
-                            [attr.aria-label]="(folded(section.id) ? 'Toon de documenten van ' : 'Verberg de documenten van ') + section.name"
-                            (click)="toggleFold(section.id)"><app-icon name="chevron-down" [size]="14" /></button>
-                    <span class="sl-group__name">{{ section.name }}</span>
-                    <span class="wk-group__count">· {{ section.count }} {{ section.count === 1 ? 'document' : 'documenten' }}@if (section.money.openEur > 0) { · <span class="sl-nw" [class.sl-warn]="section.money.overdueCount > 0">{{ section.money.openEur | eur: 0 }} open</span> }</span>
+                    <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
+                            [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label" (click)="toggleFold(section)"><app-icon name="chevron-down" [size]="14" /></button>
+                    <span class="sl-sec__name" (click)="toggleFold(section)">{{ section.label }}</span>
+                    <span class="wk-group__count">· {{ section.count }}</span>
+                    @if (section.money; as money) { <span class="sl-sec__money sl-nw" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
                   </span>
                 </div>
-                @if (!folded(section.id)) {
+                @if (!shut) {
                   @for (entry of section.entries; track entry.key) {
                     @if (entry.kind === 'PARTNER_CONTAINER') {
-                      <!-- The container inside its customer: every figure of the old card on the columns; hold, right-click or ⋯ for its menu. -->
+                      <!-- A partner container as one row: name, customer and count; one pill; open or paid; the total. Click opens its documents below. -->
+                      @let pill = containerPillOf(entry);
+                      @let head = phoneHeadOf(entry);
                       <div class="sl-head-wrap" role="none">
-                        <div class="wk-tr wk-tr--sub sl-head" role="row">
+                        <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button"
                                     appSalesMenu [appSalesMenuDisabled]="containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
                                     (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
                                     [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
                                     [attr.aria-controls]="entry.key + '-invoices'" (click)="toggleGroup(entry.key)"
-                                    title="De facturen hieronder volgen je huidige filters.">
+                                    [attr.title]="containerTitleOf(entry)">
                               <span class="sl-cell">
-                                <span class="sl-eyebrow"><app-icon name="chevron-down" [size]="12" />Partnercontainer</span>
-                                <b class="sl-name" [attr.title]="entry.purchaseOrderNumber && entry.purchaseOrderNumber !== entry.purchaseOrderName ? 'Inkooporder ' + entry.purchaseOrderNumber : null">{{ entry.purchaseOrderName }}</b>
-                                <span class="sl-sub">{{ entry.summary.count }} {{ entry.summary.count === 1 ? 'factuur' : 'facturen' }}@if (entry.summary.containerPieces !== null) {<span class="sl-inhoud-inline"> · {{ entry.summary.containerPieces | num }} stuks in container</span>}</span>
+                                <b class="sl-name"><app-icon class="sl-chev" name="chevron-down" [size]="12" />{{ entry.purchaseOrderName }}</b>
+                                <span class="sl-sub">{{ customerLabel(entry.customerId) }} · {{ containerCount(entry) }}@if (entry.summary.containerPieces !== null) {<span class="sl-inhoud-inline"> · {{ entry.summary.containerPieces | num }} stuks</span>}</span>
                               </span>
-                              <span class="sl-cell" data-hide="sm">@if (entry.summary.containerPieces !== null) { <span class="sl-main">{{ entry.summary.containerPieces | num }} stuks in container</span> }</span>
-                              <span class="sl-cell sl-badges">
-                                @for (status of entry.summary.statuses; track status.label) {
-                                  <span class="wk-pill" [class]="salesTone(status.cls)" [class.sl-pill--concept]="status.concept">{{ status.count }} {{ status.label }}@if (status.concept) { · nog niet uitgereikt }@if (status.inactive) { · buiten totaal }</span>
-                                }
-                                @if (entry.summary.attentionCount) { <span class="sl-sub sl-warn">{{ entry.summary.attentionCount }} {{ entry.summary.attentionCount === 1 ? 'factuur vraagt' : 'facturen vragen' }} aandacht</span> }
+                              <span class="sl-cell" data-hide="sm">@if (entry.summary.containerPieces !== null) { <span class="sl-main">{{ entry.summary.containerPieces | num }} stuks</span> }</span>
+                              <span class="sl-cell">
+                                @if (pill) { <span class="wk-pill" [class]="salesTone(pill.cls)" [attr.title]="pill.title"><span class="wk-pill__dot" aria-hidden="true"></span>{{ pill.label }}</span> }
                               </span>
                               @if (docTab() !== 'OFFERTE') {
                                 <span class="sl-cell">
-                                  <!-- The head's cells do not clip (no wk-td): only the amounts stay whole, the words wrap in the column. -->
                                   @if (entry.summary.issuedCount) {
-                                    <span class="sl-main"><span class="sl-nw">{{ entry.summary.remainingEur | eur }}</span> open</span>
-                                    <span class="sl-sub"><span class="sl-nw">{{ entry.summary.receivedEur | eur }}</span> ontvangen · incl. btw</span>
-                                  }
-                                  @if (entry.summary.creditEur > 0) { <span class="sl-sub sl-credit"><span class="sl-nw">{{ entry.summary.creditEur | eur }}</span> credit incl. btw</span> }
+                                    @if (entry.summary.remainingEur > 0) {
+                                      <span class="sl-main sl-nw" [class.sl-warn]="pill?.cls === 'danger'">{{ entry.summary.remainingEur | eur: 0 }} open</span>
+                                    } @else {
+                                      <span class="sl-main" [class.sl-ok]="entry.summary.receivedEur > 0">{{ entry.summary.receivedEur > 0 ? 'Betaald' : 'Niets open' }}</span>
+                                    }
+                                    @if (entry.summary.receivedEur > 0) { <span class="sl-sub sl-nw">{{ entry.summary.receivedEur | eur: 0 }} ontvangen</span> }
+                                  } @else { <span class="sl-main sl-muted">—</span> }
+                                  @if (entry.summary.creditEur > 0) { <span class="sl-sub sl-credit sl-nw">{{ entry.summary.creditEur | eur: 0 }} tegoed</span> }
                                 </span>
                               }
-                              <span class="sl-cell sl-total">
-                                <span>{{ entry.summary.totalEur | eur }}</span>
-                                @if (entry.summary.draftCount && entry.summary.issuedCount) { <small class="sl-sub">waarvan concept <span class="sl-nw">{{ entry.summary.draftEur | eur }}</span></small> }
-                              </span>
+                              <span class="sl-cell sl-total"><span>{{ entry.summary.totalEur | eur }}</span></span>
                               <span class="sl-cell" aria-hidden="true"></span>
+                              @if (head.attention; as attn) {
+                                <span class="sl-attn" [attr.title]="attn.text"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span>
+                              }
                             </button>
                           </span>
                         </div>
@@ -262,27 +261,27 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                         }
                       </div>
                     } @else if (entry.kind === 'SPLIT_ORDER') {
+                      @let head = phoneHeadOf(entry);
                       <div class="sl-head-wrap" role="none">
-                        <div class="wk-tr wk-tr--sub sl-head" role="row">
+                        <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button" [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
                                     [attr.aria-controls]="entry.key + '-parts'" (click)="toggleGroup(entry.key)"
                                     title="Elk deel heeft een eigen document- en leverstatus.">
                               <span class="sl-cell">
-                                <span class="sl-eyebrow"><app-icon name="chevron-down" [size]="12" />Gesplitste order</span>
-                                <b class="sl-name">{{ entry.rows[0].order.number }}</b>
-                                <span class="sl-sub">{{ entry.summary.parts }} van 2 delen in dit overzicht<span class="sl-inhoud-inline"> · {{ entry.summary.pieces | num }} stuks</span></span>
+                                <b class="sl-name"><app-icon class="sl-chev" name="chevron-down" [size]="12" />{{ customerLabel(entry.rows[0].order.customerId) }}</b>
+                                <span class="sl-sub">{{ entry.rows[0].order.number }} · {{ head.sub }}<span class="sl-inhoud-inline"> · {{ entry.summary.pieces | num }} st</span></span>
                               </span>
-                              <span class="sl-cell" data-hide="sm"><span class="sl-main">{{ entry.summary.pieces | num }} stuks</span></span>
-                              <span class="sl-cell sl-badges">
-                                @if (entry.summary.unavailableCount) { <span class="wk-pill tone-amber">{{ entry.summary.unavailableCount }} niet beschikbaar</span> }
-                                @if (entry.summary.waitingCount) { <span class="wk-pill tone-amber"><span class="wk-pill__dot" aria-hidden="true"></span>{{ entry.summary.waitingCount }} wacht op voorraad</span> }
-                                @if (entry.summary.shippedCount) { <span class="wk-pill tone-ok"><span class="wk-pill__dot" aria-hidden="true"></span>{{ entry.summary.shippedCount }} verzonden</span> }
-                                @if (!entry.summary.waitingCount && !entry.summary.shippedCount && entry.summary.pieces > 0) { <span class="wk-pill tone-blue"><span class="wk-pill__dot" aria-hidden="true"></span>Leveringen gepland</span> }
+                              <span class="sl-cell" data-hide="sm"><span class="sl-main">{{ entry.summary.pieces | num }} st</span></span>
+                              <span class="sl-cell">
+                                @if (head.status; as status) { <span class="wk-pill" [class]="salesTone(status.cls)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ status.text }}</span> }
                               </span>
                               @if (docTab() !== 'OFFERTE') { <span class="sl-cell" aria-hidden="true"></span> }
                               <span class="sl-cell sl-total"><span>{{ entry.summary.totalEur | eur }}</span></span>
                               <span class="sl-cell" aria-hidden="true"></span>
+                              @if (head.attention; as attn) {
+                                <span class="sl-attn" [attr.title]="attn.text"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span>
+                              }
                             </button>
                           </span>
                         </div>
@@ -306,10 +305,8 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
       </div>
     } @else {
       <div class="content sl--phone">
-        <app-segmented variant="ios" class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="tabOptions()"
+        <app-segmented variant="ios" class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="phoneTabOptions()"
                        [value]="docTab()" (changed)="switchTab($any($event))" />
-        <!-- The search and, on its right, the round filter button: Soort verkoop, Status, Klant and the Facturen choices
-             sit in one sheet, so no filter row pushes the documents down. -->
         <div class="ios-search sl-isearch">
           <div class="ios-search__field">
             <app-icon name="search" [size]="17" />
@@ -326,20 +323,12 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
             @if (sheetFilterCount(); as active) { <span class="sl-filter__badge" aria-hidden="true">{{ active }}</span> }
           </button>
         </div>
-        <!-- Only what applies: empty in daily use, so five documents stay in view. -->
-        @if (phoneChips(); as quick) {
+        <!-- The tab's quick filters as at most two chips; no row when none applies. -->
+        @if (phoneChips().length) {
           <div class="ios-chips sl-ichips" role="group" aria-label="Snelfilters">
-            @if (quick.attention) {
-              <button class="ios-chip" type="button" [attr.aria-pressed]="attentionOnly()" (click)="pickAttention()">Actie vereist @if (ready()) { <span class="ios-chip__badge sl-ichip__badge--warn">{{ actionCount() }}</span> }</button>
-            }
-            @if (quick.website) {
-              <button class="ios-chip" type="button" [attr.aria-pressed]="websiteOnly()" (click)="websiteOnly.set(!websiteOnly())">Website <span class="ios-chip__badge">{{ websiteRequests().length }}</span></button>
-            }
-            @if (quick.toTake) {
-              <button class="ios-chip" type="button" [attr.aria-pressed]="toTakeOnly()" (click)="toTakeOnly.set(!toTakeOnly())">In verwerking te nemen <span class="ios-chip__badge">{{ ordersToTake().length }}</span></button>
-            }
-            @if (quick.outstanding) {
-              <button class="ios-chip" type="button" aria-pressed="true" (click)="filterOutstanding(false)">Nog te ontvangen <app-icon name="close" [size]="14" /></button>
+            @for (tile of phoneChips(); track tile.id) {
+              <button class="ios-chip" type="button" [attr.aria-pressed]="tile.on" [attr.title]="tile.hint" (click)="pickTile(tile.id)">{{ tile.label }}
+                <span class="ios-chip__badge" [class.sl-ichip__badge--warn]="tile.warn">{{ tile.value }}</span></button>
             }
           </div>
         }
@@ -354,78 +343,78 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           <app-load-error title="Verkoopoverzicht kon niet worden geladen" [message]="error" [busy]="loading()" (retry)="load()" />
         } @else if (!ready()) {
           <div class="sl-loading" role="status" aria-label="Verkoopdocumenten laden"><app-skeleton kind="group" [rows]="5" /></div>
-        } @else if (!customerSections().length) {
+        } @else if (!sections().length) {
           <ng-container *ngTemplateOutlet="emptyState" />
         } @else {
-          <div id="sales-document-results" role="tabpanel" [attr.aria-label]="docTab() === 'OFFERTE' ? 'Offertes' : docTab() === 'FACTUUR' ? 'Facturen' : 'Archief'">
-            @for (section of customerSections(); track section.id) {
+          <div id="sales-document-results" role="tabpanel" [attr.aria-label]="tabLabel()">
+            @for (section of sections(); track section.key) {
+              @let shut = folded(section);
               <section class="ios-section sl-section">
-                <div class="ios-section__head"><span class="sl-customer" role="heading" aria-level="2">{{ section.name }}</span><span class="ios-section__trail">{{ section.count }}</span></div>
-                <div class="ios-group">
-                  @for (entry of section.entries; track entry.key) {
-                    @if (entry.kind === 'PARTNER_CONTAINER') {
-                      <!-- The container inside its customer, with a document's anatomy: its name, 'Partnercontainer · n facturen'
-                           and the amber line; the total and one status ('€ x open', '€ x tegoed' or a pill). Its other figures
-                           sit in the head of its menu (hold it or right-click); a tap opens its documents in place. -->
-                      @let head = phoneHeadOf(entry);
-                      <button class="ios-cell sl-phead" type="button"
-                              appSalesMenu [appSalesMenuDisabled]="containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
-                              (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
-                              [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
-                              [attr.aria-controls]="entry.key + '-invoices'" (click)="toggleGroup(entry.key)"
-                              title="De facturen hieronder volgen je huidige filters.">
-                        <span class="ios-cell__body">
-                          <span class="sl-ptitle" [attr.title]="entry.purchaseOrderNumber && entry.purchaseOrderNumber !== entry.purchaseOrderName ? 'Inkooporder ' + entry.purchaseOrderNumber : null">{{ entry.purchaseOrderName }}</span>
-                          <span class="sl-psub">{{ head.sub }}</span>
-                          @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
-                        </span>
-                        <span class="ios-cell__trail sl-ptrail">
-                          <span class="sl-ptotal">{{ head.total }}</span>
-                          @if (head.status; as status) {
-                            @if (status.kind === 'open') { <span class="sl-pline sl-pline--open" [class.sl-warn]="status.overdue">{{ status.text }}</span> }
-                            @else if (status.kind === 'tegoed') { <span class="sl-pline sl-pline--wrap sl-credit">{{ status.text }}</span> }
-                            @else { <span class="wk-pill" [class]="salesTone(status.cls)">{{ status.text }}</span> }
-                          }
-                        </span>
-                        <app-icon class="ios-cell__chev sl-pchev" name="chevron-right" [size]="16" />
-                      </button>
-                      <div class="sl-pmembers" role="group" [id]="entry.key + '-invoices'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
-                        @if (groupOpen(entry.key)) {
-                          @for (row of entry.rows; track row.order.id) {
-                            <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: row, nested: true }" />
-                          }
-                        }
-                      </div>
-                    } @else if (entry.kind === 'SPLIT_ORDER') {
-                      <!-- The split order the same way: its number, 'Gesplitste order · 2 delen · n stuks', the amber line; the
-                           total and its delivery in one pill. Each part keeps its own document and delivery status below. -->
-                      @let head = phoneHeadOf(entry);
-                      <button class="ios-cell sl-phead" type="button" [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
-                              [attr.aria-controls]="entry.key + '-parts'" (click)="toggleGroup(entry.key)"
-                              title="Elk deel heeft een eigen document- en leverstatus.">
-                        <span class="ios-cell__body">
-                          <span class="sl-ptitle">{{ entry.rows[0].order.number }}</span>
-                          <span class="sl-psub">{{ head.sub }}</span>
-                          @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
-                        </span>
-                        <span class="ios-cell__trail sl-ptrail">
-                          <span class="sl-ptotal">{{ head.total }}</span>
-                          @if (head.status; as status) { <span class="wk-pill" [class]="salesTone(status.cls)">{{ status.text }}</span> }
-                        </span>
-                        <app-icon class="ios-cell__chev sl-pchev" name="chevron-right" [size]="16" />
-                      </button>
-                      <div class="sl-pmembers" role="group" [id]="entry.key + '-parts'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
-                        @if (groupOpen(entry.key)) {
-                          @for (row of entry.rows; track row.order.id) {
-                            <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: row, nested: true }" />
-                          }
-                        }
-                      </div>
-                    } @else {
-                      <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: entry.row, nested: false }" />
-                    }
-                  }
+                <div class="ios-section__head">
+                  <h2><button class="sl-psec" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section)">{{ section.label }}<app-icon name="chevron-down" [size]="13" /></button></h2>
+                  <span class="ios-section__trail">{{ section.count }}</span>
                 </div>
+                @if (!shut) {
+                  <div class="ios-group">
+                    @for (entry of section.entries; track entry.key) {
+                      @if (entry.kind === 'PARTNER_CONTAINER') {
+                        @let head = phoneHeadOf(entry);
+                        <button class="ios-cell sl-phead" type="button"
+                                appSalesMenu [appSalesMenuDisabled]="containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
+                                (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
+                                [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
+                                [attr.aria-controls]="entry.key + '-invoices'" (click)="toggleGroup(entry.key)">
+                          <span class="ios-cell__body">
+                            <span class="sl-ptitle" [attr.title]="entry.purchaseOrderNumber && entry.purchaseOrderNumber !== entry.purchaseOrderName ? 'Inkooporder ' + entry.purchaseOrderNumber : null">{{ entry.purchaseOrderName }}</span>
+                            <span class="sl-psub">{{ head.sub }}</span>
+                            @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
+                          </span>
+                          <span class="ios-cell__trail sl-ptrail">
+                            <span class="sl-ptotal">{{ head.total }}</span>
+                            @if (head.status; as status) {
+                              @if (status.kind === 'open') { <span class="sl-pline sl-pline--open" [class.sl-warn]="status.overdue">{{ status.text }}</span> }
+                              @else if (status.kind === 'tegoed') { <span class="sl-pline sl-pline--wrap sl-credit">{{ status.text }}</span> }
+                              @else { <span class="wk-pill" [class]="salesTone(status.cls)">{{ status.text }}</span> }
+                            }
+                          </span>
+                          <app-icon class="ios-cell__chev sl-pchev" name="chevron-right" [size]="16" />
+                        </button>
+                        <div class="sl-pmembers" role="group" [id]="entry.key + '-invoices'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
+                          @if (groupOpen(entry.key)) {
+                            @for (row of entry.rows; track row.order.id) {
+                              <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: row, nested: true }" />
+                            }
+                          }
+                        </div>
+                      } @else if (entry.kind === 'SPLIT_ORDER') {
+                        @let head = phoneHeadOf(entry);
+                        <button class="ios-cell sl-phead" type="button" [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
+                                [attr.aria-controls]="entry.key + '-parts'" (click)="toggleGroup(entry.key)"
+                                title="Elk deel heeft een eigen document- en leverstatus.">
+                          <span class="ios-cell__body">
+                            <span class="sl-ptitle">{{ customerLabel(entry.rows[0].order.customerId) }}</span>
+                            <span class="sl-psub">{{ entry.rows[0].order.number }} · {{ head.sub }}</span>
+                            @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
+                          </span>
+                          <span class="ios-cell__trail sl-ptrail">
+                            <span class="sl-ptotal">{{ head.total }}</span>
+                            @if (head.status; as status) { <span class="wk-pill" [class]="salesTone(status.cls)">{{ status.text }}</span> }
+                          </span>
+                          <app-icon class="ios-cell__chev sl-pchev" name="chevron-right" [size]="16" />
+                        </button>
+                        <div class="sl-pmembers" role="group" [id]="entry.key + '-parts'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
+                          @if (groupOpen(entry.key)) {
+                            @for (row of entry.rows; track row.order.id) {
+                              <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: row, nested: true }" />
+                            }
+                          }
+                        </div>
+                      } @else {
+                        <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: entry.row, nested: false }" />
+                      }
+                    }
+                  </div>
+                }
               </section>
             }
           </div>
@@ -450,25 +439,27 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">Niets in het archief</h2>
           <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">Gearchiveerde documenten blijven hier zoals ze waren.</p>
         </div>
+      } @else if (docTab() === 'PARTNER') {
+        <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
+          <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">Nog geen partnercontainers</h2>
+          <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">Partnerdocumenten maak je vanuit de betreffende inkoopcontainer.</p>
+          <a [class]="desktop.active() ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--tinted'" routerLink="/purchasing">Naar de inkoopcontainers</a>
+        </div>
       } @else {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
           <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">{{ docTab() === 'OFFERTE' ? 'Nog geen offertes' : 'Nog geen facturen' }}</h2>
-          <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">{{ businessScope() === 'PARTNER' ? 'Partnerdocumenten maak je vanuit de betreffende inkoopcontainer.' : 'Hier verschijnen de documenten voor de gekozen soort verkoop.' }}</p>
-          @if (businessScope() === 'PARTNER') {
-            <a [class]="desktop.active() ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--tinted'" routerLink="/purchasing">Naar partnercontainers</a>
-          } @else {
-            <button [class]="desktop.active() ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="startNew()">{{ docTab() === 'FACTUUR' ? 'Nieuwe factuur' : 'Nieuwe offerte' }}</button>
-          }
+          <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">Hier verschijnen de documenten voor je klanten.</p>
+          <button [class]="desktop.active() ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="startNew()">{{ docTab() === 'FACTUUR' ? 'Nieuwe factuur' : 'Nieuwe offerte' }}</button>
         </div>
       }
     </ng-template>
 
-    <!-- A desk row: the document number on the left, its customer is the group above. Drag left for the bin, drag right
-         for the archive; hold it, right-click it or use ⋯ for the same choices as a menu. -->
+    <!-- A desk row: the customer, then number · kind · day; under a container or split order the number leads. The linked
+         documents sit in the row's tooltip. Drag left for the bin, right for the archive; hold, right-click or ⋯ for a menu. -->
     <ng-template #deskRow let-row let-nested="nested">
       @let attn = rowAttention(row);
       @let status = statusOf(row);
-      @let parts = statusPartsOf(row);
+      @let line = statusLineOf(row);
       <div class="swipe sl-swipe" role="none" [class.sl-swipe--nested]="nested"
            [animate.leave]="leavingId() === row.order.id ? 'mo-leave' : ''"
            [class.swipe--open]="rowOpenSide(row.order.id) === 'end'"
@@ -486,7 +477,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
             <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
           </button>
         }
-        <a class="wk-tr wk-tr--link swipe__row sl-row" role="row" [routerLink]="['/sales', row.order.id]"
+        <a class="wk-tr wk-tr--link swipe__row sl-row" role="row" [routerLink]="['/sales', row.order.id]" [attr.title]="rowTitleOf(row)"
            appSalesMenu [appSalesMenuDisabled]="deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
            (salesMenu)="openRowMenu(null, row)" aria-haspopup="menu" aria-describedby="sales-menu-help"
            (pointerdown)="startSwipe($event, row)"
@@ -497,15 +488,13 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
            (dragstart)="$event.preventDefault()"
            (click)="blockWhenSwiped($event)">
           <span class="wk-td wk-td--wrap sl-cell" role="cell">
-            <b class="sl-name">{{ row.order.number }}</b>
-            <span class="sl-sub">{{ docSubOf(row) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row)) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }@if (partner(row.order) && !nested && channelCode(row.order.salesChannel) !== 'PARTNER') { <span class="sl-tag">Partner</span> }<span class="sl-inhoud-inline"> · <ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span></span>
+            <b class="sl-name">{{ nested ? row.order.number : customerLabel(row.order.customerId) }}</b>
+            <span class="sl-sub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }<span class="sl-inhoud-inline"> · <ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span></span>
           </span>
           <span class="wk-td wk-td--wrap sl-cell" role="cell" data-hide="sm"><ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span>
-          <span class="wk-td wk-td--wrap sl-cell" role="cell">
+          <span class="wk-td wk-td--wrap sl-cell" role="cell" [attr.title]="line.rest">
             <span class="wk-pill" [class]="salesTone(status.cls)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ status.label }}</span>
-            @if (parts.length) {
-              <span class="sl-sub">@for (part of parts; track $index) {@if (!$first) { · }<span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span>}</span>
-            }
+            @if (line.shown; as part) { <span class="sl-sub"><span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span></span> }
           </span>
           @if (docTab() !== 'OFFERTE') {
             @let pay = paymentOf(row);
@@ -516,7 +505,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                   @if (pay.receivedEur > 0) { <span class="sl-sub sl-nw">{{ pay.receivedEur | eur }} ontvangen</span> }
                 }
                 @case ('settled') { <span class="sl-main" [class.sl-ok]="pay.receivedEur > 0">{{ pay.receivedEur > 0 ? 'Betaald' : 'Niets open' }}</span> }
-                @case ('concept') { <span class="sl-main sl-muted">—</span><span class="sl-sub">nog niet uitgereikt</span> }
+                @case ('concept') { <span class="sl-main sl-muted">—</span> }
                 @case ('credit') { <span class="sl-main sl-credit">{{ creditLine(row) }}</span> }
                 @default { <span class="sl-main sl-muted">—</span> }
               }
@@ -552,10 +541,8 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
       </div>
     </ng-template>
 
-    <!-- A phone row: the document number, its customer is the section above; the trail holds the total, the status and
-         what is open, in whole euros. Inhoud, marge and the exact amounts sit in the menu's Openen hint. Under a partner
-         container no 'Partner & veiling' tag: the head says it; TICA or Beurs keep theirs. Drag left for the bin, drag
-         right for the archive; hold it for the same choices as a menu. -->
+    <!-- A phone row: the customer (the number under a container or split order), then number · day; the trail holds the
+         total and one line: what is open, a tegoed, else the status. The rest sits in the menu's Openen hint. -->
     <ng-template #phoneRow let-row let-nested="nested">
       @let attn = rowAttention(row);
       @let status = statusOf(row);
@@ -587,11 +574,8 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
            (dragstart)="$event.preventDefault()"
            (click)="blockWhenSwiped($event)">
           <span class="ios-cell__body">
-            <span class="sl-ptitle">{{ row.order.number }}</span>
-            <span class="sl-psub">{{ documentLabelOf(row) }} · {{ row.order.orderDate | dateNl }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order) && channelCode(row.order.salesChannel) === 'PARTNER')) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }@if (partner(row.order) && !nested && channelCode(row.order.salesChannel) !== 'PARTNER') { <span class="sl-tag">Partner</span> }</span>
-            @if (lines.facts.length) {
-              <span class="sl-psub">@for (part of lines.facts; track $index) {@if (!$first) { · }<span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span>}</span>
-            }
+            <span class="sl-ptitle">{{ nested ? row.order.number : customerLabel(row.order.customerId) }}</span>
+            <span class="sl-psub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
             @if (attn.length) {
               <span class="sl-pattn"><b>{{ attn.length }}</b><span>{{ keepEuro(attn.join(' · ')) }}</span></span>
             }
@@ -599,14 +583,10 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           <span class="ios-cell__trail sl-ptrail">
             <span class="sl-ptotal" [class.so-credit]="creditNoteRow(row)">{{ creditNoteRow(row) ? '− ' : '' }}{{ trailEuro(row.priced.totals.total) }}</span>
             @if (row.priced.validation.freightPricingIssue && !creditNoteRow(row)) { <small class="warn-text">excl. vracht</small> }
-            <span class="wk-pill" [class]="salesTone(status.cls)">{{ status.label }}</span>
             @switch (lines.trail.kind) {
               @case ('open') { <span class="sl-pline sl-pline--open" [class.sl-warn]="lines.trail.overdue">{{ lines.trail.text }}</span> }
               @case ('credit') { <span class="sl-pline sl-pline--wrap sl-credit">{{ lines.trail.text }}</span> }
-              @case ('day') {
-                @let day = dayParts(lines.trail.text);
-                <span class="sl-pline sl-pline--wrap" [class.sl-warn]="lines.trail.overdue">{{ day.lead }}<span class="sl-nw">{{ day.day }}</span></span>
-              }
+              @default { <span class="wk-pill" [class]="salesTone(status.cls)">{{ status.label }}</span> }
             }
           </span>
         </a>
@@ -645,11 +625,11 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
       }
     </ng-template>
 
-    <button class="fab" type="button" [class.fab--text]="businessScope()==='PARTNER'" (click)="startNew()">{{ businessScope() === 'PARTNER' ? 'Container kiezen' : '+ Order' }}</button>
+    <button class="fab" type="button" [class.fab--text]="docTab() === 'PARTNER'" (click)="startNew()">{{ docTab() === 'PARTNER' ? 'Container kiezen' : '+ Order' }}</button>
 
     @if (containerMenu(); as menuContainer) {
       <app-sales-container-menu [container]="menuContainer" [customerName]="customerName(menuContainer.rows[0])"
-        [facts]="desktop.active() ? [] : containerHintOf(menuContainer)" [externalBusy]="deletingOrderId() !== null || archivingOrderId() !== null"
+        [facts]="containerHintOf(menuContainer)" [externalBusy]="deletingOrderId() !== null || archivingOrderId() !== null"
         (closed)="containerMenu.set(null)" (busyChange)="containerDeletingId.set($event ? menuContainer.purchaseOrderId : null)"
         (deleted)="containerDeleted($event)" />
     }
@@ -658,35 +638,11 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                         variant="ios" cancelLabel="Annuleren" (pick)="pickRowMenu($event, menu.row)" (closed)="rowMenu.set(null)" />
     }
 
-    <!-- The phone's Filters: what the desk subbar holds, in kit sections; the badge on the round button counts the choices made here. -->
+    <!-- The phone's Filters: the customer and, on Facturen, the open-only switch and the kind; the badge counts the choices made here. -->
     @if (filtersOpen()) {
       <app-sheet variant="ios" title="Filters" (closed)="filtersOpen.set(false)">
         <div body class="sl-fsheet">
           @if (ready()) { <p class="sl-fcount" aria-live="polite"><strong>{{ rows().length }}</strong> van {{ pile().length }} {{ pileWord() }}</p> }
-          <section class="ios-section">
-            <div class="ios-section__head"><h2>Soort verkoop</h2></div>
-            <div class="ios-group" role="radiogroup" aria-label="Soort verkoop">
-              @for (option of scopeOptions; track option.id) {
-                <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="businessScope() === option.id" (click)="businessScope() !== option.id && switchScope(option.id)">
-                  <span class="ios-cell__body"><span class="ios-cell__title">{{ option.label }}</span></span>
-                  @if (businessScope() === option.id) { <app-icon class="ios-cell__tick" name="tick" [size]="18" /> }
-                </button>
-              }
-            </div>
-            <p class="ios-section__foot">{{ scopeHint() }}</p>
-          </section>
-          <section class="ios-section">
-            <div class="ios-section__head"><h2>Status</h2></div>
-            <div class="ios-group" role="radiogroup" aria-label="Status">
-              @for (chip of chips(); track chip.value) {
-                <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="!attentionOnly() && filter() === chip.value" (click)="selectStatus(chip.value)">
-                  <span class="ios-cell__body"><span class="ios-cell__title">{{ chip.label }}</span></span>
-                  @if (ready()) { <span class="ios-cell__value">{{ chip.count }}</span> }
-                  @if (!attentionOnly() && filter() === chip.value) { <app-icon class="ios-cell__tick" name="tick" [size]="18" /> }
-                </button>
-              }
-            </div>
-          </section>
           @if (docTab() === 'FACTUUR') {
             <section class="ios-section">
               <div class="ios-section__head"><h2>Facturen</h2></div>
@@ -696,7 +652,6 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                   <input class="ios-switch" type="checkbox" role="switch" [checked]="outstandingOnly()" (change)="filterOutstanding($any($event.target).checked)" />
                 </label>
               </div>
-              <p class="ios-section__foot">Inclusief openstaande facturen en creditnota’s met een tegoed in het archief.</p>
               <div class="ios-group sl-fdocs" role="radiogroup" aria-label="Facturen of creditnota’s">
                 @for (option of docsOptions(); track option.id) {
                   <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="docsFilter() === option.id" (click)="filterDocs(option.id)">
@@ -708,24 +663,22 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
               </div>
             </section>
           }
-          @if (customersWithOrders().length > 1 || customerFilter() !== '') {
-            <section class="ios-section">
-              <div class="ios-section__head"><h2>Klant</h2></div>
-              <div class="ios-group">
-                <label class="ios-cell">
-                  <span class="ios-cell__body"><span class="ios-cell__title">Klant</span></span>
-                  <span class="ios-cell__value sl-fvalue">{{ activeCustomerLabel() }}</span>
-                  <app-icon class="ios-cell__chev" name="chevron-down" [size]="16" />
-                  <select class="sl-select__native" aria-label="Filter op klant" [ngModel]="customerFilter()" (ngModelChange)="customerFilter.set($event)">
-                    <option [ngValue]="''">Alle klanten</option>
-                    @for (customer of customersWithOrders(); track customer.id) {
-                      <option [ngValue]="customer.id">{{ customerLabel(customer.id) }}</option>
-                    }
-                  </select>
-                </label>
-              </div>
-            </section>
-          }
+          <section class="ios-section">
+            <div class="ios-section__head"><h2>Klant</h2></div>
+            <div class="ios-group">
+              <label class="ios-cell">
+                <span class="ios-cell__body"><span class="ios-cell__title">Klant</span></span>
+                <span class="ios-cell__value sl-fvalue">{{ activeCustomerLabel() }}</span>
+                <app-icon class="ios-cell__chev" name="chevron-down" [size]="16" />
+                <select class="sl-select__native" aria-label="Filter op klant" [ngModel]="customerFilter()" (ngModelChange)="customerFilter.set($event)">
+                  <option [ngValue]="''">Alle klanten</option>
+                  @for (customer of customersWithOrders(); track customer.id) {
+                    <option [ngValue]="customer.id">{{ customerLabel(customer.id) }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+          </section>
         </div>
         <div foot style="display:contents">
           @if (sheetFilterCount()) { <button class="btn" type="button" (click)="clearSheetFilters()">Filters wissen</button> }
@@ -896,29 +849,12 @@ export class SalesList {
   readonly desktop = inject(DesktopViewport);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
-  private readonly subbar = viewChild<ElementRef<HTMLElement>>('subbar');
 
-  readonly filters: { value: QuoteStatus | ''; label: string }[] = [
-    { value: '', label: 'Alle orders' },
-    { value: 'CONCEPT', label: 'Concept' },
-    { value: 'VERZONDEN', label: 'Verzonden' },
-    { value: 'UITGEREIKT', label: 'Uitgereikt' },
-    { value: 'BEKEKEN', label: 'Bekeken' },
-    { value: 'WIJZIGING_GEVRAAGD', label: 'Wijziging gevraagd' },
-    { value: 'GEACCEPTEERD', label: 'Geaccepteerd' },
-    { value: 'AFGEWEZEN', label: 'Afgewezen' },
-    { value: 'VERLOPEN', label: 'Verlopen' },
-    { value: 'GEANNULEERD', label: 'Geannuleerd' },
-    { value: 'BETAALD', label: 'Betaald' },
-  ];
-
-  readonly filter = signal<QuoteStatus | ''>('');
   readonly docTab = signal<SalesTab>('OFFERTE');
-  readonly businessScope = signal<SalesScope>('ALL');
 
-  /** The native host's chrome: the '+' (Order, or Container kiezen in the partner scope) and the section's title menu. */
+  /** The native host's chrome: the '+' (Order, or Container kiezen on Partners) and the section's title menu. */
   readonly hostPage = computed<HostPageInput>(() => ({
-    accessory: this.businessScope() === 'PARTNER'
+    accessory: this.docTab() === 'PARTNER'
       ? { id: 'startNew', label: 'Container kiezen', icon: 'purchase' }
       : { id: 'startNew', label: 'Order', icon: 'plus', prominent: true },
     titleMenu: 'auto',
@@ -962,9 +898,8 @@ export class SalesList {
     this.rememberNavigation();
   }
   readonly newDocType = signal<'OFFERTE' | 'FACTUUR'>('OFFERTE');
+  /** Offertes: only the website queue (the Website tile). */
   readonly websiteOnly = signal(false);
-  /** Only the website orders the customer can still change: the ones waiting for "In verwerking nemen". */
-  readonly toTakeOnly = signal(false);
 
   /** One row shows an action at a time; a committed delete still asks for confirmation. */
   readonly openRow = signal<{ id: number; side: RowSwipeSide } | null>(null);
@@ -996,22 +931,10 @@ export class SalesList {
   switchTab(tab: SalesTab): void {
     if (this.docTab() === tab) return;
     this.docTab.set(tab);
-    /* Quote statuses and invoice statuses are different vocabularies. */
-    this.filter.set('');
     this.attentionOnly.set(false);
     this.websiteOnly.set(false);
-    this.toTakeOnly.set(false);
     this.outstandingOnly.set(false);
     this.docsFilter.set('all');
-    this.openRow.set(null);
-    this.expandedGroups.set(new Set());
-    this.rememberNavigation();
-  }
-
-  switchScope(scope: SalesScope): void {
-    this.businessScope.set(scope);
-    this.websiteOnly.set(false);
-    this.toTakeOnly.set(false);
     this.openRow.set(null);
     this.expandedGroups.set(new Set());
     this.rememberNavigation();
@@ -1022,29 +945,33 @@ export class SalesList {
     this.rememberNavigation();
   }
 
+  /** The tab and its address filters; scope is no longer written (the Partners tab replaced it). */
   private rememberNavigation(): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { scope: this.businessScope(), tab: this.docTab(), payment: this.outstandingOnly() ? 'open' : null, docs: this.docTab() === 'FACTUUR' && this.docsFilter() !== 'all' ? this.docsFilter() : null }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { scope: null, tab: this.docTab(), payment: this.outstandingOnly() ? 'open' : null, docs: this.docTab() === 'FACTUUR' && this.docsFilter() !== 'all' ? this.docsFilter() : null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  readonly documentCounts = computed(() => ({ OFFERTE: this.docCount('OFFERTE'), FACTUUR: this.docCount('FACTUUR'), ARCHIEF: this.docCount('ARCHIEF') }));
+  /** Per tab: its documents; on Partners its containers (and loose documents), the rows that tab shows. */
+  readonly documentCounts = computed(() => {
+    const byDocument = this.rowsByDocument();
+    return { OFFERTE: byDocument.OFFERTE.length, FACTUUR: byDocument.FACTUUR.length,
+      PARTNER: groupSalesInvoices(byDocument.PARTNER).length, ARCHIEF: byDocument.ARCHIEF.length };
+  });
 
-  docCount(tab: SalesTab): number {
-    return this.rowsByDocument()[tab].length;
-  }
-
-  /** Rows of the active tab, before search and filters; on Facturen `withArchive` (Nog te ontvangen) adds the archive's invoices and credit notes. */
+  /**
+   * Rows of the active tab, before search and filters. `withArchive` adds the archive's documents of the tab's kind
+   * (Facturen: regular invoices and credit notes; Partners: partner documents): Nog te ontvangen shows them when open.
+   */
   private inTab(withArchive = this.outstandingOnly()): SalesOrderView[] {
-    if (this.docTab() === 'FACTUUR' && withArchive) {
-      const grouped = this.rowsByDocument();
-      return [...grouped.FACTUUR, ...grouped.ARCHIEF.filter((row) => (row.order.docType ?? 'OFFERTE') !== 'OFFERTE')];
+    const grouped = this.rowsByDocument();
+    const tab = this.docTab();
+    if (withArchive && tab === 'FACTUUR') {
+      /* Nog te ontvangen is all money still to come, partner invoices included: the same sum as Vandaag's Te ontvangen. */
+      const invoice = (row: SalesOrderView) => (row.order.docType ?? 'OFFERTE') !== 'OFFERTE';
+      return [...grouped.FACTUUR, ...grouped.PARTNER.filter(invoice), ...grouped.ARCHIEF.filter(invoice)];
     }
-    return this.rowsByDocument()[this.docTab()];
+    if (withArchive && tab === 'PARTNER') return [...grouped.PARTNER, ...grouped.ARCHIEF.filter((row) => isPartnerDocument(row.order))];
+    return grouped[tab];
   }
-
-  readonly visibleFilters = computed(() => this.docTab() === 'FACTUUR'
-    ? this.filters.filter((option) => ['', 'CONCEPT', 'UITGEREIKT', 'VERZONDEN', 'BETAALD', 'GEANNULEERD'].includes(option.value))
-    : this.docTab() === 'ARCHIEF' ? this.filters
-    : this.filters.filter((option) => !['BETAALD', 'UITGEREIKT'].includes(option.value)));
 
   /** The amber under-row line, inkoop-style: everything still waiting on us. */
   attention = (row: SalesOrderView): string[] | null => {
@@ -1081,25 +1008,15 @@ export class SalesList {
   readonly customers = signal<Customer[]>([]);
   private readonly customerById = computed(() =>
     new Map(this.customers().map((customer) => [customer.id, customer])));
+  /** Offertes and Facturen: regular sales; Partners: the partner documents; Archief: everything archived. */
   private readonly rowsByDocument = computed(() => {
-    const quotes: SalesOrderView[] = [];
-    const invoices: SalesOrderView[] = [];
-    const archived: SalesOrderView[] = [];
+    const byTab: Record<SalesTab, SalesOrderView[]> = { OFFERTE: [], FACTUUR: [], PARTNER: [], ARCHIEF: [] };
     for (const row of this.all()) {
-      if (this.businessScope() === 'STANDARD' && isPartnerDocument(row.order)) continue;
-      if (this.businessScope() === 'PARTNER' && !isPartnerDocument(row.order)) continue;
-      if (row.order.archivedAt) archived.push(row);
-      else ((row.order.docType ?? 'OFFERTE') !== 'OFFERTE' ? invoices : quotes).push(row);
+      if (row.order.archivedAt) byTab.ARCHIEF.push(row);
+      else if (isPartnerDocument(row.order)) byTab.PARTNER.push(row);
+      else byTab[(row.order.docType ?? 'OFFERTE') !== 'OFFERTE' ? 'FACTUUR' : 'OFFERTE'].push(row);
     }
-    return { OFFERTE: quotes, FACTUUR: invoices, ARCHIEF: archived };
-  });
-  /** Per status, over what the search and the other filters leave: the chips' counts. */
-  private readonly statusCounts = computed(() => {
-    const counts = new Map<string, number>();
-    for (const row of this.searched()) {
-      counts.set(row.order.status, (counts.get(row.order.status) ?? 0) + 1);
-    }
-    return counts;
+    return byTab;
   });
   readonly languages = LANGUAGES;
   readonly countries = signal<Country[]>([]);
@@ -1120,15 +1037,12 @@ export class SalesList {
       filter((_, index) => index > 0 && (this.router.currentNavigation()?.extras.info as { nav?: string } | undefined)?.nav === 'replace'),
       takeUntilDestroyed(),
     ).subscribe((params) => {
-      this.filter.set('');
       this.attentionOnly.set(false);
       this.customerFilter.set('');
       this.websiteOnly.set(false);
-      this.toTakeOnly.set(false);
       this.outstandingOnly.set(false);
       this.docsFilter.set('all');
       this.docTab.set('OFFERTE');
-      this.businessScope.set('ALL');
       this.openRow.set(null);
       this.expandedGroups.set(new Set());
       this.readAddress(params);
@@ -1145,15 +1059,6 @@ export class SalesList {
         destroyRef.onDestroy(() => media.removeEventListener('change', follow));
       }
     }
-    /* The subbar wraps on a narrow desk: the table head and the customer rows stick under its real height. */
-    effect((onCleanup) => {
-      const bar = this.subbar()?.nativeElement;
-      if (!bar || typeof ResizeObserver !== 'function') return;
-      const host = this.host.nativeElement;
-      const observer = new ResizeObserver(() => host.style.setProperty('--sl-subbar-h', `${bar.offsetHeight}px`));
-      observer.observe(bar);
-      onCleanup(() => { observer.disconnect(); host.style.removeProperty('--sl-subbar-h'); });
-    });
     void this.work.refresh();
     void this.load();
     /* The phone home's '+' lands here with ?nieuw=1: open the new-order sheet once and drop the flag so a reload does not reopen it. */
@@ -1170,13 +1075,14 @@ export class SalesList {
    */
   private readAddress(query: ParamMap): void {
     this.query.set(query.get('q')?.slice(0, 200) ?? '');
-    const scope = query.get('scope');
-    if (scope === 'ALL' || scope === 'STANDARD' || scope === 'PARTNER') this.businessScope.set(scope);
-    const tab = query.get('tab');
-    if (tab === 'OFFERTE' || tab === 'FACTUUR' || tab === 'ARCHIEF') this.docTab.set(tab);
-    if (query.get('payment') === 'open') { this.docTab.set('FACTUUR'); this.outstandingOnly.set(true); }
-    const docs = query.get('docs');
-    if (docs === 'f' || docs === 'cn') { this.docTab.set('FACTUUR'); this.docsFilter.set(docs); }
+    const tab = tabOfAddress(query.get('tab'), query.get('scope'));
+    if (tab) this.docTab.set(tab);
+    /* Nog te ontvangen and the kind belong to Facturen; an old partner link (scope=PARTNER) stays on Partners. */
+    if (this.docTab() !== 'PARTNER' && this.docTab() !== 'ARCHIEF') {
+      if (query.get('payment') === 'open') { this.docTab.set('FACTUUR'); this.outstandingOnly.set(true); }
+      const docs = query.get('docs');
+      if (docs === 'f' || docs === 'cn') { this.docTab.set('FACTUUR'); this.docsFilter.set(docs); }
+    }
     if (query.has('q')) void this.router.navigate([], { relativeTo: this.route, queryParams: { q: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
@@ -1261,20 +1167,18 @@ export class SalesList {
     return docs === 'all' ? documents : documents.filter((row) => isCreditNote(row.order) === (docs === 'cn'));
   }
 
-  /** Every filter but the status chips and Actie vereist: what those chips count, so their counts follow the search. */
+  /** Every filter but the tiles' (Actie vereist, Website): what the tiles count, so their counts follow the search. */
   readonly searched = computed(() => {
     const keep = this.narrowing(this.inTab(), this.outstandingOnly());
     return this.pile().filter(keep);
   });
 
   /**
-   * Every filter but the status chips and Actie vereist as one test: the customer, the website toggles, Nog te
+   * Every filter but the tiles' as one test: the customer, Nog te
    * ontvangen (`outstanding`) and the search, which also finds a container by the names its `documents` carry.
    */
   private narrowing(documents: readonly SalesOrderView[], outstanding: boolean): (row: SalesOrderView) => boolean {
     const customer = this.customerFilter();
-    const websiteOnly = this.websiteOnly();
-    const toTakeOnly = this.toTakeOnly();
     const query = this.query().trim();
     // A container is found by our own name and by its PO number: the server's live fields, else the advance's cargo snapshot.
     const containerOf = (row: SalesOrderView): number | null =>
@@ -1297,8 +1201,6 @@ export class SalesList {
       if (outstanding && (['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status)
           || (credit ? invoiceReceivable(row).creditEur <= 0 : invoiceReceivable(row).remainingEur <= 0))) return false;
       if (customer !== '' && row.order.customerId !== customer) return false;
-      if (websiteOnly && !countsAsNewWebsiteItem(row)) return false;
-      if (toTakeOnly && !customerCanStillChange(row)) return false;
       if (!query) return true;
       const purchaseId = containerOf(row);
       const names = purchaseId != null ? purchaseNames.get(purchaseId) : undefined;
@@ -1311,28 +1213,44 @@ export class SalesList {
     };
   }
 
-  /** The shown documents: the search and the filters, then a status chip or Actie vereist. */
-  readonly rows = computed(() => this.searched().filter((row) => this.chipKeeps(row)));
-  /** The status chip and Actie vereist let the row through. */
-  private chipKeeps(row: SalesOrderView): boolean {
-    const status = this.filter();
-    return (!status || row.order.status === status) && (!this.attentionOnly() || this.needsAction(row));
+  /** The shown documents: the search and the filters, then the pressed tile (Actie vereist, Website). */
+  readonly rows = computed(() => this.searched().filter((row) => this.tileKeeps(row)));
+  /** Actie vereist and Website let the row through. */
+  private tileKeeps(row: SalesOrderView): boolean {
+    return (!this.attentionOnly() || this.needsAction(row)) && (!this.websiteOnly() || this.inWebsiteQueue(row));
   }
 
   /**
-   * The documents the sums read. On Facturen the archive's open invoices and credit notes count too, Nog te ontvangen
-   * on or off: Home and Kosten & bank count them (receivableTotals has no archive filter), so the list never reads less
-   * open than they do. These are exactly the rows Nog te ontvangen shows; a document with nothing open adds nothing.
+   * The open documents the tiles read, without a tile's filter. On Facturen (and Partners) the archive's open invoices
+   * and credit notes count too: Home and Kosten & bank count them (receivableTotals has no archive filter), so the list
+   * never reads less open than they do. These are exactly the rows Nog te ontvangen shows.
    */
-  private readonly moneyRows = computed(() => {
-    if (this.docTab() !== 'FACTUUR' || this.outstandingOnly()) return this.rows();
+  private readonly openBase = computed(() => {
+    if (this.docTab() !== 'FACTUUR' && this.docTab() !== 'PARTNER') return this.searched();
     const documents = this.inTab(true);
     const keep = this.narrowing(documents, true);
-    return this.ofDocs(documents).filter((row) => keep(row) && this.chipKeeps(row));
+    return this.ofDocs(documents).filter(keep);
   });
+  /** The same with the pressed tile: what the phone caption reads. */
+  private readonly moneyRows = computed(() => this.openBase().filter((row) => this.tileKeeps(row)));
 
-  /** Filtering remains document-based; container sections only organize the matching invoices. */
-  readonly groupedRows = computed(() => groupSalesInvoices(this.rows(), row => !!this.attention(row)?.length));
+  /** Filtering stays per document; newest first, then containers and split orders gather their members, then the sections. */
+  readonly sections = computed<SalesSection[]>(() => {
+    const entries = groupSalesInvoices([...this.rows()].sort(newestFirst), (row) => this.needsAction(row));
+    return buildSections(this.docTab(), entries, (row) => this.sectionOf(row), invoiceReceivable, todayIso());
+  });
+  /** Where a row stands on the active tab. */
+  private sectionOf(row: SalesOrderView): SectionKey {
+    const tab = this.docTab();
+    if (tab === 'ARCHIEF') return archiveSection(row.order, isPartnerDocument(row.order));
+    if (tab === 'OFFERTE') return offerSection(row.order, { needsAction: this.needsAction(row), website: this.inWebsiteQueue(row) });
+    return invoiceSection(row.order, this.paymentOf(row));
+  }
+  /** The website queue on Offertes: requests nobody looked at and orders the customer can still change, not closed or invoiced. */
+  inWebsiteQueue(row: SalesOrderView): boolean {
+    return (row.order.docType ?? 'OFFERTE') === 'OFFERTE' && !row.invoicedAsId && !['GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status)
+      && (countsAsNewWebsiteItem(row) || customerCanStillChange(row));
+  }
   readonly expandedGroups = signal<ReadonlySet<string>>(new Set());
 
   groupOpen(key: string): boolean { return this.expandedGroups().has(key); }
@@ -1350,11 +1268,12 @@ export class SalesList {
   readonly filtersOpen = signal(false);
   readonly customerFilter = signal<number | ''>('');
 
-  /** Only customers that actually carry orders, in company order. */
+  /** Only customers with documents on this tab (and the chosen one), in company order. */
   readonly customersWithOrders = computed(() => {
-    const ids = new Set(this.all().map((row) => row.order.customerId));
+    const ids = new Set(this.inTab(true).map((row) => row.order.customerId));
+    const chosen = this.customerFilter();
     return this.customers()
-      .filter((customer) => ids.has(customer.id))
+      .filter((customer) => ids.has(customer.id) || customer.id === chosen)
       .sort((a, b) => a.company.localeCompare(b.company, 'nl'));
   });
 
@@ -1382,22 +1301,14 @@ export class SalesList {
   }
 
   readonly activeFilterCount = computed(() =>
-    (this.filter() ? 1 : 0) + (this.attentionOnly() ? 1 : 0) + (this.customerFilter() !== '' ? 1 : 0)
-      + (this.query().trim() ? 1 : 0) + (this.websiteOnly() ? 1 : 0) + (this.toTakeOnly() ? 1 : 0) + (this.outstandingOnly() ? 1 : 0) + (this.docTab() === 'FACTUUR' && this.docsFilter() !== 'all' ? 1 : 0));
-
-  /** A status chip (or the phone's picker) and Actie vereist exclude each other, as on Inkoop. */
-  selectStatus(status: QuoteStatus | ''): void {
-    this.filter.set(status);
-    this.attentionOnly.set(false);
-  }
+    (this.attentionOnly() ? 1 : 0) + (this.customerFilter() !== '' ? 1 : 0) + (this.query().trim() ? 1 : 0) + (this.websiteOnly() ? 1 : 0)
+      + (this.outstandingOnly() ? 1 : 0) + (this.docTab() === 'FACTUUR' && this.docsFilter() !== 'all' ? 1 : 0));
 
   clearFilters(): void {
     this.query.set('');
-    this.filter.set('');
     this.attentionOnly.set(false);
     this.customerFilter.set('');
     this.websiteOnly.set(false);
-    this.toTakeOnly.set(false);
     this.outstandingOnly.set(false);
     this.docsFilter.set('all');
     this.rememberNavigation();
@@ -1702,15 +1613,6 @@ export class SalesList {
   readonly channelCode = channelCode;
   readonly channelLabel = channelLabel;
 
-  /** The order marker remains visible in filters and rows, independent of a
-      personally dismissed bell item. What still waits for a first look:
-      website requests, and website orders nobody took into processing yet. */
-  readonly websiteRequests = computed(() => this.all().filter((row) =>
-    !row.order.archivedAt && !row.invoicedAsId
-    && (row.order.docType ?? 'OFFERTE') === 'OFFERTE' && countsAsNewWebsiteItem(row)));
-  /** Website orders the customer can still change; staff take them with the button on the document. */
-  readonly ordersToTake = computed(() => this.all().filter((row) =>
-    !row.order.archivedAt && (row.order.docType ?? 'OFFERTE') === 'OFFERTE' && customerCanStillChange(row)));
   readonly websiteRequest = isWebsiteQuoteRequest;
   readonly webOrder = isWebOrder;
 
@@ -1730,7 +1632,7 @@ export class SalesList {
   };
 
   startNew(): void {
-    if (this.businessScope() === 'PARTNER') {
+    if (this.docTab() === 'PARTNER') {
       void this.router.navigate(['/purchasing']);
       return;
     }
@@ -1806,67 +1708,101 @@ export class SalesList {
   /** Phones under 390px: the phone search reads like the compact desk; at 375 the full placeholder (228 px) lost its last letters. */
   readonly smallPhone = signal(false);
   readonly keepEuro = keepEuro;
-  readonly dayParts = dayParts;
+  readonly containerCount = containerCount;
   readonly salesTone = salesTone;
   readonly trailEuro = trailEuro;
 
+  private static readonly TAB_LABELS: Record<SalesTab, string> = { OFFERTE: 'Offertes', FACTUUR: 'Facturen', PARTNER: 'Partners', ARCHIEF: 'Archief' };
+  readonly tabLabel = computed(() => SalesList.TAB_LABELS[this.docTab()]);
   readonly tabOptions = computed<SegmentOption[]>(() => {
     const counts = this.documentCounts(), ready = this.ready(), work = this.workTabs();
-    const tab = (id: SalesTab, label: string): SegmentOption =>
-      ({ id, label, count: ready ? counts[id] : null, dot: work.has(id) ? 'warn' : null });
-    return [tab('OFFERTE', 'Offertes'), tab('FACTUUR', 'Facturen'), tab('ARCHIEF', 'Archief')];
+    return (['OFFERTE', 'FACTUUR', 'PARTNER', 'ARCHIEF'] as const).map((id): SegmentOption =>
+      ({ id, label: SalesList.TAB_LABELS[id], count: ready ? counts[id] : null, dot: work.has(id) ? 'warn' : null }));
+  });
+  /** The phone's four tabs: the counts only while they fit (from 390 px, under 100; the large title's caption says the active one). */
+  readonly phoneTabOptions = computed<SegmentOption[]>(() => {
+    const options = this.tabOptions();
+    return this.smallPhone() || options.some((option) => (option.count ?? 0) >= 100) ? options.map((option) => ({ ...option, count: null })) : options;
   });
   /** The tabs that hold something of the bell's (the same source): their warn dot. */
   private readonly workTabs = computed(() => {
     const ids = new Set(this.work.actions().map((item) => item.orderId).filter((id): id is number => id != null));
     const byDocument = this.rowsByDocument();
-    return new Set((['OFFERTE', 'FACTUUR', 'ARCHIEF'] as const).filter((tab) => byDocument[tab].some((row) => ids.has(row.order.id))));
+    return new Set((['OFFERTE', 'FACTUUR', 'PARTNER', 'ARCHIEF'] as const).filter((tab) => byDocument[tab].some((row) => ids.has(row.order.id))));
   });
 
-  /** The live documents of the scope (Offertes and Facturen); the per-tab counts stand on the tabs. */
-  readonly deskSubtitle = computed(() => this.ready()
-    ? countText(this.docCount('OFFERTE') + this.docCount('FACTUUR'), 'document', 'documenten') : NOT_KNOWN_YET);
-  /** The phone's large-title caption: the tab's count, on Facturen what is still to receive; narrowed, what shows of how many. */
+  /** The live documents (Offertes, Facturen, Partners); the per-tab counts stand on the tabs. */
+  readonly deskSubtitle = computed(() => {
+    if (!this.ready()) return NOT_KNOWN_YET;
+    const byDocument = this.rowsByDocument();
+    return countText(byDocument.OFFERTE.length + byDocument.FACTUUR.length + byDocument.PARTNER.length, 'document', 'documenten');
+  });
+  /** The phone's large-title caption: the tab's count, on Facturen and Partners what is open; narrowed, what shows of how many. */
   readonly phoneCaption = computed(() => {
     if (!this.ready()) return NOT_KNOWN_YET;
-    const open = this.docTab() === 'OFFERTE' ? 0 : this.shownMoney().openEur;
-    return listCaption(this.docTab(), this.rows().length, this.pile().length, this.activeFilterCount() > 0, open);
+    const tab = this.docTab();
+    const open = tab === 'OFFERTE' || tab === 'ARCHIEF' ? 0 : this.shownMoney().openEur;
+    if (tab === 'PARTNER') {
+      const shown = this.sections().reduce((sum, section) => sum + section.entries.length, 0);
+      return listCaption(tab, shown, this.documentCounts().PARTNER, this.activeFilterCount() > 0, open);
+    }
+    return listCaption(tab, this.rows().length, this.pile().length, this.activeFilterCount() > 0, open);
   });
   /** The word after 'n van m' in the phone's Filters sheet. */
-  readonly pileWord = computed(() => this.docTab() === 'OFFERTE' ? 'offertes' : this.docTab() === 'ARCHIEF' ? 'in het archief'
-    : this.docsFilter() === 'cn' ? 'creditnota’s' : 'facturen');
+  readonly pileWord = computed(() => ({ OFFERTE: 'offertes', FACTUUR: this.docsFilter() === 'cn' ? 'creditnota’s' : 'facturen',
+    PARTNER: 'partnerdocumenten', ARCHIEF: 'in het archief' })[this.docTab()]);
 
-  readonly scopeLabel = computed(() => ({ ALL: 'Alle verkoop', STANDARD: 'Reguliere verkoop', PARTNER: 'Partnercontainers' })[this.businessScope()]);
-  readonly scopeHint = computed(() => ({
-    STANDARD: 'Offertes, facturen en creditnota’s voor verkoop aan je klanten.',
-    PARTNER: 'Voorschotten, veilingafrekeningen en creditnota’s van gezamenlijke inkopen.',
-    ALL: 'Reguliere verkoop en partnerdocumenten in één overzicht.',
-  })[this.businessScope()]);
-
-  /** Status chips of the tab's vocabulary that have a count (or are chosen), with 'Alle' first; they follow the search. */
-  readonly chips = computed(() => {
-    const counts = this.statusCounts();
-    const chosen = this.filter();
-    return this.visibleFilters()
-      .filter((option) => option.value === '' || option.value === chosen || (counts.get(option.value) ?? 0) > 0)
-      .map((option) => ({ value: option.value, label: option.value === '' ? 'Alle' : option.label,
-        count: option.value === '' ? this.searched().length : counts.get(option.value) ?? 0 }));
-  });
   readonly actionCount = computed(() => this.searched().filter((row) => this.needsAction(row)).length);
-  pickAttention(): void {
-    const on = !this.attentionOnly();
-    this.attentionOnly.set(on);
-    if (on) this.filter.set('');
-  }
 
-  /** What the shown documents still hold, on Facturen with the archive's open ones (moneyRows): the subbar's end and the phone caption. */
+  /** What the shown documents still hold, on Facturen and Partners with the archive's open ones: the phone caption. */
   readonly shownMoney = computed(() => listMoney(this.moneyRows(), invoiceReceivable, todayIso()));
 
-  /** One block per customer (a desk group, a phone section), on top of the container and split groups (they stay per customer inside it). */
-  readonly customerSections = computed(() =>
-    customerSections(this.groupedRows(), (id) => this.customerCompany(id), invoiceReceivable, todayIso()));
-  private customerCompany(id: number | null): string {
-    return id === null ? 'Geen klant' : this.customerLabel(id);
+  /** The tab's summary: tiles on the desk, the filtering ones as chips on the phone. Only once the list is known. */
+  readonly tiles = computed<SalesTile[]>(() => {
+    if (!this.ready()) return [];
+    const tab = this.docTab();
+    const tiles: SalesTile[] = [];
+    const attention = (): void => {
+      const count = this.actionCount();
+      if (count > 0 || this.attentionOnly()) {
+        tiles.push({ id: 'ATTENTION', label: 'Actie vereist', value: String(count), sub: null, warn: count > 0, on: this.attentionOnly(), hint: 'Toon alleen wat op ons wacht' });
+      }
+    };
+    if (tab === 'OFFERTE') {
+      attention();
+      const website = this.searched().filter((row) => this.inWebsiteQueue(row)).length;
+      if (website > 0 || this.websiteOnly()) {
+        tiles.push({ id: 'WEBSITE', label: 'Website', value: String(website), sub: null, warn: false, on: this.websiteOnly(),
+          hint: 'Websiteaanvragen en bestellingen die nog niet in verwerking zijn' });
+      }
+      tiles.push({ id: 'VALUE', label: 'Waarde', value: wholeEuro(listMoney(this.searched(), invoiceReceivable, todayIso()).offerEur), sub: 'excl. btw',
+        warn: false, on: null, hint: 'Lopende offertes die nog niet gefactureerd zijn' });
+    } else if (tab === 'FACTUUR') {
+      const money = listMoney(this.openBase(), invoiceReceivable, todayIso());
+      tiles.push({ id: 'OUTSTANDING', label: 'Nog te ontvangen', value: wholeEuro(money.openEur),
+        sub: money.overdueEur > 0 ? `${wholeEuro(money.overdueEur)} vervallen` : null, warn: money.overdueEur > 0, on: this.outstandingOnly(),
+        hint: 'Incl. btw; ook openstaande facturen en creditnota’s in het archief' });
+      attention();
+      if (money.tegoedEur > 0) tiles.push({ id: 'TEGOED', label: 'Tegoeden', value: wholeEuro(money.tegoedEur), sub: null, warn: false, on: null, hint: 'Open tegoed op creditnota’s, incl. btw' });
+    } else if (tab === 'PARTNER') {
+      const money = listMoney(this.openBase(), invoiceReceivable, todayIso());
+      const received = this.searched().filter((row) => !isCreditNote(row.order) && row.order.status !== 'CONCEPT'
+        && !['GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status) && (row.order.docType ?? 'OFFERTE') !== 'OFFERTE')
+        .reduce((sum, row) => sum + Math.round(invoiceReceivable(row).receivedEur * 100), 0) / 100;
+      tiles.push({ id: 'P_OPEN', label: 'Open', value: wholeEuro(money.openEur), sub: money.overdueEur > 0 ? `${wholeEuro(money.overdueEur)} vervallen` : null,
+        warn: money.overdueEur > 0, on: null, hint: 'Nog te ontvangen op partnerfacturen, incl. btw' });
+      tiles.push({ id: 'P_RECEIVED', label: 'Ontvangen', value: wholeEuro(received), sub: null, warn: false, on: null, hint: 'Ontvangen op de partnerfacturen in deze lijst, incl. btw' });
+    }
+    return tiles;
+  });
+  /** The phone's quick chips: the filtering tiles, two at most; 'Nog te ontvangen € 0' only once it is on. */
+  readonly phoneChips = computed(() => this.tiles().filter((tile) => tile.on === true || (tile.on === false && tile.value !== wholeEuro(0))).slice(0, 2));
+  /** A tile's filter on or off; Actie vereist and Website exclude each other. */
+  pickTile(id: TileId): void {
+    if (id === 'ATTENTION') { this.attentionOnly.set(!this.attentionOnly()); this.websiteOnly.set(false); }
+    else if (id === 'WEBSITE') { this.websiteOnly.set(!this.websiteOnly()); this.attentionOnly.set(false); }
+    else if (id === 'OUTSTANDING') this.filterOutstanding(!this.outstandingOnly());
+    this.openRow.set(null);
   }
 
   /** The bell's website items per document: the reasons they add to the amber line (the other kinds repeat todo()). */
@@ -1897,6 +1833,28 @@ export class SalesList {
       creditedInvoice: credit ? row.creditedInvoiceNumber : null,
       creditReason: credit ? this.creditReason(row) : null });
   }
+  /** 'ENR-2026-0032 · Voorschot · 11/11'; under a container or split order the number is the title: 'Voorschotfactuur · 11/11'. */
+  rowSubOf(row: SalesOrderView, nested: boolean): string {
+    const day = shortDay(row.order.orderDate, todayIso());
+    if (nested) return [this.documentLabelOf(row), day].filter(Boolean).join(' · ');
+    return [row.order.number, shortKind(this.docTab(), this.documentLabelOf(row)), day].filter(Boolean).join(' · ');
+  }
+  /** The row's tooltip: the customer and the document with its links ('uit ENR-…', 'op factuur …'). */
+  rowTitleOf(row: SalesOrderView): string {
+    return `${this.customerLabel(row.order.customerId)} · ${row.order.number} · ${this.docSubOf(row)}`;
+  }
+  /** The one fact under the desk's status pill; the rest in the cell's tooltip. */
+  statusLineOf(row: SalesOrderView): { shown: LinePart | null; rest: string | null } {
+    return statusLine(this.statusPartsOf(row));
+  }
+  containerPillOf(entry: SalesContainerGroup): { label: string; cls: string; title: string } | null {
+    return containerOnePill(entry, invoiceReceivable, todayIso());
+  }
+  /** A container row's tooltip: its PO number and every figure the row leaves out. */
+  containerTitleOf(entry: SalesContainerGroup): string {
+    const number = entry.purchaseOrderNumber && entry.purchaseOrderNumber !== entry.purchaseOrderName ? `Inkooporder ${entry.purchaseOrderNumber}` : null;
+    return [number, ...this.containerHintOf(entry)].filter(Boolean).join(' · ');
+  }
   /** The line under the status pill (sales-list-model statusParts). */
   statusPartsOf(row: SalesOrderView): LinePart[] {
     const delivery = this.fulfillmentStatus(row);
@@ -1912,7 +1870,7 @@ export class SalesList {
   paymentOf(row: SalesOrderView): PaymentCell {
     return paymentCell(row.order, invoiceReceivable(row), this.overdue(row.order));
   }
-  /** The phone row's facts line and third trailing line (sales-list-model phoneLines); a credit note hands in what it still holds. */
+  /** The phone row's one trailing line under the total (sales-list-model phoneLines); a credit note hands in what it still holds. */
   phoneLinesOf(row: SalesOrderView): PhoneLines {
     return phoneLines(this.statusPartsOf(row), this.paymentOf(row),
       isCreditNote(row.order) ? creditNoteSettlement(row.paymentSummary, row.order.status).openEur : null);
@@ -1920,46 +1878,30 @@ export class SalesList {
   /** A phone head: a partner container or a split order with a document's anatomy (sales-list-model containerHead, splitHead). */
   phoneHeadOf(entry: SalesContainerGroup | SalesSplitGroup): PhoneHead {
     const reasons = (row: SalesOrderView): string[] => this.rowAttention(row);
-    return entry.kind === 'PARTNER_CONTAINER' ? containerHead(entry, invoiceReceivable, todayIso(), reasons) : splitHead(entry, reasons);
+    return entry.kind === 'PARTNER_CONTAINER' ? containerHead(entry, this.customerLabel(entry.customerId), invoiceReceivable, todayIso(), reasons)
+      : splitHead(entry, reasons);
   }
-  /** On the phone the container menu's head carries what the head cell leaves out; the desk head shows it all. */
+  /** The container menu's head carries what the container row leaves out (desk and phone). */
   containerHintOf(container: SalesContainerGroup): string[] {
     return containerHint(container, invoiceReceivable, todayIso());
   }
 
-  /* ---- the phone list: the round filter button and its sheet, the chips that apply ---------------------------- */
-  readonly scopeOptions: { id: SalesScope; label: string }[] = [
-    { id: 'ALL', label: 'Alles' }, { id: 'STANDARD', label: 'Reguliere verkoop' }, { id: 'PARTNER', label: 'Partnercontainers' },
-  ];
+  /* ---- the phone list: the round filter button and its sheet ---------------------------------------------------- */
   /** Within Facturen: everything, the invoices or the credit notes, with their counts. */
   readonly docsOptions = computed<{ id: SalesDocsFilter; label: string; count: number }[]>(() => {
     const counts = this.docsCounts();
-    return [{ id: 'all', label: 'Alle', count: counts.f + counts.cn }, { id: 'f', label: 'Facturen', count: counts.f },
+    return [{ id: 'all', label: 'Alle documenten', count: counts.f + counts.cn }, { id: 'f', label: 'Facturen', count: counts.f },
       { id: 'cn', label: 'Creditnota’s', count: counts.cn }];
   });
-  /** The phone's chips row, only what applies: Actie vereist, the website toggles on Offertes, Nog te ontvangen once it is on. Null: no row. */
-  readonly phoneChips = computed(() => {
-    const tab = this.docTab();
-    const chips = {
-      attention: this.actionCount() > 0 || this.attentionOnly(),
-      website: tab === 'OFFERTE' && (this.websiteRequests().length > 0 || this.websiteOnly()),
-      toTake: tab === 'OFFERTE' && (this.ordersToTake().length > 0 || this.toTakeOnly()),
-      outstanding: tab === 'FACTUUR' && this.outstandingOnly(),
-    };
-    return chips.attention || chips.website || chips.toTake || chips.outstanding ? chips : null;
-  });
   /** The filter button's badge: how many of the sheet's choices stand off their default. */
-  readonly sheetFilterCount = computed(() => (this.businessScope() !== 'ALL' ? 1 : 0) + (this.filter() ? 1 : 0)
-    + (this.customerFilter() !== '' ? 1 : 0)
+  readonly sheetFilterCount = computed(() => (this.customerFilter() !== '' ? 1 : 0)
     + (this.docTab() === 'FACTUUR' ? (this.outstandingOnly() ? 1 : 0) + (this.docsFilter() !== 'all' ? 1 : 0) : 0));
-  /** The sheet's Filters wissen: its own choices back to their default; the search and the chips row stay as they are. */
+  /** The sheet's Filters wissen: its own choices back to their default; the search and the chips stay as they are. */
   clearSheetFilters(): void {
-    this.filter.set('');
     this.customerFilter.set('');
     this.outstandingOnly.set(false);
     this.docsFilter.set('all');
-    if (this.businessScope() !== 'ALL') this.switchScope('ALL');
-    else this.rememberNavigation();
+    this.rememberNavigation();
   }
 
   /* ---- the row menu: Openen, the linked documents, Order splitsen, Archiveren, Verwijderen… */
@@ -2038,7 +1980,7 @@ export class SalesList {
     const pay = this.paymentOf(row);
     const invoice = pay.state === 'open' || pay.state === 'settled';
     const credit = pay.state === 'credit' ? creditNoteSettlement(row.paymentSummary, row.order.status) : null;
-    return [pay.state === 'open' && roundedAway(pay.openEur) ? `${eur(pay.openEur)} open` : null, this.phoneLinesOf(row).unshown,
+    return [pay.state === 'open' && roundedAway(pay.openEur) ? `${eur(pay.openEur)} open` : null, ...this.phoneLinesOf(row).unshown,
       invoice && pay.receivedEur > 0 ? `${eur(pay.receivedEur)} ontvangen` : null,
       invoice && row.creditedEur ? `${eur(row.creditedEur)} gecrediteerd` : null,
       credit && credit.offsetEur > 0 ? `${eur(credit.offsetEur)} verrekend` : null,
@@ -2046,20 +1988,28 @@ export class SalesList {
       credit && roundedAway(credit.openEur) ? `${eur(credit.openEur)} tegoed` : null].filter((fact): fact is string => !!fact);
   }
 
-  /* ---- customer groups folded shut, remembered on this device ---------- */
-  private readonly foldedIds = signal<ReadonlySet<number>>(new Set());
-  private static readonly FOLD_KEY = 'enrosed.verkoop.folded';
-  folded(customerId: number): boolean { return this.foldedIds().has(customerId); }
-  toggleFold(customerId: number): void {
-    const next = new Set(this.foldedIds());
-    if (next.has(customerId)) next.delete(customerId); else next.add(customerId);
-    this.foldedIds.set(next);
+  /* ---- sections folded shut: history folds by default, a choice is remembered on this device ---------- */
+  private readonly foldChoices = signal<ReadonlyMap<string, boolean>>(new Map());
+  private static readonly FOLD_KEY = 'enrosed.verkoop.sections';
+  /** While searching or filtering only a choice folds: a default fold would hide what was asked for. */
+  folded(section: SalesSection): boolean {
+    const choice = this.foldChoices().get(`${this.docTab()}:${section.key}`);
+    if (choice !== undefined) return choice;
+    return section.foldByDefault && !this.activeFilterCount();
+  }
+  toggleFold(section: SalesSection): void {
+    const next = new Map(this.foldChoices());
+    next.set(`${this.docTab()}:${section.key}`, !this.folded(section));
+    this.foldChoices.set(next);
     try { localStorage.setItem(SalesList.FOLD_KEY, JSON.stringify([...next])); } catch { /* a convenience: without storage the fold lasts this visit */ }
   }
   private restoreFolds(): void {
     try {
       const raw = JSON.parse(localStorage.getItem(SalesList.FOLD_KEY) ?? '[]');
-      if (Array.isArray(raw)) this.foldedIds.set(new Set(raw.filter((id): id is number => Number.isInteger(id))));
+      if (Array.isArray(raw)) {
+        this.foldChoices.set(new Map(raw.filter((pair): pair is [string, boolean] =>
+          Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'boolean')));
+      }
     } catch { /* nothing remembered */ }
   }
 

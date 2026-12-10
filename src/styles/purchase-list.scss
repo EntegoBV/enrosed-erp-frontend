@@ -1,8 +1,8 @@
 /* ==========================================================================
    Inkoop · the list (/purchasing), Inkoop redesign of 2026-10-17 (I1).
-   Desk: the foundation's list recipe, one kit table with a group per
-   supplier, a search and status chips in the toolbar and the subbar.
-   Phone: inset groups per supplier, five rows on the first screen (B5).
+   Overzicht-rust (2026-12-10): sections per stage (Onderweg, Besteld,
+   Calculaties, Ontvangen), the supplier as a coloured mark in the row,
+   quick filters as tiles (desk) or chips + a Filters sheet (phone).
    Every rule hangs on app-purchase-list; kit classes are never restyled bare.
    The rows keep today's swipe, long-press and wheel gestures.
    ========================================================================== */
@@ -21,26 +21,58 @@ app-purchase-list .pl-fill--bad{color:var(--danger);font-weight:650}
 app-purchase-list .pl-search{flex:none;width:300px;min-width:0}
 /* Narrower windows: the placeholder still fits (264px), the title stays whole, the subtitle may truncate (N10). */
 @media (max-width:1180px){app-purchase-list .pl-search{width:266px}}
-@media (max-width:1100px){app-purchase-list .pl-search{width:236px}}
-app-purchase-list .pl-subbar{flex-wrap:wrap;row-gap:6px}
-app-purchase-list .pl-subbar__end b{font-weight:700}
+/* With the Leverancier chip and Track & trace in the bar, the search gives the room at the sidebar's 1070 (title stays whole). */
+/* Nieuw keeps only its plus there; its name stays in the title and as hidden text. */
+@media (max-width:1100px){app-purchase-list .pl-search{width:176px}app-purchase-list .pl-search .wk-kbd{display:none}app-purchase-list .pl-new-btn__label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}app-purchase-list .pl-new-btn{padding-inline:8px}}
+/* Leverancier: a chip over a transparent native select; Track & trace as an icon button. */
+app-purchase-list .pl-select{position:relative;flex:0 1 auto;min-width:0;max-width:190px}
+app-purchase-list .pl-select__label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+app-purchase-list .pl-select>app-icon{flex:none;color:var(--muted)}
+app-purchase-list .pl-select>.pl-mark{margin-right:0;margin-left:-5px}
+app-purchase-list .pl-select__native{position:absolute;inset:0;width:100%;height:100%;opacity:0;font:inherit;cursor:pointer}
+app-purchase-list .pl-select:has(>.pl-select__native:focus-visible){outline:2px solid var(--rose);outline-offset:2px}
+app-purchase-list .pl-track{flex:none;color:var(--ink-2)}
+
+/* ---- the supplier mark: initials on a stable muted hue */
+app-purchase-list .pl-mark{display:inline-grid;flex:none;place-items:center;width:18px;height:18px;margin-right:5px;border-radius:50%;color:#fff;font-size:8.5px;font-weight:800;letter-spacing:.02em;line-height:1;vertical-align:-4px}
+app-purchase-list .pl-mark--lg{width:28px;height:28px;margin-right:0;font-size:11px;vertical-align:middle}
+
+/* ---- tiles: up to three quick filters under the toolbar */
+app-purchase-list .pl-tiles{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+app-purchase-list .pl-tile{display:grid;flex:0 1 210px;align-content:start;gap:1px;min-width:160px;padding:9px 13px 10px;border:1px solid var(--line);border-radius:var(--wk-radius,9px);background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+app-purchase-list .pl-tile:hover:not(:disabled){border-color:var(--line-strong)}
+app-purchase-list .pl-tile[aria-pressed=true]{border-color:var(--rose-line);background:var(--rose-soft);box-shadow:0 0 0 1px var(--rose-line)}
+app-purchase-list .pl-tile:disabled{cursor:default;opacity:.62}
+app-purchase-list .pl-tile:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+app-purchase-list .pl-tile__label{color:var(--muted);font-size:11.5px;font-weight:650}
+app-purchase-list .pl-tile__value{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.3;white-space:nowrap}
+app-purchase-list .pl-tile__value small{color:var(--muted);font-size:12px;font-weight:600}
+app-purchase-list .pl-tile__sub{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+app-purchase-list .pl-tile--warn .pl-tile__value{color:var(--warn)}
 
 /* ---- desk table: the container name wraps and is never cut (B4); rows grow with it */
 app-purchase-list .pl-card{container:wk-pane/inline-size}
-app-purchase-list .pl-table{--wk-cols:minmax(260px,2.3fr) minmax(0,1.15fr) minmax(0,1.05fr) minmax(0,1.35fr) 112px 32px}
+app-purchase-list .pl-table{--wk-cols:minmax(194px,2.6fr) minmax(138px,1fr) minmax(112px,.8fr) minmax(100px,.8fr) 104px 32px}
+/* A narrow pane (the sidebar's 1070): the PO number steps into the row's tooltip and ⋯ head so the supplier line stays one line. */
+@container wk-pane (max-width:859.98px){app-purchase-list .pl-po{display:none}}
 /* The folded Lading part is hidden by default, BEFORE the container query: the same specificity later in the file would always win. */
 app-purchase-list .pl-lading-inline{display:none}
-@container wk-pane (max-width:859.98px){
-  app-purchase-list .pl-table{--wk-cols:minmax(220px,2.4fr) minmax(0,1.1fr) minmax(0,1.35fr) 104px 32px}
+@container wk-pane (max-width:699.98px){
+  app-purchase-list .pl-table{--wk-cols:minmax(200px,2.4fr) minmax(0,1fr) minmax(0,1.25fr) 100px 32px}
+  app-purchase-list .wk-th.pl-col-lading,app-purchase-list .wk-td.pl-col-lading{display:none}
   app-purchase-list .pl-lading-inline{display:inline}
 }
+/* Stage heads: plain, not sticky; the section's due money at the right, over the Totaal column. */
+app-purchase-list .pl-group{position:static}
 app-purchase-list .pl-group__name{color:var(--ink);font-weight:700}
-app-purchase-list .pl-group .wk-group__label{white-space:normal}
+app-purchase-list .pl-group__sum{margin-left:auto;padding-right:calc(32px + var(--wk-gap,12px));font-weight:700}
 app-purchase-list .pl-row{min-height:58px;align-items:center;row-gap:2px;color:var(--ink);text-decoration:none}
 app-purchase-list .pl-cell{display:grid;align-content:center;gap:2px;padding-block:9px}
 app-purchase-list .pl-name{font-size:14px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
 app-purchase-list .pl-main{font-size:13px;font-weight:600}
 app-purchase-list .pl-sub{color:var(--muted);font-size:12px;line-height:1.35}
+app-purchase-list .pl-who__name{color:var(--ink-2);font-weight:600}
+app-purchase-list .pl-plan{white-space:nowrap}
 app-purchase-list .pl-cell .wk-pill{justify-self:start}
 app-purchase-list .pl-total{font-size:14px;font-weight:720}
 /* What waits on us: a second line across the columns, only when the server names something. */
@@ -64,23 +96,38 @@ app-purchase-list .pl-menu .cm__head{white-space:normal;overflow-wrap:anywhere}
 app-purchase-list .pl-swipe>.swipe__archive,app-purchase-list .pl-swipe>.swipe__delete{opacity:0}
 app-purchase-list .swipe--open>.swipe__delete,app-purchase-list .swipe--open-start>.swipe__archive,app-purchase-list .swipe--dragging>.swipe__archive,app-purchase-list .swipe--dragging>.swipe__delete,app-purchase-list .pl-swipe>.swipe__archive:focus-visible,app-purchase-list .pl-swipe>.swipe__delete:focus-visible{opacity:1}
 
-/* ---- phone: segmented, then one search row with the filter circle, then a group per supplier */
+/* ---- phone: segmented, a search row with the Filters and Track & trace circles, quick chips, then the stage sections */
 app-purchase-list .pl--phone{--ios-inset:4px}
 app-purchase-list .pl--phone>.pl-tabs{margin:0 var(--ios-inset) 10px}
 app-purchase-list .pl-isearch{margin:0 var(--ios-inset) 14px}
 /* The wide phone (an unfolded iPhone Duo): the segmented control stays hand-sized (480 px) at the inset instead of
    spanning the 736 px column; the search keeps its full row with the filter circle at its right. */
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { app-purchase-list .pl--phone>.pl-tabs{max-width:480px} }
-app-purchase-list .pl-filter{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2)}
+app-purchase-list .pl-filter{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);font:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+app-purchase-list .pl-filter:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
 app-purchase-list .pl-filter--on{background:var(--rose-soft);color:var(--rose-dark)}
 app-purchase-list .pl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--rose);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
-app-purchase-list .pl-filter__native{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+/* Under the search: what is due now (amber) and what waits on us, each a tap-to-filter chip. */
+app-purchase-list .pl-quick{display:flex;flex-wrap:wrap;gap:8px;margin:-4px var(--ios-inset) 14px}
+app-purchase-list .pl-qchip{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 13px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);font:inherit;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
+app-purchase-list .pl-qchip b{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px;font-weight:800}
+app-purchase-list .pl-qchip--warn{background:color-mix(in srgb,var(--warn) 13%,transparent);color:color-mix(in srgb,var(--warn) 82%,var(--ink))}
+app-purchase-list .pl-qchip[aria-pressed=true]{background:var(--rose-soft);color:var(--rose-dark);box-shadow:inset 0 0 0 1.5px var(--rose-line)}
+app-purchase-list .pl-qchip:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
 app-purchase-list .pl-section{margin-bottom:18px}
-/* The supplier as the section head: its own element (the kit's h2 is uppercase), sentence case, up to two lines (N13). */
-app-purchase-list .pl-supplier{display:-webkit-box;min-width:0;overflow:hidden;color:var(--ink-2);font-size:14px;font-weight:700;line-height:1.3;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* A stage head folds its section: the kit's h2 look, with a chevron. */
+app-purchase-list .pl-shead{display:inline-flex;align-items:center;gap:4px;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+app-purchase-list .pl-shead[aria-expanded=false] app-icon{transform:rotate(-90deg)}
+app-purchase-list .pl-shead:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:4px}
 app-purchase-list .pl-prow{align-items:flex-start;gap:10px;padding-block:8px;color:var(--ink);text-decoration:none}
-app-purchase-list .pl-ptitle{font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+app-purchase-list .pl-ptitle{display:-webkit-box;overflow:hidden;font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 app-purchase-list .pl-psub{color:var(--muted);font-size:13px;line-height:1.35}
+/* The phone's supplier line stays one line: the short supplier name gives way (ellipsis), size and fill never do. */
+app-purchase-list .pl-pwho{display:flex;align-items:center;min-width:0;white-space:nowrap}
+app-purchase-list .pl-pwho>.pl-mark{vertical-align:0}
+app-purchase-list .pl-pwho__name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+app-purchase-list .pl-pwho__facts{flex:none}
+app-purchase-list .pl-pwho>.pl-tag{flex:none}
 app-purchase-list .pl-pattn{display:flex;align-items:baseline;gap:6px;margin-top:3px;color:var(--warn);font-size:12.5px;font-weight:650;line-height:1.35}
 app-purchase-list .pl-pattn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:800}
 /* The trail gives way before the name (fix round 2): the body sizes from its content and both shrink, so a long container name
@@ -88,11 +135,9 @@ app-purchase-list .pl-pattn b{display:inline-grid;flex:none;place-items:center;m
    20/11/2026' (~127 px) had squeezed 'ORDER (3e) OOSTENRIJKER / STOLP FRANS- 40FTHQ' to four lines. */
 app-purchase-list .pl-prow>.ios-cell__body{flex:1 1 auto}
 app-purchase-list .pl-ptrail{flex:0 1 auto;gap:2px;max-width:48%}
-app-purchase-list .pl-ptrail .wk-pill{height:18px}
 app-purchase-list .pl-ptotal{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap}
 app-purchase-list .pl-pline{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}
 app-purchase-list .pl-pline.pl-warn{font-weight:700}
-app-purchase-list .pl-pline--day{white-space:normal}
 /* Phones under 375 px: 45-character names need 216 px for two lines at 16 px, the row leaves 208; at 15 px they need 204. */
 @media (max-width:374px){app-purchase-list .pl-ptitle{font-size:15px}}
 app-purchase-list .pl-loading{margin:0 var(--ios-inset)}
@@ -100,14 +145,10 @@ app-purchase-list .pl-loading{margin:0 var(--ios-inset)}
 /* ---- the new-calculation sheet: on a phone the iOS sheet body has no side padding of its own (its ios-groups bring theirs),
    so the plain fields, the supplier card and the container cards keep the 16 px gutter here; the desk sheet is unchanged. */
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {app-purchase-list .sheet--ios .pl-new{padding:0 var(--ios-inset,16px)}}
-/* Below 1280 px the desk toolbar's tools leave the subtitle 34-110 px: "8 containercalculaties" would only show cut.
+/* Below 1360 px the desk toolbar's tools leave the subtitle too little room: "8 containercalculaties" would only show cut.
    The same count stands on the Inkooporders tab, so the line steps aside there. */
-@media (min-width: 1024px) and (max-width: 1279.98px), (min-width: 680px) and (max-width: 1279.98px) and (hover: hover) {app-purchase-list .appbar__sub{display:none}}
-app-purchase-list .pl-tracking-entry{padding-bottom:0}
-app-purchase-list .pl-tracking-link{display:flex;align-items:center;gap:12px;padding:13px 16px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);text-decoration:none}
-app-purchase-list .pl-tracking-link__icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:var(--rose-soft);color:var(--rose-dark)}
-app-purchase-list .pl-tracking-link>span:nth-child(2){flex:1;min-width:0}
-app-purchase-list .pl-tracking-link strong{display:block;font-size:13px;font-weight:750}
-app-purchase-list .pl-tracking-link small{display:block;font-size:11px;line-height:1.5;color:var(--muted);margin-top:2px}
-app-purchase-list .pl-tracking-link>app-icon{flex:none;color:var(--muted)}
-app-purchase-list .pl-tracking-link:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+@media (min-width: 1024px) and (max-width: 1359.98px), (min-width: 680px) and (max-width: 1359.98px) and (hover: hover) {app-purchase-list .appbar__sub{display:none}}
+/* ---- the phone Filters sheet */
+app-purchase-list .pl-fcount{margin:0 calc(var(--ios-inset,16px) + 16px) 12px;color:var(--muted);font-size:13px}
+app-purchase-list .pl-fcount strong{color:var(--ink);font-weight:700}
+app-purchase-list .pl-fsupplier{gap:12px}
