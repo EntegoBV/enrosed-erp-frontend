@@ -131,8 +131,6 @@ app-product-list .swipe--dragging .swipe__row { transform: translateX(var(--swip
   app-product-list .pl-search:focus-within { width: 300px; }
 }
 @media (min-width: 1024px) and (max-width: 1279.98px), (min-width: 680px) and (max-width: 1279.98px) and (hover: hover) {
-  /* The two secondary tools become icons, their words in title and aria-label. */
-  app-product-list .pl-tool__label { display: none; }
   app-product-list .pl-tool { padding-inline: 8px; }
 
 }

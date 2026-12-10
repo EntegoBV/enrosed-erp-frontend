@@ -8,7 +8,6 @@ import { SourcingApi } from '../../core/api/sourcing-api';
 import { AuthImage } from '../../core/api/auth-image';
 import { Category, Product, ProductFamily, StockLevel, ExpectedStock, StockLocation } from '../../core/api/models';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
-import { menuRows } from '../../shared/host-page';
 import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
 import { EurPipe } from '../../shared/pipes';
@@ -19,7 +18,7 @@ import { Icon } from '../../shared/icon';
 import { describePublicationIssues } from './publication-issues';
 import { salesPhotoUrl } from '../../shared/sales-photo';
 import { productSalesUnit } from './product-sales-unit';
-import { PhotoExportSheet } from './photo-export-sheet';
+import { ProductExportSheet } from './product-export-sheet';
 import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import {
   SORT_OPTIONS, STATUS_OPTIONS, listQueryString, readListQuery, sortButtonLabel, type ListCategory, type ListSort, type ListState, type ListStatus,
@@ -85,7 +84,7 @@ interface ProductSwipe {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onDocumentKey($event)' },
   imports: [Skeleton, RouterLink, AuthImage, PageHeader, Icon, EurPipe, NgTemplateOutlet,
-    PhotoExportSheet, LoadError, ContextMenu, Sheet, ProductListTable,
+    ProductExportSheet, LoadError, ContextMenu, Sheet, ProductListTable,
     ProductListStyles, IncomingPill],
   template: `
     <app-page-header title="Producten" [subtitle]="listSubtitle()" [host]="hostPage" (hostAction)="hostAction($event)">
@@ -97,22 +96,18 @@ interface ProductSwipe {
           <button class="wk-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="13" /></button>
           <span class="wk-kbd" aria-hidden="true">/</span>
         </label>
-        <a class="btn btn--sm pl-tool" routerLink="/catalog-export" title="Catalogus PDF" aria-label="Catalogus PDF">
-          <app-icon name="pdf" [size]="16" /><span class="pl-tool__label">Catalogus PDF</span>
-        </a>
-        <button class="btn btn--sm pl-tool" type="button" title="Foto’s exporteren"
-                aria-label="Foto’s exporteren" aria-haspopup="dialog" (click)="photoExportOpen.set(true)">
-          <app-icon name="media" [size]="16" /><span class="pl-tool__label">Foto’s exporteren</span>
+        <button class="btn btn--sm pl-tool" type="button" title="Exporteren" aria-label="Exporteren"
+                aria-haspopup="dialog" (click)="exportOpen.set(true)">
+          <app-icon name="download" [size]="16" /><span>Exporteren</span>
         </button>
         <a class="btn btn--primary btn--sm" routerLink="/products/new">+ Nieuw</a>
       } @else {
-        <!-- Voorraad is one tap from the list; the PDF and the photo export sit behind ⋯. -->
         <a class="btn btn--sm btn--icon-mobile" routerLink="/stock" title="Voorraad" aria-label="Voorraad">
           <app-icon name="stock" [size]="18" />
         </a>
-        <button class="btn btn--sm btn--icon-mobile" type="button" title="Meer" aria-label="Meer acties"
-                aria-haspopup="menu" (click)="moreMenuOpen.set(true)">
-          <app-icon name="more" [size]="18" />
+        <button class="btn btn--sm" type="button" title="Exporteren" aria-label="Exporteren"
+                aria-haspopup="dialog" (click)="exportOpen.set(true)">
+          <app-icon name="download" [size]="16" /> Exporteren
         </button>
       }
     </app-page-header>
@@ -435,15 +430,12 @@ interface ProductSwipe {
 
     <a class="fab" routerLink="/products/new">+ Product</a>
 
-    @if (photoExportOpen()) {
-      <app-photo-export-sheet [availableProducts]="!loading() && !loadError() ? products() : null"
-                              [availableFamilies]="!familyLoading() && !familyLoadError() ? families() : null" (closed)="photoExportOpen.set(false)" />
+    @if (exportOpen()) {
+      <app-product-export-sheet [availableProducts]="!loading() && !loadError() ? products() : null"
+                              [availableFamilies]="!familyLoading() && !familyLoadError() ? families() : null" (closed)="exportOpen.set(false)" />
     }
     @if (deskMenu(); as menu) {
       <app-context-menu [title]="menu.title" [anchor]="menu.at" [items]="menu.items" (pick)="pickDeskMenu($event)" (closed)="deskMenu.set(null)" />
-    }
-    @if (moreMenuOpen()) {
-      <app-context-menu title="Producten" variant="ios" cancelLabel="Annuleren" [items]="moreItems" (pick)="pickMore($event)" (closed)="moreMenuOpen.set(false)" />
     }
     @if (filterSheetOpen()) {
       <app-sheet variant="ios" title="Filters en volgorde" (closed)="filterSheetOpen.set(false)">
@@ -512,30 +504,23 @@ export class ProductList implements ProductListTableHost {
   readonly statusFilter = signal<ListStatus>('ALL');
   readonly sortKey = signal<SortKey>('STOCK_SMART');
   readonly statusOptions = STATUS_OPTIONS;
-  /** Phone: the ⋯ menu in the bar and the "Filters en volgorde" sheet. */
-  readonly moreMenuOpen = signal(false);
   readonly filterSheetOpen = signal(false);
-  readonly moreItems: ContextMenuItem[] = [
-    { id: 'pdf', label: 'Catalogus PDF', iconName: 'pdf' },
-    { id: 'photos', label: 'Foto’s exporteren', iconName: 'media' },
-  ];
-  /** The native host's chrome: '+' Product, Voorraad, the '…' rows as the menu, the section's title menu. */
   readonly hostPage: HostPageInput = {
     accessory: { id: 'nav:/products/new', label: 'Product', icon: 'plus', prominent: true },
-    actions: [{ id: 'nav:/stock', label: 'Voorraad', icon: 'stock' }],
-    menu: menuRows(this.moreItems),
+    actions: [
+      { id: 'nav:/stock', label: 'Voorraad', icon: 'stock' },
+      { id: 'export', label: 'Exporteren', icon: 'download' },
+    ],
     titleMenu: 'auto',
   };
 
   hostAction(event: HostActionEvent): void {
-    const item = this.moreItems.find((candidate) => candidate.id === event.id);
-    if (item) this.pickMore(item);
+    if (event.id === 'export') this.exportOpen.set(true);
   }
   /** The row being deleted: only that one leaves with motion, never rows a filter hides. */
   readonly removingId = signal<number | null>(null);
   readonly filtersOpen = signal(false);
-  /** The photo ZIP export sheet (also reachable from Instellingen → Catalogusdata). */
-  readonly photoExportOpen = signal(false);
+  readonly exportOpen = signal(false);
   /** How many of category, status and sorting stand off their default. */
   readonly activeFilterCount = computed(() =>
     (this.categoryFilter() !== null ? 1 : 0)
@@ -749,12 +734,6 @@ export class ProductList implements ProductListTableHost {
   /** Aandacht and the Publicatie choice set the same filter: one replaces the other. */
   toggleAttention(): void {
     this.statusFilter.set(this.statusFilter() === 'NEEDS_WORK' ? 'ALL' : 'NEEDS_WORK');
-  }
-
-  pickMore(item: ContextMenuItem): void {
-    this.moreMenuOpen.set(false);
-    if (item.id === 'pdf') void this.router.navigateByUrl('/catalog-export');
-    else if (item.id === 'photos') this.photoExportOpen.set(true);
   }
 
   /** The phone filter badge: publication (other than Aandacht, which has its chip) and order off their default. */

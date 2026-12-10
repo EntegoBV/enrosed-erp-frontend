@@ -505,6 +505,13 @@ export class CatalogApi {
     return firstValueFrom(this.http.get<StockLocation[]>(api('/api/stock/locations')));
   }
 
+  salesPointProductPdf(locationId: number, productIds?: number[]): Promise<Blob> {
+    const url = api(`/api/stock/locations/${locationId}/tica-products.pdf`);
+    return productIds === undefined
+      ? firstValueFrom(this.http.get(url, { responseType: 'blob' }))
+      : firstValueFrom(this.http.post(url, { productIds }, { responseType: 'blob' }));
+  }
+
   saveStockLocation(location: StockLocation): Promise<StockLocation> {
     return location.id === null
       ? firstValueFrom(this.http.post<StockLocation>(api('/api/stock/locations'), location))
