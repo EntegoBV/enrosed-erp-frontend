@@ -7322,7 +7322,7 @@ viewport).
 `duo-side` (DuoCanvas pose side), `duo-up` (pose up, or a touch window 640–1023 px upright), `compact` (touch,
 landscape, under 500 px high), `desk-wide` (DesktopViewport, ≥ 1440), `desk` (≥ 1280), `laptop` (≥ 900), `stack`
 (the rest). `panes` 2 for desk-wide, desk, laptop, duo-side, duo-up. Drawer: beside (desk-wide, desk), over (laptop),
-push (others). `pointer()` = hover + fine pointer (hover chevrons, right-click, Enter sends). Also on the box:
+push (others). `pointer()` = hover + fine pointer (hover chevrons, right-click, "Enter verstuurt"). Also on the box:
 `data-panes data-input data-front data-tabs data-nav data-hosted data-unsaved data-status`, `.mail--desk`,
 `.mail--plain` (wallpaper off); `<html data-mail-layout>` while a `/mail` address is open. Widths: rail 72 (64 under
 1100, 64 on duo-side, 56 in compact), list 340 / 360 from 1280 / 400 from 1440 / 420 from 1680, drawer 360, conversation
@@ -7416,20 +7416,31 @@ text cleaning), `fast` (light pages `bodies=40&html=0&files=1&stamp=`, 204 when 
 (the reader closes first, as for Beantwoorden) → "Nieuw bericht" titled "Doorsturen" → that chat's writing row shows
 the forward bar; the send is a new conversation with `forwardOfMessageId`, the server makes "Fwd: …";
 `MailStore.forward`, `ChatComposer.forwardOf`) and Zoek in chat (capability `fast`: the
-desk header's first disc, the "…" on touch; `GET /chat/search`, "1 van 2", ↑/Enter older, ↓ newer). Toon hele gesprek
-(`legs`) is not wired: the switch is off on the round-9 stack.
+desk header's first disc, the "…" on touch; `GET /chat/search`, "1 van 2", ↑/Enter older, ↓ newer; not offered inside
+the native app on one pane, where its place, the web's header, is the native bar: `InboxChat.findable`). Toon hele
+gesprek (`legs`) is not wired: the switch is off on the round-9 stack.
 
 **Places**: Chats (`inbox-page.ts`: address, data, actions, descriptors; the list is `list/chat-list.ts` with view-models
 from `list/list-model.ts` and one delegated swipe `list/list-swipe.ts`; the drawer `&kaart=1` holds `app-crm-card
 mode="drawer"` with its link lines bound, or `app-crm-unknown-card`), Relaties (`crm-relations.*`, split), Opvolgen
 (`crm-tasks.*`), Offertes (`crm-pipeline.*`), Instellingen (`mail-settings.ts`, `crm-settings.ts`; switches "Enter
-verstuurt" and "Achtergrond" in `MailPrefs`, per user); on a desk the three share one 1,200 px column, so their titles
+verstuurt" and "Achtergrond" in `MailPrefs`, per user; "Enter verstuurt" is OFF by default since the release check (M4,
+as before round 9): Enter is a new line and Cmd/Ctrl+Enter sends until someone turns it on; only a choice made there is
+stored, never a default, so a saved choice keeps its value); on a desk the three share one 1,200 px column, so their titles
 stand at one x. "Nieuw bericht" is `chat-picker.ts` (its own chunk). The reader (`chat/chat-reader.ts`, its own chunk;
 its actions in a white foot strip: Afgehandeld for a Meldingen mail, Doorsturen, Beantwoorden) shows the original
 through `inbox-body.ts`, the existing sandboxed frame:
 `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`, its own CSP, remote pictures only after
 "Afbeeldingen tonen". Never `allow-scripts`, never mail HTML through `innerHTML`. Host mode (inside the ERP's iOS app):
-explicit descriptors per place, the web hides its own bars (`[data-hosted]` rules in `mail-frame.scss`).
+explicit descriptors per place, the web hides its own bars (`[data-hosted]` rules in `mail-frame.scss`). Release
+check (B1, M1): an old shell decodes no `children` and sends a parent row's own id; `pickMore` then opens its choices
+at the chat's right edge under the scroller's top padding (the web's "…" has no box there), and every
+`MailOverlay.menu` in host mode tells the host overlay(true) on open and overlay(false) once on every close (a pick, a
+press beside it, Esc, a turn, a NavigationStart, the layer or the owning chat going), starts no higher than
+`--safe-t` + 8 and keeps 8 off the side insets (the Duo's strip). A `/mail` page whose own descriptor sets `tabBar:
+'hidden'` (a chat, a relation card, Instellingen) publishes no `workspaceTabs` (host-bridge-impl `compose`): the round-8
+shell 6bd6f79 reads "hidden + mail tabs" as the mail tab bar; a page without its own tabBar (the probe) keeps the
+contributed tabs (P10). Two panes in the app: the header's buttons are the native bar's, Zoek in chat keeps its own.
 
 **Budgets** (production, `run/web-frame/lazy-sizes.py`): nothing of mail is in the initial bundle (Initial total
 996.13 kB with the merged tree; the error budget is 1,000 kB: no mail file may be imported from an initial file, and
@@ -7441,6 +7452,9 @@ their first use does not wait for the network: the same chunks, nothing initial)
 and sign-off, Doorsturen in the reader) shell 114.9, `/mail` page 340.3, Instellingen 76.2, "Nieuw bericht" 20.1, the
 reader 33.6 kB and the gallery 12.5 kB; after web-polish's review round (the sign-off as whole lines, more closings,
 the whole bubble instead of "Lees meer", the kept name, the search hits) the `/mail` page 345.5, the others unchanged.
+After the release check's fixes (B1: MailOverlay tells the host and keeps hosted menus clear of its chrome; the toasts'
+side insets) the shell is 115.75 KiB, 0.75 over its cap (reported for the orchestrator's yes), the `/mail` page 345.9;
+Initial total 996.17 kB (the workspace foot's ellipsis, initial CSS).
 **The orchestrator accepts these lazy chunks over their design caps**
 (2026-12-10): the `/mail` page (cap 200 KiB), the reader with the gallery (cap 25 kB together), Instellingen (cap 72
 KiB) and "Nieuw bericht" (cap 18 KiB). The shell keeps its 115 KiB cap and the initial bundle its 996.13 kB: new mail
