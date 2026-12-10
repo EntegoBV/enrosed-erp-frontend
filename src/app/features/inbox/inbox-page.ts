@@ -370,7 +370,7 @@ export class InboxPage {
     const chat = this.chatView();
     if (!chat) return;
     if (event.id === 'card') this.openCard();
-    else if (event.id === 'archive') void chat.archive();
+    else if (event.id === 'archive') this.archiveOpen(chat);
     else if (event.id === 'refresh') event.finish(chat.refresh());
     else chat.pickMore(event.id);
   }
@@ -383,10 +383,19 @@ export class InboxPage {
     else this.chatAction(event);
   }
 
-  /** The bar's round button beside a chat's name: Afgehandeld, or Terugzetten for a handled chat. */
+  /**
+   * Afgehandeld for the open chat from outside it (the native bar's button): the list's Afgehandeld with its undo bar;
+   * on one pane back to the list, where the bar shows (web-architecture 6.7). Terugzetten for a handled chat.
+   */
   archiveOpen(chat: InboxChat): void {
-    if (chat.row()?.archived) chat.pickMore('restore');
-    else void chat.archive();
+    const row = chat.row() ?? this.openRow();
+    if (!row) return;
+    if (row.archived) {
+      chat.pickMore('restore');
+      return;
+    }
+    void this.archiveRow(row, true);
+    if (!this.beside()) this.closeChat();
   }
 
   constructor() {

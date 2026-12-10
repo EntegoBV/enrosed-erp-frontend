@@ -207,7 +207,7 @@ export class ChatRows {
 
   hoverDone(): void {
     const row = this.rowOf(this.hoverRow);
-    if (row) this.flip(() => this.place().doneByPointer(row));
+    if (row) this.place().doneByPointer(row);
   }
 
   hoverMenu(event: MouseEvent): void {
