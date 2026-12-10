@@ -72,6 +72,7 @@ import type { OpenCost } from './payables';
 import { containerLines, salesDocLines, vatReturn, vatReturnCsv } from './vat-return';
 import type { VatReturn } from './vat-return';
 import { salesNumber } from '../../shared/sales-number';
+import { imageAsPdf } from '../../shared/image-to-pdf';
 
 /** A place the data comes from; each can fail on its own and keeps its last good value. */
 export type FinanceSource = 'costs' | 'recurring' | 'balances' | 'orders' | 'customers' | 'payments' | 'attachments'
@@ -1478,7 +1479,8 @@ export class FinanceState {
     let done = 0;
     try {
       for (const file of files) {
-        const result = await this.media.upload(file);
+        /* A photo of the receipt goes up as a PDF. */
+        const result = await this.media.upload(await imageAsPdf(file));
         await this.media.addLink(result.asset.id, { targetType: 'COMPANY_COST', targetId: costId, role: 'INTERNAL' });
         done += 1;
       }
