@@ -148,13 +148,13 @@ export function recordFits(view: SalesOrderView, units: readonly Pick<LoadUnit, 
   return sameItems(units.flatMap((unit) => unit.items), planned.flatMap((unit) => unit.items));
 }
 
-/** "116 van 138 omdozen": what a laadindeling that no longer fits carries against the order's pallets; null when it fits. */
+/** "116 omdozen, de order telt er 107": what a laadindeling that no longer fits carries against the order's pallets; null when it fits. */
 export function recordMismatchText(view: SalesOrderView, record: LoadRecordView | null): string | null {
   if (!record?.units.length || recordFits(view, record.units)) return null;
   const count = (units: readonly Pick<LoadUnit, 'items'>[]) => units.reduce((sum, unit) => sum + unit.items.reduce((part, item) => part + Math.max(0, item.cartons), 0), 0);
   const kept = count(record.units);
   const wanted = count(plannedUnits(view).units);
-  return kept === wanted ? 'andere omdozen dan de order' : `${kept.toLocaleString('nl-BE')} van ${omdozen(wanted)}`;
+  return kept === wanted ? 'andere omdozen dan de order' : `${omdozen(kept)}, de order telt er ${wanted.toLocaleString('nl-BE')}`;
 }
 
 /** The same products with the same omdozen, whatever the order. */

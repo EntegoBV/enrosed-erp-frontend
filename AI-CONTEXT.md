@@ -7620,9 +7620,9 @@ pallets (116 omdozen); the 15x30 line grew from 44 to 66 omdozen after it, so th
 - **Fits or not** (`load-record-model.ts`): `recordFits(view, units)` = the record's omdozen per product equal those of
   the order's own pallets (`plannedUnits`: hand pallets, else autoPallets; with none to compare, it stands), the same
   rule as the backend's `QuoteService.recordFits`. `packingUnits` uses the record only when it fits.
-  `recordMismatchText` gives "116 van 138 omdozen" (or "andere omdozen dan de order").
+  `recordMismatchText` gives "116 omdozen, de order telt er 138" (or "andere omdozen dan de order").
 - 3D (`order-pallets-3d.ts`): a record that does not fit is not drawn; the order's pallets are, with the notice
-  "Bewaarde laadindeling (10 dec 21:27) past niet meer: 116 van 138 omdozen · berekend getoond". Bewaren overwrites it.
+  "Bewaarde laadindeling (10 dec 21:27) past niet meer: 116 omdozen, de order telt er 138 · berekend getoond". Bewaren overwrites it.
 - Pakbon sheet: such a record gives the one warning "Bewaarde laadindeling past niet meer bij de order (…) · de pakbon
   toont de berekende pallets"; the list shows what will print. Aanduiden starts from what prints, Bewaren is on while
   the base record is stale, and refuses ("Zet eerst elke omdoos van de order op een pallet: …") a list that does not
