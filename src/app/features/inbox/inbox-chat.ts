@@ -1605,10 +1605,15 @@ export class InboxChat {
     const bubble = this.threadRef().nativeElement.querySelector(`[data-k="${item.key}"]`);
     const { tray, items } = this.bubbleActions(item, touch);
     if (!items.length && !tray.length) return;
+    const lift = touch ? bubble?.querySelector('.mb__box, .mt-cap__in') ?? null : null;
     if (touch && this.bridge.present) this.bridge.haptic('light');
+    /* A bubble half under the header or the row comes wholly into sight first: it is lifted out of the dimmed rest. */
+    if (lift && this.scroller && !this.scroller.inSight(lift)) {
+      this.scroller.reveal(lift, 'start');
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    }
     const id = await this.overlay.menu({
-      items: items.length ? items : tray, anchor: touch && bubble ? bubble.querySelector('.mb__box, .mt-cap') ?? bubble : anchor,
-      title: 'Bericht', lift: touch ? bubble?.querySelector('.mb__box, .mt-cap') ?? null : null, tray: touch && items.length ? tray : undefined,
+      items: items.length ? items : tray, anchor: lift ?? anchor, title: 'Bericht', lift, tray: touch && items.length ? tray : undefined,
     });
     if (id) this.bubbleAction(item, id);
   }
@@ -1814,7 +1819,7 @@ export class InboxChat {
       const done = state;
       state = null;
       if (done.axis === 'x') {
-        done.li.classList.remove('is-swiping');
+        done.li.classList.remove('is-swiping', 'is-answer');
         done.li.classList.add('is-springing');
         done.box.style.transform = '';
         done.li.style.removeProperty('--mb-swipe');
