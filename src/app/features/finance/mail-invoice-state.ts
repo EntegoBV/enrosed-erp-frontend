@@ -27,6 +27,8 @@ const FILE_FAILED = 'De bijlage kon niet opgehaald worden.';
 /** Legal forms a bank or a mail adds or drops. */
 const LEGAL = new Set(['bv', 'bvba', 'nv', 'sa', 'sas', 'srl', 'sprl', 'sarl', 'gmbh', 'ag', 'ltd', 'limited', 'lda', 'co', 'inc', 'llc', 'plc', 'vof', 'cv', 'ua', 'vzw', 'aps']);
 /** Words of the bank itself, and our own name: they are in every mail. */
+/** Words a company name starts with that no mail searches on ("Coöperatie Royal Flora Holland U.A.", "Stichting …"). */
+const LEADING = new Set(['coöperatie', 'cooperatie', 'stichting', 'vereniging', 'firma', 'groep', 'group', 'the', 'de', 'het', 'la', 'le', 'les', 'die', 'der']);
 const GENERIC = new Set(['kaartbetaling', 'banktransactie', 'betaling', 'overschrijving', 'europese', 'instantoverschrijving', 'domiciliering', 'domiciliëring',
   'correctie', 'via', 'enrosed']);
 /** A card payment: its counterparty is the card holder, never the merchant. */
@@ -54,19 +56,27 @@ export function mailWords(sources: readonly (string | null | undefined)[]): stri
     seen.add(key);
     words.push(phrase);
   };
+  let firstName: string[] | null = null;
   for (const source of sources) {
-    const tokens = (source ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .&'-]/gu, ' ').split(/\s+/)
+    const all = (source ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .&'-]/gu, ' ').split(/\s+/)
       .map((token) => token.replace(/^[.&'-]+|[.&'-]+$/g, ''))
       .filter((token) => !!token && /\p{L}/u.test(token) && !/\d/.test(token) && !/^x{2,}$/i.test(token)
         && !LEGAL.has(token.toLowerCase().replace(/\./g, '')) && !GENERIC.has(token.toLowerCase()));
+    const lead = all.findIndex((token) => !LEADING.has(token.toLowerCase()));
+    const tokens = lead < 0 ? [] : all.slice(lead);
+    const isFirst = !firstName && tokens.length > 0;
+    if (isFirst) firstName = tokens;
     /* Gmail matches a quoted phrase as a whole: a bank title ("ANTHROPIC CLAUDE SUB DUBLIN") holds places and codes the
        mail does not, so take the first two words, and the first word alone when it is a name on its own (≥ 5 letters). */
     const phrase = tokens.slice(0, 2).join(' ').slice(0, 40).trim();
     if (phrase) push(phrase);
     if (tokens.length >= 2 && tokens[0].replace(/[^\p{L}]/gu, '').length >= 5) push(tokens[0].slice(0, 40));
+    /* The whole first name glued, as a sender's address writes it ("Royal Flora Holland" → royalfloraholland, "Q Park" → qpark). */
+    if (isFirst) {
+      const glued = tokens.join('').toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
+      if (glued.length >= 4 && glued.length <= 40 && !words.some((word) => word.toLowerCase() === glued)) push(glued);
+    }
   }
-  const glued = words[0]?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') ?? '';
-  if (glued.length >= 4 && glued.length <= 40 && glued !== words[0].toLowerCase()) push(glued);
   return words;
 }
 
@@ -93,6 +103,15 @@ export interface MailFileEntry {
 }
 
 /** A row of "Facturen zoeken in mail": a transaction or a cost, with its best hit. */
+/** The viewer: the file (url once fetched), and the main button of the place it was opened from. */
+export interface MailPreview {
+  hit: MailInvoiceHit;
+  file: MailInvoiceFile;
+  url: string | null;
+  failed: boolean;
+  act: { label: string; run: () => void } | null;
+}
+
 export interface MailBatchRow {
   id: number;
   kind: 'line' | 'cost';
@@ -239,12 +258,42 @@ export class MailInvoiceState {
 
   /** The file of a hit to use: its likely invoice, else a PDF, else the first. */
   bestFile(hit: MailInvoiceHit): MailInvoiceFile | null {
-    return hit.files.find((file) => file.likelyInvoice) ?? hit.files.find((file) => /pdf/i.test(file.mimeType)) ?? hit.files[0] ?? null;
+    const pdf = (file: MailInvoiceFile): boolean => /pdf/i.test(file.mimeType);
+    return hit.files.find((file) => file.likelyInvoice && pdf(file)) ?? hit.files.find((file) => file.likelyInvoice)
+      ?? hit.files.find(pdf) ?? hit.files[0] ?? null;
   }
 
-  /** The best hit of a search: the first with a likely invoice, else the first. */
+  /** The best hit of a search: a likely invoice as PDF first (a logo in a forwarded mail is no invoice), then any likely one, else the first. */
   bestHit(hits: readonly MailInvoiceHit[]): MailInvoiceHit | null {
-    return hits.find((hit) => hit.files.some((file) => file.likelyInvoice)) ?? hits[0] ?? null;
+    return hits.find((hit) => hit.files.some((file) => file.likelyInvoice && /pdf/i.test(file.mimeType)))
+      ?? hits.find((hit) => hit.files.some((file) => file.likelyInvoice)) ?? hits[0] ?? null;
+  }
+
+  /* ---------------------------------------------------------------- bekijken */
+
+  /** The file he is looking at before he uses it (2026-12-10: "eerst kunnen zien wat"); one at a time, on any screen. */
+  readonly preview = signal<MailPreview | null>(null);
+
+  /** Opens the file in the viewer (fetched once, kept like a read one); `act` is what the viewer's main button does. */
+  async show(hit: MailInvoiceHit, file: MailInvoiceFile, act: MailPreview['act'] = null): Promise<void> {
+    this.closePreview();
+    this.preview.set({ hit, file, url: null, failed: false, act });
+    const fetched = await this.fetch(hit, file);
+    const open = this.preview();
+    if (!open || open.hit !== hit || open.file !== file) return;
+    this.preview.set(fetched ? { ...open, url: URL.createObjectURL(fetched) } : { ...open, failed: true });
+  }
+
+  closePreview(): void {
+    const open = this.preview();
+    if (open?.url) URL.revokeObjectURL(open.url);
+    this.preview.set(null);
+  }
+
+  /** The found mail in the ERP's mail app when it is stored there, else in Gmail. */
+  mailLink(hit: MailInvoiceHit): { route: string; params: Record<string, string> } | { href: string } | null {
+    if (hit.chatKey && hit.mailId) return { route: '/mail', params: { chat: hit.chatKey, m: String(hit.mailId) } };
+    return hit.gmailUrl && /^https:\/\/mail\.google\.com\//.test(hit.gmailUrl) ? { href: hit.gmailUrl } : null;
   }
 
   private fileKey(hit: MailInvoiceHit, file: MailInvoiceFile): string { return `${hit.mailboxId}:${hit.messageId}:${file.partId}`; }

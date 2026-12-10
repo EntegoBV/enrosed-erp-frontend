@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import type { MailInvoiceFile, MailInvoiceHit } from '../../core/api/mail-invoices-api';
 import type { CompanyCost } from '../../core/api/models';
@@ -50,7 +52,12 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile }
               @let f = m.fileEntry(row.hit, row.file);
               <div class="mi__hit">
                 <span class="mi__text"><b>{{ m.who(row.hit) }}</b>@if (row.hit.subject) { · {{ row.hit.subject }} }</span>
-                <small class="mi__meta">{{ m.sentDay(row.hit) }} · {{ row.file.fileName }}@if (row.hit.files.length > 1) { +{{ row.hit.files.length - 1 }} }</small>
+                <small class="mi__meta">{{ m.sentDay(row.hit) }} ·
+                  @for (file of row.hit.files; track file.partId; let last = $last) {
+                    <button class="mi__file" type="button" [attr.aria-label]="'Bekijk ' + file.fileName" (click)="look(row.hit, file)">{{ file.fileName }}</button>@if (!last) {, }
+                  }
+                  @if (m.mailLink(row.hit); as link) { · <button class="mi__file" type="button" (click)="openMail(row.hit)">Mail openen</button> }
+                </small>
                 @if (f?.status === 'reading') {
                   <small class="mi__ai"><app-icon name="auto" [size]="13" />Factuur lezen…</small>
                 } @else if (m.readText(f, line()); as read) {
@@ -59,6 +66,7 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile }
                   <small class="mi__warn">{{ f!.error }}</small>
                 }
                 <span class="mi__acts">
+                  <button class="wk-link" type="button" (click)="look(row.hit, row.file)"><app-icon name="eye" [size]="13" />Bekijken</button>
                   @if (f?.status === 'loading') {
                     <button class="wk-btn wk-btn--sm btn" type="button" disabled>Ophalen…</button>
                   } @else if (line(); as l) {
@@ -102,6 +110,8 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile }
     .mi__warn { color: var(--warn); }
     .mi__acts { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; gap: 8px; }
     .mi__skipped { display: block; }
+    .mi__file { display: inline; padding: 0; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; text-decoration: underline;
+      text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; }
     :host(:not(.mi-host--desk)) .mi__hit { grid-template-columns: minmax(0, 1fr); }
     :host(:not(.mi-host--desk)) .mi__text { white-space: normal; }
     :host(:not(.mi-host--desk)) .mi__acts { grid-column: 1; grid-row: auto; padding-top: 4px; }
@@ -144,6 +154,19 @@ export class MailInvoiceCard {
     });
   }
 
+  private readonly router = inject(Router);
+
+  /** The file in the viewer; its main button is this place's own (Gebruiken / Toevoegen). */
+  look(hit: MailInvoiceHit, file: MailInvoiceFile): void {
+    const mail = this.mail, line = this.line();
+    if (!mail) return;
+    const act = line ? { label: 'Gebruiken', run: () => { mail.closePreview(); void mail.useForLine(line, hit, file); } }
+      : { label: 'Toevoegen', run: () => { mail.closePreview(); void this.add({ hit, file, key: '' }); } };
+    void mail.show(hit, file, this.disabled() ? null : act);
+  }
+
+  openMail(hit: MailInvoiceHit): void { openFoundMail(this.mail, this.router, hit); }
+
   again(): void {
     const entry = this.entry();
     if (entry) void this.mail?.search(entry.key, entry.words, entry.day);
@@ -181,6 +204,7 @@ export class MailInvoiceCard {
               </span>
               @if (row.status === 'done') { <span class="wk-pill tone-ok">{{ open.kind === 'line' ? 'Geboekt' : 'Toegevoegd' }}</span> }
               @else if (row.hit) {
+                @if (row.file) { <button class="wk-link mb__look" type="button" (click)="look(row)">Bekijken</button> }
                 <button [class]="state.desk() ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button"
                         [disabled]="row.status === 'busy' || anyBusy()" (click)="mail.useRow(row.id)">{{ row.status === 'busy' ? 'Even…' : open.kind === 'line' ? 'Gebruiken' : 'Toevoegen' }}</button>
               }
@@ -203,6 +227,7 @@ export class MailInvoiceCard {
     .mb__text small.mb__hit.is-muted { color: var(--muted); }
     .mb__text small.mb__warn { color: var(--warn); }
     .mb__row.is-done .mb__text { opacity: .6; }
+    .mb__look { flex: none; }
   `,
 })
 export class MailInvoiceBatchSheet {
@@ -210,6 +235,13 @@ export class MailInvoiceBatchSheet {
   readonly mail = inject(MailInvoiceState);
   /** One row at a time: a second "Gebruiken" waits until the first popup is there. */
   readonly anyBusy = computed(() => this.mail.batch()?.rows.some((row) => row.status === 'busy') ?? false);
+
+  /** "Eerst kunnen zien wat": the row's file in the viewer, with the row's own Gebruiken / Toevoegen. */
+  look(row: MailBatchRow): void {
+    if (!row.hit || !row.file) return;
+    const label = this.mail.batch()?.kind === 'line' ? 'Gebruiken' : 'Toevoegen';
+    void this.mail.show(row.hit, row.file, this.anyBusy() ? null : { label, run: () => { this.mail.closePreview(); void this.mail.useRow(row.id); } });
+  }
 
   hitText(row: MailBatchRow): string {
     switch (row.status) {
@@ -219,4 +251,64 @@ export class MailInvoiceBatchSheet {
       default: return row.hit && row.file ? `${this.mail.who(row.hit)} · ${row.file.fileName} · ${this.mail.sentDay(row.hit)}` : row.text || 'Niets gevonden';
     }
   }
+}
+
+
+/** The found mail: in the ERP's mail app when stored there, else Gmail in a new tab. */
+function openFoundMail(mail: MailInvoiceState | null, router: Router, hit: MailInvoiceHit): void {
+  const link = mail?.mailLink(hit);
+  if (!link) return;
+  if ('route' in link) { mail?.closePreview(); void router.navigate([link.route], { queryParams: link.params }); }
+  else window.open(link.href, '_blank', 'noopener');
+}
+
+/**
+ * "Bekijken" (2026-12-10, his "ook wat die gevonden heeft kunnen klikken en kijken"): the found file before he uses it
+ * — a PDF in a frame, a photo as a picture — with who sent it, "Mail openen", and the main button of the place it was
+ * opened from. Hosted once by the page; nothing is read or booked by looking.
+ */
+@Component({
+  selector: 'app-mail-file-preview',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Sheet],
+  template: `
+    @if (mail.preview(); as p) {
+      <app-sheet variant="ios" [title]="p.file.fileName" closeLabel="Bijlage sluiten" [wide]="true" (closed)="mail.closePreview()">
+        <div body class="mp">
+          <p class="mp__who"><b>{{ mail.who(p.hit) }}</b>@if (p.hit.subject) { · {{ p.hit.subject }} } · {{ mail.sentDay(p.hit) }}</p>
+          @if (p.failed) {
+            <p class="fin-error">De bijlage kon niet opgehaald worden.</p>
+          } @else if (!p.url) {
+            <p class="fin-hint">Bijlage ophalen…</p>
+          } @else if (isPdf(p.file.mimeType)) {
+            <iframe class="mp__frame" [src]="safe(p.url)" [title]="p.file.fileName"></iframe>
+          } @else {
+            <img class="mp__img" [src]="safe(p.url)" [alt]="p.file.fileName" />
+          }
+        </div>
+        <div foot style="display:contents">
+          @if (mail.mailLink(p.hit)) { <button class="btn" type="button" (click)="openMail(p.hit)">Mail openen</button> }
+          @if (p.url) { <a class="btn" [href]="safe(p.url)" target="_blank" rel="noopener">Apart openen</a> }
+          <span class="spacer"></span>
+          @if (p.act; as act) { <button class="btn btn--primary" type="button" [disabled]="!p.url" (click)="act.run()">{{ act.label }}</button> }
+          @else { <button class="btn" type="button" (click)="mail.closePreview()">Sluiten</button> }
+        </div>
+      </app-sheet>
+    }
+  `,
+  styles: `
+    .mp { display: grid; gap: 10px; min-width: 0; }
+    .mp__who { margin: 0; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+    .mp__frame { width: 100%; height: min(70vh, 900px); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+    .mp__img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border: 1px solid var(--line); border-radius: 10px; object-fit: contain; }
+  `,
+})
+export class MailFilePreview {
+  readonly mail = inject(MailInvoiceState);
+  private readonly router = inject(Router);
+  private readonly sanitizer = inject(DomSanitizer);
+  /** Our own blob: URLs only (made by the state from the fetched file). */
+  safe(url: string) { return url.startsWith('blob:') ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : ''; }
+  isPdf(type: string): boolean { return /pdf/i.test(type); }
+  openMail(hit: MailInvoiceHit): void { openFoundMail(this.mail, this.router, hit); }
 }

@@ -28,6 +28,11 @@ export interface MailInvoiceHit {
   /** ISO instant. */
   sentAt: string;
   files: MailInvoiceFile[];
+  /** The same mail in the ERP's mail app (/mail?chat=…&m=…) when the sync stored it; null otherwise (an older server: absent). */
+  mailId?: number | null;
+  chatKey?: string | null;
+  /** The mail in Gmail itself, in the mailbox it was found in. */
+  gmailUrl?: string | null;
 }
 
 /** At most 8 hits, best first; `skipped` counts the mailboxes that could not be searched. */

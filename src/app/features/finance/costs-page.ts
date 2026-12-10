@@ -56,7 +56,7 @@ import { InvoiceBatchSheet, InvoiceReadingCard } from './invoice-reading-sheets'
 import { InvoicePreview } from './invoice-preview';
 import { InvoiceRegisterSheet } from './invoice-register-sheet';
 import { InvoicesPanel } from './invoices-panel';
-import { MailInvoiceBatchSheet } from './mail-invoice-cards';
+import { MailFilePreview, MailInvoiceBatchSheet } from './mail-invoice-cards';
 import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 import { PayablesPanel } from './payables-panel';
@@ -97,7 +97,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     RecurringPanel, CostListsPanel, CostAnalysis, VatReturnPanel, CostSheet, RecurringSheet, BankAccountSheet, BankSheet, BankMovementSheet, PaySheet, AccountCheckSheet,
     AccountHistorySheet, AccountantPackageSheet, FinanceHelpSheet, CostPartySheet, FairSheet, TransactionDetail, BookAsSheet, ExactLinksSheet, UnbankedSheet,
     ArchivedAccountsSheet, OdooSheet, BufferSheet, InvoicesPanel, InvoicePreview, InvoiceRegisterSheet, InvoiceMarkSheet, ContainerInvoiceHost, InvoiceReadingCard,
-    InvoiceBatchSheet, MailInvoiceBatchSheet],
+    InvoiceBatchSheet, MailInvoiceBatchSheet, MailFilePreview],
   template: `
     @if (state.desk()) {
       <div class="wk-page fin-desk">
@@ -226,6 +226,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     @if (reading.batch().length && !reading.batchHidden()) { <app-invoice-batch-sheet /> }
     <!-- Facturen zoeken in mail: below the popup a row opens; it steps aside while a transaction it opened is on screen. -->
     @if (mail.batch() && !mail.batchHidden()) { <app-mail-invoice-batch-sheet /> }
+    @if (mail.preview()) { <app-mail-file-preview /> }
     @if (phoneLine(); as target) {
       <app-transaction-detail [lineId]="target.id" [order]="lineOrder()" />
     } @else if (phoneInspector(); as target) {
