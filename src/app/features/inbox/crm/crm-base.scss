@@ -1,0 +1,122 @@
+/* ==========================================================================
+   crm-base: what the CRM screens of Enrosed Mail share (round 9, web-architecture 3.3 and 8; design/reference
+   SPEC-visual). Carried once by MailCrmStyles (crm-styles.ts). The head of a list or a full page (touch: a 44 px row
+   over its scroller that takes the title on glass once the large title is under it; a desk: 56 px), the scroller's
+   insets, sections, two-line rows, the round task check, marks, figure tiles, pills, the idle block, the host's hides.
+   Encapsulation off: every rule starts with app-mail-app and carries a crm- class; tokens only (tokens.css).
+   ========================================================================== */
+
+/* ---- the head */
+app-mail-app .crm-head { position: relative; z-index: 3; background: var(--em-c-surface); }
+app-mail-app .crm-head__row { display: flex; align-items: center; gap: var(--em-sp-2); min-width: 0; height: var(--em-sz-list-header); padding: 0 var(--em-sp-4); }
+app-mail-app .crm-head.is-desk .crm-head__row { padding: 0 10px 0 var(--em-sp-16); }
+app-mail-app .crm-head.is-desk .crm-head__row.crm-page { gap: var(--em-sp-8); padding-inline: var(--em-sp-24); }
+app-mail-app .crm-head__title { flex: 1; min-width: 0; margin: 0; overflow: hidden; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .crm-head:not(.is-desk) { position: absolute; top: 0; left: 0; right: 0; padding-top: var(--safe-t); background: transparent; }
+app-mail-app .crm-head:not(.is-desk)::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-c-surface); }
+/* Glass once the large title is under it (blurred element 1 of a touch list; the blur on ::before, 3.5). */
+app-mail-app .crm-head:not(.is-desk).is-collapsed::before { background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter);
+  border-bottom: var(--em-glass-bar-edge); }
+app-mail-app .crm-head__mid { display: grid; flex: 1; justify-items: center; min-width: 0; opacity: 0; transition: opacity var(--em-t-quick) var(--em-ease); }
+app-mail-app .crm-head.is-collapsed .crm-head__mid { opacity: 1; }
+app-mail-app .crm-head__mid b { max-width: 100%; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .crm-head__mid small { color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-app .crm-head__room { flex: none; width: var(--em-sz-header-button); }
+app-mail-app .crm-head .mu-disc.is-on { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+
+/* ---- the scroller: on touch it runs under the head; its end clears the floating tab bar where one stands over it */
+app-mail-app .crm-scroll { position: relative; padding-bottom: calc(var(--safe-b) + var(--em-sp-24)); scrollbar-width: thin; }
+app-mail-app:not(.mail--desk) .crm-scroll { padding-top: calc(var(--safe-t) + var(--em-sz-list-header)); }
+app-mail-app:is([data-layout='stack'][data-tabs='show'], [data-layout='duo-up']) :is(.mf-list > .crm-scroll, app-mail-frame[data-span='full'] .crm-scroll) {
+  padding-bottom: calc(max(8px, var(--safe-b) - 12px) + var(--em-sz-tab-bar) + var(--em-sp-24)); }
+app-mail-app .crm-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px var(--em-sp-16) 0; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+
+/* ---- a page's column (a full place): centred, 24 px at its sides on a desk, 16 on touch */
+app-mail-app .crm-page { box-sizing: border-box; width: 100%; max-width: var(--crm-max, 720px); margin-inline: auto; padding-inline: var(--em-sp-16); }
+app-mail-app.mail--desk .crm-page { padding-inline: var(--em-sp-24); }
+app-mail-app .crm-page--wide { --crm-max: 1600px; }
+app-mail-app .crm-page[data-cols='2'] { --crm-max: 1200px; }
+
+/* ---- sections and rows */
+app-mail-app .crm-sec { margin: 0 0 var(--em-sp-24); }
+app-mail-app .crm-sec__title { display: flex; align-items: baseline; gap: var(--em-sp-6); margin: 0; padding: var(--em-sp-4) 0; color: var(--em-c-ink2);
+  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-app .crm-sec__title span { color: var(--em-c-muted); font-weight: var(--em-fw-regular); font-variant-numeric: tabular-nums; }
+app-mail-app .crm-sec__title.is-late { color: var(--em-c-danger); }
+app-mail-app .crm-rows { margin: 0; padding: 0; list-style: none; }
+app-mail-app .crm-rows > li { position: relative; display: flex; align-items: stretch; min-width: 0; }
+app-mail-app .crm-rows > li:not(:last-child)::after { content: ''; position: absolute; left: var(--crm-sep, 0px); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
+app-mail-app .crm-row { position: relative; display: flex; flex: 1; align-items: center; gap: var(--em-sp-12); min-width: 0; min-height: 44px; padding: var(--em-sp-6) 0;
+  border: 0; background: none; color: var(--em-c-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* The tint reaches 8 px past the row's sides; it never takes a tap (pointer-events none), so the row's own box is its hit
+   area and the open Duo's 12 px hinge guard holds (SPEC-visual 3.6). */
+app-mail-app .crm-row::before { content: ''; position: absolute; inset: 1px calc(-1 * var(--em-sp-8)); z-index: -1; border-radius: var(--em-r-tint); pointer-events: none;
+  transition: background-color var(--em-t-quick) var(--em-ease); }
+app-mail-app .crm-rows > li { isolation: isolate; }
+app-mail-app .crm-row:active:not(:disabled)::before { background: var(--em-c-pressed); }
+app-mail-app .crm-row:disabled { cursor: default; }
+app-mail-app .crm-row:focus-visible { outline: 0; }
+app-mail-app .crm-row:focus-visible::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
+app-mail-app .crm-row__body { display: grid; flex: 1; min-width: 0; }
+app-mail-app .crm-row__title { overflow: hidden; font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .crm-row__sub { overflow: hidden; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .crm-row__go { flex: none; color: var(--em-c-ink2); }
+app-mail-app .crm-rows--big .crm-row { min-height: 60px; padding: var(--em-sp-8) 0; }
+app-mail-app .crm-rows--big .crm-row__title { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-mail-app .crm-rows--big .crm-row__sub { font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+@media (hover: hover) { app-mail-app .crm-row:not(:disabled):hover::before { background: var(--em-c-hover); } }
+
+/* ---- a task: the round check (20 px in a 44 px hit), then its row */
+app-mail-app .crm-task { --crm-sep: 32px; }
+app-mail-app .crm-check { display: grid; flex: none; place-items: center; width: 44px; min-height: 44px; margin-left: calc(-1 * var(--em-sp-12)); padding: 0; border: 0; background: none;
+  color: var(--em-c-ink2); cursor: pointer; }
+app-mail-app .crm-check:disabled { cursor: progress; }
+app-mail-app .crm-check__box { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 50%; color: inherit;
+  transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out; }
+app-mail-app .crm-check__box .mi { opacity: 0; color: var(--em-c-on-accent); }
+app-mail-app .crm-check:active .crm-check__box { transform: scale(var(--em-press-scale)); }
+app-mail-app .crm-check:focus-visible { outline: 0; }
+app-mail-app .crm-check:focus-visible .crm-check__box { box-shadow: 0 0 0 2px var(--em-c-surface), 0 0 0 4px var(--em-c-accent); }
+app-mail-app .crm-task.is-done .crm-check__box { border-color: var(--em-c-accent); background: var(--em-c-accent); }
+app-mail-app .crm-task.is-done .crm-check__box .mi { opacity: 1; }
+app-mail-app .crm-task.is-done .crm-row__title { color: var(--em-c-muted); text-decoration: line-through; }
+@media (hover: hover) { app-mail-app .crm-check:not(:disabled):hover { color: var(--em-c-accent); } }
+/* The day of a task, tinted: red when late, amber today (crm-model taskTone). */
+app-mail-app .crm-when { font-weight: var(--em-fw-semibold); }
+app-mail-app .crm-when.tone-danger { color: var(--em-c-danger); }
+app-mail-app .crm-when.tone-amber { color: var(--em-c-amber); }
+
+
+/* ---- figures: tiles of 64 px, the value in the name size over its word (caption, muted) */
+app-mail-app .crm-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--em-sp-8); margin: 0; }
+app-mail-app .crm-fig { display: flex; flex-direction: column-reverse; justify-content: center; min-width: 0; height: 64px; padding: 0 var(--em-sp-12); border-radius: var(--em-r-tint);
+  background: var(--em-c-tile-on-theirs); }
+app-mail-app .crm-fig :is(dt, dd) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app .crm-fig dt { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-app .crm-fig dd { color: var(--em-c-ink); font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); font-variant-numeric: tabular-nums; }
+app-mail-app .crm-fig.is-warn dd { color: var(--em-c-amber); }
+
+/* ---- a pill: the status (24 px), in the mail's calm colours */
+app-mail-app .crm-pill { display: inline-flex; align-items: center; gap: var(--em-sp-4); height: 24px; padding: 0 var(--em-sp-12); border: 0; border-radius: var(--em-r-capsule);
+  background: var(--em-c-neutral-soft); color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-caption)/24px var(--em-font); white-space: nowrap; }
+app-mail-app .crm-pill.is-good { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-mail-app .crm-pill.is-warm { background: var(--em-c-amber-soft); color: var(--em-c-amber); }
+/* Lost: the palette has no red tint, so the danger word stands on neutralSoft (5.35 : 1). */
+app-mail-app .crm-pill.is-bad { background: var(--em-c-neutral-soft); color: var(--em-c-danger); }
+app-mail-app button.crm-pill { cursor: pointer; transition: transform var(--em-t-press) ease-out; }
+app-mail-app button.crm-pill:active:not(:disabled) { transform: scale(var(--em-press-scale)); }
+app-mail-app button.crm-pill:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-mail-app button.crm-pill .mi { margin-right: -4px; }
+
+/* ---- quiet words: an empty part */
+app-mail-app .crm-none { margin: 0; padding: var(--em-sp-12) 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+
+/* ---- inside the native host (web-architecture 9.2): one pane, the bars are native (no head, the scroller under the native
+   glass); two panes, a head shows its title only. The frame pads each pane's foot by the bottom inset already. */
+app-mail-app[data-hosted][data-panes='1'] .crm-head { display: none; }
+app-mail-app[data-hosted][data-panes='1'] .crm-scroll { padding-top: var(--safe-t); }
+app-mail-app[data-hosted] .crm-scroll { padding-bottom: var(--em-sp-24) !important; }
+app-mail-app[data-hosted][data-panes='2'] .crm-head :is(button, a) { display: none; }
+app-mail-app[data-hosted][data-panes='2'] .crm-head__mid { opacity: 1; }
+app-mail-app[data-hosted][data-panes='2'] .crm-title { display: none; }

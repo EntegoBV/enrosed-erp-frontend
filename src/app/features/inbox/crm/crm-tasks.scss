@@ -1,0 +1,38 @@
+/* ==========================================================================
+   Opvolgen (round 9, web-architecture 8.4): a full page. Taken and Voorstellen as two columns of at most 560 px once the
+   page is 900 px wide, one per page on the open Duo held sideways (Taken ends on the hinge, nothing interactive within
+   12 px of it), else one column under a two-part switch. Rows of two lines: whom over the day (a tinted figure) and
+   what. The head, rows, checks and marks are in crm-base.scss. Every rule starts with app-crm-tasks or app-mail-app.
+   ========================================================================== */
+
+app-mail-app app-crm-tasks .crm-owner { display: flex; gap: var(--em-sp-6); }
+app-mail-app app-crm-tasks .crm-switch { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
+app-mail-app app-crm-tasks .crm-todo { display: grid; gap: 0 var(--em-sp-32); align-items: start; padding-top: var(--em-sp-8); }
+app-mail-app app-crm-tasks .crm-todo[data-cols='2'] { grid-template-columns: repeat(2, minmax(0, 560px)); justify-content: center; }
+app-mail-app app-crm-tasks .crm-todo[data-cols='1'][data-show='tasks'] .crm-todo__props,
+app-mail-app app-crm-tasks .crm-todo[data-cols='1'][data-show='props'] .crm-todo__tasks { display: none; }
+app-mail-app app-crm-tasks .crm-todo__col { min-width: 0; }
+app-mail-app app-crm-tasks .crm-todo__title { display: flex; align-items: baseline; gap: var(--em-sp-6); margin: var(--em-sp-8) 0 var(--em-sp-8); font: var(--em-fw-bold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-mail-app app-crm-tasks .crm-todo__title span { color: var(--em-c-muted); font-weight: var(--em-fw-regular); font-variant-numeric: tabular-nums; }
+app-mail-app app-crm-tasks .crm-todo__props .crm-rows { --crm-sep: 48px; }
+app-mail-app app-crm-tasks .crm-todo__empty { padding: var(--em-sp-24) 0; }
+app-mail-app app-crm-tasks .crm-todo__done { margin: 0 0 var(--em-sp-16) calc(-1 * var(--em-sp-16)); }
+
+/* The rows: whom in the name size (600), the day and what in sub (round 8's two-line rows, every layout). */
+app-mail-app app-crm-tasks .crm-row { min-height: 60px; padding: var(--em-sp-8) 0; }
+app-mail-app app-crm-tasks .crm-row__title { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-mail-app app-crm-tasks .crm-row__sub { font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-mail-app app-crm-tasks .crm-days { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
+app-mail-app app-crm-tasks .crm-days[data-tone='warm'] { color: var(--em-c-amber); }
+
+/* ---- the open Duo held sideways: two pages on the hinge (the main's left page is exactly the list's width) */
+app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); gap: 0; max-width: none; padding-inline: 0; }
+app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__tasks { padding: 0 var(--em-sz-duo-hinge-guard) 0 var(--em-sp-16); }
+/* The right page starts 16 px after the fold, as a page does: a row's box at the bare 12 px guard (487.5) is hit from
+   x 487 in Chrome, which snaps it to whole pixels (round 9 review F1, the band scan). */
+app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__props { padding: 0 var(--em-sp-16); }
+app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-head__mid { justify-items: start; padding-left: var(--em-sp-8); }
+
+/* ---- a round mark of a row (a proposal): warm asks for our work, accent waits on someone else */
+app-mail-app app-crm-tasks .crm-mark { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-mail-app app-crm-tasks .crm-mark[data-tone='warm'] { background: var(--em-c-amber-soft); color: var(--em-c-amber); }

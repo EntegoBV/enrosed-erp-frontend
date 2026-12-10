@@ -1,184 +1,118 @@
+<app-mail-crm-styles hidden />
 @let desk = desktop.active();
 @let me = owner() === 'ME';
-
-@if (desk) {
-  <div class="crm crm-page">
-    <div class="crm-col">
-      <header class="crm-head">
+<!-- A full page of the frame (round 9): no list column; on one pane it is a place's root with the tab bar. -->
+<app-mail-frame open="main" span="full" [hostPage]="host()" (hostAction)="hostAction($event)">
+  <header mfMain class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
+    @if (desk) {
+      <div class="crm-head__row crm-page" [attr.data-cols]="two() ? 2 : 1">
         <h1 class="crm-head__title">Opvolgen</h1>
-        @if (many()) { <app-segmented label="Van wie" [options]="ownerOptions" [value]="owner()" (changed)="setOwner($any($event))" /> }
-        <button class="wk-btn wk-btn--primary" type="button" (click)="add()"><app-icon name="plus" [size]="15" />Nieuwe taak</button>
-      </header>
-      <ng-container *ngTemplateOutlet="states" />
-      @if (ready()) {
-        @if (proposals().length) {
-          <section class="crm-sec" aria-labelledby="crm-proposals">
-            <h2 class="crm-sec__title" id="crm-proposals"><app-icon name="auto" [size]="14" />Voorstellen</h2>
-            <ul class="crm-list">
+        @if (many()) {
+          <div class="crm-owner" role="group" aria-label="Van wie">
+            <button class="mu-chip" type="button" [attr.aria-pressed]="me" (click)="setOwner('ME')">Mij</button>
+            <button class="mu-chip" type="button" [attr.aria-pressed]="!me" (click)="setOwner('ALL')">Iedereen</button>
+          </div>
+        }
+        <button class="mu-btn mu-btn--accent" type="button" aria-haspopup="dialog" (click)="add()"><app-mail-icon name="plus" />Nieuwe taak</button>
+      </div>
+    } @else {
+      <div class="crm-head__row">
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openMenu($event)"><app-mail-icon name="more" /></button>
+        <span class="crm-head__mid" aria-hidden="true"><b>Opvolgen</b>@if (many()) { <small>{{ me ? 'Mijn taken' : 'Iedereen' }}</small> }</span>
+        <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuwe taak" (click)="add()"><app-mail-icon name="plus" /></button>
+      </div>
+    }
+  </header>
+
+  <div mfMain class="crm-scroll mf-scroll" #scroller [attr.aria-busy]="loading()">
+    @if (!desk && !compact() && !(layout.hosted && layout.panes() === 1)) { <h1 class="crm-title" #largetitle>Opvolgen</h1> }
+    @if (error(); as message) {
+      <div class="mu-empty" role="alert"><b>Opvolgen kon niet worden geladen</b><span>{{ message }}</span>
+        <button class="mu-btn" type="button" [disabled]="loading()" (click)="load()">Opnieuw</button></div>
+    } @else if (!ready()) {
+      <div class="mu-skel crm-page" role="status" aria-label="Taken laden"><i></i><i></i><i></i><i></i><i></i></div>
+    } @else {
+      @if (!two()) {
+        <!-- One column: a two-part switch on top (Taken · Voorstellen). -->
+        <div class="mu-chips crm-switch" role="group" aria-label="Wat Opvolgen toont">
+          <button class="mu-chip" type="button" [attr.aria-pressed]="part() === 'tasks'" (click)="part.set('tasks')">Taken<i>{{ tasks().length }}</i></button>
+          <button class="mu-chip" type="button" [attr.aria-pressed]="part() === 'props'" (click)="part.set('props')">Voorstellen<i>{{ proposals().length }}</i></button>
+        </div>
+      }
+      <!-- Two columns of at most 560 px from a page of 900 px; one per page on the open Duo held sideways (Taken ends on the hinge). -->
+      <div class="crm-todo crm-page" [attr.data-cols]="two() ? 2 : 1" [attr.data-show]="part()">
+        <section class="crm-todo__col crm-todo__tasks" aria-label="Taken">
+          @if (two()) { <h2 class="crm-todo__title">Taken <span>{{ tasks().length }}</span></h2> }
+          @for (group of groups(); track group.id) {
+            <section class="crm-sec" [attr.aria-label]="group.label">
+              <h3 class="crm-sec__title" [class.is-late]="group.id === 'OVERDUE'">{{ group.label }} <span>{{ group.items.length }}</span></h3>
+              <ul class="crm-rows">
+                @for (task of group.items; track task.id) { <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task }" /> }
+              </ul>
+            </section>
+          }
+          @if (!tasks().length) {
+            <div class="mu-empty crm-todo__empty"><b>Niets op te volgen</b><button class="mu-btn" type="button" aria-haspopup="dialog" (click)="add()">Nieuwe taak</button></div>
+          }
+          <button class="mu-btn mu-btn--quiet crm-todo__done" type="button" [attr.aria-expanded]="done() !== null" (click)="toggleDone()">
+            {{ done() === null ? 'Afgewerkte taken tonen' : 'Afgewerkte taken verbergen' }}</button>
+          @if (done(); as finished) {
+            <section class="crm-sec" aria-label="Afgewerkt">
+              @if (finished.length) {
+                <ul class="crm-rows">@for (task of finished; track task.id) { <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task }" /> }</ul>
+              } @else { <p class="crm-none">Nog niets afgewerkt.</p> }
+            </section>
+          }
+        </section>
+        <section class="crm-todo__col crm-todo__props" aria-label="Voorstellen">
+          @if (two()) { <h2 class="crm-todo__title">Voorstellen <span>{{ proposals().length }}</span></h2> }
+          @if (proposals().length) {
+            <ul class="crm-rows">
               @for (item of proposals(); track item.key) {
-                <li class="crm-row crm-prop">
-                  <span class="crm-row__mark" [attr.data-tone]="markOf(item)" aria-hidden="true"><app-icon [name]="iconOf(item)" [size]="15" /></span>
-                  <a class="crm-row__main" [routerLink]="linkOf(item)" [attr.title]="linkTitle(item)">
-                    <span class="crm-row__title">{{ nameOf(item) }}</span>
-                    <span class="crm-row__sub">{{ titleOf(item) }}@if (factsOf(item); as facts) { · {{ facts }} }</span>
-                  </a>
-                  <span class="crm-row__tools">
-                    @if (isQuote(item)) { <button class="wk-btn wk-btn--sm" type="button" [disabled]="busy()" (click)="remind(item)">Herinneren</button> }
-                    @if (canWrite(item)) { <button class="wk-btn wk-btn--sm" type="button" (click)="write(item)">Mail</button> }
-                    @if (item.kind === 'MAIL_WAITING') { <a class="wk-btn wk-btn--sm" [routerLink]="linkOf(item)">Antwoorden</a> }
-                    <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" (click)="taskFrom(item)">Taak</button>
-                    <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-label="Niet nodig" title="Niet nodig" [disabled]="busy()" (click)="dismiss(item)">
-                      <app-icon name="close" [size]="14" /></button>
-                  </span>
+                <li>
+                  <button class="crm-row crm-prop" type="button" aria-haspopup="menu" [attr.aria-label]="nameOf(item) + ', ' + proposalLabel(item)" (click)="openProposal($event, item)">
+                    <span class="crm-mark" [attr.data-tone]="markOf(item)" aria-hidden="true"><app-mail-icon [name]="iconOf(item)" [size]="18" /></span>
+                    <span class="crm-row__body">
+                      <span class="crm-row__title">{{ nameOf(item) }}</span>
+                      <span class="crm-row__sub"><b class="crm-days" [attr.data-tone]="markOf(item)">{{ daysOf(item) }}</b> · {{ proposalWhat(item) }}</span>
+                    </span>
+                    <app-mail-icon class="crm-row__go" name="more" [size]="18" />
+                  </button>
                 </li>
               }
             </ul>
-          </section>
-        }
-        @for (group of groups(); track group.id) {
-          <section class="crm-sec" [attr.aria-label]="group.label">
-            <h2 class="crm-sec__title" [class.is-late]="group.id === 'OVERDUE'">{{ group.label }}<span class="crm-sec__count">{{ group.items.length }}</span></h2>
-            <ul class="crm-list">
-              @for (task of group.items; track task.id) { <li class="crm-row crm-task"><ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task }" /></li> }
-            </ul>
-          </section>
-        }
-        @if (!tasks().length && !proposals().length) {
-          <div class="wk-empty crm-empty">
-            <span class="crm-mark"><app-icon name="check" [size]="26" /></span>
-            <h2 class="wk-empty__title">Niets op te volgen</h2>
-            <button class="wk-btn" type="button" (click)="add()">Nieuwe taak</button>
-          </div>
-        }
-        <div class="crm-more">
-          <button class="crm-link" type="button" [attr.aria-expanded]="done() !== null" (click)="toggleDone()">{{ done() === null ? 'Afgewerkte taken tonen' : 'Afgewerkte taken verbergen' }}</button>
-        </div>
-        @if (done(); as finished) {
-          <section class="crm-sec" aria-label="Afgewerkt">
-            <ul class="crm-list">
-              @for (task of finished; track task.id) { <li class="crm-row crm-task is-done"><ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task }" /></li> }
-              @empty { <li class="crm-row crm-row--note">Nog niets afgewerkt.</li> }
-            </ul>
-          </section>
-        }
-      }
-    </div>
-  </div>
-} @else {
-  <div class="ios-page crm crm-phone crm-todo">
-    <app-ios-nav title="Opvolgen" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP" [host]="host()" (hostAction)="hostAction($event)">
-      <span trail class="ios-glass-group">
-        @if (many()) {
-          <button class="ios-capsule" type="button" [attr.aria-pressed]="me"
-                  [attr.aria-label]="me ? 'Alleen mijn taken; tik voor iedereen' : 'Alle taken; tik voor alleen de mijne'" (click)="setOwner(me ? 'ALL' : 'ME')">{{ me ? 'Mij' : 'Iedereen' }}</button>
-        }
-        <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
-      </span>
-    </app-ios-nav>
-    <!-- Two pages on the open Duo held sideways (crm-duo.scss): the proposals left of the hinge, the days right of it. -->
-    <div class="crm-todo__cols">
-      <div class="crm-todo__col crm-todo__col--props">
-        <ng-container *ngTemplateOutlet="states" />
-        @if (ready()) {
-          @if (proposals().length) {
-            <section class="ios-section" aria-labelledby="crm-proposals-phone">
-              <div class="ios-section__head"><h2 id="crm-proposals-phone">Voorstellen</h2><span class="ios-section__trail">{{ proposals().length }}</span></div>
-              <div class="ios-group ios-group--icons crm-props">
-                @for (item of proposals(); track item.key) {
-                  <button class="ios-cell ios-cell--tall crm-prop" type="button" aria-haspopup="dialog" [attr.aria-label]="nameOf(item) + ', ' + proposalLabel(item)"
-                          (click)="proposalMenu.set(item)">
-                    <span class="crm-row__mark" [attr.data-tone]="markOf(item)" aria-hidden="true"><app-icon [name]="iconOf(item)" [size]="17" /></span>
-                    <span class="ios-cell__body"><span class="ios-cell__title">{{ nameOf(item) }}</span>
-                      <span class="ios-cell__sub"><b class="crm-prop__days" [attr.data-tone]="markOf(item)">{{ daysOf(item) }}</b> · {{ proposalWhat(item) }}</span></span>
-                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                  </button>
-                }
-              </div>
-            </section>
-          } @else if (tasks().length && split() === 'hinge') {
-            <div class="crm-todo__none"><span class="crm-mark"><app-icon name="auto" [size]="24" /></span><p>Geen voorstellen</p></div>
+          } @else {
+            <p class="crm-none">Geen voorstellen</p>
           }
-          @if (!tasks().length && !proposals().length) {
-            <div class="ios-empty crm-empty">
-              <span class="crm-mark"><app-icon name="check" [size]="26" /></span>
-              <h2 class="ios-empty__title">Niets op te volgen</h2>
-              <button class="ios-capsule ios-capsule--tinted" type="button" (click)="add()">Nieuwe taak</button>
-            </div>
-          }
-        }
+        </section>
       </div>
-      <div class="crm-todo__col crm-todo__col--days">
-        @if (ready()) {
-          @for (group of groups(); track group.id) {
-            <section class="ios-section" [attr.aria-label]="group.label">
-              <div class="ios-section__head"><h2 [class.crm-late]="group.id === 'OVERDUE'">{{ group.label }}</h2><span class="ios-section__trail">{{ group.items.length }}</span></div>
-              <div class="ios-group crm-tasks">
-                @for (task of group.items; track task.id) { <div class="ios-cell ios-cell--tall crm-task"><ng-container *ngTemplateOutlet="taskRowPhone; context: { $implicit: task }" /></div> }
-              </div>
-            </section>
-          }
-          <div class="crm-more">
-            <button class="ios-capsule ios-capsule--tinted" type="button" [attr.aria-expanded]="done() !== null" (click)="toggleDone()">{{ done() === null ? 'Afgewerkte taken tonen' : 'Afgewerkte taken verbergen' }}</button>
-          </div>
-          @if (done(); as finished) {
-            <section class="ios-section" aria-label="Afgewerkt">
-              <div class="ios-group crm-tasks">
-                @for (task of finished; track task.id) { <div class="ios-cell ios-cell--tall crm-task is-done"><ng-container *ngTemplateOutlet="taskRowPhone; context: { $implicit: task }" /></div> }
-                @empty { <div class="ios-cell crm-row--note">Nog niets afgewerkt.</div> }
-              </div>
-            </section>
-          }
-        }
-      </div>
-    </div>
-    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('tasks')" accessoryIcon="plus" accessoryLabel="Nieuwe taak" (accessory)="add()" />
+    }
   </div>
-}
+</app-mail-frame>
 
-<!-- One task, both layouts: the tick, what it is and whom it is about, and when. -->
+<!-- One task, every layout: the tick, then two lines: whom it is about over the day (a tinted figure) and what. -->
 <ng-template #taskRow let-task>
-  <button class="crm-task__check" type="button" role="checkbox" [attr.aria-checked]="task.doneAt !== null" [disabled]="busy()"
-          [attr.aria-label]="(task.doneAt !== null ? 'Opnieuw openen: ' : 'Klaar: ') + task.title" (click)="toggle(task)">
-    <span class="ios-check" [class.is-on]="task.doneAt !== null"><app-icon name="tick" [size]="15" /></span></button>
-  <button class="crm-task__main" type="button" aria-haspopup="dialog" (click)="edit(task)">
-    <span class="crm-row__title">{{ task.title }}</span>
-    @if (aboutOf(task); as about) { <span class="crm-row__sub">{{ about }}</span> }
-  </button>
-  @if (whenOf(task); as when) { <span [class]="'wk-pill crm-task__when ' + toneOf(task)">{{ when }}</span> }
-</ng-template>
-
-<!-- One task on a phone, two lines: whom it is about; the day as a tinted figure, then what (a proposal the same way:
-     the days it waits, then what waits). -->
-<ng-template #taskRowPhone let-task>
   @let when = whenOf(task);
   @let what = whatOf(task);
-  <button class="crm-task__check" type="button" role="checkbox" [attr.aria-checked]="task.doneAt !== null" [disabled]="busy()"
-          [attr.aria-label]="(task.doneAt !== null ? 'Opnieuw openen: ' : 'Klaar: ') + task.title" (click)="toggle(task)">
-    <span class="ios-check" [class.is-on]="task.doneAt !== null"><app-icon name="tick" [size]="15" /></span></button>
-  <button class="crm-task__main" type="button" aria-haspopup="dialog" (click)="edit(task)">
-    <span class="crm-row__title">{{ whoOf(task) }}</span>
-    @if (when || what) {
-      <span class="crm-row__sub">@if (when) { <b [class]="'crm-task__day ' + toneOf(task)">{{ when }}</b>@if (what) { · } }{{ what }}</span>
-    }
-  </button>
+  <li class="crm-task" [class.is-done]="task.doneAt !== null">
+    <button class="crm-check" type="button" role="checkbox" [attr.aria-checked]="task.doneAt !== null" [disabled]="busy()"
+            [attr.aria-label]="(task.doneAt !== null ? 'Opnieuw openen: ' : 'Klaar: ') + task.title" (click)="toggle(task)">
+      <span class="crm-check__box"><app-mail-icon name="check" [size]="14" /></span></button>
+    <button class="crm-row" type="button" aria-haspopup="dialog" (click)="edit(task)">
+      <span class="crm-row__body">
+        <span class="crm-row__title">{{ whoOf(task) }}</span>
+        @if (when || what) {
+          <span class="crm-row__sub">@if (when) {<b [class]="'crm-when ' + toneOf(task)">{{ when }}</b>}{{ when && what ? ' · ' : '' }}{{ what }}</span>
+        }
+      </span>
+    </button>
+  </li>
 </ng-template>
 
-<ng-template #states>
-  @if (error(); as message) {
-    <app-load-error title="Opvolgen kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" />
-  } @else if (!ready()) {
-    <div class="crm-loading" role="status" aria-label="Taken laden"><app-skeleton [kind]="desktop.active() ? 'list' : 'group'" [rows]="5" /></div>
-  }
-</ng-template>
-
+<!-- The ERP's task form at the page's root. -->
 @if (sheet(); as open) {
-  <app-crm-task-sheet [task]="open.task" [party]="open.party" [documentId]="open.documentId" [threadId]="open.threadId" [startTitle]="open.title" [source]="open.source"
-                      [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="saved()" (removed)="saved()" (closed)="sheet.set(null)" />
-}
-<!-- One way out of a menu: its ×. -->
-@if (proposalMenu(); as item) {
-  <app-context-menu [title]="nameOf(item)" [items]="proposalItems(item)" [anchor]="null" variant="ios" (pick)="pickProposal(item, $event.id)" (closed)="proposalMenu.set(null)" />
-}
-@if (ownerMenu()) {
-  <app-context-menu title="Van wie" [items]="ownerItems()" [anchor]="null" variant="ios" (pick)="pickOwner($event.id)" (closed)="ownerMenu.set(false)" />
+  @defer (on immediate) {
+    <app-crm-task-sheet [task]="open.task" [party]="open.party" [documentId]="open.documentId" [threadId]="open.threadId" [startTitle]="open.title" [source]="open.source"
+                        [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="saved()" (removed)="saved()" (closed)="sheet.set(null)" />
+  }
 }

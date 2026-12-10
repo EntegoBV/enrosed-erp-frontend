@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
@@ -7,19 +7,18 @@ import { messageOf } from '../../core/api/errors';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
-import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
-import type { MenuPoint } from '../../shared/context-menu-position';
-import { Icon } from '../../shared/icon';
-import { IosNav } from '../../shared/ios-nav';
-import { IosTabbar } from '../../shared/ios-tabbar';
-import { LoadError } from '../../shared/load-error';
-import { Skeleton } from '../../shared/skeleton';
+import { HostPage } from '../../shared/host-page';
 import { STAGE_LABEL, dealAge, dealOld, relationLink } from './crm-model';
 import { CrmTaskSheet } from './crm-sheets';
+import { watchLargeTitle } from './crm/crm-kit';
+import { MailCrmStyles } from './crm/crm-styles';
 import { todayIso } from './inbox-model';
 import { MAIL_SYMBOLS, composeAction, mailRootBack, mailWorkspace } from './mail-host';
 import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
+import { MailFrame } from './ui/mail-frame';
+import { MailIcon } from './ui/mail-icon';
+import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
 
 /** A stage as the page draws it. */
 interface StageView {
@@ -40,8 +39,6 @@ interface DealView {
   valid: string | null;
 }
 
-interface FigureCell { label: string; value: string; sub: string | null }
-
 /** A figure of the phone's one stats row: the value, its one word, and the whole meaning for a screen reader. */
 interface StatCell { word: string; value: string; says: string }
 
@@ -56,41 +53,45 @@ const WAITING: readonly CrmStageCode[] = ['REQUEST', 'SENT', 'VIEWED', 'CHANGE']
  * Offertes (/mail/offertes; "Pijplijn" until round 7, a word Emre found odd, so /mail/pijplijn redirects): every
  * quote on its way, by where it stands: Aanvraag, Concept, Verstuurd, Bekeken, Wijziging gevraagd, Akkoord. Read
  * from the ERP's quotes (InboxPipeline); nothing is dragged or kept here, a quote moves when the ERP sends it or the
- * customer looks, asks or accepts. On top three figures: what is open, what was agreed in thirty days, and the
- * share won.
+ * customer looks, asks or accepts. On top three figures with one word each (Open, Akkoord, Gewonnen; Emre's calm
+ * rule), the whole meaning in each figure's label.
  *
- * Desk: a board of six columns that fit a 1070 px window; a card opens the quote in the ERP, its "…" (or a right
- * click) the conversation, the relation or a task. Phone: the kit's iOS page, the three figures as one compact row of
- * one-word labels (Open, Akkoord, Gewonnen; Emre's calm rule), one group per stage that has quotes, a tap opens the
- * same actions; on the open iPhone Duo held sideways the stages stand left of the hinge and the figures right of it.
- * A quote that waits a week or longer is tinted. In the native host the page publishes its own descriptor (compose,
- * Verkoop in het ERP and the settings in its '…'). Rules in crm.scss and crm-duo.scss under .crm-pipe.
+ * Round 9 (web-architecture 8.5): a full page of the frame (span 'full'). With a pointer the board runs across the
+ * page, an empty stage folded to a 44 px head; a card opens the quote in the ERP, its "…" (or a right click) the
+ * conversation, the relation or a task. On touch the stages with quotes stand under each other and a tap opens the
+ * same actions; on the open Duo held sideways they fill two pages that meet on the hinge. A quote that waits a week or
+ * longer is tinted. In the native host the page publishes its own descriptor (compose, Verkoop in het ERP and the
+ * settings in its '…'). Rules in crm/crm-pipeline.scss (and crm/crm-base.scss).
  */
 @Component({
   selector: 'app-crm-pipeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Skeleton, LoadError, ContextMenu, CrmTaskSheet],
+  imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, HostPage, CrmTaskSheet],
   templateUrl: './crm-pipeline.html',
-  styleUrls: ['./crm.scss', './crm-duo.scss'],
+  styleUrl: './crm/crm-pipeline.scss',
 })
 export class CrmPipelinePage {
   readonly desktop = inject(DesktopViewport);
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
+  readonly layout = inject(MailLayout);
+  private readonly overlay = inject(MailOverlay);
   private readonly crm = inject(CrmApi);
   private readonly router = inject(Router);
   private readonly bridge = inject(HostBridge);
   private readonly ret = inject(WorkspaceReturn);
-  /** The open iPhone Duo's split: held sideways the page is two pages (crm-duo.scss reads <html data-mail-split>, which this keeps current). */
-  readonly split = inject(MailLayout).split;
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private readonly largeTitle = viewChild<ElementRef<HTMLElement>>('largetitle');
 
   readonly pipeline = signal<CrmPipeline | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly menu = signal<{ view: DealView; point: MenuPoint | null } | null>(null);
   readonly taskSheet = signal<DealView | null>(null);
+  /** Touch: the large title has scrolled under the head, which shows it on glass. */
+  readonly collapsed = signal(false);
 
+  readonly compact = computed(() => this.layout.state() === 'compact');
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
 
   readonly stages = computed<StageView[]>(() => {
@@ -110,22 +111,24 @@ export class CrmPipelinePage {
     });
   });
   readonly empty = computed(() => this.stages().every((stage) => stage.deals.length === 0));
-
-  readonly figures = computed<FigureCell[]>(() => {
-    const data = this.pipeline();
-    if (!data) return [];
-    const quotes = (n: number): string => (n === 1 ? '1 offerte' : `${n} offertes`);
-    return [
-      { label: 'Open bij klanten', value: euro(data.openTotal), sub: `${quotes(data.openCount)} · excl. btw` },
-      { label: 'Akkoord · 30 dagen', value: euro(data.wonTotal), sub: quotes(data.wonCount) },
-      {
-        label: 'Gewonnen · 90 dagen', value: data.wonPercent === null ? '–' : `${data.wonPercent} %`,
-        sub: data.lostCount ? `${data.lostCount} afgewezen of verlopen in 30 dagen` : null,
-      },
-    ];
+  /** The board's columns: a stage with quotes takes its share, an empty one is folded to a 44 px head. */
+  readonly boardColumns = computed(() => this.stages().map((stage) => (stage.deals.length ? 'minmax(0, 1fr)' : '44px')).join(' '));
+  /**
+   * Touch: the stages with quotes, and where each stands on the open Duo held sideways: the first ones on the left page
+   * until about half the quotes stand there, the rest on the right page.
+   */
+  readonly filled = computed(() => {
+    const stages = this.stages().filter((stage) => stage.deals.length);
+    const all = stages.reduce((sum, stage) => sum + stage.deals.length + 2, 0);
+    let left = 0;
+    return stages.map((stage, index) => {
+      const page = index === 0 || left + (stage.deals.length + 2) / 2 <= all / 2 ? 1 : 2;
+      if (page === 1) left += stage.deals.length + 2;
+      return { ...stage, page };
+    });
   });
 
-  /** The phone's one stats row: each figure keeps its meaning (in its label for a screen reader), the eye reads one word. */
+  /** The three figures on one row: each keeps its meaning (in its label for a screen reader), the eye reads one word. */
   readonly stats = computed<StatCell[]>(() => {
     const data = this.pipeline();
     if (!data) return [];
@@ -134,18 +137,18 @@ export class CrmPipelinePage {
     return [
       { word: 'Open', value: euro(data.openTotal), says: `Open bij klanten: ${euro(data.openTotal)}, ${quotes(data.openCount)}, excl. btw` },
       { word: 'Akkoord', value: euro(data.wonTotal), says: `Akkoord in 30 dagen: ${euro(data.wonTotal)}, ${quotes(data.wonCount)}` },
-      { word: 'Gewonnen', value: won, says: `Gewonnen in 90 dagen: ${won}` },
+      { word: 'Gewonnen', value: won, says: `Gewonnen in 90 dagen: ${won}${data.lostCount ? `, ${data.lostCount} afgewezen of verlopen in 30 dagen` : ''}` },
     ];
   });
 
   /** The native host's descriptor (decision 3): a mail root with compose; the ERP's sales and the settings in its '…'. */
   readonly host = computed<HostPageInput>(() => ({
     title: 'Offertes',
+    largeTitle: false,
     back: mailRootBack(this.bridge, this.ret),
     accessory: composeAction(this.hasMailbox()),
     menu: [{ id: 'nav:/sales', label: 'Verkoop in het ERP', symbol: 'doc.text' }, { separator: true }, { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings }],
     ...mailWorkspace(this.bridge, this.store.summary(), 'pipeline'),
-    refreshable: true,
   }));
 
   private version = 0;
@@ -160,6 +163,11 @@ export class CrmPipelinePage {
       if (changes === seen) return;
       seen = changes;
       untracked(() => void this.load(true));
+    });
+    /* Touch: the large title, once under the head, makes the head show it on glass. */
+    effect((onCleanup) => {
+      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.scroller()?.nativeElement, (value) => this.collapsed.set(value));
+      onCleanup(stop);
     });
     inject(DestroyRef).onDestroy(() => { this.destroyed = true; });
   }
@@ -187,24 +195,36 @@ export class CrmPipelinePage {
     else if (event.id === 'refresh') event.finish(Promise.all([this.load(true), this.store.poll()]));
   }
 
+  /** The touch head's "…": the ERP's sales, Instellingen and the way to the ERP (a one-pane layout has no rail). */
+  async openPageMenu(event: Event): Promise<void> {
+    const id = await this.overlay.menu({
+      items: [
+        { id: 'sales', label: 'Verkoop in het ERP', iconName: 'sales' }, { id: 'settings', label: 'Instellingen', iconName: 'settings', divider: true },
+        { id: 'erp', label: 'Naar de ERP', iconName: 'erp' },
+      ],
+      anchor: event.currentTarget as Element, title: 'Offertes', align: 'start',
+    });
+    if (id === 'sales') void this.router.navigate(['/sales']);
+    else if (id === 'settings') void this.router.navigate(['/mail/instellingen']);
+    else if (id === 'erp') void this.router.navigate(['/dashboard']);
+  }
+
   /** What a card says to a screen reader and on hover: who, which quote, how much, how long. */
   titleOf(view: DealView): string {
     return [view.deal.party.name, view.deal.number, view.amount, view.age].filter(Boolean).join(' · ');
   }
 
-  openMenu(event: Event | null, view: DealView): void {
-    let point: MenuPoint | null = null;
-    if (this.desktop.active() && event) {
-      event.preventDefault();
-      event.stopPropagation();
-      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      point = event instanceof MouseEvent && event.type === 'contextmenu' ? { x: event.clientX, y: event.clientY } : { x: Math.max(8, rect.right - 240), y: rect.bottom + 4 };
-    }
-    this.menu.set({ view, point });
+  /** A quote's actions: at its "…" or its row, or at the pointer for a right click (the overlay layer's menu). */
+  async openMenu(event: Event, view: DealView): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    const anchor = event instanceof MouseEvent && event.type === 'contextmenu' ? { x: event.clientX, y: event.clientY } : event.currentTarget as Element;
+    const id = await this.overlay.menu({ items: this.menuItems(view), anchor, title: `${view.deal.party.name} · ${view.deal.number}` });
+    if (id) this.pick(view, id);
   }
 
-  menuItems(view: DealView): ContextMenuItem[] {
-    const items: ContextMenuItem[] = [{ id: 'open', label: view.stage === 'REQUEST' ? 'Aanvraag openen in het ERP' : 'Offerte openen in het ERP', iconName: 'sales' }];
+  menuItems(view: DealView): MailMenuItem[] {
+    const items: MailMenuItem[] = [{ id: 'open', label: view.stage === 'REQUEST' ? 'Aanvraag openen in het ERP' : 'Offerte openen in het ERP', iconName: 'sales' }];
     if (view.deal.threadId !== null) items.push({ id: 'thread', label: 'Gesprek openen', iconName: 'inbox' });
     items.push({ id: 'relation', label: 'Relatie openen', iconName: 'customers' });
     if (view.stage !== 'WON') items.push({ id: 'task', label: 'Taak maken', iconName: 'check', divider: true });
@@ -212,7 +232,6 @@ export class CrmPipelinePage {
   }
 
   pick(view: DealView, id: string): void {
-    this.menu.set(null);
     if (id === 'open') void this.router.navigate(['/sales', view.deal.documentId]);
     else if (id === 'thread' && view.deal.threadId !== null) void this.router.navigate(['/mail', view.deal.threadId]);
     else if (id === 'relation') void this.router.navigate(relationLink(view.deal.party.type, view.deal.party.id));

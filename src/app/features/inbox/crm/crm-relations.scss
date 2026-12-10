@@ -1,0 +1,64 @@
+/* ==========================================================================
+   Relaties (round 9, web-architecture 8.3): the list in the frame's list slot (the search field, one row of kind chips,
+   rows of 72 px with a 52 mark and one figure), and the card's level in the main slot (on one pane its own head: back
+   and, once the card's name is under it, the name). The head, rows and tiles they share are in crm-base.scss.
+   Encapsulation off: every rule starts with app-crm-relations (or app-mail-app and the place's tag).
+   ========================================================================== */
+
+/* ---- search: a desk under the head; touch in the head's place while searching; inside the host the list's first row */
+app-mail-app app-crm-relations .crm-head.is-desk .crm-search { margin: 0 var(--em-sp-12) var(--em-sp-8); }
+app-mail-app app-crm-relations .crm-head__row--search { padding: 0 var(--em-sp-4) 0 var(--em-sp-12); }
+app-mail-app app-crm-relations .crm-head__row--search .crm-search { flex: 1; }
+app-mail-app app-crm-relations .crm-head__cancel { padding: 0 var(--em-sp-8); }
+app-mail-app app-crm-relations .crm-search__clear { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--em-c-ink2); cursor: pointer; }
+app-mail-app app-crm-relations .crm-hostsearch { padding: var(--em-sp-8) var(--em-sp-16); }
+
+/* ---- one row of chips, sticky under the head: the bar is sticky and opaque, the row in it fades its end (.is-cut is a
+   mask, which on a sticky row itself would show the rows passing under its end) */
+app-mail-app app-crm-relations .crm-chipbar { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
+
+/* ---- a relation: 72 high, mark 52, the name and when, where and one figure; a hairline from the text */
+app-mail-app app-crm-relations .crm-rrow { --crm-mark: var(--em-sz-mark-list); --crm-pad: var(--em-sz-row-pad-x); --crm-gap: var(--em-sz-row-gap);
+  grid-template-columns: var(--crm-mark) minmax(0, 1fr); column-gap: var(--crm-gap); height: var(--em-sz-row); min-height: 0; padding: 0 var(--crm-pad);
+  content-visibility: auto; contain-intrinsic-block-size: auto var(--em-sz-row); -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+app-mail-app app-crm-relations .crm-rrow::after { left: calc(var(--crm-pad) + var(--crm-mark) + var(--crm-gap)); }
+app-mail-app app-crm-relations .crm-rrow::before { content: ''; position: absolute; inset: 1px 8px; border-radius: var(--em-r-tint); transition: background-color var(--em-t-quick) var(--em-ease); }
+app-mail-app app-crm-relations .crm-rrow > * { position: relative; }
+app-mail-app app-crm-relations .crm-rrow:active::before { background: var(--em-c-pressed); }
+app-mail-app app-crm-relations .crm-rrow.is-current::before { background: var(--em-c-accent-soft); }
+app-mail-app app-crm-relations .crm-rrow.is-current::after, app-mail-app app-crm-relations .crm-rrow:has(+ .crm-rrow.is-current)::after { opacity: 0; }
+app-mail-app app-crm-relations .crm-rrow:focus-visible { outline: 0; }
+app-mail-app app-crm-relations .crm-rrow:focus-visible::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
+@media (hover: hover) { app-mail-app app-crm-relations .crm-rrow:not(.is-current):hover::before { background: var(--em-c-hover); } }
+app-mail-app app-crm-relations .crm-rrow__mark { justify-self: center; }
+app-mail-app app-crm-relations .crm-rrow__body { display: grid; gap: 2px; min-width: 0; }
+app-mail-app app-crm-relations :is(.crm-rrow__top, .crm-rrow__bottom) { display: flex; align-items: baseline; gap: var(--em-sp-8); min-width: 0; }
+app-mail-app app-crm-relations .crm-rrow__name { flex: 1; min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app app-crm-relations .crm-rrow__time { flex: none; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-name) var(--em-font); font-variant-numeric: tabular-nums; }
+app-mail-app app-crm-relations .crm-rrow__where { flex: 1; min-width: 0; overflow: hidden; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+  text-overflow: ellipsis; white-space: nowrap; }
+/* The one figure: a conversation that waits on us in the accent (Emre: tint the figure, no glyph groups). */
+app-mail-app app-crm-relations .crm-rrow__fig { flex: none; color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-sub) var(--em-font); font-variant-numeric: tabular-nums; }
+app-mail-app app-crm-relations .crm-rrow__fig.is-open { color: var(--em-c-accent); }
+app-mail-app app-crm-relations .crm-rrow.is-current .crm-rrow__fig.is-open { color: var(--em-c-accent-deep); }
+/* Compact height: 60 high, mark 40, one line each. The open Duo upright (288 list): 12 side padding, mark 44, 10 gap. */
+app-mail-app[data-layout='compact'] app-crm-relations .crm-rrow { --crm-mark: var(--em-sz-mark-compact); height: var(--em-sz-row-compact); contain-intrinsic-block-size: auto var(--em-sz-row-compact); }
+app-mail-app[data-layout='duo-up'] app-crm-relations .crm-rrow { --crm-mark: var(--em-sz-mark-split-narrow); --crm-pad: 12px; --crm-gap: 10px; }
+
+/* ---- the open Duo held sideways: the touch head ends 12 px before the hinge, as the list's own guard does */
+app-mail-app[data-layout='duo-side'] app-crm-relations .mf-list > .crm-head:not(.is-desk) { right: var(--em-sz-duo-hinge-guard); }
+
+/* ---- the card's level: its head only with one pane (back, the name once the card's own has scrolled under it) */
+app-mail-app[data-panes='2'] app-crm-relations .crm-head--card { display: none; }
+app-mail-app[data-panes='1'] app-crm-relations .crm-scroll--card { padding-top: calc(var(--safe-t) + var(--em-sz-list-header)); }
+app-mail-app[data-panes='2'] app-crm-relations .crm-scroll--card { padding-top: var(--safe-t); }
+
+/* ---- the next page, and the main before a relation is chosen (two panes): a calm block, one sentence */
+app-mail-app app-crm-relations .crm-more { display: grid; place-items: center; min-height: 56px; padding: var(--em-sp-8) var(--em-sp-16); }
+app-mail-app app-crm-relations .crm-spin { width: 18px; height: 18px; border: 2px solid var(--em-c-hairline-strong); border-top-color: var(--em-c-ink2); border-radius: 50%; animation: crm-spin .8s linear infinite; }
+@keyframes crm-spin { to { transform: rotate(360deg); } }
+app-mail-app app-crm-relations .crm-idle { display: grid; align-content: center; justify-items: center; gap: var(--em-sp-12); min-height: 100%; padding: var(--em-sp-32) var(--em-sp-24); text-align: center; }
+app-mail-app app-crm-relations .crm-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
+app-mail-app app-crm-relations .crm-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+@media (prefers-reduced-motion: reduce) { app-mail-app app-crm-relations .crm-spin { animation: none; } }

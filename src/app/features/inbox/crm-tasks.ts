@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import { ChatApi, chatLink } from '../../core/api/chat-api';
 import { CrmApi, type CrmFollowUp, type CrmTemplate } from '../../core/api/crm-api';
@@ -9,62 +9,66 @@ import type { InboxParty, InboxTask } from '../../core/api/inbox-api';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
-import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
-import { Icon } from '../../shared/icon';
-import { IosNav } from '../../shared/ios-nav';
-import { IosTabbar } from '../../shared/ios-tabbar';
-import { LoadError } from '../../shared/load-error';
-import { Segmented, type SegmentOption } from '../../shared/segmented';
-import { Skeleton } from '../../shared/skeleton';
+import { HostPage } from '../../shared/host-page';
 import { Ui } from '../../shared/ui';
 import {
   TASK_GROUPS, fillTemplate, followUpFacts, followUpIcon, followUpLink, followUpTask, followUpTitle, followUpTone, reminderSubject, taskTone, taskWhen, templatesFor,
 } from './crm-model';
 import { CrmTaskSheet } from './crm-sheets';
+import { crmGlyph, watchLargeTitle } from './crm/crm-kit';
+import { MailCrmStyles } from './crm/crm-styles';
 import { MAIL_SYMBOLS, mailRootBack, mailWorkspace } from './mail-host';
 import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
+import { MailFrame } from './ui/mail-frame';
+import { MailIcon, type MailIconName } from './ui/mail-icon';
+import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
+import { MailUndo } from './ui/mail-undo';
 
 const OWNER_KEY = 'enrosed.crm.tasks.owner';
 
 interface TaskForm { task: InboxTask | null; party: InboxParty | null; documentId: number | null; threadId: number | null; title: string; source: string | null }
 
 /**
- * Opvolgen (/mail/opvolgen): what still has to be done with customers. On top the proposals nobody wrote down (a
- * quote without reaction, a website request without a quote, a conversation that waits on us, a customer past their
- * usual time between two orders; the server reads them from the ERP's documents and the mail), then the follow-up
- * tasks by day: Te laat, Vandaag, Deze week, Later, Zonder dag. A tick finishes a task (the toast
- * undoes it); a task opens its form. Mij · Iedereen is remembered. The phones hear a task at its hour (InboxPush).
- * Desk: one calm column inside the shell's side bar. Phone: the kit's iOS page with the app's tab bar, "+" beside it;
- * a row is two lines, whom it is about over the day (a tinted figure) and what. On the open iPhone Duo held sideways
- * (MailLayout 'hinge', round 8) the page is two pages meeting on the hinge, Voorstellen left and the days right; the
- * window stays the one scroller and the title spans both. In the native host the page publishes its own descriptor:
- * 'Nieuwe taak', Mijn taken · Iedereen as a menu of two ticked rows, the finished tasks and the settings in its '…'.
- * Rules in crm.scss and crm-duo.scss under .crm.
+ * Opvolgen (/mail/opvolgen): what still has to be done with customers. The proposals nobody wrote down (a quote
+ * without reaction, a website request without a quote, a conversation that waits on us, a customer past their usual
+ * time between two orders; the server reads them from the ERP's documents and the mail), and the follow-up tasks by
+ * day: Te laat, Vandaag, Deze week, Later, Zonder dag. A tick finishes a task (the mail's undo bar takes it back); a
+ * task opens its form; a proposal opens its actions in a menu at its row. Mij · Iedereen is remembered. The phones hear
+ * a task at its hour (InboxPush).
+ *
+ * Round 9 (web-architecture 8.4): a full page of the frame (span 'full'). Head: the title, Mij · Iedereen (two chips,
+ * only with colleagues), Nieuwe taak. Body: Taken and Voorstellen, two columns of at most 560 px once the page is
+ * 900 px wide (a desk, a laptop), one per page on the open Duo held sideways (Taken ends on the hinge), else one column
+ * under a two-part switch. Rows are round 8's two-line rows on every layout (whoOf, whatOf, daysOf, proposalWhat). In the
+ * native host the page publishes its own descriptor: 'Nieuwe taak', Mijn taken · Iedereen as a menu of two ticked
+ * rows, the finished tasks and the settings in its '…'. Rules in crm/crm-tasks.scss (and crm/crm-base.scss).
  */
 @Component({
   selector: 'app-crm-tasks',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, Icon, IosNav, IosTabbar, Segmented, Skeleton, LoadError, ContextMenu, CrmTaskSheet],
+  imports: [NgTemplateOutlet, MailCrmStyles, MailFrame, MailIcon, HostPage, CrmTaskSheet],
   templateUrl: './crm-tasks.html',
-  styleUrls: ['./crm.scss', './crm-duo.scss'],
+  styleUrl: './crm/crm-tasks.scss',
 })
 export class CrmTasks {
   readonly desktop = inject(DesktopViewport);
   readonly store = inject(MailStore);
   readonly auth = inject(Auth);
+  readonly layout = inject(MailLayout);
   private readonly bridge = inject(HostBridge);
   private readonly ret = inject(WorkspaceReturn);
-  /** The open iPhone Duo's split: held sideways ('hinge') the page is two pages. */
-  readonly split = inject(MailLayout).split;
+  private readonly overlay = inject(MailOverlay);
+  private readonly undo = inject(MailUndo);
   private readonly crm = inject(CrmApi);
   private readonly chat = inject(ChatApi);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private readonly largeTitle = viewChild<ElementRef<HTMLElement>>('largetitle');
 
-  readonly ownerOptions: SegmentOption[] = [{ id: 'ME', label: 'Mij' }, { id: 'ALL', label: 'Iedereen' }];
   readonly owner = signal<'ME' | 'ALL'>(restoreOwner());
   readonly tasks = signal<InboxTask[]>([]);
   readonly proposals = signal<CrmFollowUp[]>([]);
@@ -75,10 +79,16 @@ export class CrmTasks {
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   readonly sheet = signal<TaskForm | null>(null);
-  readonly proposalMenu = signal<CrmFollowUp | null>(null);
-  /** Mijn taken · Iedereen as the web's own sheet: a host that draws no submenus sends the parent's id. */
-  readonly ownerMenu = signal(false);
+  /** One column: which part the switch shows. */
+  readonly part = signal<'tasks' | 'props'>('tasks');
+  /** The page is 900 px wide or more (measured on its scroller): Taken and Voorstellen stand side by side. */
+  readonly wide = signal(false);
+  /** Touch: the large title has scrolled under the head, which shows it on glass. */
+  readonly collapsed = signal(false);
 
+  readonly compact = computed(() => this.layout.state() === 'compact');
+  /** Two columns: side by side from 900 px, one per page on the open Duo held sideways. */
+  readonly two = computed(() => this.layout.state() === 'duo-side' || this.wide());
   readonly hasMailbox = computed(() => (this.store.summary()?.mailboxes ?? 0) > 0);
   /** More than one colleague: only then does "van wie" mean anything. */
   readonly many = computed(() => (this.store.summary()?.staff.length ?? 1) > 1);
@@ -93,6 +103,7 @@ export class CrmTasks {
     }] : [];
     return {
       title: 'Opvolgen',
+      largeTitle: false,
       back: mailRootBack(this.bridge, this.ret),
       accessory: { id: 'add', label: 'Nieuwe taak', symbol: MAIL_SYMBOLS.add, prominent: true },
       actions: owner,
@@ -101,7 +112,6 @@ export class CrmTasks {
         { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings },
       ],
       ...mailWorkspace(this.bridge, this.store.summary(), 'tasks'),
-      refreshable: true,
     };
   });
 
@@ -121,6 +131,22 @@ export class CrmTasks {
       if (changes === seen) return;
       seen = changes;
       untracked(() => void this.load(true));
+    });
+    /* Two columns from a page of 900 px: measured on the page's own scroller (no width query in mail CSS, 2.2). */
+    effect((onCleanup) => {
+      const box = this.scroller()?.nativeElement;
+      if (!box || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => {
+        const wide = box.clientWidth >= 900;
+        if (wide !== untracked(() => this.wide())) this.wide.set(wide);
+      });
+      observer.observe(box);
+      onCleanup(() => observer.disconnect());
+    });
+    /* Touch: the large title, once under the head, makes the head show it on glass. */
+    effect((onCleanup) => {
+      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.scroller()?.nativeElement, (value) => this.collapsed.set(value));
+      onCleanup(stop);
     });
     inject(DestroyRef).onDestroy(() => { this.destroyed = true; });
   }
@@ -167,17 +193,32 @@ export class CrmTasks {
     void this.loadDone();
   }
 
-  /** The web's sheet of whose tasks: the same two ticked rows as the native menu. */
-  ownerItems(): ContextMenuItem[] {
+  /** Whose tasks: the same two ticked rows as the native menu. */
+  ownerItems(): MailMenuItem[] {
     const me = this.owner() === 'ME';
     return [{ id: 'owner:ME', label: 'Mijn taken', checked: me }, { id: 'owner:ALL', label: 'Iedereen', checked: !me }];
+  }
+
+  /**
+   * The touch head's "…": whose tasks (with colleagues), the finished tasks, Instellingen and the way to the ERP (a
+   * one-pane layout has no rail).
+   */
+  async openMenu(event: Event | null): Promise<void> {
+    const items: MailMenuItem[] = [];
+    if (this.many()) items.push(...this.ownerItems());
+    items.push({ id: 'done', label: this.done() !== null ? 'Afgewerkte taken verbergen' : 'Afgewerkte taken tonen', iconName: 'check', divider: items.length > 0 });
+    items.push({ id: 'settings', label: 'Instellingen', iconName: 'settings', divider: true });
+    items.push({ id: 'erp', label: 'Naar de ERP', iconName: 'erp' });
+    const id = await this.overlay.menu({ items, anchor: (event?.currentTarget as Element | null) ?? { x: 24, y: 96 }, title: 'Opvolgen', align: 'start' });
+    if (id === 'erp') void this.router.navigate(['/dashboard']);
+    else if (id) this.hostAction({ id, finish: () => undefined });
   }
 
   /** A native item of this page (the descriptor's ids). */
   hostAction(event: HostActionEvent): void {
     switch (event.id) {
       case 'add': this.add(); break;
-      case 'owner': this.ownerMenu.set(true); break;
+      case 'owner': void this.overlay.menu({ items: this.ownerItems(), anchor: { x: 24, y: 96 }, title: 'Van wie' }).then((id) => id && this.pickOwner(id)); break;
       case 'owner:ME': this.setOwner('ME'); break;
       case 'owner:ALL': this.setOwner('ALL'); break;
       case 'done': this.toggleDone(); break;
@@ -187,7 +228,6 @@ export class CrmTasks {
   }
 
   pickOwner(id: string): void {
-    this.ownerMenu.set(false);
     if (id === 'owner:ME' || id === 'owner:ALL') this.setOwner(id === 'owner:ME' ? 'ME' : 'ALL');
   }
 
@@ -270,9 +310,10 @@ export class CrmTasks {
       await this.load(true);
       void this.store.poll();
       if (finish) {
-        this.ui.toast('Taak klaar', 'ok', {
-          label: 'Ongedaan maken',
-          run: () => void this.crm.changeTask(task.id, { done: false }).then(() => { void this.load(true); void this.store.poll(); }, () => undefined),
+        /* The mail's undo bar, 5 s (D14): no toast. */
+        this.undo.show({
+          text: `Taak klaar · ${task.title}`,
+          undo: () => this.crm.changeTask(task.id, { done: false }).then(() => { void this.load(true); void this.store.poll(); }, () => undefined),
         });
       }
     } catch (failure: unknown) {
@@ -296,8 +337,8 @@ export class CrmTasks {
     return item.party?.name ?? item.name;
   }
 
-  iconOf(item: CrmFollowUp): string {
-    return followUpIcon(item);
+  iconOf(item: CrmFollowUp): MailIconName {
+    return crmGlyph(followUpIcon(item), 'quotes');
   }
 
   markOf(item: CrmFollowUp): string {
@@ -403,8 +444,14 @@ export class CrmTasks {
     }
   }
 
-  proposalItems(item: CrmFollowUp): ContextMenuItem[] {
-    const items: ContextMenuItem[] = [];
+  /** A proposal's actions, in a menu at its row (web-architecture 8.4). */
+  async openProposal(event: Event, item: CrmFollowUp): Promise<void> {
+    const id = await this.overlay.menu({ items: this.proposalItems(item), anchor: event.currentTarget as Element, title: this.nameOf(item) });
+    if (id) this.pickProposal(item, id);
+  }
+
+  proposalItems(item: CrmFollowUp): MailMenuItem[] {
+    const items: MailMenuItem[] = [];
     if (this.isQuote(item)) items.push({ id: 'remind', label: 'Herinnering schrijven', iconName: 'mail' });
     if (this.canWrite(item)) items.push({ id: 'write', label: 'Mail schrijven', iconName: 'mail' });
     items.push({
@@ -418,7 +465,6 @@ export class CrmTasks {
   }
 
   pickProposal(item: CrmFollowUp, id: string): void {
-    this.proposalMenu.set(null);
     if (id === 'remind') void this.remind(item);
     else if (id === 'write') this.write(item);
     else if (id === 'open') void this.router.navigate(this.linkOf(item));

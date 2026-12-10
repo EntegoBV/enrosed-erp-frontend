@@ -1,0 +1,58 @@
+/* ==========================================================================
+   Offertes (round 9, web-architecture 8.5): a full page. Three figures on one row with one word each; with a pointer the
+   board across the page (an empty stage folded to a 44 px head); on touch the stages under each other, and on the open
+   Duo held sideways two pages on the hinge. A quote that waits a week or longer is tinted. Shared pieces in
+   crm-base.scss. Every rule starts with app-crm-pipeline or app-mail-app.
+   ========================================================================== */
+
+app-mail-app app-crm-pipeline .crm-pipe { display: grid; gap: var(--em-sp-20); padding-top: var(--em-sp-8); }
+app-mail-app app-crm-pipeline .crm-pipe__page { display: grid; gap: var(--em-sp-20); align-content: start; min-width: 0; }
+app-mail-app app-crm-pipeline .crm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 560px; }
+
+/* ---- the board: a stage with quotes takes its share, an empty one is a 44 px head with its name upright */
+app-mail-app app-crm-pipeline .crm-board { display: grid; gap: var(--em-sp-8); align-items: start; }
+app-mail-app app-crm-pipeline .crm-stage { min-width: 0; padding: var(--em-sp-8) var(--em-sp-6) var(--em-sp-6); border-radius: var(--em-r-card); background: var(--em-c-tile-on-theirs); }
+app-mail-app app-crm-pipeline .crm-stage__head { display: grid; gap: 1px; min-width: 0; padding: 2px var(--em-sp-6) var(--em-sp-8); }
+app-mail-app app-crm-pipeline :is(.crm-stage__title, .crm-stage__sum) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app app-crm-pipeline .crm-stage__title { color: var(--em-c-ink); font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-mail-app app-crm-pipeline .crm-stage__sum { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); font-variant-numeric: tabular-nums; }
+app-mail-app app-crm-pipeline .crm-stage.is-empty { padding: var(--em-sp-12) 0; }
+app-mail-app app-crm-pipeline .crm-stage.is-empty .crm-stage__head { display: flex; align-items: center; gap: var(--em-sp-8); padding: 0; writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; }
+app-mail-app app-crm-pipeline .crm-stage.is-empty .crm-stage__title { color: var(--em-c-ink2); }
+app-mail-app app-crm-pipeline .crm-stage__deals { display: grid; gap: var(--em-sp-6); margin: 0; padding: 0; list-style: none; }
+app-mail-app app-crm-pipeline .crm-deal { position: relative; min-width: 0; border-radius: var(--em-r-tint); background: var(--em-c-surface); box-shadow: var(--em-sh-bubble); }
+app-mail-app app-crm-pipeline .crm-deal__main { display: grid; gap: 3px; min-width: 0; padding: 10px var(--em-sp-12); border-radius: inherit; color: var(--em-c-ink); text-decoration: none; }
+app-mail-app app-crm-pipeline .crm-deal__main:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 1px; }
+app-mail-app app-crm-pipeline .crm-deal__name { display: -webkit-box; padding-right: 22px; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+app-mail-app app-crm-pipeline .crm-deal__facts { display: flex; align-items: baseline; gap: var(--em-sp-6); min-width: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font);
+  font-variant-numeric: tabular-nums; }
+app-mail-app app-crm-pipeline .crm-deal__sum { flex: 1; min-width: 0; overflow: hidden; color: var(--em-c-ink2); font-weight: var(--em-fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app app-crm-pipeline .crm-deal__age { flex: none; white-space: nowrap; }
+app-mail-app app-crm-pipeline .crm-deal.is-old .crm-deal__age { color: var(--em-c-amber); font-weight: var(--em-fw-semibold); }
+app-mail-app app-crm-pipeline .crm-deal__valid { color: var(--em-c-amber); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-app app-crm-pipeline .crm-deal__more { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--em-c-surface); color: var(--em-c-ink2); box-shadow: 0 0 0 1px var(--em-c-hairline); opacity: 0; cursor: pointer; transition: opacity var(--em-t-quick) var(--em-ease); }
+app-mail-app app-crm-pipeline .crm-deal:focus-within .crm-deal__more { opacity: 1; }
+app-mail-app app-crm-pipeline .crm-deal__more:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 1px; }
+@media (hover: hover) {
+  app-mail-app app-crm-pipeline .crm-deal:hover { box-shadow: var(--em-sh-menu); }
+  app-mail-app app-crm-pipeline .crm-deal:hover .crm-deal__more { opacity: 1; }
+  app-mail-app app-crm-pipeline .crm-deal__more:hover { background: var(--em-c-neutral-soft); }
+}
+
+/* ---- touch: the stages with quotes, rows of two lines and the age as a figure (amber after a week) */
+app-mail-app app-crm-pipeline .crm-stagelist { margin: 0; }
+app-mail-app app-crm-pipeline .crm-dealrow { min-height: 60px; padding: var(--em-sp-8) 0; }
+app-mail-app app-crm-pipeline .crm-dealrow .crm-row__title { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-mail-app app-crm-pipeline .crm-dealrow .crm-row__sub { font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-mail-app app-crm-pipeline .crm-dealrow .crm-deal__age { padding: 0 10px; border-radius: var(--em-r-capsule); background: var(--em-c-neutral-soft); color: var(--em-c-ink2);
+  font: var(--em-fw-semibold) var(--em-fs-caption)/24px var(--em-font); font-variant-numeric: tabular-nums; }
+app-mail-app app-crm-pipeline .crm-dealrow.is-old .crm-deal__age { background: var(--em-c-amber-soft); color: var(--em-c-amber); }
+
+/* ---- the open Duo held sideways: two pages on the hinge (the main's left page is exactly the list's width) */
+app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe { grid-template-columns: var(--mf-list-w) minmax(0, 1fr); gap: 0; align-items: start; max-width: none; padding-inline: 0; }
+app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe__page:first-child { padding: 0 var(--em-sz-duo-hinge-guard) 0 var(--em-sp-16); }
+/* The right page starts 16 px after the fold (a box at the bare 12 px guard is hit from x 487, see crm-tasks.scss). */
+app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-pipe__page + .crm-pipe__page { padding: 0 var(--em-sp-16); }
+app-mail-app[data-layout='duo-side'] app-crm-pipeline .crm-head__mid { justify-items: start; padding-left: var(--em-sp-8); }
