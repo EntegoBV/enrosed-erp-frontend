@@ -7411,7 +7411,7 @@ explicit descriptors per place, the web hides its own bars (`[data-hosted]` rule
 no lazy file may import a main-only module, see web-architecture 0.1). Lazy at the merge (KiB): shell 114.8, `/mail`
 page 329.7 beyond the shell (the design's cap of 200 is not met: the new chat, writing bar, outbox and list),
 Relaties 117.8, Opvolgen 49.4, Offertes 46.9, Instellingen 76.9, "Nieuw bericht" 20.1, the reader chunk 33.2 kB and the
-gallery 12.5 kB on first use (InboxPage imports the picker's and the reader's files 0.8 s after its first render, so
+gallery 12.5 kB on first use; after the review round shell 114.9, `/mail` page 338.1, Instellingen 76.2, the reader 33.3 kB (InboxPage imports the picker's and the reader's files 0.8 s after its first render, so
 their first use does not wait for the network: the same chunks, nothing initial). A row press reads its chat at once
 (`ChatCache.prefetch`; a mouse at pointerdown, a finger after a 40 ms rest) and the chat that opens waits for that read
 (`ChatCache.flying`) or shows a page read moments ago (`fresh`): one GET per open. The closure check (`run/web-frame/closure.py` on a development build): the shell holds
