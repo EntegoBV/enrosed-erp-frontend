@@ -17,7 +17,7 @@ app-inbox-chat .mt { position: relative; height: 100%; overflow: clip; color: va
 app-inbox-chat .mt.has-quiet { --mt-quiet-h: 44px; }
 app-mail-app[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt { --mt-head-h: calc(44px + var(--safe-t)); }
 /* Folded sideways with the keyboard up: the header gives its room to the conversation (4.6). */
-app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt { --mt-head-h: 0px; }
+app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt { --mt-head-h: 0px; --mt-quiet-h: 0px; }
 app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt-head { display: none; }
 
 /* ---- the header: a glass bar edge to edge (60 desk, 48 touch, 44 compact, under the top inset) */
@@ -39,28 +39,38 @@ app-inbox-chat .mt-who:focus-visible { outline: 2px solid var(--em-c-accent); ou
 app-inbox-chat .mt-head__tools { display: flex; flex: none; gap: 2px; }
 app-mail-app[data-layout='compact'] app-inbox-chat .mt-who__mark { width: 28px; height: 28px; }
 
-/* ---- the quiet line under the header (the subject filter, an address nobody linked) */
-app-inbox-chat .mt-quiet { position: absolute; z-index: 3; top: calc(var(--mt-head-h) + 4px); left: 0; right: 0; display: flex; justify-content: center;
-  padding: 0 var(--em-sp-12); pointer-events: none; }
+/* ---- the quiet line under the header (the subject filter, an address nobody linked). It lies in the header's glass: the
+   band grows by --mt-quiet-h and the bar's edge moves to its foot, so the conversation passes under blurred glass and
+   the header stays the one blurred element; like the header, the band takes the taps over it. Where the header is not
+   drawn (the host's one pane: its native bar names the chat) the line carries that band itself; folded sideways with
+   the keyboard up it gives its room to the conversation. */
+app-inbox-chat .mt.has-quiet .mt-head { border-bottom-color: transparent; }
+app-inbox-chat .mt.has-quiet .mt-head::before { bottom: calc(-1px - var(--mt-quiet-h)); border-bottom: var(--em-glass-bar-edge); }
+app-inbox-chat .mt-quiet { position: absolute; z-index: 3; top: var(--mt-head-h); left: 0; right: 0; display: flex; align-items: center; justify-content: center;
+  height: var(--mt-quiet-h); padding: 0 var(--em-sp-12); }
+app-mail-app[data-hosted][data-panes='1'] app-inbox-chat .mt-quiet::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--em-glass-fill);
+  -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
+app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt-quiet { display: none; }
 app-inbox-chat .mt-quiet__chip { display: inline-flex; align-items: center; gap: var(--em-sp-6); max-width: 100%; height: 36px; padding: 0 4px 0 12px;
   border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2);
-  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); pointer-events: auto; }
+  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
 app-inbox-chat .mt-quiet__text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 app-inbox-chat :is(.mt-quiet__x, .mt-quiet__btn) { position: relative; display: inline-grid; place-items: center; flex: none; height: 28px; min-width: 28px;
   padding: 0 10px; border: 0; border-radius: var(--em-r-capsule); background: transparent; color: var(--em-c-accent-deep); font: inherit; cursor: pointer; }
 app-inbox-chat .mt-quiet__x { padding: 0; color: var(--em-c-ink2); }
 app-inbox-chat :is(.mt-quiet__x, .mt-quiet__btn)::after { content: ''; position: absolute; inset: -8px -4px; }
+app-inbox-chat .mt-quiet__x::after { inset: -8px; }
 
 /* ---- THE scroller (4.5): a reversed box with one child, header and writing row lying over it */
 app-inbox-chat .mt-scroll { position: absolute; inset: 0; display: flex; flex-direction: column-reverse; overflow: hidden auto; overflow-anchor: none;
   overscroll-behavior: contain; padding: calc(var(--mt-head-h) + var(--mt-quiet-h) + 8px) 0 calc(var(--mc-h, 56px) + 10px);
   scroll-padding-block: calc(var(--mt-head-h) + var(--mt-quiet-h) + 8px) calc(var(--mc-h, 56px) + 10px); }
-app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); }
+app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
 app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
 
 /* ---- a day: its pill floats while its day is on screen, the next day's pushes it out; at rest it fades (4.8) */
 app-inbox-chat .mt-day { position: relative; }
-app-inbox-chat .mt-daypill { position: sticky; z-index: 1; top: 0; display: flex; justify-content: center; height: var(--em-sz-day-label);
+app-inbox-chat .mt-daypill { position: sticky; z-index: 2; top: 0; display: flex; justify-content: center; height: var(--em-sz-day-label);
   margin-top: var(--em-sz-run-break); pointer-events: none; transition: opacity 250ms ease; }
 app-inbox-chat .mt-daypill .mu-pill { height: var(--em-sz-day-label); }
 app-inbox-chat .mt-scroll:not(.is-scrolling) .mt-day[data-stuck] > .mt-daypill { opacity: 0; }
@@ -103,8 +113,11 @@ app-inbox-chat .mt-cap__words .mt-cap__state { margin-left: var(--em-sp-6); colo
 app-inbox-chat .mt-cap .mi-host { display: inline-block; margin-right: var(--em-sp-6); color: var(--em-c-ink2); vertical-align: -3px; }
 app-inbox-chat .mt-cap .mt-cap__chev { margin: 0 0 0 var(--em-sp-6); vertical-align: -1px; }
 app-inbox-chat .mt-cap__in.is-lifted { background: var(--em-c-surface); box-shadow: var(--em-sh-menu); transform: scale(1.02); }
+/* A task: the round box ticks it, the rest of the capsule opens it (the words' button covers the capsule under the box). */
+app-inbox-chat .mt-cap--task .mt-cap__in { position: relative; }
 app-inbox-chat .mt-cap--task .mt-cap__words { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-app-inbox-chat .mt-check { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: var(--em-sp-6); padding: 0;
+app-inbox-chat .mt-cap--task .mt-cap__words::after { content: ''; position: absolute; inset: 0; }
+app-inbox-chat .mt-check { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: var(--em-sp-6); padding: 0;
   border: 1.5px solid var(--em-c-ink2); border-radius: 50%; background: transparent; color: var(--em-c-on-accent); vertical-align: -4px; cursor: pointer; }
 app-inbox-chat .mt-check .mi-host { margin: 0; vertical-align: 0; color: inherit; }
 app-inbox-chat .mt-check::after { content: ''; position: absolute; inset: -13px; }
@@ -120,6 +133,22 @@ app-inbox-chat .mt-jumpline { display: flex; margin-top: var(--em-sz-run-break);
 app-inbox-chat .mt-jumpline.is-ours { justify-content: flex-end; }
 app-inbox-chat .mt-jumpline button { max-width: 100%; padding: 2px 4px; border: 0; background: none; color: var(--em-c-accent-deep);
   font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); text-align: left; cursor: pointer; }
+
+/* ---- a note (reference 2.13): our side, note paint, no tail, never in a run (.mb.mb--note: over bubble.scss's paint of ours) */
+app-inbox-chat .mb.mb--note > .mb__box { background: var(--em-c-bubble-note); cursor: pointer; }
+app-inbox-chat .mb__cap--note { color: var(--em-c-note-ink); }
+
+/* ---- the state line under a sending bubble (reference 2.15): capsule paint, 26 / 28 high */
+app-inbox-chat .mb__states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--em-sp-6); margin-top: 4px; }
+app-inbox-chat .mb__state { position: relative; display: inline-flex; align-items: center; gap: 5px; height: var(--em-sz-state-line); margin-top: 4px; padding: 0 10px 0 8px;
+  border: 0; border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-accent-deep);
+  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); font-variant-numeric: tabular-nums; white-space: nowrap;
+  animation: mb-fade var(--em-t-move) var(--em-ease); }
+app-inbox-chat .mb__states .mb__state { margin-top: 0; }
+app-inbox-chat button.mb__state { cursor: pointer; }
+app-inbox-chat .mb__state--bad { color: var(--em-c-danger); }
+app-inbox-chat .mb__state--amber { color: var(--em-c-amber); }
+app-mail-app[data-input='touch'] app-inbox-chat button.mb__state::after { content: ''; position: absolute; inset: -8px -2px; }
 
 /* ---- what stands at the foot instead of a writing row (a sender nobody answers, a mailbox to reconnect) */
 app-inbox-chat .mt-foot { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
@@ -141,6 +170,20 @@ app-mail-app[data-layout='duo-side'] app-inbox-chat .mt > app-chat-composer:not(
 /* With the keyboard up (and inside the host, whose pane already ends above its bar) the row drops the bottom inset. */
 app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > :is(app-chat-composer.mc, .mt-foot),
 app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { padding-bottom: var(--em-sz-composer-margin); }
+
+/* ---- touch: every target reaches 44 x 44 without changing the look (its hit area reaches past its words or glyph); the
+   parts such an area may lie over stay on top of it (links in a text, the reply strip, a file). A capsule's area stays
+   in the 12 px around it. */
+app-mail-app[data-input='touch'] app-inbox-chat {
+  :is(.mb__more, .mb__to, .mt-jumpline button, a.mt-cap__in) { position: relative; }
+  :is(.mb__more, .mb__to, .mt-jumpline button, a.mt-cap__in, .mt-jump)::after { content: ''; position: absolute; }
+  .mb__more::after { inset: -11px -6px; }
+  .mb__to::after { inset: -13px -4px; }
+  .mt-jumpline button::after { inset: -12px -4px; }
+  :is(a.mt-cap__in, .mt-cap--task .mt-cap__words)::after { inset: -6px 0; }
+  .mt-jump::after { inset: -2px; }
+  :is(.mb__text a, .mb__reply, .mb__file) { position: relative; z-index: 1; }
+}
 
 /* ---- the reader and the gallery lie over this pane (their own boxes: z-index 20 and 21); a file dragged over it */
 app-inbox-chat .mt-over { display: contents; }

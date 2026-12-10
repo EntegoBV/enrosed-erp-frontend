@@ -1,6 +1,7 @@
 /* ==========================================================================
    Enrosed Mail, round 9: a bubble (web-architecture 4.4, 4.9, 4.10; reference 2.8-2.11, 2.13, 2.15-2.17, 2.19, 2.24).
    Carried by InboxChat (encapsulation off); every selector starts with app-inbox-chat. Solid: nothing here is blurred.
+   The note's paint, the state line under a sending bubble and the touch targets are in thread.scss (its budget has the room).
    Sizes: padding 8 x 12, body type, one line 36 desk / 38 touch, two lines 56 / 60; runs 2 apart, 12 between runs; one
    tail on the last bubble of a run; the meta (time, tick) inside at the bottom right, the last line keeping its room.
    ========================================================================== */
@@ -131,28 +132,12 @@ app-inbox-chat .mb.is-answer .mb__swipe { background: var(--em-c-accent-soft); }
 /* Long press: the bubble lifts out of the dimmed rest (the overlay's spotlight). */
 app-inbox-chat .mb__box.is-lifted { z-index: 1; transform: scale(1.02); box-shadow: var(--em-sh-menu); }
 
-/* ---- the state line under a sending bubble (reference 2.15): capsule paint, 26 / 28 high */
-app-inbox-chat .mb__states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--em-sp-6); margin-top: 4px; }
-app-inbox-chat .mb__state { position: relative; display: inline-flex; align-items: center; gap: 5px; height: var(--em-sz-state-line); margin-top: 4px; padding: 0 10px 0 8px;
-  border: 0; border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-accent-deep);
-  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); font-variant-numeric: tabular-nums; white-space: nowrap;
-  animation: mb-fade var(--em-t-move) var(--em-ease); }
-app-inbox-chat .mb__states .mb__state { margin-top: 0; }
-app-inbox-chat button.mb__state { cursor: pointer; }
-app-inbox-chat .mb__state--bad { color: var(--em-c-danger); }
-app-inbox-chat .mb__state--amber { color: var(--em-c-amber); }
-app-mail-app[data-input='touch'] app-inbox-chat button.mb__state::after { content: ''; position: absolute; inset: -8px -2px; }
-
 /* ---- an earlier mail carried inside a mail (reference 2.11): muted, a 3 px accent bar, all corners round, no tail */
 app-inbox-chat .mb--earlier > .mb__box { overflow: hidden; padding-left: calc(var(--em-sz-bubble-pad-x) + var(--em-sz-strip-bar)); border: 1px solid var(--em-c-hairline-strong);
   background: var(--em-c-bubble-earlier); box-shadow: none; color: var(--em-c-ink2); }
 app-inbox-chat .mb--earlier > .mb__box::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--em-sz-strip-bar); background: var(--em-c-accent); }
 app-inbox-chat .mb.mb--earlier:not(.is-open) .mb__text { -webkit-line-clamp: 6; }
 app-inbox-chat .mb__cap { display: flex; align-items: center; gap: var(--em-sp-4); margin-bottom: 2px; font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-
-/* ---- a note (reference 2.13): our side, note paint, no tail, never in a run */
-app-inbox-chat .mb--note > .mb__box { background: var(--em-c-bubble-note); cursor: pointer; }
-app-inbox-chat .mb__cap--note { color: var(--em-c-note-ink); }
 
 /* ---- a card: an automatic mail (Meldingen) or a laid-out one (reference 2.24) */
 app-inbox-chat .mb--card > .mb__box { display: grid; gap: 4px; width: min(var(--em-sz-bubble-max), 100% - var(--em-sz-bubble-side-room), var(--em-sz-bubble-max-pct) + var(--em-sz-bubble-max-add));
