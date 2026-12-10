@@ -44,8 +44,8 @@ type HelpCard = 'app' | 'boxes' | 'ai';
       <header mfMain class="ms-head mf-head" #head>
         <div class="ms-head__in" [class.has-back]="back">
           @if (back) {
-            <button class="ms-back" type="button" [attr.aria-label]="'Terug naar ' + backLabel()" (click)="goBack()">
-              <app-mail-icon name="back" [size]="24" /><span>{{ backLabel() }}</span></button>
+            <button class="mu-disc ms-back" type="button" [attr.aria-label]="'Terug naar ' + backLabel()" [attr.title]="backLabel()" (click)="goBack()">
+              <app-mail-icon name="back" [size]="24" /></button>
           }
           <h1 class="ms-title">Instellingen</h1>
         </div>
@@ -85,7 +85,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
   styles: `
     app-mail-settings{--ms-w:720px;--ms-pad:16px;--ios-inset:0px;--ios-radius:var(--em-r-card)}
     app-mail-settings:not(.ms-t){--ms-pad:24px}
-    app-mail-app[data-input='pointer']:is([data-layout='desk-wide'],[data-layout='desk']) app-mail-settings{--ms-w:1144px}
+    app-mail-app[data-input='pointer']:is([data-layout='desk-wide'],[data-layout='desk']) app-mail-settings{--ms-w:1152px}
     /* The head: on a desk a bar of the list header's height in the page's tint, the title in the column's line (a hairline
        once the page runs under it); on touch (ms-t) a glass bar over the scroller (blurred element 1) with only the glass
        bar's own faint edge, the back left and the title centred when the page was pushed. */
@@ -93,18 +93,14 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     app-mail-settings:not(.ms-t) .ms-head.is-scrolled{box-shadow:0 1px 0 var(--em-c-hairline-strong)}
     app-mail-settings .ms-head__in{display:flex;align-items:center;gap:4px;max-width:var(--ms-w);min-height:var(--em-sz-list-header);margin:0 auto}
     app-mail-settings .ms-title{flex:1;min-width:0;margin:0;overflow:hidden;font:700 var(--em-fs-title)/var(--em-lh-title) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
-    app-mail-settings .ms-back{display:inline-flex;flex:none;align-items:center;gap:2px;min-height:var(--em-sz-header-button);margin-left:-8px;padding:0 8px 0 4px;border:0;border-radius:var(--em-r-capsule);background:none;color:var(--em-c-ink2);font:400 var(--em-fs-body)/var(--em-lh-body) var(--em-font);cursor:pointer}
+    app-mail-settings .ms-back{margin-left:-8px}
     app-mail-settings .ms-back .mi{width:24px;height:24px}
-    app-mail-settings .ms-back:active{background:var(--em-c-pressed)}
-    app-mail-settings .ms-back:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
-    @media (hover:hover){app-mail-settings .ms-back:hover{background:var(--em-c-hover)}}
     app-mail-settings.ms-t .ms-head{position:absolute;inset:0 0 auto;isolation:isolate;padding:var(--safe-t) 8px 0;background:none}
     app-mail-settings.ms-t .ms-head::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}
     app-mail-settings.ms-t .ms-head__in{max-width:none;min-height:var(--em-sz-chat-header);padding-left:8px}
     app-mail-settings.ms-t .ms-title{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
     app-mail-settings.ms-t .has-back{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding-left:0}
-    app-mail-settings.ms-t .has-back .ms-back{justify-self:start;max-width:100%;margin-left:0}
-    app-mail-settings.ms-t .has-back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    app-mail-settings.ms-t .has-back .ms-back{justify-self:start;margin-left:0}
     app-mail-settings.ms-t .has-back .ms-title{flex:none;max-width:60vw}
     /* The scroller on the tinted ground (the pane too: inside the host the pane pads its foot, and the tint runs to the edge). */
     app-mail-settings app-mail-frame>.mf-main,app-mail-settings .ms-scroll{background:var(--em-c-tile-on-theirs)}

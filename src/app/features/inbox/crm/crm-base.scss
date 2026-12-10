@@ -31,11 +31,12 @@ app-mail-app:is([data-layout='stack'][data-tabs='show'], [data-layout='duo-up'])
   padding-bottom: calc(max(8px, var(--safe-b) - 12px) + var(--em-sz-tab-bar) + var(--em-sp-24)); }
 app-mail-app .crm-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px var(--em-sp-16) 0; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
 
-/* ---- a page's column (a full place): centred, 24 px at its sides on a desk, 16 on touch */
+/* ---- a page's column (a full place): centred, 24 px at its sides on a desk, 16 on touch. On a desk the full places
+   (Opvolgen, Offertes, Instellingen: its --ms-w 1152 is this column's inside) share one column of 1200, so their
+   titles stand at the same x when the rail switches between them. */
 app-mail-app .crm-page { box-sizing: border-box; width: 100%; max-width: var(--crm-max, 720px); margin-inline: auto; padding-inline: var(--em-sp-16); }
 app-mail-app.mail--desk .crm-page { padding-inline: var(--em-sp-24); }
-app-mail-app .crm-page--wide { --crm-max: 1600px; }
-app-mail-app .crm-page[data-cols='2'] { --crm-max: 1200px; }
+app-mail-app :is(.crm-page--wide, .crm-page[data-cols='2']) { --crm-max: 1200px; }
 
 /* ---- sections and rows */
 app-mail-app .crm-sec { margin: 0 0 var(--em-sp-24); }
