@@ -76,11 +76,13 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
     app-chat-gallery { position: absolute; inset: 0; z-index: 21; display: block; overflow: hidden; outline: 0; color: #fff; touch-action: none;
       user-select: none; -webkit-user-select: none; font: var(--em-fw-regular, 400) var(--em-fs-caption, 12px)/var(--em-lh-caption, 16px) var(--em-font, sans-serif);
       animation: gl-in var(--em-t-quick, 160ms) var(--em-ease, ease); transition: opacity var(--em-t-quick, 160ms) var(--em-ease, ease); }
-    app-chat-gallery::before { content: ''; position: absolute; inset: 0; background: rgba(16, 13, 12, .96); opacity: calc(1 - var(--gl-fade, 0)); }
+    app-chat-gallery::before { content: ''; position: absolute; inset: 0; background: rgb(16, 13, 12); opacity: calc(1 - var(--gl-fade, 0)); }
     app-chat-gallery.is-leaving { opacity: 0; pointer-events: none; }
     @keyframes gl-in { from { opacity: 0; } }
     app-chat-gallery .gl-stage { position: absolute; inset: 0; cursor: zoom-out; }
-    app-chat-gallery .gl-slide { position: absolute; inset: calc(var(--safe-t, 0px) + 64px) 0 calc(var(--safe-b, 0px) + 44px); display: grid; place-items: center; margin: 0;
+    /* One definite cell, so the picture's max-height resolves: a portrait picture fits the height, a small one is not blown up. */
+    app-chat-gallery .gl-slide { position: absolute; inset: calc(var(--safe-t, 0px) + 64px) 0 calc(var(--safe-b, 0px) + 44px); display: grid;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; margin: 0;
       padding: 0 var(--em-sp-12, 12px); transform: translate3d(calc(var(--gl-at) * (100% + ${GAP_PX}px) + var(--gl-dx, 0px)), 0, 0); }
     app-chat-gallery .gl-slide[data-at='0'] { transform: translate3d(var(--gl-dx, 0px), var(--gl-dy, 0px), 0); }
     app-chat-gallery:is(.is-sliding, .is-springing) .gl-slide { transition: transform var(--em-t-move, 240ms) var(--em-ease, ease); }

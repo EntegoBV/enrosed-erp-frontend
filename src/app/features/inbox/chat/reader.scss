@@ -58,12 +58,13 @@ app-chat-reader .rd-close { margin-left: auto; }
 @media (hover: hover) { app-chat-reader .rd-who:hover { background: var(--em-c-hover); } }
 
 /* ---- the reader's own scroller: under the bar, the column at most 720 wide and centred */
+/* The space under the mail is the column's (a sticky foot counts from the scroller's padding edge, so it has none below). */
 app-chat-reader .rd-scroll { position: absolute; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; outline: 0;
-  padding: 60px 0 var(--em-sp-24); scroll-padding-top: 60px; }
+  padding: 60px 0 0; scroll-padding-top: 60px; }
 /* On touch the reader's scroller leaves sideways moves to the back gesture (a drag from the left edge). */
-app-mail-app[data-input='touch'] app-chat-reader .rd-scroll { padding-bottom: calc(var(--safe-b) + var(--em-sp-16)); touch-action: pan-y pinch-zoom; }
-app-chat-reader .rd-col { box-sizing: border-box; max-width: calc(var(--em-sz-reader-max) + 2 * var(--em-sp-24)); margin: 0 auto; padding: 0 var(--em-sp-24); }
-app-mail-app[data-input='touch'] app-chat-reader .rd-col { max-width: calc(var(--em-sz-reader-max) + 2 * var(--em-sp-16)); padding: 0 var(--em-sp-16); }
+app-mail-app[data-input='touch'] app-chat-reader .rd-scroll { touch-action: pan-y pinch-zoom; }
+app-chat-reader .rd-col { box-sizing: border-box; max-width: calc(var(--em-sz-reader-max) + 2 * var(--em-sp-24)); margin: 0 auto; padding: 0 var(--em-sp-24) var(--em-sp-24); }
+app-mail-app[data-input='touch'] app-chat-reader .rd-col { max-width: calc(var(--em-sz-reader-max) + 2 * var(--em-sp-16)); padding: 0 var(--em-sp-16) calc(var(--safe-b) + var(--em-sp-16)); }
 app-chat-reader .rd-subject { margin: var(--em-sp-24) 0 var(--em-sp-16); color: var(--em-c-ink); font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font);
   overflow-wrap: anywhere; }
 app-mail-app[data-input='touch'] app-chat-reader .rd-subject { margin-top: var(--em-sp-16); }

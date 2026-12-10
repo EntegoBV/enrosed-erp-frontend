@@ -4,6 +4,7 @@ import {
 import type { ChatMessage } from '../../core/api/chat-api';
 import { InboxApi } from '../../core/api/inbox-api';
 import { Icon } from '../../shared/icon';
+import { MailMedia } from './chat/mail-media';
 import { splitSignature } from './inbox-model';
 
 /** A stretch of plain mail text: words, or a link the reader can follow. */
@@ -150,6 +151,7 @@ function linkify(text: string): TextPart[] {
 })
 export class InboxBody {
   private readonly api = inject(InboxApi);
+  private readonly media = inject(MailMedia);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
 
@@ -343,6 +345,14 @@ export class InboxBody {
     await Promise.all(pictures.map(async (picture) => {
       const id = Number(picture.getAttribute('data-inbox-cid'));
       if (!Number.isFinite(id) || id <= 0) return;
+      /* A picture the mail lists: through MailMedia (one read for the bubble and the reader, three at a time, the same
+         lock on the type; the URL is MailMedia's to keep and to revoke). */
+      const file = this.message().attachments.find((attachment) => attachment.id === id);
+      if (file) {
+        const url = await this.media.full(file);
+        if (url && version === this.renderVersion) picture.src = url;
+        return;
+      }
       try {
         const blob = await this.api.attachment(id);
         if (version !== this.renderVersion) return;
