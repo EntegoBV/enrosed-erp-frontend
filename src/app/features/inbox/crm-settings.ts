@@ -19,9 +19,10 @@ import { MailIcon } from './ui/mail-icon';
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /*
- * The three cards of Instellingen (mail-settings.ts carries their rules: ms-card, ms-row, ms-mark, ms-text, ms-switch,
- * ms-pill, ms-sub, ms-line, ms-steps, written once for the three). Glyphs are the mail app's own (app-mail-icon); the
- * share glyph of Safari's Deel menu, which the mail set has not, is drawn inline.
+ * The three cards of Instellingen. Their shared rules (ms-card, ms-row, ms-mark, ms-text, ms-switch, ms-pill, ms-sub,
+ * ms-line, ms-steps) are written once, in CrmAppSettings' styles below (the three cards always stand together inside
+ * app-mail-settings; mail-settings.ts carries the page, its head, its columns and the kit's pieces in it). Glyphs are the
+ * mail app's own (app-mail-icon); the share glyph of Safari's Deel menu, which the mail set has not, is drawn inline.
  */
 
 /**
@@ -115,7 +116,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
     app-mail-settings .ms-row{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:8px 0}
     app-mail-settings.ms-t .ms-row{min-height:60px}
     app-mail-settings :is(.ms-row,.ms-sub,.ms-steps)+.ms-row{border-top:1px solid var(--em-c-hairline)}
-    app-mail-settings .ms-mark{display:grid;flex:none;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-mail-settings .ms-mark{display:grid;flex:none;place-items:center;width:32px;height:32px;border-radius:var(--em-r-tile);background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
     app-mail-settings .ms-mark .mi{width:18px;height:18px}
     app-mail-settings .ms-text{display:grid;flex:1;gap:2px;min-width:0}
     app-mail-settings .ms-text b{font:400 var(--em-fs-body)/var(--em-lh-body) var(--em-font)}
@@ -131,11 +132,6 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
     app-mail-settings.ms-t .ms-sub{padding-left:0}
     app-mail-settings.ms-t .ms-sub>*{justify-self:stretch}
     app-mail-settings.ms-t .ms-steps{padding-left:20px}
-    /* The kit's segmented control in the mail app's type (meta 600); on touch 32 px tall segments, 44 px to press. */
-    app-mail-settings :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
-    app-mail-settings.ms-t .ms-card app-segmented{height:38px}
-    app-mail-settings.ms-t .ms-card .ios-seg__opt{position:relative}
-    app-mail-settings.ms-t .ms-card .ios-seg__opt::after{content:'';position:absolute;inset:-6px 0}
   `,
 })
 export class CrmAppSettings {
@@ -409,6 +405,8 @@ export class CrmAiSettings {
     app-crm-templates .ms-tpl:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
     app-crm-templates .ms-tpl--add{gap:8px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
     app-mail-settings.ms-t app-crm-templates .ms-tpl{min-height:60px}
+    /* Touch: no topic pill (it mostly repeats the title, and took a third of the row from the first line). */
+    app-mail-settings.ms-t app-crm-templates .ms-pill{display:none}
     @media (hover:hover){app-crm-templates .ms-tpl:hover b{color:var(--em-c-accent)}}
     /* The form: the kit's sheet in the mail app's look (a dialog of 480 on a desk, radius 16; a sheet of radius 24 on
        touch), a 25 % dim, a solid foot with capsule buttons; fields of 40 (44 on touch). */
@@ -429,6 +427,7 @@ export class CrmAiSettings {
     app-crm-templates .ms-field>span{color:var(--em-c-muted);font:600 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font)}
     app-crm-templates .ms-input{width:100%;min-width:0;height:40px;padding:0 12px;border:1px solid var(--em-c-hairline-strong);border-radius:var(--em-r-inner);background:var(--em-c-surface);color:var(--em-c-ink);outline:0}
     app-crm-templates .ms-input:focus{border-color:var(--em-c-accent);box-shadow:0 0 0 3px var(--em-c-accent-soft)}
+    app-crm-templates select.ms-input{padding-right:32px;-webkit-appearance:none;appearance:none;background:var(--em-c-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%234a423e' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center}
     app-mail-settings.ms-t app-crm-templates .ms-input{height:44px}
     app-crm-templates .ms-input.ms-input--text{height:auto;min-height:190px;padding:8px 12px;resize:vertical}
     app-crm-templates .ms-hint{margin:0;color:var(--em-c-muted);font-size:var(--em-fs-meta);line-height:var(--em-lh-meta)}

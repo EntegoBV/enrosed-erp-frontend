@@ -24,11 +24,11 @@ type HelpCard = 'app' | 'boxes' | 'ai';
  * Emre's calm rule: no card shows a helper sentence by itself; the (i) beside a block's title shows its explanations,
  * one block at a time, on every layout.
  * Layout: with a pointer from 1280 px two columns of at most 560 px; else one column of at most 720 px; on the open Duo
- * held sideways two pages that meet on the hinge (Deze app and Mailboxen left, Claude and Sjablonen right). On the
- * tinted ground the blocks are white cards.
+ * held sideways two pages that meet on the hinge, each scrolling on its own (Deze app and Mailboxen left, Claude and
+ * Sjablonen right). On the tinted ground the blocks are white cards.
  * Where it stands: a place of its own beside the rail (its gear lit); without a rail (the stack, the open Duo upright) a
  * pushed page whose back names the screen below. The frame's edge swipe goes back too. Inside the native host the
- * native bar carries the title and the back (the page's own head is gone on one pane).
+ * native bar carries the title and the back (the page's own head is gone, on one pane and on two).
  * Rules below, all under app-mail-settings (encapsulation off; ms-t while not on a desk); the cards' own rules (ms-card,
  * ms-row …) ride with crm-settings.ts.
  */
@@ -39,7 +39,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
   host: { '[class.ms-t]': '!desktop.active()' },
   imports: [HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates],
   template: `
-    @let back = !layout.rail();
+    @let back = pushed();
     <app-mail-frame [open]="'main'" [span]="'full'" [root]="!back" (back)="goBack()" [hostPage]="host()" (hostAction)="hostAction($event)">
       <header mfMain class="ms-head mf-head" #head>
         <div class="ms-head__in" [class.has-back]="back">
@@ -87,10 +87,10 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     app-mail-settings:not(.ms-t){--ms-pad:24px}
     app-mail-app[data-input='pointer']:is([data-layout='desk-wide'],[data-layout='desk']) app-mail-settings{--ms-w:1144px}
     /* The head: on a desk a bar of the list header's height in the page's tint, the title in the column's line (a hairline
-       once the page runs under it); on touch (ms-t) a glass bar over the scroller (blurred element 1), the back left and
-       the title centred when the page was pushed. */
+       once the page runs under it); on touch (ms-t) a glass bar over the scroller (blurred element 1) with only the glass
+       bar's own faint edge, the back left and the title centred when the page was pushed. */
     app-mail-settings .ms-head{flex:none;padding:0 var(--ms-pad);background:var(--em-c-tile-on-theirs);transition:box-shadow var(--em-t-quick)}
-    app-mail-settings .ms-head.is-scrolled{box-shadow:0 1px 0 var(--em-c-hairline-strong)}
+    app-mail-settings:not(.ms-t) .ms-head.is-scrolled{box-shadow:0 1px 0 var(--em-c-hairline-strong)}
     app-mail-settings .ms-head__in{display:flex;align-items:center;gap:4px;max-width:var(--ms-w);min-height:var(--em-sz-list-header);margin:0 auto}
     app-mail-settings .ms-title{flex:1;min-width:0;margin:0;overflow:hidden;font:700 var(--em-fs-title)/var(--em-lh-title) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
     app-mail-settings .ms-back{display:inline-flex;flex:none;align-items:center;gap:2px;min-height:var(--em-sz-header-button);margin-left:-8px;padding:0 8px 0 4px;border:0;border-radius:var(--em-r-capsule);background:none;color:var(--em-c-ink2);font:400 var(--em-fs-body)/var(--em-lh-body) var(--em-font);cursor:pointer}
@@ -111,14 +111,18 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     app-mail-settings .ms-scroll{padding:8px var(--ms-pad) calc(var(--safe-b) + 32px)}
     app-mail-settings.ms-t .ms-scroll{padding-top:calc(var(--safe-t) + var(--em-sz-chat-header) + 12px)}
     app-mail-app[data-nav='tabs'][data-tabs='show'] app-mail-settings .ms-scroll{padding-bottom:calc(max(8px,var(--safe-b) - 12px) + var(--em-sz-tab-bar) + 24px)}
+    /* Inside the native host the native bar has the title and the back: the blocks start under its inset (the head goes, below). */
+    app-mail-app[data-hosted] app-mail-settings .ms-scroll{padding-top:calc(var(--safe-t) + 12px)}
     /* One column of at most 720; with a pointer from 1280 two of at most 560; on the open Duo held sideways two pages that
-       meet on the hinge (the first ends on it: rail + page = --hinge-x), nothing within 16 px of it. */
+       meet on the hinge (the first ends on it: rail + page = --hinge-x), nothing within 16 px of it, and each page
+       scrolls on its own (one scroller for both left the right page blank once the left one ran on). */
     app-mail-settings .ms-cols{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:0 24px;max-width:var(--ms-w);margin:0 auto}
     app-mail-app[data-input='pointer']:is([data-layout='desk-wide'],[data-layout='desk']) app-mail-settings .ms-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
     app-mail-settings .ms-col{min-width:0}
-    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-scroll{padding-inline:0}
-    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-cols{grid-template-columns:calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)) minmax(0,1fr);gap:0;max-width:none}
-    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-col{padding-inline:16px}
+    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-scroll{overflow:hidden;padding:0}
+    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-cols{grid-template:minmax(0,1fr)/calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)) minmax(0,1fr);gap:0;height:100%;max-width:none}
+    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-col{align-self:stretch;min-height:0;padding:calc(var(--safe-t) + var(--em-sz-chat-header) + 12px) 16px calc(var(--safe-b) + 32px);overflow-y:auto;overscroll-behavior:contain}
+    app-mail-app[data-layout='duo-side'][data-hosted] app-mail-settings .ms-col{padding-top:calc(var(--safe-t) + 12px)}
     /* A block: its title (sub 600 ink2, in the line of the card's content) with the (i), then one white card. */
     app-mail-settings .ms-sec{min-width:0;margin-bottom:24px}
     app-mail-settings .ms-sec__head{display:flex;align-items:center;gap:8px;min-height:var(--em-sz-header-button);margin-bottom:4px;padding-left:16px}
@@ -126,19 +130,34 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     app-mail-settings .ms-info{margin-right:4px}
     /* The ERP mailbox cards' capsule buttons carry the kit's blur: here they scroll, and nothing that scrolls is blurred. */
     app-mail-settings .ios-capsule::before{-webkit-backdrop-filter:none;backdrop-filter:none}
+    /* The kit's segmented control (Deze app, the mailbox cards) in the mail app's type (meta 600); on touch 32 px tall
+       segments, 44 px to press. */
+    app-mail-settings :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
+    app-mail-settings.ms-t .ms-card app-segmented{height:38px}
+    app-mail-settings.ms-t .ms-card .ios-seg__opt{position:relative}
+    app-mail-settings.ms-t .ms-card .ios-seg__opt::after{content:'';position:absolute;inset:-6px 0}
     /* Inside the native host the native bar has the title and the back (the descriptor), on one pane and on two: the
        page's own head goes, and the blocks start under the bar's inset. */
     app-mail-app[data-hosted] app-mail-settings .ms-head{display:none}
-    app-mail-app[data-hosted] app-mail-settings .ms-scroll{padding-top:calc(var(--safe-t) + 12px)}
+    /* The Duo's status paint (styles/nav-rail.scss .safe-paint--top, 82 pt on the open Duo upright) takes the colour of
+       what is under it (mail-tokens.scss 3.2 knows white and the ground): here the glass head over the tinted page, so
+       the glass's solid colour (#fbf9f7 = --em-glass-solid), not a white band. Outside app-mail-app, as 3.2's rules;
+       web-proof may fold it into them (a status colour per place) and drop it here. */
+    :root[data-duo] body:has(app-mail-app[data-panes][data-front] app-mail-settings) .safe-paint--top{background:#fbf9f7}
   `,
 })
 export class MailSettings {
   readonly desktop = inject(DesktopViewport);
-  readonly layout = inject(MailLayout);
+  private readonly layout = inject(MailLayout);
   private readonly history = inject(NavHistory);
   private readonly head = viewChild.required<ElementRef<HTMLElement>>('head');
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
 
+  /**
+   * A pushed page with a back (no rail beside it: the stack, the open Duo upright, inside the native host); the frame's
+   * root otherwise. From the frozen state and host flag of MailLayout (web-architecture 11.3).
+   */
+  readonly pushed = computed(() => this.layout.hosted || this.layout.state() === 'stack' || this.layout.state() === 'duo-up');
   /** The block whose explanations show; one at a time, none at first. */
   readonly help = signal<HelpCard | null>(null);
   /** Back to the screen below by its name (Chats, Relaties, …); Chats when the settings were opened by an address. */
@@ -154,7 +173,8 @@ export class MailSettings {
 
   constructor() {
     /* A hairline under the desk head once the page scrolls under it: a plain listener, so scrolling runs no change
-       detection (the class is the only thing that changes). */
+       detection (the class is the only thing that changes). Touch heads keep the glass bar's own edge (the open Duo's
+       two pages scroll inside this scroller and need no hairline). */
     let frame = 0;
     let listening: HTMLElement | null = null;
     const look = (): void => {
