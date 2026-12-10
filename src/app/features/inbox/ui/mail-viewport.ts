@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
 import type { Signal } from '@angular/core';
+import { typing } from '../../../core/platform/duo-canvas';
 
 /** A keyboard is at least this tall; less is a browser bar sliding in or out. */
 const KEYBOARD_PX = 80;
@@ -12,7 +13,9 @@ const FOCUS_LOOKS_MS = [120, 360];
  * that follows what is visible: on the visual viewport's resize and scroll, and 120 ms and 360 ms after a focus change,
  * once per frame, this writes on the box:
  * - `--mf-vvh`: the visual viewport's height, `--mf-vvt`: its offsetTop;
- * - the class `is-kb` while a touch screen's visual viewport is 80 px or more shorter than the window (a keyboard).
+ * - the class `is-kb` while a touch screen's visual viewport is 80 px or more shorter than the window (a keyboard), or
+ *   while a text field has the focus and the window is 80 px or more lower than at the focus, at the same width (a
+ *   keyboard that shrinks the layout viewport, 2026-12-10).
  * That is all the script there is for the keyboard: the box shrinks to what is visible, every pane with it, the writing
  * bar stands on the keyboard, the bottom-anchored chat keeps its newest mail in sight.
  */
@@ -29,14 +32,22 @@ export class MailViewport {
     if (!view) return () => undefined;
     const viewport = view.visualViewport;
     const touch = view.matchMedia('(hover: none)');
+    /* Strip mode's rules (the Duo's strip as an inset): a chunk of their own, on touch screens only. */
+    if (touch.matches) void import('./mail-strip');
     let frame = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let last = '';
+    /* The window when a field took the focus (the first look after it, before a keyboard can move): a keyboard that
+       shrinks the layout viewport itself (the visual viewport shrinks with it, so the test above never fires) shows as
+       the window's height dropping at the same width while the field is in use (duo-canvas.ts `typing`). */
+    let at: number[] | null = null;
     const write = (): void => {
       frame = 0;
       const height = viewport ? viewport.height : view.innerHeight;
       const top = viewport ? Math.max(0, viewport.offsetTop) : 0;
-      const keyboard = touch.matches && view.innerHeight - height >= KEYBOARD_PX;
+      if (!typing()) at = null;
+      else at ??= [view.innerWidth, view.innerHeight];
+      const keyboard = touch.matches && (view.innerHeight - height >= KEYBOARD_PX || (!!at && at[0] == view.innerWidth && at[1] - view.innerHeight >= KEYBOARD_PX));
       const now = `${Math.round(height * 100) / 100}|${Math.round(top * 100) / 100}|${keyboard}`;
       if (now === last) return;
       last = now;

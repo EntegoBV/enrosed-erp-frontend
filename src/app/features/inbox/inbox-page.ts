@@ -33,6 +33,7 @@ import { MailFrame } from './ui/mail-frame';
 import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
 import { MailUndo } from './ui/mail-undo';
+import { MailSearch, MailSearchApi } from './data/search-api';
 
 const PAGE = 40;
 /** The most rows the server gives in one answer. */
@@ -96,6 +97,8 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
+  /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
+  providers: [MailSearch],
   templateUrl: './inbox-page.html',
   /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
      what waits, on the wallpaper; the drawer's head: close (beside, over) or back (a level of its own). The type
@@ -141,6 +144,9 @@ export class InboxPage {
   private readonly location = inject(Location);
   private readonly history = inject(NavHistory);
   private readonly returns = inject(WorkspaceReturn);
+  /** The search's chips, Claude's filters and the files found (the list and its lazy search panel read it). */
+  readonly find = inject(MailSearch);
+  private readonly searchApi = inject(MailSearchApi);
   /** The open chat (the one chat component of the place: a pose change re-uses it). */
   readonly chatView = viewChild<InboxChat>('chat');
   /** The list (one instance in every layout: its scroll, its search and its rows survive a turn). */
@@ -446,6 +452,19 @@ export class InboxPage {
     /* The address says what is shown. Both halves of it call the same reader, which looks at the address as a whole. */
     merge(this.route.paramMap, this.route.queryParamMap).pipe(takeUntilDestroyed(destroyRef)).subscribe(() => this.readAddress());
 
+    /* A search that is left (cleared, another place, Filters wissen) takes its chips and Claude's filters along. */
+    effect(() => {
+      if (!this.searching()) untracked(() => this.find.reset());
+    });
+    /* The search's period (the date chip, Claude) changes the mails found: the list asks again at once. */
+    let period = this.find.period();
+    effect(() => {
+      const now = this.find.period();
+      if (now === period) return;
+      period = now;
+      untracked(() => { if (this.searching()) void this.reload(); });
+    });
+
     /* The server said something changed: the list follows quietly, and the open chat is told. */
     let seen = this.store.changes();
     effect(() => {
@@ -676,7 +695,8 @@ export class InboxPage {
     this.loading.set(true);
     if (fresh) this.swapping.set(true);
     try {
-      const page = await this.chats.list({ ...query, limit });
+      /* A period (the date chip, Claude) limits the mails found: the server's `files` /chats takes after/before. */
+      const page = query.after || query.before ? await this.searchApi.chats({ ...query, limit }) : await this.chats.list({ ...query, limit });
       if (version !== this.listVersion || this.destroyed) return;
       if (fresh) {
         this.rows.set(this.pinnedFirst(page));
@@ -805,16 +825,21 @@ export class InboxPage {
     });
   }
 
-  /** The question for the list in view; a search of the people's chats also asks for the Meldingen it finds (P03). */
-  private listQuery(): ChatListQuery {
+  /**
+   * The question for the list in view; a search of the people's chats also asks for the Meldingen it finds (P03). While
+   * searching, the search's period (capability `files`) limits the mails found.
+   */
+  private listQuery(): ChatListQuery & { after?: string; before?: string } {
     const kind = this.kind();
     const q = searchWords(this.query()) || undefined;
     const people = kind !== 'NOTIFICATIONS';
     /* Round 9 (`fast`, 6.13): the whole list of people, nothing narrowed, starts with the chats pinned for the team. */
     const pins = people && !q && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null && this.store.can('fast');
+    const period = q && this.find.files() ? this.find.period() : null;
     return {
       scope: people ? 'people' : 'notifications', filter: this.show(), kind: people ? kind : 'ALL',
       mailboxId: this.mailboxId() ?? undefined, q, withNotices: people && !!q ? true : undefined, withPinned: pins ? true : undefined,
+      after: period?.after, before: period?.before,
     };
   }
 
@@ -869,6 +894,31 @@ export class InboxPage {
     const words = searchWords(value);
     if (words === this.searched) return;
     this.searchTimer = setTimeout(() => void this.reload(), words ? 260 : 0);
+  }
+
+  /**
+   * "Vraag Claude" (capability `ai-search`): the words in the field as a question; what Claude understood becomes the
+   * search's chips (a person, a type, a period, who sent it) and its words the field's, and both searches run with them.
+   * No mail text leaves the server for it; a refusal is a toast.
+   */
+  async askClaude(): Promise<void> {
+    const question = this.query().trim();
+    if (!question || this.find.asking() || !this.find.ai()) return;
+    this.find.asking.set(true);
+    try {
+      const answer = await this.searchApi.ask(question);
+      if (this.destroyed) return;
+      const before = this.find.period();
+      const words = this.find.apply(answer, question);
+      this.query.set(words);
+      clearTimeout(this.searchTimer);
+      /* A new period reloads by itself (the effect above). */
+      if (this.find.period() === before) void this.reload();
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Claude kon de vraag niet lezen.'), 'err');
+    } finally {
+      this.find.asking.set(false);
+    }
   }
 
   clearSearch(event: Event): void {

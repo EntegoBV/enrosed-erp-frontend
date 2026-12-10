@@ -1,0 +1,52 @@
+/* The search panel (search-panel.ts): its own measures; the list's rows, groups and chips (list.scss, the kit) are read,
+   never changed. Every selector under app-mail-search-panel. */
+app-mail-search-panel { display: contents; }
+app-mail-search-panel.sp--top { display: block; }
+
+/* 'top': the date choices, Claude's one line, the ask row */
+app-mail-search-panel .sp-dates { display: flex; gap: 8px; padding: 4px 16px 8px; overflow-x: auto; scrollbar-width: none; }
+app-mail-search-panel .sp-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 0 16px 12px; }
+app-mail-search-panel .sp-pick__field { display: grid; gap: 4px; width: 150px; color: var(--em-c-muted); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-search-panel .sp-pick__field .datefield__text { font-size: max(16px, var(--em-fs-sub)); }
+app-mail-search-panel .sp-note { margin: 0; padding: 2px 16px 8px; overflow: hidden; color: var(--em-c-muted);
+  font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); white-space: nowrap; text-overflow: ellipsis; }
+app-mail-search-panel .sp-ask { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none;
+  color: var(--em-c-ink); text-align: left; cursor: pointer; font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-mail-search-panel .sp-ask__mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-mail-search-panel .sp-ask__text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+app-mail-search-panel .sp-ask b { font-weight: 600; }
+app-mail-search-panel .sp-ask:active { background: var(--em-c-pressed); }
+/* Walked with the arrows (the cursor stays in the field): the list's ring, as on a walked row. */
+app-mail-search-panel :is(.sp-ask, .sp-tile__open).is-walked { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
+app-mail-search-panel .sp-ask:disabled { cursor: default; color: var(--em-c-muted); }
+@media (hover: hover) { app-mail-search-panel .sp-ask:not(:disabled):hover { background: var(--em-c-hover); } }
+
+/* 'files': the Bestanden group, a tile per file: a 40 mark (a thumb, or the type's glyph on its tint), the name (one
+   line, the found words marked) over 'naam · 3 nov', and "In chat tonen" at its end. */
+app-mail-search-panel .sp-files { display: block; }
+app-mail-search-panel .sp-tile { position: relative; display: flex; align-items: center; min-height: 60px; }
+app-mail-search-panel .sp-tile__open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0 8px 16px;
+  border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+app-mail-search-panel .sp-tile:has(.sp-tile__open:active) { background: var(--em-c-pressed); }
+@media (hover: hover) { app-mail-search-panel .sp-tile:hover { background: var(--em-c-hover); } }
+app-mail-search-panel .sp-tile__open:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
+app-mail-search-panel .sp-mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 10px;
+  background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
+app-mail-search-panel .sp-mark[data-kind='PDF'] { background: #fbe9e7; color: var(--em-c-danger); }
+app-mail-search-panel .sp-mark[data-kind='IMAGE'] { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-mail-search-panel .sp-mark[data-kind='SHEET'] { background: #e7f3ec; color: var(--em-c-accent); }
+app-mail-search-panel .sp-mark img { width: 100%; height: 100%; object-fit: cover; }
+app-mail-search-panel .sp-tile__text { display: grid; min-width: 0; gap: 2px; }
+app-mail-search-panel .sp-tile__name { overflow: hidden; color: var(--em-c-ink); font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+  white-space: nowrap; text-overflow: ellipsis; }
+app-mail-search-panel .sp-tile__name mark { border-radius: 3px; background: var(--em-c-accent-soft); color: var(--em-c-ink); }
+app-mail-search-panel .sp-tile__meta { overflow: hidden; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);
+  white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+app-mail-search-panel .sp-tile__chat { flex: none; align-self: stretch; padding: 0 16px 0 10px; border: 0; background: none; color: var(--em-c-accent-deep);
+  cursor: pointer; font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); white-space: nowrap; }
+@media (hover: hover) { app-mail-search-panel .sp-tile__chat:hover { text-decoration: underline; } }
+app-mail-search-panel .sp-tile__chat:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
+app-mail-search-panel .sp-none { margin: 0; padding: 8px 16px 16px; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+/* The narrow list of the open Duo upright (288) and compact: the name a line, the chat word under it. */
+app-mail-app:is([data-layout='duo-up'], [data-layout='compact']) app-mail-search-panel .sp-tile__chat { padding-inline: 6px 12px; }
