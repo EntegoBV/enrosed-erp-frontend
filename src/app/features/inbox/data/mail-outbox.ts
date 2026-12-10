@@ -65,7 +65,10 @@ export interface OutboxEntry {
 /** What the views hear when a send settles with the server's answer: the chat merges `result` (today's mailSent). */
 export interface OutboxSettled {
   clientId: string;
+  /** The chat the send is drawn in now (it follows a chat that moved: `move`). */
   asked: ChatKey;
+  /** The chat it was asked in (`input.key`): another one when the chat moved meanwhile. */
+  origin: ChatKey;
   result: ChatSendResult;
 }
 
@@ -160,6 +163,8 @@ export class MailOutbox {
   private readonly store = inject(MailStore);
   private readonly ui = inject(Ui);
   private readonly list = signal<readonly OutboxEntry[]>([]);
+  /** Sends whose undo waits for the server's answer: off the screen at once (shown again when it was too late). */
+  private readonly hiding = signal<ReadonlySet<string>>(new Set<string>());
   private readonly lastSettled = signal<OutboxSettled | null>(null);
   private readonly lastReturn = signal<OutboxReturn | null>(null);
   private readonly clock = signal(Date.now());
@@ -187,7 +192,11 @@ export class MailOutbox {
   private readonly bars = new Map<object, ChatKey>();
   private readonly names = new Map<ChatKey, string>();
 
-  readonly entries: Signal<readonly OutboxEntry[]> = this.list.asReadonly();
+  readonly entries: Signal<readonly OutboxEntry[]> = computed(() => {
+    const hidden = this.hiding();
+    const list = this.list();
+    return hidden.size ? list.filter((entry) => !hidden.has(entry.clientId)) : list;
+  });
   /** The newest send that settled with the server's answer (a new object each time). */
   readonly settled: Signal<OutboxSettled | null> = this.lastSettled.asReadonly();
   /** The newest send that came back to the writer (a refusal, a late undo): its text goes back into the bar. */
@@ -254,7 +263,20 @@ export class MailOutbox {
 
   /** The open sends of one chat, oldest first (read inside a computed: it follows `entries`). */
   pending(key: ChatKey): readonly OutboxEntry[] {
-    return this.list().filter((entry) => entry.key === key);
+    return this.entries().filter((entry) => entry.key === key);
+  }
+
+  /**
+   * A chat goes on under another key (linked, unlinked, its mail moved): its open sends are drawn there from now on, so
+   * a held, failed or doubtful send stays in sight in the chat that moved (and on its row). What was asked does not
+   * change: the send goes as it was asked (`input`), the server's item keeps its own chat.
+   */
+  move(from: ChatKey, to: ChatKey): void {
+    if (from === to || !untracked(() => this.list()).some((entry) => entry.key === from)) return;
+    this.list.update((list) => list.map((entry) => (entry.key === from ? { ...entry, key: to } : entry)));
+    const name = this.names.get(from);
+    if (name && !this.names.has(to)) this.names.set(to, name);
+    this.mirror();
   }
 
   /**
@@ -295,6 +317,20 @@ export class MailOutbox {
       this.remove(clientId);
       return entry;
     }
+    /* The bubble goes at once (the press is answered in the same frame); its text comes back with the server's yes. */
+    this.hide(clientId, true);
+    const back = await this.undoServer(entry);
+    if (this.find(clientId) && !this.cancelWanted.has(clientId)) {
+      /* Too late (it is on its way) or not reached: the bubble is back with its clock, and says why. */
+      this.hide(clientId, false);
+      if (this.find(clientId)?.state !== 'HELD') this.ui.toast('Te laat om ongedaan te maken: de mail is onderweg.');
+    }
+    return back;
+  }
+
+  /** The server's side of an undo: wait for the POST's answer when it has none yet, then cancel the item. */
+  private async undoServer(entry: OutboxEntry): Promise<OutboxEntry | null> {
+    const clientId = entry.clientId;
     if (entry.serverId === null) {
       /* The POST has no answer yet: wait for it (normally a moment), at most until the hold would be over. */
       const waiting = this.posting.get(clientId);
@@ -384,7 +420,9 @@ export class MailOutbox {
     const listed = new Set(items.map((item) => item.clientId));
     const follow: string[] = [];
     this.list.update((list) => {
-      const kept = list.filter((entry) => entry.key !== key || entry.serverId === null || listed.has(entry.clientId));
+      /* A send that came along with a chat that moved here was asked under another key: the server may still list it
+         there, so its absence here does not end it (its status asks and the mails read in do). */
+      const kept = list.filter((entry) => entry.key !== key || entry.serverId === null || listed.has(entry.clientId) || entry.input.key !== key);
       const next = [...kept];
       for (const item of items) {
         const state = viewState(item.state);
@@ -512,12 +550,16 @@ export class MailOutbox {
       state, serverId: item.id, mine: item.mine, holdEndsAt: state === 'HELD' ? holdEndsAt : entry.holdEndsAt,
       retryable: state === 'FAILED' && !!item.error?.retryable, message: item.error?.message ?? null,
     });
-    if (this.cancelWanted.delete(clientId) && state === 'HELD') {
+    const wanted = this.cancelWanted.delete(clientId);
+    if (wanted && state === 'HELD') {
       void this.cancel(this.find(clientId)!).then((back) => {
         if (back) this.giveBackEntry(back, 'CANCELLED', 'Het versturen is ongedaan gemaakt.', false);
+        else this.hide(clientId, false);
       });
       return;
     }
+    /* The undo came too late (the server sends it already): the bubble is back with its clock. */
+    if (wanted) this.hide(clientId, false);
     if (state === 'HELD' || state === 'SENDING') {
       this.pollSince.delete(clientId);
       this.schedulePoll(clientId, Math.max(0, (state === 'HELD' ? holdEndsAt : Date.now()) - Date.now()) + POLL_AFTER_MS);
@@ -576,7 +618,7 @@ export class MailOutbox {
         this.pollSince.delete(clientId);
         if (answer.message && answer.chat) {
           this.remove(clientId);
-          this.lastSettled.set({ clientId, asked: now.key, result: { chat: answer.chat, threadId: answer.message.threadId, messages: [answer.message] } });
+          this.lastSettled.set({ clientId, asked: now.key, origin: now.input.key, result: { chat: answer.chat, threadId: answer.message.threadId, messages: [answer.message] } });
         } else {
           /* Gmail took it; the stored mail follows with a refresh. The tick stays until then (or SENT_KEEP_MS). */
           this.patch(clientId, { state: 'SENT', retryable: false, message: null });
@@ -687,8 +729,10 @@ export class MailOutbox {
     try {
       const result = await this.api.send(sendInput(entry.input), [...entry.files]);
       clearTimeout(late);
+      /* The chat it is drawn in now (it may have moved while the call was under way). */
+      const now = this.find(clientId) ?? entry;
       this.remove(clientId);
-      this.lastSettled.set({ clientId, asked: entry.key, result });
+      this.lastSettled.set({ clientId, asked: now.key, origin: now.input.key, result });
     } catch (failure: unknown) {
       clearTimeout(late);
       if (!this.find(clientId)) return;
@@ -711,7 +755,18 @@ export class MailOutbox {
     this.mirror();
   }
 
+  /** Off the screen while its undo waits for the server (or back on it). */
+  private hide(clientId: string, hidden: boolean): void {
+    const now = untracked(() => this.hiding());
+    if (now.has(clientId) === hidden) return;
+    const next = new Set(now);
+    if (hidden) next.add(clientId);
+    else next.delete(clientId);
+    this.hiding.set(next);
+  }
+
   private remove(clientId: string): void {
+    this.hide(clientId, false);
     this.list.update((list) => list.filter((entry) => entry.clientId !== clientId));
     this.via.delete(clientId);
     this.pollSince.delete(clientId);
@@ -760,6 +815,7 @@ export class MailOutbox {
     this.watched.clear();
     this.owner = user;
     this.list.set([]);
+    this.hiding.set(new Set<string>());
     void this.claim();
   }
 

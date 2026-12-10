@@ -54,6 +54,8 @@ const FILES_LAST: readonly Accessory[] = ['tr', 'rcpt', 'reply', 'files'];
 const STALE_MS = 30 * 24 * 3600 * 1000;
 /** Claude's concept arrives in one answer; it is written into the field in this many steps (a short reveal, not a wait). */
 const REVEAL_STEPS = 18;
+/** After a send the round button (now Claude's sparkle) answers a press only after this long: a double press sends once. */
+const CLAUDE_AFTER_SEND_MS = 1_000;
 
 /** Two address lists with the same addresses (null = none chosen by hand). */
 function sameList(a: readonly string[] | null, b: readonly string[] | null): boolean {
@@ -208,7 +210,7 @@ interface TrLine {
 
     @if (go() !== 'none') {
       <button class="mc__go" animate.leave="mc-leave" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="$event.preventDefault()"
-              (click)="goPressed()">
+              (click)="goPressed($event)">
         <span class="mc__g mc__g--send"><app-mail-icon name="send" [size]="22" /></span>
         <span class="mc__g mc__g--claude"><app-mail-icon name="sparkle" [size]="22" /></span>
         <span class="mc__g mc__g--stop"><i></i></span>
@@ -587,6 +589,8 @@ export class ChatComposer {
   });
 
   private loadedKey: ChatKey | null = null;
+  /** When the last send left the bar (performance.now()): the round button asks Claude nothing right after it. */
+  private sentAt = -Infinity;
   /** Counts up with every chat (and with a stop): an answer from Claude for another chat, or after a stop, is dropped. */
   private version = 0;
   private destroyed = false;
@@ -1480,10 +1484,12 @@ export class ChatComposer {
 
   /* ------------------------------------------------------------ the round button and sending */
 
-  goPressed(): void {
+  goPressed(event?: MouseEvent): void {
     const go = this.go();
     if (go === 'send') this.sendNow();
-    else if (go === 'claude') void this.draft();
+    /* The second press of a double-click (or tap) on Send lands on the button that just turned to Claude's sparkle: it
+       asks Claude nothing. A press that means it comes a moment later. */
+    else if (go === 'claude' && (event?.detail ?? 0) < 2 && performance.now() - this.sentAt > CLAUDE_AFTER_SEND_MS) void this.draft();
     else if (go === 'stop') this.stopClaude();
   }
 
@@ -1541,6 +1547,7 @@ export class ChatComposer {
     const aside = this.aside();
     if (aside?.kind === 'translated' && aside.restore) draft.dutch = aside.restore;
     this.sentWith.set(draft.clientId, { reply, held: subject, forward });
+    this.sentAt = performance.now();
     this.outbox.enqueue(draft, this.files());
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
     if (this.bridge.present) this.bridge.haptic('light');

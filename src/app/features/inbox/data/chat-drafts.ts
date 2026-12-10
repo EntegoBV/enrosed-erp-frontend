@@ -177,19 +177,24 @@ export class ChatDrafts {
     this.changed(previewOf(before) !== null);
   }
 
-  /** A chat got another key (linked, unlinked): what was being written goes with it, its files too. */
+  /**
+   * A chat got another key (linked, unlinked): what was being written goes with it, its files too. What is being
+   * written wins over an older draft the other key kept (the field never swaps the words just typed for older ones);
+   * an empty draft (a send id alone) leaves the other key's draft as it was.
+   */
   move(from: ChatKey, to: ChatKey): void {
     this.mine();
     if (from === to) return;
     const files = this.attached.get(from);
     if (files) {
       this.attached.delete(from);
-      if (!this.attached.has(to)) this.attached.set(to, files);
+      if (files.length || !this.attached.has(to)) this.attached.set(to, files);
+      this.recountFiles();
     }
     const draft = this.drafts.get(from);
     if (!draft) return;
     this.drafts.delete(from);
-    if (!this.drafts.has(to)) this.drafts.set(to, draft);
+    if (!this.drafts.has(to) || !!draft.body.trim() || !!files?.length) this.drafts.set(to, draft);
     this.changed();
   }
 
