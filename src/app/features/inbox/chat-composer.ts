@@ -126,7 +126,7 @@ interface TrLine {
     <div #shape class="mc__field" (click)="shapeClick($event)">
       @if (fold().hidden > 0) {
         <button class="mc__fold" type="button" [attr.aria-label]="expanded() ? 'Minder regels tonen' : fold().hidden + ' regels meer tonen'"
-                (pointerdown)="$event.preventDefault()" (click)="expanded.set(!expanded())">+{{ fold().hidden }}</button>
+                (pointerdown)="$event.preventDefault()" (click)="expanded.set(!expanded())">{{ expanded() ? '−' : '+' + fold().hidden }}</button>
       }
       @for (line of fold().shown; track line) {
         @switch (line) {
@@ -1449,6 +1449,13 @@ export class ChatComposer {
     this.outbox.enqueue(draft, this.files());
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
     if (this.bridge.present) this.bridge.haptic('light');
+    /* LEGACY r9: beside round 8's chat the view goes to its end, where the waiting send's line stands above the row (the
+       new chat does this itself: scroller.toNewest() at enqueue). */
+    afterNextRender(() => {
+      const host = this.host.nativeElement;
+      const pane = host.closest('.mt') ? null : host.closest<HTMLElement>('.mf-chat');
+      pane?.scrollTo({ top: pane.scrollHeight });
+    }, { injector: this.injector });
     this.body.set('');
     this.subject.set('');
     this.target.set(null);
