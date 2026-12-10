@@ -15,10 +15,10 @@ app-inbox-chat { position: absolute; inset: 0; display: block; }
 app-inbox-chat .mt { position: relative; height: 100%; overflow: clip; color: var(--em-c-ink); --mt-quiet-h: 0px;
   background: var(--em-c-ground) var(--em-wallpaper) 0 0 / var(--em-wallpaper-size); }
 app-inbox-chat .mt.has-quiet { --mt-quiet-h: 44px; }
-app-mail-app[data-layout='compact'] app-inbox-chat .mt { --mt-head-h: calc(44px + var(--safe-t)); }
+app-mail-app[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt { --mt-head-h: calc(44px + var(--safe-t)); }
 /* Folded sideways with the keyboard up: the header gives its room to the conversation (4.6). */
-app-mail-app.is-kb[data-layout='compact'] app-inbox-chat .mt { --mt-head-h: 0px; }
-app-mail-app.is-kb[data-layout='compact'] app-inbox-chat .mt-head { display: none; }
+app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt { --mt-head-h: 0px; }
+app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt-head { display: none; }
 
 /* ---- the header: a glass bar edge to edge (60 desk, 48 touch, 44 compact, under the top inset) */
 app-inbox-chat .mt-head { position: absolute; inset: 0 0 auto 0; z-index: 3; display: flex; align-items: center; gap: var(--em-sp-12);
@@ -136,8 +136,8 @@ app-mail-app:not(.mail--desk) app-inbox-chat .mt > app-chat-composer:not(.mc) > 
 app-mail-app[data-layout='duo-side'] app-inbox-chat .mt > app-chat-composer.mc { inset-inline-start: var(--em-sz-duo-hinge-guard); }
 app-mail-app[data-layout='duo-side'] app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { padding-left: var(--em-sz-duo-hinge-guard); }
 /* With the keyboard up (and inside the host, whose pane already ends above its bar) the row drops the bottom inset. */
-app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > :is(app-chat-composer.mc, app-chat-composer:not(.mc) > .cc.cc, .mt-foot) {
-  padding-bottom: var(--em-sz-composer-margin); }
+app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > :is(app-chat-composer.mc, .mt-foot),
+app-mail-app:is(.is-kb, [data-hosted]) app-inbox-chat .mt > app-chat-composer:not(.mc) > .cc.cc { padding-bottom: var(--em-sz-composer-margin); }
 
 /* ---- the reader and the gallery lie over this pane (their own boxes: z-index 20 and 21); a file dragged over it */
 app-inbox-chat .mt-over { display: contents; }

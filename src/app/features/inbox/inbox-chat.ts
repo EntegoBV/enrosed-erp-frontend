@@ -590,6 +590,8 @@ export class InboxChat {
 
   /** The first page as a round-9 server gives it light (every stored body as text, files on shells), else today's page. */
   private async page(key: ChatKey, through: number | null): Promise<ChatDetail> {
+    /* A chat opened at the app's start (a deep link) waits a moment for the first summary: its words say whether the light page exists. */
+    for (let waited = 0; waited < 900 && !this.store.summary() && !this.destroyed; waited += 60) await new Promise((done) => setTimeout(done, 60));
     const fast = this.store.can('fast');
     const options = fast ? { bodies: 40, html: false, files: true, stamp: '' } : {};
     const detail = await this.api.detail(key, through ? { ...options, through } : options);
