@@ -1,0 +1,59 @@
+/* ==========================================================================
+   Enrosed Mail, round 9: the details of a send (web-architecture 5.2; SPEC-visual 2.22), drawn in MailOverlay's layer:
+   a popover with a pointer (white, radius 14, rows of 40), a half sheet on touch (radius 24, rows of 44). Labels in
+   caption muted (72 wide), values in sub ink, addresses as 24 px capsules on tileOnTheirs. Carried by ComposerDetails
+   (encapsulation off); every selector starts with app-composer-details. Prefix mcd-.
+   ========================================================================== */
+
+app-composer-details { display: block; padding: var(--em-sp-6) 0; color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-composer-details .mcd__row {
+  display: flex; align-items: center; gap: var(--em-sp-8); width: 100%; min-height: 40px; margin: 0; padding: var(--em-sp-4) var(--em-sp-12);
+  border: 0; border-top: 1px solid var(--em-c-hairline); background: transparent; color: inherit; font: inherit; text-align: left; cursor: text;
+}
+app-composer-details .mcd__row:first-child { border-top: 0; }
+app-composer-details .mcd__label { flex: none; width: 72px; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+/* An address row whose chips wrap keeps its label on the first line (that line is the field's 28 / 32 and 2 above it). */
+app-composer-details div.mcd__row { align-items: flex-start; }
+app-composer-details div.mcd__row > .mcd__label { display: flex; align-items: center; min-height: 32px; }
+app-composer-details .mcd__chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--em-sp-4); padding: 2px 0; }
+app-composer-details .mcd__chip {
+  display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; height: 24px; padding: 0 2px 0 10px; border-radius: var(--em-r-capsule);
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-ink);
+}
+app-composer-details .mcd__chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-composer-details .mcd__chip-x {
+  position: relative; flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--em-c-ink2); cursor: pointer;
+}
+app-composer-details .mcd__chip-x::after { content: ''; position: absolute; inset: calc((20px - var(--em-sz-hit)) / 2); }
+app-composer-details .mcd__input {
+  flex: 1 1 96px; min-width: 96px; height: 28px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--em-c-ink); outline: 0; font: inherit;
+}
+app-composer-details .mcd__input::placeholder { color: var(--em-c-muted); opacity: 1; }
+app-composer-details .mcd__input.is-wrong { color: var(--em-c-danger); }
+/* a choice: its value cut with an ellipsis, a chevron; its list opens in place */
+app-composer-details .mcd__pick { cursor: pointer; }
+app-composer-details .mcd__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-composer-details .mcd__chev { flex: none; color: var(--em-c-ink2); }
+app-composer-details .mcd__list { max-height: 216px; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 var(--em-sp-4); }
+app-composer-details .mcd__option {
+  display: flex; align-items: center; gap: var(--em-sp-8); width: 100%; min-height: 40px; margin: 0; padding: 0 var(--em-sp-12) 0 92px; border: 0;
+  background: transparent; color: var(--em-c-ink); font: inherit; text-align: left; cursor: pointer;
+}
+app-composer-details .mcd__option-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-composer-details .mcd__when { flex: none; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-composer-details .mcd__tick { flex: none; color: var(--em-c-accent); }
+app-composer-details :is(.mcd__row, .mcd__option, .mcd__chip-x):focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
+app-composer-details .mcd__option:active { background: var(--em-c-pressed); }
+@media (hover: hover) {
+  app-composer-details :is(.mcd__pick, .mcd__option):hover { background: var(--em-c-hover); }
+  app-composer-details .mcd__chip-x:hover { background: var(--em-c-hover); color: var(--em-c-ink); }
+}
+
+/* ---- the half sheet (touch): rows of 44, fields at the body size (17: iOS does not zoom) */
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details { padding-top: 0; font-size: var(--em-fs-body); line-height: var(--em-lh-body); }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details :is(.mcd__row, .mcd__option) { min-height: 44px; padding-left: var(--em-sp-16); padding-right: var(--em-sp-16); }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__option { padding-left: 104px; }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__input { height: 32px; }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details div.mcd__row > .mcd__label { min-height: 36px; }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__chip { height: 28px; }

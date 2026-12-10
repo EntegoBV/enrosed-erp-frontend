@@ -10,6 +10,24 @@ export interface ComposerAside {
   restore: string | null;
   /** The words on the button that puts it back. */
   back: string;
+  /**
+   * Round 9: what made it, for the one-line accessory of the writing row: `translated` ("Vertaald naar Frans · je
+   * tekst"; `text` is the own Dutch text, sent along as `dutch`) or `concept` ("Concept van Claude · in het
+   * Nederlands"; `text` is the concept's Dutch reading, or the own notes). Absent on a round-8 draft: read from `label`.
+   */
+  kind?: 'translated' | 'concept';
+  /** The language the text was put in (two letters), when known. */
+  language?: string | null;
+}
+
+/** Round 9: the mail one answer is written to (a bubble's "Beantwoorden"): what its reply bar shows. */
+export interface ComposerReply {
+  id: number;
+  threadId: number;
+  /** The conversation's subject, bare. */
+  subject: string;
+  /** The first words of the mail answered, on one line. */
+  words: string;
 }
 
 /** What someone was writing in a chat: kept while they look at another chat, gone once it is sent. */
@@ -33,6 +51,15 @@ export interface ChatDraft {
    * on a relation's card or in the picker, a reminder); null when they are the chat's own or the writer's.
    */
   picked: string | null;
+  /** Round 9: Bcc by hand (only sent through the server's outbox); absent or null: none. */
+  bcc?: string[] | null;
+  /** Round 9: the one mail this answer is written to (its reply bar); absent or null: none. */
+  reply?: ComposerReply | null;
+  /**
+   * Round 9: the names of the files the bar held. A File cannot be stored: a draft that comes back after a reload says
+   * so ("Bijlagen opnieuw toevoegen"). Absent or empty: none.
+   */
+  fileNames?: string[];
 }
 
 /**
@@ -65,36 +92,46 @@ export function newClientId(): string {
 /**
  * Unsent text per chat (round 7; round 9 keeps it on the device, decision 13): what was being written in a chat stays
  * while other chats are read, and after a reload or a restart, per signed-in user. Signing out forgets the drafts in
- * memory; the stored ones stay under that user's key and are never shown to another user (a shared office PC). Files
- * are not kept: a File cannot be stored.
+ * memory; the stored ones stay under that user's key and are never shown to another user (a shared office PC).
+ *
+ * Files: a File cannot be stored. The files of a chat's writing bar are kept in memory while the app is open (another
+ * chat read in between loses nothing); on the device a draft keeps only their names, so a draft that comes back after
+ * a reload says "Bijlagen opnieuw toevoegen".
  *
  * Written 400 ms after the last change and at once when the page is hidden or left; read at start and when another tab
- * changed them (the `storage` event).
+ * changed them (the `storage` event: what the other tab wrote is taken, but a change here that was not written yet
+ * stays).
  *
  * Round 9 changes the meaning of "unsaved" (web-architecture 5.5): stored drafts survive a reload, so `unsaved` is
- * only what a reload would lose: a write still waiting, files in the open writing bar (`holdFiles`), a send the server
- * does not have yet (`holdOutbox`, set by MailOutbox). The shell marks itself data-unsaved with it, and the reload for
- * a newer build (core/platform/reload-guard.ts) waits for it. `dirty` keeps round 8's meaning (some chat holds text).
+ * only what a reload would lose: a write still waiting, files in a writing bar, a send the server does not have yet
+ * (`holdOutbox`, set by MailOutbox). The shell marks itself data-unsaved with it, and the reload for a newer build
+ * (core/platform/reload-guard.ts) waits for it. `dirty` keeps round 8's meaning (some chat holds text).
  */
 @Injectable({ providedIn: 'root' })
 export class ChatDrafts {
   private readonly auth = inject(Auth);
   private readonly drafts = new Map<ChatKey, StoredDraft>();
+  /** The files of each chat's writing bar, in memory only (a File cannot be stored). */
+  private readonly attached = new Map<ChatKey, readonly File[]>();
   private readonly holding = signal(false);
   private readonly changes = signal(0);
   private readonly writing = signal(false);
   private readonly files = signal(false);
+  /** LEGACY r9: round 8's writing bar said itself that it held files (`holdFiles`); the round-9 bar keeps them here. */
+  private readonly filesHeld = signal(false);
   private readonly outbox = signal(false);
   /** Whose drafts these are. */
   private owner: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** When this tab last wrote the map: a change made after it is not on the device yet. */
+  private writtenAt = 0;
 
   /** @deprecated round 8: true while some chat holds unsent text. Use `unsaved`. */
   readonly dirty = this.holding.asReadonly();
   /** Moves with every change of any draft: the list reads `preview` again. */
   readonly version = this.changes.asReadonly();
-  /** What a reload would lose: a write still waiting, files in the open writing bar, a send the server does not have yet. */
-  readonly unsaved = computed(() => this.writing() || this.files() || this.outbox());
+  /** What a reload would lose: a write still waiting, files in a writing bar, a send the server does not have yet. */
+  readonly unsaved = computed(() => this.writing() || this.files() || this.filesHeld() || this.outbox());
 
   constructor() {
     /* Signing in or out swaps the map at once; every use below checks again, whatever ran first. */
@@ -107,7 +144,7 @@ export class ChatDrafts {
     const flush = (): void => this.flush();
     const hidden = (): void => { if (document.visibilityState === 'hidden') this.flush(); };
     const other = (event: StorageEvent): void => {
-      if (event.storageArea === view.localStorage && event.key === this.storeKey()) this.readStored();
+      if (event.storageArea === view.localStorage && event.key === this.storeKey()) this.readStored(true);
     };
     view.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', hidden);
@@ -125,25 +162,37 @@ export class ChatDrafts {
     return this.drafts.get(key) ?? null;
   }
 
-  /** Keeps what is written in a chat; its send id stays the same until the draft is sent or cleared. */
+  /**
+   * Keeps what is written in a chat; its send id stays the same until the draft is sent or cleared. `version` moves only
+   * when the chat's preview changed (typing past the first words reads nothing again in the list).
+   */
   set(key: ChatKey, draft: ChatDraft): void {
     this.mine();
     const before = this.drafts.get(key);
     this.drafts.set(key, { ...draft, at: Date.now(), clientId: before?.clientId ?? newClientId() });
-    this.changed();
+    this.changed(previewOf(before) !== previewOf(draft));
   }
 
   clear(key: ChatKey): void {
     this.mine();
+    const files = this.attached.delete(key);
+    if (files) this.recountFiles();
+    const before = this.drafts.get(key);
     if (!this.drafts.delete(key)) return;
-    this.changed();
+    this.changed(previewOf(before) !== null);
   }
 
-  /** A chat got another key (linked, unlinked): what was being written goes with it. */
+  /** A chat got another key (linked, unlinked): what was being written goes with it, its files too. */
   move(from: ChatKey, to: ChatKey): void {
     this.mine();
+    if (from === to) return;
+    const files = this.attached.get(from);
+    if (files) {
+      this.attached.delete(from);
+      if (!this.attached.has(to)) this.attached.set(to, files);
+    }
     const draft = this.drafts.get(from);
-    if (!draft || from === to) return;
+    if (!draft) return;
     this.drafts.delete(from);
     if (!this.drafts.has(to)) this.drafts.set(to, draft);
     this.changed();
@@ -152,8 +201,21 @@ export class ChatDrafts {
   /** The first words of a chat's draft, on one line ("Concept:" in the list); null without text. */
   preview(key: ChatKey): string | null {
     this.mine();
-    const body = this.drafts.get(key)?.body.replace(/\s+/g, ' ').trim();
-    return body ? body.slice(0, PREVIEW_CHARS) : null;
+    return previewOf(this.drafts.get(key));
+  }
+
+  /** The files a chat's writing bar holds (memory only: gone after a reload); empty without any. */
+  filesOf(key: ChatKey): readonly File[] {
+    this.mine();
+    return this.attached.get(key) ?? [];
+  }
+
+  /** The files of a chat's writing bar: kept in memory while the app is open (a reload would lose them: `unsaved`). */
+  setFiles(key: ChatKey, files: readonly File[]): void {
+    this.mine();
+    if (files.length) this.attached.set(key, [...files]);
+    else if (!this.attached.delete(key)) return;
+    this.recountFiles();
   }
 
   /**
@@ -166,7 +228,7 @@ export class ChatDrafts {
     if (draft) return draft.clientId;
     const id = newClientId();
     this.drafts.set(key, { ...EMPTY_DRAFT, at: Date.now(), clientId: id });
-    this.changed();
+    this.changed(false);
     return id;
   }
 
@@ -176,13 +238,13 @@ export class ChatDrafts {
     const id = newClientId();
     const draft = this.drafts.get(key);
     this.drafts.set(key, { ...(draft ?? EMPTY_DRAFT), at: Date.now(), clientId: id });
-    this.changed();
+    this.changed(false);
     return id;
   }
 
-  /** The open writing bar holds files (a reload would lose them): set by the writing bar. */
+  /** LEGACY r9: round 8's writing bar holds files. The round-9 bar keeps its files here (`setFiles`) instead. */
   holdFiles(held: boolean): void {
-    this.files.set(held);
+    this.filesHeld.set(held);
   }
 
   /** A send the server does not have yet (a reload would lose it): set by MailOutbox. */
@@ -207,7 +269,11 @@ export class ChatDrafts {
     this.flush();
     this.owner = user;
     this.drafts.clear();
+    this.attached.clear();
+    this.recountFiles();
     this.readStored(false);
+    /* What was just read is on the device: only a change after this moment counts as not written yet. */
+    this.writtenAt = Date.now();
     this.recount();
     this.changes.update((count) => count + 1);
   }
@@ -216,8 +282,12 @@ export class ChatDrafts {
     return this.owner ? STORE_PREFIX + this.owner : null;
   }
 
-  /** Takes the stored drafts of the signed-in user (at start, and when another tab wrote them). */
-  private readStored(notify = true): void {
+  /**
+   * Takes the stored drafts of the signed-in user: at start, and when another tab wrote them (`other`). From another
+   * tab its drafts win, except a draft changed here after this tab last wrote (it is not on the device yet: it stays,
+   * and is written with the next write).
+   */
+  private readStored(other: boolean): void {
     const key = this.storeKey();
     if (!key) return;
     let stored: Record<string, StoredDraft> = {};
@@ -225,20 +295,28 @@ export class ChatDrafts {
       const text = localStorage.getItem(key);
       if (text) stored = JSON.parse(text) as Record<string, StoredDraft>;
     } catch { /* unreadable or blocked storage: the drafts in memory stay as they are */ return; }
+    const unwritten = other ? [...this.drafts.entries()].filter(([, draft]) => draft.at > this.writtenAt) : [];
     this.drafts.clear();
     for (const [chat, draft] of Object.entries(stored ?? {})) {
       if (draft && typeof draft === 'object' && typeof draft.body === 'string') {
-        this.drafts.set(chat, { ...EMPTY_DRAFT, ...draft, clientId: typeof draft.clientId === 'string' && draft.clientId ? draft.clientId : newClientId() });
+        this.drafts.set(chat, {
+          ...EMPTY_DRAFT, ...draft, at: Number(draft.at) || 0,
+          clientId: typeof draft.clientId === 'string' && draft.clientId ? draft.clientId : newClientId(),
+        });
       }
     }
-    if (!notify) return;
+    for (const [chat, draft] of unwritten) {
+      const theirs = this.drafts.get(chat);
+      if (!theirs || theirs.at < draft.at) this.drafts.set(chat, draft);
+    }
+    if (!other) return;
     this.recount();
     this.changes.update((count) => count + 1);
   }
 
-  private changed(): void {
+  private changed(previewMoved = true): void {
     this.recount();
-    this.changes.update((count) => count + 1);
+    if (previewMoved) this.changes.update((count) => count + 1);
     clearTimeout(this.timer);
     this.writing.set(true);
     this.timer = setTimeout(() => {
@@ -250,6 +328,7 @@ export class ChatDrafts {
   /** The map to the device: the newest first, at most MOST_DRAFTS and MOST_CHARS of JSON. */
   private write(): void {
     this.writing.set(false);
+    this.writtenAt = Date.now();
     const key = this.storeKey();
     if (!key) return;
     const kept = [...this.drafts.entries()].filter(([, draft]) => worthKeeping(draft)).sort((a, b) => b[1].at - a[1].at).slice(0, MOST_DRAFTS);
@@ -269,11 +348,24 @@ export class ChatDrafts {
     for (const draft of this.drafts.values()) if (draft.body.trim()) { any = true; break; }
     this.holding.set(any);
   }
+
+  private recountFiles(): void {
+    this.files.set(this.attached.size > 0);
+  }
 }
 
-const EMPTY_DRAFT: ChatDraft = { body: '', target: null, held: null, subject: '', to: null, cc: null, from: null, lang: null, aside: null, picked: null };
+const EMPTY_DRAFT: ChatDraft = {
+  body: '', target: null, held: null, subject: '', to: null, cc: null, from: null, lang: null, aside: null, picked: null, bcc: null, reply: null, fileNames: [],
+};
+
+/** The first words of a draft on one line; null without text. */
+function previewOf(draft: ChatDraft | null | undefined): string | null {
+  const body = draft?.body.replace(/\s+/g, ' ').trim();
+  return body ? body.slice(0, PREVIEW_CHARS) : null;
+}
 
 /** A draft worth a place on the device: text, or a choice of where it goes (a send id alone is not). */
 function worthKeeping(draft: ChatDraft): boolean {
-  return !!draft.body.trim() || !!draft.subject.trim() || draft.target !== null || !!draft.to || !!draft.cc || !!draft.from || !!draft.lang || !!draft.aside;
+  return !!draft.body.trim() || !!draft.subject.trim() || draft.target !== null || !!draft.to || !!draft.cc || !!draft.from || !!draft.lang || !!draft.aside
+    || !!draft.bcc?.length || !!draft.reply || !!draft.fileNames?.length;
 }

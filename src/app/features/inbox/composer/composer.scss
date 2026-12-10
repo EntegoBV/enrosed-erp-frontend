@@ -1,0 +1,215 @@
+@use '../ui/styles/mail-glass' as *;
+
+/* ==========================================================================
+   Enrosed Mail, round 9: the writing row (web-architecture 5; design/reference SPEC-visual 2.21). Carried by
+   ChatComposer (encapsulation off); every selector starts with app-chat-composer. Prefix mc-.
+   Three shapes float at the foot of the chat pane with no bar behind them: the plus disc (capsule paint), the field
+   (glass: blurred element 2, the blur on ::before) and the round button (Send in the accent, Claude's sparkle in
+   accent-deep on capsule paint, a stop square). At rest one row of 44, 12 above the foot on a desk, 8 on touch.
+   Accessory lines live inside the field's shape, above the text, 4 apart. The gaps between the shapes take no press:
+   the conversation under them stays reachable.
+   ========================================================================== */
+
+app-chat-composer.mc {
+  --mc-lines: var(--em-sz-composer-lines);
+  --mc-pad-y: calc((var(--em-sz-composer) - var(--em-lh-body)) / 2);
+  --mc-acc: var(--em-sz-accessory);
+  /* The row's foot under the field: the margin and the bottom inset (the hosted pane pads the inset itself). */
+  --mc-foot: calc(var(--em-sz-composer-margin) + var(--safe-b, 0px));
+  position: absolute; z-index: 3; bottom: 0; left: var(--em-sz-composer-margin); right: var(--em-sz-composer-margin);
+  display: flex; align-items: flex-end; gap: var(--em-sz-composer-gap); min-width: 0;
+  padding-bottom: calc(var(--em-sz-composer-margin) + var(--safe-b, 0px)); pointer-events: none;
+  font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); color: var(--em-c-ink);
+}
+/* A desk: the row is as wide as the conversation column (at most 820, centred, 24 at its sides). */
+app-mail-app.mail--desk app-chat-composer.mc {
+  left: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2); right: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2);
+}
+/* A keyboard is up: the row stands on it (the box follows the visual viewport), without the bottom inset. Inside the
+   ERP's iOS app the pane already pads its foot by the native bars' inset. */
+app-mail-app:is(.is-kb, [data-hosted]) app-chat-composer.mc { padding-bottom: var(--em-sz-composer-margin); }
+app-mail-app.is-kb:not([data-hosted]) app-chat-composer.mc { --mc-foot: var(--em-sz-composer-margin); }
+/* Folded sideways (compact height): the text grows to two lines. */
+app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
+/* The open Duo held sideways: the chat is the right page, which starts on the fold; nothing interactive within 12 px
+   of it (--em-sz-duo-hinge-guard). */
+app-mail-app[data-layout='duo-side'] app-chat-composer.mc { left: var(--em-sz-duo-hinge-guard); }
+
+/* LEGACY r9 (web-architecture 11.2, until web-proof): beside round 8's chat (this package's own branch) the row sticks at
+   the foot of the old chat's pane: inside its column on a desk, 8 from the pane's sides on touch. */
+app-mail-app .ibx-ch > app-chat-composer.mc {
+  position: sticky; left: auto; right: auto; bottom: 0; z-index: 4; align-self: center; width: 100%; max-width: var(--em-sz-column-max);
+  margin-top: var(--em-sp-8);
+}
+app-mail-app:not(.mail--desk) .ibx-ch > app-chat-composer.mc {
+  align-self: stretch; width: auto; max-width: none; margin-inline: calc(var(--em-sz-composer-margin) - var(--ibx-pad, 16px));
+}
+app-mail-app[data-layout='duo-side'] .ibx-ch > app-chat-composer.mc { margin-left: calc(var(--em-sz-duo-hinge-guard) - var(--ibx-pad, 16px)); }
+
+/* ---- the two discs: 44, capsule paint (no blur) */
+app-chat-composer .mc__plus,
+app-chat-composer .mc__go {
+  position: relative; flex: none; display: grid; place-items: center; width: var(--em-sz-composer-disc); height: var(--em-sz-composer-disc);
+  margin: 0; padding: 0; border-radius: 50%; color: var(--em-c-ink2); cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent;
+  @include m-capsule;
+  transition: transform var(--em-t-press) ease-out, background-color var(--em-t-quick) var(--em-ease), color var(--em-t-quick) var(--em-ease),
+    opacity var(--em-t-quick) var(--em-ease);
+}
+app-chat-composer :is(.mc__plus, .mc__go):active { transform: scale(var(--em-press-scale)); }
+app-chat-composer :is(.mc__plus, .mc__go, .mc__globe, .mc__x, .mc__act, .mc__fold, .mc__rcpt, .mc__filesline, .mc__tile-x):focus-visible {
+  outline: 2px solid var(--em-c-accent); outline-offset: 2px;
+}
+app-chat-composer .mc__go[data-go='send'] { border-color: transparent; background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-chat-composer .mc__go[data-go='send']:active { background: var(--em-c-accent-deep); }
+app-chat-composer .mc__go[data-go='claude'], app-chat-composer .mc__go[data-go='stop'] { color: var(--em-c-accent-deep); }
+/* One glyph at a time, cross-faded in 160 ms; the disc stays. */
+app-chat-composer .mc__g { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: scale(.8);
+  transition: opacity var(--em-t-quick) var(--em-ease), transform var(--em-t-quick) var(--em-ease); }
+app-chat-composer .mc__go[data-go='send'] > .mc__g--send,
+app-chat-composer .mc__go[data-go='claude'] > .mc__g--claude,
+app-chat-composer .mc__go[data-go='stop'] > .mc__g--stop { opacity: 1; transform: none; }
+app-chat-composer .mc__g--send .mi { stroke-width: 2.25; }
+app-chat-composer .mc__g--stop i { width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+@media (hover: hover) {
+  app-chat-composer :is(.mc__plus, .mc__go:not([data-go='send'])):hover { background: var(--em-c-surface); color: var(--em-c-ink); }
+  app-chat-composer .mc__go[data-go='claude']:hover, app-chat-composer .mc__go[data-go='stop']:hover { color: var(--em-c-accent-deep); }
+  app-chat-composer .mc__go[data-go='send']:hover { background: var(--em-c-accent-deep); }
+}
+
+/* ---- the field: glass, radius 22 (a capsule at one line), its lines above the text; at least 120 px of conversation
+   stay in sight between the chat's header and the field (the composer's fold() reads this cap) */
+app-chat-composer .mc__field {
+  position: relative; z-index: 0; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--em-sp-4);
+  min-height: var(--em-sz-composer); max-height: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 120px - var(--mc-foot));
+  border-radius: var(--em-r-composer); pointer-events: auto; cursor: text;
+  @include m-glass;
+}
+app-chat-composer.is-drop .mc__field::before { background: var(--em-c-accent-soft); border: 1px dashed var(--em-c-accent); }
+app-chat-composer .mc__text {
+  display: block; flex: 0 1 auto; width: 100%; min-width: 0; min-height: var(--em-sz-composer);
+  max-height: calc(var(--mc-lines) * var(--em-lh-body) + 2 * var(--mc-pad-y));
+  margin: 0; padding: var(--mc-pad-y) var(--em-sz-composer-field-pad-x); border: 0; border-radius: var(--em-r-composer); background: transparent;
+  color: var(--em-c-ink); font: inherit; resize: none; outline: 0; overflow-y: auto; overscroll-behavior: contain; field-sizing: content;
+  scrollbar-width: thin;
+}
+app-chat-composer .mc__text.has-globe { padding-right: calc(var(--em-sz-composer-field-pad-x) + 32px); }
+app-chat-composer .mc__ph {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--em-sz-composer); padding: var(--mc-pad-y) var(--em-sz-composer-field-pad-x);
+  overflow: hidden; color: var(--em-c-ink2); white-space: nowrap; text-overflow: ellipsis; pointer-events: none;
+}
+app-chat-composer .mc__text:read-only { color: var(--em-c-ink2); }
+/* The globe: inside the field's end, on the last line. */
+app-chat-composer .mc__globe {
+  position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--em-c-ink2); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+app-chat-composer .mc__globe:disabled { color: var(--em-c-faint); cursor: progress; }
+app-chat-composer .mc__subject {
+  flex: none; width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x); border: 0; border-bottom: 1px solid rgba(26, 22, 20, .08);
+  border-radius: var(--em-r-composer) var(--em-r-composer) 0 0; background: transparent; color: var(--em-c-ink); outline: 0;
+  font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+}
+app-chat-composer .mc__acc + .mc__subject { border-radius: 0; }
+/* On touch a text field is 17 px (iOS zooms into a smaller one). */
+app-mail-app:not(.mail--desk) app-chat-composer .mc__subject { font-size: var(--em-fs-body); line-height: var(--em-lh-body); }
+app-chat-composer .mc__subject::placeholder { color: var(--em-c-ink2); opacity: 1; font-weight: var(--em-fw-regular); }
+
+/* ---- accessory lines, each only when needed; they come in with `move` */
+app-chat-composer :is(.mc__acc, .mc__subject) { flex: none; min-width: 0; transition: opacity var(--em-t-move) var(--em-ease), transform var(--em-t-move) var(--em-ease),
+  height var(--em-t-move) var(--em-ease), margin var(--em-t-move) var(--em-ease), padding var(--em-t-move) var(--em-ease); }
+@starting-style { app-chat-composer .mc__acc { opacity: 0; transform: translateY(6px); } }
+/* 1 the reply bar: inset 6, white at 50 %, a 3 px accent bar, subject and first words one line each, a cross */
+/* (6 at its right: the cross's 44 px reach stays inside the bar, which clips for its accent bar's rounding) */
+app-chat-composer .mc__reply {
+  position: relative; display: flex; align-items: center; gap: var(--em-sp-4); height: var(--em-sz-reply-bar); margin: 6px 6px 0; padding: 0 6px 0 12px;
+  overflow: hidden; border-radius: 14px; background: rgba(255, 255, 255, .5);
+}
+app-chat-composer .mc__reply::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--em-sz-strip-bar); background: var(--em-c-accent); }
+app-chat-composer .mc__reply-text { flex: 1; min-width: 0; display: grid; font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-chat-composer .mc__reply-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-chat-composer .mc__reply-text b { color: var(--em-c-accent-deep); font-weight: var(--em-fw-semibold); }
+app-chat-composer .mc__reply-text span { color: var(--em-c-ink2); }
+app-chat-composer .mc__x {
+  position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--em-c-ink2); cursor: pointer;
+}
+/* the crosses' and the globe's hit area: 44 on touch (32 with a pointer), around the glyph */
+app-chat-composer :is(.mc__x, .mc__globe)::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2); }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__x { width: 32px; height: 32px; }
+/* 2 the recipients line: "Aan Ines, Rick +1 · cc Mirjam", a 12 px chevron; a press opens the details */
+app-chat-composer .mc__rcpt {
+  display: flex; align-items: center; gap: var(--em-sp-4); width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sz-composer-field-pad-x);
+  border: 0; border-radius: var(--em-r-composer) var(--em-r-composer) 0 0; background: transparent; color: var(--em-c-ink2); text-align: left; cursor: pointer;
+  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font);
+}
+app-chat-composer .mc__reply ~ .mc__rcpt { border-radius: 0; }
+app-chat-composer .mc__rcpt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-chat-composer .mc__rcpt .mi-host { flex: none; }
+/* 3 the files tray: 56 px tiles, 8 apart, scrolling sideways; the row never widens */
+app-chat-composer .mc__files {
+  display: flex; gap: var(--em-sp-8); height: var(--em-sz-tray); margin: 0; padding: 10px var(--em-sp-8) 6px; list-style: none;
+  overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+app-chat-composer .mc__files::-webkit-scrollbar { display: none; }
+app-chat-composer .mc__tile {
+  position: relative; flex: none; width: var(--em-sz-tray-tile); height: var(--em-sz-tray-tile); border-radius: var(--em-r-tile);
+  background: var(--em-c-surface); box-shadow: inset 0 0 0 1px var(--em-c-hairline);
+}
+app-chat-composer .mc__tile img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+app-chat-composer .mc__tile-type { display: grid; place-items: center; align-content: center; gap: 2px; height: 100%; color: var(--em-c-ink2); }
+app-chat-composer .mc__tile-type.is-pdf .mi-host { color: var(--em-c-danger); }
+app-chat-composer .mc__tile-type b { font: var(--em-fw-semibold) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); }
+app-chat-composer .mc__tile-x {
+  position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 2px solid var(--em-c-surface);
+  border-radius: 50%; background: var(--em-c-ink2); color: var(--em-c-on-accent); cursor: pointer;
+}
+/* Its hit area (from its 16 px inside the border) reaches down and inward over the tile: the tray clips 10 above the
+   tile, and the next tile starts 8 to the right. */
+app-chat-composer .mc__tile-x::after { content: ''; position: absolute; inset: -6px -4px calc(22px - var(--em-sz-hit)) calc(20px - var(--em-sz-hit)); }
+app-chat-composer .mc__tile-x .mi { stroke-width: 2.5; }
+/* the tray folded to one line, and the files a stored draft could not keep */
+app-chat-composer .mc__filesline {
+  display: flex; align-items: center; gap: var(--em-sp-8); width: 100%; height: var(--mc-acc); margin: 0; padding: 0 var(--em-sp-6) 0 var(--em-sz-composer-field-pad-x);
+  border: 0; background: transparent; color: var(--em-c-ink2); text-align: left; font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font);
+}
+app-chat-composer button.mc__filesline { cursor: pointer; }
+app-chat-composer .mc__filesline > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 4 the translation or Claude line */
+app-chat-composer .mc__tr {
+  display: flex; align-items: center; gap: var(--em-sp-6); height: var(--mc-acc); padding: 0 var(--em-sz-composer-field-pad-x); color: var(--em-c-ink2);
+  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); white-space: nowrap;
+}
+app-chat-composer .mc__tr-lead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+app-chat-composer .mc__dot { flex: none; }
+app-chat-composer .mc__act {
+  position: relative; flex: none; height: 28px; margin: 0; padding: 0 2px; border: 0; background: transparent; color: var(--em-c-accent-deep); cursor: pointer;
+  font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font);
+}
+app-chat-composer .mc__act::after { content: ''; position: absolute; inset: calc((28px - var(--em-sz-hit)) / 2) -4px; }
+app-chat-composer .mc__spark { flex: none; color: var(--em-c-accent-deep); animation: mc-pulse 1.2s var(--em-ease) infinite alternate; }
+@keyframes mc-pulse { from { opacity: .45; } to { opacity: 1; } }
+/* folded sideways: the lines that gave way are one count chip, a capsule on the field's top edge */
+app-chat-composer .mc__fold {
+  position: absolute; z-index: 1; top: -11px; right: 16px; height: 22px; min-width: 32px; padding: 0 8px; border-radius: var(--em-r-capsule);
+  color: var(--em-c-ink2); cursor: pointer; font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);
+  @include m-capsule;
+}
+app-chat-composer .mc__fold::after { content: ''; position: absolute; inset: calc((22px - var(--em-sz-hit)) / 2) -6px; }
+@media (hover: hover) {
+  app-chat-composer :is(.mc__globe, .mc__x):hover { background: var(--em-c-hover); color: var(--em-c-ink); }
+  app-chat-composer :is(.mc__rcpt, button.mc__filesline):hover { color: var(--em-c-ink); }
+  app-chat-composer .mc__act:hover { text-decoration: underline; }
+  app-chat-composer .mc__tile-x:hover { background: var(--em-c-ink); }
+}
+
+/* ---- the go button appears with a pop and leaves with a fade (quick); a line leaves the way it came (move) */
+@starting-style { app-chat-composer .mc__go { opacity: 0; transform: scale(.6); } }
+app-chat-composer .mc__go.mc-leave { width: 0; margin-left: calc(-1 * var(--em-sz-composer-gap)); border-width: 0; opacity: 0; transform: scale(.6); pointer-events: none;
+  transition: width var(--em-t-quick) var(--em-ease), margin var(--em-t-quick) var(--em-ease), opacity var(--em-t-quick) var(--em-ease), transform var(--em-t-quick) var(--em-ease); }
+app-chat-composer :is(.mc__acc, .mc__subject).mc-leave {
+  height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
+}
+
+/* ---- Claude's Dutch reading, in its popover or half sheet */
+app-mail-app .mc-dutch { margin: 0; padding: var(--em-sp-12) var(--em-sp-16) var(--em-sp-16); color: var(--em-c-ink); white-space: pre-line; overflow-wrap: anywhere;
+  font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); }
