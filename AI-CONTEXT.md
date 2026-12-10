@@ -4559,6 +4559,25 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   candidates. `exact` (and so "Koppelen", "Koppel n") needs a link target:
   never a bill or a pick. Nothing here links, books or creates a payment;
   accepting is the existing `linkLine` or "Registreren en koppelen".
+- Factuur lezen met AI (2026-12-10, `core/api/invoice-reading-api.ts` for the
+  backend's `/api/invoice-reading`, `invoice-match.ts` pure, `invoice-reading-state.ts`
+  provided by CostsPage): only on his act (a drop anywhere on Kosten & bank or on a
+  transaction detail, "Kost uit bestand", the '+' photo, the home '+' photo via
+  `FinanceState.takeIntakeFiles`, a file put into a new cost sheet, "Opladen…" at a
+  transaction, "Factuur toevoegen…" of a container part) one file goes to Claude, which
+  only reads it; `proposeInvoice` ties it to Aan wie (VAT number, IBAN, name), a container
+  (PO/alias/container number printed, else the supplier's one open order) and its likely
+  payee, a free bank line (amount 50, reference/number 40, IBAN 30, name 20, day ≤ 10; a
+  pick needs 60 and a 15-point lead, EUR only) and an existing cost (same number + party or
+  amount). The popup opens prefilled (cost, cost on its transaction with the bank's amount
+  unless the totals agree, the existing cost with the file queued, Inkoop's invoice sheet
+  via `InvoiceSheetAction.prefill`, or a recommendation card in the transaction detail);
+  `app-ai-fill-note` (shared) says "Ingevuld uit … — controleer even" with reasons and
+  warnings, read fields carry `is-ai` until edited. Several files: "Facturen lezen"
+  (`invoice-reading-sheets.ts`, read one by one). Never saves or links by itself; without
+  reading (no key, error, cap) everything opens as before plus "Niet automatisch gelezen".
+  A new Aan wie takes the invoice's VAT number/IBAN/country after the save (PUT
+  cost-parties). Container invoices on Kosten & bank save through `container-invoice-save.ts`.
 - `transaction-detail.ts` is a BankMovementPanel, so the old allocation
   state machine and its tests carry over. By status: Suggestie (Beste match
   with "Wat verandert", the old preview under "Details", other candidates,
