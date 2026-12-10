@@ -45,7 +45,7 @@ export function packingUnits(view: SalesOrderView, record: LoadRecordView | null
 }
 
 /** One product of the order as the laadindeling counts it: all its lines' omdozen together. */
-export interface OrderedProduct { productId: number; name: string; colour: string; photoUrl: string | null; cartons: number }
+export interface OrderedProduct { productId: number; name: string; sku: string; colour: string; photoUrl: string | null; cartons: number }
 
 /** The order's products with omdozen, in line order (a product on two lines once). */
 export function orderedProducts(view: SalesOrderView): OrderedProduct[] {
@@ -53,7 +53,7 @@ export function orderedProducts(view: SalesOrderView): OrderedProduct[] {
   for (const line of plannerLines(view, plannerSpec(view)) as PlannerLine[]) {
     const known = byId.get(line.productId);
     if (known) known.cartons += Math.max(0, line.cartons);
-    else byId.set(line.productId, { productId: line.productId, name: line.name, colour: line.colour, photoUrl: line.photoUrl, cartons: Math.max(0, line.cartons) });
+    else byId.set(line.productId, { productId: line.productId, name: line.name, sku: line.sku ?? '', colour: line.colour, photoUrl: line.photoUrl, cartons: Math.max(0, line.cartons) });
   }
   return [...byId.values()];
 }

@@ -50,7 +50,7 @@ interface DraftUnit {
               <div class="le-group">
                 @for (item of unit.items; track item.productId) {
                   <div class="le-item" [style.--le-colour]="colourOf(item.productId)">
-                    <span class="le-name" [title]="nameOf(item.productId)">{{ nameOf(item.productId) }}</span>
+                    <span class="le-what"><span class="le-name" [title]="nameOf(item.productId)">{{ nameOf(item.productId) }}</span>@if (skuOf(item.productId); as sku) {<small class="le-sku">{{ sku }}</small>}</span>
                     <app-pallet-stepper size="md" [value]="item.cartons" [max]="item.cartons + loose(item.productId)"
                                         [plusDisabled]="loose(item.productId) <= 0" [label]="'Omdozen ' + nameOf(item.productId) + ' op ' + unit.label"
                                         (changed)="setCartons(u, item.productId, $event)" />
@@ -98,7 +98,7 @@ interface DraftUnit {
           <div class="le-group">
             @for (row of totals(); track row.productId) {
               <div class="le-total" [style.--le-colour]="row.colour">
-                <span class="le-name">{{ row.name }}</span>
+                <span class="le-what"><span class="le-name">{{ row.name }}</span>@if (skuOf(row.productId); as sku) {<small class="le-sku">{{ sku }}</small>}</span>
                 <span class="le-count">{{ row.placed | num }} / {{ row.ordered | num }}</span>
                 <span class="le-state" [class.le-state--warn]="row.state === 'loose'" [class.le-state--bad]="row.state === 'over'">{{ row.text }}</span>
               </div>
@@ -123,7 +123,7 @@ interface DraftUnit {
     .le-group>*+*{border-top:.5px solid var(--ios-sep)}
     .le-item,.le-total{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:52px;padding:6px 10px 6px 16px;box-shadow:inset 4px 0 var(--le-colour,transparent)}
     .le-total{grid-template-columns:minmax(0,1fr) auto 64px;min-height:44px}
-    .le-name{min-width:0;overflow:hidden;font-size:14.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+    .le-what{display:grid;min-width:0}.le-name{display:-webkit-box;min-width:0;overflow:hidden;font-size:14px;font-weight:600;line-height:1.25;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}.le-sku{overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
     .le-count{font-size:13.5px;font-variant-numeric:tabular-nums}
     .le-state{color:var(--muted);font-size:12.5px;text-align:right}
     .le-state--warn{color:var(--warn);font-weight:650}.le-state--bad{color:var(--danger);font-weight:650}
@@ -218,6 +218,11 @@ export class LoadRecordEditor implements OnInit {
 
   nameOf(productId: number): string {
     return this.orderedMap().get(productId)?.name ?? this.catalogue().get(productId)?.name ?? 'Product niet meer in de order';
+  }
+
+  /** The SKU tells the colours of one product apart where the name is cut short. */
+  skuOf(productId: number): string {
+    return this.orderedMap().get(productId)?.sku || this.catalogue().get(productId)?.sku?.trim() || '';
   }
 
   colourOf(productId: number): string {
