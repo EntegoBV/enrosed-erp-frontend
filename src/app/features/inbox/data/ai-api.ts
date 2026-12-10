@@ -23,6 +23,11 @@ export interface AiOptions {
   /** false: the ERP block would hold nothing for this conversation (its switch is greyed). */
   hasErpFacts: boolean;
   hasNotes: boolean;
+  /**
+   * ux2 (backend r9ux2/be): what the ERP switch shares, in Dutch lines ("Klantgegevens · In gesprek", "1 open offerte");
+   * [] for a chat linked to no relation (the switch is hidden then). Missing on an older server.
+   */
+  erpShared?: string[];
 }
 
 /** POST /api/inbox/threads/{id}/ai/draft: only what was chosen is sent; the server's defaults are today's draft. */

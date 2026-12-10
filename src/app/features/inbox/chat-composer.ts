@@ -229,7 +229,7 @@ interface TrLine {
                   (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
         @if (!body() && stream() === null) {
           <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
-          <span class="mc__ph" aria-hidden="true">{{ placeholder() }}</span>
+          <span class="mc__ph" aria-hidden="true">{{ placeholderShown() }}</span>
         }
         @if (bigShown()) {
           <!-- A desk: the large writing panel (UX round, point 1); Esc or this again closes it. -->
@@ -497,6 +497,11 @@ export class ChatComposer implements ClaudeSheetHost {
     if (this.target() === null && this.stale()) return name ? `Nieuw bericht aan ${name}` : 'Nieuw bericht';
     return name ? `Bericht aan ${name}` : 'Bericht';
   });
+  /**
+   * The words the empty field shows (ux2, Emre 2026-12-10: the line "Antwoord: bezoek" may go): "Bericht" where the
+   * placeholder names the subject. The reply itself is unchanged, and the field's label keeps the whole placeholder.
+   */
+  readonly placeholderShown = computed(() => (this.placeholder().startsWith('Antwoord: ') ? 'Bericht' : this.placeholder()));
 
   /** The other side's language, else the chat's: a template is put in it, and Vertaal goes straight to it. */
   private readonly theirs = computed(() => (this.language() ?? this.detail().chat.language)?.toLowerCase() || null);
@@ -1706,7 +1711,10 @@ export class ChatComposer implements ClaudeSheetHost {
       this.lending = false;
     }
     this.claudeOpen.set(true);
-    const ref = this.overlay.sheet(this.claudeSheet(), { mode: this.sheetMode(), anchor: anchor ?? this.shape()?.nativeElement ?? null, title: 'Claude', width: 380 });
+    /* The open Duo (ux2, Emre: "hangt rechts, tekstvak te klein"): one card in the middle over both pages, full height
+       (claude-sheet.scss), not a half sheet on the page of the button. */
+    const open = !this.layout.pointer() && document.documentElement.hasAttribute('data-duo-open');
+    const ref = this.overlay.sheet(this.claudeSheet(), { mode: open ? 'dialog' : this.sheetMode(), anchor: anchor ?? this.shape()?.nativeElement ?? null, title: 'Claude', width: open ? 600 : 380 });
     this.claudeRef = ref;
     void ref.closed.then(() => {
       if (this.claudeRef !== ref) return;
@@ -1763,7 +1771,9 @@ export class ChatComposer implements ClaudeSheetHost {
    */
   private sheetable(): boolean {
     const state = this.layout.state();
-    return !this.layout.hosted && (state === 'stack' || state === 'compact') && document.documentElement.hasAttribute('data-duo');
+    const root = document.documentElement;
+    /* Folded only: the open Duo upright is the stack too since ux2, with room for the inline bar. */
+    return !this.layout.hosted && (state === 'stack' || state === 'compact') && root.hasAttribute('data-duo') && !root.hasAttribute('data-duo-open');
   }
 
   /** Fixed to the screen only once the pane's push has ended (a fixed box inside a moving pane is placed by the pane). */

@@ -23,6 +23,14 @@
        the shell switches it to black-translucent at start-up, so the next "Zet op beginscherm" lets the page into the
        Duo's side strip (core/platform/duo-status-bar.ts). -->
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- On a Duo the translucent bar from the first parse, before the app's script runs (ux2, 2026-12-10): the same sizes as
+       duo-status-bar.ts (466 x 678 folded, 669 x 951 unfolded; WebKit keeps reporting the folded screen). -->
+  <script>
+    (function () {
+      var a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+      if ((a == 466 && b == 678) || (a == 669 && b == 951)) document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute('content', 'black-translucent');
+    })();
+  </script>
   <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <!-- A build file the browser keeps as the app's page leaves the app blank: a host asked for a file it has not got yet

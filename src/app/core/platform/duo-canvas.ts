@@ -15,8 +15,8 @@ import { HostBridge } from './host-bridge';
  *   in a compact height, so the pages fold theirs into the bar (IosNav, PageHeader).
  *
  * The pose comes from the window's size and a touch screen, never from `screen` (WebKit keeps reporting the folded
- * 466 x 678 after unfolding) and never from hinge callbacks. The side floor is 360 px, not the old 560: a keyboard that
- * shrinks the layout viewport keeps the two pages. On a Duo installDuoCanvas keeps on <html>:
+ * 466 x 678 after unfolding) and never from hinge callbacks. The pose goes by the width only (ux2): a keyboard that
+ * shrinks the layout viewport keeps the open pose. On a Duo installDuoCanvas keeps on <html>:
  * - --hinge-x and --fold-y (475.5px), for every stylesheet: never type the number;
  * - data-duo-open="side|up" (the SCSS names in styles/_duo.scss) and data-compact-h.
  * ERP and mail code read the pose from DuoCanvas, never from a media query of their own. Only @angular/core and the
@@ -31,11 +31,16 @@ export const FOLD_Y = 475.5;
 export type DuoOpen = 'side' | 'up';
 export type DuoSide = 'left' | 'right';
 
-/** The open Duo's pose from the window: 'side' (two pages on the hinge), 'up' (the fold across), else null. */
+/**
+ * The open Duo's pose from the window: 'side' (two pages on the hinge), 'up' (the fold across), else null. By the width
+ * alone (ux2, 2026-12-10, Emre: "alles wit" after unfolding while writing): a keyboard that shrinks the layout viewport
+ * made the open Duo upright 669 x ~600, which read as no open pose, so the folded writer sheet stayed over the whole
+ * unfolded screen. Only the open Duo is 640-674 wide (folded sideways is 594, or 678 in the app) or 860-960 wide.
+ */
 export function duoOpenPose(width: number, height: number, touch: boolean, duo: boolean): DuoOpen | null {
   return !duo || !touch ? null
-    : width > height && width >= 860 && width <= 960 && height >= 360 ? 'side'
-      : height > width && width >= 640 && width <= 700 && height >= 800 ? 'up' : null;
+    : width > height && width >= 860 && width <= 960 ? 'side'
+      : width >= 640 && width < 675 && height >= 300 ? 'up' : null;
 }
 
 /**
@@ -132,7 +137,7 @@ export function installDuoCanvas(doc: Document, duo: boolean): () => void {
     const open = duoOpenPose(width, height, touch.matches, true);
     if (open) root.dataset['duoOpen'] = open;
     else delete root.dataset['duoOpen'];
-    compact.set(root.toggleAttribute('data-compact-h', compactPose(width, height, touch.matches, true)));
+    compact.set(root.toggleAttribute('data-compact-h', !open && compactPose(width, height, touch.matches, true)));
     pose.set(open);
   }, [touch], stop);
 }

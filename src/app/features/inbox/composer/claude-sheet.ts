@@ -45,10 +45,15 @@ interface Switches {
  * Fix round (cost, privacy): an answer and a task on the writer's own text keep their switches apart. An answer may use
  * everything by default; a rework reads the mail it answers, and the ERP facts and notes only when asked for.
  */
-const SWITCHES: Readonly<Record<'reply' | 'text', Switches>> = {
+const SWITCHES: Readonly<Record<Group, Switches>> = {
   reply: { useHistory: true, useErp: true, useNotes: true },
-  text: { useHistory: true, useErp: false, useNotes: false },
+  /* ux2 (2026-12-10, the coordinator's decision): Verbeteren, Korter, Formeler, Vriendelijker look into the ERP by
+     default; Vertalen does not (it needs no ERP facts, and it costs less). Each stays a switch in the sheet. */
+  text: { useHistory: true, useErp: true, useNotes: false },
+  translate: { useHistory: true, useErp: false, useNotes: false },
 };
+/** The switch sets: an answer, a rework of the writer's text, a translation of it. */
+type Group = 'reply' | 'text' | 'translate';
 
 /** What is remembered per user on this device: Taal, the switches (per group) and Aanspreken (never Wat). */
 interface Remembered {
@@ -60,7 +65,11 @@ interface Remembered {
   useErp?: boolean;
   useNotes?: boolean;
   reply?: Partial<Switches>;
+  /* the fix round's rework set (its ERP switch defaulted off; only its other switches are read since ux2) */
   text?: Partial<Switches>;
+  /* ux2: the rework set and the translation set */
+  text2?: Partial<Switches>;
+  translate?: Partial<Switches>;
 }
 
 /** The languages "Andere…" lists when the server gives none (the server's list, plan 7.1), names in Dutch. */
@@ -134,8 +143,10 @@ const TASKS: readonly { id: AiTask; label: string }[] = [
         <div class="mcs__switches">
           <label class="mcs__sw"><span>{{ group() === 'reply' ? 'Eerdere mails' : 'Hun laatste mail' }}</span>
             <input type="checkbox" role="switch" [checked]="sw().useHistory" (change)="setSwitch('useHistory', $any($event.target).checked)" /></label>
-          @if (erpHas()) {
-            <label class="mcs__sw"><span>ERP-gegevens</span>
+          @if (erpHidden()) {
+            <!-- A chat linked to no relation: nothing in the ERP to share, no row (ux2). -->
+          } @else if (erpHas()) {
+            <label class="mcs__sw"><span>ERP-gegevens@if (erpShared()?.length) {<small class="mcs__shared">{{ erpShared()!.join(' · ') }}</small>}</span>
               <input type="checkbox" role="switch" [checked]="sw().useErp" (change)="setSwitch('useErp', $any($event.target).checked)" /></label>
           } @else {
             <div class="mcs__sw is-off"><span>ERP-gegevens</span><i>geen</i></div>
@@ -157,8 +168,14 @@ const TASKS: readonly { id: AiTask; label: string }[] = [
       </div>
     }
     @if (!hasText()) {
-      <input class="mcs__hint" type="text" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
-             [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="write()" />
+      @if (roomy) {
+        <!-- The open Duo (ux2): the card in the middle has room for a few lines; Enter writes, Shift+Enter is a new line. -->
+        <textarea class="mcs__hint mcs__hint--big" rows="4" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
+                  [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="enterHint($any($event))"></textarea>
+      } @else {
+        <input class="mcs__hint" type="text" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
+               [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="write()" />
+      }
     }
     <div class="mcs__foot">
       <p class="mcs__rule">Verzint geen prijzen of data; open plekken staan tussen [ ].</p>
@@ -179,12 +196,14 @@ export class ClaudeSheet {
   readonly code = signal<string | null>(null);
   readonly formal = signal(true);
   /** The switches of an answer and of a task on the text (fix round: kept apart). */
-  readonly switches = signal<Record<'reply' | 'text', Switches>>({ ...SWITCHES });
-  readonly group = computed<'reply' | 'text'>(() => (this.chosenTask() === 'REPLY' ? 'reply' : 'text'));
+  readonly switches = signal<Record<Group, Switches>>({ ...SWITCHES });
+  readonly group = computed<Group>(() => { const task = this.chosenTask(); return task === 'REPLY' ? 'reply' : task === 'TRANSLATE' ? 'translate' : 'text'; });
   readonly sw = computed(() => this.switches()[this.group()]);
   readonly hint = signal('');
 
   readonly full = computed(() => this.bar().claudeFull());
+  /** The open Duo on touch: the sheet is a full-height card in the middle (chat-composer's openClaude, claude-sheet.scss). */
+  readonly roomy = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-duo-open') && !inject(MailLayout).pointer();
   readonly hasText = computed(() => !!this.bar().body().trim());
   /** Wat: an empty field writes an answer; with text, the text can be reworked (round 9's server: an answer, or Vertalen). */
   readonly tasks = computed(() => {
@@ -236,7 +255,12 @@ export class ClaudeSheet {
     const options = this.languageOptions();
     return options.some((option) => option.id === chosen) ? chosen : options[0]?.id ?? 'MAIL';
   });
-  readonly erpHas = computed(() => this.options()?.hasErpFacts !== false);
+  /** What the ERP switch shares (ux2, the server's erpShared); null on an older server. */
+  readonly erpShared = computed(() => this.options()?.erpShared ?? null);
+  /** The ERP switch counts: something to share (erpShared), or the older server's hasErpFacts. */
+  readonly erpHas = computed(() => { const shared = this.erpShared(); return shared ? shared.length > 0 : this.options()?.hasErpFacts !== false; });
+  /** A chat linked to no relation (erpShared []): no ERP row at all. */
+  readonly erpHidden = computed(() => this.erpShared()?.length === 0);
   readonly notesHas = computed(() => this.options()?.hasNotes !== false);
   /** Schrijven: a picked language must be named; a translation needs a language the client knows, and not Dutch. */
   readonly ready = computed(() => {
@@ -256,12 +280,19 @@ export class ClaudeSheet {
     const layout = inject(MailLayout);
     const host = inject<ElementRef<HTMLElement>>(ElementRef);
     afterNextRender(() => {
-      if (layout.pointer()) host.nativeElement.querySelector<HTMLInputElement>('.mcs__hint')?.focus({ preventScroll: true });
+      if (layout.pointer()) host.nativeElement.querySelector<HTMLElement>('.mcs__hint')?.focus({ preventScroll: true });
     });
     effect(() => {
       const user = this.bar().claudeUser();
       untracked(() => this.read(user));
     });
+  }
+
+  /** Enter in the big notes field writes; Shift+Enter is a new line. */
+  enterHint(event: KeyboardEvent): void {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    this.write();
   }
 
   pickLanguage(id: AiLanguage): void {
@@ -292,7 +323,7 @@ export class ClaudeSheet {
     const all = this.switches();
     /* A translation's target is not the language to write in next time (fix round): Vertalen keeps the remembered one. */
     const kept = choice.task === 'TRANSLATE' ? this.stored() : { language, code: language === 'OTHER' ? this.code() : null };
-    this.remember({ language: kept.language, code: kept.code, formal: this.formal(), reply: all.reply, text: all.text });
+    this.remember({ language: kept.language, code: kept.code, formal: this.formal(), reply: all.reply, text2: all.text, translate: all.translate });
     this.bar().claudeWrite(choice);
   }
 
@@ -312,7 +343,9 @@ export class ClaudeSheet {
     });
     /* The UX round kept one set: it is the answer's now. */
     const old = { useHistory: kept.useHistory, useErp: kept.useErp, useNotes: kept.useNotes };
-    this.switches.set({ reply: of(kept.reply ?? old, SWITCHES.reply), text: of(kept.text, SWITCHES.text) });
+    /* ux2: the rework's ERP switch starts on again (text2); the fix round's own text set lends only its other switches. */
+    const text = kept.text2 ?? (kept.text ? { useHistory: kept.text.useHistory, useNotes: kept.text.useNotes } : undefined);
+    this.switches.set({ reply: of(kept.reply ?? old, SWITCHES.reply), text: of(text, SWITCHES.text), translate: of(kept.translate, SWITCHES.translate) });
   }
 
   /** The language remembered before this opening. */

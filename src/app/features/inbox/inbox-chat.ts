@@ -1439,6 +1439,23 @@ export class InboxChat {
     if (mail.direction === 'IN' && this.dutchState(mail) === 'ask') void this.translate(mail, false);
   }
 
+  /**
+   * The globe by a bubble's tick (ux2, Emre 2026-12-10: "als een email buiten engels of nederlands is ... wereld icoon
+   * om meteen naar nederlands te vertalen"): only for a mail whose own words clearly read as another language than
+   * Dutch or English (chat-language's guess; no globe when it cannot tell). 'on' (tinted) when a Dutch reading is kept or
+   * was made here: a press then flips without a new call; 'off' when a press asks Claude (their mail, AI on). Our own
+   * mail only with a kept Dutch reading (it was translated before it went).
+   */
+  globeOf(mail: ChatMessage): 'on' | 'off' | null {
+    const guess = this.guess(mail);
+    if (!guess || guess === 'nl' || guess === 'en') return null;
+    const kept = !!this.dutchText(mail);
+    if (mail.direction !== 'IN') return mail.translation ? 'on' : null;
+    if (kept) return 'on';
+    const state = this.dutchState(mail);
+    return state === 'busy' ? 'on' : state === 'ask' ? 'off' : null;
+  }
+
   private foreignMail(mail: ChatMessage): boolean | null {
     const guess = this.guess(mail);
     if (guess) return guess !== 'nl';

@@ -13,8 +13,23 @@
  * Today's WebKit keeps a home-screen web app out of the strip (memory: iphone-duo-viewports), so this only runs where
  * the page is given it (a later iOS; the native host has native bars there and no web nav). The rules are a stylesheet
  * of their own, read on touch screens only (MailViewport.start imports this file), so the mail shell carries none of it.
+ *
+ * ux2 (2026-12-10, Emre on the Duo's home-screen app) adds the touch rules of that round here, for the same reason:
+ * - the status bar is translucent over the mail: the ERP's solid status paint (.safe-paint--top, a white or beige band
+ *   as deep as the top inset) is off outside the native host, so the chat's glass head and the list's own head, which
+ *   pad by the inset, run under the bar edge to edge, as iOS apps do;
+ * - the open Duo held sideways with a chat open: the list steps back to 280 px, so the conversation gets the room
+ *   (it ends on the hinge again when no chat is open); the page's ground there is the chat's (#efe9e1 =
+ *   --em-c-ground), which Safari paints in the strip beside the conversation;
+ * - the open Duo upright is the stack (one pane); its tab bar keeps a phone's width, centred (440 at most).
  */
 const RULES = `
+:root[data-duo] body:has(app-mail-app:not([data-hosted])) .safe-paint--top{display:none}
+body:has(app-mail-app[data-layout=duo-side]){background:#efe9e1}
+:root[data-duo-open=up] app-mail-app[data-nav=tabs] app-mail-nav{left:max(16px,50% - 220px);right:max(16px,50% - 220px)}
+app-mail-frame[data-layout=duo-side][data-panes='2']{transition:grid-template-columns var(--em-t-push) var(--em-ease)}
+app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data-span=full]){grid-template-columns:280px minmax(0,1fr)}
+app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data-span=full])>.mf-list{padding-inline-end:0}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--mf-rail-w:0px;--em-sz-tab-bar:-8px}
 :root[data-side-strip] body:has(app-mail-app:not([data-hosted])) .safe-paint--side{display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted]) app-mail-nav{grid-area:auto;position:absolute;z-index:6;inset:24px 0 var(--safe-b) auto;width:var(--safe-r);height:auto}

@@ -173,3 +173,10 @@ app-inbox-chat .mb.is-new.mb--theirs > .mb__box { transform-origin: 0 100%; anim
   app-inbox-chat .mb.is-new > .mb__box { animation-name: mb-fade; }
   app-inbox-chat .mb.is-springing > .mb__box { transition: none; }
 }
+/* ux2: the globe by the tick (a mail in neither Dutch nor English): muted, the tick's size, a 44 px press area around it;
+   tinted (accent-deep) when a Dutch reading is kept. The meta itself lets presses through; the globe takes them. */
+app-inbox-chat .mb__globe { position: relative; display: grid; place-items: center; width: 14px; height: 14px; margin-left: 3px; padding: 0; border: 0;
+  background: none; color: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+app-inbox-chat .mb__globe::after { content: ''; position: absolute; inset: -15px; }
+app-inbox-chat .mb__globe.is-on { color: var(--em-c-accent-deep); }
+app-inbox-chat .mb__globe:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; border-radius: 50%; }

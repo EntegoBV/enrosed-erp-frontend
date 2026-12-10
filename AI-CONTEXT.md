@@ -7719,6 +7719,35 @@ an old server). Capability gates: `files` (Bestanden, type chips, date chip, /fi
   kept as fallback); a direction change reloads like a period change.
 - **Pose latch** (`duo-canvas.ts` FIELD): only text inputs and textareas latch; switches, boxes and buttons do not.
 - Budgets after the fix round: Initial 997.37 kB, mail shell 115.99 KiB.
+
+### Duo round after the UX round (ux2, 2026-12-10 late, `work/mail-r9/run/ux2/WEB.md`)
+
+Emre on the Duo's home-screen app, plus two points from the coordinator:
+- **Open pose by width** (`duo-canvas.ts duoOpenPose`): 860-960 wide is 'side', 640-674 wide (300 high or more) is 'up',
+  whatever the height; `data-compact-h` never with an open pose. A keyboard that shrinks the layout viewport (669 x ~600)
+  no longer reads as "no open pose". That was the white screen on unfolding: the folded writer sheet stayed open over
+  the whole unfolded page (stack), with the fix round's F1 lever painting html/body near-white, and the latch froze it.
+- **F1 lever removed** (writer-sheet.ts): html/body keep the chat's ground. The writer sheet also closes on any width
+  change and on an open pose; it opens only folded (`sheetable` needs no `data-duo-open`).
+- **The open Duo upright is the stack** (`MailLayout.state`: any open pose but 'side' is 'stack'; `duo-up` stays for
+  other upright touch windows 640-1023): one pane at a time, the tab bar 440 wide at most, centred.
+- **Status bar translucent over the mail** (touch rules in `ui/mail-strip.ts`, a lazy `<style>`): `.safe-paint--top` is
+  off outside the native host; the heads pad by the inset and run under the bar. On the open Duo sideways the body is
+  the chat's ground (Safari paints the strip with it), and with a chat open the list steps back to 280 px (transition
+  on the frame's columns; back on the hinge without a chat). index.html sets `black-translucent` on a Duo screen before
+  the app's script (the same sizes as duo-status-bar.ts).
+- **Claude on the open Duo** (touch): mode 'dialog'; claude-sheet.scss makes it one card in the middle, 600 wide, from the
+  top inset to the foot; the notes field is a textarea (`roomy`, 4 lines or more, Enter writes, Shift+Enter new line).
+- **Placeholder**: the empty field shows "Bericht" instead of "Antwoord: <onderwerp>" (`placeholderShown`); its label
+  and the reply are unchanged.
+- **Globe by the tick** (`InboxChat.globeOf`, bubble.scss `.mb__globe`): only for a mail whose words read as neither
+  Dutch nor English (chat-language's guess; none when unsure); a press is `flipDutch` (translate once, then flip
+  without a call); tinted when a Dutch reading exists; our own mail only with a kept Dutch reading; 44 px press area.
+- **ERP line in Claude's sheet** (`AiOptions.erpShared`, backend r9ux2/be): the switch shows what it shares, 12 px at
+  0.6; `[]` (no relation) hides the row; an older server keeps hasErpFacts. Defaults: answer and reworks ERP on,
+  Vertalen off (its own switch set `translate`; the reworks' set is remembered as `text2`, so the old off default of
+  `text` is not carried over).
+- Budgets: Initial 997.37 kB (unchanged), mail shell 118,779 bytes of 118,784 (116 KiB): 5 bytes left.
 ## Laadindeling en pakbon per pallet (2026-12-10)
 
 Emre: the pakbon must follow what is really on each pallet, marked on the pakbon screen or kept from 3D. His answers:

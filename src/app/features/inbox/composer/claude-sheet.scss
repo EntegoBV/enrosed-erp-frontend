@@ -69,3 +69,19 @@ app-mail-app .mx-sheet:has(.mx-sheet__body app-claude-sheet) .mx-sheet__head { m
    "Schrijven" stands at its foot, where the thumb is. */
 app-mail-app .mx-sheet.is-tall app-claude-sheet.mcs { display: flex; flex-direction: column; min-height: 100%; }
 app-mail-app .mx-sheet.is-tall app-claude-sheet .mcs__foot { margin-top: auto; }
+/* ux2 (2026-12-10, Emre: on the open Duo the sheet "hangt rechts" and its field stays small): on the open Duo with touch
+   Claude is a dialog (chat-composer's openClaude), drawn here as one card in the middle over both pages, from the top
+   inset to the foot, 600 wide at most. MailOverlay places a dialog on the page of its button; these rules win over that
+   (its inline left and width). The groups stand at the top, the notes field takes the room that is left (4 lines at
+   least), Schrijven stands at the foot. */
+:root[data-duo-open] app-mail-app:not(.mail--desk) .mx-sheet[data-mode='dialog']:has(.mx-sheet__body app-claude-sheet) {
+  top: calc(var(--safe-t, 0px) + 16px); bottom: calc(var(--safe-b, 0px) + 16px); right: 0; left: 0 !important; width: min(600px, 100% - 32px) !important;
+  max-height: none; margin: 0 auto; }
+:root[data-duo-open] app-mail-app.is-kb .mx-sheet[data-mode='dialog']:has(.mx-sheet__body app-claude-sheet) { bottom: 12px; }
+:root[data-duo-open] .mx-sheet[data-mode='dialog'] app-claude-sheet.mcs { display: flex; flex-direction: column; min-height: 100%; }
+:root[data-duo-open] .mx-sheet[data-mode='dialog'] app-claude-sheet .mcs__foot { margin-top: auto; border-radius: 0 0 var(--em-r-card) var(--em-r-card); }
+app-claude-sheet .mcs__hint--big { flex: 1 0 auto; height: auto; min-height: calc(4 * var(--em-lh-body) + 20px); max-height: 50%; padding: 10px var(--em-sp-12);
+  resize: none; font-size: var(--em-fs-body); line-height: var(--em-lh-body); }
+/* ux2: under "ERP-gegevens", what the switch shares (the server's erpShared), small and soft */
+app-claude-sheet .mcs__shared { display: block; margin-top: 1px; font-size: 12px; line-height: 16px; opacity: .6; }
+app-claude-sheet .mcs__sw:has(.mcs__shared) { padding-block: 6px; }

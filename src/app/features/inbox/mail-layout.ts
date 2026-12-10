@@ -29,17 +29,19 @@ export interface MailFrameReport {
  *
  * | state       | rule                                                                                         |
  * | duo-side    | DuoCanvas.pose() 'side' (the open Duo held sideways)                                         |
- * | duo-up      | DuoCanvas.pose() 'up', or a touch window 640-1023.98 px wide that is taller than wide         |
+ * | duo-up      | a touch window 640-1023.98 px wide that is taller than wide, not the open Duo                 |
  * | compact     | touch, landscape, under 500 px high, 540 px and wider (DuoCanvas.compact(), or the media query) |
  * | desk-wide   | DesktopViewport.active() and 1440 px and wider                                               |
  * | desk        | DesktopViewport.active() and 1280 px and wider                                               |
  * | laptop      | DesktopViewport.active() and 900 px and wider                                                |
- * | stack       | everything else: a phone, the folded Duo upright, a desk window under 900 px                 |
+ * | stack       | everything else: a phone, the folded Duo upright, the open Duo upright, a desk under 900 px   |
  *
  * A keyboard that shrinks the layout viewport (2026-12-10: the folded Duo upright 382 x 678 became 382 x 340, compact,
  * the left rail while answering) changes nothing: DuoCanvas holds its pose and compact while a text field is in use
  * at the same width (duo-canvas.ts `typing`), and the media query of compact needs 540 px, so the folded Duo upright
  * (382) is never compact. The state's other inputs are widths, which a keyboard does not change.
+ * The open Duo upright is the stack (ux2, 2026-12-10, Emre: two panes of 288 and 381 were cramped): one pane at a
+ * time, like a phone.
  * Derived: `panes` (2 for desk-wide, desk, laptop, duo-side, duo-up), `drawer` (beside on desk-wide and desk, over on
  * laptop, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter verstuurt"
  * when switched on).
@@ -73,7 +75,8 @@ export class MailLayout {
   readonly state: Signal<MailLayoutState> = computed(() => {
     const pose = this.canvas.pose();
     if (pose === 'side') return 'duo-side';
-    if (pose === 'up' || this.upright()) return 'duo-up';
+    if (pose) return 'stack';
+    if (this.upright()) return 'duo-up';
     if (this.canvas.compact() || this.low()) return 'compact';
     if (this.desktop.active()) {
       if (this.wide()) return 'desk-wide';

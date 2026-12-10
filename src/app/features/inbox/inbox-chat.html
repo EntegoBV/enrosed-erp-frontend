@@ -101,6 +101,7 @@
                 @let ours = item.side === 'ours';
                 @let mark = pend ? (pend.state === 'FAILED' ? 'alert' : pend.state === 'MAYBE_SENT' ? 'warn' : pend.state === 'SENT' ? 'tick' : 'clock') : ours ? 'tick' : null;
                 @let metaWords = (mail?.by ? mail.by + ', ' : '') + item.time;
+                @let globe = mail ? globeOf(mail.mail) : null;
                 <article class="mb" [attr.data-k]="item.key" [attr.data-mail]="mail?.mail.id ?? null" [attr.id]="mail ? 'm-' + mail.mail.id : null"
                          [class.mb--ours]="ours" [class.mb--theirs]="!ours" [class.is-first]="item.first" [class.is-last]="item.last" [class.is-carried]="item.carried"
                          [class.is-new]="arrived().has(item.key)" [class.is-marked]="!!mail && marked() === mail.mail.id" [class.is-clamped]="more"
@@ -151,17 +152,17 @@
                         expanded().has('to' + item.key) ? mail.toAll : mail.to }}</button>
                     }
                     @if (mail?.forwardLine; as line) {
-                      <p class="mb__fwd">{{ line }}@if (tail === 'fwd') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}</p>
+                      <p class="mb__fwd">{{ line }}@if (tail === 'fwd') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
                     }
                     @if (item.paragraphs.length) {
                       <!-- The greeting line and the sign-off are soft parts, the bubble's muted ink; a name joined to its closing is kept whole (thread-model's bubbleParagraphs). -->
                       <div class="mb__text">@for (para of item.paragraphs; track $index; let last = $last) {<p>@for (part of para; track $index) {@if (part.url) {<a
                         [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft" [class.mb__keep]="part.keep">{{
-                        part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}</p>}</div>
+                        part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>}</div>
                     }
                     @if (more) {
                       <p class="mb__line"><button class="mb__more" type="button" (click)="readMore(mail!, $any($event.currentTarget))">Lees meer</button>@if (tail === 'more') {<span
-                        class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}</p>
+                        class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
                     }
                     @if (caption && mail) {
                       <p class="mb__line mb__line--caption">
@@ -170,15 +171,22 @@
                           @case ('original') { <button class="mb__flip" type="button" (click)="flipDutch(mail.mail, $any($event.currentTarget).closest('.mb'))">Origineel · <u>vertaling</u></button> }
                           @default { <span class="mb__flip">Vertalen…</span> }
                         }
-                        @if (tail === 'caption') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span>}
+                        @if (tail === 'caption') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}
                       </p>
                     }
-                    @if (bare && !overPhoto) { <p class="mb__line"><span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}</span></p> }
+                    @if (bare && !overPhoto) { <p class="mb__line"><span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span></p> }
                     <span class="mb__meta">{{ metaWords }}@switch (mark) {
                       @case ('tick') { <app-mail-icon class="mb__mark mb__mark--tick" name="tick" [size]="14" /> }
                       @case ('clock') { <app-mail-icon class="mb__mark" name="clock" [size]="14" /> }
                       @case ('alert') { <app-mail-icon class="mb__mark mb__mark--bad" name="alert" [size]="14" /> }
                       @case ('warn') { <app-mail-icon class="mb__mark mb__mark--amber" name="warn" [size]="14" /> }
+                    }@if (globe && mail) {
+                      <!-- ux2 (Emre 2026-12-10): a mail in neither Dutch nor English: the globe by the tick shows it in Dutch, again shows the
+                           original; tinted when a Dutch reading is kept (no new call then). Not a pill (DECISIONS 4). -->
+                      <button class="mb__globe" type="button" [class.is-on]="globe === 'on'" [attr.aria-pressed]="dutchView(mail.mail).caption === 'dutch'"
+                              [attr.aria-label]="dutchView(mail.mail).caption === 'dutch' ? 'Origineel tonen' : 'In het Nederlands'"
+                              (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); flipDutch(mail.mail, $any($event.currentTarget).closest('.mb'))">
+                        <app-mail-icon name="globe" [size]="14" /></button>
                     }</span>
                     @if (mail && hover) {
                       <!-- A pointer: the chevron in the bubble's top corner and Beantwoorden beside it, on hover (reference 2.8). -->
