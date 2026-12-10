@@ -4595,6 +4595,23 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   of ≥ 3 earlier payments in 12 months; never a container counterparty), a card subscription in ≥ 3 of the last 4
   months without a vaste kost (opens the recurring sheet prefilled); at most 3, "Klopt zo" in
   `localStorage['enrosed.bank.oddities.dismissed']`.
+- Factuur zoeken in je mail + geen nieuwe kost zonder factuur (2026-12-10, `core/api/mail-invoices-api.ts` for the
+  backend's `/api/mail-invoices` status/search/file, `mail-invoice-state.ts` provided by CostsPage, `mail-invoice-cards.ts`).
+  Searching is a plain Gmail search (no AI) over his connected mailboxes; words from `mailWords` (pure: no numbers, legal
+  forms or bank words, ≤ 4, plus the first name glued): at a transaction the typed name, `BankAssistState.proposalFor`
+  merchant/party, the Aan wie in the bank text, the bank title and the counterparty (never a card line's holder); on a
+  cost its Aan wie and aliases; day = bank day or cost date. Entry points: "Zoek in mail" beside "Factuur of bon zelf
+  opladen" (card "Gevonden in je mail", ≤ 3 hits; only the best likely invoice of the transaction on screen is read by
+  itself, once; others "Lezen"; "Gebruiken" = `readForLine` with the file, exactly a drop); a cost without a document
+  (inspector Documenten, cost menu "Zoek in mail": "Toevoegen" = `attach` + `afterRowAttach`); "Facturen zoeken in
+  mail" (Transacties toolbar mail icon, phone ⋯, Vraagt aandacht links on "nog te koppelen" and "kosten zonder factuur
+  of bon"): ≤ 25 rows searched one by one, per row the best hit, "Gebruiken"/"Toevoegen" one at a time, never bulk.
+  `InvoiceReadingState.read` keeps readings per File, so a read card file is not sent twice. Rule in `cost-sheet.ts`: a
+  NEW cost needs a queued or attached file, a "Bonnetje zonder factuur" picked or "Klopt"-ed by hand (a prefilled one
+  shows unconfirmed via `regimeValue`), or `FinanceState.costStatementDocument` (Boeken als Bankkosten/Rente passes
+  `{ statement: true }` to `openCostFromBank`); else Boeken is off with the foot note and "Zoek in mail" (card in the
+  sheet, "Toevoegen" queues the file and reads it). Editing, the vaste kost sheet and a pending registration are exempt;
+  Dupliceren and a cost pattern need their file again.
 - `transaction-detail.ts` is a BankMovementPanel, so the old allocation
   state machine and its tests carry over. By status: Suggestie (Beste match
   with "Wat verandert", the old preview under "Details", other candidates,
