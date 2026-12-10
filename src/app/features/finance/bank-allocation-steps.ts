@@ -51,7 +51,7 @@ import { dayMonthYear, signedEur } from './finance-format';
                   </span></div>
               }
               <!-- Peppol is Belgian only: an own invoice or a receipt goes up here, as a new cost with this transaction (Emre, 2026-10-19). -->
-              <div class="bank-alloc-create"><div><b>Factuur of bon zelf opladen</b><p>Buiten Peppol, als pdf of foto</p></div><button class="btn" type="button" [disabled]="p.busy()" (click)="p.uploadOwnInvoice()">Opladen…</button></div>
+              <div class="bank-alloc-create"><div><b>Factuur of bon zelf opladen</b><p>Buiten Peppol, als pdf of foto</p></div><button class="btn" type="button" [disabled]="p.busy() || p.ownReading()" (click)="p.uploadOwnInvoice()">{{ p.ownReading() ? 'Lezen…' : 'Opladen…' }}</button></div>
             }
             <p class="fin-hint">Kies een factuur, uitgave of inkooptermijn die al in ENROSED staat. De bankbetaling wordt daarop afgepunt.</p>
             <label class="bank-alloc-search"><span>Zoek in ENROSED</span><input class="input" type="search" placeholder="Naam, factuur, datum of bedrag" [value]="p.localSearch()" (input)="p.localSearch.set($any($event.target).value)" /></label>

@@ -1,6 +1,7 @@
 import type { Currency, Payee, PurchaseDocument, PurchaseOrder, PurchaseOrderView } from '../../core/api/models';
 import type { SourcingApi } from '../../core/api/sourcing-api';
 import { invoiceDocumentKind } from '../purchasing/purchase-invoices';
+import { imageAsPdf } from '../../shared/image-to-pdf';
 import type { InvoiceSheetSubmit } from '../purchasing/purchase-invoice-sheet';
 
 /*
@@ -28,7 +29,8 @@ export async function saveContainerInvoice(sourcing: SourcingApi, orderId: numbe
   uploaded: (document: PurchaseDocument) => void): Promise<void> {
   let documentId = submission.body.documentId ?? null;
   if (submission.file) {
-    const document = await sourcing.addDocument(orderId, submission.file, invoiceDocumentKind(submission.body.payee), null, null);
+    /* A photo goes up as a one-page A4 PDF, as everywhere since 8efc0f15. */
+    const document = await sourcing.addDocument(orderId, await imageAsPdf(submission.file), invoiceDocumentKind(submission.body.payee), null, null);
     documentId = document.id;
     uploaded(document);
   }

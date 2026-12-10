@@ -40,3 +40,6 @@
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   .bank-history { margin-inline: var(--ios-inset); summary { min-height: 36px; align-content: center; } }
 }
+/* A read invoice at a transaction (2026-12-10): the drop hint over the desk detail, the recommendation's buttons. */
+.fin-txd--drop { position: relative; }
+.fin-txd__ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

@@ -49,6 +49,9 @@ import { FinanceTabbar } from './finance-tabbar';
 import { FinanceToolbar } from './finance-toolbar';
 import { InvoiceFinderState } from './invoice-finder-state';
 import { InvoiceMarkSheet } from './invoice-mark-sheet';
+import { ContainerInvoiceHost } from './container-invoice-host';
+import { InvoiceReadingState } from './invoice-reading-state';
+import { InvoiceBatchSheet, InvoiceReadingCard } from './invoice-reading-sheets';
 import { InvoicePreview } from './invoice-preview';
 import { InvoiceRegisterSheet } from './invoice-register-sheet';
 import { InvoicesPanel } from './invoices-panel';
@@ -79,7 +82,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
 @Component({
   selector: 'app-costs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState],
+  providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState, InvoiceReadingState],
   host: {
     id: 'finance-workspace', '(document:keydown)': 'onKey($event)',
     /* A bank-cost registration or bank link whose answer was lost waits for its retry in memory only, also with its sheet
@@ -90,7 +93,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     FinanceCreateMenu, FinanceInspector, PayablesPanel, ReceivablesPanel, BankPanel, CostList, ContainerPaymentsPanel,
     RecurringPanel, CostListsPanel, CostAnalysis, VatReturnPanel, CostSheet, RecurringSheet, BankAccountSheet, BankSheet, BankMovementSheet, PaySheet, AccountCheckSheet,
     AccountHistorySheet, AccountantPackageSheet, FinanceHelpSheet, CostPartySheet, FairSheet, TransactionDetail, BookAsSheet, ExactLinksSheet, UnbankedSheet,
-    ArchivedAccountsSheet, OdooSheet, BufferSheet, InvoicesPanel, InvoicePreview, InvoiceRegisterSheet, InvoiceMarkSheet],
+    ArchivedAccountsSheet, OdooSheet, BufferSheet, InvoicesPanel, InvoicePreview, InvoiceRegisterSheet, InvoiceMarkSheet, ContainerInvoiceHost, InvoiceReadingCard,
+    InvoiceBatchSheet],
   template: `
     @if (state.desk()) {
       <div class="wk-page fin-desk">
@@ -136,7 +140,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
             <!-- Facturen: the row of doc= beside the list; a transaction opened from one of its chips takes the aside first. -->
             <aside class="wk-inspector fin-insp-invoice" aria-label="Factuur"><app-invoice-preview layout="pane" /></aside>
           }
-          @if (dropping()) { <div class="wk-drop">Laat los om een kost met dit document te boeken</div> }
+          @if (dropping()) { <div class="wk-drop">{{ reading.available() ? 'Laat los: AI leest de factuur en vult alles in' : 'Laat los om een kost met dit document te boeken' }}</div> }
         </div>
         <app-finance-status-bar [text]="section()?.status() ?? ''" [selected]="selectedCount()" />
       </div>
@@ -215,6 +219,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
       }
     </ng-template>
 
+    <!-- Facturen lezen first: a popup opened from one of its rows stacks above it (later in the page); a transaction opened from it hides it. -->
+    @if (reading.batch().length && !reading.batchHidden()) { <app-invoice-batch-sheet /> }
     @if (phoneLine(); as target) {
       <app-transaction-detail [lineId]="target.id" [order]="lineOrder()" />
     } @else if (phoneInspector(); as target) {
@@ -231,6 +237,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     @if (finder.registering(); as row) { <app-invoice-register-sheet [row]="row" /> }
     @if (finder.marking(); as row) { <app-invoice-mark-sheet [row]="row" /> }
     @if (state.costDraft()) { <app-cost-sheet /> }
+    @if (reading.containerInvoice()) { <app-container-invoice-host /> }
+    <app-invoice-reading-card />
     @if (state.recurringDraft()) { <app-recurring-sheet /> }
     @if (state.costPartyDraft()) { <app-cost-party-sheet /> }
     @if (state.fairDraft()) { <app-fair-sheet /> }
@@ -260,6 +268,8 @@ export class CostsPage {
   /** Peppol/Odoo bills and Claude's picks for the suggestions: started with the page, so it works on every place of it. */
   private readonly match = inject(BankMatchState);
   readonly finder = inject(InvoiceFinderState);
+  /** Reading dropped invoices with Claude (2026-12-10): started with the page, so a photo from the home '+' is read too. */
+  readonly reading = inject(InvoiceReadingState);
   readonly ret = inject(WorkspaceReturn);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -510,9 +520,9 @@ export class CostsPage {
 
   /* ------------------------------------------------------- drag and drop */
 
+  /** Every place of Kosten & bank takes a dropped invoice (2026-12-10; before only Te betalen and Facturen & kosten). */
   private dropTarget(): boolean {
-    const { view, tab } = this.state.location();
-    return view === 'open' || (view === 'costs' && tab === 'company');
+    return true;
   }
 
   private carriesFiles(event: DragEvent): boolean {
@@ -538,7 +548,7 @@ export class CostsPage {
     if (!this.dropTarget() || !this.carriesFiles(event)) return;
     event.preventDefault();
     const files = [...(event.dataTransfer?.files ?? [])];
-    if (wasDropping && files.length) this.state.openCost(null, files);
+    if (wasDropping && files.length) void this.reading.handleFiles(files);
   }
 
   /* ------------------------------------------------------------ keyboard */
