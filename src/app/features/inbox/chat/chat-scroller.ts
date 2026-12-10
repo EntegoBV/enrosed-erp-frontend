@@ -79,7 +79,8 @@ export class ChatScroller {
     this.box.addEventListener('scroll', this.onScroll, { passive: true });
     this.observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => this.resized(entries));
     this.observer?.observe(this.thread);
-    this.observer?.observe(this.box);
+    /* The border box: a change of the box's padding (--mc-h, written in the observer's own round) is not a change of the box. */
+    this.observer?.observe(this.box, { box: 'border-box' });
     this.mark();
   }
 

@@ -439,8 +439,10 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
   const named = input.notice || writers.size > 1;
   const days: ThreadDay[] = [];
   let day: ThreadDay | null = null;
-  /* The bubble above (for runs and the reply strip): mails, pending sends, earlier mails and notes are bubbles; capsules and pills are not. */
+  /* The bubble directly above, for runs: anything else (a capsule, a pill, the marker, a new day) ends a run. */
   let above: { kind: 'mail' | 'pending' | 'earlier' | 'note'; thread: number | null; side: ThreadSide; who: string } | null = null;
+  /* The conversation of the last bubble, for the reply strip: capsules and pills do not count, a note belongs to none. */
+  let lastThread: number | null | undefined;
   let previousSubject: string | null = null;
   const seenThread = new Set<number>();
 
@@ -485,7 +487,8 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
       const target = open(note.at);
       const writer = !note.mine && note.by && note.by !== input.me ? ` · ${note.by}` : '';
       target.items.push({ kind: 'note', key: 'n' + note.id, note, caption: `${NOTE_LABEL[note.kind]}${writer}`, paragraphs: paragraphsOf(calm(note.body)), time: clockTime(note.at) });
-      above = { kind: 'note', thread: note.threadId, side: 'ours', who: '\u0000note' };
+      above = { kind: 'note', thread: null, side: 'ours', who: '\u0000note' };
+      lastThread = null;
       continue;
     }
     if (entry.pending) {
@@ -494,7 +497,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
       const text = calm(pend.body);
       const thread = pend.input.threadId ?? null;
       const answered = pend.input.replyToMessageId ? byId.get(pend.input.replyToMessageId) ?? null : null;
-      const reply: ReplyStrip | null = answered && above && above.thread !== answered.threadId
+      const reply: ReplyStrip | null = answered && lastThread !== undefined && lastThread !== answered.threadId
         ? { subject: bareSubject(answered.subject) || '(geen onderwerp)', words: firstWords(ownWords(answered).text), target: answered.id } : null;
       const item: PendingItem = {
         kind: 'pending', key: 'c' + pend.clientId, side: 'ours', first: true, last: true, carried: false, entry: pend, state: pend.state,
@@ -505,6 +508,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
       join(target, item, above, 'ours', '\u0000us');
       target.items.push(item);
       above = { kind: 'pending', thread, side: 'ours', who: '\u0000us' };
+      lastThread = thread;
       continue;
     }
     const mail = entry.mail!;
@@ -547,6 +551,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
         carried = true;
         earlierDrawn ||= part.index === 0;
         above = { kind: 'earlier', thread: mail.threadId, side, who: '\u0000earlier' };
+        lastThread = mail.threadId;
       }
     }
 
@@ -575,7 +580,8 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
         for (let at = input.mails.indexOf(mail) - 1; at >= 0; at--) if (input.mails[at].threadId === mail.threadId) { answered = input.mails[at]; break; }
       }
       const inOtherChat = !!first?.messageId && !!first.chatKey && first.chatKey !== chatKey;
-      const strip = !above || above.thread !== mail.threadId;
+      /* At the top of what is read in nothing is known above it: no strip (it would come and go with the older page). */
+      const strip = lastThread !== undefined && lastThread !== mail.threadId;
       if (strip && !inOtherChat) {
         if (answered) reply = { subject: bareSubject(answered.subject || mail.subject) || '(geen onderwerp)', words: firstWords(ownWords(answered).text), target: answered.id };
         else if (first && first.messageId && first.chatKey === chatKey) reply = { subject: bareSubject(first.subject || mail.subject) || '(geen onderwerp)', words: firstWords(calm(first.text)), target: first.messageId };
@@ -598,6 +604,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     if (card) {
       target.items.push(item);
       above = null;
+      lastThread = mail.threadId;
       continue;
     }
     join(target, item, carried ? null : above, side, who);
@@ -607,6 +614,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     }
     target.items.push(item);
     above = { kind: 'mail', thread: mail.threadId, side, who };
+    lastThread = mail.threadId;
   }
 
   /* The unread marker above the first incoming mail that was unread when the chat opened (only with something older above it). */

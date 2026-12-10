@@ -224,10 +224,10 @@
                 <div class="mt-cap" [attr.data-k]="item.key">
                   @if (item.route; as to) {
                     <a class="mt-cap__in" [routerLink]="to.path" [queryParams]="to.query" [attr.title]="'Openen in het ERP'">
-                      <app-mail-icon name="file" [size]="16" /><span class="mt-cap__words">@if (item.number) {<b>{{ item.number }}</b> }{{ item.words }}<span
+                      <app-mail-icon name="file" [size]="16" /><span class="mt-cap__words">@if (item.number) {<b>{{ item.number }}</b>}{{ item.number ? ' ' + item.words : item.words }}<span
                         class="mt-cap__time"> · {{ item.time }}</span>@if (item.state) {<b class="mt-cap__state">{{ item.state }}</b>}</span><app-mail-icon class="mt-cap__chev" name="forward" [size]="12" /></a>
                   } @else {
-                    <span class="mt-cap__in"><app-mail-icon name="file" [size]="16" /><span class="mt-cap__words">@if (item.number) {<b>{{ item.number }}</b> }{{ item.words }}<span
+                    <span class="mt-cap__in"><app-mail-icon name="file" [size]="16" /><span class="mt-cap__words">@if (item.number) {<b>{{ item.number }}</b>}{{ item.number ? ' ' + item.words : item.words }}<span
                       class="mt-cap__time"> · {{ item.time }}</span>@if (item.state) {<b class="mt-cap__state">{{ item.state }}</b>}</span></span>
                   }
                 </div>
