@@ -7390,7 +7390,10 @@ searched word.
 Pictures vs tiles: `MailMedia.pictured` (a picture refused for good becomes a tile). The scroll edge: a
 mask on `.mt-scroll` fades the conversation out under the writing row (from 6 px above the row to its middle; no blur).
 A long press slides `.mt-thread` (a transform, back when the menu closes) so the tray fits above the lifted bubble and
-the menu under it; a bubble taller than that is cut above the menu with a fade (`.mx-spot.is-cut`).
+the menu under it; a bubble taller than that is cut above the menu with a fade (`.mx-spot.is-cut`). It slides only as
+far as the tray or the menu needs, never down for the menu (`roomForMenu`'s shift is clamped at 0: a bubble with room
+under it stays put; it slid down by up to ~450 px before the release review, R1); inside the app the tray's room starts
+under the native bar (`--safe-t`), and MailOverlay never places a tray or a menu above `--safe-t` + 8 (F2).
 
 **Sending** (`data/mail-outbox.ts`): every send goes through `MailOutbox.enqueue`, the field is empty in the same frame,
 the bubble has a clock and the state line "Ongedaan maken · 10 s" under it; then one grey tick. Two transports per
@@ -7435,12 +7438,24 @@ through `inbox-body.ts`, the existing sandboxed frame:
 explicit descriptors per place, the web hides its own bars (`[data-hosted]` rules in `mail-frame.scss`). Release
 check (B1, M1): an old shell decodes no `children` and sends a parent row's own id; `pickMore` then opens its choices
 at the chat's right edge under the scroller's top padding (the web's "…" has no box there), and every
-`MailOverlay.menu` in host mode tells the host overlay(true) on open and overlay(false) once on every close (a pick, a
-press beside it, Esc, a turn, a NavigationStart, the layer or the owning chat going), starts no higher than
-`--safe-t` + 8 and keeps 8 off the side insets (the Duo's strip). A `/mail` page whose own descriptor sets `tabBar:
+`MailOverlay.menu` that answers a native item (`request.host`: those choices, Chats' "Toon alleen", Relaties'
+Selectie, Opvolgen's "Van wie", the card's Status from the native "…") tells the host overlay(true) on open and
+overlay(false) once on every close (a pick, a press beside it, Esc, a turn, a NavigationStart, the layer or the owning
+chat going). Menus the web opens itself (a bubble's long press, "+", Sjabloon, Vertaal naar, a row's) do not tell, as
+on production: the 6bd6f79 shell answers overlay(true) by hiding its tab bar (`WebScreen.tabBarHidden`), the web
+view's bottom inset then drops from 83 to 34 on a bars pose (the Duo open upright, a plain iPhone's lists) and a
+bottom-anchored chat slid under a menu placed once (release review F1). Every hosted menu, told or not, starts no
+higher than `--safe-t` + 8 and keeps 8 off the side insets (the Duo's strip); one that opens upward (`side: 'above'`)
+without room above or below stays as high as that allows instead of dropping over its own button (R2: "+" folded
+sideways). A `/mail` page whose own descriptor sets `tabBar:
 'hidden'` (a chat, a relation card, Instellingen) publishes no `workspaceTabs` (host-bridge-impl `compose`): the round-8
 shell 6bd6f79 reads "hidden + mail tabs" as the mail tab bar; a page without its own tabBar (the probe) keeps the
 contributed tabs (P10). Two panes in the app: the header's buttons are the native bar's, Zoek in chat keeps its own.
+Release check, ERP side: the workspace foot's "Terug naar …" ends in an ellipsis (`workspace-kit.scss`); the card a
+`Sheet` focuses on a touch screen draws no ring on every touch screen (`styles.scss`, `@media (pointer: coarse)`; it
+was host/Duo only, so a deep link such as `/customers?klant=64` in a phone browser drew Chrome's ring round the whole
+card); the sales document's facts may hyphenate (`hyphens: auto`, the page is `lang="nl"`: "584 verkoopeenheden" ran
+7 px past its cell on a phone and 16 on the open Duo, now "verkoopeenhe-den" in Chrome).
 
 **Budgets** (production, `run/web-frame/lazy-sizes.py`): nothing of mail is in the initial bundle (Initial total
 996.13 kB with the merged tree; the error budget is 1,000 kB: no mail file may be imported from an initial file, and
@@ -7454,7 +7469,10 @@ reader 33.6 kB and the gallery 12.5 kB; after web-polish's review round (the sig
 the whole bubble instead of "Lees meer", the kept name, the search hits) the `/mail` page 345.5, the others unchanged.
 After the release check's fixes (B1: MailOverlay tells the host and keeps hosted menus clear of its chrome; the toasts'
 side insets) the shell is 115.75 KiB, 0.75 over its cap (reported for the orchestrator's yes), the `/mail` page 345.9;
-Initial total 996.17 kB (the workspace foot's ellipsis, initial CSS).
+Initial total 996.17 kB (the workspace foot's ellipsis, initial CSS). After the release review's round (only host menus
+tell, the tray and upward menus under the bar, the long press clamp; P48 on every touch screen, initial CSS) the shell is
+115.77 KiB (still 0.77 over its cap, for the orchestrator's yes or a cap of 116), the `/mail` page 346.0, Relaties
+117.8, the card 74.3; Initial total 996.23 kB (styles 562.56).
 **The orchestrator accepts these lazy chunks over their design caps**
 (2026-12-10): the `/mail` page (cap 200 KiB), the reader with the gallery (cap 25 kB together), Instellingen (cap 72
 KiB) and "Nieuw bericht" (cap 18 KiB). The shell keeps its 115 KiB cap and the initial bundle its 996.13 kB: new mail
