@@ -148,6 +148,7 @@ export class InboxChat {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly composer = viewChild(ChatComposer);
   private readonly paneRef = viewChild.required<ElementRef<HTMLElement>>('pane');
+  private readonly headRef = viewChild.required<ElementRef<HTMLElement>>('head');
   private readonly boxRef = viewChild.required<ElementRef<HTMLElement>>('box');
   private readonly threadRef = viewChild.required<ElementRef<HTMLElement>>('thread');
 
@@ -456,7 +457,7 @@ export class InboxChat {
 
     afterNextRender(() => {
       this.scroller = new ChatScroller({
-        pane: this.paneRef().nativeElement, box: this.boxRef().nativeElement, thread: this.threadRef().nativeElement,
+        pane: this.paneRef().nativeElement, head: this.headRef().nativeElement, box: this.boxRef().nativeElement, thread: this.threadRef().nativeElement,
         items: '.mt-day > [data-k]', days: '.mt-day', older: '.mt-older',
       });
       this.scroller.onState((state) => {

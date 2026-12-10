@@ -5,7 +5,7 @@
 <!-- The chat pane (web-architecture 4.1): the ground and its pattern; the header and the writing row lie over the one
      scroller; the reader and the gallery lie over this pane only. -->
 <div class="mt" #pane [class.has-quiet]="!!quiet()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
-  <header class="mt-head">
+  <header class="mt-head" #head>
     @if (onePane()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
     }

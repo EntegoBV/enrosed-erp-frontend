@@ -31,6 +31,8 @@ export interface ScrollerState {
 export interface ScrollerParts {
   /** The chat pane: --mc-h is written on it. */
   pane: HTMLElement;
+  /** The header that lies over the box: a change of its height is a change of the layout. */
+  head: HTMLElement;
   /** .mt-scroll */
   box: HTMLElement;
   /** .mt-thread, the box's one child. */
@@ -48,6 +50,8 @@ const PINNED_PX = 48;
 const HEAD_GAP = 8;
 /** How long after the last scroll event the box still counts as scrolling (a stuck day pill fades after it). */
 const SCROLLING_MS = 1000;
+/** A layout change arrives in a few rounds (the viewport, then its insets, then the classes): within this time after one, every change keeps the first item in sight. */
+const TURN_MS = 400;
 
 export class ChatScroller {
   private readonly pane: HTMLElement;
@@ -64,6 +68,13 @@ export class ChatScroller {
   private heldFrame = 0;
   private isPinned = true;
   private isFar = false;
+  /** The box's width and height and the header's height at the last round. */
+  private width = -1;
+  private height = -1;
+  private headHeight = -1;
+  private threadHeight = -1;
+  /** Until when (performance.now()) a layout change is still arriving. */
+  private turnUntil = 0;
   private stuck: Element | null = null;
   private list: NodeListOf<Element> | null = null;
   private sections: NodeListOf<Element> | null = null;
@@ -78,9 +89,11 @@ export class ChatScroller {
     this.thread = parts.thread;
     this.box.addEventListener('scroll', this.onScroll, { passive: true });
     this.observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => this.resized(entries));
-    this.observer?.observe(this.thread);
-    /* The border box: a change of the box's padding (--mc-h, written in the observer's own round) is not a change of the box. */
+    /* Border boxes: a change of the box's padding (--mc-h, written in the observer's own round) is not a change of the box,
+       and a row whose padding changes (the bottom inset) is a change of the row. */
+    this.observer?.observe(this.thread, { box: 'border-box' });
     this.observer?.observe(this.box, { box: 'border-box' });
+    this.observer?.observe(parts.head, { box: 'border-box' });
     this.mark();
   }
 
@@ -89,7 +102,7 @@ export class ChatScroller {
     if (bar === this.bar) return;
     if (this.bar) this.observer?.unobserve(this.bar);
     this.bar = bar;
-    if (bar) this.observer?.observe(bar);
+    if (bar) this.observer?.observe(bar, { box: 'border-box' });
     else this.pane.style.setProperty('--mc-h', '0px');
   }
 
@@ -187,27 +200,63 @@ export class ChatScroller {
     this.box.classList.add('is-scrolling');
     clearTimeout(this.scrolling);
     this.scrolling = setTimeout(() => this.box.classList.remove('is-scrolling'), SCROLLING_MS);
+    /* A scroll event can come after the layout changed and before the observer's round of that change (a programmatic
+       scroll of the round before): the records would then be taken from a place nobody put the reader in. The round
+       that is due takes them, after it put the reader back. */
+    if (this.pendingRound()) return;
     this.mark();
   };
+
+  /** Whether a size the observer watches changed since its last round (its round for that change is still to come). */
+  private pendingRound(): boolean {
+    if (this.threadHeight < 0) return false;
+    const off = (a: number, b: number): boolean => b >= 0 && Math.abs(a - b) >= 1;
+    return off(this.thread.getBoundingClientRect().height, this.threadHeight) || off(this.box.getBoundingClientRect().width, this.width)
+      || off(this.parts.head.getBoundingClientRect().height, this.headHeight);
+  }
 
   private resized(entries: ResizeObserverEntry[]): void {
     if (this.destroyed) return;
     let grew = false;
+    let turned = false;
+    let taller = false;
+    let headed = false;
     for (const entry of entries) {
+      const size = entry.borderBoxSize?.[0];
+      const rect = size ? null : entry.target.getBoundingClientRect();
+      const block = Math.round(size?.blockSize ?? rect!.height);
       if (entry.target === this.bar) {
-        const size = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
-        this.pane.style.setProperty('--mc-h', `${Math.round(size)}px`);
+        this.pane.style.setProperty('--mc-h', `${block}px`);
       } else if (entry.target === this.thread) {
         grew = true;
+        this.threadHeight = size?.blockSize ?? rect!.height;
         this.invalidate();
+      } else if (entry.target === this.box) {
+        const width = Math.round(size?.inlineSize ?? rect!.width);
+        turned ||= this.width >= 0 && width !== this.width;
+        taller ||= this.height >= 0 && block !== this.height;
+        this.width = width;
+        this.height = block;
+      } else if (entry.target === this.parts.head) {
+        headed ||= this.headHeight >= 0 && block !== this.headHeight;
+        this.headHeight = block;
       }
     }
+    /* A new width (a turn, a fold, a layout state, the drawer) or a new header re-lays everything out: the reader keeps the
+       first item in sight, through every round of the change. A new height alone (a keyboard, a browser bar, with the
+       header that goes with a keyboard in compact) keeps the distance to the end, as WhatsApp does. */
+    const now = performance.now();
+    if (turned || (headed && !taller)) this.turnUntil = now + TURN_MS;
+    if (now < this.turnUntil) grew = true;
     const keep = this.held ?? (this.isPinned ? null : this.anchor);
     const was = this.held ? this.heldTop : this.anchorTop;
     if (grew && keep?.isConnected) {
       const moved = keep.getBoundingClientRect().top - (this.headLine() + was);
       /* Same frame: nothing is painted in between. */
       if (Math.abs(moved) >= 0.5) this.box.scrollBy({ top: moved, behavior: 'instant' as ScrollBehavior });
+      trace('keep', { keep: (keep as HTMLElement).dataset?.['k'], was, moved: Math.round(moved * 10) / 10 });
+    } else if (grew) {
+      trace('grew', { pinned: this.isPinned, keep: !!keep });
     }
     if (grew) this.held = null;
     this.mark();
@@ -247,6 +296,7 @@ export class ChatScroller {
     }
     this.anchor = found >= 0 ? items[found] : null;
     this.anchorTop = this.anchor ? this.anchor.getBoundingClientRect().top - line : 0;
+    trace('mark', { k: (this.anchor as HTMLElement | null)?.dataset?.['k'], top: Math.round(this.anchorTop * 10) / 10, pinned: this.isPinned });
     const days = (this.sections ??= this.thread.querySelectorAll(this.parts.days));
     let stuck: Element | null = null;
     for (let at = days.length - 1; at >= 0; at--) {
@@ -270,4 +320,10 @@ export class ChatScroller {
   }
 
   private lastPinned = true;
+}
+
+/* TEMPORARY (web-chat look): a trace of the scroller's records when window.__mtTrace is an array. */
+function trace(what: string, data: Record<string, unknown>): void {
+  const sink = (globalThis as { __mtTrace?: unknown[] }).__mtTrace;
+  if (Array.isArray(sink)) sink.push({ what, t: Math.round(performance.now()), ...data });
 }
