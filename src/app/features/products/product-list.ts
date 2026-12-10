@@ -436,7 +436,8 @@ interface ProductSwipe {
     <a class="fab" routerLink="/products/new">+ Product</a>
 
     @if (photoExportOpen()) {
-      <app-photo-export-sheet [availableProducts]="!loading() && !loadError() ? products() : null" (closed)="photoExportOpen.set(false)" />
+      <app-photo-export-sheet [availableProducts]="!loading() && !loadError() ? products() : null"
+                              [availableFamilies]="!familyLoading() && !familyLoadError() ? families() : null" (closed)="photoExportOpen.set(false)" />
     }
     @if (deskMenu(); as menu) {
       <app-context-menu [title]="menu.title" [anchor]="menu.at" [items]="menu.items" (pick)="pickDeskMenu($event)" (closed)="deskMenu.set(null)" />
