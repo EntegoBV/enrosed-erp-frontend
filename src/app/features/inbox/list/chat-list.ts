@@ -183,7 +183,8 @@ export class ChatRows {
     row.classList.add('is-hover');
     const found = this.rowOf(row);
     const group = this.hover().nativeElement;
-    group.style.top = `${row.offsetTop}px`;
+    /* At the row's preview lines (where the count stands): the row's own offset plus its second line's. */
+    group.style.top = `${row.offsetTop + (row.querySelector<HTMLElement>('.ml-bot')?.offsetTop ?? 0)}px`;
     group.classList.add('is-on');
     group.classList.toggle('is-current', row.classList.contains('is-current'));
     const archived = !!found?.archived;

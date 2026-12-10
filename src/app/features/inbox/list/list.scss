@@ -11,7 +11,7 @@
    the open Duo upright 12 side padding, mark 44, gap 10 (SPEC 2.5) */
 app-mail-chat-list { display: contents; --ml-h: var(--em-sz-row); --ml-m: var(--em-sz-mark-list); --ml-mf: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
   --ml-gap: var(--em-sz-row-gap); --ml-n: 2; --ml-l1: var(--em-lh-name);
-  --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--ml-n) * var(--em-lh-sub)) / 2); }
+ }
 /* The type roles the place uses (SPEC 1.2) as shorthands, on the place (the list's and the drawer's ancestor): name 600,
    sub 400, caption 600. Resolved there, so the desk's sizes (app-mail-app.mail--desk) arrive. */
 app-inbox-page { --ml-f-name: 600 var(--em-fs-name)/var(--em-lh-name) var(--em-font); --ml-f-sub: 400 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
@@ -63,7 +63,7 @@ app-mail-chat-list .ml-chips { position: sticky; top: 0; z-index: 2; background:
    the time on its baseline, two preview lines (one in compact), the count at the right of line 1; a hairline from x 80;
    the open chat a soft-accent tint inset 8 / 1 with radius 12 (its own and the one above it hide their hairline) */
 app-mail-chat-list .ml-rows { display: block; position: relative; }
-app-mail-chat-list .ml-row { position: relative; display: grid; grid-template-columns: var(--ml-m) minmax(0, 1fr);
+app-mail-chat-list .ml-row { --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--ml-n) * var(--em-lh-sub)) / 2); position: relative; display: grid; grid-template-columns: var(--ml-m) minmax(0, 1fr);
   grid-template-rows: var(--ml-pt) var(--ml-l1) auto 1fr;
   column-gap: var(--ml-gap); height: var(--ml-h); padding: 0 var(--ml-pad); background: var(--em-c-surface); color: var(--em-c-ink); text-decoration: none;
   content-visibility: auto; contain-intrinsic-block-size: auto var(--ml-h); -webkit-touch-callout: none; touch-action: pan-y; outline: 0; }
@@ -121,7 +121,7 @@ app-mail-chat-list .ml-row--hit .ml-name { font-size: var(--em-fs-sub); }
 /* ---- the pointer's hover group (6.6): one per list, laid at the hovered row's end over its preview lines; the count gives way */
 app-mail-chat-list .ml-hover { position: absolute; z-index: 2; top: 0; right: 8px; display: none; align-items: center; gap: 2px;
   padding-right: max(0px, var(--ml-pad) - 14px);
-  height: calc(var(--ml-n) * var(--em-lh-sub)); margin-top: calc(var(--ml-pt) + var(--ml-l1));
+  height: calc(var(--ml-n) * var(--em-lh-sub));
   padding-left: 20px; --ml-tint: color-mix(in srgb, var(--em-c-ink) 4%, var(--em-c-surface));
   background: linear-gradient(90deg, transparent, var(--ml-tint) 18px); }
 app-mail-chat-list .ml-hover.is-current { --ml-tint: var(--em-c-accent-soft); }
