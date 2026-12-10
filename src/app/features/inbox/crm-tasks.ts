@@ -219,7 +219,7 @@ export class CrmTasks {
   hostAction(event: HostActionEvent): void {
     switch (event.id) {
       case 'add': this.add(); break;
-      case 'owner': void this.overlay.menu({ items: this.ownerItems(), anchor: { x: 24, y: 96 }, title: 'Van wie' }).then((id) => id && this.pickOwner(id)); break;
+      case 'owner': void this.overlay.menu({ items: this.ownerItems(), anchor: { x: 24, y: 96 }, title: 'Van wie', host: true }).then((id) => id && this.pickOwner(id)); break;
       case 'owner:ME': this.setOwner('ME'); break;
       case 'owner:ALL': this.setOwner('ALL'); break;
       case 'done': this.toggleDone(); break;

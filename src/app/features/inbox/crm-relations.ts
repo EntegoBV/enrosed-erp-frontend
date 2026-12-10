@@ -469,7 +469,7 @@ export class CrmRelations {
   /** The head's Selectie (rail) or "…" (no rail), at its button; the host's Selectie (a host without submenus) at a point. */
   async openSelect(event: Event | null): Promise<void> {
     const anchor = (event?.currentTarget as Element | null) ?? { x: 24, y: 96 };
-    const id = await this.overlay.menu({ items: event ? this.menuItems() : this.selectionItems(), anchor, title: 'Selectie en volgorde', align: 'start' });
+    const id = await this.overlay.menu({ items: event ? this.menuItems() : this.selectionItems(), anchor, title: 'Selectie en volgorde', align: 'start', host: !event });
     if (id) this.pickFilter(id);
   }
 
@@ -531,7 +531,7 @@ export class CrmRelations {
       if (data && card.canMail(data)) card.mail(data);
       return;
     }
-    card.pickMore(event.id);
+    card.pickMore(event.id, true);
   }
 
   /** The split's native items: compose and refresh for both columns, Selectie and the list's own rows, the rest is the open card's. */

@@ -1235,7 +1235,7 @@ export class InboxChat {
     if (!detail) return;
     const parent = this.moreItems().find((item) => item.id === id && !!item.children?.length);
     if (parent) {
-      void this.chooseMore({ items: parent.children ?? [], anchor: this.moreAnchor(), title: parent.label, align: 'end' });
+      void this.chooseMore({ items: parent.children ?? [], anchor: this.moreAnchor(), title: parent.label, align: 'end', host: true });
       return;
     }
     if (id === 'archive') void this.archive();
@@ -1718,7 +1718,9 @@ export class InboxChat {
    * A lifted bubble gets its tray above and its menu under it (reference 2.19). The conversation slides up just as far
    * as the menu needs under the bubble (the newest bubble cannot scroll any higher), never so far that the bubble's top
    * leaves the band under the header and the tray; a bubble taller than that keeps its top in sight and the menu lies
-   * over its foot (the overlay cuts the lift off there with a fade). Returns how the conversation slides back.
+   * over its foot (the overlay cuts the lift off there with a fade). A bubble with room enough stays where it is. Inside
+   * the native app the tray's room starts under the native bar (the top inset): the bar is the host's, not the web's.
+   * Returns how the conversation slides back.
    */
   private async roomForMenu(lift: Element, tray: boolean, rows: number): Promise<(() => void) | null> {
     const scroller = this.scroller;
@@ -1731,11 +1733,13 @@ export class InboxChat {
     /* The menu's rows, its 6 px padding above and below, its 1 px edge and 2 px to spare. */
     const menu = Math.min(rows, 7) * row + 16;
     const sight = scroller.sight();
-    const top = Math.max(sight.top, box.top + 8 + (tray ? 56 : 0));
+    const hostTop = this.layout.hosted ? parseFloat(style.getPropertyValue('--safe-t')) || 0 : 0;
+    const top = Math.max(sight.top, box.top + 8 + hostTop + (tray ? 56 : 0));
     const bottom = Math.min(sight.bottom, box.bottom - 16 - menu);
-    /* Down when the bubble's top stands under the tray's room (a header lower than the tray is tall), else up for the menu. */
+    /* Down when the bubble's top stands under the tray's room (a header lower than the tray is tall), else up for the
+       menu, never down for it (a bubble whose foot has room already: release review R1). */
     const down = top - rect.top;
-    const shift = Math.round(down > 0 ? -down : Math.min(rect.bottom - bottom, rect.top - top));
+    const shift = Math.round(down > 0 ? -down : Math.max(0, Math.min(rect.bottom - bottom, rect.top - top)));
     if (Math.abs(shift) < 1) return null;
     const thread = this.threadRef().nativeElement;
     const time = parseFloat(style.getPropertyValue('--em-t-quick')) || 160;

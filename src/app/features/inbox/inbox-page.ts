@@ -1301,7 +1301,7 @@ export class InboxPage {
 
   /** The host's 'Toon alleen' (inside the native app the menu is native). */
   openFilter(_event: Event | null): void {
-    void this.overlay.menu({ items: this.filterItems(), anchor: { x: 24, y: 96 }, title: 'Toon alleen' }).then((id) => { if (id) this.pickFilter(id); });
+    void this.overlay.menu({ items: this.filterItems(), anchor: { x: 24, y: 96 }, title: 'Toon alleen', host: true }).then((id) => { if (id) this.pickFilter(id); });
   }
 
   /** What the list can be narrowed to, the chosen ones ticked: the kinds, and the mailboxes when there are several. */

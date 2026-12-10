@@ -38,6 +38,12 @@ export interface MailMenuRequest {
   lift?: Element | null;
   /** Touch quick actions: a capsule of up to five 40 px buttons above the anchor (web-architecture 4.9). */
   tray?: MailMenuItem[];
+  /**
+   * The menu answers a native item (a host that draws no submenus sent a parent row's id): inside the native app the
+   * host hears overlay(true) while it is open (release B1). A menu the web opens itself does not tell, as on
+   * production: the shell then hides its tab bar, the bottom inset shrinks and the page slides under a placed menu.
+   */
+  host?: boolean;
 }
 
 export interface MailSheetOptions {
@@ -102,9 +108,10 @@ const dragCloses = (dy: number, speed: number): boolean => dy > DRAG_CLOSE_PX ||
  *   seven rows before it scrolls. On the open Duo held sideways it opens in the page of its anchor.
  * - `sheet(template, options)`: the caller's template in a popover (anchored, pointer), a half sheet (touch, from the
  *   foot), or a dialog (a desk); `auto` picks popover or half by the pointer. On touch the host hears overlay(true).
- * Inside the native app every menu tells the host too (release B1): overlay(true) when it opens, overlay(false) once
- * when it closes, whichever way (a pick, a press beside it, Esc, a turn, a navigation, the layer going); its bar, strip
- * and tab bar give way meanwhile, and no menu starts under the native bar or the Duo's strip (hostInsets).
+ * Inside the native app a menu that answers a native item (`request.host`) tells the host too (release B1):
+ * overlay(true) when it opens, overlay(false) once when it closes, whichever way (a pick, a press beside it, Esc, a
+ * turn, a navigation, the layer going); its bar items, strip and tab bar give way meanwhile. No menu or tray starts
+ * under the native bar or the Duo's strip (hostInsets), told or not.
  * The ERP's app-sheet stays for the existing forms and is not routed through here.
  */
 @Injectable({ providedIn: 'root' })
@@ -134,7 +141,7 @@ export class MailOverlay {
     this.closeMenu(null);
     return new Promise<string | null>((resolve) => {
       request.lift?.classList.add('is-lifted');
-      const told = this.bridge.present;
+      const told = this.bridge.present && !!request.host;
       if (told) this.bridge.overlay(true);
       this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer(), keys: this.lastWasKey, told });
     });
@@ -581,13 +588,15 @@ export class MailOverlays {
     const align = open.request.align ?? (pointLike ? 'start' : (at.left + at.right) / 2 > (minX + maxX) / 2 ? 'end' : 'start');
     let x = align === 'end' ? at.right - width : at.left;
     x = Math.min(Math.max(x, minX), Math.max(minX, maxX - width));
+    /* The highest a menu or the tray may start: 8 under the layer's top, inside the native app 8 under its bar. */
+    const top = 8 + this.hostInsets().top;
     /* The touch tray (4.9): 8 above the lifted element; a menu that has no room under the element goes above the tray. */
     const tray = root.querySelector<HTMLElement>('.mx-tray');
     let trayTop: number | null = null;
     if (tray) {
       const trayWidth = tray.offsetWidth;
       const tx = Math.min(Math.max(at.left, minX), Math.max(minX, maxX - trayWidth));
-      trayTop = Math.max(8, at.top - 8 - tray.offsetHeight);
+      trayTop = Math.max(top, at.top - 8 - tray.offsetHeight);
       tray.style.left = `${Math.round(tx)}px`;
       tray.style.top = `${Math.round(trayTop)}px`;
       tray.classList.add('is-placed');
@@ -595,10 +604,11 @@ export class MailOverlays {
     const gap = tray ? 8 : pointLike ? 2 : 6;
     const below = at.bottom + gap;
     const above = (trayTop !== null ? trayTop - 8 : at.top - gap) - height;
-    const wantAbove = open.request.side === 'above';
-    /* The highest a menu may start: 8 under the layer's top, inside the native app 8 under its bar. */
-    const top = 8 + this.hostInsets().top;
-    let y = wantAbove ? (above >= top ? above : below) : below + height <= box.height - 8 ? below : above >= top ? above : Math.max(top, box.height - 8 - height);
+    const fitsBelow = below + height <= box.height - 8;
+    /* Where neither side has room: a menu that opens upward stays as high as it may (over as little of its button as it
+       can), one that opens downward as low as it may. */
+    let y = open.request.side === 'above' ? (above >= top ? above : fitsBelow ? below : top)
+      : fitsBelow ? below : above >= top ? above : Math.max(top, box.height - 8 - height);
     y = Math.max(top, Math.min(y, box.height - 8 - height));
     const fromAbove = y >= at.bottom;
     menu.style.left = `${Math.round(x)}px`;

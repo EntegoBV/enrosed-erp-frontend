@@ -584,7 +584,8 @@ export class CrmCard {
     return items;
   }
 
-  pickMore(id: string): void {
+  /** A row of the card's "…" (its own menu, or the native bar's: `host`, whose Status choices then tell the host). */
+  pickMore(id: string, host = false): void {
     const card = this.card();
     if (!card) return;
     if (id === 'call') this.addNote('CALL');
@@ -592,7 +593,7 @@ export class CrmCard {
     else if (id === 'brief') void this.brief();
     else if (id === 'whatsapp' && card.phone) window.open(this.whatsapp(card.phone), '_blank', 'noopener');
     else if (id === 'tags') this.tagSheet.set(true);
-    else if (id === 'status') void this.openStatus(null);
+    else if (id === 'status') void this.openStatus(null, host);
     else if (id === 'convert') void this.makeCustomer(card);
     else if (id === 'chat') this.openChat(card);
     else if (id === 'relations') void this.router.navigate(relationLink(card.type, card.id));
@@ -621,11 +622,11 @@ export class CrmCard {
   /* ------------------------------------------------------------ status, labels, briefing */
 
   /** A customer's status, one press away: the ERP's own five, at the pill (or, from the menu, at the pill too). */
-  async openStatus(event: Event | null): Promise<void> {
+  async openStatus(event: Event | null, host = false): Promise<void> {
     const card = this.card();
     if (!card || card.type !== 'CUSTOMER' || this.busy()) return;
     const anchor = (event?.currentTarget as Element | null) ?? this.pill()?.nativeElement ?? { x: 24, y: 160 };
-    const id = await this.overlay.menu({ items: this.statusItems(), anchor, title: 'Status' });
+    const id = await this.overlay.menu({ items: this.statusItems(), anchor, title: 'Status', host });
     if (id) void this.pickStatus(id);
   }
 
