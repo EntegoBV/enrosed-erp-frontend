@@ -1,0 +1,182 @@
+/* ==========================================================================
+   Enrosed Mail, round 9: a bubble (web-architecture 4.4, 4.9, 4.10; reference 2.8-2.11, 2.13, 2.15-2.17, 2.19, 2.24).
+   Carried by InboxChat (encapsulation off); every selector starts with app-inbox-chat. Solid: nothing here is blurred.
+   Sizes: padding 8 x 12, body type, one line 36 desk / 38 touch, two lines 56 / 60; runs 2 apart, 12 between runs; one
+   tail on the last bubble of a run; the meta (time, tick) inside at the bottom right, the last line keeping its room.
+   ========================================================================== */
+@use '../ui/styles/mail-glass' as *;
+
+app-inbox-chat .mb { position: relative; display: flex; flex-direction: column; align-items: flex-start; margin-top: var(--em-sz-run-break); }
+app-inbox-chat .mb--ours { align-items: flex-end; }
+app-inbox-chat .mb:is(:not(.is-first), .is-carried) { margin-top: var(--em-sz-run-gap); }
+app-inbox-chat .mt-unread + .mb { margin-top: 8px; }
+
+app-inbox-chat .mb__box { position: relative; display: block; max-width: min(var(--em-sz-bubble-max), 100% - var(--em-sz-bubble-side-room), var(--em-sz-bubble-max-pct) + var(--em-sz-bubble-max-add));
+  padding: var(--em-sz-bubble-pad-y) var(--em-sz-bubble-pad-x); border: 0; border-radius: var(--em-r-bubble); background: var(--em-c-bubble-theirs);
+  box-shadow: var(--em-sh-bubble); color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); text-align: left;
+  overflow-wrap: anywhere; transition: transform var(--em-t-press) ease-out, box-shadow var(--em-t-quick) var(--em-ease); }
+app-inbox-chat .mb--ours > .mb__box { background: var(--em-c-bubble-ours); }
+/* Joined corners on the sender's side; the corner under the tail too. */
+app-inbox-chat .mb--theirs:not(.mb--earlier, .mb--card) > .mb__box { border-bottom-left-radius: var(--em-r-bubble-join); }
+app-inbox-chat .mb--theirs:not(.is-first):not(.mb--earlier, .mb--card) > .mb__box { border-top-left-radius: var(--em-r-bubble-join); }
+app-inbox-chat .mb--ours:not(.mb--note, .mb--earlier) > .mb__box { border-bottom-right-radius: var(--em-r-bubble-join); }
+app-inbox-chat .mb--ours:not(.is-first):not(.mb--note, .mb--earlier) > .mb__box { border-top-right-radius: var(--em-r-bubble-join); }
+/* The one tail of a run: a 10 x 10 box, 5 outside, same paint, no shadow. */
+app-inbox-chat .mb.is-last:not(.mb--note, .mb--earlier, .mb--card) > .mb__box::after { content: ''; position: absolute; bottom: 0; width: calc(2 * var(--em-sz-tail-out));
+  height: var(--em-sz-tail-height); background: inherit; pointer-events: none; }
+app-inbox-chat .mb--theirs.is-last > .mb__box::after { left: calc(-1 * var(--em-sz-tail-out)); clip-path: var(--em-tail-theirs); }
+app-inbox-chat .mb--ours.is-last > .mb__box::after { right: calc(-1 * var(--em-sz-tail-out)); clip-path: var(--em-tail-ours); }
+
+/* ---- the parts, top to bottom: name, reply strip, files and pictures, subject, recipients, text, captions, meta */
+app-inbox-chat .mb__name { display: block; color: hsl(var(--em-hue, 162) 50% 28%); font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-inbox-chat :is(.mb__reply, .mb__file, .mb__photos) { width: calc(100% + 2 * (var(--em-sz-bubble-pad-x) - var(--em-sz-bubble-inset)));
+  margin: 0 calc(var(--em-sz-bubble-inset) - var(--em-sz-bubble-pad-x)) 6px; border-radius: var(--em-r-inner); }
+app-inbox-chat .mb__box > :is(.mb__reply, .mb__file, .mb__files, .mb__photos):first-child { margin-top: calc(var(--em-sz-bubble-inset) - var(--em-sz-bubble-pad-y)); }
+app-inbox-chat .mb__reply { position: relative; display: block; overflow: hidden; padding: var(--em-sz-strip-pad-y) var(--em-sz-strip-pad-x) var(--em-sz-strip-pad-y)
+  calc(var(--em-sz-strip-pad-x) + var(--em-sz-strip-bar)); border: 0; background: var(--em-c-tile-on-theirs); color: var(--em-c-ink2);
+  font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); text-align: left; cursor: pointer; transition: background-color var(--em-t-quick) var(--em-ease); }
+app-inbox-chat .mb__reply::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--em-sz-strip-bar); background: var(--em-c-accent); }
+app-inbox-chat .mb__reply :is(b, span) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+app-inbox-chat .mb__reply b { color: var(--em-c-accent-deep); font-weight: var(--em-fw-semibold); }
+app-inbox-chat .mb--ours :is(.mb__reply, .mb__file) { background: var(--em-c-tile-on-ours); }
+
+app-inbox-chat .mb__files { margin: 0 0 6px; padding: 0; list-style: none; }
+app-inbox-chat .mb__files li + li { margin-top: 2px; }
+app-inbox-chat .mb__file { display: flex; align-items: center; gap: 10px; min-width: min(220px, 100%); min-height: var(--em-sz-doc-tile); padding: 6px 12px 6px 10px; border: 0;
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+app-inbox-chat .mb__files .mb__file { margin-bottom: 0; }
+app-inbox-chat .mb__file-mark { display: grid; place-items: center; flex: none; width: var(--em-sz-doc-icon); height: var(--em-sz-doc-icon); border-radius: 8px;
+  background: var(--em-c-surface); color: var(--em-c-ink2); }
+app-inbox-chat .mb__file-mark.is-pdf { color: var(--em-c-danger); }
+app-inbox-chat .mb__file-text { display: grid; flex: 1; min-width: 0; }
+app-inbox-chat .mb__file-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-inbox-chat .mb__file-text small { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); }
+app-inbox-chat .mb--ours .mb__file-text small { color: var(--em-c-meta-ours); }
+app-inbox-chat .mb__file-get { flex: none; color: var(--em-c-ink2); opacity: 0; transition: opacity var(--em-t-quick) var(--em-ease); }
+
+app-inbox-chat .mb.has-photos > .mb__box { width: calc(var(--em-sz-media-grid) + 2 * var(--em-sz-bubble-inset)); }
+app-inbox-chat .mb.has-photos:has(.mb__photos[data-n='1']) > .mb__box { width: calc(var(--em-sz-photo-max) + 2 * var(--em-sz-bubble-inset)); }
+app-inbox-chat .mb__photos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--em-sz-photo-gap); overflow: hidden; }
+app-inbox-chat .mb__photos[data-n='1'] { grid-template-columns: 1fr; }
+app-inbox-chat .mb__photo { position: relative; display: grid; place-items: center; aspect-ratio: 151 / 113; padding: 0; border: 0; overflow: hidden;
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-faint); cursor: zoom-in; }
+app-inbox-chat .mb__photos[data-n='3'] > :nth-child(3) { grid-column: span 2; aspect-ratio: 304 / 113; }
+app-inbox-chat .mb__photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: mb-fade var(--em-t-quick) ease-out; }
+app-inbox-chat .mb__photo-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(26, 22, 20, .45); color: #fff;
+  font: var(--em-fw-bold) var(--em-fs-title)/1 var(--em-font); }
+/* A mail of pictures alone: the time lies over the last picture. */
+app-inbox-chat .mb.is-over-photo .mb__photos { margin-bottom: calc(var(--em-sz-bubble-inset) - var(--em-sz-bubble-pad-y)); }
+app-inbox-chat .mb.is-over-photo .mb__meta { right: 10px; bottom: 10px; height: 18px; padding: 0 6px; border-radius: 9px; background: rgba(26, 22, 20, .45); color: #fff; }
+
+app-inbox-chat .mb__subject { display: block; margin-bottom: 2px; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+  white-space: nowrap; text-overflow: ellipsis; }
+app-inbox-chat .mb__to { display: block; max-width: 100%; margin-bottom: 2px; padding: 0; border: 0; background: none; overflow: hidden; color: var(--em-c-muted);
+  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+app-inbox-chat .mb__to[aria-expanded='true'] { white-space: normal; }
+app-inbox-chat .mb--ours .mb__to { color: var(--em-c-meta-ours); }
+
+/* The text: paragraphs 6 apart, a single line break stays one; 12 lines on touch, 16 on a desk, then "Lees meer". */
+app-inbox-chat .mb__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
+app-mail-app.mail--desk app-inbox-chat .mb__text { -webkit-line-clamp: 16; }
+app-inbox-chat .mb.is-open .mb__text { display: block; -webkit-line-clamp: unset; overflow: visible; }
+app-inbox-chat .mb__text :is(p, .mb__p), app-inbox-chat :is(.mb__fwd, .mb__line) { display: block; margin: 0; white-space: pre-wrap; }
+app-inbox-chat .mb__text :is(p, .mb__p) + :is(p, .mb__p) { margin-top: 6px; }
+app-inbox-chat .mb__text a { color: var(--em-c-accent); text-decoration: none; }
+app-inbox-chat .mb--ours .mb__text a { color: var(--em-c-accent-deep); }
+app-inbox-chat .mb__fwd { color: var(--em-c-ink2); }
+app-inbox-chat .mb__line--caption { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-body) var(--em-font); }
+app-inbox-chat .mb--ours .mb__line--caption { color: var(--em-c-meta-ours); }
+app-inbox-chat :is(.mb__more, .mb__flip) { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+app-inbox-chat .mb__flip u { font-weight: var(--em-fw-semibold); text-decoration: none; }
+app-inbox-chat .mb__more { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
+app-inbox-chat :is(.mb--ours, .mb--earlier) .mb__more { color: var(--em-c-accent-deep); }
+
+/* The meta inside, bottom right; the last line ends in an invisible copy of it, so a short mail shares that line with the time. */
+app-inbox-chat .mb__meta { position: absolute; right: var(--em-sz-bubble-pad-x); bottom: 5px; display: flex; align-items: center; gap: 3px; color: var(--em-c-muted);
+  font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+app-inbox-chat .mb--ours > .mb__box > .mb__meta { color: var(--em-c-meta-ours); }
+app-inbox-chat .mb--note .mb__meta { color: var(--em-c-muted); }
+app-inbox-chat .mb__space { display: inline-block; height: 1px; padding-left: 8px; visibility: hidden; font: var(--em-fw-regular) var(--em-fs-micro)/1 var(--em-font);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+app-inbox-chat .mb__space i { display: inline-block; width: 17px; }
+app-inbox-chat .mb__mark--bad { color: var(--em-c-danger); }
+app-inbox-chat .mb__mark--amber { color: var(--em-c-amber); }
+app-inbox-chat .mb__mark--tick { animation: mb-fade 150ms ease-out; }
+
+/* ---- a pointer: the chevron in the bubble's top corner, Beantwoorden beside it (reference 2.8, desk hover) */
+app-inbox-chat :is(.mb__chev, .mb__quick) { position: absolute; z-index: 1; display: grid; place-items: center; padding: 0; border-radius: 50%; color: var(--em-c-ink2);
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--em-t-quick) var(--em-ease), background-color var(--em-t-quick) var(--em-ease); }
+app-inbox-chat .mb__chev { top: 6px; right: 6px; width: 24px; height: 24px; @include m-capsule; box-shadow: none; }
+app-inbox-chat .mb__quick { top: 50%; width: 28px; height: 28px; margin-top: -14px; border: 0; background: transparent; }
+app-inbox-chat .mb--theirs .mb__quick { left: calc(100% + 8px); }
+app-inbox-chat .mb--ours .mb__quick { right: calc(100% + 8px); }
+app-inbox-chat .mb__box:focus-within > :is(.mb__chev, .mb__quick) { opacity: 1; pointer-events: auto; }
+@media (hover: hover) {
+  app-inbox-chat .mb__box:hover > :is(.mb__chev, .mb__quick), app-inbox-chat .mb__box:hover .mb__file-get { opacity: 1; pointer-events: auto; }
+  app-inbox-chat .mb__quick:hover { background: var(--em-c-hover); }
+  app-inbox-chat .mb--theirs .mb__reply:hover { background: var(--em-c-neutral-soft); }
+  app-inbox-chat .mb--ours .mb__reply:hover { background: var(--em-c-surface); }
+  app-inbox-chat :is(.mb__text a, .mb__more):hover { text-decoration: underline; }
+  app-inbox-chat .mb--card > .mb__box:hover { box-shadow: var(--em-sh-menu); }
+}
+
+/* ---- touch: the long press belongs to the menu, a sideways drag to the reply swipe (pan-y keeps scrolling the browser's) */
+app-mail-app[data-input='touch'] app-inbox-chat .mb__box { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+app-mail-app[data-input='touch'] app-inbox-chat .mb:not(.is-swiping) > .mb__box:active { transform: scale(var(--em-press-scale)); }
+app-inbox-chat .mb.is-springing > .mb__box { transition: transform var(--em-t-move) var(--em-ease); }
+app-inbox-chat .mb__swipe { position: absolute; top: 50%; right: calc(100% + 8px); display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%;
+  @include m-capsule; color: var(--em-c-accent-deep); opacity: var(--mb-swipe, 0); transform: scale(calc(.5 + var(--mb-swipe, 0) / 2)); pointer-events: none; }
+app-inbox-chat .mb:not(.is-swiping) .mb__swipe { visibility: hidden; }
+app-inbox-chat .mb.is-answer .mb__swipe { background: var(--em-c-accent-soft); }
+/* Long press: the bubble lifts out of the dimmed rest (the overlay's spotlight). */
+app-inbox-chat .mb__box.is-lifted { z-index: 1; transform: scale(1.02); box-shadow: var(--em-sh-menu); }
+
+/* ---- the state line under a sending bubble (reference 2.15): capsule paint, 26 / 28 high */
+app-inbox-chat .mb__states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--em-sp-6); margin-top: 4px; }
+app-inbox-chat .mb__state { position: relative; display: inline-flex; align-items: center; gap: 5px; height: var(--em-sz-state-line); margin-top: 4px; padding: 0 10px 0 8px;
+  border: 0; border-radius: var(--em-r-capsule); background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-accent-deep);
+  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); font-variant-numeric: tabular-nums; white-space: nowrap;
+  animation: mb-fade var(--em-t-move) var(--em-ease); }
+app-inbox-chat .mb__states .mb__state { margin-top: 0; }
+app-inbox-chat button.mb__state { cursor: pointer; }
+app-inbox-chat .mb__state--bad { color: var(--em-c-danger); }
+app-inbox-chat .mb__state--amber { color: var(--em-c-amber); }
+app-mail-app[data-input='touch'] app-inbox-chat button.mb__state::after { content: ''; position: absolute; inset: -8px -2px; }
+
+/* ---- an earlier mail carried inside a mail (reference 2.11): muted, a 3 px accent bar, all corners round, no tail */
+app-inbox-chat .mb--earlier > .mb__box { overflow: hidden; padding-left: calc(var(--em-sz-bubble-pad-x) + var(--em-sz-strip-bar)); border: 1px solid var(--em-c-hairline-strong);
+  background: var(--em-c-bubble-earlier); box-shadow: none; color: var(--em-c-ink2); }
+app-inbox-chat .mb--earlier > .mb__box::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--em-sz-strip-bar); background: var(--em-c-accent); }
+app-inbox-chat .mb.mb--earlier:not(.is-open) .mb__text { -webkit-line-clamp: 6; }
+app-inbox-chat .mb__cap { display: flex; align-items: center; gap: var(--em-sp-4); margin-bottom: 2px; font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+
+/* ---- a note (reference 2.13): our side, note paint, no tail, never in a run */
+app-inbox-chat .mb--note > .mb__box { background: var(--em-c-bubble-note); cursor: pointer; }
+app-inbox-chat .mb__cap--note { color: var(--em-c-note-ink); }
+
+/* ---- a card: an automatic mail (Meldingen) or a laid-out one (reference 2.24) */
+app-inbox-chat .mb--card > .mb__box { display: grid; gap: 4px; width: min(var(--em-sz-bubble-max), 100% - var(--em-sz-bubble-side-room), var(--em-sz-bubble-max-pct) + var(--em-sz-bubble-max-add));
+  padding: 12px; border-radius: var(--em-r-card); cursor: pointer; }
+app-inbox-chat .mb__card-top { display: flex; align-items: center; gap: var(--em-sp-8); min-width: 0; }
+app-inbox-chat .mb__card-from { flex: 1; min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); white-space: nowrap; text-overflow: ellipsis; }
+app-inbox-chat .mb__card-time { flex: none; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); font-variant-numeric: tabular-nums; }
+app-inbox-chat .mb__card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-inbox-chat .mb__card-line { overflow: hidden; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); white-space: nowrap; text-overflow: ellipsis; }
+app-inbox-chat .mb__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--em-c-accent); }
+
+/* ---- a mail that was gone to (a hit, a reply strip): an accentSoft overlay fading out in 900 ms */
+app-inbox-chat .mb.is-marked > .mb__box::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; background: var(--em-c-accent-soft);
+  mix-blend-mode: multiply; pointer-events: none; animation: mb-mark 900ms ease-out forwards; }
+@keyframes mb-mark { from { opacity: 1; } to { opacity: 0; } }
+
+/* ---- the one flourish (decision 23): a send rises from 12 px at .98 from its tail's corner; a mail that comes rises 8 */
+app-inbox-chat .mb.is-new.mb--ours > .mb__box { transform-origin: 100% 100%; animation: mb-send var(--em-t-move) var(--em-ease); }
+app-inbox-chat .mb.is-new.mb--theirs > .mb__box { transform-origin: 0 100%; animation: mb-come var(--em-t-move) var(--em-ease); }
+@keyframes mb-send { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes mb-come { from { opacity: 0; transform: translateY(8px); } }
+@keyframes mb-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  app-inbox-chat .mb.is-new > .mb__box { animation-name: mb-fade; }
+  app-inbox-chat .mb.is-springing > .mb__box { transition: none; }
+}

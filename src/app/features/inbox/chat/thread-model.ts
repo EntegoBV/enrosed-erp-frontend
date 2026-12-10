@@ -1,0 +1,662 @@
+import type { ChainPart, ChatKey, ChatMessage } from '../../../core/api/chat-api';
+import type { InboxAttachment, InboxMoment, InboxNote, InboxTask } from '../../../core/api/inbox-api';
+import type { OutboxEntry, OutboxState } from '../data/mail-outbox';
+import { NOTE_LABEL, firstName, taskWhen } from '../crm-model';
+import { clockTime, dayOf, documentWord, euroWords, momentRoute, momentTitle, shiftDay, splitSignature, todayIso } from '../inbox-model';
+
+/*
+ * The thread of a chat as the view draws it (round 9, web-architecture 4.3; be-contract 3.2). Pure: no Angular, no DOM.
+ * `buildThread` turns the mails read in, the ERP's moments, notes, tasks and the chat's open sends into Brussels days
+ * of items, oldest first. Every item has a stable key: a mail `x<id>`, or `c<clientId>` when the mail or the outbox
+ * entry has one, so the optimistic bubble and the stored mail are the same DOM node.
+ */
+
+/** A stretch of text: words, or a link. */
+export interface TextPart { text: string; url: string | null }
+/** One paragraph of a bubble (paragraphs stand 6 px apart; a single line break stays a line break). */
+export type Paragraph = readonly TextPart[];
+
+export type ThreadSide = 'ours' | 'theirs';
+
+/** WhatsApp's reply quote (decision 5): the conversation's subject and the first words of the mail answered. */
+export interface ReplyStrip {
+  subject: string;
+  words: string;
+  /** The mail to reveal (and read in with `through` when it is not); null when the app does not have it. */
+  target: number | null;
+}
+
+/** A mail the ERP sent with a document: a document tile in our bubble. */
+export interface DocTile { id: number; number: string; title: string }
+
+interface Bubble {
+  key: string;
+  side: ThreadSide;
+  /** Run position: the first and the last bubble of consecutive bubbles of one writer on one day. */
+  first: boolean;
+  last: boolean;
+  /** Directly under an earlier-mail bubble of its own (2 apart). */
+  carried: boolean;
+}
+
+export interface MailItem extends Bubble {
+  kind: 'mail';
+  mail: ChatMessage;
+  thread: number;
+  /** The writer's first name on the first bubble of a run, only where several people write; with its hue. */
+  name: string | null;
+  hue: number | null;
+  subjectLine: string | null;
+  reply: ReplyStrip | null;
+  /** "aan jou, Rick en 2 anderen" when the mail went to more than one address; `toAll` lists them. */
+  to: string | null;
+  toAll: string | null;
+  /** "Doorgestuurd door Anna" in place of words (a forward without a note). */
+  forwardLine: string | null;
+  /** A card instead of a bubble: a Meldingen mail, or a laid-out mail (both open the reader). */
+  card: 'notice' | 'rich' | null;
+  doc: DocTile | null;
+  paragraphs: readonly Paragraph[];
+  /** The plain own text (copy, the reader's fallback, labels). */
+  text: string;
+  /** More than about 60 lines: "Lees meer" opens the reader instead. */
+  long: boolean;
+  files: readonly InboxAttachment[];
+  photos: readonly InboxAttachment[];
+  time: string;
+  /** The colleague who sent it from here, when it was not me. */
+  by: string | null;
+  spans: boolean;
+  label: string;
+}
+
+export interface PendingItem extends Bubble {
+  kind: 'pending';
+  entry: OutboxEntry;
+  state: OutboxState;
+  paragraphs: readonly Paragraph[];
+  text: string;
+  fileNames: readonly string[];
+  time: string;
+  subjectLine: string | null;
+  reply: ReplyStrip | null;
+  label: string;
+}
+
+export interface EarlierItem extends Bubble {
+  kind: 'earlier';
+  caption: string;
+  paragraphs: readonly Paragraph[];
+  text: string;
+  truncated: boolean;
+}
+
+export interface JumpItem {
+  kind: 'jump';
+  key: string;
+  side: ThreadSide;
+  text: string;
+  chatKey: ChatKey;
+  messageId: number;
+}
+
+export interface EventItem {
+  kind: 'event';
+  key: string;
+  moment: InboxMoment;
+  /** "Offerte ENR-2026-0412" in 600, then the rest of the words. */
+  number: string | null;
+  words: string;
+  time: string;
+  /** "Bekeken 11:40": what the ERP knows of the document since. */
+  state: string | null;
+  route: { path: string; query: Record<string, string> } | null;
+  pdf: boolean;
+}
+
+export interface TaskItem {
+  kind: 'task';
+  key: string;
+  task: InboxTask;
+  when: string;
+  done: boolean;
+}
+
+export interface NoteItem {
+  kind: 'note';
+  key: string;
+  note: InboxNote;
+  caption: string;
+  paragraphs: readonly Paragraph[];
+  time: string;
+}
+
+export interface UnreadItem {
+  kind: 'unread';
+  key: string;
+  words: string;
+}
+
+export type ThreadItem = MailItem | PendingItem | EarlierItem | JumpItem | EventItem | TaskItem | NoteItem | UnreadItem;
+
+export interface ThreadDay {
+  /** The Brussels day, yyyy-MM-dd. */
+  key: string;
+  label: string;
+  items: ThreadItem[];
+}
+
+export interface ThreadInput {
+  chatKey: ChatKey;
+  mails: readonly ChatMessage[];
+  moments: readonly InboxMoment[];
+  notes: readonly InboxNote[];
+  tasks: readonly InboxTask[];
+  pending: readonly OutboxEntry[];
+  now: number;
+  /** The first incoming mail that was unread when the chat opened, and how many from there on. */
+  firstUnread: number | null;
+  unreadCount: number;
+  /** Older pages exist: notes and tasks from before the oldest mail wait for their page. */
+  older: boolean;
+  /** A Meldingen chat: every mail is a card. */
+  notice: boolean;
+  /** The signed-in user's display name (a colleague's name shows in our meta). */
+  me: string | null;
+  /** Our own addresses (mailboxes, send-as): "jou" in a recipients line. */
+  ours: ReadonlySet<string>;
+  /** The client id of a mail that came from a send of this device (the legacy transport's stored mail has none). */
+  sentKeys: ReadonlyMap<number, string>;
+  /** The Dutch text a bubble shows instead of its own (the translation), per mail. */
+  dutch: (mail: ChatMessage) => string | null;
+  /** The name of another chat, for a jump line. */
+  nameOf: (key: ChatKey) => string | null;
+  /** Only this conversation ("Toon alleen dit onderwerp"); null: all. */
+  thread: number | null;
+}
+
+/** A moment of a document within this time of the mail the ERP sent it with is that mail (its tile says it already). */
+const DOC_MOMENT_MS = 15 * 60_000;
+/** A mail longer than this (characters, or line breaks) opens the reader instead of growing in place. */
+const LONG_CHARS = 4000;
+const LONG_LINES = 60;
+/** The identity hues of the marks (the reference's eight). */
+const HUES = [162, 24, 284, 206, 338, 46, 122, 250];
+const URL_IN_TEXT = /(https?:\/\/[^\s<>"')\]]+[^\s<>"')\].,;:!?])/g;
+const SAFE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
+const WEEKDAY_WORDS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+const MONTH_WORDS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+const MONTH_SHORT = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+/** What the ERP knows of a document since it was sent, as one word (the sales statuses). */
+const STATUS_WORD: Readonly<Record<string, string>> = {
+  BEKEKEN: 'Bekeken', GEACCEPTEERD: 'Akkoord', AFGEWEZEN: 'Afgewezen', GEANNULEERD: 'Geannuleerd', VERLOPEN: 'Verlopen', BETAALD: 'Betaald',
+  WIJZIGING_GEVRAAGD: 'Wijziging gevraagd',
+};
+
+/* ------------------------------------------------------------------ text */
+
+/** Plain text with its web addresses as links. */
+export function linkify(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(URL_IN_TEXT)) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push({ text: text.slice(last, start), url: null });
+    parts.push({ text: match[0], url: match[0] });
+    last = start + match[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), url: null });
+  return parts;
+}
+
+/** Line breaks as \n, runs of blank lines as one, no blank at either end. */
+export function calm(text: string | null | undefined): string {
+  return (text ?? '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** A text as paragraphs of linked parts. */
+export function paragraphsOf(text: string): Paragraph[] {
+  return text ? text.split(/\n\n/).map((block) => linkify(block)) : [];
+}
+
+const OWN = new WeakMap<ChatMessage, { text: string; paragraphs: Paragraph[]; long: boolean }>();
+
+/**
+ * The words a bubble shows (be-contract 3.2): `ownText` (the server took off earlier mails, signature and footer), else
+ * round 8's reading of `bodyText` (blank lines joined, the signature folded off), else the first words of a shell.
+ */
+export function ownWords(mail: ChatMessage): { text: string; paragraphs: Paragraph[]; long: boolean } {
+  const known = OWN.get(mail);
+  if (known) return known;
+  let text: string;
+  if (typeof mail.ownText === 'string') text = calm(mail.ownText);
+  else if (mail.bodyLoaded && mail.bodyText) {
+    const whole = calm(mail.bodyText);
+    text = splitSignature(whole)?.body ?? whole;
+  } else text = calm(mail.bodyText ?? mail.snippet);
+  const words = { text, paragraphs: paragraphsOf(text), long: text.length > LONG_CHARS || (text.match(/\n/g)?.length ?? 0) > LONG_LINES };
+  OWN.set(mail, words);
+  return words;
+}
+
+/** The first sentence (or the first words) of a text, on one line: what a reply strip quotes. */
+export function firstWords(text: string, most = 90): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const end = flat.search(/[.!?](\s|$)/);
+  const sentence = end > 0 && end < most ? flat.slice(0, end + 1) : flat;
+  return sentence.length > most ? `${sentence.slice(0, most).replace(/\s+\S*$/, '')}…` : sentence;
+}
+
+/** A subject without "Re:", "Fwd:" and their kin. */
+export function bareSubject(subject: string | null | undefined): string {
+  return (subject ?? '').replace(/^\s*((re|fw|fwd|aw|wg|tr|antw|sv|rv|doorst\.?|ynt|ilt|İlt)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
+}
+
+/* ------------------------------------------------------------------ days and times */
+
+/** The day pill (reference 2.7): "vandaag", "gisteren", "maandag 7 december", another year with the year. */
+export function dayPill(day: string, nowMs: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+  const today = todayIso(nowMs);
+  if (day === today) return 'vandaag';
+  if (day === shiftDay(today, -1)) return 'gisteren';
+  const date = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
+  const words = `${WEEKDAY_WORDS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTH_WORDS[date.getUTCMonth()]}`;
+  return day.slice(0, 4) === today.slice(0, 4) ? words : `${words} ${day.slice(0, 4)}`;
+}
+
+/** "4 dec" (another year: "4 dec 2025") for an instant; '' without one. */
+export function shortDate(at: string | null | undefined, nowMs: number): string {
+  const day = dayOf(at);
+  if (!day) return '';
+  const words = `${Number(day.slice(8, 10))} ${MONTH_SHORT[Number(day.slice(5, 7)) - 1]}`;
+  return day.slice(0, 4) === todayIso(nowMs).slice(0, 4) ? words : `${words} ${day.slice(0, 4)}`;
+}
+
+/** One of the eight identity hues for a person: the same person always the same colour. */
+export function hueOf(key: string): number {
+  let hash = 0;
+  for (const char of key.trim().toLocaleLowerCase('nl')) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  return HUES[hash % HUES.length];
+}
+
+/* ------------------------------------------------------------------ the parts of a mail */
+
+/** Who wrote a mail, as one person: their name (one person may write from two addresses), else their address. */
+export function personOf(mail: Pick<ChatMessage, 'from'>): string {
+  return (mail.from.name || mail.from.email || '').trim().toLowerCase();
+}
+
+/** Pictures the app may draw (png, jpeg, gif, webp) and the other files, signature pictures left out. */
+export function filesOf(mail: ChatMessage, without: string | null = null): { photos: InboxAttachment[]; files: InboxAttachment[] } {
+  const photos: InboxAttachment[] = [];
+  const files: InboxAttachment[] = [];
+  for (const file of mail.attachments ?? []) {
+    if (file.inline) continue;
+    if (without && file.fileName.toLocaleLowerCase('en') === without) continue;
+    (SAFE_PICTURE.test(file.mimeType) ? photos : files).push(file);
+  }
+  return { photos, files };
+}
+
+/** "aan jou, Rick en 2 anderen" / "aan Ines, cc Rick": only when a mail went to more than one address. */
+function toLines(mail: ChatMessage, ours: ReadonlySet<string>): { short: string; all: string } | null {
+  const to = mail.to ?? [];
+  const cc = mail.cc ?? [];
+  if (to.length + cc.length < 2) return null;
+  const name = (address: { name: string | null; email: string }): string => (ours.has((address.email ?? '').toLowerCase()) ? 'jou'
+    : firstName(address.name) || address.name || address.email);
+  const list = (people: typeof to, most: number): string => {
+    const names = people.slice(0, most).map(name);
+    const rest = people.length - names.length;
+    return rest > 0 ? `${names.join(', ')} en ${rest} ${rest === 1 ? 'ander' : 'anderen'}` : names.join(', ');
+  };
+  const full = (people: typeof to): string => people.map((address) => (address.name ? `${address.name} <${address.email}>` : address.email)).join(', ');
+  return {
+    short: `aan ${to.length ? list(to, 2) : '–'}${cc.length ? `, cc ${list(cc, 1)}` : ''}`,
+    all: `aan ${full(to)}${cc.length ? ` · cc ${full(cc)}` : ''}`,
+  };
+}
+
+/**
+ * The kind of document an ERP mail's subject names, in the languages the ERP writes them: the moment of a mailed
+ * document is left out of the chat by the server (the mail is that moment), so the subject is what is left to tell it.
+ */
+function documentTypeOfSubject(subject: string | null | undefined): 'OFFERTE' | 'FACTUUR' | 'CREDITNOTA' | null {
+  const text = subject ?? '';
+  if (/\b(credit ?nota|credit ?note|avoir|gutschrift|nota di credito|nota de cr[eé]dito)\b/i.test(text)) return 'CREDITNOTA';
+  if (/\b(factuur|invoice|facture|rechnung|fattura|factura)\b/i.test(text)) return 'FACTUUR';
+  if (/\b(offerte|quotation|quote|devis|offre|angebot|preventivo|presupuesto|oferta)\b/i.test(text)) return 'OFFERTE';
+  return null;
+}
+
+/** The tile of a mail the ERP sent with a document: "Offerte ENR-2026-0002 · € 4.505,69". */
+function docTile(mail: ChatMessage, moments: readonly InboxMoment[]): DocTile {
+  const same = moments.filter((moment) => moment.documentId === mail.erpDocumentId);
+  const typed = same.find((moment) => !!moment.documentType)?.documentType ?? documentTypeOfSubject(mail.subject);
+  const priced = same.filter((moment) => moment.amount !== null && moment.amount !== undefined).at(-1);
+  const number = mail.erpDocumentNumber?.trim() || '';
+  const title = [documentWord(typed) + (number ? ` ${number}` : ''), priced ? euroWords(priced.amount) : ''].filter(Boolean).join(' · ');
+  return { id: mail.erpDocumentId!, number: number || 'document', title };
+}
+
+/** A laid-out mail that does not survive as text (round 8's sign: a table in a mail the ERP or a machine wrote). */
+function richOf(mail: ChatMessage, automatic: boolean): boolean {
+  if (typeof mail.rich === 'boolean') return mail.rich;
+  return (automatic || mail.automated === true) && !!mail.bodyHtml && /<table\b/i.test(mail.bodyHtml);
+}
+
+/** Whether a subject is only the mail's own first words (the server made it from the text): its line would say the same twice. */
+function opensWith(subject: string, text: string): boolean {
+  const flat = (value: string): string => value.toLowerCase().replace(/\s+/g, ' ').trim();
+  const wanted = flat(subject).replace(/[\s.…]+$/, '');
+  if (wanted.length < 12) return false;
+  const at = flat(text).indexOf(wanted);
+  return at >= 0 && at <= 40;
+}
+
+/** "Eerder bericht · Tom Verhoeven, 4 dec" / "Doorgestuurd · van Lily Chen, 3 dec". */
+function earlierCaption(part: ChainPart, nowMs: number): string {
+  const who = part.from?.name || part.from?.email || 'onbekend';
+  const when = part.sentAt ? shortDate(part.sentAt, nowMs) : part.sentText?.trim() || '';
+  return part.kind === 'FORWARD' ? `Doorgestuurd · van ${who}${when ? `, ${when}` : ''}` : `Eerder bericht · ${who}${when ? `, ${when}` : ''}`;
+}
+
+/* ------------------------------------------------------------------ the thread */
+
+interface Entry {
+  at: number;
+  order: number;
+  mail?: ChatMessage;
+  moment?: InboxMoment;
+  note?: InboxNote;
+  task?: InboxTask;
+  pending?: OutboxEntry;
+}
+
+/**
+ * The days of a chat (web-architecture 4.3). Rules kept from round 8: one stable time order (a mail before a moment
+ * of the same instant), notes and tasks from before the oldest mail wait for their page, a moment that a mail already
+ * tells is not drawn (`told`). New: runs with one tail, the subject line and the reply strip (decision 5), earlier
+ * mails apart (decision 10), the open sends as our bubbles.
+ */
+export function buildThread(input: ThreadInput): ThreadDay[] {
+  const { now, chatKey } = input;
+  const only = input.thread;
+  const mails = only === null ? input.mails : input.mails.filter((mail) => mail.threadId === only);
+  const byId = new Map(input.mails.map((mail) => [mail.id, mail]));
+  /* An open send whose stored mail is on the page is that mail: only the mail is drawn. */
+  const stored = new Set<string>();
+  for (const mail of input.mails) {
+    const client = mail.clientId ?? input.sentKeys.get(mail.id);
+    if (client) stored.add(client);
+  }
+  const pending = only === null ? input.pending.filter((entry) => !stored.has(entry.clientId))
+    : input.pending.filter((entry) => !stored.has(entry.clientId) && entry.input.threadId === only);
+  const from = input.older && mails.length ? Date.parse(mails[0].sentAt) || 0 : Number.NEGATIVE_INFINITY;
+  const sentDocs = input.mails.filter((mail) => mail.direction === 'OUT' && mail.erpDocumentId !== null);
+  const told = (moment: InboxMoment): boolean => moment.documentId !== null && sentDocs.some((mail) => mail.erpDocumentId === moment.documentId
+    && Math.abs((Date.parse(mail.sentAt) || 0) - (Date.parse(moment.at) || 0)) <= DOC_MOMENT_MS);
+  /* A view of a document that was sent folds into the capsule of that send ("Bekeken 11:40"). */
+  const sentAt = new Map<number, number>();
+  for (const moment of input.moments) {
+    if ((moment.kind === 'SENT' || moment.kind === 'ISSUED') && moment.documentId !== null && !sentAt.has(moment.documentId)) sentAt.set(moment.documentId, Date.parse(moment.at) || 0);
+  }
+  const viewed = new Map<number, string>();
+  for (const moment of input.moments) {
+    if (moment.kind !== 'VIEWED' || moment.documentId === null) continue;
+    const sent = sentAt.get(moment.documentId);
+    if (sent !== undefined && (Date.parse(moment.at) || 0) >= sent) viewed.set(moment.documentId, moment.at);
+  }
+  const later = (moment: InboxMoment): boolean => input.moments.some((other) => other !== moment && other.documentId === moment.documentId
+    && other.kind !== 'VIEWED' && (Date.parse(other.at) || 0) > (Date.parse(moment.at) || 0));
+
+  const entries: Entry[] = [];
+  let order = 0;
+  for (const mail of mails) entries.push({ at: Date.parse(mail.sentAt) || 0, order: order++, mail });
+  if (only === null) {
+    for (const moment of input.moments) {
+      if (told(moment)) continue;
+      if (moment.kind === 'VIEWED' && moment.documentId !== null && viewed.get(moment.documentId) === moment.at) continue;
+      const at = Date.parse(moment.at) || 0;
+      if (at >= from) entries.push({ at, order: order++, moment });
+    }
+  }
+  for (const note of input.notes) {
+    const at = Date.parse(note.at) || 0;
+    if (at >= from && (only === null || note.threadId === only)) entries.push({ at, order: order++, note });
+  }
+  for (const task of input.tasks) {
+    const at = Date.parse(task.createdAt) || 0;
+    if (at >= from && (only === null || task.threadId === only)) entries.push({ at, order: order++, task });
+  }
+  /* Open sends stand after the mails, oldest first (be-contract 4.6), whatever the clocks say. */
+  const lastAt = entries.reduce((most, entry) => Math.max(most, entry.at), Number.NEGATIVE_INFINITY);
+  for (const entry of pending) entries.push({ at: Math.max(entry.createdAt, lastAt), order: order++, pending: entry });
+  entries.sort((a, b) => a.at - b.at || a.order - b.order);
+
+  const writers = new Set(mails.filter((mail) => mail.direction === 'IN').map(personOf));
+  const named = input.notice || writers.size > 1;
+  const days: ThreadDay[] = [];
+  let day: ThreadDay | null = null;
+  /* The bubble above (for runs and the reply strip): mails, pending sends, earlier mails and notes are bubbles; capsules and pills are not. */
+  let above: { kind: 'mail' | 'pending' | 'earlier' | 'note'; thread: number | null; side: ThreadSide; who: string } | null = null;
+  let previousSubject: string | null = null;
+  const seenThread = new Set<number>();
+
+  const open = (at: string | number): ThreadDay => {
+    const key = dayOf(typeof at === 'number' ? new Date(at).toISOString() : at);
+    if (!day || day.key !== key) {
+      day = { key, label: dayPill(key, now), items: [] };
+      days.push(day);
+      above = null;
+    }
+    return day;
+  };
+
+  for (const entry of entries) {
+    if (entry.moment) {
+      const moment = entry.moment;
+      const target = open(moment.at);
+      const document = documentWord(moment.documentType);
+      const number = moment.documentNumber ? `${document} ${moment.documentNumber}` : null;
+      const title = momentTitle(moment);
+      /* "Offerte verstuurd" with the number: "Offerte ENR-2026-0412" in 600, then "verstuurd · € 1.284,00". */
+      const rest = number && title.startsWith(document) ? title.slice(document.length).trim() : number ? `· ${title}` : title;
+      const view = moment.documentId !== null ? viewed.get(moment.documentId) : undefined;
+      const status = moment.documentStatus ? STATUS_WORD[moment.documentStatus] : undefined;
+      const state = view ? `Bekeken ${clockTime(view)}` : (moment.kind === 'SENT' || moment.kind === 'ISSUED') && status && !later(moment) ? status : null;
+      target.items.push({
+        kind: 'event', key: 'm' + moment.key, moment, number, words: [rest, euroWords(moment.amount)].filter(Boolean).join(' · '), time: clockTime(moment.at),
+        state, route: momentRoute(moment), pdf: moment.documentId !== null,
+      });
+      above = null;
+      continue;
+    }
+    if (entry.task) {
+      const task = entry.task;
+      const target = open(task.createdAt);
+      target.items.push({ kind: 'task', key: 'k' + task.id, task, when: task.doneAt ? '' : taskWhen(task, now), done: task.doneAt !== null });
+      above = null;
+      continue;
+    }
+    if (entry.note) {
+      const note = entry.note;
+      const target = open(note.at);
+      const writer = !note.mine && note.by && note.by !== input.me ? ` · ${note.by}` : '';
+      target.items.push({ kind: 'note', key: 'n' + note.id, note, caption: `${NOTE_LABEL[note.kind]}${writer}`, paragraphs: paragraphsOf(calm(note.body)), time: clockTime(note.at) });
+      above = { kind: 'note', thread: note.threadId, side: 'ours', who: '\u0000note' };
+      continue;
+    }
+    if (entry.pending) {
+      const pend = entry.pending;
+      const target = open(entry.at);
+      const text = calm(pend.body);
+      const thread = pend.input.threadId ?? null;
+      const answered = pend.input.replyToMessageId ? byId.get(pend.input.replyToMessageId) ?? null : null;
+      const reply: ReplyStrip | null = answered && above && above.thread !== answered.threadId
+        ? { subject: bareSubject(answered.subject) || '(geen onderwerp)', words: firstWords(ownWords(answered).text), target: answered.id } : null;
+      const item: PendingItem = {
+        kind: 'pending', key: 'c' + pend.clientId, side: 'ours', first: true, last: true, carried: false, entry: pend, state: pend.state,
+        paragraphs: paragraphsOf(text), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
+        subjectLine: thread === null && pend.subject ? pend.subject : null, reply, label: '',
+      };
+      item.label = `Jij, ${item.time}, ${stateWords(pend.state)}: ${text || pend.fileNames.join(', ')}`;
+      join(target, item, above, 'ours', '\u0000us');
+      target.items.push(item);
+      above = { kind: 'pending', thread, side: 'ours', who: '\u0000us' };
+      continue;
+    }
+    const mail = entry.mail!;
+    const target = open(mail.sentAt);
+    const side: ThreadSide = mail.direction === 'OUT' ? 'ours' : 'theirs';
+    const who = side === 'ours' ? '\u0000us' : personOf(mail);
+    const words = ownWords(mail);
+    const dutch = input.dutch(mail);
+    const shown = dutch !== null ? { text: dutch, paragraphs: paragraphsOf(calm(dutch)), long: false } : words;
+    const doc = side === 'ours' && mail.erpDocumentId !== null ? docTile(mail, input.moments) : null;
+    const { photos, files } = filesOf(mail, doc ? `${doc.number}.pdf`.toLocaleLowerCase('en') : null);
+    const card = input.notice ? 'notice' : !doc && richOf(mail, false) ? 'rich' : null;
+    const chain = mail.chainState === 'SPLIT' ? (mail.chain ?? []) : [];
+    const client = mail.clientId ?? input.sentKeys.get(mail.id) ?? null;
+    const key = client ? 'c' + client : 'x' + mail.id;
+
+    /* Earlier mails carried inside this one (decision 10), oldest first, directly above it. */
+    let carried = false;
+    let earlierDrawn = false;
+    if (!card) {
+      const parts = [...chain].sort((a, b) => b.index - a.index);
+      for (const part of parts) {
+        if (part.repeat) continue;
+        if (part.messageId !== null && part.messageId !== undefined) {
+          if (part.chatKey === chatKey || !part.chatKey || part.index !== 0) continue;
+          const ourPart = !!part.from?.email && input.ours.has(part.from.email.toLowerCase());
+          const other = input.nameOf(part.chatKey);
+          const whom = ourPart ? `aan ${other || part.chatKey.replace(/^e-/, '')}` : `van ${part.from?.name || part.from?.email || other || 'onbekend'}`;
+          const when = part.sentAt ? shortDate(part.sentAt, now) : part.sentText?.trim() || '';
+          target.items.push({ kind: 'jump', key: `j${mail.id}`, side, text: `Antwoord op bericht ${whom}${when ? ` · ${when}` : ''}`, chatKey: part.chatKey, messageId: part.messageId });
+          above = null;
+          continue;
+        }
+        const text = calm(part.text);
+        const earlier: EarlierItem = {
+          kind: 'earlier', key: `e${mail.id}-${part.index}`, side, first: true, last: true, carried, caption: earlierCaption(part, now),
+          paragraphs: paragraphsOf(text), text, truncated: part.truncated,
+        };
+        target.items.push(earlier);
+        carried = true;
+        earlierDrawn ||= part.index === 0;
+        above = { kind: 'earlier', thread: mail.threadId, side, who: '\u0000earlier' };
+      }
+    }
+
+    /* The bold first line: the server's (null draws none); round 8: the first mail of its conversation here, when its subject says more. */
+    let subjectLine: string | null;
+    if (mail.subjectLine !== undefined) {
+      subjectLine = mail.subjectLine?.trim() || null;
+    } else {
+      subjectLine = null;
+      if (!seenThread.has(mail.threadId)) {
+        const subject = bareSubject(mail.subject);
+        if (subject && subject !== '(geen onderwerp)' && subject.toLowerCase() !== (previousSubject ?? '').toLowerCase() && !opensWith(subject, words.text)) subjectLine = subject;
+      }
+    }
+    seenThread.add(mail.threadId);
+    previousSubject = bareSubject(mail.subject);
+
+    /* The reply strip: what this mail answers, when the bubble above belongs to another conversation. */
+    let reply: ReplyStrip | null = null;
+    if (!card && !earlierDrawn && !subjectLine) {
+      const first = chain.find((part) => part.index === 0) ?? null;
+      let answered: ChatMessage | null = mail.inReplyToId ? byId.get(mail.inReplyToId) ?? null : null;
+      if (!answered && first?.messageId && first.chatKey === chatKey) answered = byId.get(first.messageId) ?? null;
+      if (!answered && mail.inReplyToId === undefined && !mail.chainState) {
+        /* Round 8: the mail before it in the same conversation. */
+        for (let at = input.mails.indexOf(mail) - 1; at >= 0; at--) if (input.mails[at].threadId === mail.threadId) { answered = input.mails[at]; break; }
+      }
+      const inOtherChat = !!first?.messageId && !!first.chatKey && first.chatKey !== chatKey;
+      const strip = !above || above.thread !== mail.threadId;
+      if (strip && !inOtherChat) {
+        if (answered) reply = { subject: bareSubject(answered.subject || mail.subject) || '(geen onderwerp)', words: firstWords(ownWords(answered).text), target: answered.id };
+        else if (first && first.messageId && first.chatKey === chatKey) reply = { subject: bareSubject(first.subject || mail.subject) || '(geen onderwerp)', words: firstWords(calm(first.text)), target: first.messageId };
+        else if (mail.inReplyToId) reply = { subject: bareSubject(mail.subject) || '(geen onderwerp)', words: 'Eerder bericht', target: mail.inReplyToId };
+      }
+    }
+
+    const forward = typeof mail.ownText === 'string' && mail.ownText.trim() === '' && chain[0]?.kind === 'FORWARD'
+      ? `Doorgestuurd door ${firstName(mail.from.name) || mail.from.name || mail.from.email}` : null;
+    const to = toLines(mail, input.ours);
+    const by = side === 'ours' && mail.sentBy && mail.sentBy !== input.me ? mail.sentBy : null;
+    const time = clockTime(mail.sentAt);
+    const writer = side === 'ours' ? 'Jij' : firstName(mail.from.name) || mail.from.name || mail.from.email;
+    const item: MailItem = {
+      kind: 'mail', key, side, first: true, last: true, carried, mail, thread: mail.threadId, name: null, hue: null, subjectLine, reply,
+      to: to?.short ?? null, toAll: to?.all ?? null, forwardLine: forward, card, doc,
+      paragraphs: forward ? [] : shown.paragraphs, text: shown.text, long: words.long, files, photos, time, by, spans: mail.spansChats === true,
+      label: `${writer}, ${time}${side === 'ours' ? ', verstuurd' : ''}: ${forward ?? (subjectLine ? `${subjectLine}. ` : '') + (shown.text || files.map((file) => file.fileName).join(', ') || photos.map((file) => file.fileName).join(', '))}`.slice(0, 600),
+    };
+    if (card) {
+      target.items.push(item);
+      above = null;
+      continue;
+    }
+    join(target, item, carried ? null : above, side, who);
+    if (side === 'theirs' && named && item.first) {
+      item.name = firstName(mail.from.name) || mail.from.name || mail.from.email;
+      item.hue = hueOf(mail.from.email || mail.from.name || '');
+    }
+    target.items.push(item);
+    above = { kind: 'mail', thread: mail.threadId, side, who };
+  }
+
+  /* The unread marker above the first incoming mail that was unread when the chat opened (only with something older above it). */
+  if (input.firstUnread !== null && input.unreadCount > 0) {
+    for (const each of days) {
+      const at = each.items.findIndex((item) => item.kind === 'mail' && item.mail.id === input.firstUnread);
+      if (at < 0) continue;
+      /* Earlier bubbles and the jump line carried by that mail belong under the marker too. */
+      let start = at;
+      while (start > 0 && (each.items[start - 1].kind === 'earlier' || each.items[start - 1].key === `j${input.firstUnread}`)) start--;
+      const words = input.unreadCount === 1 ? '1 ongelezen bericht' : `${input.unreadCount} ongelezen berichten`;
+      each.items.splice(start, 0, { kind: 'unread', key: 'unread', words });
+      /* The marker ends a run: the bubble under it starts one. */
+      const next = each.items[start + 1];
+      if (next && (next.kind === 'mail' || next.kind === 'pending' || next.kind === 'earlier')) restart(each.items, start + 1);
+      break;
+    }
+  }
+  return days;
+}
+
+/** A bubble joins the run of the bubble above when the same writer wrote both and nothing stands between them. */
+function join(day: ThreadDay, item: MailItem | PendingItem, above: { kind: string; side: ThreadSide; who: string } | null, side: ThreadSide, who: string): void {
+  const prev = day.items.at(-1);
+  if (!above || !prev || (prev.kind !== 'mail' && prev.kind !== 'pending') || prev.side !== side || above.who !== who || (prev.kind === 'mail' && prev.card)) return;
+  prev.last = false;
+  item.first = false;
+}
+
+/** The item at `at` starts a run again (something now stands above it). */
+function restart(items: ThreadItem[], at: number): void {
+  const item = items[at];
+  if (item.kind !== 'mail' && item.kind !== 'pending' && item.kind !== 'earlier') return;
+  item.first = true;
+  const prev = items[at - 1];
+  if (prev && (prev.kind === 'mail' || prev.kind === 'pending')) prev.last = true;
+}
+
+/** "verstuurd", "wordt verstuurd", "niet verzonden", "mogelijk toch vertrokken": a send's state in words (assistive technology). */
+export function stateWords(state: OutboxState): string {
+  switch (state) {
+    case 'HELD': return 'wacht nog';
+    case 'SENDING': return 'wordt verstuurd';
+    case 'SENT': return 'verstuurd';
+    case 'FAILED': return 'niet verzonden';
+    case 'MAYBE_SENT': return 'mogelijk toch vertrokken';
+  }
+}
+
+/** All items of the days, in order (the scroller's anchors, the opening rules). */
+export function itemsOf(days: readonly ThreadDay[]): ThreadItem[] {
+  return days.flatMap((day) => day.items);
+}
