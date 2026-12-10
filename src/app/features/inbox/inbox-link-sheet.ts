@@ -7,7 +7,7 @@ import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Sheet, Ui } from '../../shared/ui';
 import { InboxAvatar } from './inbox-avatar';
 import { PARTY_LABEL } from './inbox-model';
-import { KeyboardFit } from './keyboard-fit';
+import { KeyboardFit, SearchSheetStyles } from './keyboard-fit';
 import { MailIcon } from './ui/mail-icon';
 
 /** Mail providers whose addresses say nothing about the company behind them: no "whole domain" choice for these. */
@@ -48,9 +48,10 @@ function companyWord(domain: string): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '[class.mlk-t]': '!desktop.active()' },
-  imports: [Sheet, MailIcon, Segmented, InboxAvatar, KeyboardFit],
+  imports: [Sheet, MailIcon, Segmented, InboxAvatar, KeyboardFit, SearchSheetStyles],
   template: `
     @let desk = desktop.active();
+    <app-search-sheet-styles />
     <app-sheet title="Koppelen" [variant]="desk ? 'default' : 'ios'" (closed)="closed.emit()">
       <div body class="mlk" appKeyboardFit>
         <div class="mlk__top">
@@ -74,7 +75,7 @@ function companyWord(domain: string): string | null {
             @for (match of shown(); track match.type + ':' + match.id) {
               <button class="mlk__row" type="button" role="option" [attr.aria-selected]="isPicked(match)" (click)="picked.set(match)">
                 <app-inbox-avatar [name]="match.name" [party]="match.type" [size]="40" />
-                <span class="mlk__text"><span class="mlk__name">{{ match.name }}</span><span class="mlk__line">{{ label(match) }}</span></span>
+                <span class="mlk__text"><span class="mlk__name mu-clamp-1">{{ match.name }}</span><span class="mlk__line mu-clamp-1">{{ label(match) }}</span></span>
                 @if (isPicked(match)) { <app-mail-icon class="mlk__tick" name="check" [size]="20" /> }
               </button>
             }
@@ -132,7 +133,6 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .mlk__row:active{background:var(--em-c-pressed)}
     app-inbox-link-sheet :is(.mlk__row,.mlk__clear,.mlk__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
     app-inbox-link-sheet .mlk__text{display:grid;flex:1;gap:1px;min-width:0}
-    app-inbox-link-sheet :is(.mlk__name,.mlk__line){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     app-inbox-link-sheet .mlk__name{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
     app-inbox-link-sheet .mlk__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
     app-inbox-link-sheet .mlk__tick{color:var(--em-c-accent-deep)}
@@ -143,32 +143,25 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .mlk__keep .mlk__label{padding:0;line-height:24px}
     app-inbox-link-sheet :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
     @media (hover:hover){app-inbox-link-sheet .mlk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}
-    /* The foot: the two new ones, then Koppelen (accent) at the end; on touch two rows (Koppelen across). */
+    /* The foot: the two new ones, then Koppelen (accent) at the end; on touch two rows (Koppelen across); one row above a
+       keyboard and in a low window (compact: the fold rules of S/host-r5/_fold-sheets.scss keep a foot on one row there). */
     app-inbox-link-sheet .mlk__foot{display:flex;flex-wrap:wrap;gap:8px;width:100%}
     app-inbox-link-sheet .mlk__go{margin-left:auto}
     app-inbox-link-sheet.mlk-t .mlk__foot .mu-btn{flex:1 1 0;min-width:0}
     app-inbox-link-sheet.mlk-t .mlk__foot .mlk__go{flex-basis:100%;margin:0}
+    :is(app-inbox-link-sheet .is-kb,app-mail-app[data-layout='compact'] app-inbox-link-sheet) .mlk__foot{flex-wrap:nowrap}
+    :is(app-inbox-link-sheet .is-kb,app-mail-app[data-layout='compact'] app-inbox-link-sheet) .mlk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
     app-inbox-link-sheet.mlk-t .ios-seg__opt{position:relative}
     app-inbox-link-sheet.mlk-t .ios-seg__opt::after{content:'';position:absolute;inset:-7px 0}
-    /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; its
-       search on top, the lines scrolling under it and the foot, one row of buttons, in view. !important: a keyboard is a
-       passing state over every pose's own placement. A strip pose of the host starts at 24 pt while a sheet is open. */
-    app-inbox-link-sheet .overlay.is-kb{align-items:flex-start!important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px)!important}
-    :root[data-host][data-host-strip] app-inbox-link-sheet .overlay.is-kb{--safe-t:24px}
-    app-inbox-link-sheet .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px)!important}
-    app-inbox-link-sheet .overlay.is-kb .sheet__head{min-height:44px;padding-block:0}
+    /* Above the keyboard (the placement: keyboard-fit.ts): the search on top, the lines scrolling under it and the foot in
+       view; in a short visible height no label over the choice, and Annuleer beside the field (the title row and its ×
+       are gone). */
     app-inbox-link-sheet .overlay.is-kb>.sheet>.sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:4px}
     app-inbox-link-sheet .overlay.is-kb .sheet__foot{padding-block:8px}
     app-inbox-link-sheet .is-kb .mlk{display:flex;flex:1;flex-direction:column;min-height:0}
     app-inbox-link-sheet .is-kb .mlk>*{flex:none}
     app-inbox-link-sheet .is-kb .mlk>.mlk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-    app-inbox-link-sheet .is-kb .mlk__foot{flex-wrap:nowrap}
-    app-inbox-link-sheet .is-kb .mlk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
-    /* A short visible height (not on the open Duo's two pages, where a card keeps its page): the whole screen, no grab and
-       no title row (Annuleer beside the field closes it), the label of the choice gone. */
-    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important}
-    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb-short>.sheet{width:100%;max-width:none!important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none!important;border-radius:0!important}
-    app-inbox-link-sheet .is-kb-short :is(.sheet__grab,.sheet__head,.mlk__keep>.mlk__label){display:none}
+    app-inbox-link-sheet .is-kb-short .mlk__keep>.mlk__label{display:none}
     app-inbox-link-sheet .is-kb-short .mlk__cancel{display:block}
     app-inbox-link-sheet .is-kb-short .mlk__top{margin-block:4px}
   `,
@@ -263,8 +256,9 @@ export class InboxLinkSheet {
     field.focus();
   }
 
+  /** The kind, the one fact (place, country, status) and the address, in the picker's words ("klant · Kleve, DE · …"). */
   label(match: InboxPartyMatch): string {
-    return [PARTY_LABEL[match.type], match.meta, match.email].filter(Boolean).join(' · ');
+    return [PARTY_LABEL[match.type].toLocaleLowerCase('nl'), match.meta, match.email].filter(Boolean).join(' · ');
   }
 
   isPicked(match: InboxPartyMatch): boolean {

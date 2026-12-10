@@ -1,5 +1,37 @@
-import { DestroyRef, Directive, ElementRef, afterNextRender, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Directive, ElementRef, ViewEncapsulation, afterNextRender, inject } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
+
+/**
+ * The rules the two search sheets of the mail app share ("Nieuw bericht" and Koppelen), once: each renders this
+ * carrier (hidden; encapsulation off, every selector under app-mail-app). Round 9 (web-architecture 8.7):
+ * - on touch the kit's search field (.mu-field, 36 high) takes 44 to press: a 4 px strip above and below it that
+ *   belongs to its label (outside the input, so a tap in the text still places the cursor);
+ * - above a keyboard (KeyboardFit below marks the sheet's .overlay): the card stands from the top of what is
+ *   visible, never under the keyboard. !important: a keyboard is a passing state over every pose's own placement
+ *   (S/host-r5/_fold-sheets.scss included; the Duo's pages keep their sides). The native title and items stand aside
+ *   while a sheet is open (the contract's overlay): a strip pose of the host starts at 24 pt. In a short visible height
+ *   (not on the open Duo's two pages, where a card keeps its page) the whole screen, without grab and title row.
+ * What each sheet shows above the keyboard (its field row, its lines, its foot) stays in its own rules.
+ */
+@Component({
+  selector: 'app-search-sheet-styles',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  template: '',
+  styles: `
+    app-search-sheet-styles{display:none}
+    app-mail-app:not(.mail--desk) :is(app-chat-picker,app-inbox-link-sheet) .mu-field::before,app-mail-app:not(.mail--desk) :is(app-chat-picker,app-inbox-link-sheet) .mu-field::after{content:'';position:absolute;inset:-4px 0 auto;height:4px}
+    app-mail-app:not(.mail--desk) :is(app-chat-picker,app-inbox-link-sheet) .mu-field::after{inset:auto 0 -4px}
+    app-mail-app .overlay.is-kb{align-items:flex-start!important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px)!important}
+    :root[data-host][data-host-strip] app-mail-app .overlay.is-kb{--safe-t:24px}
+    app-mail-app .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px)!important}
+    app-mail-app .overlay.is-kb .sheet__head{min-height:44px;padding-block:0}
+    :root:not([data-duo-open='side']) app-mail-app .overlay.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important}
+    :root:not([data-duo-open='side']) app-mail-app .overlay.is-kb-short>.sheet{width:100%;max-width:none!important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none!important;border-radius:0!important}
+    app-mail-app .overlay.is-kb-short :is(.sheet__grab,.sheet__head){display:none}
+  `,
+})
+export class SearchSheetStyles {}
 
 /** A visual viewport this much shorter than the window is a keyboard (iOS shortens only the visual viewport). */
 const KEYBOARD_PX = 80;
@@ -8,8 +40,8 @@ const SHORT_PX = 500;
 
 /**
  * A search sheet above the keyboard (round 8, P28; the people picker and Koppelen): placed on the sheet's content root,
- * it marks the sheet's .overlay while a keyboard stands, so the sheet's own rules can keep the card in the part of the
- * screen the keyboard leaves:
+ * it marks the sheet's .overlay while a keyboard stands, so the rules of SearchSheetStyles above and the sheet's own
+ * can keep the card in the part of the screen the keyboard leaves:
  * - .is-kb, with --kb-vv-h (the visible height) and --kb-vv-top (where the visible part starts), while the visual
  *   viewport is 80 px or more shorter than the window;
  * - .is-kb-short as well while that visible height is under 500 px.
