@@ -38,7 +38,7 @@ app-chat-reader.is-touch .rd-bar { padding-right: 8px; touch-action: none; }
 app-chat-reader.is-touch .rd-bar::after { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 3px; background: var(--em-c-faint); }
 app-chat-reader .rd-who { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 48px; padding: 0 8px 0 0; border: 0; border-radius: var(--em-r-tint);
   background: none; color: inherit; text-align: left; cursor: pointer; }
-app-chat-reader .rd-who > span { display: grid; min-width: 0; }
+app-chat-reader .rd-who > span { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 app-chat-reader .rd-who b { overflow: hidden; font: var(--rd-f-name); text-overflow: ellipsis; white-space: nowrap; }
 app-chat-reader .rd-who small { display: flex; align-items: center; gap: 4px; color: var(--em-c-ink2); font: var(--rd-f-cap); font-variant-numeric: tabular-nums; white-space: nowrap; }
 app-chat-reader .rd-who small > span { overflow: hidden; text-overflow: ellipsis; }
@@ -57,6 +57,7 @@ app-chat-reader.is-touch .rd-scroll { touch-action: pan-y pinch-zoom; }
 app-chat-reader .rd-col { box-sizing: border-box; max-width: calc(var(--em-sz-reader-max) + 48px); margin: 0 auto; padding: 0 24px 24px; }
 app-chat-reader.is-touch .rd-col { max-width: calc(var(--em-sz-reader-max) + 32px); padding: 0 16px calc(var(--safe-b) + 16px); }
 app-chat-reader .rd-subject { margin: 24px 0 16px; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); overflow-wrap: anywhere; }
+app-chat-reader .rd-subject:not(.is-open) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 app-chat-reader.is-touch .rd-subject { margin-top: 16px; }
 app-chat-reader .rd-body { --ibx-body-size: var(--em-fs-body); --ibx-body-lh: 1.45; --ibx-link: var(--em-c-accent); }
 
@@ -77,7 +78,7 @@ app-chat-reader .is-one .rd-photo { aspect-ratio: var(--rd-ratio, 4 / 3); }
 app-chat-reader [data-n='3'] .rd-photo:nth-child(3) { grid-column: 1 / -1; aspect-ratio: 304 / 113; }
 app-chat-reader :is(.rd-photo, .rd-doc__page) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--em-t-quick); }
 app-chat-reader :is(.rd-photo, .rd-doc__page) img.is-in { opacity: 1; }
-app-chat-reader .rd-photo > b { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(26, 22, 20, .45); color: #fff;
+app-chat-reader .rd-photo > b { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(26, 22, 20, .6); color: #fff;
   font: var(--em-fw-bold) var(--em-fs-title)/1 var(--em-font); }
 app-chat-reader :is(.rd-photo, .rd-doc, .rd-act) { transition: transform var(--em-t-press) ease-out; }
 app-chat-reader :is(.rd-photo, .rd-doc):active { transform: scale(var(--em-press-scale)); }

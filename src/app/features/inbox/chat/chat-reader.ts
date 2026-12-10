@@ -113,7 +113,8 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
               @for (row of factRows(); track row.label) { <dt>{{ row.label }}</dt><dd>{{ row.value }}</dd> }
             </dl>
           }
-          <h1 class="rd-subject">{{ subject() }}</h1>
+          <!-- At most three lines of the title size; a press shows the whole subject. -->
+          <h1 class="rd-subject" [class.is-open]="subjectOpen()" [attr.title]="subject()" (click)="subjectOpen.set(!subjectOpen())">{{ subject() }}</h1>
           <app-inbox-body class="rd-body" [message]="shown()" [whole]="true" />
           @if (failed()) {
             <p class="rd-failed"><span>De volledige mail kon niet gelezen worden.</span>
@@ -194,6 +195,8 @@ export class ChatReader {
   readonly leaving = signal(false);
   /** Van, Aan, Cc, Datum under the bar. */
   readonly facts = signal(false);
+  /** The whole subject, past its three lines. */
+  readonly subjectOpen = signal(false);
   /** The gallery, from this picture (1-based: 0 is a picture too, null is closed). */
   readonly galleryAt = signal<number | null>(null);
   readonly saving = signal<number | null>(null);
