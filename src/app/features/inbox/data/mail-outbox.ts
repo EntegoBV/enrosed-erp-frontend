@@ -3,12 +3,12 @@ import type { Signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Auth } from '../../../core/api/auth';
 import {
-  ChatApi, errorCodeOf, type ChatKey, type ChatMessage, type ChatSendInput, type ChatSendResult, type OutboxInput, type OutboxItem,
+  ChatApi, errorCodeOf, parseChatKey, type ChatKey, type ChatMessage, type ChatSendInput, type ChatSendResult, type OutboxInput, type OutboxItem,
 } from '../../../core/api/chat-api';
 import { messageOf } from '../../../core/api/errors';
 import { Ui, escapeHtml } from '../../../shared/ui';
 import { MailStore } from '../mail-store';
-import { ChatDrafts } from './chat-drafts';
+import { ChatDrafts, newClientId } from './chat-drafts';
 
 /** A send as the views see it (the contract's words; an unknown server state shows as SENDING). */
 export type OutboxState = 'HELD' | 'SENDING' | 'SENT' | 'FAILED' | 'MAYBE_SENT';
@@ -77,8 +77,8 @@ export interface OutboxReturn {
 
 /** Which way a send goes: the server's outbox (capability `outbox`) or the synchronous round-8 call. */
 type Transport = 'server' | 'legacy';
-/** An entry as it is mirrored on the device: without its files, with its transport. */
-type StoredEntry = Omit<OutboxEntry, 'files'> & { via?: Transport };
+/** An entry as it is mirrored on the device: without its files, with its transport and the tab that holds it. */
+type StoredEntry = Omit<OutboxEntry, 'files'> & { via?: Transport; tab?: string };
 
 /** The hold of a send (decision 7): 10 s to take it back. */
 const HOLD_MS = 10_000;
@@ -94,6 +94,15 @@ const REPOST_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
 const SENT_KEEP_MS = 120_000;
 /** localStorage, one entry per signed-in user: the entries without their files. */
 const STORE_PREFIX = 'enrosed.mail.outbox.v1.';
+/**
+ * Web Locks: a tab holds a lock of its own from its first send on the device until the page goes (the browser lets go
+ * of it then), so a stored send whose tab's lock is free was left by a closed tab. One tab at a time claims what closed
+ * tabs left (a lock per user).
+ */
+const TAB_LOCK = 'enrosed.mail.outbox.tab.';
+const CLAIM_LOCK = 'enrosed.mail.outbox.claim.';
+/** A tab that closed is claimed from after this long: a tab that reloads takes its own sends back first. */
+const CLAIM_AFTER_MS = 2_500;
 /** A MAYBE_SENT send is found again by its first words (normalised) in a later outgoing mail of the same chat. */
 const MATCH_CHARS = 200;
 const MAYBE_WORDS = 'De mail is mogelijk toch vertrokken. Kijk in Verzonden voor je opnieuw verstuurt.';
@@ -128,10 +137,13 @@ const DETAIL_CODES = new Set(['ADDRESS_INVALID', 'NO_RECIPIENT', 'TOO_MANY_RECIP
  * - legacy (a round-8 server, or the switch off): the entry is HELD on the client for 10 s, then one ChatApi.send
  *   (never a second try by itself; it may take 150 s). The answer settles it; a failure is sorted by its `code`, else by
  *   its sentence. On this transport a mail does not leave when the browser is closed during the hold.
- * Every entry of the user's own is mirrored without its files in localStorage: a tab closed inside a legacy hold finds
- * its mail again as FAILED with its text, one closed while it was sending as MAYBE_SENT; a server entry asks the server
- * how it stands.
+ * Every entry of the user's own is mirrored without its files in localStorage, marked with the tab that holds it: what
+ * a closed tab left is claimed by the next tab (a legacy hold comes back as FAILED with its text, a legacy send that was
+ * under way as MAYBE_SENT; a server entry asks the server how it stands). A send another open tab holds stays that
+ * tab's: it is never shown here as failed, so it cannot be sent twice (Web Locks tell an open tab from a closed one).
  * The views draw `pending(key)` as pending bubbles with their state line, and follow `settled` (today's mailSent merge).
+ * A send that comes back to its writer is told by the writing bar that shows its chat (`showing`), else here, with
+ * "Openen"; its text waits in that chat's draft, above what was written there meanwhile.
  */
 @Injectable({ providedIn: 'root' })
 export class MailOutbox {
@@ -157,6 +169,16 @@ export class MailOutbox {
   private readonly unsure = new Set<string>();
   private ticker: ReturnType<typeof setInterval> | undefined;
   private owner: string | null = null;
+  /** This tab (this page's outbox): the mark on the sends it mirrors on the device. */
+  private readonly tab = newClientId();
+  /** This tab's own lock: asked for at its first mirrored send, held while the page lives (true once held). */
+  private tabLock: Promise<boolean> | null = null;
+  private releaseTab: (() => void) | null = null;
+  /** Other open tabs with sends on the device: when one closes, what it left is claimed here. */
+  private readonly watched = new Map<string, AbortController>();
+  /** The chat each writing bar shows (a send of it that comes back is told there), and the names chats were shown with. */
+  private readonly bars = new Map<object, ChatKey>();
+  private readonly names = new Map<ChatKey, string>();
 
   readonly entries: Signal<readonly OutboxEntry[]> = this.list.asReadonly();
   /** The newest send that settled with the server's answer (a new object each time). */
@@ -188,12 +210,39 @@ export class MailOutbox {
         if (this.via.get(entry.clientId) === 'server' && entry.serverId === null && !this.posting.has(entry.clientId)) this.later(entry.clientId, 0, () => this.post(entry.clientId));
       }
     };
+    /* This tab is looked at again: a tab closed meanwhile may have left sends on the device. */
+    const seen = (): void => {
+      if (document.visibilityState === 'visible') void this.claim();
+    };
+    /* Another tab changed the mirror: its sends are its own; when it closes, what it left comes here. */
+    const stored = (event: StorageEvent): void => {
+      if (this.owner && event.key === STORE_PREFIX + this.owner) this.watchStored();
+    };
     view?.addEventListener('online', online);
+    view?.addEventListener('storage', stored);
+    view?.document.addEventListener('visibilitychange', seen);
     inject(DestroyRef).onDestroy(() => {
       for (const timer of this.timers.values()) clearTimeout(timer);
       clearInterval(this.ticker);
+      for (const stop of this.watched.values()) stop.abort();
+      this.releaseTab?.();
       view?.removeEventListener('online', online);
+      view?.removeEventListener('storage', stored);
+      view?.document.removeEventListener('visibilitychange', seen);
     });
+  }
+
+  /**
+   * The writing bar tells which chat it shows (null when it goes): a send of that chat that comes back (a refusal, a
+   * late undo) is told in that bar, its text back in the field; one of a chat no bar shows is told here, with "Openen".
+   */
+  showing(bar: object, chat: { key: ChatKey; name?: string | null } | null): void {
+    if (!chat) {
+      this.bars.delete(bar);
+      return;
+    }
+    this.bars.set(bar, chat.key);
+    if (chat.name?.trim()) this.names.set(chat.key, chat.name.trim());
   }
 
   /** The open sends of one chat, oldest first (read inside a computed: it follows `entries`). */
@@ -215,6 +264,8 @@ export class MailOutbox {
       input: { ...draft }, serverId: null,
     };
     this.list.update((list) => [...list.filter((other) => other.clientId !== entry.clientId), entry]);
+    /* The countdown starts from this moment, not from the clock's last tick (else it reads 11 s for a moment). */
+    this.clock.set(now);
     this.drafts.clear(draft.key);
     const server = untracked(() => this.store.can('outbox'));
     this.via.set(entry.clientId, server ? 'server' : 'legacy');
@@ -575,22 +626,35 @@ export class MailOutbox {
   }
 
   /**
-   * The text of a send back with its writer: the bar that shows its chat takes it (`returned`); for a chat that is not
-   * open it is kept as that chat's draft, unless something else is being written there.
+   * The text of a send back with its writer. It waits in its chat's draft, above what was written there meanwhile (so
+   * nothing is lost, also when no writing bar shows that chat now); the bar that shows the chat takes it into its field
+   * (`returned`) and says why. A chat no bar shows hears it here, with "Openen".
    */
   private giveBackEntry(entry: OutboxEntry, code: string | null, message: string, details: boolean): void {
     const draft = this.drafts.get(entry.key);
+    const input = entry.input;
     if (!draft?.body.trim()) {
-      const input = entry.input;
       this.drafts.set(entry.key, {
         body: entry.body, target: input.threadId ?? (input.subject !== undefined && input.subject !== null ? 'new' : null), held: draft?.held ?? null,
         subject: input.threadId ? '' : input.subject ?? '', to: input.to?.length ? [...input.to] : null, cc: input.cc?.length ? [...input.cc] : null,
         from: draft?.from ?? null, lang: draft?.lang ?? null, aside: draft?.aside ?? null, picked: null, bcc: input.bcc?.length ? [...input.bcc] : null,
         reply: draft?.reply ?? null, fileNames: [...entry.fileNames],
       });
-      if (entry.files.length) this.drafts.setFiles(entry.key, entry.files);
+    } else if (!draft.body.includes(entry.body.trim())) {
+      /* Something else is being written there: its own choices stay, the text that came back goes above it. */
+      this.drafts.set(entry.key, { ...draft, body: `${entry.body}\n\n${draft.body}`, fileNames: [...(draft.fileNames ?? []), ...entry.fileNames] });
     }
+    if (entry.files.length) this.drafts.setFiles(entry.key, [...this.drafts.filesOf(entry.key).filter((file) => !entry.files.includes(file)), ...entry.files]);
     this.lastReturn.set({ entry, code, message, details });
+    if (![...this.bars.values()].includes(entry.key)) this.tell(entry, code, message);
+  }
+
+  /** A send of a chat no writing bar shows came back: said here, with the way to it (its text waits there). */
+  private tell(entry: OutboxEntry, code: string | null, message: string): void {
+    const name = this.names.get(entry.key) ?? this.store.nameOf(entry.key) ?? entry.input.to?.[0] ?? parseChatKey(entry.key)?.email ?? null;
+    const open = { label: 'Openen', run: () => this.store.openChat(entry.key) };
+    if (code === 'CANCELLED') this.ui.toast(name ? `Het versturen aan ${name} is ongedaan gemaakt.` : message, 'ok', open);
+    else this.ui.toast(name ? `Niet verzonden aan ${name}. ${message}` : `Niet verzonden. ${message}`, 'err', open);
   }
 
   /* ------------------------------------------------------------ the legacy transport */
@@ -630,6 +694,8 @@ export class MailOutbox {
 
   private patch(clientId: string, change: Partial<OutboxEntry>): void {
     this.list.update((list) => list.map((entry) => (entry.clientId === clientId ? { ...entry, ...change } : entry)));
+    /* A new end of the hold counts down from now (the clock ticks every 250 ms). */
+    if (change.holdEndsAt !== undefined) this.clock.set(Date.now());
     this.mirror();
   }
 
@@ -666,9 +732,11 @@ export class MailOutbox {
     }
   }
 
-  /** The entries of whoever is signed in now: another person starts with their own. */
+  /** The entries of whoever is signed in now: another person starts with their own (what closed tabs left them). */
   private mine(user: string | null = untracked(() => this.auth.user()?.username ?? null)): void {
     if (user === this.owner) return;
+    /* What the last person had under way stays on the device without this tab's mark: another tab of theirs claims it. */
+    if (this.owner) this.mirror(null, false);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.via.clear();
@@ -676,64 +744,193 @@ export class MailOutbox {
     this.pollSince.clear();
     this.cancelWanted.clear();
     this.unsure.clear();
+    for (const stop of this.watched.values()) stop.abort();
+    this.watched.clear();
     this.owner = user;
-    const restored = this.restore();
-    this.list.set(restored.entries);
-    /* A server send of a closed tab: ask the server how it stands (it may have left, failed or still wait). */
-    for (const clientId of restored.ask) this.later(clientId, 0, () => this.ask(clientId));
-    for (const clientId of restored.repost) this.later(clientId, 0, () => this.recover(clientId, 0));
+    this.list.set([]);
+    void this.claim();
   }
 
   /**
-   * What a closed tab left. Legacy: a held send did not leave (FAILED), one that was sending may have (MAYBE_SENT).
-   * Server: the entry comes back as it was and the server is asked (`ask`); one whose POST never got an answer asks
-   * by its clientId (`repost`: the server may have it; else it is posted again).
+   * What closed tabs left on the device becomes this tab's: at start, when this tab is looked at again, and when a tab
+   * with sends on the device closes. The sends of a tab that is still open stay that tab's and are not shown here: a
+   * hold another tab keeps is never "Niet verzonden · Opnieuw" here, so it cannot leave twice. One tab claims at a time
+   * (a lock per user). Without Web Locks every stored send counts as left behind (the single-tab rule).
    */
-  private restore(): { entries: OutboxEntry[]; ask: string[]; repost: string[] } {
-    const out = { entries: [] as OutboxEntry[], ask: [] as string[], repost: [] as string[] };
-    if (!this.owner) return out;
-    try {
-      const text = localStorage.getItem(STORE_PREFIX + this.owner);
-      const stored = text ? (JSON.parse(text) as StoredEntry[]) : [];
-      for (const entry of stored) {
-        if (!entry || typeof entry.clientId !== 'string') continue;
-        const { via = 'legacy', ...rest } = entry;
-        const files: readonly File[] = [];
-        if (via === 'server') {
-          this.via.set(entry.clientId, 'server');
-          out.entries.push({ ...rest, files });
-          if (entry.serverId !== null) out.ask.push(entry.clientId);
-          else if (!entry.fileNames.length) {
-            this.unsure.add(entry.clientId);
-            out.repost.push(entry.clientId);
-          }
-          else {
-            /* Its files are gone with the tab: it cannot be posted again; the text waits for "Bewerken". */
-            out.entries[out.entries.length - 1] = { ...rest, files, state: 'FAILED', retryable: false, message: 'De app werd gesloten voor de mail vertrok; voeg de bijlagen opnieuw toe.' };
-          }
-          continue;
-        }
-        if (entry.serverId !== null) continue;
-        this.via.set(entry.clientId, 'legacy');
-        if (entry.state === 'HELD') out.entries.push({ ...rest, files, state: 'FAILED', retryable: !entry.fileNames.length, message: 'De app werd gesloten voor de mail vertrok; de mail is niet vertrokken.' });
-        else if (entry.state === 'SENDING') out.entries.push({ ...rest, files, state: 'MAYBE_SENT', retryable: false, message: MAYBE_WORDS });
-        else out.entries.push({ ...rest, files, retryable: entry.retryable && !entry.fileNames.length });
-      }
-    } catch {
-      return { entries: [], ask: [], repost: [] };
+  private async claim(): Promise<void> {
+    const user = this.owner;
+    if (!user) return;
+    const locks = webLocks();
+    if (!locks) {
+      this.take(null);
+      return;
     }
-    return out;
+    try {
+      await locks.request(CLAIM_LOCK + user, async () => {
+        if (this.owner !== user) return;
+        const state = await locks.query();
+        const alive = new Set([...(state.held ?? []), ...(state.pending ?? [])].map((lock) => lock.name ?? ''));
+        /* This tab's own lock is held before it marks what it takes: a claim after this one sees it open. */
+        const left = readMirror(STORE_PREFIX + user).some((entry) => entry.tab !== this.tab && !(entry.tab && alive.has(TAB_LOCK + entry.tab)));
+        if (left) await this.holdTab();
+        if (this.owner === user) this.take(alive);
+      });
+    } catch { /* no lock now (the page is going): the next start claims */ }
   }
 
-  /** The mirror on the device: the user's own entries, without their files. */
-  private mirror(): void {
+  /**
+   * The stored sends of closed tabs (no mark, or a mark whose lock is free) become entries of this tab, the way
+   * `restored` brings them back; those of open tabs (`alive`: the lock names held or asked for) stay theirs and their
+   * closing is watched. The mirror then holds this tab's entries and the open tabs' ones.
+   */
+  private take(alive: Set<string> | null): void {
+    const user = this.owner;
+    if (!user) return;
+    const stored = readMirror(STORE_PREFIX + user);
+    const open = (entry: StoredEntry): boolean => entry.tab === this.tab || (!!alive && !!entry.tab && alive.has(TAB_LOCK + entry.tab));
+    const held = new Set(stored.filter(open).map((entry) => entry.clientId));
+    const have = new Set(untracked(() => this.list()).map((entry) => entry.clientId));
+    const taken: OutboxEntry[] = [];
+    const ask: string[] = [];
+    const repost: string[] = [];
+    for (const entry of stored) {
+      if (open(entry)) {
+        if (entry.tab && entry.tab !== this.tab) this.watch(entry.tab);
+        continue;
+      }
+      if (held.has(entry.clientId) || have.has(entry.clientId)) continue;
+      have.add(entry.clientId);
+      const back = this.restored(entry, ask, repost);
+      if (back) taken.push(back);
+    }
+    if (taken.length) this.list.update((list) => [...list, ...taken]);
+    /* A server send of a closed tab: ask the server how it stands (it may have left, failed or still wait). */
+    for (const clientId of ask) this.later(clientId, 0, () => this.ask(clientId));
+    for (const clientId of repost) this.later(clientId, 0, () => this.recover(clientId, 0));
+    /* Written only when a closed tab's entry was taken or dropped (a claim runs each time the tab is looked at). */
+    if (stored.some((entry) => !open(entry))) this.mirror(open);
+  }
+
+  /**
+   * One send a closed tab left. Legacy: a held send did not leave (FAILED), one that was sending may have (MAYBE_SENT).
+   * Server: the entry comes back as it was and the server is asked (`ask`); one whose POST never got an answer asks by
+   * its clientId (`repost`: the server may have it; else it is posted again). null: nothing to bring back.
+   */
+  private restored(entry: StoredEntry, ask: string[], repost: string[]): OutboxEntry | null {
+    const { via = 'legacy', tab: _tab, ...rest } = entry;
+    const files: readonly File[] = [];
+    const named = { ...rest, fileNames: Array.isArray(rest.fileNames) ? rest.fileNames : [], files };
+    if (via === 'server') {
+      this.via.set(entry.clientId, 'server');
+      if (entry.serverId !== null) {
+        ask.push(entry.clientId);
+        return named;
+      }
+      if (!named.fileNames.length) {
+        this.unsure.add(entry.clientId);
+        repost.push(entry.clientId);
+        return named;
+      }
+      /* Its files are gone with the tab: it cannot be posted again; the text waits for "Bewerken". */
+      return { ...named, state: 'FAILED', retryable: false, message: 'De app werd gesloten voor de mail vertrok; voeg de bijlagen opnieuw toe.' };
+    }
+    if (entry.serverId !== null) return null;
+    this.via.set(entry.clientId, 'legacy');
+    if (entry.state === 'HELD') return { ...named, state: 'FAILED', retryable: !named.fileNames.length, message: 'De app werd gesloten voor de mail vertrok; de mail is niet vertrokken.' };
+    if (entry.state === 'SENDING') return { ...named, state: 'MAYBE_SENT', retryable: false, message: MAYBE_WORDS };
+    return { ...named, retryable: entry.retryable && !named.fileNames.length };
+  }
+
+  /** This tab's own lock: asked for at its first send on the device and held until the page goes. */
+  private holdTab(): Promise<boolean> {
+    if (this.tabLock) return this.tabLock;
+    const locks = webLocks();
+    this.tabLock = !locks ? Promise.resolve(false) : new Promise<boolean>((resolve) => {
+      locks.request(TAB_LOCK + this.tab, () => new Promise<void>((release) => {
+        this.releaseTab = release;
+        resolve(true);
+      })).catch(() => resolve(false));
+    });
+    return this.tabLock;
+  }
+
+  /**
+   * Another open tab holds sends of its own on the device: its lock is asked for, which is granted (and let go at once)
+   * when that tab is gone. What it left is then claimed by a tab that is looked at, a moment later (a tab that reloads
+   * takes its own back first).
+   */
+  private watch(tab: string): void {
+    const locks = webLocks();
+    if (!locks || tab === this.tab || this.watched.has(tab)) return;
+    const stop = new AbortController();
+    const user = this.owner;
+    this.watched.set(tab, stop);
+    const done = (): void => {
+      if (this.watched.get(tab) === stop) this.watched.delete(tab);
+    };
+    locks.request(TAB_LOCK + tab, { signal: stop.signal }, () => undefined).then(() => {
+      done();
+      if (this.owner !== user) return;
+      setTimeout(() => {
+        if (this.owner === user && document.visibilityState === 'visible') void this.claim();
+      }, CLAIM_AFTER_MS);
+    }, done);
+  }
+
+  /** The mirror changed in another tab: the tabs that keep sends there are watched; what nobody keeps is claimed. */
+  private watchStored(): void {
+    const user = this.owner;
+    if (!user || !webLocks()) return;
+    let loose = false;
+    for (const entry of readMirror(STORE_PREFIX + user)) {
+      if (entry.tab && entry.tab !== this.tab) this.watch(entry.tab);
+      else if (!entry.tab) loose = true;
+    }
+    if (loose) {
+      setTimeout(() => {
+        if (this.owner === user && document.visibilityState === 'visible') void this.claim();
+      }, CLAIM_AFTER_MS);
+    }
+  }
+
+  /**
+   * The mirror on the device: this tab's own entries (without their files, marked with this tab) beside what other
+   * tabs keep there; `keep` decides on those (a claim drops what closed tabs left and it did not take). `mark` false
+   * leaves this tab's mark off: the person signs out here, another tab of theirs may claim what was under way.
+   */
+  private mirror(keep: ((entry: StoredEntry) => boolean) | null = null, mark = true): void {
     if (!this.owner) return;
-    const kept: StoredEntry[] = this.list().filter((entry) => entry.mine && entry.state !== 'SENT')
-      .map(({ files: _files, ...entry }) => ({ ...entry, via: this.via.get(entry.clientId) ?? 'legacy' }));
+    const key = STORE_PREFIX + this.owner;
+    const own: StoredEntry[] = untracked(() => this.list()).filter((entry) => entry.mine && entry.state !== 'SENT')
+      .map(({ files: _files, ...entry }) => ({ ...entry, via: this.via.get(entry.clientId) ?? 'legacy', ...(mark ? { tab: this.tab } : {}) }));
+    /* Asked for before the first marked write: a tab that reads the mark finds this tab's lock held or asked for. */
+    if (own.length && mark) void this.holdTab();
+    const ids = new Set(own.map((entry) => entry.clientId));
+    const others = readMirror(key).filter((entry) => entry.tab !== this.tab && !ids.has(entry.clientId) && (!keep || keep(entry)));
+    const kept = [...others, ...own];
     try {
-      if (kept.length) localStorage.setItem(STORE_PREFIX + this.owner, JSON.stringify(kept));
-      else localStorage.removeItem(STORE_PREFIX + this.owner);
+      if (kept.length) localStorage.setItem(key, JSON.stringify(kept));
+      else localStorage.removeItem(key);
     } catch { /* storage full or blocked: the entries hold for this session */ }
+  }
+}
+
+/** The browser's Web Locks (a secure context); null where there are none. */
+function webLocks(): LockManager | null {
+  const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+  return locks && typeof locks.request === 'function' && typeof locks.query === 'function' ? locks : null;
+}
+
+/** The outbox mirror of one person as stored: the entries that can be read. */
+function readMirror(key: string): StoredEntry[] {
+  try {
+    const text = localStorage.getItem(key);
+    const stored: unknown = text ? JSON.parse(text) : [];
+    return Array.isArray(stored)
+      ? stored.filter((entry): entry is StoredEntry => !!entry && typeof entry === 'object' && typeof (entry as StoredEntry).clientId === 'string')
+      : [];
+  } catch {
+    return [];
   }
 }
 
