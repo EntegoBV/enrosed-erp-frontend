@@ -1069,6 +1069,9 @@ app-product-editor .variant-copy__options { display: grid; gap: 11px; }
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   .overlay { padding: 0 var(--safe-r) 0 var(--safe-l); }
 }
+/* A touch screen focuses the card itself (Sheet, P48), also when nothing was touched (a deep link, a native button):
+   the card draws no ring. Its controls keep theirs. */
+@media (pointer: coarse) { .overlay > .sheet:focus { outline: none; } }
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) {
   .overlay { padding: 0 calc(var(--safe-r) + 16px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 16px); }
   /* The card stands 12 px above the home indicator, so its height leaves that, the top inset and 12 px at the top, in

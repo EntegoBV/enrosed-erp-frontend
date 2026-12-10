@@ -1211,7 +1211,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .status-pill--ok>span { background:#50cc8c }.status-pill--danger>span { background:#ff8076 }.status-pill--gold>span { background:#f1c66d }.status-pill--rose>span { background:#ef8ba2 }.status-pill--blue>span { background:#81b9f5 }
     .hero-facts { display:grid;grid-template-columns:.72fr .72fr 1.35fr;gap:1px;margin-top:18px;overflow:hidden;border:1px solid rgb(255 255 255/.1);border-radius:14px;background:rgb(255 255 255/.1) }
     .hero-facts>div { min-width:0;padding:11px;background:rgb(255 255 255/.055) }
-    .hero-facts span,.hero-facts small { display:block;color:rgb(255 255 255/.56);font-size:9.5px }.hero-facts strong { display:block;overflow:hidden;margin-top:2px;color:#fff;font-size:17px;line-height:1.2;text-overflow:ellipsis;white-space:nowrap }
+    .hero-facts span,.hero-facts small { display:block;color:rgb(255 255 255/.56);font-size:9.5px;hyphens:auto }.hero-facts strong { display:block;overflow:hidden;margin-top:2px;color:#fff;font-size:17px;line-height:1.2;text-overflow:ellipsis;white-space:nowrap }
     .hero-facts__total strong { font-size:19px }.hero-facts__total { background:rgb(255 255 255/.1)!important }
     .profit-strip { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px -3px -3px;padding:8px 11px;border-radius:10px;background:rgb(77 203 137/.12);color:#a8e8c6;font-size:10px }
     .profit-strip strong { font-size:13px;font-variant-numeric:tabular-nums }.profit-strip .profit-strip__negative { color:#ff9189 }

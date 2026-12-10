@@ -74,10 +74,8 @@
      Only the sheets: the page behind keeps its layout. */
   :root[data-host][data-host-strip] .overlay { --safe-t: 24px; }
 
-  /* A native button opens a sheet without a touch on the page: Sheet focuses the card itself on a touch screen, and the
-     card draws no ring (P48). The home-screen app on a Duo too: a long press opens its menu from a timer, after which
-     Chrome counted the card's focus as a keyboard's. */
-  :root:is([data-host], [data-duo]) .overlay > .sheet:focus { outline: none; }
+  /* P48 (no ring on a sheet's card that a touch screen focuses) is in styles.scss for every touch screen since the
+     release check: a native button, a long press's timer and a deep link all open a sheet with no touch on the page. */
 }
 
 /* ---- (1) the folded Duo, upright and sideways */
