@@ -7611,3 +7611,30 @@ every status, also after acceptance or payment); 3D Bewaren keeps contents and p
   opens on that index of the record's pages when a record exists.
 - Checked: production and development builds (the six known warnings and the initial-budget warning, no new one;
   initial 993.6 kB, the error budget is 1 MB). Not yet seen live.
+
+## Laadindeling past niet meer + de grond in 3D (2026-12-10)
+
+Emre on ENR-2026-0043 (sales/138): "6 pallets nodig en maar 5 pallets in 3d". A laadindeling saved at 21:27 on 5
+pallets (116 omdozen); the 15x30 line grew from 44 to 66 omdozen after it, so the 3D (record first) and the pakbon left
+22 omdozen out. Then: "maak ook mogelijkheid om die cartonen even op de grond te slepen leuk om anders te bouwen".
+- **Fits or not** (`load-record-model.ts`): `recordFits(view, units)` = the record's omdozen per product equal those of
+  the order's own pallets (`plannedUnits`: hand pallets, else autoPallets; with none to compare, it stands), the same
+  rule as the backend's `QuoteService.recordFits`. `packingUnits` uses the record only when it fits.
+  `recordMismatchText` gives "116 van 138 omdozen" (or "andere omdozen dan de order").
+- 3D (`order-pallets-3d.ts`): a record that does not fit is not drawn; the order's pallets are, with the notice
+  "Bewaarde laadindeling (10 dec 21:27) past niet meer: 116 van 138 omdozen · berekend getoond". Bewaren overwrites it.
+- Pakbon sheet: such a record gives the one warning "Bewaarde laadindeling past niet meer bij de order (…) · de pakbon
+  toont de berekende pallets"; the list shows what will print. Aanduiden starts from what prints, Bewaren is on while
+  the base record is stale, and refuses ("Zet eerst elke omdoos van de order op een pallet: …") a list that does not
+  carry every omdoos of the order.
+- **De grond** (pallet-builder*.ts, all builders: sales 3D, Palletberekening, the other carrier): `groundLayout` puts
+  omdozen set down in front of the carrier (+z, 30 cm past its spill), piles of three, rows as long as the carrier (at
+  least two piles); y = -base. The scene draws a light mat with a dashed edge (`setGround`), `groundAt` says whether the
+  pointer is on it (a ground box, or the mat + 20 cm; a carrier box in the way: no); `frameView` frames carrier + mat.
+  The builder keeps `ground` apart from `boxes` (figures, spills, panel counts are the carrier's only); drag a box onto
+  the mat (ghost on its next ground place) or "Grond" (G) to set it down, drag it back or "Terug" (G: `tapSpot`, else on
+  top in the middle). Ongedaan snapshots both lists. Chip "n op de grond". Automatisch / Zoals berekend / Leeg clear
+  the ground. Edit mode: `BuilderEdit.resumeGround`, `edited` emits `{ boxes, ground }`, the host's DraftPage has
+  `ground` (dirty while any), Naar… takes a ground box too, the panel's "van n" counts the ground, and Bewaren refuses
+  while omdozen lie on the ground ("Zet eerst de omdoos van de grond op een pallet"). Elsewhere the ground lasts while
+  the page shows (Palletberekening's kept build stores the carrier only).

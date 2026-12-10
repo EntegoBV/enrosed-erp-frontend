@@ -27,7 +27,7 @@ import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import { Sheet, Ui } from '../../shared/ui';
 import { LoadRecordEditor } from './load-record-editor';
-import { orderedProducts, packingUnits, palletsOnSlip, recordWarnings, sourceText, unitLine } from './load-record-model';
+import { orderedProducts, packingUnits, palletsOnSlip, recordMismatchText, recordWarnings, sourceText, unitLine } from './load-record-model';
 import { OrderPallets3d } from './order-pallets-3d';
 import { carrierWords } from './pallet-calculator-model';
 
@@ -855,7 +855,11 @@ export class SalesPdfSheet implements OnInit {
   readonly listed = computed(() => this.packing().units.slice(0, 8).map(unitLine));
   readonly warnings = computed(() => {
     const view = this.orderView();
-    return view && this.packing().source === 'record' ? recordWarnings(this.packing().units, orderedProducts(view)) : [];
+    if (!view) return [];
+    /* A kept laadindeling that no longer fits the order: the pakbon prints the order's pallets (as the server does). */
+    const stale = recordMismatchText(view, this.record() ?? null);
+    if (stale) return [`Bewaarde laadindeling past niet meer bij de order (${stale}) · de pakbon toont de ${this.packing().source === 'hand' ? 'eigen indeling' : 'berekende ' + this.words().other}`];
+    return this.packing().source === 'record' ? recordWarnings(this.packing().units, orderedProducts(view)) : [];
   });
   readonly documentBusy = signal(false);
   readonly packingBusy = signal(false);

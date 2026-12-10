@@ -71,12 +71,17 @@ export interface BuilderBox {
 export interface BuilderEdit {
   /** The page's draft: what the view opens on instead of initialBoxes; null opens on initialBoxes. */
   resume: readonly BuilderBox[] | null;
+  /** The omdozen of this page set down on the ground beside it (groundLayout); null or empty: none. */
+  resumeGround: readonly BuilderBox[] | null;
   /** Something differs from what opened, on any page: "Zoals berekend" asks the host to lay every page back. */
   dirty: boolean;
   /** The host's own buttons in the bar (Bewaren) and in the chosen box's bar (Naar pallet), styled by the host. */
   tools: TemplateRef<unknown> | null;
   pick: TemplateRef<{ $implicit: BuilderBox }> | null;
 }
+
+/** What the builder hands its host in edit mode: the page's boxes on the carrier and those on the ground beside it. */
+export interface BuilderDraft { boxes: BuilderBox[]; ground: BuilderBox[] }
 
 export interface Extent { sx: number; sy: number; sz: number }
 
@@ -710,3 +715,55 @@ export function dropBuild(buildKey: string): void {
 }
 
 export const MAX_BUILDER_BOXES = MAX_BOXES;
+
+/* ------------------------------------------------------------------ ground */
+
+/** Between the carrier's edge (with its spill) and the ground beside it. */
+export const GROUND_GAP_CM = 30;
+/** Between two piles on the ground. */
+const GROUND_SPACE_CM = 8;
+/** Omdozen in one pile on the ground. */
+const GROUND_PILE = 3;
+
+/** The ground beside the carrier, in the carrier's cm (x along its length, z across, from the floor's corner). */
+export interface GroundArea { x: number; z: number; lengthCm: number; widthCm: number }
+
+/**
+ * The ground beside the carrier (2026-12-10, Emre: "mogelijkheid om die cartonen even op de grond te slepen leuk om
+ * anders te bouwen"): omdozen taken off the carrier stand there, in front of it, in piles of three in the order they
+ * came, rows as long as the carrier, each on the side it had. Their places follow from that order alone, so a box on
+ * the ground is just its product, side and turn; y is measured from the carrier's floor, the ground lies baseCm under
+ * it. The area is at least the carrier's own floor, larger as the piles need.
+ */
+export function groundLayout(ground: readonly BuilderBox[], items: ReadonlyMap<number, BuilderItem>, deck: Deck, baseCm: number): { boxes: BuilderBox[]; area: GroundArea } {
+  const startX = -deck.spillXCm;
+  const startZ = deck.widthCm + deck.spillZCm + GROUND_GAP_CM;
+  const extents = ground.map((box) => {
+    const item = items.get(box.key);
+    return item && sized(item) ? extentOf(item, box.up, box.turned) : { sx: 30, sy: 30, sz: 30 };
+  });
+  const piles: number[][] = [];
+  for (let index = 0; index < ground.length; index += GROUND_PILE) piles.push(ground.slice(index, index + GROUND_PILE).map((_, offset) => index + offset));
+  const widest = Math.max(0, ...extents.map((extent) => extent.sx));
+  const rowLength = Math.max(deck.lengthCm + 2 * deck.spillXCm, 2 * widest + GROUND_SPACE_CM);
+  const placed: BuilderBox[] = [];
+  let x = 0; let z = 0; let row = 0; let longest = 0;
+  for (const pile of piles) {
+    const sx = Math.max(...pile.map((index) => extents[index].sx));
+    const sz = Math.max(...pile.map((index) => extents[index].sz));
+    if (x > 0 && x + sx > rowLength + EPSILON) { z += row + GROUND_SPACE_CM; x = 0; row = 0; }
+    let y = -baseCm;
+    for (const index of pile) {
+      const extent = extents[index];
+      placed.push({ ...ground[index], x: startX + x + (sx - extent.sx) / 2, y, z: startZ + z + (sz - extent.sz) / 2 });
+      y += extent.sy;
+    }
+    x += sx + GROUND_SPACE_CM;
+    longest = Math.max(longest, x - GROUND_SPACE_CM);
+    row = Math.max(row, sz);
+  }
+  return {
+    boxes: placed,
+    area: { x: startX, z: startZ, lengthCm: Math.max(rowLength, longest), widthCm: Math.max(deck.widthCm, z + row) },
+  };
+}

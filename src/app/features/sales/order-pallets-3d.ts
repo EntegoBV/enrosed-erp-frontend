@@ -6,14 +6,14 @@ import { messageOf } from '../../core/api/errors';
 import { SalesApi } from '../../core/api/sales-api';
 import { Icon } from '../../shared/icon';
 import { Ui } from '../../shared/ui';
-import { relabelUnits, savedAtText } from './load-record-model';
+import { recordFits, recordMismatchText, relabelUnits, savedAtText } from './load-record-model';
 import {
   EMPTY_BUILD, orderLoad3d, orderLoadOn, otherNotice3d, pageForListed, palletLabel3d, palletNotice3d, recordLoad3d, type OrderLoad3d, type OtherLoad3d,
   type PalletBuild,
 } from './order-pallets-3d-model';
 import { PalletBuilder } from './pallet-builder';
 import {
-  deckOf, extentOf, landing, sameBuild, settle, solidsOf, tapSpot, type BuilderBox, type BuilderEdit, type BuilderItem,
+  deckOf, extentOf, landing, sameBuild, settle, solidsOf, tapSpot, type BuilderBox, type BuilderDraft, type BuilderEdit, type BuilderItem,
 } from './pallet-builder-model';
 import { CARRIER_WORDS, carrierOf, carrierWords, specSpillCm, type CarrierKind } from './pallet-calculator-model';
 import { nextPalletLabel, palletTypeLabel, shippedPallets } from './pallet-stack';
@@ -24,6 +24,8 @@ interface DraftPage {
   label: string;
   type: string;
   boxes: BuilderBox[];
+  /** Omdozen of this page set down on the ground beside it (the builder's ground): kept nowhere, Bewaren waits for them. */
+  ground: BuilderBox[];
   /** Omdozen on this page 3D does not draw (no sizes, too large): they stay on it, and it is kept without boxes. */
   missing: { productId: number; cartons: number }[];
   /** Goes up when a box leaves or comes from another page: the view lays the page again from its draft. */
@@ -197,8 +199,9 @@ export class OrderPallets3d implements OnInit {
    * before the next, so one cannot be laid without the ones before it).
    */
   private readonly ownLoad = computed<OrderLoad3d>(() => {
+    /* A kept laadindeling that no longer fits the order (its omdozen changed since) is not shown: the order's pallets are. */
     const units = this.record()?.units ?? [];
-    return units.length ? recordLoad3d(this.view(), units, this.ownSpec(), this.lines(), this.productMap())
+    return units.length && recordFits(this.view(), units) ? recordLoad3d(this.view(), units, this.ownSpec(), this.lines(), this.productMap())
       : orderLoad3d(this.view(), this.ownSpec(), this.lines(), this.productMap());
   });
   /** The other carrier is packed only while it is shown (a large order takes a moment). */
@@ -235,7 +238,8 @@ export class OrderPallets3d implements OnInit {
     if (!draft) return opened;
     /* The panel follows the draft: what stands on this page now, in the order the pages first showed the products. */
     const counts = new Map<number, number>();
-    for (const box of draft.boxes) counts.set(box.key, (counts.get(box.key) ?? 0) + 1);
+    /* What belongs to this page: on the carrier and set down on the ground beside it ("3 van 4" while one is on the ground). */
+    for (const box of [...draft.boxes, ...draft.ground]) counts.set(box.key, (counts.get(box.key) ?? 0) + 1);
     const items = [...this.allItems().values()].filter((item) => counts.has(item.key))
       .map((item) => ({ ...item, wanted: counts.get(item.key) ?? 0 }));
     return { ...opened, items };
@@ -250,8 +254,10 @@ export class OrderPallets3d implements OnInit {
       return otherNotice3d(load, CARRIER_WORDS[this.carrier()], carrierWords(view.order.palletProfile), shippedPallets(view.priced.totals));
     }
     const record = this.record();
+    const stale = recordMismatchText(this.view(), record ?? null);
     const notes = [
-      record?.units.length ? `Laadindeling · ${savedAtText(record.savedAt)}`.trim() : null,
+      stale && record ? `Bewaarde laadindeling (${savedAtText(record.savedAt)}) past niet meer: ${stale} · berekend getoond`
+        : record?.units.length ? `Laadindeling · ${savedAtText(record.savedAt)}`.trim() : null,
       this.recordFailed() ? 'Laadindeling niet geladen · alleen bekijken' : null,
       palletNotice3d(this.pallet(), this.build(), this.spec(), load),
     ].filter((note): note is string => !!note);
@@ -263,11 +269,12 @@ export class OrderPallets3d implements OnInit {
     const draft = this.draft();
     if (!draft) return false;
     const opened = this.opened();
-    return draft.length !== opened.length || draft.some((page, index) => !sameBuild(page.boxes, opened[index]));
+    return draft.length !== opened.length || draft.some((page, index) => page.ground.length > 0 || !sameBuild(page.boxes, opened[index]));
   });
   /** The builder's edit mode: on the own carrier, when changes can be kept. */
   readonly edit = computed<BuilderEdit | null>(() => (this.other() || !this.editable() ? null : {
-    resume: this.draftPage()?.boxes ?? null, dirty: this.dirty(), tools: this.toolsTpl() ?? null, pick: this.pickTpl() ?? null,
+    resume: this.draftPage()?.boxes ?? null, resumeGround: this.draftPage()?.ground ?? null, dirty: this.dirty(),
+    tools: this.toolsTpl() ?? null, pick: this.pickTpl() ?? null,
   }));
   /** The other pages a chosen omdoos can go to. */
   readonly targets = computed(() => this.pages().flatMap((label, page) => (page === this.page() ? [] : [{ page, label }])));
@@ -344,20 +351,22 @@ export class OrderPallets3d implements OnInit {
     const opened = this.opened();
     const type = palletTypeLabel(this.view().order.palletProfile);
     return load.pallets.map((pallet, index) => ({
-      label: pallet.label, type: pallet.ownType ?? type, boxes: opened[index] ?? [], rev: 0,
+      label: pallet.label, type: pallet.ownType ?? type, boxes: opened[index] ?? [], ground: [], rev: 0,
       missing: (load.builds[index]?.missing ?? []).map(({ productId, cartons }) => ({ productId, cartons })),
     }));
   }
 
   /** The builder changed the page (or opened it): kept as the page's draft when it differs. */
-  edited(boxes: BuilderBox[]): void {
+  edited({ boxes, ground }: BuilderDraft): void {
     if (this.other() || !this.editable()) return;
     const page = this.page();
     const draft = this.draft();
     const base = draft ? draft[page]?.boxes : this.opened()[page];
-    if (!base || sameBuild(boxes, base)) return;
+    const baseGround = draft ? draft[page]?.ground ?? [] : [];
+    const sameGround = ground.length === baseGround.length && ground.every((box, index) => box.id === baseGround[index].id);
+    if (!base || (sameBuild(boxes, base) && sameGround)) return;
     const pages = draft ?? this.firstDraft();
-    this.draft.set(pages.map((entry, index) => (index === page ? { ...entry, boxes: [...boxes] } : entry)));
+    this.draft.set(pages.map((entry, index) => (index === page ? { ...entry, boxes: [...boxes], ground: [...ground] } : entry)));
   }
 
   /** "Zoals berekend": every page back as it opened (a box that went to another page comes back). */
@@ -382,12 +391,13 @@ export class OrderPallets3d implements OnInit {
     const page = this.page();
     const pages = [...(this.draft() ?? this.firstDraft())];
     const from = pages[page];
-    const box = from?.boxes.find((candidate) => candidate.id === id);
+    /* On the carrier or set down on the ground beside it. */
+    const box = from?.boxes.find((candidate) => candidate.id === id) ?? from?.ground.find((candidate) => candidate.id === id);
     const items = this.allItems();
     const item = box ? items.get(box.key) : undefined;
     if (!from || !box || !item) return;
     if (to === 'new') {
-      pages.push({ label: nextPalletLabel(pages, this.words().label), type: palletTypeLabel(this.view().order.palletProfile), boxes: [], missing: [], rev: 0 });
+      pages.push({ label: nextPalletLabel(pages, this.words().label), type: palletTypeLabel(this.view().order.palletProfile), boxes: [], ground: [], missing: [], rev: 0 });
     }
     const target = to === 'new' ? pages.length - 1 : to;
     const onto = pages[target];
@@ -396,8 +406,10 @@ export class OrderPallets3d implements OnInit {
     const solids = solidsOf(onto.boxes, items);
     const spot = tapSpot(solids, item, box.up, deck);
     const place = spot ?? { ...landing(solids, extentOf(item, box.up, box.turned), deck.lengthCm / 2, deck.widthCm / 2, deck, null), up: box.up, turned: box.turned };
-    const nextId = onto.boxes.reduce((max, other) => Math.max(max, other.id), 0) + 1;
-    pages[page] = { ...from, boxes: settle(from.boxes.filter((other) => other.id !== id), items), rev: from.rev + 1 };
+    const nextId = [...onto.boxes, ...onto.ground].reduce((max, other) => Math.max(max, other.id), 0) + 1;
+    pages[page] = {
+      ...from, boxes: settle(from.boxes.filter((other) => other.id !== id), items), ground: from.ground.filter((other) => other.id !== id), rev: from.rev + 1,
+    };
     pages[target] = {
       ...onto, rev: onto.rev + 1,
       boxes: settle([...onto.boxes, { id: nextId, key: box.key, x: place.x, y: place.y, z: place.z, up: place.up, turned: place.turned }], items),
@@ -435,6 +447,13 @@ export class OrderPallets3d implements OnInit {
     const draft = this.draft();
     if (this.saving()) return;
     if (!draft || !this.dirty()) { if (close) this.closed.emit(); return; }
+    /* An omdoos still on the ground stands on no pallet: kept, the laadindeling would miss it (and the pakbon not use it). */
+    const down = draft.reduce((sum, page) => sum + page.ground.length, 0);
+    if (down) {
+      this.asking.set(false);
+      this.ui.toast(`Zet eerst ${down === 1 ? 'de omdoos' : `de ${down.toLocaleString('nl-BE')} omdozen`} van de grond op een ${this.words().one}`, 'err');
+      return;
+    }
     const orderId = this.view().order.id;
     this.saving.set(true);
     try {

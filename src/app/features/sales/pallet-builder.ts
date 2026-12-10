@@ -10,9 +10,9 @@ import { NumPipe } from '../../shared/pipes';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { CARRIERS, CARRIER_WORDS, type CarrierKind, type CartonUp, type PalletSpec } from './pallet-calculator-model';
 import {
-  MAX_BUILDER_BOXES, collides, deckOf, dropBuild, extentOf, insideFirst, landing, loadBuild, nearestSpot, packedWithOne, placesNear, relaidWithOne, ridersOf, sameBuild,
-  saveBuild, settle, sidesOf, sized, solidsOf, spillOf, spotHangs, tapSpot, type BuilderBox, type BuilderEdit, type BuilderItem, type Landing, type Solid, type Spill,
-  type SpillLevel,
+  MAX_BUILDER_BOXES, collides, deckOf, dropBuild, extentOf, groundLayout, insideFirst, landing, loadBuild, nearestSpot, packedWithOne, placesNear, relaidWithOne,
+  ridersOf, sameBuild, saveBuild, settle, sidesOf, sized, solidsOf, spillOf, spotHangs, tapSpot, type BuilderBox, type BuilderDraft, type BuilderEdit,
+  type BuilderItem, type Landing, type Solid, type Spill, type SpillLevel,
 } from './pallet-builder-model';
 import { BuilderScene } from './pallet-builder-scene';
 import { ALL_SIDES, UPRIGHT } from './pallet-pack';
@@ -79,6 +79,9 @@ function round(value: number): number {
 }
 
 const HISTORY = 60;
+
+/** One step back (Ongedaan): the carrier's boxes and those on the ground beside it. */
+interface Snapshot { boxes: BuilderBox[]; ground: BuilderBox[] }
 const DRAG_START_PX = 7;
 /** The styles' tablet canvas: a wide touch screen on its side, high enough for the 3D beside the panel. */
 const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width: 760px) and (max-width: 1023.98px) and (min-height: 560.02px)';
@@ -123,6 +126,14 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
  * page's draft: the view opens on it, says every change (edited), shows the
  * host's own buttons (Bewaren, Naar…) and hands "Zoals berekend" to it;
  * without edit (Palletberekening, the other carrier) none of this exists.
+ * The ground (2026-12-10, Emre: "die cartonen even op de grond slepen leuk
+ * om anders te bouwen"): in front of the carrier lies a patch of ground. An
+ * omdoos dragged there (or "Op de grond" on the chosen one) is set down in
+ * piles of three; dragged back (or "Terug") it goes on the carrier again. On
+ * the ground it counts for nothing (the figures, the panel's counts); it
+ * stays on its page, never comes or goes, and Ongedaan brings it back. In
+ * edit mode the host keeps it with the page's draft and keeps nothing while
+ * an omdoos is still on the ground; elsewhere it lasts while the page shows.
  * three.js loads with this screen only (a @defer on the page).
  */
 @Component({
@@ -182,6 +193,9 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
               <span><b>{{ stats().count | num }}</b> {{ stats().count === 1 ? 'omdoos' : 'omdozen' }}</span>
               <span [class.pb3-warn]="stats().tooHigh"><b>{{ stats().topCm | num }}</b> / {{ spec().maxHeightCm | num }} cm</span>
               <span [class.pb3-warn]="stats().tooHeavy"><b>{{ stats().weightKg | num }}</b> / {{ spec().maxWeightKg | num }} kg</span>
+              @if (ground().length) {
+                <span class="pb3-ground"><b>{{ ground().length | num }}</b> op de grond</span>
+              }
               @if (spillSum().count) {
                 <span class="pb3-warn" [class.pb3-bad]="spillSum().much"><b>{{ spillSum().count | num }}</b> {{ spillSum().count === 1 ? 'steekt uit' : 'steken uit' }}</span>
               }
@@ -194,7 +208,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
           @if (note(); as text) { <p class="pb3-note" role="status">{{ text }}</p> }
           @if (failed()) {
             <p class="pb3-empty">3D werkt niet in deze browser.</p>
-          } @else if (ready() && !boxes().length) {
+          } @else if (ready() && !boxes().length && !ground().length) {
             <div class="pb3-empty">
               @if (fixed()) {
                 <p>Niets om te tekenen op deze {{ one() }}.</p>
@@ -317,7 +331,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
       @if (selectedCard(); as card) {
         <div class="pb3-pick" role="toolbar" [attr.aria-label]="'Gekozen omdoos: ' + card.item.title">
           <div class="pb3-pick__info"><ng-container [ngTemplateOutlet]="facts" [ngTemplateOutletContext]="{ $implicit: card }" /></div>
-          @if (card.colours.length > 1) {
+          @if (card.colours.length > 1 && !selectedGround()) {
             <div class="pb3-pick__colours" role="group" aria-label="Kleur van deze omdoos">
               @for (colour of card.colours; track colour.key) {
                 <button type="button" class="pb3-swatch" [class.pb3-swatch--on]="colour.key === card.item.key" [style.--dot]="colour.colourHex || '#e6ddd3'"
@@ -327,15 +341,23 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
             </div>
           }
           <div class="pb3-pick__actions">
-            <button type="button" (click)="turn()" title="Draai: een kwartslag op de vloer (R)"><app-icon name="refresh" [size]="17" /><span>Draai</span></button>
-            @if (turnable() && sidesOf(card.item).length > 1) {
-              <button type="button" (click)="tipOver()" title="Kantel: op een andere zijde (T)"><app-icon name="exchange" [size]="17" /><span>Kantel</span></button>
+            @if (selectedGround()) {
+              <button type="button" (click)="fromGround()" [title]="'Terug op de ' + one() + ' (G)'"><app-icon name="upload" [size]="17" /><span>Terug</span></button>
+              @if (!fixed()) {
+                <button type="button" class="pb3-pick__out" (click)="remove()" title="Weg (Delete)"><app-icon name="trash" [size]="17" /><span>Weg</span></button>
+              }
+            } @else {
+              <button type="button" (click)="turn()" title="Draai: een kwartslag op de vloer (R)"><app-icon name="refresh" [size]="17" /><span>Draai</span></button>
+              @if (turnable() && sidesOf(card.item).length > 1) {
+                <button type="button" (click)="tipOver()" title="Kantel: op een andere zijde (T)"><app-icon name="exchange" [size]="17" /><span>Kantel</span></button>
+              }
+              <button type="button" (click)="toGroundNow()" title="Even op de grond ernaast (G)"><app-icon name="download" [size]="17" /><span>Grond</span></button>
+              @if (!fixed()) {
+                <button type="button" (click)="copy()" title="Nog één (D)"><app-icon name="copy" [size]="17" /><span>+1</span></button>
+                <button type="button" class="pb3-pick__out" (click)="remove()" title="Weg (Delete)"><app-icon name="trash" [size]="17" /><span>Weg</span></button>
+              }
             }
-            @if (!fixed()) {
-              <button type="button" (click)="copy()" title="Nog één (D)"><app-icon name="copy" [size]="17" /><span>+1</span></button>
-              <button type="button" class="pb3-pick__out" (click)="remove()" title="Weg (Delete)"><app-icon name="trash" [size]="17" /><span>Weg</span></button>
-            }
-            @if (edit()?.pick; as extra) { <ng-container [ngTemplateOutlet]="extra" [ngTemplateOutletContext]="{ $implicit: selectedBox() }" /> }
+            @if (edit()?.pick; as extra) { <ng-container [ngTemplateOutlet]="extra" [ngTemplateOutletContext]="{ $implicit: selectedBox() ?? selectedGround() }" /> }
             <button type="button" class="pb3-pick__close" (click)="selected.set(null)" aria-label="Klaar" title="Klaar (Esc)"><app-icon name="close" [size]="15" /></button>
           </div>
         </div>
@@ -603,12 +625,14 @@ export class PalletBuilder {
    * (edited: the boxes, also when a page opens), and "Zoals berekend" asks the host (resetAsked). Null: as before.
    */
   readonly edit = input<BuilderEdit | null>(null);
-  readonly edited = output<BuilderBox[]>();
+  readonly edited = output<BuilderDraft>();
   readonly resetAsked = output<void>();
 
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
 
   readonly boxes = signal<BuilderBox[]>([]);
+  /** The omdozen set down on the ground beside the carrier, in the order they came (groundLayout places them). */
+  readonly ground = signal<BuilderBox[]>([]);
   readonly selected = signal<number | null>(null);
   readonly ready = signal(false);
   readonly failed = signal(false);
@@ -677,10 +701,14 @@ export class PalletBuilder {
     return !!auto && sameBuild(this.boxes(), settle([...auto], this.itemMap()));
   });
   readonly selectedBox = computed(() => this.boxes().find((box) => box.id === this.selected()) ?? null);
+  /** The chosen omdoos when it stands on the ground. */
+  readonly selectedGround = computed(() => this.ground().find((box) => box.id === this.selected()) ?? null);
   readonly selectedItem = computed(() => {
-    const box = this.selectedBox();
+    const box = this.selectedBox() ?? this.selectedGround();
     return box ? this.itemMap().get(box.key) ?? null : null;
   });
+  /** The ground's boxes in their places, and the ground itself. */
+  private readonly groundPlaced = computed(() => groundLayout(this.ground(), this.itemMap(), this.deck(), this.spec().baseHeightCm));
 
   readonly sidesOf = sidesOf;
 
@@ -738,18 +766,18 @@ export class PalletBuilder {
   /** The colour whose boxes glow: the one under the mouse, else the chosen one. */
   private readonly marked = computed<ReadonlySet<number> | null>(() => {
     const hovered = this.hoverId();
-    const box = hovered === null ? this.selectedBox() : this.boxes().find((candidate) => candidate.id === hovered) ?? null;
+    const box = hovered === null ? this.selectedBox() ?? this.selectedGround() : this.anyBox(hovered);
     return box ? new Set([box.key]) : null;
   });
   readonly selectedCard = computed(() => {
-    const box = this.selectedBox();
+    const box = this.selectedBox() ?? this.selectedGround();
     return box ? this.card(box) : null;
   });
   /** The card beside the mouse, kept inside the view. */
   readonly tip = computed(() => {
     const id = this.hoverId();
     if (id === null || id === this.selected()) return null;
-    const box = this.boxes().find((candidate) => candidate.id === id);
+    const box = this.anyBox(id);
     const card = box ? this.card(box) : null;
     if (!card) return null;
     const at = this.hoverAt();
@@ -765,7 +793,9 @@ export class PalletBuilder {
   /** The key the boxes on screen are kept under: the storeKey they were started with (a page shown later has its own). */
   private keptKey: string | null = null;
   private nextId = 1;
-  private history: BuilderBox[][] = [];
+  private history: Snapshot[] = [];
+  /** The drag points at the ground beside the carrier: on letting go the box is set down there. */
+  private toGround = false;
   private press: StagePress | null = null;
   private trayPress: TrayPress | null = null;
   /** The boxes a drag works against: the others, settled as if the dragged one were gone. */
@@ -785,11 +815,12 @@ export class PalletBuilder {
     /* One pass in order: the carrier (the floor every box stands on), the looks, then the boxes. */
     effect(() => {
       const kind = this.carrier(); const spec = this.spec(); const deck = this.deck();
-      const items = this.items(); const map = this.itemMap(); const boxes = this.boxes();
+      const items = this.items(); const map = this.itemMap(); const boxes = this.boxes(); const ground = this.groundPlaced();
       if (!this.sceneReady() || !this.scene) return;
       this.scene.setCarrier(kind, spec, deck);
       this.scene.setItems(items, this.photos());
-      this.scene.setBoxes(boxes, map);
+      this.scene.setGround(ground.area, new Set(ground.boxes.map((box) => box.id)));
+      this.scene.setBoxes([...boxes, ...ground.boxes], map);
     });
     effect(() => {
       const id = this.selected();
@@ -819,8 +850,8 @@ export class PalletBuilder {
     });
     /* Edit mode: every change (and every page as it opens) goes to the host, which keeps the page's draft. */
     effect(() => {
-      const boxes = this.boxes();
-      untracked(() => { if (this.loaded && this.edit()) this.edited.emit(boxes); });
+      const boxes = this.boxes(); const ground = this.ground();
+      untracked(() => { if (this.loaded && this.edit()) this.edited.emit({ boxes, ground }); });
     });
     /* Another carrier (the next pallet, or other omdozen on this one): start again from what the host gives. */
     effect(() => {
@@ -891,7 +922,9 @@ export class PalletBuilder {
 
     this.keptKey = this.storeKey();
     const stored = this.opening();
-    this.nextId = stored.reduce((max, box) => Math.max(max, box.id), 0) + 1;
+    const down = this.openingGround();
+    this.nextId = [...stored, ...down].reduce((max, box) => Math.max(max, box.id), 0) + 1;
+    this.ground.set(down);
     this.boxes.set(stored);
     this.loaded = true;
     this.sceneReady.set(true);
@@ -915,8 +948,21 @@ export class PalletBuilder {
     this.note.set('');
     this.keptKey = this.storeKey();
     const boxes = this.opening();
-    this.nextId = boxes.reduce((max, box) => Math.max(max, box.id), 0) + 1;
+    const down = this.openingGround();
+    this.nextId = [...boxes, ...down].reduce((max, box) => Math.max(max, box.id), 0) + 1;
+    this.ground.set(down);
     this.boxes.set(boxes);
+  }
+
+  /** The ground as the page opens: in edit mode the host's draft of it, else empty. */
+  private openingGround(): BuilderBox[] {
+    return [...(this.edit()?.resumeGround ?? [])];
+  }
+
+  /** A box on the carrier or on the ground. */
+  private anyBox(id: number | null): BuilderBox | null {
+    if (id === null) return null;
+    return this.boxes().find((box) => box.id === id) ?? this.ground().find((box) => box.id === id) ?? null;
   }
 
   /** The carrier as the host gives it: what the view shows where nothing of the user's is kept. */
@@ -967,6 +1013,10 @@ export class PalletBuilder {
     const total = group?.count ?? this.counts().get(item.key) ?? 0;
     const here: string[] = [];
     if (group && group.items.length > 1) here.push(`${(this.counts().get(item.key) ?? 0).toLocaleString('nl-BE')} ${item.colourName ?? 'zonder kleur'}`);
+    if (this.ground().some((candidate) => candidate.id === box.id)) {
+      const down = this.ground().length;
+      here.push(`Op de grond${down > 1 ? ` · ${down.toLocaleString('nl-BE')} omdozen op de grond` : ''}`);
+    }
     here.push(`${total.toLocaleString('nl-BE')}${item.wanted ? ` van ${item.wanted.toLocaleString('nl-BE')}` : ''} op deze ${this.one()}`);
     if (item.units && !(group && group.items.length > 1)) {
       const pieces = total * item.units.per;
@@ -1059,25 +1109,53 @@ export class PalletBuilder {
 
   /* ------------------------------------------------------------------ edits */
 
-  private commit(next: BuilderBox[]): void {
-    this.history.push(this.boxes());
+  /** A change of the carrier's boxes, and of the ground's when given; one step for Ongedaan. */
+  private commit(next: BuilderBox[], ground?: BuilderBox[]): void {
+    this.history.push({ boxes: this.boxes(), ground: this.ground() });
     if (this.history.length > HISTORY) this.history.shift();
     this.canUndo.set(true);
+    if (ground) this.ground.set(ground);
     this.boxes.set(next);
   }
 
   undo(): void {
     const previous = this.history.pop();
     if (!previous) return;
-    this.boxes.set(previous);
-    if (!previous.some((box) => box.id === this.selected())) this.selected.set(null);
+    this.ground.set(previous.ground);
+    this.boxes.set(previous.boxes);
+    if (!this.anyBox(this.selected())) this.selected.set(null);
     this.canUndo.set(this.history.length > 0);
   }
 
   clearAll(): void {
-    if (!this.boxes().length || this.fixed()) return;
-    this.commit([]);
+    if ((!this.boxes().length && !this.ground().length) || this.fixed()) return;
+    this.commit([], []);
     this.selected.set(null);
+  }
+
+  /** The chosen omdoos off the carrier onto the ground beside it (what stood on it drops). */
+  toGroundNow(): void {
+    const box = this.selectedBox();
+    if (!box) return;
+    this.scene?.animateNext(new Set([box.id]));
+    this.commit(settle(this.boxes().filter((other) => other.id !== box.id), this.itemMap()), [...this.ground(), box]);
+    this.hostBridge.haptic('selection');
+  }
+
+  /** The chosen omdoos from the ground back onto the carrier: where one more of it would go (as a tap sets it), else on top in the middle. */
+  fromGround(): void {
+    const box = this.selectedGround();
+    const item = box ? this.itemMap().get(box.key) : undefined;
+    if (!box || !item) return;
+    const deck = this.deck();
+    const solids = solidsOf(this.boxes(), this.itemMap());
+    const spot = tapSpot(solids, item, box.up, deck);
+    const place = spot ?? { ...landing(solids, extentOf(item, box.up, box.turned), deck.lengthCm / 2, deck.widthCm / 2, deck, null), up: box.up, turned: box.turned };
+    this.scene?.animateNext(new Set([box.id]));
+    this.commit([...this.boxes(), { ...box, x: place.x, y: place.y, z: place.z, up: place.up, turned: place.turned }],
+      this.ground().filter((other) => other.id !== box.id));
+    const spill = spillText(spillOf({ x: place.x, y: place.y, z: place.z, ...extentOf(item, place.up, place.turned) }, deck));
+    if (spill) this.say(spill); else this.hostBridge.haptic('selection');
   }
 
   autoFill(): void {
@@ -1087,7 +1165,7 @@ export class PalletBuilder {
       /* Zoals berekend: the given omdozen back where the count puts them (undo brings the moved ones back). */
       const initial = this.initialBoxes();
       if (!initial?.length) return;
-      this.commit(settle([...initial], this.itemMap()));
+      this.commit(settle([...initial], this.itemMap()), []);
       this.selected.set(null);
       this.hostBridge.haptic('success');
       return;
@@ -1098,7 +1176,7 @@ export class PalletBuilder {
     const filled = settle([...counted], this.itemMap());
     this.nextId = Math.max(this.nextId, filled.reduce((max, box) => Math.max(max, box.id), 0) + 1);
     this.scene?.animateNext(null);
-    this.commit(filled);
+    this.commit(filled, []);
     this.selected.set(null);
     this.hostBridge.haptic('success');
   }
@@ -1114,7 +1192,7 @@ export class PalletBuilder {
    * stands all the same).
    */
   private addBox(item: BuilderItem, up: CartonUp): void {
-    if (this.boxes().length >= MAX_BUILDER_BOXES) { this.say('Dat zijn genoeg omdozen'); return; }
+    if (this.boxes().length + this.ground().length >= MAX_BUILDER_BOXES) { this.say('Dat zijn genoeg omdozen'); return; }
     const id = this.nextId;
     const solids = solidsOf(this.boxes(), this.itemMap());
     const spot = tapSpot(solids, item, up, this.deck());
@@ -1164,6 +1242,12 @@ export class PalletBuilder {
   }
 
   remove(): void {
+    const down = this.selectedGround();
+    if (down && !this.fixed()) {
+      this.commit(this.boxes(), this.ground().filter((other) => other.id !== down.id));
+      this.selected.set(null);
+      return;
+    }
     const box = this.selectedBox();
     if (!box || this.fixed()) return;
     this.commit(settle(this.boxes().filter((other) => other.id !== box.id), this.itemMap()));
@@ -1266,15 +1350,26 @@ export class PalletBuilder {
     if (this.trayPress?.pointerId === event.pointerId) { this.trayMove(event); return; }
     const press = this.press;
     if (!press || press.pointerId !== event.pointerId || !press.movable || !this.scene) return;
-    const box = this.boxes().find((candidate) => candidate.id === press.id);
+    const box = this.anyBox(press.id);
     const item = box ? this.itemMap().get(box.key) : undefined;
     if (!box || !item) return;
     if (!press.moving) {
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START_PX) return;
       press.moving = true;
+      /* From the ground every box on the carrier stays; from the carrier what stood on it drops. */
       this.dragOthers = settle(this.boxes().filter((other) => other.id !== box.id), this.itemMap());
       this.dragSolids = solidsOf(this.dragOthers, this.itemMap());
       this.scene.hide(box.id);
+    }
+    /* Over the ground beside the carrier: set down there, its ghost on the next free place of the ground. */
+    this.toGround = this.scene.groundAt(event.clientX, event.clientY);
+    if (this.toGround) {
+      this.target = null;
+      const onGround = this.ground().some((other) => other.id === box.id);
+      const laid = groundLayout(onGround ? this.ground() : [...this.ground(), box], this.itemMap(), this.deck(), this.spec().baseHeightCm);
+      const at = laid.boxes.find((other) => other.id === box.id);
+      this.scene.showGhost(item, at ?? null, 'none');
+      return;
     }
     this.target = this.aimAt(event, item, box.up, box.turned);
   };
@@ -1298,10 +1393,23 @@ export class PalletBuilder {
     this.scene?.hide(null);
     this.scene?.showGhost(null, null, 'none');
     const target = this.target;
+    const toGround = this.toGround;
     this.target = null;
-    const box = this.boxes().find((candidate) => candidate.id === press.id);
-    if (!box || !target) return;
-    this.commit(settle([...this.dragOthers, { ...box, x: target.x, y: target.y, z: target.z }], this.itemMap()));
+    this.toGround = false;
+    const box = this.anyBox(press.id);
+    if (!box) return;
+    const onGround = this.ground().some((other) => other.id === box.id);
+    if (toGround) {
+      /* Set down on the ground (from the ground onto the ground: it stays where it was). */
+      if (onGround) return;
+      this.commit(settle(this.dragOthers, this.itemMap()), [...this.ground(), box]);
+      this.hostBridge.haptic('selection');
+      return;
+    }
+    if (!target) return;
+    const placed = { ...box, x: target.x, y: target.y, z: target.z };
+    if (onGround) this.commit(settle([...this.boxes(), placed], this.itemMap()), this.ground().filter((other) => other.id !== box.id));
+    else this.commit(settle([...this.dragOthers, placed], this.itemMap()));
     const text = spillText(target.spill);
     if (text) this.say(text); else this.hostBridge.haptic('selection');
   };
@@ -1316,6 +1424,7 @@ export class PalletBuilder {
     if (!this.press) return;
     this.press = null;
     this.target = null;
+    this.toGround = false;
     if (this.scene) { this.scene.orbit = true; this.scene.hide(null); this.scene.showGhost(null, null, 'none'); }
   }
 
@@ -1396,7 +1505,7 @@ export class PalletBuilder {
     const target = this.target;
     this.endTrayDrag();
     if (!target || !this.scene?.contains(event.clientX, event.clientY)) return;
-    if (this.boxes().length >= MAX_BUILDER_BOXES) { this.say('Dat zijn genoeg omdozen'); return; }
+    if (this.boxes().length + this.ground().length >= MAX_BUILDER_BOXES) { this.say('Dat zijn genoeg omdozen'); return; }
     const box: BuilderBox = { id: this.nextId++, key: press.item.key, x: target.x, y: target.y, z: target.z, up: target.up, turned: target.turned };
     this.commit([...this.boxes(), box]);
     this.selected.set(box.id);
@@ -1449,6 +1558,9 @@ export class PalletBuilder {
         return;
       case 'Delete': case 'Backspace':
         if (this.selected() !== null && !this.fixed()) { event.preventDefault(); this.remove(); }
+        return;
+      case 'g': case 'G':
+        if (this.selectedBox()) this.toGroundNow(); else if (this.selectedGround()) this.fromGround();
         return;
     }
   }
