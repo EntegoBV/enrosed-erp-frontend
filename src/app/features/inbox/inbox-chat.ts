@@ -1621,9 +1621,9 @@ export class InboxChat {
   }
 
   /**
-   * The actions of a bubble. A pointer: one list, seven rows at most (Beantwoorden, Kopiëren, Vertalen, Doorsturen with
-   * `forward`, Volledige mail, Taak maken, Toon alleen dit onderwerp; Toon hele gesprek with `spansChats`). Touch: the
-   * quick ones in the tray above the lifted bubble (Beantwoorden, Doorsturen, Vertalen, Taak), the rest in the menu.
+   * The actions of a bubble. A pointer: one list (Beantwoorden, Kopiëren, Vertalen, Volledige mail, Taak maken, Toon
+   * alleen dit onderwerp). Touch: the quick ones in the tray above the lifted bubble (Beantwoorden, Vertalen, Taak), the
+   * rest in the menu. Doorsturen and Toon hele gesprek join with 4.15.
    */
   private bubbleActions(item: ThreadItem, touch: boolean): { tray: MailMenuItem[]; items: MailMenuItem[] } {
     const copy: MailMenuItem = { id: 'copy', label: 'Kopiëren', iconName: 'copy' };
@@ -1643,17 +1643,20 @@ export class InboxChat {
     const canSend = !!this.detail()?.canSend;
     const view = this.dutchView(mail);
     const reply: MailMenuItem | null = canSend && !item.card ? { id: 'reply', label: 'Beantwoorden', iconName: 'reply' } : null;
-    const forward: MailMenuItem | null = canSend && this.store.can('forward') ? { id: 'forward', label: 'Doorsturen', iconName: 'forward-mail' } : null;
+    /* Doorsturen (`forward`) and Toon hele gesprek (`legs`) are 4.15: the people picker, the forward bar and the list of
+       the whole conversation are not on this branch (web-proof wires them). Until then their rows stay out of the menu
+       rather than doing something else. */
     const translate: MailMenuItem | null = view.caption === 'dutch' ? { id: 'translate', label: 'Origineel tonen', iconName: 'globe' }
       : view.caption === 'original' || (mail.direction === 'IN' && this.aiAvailable() && this.dutchState(mail) !== 'none') ? { id: 'translate', label: 'Vertalen', iconName: 'globe' } : null;
     const full: MailMenuItem = { id: 'full', label: 'Volledige mail', iconName: 'mail' };
     const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Taak maken', iconName: 'task' } : null;
     const only: MailMenuItem | null = this.onlyThread() ? null : { id: 'only', label: 'Toon alleen dit onderwerp', iconName: 'filter' };
-    const whole: MailMenuItem | null = item.spans && this.store.can('legs') ? { id: 'whole', label: 'Toon hele gesprek', iconName: 'chats' } : null;
-    if (!touch) return { tray: [], items: [reply, copy, translate, forward, full, task, only, whole].filter((entry): entry is MailMenuItem => !!entry) };
+    if (!touch) return { tray: [], items: [reply, copy, translate, full, task, only].filter((entry): entry is MailMenuItem => !!entry) };
+    /* Touch: the tray of the reference (2.19: Beantwoorden, Vertalen, Taak; Doorsturen comes with 4.15, a per-mail Ster
+       has no API), the rest in the menu under the bubble. */
     return {
-      tray: [reply, forward, translate, task].filter((entry): entry is MailMenuItem => !!entry),
-      items: [copy, full, only, whole].filter((entry): entry is MailMenuItem => !!entry),
+      tray: [reply, translate, task].filter((entry): entry is MailMenuItem => !!entry),
+      items: [copy, full, only].filter((entry): entry is MailMenuItem => !!entry),
     };
   }
 
@@ -1680,8 +1683,6 @@ export class InboxChat {
     else if (id === 'full') this.openReader(mail);
     else if (id === 'task') this.addTask();
     else if (id === 'only') void this.showOnly(mail);
-    else if (id === 'forward') this.reply(mail);
-    else if (id === 'whole') this.openReader(mail);
   }
 
   /**
