@@ -110,7 +110,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
      under app-mail-settings, ms-t while not on a desk): white, radius 16, a hairline edge on a desk as the ERP's mailbox
      cards have; rows of 56 (60 on touch) with a 32 mark, the words body and meta, a 44 px label around each switch. */
   styles: `
-    app-mail-settings .ms-card{display:grid;min-width:0;padding:0 16px;border-radius:var(--em-r-card);background:var(--em-c-surface)}
+    app-mail-settings .ms-card{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;padding:0 16px;border-radius:var(--em-r-card);background:var(--em-c-surface)}
     app-mail-settings:not(.ms-t) .ms-card{border:1px solid var(--em-c-hairline)}
     app-mail-settings .ms-row{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:8px 0}
     app-mail-settings.ms-t .ms-row{min-height:60px}
@@ -423,7 +423,7 @@ export class CrmAiSettings {
     app-crm-templates .sheet__close{color:var(--em-c-ink2)}
     app-crm-templates .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
     app-crm-templates .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
-    app-crm-templates .ms-form{display:grid;gap:12px;min-width:0}
+    app-crm-templates .ms-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
     app-mail-settings.ms-t app-crm-templates .ms-form{padding:0 16px}
     app-crm-templates .ms-field{display:grid;gap:6px;min-width:0}
     app-crm-templates .ms-field>span{color:var(--em-c-muted);font:600 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font)}

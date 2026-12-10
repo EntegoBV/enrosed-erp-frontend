@@ -115,7 +115,7 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
     app-inbox-link-sheet .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
     /* The search (the kit's capsule field); the lines: 56 (60 on touch), a 40 mark, the chosen one tinted with a tick. */
-    app-inbox-link-sheet .mk{display:grid;gap:4px;min-width:0}
+    app-inbox-link-sheet .mk{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
     app-inbox-link-sheet .mk__top{display:flex;align-items:center;gap:8px;margin:4px 8px 8px}
     app-inbox-link-sheet .mu-field{flex:1}
     app-inbox-link-sheet :is(.mk__clear,.mk__cancel,.mk__row){border:0;background:none;cursor:pointer}
@@ -138,7 +138,8 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .mk__tick{color:var(--em-c-accent-deep)}
     app-inbox-link-sheet .mk__note{margin:0;padding:8px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
     app-inbox-link-sheet .mk__note--error{color:var(--em-c-danger)}
-    app-inbox-link-sheet .mk__keep{display:grid;padding:8px 8px 0}
+    app-inbox-link-sheet .mk__keep{display:grid;grid-template-columns:minmax(0,1fr);padding:8px 8px 0}
+    app-inbox-link-sheet .mk__keep app-segmented{min-width:0;max-width:100%}
     app-inbox-link-sheet .mk__keep .mk__label{padding:0;line-height:24px}
     app-inbox-link-sheet :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
     @media (hover:hover){app-inbox-link-sheet .mk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}

@@ -32,7 +32,8 @@ const SHEET_STYLES = `
   app-mail-app .msh-host .sheet__close{color:var(--em-c-ink2)}
   app-mail-app .msh-host .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
   app-mail-app .msh-host .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
-  app-mail-app .msh{display:grid;gap:12px;min-width:0}
+  app-mail-app .msh{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+  app-mail-app .msh app-segmented{min-width:0;max-width:100%}
   app-mail-app:not(.mail--desk) .msh{padding:0 16px}
   app-mail-app .msh-field{display:grid;gap:6px;min-width:0}
   app-mail-app .msh :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
