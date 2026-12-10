@@ -28,6 +28,9 @@ app-mail-app.mail--desk app-chat-composer.mc {
 app-mail-app:is(.is-kb, [data-hosted]) app-chat-composer.mc { padding-bottom: var(--em-sz-composer-margin); }
 /* Folded sideways (compact height): the text grows to two lines. */
 app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
+/* The open Duo held sideways: the chat is the right page, which starts on the fold; nothing interactive within 12 px
+   of it (--em-sz-duo-hinge-guard). */
+app-mail-app[data-layout='duo-side'] app-chat-composer.mc { left: var(--em-sz-duo-hinge-guard); }
 
 /* LEGACY r9 (web-architecture 11.2, until web-proof): beside round 8's chat (this package's own branch) the row sticks at
    the foot of the old chat's pane: inside its column on a desk, 8 from the pane's sides on touch. */
@@ -38,6 +41,7 @@ app-mail-app[data-layout='compact'] app-chat-composer.mc { --mc-lines: 2; }
 app-mail-app:not(.mail--desk) .ibx-ch > app-chat-composer.mc {
   align-self: stretch; width: auto; max-width: none; margin-inline: calc(var(--em-sz-composer-margin) - var(--ibx-pad, 16px));
 }
+app-mail-app[data-layout='duo-side'] .ibx-ch > app-chat-composer.mc { margin-left: calc(var(--em-sz-duo-hinge-guard) - var(--ibx-pad, 16px)); }
 
 /* ---- the two discs: 44, capsule paint (no blur) */
 app-chat-composer .mc__plus,

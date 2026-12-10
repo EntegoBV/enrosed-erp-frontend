@@ -660,6 +660,14 @@ export class ChatComposer {
       untracked(() => {
         if (back.entry.key !== this.key()) return;
         this.takeBack(back.entry);
+        /* The conversation is gone: the text waits as a new subject to the same people. The mail answered is gone: the
+           answer goes into its conversation without it. */
+        if (back.code === 'THREAD_GONE') {
+          this.target.set('new');
+          this.reply.set(null);
+        } else if (back.code === 'REPLY_TARGET_GONE') {
+          this.reply.set(null);
+        }
         this.ui.toast(back.message, back.code === 'CANCELLED' ? 'ok' : 'err');
         if (back.details) afterNextRender(() => this.openDetails(), { injector: this.injector });
       });
