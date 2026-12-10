@@ -1,3 +1,4 @@
+import type { TemplateRef } from '@angular/core';
 import { cartonStanding, layerSlots, loadFloor, type CartonUp, type PalletSpec } from './pallet-calculator-model';
 import { PACK_UNITS, packPallets, packUnits, type PackKind } from './pallet-pack';
 
@@ -61,6 +62,20 @@ export interface BuilderBox {
   up: CartonUp;
   /** A quarter turn on the floor. */
   turned: boolean;
+}
+
+/**
+ * A sales order's laadindeling in 3D (2026-12-10): the builder in edit mode. Null everywhere else (Palletberekening's
+ * 3D laden, the view-only other carrier): the builder then is exactly as before.
+ */
+export interface BuilderEdit {
+  /** The page's draft: what the view opens on instead of initialBoxes; null opens on initialBoxes. */
+  resume: readonly BuilderBox[] | null;
+  /** Something differs from what opened, on any page: "Zoals berekend" asks the host to lay every page back. */
+  dirty: boolean;
+  /** The host's own buttons in the bar (Bewaren) and in the chosen box's bar (Naar pallet), styled by the host. */
+  tools: TemplateRef<unknown> | null;
+  pick: TemplateRef<{ $implicit: BuilderBox }> | null;
 }
 
 export interface Extent { sx: number; sy: number; sz: number }
