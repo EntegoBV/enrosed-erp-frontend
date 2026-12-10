@@ -1,239 +1,160 @@
+<app-mail-crm-styles hidden />
 @let desk = desktop.active();
 @let open = opened();
-@let side = split();
+<!-- One frame in every layout (round 9): the list, the card. CSS lays them out per state; nothing here depends on the
+     layout around the frame, a slot or the list. -->
+<app-mail-frame [open]="open ? 'main' : 'list'" (back)="closeCard()" [hostPage]="host()" (hostAction)="hostAction($event)">
 
-@if (desk) {
-  <div class="crm crm-rel crm-rel--desk">
-    <section class="crm-rel__list" aria-label="Relaties">
-      <header class="crm-rel__head">
-        <h1 class="crm-rel__title">Relaties</h1>
-        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Selectie en volgorde" title="Selectie en volgorde"
-                [class.is-on]="selecting()" (click)="openFilter($event)"><app-icon name="filter" [size]="16" /></button>
-      </header>
-      <div class="crm-rel__find">
-        <div class="wk-search crm-search">
-          <app-icon name="search" [size]="16" />
-          <input type="search" data-page-search autocomplete="off" placeholder="Zoek naam, plaats of adres" aria-label="Zoek een relatie" [value]="query()"
-                 (input)="search($any($event.target).value)" (keydown.escape)="search('')" />
-          <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="14" /></button>
-        </div>
+  <!-- ===================================================================== the list -->
+  <header mfList class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
+    @if (desk) {
+      <div class="crm-head__row">
+        <h1 class="crm-head__title">Relaties</h1>
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Selectie en volgorde" title="Selectie en volgorde" [class.is-on]="selecting()"
+                (click)="openSelect($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Nieuwe relatie" title="Nieuwe relatie" (click)="openNew($event)"><app-mail-icon name="plus" /></button>
       </div>
-      <div class="wk-chips crm-rel__chips" role="group" aria-label="Soort relatie">
-        @for (option of types; track option.id) {
-          <a class="wk-chip" [class.is-on]="type() === option.id" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties"
-             [queryParams]="{ soort: type() === option.id ? null : option.param }" queryParamsHandling="merge">{{ option.label }}<span class="crm-chip__n">{{ countOf(option.id) }}</span></a>
-        }
+      <ng-container *ngTemplateOutlet="searchBox" />
+    } @else if (searchOpen()) {
+      <div class="crm-head__row crm-head__row--search">
+        <ng-container *ngTemplateOutlet="searchBox" />
+        <button class="mu-btn mu-btn--quiet crm-head__cancel" type="button" (click)="closeSearch()">Annuleer</button>
+      </div>
+    } @else {
+      <div class="crm-head__row">
+        <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Selectie en volgorde' : 'Meer'" [class.is-on]="selecting()"
+                (click)="openSelect($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
+        <span class="crm-head__mid" aria-hidden="true"><b>Relaties</b>@if (compact()) { <small>{{ kindWord() }}</small> }</span>
+        <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Nieuwe relatie" (click)="openNew($event)"><app-mail-icon name="plus" /></button>
+      </div>
+    }
+  </header>
+
+  <div mfList class="crm-scroll mf-scroll" #listBox [attr.aria-busy]="loading()">
+    @if (layout.hosted && !beside()) {
+      <!-- Inside the native host on one pane the bars are native: the search field is the list's first row (9.2). -->
+      <div class="crm-hostsearch"><ng-container *ngTemplateOutlet="searchBox" /></div>
+    } @else if (!desk && !compact() && !searchOpen()) {
+      <h1 class="crm-title" #largetitle>Relaties</h1>
+    }
+    @if (!compact()) {
+      <!-- ONE row of chips that scrolls sideways: what narrows the list first (each takes itself away), then the kinds. -->
+      <div class="mu-chips crm-chips" role="group" aria-label="Soort relatie">
         @if (segmentLabel(); as label) {
-          <a class="wk-chip is-on" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [attr.aria-label]="label + ' niet meer als selectie'">
-            {{ label }}<app-icon name="close" [size]="13" /></a>
+          <a class="mu-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [replaceUrl]="true"
+             [attr.aria-label]="label + ' niet meer als selectie'">{{ label }}<app-mail-icon name="close" [size]="14" /></a>
         }
         @if (tag(); as label) {
-          <a class="wk-chip is-on" routerLink="/mail/relaties" [queryParams]="{ label: null }" queryParamsHandling="merge" [attr.aria-label]="'Label ' + label + ' niet meer als selectie'">
-            <app-icon name="tag" [size]="13" />{{ label }}<app-icon name="close" [size]="13" /></a>
+          <a class="mu-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ label: null }" queryParamsHandling="merge" [replaceUrl]="true"
+             [attr.aria-label]="'Label ' + label + ' niet meer als selectie'">{{ label }}<app-mail-icon name="close" [size]="14" /></a>
+        }
+        <a class="mu-chip" [attr.aria-pressed]="type() === 'ALL'" routerLink="/mail/relaties" [queryParams]="{ soort: null }" queryParamsHandling="merge"
+           [replaceUrl]="true">Alle@if (total(); as n) {<i>{{ n }}</i>}</a>
+        @for (option of types; track option.id) {
+          <a class="mu-chip" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties" [queryParams]="{ soort: type() === option.id ? null : option.param }"
+             queryParamsHandling="merge" [replaceUrl]="true">{{ option.label }}@if (countOf(option.id) !== null) {<i>{{ countOf(option.id) }}</i>}</a>
         }
       </div>
-      <div class="crm-rel__rows" [attr.aria-busy]="loading()">
-        <ng-container *ngTemplateOutlet="states" />
-        @if (rows().length) {
-          @for (row of rows(); track row.type + row.id) {
-            <a class="crm-rrow" [class.is-current]="open?.type === row.type && open?.id === row.id" [routerLink]="linkOf(row)" queryParamsHandling="preserve"
-               [attr.aria-current]="open?.type === row.type && open?.id === row.id ? 'true' : null">
-              <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" />
-            </a>
-          }
-          <ng-container *ngTemplateOutlet="moreRows" />
+    }
+    <ng-container *ngTemplateOutlet="states" />
+    @if (rows().length) {
+      <div class="crm-rrows">
+        @for (row of rows(); track row.type + row.id) {
+          <a class="crm-rrow mu-row" [class.is-current]="beside() && isOpen(row)" [routerLink]="linkOf(row)" queryParamsHandling="preserve" [replaceUrl]="rowReplaces()"
+             [attr.aria-current]="isOpen(row) ? 'true' : null">
+            <app-inbox-avatar class="crm-rrow__mark" [name]="row.name" [party]="row.type" [size]="markSize()" />
+            <span class="crm-rrow__body">
+              <span class="crm-rrow__top">
+                <span class="crm-rrow__name">{{ row.name }}</span>
+                @if (row.lastContactAt) { <span class="crm-rrow__time">{{ timeOf(row.lastContactAt) }}</span> }
+              </span>
+              <span class="crm-rrow__bottom">
+                <span class="crm-rrow__where">{{ whereOf(row) }}</span>
+                @if (figureOf(row); as figure) { <span class="crm-rrow__fig" [class.is-open]="figure.open">{{ figure.text }}</span> }
+              </span>
+            </span>
+          </a>
         }
       </div>
-    </section>
-    <section class="crm-rel__pane" [attr.aria-label]="open ? 'Relatie' : null">
-      @if (open) {
-        <app-crm-card [type]="open.type" [id]="open.id" (changed)="cardChanged()" />
-      } @else {
-        <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p></div>
-      }
-    </section>
-  </div>
-} @else if (detail) {
-  <!-- Enrosed Mail's detail column (role 'detail'): a card alone, its back and its tabs the app's own. -->
-  @if (open) {
-    <div class="ios-page crm crm-phone crm-phone--detail">
-      <app-ios-nav [title]="openName() || 'Relatie'" [largeTitle]="false" [host]="cardHost()" (hostAction)="cardAction($event)" />
-      <app-crm-card [type]="open.type" [id]="open.id" (changed)="cardChanged()" (named)="openName.set($event)" />
-    </div>
-  } @else {
-    <div class="ios-page crm crm-phone crm-phone--detail crm-phone--idle" [hostPage]="emptyHost">
-      <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>Kies een relatie</p></div>
-    </div>
-  }
-} @else if (side) {
-  <!-- The open iPhone Duo: the list and the card side by side, one native screen (the descriptor through [hostPage],
-       no native title); each column scrolls on its own and runs to the window's foot (crm-duo.scss). -->
-  <div class="ios-page crm crm-phone crm--split" [attr.data-split]="side" [hostPage]="splitHost()" (hostAction)="splitAction($event)">
-    <div class="crm-phone__list" #listBox>
-      <header class="crm-colhead">
-        @if (!bridge.present) {
-          <a class="ios-capsule ios-back crm-colhead__back" routerLink="/dashboard" [info]="{ nav: 'pop' }" aria-label="Naar de ERP"><app-icon name="chevron-left" [size]="22" />ERP</a>
-        }
-        <h1 class="crm-colhead__title">Relaties</h1>
-        <span class="ios-glass-group crm-colhead__tools">
-          <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Selectie en volgorde" [class.is-on]="selecting()" (click)="openFilter(null)">
-            <app-icon name="filter" [size]="20" /></button>
-          <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
-        </span>
-      </header>
-      <ng-container *ngTemplateOutlet="find" />
-      <div class="crm-phone__rows" [attr.aria-busy]="loading()">
-        <ng-container *ngTemplateOutlet="states" />
-        @if (rows().length) {
-          <div class="ios-group crm-rrows">
-            @for (row of rows(); track row.type + row.id) {
-              <!-- Card to card replaces: the split stays one screen in history as it is one in the native stack. -->
-              <a class="ios-cell crm-rrow" [class.is-current]="open?.type === row.type && open?.id === row.id" [routerLink]="linkOf(row)" queryParamsHandling="preserve"
-                 [replaceUrl]="!!open" [attr.aria-current]="open?.type === row.type && open?.id === row.id ? 'true' : null">
-                <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" /></a>
-            }
-          </div>
-          <ng-container *ngTemplateOutlet="moreRows" />
-        }
-      </div>
-    </div>
-    <section class="crm-rel__pane crm-pane--side" [attr.aria-label]="open ? 'Relatie' : null">
-      @if (open) {
-        <!-- In the app the strip carries the card's Mail and '…'; the home-screen app keeps the card's own '…'. -->
-        <app-crm-card [type]="open.type" [id]="open.id" [ownMore]="!bridge.present" (changed)="cardChanged()" (named)="openName.set($event)" />
-      } @else {
-        <div class="crm-rel__idle"><span class="crm-mark"><app-icon name="customers" [size]="30" /></span><p>{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p></div>
-      }
-    </section>
-    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('relations')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
-                    (accessory)="store.compose()" />
-  </div>
-} @else {
-  <div class="ios-page crm crm-phone">
-    @if (!open) {
-      <div class="crm-phone__list">
-        <app-ios-nav title="Relaties" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP" [host]="listHost()" (hostAction)="listAction($event)">
-          <span trail class="ios-glass-group">
-            <button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Selectie en volgorde" [class.is-on]="selecting()" (click)="openFilter(null)">
-              <app-icon name="filter" [size]="20" /></button>
-            <a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a>
-          </span>
-        </app-ios-nav>
-        <ng-container *ngTemplateOutlet="find" />
-        <div class="crm-phone__rows" [attr.aria-busy]="loading()">
-          <ng-container *ngTemplateOutlet="states" />
-          @if (rows().length) {
-            <div class="ios-group crm-rrows">
-              @for (row of rows(); track row.type + row.id) {
-                <a class="ios-cell crm-rrow" [routerLink]="linkOf(row)" queryParamsHandling="preserve">
-                  <ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" /></a>
-              }
-            </div>
-            <ng-container *ngTemplateOutlet="moreRows" />
-          }
+      @if (nextCursor()) {
+        <div #more class="crm-more">
+          @if (loadingMore()) { <span class="crm-spin" role="status" aria-label="Meer relaties laden"></span> }
+          @else { <button class="mu-btn" type="button" (click)="loadMore()">Meer laden</button> }
         </div>
-      </div>
-      <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('relations')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
-                      (accessory)="store.compose()" />
-    } @else {
-      <app-ios-nav [title]="openName() || 'Relatie'" [largeTitle]="false" backLabel="" backAriaLabel="Terug naar Relaties" (back)="closeCard()" [host]="cardHost()"
-                   (hostAction)="cardAction($event)">
-        <span trail><button class="ios-circle" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="card.openMore(null)"><app-icon name="more" [size]="22" /></button></span>
-      </app-ios-nav>
-      <app-crm-card #card [type]="open.type" [id]="open.id" (changed)="cardChanged()" (named)="openName.set($event)" />
-    }
-  </div>
-}
-
-<!-- The phone's search and the kinds: one line of chips that scrolls in itself, never into the hinge. -->
-<ng-template #find>
-  <div class="ios-search crm-search">
-    <div class="ios-search__field">
-      <app-icon name="search" [size]="17" />
-      <input type="search" data-page-search autocomplete="off" enterkeyhint="search" placeholder="Zoek naam, plaats of adres" aria-label="Zoek een relatie" [value]="query()"
-             (input)="search($any($event.target).value)" />
-      @if (query()) { <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="search('')"><app-icon name="close" [size]="16" /></button> }
-    </div>
-  </div>
-  <div class="ios-chips crm-chips" role="group" aria-label="Soort relatie">
-    @for (option of types; track option.id) {
-      <a class="ios-chip" [attr.aria-pressed]="type() === option.id" routerLink="/mail/relaties" [queryParams]="{ soort: type() === option.id ? null : option.param }"
-         queryParamsHandling="merge" [replaceUrl]="true">{{ option.label }}<span class="crm-chip__n">{{ countOf(option.id) }}</span></a>
-    }
-    @if (segmentLabel(); as label) {
-      <a class="ios-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [replaceUrl]="true">{{ label }}<app-icon name="close" [size]="13" /></a>
-    }
-    @if (tag(); as label) {
-      <a class="ios-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ label: null }" queryParamsHandling="merge" [replaceUrl]="true"
-         [attr.aria-label]="'Label ' + label + ' niet meer als selectie'">{{ label }}<app-icon name="close" [size]="13" /></a>
-    }
-  </div>
-</ng-template>
-
-<!-- One relation, every layout: the mark, the name with the last contact, where they are and what waits. On a phone
-     what waits is one tinted figure; a desk keeps its small marks. -->
-<ng-template #rowBody let-row>
-  <app-inbox-avatar [name]="row.name" [party]="row.type" [size]="desktop.active() ? 38 : 46" />
-  <span class="crm-rrow__body">
-    <span class="crm-rrow__top">
-      <span class="crm-rrow__name">{{ row.name }}</span>
-      @if (row.lastContactAt) { <span class="crm-rrow__time">{{ timeOf(row.lastContactAt) }}</span> }
-    </span>
-    <span class="crm-rrow__sub">
-      <span class="crm-rrow__where">{{ whereOf(row) }}</span>
-      @if (desktop.active()) {
-        @if (row.openThreads > 0) { <span class="crm-rrow__flag is-open" [attr.title]="row.openThreads === 1 ? '1 gesprek wacht op ons' : row.openThreads + ' gesprekken wachten op ons'">
-          <app-icon name="inbox" [size]="13" />{{ row.openThreads }}</span> }
-        @if (row.openTasks > 0) { <span class="crm-rrow__flag" [attr.title]="row.openTasks === 1 ? '1 taak' : row.openTasks + ' taken'"><app-icon name="check" [size]="13" />{{ row.openTasks }}</span> }
-        @if (row.openQuotes > 0) { <span class="crm-rrow__flag" [attr.title]="row.openQuotes === 1 ? '1 offerte wacht op de klant' : row.openQuotes + ' offertes wachten op de klant'">
-          <app-icon name="sales" [size]="13" />{{ row.openQuotes }}</span> }
-      } @else if (figureOf(row); as figure) {
-        <span class="crm-rrow__fig" [class.is-open]="figure.open">{{ figure.text }}</span>
       }
-    </span>
-  </span>
+    }
+  </div>
+
+  <!-- ===================================================================== the card -->
+  <header mfMain class="crm-head crm-head--card mf-head" [class.is-collapsed]="cardCollapsed()">
+    <div class="crm-head__row">
+      <button class="mu-disc" type="button" aria-label="Terug naar Relaties" (click)="closeCard()"><app-mail-icon name="back" /></button>
+      <span class="crm-head__mid" aria-hidden="true"><b>{{ openName() || 'Relatie' }}</b></span>
+      <span class="crm-head__room" aria-hidden="true"></span>
+    </div>
+  </header>
+  <div mfMain class="crm-scroll crm-scroll--card mf-scroll" #cardBox [attr.aria-label]="open ? 'Relatie' : null">
+    @if (open) {
+      <app-crm-card mode="page" [type]="open.type" [id]="open.id" (changed)="cardChanged()" (named)="openName.set($event)" />
+    } @else {
+      <!-- Nothing chosen (two panes): a calm block, one sentence. -->
+      <div class="crm-idle">
+        <span class="crm-idle__mark" aria-hidden="true"><app-mail-icon name="relations" [size]="30" /></span>
+        <p class="crm-idle__line">{{ ready() && rows().length ? 'Kies een relatie' : '' }}</p>
+      </div>
+    }
+  </div>
+</app-mail-frame>
+
+<!-- The search field: a desk under the head, always; touch in the head's place while searching. -->
+<ng-template #searchBox>
+  <div class="mu-field crm-search">
+    <app-mail-icon name="search" [size]="16" />
+    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" placeholder="Zoek naam, plaats of adres" aria-label="Zoek een relatie"
+           [value]="query()" (input)="search($any($event.target).value)" (keydown.escape)="search('')"
+           (keydown.enter)="$any($event).isComposing || $any($event.target).blur()" />
+    @if (query()) {
+      <button class="crm-search__clear" type="button" aria-label="Zoekopdracht wissen" (pointerdown)="$event.preventDefault()" (click)="search('')">
+        <app-mail-icon name="close" [size]="16" /></button>
+    } @else if (desk) {
+      <kbd aria-hidden="true">/</kbd>
+    }
+  </div>
 </ng-template>
 
+<!-- Loading, a failed load and the empty list. -->
 <ng-template #states>
-  @let desk = desktop.active();
   @if (error(); as message) {
-    @if (!rows().length) { <app-load-error title="De relaties konden niet worden geladen" [message]="message" [busy]="loading()" (retry)="reload()" /> }
+    @if (!rows().length) {
+      <div class="mu-empty" role="alert"><b>De relaties konden niet worden geladen</b><span>{{ message }}</span>
+        <button class="mu-btn" type="button" [disabled]="loading()" (click)="reload()">Opnieuw</button></div>
+    } @else {
+      <div class="mu-banner mu-banner--danger" role="alert"><span>{{ message }}</span><button class="mu-btn mu-btn--quiet" type="button" (click)="reload(true)">Opnieuw</button></div>
+    }
   } @else if (!ready()) {
-    <div class="crm-loading" role="status" aria-label="Relaties laden"><app-skeleton [kind]="desk ? 'list' : 'group'" [rows]="8" /></div>
+    <div class="mu-skel" role="status" aria-label="Relaties laden"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   } @else if (!rows().length) {
     @if (contactsOnly()) {
       <!-- No contact yet: what one is, and the way to make the first. -->
-      <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
-        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Nog geen contacten</h2>
-        <p [class]="desk ? 'wk-empty__text' : 'ios-empty__text'">De boekhouder, een transporteur of de bank: hun mail komt als één chat onder hun naam.</p>
-        <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" aria-haspopup="dialog" (click)="contactSheet.set(true)">Nieuw contact</button>
+      <div class="mu-empty">
+        <b>Nog geen contacten</b>
+        <span>De boekhouder, een transporteur of de bank: hun mail komt als één chat onder hun naam.</span>
+        <button class="mu-btn" type="button" aria-haspopup="dialog" (click)="contactSheet.set(true)">Nieuw contact</button>
       </div>
     } @else {
-      <div [class]="desk ? 'wk-empty crm-empty' : 'ios-empty crm-empty'">
-        <h2 [class]="desk ? 'wk-empty__title' : 'ios-empty__title'">Niemand gevonden</h2>
-        @if (narrowed()) { <button [class]="desk ? 'wk-btn' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="clearFilters()">Filters wissen</button> }
+      <div class="mu-empty">
+        <b>Niemand gevonden</b>
+        @if (narrowed()) { <button class="mu-btn" type="button" (click)="clearFilters()">Filters wissen</button> }
       </div>
     }
   }
 </ng-template>
 
-<ng-template #moreRows>
-  @if (nextCursor()) {
-    <div #more class="crm-more">
-      @if (loadingMore()) { <app-skeleton kind="lines" [rows]="2" /> }
-      @else { <button [class]="desktop.active() ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" (click)="loadMore()">Meer laden</button> }
-    </div>
-  }
-</ng-template>
-
-<!-- One way out of a menu: its ×. -->
-@if (filterMenu() !== false) {
-  <app-context-menu title="Selectie en volgorde" [items]="filterItems()" [anchor]="filterMenu() || null" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pickFilter($event.id)" (closed)="filterMenu.set(false)" />
-}
-@if (customerSheet(); as open) {
+<!-- The ERP's own forms at the place's root, never inside a pane's head. -->
+@if (customerSheet(); as sheet) {
   @defer (on immediate) {
-    <app-customer-sheet [customer]="null" [countries]="open.countries" [removable]="false" (closed)="customerSheet.set(null)" (saved)="customerSaved($event)" />
+    <app-customer-sheet [customer]="null" [countries]="sheet.countries" [removable]="false" (closed)="customerSheet.set(null)" (saved)="customerSaved($event)" />
   }
 }
 @if (contactSheet()) {

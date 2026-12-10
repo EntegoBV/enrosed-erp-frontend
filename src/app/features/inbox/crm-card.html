@@ -1,218 +1,238 @@
-@let desk = desktop.active();
+<app-mail-crm-styles hidden />
 @let data = card();
-<div class="crm-card" [class.crm-card--phone]="!desk" [attr.aria-busy]="loading()">
+<div class="crm-card" [attr.aria-busy]="loading()">
   @if (error(); as message) {
-    <div class="crm-card__state"><app-load-error title="Deze relatie kon niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" /></div>
-  } @else if (!data) {
-    <div class="crm-loading" role="status" aria-label="Relatie laden"><app-skeleton kind="lines" [rows]="8" /></div>
+    <div class="mu-empty crm-card__state" role="alert">
+      <b>Deze relatie kon niet worden geladen</b>
+      <span>{{ message }}</span>
+      <button class="mu-btn" type="button" [disabled]="loading()" (click)="load()">Opnieuw</button>
+    </div>
   } @else {
-    <header class="crm-card__head">
-      <app-inbox-avatar [name]="data.name" [party]="data.type" [size]="desk ? 52 : 60" />
-      <div class="crm-card__who">
-        <h1 class="crm-card__name">{{ data.name }}</h1>
-        <p class="crm-card__meta">
-          @if (data.type === 'CUSTOMER') {
-            <!-- A customer's status is one tap away: the ERP's own five. -->
-            <button [class]="'wk-pill crm-card__status ' + statusTone(data)" type="button" aria-haspopup="menu" [disabled]="busy()" title="Status wijzigen" (click)="openStatus($event)">
-              {{ data.status ? statusText(data) : 'Status kiezen' }}<app-icon name="chevron-down" [size]="11" /></button>
-          } @else {
-            <span [class]="'wk-pill ' + statusTone(data)">{{ statusText(data) }}</span>
-          }
-          @if (metaLine(data); as line) { <span class="crm-card__where">{{ line }}</span> }
-        </p>
-        <p class="crm-card__tags">
-          @for (tag of data.tags; track tag) { <button class="crm-card__tag" type="button" aria-haspopup="dialog" (click)="tagSheet.set(true)">{{ tag }}</button> }
-          <button class="crm-card__tag crm-card__tag--add" type="button" aria-haspopup="dialog" (click)="tagSheet.set(true)"><app-icon name="tag" [size]="12" />{{ data.tags.length ? 'Wijzigen' : 'Label' }}</button>
-        </p>
-      </div>
-      @if (desk) {
-        <span class="crm-card__tools">
-          <button class="wk-btn wk-btn--primary wk-btn--sm" type="button" [disabled]="!canMail(data)" (click)="mail(data)"><app-icon name="mail" [size]="15" />Mail</button>
-          <button class="wk-btn wk-btn--sm" type="button" (click)="addNote('NOTE')"><app-icon name="note" [size]="15" />Notitie</button>
-          <button class="wk-btn wk-btn--sm" type="button" (click)="addTask()"><app-icon name="check" [size]="15" />Taak</button>
-          @if (aiAvailable()) {
-            <button class="wk-btn wk-btn--sm" type="button" aria-haspopup="dialog" title="Claude vat samen wat je moet weten voor je belt" (click)="brief()"><app-icon name="auto" [size]="15" />Briefing</button>
-          }
-          <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer acties" title="Meer acties" (click)="openMore($event)">
-            <app-icon name="more" [size]="16" /></button>
-        </span>
-      } @else if (showMore()) {
-        <button class="ios-circle crm-card__more" type="button" aria-haspopup="dialog" aria-label="Meer acties" (click)="openMore(null)"><app-icon name="more" [size]="20" /></button>
+    @if (drawer() && autoLinked() && data) {
+      <!-- The automatic reading linked this chat: one press takes off only what it linked (web-architecture 8.2). -->
+      <p class="crm-auto"><app-mail-icon name="sparkle" [size]="16" /><span>Automatisch gekoppeld</span>
+        <button class="crm-auto__btn" type="button" (click)="unlinkAuto.emit()">Klopt niet</button></p>
+    }
+
+    <!-- The top: the 96 mark, the name once, the kind and place, the status as a pill (a customer's opens the ERP's five). -->
+    <header class="crm-card__top">
+      @if (data) {
+        <app-inbox-avatar class="crm-card__mark" [name]="data.name" [party]="data.type" [size]="96" />
+        <h2 class="crm-card__name">{{ data.name }}</h2>
+        @if (metaLine(data); as line) { <p class="crm-card__sub">{{ line }}</p> }
+        @if (data.type === 'CUSTOMER') {
+          <button #pill [class]="'crm-pill crm-card__pill ' + pillTone(data)" type="button" aria-haspopup="menu" [disabled]="busy()" title="Status wijzigen"
+                  (click)="openStatus($event)">{{ data.status ? statusText(data) : 'Status kiezen' }}<app-mail-icon name="down" [size]="14" /></button>
+        } @else {
+          <span [class]="'crm-pill crm-card__pill ' + pillTone(data)">{{ statusText(data) }}</span>
+        }
+      } @else {
+        <span class="crm-card__mark crm-skel crm-skel--mark" role="status" aria-label="Relatie laden"></span>
+        <span class="crm-skel crm-skel--name"></span>
+        <span class="crm-skel crm-skel--line"></span>
       }
     </header>
 
-    @if (!desk) {
-      <div class="crm-card__actions" role="toolbar" aria-label="Acties voor deze relatie">
-        <button class="crm-act" type="button" [disabled]="!canMail(data)" (click)="mail(data)"><span class="crm-act__mark"><app-icon name="mail" [size]="21" /></span>Mail</button>
-        @if (data.phone; as phone) {
-          <a class="crm-act" [attr.href]="tel(phone)" (click)="called()"><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</a>
-        } @else {
-          <button class="crm-act" type="button" disabled><span class="crm-act__mark"><app-icon name="phone" [size]="21" /></span>Bellen</button>
-        }
-        <button class="crm-act" type="button" (click)="addNote('NOTE')"><span class="crm-act__mark"><app-icon name="note" [size]="21" /></span>Notitie</button>
-        <button class="crm-act" type="button" (click)="addTask()"><span class="crm-act__mark"><app-icon name="check" [size]="21" /></span>Taak</button>
-      </div>
+    <!-- Four actions (Bellen only with a telephone) and Meer: 44 px discs with their word. -->
+    <div class="crm-acts" role="toolbar" aria-label="Acties voor deze relatie">
+      <button class="crm-act" type="button" [disabled]="!data || !canMail(data)" (click)="data && mail(data)">
+        <span class="crm-act__disc"><app-mail-icon name="mail" /></span>Mail</button>
+      @if (data?.phone; as phone) {
+        <a class="crm-act" [attr.href]="tel(phone)" (click)="called()"><span class="crm-act__disc"><app-mail-icon name="phone" /></span>Bellen</a>
+      }
+      <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addNote('NOTE')"><span class="crm-act__disc"><app-mail-icon name="note" /></span>Notitie</button>
+      <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addTask()"><span class="crm-act__disc"><app-mail-icon name="task" /></span>Taak</button>
+      <button class="crm-act" type="button" aria-haspopup="menu" [disabled]="!data" (click)="openMore($event)"><span class="crm-act__disc"><app-mail-icon name="more" /></span>Meer</button>
+    </div>
+
+    <!-- The figures, 2 x 2 tiles of 64 px; they stand while the card loads, so nothing jumps. -->
+    @if (data) {
+      @if (figures().length) {
+        <dl class="crm-figs">
+          @for (cell of figures(); track cell.label) {
+            <div class="crm-fig" [class.is-warn]="cell.warn" [attr.title]="cell.sub"><dt>{{ cell.label }}</dt><dd>{{ cell.value }}</dd></div>
+          }
+        </dl>
+      }
+    } @else if (figureSlots()) {
+      <div class="crm-figs" aria-hidden="true">@for (slot of [1, 2, 3, 4].slice(0, figureSlots()); track slot) { <span class="crm-fig crm-fig--wait"></span> }</div>
     }
 
-    @if (figures().length) {
-      <dl class="crm-figs" [style.--fig-n]="figures().length">
-        @for (cell of figures(); track cell.label) {
-          <div class="crm-fig" [class.is-warn]="cell.warn">
-            <dt>{{ cell.label }}</dt>
-            <dd>{{ cell.value }}</dd>
-            @if (cell.sub) { <small>{{ cell.sub }}</small> }
+    @if (data) {
+      @if (buyingLine(data); as buying) {
+        <!-- How this customer buys: a signal to call when the usual time between two orders has clearly passed. -->
+        <p class="crm-buy" [class.is-due]="data.insight?.due">
+          <app-mail-icon [name]="data.insight?.due ? 'alert' : 'clock'" [size]="16" />
+          <span class="crm-buy__text"><b>{{ buying }}</b>@if (data.insight?.due) { <span class="crm-buy__due">Tijd om te bellen</span> }
+            @if (topLine(data); as top) { <small>Koopt vooral: {{ top }}</small> }</span>
+        </p>
+      }
+
+      @if (facts().length || data.remarks) {
+        <section class="crm-sec" aria-label="Gegevens">
+          <ul class="crm-facts">
+            @for (fact of facts(); track fact.key) {
+              <li class="crm-fact">
+                @switch (fact.kind) {
+                  @case ('mail') {
+                    <button class="crm-fact__in" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + fact.value" (click)="mail(data, fact.value)">
+                      <span class="crm-fact__k">{{ fact.label }}</span><span class="crm-fact__v is-link">{{ fact.value }}</span></button>
+                  }
+                  @case ('tel') {
+                    <a class="crm-fact__in" [attr.href]="tel(fact.value)" [attr.aria-label]="'Bellen: ' + fact.value" (click)="called()">
+                      <span class="crm-fact__k">{{ fact.label }}</span><span class="crm-fact__v is-link">{{ fact.value }}</span></a>
+                  }
+                  @case ('web') {
+                    <a class="crm-fact__in" [attr.href]="siteHref(fact.value)" target="_blank" rel="noopener noreferrer">
+                      <span class="crm-fact__k">{{ fact.label }}</span><span class="crm-fact__v is-link">{{ fact.value }}</span></a>
+                  }
+                  @default {
+                    <span class="crm-fact__in"><span class="crm-fact__k">{{ fact.label }}</span><span class="crm-fact__v">{{ fact.value }}</span></span>
+                  }
+                }
+              </li>
+            }
+          </ul>
+          @if (data.remarks) { <p class="crm-card__remarks" [attr.title]="data.remarks">{{ data.remarks }}</p> }
+        </section>
+      }
+
+      <!-- Labels as capsules: a press opens the labels' sheet. -->
+      <div class="crm-tags" role="group" aria-label="Labels">
+        @for (tag of data.tags; track tag) { <button class="crm-tag" type="button" aria-haspopup="dialog" (click)="tagSheet.set(true)">{{ tag }}</button> }
+        <button class="crm-tag crm-tag--add" type="button" aria-haspopup="dialog" (click)="tagSheet.set(true)"><app-mail-icon name="plus" [size]="14" />Label</button>
+      </div>
+
+      @if (data.people.length > 1 || (data.people.length === 1 && data.people[0].name)) {
+        <!-- Who wrote to us from this relation: collected from the mail itself; a press writes to them. -->
+        <section class="crm-sec" aria-labelledby="crm-card-people">
+          <h3 class="crm-sec__title" id="crm-card-people">Contactpersonen <span>{{ data.people.length }}</span></h3>
+          <ul class="crm-rows">
+            @for (person of data.people; track person.email) {
+              <li>
+                <button class="crm-row" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + person.email" (click)="mail(data, person.email)">
+                  <span class="crm-row__body"><span class="crm-row__title">{{ person.name || person.email }}</span><span class="crm-row__sub">{{ personLine(person) }}</span></span>
+                  <app-mail-icon class="crm-row__go" name="mail" [size]="18" />
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (data.tasks.length) {
+        <section class="crm-sec" aria-labelledby="crm-card-tasks">
+          <h3 class="crm-sec__title" id="crm-card-tasks">Op te volgen <span>{{ data.tasks.length }}</span></h3>
+          <ul class="crm-rows">
+            @for (task of data.tasks; track task.id) {
+              <li class="crm-task">
+                <button class="crm-check" type="button" role="checkbox" aria-checked="false" [disabled]="busy()" [attr.aria-label]="'Klaar: ' + task.title" (click)="finish(task)">
+                  <span class="crm-check__box"><app-mail-icon name="check" [size]="14" /></span></button>
+                <button class="crm-row" type="button" aria-haspopup="dialog" (click)="editTask(task)">
+                  <span class="crm-row__body">
+                    <span class="crm-row__title">{{ task.title }}</span>
+                    @let when = whenOf(task);
+                    @let whose = whoseOf(task);
+                    @if (when || whose) {
+                      <span class="crm-row__sub">@if (when) {<b [class]="'crm-when ' + toneOf(task)">{{ when }}</b>}{{ when && whose ? ' · ' : '' }}{{ whose }}</span>
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <!-- The files that came or went with this relation's mail; a press fetches one from the mailbox. -->
+      <section class="crm-sec crm-media" aria-label="Media, links en documenten">
+        <button class="crm-media__head" type="button" [attr.aria-expanded]="filesOpen()" (click)="filesOpen.set(!filesOpen())">
+          <span class="crm-media__glyph"><app-mail-icon name="clip" [size]="18" /></span>
+          <span class="crm-media__word">Media, links en documenten</span>
+          <span class="crm-media__n">{{ files()?.length ?? '' }}</span>
+          <app-mail-icon class="crm-media__chev" [name]="filesOpen() ? 'down' : 'forward'" [size]="16" />
+        </button>
+        @if (filesOpen()) {
+          @if (files(); as list) {
+            @if (list.length) {
+              <ul class="crm-rows crm-files">
+                @for (file of list; track file.id) {
+                  <li>
+                    <button class="crm-row crm-file" type="button" [disabled]="downloading() === file.id" [attr.title]="'Ophalen: ' + file.fileName" (click)="download(file)">
+                      <span class="crm-file__tile" [class.is-pdf]="fileGlyph(file) === 'pdf'"><app-mail-icon [name]="fileGlyph(file)" [size]="20" /></span>
+                      <span class="crm-row__body"><span class="crm-row__title">{{ file.fileName }}</span><span class="crm-row__sub">{{ fileFacts(file) }} · {{ file.subject }}</span></span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else { <p class="crm-none">Nog geen bestanden in de mail met deze relatie.</p> }
+          } @else { <div class="mu-skel crm-wait" role="status" aria-label="Bestanden laden"><i></i></div> }
+        }
+      </section>
+
+      <!-- The timeline: the newest few lines, the long rest behind "Alles tonen" (with its filters). -->
+      <section class="crm-sec crm-tl" aria-labelledby="crm-card-timeline">
+        <h3 class="crm-sec__title" id="crm-card-timeline">Tijdlijn</h3>
+        @if (timelineOpen()) {
+          <div class="mu-chips crm-tl__chips" role="group" aria-label="Wat de tijdlijn toont">
+            @for (option of filters; track option.id) {
+              <button class="mu-chip" type="button" [attr.aria-pressed]="filter() === option.id" (click)="setFilter(option.id)">{{ option.label }}</button>
+            }
           </div>
         }
-      </dl>
-    }
-
-    @if (buyingLine(data); as buying) {
-      <!-- How this customer buys: a signal to call when the usual time between two orders has clearly passed. -->
-      <p class="crm-buy" [class.is-due]="data.insight?.due">
-        <app-icon [name]="data.insight?.due ? 'alert' : 'repeat'" [size]="desk ? 15 : 17" />
-        <span class="crm-buy__text"><b>{{ buying }}</b>@if (data.insight?.due) { <span class="crm-buy__due">Tijd om te bellen</span> }
-          @if (topLine(data); as top) { <small>Koopt vooral: {{ top }}</small> }</span>
-      </p>
-    }
-
-    <section class="crm-sec crm-card__facts" aria-label="Contactgegevens">
-      <ul class="crm-facts">
-        @if (data.contact) { <li class="crm-fact"><app-icon name="customers" [size]="16" /><span class="crm-fact__text">{{ data.contact }}</span></li> }
-        <!-- On a phone each way to reach them is a whole 44 px row, as in Contacts: a tap writes, calls or opens. -->
-        @for (address of data.emails; track address) {
-          <li class="crm-fact">
-            <app-icon name="mail" [size]="16" />
-            <button class="crm-fact__link" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + address" (click)="mail(data, address)"><span class="crm-fact__val">{{ address }}</span></button>
-          </li>
+        @if (visibleRows().length) {
+          <ol class="crm-tl__list">
+            @for (item of visibleRows(); track item.key) {
+              <li class="crm-tl__item" [attr.data-tone]="item.tone">
+                <span class="crm-tl__mark" aria-hidden="true"><app-mail-icon [name]="item.glyph" [size]="16" /></span>
+                @if (item.route; as to) {
+                  <a class="crm-tl__main" [routerLink]="to.path" [queryParams]="to.query"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></a>
+                } @else if (item.note?.mine) {
+                  <button class="crm-tl__main" type="button" aria-haspopup="dialog" title="Notitie wijzigen" (click)="editNote(item.note!)">
+                    <ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></button>
+                } @else {
+                  <span class="crm-tl__main"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></span>
+                }
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="crm-none">{{ items().length ? 'Niets van deze soort.' : 'Nog niets gebeurd met deze relatie.' }}</p>
         }
-        @if (data.phone; as phone) {
-          <li class="crm-fact"><app-icon name="phone" [size]="16" /><a class="crm-fact__link" [attr.href]="tel(phone)" [attr.aria-label]="'Bellen: ' + phone" (click)="called()"><span class="crm-fact__val">{{ phone }}</span></a></li>
+        @if (!timelineOpen() && rows().length > visibleRows().length) {
+          <button class="mu-btn mu-btn--quiet crm-tl__all" type="button" (click)="timelineOpen.set(true)">Alles tonen</button>
+        } @else if (timelineOpen() && nextCursor()) {
+          <button class="mu-btn mu-btn--quiet crm-tl__all" type="button" [disabled]="loadingMore()" (click)="older()">Oudere laden</button>
         }
-        @if (data.website; as site) {
-          <li class="crm-fact"><app-icon name="globe" [size]="16" /><a class="crm-fact__link" [attr.href]="siteHref(site)" target="_blank" rel="noopener noreferrer"><span class="crm-fact__val">{{ site }}</span></a></li>
-        }
-        @if (data.address) { <li class="crm-fact"><app-icon name="home" [size]="16" /><span class="crm-fact__text">{{ data.address }}</span></li> }
-        @if (data.vatNumber) { <li class="crm-fact"><app-icon name="receipt" [size]="16" /><span class="crm-fact__text">Btw {{ data.vatNumber }}</span></li> }
-        @if (loginLine(data); as login) { <li class="crm-fact"><app-icon name="link" [size]="16" /><span class="crm-fact__text">{{ login }}</span></li> }
-      </ul>
-      @if (data.remarks) { <p class="crm-card__remarks" [attr.title]="data.remarks">{{ data.remarks }}</p> }
-    </section>
-
-    @if (data.people.length > 1 || (data.people.length === 1 && data.people[0].name)) {
-      <!-- Who wrote to us from this relation: collected from the mail itself. -->
-      <section class="crm-sec" aria-labelledby="crm-card-people">
-        <h2 class="crm-sec__title" id="crm-card-people">Contactpersonen<span class="crm-sec__count">{{ data.people.length }}</span></h2>
-        <ul class="crm-list">
-          @for (person of data.people; track person.email) {
-            <li class="crm-row">
-              <button class="crm-row__main" type="button" [disabled]="!hasMailbox()" [attr.title]="'Mail schrijven aan ' + person.email" (click)="mail(data, person.email)">
-                <span class="crm-row__title">{{ person.name || person.email }}</span>
-                <span class="crm-row__sub">{{ personLine(person) }}</span>
-              </button>
-              <app-icon class="crm-row__go" name="mail" [size]="15" />
-            </li>
-          }
-        </ul>
       </section>
-    }
 
-    @if (data.tasks.length) {
-      <section class="crm-sec" aria-labelledby="crm-card-tasks">
-        <h2 class="crm-sec__title" id="crm-card-tasks">Op te volgen<span class="crm-sec__count">{{ data.tasks.length }}</span></h2>
-        <ul class="crm-list">
-          @for (task of data.tasks; track task.id) {
-            <li class="crm-row crm-task">
-              <button class="crm-task__check" type="button" role="checkbox" aria-checked="false" [disabled]="busy()" [attr.aria-label]="'Klaar: ' + task.title" (click)="finish(task)">
-                <span class="ios-check"><app-icon name="tick" [size]="15" /></span></button>
-              <button class="crm-task__main" type="button" aria-haspopup="dialog" (click)="editTask(task)">
-                <span class="crm-row__title">{{ task.title }}</span>
-                @if (task.assigneeName && many()) { <span class="crm-row__sub">{{ task.assigneeName }}</span> }
-              </button>
-              @if (whenOf(task); as when) { <span [class]="'wk-pill crm-task__when ' + toneOf(task)">{{ when }}</span> }
-            </li>
-          }
-        </ul>
-      </section>
-    }
-
-    <section class="crm-sec crm-tl" aria-labelledby="crm-card-timeline">
-      <header class="crm-tl__head">
-        <h2 class="crm-sec__title" id="crm-card-timeline">Tijdlijn</h2>
-        <div [class]="desk ? 'wk-chips crm-tl__chips' : 'ios-chips crm-tl__chips'" role="group" aria-label="Wat de tijdlijn toont">
-          @for (option of filters; track option.id) {
-            <button [class]="desk ? 'wk-chip' : 'ios-chip'" [class.is-on]="filter() === option.id" type="button" [attr.aria-pressed]="filter() === option.id" (click)="setFilter(option.id)">{{ option.label }}</button>
-          }
-        </div>
-      </header>
-      @if (filter() === 'FILES') {
-        <!-- The files that came or went with this relation's mail; a tap fetches one from the mailbox. -->
-        @if (files(); as list) {
-          @if (list.length) {
-            <ul class="crm-tl__list">
-              @for (file of list; track file.id) {
-                <li class="crm-tl__item" data-kind="FILE">
-                  <span class="crm-tl__mark" aria-hidden="true"><app-icon [name]="file.mimeType === 'application/pdf' ? 'pdf' : file.mimeType.startsWith('image/') ? 'image' : 'clip'" [size]="desk ? 15 : 17" /></span>
-                  <button class="crm-tl__main" type="button" [disabled]="downloading() === file.id" [attr.title]="'Ophalen: ' + file.fileName" (click)="download(file)">
-                    <span class="crm-tl__top"><span class="crm-tl__title">{{ file.fileName }}</span></span>
-                    <span class="crm-tl__text">{{ fileFacts(file) }} · {{ file.subject }}</span>
-                  </button>
-                </li>
-              }
-            </ul>
-          } @else { <p class="crm-tl__empty">Nog geen bestanden in de mail met deze relatie.</p> }
-        } @else { <div class="crm-loading" role="status" aria-label="Bestanden laden"><app-skeleton kind="lines" [rows]="3" /></div> }
-      } @else if (shown().length) {
-        <ol class="crm-tl__list">
-          @for (item of shown(); track item.key) {
-            <li class="crm-tl__item" [attr.data-kind]="item.kind" [attr.data-tone]="item.tone">
-              <span class="crm-tl__mark" aria-hidden="true"><app-icon [name]="item.icon" [size]="desk ? 15 : 17" /></span>
-              @if (item.route; as to) {
-                <a class="crm-tl__main" [routerLink]="to.path" [queryParams]="to.query"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></a>
-              } @else if (item.note?.mine) {
-                <button class="crm-tl__main" type="button" aria-haspopup="dialog" title="Notitie wijzigen" (click)="editNote(item.note!)"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></button>
-              } @else {
-                <span class="crm-tl__main"><ng-container *ngTemplateOutlet="itemBody; context: { $implicit: item }" /></span>
-              }
-            </li>
-          }
-        </ol>
-        @if (nextCursor()) {
-          <div class="crm-more"><button [class]="desk ? 'wk-btn wk-btn--ghost wk-btn--sm' : 'ios-capsule ios-capsule--tinted'" type="button" [disabled]="loadingMore()" (click)="older()">Oudere laden</button></div>
+      <!-- At the foot: the ERP's own form; beside a chat whose place wires them, Koppelen and Ontkoppelen. -->
+      <div class="crm-foot">
+        <button class="crm-foot__btn" type="button" aria-haspopup="dialog" (click)="edit(data)">Gegevens bewerken</button>
+        @if (drawer() && linkable()) {
+          <button class="crm-foot__btn" type="button" aria-haspopup="dialog" (click)="relinkPressed()">Anders koppelen</button>
+          <button class="crm-foot__btn is-danger" type="button" (click)="unlink.emit()">Ontkoppelen</button>
         }
-      } @else {
-        <p class="crm-tl__empty">{{ items().length ? 'Niets van deze soort.' : 'Nog niets gebeurd met deze relatie.' }}</p>
-      }
-    </section>
+      </div>
+    }
   }
 </div>
 
 <ng-template #itemBody let-item>
-  <span class="crm-tl__top">
-    <span class="crm-tl__title">{{ item.title }}</span>
-    <span class="crm-tl__time">{{ item.time }}</span>
-  </span>
-  <!-- The mark of a conversation that waits on us leads the second line, so the subject keeps the whole first one (a phone). -->
+  <span class="crm-tl__top"><span class="crm-tl__title">{{ item.title }}</span><span class="crm-tl__time">{{ item.time }}</span></span>
+  <!-- The mark of a conversation that waits on us leads the second line, so the subject keeps the whole first one. -->
   @if (item.pill || item.text) {
-    <span class="crm-tl__text" [class.is-note]="item.kind === 'NOTE'">@if (item.pill; as pill) { <span [class]="'wk-pill crm-tl__pill ' + pill.tone">{{ pill.label }}</span> }{{ item.text }}</span>
+    <span class="crm-tl__text" [class.is-note]="item.kind === 'NOTE'">@if (item.pill; as pill) { <span [class]="'crm-pill crm-tl__pill ' + pill.tone">{{ pill.label }}</span> }{{ item.text }}</span>
   }
 </ng-template>
 
-<!-- Sheets and menus at host level, never inside the scrolling pane. -->
+<!-- The ERP's sheets at the card's root, never inside a head (they are fixed to the window). -->
 @if (noteSheet(); as open) {
   <app-crm-note-sheet [party]="partyOf()" [note]="open.note" [startKind]="open.kind" (saved)="noteSaved()" (removed)="noteSaved()" (closed)="noteSheet.set(null)" />
 }
 @if (taskSheet(); as open) {
   <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
                       (closed)="taskSheet.set(null)" />
-}
-<!-- One way out of a menu: its ×. -->
-@if (moreMenu() !== false) {
-  <app-context-menu [title]="card()?.name || 'Relatie'" [items]="moreItems()" [anchor]="moreMenu() || null" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pickMore($event.id)" (closed)="moreMenu.set(false)" />
-}
-@if (statusMenu() !== false) {
-  <app-context-menu title="Status" [items]="statusItems()" [anchor]="statusMenu() || null" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pickStatus($event.id)" (closed)="statusMenu.set(false)" />
 }
 @if (tagSheet()) {
   @if (partyOf(); as party) { <app-crm-tag-sheet [party]="party" [tags]="card()?.tags ?? []" (saved)="tagsSaved($event)" (closed)="tagSheet.set(false)" /> }

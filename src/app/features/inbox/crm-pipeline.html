@@ -1,126 +1,109 @@
+<app-mail-crm-styles hidden />
 @let desk = desktop.active();
+@let board = layout.pointer();
 @let ready = pipeline() !== null;
-
-@if (desk) {
-  <div class="crm crm-page crm-pipe">
-    <div class="crm-pipe__in">
-      <header class="crm-head">
+<!-- A full page of the frame (round 9): no list column; on one pane it is a place's root with the tab bar. -->
+<app-mail-frame open="main" span="full" [hostPage]="host()" (hostAction)="hostAction($event)">
+  <header mfMain class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
+    @if (desk) {
+      <div class="crm-head__row crm-page crm-page--wide">
         <h1 class="crm-head__title">Offertes</h1>
-        <a class="wk-btn wk-btn--ghost" routerLink="/sales"><app-icon name="sales" [size]="15" />Verkoop in het ERP</a>
-      </header>
-      <ng-container *ngTemplateOutlet="states" />
-      @if (ready) {
-        <ng-container *ngTemplateOutlet="figs" />
-        @if (empty()) {
-          <div class="wk-empty crm-empty">
-            <span class="crm-mark"><app-icon name="analytics" [size]="26" /></span>
-            <h2 class="wk-empty__title">Geen offertes onderweg</h2>
-          </div>
-        } @else {
-          <div class="crm-board">
-            @for (stage of stages(); track stage.stage) {
-              <section class="crm-stage" [attr.data-stage]="stage.stage" [attr.aria-label]="stage.label">
-                <header class="crm-stage__head">
-                  <h2 class="crm-stage__title">{{ stage.label }}</h2>
-                  <span class="crm-stage__sum">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span>
-                </header>
-                <ul class="crm-stage__deals">
-                  @for (view of stage.deals; track view.deal.documentId) {
-                    <li class="crm-deal" [class.is-old]="view.old" (contextmenu)="openMenu($event, view)">
-                      <a class="crm-deal__main" [routerLink]="['/sales', view.deal.documentId]" [attr.title]="titleOf(view)">
-                        <span class="crm-deal__name">{{ view.deal.party.name }}</span>
-                        <span class="crm-deal__facts"><span class="crm-deal__sum">{{ view.amount || view.deal.number }}</span><span class="crm-deal__age">{{ view.age }}</span></span>
-                        @if (view.valid) { <span class="crm-deal__valid">{{ view.valid }}</span> }
-                      </a>
-                      <button class="crm-deal__more" type="button" aria-haspopup="menu" [attr.aria-label]="'Meer acties voor ' + view.deal.number" (click)="openMenu($event, view)">
-                        <app-icon name="more" [size]="14" /></button>
-                    </li>
-                  } @empty {
-                    <li class="crm-stage__none" aria-hidden="true"></li>
+        <a class="mu-btn mu-btn--quiet" routerLink="/sales"><app-mail-icon name="quotes" />Verkoop in het ERP</a>
+      </div>
+    } @else {
+      <div class="crm-head__row">
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openPageMenu($event)"><app-mail-icon name="more" /></button>
+        <span class="crm-head__mid" aria-hidden="true"><b>Offertes</b></span>
+        <span class="crm-head__room" aria-hidden="true"></span>
+      </div>
+    }
+  </header>
+
+  <div mfMain class="crm-scroll mf-scroll" #scroller [attr.aria-busy]="loading()">
+    @if (!desk && !compact() && !(layout.hosted && layout.panes() === 1)) { <h1 class="crm-title" #largetitle>Offertes</h1> }
+    @if (error(); as message) {
+      <div class="mu-empty" role="alert"><b>De offertes konden niet worden geladen</b><span>{{ message }}</span>
+        <button class="mu-btn" type="button" [disabled]="loading()" (click)="load()">Opnieuw</button></div>
+    } @else if (!ready) {
+      <div class="mu-skel crm-page" role="status" aria-label="Offertes laden"><i></i><i></i><i></i><i></i></div>
+    } @else {
+      <div class="crm-pipe crm-page" [class.crm-page--wide]="board" [attr.data-view]="board ? 'board' : 'stages'">
+        <div class="crm-pipe__page">
+          <!-- The three figures as one row, one word each; the whole meaning is in each figure's label. -->
+          <dl class="crm-figs crm-stats">
+            @for (cell of stats(); track cell.word) {
+              <div class="crm-fig" role="group" [attr.aria-label]="cell.says" [attr.title]="cell.says"><dt>{{ cell.word }}</dt><dd>{{ cell.value }}</dd></div>
+            }
+          </dl>
+          @if (empty()) {
+            <div class="mu-empty"><b>Geen offertes onderweg</b></div>
+          } @else if (board) {
+            <!-- With a pointer: the board across the page; an empty stage folded to a 44 px head. -->
+            <div class="crm-board" [style.grid-template-columns]="boardColumns()">
+              @for (stage of stages(); track stage.stage) {
+                <section class="crm-stage" [class.is-empty]="!stage.deals.length" [attr.data-stage]="stage.stage" [attr.aria-label]="stage.label">
+                  <header class="crm-stage__head" [attr.title]="stage.deals.length ? null : stage.label + ': geen offertes'">
+                    <h2 class="crm-stage__title">{{ stage.label }}</h2>
+                    <span class="crm-stage__sum">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span>
+                  </header>
+                  @if (stage.deals.length) {
+                    <ul class="crm-stage__deals">
+                      @for (view of stage.deals; track view.deal.documentId) {
+                        <li class="crm-deal" [class.is-old]="view.old" (contextmenu)="openMenu($event, view)">
+                          <a class="crm-deal__main" [routerLink]="['/sales', view.deal.documentId]" [attr.title]="titleOf(view)">
+                            <span class="crm-deal__name">{{ view.deal.party.name }}</span>
+                            <span class="crm-deal__facts"><span class="crm-deal__sum">{{ view.amount || view.deal.number }}</span><span class="crm-deal__age">{{ view.age }}</span></span>
+                            @if (view.valid) { <span class="crm-deal__valid">{{ view.valid }}</span> }
+                          </a>
+                          <button class="crm-deal__more" type="button" aria-haspopup="menu" [attr.aria-label]="'Meer acties voor ' + view.deal.number" (click)="openMenu($event, view)">
+                            <app-mail-icon name="more" [size]="16" /></button>
+                        </li>
+                      }
+                    </ul>
                   }
-                </ul>
-              </section>
+                </section>
+              }
+            </div>
+          } @else {
+            @for (stage of filled(); track stage.stage) {
+              @if (stage.page === 1) { <ng-container *ngTemplateOutlet="stageList; context: { $implicit: stage }" /> }
+            }
+          }
+        </div>
+        @if (!board && !empty()) {
+          <!-- Touch: the rest of the stages; held sideways on the open Duo, the right page. -->
+          <div class="crm-pipe__page">
+            @for (stage of filled(); track stage.stage) {
+              @if (stage.page === 2) { <ng-container *ngTemplateOutlet="stageList; context: { $implicit: stage }" /> }
             }
           </div>
         }
-      }
-    </div>
-  </div>
-} @else {
-  <div class="ios-page crm crm-phone crm-pipe--phone">
-    <app-ios-nav title="Offertes" backLabel="ERP" backUrl="/dashboard" backAriaLabel="Naar de ERP" [host]="host()" (hostAction)="hostAction($event)">
-      <span trail><a class="ios-circle" routerLink="/mail/instellingen" aria-label="Instellingen"><app-icon name="settings" [size]="21" /></a></span>
-    </app-ios-nav>
-    <!-- On the open Duo held sideways the stages stand left of the hinge, the figures right of it (crm-duo.scss). -->
-    <div class="crm-pipe__cols">
-      <ng-container *ngTemplateOutlet="states" />
-      @if (ready) {
-        <!-- The three figures as one row, one word each; the whole meaning is in each figure's label. -->
-        <dl class="crm-stats crm-pipe__figs">
-          @for (cell of stats(); track cell.word) {
-            <div class="crm-stat" role="group" [attr.aria-label]="cell.says"><dt>{{ cell.word }}</dt><dd>{{ cell.value }}</dd></div>
-          }
-        </dl>
-        <div class="crm-pipe__stages">
-          @for (stage of stages(); track stage.stage) {
-            @if (stage.deals.length) {
-              <section class="ios-section" [attr.aria-label]="stage.label">
-                <div class="ios-section__head"><h2>{{ stage.label }}</h2><span class="ios-section__trail">{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span></div>
-                <div class="ios-group">
-                  @for (view of stage.deals; track view.deal.documentId) {
-                    <button class="ios-cell ios-cell--tall crm-deal-cell" [class.is-old]="view.old" type="button" aria-haspopup="dialog" (click)="openMenu(null, view)">
-                      <span class="ios-cell__body">
-                        <span class="ios-cell__title">{{ view.deal.party.name }}</span>
-                        <span class="ios-cell__sub">{{ view.deal.number }}@if (view.amount) { · {{ view.amount }} }@if (view.valid) { · <span class="crm-deal__valid">{{ view.valid }}</span> }</span>
-                      </span>
-                      <span class="crm-deal__age">{{ view.age }}</span>
-                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                    </button>
-                  }
-                </div>
-              </section>
-            }
-          }
-          @if (empty()) {
-            <div class="ios-empty crm-empty">
-              <span class="crm-mark"><app-icon name="analytics" [size]="26" /></span>
-              <h2 class="ios-empty__title">Geen offertes onderweg</h2>
-            </div>
-          }
-        </div>
-      }
-    </div>
-    <app-ios-tabbar label="Onderdelen van de CRM" [tabs]="store.tabs('pipeline')" accessoryIcon="pencil" accessoryLabel="Nieuw bericht" [accessoryDisabled]="!hasMailbox()"
-                    (accessory)="store.compose()" />
-  </div>
-}
-
-<!-- Three figures on a desk: what is open, what was agreed, the share won. -->
-<ng-template #figs>
-  <dl class="crm-figs crm-pipe__figs" style="--fig-n: 3">
-    @for (cell of figures(); track cell.label) {
-      <div class="crm-fig">
-        <dt>{{ cell.label }}</dt>
-        <dd>{{ cell.value }}</dd>
-        @if (cell.sub) { <small>{{ cell.sub }}</small> }
       </div>
     }
-  </dl>
+  </div>
+</app-mail-frame>
+
+<!-- Touch: one stage with quotes, rows of two lines and the age as a figure. -->
+<ng-template #stageList let-stage>
+  <section class="crm-sec crm-stagelist" [attr.aria-label]="stage.label">
+    <h2 class="crm-sec__title">{{ stage.label }} <span>{{ stage.count }}@if (stage.total) { · {{ stage.total }} }</span></h2>
+    <ul class="crm-rows">
+      @for (view of stage.deals; track view.deal.documentId) {
+        <li>
+          <button class="crm-row crm-dealrow" [class.is-old]="view.old" type="button" aria-haspopup="menu" (click)="openMenu($event, view)">
+            <span class="crm-row__body">
+              <span class="crm-row__title">{{ view.deal.party.name }}</span>
+              <span class="crm-row__sub">{{ view.deal.number }}@if (view.amount) { · {{ view.amount }} }@if (view.valid) { · <b class="crm-deal__valid">{{ view.valid }}</b> }</span>
+            </span>
+            <span class="crm-deal__age">{{ view.age }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
 </ng-template>
 
-<ng-template #states>
-  @if (error(); as message) {
-    <app-load-error title="De offertes konden niet worden geladen" [message]="message" [busy]="loading()" (retry)="load()" />
-  } @else if (pipeline() === null) {
-    <div class="crm-loading" role="status" aria-label="Offertes laden"><app-skeleton [kind]="desktop.active() ? 'list' : 'group'" [rows]="5" /></div>
-  }
-</ng-template>
-
-<!-- One way out of a menu: its ×. -->
-@if (menu(); as open) {
-  <app-context-menu [title]="open.view.deal.party.name + ' · ' + open.view.deal.number" [items]="menuItems(open.view)" [anchor]="open.point" [variant]="desk ? 'default' : 'ios'"
-                    (pick)="pick(open.view, $event.id)" (closed)="menu.set(null)" />
-}
+<!-- The ERP's task form at the page's root. -->
 @if (taskSheet(); as view) {
   <app-crm-task-sheet [task]="null" [party]="view.deal.party" [documentId]="view.deal.documentId" [startTitle]="taskTitle(view)" source="PIPELINE"
                       [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()" (closed)="taskSheet.set(null)" />
