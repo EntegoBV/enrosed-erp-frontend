@@ -4578,6 +4578,23 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   reading (no key, error, cap) everything opens as before plus "Niet automatisch gelezen".
   A new Aan wie takes the invoice's VAT number/IBAN/country after the save (PUT
   cost-parties). Container invoices on Kosten & bank save through `container-invoice-save.ts`.
+- Extra AI op Bank en Transacties (2026-12-10, `core/api/bank-assist-api.ts` for the backend's `/api/bank-assist`,
+  `bank-assist-state.ts` provided by CostsPage, `bank-assist-cards.ts` for the three pieces). Claude is asked only on his
+  act, one request at a time, ≤ 25 lines: "Wat is dit?" in a transaction's hero (offered on a cryptic line, `crypticLine`,
+  and on a line still to link without any match) shows one Dutch line, the merchant and "privé?" / "bankkosten?" pills;
+  answers are cached per tab (`sessionStorage['enrosed.bank.assist.proposals']`, keyed `lineId:hash(counterparty+reference)`);
+  `proposalFor(lineId)` is the seam for a later "Factuur zoeken in je mail". NO booking from a proposal: the owner
+  ruled (2026-12-10) a cost needs its invoice, so the planned "Zonder factuur boeken" sheet was dropped. "Vraag het je
+  bank": a field under Bank's account card with three example chips, and the Transacties search (desk toolbar and phone
+  field): text that `isBankQuestion` (ends with "?" or starts with hoeveel, wat, welke, wie, toon, laat, wanneer,
+  grootste, som) filters nothing and Enter asks it; Claude gets only the question, today and the Aan wie names, and
+  `bank-question.ts` (pure) computes the answer over the official lines of the active accounts plus the linked costs'
+  party/category (internal transfers and cancellations left out); "Toon in Transacties" only when one word, no
+  parties/categories/amounts and not "linked only". "Opvallend" (`bank-oddities.ts`, pure, no AI) in Vraagt aandacht:
+  double payment (≤ 10 days; two card payments only same/next day; last 60 days), higher than usual (> 2× the median
+  of ≥ 3 earlier payments in 12 months; never a container counterparty), a card subscription in ≥ 3 of the last 4
+  months without a vaste kost (opens the recurring sheet prefilled); at most 3, "Klopt zo" in
+  `localStorage['enrosed.bank.oddities.dismissed']`.
 - `transaction-detail.ts` is a BankMovementPanel, so the old allocation
   state machine and its tests carry over. By status: Suggestie (Beste match
   with "Wat verandert", the old preview under "Details", other candidates,
