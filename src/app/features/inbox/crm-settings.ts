@@ -38,6 +38,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 @Component({
   selector: 'app-crm-app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
   imports: [MailIcon, Segmented],
   template: `
     @let desk = desktop.active();
@@ -104,6 +105,37 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
         <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Achtergrond" [options]="wallOptions" [value]="prefs.wallpaper()" (changed)="setWallpaper($any($event))" />
       </div>
     </div>
+  `,
+  /* The rules of the three cards of Instellingen, once (this card is always there with the others; encapsulation off,
+     under app-mail-settings, ms-t while not on a desk): white, radius 16, a hairline edge on a desk as the ERP's mailbox
+     cards have; rows of 56 (60 on touch) with a 32 mark, the words body and meta, a 44 px label around each switch. */
+  styles: `
+    app-mail-settings .ms-card{display:grid;min-width:0;padding:0 16px;border-radius:var(--em-r-card);background:var(--em-c-surface)}
+    app-mail-settings:not(.ms-t) .ms-card{border:1px solid var(--em-c-hairline)}
+    app-mail-settings .ms-row{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:8px 0}
+    app-mail-settings.ms-t .ms-row{min-height:60px}
+    app-mail-settings :is(.ms-row,.ms-sub,.ms-steps)+.ms-row{border-top:1px solid var(--em-c-hairline)}
+    app-mail-settings .ms-mark{display:grid;flex:none;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-mail-settings .ms-mark .mi{width:18px;height:18px}
+    app-mail-settings .ms-text{display:grid;flex:1;gap:2px;min-width:0}
+    app-mail-settings .ms-text b{font:400 var(--em-fs-body)/var(--em-lh-body) var(--em-font)}
+    app-mail-settings .ms-text small{color:var(--em-c-muted);font:400 var(--em-fs-meta)/var(--em-lh-meta) var(--em-font)}
+    app-mail-settings .ms-switch{display:grid;flex:none;place-items:center;min-width:51px;min-height:44px;margin:-6px 0;cursor:pointer}
+    app-mail-settings .ms-pill{flex:none;padding:0 8px;border-radius:var(--em-r-capsule);background:var(--em-c-neutral-soft);color:var(--em-c-ink2);font:600 var(--em-fs-caption)/24px var(--em-font);white-space:nowrap}
+    app-mail-settings .ms-pill.is-on{background:var(--em-c-accent-soft);color:var(--em-c-accent-deep)}
+    app-mail-settings .ms-sub{display:grid;gap:4px;padding:0 0 12px 44px}
+    app-mail-settings .ms-sub>:not(.ms-line){justify-self:start}
+    app-mail-settings .ms-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:var(--em-fs-sub);line-height:var(--em-lh-sub);cursor:pointer}
+    app-mail-settings .ms-steps{display:grid;gap:6px;margin:0;padding:0 0 12px 62px;color:var(--em-c-ink2);font-size:var(--em-fs-sub);line-height:var(--em-lh-sub)}
+    app-mail-settings .ms-steps .mi{display:inline-block;margin:0 2px;vertical-align:-3px;color:var(--em-c-accent-deep)}
+    app-mail-settings.ms-t .ms-sub{padding-left:0}
+    app-mail-settings.ms-t .ms-sub>*{justify-self:stretch}
+    app-mail-settings.ms-t .ms-steps{padding-left:20px}
+    /* The kit's segmented control in the mail app's type (meta 600); on touch 32 px tall segments, 44 px to press. */
+    app-mail-settings :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
+    app-mail-settings.ms-t .ms-card app-segmented{height:38px}
+    app-mail-settings.ms-t .ms-card .ios-seg__opt{position:relative}
+    app-mail-settings.ms-t .ms-card .ios-seg__opt::after{content:'';position:absolute;inset:-6px 0}
   `,
 })
 export class CrmAppSettings {
@@ -367,47 +399,43 @@ export class CrmAiSettings {
     }
   `,
   styles: `
-    app-crm-templates { display: block; min-width: 0; }
-    app-crm-templates .ms-tpls { padding-block: var(--em-sp-4); }
-    app-crm-templates .ms-tpls__list { display: grid; margin: 0; padding: 0; list-style: none; }
-    app-crm-templates .ms-tpl { display: flex; align-items: center; gap: var(--em-sp-12); width: 100%; min-height: 56px; padding: var(--em-sp-8) 0; border: 0;
-      border-top: 1px solid var(--em-c-hairline); background: none; color: var(--em-c-ink); text-align: left; cursor: pointer; }
-    app-crm-templates li:first-child > .ms-tpl { border-top: 0; }
-    app-crm-templates .ms-tpl .ms-text small { display: block; }
-    app-crm-templates .ms-tpl__go { color: var(--em-c-faint); }
-    app-crm-templates .ms-tpl:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; border-radius: 6px; }
-    app-crm-templates .ms-tpl--add { gap: var(--em-sp-8); color: var(--em-c-accent); font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-    app-mail-app:not(.mail--desk) app-crm-templates .ms-tpl { min-height: 60px; }
-    @media (hover: hover) { app-crm-templates .ms-tpl:hover .ms-text b { color: var(--em-c-accent); } app-crm-templates .ms-tpl--add:hover { text-decoration: underline; text-underline-offset: 3px; } }
-
+    app-crm-templates{display:block;min-width:0}
+    app-crm-templates .ms-tpls{padding-block:4px}
+    app-crm-templates .ms-tpls__list{display:grid;margin:0;padding:0;list-style:none}
+    app-crm-templates .ms-tpl{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 0;border:0;border-top:1px solid var(--em-c-hairline);background:none;color:var(--em-c-ink);text-align:left;cursor:pointer}
+    app-crm-templates li:first-child>.ms-tpl{border-top:0}
+    app-crm-templates .ms-tpl small{display:block}
+    app-crm-templates .ms-tpl__go{color:var(--em-c-faint)}
+    app-crm-templates .ms-tpl:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
+    app-crm-templates .ms-tpl--add{gap:8px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-mail-settings.ms-t app-crm-templates .ms-tpl{min-height:60px}
+    @media (hover:hover){app-crm-templates .ms-tpl:hover b{color:var(--em-c-accent)}}
     /* The form: the kit's sheet in the mail app's look (a dialog of 480 on a desk, radius 16; a sheet of radius 24 on
-       touch), a 25 % dim, a solid foot with capsule buttons. */
-    app-crm-templates .overlay { background: var(--em-c-scrim); }
-    app-crm-templates .overlay > .sheet { background: var(--em-c-surface); }
-    app-mail-app.mail--desk app-crm-templates .sheet { max-width: var(--em-sz-picker); border-radius: var(--em-r-card); box-shadow: var(--em-sh-menu); }
-    :root app-mail-app:not(.mail--desk) app-crm-templates .overlay > .sheet.sheet--ios { border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; }
-    :root app-mail-app:is([data-layout='duo-up'], [data-layout='duo-side'], [data-layout='compact']) app-crm-templates .overlay > .sheet.sheet--ios { border-radius: var(--em-r-sheet); }
-    app-crm-templates .sheet .sheet__head { min-height: 52px; border-bottom: 0; }
-    app-crm-templates .sheet .sheet__head h2 { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
-    app-crm-templates .sheet__close { color: var(--em-c-ink2); }
-    app-crm-templates .sheet .sheet__foot { border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
-    app-crm-templates .sheet--ios .sheet__foot::before { border-top: 0; background: var(--em-c-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
-    app-crm-templates .sheet__grab { width: 36px; height: 5px; background: var(--em-c-faint); }
-    app-crm-templates .ms-form { display: grid; gap: var(--em-sp-12); min-width: 0; }
-    app-mail-app:not(.mail--desk) app-crm-templates .ms-form { padding: 0 var(--em-sp-16); }
-    app-crm-templates .ms-field { display: grid; gap: var(--em-sp-6); min-width: 0; }
-    app-crm-templates .ms-field > span { color: var(--em-c-muted); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-    app-crm-templates .ms-input { width: 100%; min-width: 0; height: 40px; padding: 0 var(--em-sp-12); border: 1px solid var(--em-c-hairline-strong); border-radius: var(--em-r-inner);
-      background: var(--em-c-surface); color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); outline: none; }
-    app-crm-templates .ms-input--text { height: auto; min-height: 190px; padding: var(--em-sp-8) var(--em-sp-12); resize: vertical; }
-    app-crm-templates .ms-input:focus { border-color: var(--em-c-accent); box-shadow: 0 0 0 3px var(--em-c-accent-soft); }
-    app-mail-app:not(.mail--desk) app-crm-templates .ms-input { height: 44px; }
-    app-mail-app:not(.mail--desk) app-crm-templates .ms-input--text { height: auto; }
-    app-crm-templates .ms-hint { margin: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
-    app-crm-templates .ms-foot { display: flex; justify-content: flex-end; gap: var(--em-sp-8); width: 100%; }
-    app-crm-templates .ms-foot__remove { margin-right: auto; }
-    app-mail-app:not(.mail--desk) app-crm-templates .ms-foot .mu-btn { flex: 1; }
-    app-mail-app:not(.mail--desk) app-crm-templates .ms-foot .ms-foot__remove { flex: 0 1 auto; }
+       touch), a 25 % dim, a solid foot with capsule buttons; fields of 40 (44 on touch). */
+    app-crm-templates .overlay{background:var(--em-c-scrim)}
+    app-crm-templates .overlay>.sheet{background:var(--em-c-surface)}
+    app-mail-settings:not(.ms-t) app-crm-templates .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
+    :root app-crm-templates .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mk-b,0) var(--mk-b,0)}
+    app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-crm-templates{--mk-b:var(--em-r-sheet)}
+    app-crm-templates .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
+    app-crm-templates .sheet .sheet__head{min-height:52px;border-bottom:0}
+    app-crm-templates .sheet .sheet__head h2{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-crm-templates .sheet__close{color:var(--em-c-ink2)}
+    app-crm-templates .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
+    app-crm-templates .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+    app-crm-templates .ms-form{display:grid;gap:12px;min-width:0}
+    app-mail-settings.ms-t app-crm-templates .ms-form{padding:0 16px}
+    app-crm-templates .ms-field{display:grid;gap:6px;min-width:0}
+    app-crm-templates .ms-field>span{color:var(--em-c-muted);font:600 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font)}
+    app-crm-templates .ms-input{width:100%;min-width:0;height:40px;padding:0 12px;border:1px solid var(--em-c-hairline-strong);border-radius:var(--em-r-inner);background:var(--em-c-surface);color:var(--em-c-ink);outline:0}
+    app-crm-templates .ms-input:focus{border-color:var(--em-c-accent);box-shadow:0 0 0 3px var(--em-c-accent-soft)}
+    app-mail-settings.ms-t app-crm-templates .ms-input{height:44px}
+    app-crm-templates .ms-input.ms-input--text{height:auto;min-height:190px;padding:8px 12px;resize:vertical}
+    app-crm-templates .ms-hint{margin:0;color:var(--em-c-muted);font-size:var(--em-fs-meta);line-height:var(--em-lh-meta)}
+    app-crm-templates .ms-foot{display:flex;justify-content:flex-end;gap:8px;width:100%}
+    app-crm-templates .ms-foot__remove{margin-right:auto}
+    app-mail-settings.ms-t app-crm-templates .ms-foot .mu-btn{flex:1}
+    app-mail-settings.ms-t app-crm-templates .ms-foot .ms-foot__remove{flex:0 1 auto}
   `,
 })
 export class CrmTemplates {

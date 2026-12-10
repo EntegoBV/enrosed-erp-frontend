@@ -47,13 +47,14 @@ function companyWord(domain: string): string | null {
   selector: 'app-inbox-link-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  host: { '[class.mk-t]': '!desktop.active()' },
   imports: [Sheet, MailIcon, Segmented, InboxAvatar, KeyboardFit],
   template: `
     @let desk = desktop.active();
     <app-sheet title="Koppelen" [variant]="desk ? 'default' : 'ios'" (closed)="closed.emit()">
       <div body class="mk" appKeyboardFit>
         <div class="mk__top">
-        <label class="mk__field"><app-mail-icon name="search" [size]="16" />
+        <label class="mu-field"><app-mail-icon name="search" [size]="16" />
           <!-- A desk types at once (the sheet puts its first focus here); a phone keeps its keyboard down until the field is touched. -->
           <input #field type="search" autocomplete="off" enterkeyhint="search" placeholder="Zoek op naam of adres" [attr.data-initial-focus]="desk ? '' : null"
                  aria-label="Zoek klant, leverancier, prospect of contact" [value]="query()" (input)="search($any($event.target).value)" />
@@ -102,85 +103,74 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .overlay{background:var(--em-c-scrim)}
     app-inbox-link-sheet .overlay>.sheet{background:var(--em-c-surface)}
     /* A desk: a search dialog of 480 px 96 px from the top (the field stays put while the answers come), radius 16. */
-    app-mail-app.mail--desk app-inbox-link-sheet .overlay{align-items:flex-start;padding-top:96px}
-    app-mail-app.mail--desk app-inbox-link-sheet .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
-    :root app-mail-app:not(.mail--desk) app-inbox-link-sheet .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) 0 0}
-    :root app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-inbox-link-sheet .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet)}
+    app-inbox-link-sheet:not(.mk-t) .overlay{align-items:flex-start;padding-top:96px}
+    app-inbox-link-sheet:not(.mk-t) .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
+    :root app-inbox-link-sheet.mk-t .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mk-b,0) var(--mk-b,0)}
+    app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-inbox-link-sheet{--mk-b:var(--em-r-sheet)}
     app-inbox-link-sheet .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
     app-inbox-link-sheet .sheet .sheet__head{min-height:52px;border-bottom:0}
-    app-inbox-link-sheet .sheet .sheet__head h2{font:var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-inbox-link-sheet .sheet .sheet__head h2{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
     app-inbox-link-sheet .sheet__close{color:var(--em-c-ink2)}
-    app-inbox-link-sheet .overlay>.sheet>.sheet__body{padding:0 var(--em-sp-8) var(--em-sp-12)}
+    app-inbox-link-sheet .overlay>.sheet>.sheet__body{padding:0 8px 12px}
     app-inbox-link-sheet .sheet .sheet__foot{border-top:1px solid var(--em-c-hairline);background:var(--em-c-surface)}
     app-inbox-link-sheet .sheet--ios .sheet__foot::before{border-top:0;background:var(--em-c-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
-    /* The search: a capsule; the lines: 56 (60 on touch), a 40 mark, the chosen one tinted with a tick. */
-    app-inbox-link-sheet .mk{display:grid;gap:var(--em-sp-4);min-width:0}
-    app-inbox-link-sheet .mk__top{display:flex;align-items:center;min-width:0}
-    app-inbox-link-sheet .mk__cancel{position:relative;display:none;align-self:center;height:36px;margin:0 var(--em-sp-8) 0 0;padding:0 var(--em-sp-4);border:0;background:none;color:var(--em-c-accent);font:var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);cursor:pointer}
-    app-inbox-link-sheet .mk__cancel::after{content:'';position:absolute;inset:-4px}
-    app-inbox-link-sheet .mk__field{display:flex;flex:1;min-width:0;align-items:center;gap:var(--em-sp-8);height:40px;margin:var(--em-sp-4) var(--em-sp-8) var(--em-sp-8);padding:0 var(--em-sp-8) 0 var(--em-sp-12);border-radius:var(--em-r-capsule);background:var(--em-c-tile-on-theirs);color:var(--em-c-muted);cursor:text}
-    app-inbox-link-sheet .mk__field:focus-within{box-shadow:0 0 0 2px var(--em-c-accent-soft)}
-    app-inbox-link-sheet .mk__field .mi{flex:none;width:16px;height:16px}
-    app-inbox-link-sheet .mk__field input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;color:var(--em-c-ink);font:var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);-webkit-appearance:none;appearance:none}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__field input{font-size:max(16px,var(--em-fs-body))}
-    app-inbox-link-sheet .mk__field input::placeholder{color:var(--em-c-muted);opacity:1}
-    app-inbox-link-sheet .mk__field input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
-    app-inbox-link-sheet .mk__clear{position:relative;display:grid;flex:none;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2);cursor:pointer}
+    /* The search (the kit's capsule field); the lines: 56 (60 on touch), a 40 mark, the chosen one tinted with a tick. */
+    app-inbox-link-sheet .mk{display:grid;gap:4px;min-width:0}
+    app-inbox-link-sheet .mk__top{display:flex;align-items:center;gap:8px;margin:4px 8px 8px}
+    app-inbox-link-sheet .mu-field{flex:1}
+    app-inbox-link-sheet :is(.mk__clear,.mk__cancel,.mk__row){border:0;background:none;cursor:pointer}
+    app-inbox-link-sheet .mk__clear{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
     app-inbox-link-sheet .mk__clear::after{content:'';position:absolute;inset:-11px}
+    app-inbox-link-sheet .mk__cancel::after{content:'';position:absolute;inset:-4px}
     app-inbox-link-sheet .mk__clear .mi{width:12px;height:12px}
-    app-inbox-link-sheet .mk__label{display:flex;align-items:center;height:32px;margin:0;padding:0 var(--em-sp-8);color:var(--em-c-muted);font:var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font)}
-    app-inbox-link-sheet .mk__list{display:grid;gap:var(--em-sp-2)}
-    app-inbox-link-sheet .mk__row{display:flex;align-items:center;gap:var(--em-sp-12);width:100%;min-width:0;min-height:56px;padding:var(--em-sp-6) var(--em-sp-8);border:0;border-radius:var(--em-r-tint);background:none;color:var(--em-c-ink);text-align:left;cursor:pointer;transition:background-color var(--em-t-press) ease-out}
+    app-inbox-link-sheet .mk__cancel{position:relative;display:none;height:36px;padding:0 4px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-inbox-link-sheet .mk__label{margin:0;padding:0 8px;color:var(--em-c-muted);font:600 var(--em-fs-caption)/32px var(--em-font)}
+    app-inbox-link-sheet .mk__list{display:grid;gap:2px}
+    app-inbox-link-sheet .mk__row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;min-height:56px;padding:6px 8px;border-radius:var(--em-r-tint);color:var(--em-c-ink);text-align:left}
+    app-inbox-link-sheet.mk-t .mk__row{min-height:60px}
     app-inbox-link-sheet .mk__row[aria-selected='true']{background:var(--em-c-accent-soft)}
     app-inbox-link-sheet .mk__row:active{background:var(--em-c-pressed)}
-    app-inbox-link-sheet .mk__row:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__row{min-height:60px}
+    app-inbox-link-sheet :is(.mk__row,.mk__clear,.mk__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
     app-inbox-link-sheet .mk__text{display:grid;flex:1;gap:1px;min-width:0}
-    app-inbox-link-sheet .mk__name{overflow:hidden;font:var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
-    app-inbox-link-sheet .mk__line{overflow:hidden;color:var(--em-c-muted);font:var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
+    app-inbox-link-sheet :is(.mk__name,.mk__line){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    app-inbox-link-sheet .mk__name{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-inbox-link-sheet .mk__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
     app-inbox-link-sheet .mk__tick{color:var(--em-c-accent-deep)}
-    app-inbox-link-sheet .mk__note{margin:0;padding:var(--em-sp-8);color:var(--em-c-muted);font:var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-inbox-link-sheet .mk__note{margin:0;padding:8px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
     app-inbox-link-sheet .mk__note--error{color:var(--em-c-danger)}
-    app-inbox-link-sheet .mk__keep{display:grid;gap:var(--em-sp-2);padding:var(--em-sp-8) var(--em-sp-8) 0}
-    app-inbox-link-sheet .mk__keep .mk__label{padding:0;height:24px}
-    app-inbox-link-sheet .mk__keep app-segmented{width:100%}
-    app-inbox-link-sheet :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:var(--em-fw-semibold)}
+    app-inbox-link-sheet .mk__keep{display:grid;padding:8px 8px 0}
+    app-inbox-link-sheet .mk__keep .mk__label{padding:0;line-height:24px}
+    app-inbox-link-sheet :is(.wk-seg__opt,.ios-seg__opt){font-size:var(--em-fs-meta);font-weight:600}
     @media (hover:hover){app-inbox-link-sheet .mk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}
     /* The foot: the two new ones, then Koppelen (accent) at the end; on touch two rows (Koppelen across). */
-    app-inbox-link-sheet .mk__foot{display:flex;flex-wrap:wrap;gap:var(--em-sp-8);width:100%}
-    app-inbox-link-sheet .mk__foot .mu-btn span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+    app-inbox-link-sheet .mk__foot{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+    app-inbox-link-sheet .mk__foot span{min-width:0;overflow:hidden;text-overflow:ellipsis}
     app-inbox-link-sheet .mk__go{margin-left:auto}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__foot .mu-btn{flex:1 1 0;min-width:0}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__foot .mk__go{flex-basis:100%;margin-left:0}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__keep app-segmented.ios-seg{height:38px}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__keep .ios-seg__opt{position:relative}
-    app-mail-app:not(.mail--desk) app-inbox-link-sheet .mk__keep .ios-seg__opt::after{content:'';position:absolute;inset:-6px 0}
+    app-inbox-link-sheet.mk-t .mk__foot .mu-btn{flex:1 1 0;min-width:0}
+    app-inbox-link-sheet.mk-t .mk__foot .mk__go{flex-basis:100%;margin:0}
+    app-inbox-link-sheet.mk-t .mk__keep app-segmented{height:38px}
     /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; its
-       search stays on top, the lines scroll under it and the foot, one row of buttons, stays in view. !important: a
-       keyboard is a passing state over every pose's own placement (the Duo's pages keep their sides). */
-    app-inbox-link-sheet .overlay.is-kb{align-items:flex-start !important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px) !important}
+       search on top, the lines scrolling under it and the foot, one row of buttons, in view. !important: a keyboard is a
+       passing state over every pose's own placement. A strip pose of the host starts at 24 pt while a sheet is open. */
+    app-inbox-link-sheet .overlay.is-kb{align-items:flex-start!important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px)!important}
     :root[data-host][data-host-strip] app-inbox-link-sheet .overlay.is-kb{--safe-t:24px}
-    app-inbox-link-sheet .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px) !important}
-    app-inbox-link-sheet .overlay.is-kb .sheet--ios .sheet__head{min-height:44px;padding-block:0}
-    app-inbox-link-sheet .overlay.is-kb>.sheet>.sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:var(--em-sp-4)}
-    app-inbox-link-sheet .overlay.is-kb .sheet__foot{padding-top:var(--em-sp-8);padding-bottom:var(--em-sp-8)}
-    app-inbox-link-sheet .overlay.is-kb .mk{display:flex;flex:1;flex-direction:column;min-height:0}
-    app-inbox-link-sheet .overlay.is-kb .mk>*{flex:none}
-    app-inbox-link-sheet .overlay.is-kb .mk>.mk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-    app-inbox-link-sheet .overlay.is-kb .mk__row{min-height:56px}
-    app-inbox-link-sheet .overlay.is-kb .mk__foot{flex-wrap:nowrap}
-    app-inbox-link-sheet .overlay.is-kb .mk__foot .mu-btn{flex:1 1 auto;min-width:0;padding-inline:var(--em-sp-8)}
-    app-inbox-link-sheet .overlay.is-kb .mk__foot .mk__go{flex:1 0 auto}
-    /* A short visible height (not on the open Duo's two pages, where a card keeps its page): the whole screen. */
-    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px) !important}
-    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb.is-kb-short>.sheet{width:100%;max-width:none !important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none !important;border-radius:0 !important}
-    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb.is-kb-short .sheet__foot{border-radius:0 !important}
-    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb.is-kb-short .sheet__foot::before{border-radius:0 !important}
-    /* There: no grab and no title row (Annuleer beside the field closes it), the field row 44, the label of the choice gone. */
-    app-inbox-link-sheet .overlay.is-kb-short :is(.sheet__grab,.sheet__head,.mk__keep>.mk__label){display:none}
-    app-inbox-link-sheet .overlay.is-kb-short .mk__cancel{display:block}
-    app-inbox-link-sheet .overlay.is-kb-short .mk__field{height:36px;margin-block:var(--em-sp-4)}
-    app-inbox-link-sheet .overlay.is-kb-short .mk__keep{padding-top:var(--em-sp-4)}
+    app-inbox-link-sheet .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px)!important}
+    app-inbox-link-sheet .overlay.is-kb .sheet__head{min-height:44px;padding-block:0}
+    app-inbox-link-sheet .overlay.is-kb>.sheet>.sheet__body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:4px}
+    app-inbox-link-sheet .overlay.is-kb .sheet__foot{padding-block:8px}
+    app-inbox-link-sheet .is-kb .mk{display:flex;flex:1;flex-direction:column;min-height:0}
+    app-inbox-link-sheet .is-kb .mk>*{flex:none}
+    app-inbox-link-sheet .is-kb .mk>.mk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+    app-inbox-link-sheet .is-kb .mk__row{min-height:56px}
+    app-inbox-link-sheet .is-kb .mk__foot{flex-wrap:nowrap}
+    app-inbox-link-sheet .is-kb .mk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
+    /* A short visible height (not on the open Duo's two pages, where a card keeps its page): the whole screen, no grab and
+       no title row (Annuleer beside the field closes it), the label of the choice gone. */
+    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important}
+    :root:not([data-duo-open='side']) app-inbox-link-sheet .overlay.is-kb-short>.sheet{width:100%;max-width:none!important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none!important;border-radius:0!important}
+    app-inbox-link-sheet .is-kb-short :is(.sheet__grab,.sheet__head,.mk__keep>.mk__label){display:none}
+    app-inbox-link-sheet .is-kb-short .mk__cancel{display:block}
+    app-inbox-link-sheet .is-kb-short .mk__top{margin-block:4px}
   `,
 })
 export class InboxLinkSheet {

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, computed, inject, signal, viewChild,
 } from '@angular/core';
+import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { HostPage } from '../../shared/host-page';
@@ -28,13 +29,14 @@ type HelpCard = 'app' | 'boxes' | 'ai';
  * Where it stands: a place of its own beside the rail (its gear lit); without a rail (the stack, the open Duo upright) a
  * pushed page whose back names the screen below. The frame's edge swipe goes back too. Inside the native host the
  * native bar carries the title and the back (the page's own head is gone on one pane).
- * Rules below, all under app-mail-settings (encapsulation off); the cards' rows are drawn by crm-settings.ts with these
- * classes (ms-), so they are written once.
+ * Rules below, all under app-mail-settings (encapsulation off; ms-t while not on a desk); the cards' own rules (ms-card,
+ * ms-row …) ride with crm-settings.ts.
  */
 @Component({
   selector: 'app-mail-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  host: { '[class.ms-t]': '!desktop.active()' },
   imports: [HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates],
   template: `
     @let back = !layout.rail();
@@ -81,99 +83,57 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     </app-mail-frame>
   `,
   styles: `
-    app-mail-settings { --ms-w: 720px; --ms-pad: var(--em-sp-16); --ios-inset: 0px; --ios-radius: var(--em-r-card); }
-    app-mail-app.mail--desk app-mail-settings { --ms-pad: var(--em-sp-24); }
-    app-mail-app[data-input='pointer']:is([data-layout='desk-wide'], [data-layout='desk']) app-mail-settings { --ms-w: 1144px; }
-
-    /* The head: on a desk a bar of the list header's height in the page's tint, the title in the column's line; on touch a
-       glass bar over the scroller (blurred element 1), the back left and the title centred when the page was pushed. */
-    app-mail-settings .ms-head { flex: none; padding: 0 var(--ms-pad); background: var(--em-c-tile-on-theirs); box-shadow: 0 1px 0 transparent;
-      transition: box-shadow var(--em-t-quick) var(--em-ease); }
-    app-mail-settings .ms-head.is-scrolled { box-shadow: 0 1px 0 var(--em-c-hairline-strong); }
-    app-mail-settings .ms-head__in { display: flex; align-items: center; gap: var(--em-sp-4); max-width: var(--ms-w); min-height: var(--em-sz-list-header); margin: 0 auto; }
-    app-mail-settings .ms-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--em-c-ink); font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font);
-      text-overflow: ellipsis; white-space: nowrap; }
-    app-mail-settings .ms-back { position: relative; display: inline-flex; flex: none; align-items: center; gap: var(--em-sp-2); min-height: var(--em-sz-header-button);
-      margin-left: calc(-1 * var(--em-sp-8)); padding: 0 var(--em-sp-8) 0 var(--em-sp-4); border: 0; border-radius: var(--em-r-capsule); background: none; color: var(--em-c-ink2);
-      font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); cursor: pointer; transition: background-color var(--em-t-quick) var(--em-ease); }
-    app-mail-settings .ms-back .mi { width: 24px; height: 24px; }
-    app-mail-settings .ms-back:active { background: var(--em-c-pressed); }
-    app-mail-settings .ms-back:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-head { position: absolute; top: 0; left: 0; right: 0; isolation: isolate; padding: var(--safe-t) var(--em-sp-8) 0;
-      background: transparent; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-head::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-      background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-head__in { max-width: none; min-height: var(--em-sz-chat-header); padding-left: var(--em-sp-8); }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-title { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-head__in.has-back { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding-left: 0; }
-    app-mail-app:not(.mail--desk) app-mail-settings .has-back .ms-back { justify-self: start; max-width: 100%; margin-left: 0; }
-    app-mail-app:not(.mail--desk) app-mail-settings .has-back .ms-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    app-mail-app:not(.mail--desk) app-mail-settings .has-back .ms-title { flex: none; max-width: 60vw; }
-    @media (hover: hover) { app-mail-settings .ms-back:hover { background: var(--em-c-hover); } }
-
-    /* The scroller: the tinted ground; on touch its content starts under the glass head and passes beneath it. */
-    app-mail-settings .ms-scroll { padding: var(--em-sp-8) var(--ms-pad) calc(var(--safe-b) + var(--em-sp-32)); background: var(--em-c-tile-on-theirs); }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-scroll { padding-top: calc(var(--safe-t) + var(--em-sz-chat-header) + var(--em-sp-12)); }
-    app-mail-app[data-nav='tabs'][data-tabs='show'] app-mail-settings .ms-scroll { padding-bottom: calc(max(8px, var(--safe-b) - 12px) + var(--em-sz-tab-bar) + var(--em-sp-24)); }
-    app-mail-settings .ms-cols { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0 var(--em-sp-24); max-width: var(--ms-w); margin: 0 auto; }
-    app-mail-app[data-input='pointer']:is([data-layout='desk-wide'], [data-layout='desk']) app-mail-settings .ms-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    app-mail-settings .ms-col { min-width: 0; }
-    /* The open Duo held sideways: two pages meeting on the hinge (the first ends on it: rail + page = --hinge-x); nothing
-       within 16 px of the hinge. */
-    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-scroll { padding-inline: 0; }
-    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-cols { grid-template-columns: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)) minmax(0, 1fr); gap: 0; max-width: none; }
-    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-col { padding-inline: var(--em-sp-16); }
-
-    /* A block: its title (sub 600 ink2) with the (i), then one white card. */
-    app-mail-settings .ms-sec { min-width: 0; margin-bottom: var(--em-sp-24); }
-    app-mail-settings .ms-sec__head { display: flex; align-items: center; gap: var(--em-sp-8); min-height: var(--em-sz-header-button); margin-bottom: var(--em-sp-4); padding-left: var(--em-sp-16); }
-    app-mail-settings .ms-sec__head h2 { flex: 1; min-width: 0; margin: 0; color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-    app-mail-settings .ms-info { margin-right: var(--em-sp-4); }
-    app-mail-settings .ms-info .mi { width: 20px; height: 20px; }
-
-    /* The cards (crm-settings.ts): white, radius 16; on a desk a hairline edge as the ERP's mailbox cards have. */
-    app-mail-settings .ms-card { display: grid; min-width: 0; padding: 0 var(--em-sp-16); border-radius: var(--em-r-card); background: var(--em-c-surface); }
-    app-mail-app.mail--desk app-mail-settings .ms-card { border: 1px solid var(--em-c-hairline); }
-    app-mail-settings .ms-row { display: flex; align-items: center; gap: var(--em-sp-12); min-width: 0; min-height: 56px; padding: var(--em-sp-8) 0; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-row { min-height: 60px; }
-    app-mail-settings :is(.ms-row, .ms-sub, .ms-steps) + :is(.ms-row, .ms-sub) { border-top: 1px solid var(--em-c-hairline); }
-    app-mail-settings :is(.ms-row, .ms-steps) + .ms-sub { border-top: 0; }
-    app-mail-settings .ms-mark { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
-    app-mail-settings .ms-mark .mi { width: 18px; height: 18px; }
-    app-mail-settings .ms-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
-    app-mail-settings .ms-text b { color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); }
-    app-mail-settings .ms-text small { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
-    /* A switch is held by a label of its own: 44 px to press around the 51 x 31 switch. */
-    app-mail-settings .ms-switch { display: grid; flex: none; place-items: center; min-width: 51px; min-height: 44px; margin: -6px 0; cursor: pointer; }
-    app-mail-settings .ms-pill { flex: none; height: 24px; padding: 0 var(--em-sp-8); border-radius: var(--em-r-capsule); background: var(--em-c-neutral-soft); color: var(--em-c-ink2);
-      font: var(--em-fw-semibold) var(--em-fs-caption)/24px var(--em-font); white-space: nowrap; }
-    app-mail-settings .ms-pill.is-on { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
-    app-mail-settings .ms-sub { display: grid; gap: var(--em-sp-4); padding: 0 0 var(--em-sp-12) 44px; }
-    app-mail-settings .ms-sub app-segmented { justify-self: start; margin-bottom: var(--em-sp-4); }
-    app-mail-settings .ms-line { display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-12); min-height: 44px; color: var(--em-c-ink);
-      font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); cursor: pointer; }
-    app-mail-settings .ms-sub .mu-btn { justify-self: start; margin-top: var(--em-sp-4); }
-    app-mail-settings .ms-steps { display: grid; gap: var(--em-sp-6); margin: 0; padding: 0 0 var(--em-sp-12) 62px; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-    app-mail-settings .ms-steps .mi { display: inline-block; margin: 0 2px; vertical-align: -3px; color: var(--em-c-accent-deep); }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-sub { padding-left: 0; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-sub :is(app-segmented, .mu-btn) { justify-self: stretch; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-steps { padding-left: 20px; }
-    /* The kit's segmented control speaks the mail app's type (meta 600: 12 desk, 13 touch). */
-    app-mail-settings :is(.wk-seg__opt, .ios-seg__opt) { font-size: var(--em-fs-meta); font-weight: var(--em-fw-semibold); }
-    /* Segments 32 px tall, each 44 px to press. */
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-card app-segmented.ios-seg { height: 38px; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-card .ios-seg__opt { position: relative; }
-    app-mail-app:not(.mail--desk) app-mail-settings .ms-card .ios-seg__opt::after { content: ''; position: absolute; inset: -6px 0; }
-
+    app-mail-settings{--ms-w:720px;--ms-pad:16px;--ios-inset:0px;--ios-radius:var(--em-r-card)}
+    app-mail-settings:not(.ms-t){--ms-pad:24px}
+    app-mail-app[data-input='pointer']:is([data-layout='desk-wide'],[data-layout='desk']) app-mail-settings{--ms-w:1144px}
+    /* The head: on a desk a bar of the list header's height in the page's tint, the title in the column's line (a hairline
+       once the page runs under it); on touch (ms-t) a glass bar over the scroller (blurred element 1), the back left and
+       the title centred when the page was pushed. */
+    app-mail-settings .ms-head{flex:none;padding:0 var(--ms-pad);background:var(--em-c-tile-on-theirs);transition:box-shadow var(--em-t-quick)}
+    app-mail-settings .ms-head.is-scrolled{box-shadow:0 1px 0 var(--em-c-hairline-strong)}
+    app-mail-settings .ms-head__in{display:flex;align-items:center;gap:4px;max-width:var(--ms-w);min-height:var(--em-sz-list-header);margin:0 auto}
+    app-mail-settings .ms-title{flex:1;min-width:0;margin:0;overflow:hidden;font:700 var(--em-fs-title)/var(--em-lh-title) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
+    app-mail-settings .ms-back{display:inline-flex;flex:none;align-items:center;gap:2px;min-height:var(--em-sz-header-button);margin-left:-8px;padding:0 8px 0 4px;border:0;border-radius:var(--em-r-capsule);background:none;color:var(--em-c-ink2);font:400 var(--em-fs-body)/var(--em-lh-body) var(--em-font);cursor:pointer}
+    app-mail-settings .ms-back .mi{width:24px;height:24px}
+    app-mail-settings .ms-back:active{background:var(--em-c-pressed)}
+    app-mail-settings .ms-back:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
+    @media (hover:hover){app-mail-settings .ms-back:hover{background:var(--em-c-hover)}}
+    app-mail-settings.ms-t .ms-head{position:absolute;inset:0 0 auto;isolation:isolate;padding:var(--safe-t) 8px 0;background:none}
+    app-mail-settings.ms-t .ms-head::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}
+    app-mail-settings.ms-t .ms-head__in{max-width:none;min-height:var(--em-sz-chat-header);padding-left:8px}
+    app-mail-settings.ms-t .ms-title{font:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    app-mail-settings.ms-t .has-back{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding-left:0}
+    app-mail-settings.ms-t .has-back .ms-back{justify-self:start;max-width:100%;margin-left:0}
+    app-mail-settings.ms-t .has-back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    app-mail-settings.ms-t .has-back .ms-title{flex:none;max-width:60vw}
+    /* The scroller on the tinted ground (the pane too: inside the host the pane pads its foot, and the tint runs to the edge). */
+    app-mail-settings app-mail-frame>.mf-main,app-mail-settings .ms-scroll{background:var(--em-c-tile-on-theirs)}
+    app-mail-settings .ms-scroll{padding:8px var(--ms-pad) calc(var(--safe-b) + 32px)}
+    app-mail-settings.ms-t .ms-scroll{padding-top:calc(var(--safe-t) + var(--em-sz-chat-header) + 12px)}
+    app-mail-app[data-nav='tabs'][data-tabs='show'] app-mail-settings .ms-scroll{padding-bottom:calc(max(8px,var(--safe-b) - 12px) + var(--em-sz-tab-bar) + 24px)}
+    /* One column of at most 720; with a pointer from 1280 two of at most 560; on the open Duo held sideways two pages that
+       meet on the hinge (the first ends on it: rail + page = --hinge-x), nothing within 16 px of it. */
+    app-mail-settings .ms-cols{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:0 24px;max-width:var(--ms-w);margin:0 auto}
+    app-mail-app[data-input='pointer']:is([data-layout='desk-wide'],[data-layout='desk']) app-mail-settings .ms-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+    app-mail-settings .ms-col{min-width:0}
+    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-scroll{padding-inline:0}
+    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-cols{grid-template-columns:calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)) minmax(0,1fr);gap:0;max-width:none}
+    app-mail-app[data-layout='duo-side'] app-mail-settings .ms-col{padding-inline:16px}
+    /* A block: its title (sub 600 ink2, in the line of the card's content) with the (i), then one white card. */
+    app-mail-settings .ms-sec{min-width:0;margin-bottom:24px}
+    app-mail-settings .ms-sec__head{display:flex;align-items:center;gap:8px;min-height:var(--em-sz-header-button);margin-bottom:4px;padding-left:16px}
+    app-mail-settings .ms-sec__head h2{flex:1;margin:0;color:var(--em-c-ink2);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
+    app-mail-settings .ms-info{margin-right:4px}
     /* The ERP mailbox cards' capsule buttons carry the kit's blur: here they scroll, and nothing that scrolls is blurred. */
-    app-mail-settings .ios-capsule::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
-    /* Inside the native host the native bar has the title and the back (the descriptor), on one pane and two: the page's
-       own head goes, and the blocks start under the bar's inset. */
-    app-mail-app[data-hosted] app-mail-settings .ms-head { display: none; }
-    app-mail-app[data-hosted] app-mail-settings .ms-scroll { padding-top: calc(var(--safe-t) + var(--em-sp-12)); }
+    app-mail-settings .ios-capsule::before{-webkit-backdrop-filter:none;backdrop-filter:none}
+    /* Inside the native host the native bar has the title and the back (the descriptor), on one pane and on two: the
+       page's own head goes, and the blocks start under the bar's inset. */
+    app-mail-app[data-hosted] app-mail-settings .ms-head{display:none}
+    app-mail-app[data-hosted] app-mail-settings .ms-scroll{padding-top:calc(var(--safe-t) + 12px)}
   `,
 })
 export class MailSettings {
+  readonly desktop = inject(DesktopViewport);
   readonly layout = inject(MailLayout);
   private readonly history = inject(NavHistory);
   private readonly head = viewChild.required<ElementRef<HTMLElement>>('head');

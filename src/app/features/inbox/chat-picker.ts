@@ -57,6 +57,7 @@ interface PickGroup {
   selector: 'app-chat-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  host: { '[class.mp-t]': '!desktop.active()' },
   imports: [MailIcon, Sheet, InboxAvatar, ContactSheet, KeyboardFit],
   template: `
     @let desk = desktop.active();
@@ -124,82 +125,79 @@ interface PickGroup {
     }
   `,
   styles: `
-    app-chat-picker{display:contents}
+    app-chat-picker{display:contents;--mp-name:600 var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
+    /* The dim of the mail app (25 %), also under "Nieuw contact"; the rest only on the picker's own sheet (app-chat-picker>app-sheet). */
     app-chat-picker .overlay{background:var(--em-c-scrim)}
-    app-chat-picker .overlay>.sheet{background:var(--em-c-surface)}
-    app-chat-picker .sheet__foot{display:none}
-    app-chat-picker .sheet__body{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden}
+    app-chat-picker>app-sheet>.overlay>.sheet{background:var(--em-c-surface)}
+    app-chat-picker>app-sheet .sheet__foot{display:none}
+    app-chat-picker>app-sheet .sheet__body{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden}
     app-chat-picker .mp{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
     /* The field row: on a desk the dialog's head (52, a 16 px glyph, body); on touch a capsule under the title row. */
-    app-chat-picker .mp__field{display:flex;flex:none;align-items:center;gap:var(--em-sp-8);height:52px;padding:0 var(--em-sp-12) 0 var(--em-sp-16);border-bottom:1px solid var(--em-c-hairline)}
-    app-chat-picker .mp__box{display:flex;flex:1;align-items:center;gap:var(--em-sp-12);min-width:0;height:100%;color:var(--em-c-muted);cursor:text}
-    app-chat-picker .mp__box .mi{flex:none;width:16px;height:16px}
-    app-chat-picker .mp__box input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;color:var(--em-c-ink);font:var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);-webkit-appearance:none;appearance:none}
-    app-chat-picker .mp__box input::placeholder{color:var(--em-c-muted);opacity:1}
-    app-chat-picker .mp__box input::-webkit-search-cancel-button{display:none;-webkit-appearance:none;appearance:none}
-    app-chat-picker .mp__clear{position:relative;display:grid;flex:none;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2);cursor:pointer}
+    app-chat-picker .mp__field{display:flex;flex:none;align-items:center;gap:8px;height:52px;padding:0 12px 0 16px;border-bottom:1px solid var(--em-c-hairline)}
+    app-chat-picker .mp__box{display:flex;flex:1;align-items:center;gap:12px;min-width:0;height:100%;color:var(--em-c-muted);cursor:text}
+    app-chat-picker .mp__box .mi{width:16px;height:16px}
+    app-chat-picker .mp__box input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--em-c-ink);-webkit-appearance:none}
+    app-chat-picker .mp__box input::placeholder{color:var(--em-c-muted)}
+    app-chat-picker .mp__box input::-webkit-search-cancel-button{display:none}
+    app-chat-picker :is(.mp__esc,.mp__clear,.mp__cancel,.mp__row){border:0;background:none;cursor:pointer}
+    app-chat-picker :is(.mp__clear,.mp__mark){display:grid;flex:none;place-items:center;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-chat-picker .mp__clear{position:relative;width:22px;height:22px;padding:0}
     app-chat-picker .mp__clear::after{content:'';position:absolute;inset:-11px}
     app-chat-picker .mp__clear .mi{width:12px;height:12px}
-    app-chat-picker .mp__esc{flex:none;height:22px;padding:0 6px;border:1px solid var(--em-c-hairline-strong);border-radius:6px;background:var(--em-c-surface);color:var(--em-c-ink2);font:var(--em-fw-semibold) var(--em-fs-micro)/20px var(--em-font);cursor:pointer}
-    app-chat-picker .mp__cancel{position:relative;display:none;flex:none;height:36px;padding:0 var(--em-sp-4);border:0;background:none;color:var(--em-c-accent);font:var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);cursor:pointer}
+    app-chat-picker .mp__esc{height:22px;padding:0 6px;border:1px solid var(--em-c-hairline-strong);border-radius:6px;color:var(--em-c-ink2);font:600 11px/20px var(--em-font)}
+    app-chat-picker .mp__cancel{position:relative;display:none;height:36px;padding:0 4px;color:var(--em-c-accent);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
     app-chat-picker .mp__cancel::after{content:'';position:absolute;inset:-4px}
     app-chat-picker :is(.mp__esc,.mp__clear,.mp__cancel):focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
     /* The people: labels (caption 600, 32 high), lines of 56 with a 40 mark; the one under the arrows or the pointer tinted (inset 8, radius 12). */
-    app-chat-picker .mp__list{flex:1 1 auto;min-height:0;max-height:min(440px,calc(100dvh - 200px));padding:var(--em-sp-8) 0;overflow-y:auto;overscroll-behavior:contain}
-    app-chat-picker .mp__label{display:flex;align-items:center;height:32px;margin:0;padding:0 var(--em-sp-16);color:var(--em-c-muted);font:var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font)}
-    app-chat-picker .mp__note{margin:0;padding:var(--em-sp-12) var(--em-sp-16);color:var(--em-c-muted);font:var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
-    app-chat-picker .mu-skel{padding:var(--em-sp-4) var(--em-sp-16)}
-    app-chat-picker .mu-skel i{height:40px}
-    app-chat-picker .mp__row{display:flex;align-items:center;gap:var(--em-sp-12);width:calc(100% - 16px);min-height:56px;margin:0 var(--em-sp-8);padding:var(--em-sp-6) var(--em-sp-8);border:0;border-radius:var(--em-r-tint);background:none;color:var(--em-c-ink);text-align:left;cursor:pointer;transition:background-color var(--em-t-press) ease-out}
+    app-chat-picker .mp__list{flex:1 1 auto;min-height:0;max-height:min(440px,100dvh - 200px);padding:8px 0;overflow-y:auto;overscroll-behavior:contain}
+    app-chat-picker .mp__label{margin:0;padding:0 16px;color:var(--em-c-muted);font:600 var(--em-fs-caption)/32px var(--em-font)}
+    app-chat-picker .mp__note{margin:0;padding:12px 16px;color:var(--em-c-muted);font-size:var(--em-fs-sub)}
+    app-chat-picker .mp__row{display:flex;align-items:center;gap:12px;width:calc(100% - 16px);min-height:56px;margin:0 8px;padding:6px 8px;border-radius:var(--em-r-tint);color:var(--em-c-ink);text-align:left}
     app-chat-picker .mp__row.is-active{background:var(--em-c-accent-soft)}
     app-chat-picker .mp__row:active{background:var(--em-c-pressed)}
-    app-chat-picker .mp__row:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:-2px}
-    app-chat-picker .mp__mark{display:grid;flex:none;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--em-c-neutral-soft);color:var(--em-c-ink2)}
+    app-chat-picker .mp__mark{width:40px;height:40px}
     app-chat-picker .mp__mark .mi{width:20px;height:20px}
     app-chat-picker .mp__text{display:grid;flex:1;gap:1px;min-width:0}
-    app-chat-picker .mp__name{overflow:hidden;font:var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
-    app-chat-picker .mp__line{overflow:hidden;color:var(--em-c-muted);font:var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);text-overflow:ellipsis;white-space:nowrap}
+    app-chat-picker :is(.mp__name,.mp__line){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    app-chat-picker .mp__name{font:var(--mp-name)}
+    app-chat-picker .mp__line{color:var(--em-c-muted);font-size:var(--em-fs-caption);line-height:var(--em-lh-caption)}
     /* A desk: the dialog, 480 wide and 96 from the top, radius 16, the menu shadow; the field row is its head. */
-    app-mail-app.mail--desk app-chat-picker .overlay{align-items:flex-start;padding-top:96px}
-    app-mail-app.mail--desk app-chat-picker .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
-    app-mail-app.mail--desk app-chat-picker .sheet__head{display:none}
-    /* Touch: the full height, the title row (name 600) over the field, lines of 60. */
-    app-mail-app:not(.mail--desk) app-chat-picker .sheet{height:calc(100% - var(--safe-t,0px) - 8px);max-height:none;padding-bottom:0;animation-duration:var(--em-t-settle);animation-timing-function:var(--em-ease-settle)}
-    :root app-mail-app:not(.mail--desk) app-chat-picker .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) 0 0}
-    :root app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-chat-picker .overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet)}
-    app-mail-app:not(.mail--desk) app-chat-picker .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
-    app-mail-app:not(.mail--desk) app-chat-picker .sheet__head{min-height:52px}
-    app-mail-app:not(.mail--desk) app-chat-picker .sheet__head h2{font:var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font)}
-    app-mail-app:not(.mail--desk) app-chat-picker .sheet__close{color:var(--em-c-ink2)}
-    app-mail-app:not(.mail--desk) app-chat-picker .mp__field{height:auto;padding:var(--em-sp-4) var(--em-sp-16) var(--em-sp-8);border:0}
-    app-mail-app:not(.mail--desk) app-chat-picker .mp__box{height:40px;padding:0 var(--em-sp-8) 0 var(--em-sp-12);gap:var(--em-sp-8);border-radius:var(--em-r-capsule);background:var(--em-c-tile-on-theirs)}
-    app-mail-app:not(.mail--desk) app-chat-picker .mp__box input{font-size:max(16px,var(--em-fs-body))}
-    app-mail-app:not(.mail--desk) app-chat-picker .mp__list{max-height:none;padding-top:0}
-    app-mail-app:not(.mail--desk) app-chat-picker .mp__row{min-height:60px}
+    app-chat-picker:not(.mp-t)>app-sheet>.overlay{align-items:flex-start;padding-top:96px}
+    app-chat-picker:not(.mp-t)>app-sheet .sheet{max-width:var(--em-sz-picker);border-radius:var(--em-r-card);box-shadow:var(--em-sh-menu)}
+    app-chat-picker:not(.mp-t)>app-sheet .sheet__head{display:none}
+    /* Touch: the full height, the title row (name 600) over a capsule field, lines of 60. */
+    app-chat-picker.mp-t>app-sheet .sheet{height:calc(100% - var(--safe-t,0px) - 8px);max-height:none}
+    :root app-chat-picker.mp-t>app-sheet>.overlay>.sheet.sheet--ios{border-radius:var(--em-r-sheet) var(--em-r-sheet) var(--mp-b,0) var(--mp-b,0)}
+    app-mail-app:is([data-layout='duo-up'],[data-layout='duo-side'],[data-layout='compact']) app-chat-picker{--mp-b:var(--em-r-sheet)}
+    app-chat-picker>app-sheet .sheet__grab{width:36px;height:5px;background:var(--em-c-faint)}
+    app-chat-picker.mp-t>app-sheet .sheet__head h2{font:var(--mp-name)}
+    app-chat-picker>app-sheet .sheet__close{color:var(--em-c-ink2)}
+    app-chat-picker.mp-t .mp__field{height:auto;padding:4px 16px 8px;border:0}
+    app-chat-picker.mp-t .mp__box{height:40px;padding:0 8px 0 12px;gap:8px;border-radius:var(--em-r-capsule);background:var(--em-c-tile-on-theirs)}
+    app-chat-picker.mp-t .mp__box input{font-size:var(--em-fs-body)}
+    app-chat-picker.mp-t .mp__list{max-height:none;padding-top:0}
+    app-chat-picker.mp-t .mp__row{min-height:60px}
     /* Folded sideways (compact): no title row, Annuleer beside the field, lines of 56. */
-    app-mail-app[data-layout='compact'] app-chat-picker .sheet__head{display:none}
-    app-mail-app[data-layout='compact'] app-chat-picker .mp__cancel{display:block}
-    app-mail-app[data-layout='compact'] app-chat-picker .mp__box{height:36px}
-    app-mail-app[data-layout='compact'] app-chat-picker .mp__row{min-height:56px}
+    app-mail-app[data-layout='compact'] app-chat-picker>app-sheet .sheet__head{display:none}
+    :is(app-mail-app[data-layout='compact'] app-chat-picker,app-chat-picker .is-kb-short) .mp__cancel{display:block}
+    :is(app-mail-app[data-layout='compact'] app-chat-picker,app-chat-picker .is-kb-short) .mp__box{height:36px}
+    :is(app-mail-app[data-layout='compact'] app-chat-picker,app-chat-picker .is-kb-short) .mp__row{min-height:56px}
     /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; the
        field stays on top and the people scroll under it. !important: a keyboard is a passing state over every pose's own
-       placement (the Duo's pages keep their sides). */
-    app-chat-picker .overlay.is-kb{align-items:flex-start !important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px) !important}
-    /* The native title and items stand aside while a sheet is open (the contract's overlay): a strip pose starts at 24 pt. */
+       placement (the Duo's pages keep their sides). The native title and items stand aside while a sheet is open (the
+       contract's overlay): a strip pose starts at 24 pt. */
+    app-chat-picker .overlay.is-kb{align-items:flex-start!important;padding-top:calc(var(--kb-vv-top,0px) + var(--safe-t,0px) + 6px)!important}
     :root[data-host][data-host-strip] app-chat-picker .overlay.is-kb{--safe-t:24px}
-    app-chat-picker .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px) !important}
-    app-chat-picker .overlay.is-kb .sheet--ios .sheet__head{min-height:44px;padding-block:0}
+    app-chat-picker .overlay.is-kb>.sheet{max-height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px) - 12px)!important}
+    app-chat-picker .overlay.is-kb .sheet__head{min-height:44px;padding-block:0}
     app-chat-picker .overlay.is-kb>.sheet>.sheet__body{padding-top:0;padding-bottom:4px}
     /* A short visible height (not on the open Duo's two pages, where the card keeps its page): the whole screen, and only
        the field and the people. */
-    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px) !important}
-    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb.is-kb-short>.sheet{width:100%;max-width:none !important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none !important;border-radius:0 !important}
+    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb-short{padding:calc(var(--kb-vv-top,0px) + var(--safe-t,0px)) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important}
+    :root:not([data-duo-open='side']) app-chat-picker .overlay.is-kb-short>.sheet{width:100%;max-width:none!important;height:calc(var(--kb-vv-h,100dvh) - var(--safe-t,0px));max-height:none!important;border-radius:0!important}
     app-chat-picker .overlay.is-kb-short :is(.sheet__grab,.sheet__head,.mp__label){display:none}
-    app-chat-picker .overlay.is-kb.is-kb-short>.sheet>.sheet__body{padding-bottom:0 !important}
-    app-chat-picker .overlay.is-kb-short .mp__field{padding-block:var(--em-sp-4)}
-    app-chat-picker .overlay.is-kb-short .mp__cancel{display:block}
-    app-chat-picker .overlay.is-kb-short .mp__box{height:36px}
-    app-chat-picker .overlay.is-kb-short .mp__row{min-height:56px}
+    app-chat-picker .overlay.is-kb-short>.sheet>.sheet__body{padding-bottom:0!important}
+    app-chat-picker .overlay.is-kb-short .mp__field{padding-block:4px}
   `,
 })
 export class ChatPicker {
