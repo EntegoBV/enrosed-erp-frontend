@@ -125,8 +125,8 @@ interface TrLine {
 
     <div #shape class="mc__field" (click)="shapeClick($event)">
       @if (fold().hidden > 0) {
-        <button class="mc__fold" type="button" [attr.aria-label]="fold().hidden + ' regels meer tonen'" (pointerdown)="$event.preventDefault()"
-                (click)="expanded.set(true)">+{{ fold().hidden }}</button>
+        <button class="mc__fold" type="button" [attr.aria-label]="expanded() ? 'Minder regels tonen' : fold().hidden + ' regels meer tonen'"
+                (pointerdown)="$event.preventDefault()" (click)="expanded.set(!expanded())">+{{ fold().hidden }}</button>
       }
       @for (line of fold().shown; track line) {
         @switch (line) {
@@ -533,7 +533,7 @@ export class ChatComposer {
     if (this.rcptShown()) all.push('rcpt');
     if (this.files().length || this.lost().length) all.push('files');
     if (this.trLine()) all.push('tr');
-    if (this.expanded() || all.length === 0) return { shown: all, hidden: 0, foldFiles: false };
+    if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false };
     const desk = this.desk();
     const compact = this.layout.state() === 'compact';
     const keyboard = this.viewport.keyboard();
@@ -543,7 +543,9 @@ export class ChatComposer {
     let shown = [...all];
     let foldFiles = false;
     const height = (): number => shown.reduce((sum, line) => sum + (line === 'files' && foldFiles ? heights.rcpt : heights[line]) + 4, 0);
-    const fits = (): boolean => shown.length <= (compact ? 2 : 4) && height() <= budget;
+    /* "+N" pressed lifts the two-line rule of compact, never the height: the text line always keeps its room. */
+    const most = compact && !this.expanded() ? 2 : 4;
+    const fits = (): boolean => shown.length <= most && height() <= budget;
     for (const line of [...GIVE_WAY, 'files' as const]) {
       if (fits()) break;
       if (!shown.includes(line)) continue;
