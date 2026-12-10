@@ -15,6 +15,17 @@
     @if (openKey) {
       <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
                       (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
+      <!-- Strip mode (ui/mail-strip.ts): the chat's actions stand in the Duo's strip; hidden everywhere else. -->
+      @let chatRow = chatView()?.row();
+      <div class="ml-stripacts" hidden>
+        <button class="mu-disc" type="button" [attr.aria-label]="chatRow?.archived ? 'Terugzetten' : 'Afgehandeld'" [disabled]="!chatRow || chatView()?.busy()"
+                (click)="chatRow?.archived ? chatView()?.pickMore('restore') : chatView()?.archive()"><app-mail-icon [name]="chatRow?.archived ? 'restore' : 'check'" /></button>
+        @if (store.can('fast')) {
+          <button class="mu-disc" type="button" aria-label="Zoek in chat" (click)="chatView()?.openFind()"><app-mail-icon name="search" /></button>
+        }
+        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" [disabled]="!chatRow" (click)="chatView()?.openMenu($any($event.currentTarget))">
+          <app-mail-icon name="more" /></button>
+      </div>
     } @else if (opening()) {
       <div class="mu-skel ml-opening" role="status" aria-label="Chat openen"><i></i><i></i><i></i></div>
     } @else {

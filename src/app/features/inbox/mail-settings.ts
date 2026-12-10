@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, computed, inject, signal, viewChild,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { readSafeInsets } from '../../core/platform/nav-rail';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { HostPage } from '../../shared/host-page';
@@ -58,6 +60,8 @@ type HelpCard = 'app' | 'boxes' | 'ai';
                 <button class="mu-disc ms-info" type="button" [class.is-on]="help() === 'app'" [attr.aria-expanded]="help() === 'app'" aria-label="Uitleg bij Deze app"
                         (click)="toggleHelp('app')"><app-mail-icon name="info" /></button></div>
               <app-crm-app-settings [help]="help() === 'app'" />
+              <!-- One quiet fact (2026-12-10): a screenshot tells whether iOS gives this page the Duo's strip. -->
+              <p class="ms-screen">{{ screen() }}</p>
             </section>
             <section class="ms-sec" aria-labelledby="ms-h-boxes">
               <div class="ms-sec__head"><h2 id="ms-h-boxes">Mailboxen</h2>
@@ -124,6 +128,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     app-mail-settings .ms-sec__head{display:flex;align-items:center;gap:8px;min-height:var(--em-sz-header-button);margin-bottom:4px;padding-left:16px}
     app-mail-settings .ms-sec__head h2{flex:1;margin:0;color:var(--em-c-ink2);font:600 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font)}
     app-mail-settings .ms-info{margin-right:4px}
+    app-mail-settings .ms-screen{margin:8px 0 0;padding-left:16px;color:var(--em-c-muted);font:var(--em-fs-caption)/var(--em-lh-caption) var(--em-font);font-variant-numeric:tabular-nums}
     /* The ERP mailbox cards' capsule buttons carry the kit's blur: here they scroll, and nothing that scrolls is blurred. */
     app-mail-settings .ios-capsule::before{-webkit-backdrop-filter:none;backdrop-filter:none}
     /* The kit's segmented control (Deze app, the mailbox cards) in the mail app's type (meta 600); on touch 32 px tall
@@ -154,6 +159,9 @@ export class MailSettings {
   /** Back to the screen below by its name (Chats, Relaties, …); Chats when the settings were opened by an address. */
   readonly backLabel = computed(() => this.history.belowLabel() || 'Chats');
 
+  /** 'Scherm 382 × 678 · rand rechts 0' (and links when there is one): the page's size and side insets, kept current. */
+  readonly screen = signal('');
+
   /** The native host's descriptor (9.1): a pushed screen with an inline title and no tabs. */
   readonly host = computed<HostPageInput>(() => ({
     title: 'Instellingen',
@@ -177,9 +185,28 @@ export class MailSettings {
       listening = this.scroller().nativeElement;
       listening.addEventListener('scroll', onScroll, { passive: true });
     });
+    const doc = inject(DOCUMENT);
+    const view = doc.defaultView;
+    const measure = (): void => {
+      if (!view) return;
+      const insets = readSafeInsets(doc);
+      this.screen.set(`Scherm ${view.innerWidth} × ${view.innerHeight} · rand rechts ${Math.round(insets.right)}`
+        + (insets.left ? ` · links ${Math.round(insets.left)}` : ''));
+    };
+    measure();
+    /* iOS settles the insets a moment after a turn or a fold. */
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const onResize = (): void => {
+      measure();
+      clearTimeout(late);
+      late = setTimeout(measure, 300);
+    };
+    view?.addEventListener('resize', onResize, { passive: true });
     inject(DestroyRef).onDestroy(() => {
       listening?.removeEventListener('scroll', onScroll);
       cancelAnimationFrame(frame);
+      view?.removeEventListener('resize', onResize);
+      clearTimeout(late);
     });
   }
 

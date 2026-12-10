@@ -30,12 +30,16 @@ export interface MailFrameReport {
  * | state       | rule                                                                                         |
  * | duo-side    | DuoCanvas.pose() 'side' (the open Duo held sideways)                                         |
  * | duo-up      | DuoCanvas.pose() 'up', or a touch window 640-1023.98 px wide that is taller than wide         |
- * | compact     | touch, landscape, under 500 px high (DuoCanvas.compact(), or the media query)                 |
+ * | compact     | touch, landscape, under 500 px high, 540 px and wider (DuoCanvas.compact(), or the media query) |
  * | desk-wide   | DesktopViewport.active() and 1440 px and wider                                               |
  * | desk        | DesktopViewport.active() and 1280 px and wider                                               |
  * | laptop      | DesktopViewport.active() and 900 px and wider                                                |
  * | stack       | everything else: a phone, the folded Duo upright, a desk window under 900 px                 |
  *
+ * A keyboard that shrinks the layout viewport (2026-12-10: the folded Duo upright 382 x 678 became 382 x 340, compact,
+ * the left rail while answering) changes nothing: DuoCanvas holds its pose and compact while a text field is in use
+ * at the same width (duo-canvas.ts `typing`), and the media query of compact needs 540 px, so the folded Duo upright
+ * (382) is never compact. The state's other inputs are widths, which a keyboard does not change.
  * Derived: `panes` (2 for desk-wide, desk, laptop, duo-side, duo-up), `drawer` (beside on desk-wide and desk, over on
  * laptop, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter verstuurt"
  * when switched on).
@@ -59,7 +63,7 @@ export class MailLayout {
   private readonly mid = this.media('(min-width: 1280px)');
   private readonly narrow = this.media('(min-width: 900px)');
   private readonly upright = this.media('(hover: none) and (min-width: 640px) and (max-width: 1023.98px) and (orientation: portrait)');
-  private readonly low = this.media('(hover: none) and (orientation: landscape) and (max-height: 499.98px)');
+  private readonly low = this.media('(hover: none) and (orientation: landscape) and (max-height: 499.98px) and (min-width: 540px)');
   private readonly fine = this.media('(hover: hover) and (pointer: fine)');
   private readonly installed = this.media('(display-mode: standalone)');
 

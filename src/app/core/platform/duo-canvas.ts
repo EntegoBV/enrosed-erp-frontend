@@ -41,14 +41,25 @@ export function duoOpenPose(width: number, height: number, touch: boolean, duo: 
 /**
  * The folded Duo held sideways: a compact height (under 500 pt) in a window narrower than the open canvas. Not the open
  * Duo held sideways whose window a keyboard shrinks below 500 pt: it keeps its two pages (the 360 floor above) and its
- * titles, so the page does not jump at every search field.
+ * titles, so the page does not jump at every search field. At least 540 wide (2026-12-10): folded sideways is 594 (the
+ * home-screen app) or 678 (the app); the folded Duo upright (382) is never compact, whatever its keyboard does.
  */
 export function compactPose(width: number, height: number, touch: boolean, duo: boolean): boolean {
-  return duo && touch && width > height && height < 500 && width < 860;
+  return duo && touch && width > height && height < 500 && width >= 540 && width < 860;
 }
 
 /* Written by installDuoCanvas only; DuoCanvas hands them out as read-only signals. */
 const pose = signal<DuoOpen | null>(null);
+/**
+ * The pose latch (2026-12-10, Emre: answering folded brought the left menu): a text field has the focus, or had it less
+ * than 600 ms ago. A keyboard that shrinks the layout viewport (382 x 678 becomes 382 x 340) is no turn: while this holds
+ * at the same window width, watchWindow keeps every mark it wrote (the pose, compact, the rail), so MailLayout's state,
+ * which reads the pose, holds too. A width change (a turn, a fold) always goes through. Set by watchWindow's focus
+ * listeners; MailViewport reads it for a keyboard that shrinks the layout viewport.
+ */
+export const typing = signal(false);
+/* What takes a keyboard (the app has no contenteditable editor). */
+const FIELD = 'input,textarea';
 const compact = signal(false);
 /** The last press on the page while the pose is 'side': where (clientX) and when. */
 let press = { x: 0, at: 0 };
@@ -67,17 +78,31 @@ export function watchWindow(view: Window, apply: () => void, queries: MediaQuery
   const options = { signal: stop.signal };
   let frame = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /* The width at the last apply: the latch (typing) holds only at that width. */
+  let width = 0;
+  const run = (): void => {
+    if (!typing() || view.innerWidth != width) {
+      width = view.innerWidth;
+      apply();
+    }
+  };
   const schedule = (): void => {
     view.cancelAnimationFrame(frame);
-    frame = view.requestAnimationFrame(apply);
+    frame = view.requestAnimationFrame(run);
     clearTimeout(timer);
-    timer = setTimeout(apply, 300);
+    timer = setTimeout(run, 300);
   };
   for (const query of queries) query.addEventListener('change', schedule, options);
   for (const type of ['resize', 'orientationchange', 'pageshow']) view.addEventListener(type, schedule, options);
   view.visualViewport?.addEventListener('resize', schedule, options);
   doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') schedule(); }, options);
-  apply();
+  doc.addEventListener('focusin', (event) => { if ((event.target as Element).matches?.(FIELD)) typing.set(true); }, options);
+  /* 600 ms after a field let go (the keyboard has gone down by then): the latch ends unless another field took over. */
+  doc.addEventListener('focusout', () => setTimeout(() => {
+    typing.set(!!doc.activeElement?.matches(FIELD));
+    schedule();
+  }, 600), options);
+  run();
   return () => {
     stop.abort();
     view.cancelAnimationFrame(frame);

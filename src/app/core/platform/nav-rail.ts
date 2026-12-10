@@ -41,9 +41,10 @@ export const STRIP_OTHER_MAX = 16;
 /**
  * A touch screen of the phone shell held sideways, at least 340 px high: the rail without a strip. Lower (a phone
  * browser's landscape tab with its bars, about 300 px) the icon-only rail and its '+' (318 px) would run off the
- * top, so the bottom bar stays.
+ * top, so the bottom bar stays. At least 540 px wide (2026-12-10): the folded Duo upright (382) whose keyboard shrinks
+ * the layout viewport is no sideways screen; a landscape iPhone (568 and up) and the folded Duo sideways (594) are.
  */
-export const RAIL_LANDSCAPE_MEDIA = '(hover: none) and (max-width: 1023.98px) and (orientation: landscape) and (min-height: 340px)';
+export const RAIL_LANDSCAPE_MEDIA = '(hover: none) and (min-width: 540px) and (max-width: 1023.98px) and (orientation: landscape) and (min-height: 340px)';
 /*
  * The iPhone Duo folded upright (the page 382 px wide beside the strip iOS keeps outside it) tried a rail at the
  * page's right edge for an afternoon (2026-10-29): it cost 60 of 382 px and the rows were drawn for more, so on

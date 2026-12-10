@@ -1,0 +1,50 @@
+/**
+ * Strip mode (2026-12-10, Emre on the folded iPhone Duo: "rechts niks; gebruik die verticale bar"). When the page sees
+ * the Duo's 84 pt strip as a safe-area inset, nav-rail.ts marks <html data-side-strip="right|left">. The mail then uses
+ * the strip as the native Duo apps do, instead of padding it empty:
+ * - at a place's root the places (Chats, Relaties, Opvolgen, Offertes, their counts) stand as a column in the strip,
+ *   bottom-aligned; the bottom tab bar (or compact's left rail) goes, so the list gains its room (the tab bar's token
+ *   is taken back, which every place's foot padding reads);
+ * - in a chat on one pane the chat's actions (Afgehandeld, Zoeken, Meer) stand at the strip's top (inbox-page.html
+ *   `.ml-stripacts`; the head's own tools step aside); back stays top-left in the head;
+ * - the strip's top 24 pt is the status area: nothing stands there;
+ * - the ERP's solid paint in the strip (styles/nav-rail.scss .safe-paint--side, which iOS reads for the status bar's
+ *   colour) steps aside: the mail's own fixed box paints the strip now, and the paint would cover its buttons.
+ * Today's WebKit keeps a home-screen web app out of the strip (memory: iphone-duo-viewports), so this only runs where
+ * the page is given it (a later iOS; the native host has native bars there and no web nav). The rules are a stylesheet
+ * of their own, read on touch screens only (MailViewport.start imports this file), so the mail shell carries none of it.
+ */
+const RULES = `
+:root[data-side-strip] app-mail-app:not([data-hosted]){--mf-rail-w:0px;--em-sz-tab-bar:-8px}
+:root[data-side-strip] body:has(app-mail-app:not([data-hosted])) .safe-paint--side{display:none}
+:root[data-side-strip] app-mail-app:not([data-hosted]) app-mail-nav{grid-area:auto;position:absolute;z-index:6;inset:24px 0 var(--safe-b) auto;width:var(--safe-r);height:auto}
+:root[data-side-strip=left] app-mail-app:not([data-hosted]) app-mail-nav{inset:24px auto var(--safe-b) 0;width:var(--safe-l)}
+:root[data-side-strip] app-mail-app[data-panes='1'][data-tabs=hide] app-mail-nav{visibility:hidden;opacity:0}
+:root[data-side-strip] app-mail-app:not([data-hosted]) .mn{flex-direction:column;justify-content:flex-end;gap:4px;height:100%;padding:0 0 8px;border:0;border-radius:0;background:none}
+:root[data-side-strip] app-mail-app .mn::before{content:none}
+:root[data-side-strip] app-mail-app .mn__brand{display:none}
+:root[data-side-strip] app-mail-app .mn__places{flex:none;flex-direction:column;gap:4px}
+:root[data-side-strip] app-mail-app .mn__item{flex:none;display:flex;flex-direction:column;justify-content:center;gap:2px;width:68px;height:58px;border-radius:16px;
+  font:600 var(--em-fs-micro)/var(--em-lh-micro) var(--em-font)}
+:root[data-side-strip] app-mail-app .mn__item .mi{width:24px;height:24px}
+:root[data-side-strip] app-mail-app .mn__label{display:block}
+:root[data-side-strip] app-mail-app .mn__item::after{content:none}
+:root[data-side-strip] app-mail-app .mn__count{box-shadow:none}
+:root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] .mt-head__tools{display:none}
+:root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] .ml-stripacts{display:flex;position:fixed;z-index:6;top:24px;right:0;width:var(--safe-r);
+  flex-direction:column;align-items:center;gap:8px;padding-top:6px}
+:root[data-side-strip=left] app-mail-app:not([data-hosted])[data-panes='1'] .ml-stripacts{right:auto;left:0;width:var(--safe-l)}
+:root[data-side-strip] app-mail-app .ml-stripacts .mu-disc{width:48px;height:48px}
+:root[data-side-strip] app-mail-app .ml-stripacts .mi{width:24px;height:24px}
+:root[data-side-strip] app-mail-frame.is-moving .ml-stripacts{visibility:hidden}
+`;
+
+const doc = globalThis.document;
+if (doc && !doc.getElementById('mail-strip')) {
+  const style = doc.createElement('style');
+  style.id = 'mail-strip';
+  style.textContent = RULES;
+  doc.head.append(style);
+}
+
+export {};
