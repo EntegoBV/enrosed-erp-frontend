@@ -240,12 +240,16 @@ body:has(app-mail-app[data-status='page']) { background: #f4f1ed; }
 /* Toasts (errors and push news; Afgehandeld's undo is the mail's own bar): capsule paint without blur, at the foot of
    the list column with two panes and with a rail; the stack: above the tab bar on the list level, under the header
    while a chat is in front (never over the writing bar). */
-body:has(app-mail-app) app-ui-host .toasts { right: auto; left: calc(env(safe-area-inset-left, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); width: min(376px, 100vw - 24px); margin: 0; }
+/* No toast lies under a side inset (the Duo's strip in the native app; --mail-toast-w is the room between them, less 24):
+   folded upright it ends 12 before the strip; folded sideways in the app, which draws no rail, it starts 12 after it
+   (x 96, as before round 9; :where keeps the rail rule under the open Duo's .toasts[data-side] rules; release check). */
+body:has(app-mail-app) app-ui-host .toasts { --mail-toast-w: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  right: auto; left: calc(env(safe-area-inset-left, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); width: min(376px, var(--mail-toast-w)); margin: 0; }
 body:has(app-mail-app:is([data-layout='desk-wide'], [data-layout='desk'])) app-ui-host .toasts { left: 84px; width: 336px; }
-body:has(app-mail-app:is([data-layout='laptop'], [data-layout='duo-side'], [data-layout='compact'])) app-ui-host .toasts { left: 76px; width: min(316px, 100vw - 88px); }
+body:has(app-mail-app:is([data-layout='laptop'], [data-layout='duo-side'], [data-layout='compact']:where(:not([data-hosted])))) app-ui-host .toasts { left: 76px; width: min(316px, 100vw - 88px); }
 body:has(app-mail-app[data-layout='duo-up']) app-ui-host .toasts { width: 264px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); }
 body:has(app-mail-app[data-layout='stack'][data-tabs='show']) app-ui-host .toasts { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
-body:has(app-mail-app[data-panes='1'][data-front='main']) app-ui-host .toasts { top: calc(env(safe-area-inset-top, 0px) + 56px); bottom: auto; width: calc(100vw - 24px); }
+body:has(app-mail-app[data-panes='1'][data-front='main']) app-ui-host .toasts { top: calc(env(safe-area-inset-top, 0px) + 56px); bottom: auto; width: var(--mail-toast-w); }
 body:has(app-mail-app) app-ui-host .toast { border: 1px solid rgba(255,255,255,.7); border-radius: 16px; background: rgba(255,255,255,.86); color: #1a1614;
   box-shadow: 0 0 0 .5px rgba(26,22,20,.08), 0 8px 24px rgba(60,40,20,.08); font-size: 13.5px; line-height: 18px; }
 /* The toast's action ("Openen", "Ongedaan maken", "Noteren") on the light toast: accent-deep on the soft accent
