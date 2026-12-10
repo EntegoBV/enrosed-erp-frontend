@@ -92,9 +92,9 @@ function companyWord(domain: string): string | null {
       </div>
       <!-- No Annuleren: the sheet's × is the one way out. -->
       <div foot class="mlk__foot">
-        <button class="mu-btn" type="button" [disabled]="saving()" (click)="createContact.emit()"><span>Nieuw contact</span></button>
-        <button class="mu-btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()"><span>Nieuwe klant</span></button>
-        <button class="mu-btn mu-btn--accent mlk__go" type="button" [disabled]="!picked() || saving()" (click)="save()"><span>Koppelen</span></button>
+        <button class="mu-btn" type="button" [disabled]="saving()" (click)="createContact.emit()">Nieuw contact</button>
+        <button class="mu-btn" type="button" [disabled]="saving()" (click)="createCustomer.emit()">Nieuwe klant</button>
+        <button class="mu-btn mu-btn--accent mlk__go" type="button" [disabled]="!picked() || saving()" (click)="save()">Koppelen</button>
       </div>
     </app-sheet>
   `,
@@ -145,11 +145,11 @@ function companyWord(domain: string): string | null {
     @media (hover:hover){app-inbox-link-sheet .mlk__row:not([aria-selected='true']):hover{background:var(--em-c-hover)}}
     /* The foot: the two new ones, then Koppelen (accent) at the end; on touch two rows (Koppelen across). */
     app-inbox-link-sheet .mlk__foot{display:flex;flex-wrap:wrap;gap:8px;width:100%}
-    app-inbox-link-sheet .mlk__foot span{min-width:0;overflow:hidden;text-overflow:ellipsis}
     app-inbox-link-sheet .mlk__go{margin-left:auto}
     app-inbox-link-sheet.mlk-t .mlk__foot .mu-btn{flex:1 1 0;min-width:0}
     app-inbox-link-sheet.mlk-t .mlk__foot .mlk__go{flex-basis:100%;margin:0}
-    app-inbox-link-sheet.mlk-t .mlk__keep app-segmented{height:38px}
+    app-inbox-link-sheet.mlk-t .ios-seg__opt{position:relative}
+    app-inbox-link-sheet.mlk-t .ios-seg__opt::after{content:'';position:absolute;inset:-7px 0}
     /* Above the keyboard (keyboard-fit.ts): the card stands from the top of what is visible, never under the keyboard; its
        search on top, the lines scrolling under it and the foot, one row of buttons, in view. !important: a keyboard is a
        passing state over every pose's own placement. A strip pose of the host starts at 24 pt while a sheet is open. */
@@ -162,7 +162,6 @@ function companyWord(domain: string): string | null {
     app-inbox-link-sheet .is-kb .mlk{display:flex;flex:1;flex-direction:column;min-height:0}
     app-inbox-link-sheet .is-kb .mlk>*{flex:none}
     app-inbox-link-sheet .is-kb .mlk>.mlk__list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-    app-inbox-link-sheet .is-kb .mlk__row{min-height:56px}
     app-inbox-link-sheet .is-kb .mlk__foot{flex-wrap:nowrap}
     app-inbox-link-sheet .is-kb .mlk__foot .mu-btn{flex:1 1 auto;padding-inline:8px}
     /* A short visible height (not on the open Duo's two pages, where a card keeps its page): the whole screen, no grab and
