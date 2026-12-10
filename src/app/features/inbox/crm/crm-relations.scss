@@ -52,3 +52,12 @@ app-mail-app[data-layout='duo-side'] app-crm-relations .mf-list > .crm-head:not(
 app-mail-app[data-panes='2'] app-crm-relations .crm-head--card { display: none; }
 app-mail-app[data-panes='1'] app-crm-relations .crm-scroll--card { padding-top: calc(var(--safe-t) + var(--em-sz-list-header)); }
 app-mail-app[data-panes='2'] app-crm-relations .crm-scroll--card { padding-top: var(--safe-t); }
+
+/* ---- the next page, and the main before a relation is chosen (two panes): a calm block, one sentence */
+app-mail-app app-crm-relations .crm-more { display: grid; place-items: center; min-height: 56px; padding: var(--em-sp-8) var(--em-sp-16); }
+app-mail-app app-crm-relations .crm-spin { width: 18px; height: 18px; border: 2px solid var(--em-c-hairline-strong); border-top-color: var(--em-c-ink2); border-radius: 50%; animation: crm-spin .8s linear infinite; }
+@keyframes crm-spin { to { transform: rotate(360deg); } }
+app-mail-app app-crm-relations .crm-idle { display: grid; align-content: center; justify-items: center; gap: var(--em-sp-12); min-height: 100%; padding: var(--em-sp-32) var(--em-sp-24); text-align: center; }
+app-mail-app app-crm-relations .crm-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
+app-mail-app app-crm-relations .crm-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+@media (prefers-reduced-motion: reduce) { app-mail-app app-crm-relations .crm-spin { animation: none; } }

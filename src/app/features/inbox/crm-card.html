@@ -149,7 +149,7 @@
         <button class="crm-media__head" type="button" [attr.aria-expanded]="filesOpen()" (click)="filesOpen.set(!filesOpen())">
           <span class="crm-media__glyph"><app-mail-icon name="clip" [size]="18" /></span>
           <span class="crm-media__word">Media, links en documenten</span>
-          <span class="crm-media__n">{{ files()?.length ?? '' }}</span>
+          <span class="crm-media__n">{{ files()?.length || '' }}</span>
           <app-mail-icon class="crm-media__chev" [name]="filesOpen() ? 'down' : 'forward'" [size]="16" />
         </button>
         @if (filesOpen()) {
@@ -174,7 +174,7 @@
       <section class="crm-sec crm-tl" aria-labelledby="crm-card-timeline">
         <h3 class="crm-sec__title" id="crm-card-timeline">Tijdlijn</h3>
         @if (timelineOpen()) {
-          <div class="mu-chips crm-tl__chips" role="group" aria-label="Wat de tijdlijn toont">
+          <div class="mu-chips crm-tl__chips" role="group" aria-label="Wat de tijdlijn toont" #chips>
             @for (option of filters; track option.id) {
               <button class="mu-chip" type="button" [attr.aria-pressed]="filter() === option.id" (click)="setFilter(option.id)">{{ option.label }}</button>
             }
@@ -226,19 +226,28 @@
   }
 </ng-template>
 
-<!-- The ERP's sheets at the card's root, never inside a head (they are fixed to the window). -->
+<!-- The ERP's sheets at the card's root, never inside a head (they are fixed to the window). Their code comes in with
+     the first press ("on immediate", the app's own trigger): the card's chunk stays small. -->
 @if (noteSheet(); as open) {
-  <app-crm-note-sheet [party]="partyOf()" [note]="open.note" [startKind]="open.kind" (saved)="noteSaved()" (removed)="noteSaved()" (closed)="noteSheet.set(null)" />
+  @defer (on immediate) {
+    <app-crm-note-sheet [party]="partyOf()" [note]="open.note" [startKind]="open.kind" (saved)="noteSaved()" (removed)="noteSaved()" (closed)="noteSheet.set(null)" />
+  }
 }
 @if (taskSheet(); as open) {
-  <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
-                      (closed)="taskSheet.set(null)" />
+  @defer (on immediate) {
+    <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
+                        (closed)="taskSheet.set(null)" />
+  }
 }
 @if (tagSheet()) {
-  @if (partyOf(); as party) { <app-crm-tag-sheet [party]="party" [tags]="card()?.tags ?? []" (saved)="tagsSaved($event)" (closed)="tagSheet.set(false)" /> }
+  @if (partyOf(); as party) {
+    @defer (on immediate) { <app-crm-tag-sheet [party]="party" [tags]="card()?.tags ?? []" (saved)="tagsSaved($event)" (closed)="tagSheet.set(false)" /> }
+  }
 }
 @if (aiSheet(); as open) {
-  <app-crm-ai-sheet heading="Briefing" [loading]="open.loading" [text]="open.text" [error]="open.error" [keeping]="open.keeping" (keep)="keepBrief($event)" (closed)="aiSheet.set(null)" />
+  @defer (on immediate) {
+    <app-crm-ai-sheet heading="Briefing" [loading]="open.loading" [text]="open.text" [error]="open.error" [keeping]="open.keeping" (keep)="keepBrief($event)" (closed)="aiSheet.set(null)" />
+  }
 }
 @if (customerSheet(); as open) {
   @defer (on immediate) {
@@ -247,5 +256,7 @@
   }
 }
 @if (contactSheet(); as contact) {
-  <app-contact-sheet [contact]="contact" (saved)="contactSaved()" (removed)="contactRemoved()" (closed)="contactSheet.set(null)" />
+  @defer (on immediate) {
+    <app-contact-sheet [contact]="contact" (saved)="contactSaved()" (removed)="contactRemoved()" (closed)="contactSheet.set(null)" />
+  }
 }

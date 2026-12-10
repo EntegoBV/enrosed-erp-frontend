@@ -30,3 +30,7 @@ app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo { grid-template-col
 app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__tasks { padding: 0 var(--em-sz-duo-hinge-guard) 0 var(--em-sp-16); }
 app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-todo__props { padding: 0 var(--em-sp-16) 0 var(--em-sz-duo-hinge-guard); }
 app-mail-app[data-layout='duo-side'] app-crm-tasks .crm-head__mid { justify-items: start; padding-left: var(--em-sp-8); }
+
+/* ---- a round mark of a row (a proposal): warm asks for our work, accent waits on someone else */
+app-mail-app app-crm-tasks .crm-mark { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-mail-app app-crm-tasks .crm-mark[data-tone='warm'] { background: var(--em-c-amber-soft); color: var(--em-c-amber); }

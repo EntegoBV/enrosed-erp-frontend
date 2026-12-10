@@ -57,3 +57,17 @@ export function watchLargeTitle(title: HTMLElement | undefined, root: HTMLElemen
   observer.observe(title);
   return () => observer.disconnect();
 }
+
+/** A row of chips that scrolls sideways fades its end while more follows (the kit's `.mu-chips.is-cut`, SPEC-visual 2.3). */
+export function markCut(row: HTMLElement | null | undefined): void {
+  if (row) row.classList.toggle('is-cut', row.scrollWidth - row.scrollLeft - row.clientWidth > 1);
+}
+
+/** Keeps `markCut` current while the row scrolls; returns the cleanup. */
+export function watchCut(row: HTMLElement | null | undefined): () => void {
+  if (!row) return () => undefined;
+  const mark = (): void => markCut(row);
+  mark();
+  row.addEventListener('scroll', mark, { passive: true });
+  return () => row.removeEventListener('scroll', mark);
+}

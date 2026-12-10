@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
@@ -15,7 +15,7 @@ import { formatBytes } from '../../shared/format-bytes';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CRM_STATUSES } from '../customers/customer-form';
 import { CustomerSheet } from '../customers/customer-sheet';
-import { crmGlyph, whenWords } from './crm/crm-kit';
+import { crmGlyph, markCut, watchCut, whenWords } from './crm/crm-kit';
 import { MailCrmStyles } from './crm/crm-styles';
 import { NOTE_ICON, NOTE_LABEL, TO_ANSWER, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref, waitsOnUs } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
@@ -213,6 +213,8 @@ export class CrmCard {
 
   /** The status pill (a customer's): the status menu opens at it, also from the card's menu. */
   private readonly pill = viewChild<ElementRef<HTMLElement>>('pill');
+  /** The timeline's filter chips (once "Alles tonen" is pressed): their end fades while more follows. */
+  private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
 
   private version = 0;
   private destroyed = false;
@@ -240,6 +242,11 @@ export class CrmCard {
       if (changes === seen) return;
       seen = changes;
       untracked(() => void this.load(true));
+    });
+    effect((onCleanup) => onCleanup(watchCut(this.chipRow()?.nativeElement)));
+    afterRenderEffect(() => {
+      this.layout.state();
+      markCut(this.chipRow()?.nativeElement);
     });
     /* Back in the app after "Bellen": one tap notes the call. */
     const onVisible = (): void => {

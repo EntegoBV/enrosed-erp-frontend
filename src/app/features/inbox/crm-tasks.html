@@ -111,6 +111,8 @@
 
 <!-- The ERP's task form at the page's root. -->
 @if (sheet(); as open) {
-  <app-crm-task-sheet [task]="open.task" [party]="open.party" [documentId]="open.documentId" [threadId]="open.threadId" [startTitle]="open.title" [source]="open.source"
-                      [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="saved()" (removed)="saved()" (closed)="sheet.set(null)" />
+  @defer (on immediate) {
+    <app-crm-task-sheet [task]="open.task" [party]="open.party" [documentId]="open.documentId" [threadId]="open.threadId" [startTitle]="open.title" [source]="open.source"
+                        [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="saved()" (removed)="saved()" (closed)="sheet.set(null)" />
+  }
 }

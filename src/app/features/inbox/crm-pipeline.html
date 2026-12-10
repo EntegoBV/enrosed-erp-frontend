@@ -14,7 +14,7 @@
       <div class="crm-head__row">
         <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openPageMenu($event)"><app-mail-icon name="more" /></button>
         <span class="crm-head__mid" aria-hidden="true"><b>Offertes</b></span>
-        <span class="crm-head__room" aria-hidden="true"></span>
+        <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" [disabled]="!hasMailbox()" (click)="store.compose()"><app-mail-icon name="compose" /></button>
       </div>
     }
   </header>
@@ -105,6 +105,8 @@
 
 <!-- The ERP's task form at the page's root. -->
 @if (taskSheet(); as view) {
-  <app-crm-task-sheet [task]="null" [party]="view.deal.party" [documentId]="view.deal.documentId" [startTitle]="taskTitle(view)" source="PIPELINE"
-                      [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()" (closed)="taskSheet.set(null)" />
+  @defer (on immediate) {
+    <app-crm-task-sheet [task]="null" [party]="view.deal.party" [documentId]="view.deal.documentId" [startTitle]="taskTitle(view)" source="PIPELINE"
+                        [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()" (closed)="taskSheet.set(null)" />
+  }
 }

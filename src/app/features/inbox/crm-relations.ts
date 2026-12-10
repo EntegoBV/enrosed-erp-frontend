@@ -22,7 +22,7 @@ import { Ui } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { CrmCard } from './crm-card';
-import { watchLargeTitle, whenWords } from './crm/crm-kit';
+import { markCut, watchCut, watchLargeTitle, whenWords } from './crm/crm-kit';
 import { MailCrmStyles } from './crm/crm-styles';
 import { TO_ANSWER, relationLink, statusLabel, typeOfWord } from './crm-model';
 import { InboxAvatar } from './inbox-avatar';
@@ -112,6 +112,7 @@ export class CrmRelations {
   private readonly cardBox = viewChild<ElementRef<HTMLElement>>('cardBox');
   private readonly largeTitle = viewChild<ElementRef<HTMLElement>>('largetitle');
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchinput');
+  private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
   /** The card on screen: the descriptors carry its actions and its menu. */
   private readonly cardRef = viewChild(CrmCard);
 
@@ -269,6 +270,15 @@ export class CrmRelations {
     effect((onCleanup) => {
       const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.listBox()?.nativeElement, (value) => this.collapsed.set(value));
       onCleanup(stop);
+    });
+    /* The chips' end fades while more follows: on scroll, and when the counts, the chosen chips or the width change. */
+    effect((onCleanup) => onCleanup(watchCut(this.chipRow()?.nativeElement)));
+    afterRenderEffect(() => {
+      this.counts();
+      this.segmentLabel();
+      this.tag();
+      this.layout.state();
+      markCut(this.chipRow()?.nativeElement);
     });
     /* One pane: the card's head names the relation once the card's own name has scrolled under it. */
     effect((onCleanup) => {

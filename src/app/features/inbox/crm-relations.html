@@ -38,9 +38,10 @@
     } @else if (!desk && !compact() && !searchOpen()) {
       <h1 class="crm-title" #largetitle>Relaties</h1>
     }
-    @if (!compact()) {
-      <!-- ONE row of chips that scrolls sideways: what narrows the list first (each takes itself away), then the kinds. -->
-      <div class="mu-chips crm-chips" role="group" aria-label="Soort relatie">
+    @if (!compact() || layout.hosted) {
+      <!-- ONE row of chips that scrolls sideways: what narrows the list first (each takes itself away), then the kinds.
+           Compact height puts them behind the head's menu, but inside the native host that head is the native bar. -->
+      <div class="mu-chips crm-chips" role="group" aria-label="Soort relatie" #chips>
         @if (segmentLabel(); as label) {
           <a class="mu-chip" aria-pressed="true" routerLink="/mail/relaties" [queryParams]="{ selectie: null }" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="label + ' niet meer als selectie'">{{ label }}<app-mail-icon name="close" [size]="14" /></a>
@@ -158,5 +159,5 @@
   }
 }
 @if (contactSheet()) {
-  <app-contact-sheet (saved)="contactSaved($event)" (closed)="contactSheet.set(false)" />
+  @defer (on immediate) { <app-contact-sheet (saved)="contactSaved($event)" (closed)="contactSheet.set(false)" /> }
 }

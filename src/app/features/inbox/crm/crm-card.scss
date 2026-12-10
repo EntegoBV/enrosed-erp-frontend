@@ -129,3 +129,8 @@ app-mail-app app-crm-card .crm-foot__btn { min-height: 44px; padding: 0; border:
 app-mail-app app-crm-card .crm-foot__btn.is-danger { color: var(--em-c-danger); }
 app-mail-app app-crm-card .crm-foot__btn:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
 @media (hover: hover) { app-mail-app app-crm-card .crm-foot__btn:hover { text-decoration: underline; } }
+
+/* ---- while the card loads: the mark, the name and the tiles shine in place (nothing jumps) */
+app-mail-app app-crm-card :is(.crm-fig--wait, .crm-skel) { background: linear-gradient(90deg, var(--em-c-tile-on-theirs), var(--em-c-surface), var(--em-c-tile-on-theirs)); background-size: 200% 100%;
+  animation: mu-shine 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { app-mail-app app-crm-card :is(.crm-fig--wait, .crm-skel) { animation: none; } }
