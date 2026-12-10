@@ -502,6 +502,8 @@ export class ChatComposer {
   });
   readonly canSend = computed(() => {
     if (this.busy() !== null || this.toWrong() || this.ccWrong() || this.bccWrong()) return false;
+    /* Bcc leaves only through the server's outbox: never send without the Bcc the writer sees. */
+    if (this.bcc().length && !this.canBcc()) return false;
     if (!this.body().trim() && this.files().length === 0) return false;
     const to = this.toOverride();
     return to === null || to.length > 0 || validAddress(this.toText());
@@ -1409,6 +1411,11 @@ export class ChatComposer {
     for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
     if (this.canSend()) {
       void this.send();
+      return;
+    }
+    if (this.bcc().length && !this.canBcc()) {
+      this.ui.toast('Bcc kan hier nu niet mee: haal de Bcc-adressen weg of zet ze in Cc.', 'err');
+      this.openDetails();
       return;
     }
     if (this.toWrong() || this.ccWrong() || this.bccWrong() || this.toOverride()?.length === 0) this.openDetails();
