@@ -158,6 +158,8 @@ type HelpCard = 'app' | 'boxes' | 'ai';
     app-mail-app:not(.mail--desk) app-mail-settings .ms-sub { padding-left: 0; }
     app-mail-app:not(.mail--desk) app-mail-settings .ms-sub :is(app-segmented, .mu-btn) { justify-self: stretch; }
     app-mail-app:not(.mail--desk) app-mail-settings .ms-steps { padding-left: 20px; }
+    /* The kit's segmented control speaks the mail app's type (meta 600: 12 desk, 13 touch). */
+    app-mail-settings :is(.wk-seg__opt, .ios-seg__opt) { font-size: var(--em-fs-meta); font-weight: var(--em-fw-semibold); }
     /* Segments 32 px tall, each 44 px to press. */
     app-mail-app:not(.mail--desk) app-mail-settings .ms-card app-segmented.ios-seg { height: 38px; }
     app-mail-app:not(.mail--desk) app-mail-settings .ms-card .ios-seg__opt { position: relative; }
@@ -165,10 +167,10 @@ type HelpCard = 'app' | 'boxes' | 'ai';
 
     /* The ERP mailbox cards' capsule buttons carry the kit's blur: here they scroll, and nothing that scrolls is blurred. */
     app-mail-settings .ios-capsule::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
-    /* Inside the native host: the native bar has the title and the back; on one pane the page's head goes. */
-    app-mail-app[data-hosted] app-mail-settings .ms-back { display: none; }
-    app-mail-app[data-hosted][data-panes='1'] app-mail-settings .ms-head { display: none; }
-    app-mail-app[data-hosted][data-panes='1'] app-mail-settings .ms-scroll { padding-top: calc(var(--safe-t) + var(--em-sp-12)); }
+    /* Inside the native host the native bar has the title and the back (the descriptor), on one pane and two: the page's
+       own head goes, and the blocks start under the bar's inset. */
+    app-mail-app[data-hosted] app-mail-settings .ms-head { display: none; }
+    app-mail-app[data-hosted] app-mail-settings .ms-scroll { padding-top: calc(var(--safe-t) + var(--em-sp-12)); }
   `,
 })
 export class MailSettings {

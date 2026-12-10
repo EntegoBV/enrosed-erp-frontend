@@ -387,10 +387,10 @@ export class CrmAiSettings {
     app-mail-app.mail--desk app-crm-templates .sheet { max-width: var(--em-sz-picker); border-radius: var(--em-r-card); box-shadow: var(--em-sh-menu); }
     :root app-mail-app:not(.mail--desk) app-crm-templates .overlay > .sheet.sheet--ios { border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; }
     :root app-mail-app:is([data-layout='duo-up'], [data-layout='duo-side'], [data-layout='compact']) app-crm-templates .overlay > .sheet.sheet--ios { border-radius: var(--em-r-sheet); }
-    app-crm-templates .sheet__head { min-height: 52px; border-bottom: 0; }
-    app-crm-templates .sheet__head h2 { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+    app-crm-templates .sheet .sheet__head { min-height: 52px; border-bottom: 0; }
+    app-crm-templates .sheet .sheet__head h2 { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
     app-crm-templates .sheet__close { color: var(--em-c-ink2); }
-    app-crm-templates .sheet__foot { border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
+    app-crm-templates .sheet .sheet__foot { border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
     app-crm-templates .sheet--ios .sheet__foot::before { border-top: 0; background: var(--em-c-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
     app-crm-templates .sheet__grab { width: 36px; height: 5px; background: var(--em-c-faint); }
     app-crm-templates .ms-form { display: grid; gap: var(--em-sp-12); min-width: 0; }

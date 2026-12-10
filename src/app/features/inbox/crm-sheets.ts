@@ -30,11 +30,12 @@ const SHEET_STYLES = `
   app-mail-app .msh-host .sheet__head { min-height: 52px; border-bottom: 0; }
   app-mail-app .msh-host .sheet__head h2 { font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
   app-mail-app .msh-host .sheet__close { color: var(--em-c-ink2); }
-  app-mail-app .msh-host .sheet__foot { border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
+  app-mail-app .msh-host .sheet .sheet__foot { border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
   app-mail-app .msh-host .sheet--ios .sheet__foot::before { border-top: 0; background: var(--em-c-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   app-mail-app .msh { display: grid; gap: var(--em-sp-12); min-width: 0; }
   app-mail-app:not(.mail--desk) .msh { padding: 0 var(--em-sp-16); }
   app-mail-app .msh-field { display: grid; gap: var(--em-sp-6); min-width: 0; }
+  app-mail-app .msh :is(.wk-seg__opt, .ios-seg__opt) { font-size: var(--em-fs-meta); font-weight: var(--em-fw-semibold); }
   app-mail-app .msh-label { color: var(--em-c-muted); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
   app-mail-app .msh :is(.msh-input, .input) { width: 100%; min-width: 0; height: 40px; min-height: 40px; padding: 0 var(--em-sp-12); border: 1px solid var(--em-c-hairline-strong);
     border-radius: var(--em-r-inner); background-color: var(--em-c-surface); color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); outline: none; }
@@ -149,7 +150,14 @@ export class CrmNoteSheet {
     afterNextRender(() => {
       this.kind.set(this.note()?.kind ?? this.startKind());
       this.body.set(this.note()?.body ?? '');
-      this.field()?.nativeElement.focus();
+      /* After the kit sheet's own first focus (a microtask of its first render, which would take the card or its ×) and
+         after the text is drawn: the cursor in the field, at its end. */
+      setTimeout(() => {
+        const field = this.field()?.nativeElement;
+        if (!field?.isConnected) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
     });
   }
 
@@ -308,9 +316,13 @@ export class CrmTaskSheet {
       this.dueTime.set(task?.dueTime ?? '');
       this.assignee.set(task?.assignee ?? this.me() ?? this.staff()[0]?.username ?? '');
       this.about.set(task?.party ?? this.party());
-      const field = this.field()?.nativeElement;
-      field?.focus();
-      field?.setSelectionRange(field.value.length, field.value.length);
+      /* After the kit sheet's own first focus (a microtask of its first render) and after the title is drawn. */
+      setTimeout(() => {
+        const field = this.field()?.nativeElement;
+        if (!field?.isConnected) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
     });
   }
 
