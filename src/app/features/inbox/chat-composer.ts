@@ -1,22 +1,27 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, output,
-  signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, TemplateRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
+  output, signal, untracked, viewChild,
 } from '@angular/core';
+import type { WritableSignal } from '@angular/core';
 import {
   ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatSendResult, type ChatSender, type ChatSubject,
 } from '../../core/api/chat-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
-import type { MenuPoint } from '../../shared/context-menu-position';
 import { formatBytes } from '../../shared/format-bytes';
-import { Icon } from '../../shared/icon';
 import { Ui } from '../../shared/ui';
+import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
-import { ChatDrafts, type ChatDraft, type ComposerAside } from './data/chat-drafts';
+import { ChatDrafts, type ChatDraft, type ComposerAside, type ComposerReply } from './data/chat-drafts';
 import { MailOutbox, type OutboxDraft, type OutboxEntry } from './data/mail-outbox';
-import { MAX_ATTACHMENT_BYTES, middleCut, parseAddresses, rowTime, validAddress } from './inbox-model';
+import { MAX_ATTACHMENT_BYTES, parseAddresses, rowTime, validAddress } from './inbox-model';
+import { MailLayout } from './mail-layout';
+import { MailPrefs } from './mail-prefs';
+import { MailStore } from './mail-store';
+import { MailIcon } from './ui/mail-icon';
+import { MailOverlay, type MailMenuItem, type MailSheetRef } from './ui/mail-overlay';
+import { MailViewport } from './ui/mail-viewport';
 
 /* LEGACY r9: ChatDrafts lives in data/chat-drafts.ts from round 9 on; this re-export keeps old imports working. */
 export { ChatDrafts } from './data/chat-drafts';
@@ -33,390 +38,175 @@ function chatLanguageName(code: string | null | undefined): string | null {
   return CHAT_LANGUAGES.find((entry) => entry.id === code.toLowerCase())?.label ?? code.toUpperCase();
 }
 
-/** "Re: Offerte rozen": the subject an answer carries, without a second "Re:". */
-function replySubject(subject: string | null | undefined): string {
-  const text = (subject ?? '').trim();
-  if (!text) return 'Re:';
-  return /^(re|aw|antw|sv)\s*:/i.test(text) ? text : `Re: ${text}`;
+/** "Offerte rozen" from "Re: AW: Offerte rozen": a subject without its answer marks. */
+function bareSubject(subject: string | null | undefined): string {
+  return (subject ?? '').replace(/^(\s*(re|aw|antw|sv|fw|fwd|wg|tr)\s*(\[\d+\])?\s*:\s*)+/i, '').trim();
 }
 
 const senderId = (sender: ChatSender): string => `${sender.mailboxId}|${sender.email}`;
 
+/** The pictures a tile may show as themselves (the SAFE_PICTURE rule of inbox-body.ts: a blob URL is our own origin). */
+const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/** Accessory lines in their fixed order (web-architecture 5.1); the last ones give way first when room is short. */
+type Accessory = 'reply' | 'rcpt' | 'files' | 'tr';
+const GIVE_WAY: readonly Accessory[] = ['tr', 'rcpt', 'files', 'reply'];
+/** A conversation whose newest mail is older than this gets a new subject by itself (D5). */
+const STALE_MS = 30 * 24 * 3600 * 1000;
+/** Claude's concept arrives in one answer; it is written into the field in this many steps (a short reveal, not a wait). */
+const REVEAL_STEPS = 18;
+
+/** A file of the tray as the tile draws it. */
+interface Tile {
+  file: File;
+  name: string;
+  ext: string;
+  size: string;
+  url: string | null;
+  pdf: boolean;
+}
+
+/** The translation or Claude line: its words, and what a press on its action does. */
+interface TrLine {
+  busy: boolean;
+  lead: string;
+  actions: { id: 'restore' | 'dutch'; label: string }[];
+}
+
 /**
- * The writing bar of a chat (round 7; Emre: "het moet echt gelijk whatsapp zijn", "ik moet ook snel zelf typen en
- * kunnen vertalen vooraleer ik verzend"). Always there under the mails: a "+" (Onderwerp en ontvangers, Bijlage,
- * Sjabloon, Concept van Claude, Notitie, Taak), the text and the send button. Plain text only: the server adds the
- * signature and, in an answer, the quoted mail. At rest it is that one row (round 8), and send stays at the row's end
- * whatever is attached: the files stand in a row of their own above it that scrolls sideways, each name cut in its
- * middle. The bar is never wider than its column.
+ * The writing bar of a chat (round 9, web-architecture 5; design/reference SPEC-visual 2.21, 2.22). Three shapes float
+ * over the conversation with no bar behind them: a "+" disc, the field (glass, radius 22), and a round button that is
+ * Send (accent) with text or files, "Concept van Claude" (a sparkle) on an empty field when there is a mail to answer,
+ * a stop square while Claude writes, and absent otherwise (the field takes its place). At rest it is one row of 44 px.
  *
- * Where the mail goes stands above the text only when it is not the plain answer (a person picked, a new subject, a
- * sender chosen by hand) or while the details are open: one compact line, "Re: <onderwerp>", led by "Aan <naam>" when
- * the mail goes to someone the chat does not answer by itself, with "van <adres>" when the mailbox can send from more
- * than one address and it fits whole beside the subject (the subject goes first). A tap on it (or the "+"'s first
- * row) opens the details, and the cursor stays in the text: Onderwerp (answer
- * in one of the chat's conversations, or a new subject, which may stay empty: the server then makes one from the
- * first line), Aan, Van (the mailbox's own address or one of its Gmail "send mail as" identities) and Cc. Recipients
- * nobody touched follow the conversation; the sender starts as the address the other side wrote to. An answer stays
- * with the conversation it was going into, also when that conversation leaves the chat's list (its mail was linked
- * elsewhere while the answer was being written). Where a start pointed the answer (a person picked on a relation's
- * card or in the picker) holds for that start only: left before anything is written, or overtaken by newer mail
- * before anything is written, the bar answers as the chat does by itself again.
- * Vertaal (a round globe with the language's code beside send, only when the server has a key for Claude and there
- * is text) puts what was typed into the chat's language while it streams in; a chat whose language is not known, or
- * is Dutch, asks which language first. The own text stays above the field as "Je tekst" with "Terugzetten" (one line
- * on a phone; a tap on it opens it). A concept from Claude lands the same way, with its Dutch reading above the
- * field. Nothing is ever sent by Claude: every text waits for the send button.
- * Enter is a new line; Cmd/Ctrl+Enter sends. What is typed is kept per chat while the app is open (ChatDrafts).
+ * Lines inside the field's shape, above the text, only when needed and in this order: the reply bar (answering one
+ * mail: `replyTo`), the recipients line (the send reaches more than one address, has a Cc or Bcc, goes to a first or
+ * unusual address, or leaves from a sender chosen by hand: D6), the files tray (56 px tiles that scroll sideways), the
+ * translation or Claude line ("Vertaald naar Frans · je tekst", "Concept van Claude · in het Nederlands"). When the room
+ * is short they give way, the last first; folded sideways at most two show. A new subject is one bold line in the field.
+ * The details (Aan, Cc, Bcc, Van, Onderwerp) open from the recipients line or the "+" as a popover with a pointer and a
+ * half sheet on touch (composer/composer-details.ts); they never push a row into the chat.
  *
- * The host element has no box of its own (display: contents): the bar is this component's own element, sticky at the
- * foot of the pane it scrolls in or, on a phone (`fixed`), fixed to the window's foot above the keyboard, between the
- * side insets; the chat hands the measures down as custom properties (--ibx-kb, --ibx-pane-pb, --ibx-safe-b,
- * --ibx-vh, --ibx-pad). The text grows to five lines, then scrolls; on a short screen (`short`: a phone held
- * sideways, a keyboard up) to three (two with the details open). The whole bar keeps the mail being answered in
- * sight: never taller than the height in sight less 200 px (120 px when short); the details and Claude's strip give
- * way first. The menus are drawn beside the bar, never inside it: the bar stacks on its own.
+ * Keys: with a pointer Enter sends and Shift+Enter is a new line (MailPrefs.enterSends off: Cmd/Ctrl+Enter sends); on
+ * touch the return key is a new line. Esc closes the reply bar, else leaves the field. "/" in an empty field lists the
+ * templates. Files come from the "+", a paste (a screenshot) and a drop (the chat pane is the target: the chat calls
+ * `addFiles`). What is typed stays per chat on the device (ChatDrafts), the files in memory while the app is open.
+ *
+ * Kept from round 8, as it was: which conversation an answer goes into and that it never slides to another one by
+ * itself (target, held, listed, targetSubject), the pick that came with a start, `insert`, `answering`, `carryTo`, the
+ * recipient and sender defaults, the address parsing, the 25 MB rule, templates in the chat's language, the streamed
+ * translation with "je tekst", Claude's concept with its Dutch reading. Nothing is ever sent by Claude.
+ *
+ * Sending goes through MailOutbox (the server's outbox with capability `outbox`, else the old synchronous call after a
+ * 10 s hold on the client): the field is empty in the same frame and the thread draws the waiting mail. A refusal gives
+ * the text back (`MailOutbox.returned`). `sent` is still emitted when a send of this bar settles (LEGACY r9).
  */
 @Component({
   selector: 'app-chat-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, ContextMenu],
+  encapsulation: ViewEncapsulation.None,
+  imports: [MailIcon, ComposerDetails],
+  styleUrl: './composer/composer.scss',
   host: {
-    '[class.is-fixed]': 'fixed()', '[class.is-phone]': 'phone()', '[class.is-short]': 'short()', '[class.is-open]': 'open()', '[class.is-drop]': 'dropping()',
+    class: 'mc',
+    '[class.is-drop]': 'dropping()',
+    '[class.is-busy]': 'busy() !== null',
+    '[attr.data-go]': 'go()',
   },
   template: `
-    <div #bar class="cc" (dragover)="dragOver($event)" (dragleave)="dropping.set(false)" (drop)="drop($event)">
-      <form class="cc__in" novalidate (submit)="$event.preventDefault(); send()">
-        @if (lineShown()) {
-          <!-- Where the mail goes, only when that is not the plain answer: one compact line. A tap opens or folds the
-               details and leaves the cursor in the text (the keyboard stays). -->
-          <div class="cc__top">
-            <button class="cc__line" type="button" [attr.aria-expanded]="open()" title="Onderwerp en ontvangers" (pointerdown)="$event.preventDefault()"
-                    (mousedown)="$event.preventDefault()" (click)="toggle()">
-              <span class="cc__words">
-                <span class="cc__subject">@if (lineTo(); as person) {<b class="cc__to">Aan {{ person }}</b> · }{{ lineSubject() }}</span>
-                @if (fromShown(); as sender) { <span class="cc__from">van {{ sender.email }}</span> }
-              </span>
-              <app-icon [name]="open() ? 'chevron-up' : 'chevron-down'" [size]="14" />
-            </button>
-          </div>
-        }
+    <button #plus class="mc__plus" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
+            (pointerdown)="$event.preventDefault()" (click)="openPlus()"><app-mail-icon name="plus" [size]="22" /></button>
 
-        @if (open()) {
-          <!-- Van before Cc: the sender (his aliases) matters more than a copy, and a short screen shows the first rows.
-               A choice shows what is chosen, cut with an ellipsis when it is long; the list itself lies invisibly over it. -->
-          <div class="cc__details">
-            @if (choices().length) {
-              <label class="cc__d cc__d--subject">
-                <span class="cc__dl">Onderwerp</span>
-                <span class="cc__pick">
-                  <span class="cc__pick-text" aria-hidden="true">{{ chosenSubject() }}</span><app-icon name="chevron-down" [size]="14" />
-                  <select aria-label="Onderwerp" (change)="pickTarget($any($event.target).value)">
-                    @for (entry of choices(); track entry.threadId) {
-                      <option [value]="entry.threadId" [selected]="targetSubject()?.threadId === entry.threadId">{{ subjectOption(entry) }}</option>
-                    }
-                    <option value="new" [selected]="isNew()">Nieuw onderwerp</option>
-                  </select>
-                </span>
-              </label>
+    <div #shape class="mc__field" (click)="shapeClick($event)">
+      @if (fold().hidden > 0) {
+        <button class="mc__fold" type="button" [attr.aria-label]="fold().hidden + ' regels meer tonen'" (pointerdown)="$event.preventDefault()"
+                (click)="expanded.set(true)">+{{ fold().hidden }}</button>
+      }
+      @for (line of fold().shown; track line) {
+        @switch (line) {
+          @case ('reply') {
+            @if (reply(); as answering) {
+              <div class="mc__acc mc__reply" animate.leave="mc-leave">
+                <span class="mc__reply-text"><b>{{ answering.subject || 'Bericht' }}</b><span>{{ answering.words }}</span></span>
+                <button class="mc__x" type="button" aria-label="Niet meer op dit bericht antwoorden" title="Niet meer op dit bericht antwoorden"
+                        (pointerdown)="$event.preventDefault()" (click)="replyTo(null)"><app-mail-icon name="close" [size]="16" /></button>
+              </div>
             }
-            @if (isNew()) {
-              <label class="cc__d cc__d--subject">
-                <span class="cc__dl">{{ choices().length ? 'Nieuw' : 'Onderwerp' }}</span>
-                <!-- Enter in a one-line field would send the form: here it only ends the typing. -->
-                <input class="cc__plain" type="text" maxlength="250" autocomplete="off" placeholder="Mag leeg blijven" aria-label="Nieuw onderwerp"
-                       [value]="subject()" (input)="subject.set($any($event.target).value)" (keydown.enter)="$event.preventDefault()" />
-              </label>
-            }
-            <div class="cc__d" (click)="toField.focus()">
-              <span class="cc__dl">Aan</span>
-              <!-- Chips by position: a chip holds nothing of its own, and another conversation replaces them all at once. -->
-              <span class="cc__chips">
-                @for (address of to(); track $index) {
-                  <span class="cc__chip"><span class="cc__chip-text" [attr.title]="address">{{ address }}</span><button type="button" [attr.aria-label]="address + ' weghalen'"
-                        (click)="$event.stopPropagation(); remove('to', address)">×</button></span>
-                }
-                <input #toField class="cc__plain cc__address" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Aan"
-                       [class.is-wrong]="toWrong()" [placeholder]="to().length ? '' : toHint()" [value]="toText()" (input)="typed('to', $any($event.target).value)"
-                       (keydown)="addressKey('to', $event)" (blur)="commit('to')" (paste)="pasted('to', $event)" />
-              </span>
-            </div>
-            @if (fromOptions().length > 1) {
-              <label class="cc__d">
-                <span class="cc__dl">Van</span>
-                <span class="cc__pick">
-                  <span class="cc__pick-text" aria-hidden="true">{{ from()?.email }}</span><app-icon name="chevron-down" [size]="14" />
-                  <select aria-label="Van" (change)="fromOverride.set($any($event.target).value)">
-                    @for (sender of fromOptions(); track idOf(sender)) {
-                      <option [value]="idOf(sender)" [selected]="from() === sender">{{ sender.email }}</option>
-                    }
-                  </select>
-                </span>
-              </label>
-            }
-            <div class="cc__d" (click)="ccField.focus()">
-              <span class="cc__dl">Cc</span>
-              <span class="cc__chips">
-                @for (address of cc(); track $index) {
-                  <span class="cc__chip"><span class="cc__chip-text" [attr.title]="address">{{ address }}</span><button type="button" [attr.aria-label]="address + ' weghalen'"
-                        (click)="$event.stopPropagation(); remove('cc', address)">×</button></span>
-                }
-                <input #ccField class="cc__plain cc__address" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Cc"
-                       [class.is-wrong]="ccWrong()" [value]="ccText()" (input)="typed('cc', $any($event.target).value)"
-                       (keydown)="addressKey('cc', $event)" (blur)="commit('cc')" (paste)="pasted('cc', $event)" />
-              </span>
-            </div>
-          </div>
-        }
-
-        @if (status(); as words) {
-          <p class="cc__status" role="status"><app-icon class="cc__spin" name="refresh" [size]="13" />{{ words }}</p>
-        }
-        @if (aside(); as kept) {
-          <!-- What Claude replaced or what the concept says in Dutch: beside the text, never part of the mail. On a phone
-               one line; a tap on the text opens it. -->
-          <div class="cc__aside" [class.is-open]="asideOpen()">
-            <span class="cc__aside-head">
-              <span class="cc__aside-label">{{ kept.label }}</span>
-              @if (kept.restore !== null) {
-                <button class="cc__aside-btn" type="button" [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()"
-                        (click)="restore()">{{ kept.back }}</button>
-              }
-              <button class="cc__x" type="button" aria-label="Verbergen" (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()" (click)="aside.set(null)">
-                <app-icon name="close" [size]="13" /></button>
-            </span>
-            <p class="cc__aside-text" role="button" tabindex="0" [attr.aria-expanded]="asideOpen()" (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()"
-               (click)="asideOpen.set(!asideOpen())" (keydown.enter)="asideOpen.set(!asideOpen())">{{ kept.text }}</p>
-          </div>
-        }
-        @if (files().length) {
-          <!-- The files: one row that scrolls sideways by itself; a long name is cut in its middle and keeps its extension. -->
-          <ul class="cc__files" aria-label="Bijlagen">
-            @for (file of files(); track $index) {
-              <li class="cc__file" [attr.title]="file.name"><app-icon name="clip" [size]="14" />
-                <span class="cc__file-name" role="text" [attr.aria-label]="file.name"><span class="cc__fn cc__fn--long">{{ cut(file.name, 34) }}</span><span
-                      class="cc__fn cc__fn--short">{{ cut(file.name, 22) }}</span></span>
-                <span class="cc__file-size">· {{ bytes(file.size) }}</span>
-                <button type="button" [attr.aria-label]="file.name + ' weghalen'" (click)="removeFile($index)">×</button></li>
-            }
-          </ul>
-        }
-
-        <!-- "+", the text, Vertaal and send: one row, send always at its end. -->
-        <div class="cc__row">
-          <button class="cc__round" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen" (click)="openPlus($event)">
-            <app-icon name="plus" [size]="phone() ? 22 : 18" /></button>
-          <textarea #field class="cc__field" rows="1" aria-label="Je bericht" placeholder="Bericht" enterkeyhint="enter" [readOnly]="sending()"
-                    [value]="stream() ?? body()" (input)="typedBody($any($event.target))" (keydown)="bodyKey($event)"></textarea>
-          @if (ai() && body().trim()) {
-            <!-- The writer's own text in the other side's language, before it is sent: the language's code on a globe. -->
-            <button class="cc__tr" type="button" [disabled]="busy() !== null || sending()" [attr.aria-haspopup]="chatLanguage() ? null : 'menu'"
-                    [attr.aria-label]="translateTitle()" [attr.title]="translateTitle()" (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()"
-                    (click)="translate($event)">
-              <app-icon [class.cc__spin]="busy() === 'translate'" [name]="busy() === 'translate' ? 'refresh' : 'globe'" [size]="targetCode() ? 14 : 18" />
-              @if (targetCode(); as code) { <span class="cc__code">{{ code }}</span> }
+          }
+          @case ('rcpt') {
+            <button #rcpt class="mc__acc mc__rcpt" animate.leave="mc-leave" type="button" aria-haspopup="dialog" title="Ontvangers en afzender"
+                    (pointerdown)="$event.preventDefault()" (click)="openDetails(rcpt)">
+              <span class="mc__rcpt-text">{{ rcptWords() }}</span><app-mail-icon name="down" [size]="12" />
             </button>
           }
-          <button class="cc__round cc__send" type="submit" [disabled]="!canSend()" aria-label="Versturen" title="Versturen (⌘ Enter)" (mousedown)="$event.preventDefault()">
-            <app-icon [class.cc__spin]="sending()" [name]="sending() ? 'refresh' : 'send'" [size]="phone() ? 20 : 16" /></button>
-        </div>
-        <input #picker type="file" multiple hidden (change)="picked($any($event.target))" />
-      </form>
+          @case ('files') {
+            @if (fold().foldFiles && files().length) {
+              <button class="mc__acc mc__filesline" animate.leave="mc-leave" type="button" (pointerdown)="$event.preventDefault()" (click)="expanded.set(true)">
+                <app-mail-icon name="clip" [size]="16" /><span>{{ filesWords() }}</span></button>
+            } @else if (files().length) {
+              <ul class="mc__acc mc__files" animate.leave="mc-leave" aria-label="Bijlagen">
+                @for (tile of tiles(); track tile.file) {
+                  <li class="mc__tile" [class.is-picture]="tile.url" [attr.title]="tile.name + ' · ' + tile.size">
+                    @if (tile.url) { <img [src]="tile.url" alt="" draggable="false" /> }
+                    @else { <span class="mc__tile-type" [class.is-pdf]="tile.pdf"><app-mail-icon [name]="tile.pdf ? 'pdf' : 'file'" [size]="22" /><b>{{ tile.ext }}</b></span> }
+                    <span class="mu-sr">{{ tile.name }}, {{ tile.size }}</span>
+                    <button class="mc__tile-x" type="button" [attr.aria-label]="tile.name + ' weghalen'" (pointerdown)="$event.preventDefault()"
+                            (click)="removeFile($index)"><app-mail-icon name="close" [size]="12" /></button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <div class="mc__acc mc__filesline mc__lost" animate.leave="mc-leave">
+                <app-mail-icon name="clip" [size]="16" /><span>{{ lostWords() }}</span>
+                <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="pickFiles()">Kiezen</button>
+                <button class="mc__x" type="button" aria-label="Vergeten" title="Vergeten" (pointerdown)="$event.preventDefault()" (click)="lost.set([])">
+                  <app-mail-icon name="close" [size]="16" /></button>
+              </div>
+            }
+          }
+          @case ('tr') {
+            @if (trLine(); as tr) {
+              <div #trEl class="mc__acc mc__tr" animate.leave="mc-leave" [class.is-busy]="tr.busy" role="status">
+                @if (tr.busy) { <app-mail-icon class="mc__spark" name="sparkle" [size]="16" /> }
+                <span class="mc__tr-lead">{{ tr.lead }}</span>
+                @for (action of tr.actions; track action.id) {
+                  <span class="mc__dot" aria-hidden="true">·</span>
+                  <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="trAction(action.id, trEl)">{{ action.label }}</button>
+                }
+              </div>
+            }
+          }
+        }
+      }
+      @if (isNew()) {
+        <input #subjectField class="mc__subject" animate.leave="mc-leave" type="text" maxlength="250" autocomplete="off" placeholder="Onderwerp, mag leeg blijven" aria-label="Onderwerp"
+               [value]="subject()" (input)="subject.set($any($event.target).value)" (keydown)="subjectKey($event)" />
+      }
+      <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-globe]="globe()" [attr.aria-label]="placeholder()"
+                [readOnly]="stream() !== null" [value]="stream() ?? body()" (input)="typedBody($any($event.target))" (keydown)="bodyKey($event)"
+                (paste)="pastedBody($event)"></textarea>
+      @if (!body() && stream() === null) {
+        <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
+        <span class="mc__ph" aria-hidden="true">{{ placeholder() }}</span>
+      }
+      @if (globe()) {
+        <button #globeEl class="mc__globe" type="button" [attr.aria-haspopup]="chatLanguage() ? null : 'menu'" [attr.aria-label]="translateTitle()"
+                [title]="translateTitle()" [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (click)="translate(globeEl)">
+          <app-mail-icon name="globe" [size]="20" /></button>
+      }
     </div>
 
-    <!-- Menus beside the bar, never inside it; one way out of each: its ×. -->
-    @if (plusMenu() !== false) {
-      <app-context-menu title="Toevoegen" [items]="plusItems()" [anchor]="plusMenu() || null" [variant]="phone() ? 'ios' : 'default'"
-                        (pick)="pickPlus($event.id)" (closed)="plusMenu.set(false)" />
+    @if (go() !== 'none') {
+      <button class="mc__go" animate.leave="mc-leave" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="$event.preventDefault()"
+              (click)="goPressed()">
+        <span class="mc__g mc__g--send"><app-mail-icon name="send" [size]="22" /></span>
+        <span class="mc__g mc__g--claude"><app-mail-icon name="sparkle" [size]="22" /></span>
+        <span class="mc__g mc__g--stop"><i></i></span>
+      </button>
     }
-    @if (templateMenu() !== false) {
-      <app-context-menu title="Sjabloon" [items]="templateItems()" [anchor]="templateMenu() || null" [variant]="phone() ? 'ios' : 'default'"
-                        (pick)="pickTemplate($event.id)" (closed)="templateMenu.set(false)" />
-    }
-    @if (languageMenu() !== false) {
-      <app-context-menu title="Vertaal naar" [items]="languageItems()" [anchor]="languageMenu() || null" [variant]="phone() ? 'ios' : 'default'"
-                        (pick)="pickLanguage($event.id)" (closed)="languageMenu.set(false)" />
-    }
-  `,
-  styles: `
-    :host { display: contents; }
-    /* In a pane: sticky at its foot. Sticky already keeps it inside the pane's own bottom padding, so only a keyboard
-       that reaches above that padding lifts it further (adding the padding again lifted it twice). Its ground reaches
-       down to the pane's foot: no mail shows under it. Never wider than its column, and never scrolled sideways: what
-       does not fit is cut in its own row (the files) or ends in an ellipsis. */
-    .cc { position: sticky; bottom: max(0px, var(--ibx-kb, 0px) - var(--ibx-pane-pb, 0px)); z-index: 4; min-width: 0; margin: 0 calc(-1 * var(--ibx-pad, 24px));
-      padding: 4px var(--ibx-pad, 24px) 12px; overflow-x: clip; overflow-clip-margin: 4px; }
-    .cc::before { content: ''; position: absolute; inset: 0 0 calc(-1 * max(var(--ibx-pane-pb, 0px), var(--ibx-kb, 0px))); z-index: -1;
-      background: linear-gradient(to bottom, transparent, var(--ibx-pane-bg, var(--bg)) 14px); }
-    /* On a phone: fixed to the window's foot, lifted by the keyboard, between the side insets (never under the app's
-       strip); glass on the pseudo-element only (the bar holds no fixed children, the menus stand beside it). */
-    :host(.is-fixed) .cc { position: fixed; right: var(--safe-r, 0px); bottom: var(--ibx-kb, 0px); left: var(--safe-l, 0px); z-index: 38; margin: 0;
-      padding: 4px 8px calc(4px + var(--ibx-safe-b, var(--safe-b, 0px))); }
-    :host(.is-fixed) .cc::before { inset: 0; border-top: .5px solid var(--ios-sep, var(--line)); background: var(--ios-glass, var(--bg));
-      backdrop-filter: var(--ios-glass-filter, none); -webkit-backdrop-filter: var(--ios-glass-filter, none); }
-    /* A column that never grows to what it holds (a long file name made it 462 px wide on a 382 px page), with a cap on
-       the whole bar (its own 8 px of padding counted): the details and Claude's strip give way (they scroll inside)
-       before the bar climbs over the chat. */
-    .cc__in { container: cc-bar / inline-size; display: flex; flex-direction: column; gap: 4px; min-width: 0; max-height: calc(var(--ibx-vh, 100vh) - 208px);
-      margin: 0 auto; overflow-x: clip; overflow-clip-margin: 4px; }
-    .cc__in > * { flex: none; min-width: 0; }
-    .cc__in > :is(.cc__details, .cc__aside) { flex: 0 1 auto; min-height: 0; }
-    :host(.is-short) .cc__in { max-height: calc(var(--ibx-vh, 100vh) - 128px); }
-    :host(.is-fixed) .cc__in { max-width: var(--page-col, none); }
+    <input #picker type="file" multiple hidden (change)="picked($any($event.target))" />
 
-    /* ---- where the mail goes, only when that is not the plain answer: one compact chip that opens the details. The
-            subject (with the person, when the mail goes to someone the chat does not answer by itself) is cut with an
-            ellipsis; the sender stands beside it only when it fits whole. */
-    .cc__top { display: flex; min-width: 0; }
-    .cc__line { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 26px; padding: 0 10px; border: 0;
-      border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600;
-      text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .cc__words { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-content: flex-start; column-gap: 6px; min-width: 0; height: 100%; overflow: hidden; line-height: 26px; }
-    .cc__subject { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
-    .cc__to { color: var(--ink); font-weight: 700; }
-    .cc__from { flex: none; white-space: nowrap; }
-    .cc__from::before { content: '·'; margin-right: 6px; }
-    .cc__line app-icon { flex: none; }
-    .cc__spin { animation: cc-spin .8s linear infinite; }
-    @keyframes cc-spin { to { transform: rotate(360deg); } }
-
-    /* ---- the details: subject, recipients, sender. A shadow at an edge says more rows wait there (the covers scroll
-            with the rows and hide it at the ends). */
-    .cc__details { display: grid; align-content: start; min-width: 0; max-height: calc(var(--ibx-vh, 100vh) * .3); overflow-y: auto; overscroll-behavior: contain;
-      border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(var(--surface) 30%, transparent) top / 100% 28px no-repeat local,
-      linear-gradient(transparent, var(--surface) 70%) bottom / 100% 28px no-repeat local,
-      linear-gradient(color-mix(in srgb, var(--ink) 12%, transparent), transparent) top / 100% 10px no-repeat scroll,
-      linear-gradient(transparent, color-mix(in srgb, var(--ink) 12%, transparent)) bottom / 100% 10px no-repeat scroll, var(--surface); }
-    .cc__d { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 4px 12px; border-top: 1px solid var(--line); cursor: text; }
-    .cc__d:first-child { border-top: 0; }
-    .cc__dl { flex: none; width: 70px; padding-top: 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
-    .cc__plain { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; outline: none; }
-    /* A choice (Onderwerp, Van): the chosen value as text that ends in an ellipsis when it is long (a select cannot),
-       the native list lying invisibly over the whole row's value; 16 px in it, so a phone does not zoom. */
-    .cc__pick { position: relative; display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; height: 30px; color: var(--ink); font-size: 13.5px; cursor: pointer; }
-    .cc__pick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cc__pick app-icon { flex: none; color: var(--muted); }
-    .cc__pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font: inherit; font-size: 16px; cursor: pointer; }
-    .cc__pick:has(select:focus-visible) { border-radius: 6px; outline: 2px solid var(--rose); outline-offset: 2px; }
-    .cc__chips { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; padding: 2px 0; }
-    /* A long address keeps to one line (cut at its end), with room beside it for the field. */
-    .cc__chip { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: calc(100% - 30px); min-height: 26px; padding: 0 3px 0 10px; border-radius: 999px;
-      background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--ink); font-size: 12.5px; font-weight: 600; }
-    .cc__chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cc__chip button, .cc__file button { display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
-      background: transparent; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
-    /* Beside a chip the field stays small until it is typed in: the row is one line high while nothing is typed. */
-    .cc__address { flex: 1 1 24px; min-width: 24px; height: 26px; }
-    .cc__address:only-child, .cc__address:focus, .cc__address.is-wrong { flex-basis: 120px; min-width: min(120px, 100%); }
-    .cc__address.is-wrong { color: var(--danger); }
-
-    /* ---- what Claude is doing, what it replaced, the files */
-    .cc__status { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 4px; color: var(--rose-dark); font-size: 12.5px; font-weight: 650; }
-    .cc__aside { display: grid; gap: 2px; min-width: 0; padding: 6px 8px 8px 12px; overflow-y: auto; border-radius: 14px; background: color-mix(in srgb, var(--rose) 7%, var(--surface));
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rose) 18%, transparent); }
-    .cc__aside-head { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--rose-dark); font-size: 11.5px; font-weight: 720; }
-    .cc__aside-label { flex: 1; min-width: 0; }
-    .cc__aside-btn { position: relative; flex: none; height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface); color: var(--rose-dark);
-      font: inherit; font-weight: 700; cursor: pointer; }
-    .cc__x { position: relative; display: grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
-    .cc__aside-text { max-height: 64px; margin: 0; overflow-y: auto; color: var(--ink-2); font-size: 13px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; outline: none; }
-    /* The files: one row above the field that scrolls sideways inside itself (no bar), its end fading out; a file is
-       never wider than the row. Room at the row's end lets the last file scroll clear of the fade. */
-    .cc__files { display: flex; gap: 6px; margin: 0; padding: 3px 0; list-style: none; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none;
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
-    .cc__files::-webkit-scrollbar { display: none; }
-    .cc__files::after { content: ''; flex: none; width: 10px; }
-    .cc__file { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--line);
-      border-radius: 9px; background: var(--surface); color: var(--ink-2); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-    .cc__file > app-icon { flex: none; color: var(--muted); }
-    .cc__file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .cc__fn--short { display: none; }
-    .cc__file-size { flex: none; color: var(--muted); font-weight: 500; }
-
-    /* ---- the row: "+", the text, Vertaal, send (send always at its end) */
-    .cc__row { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
-    .cc__round { position: relative; display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
-      background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--ink-2); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .cc__send { background: var(--rose); color: #fff; }
-    .cc__send:disabled { background: color-mix(in srgb, var(--ink) 9%, var(--surface)); color: var(--muted-2); cursor: default; }
-    /* Vertaal: a round globe with the language's code under it, beside send. */
-    .cc__tr { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
-      border: 0; border-radius: 50%; background: var(--rose-soft); color: var(--rose-dark); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .cc__tr:disabled { opacity: .6; cursor: progress; }
-    .cc__code { margin-top: 1px; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; line-height: 1; }
-    /* Five lines at most, then the text scrolls (three on a short screen, two with the details open there). */
-    .cc__field { display: block; flex: 1; min-width: 0; min-height: 36px; max-height: 116px; padding: 7px 14px; border: 1px solid var(--line-strong);
-      border-radius: 18px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14.5px; line-height: 20px; resize: none; outline: none; overflow-y: auto; }
-    .cc__field:focus { border-color: var(--rose); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 16%, transparent); }
-    .cc__field:read-only { color: var(--ink-2); }
-    :host(.is-short) .cc__field { max-height: 76px; }
-    :host(.is-short.is-open) .cc__field { max-height: 56px; }
-    :host(.is-drop) .cc__field { border-color: var(--rose); border-style: dashed; background: var(--rose-soft); }
-    .cc__line:focus-visible, .cc__tr:focus-visible, .cc__round:focus-visible, .cc__aside-btn:focus-visible, .cc__x:focus-visible, .cc__chip button:focus-visible,
-    .cc__file button:focus-visible, .cc__aside-text:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
-    @media (hover: hover) {
-      .cc__line:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink-2); }
-      .cc__tr:not(:disabled):hover { background: color-mix(in srgb, var(--rose) 20%, var(--surface)); }
-      .cc__round:not(.cc__send):hover { background: color-mix(in srgb, var(--ink) 11%, var(--surface)); color: var(--ink); }
-      .cc__send:not(:disabled):hover { background: var(--rose-dark); }
-      .cc__chip button:hover, .cc__file button:hover, .cc__x:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
-    }
-
-    /* ---- phone: 16 px fields, 44 px rows and targets (a small control reaches 44 through its ::after; the look stays) */
-    :host(.is-phone) .cc { padding-bottom: calc(4px + var(--ibx-safe-b, 0px)); }
-    :host(.is-phone.is-fixed) .cc { padding-bottom: calc(4px + var(--ibx-safe-b, var(--safe-b, 0px))); }
-    :host(.is-phone) .cc__line { height: 30px; padding: 0 12px; font-size: 13.5px; }
-    :host(.is-phone) .cc__words { line-height: 30px; }
-    :host(.is-phone) .cc__line::after { content: ''; position: absolute; inset: -7px 0; }
-    :host(.is-phone) .cc__tr::after { content: ''; position: absolute; inset: -4px; }
-    :host(.is-phone) .cc__code { font-size: 10px; }
-    :host(.is-phone) .cc__d { align-items: center; min-height: 44px; padding: 6px 12px; }
-    :host(.is-phone) .cc__dl { width: 84px; padding-top: 0; font-size: 15px; }
-    :host(.is-phone) .cc__plain, :host(.is-phone) .cc__pick { height: 32px; font-size: 16px; }
-    :host(.is-phone) .cc__chip { min-height: 32px; font-size: 14px; }
-    :host(.is-phone) .cc__chip button, :host(.is-phone) .cc__file button { position: relative; width: 30px; height: 30px; font-size: 19px; }
-    :host(.is-phone) .cc__chip button::after, :host(.is-phone) .cc__file button::after { content: ''; position: absolute; inset: -7px; }
-    :host(.is-phone) .cc__address { height: 32px; }
-    :host(.is-phone) .cc__status { font-size: 14px; }
-    :host(.is-phone) .cc__aside-head { min-height: 30px; font-size: 13px; }
-    :host(.is-phone) .cc__aside-btn { height: 30px; padding: 0 12px; }
-    :host(.is-phone) .cc__x { width: 30px; height: 30px; }
-    :host(.is-phone) .cc__aside-btn::after { content: ''; position: absolute; inset: -7px -4px; }
-    :host(.is-phone) .cc__x::after { content: ''; position: absolute; inset: -7px; }
-    :host(.is-phone) .cc__file { height: 38px; font-size: 14px; }
-    :host(.is-phone) .cc__round { width: 44px; height: 44px; }
-    :host(.is-phone) .cc__field { min-height: 44px; max-height: 132px; padding: 10px 16px; border-radius: 22px; font-size: 16px; line-height: 22px; }
-    :host(.is-phone.is-short) .cc__field { max-height: 88px; }
-    :host(.is-phone.is-short.is-open) .cc__field { max-height: 66px; }
-    /* Claude's strip is one line on a phone (the label, the start of the text, its buttons); a tap on the text opens it
-       under them, at most 88 px high. */
-    :host(.is-phone) .cc__aside { grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; padding: 2px 4px 2px 12px; }
-    :host(.is-phone) .cc__aside-head { display: contents; }
-    :host(.is-phone) .cc__aside-label { grid-area: 1 / 1; }
-    :host(.is-phone) .cc__aside-text { grid-area: 1 / 2; max-height: none; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-    :host(.is-phone) .cc__aside-btn { grid-area: 1 / 3; }
-    :host(.is-phone) .cc__x { grid-area: 1 / 4; }
-    :host(.is-phone) .cc__aside.is-open .cc__aside-text { grid-area: 2 / 1 / 3 / 5; max-height: 88px; padding: 2px 0 6px; overflow-y: auto; white-space: pre-line; }
-
-    /* ---- a narrow column (the Duo's chat beside the list, a folded phone): file names cut shorter; Aan, Van and Cc keep a
-            short label and the field beside a chip takes no room until it is typed in (a tap on the row puts the cursor
-            there), so the addresses and the sender get the width; a subject takes a line of its own under its label,
-            and the details a little more height, so all four rows still stand in view. */
-    @container cc-bar (max-width: 359.98px) {
-      .cc__fn--long { display: none; }
-      .cc__fn--short { display: inline; }
-      :host .cc__details { max-height: calc(var(--ibx-vh, 100vh) * .36); }
-      :host .cc__d, :host(.is-phone) .cc__d { gap: 8px; }
-      :host .cc__dl, :host(.is-phone) .cc__dl { width: 2.3em; }
-      :host .cc__d--subject, :host(.is-phone) .cc__d--subject { display: grid; gap: 0; }
-      :host .cc__d--subject .cc__dl, :host(.is-phone) .cc__d--subject .cc__dl { width: auto; padding-top: 4px; }
-      :host .cc__chip { max-width: calc(100% - 6px); }
-      :host .cc__chip + .cc__address:not(:focus):not(.is-wrong) { flex-basis: 0; min-width: 0; }
-    }
-
-    /* ---- a short screen (a phone held sideways, a keyboard up): the bar leaves the chat room; the details may take a
-            little more of the height, as the field takes less. */
-    :host(.is-short) .cc__details { max-height: calc(var(--ibx-vh, 100vh) * .42); }
+    <ng-template #detailsSheet><app-composer-details [bar]="this" /></ng-template>
+    <ng-template #dutchSheet><p class="mc-dutch">{{ aside()?.text }}</p></ng-template>
   `,
 })
 export class ChatComposer {
@@ -425,18 +215,29 @@ export class ChatComposer {
   private readonly crm = inject(CrmApi);
   private readonly ui = inject(Ui);
   private readonly drafts = inject(ChatDrafts);
-  /** LEGACY r9 (web-architecture 11.2): every send goes through the outbox from wave 1 on; web-composer rewrites the bar. */
   private readonly outbox = inject(MailOutbox);
+  private readonly store = inject(MailStore);
+  readonly layout = inject(MailLayout);
+  private readonly prefs = inject(MailPrefs);
+  private readonly overlay = inject(MailOverlay);
+  private readonly viewport = inject(MailViewport);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The sends this bar handed to the outbox: `sent` is still emitted when one settles (until web-proof). */
   private readonly handed = new Set<string>();
+  /** What a send of this bar answered (its reply bar, the conversation it went into): undo and "Bewerken" bring them back. */
+  private readonly sentWith = new Map<string, { reply: ComposerReply | null; held: ChatSubject | null }>();
   private readonly injector = inject(Injector);
-  private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
+  private readonly shape = viewChild<ElementRef<HTMLElement>>('shape');
+  private readonly plus = viewChild<ElementRef<HTMLElement>>('plus');
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
+  private readonly subjectField = viewChild<ElementRef<HTMLInputElement>>('subjectField');
+  private readonly detailsSheet = viewChild.required<TemplateRef<unknown>>('detailsSheet');
+  private readonly dutchSheet = viewChild.required<TemplateRef<unknown>>('dutchSheet');
 
   /** The chat being written in: its conversations, senders and language. */
   readonly detail = input.required<ChatDetail>();
-  /** The bar is fixed to the window's foot (a phone whose page scrolls); otherwise it sticks to the foot of its pane. */
+  /** @deprecated round 9: ignored (the row floats at the foot of its pane in every layout). */
   readonly fixed = input(false);
   /** The server has a key for Claude: Vertaal and the concept are offered. */
   readonly ai = input(false);
@@ -447,7 +248,7 @@ export class ChatComposer {
   readonly asides = input(true);
   /** The other side's language (two letters): the chat's own, else what their mails read as; null while nobody can tell. */
   readonly language = input<string | null>(null);
-  /** Little height on screen (a phone held sideways, a keyboard up): the bar keeps lower caps. */
+  /** @deprecated round 9: ignored (compact and the keyboard come from the shell's attributes). */
   readonly short = input(false);
   /**
    * The mail left: the chat it was written in, and what the server made of it (the chat's row afterwards, the mail itself).
@@ -456,15 +257,16 @@ export class ChatComposer {
   readonly sent = output<{ asked: ChatKey; result: ChatSendResult }>();
   readonly note = output<void>();
   readonly task = output<void>();
-  /** The bar's height in px, each time it changed: the chat keeps its last mail clear of it. */
+  /** @deprecated round 9: the chat's own observer reads the row's height. LEGACY r9: still emitted for round 8's chat. */
   readonly resized = output<number>();
 
-  readonly phone = computed(() => !this.desktop.active());
+  readonly desk = computed(() => this.desktop.active());
   readonly body = signal('');
   readonly target = signal<number | 'new' | null>(null);
   readonly subject = signal('');
-  private readonly toOverride = signal<string[] | null>(null);
-  private readonly ccOverride = signal<string[] | null>(null);
+  readonly toOverride = signal<string[] | null>(null);
+  readonly ccOverride = signal<string[] | null>(null);
+  readonly bccList = signal<string[]>([]);
   readonly fromOverride = signal<string | null>(null);
   private readonly lang = signal<string | null>(null);
   /**
@@ -474,25 +276,31 @@ export class ChatComposer {
    */
   private readonly pick = signal<string | null>(null);
   readonly aside = signal<ComposerAside | null>(null);
-  /** Claude's strip opened whole (on a phone it is one line until its text is tapped). */
-  readonly asideOpen = signal(false);
+  /** Round 9: the one mail this answer is written to (a bubble's "Beantwoorden"); its reply bar stands in the field. */
+  readonly reply = signal<ComposerReply | null>(null);
   readonly toText = signal('');
   readonly ccText = signal('');
+  readonly bccText = signal('');
   readonly files = signal<File[]>([]);
-  readonly open = signal(false);
-  readonly sending = signal(false);
+  /** Names of files a stored draft held: a File cannot be stored, so they have to be added again after a reload. */
+  readonly lost = signal<string[]>([]);
   readonly dropping = signal(false);
   /** What Claude is doing for this text; null when nothing. */
   readonly busy = signal<'translate' | 'draft' | 'template' | null>(null);
-  /** The translation while it streams in: shown in the field, the own text kept until it is whole. */
+  /** The translation while it streams in (and Claude's concept while it is written in): shown in the field. */
   readonly stream = signal<string | null>(null);
-  /** false: closed; null: the phone's sheet; a point: the desk popover. */
-  readonly plusMenu = signal<MenuPoint | null | false>(false);
-  readonly templateMenu = signal<MenuPoint | null | false>(false);
-  readonly languageMenu = signal<MenuPoint | null | false>(false);
+  /** The folded accessory lines are all shown (a press on "+N" or on the folded files line). */
+  readonly expanded = signal(false);
+  /** The height in sight (the visual viewport): the accessory lines give way when it is short. */
+  private readonly room = signal(typeof window === 'undefined' ? 900 : window.visualViewport?.height ?? window.innerHeight);
 
   private readonly key = computed(() => this.detail().chat.key);
   readonly subjects = computed<ChatSubject[]>(() => this.detail().subjects ?? []);
+  /** The newest conversation's last mail is older than 30 days: the bar starts a new subject by itself (D5). */
+  private readonly stale = computed(() => {
+    const newest = this.subjects()[0];
+    return !!newest && Date.now() - Date.parse(newest.lastMessageAt) > STALE_MS;
+  });
   /** The conversation the answer was last going into, as the chat listed it: kept for when it leaves that list. */
   private readonly held = signal<ChatSubject | null>(null, { equal: (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b) });
   /** The conversation the chat's own list gives for the target: the one chosen, else the newest; null when the list has none. */
@@ -505,11 +313,13 @@ export class ChatComposer {
   /**
    * The conversation the answer goes into; null writes a new one. One that left the chat's list while the answer was
    * being written (its mail was linked to a relation meanwhile, or it fell out of the twenty newest) stays the one:
-   * the answer never slides into another conversation, or out as a new one, by itself.
+   * the answer never slides into another conversation, or out as a new one, by itself. Round 9 (D5): when the chat's
+   * newest conversation is older than 30 days and nothing was chosen, the answer is a new subject.
    */
   readonly targetSubject = computed<ChatSubject | null>(() => {
     const target = this.target();
     if (target === 'new') return null;
+    if (target === null && this.stale()) return null;
     const listed = this.listed();
     if (listed) return listed;
     const held = this.held();
@@ -537,9 +347,9 @@ export class ChatComposer {
   });
   readonly to = computed(() => this.toOverride() ?? this.defaultTo());
   /**
-   * Who the mail goes to, in the folded line, only when that is not whom the chat answers by itself (the people of its
-   * newest conversation): a person picked on a relation's card, recipients changed by hand, a conversation that left
-   * the chat. The answer never goes to someone the writer does not see named. Their name when the mail gave one.
+   * Who the mail goes to, only when that is not whom the chat answers by itself (the people of its newest
+   * conversation): a person picked on a relation's card, recipients changed by hand, a conversation that left the
+   * chat. The answer never goes to someone the writer does not see named. Their name when the mail gave one.
    */
   readonly lineTo = computed<string | null>(() => {
     const to = this.to();
@@ -547,18 +357,19 @@ export class ChatComposer {
     const newest = this.subjects()[0];
     const usual = new Set((newest ? newest.to.map((address) => address.email) : this.chatTo()).map((email) => email.toLocaleLowerCase('en')));
     if (to.length === usual.size && to.every((email) => usual.has(email.toLocaleLowerCase('en')))) return null;
-    const known = [...(this.detail().emails ?? []), ...this.choices().flatMap((entry) => [...entry.to, ...entry.cc])];
-    const first = to[0].toLocaleLowerCase('en');
-    const named = known.find((address) => address.email.toLocaleLowerCase('en') === first && !!address.name?.trim() && address.name.trim().toLocaleLowerCase('en') !== first);
-    const name = named?.name?.trim() || to[0];
+    const name = this.nameOf(to[0]);
     return to.length > 1 ? `${name} +${to.length - 1}` : name;
   });
   readonly cc = computed(() => this.ccOverride() ?? this.targetSubject()?.cc.map((address) => address.email) ?? []);
+  readonly bcc = this.bccList.asReadonly();
   /** Text left in a field that is not an address: it is shown red and holds the send back. */
   readonly toWrong = computed(() => !!this.toText().trim() && !validAddress(this.toText()));
   readonly ccWrong = computed(() => !!this.ccText().trim() && !validAddress(this.ccText()));
+  readonly bccWrong = computed(() => !!this.bccText().trim() && !validAddress(this.bccText()));
   /** The words in an empty Aan: the server knows the relation's address, or someone took every address away. */
   readonly toHint = computed(() => (this.toOverride() ? 'Typ een adres' : 'Het adres van de relatie'));
+  /** Bcc goes only through the server's outbox (the old call has none). */
+  readonly canBcc = computed(() => this.store.can('outbox'));
 
   /** The addresses this mail can leave from: an answer stays in its conversation's mailbox. */
   readonly fromOptions = computed<ChatSender[]>(() => {
@@ -578,31 +389,57 @@ export class ChatComposer {
     const chosen = this.fromOverride();
     return (chosen ? this.fromOptions().find((sender) => senderId(sender) === chosen) : undefined) ?? this.usualFrom();
   });
-  /** The sender in the folded line: only when there is a choice (a mailbox with aliases); the details name it always. */
-  readonly fromShown = computed(() => (this.fromOptions().length > 1 ? this.from() : null));
   /** A sender chosen by hand that is not the one the mail would leave from by itself. */
-  private readonly fromByHand = computed(() => {
+  readonly fromByHand = computed(() => {
     const chosen = this.fromOverride();
     const usual = this.usualFrom();
     return chosen !== null && (!usual || senderId(usual) !== chosen);
   });
-  /**
-   * Where the mail goes stands above the text only when it is not the plain answer to the chat (round 8: one row at
-   * rest): a person picked or recipients changed (lineTo), a new subject, a sender chosen by hand; and while the
-   * details are open. Otherwise the "+" opens them ("Onderwerp en ontvangers").
-   */
-  readonly lineShown = computed(() => this.open() || this.lineTo() !== null || this.isNew() || this.fromByHand());
 
-  readonly lineSubject = computed(() => {
-    const subject = this.targetSubject();
-    if (subject) return replySubject(subject.subject);
-    return this.subject().trim() || (this.choices().length ? 'Nieuw onderwerp' : 'Nieuw bericht');
+  /**
+   * The recipients line (D6): the send reaches more than one address, has a Cc or Bcc, is the first mail to an address
+   * (the chat has no conversation yet, or the address was never written to in it), goes to someone the chat does not
+   * answer by itself, or leaves from a sender chosen by hand. Never for a plain one-to-one answer.
+   */
+  readonly rcptShown = computed(() => {
+    const to = this.to();
+    const cc = this.cc();
+    if (to.length + cc.length > 1 || cc.length || this.bcc().length) return true;
+    if (this.lineTo() !== null || this.fromByHand()) return true;
+    if (!to.length) return this.isNew() && !this.chatTo().length;
+    if (!this.subjects().length) return true;
+    const known = new Set(this.subjects().flatMap((entry) => [...entry.to, ...entry.cc]).map((address) => address.email.toLocaleLowerCase('en')));
+    return to.some((email) => !known.has(email.toLocaleLowerCase('en')));
   });
-  /** What the Onderwerp choice shows: the conversation's subject (its time only in the list), or a new subject. */
+  /** "Aan Ines, Rick +1 · cc Mirjam · van verkoop@" */
+  readonly rcptWords = computed(() => {
+    const names = (list: readonly string[], most: number): string =>
+      list.length > most ? `${list.slice(0, most).map((email) => this.firstName(email)).join(', ')} +${list.length - most}` : list.map((email) => this.firstName(email)).join(', ');
+    const to = this.to();
+    const parts = [to.length ? `Aan ${names(to, 2)}` : `Aan ${this.toOverride() ? '(niemand)' : 'de relatie'}`];
+    if (this.cc().length) parts.push(`cc ${names(this.cc(), 1)}`);
+    if (this.bcc().length) parts.push(`bcc ${names(this.bcc(), 1)}`);
+    const from = this.from();
+    if (from && (this.fromByHand() || this.isNew())) parts.push(`van ${from.email.split('@')[0]}@`);
+    return parts.join(' · ');
+  });
+  /** The conversation's subject as the details show it. */
   readonly chosenSubject = computed(() => {
     const subject = this.targetSubject();
-    return subject ? (subject.subject ?? '').trim() || '(geen onderwerp)' : 'Nieuw onderwerp';
+    return subject ? bareSubject(subject.subject) || '(geen onderwerp)' : 'Nieuw onderwerp';
   });
+  /** Where the answer goes, in the field until something is typed (D5). */
+  readonly placeholder = computed(() => {
+    const name = this.detail().chat.name?.trim() ?? '';
+    const subject = this.targetSubject();
+    if (subject) {
+      const bare = bareSubject(subject.subject);
+      return bare ? `Antwoord: ${bare}` : name ? `Antwoord aan ${name}` : 'Antwoord';
+    }
+    if (this.target() === null && this.stale()) return name ? `Nieuw bericht aan ${name}` : 'Nieuw bericht';
+    return name ? `Bericht aan ${name}` : 'Bericht';
+  });
+
   /** The other side's language, else the chat's: a template is put in it, and Vertaal goes straight to it. */
   private readonly theirs = computed(() => (this.language() ?? this.detail().chat.language)?.toLowerCase() || null);
   /** The language Vertaal goes straight to; null asks first (not known, or Dutch). */
@@ -610,42 +447,114 @@ export class ChatComposer {
     const language = this.theirs();
     return language && language !== 'nl' ? language : null;
   });
-  readonly targetCode = computed(() => (this.chatLanguage() ?? this.lang())?.toUpperCase() ?? null);
   readonly translateTitle = computed(() => {
     const name = chatLanguageName(this.chatLanguage());
-    return name ? `Je tekst in het ${name}` : 'Je tekst in een andere taal';
+    return name ? `Vertaal naar het ${name}` : 'Vertaal naar een andere taal';
   });
-  readonly status = computed(() => (this.busy() === 'draft' ? 'Claude schrijft een concept' : this.busy() === 'template' ? 'Het sjabloon wordt klaargezet' : null));
+  /** The globe inside the field's end: with text, with Claude, in a chat that is not Dutch (unknown asks which language). */
+  readonly globe = computed(() => this.ai() && !!this.body().trim() && this.theirs() !== 'nl');
+  /** The translation or Claude line. */
+  readonly trLine = computed<TrLine | null>(() => {
+    const busy = this.busy();
+    if (busy === 'draft') return { busy: true, lead: 'Claude schrijft…', actions: [] };
+    if (busy === 'translate') return { busy: true, lead: `Vertalen naar het ${chatLanguageName(this.chatLanguage() ?? this.lang()) ?? 'andere taal'}…`, actions: [] };
+    if (busy === 'template') return { busy: true, lead: 'Sjabloon klaarzetten…', actions: [] };
+    const aside = this.aside();
+    if (!aside) return null;
+    const kind = aside.kind ?? (aside.back === 'Terugzetten' ? 'translated' : 'concept');
+    if (kind === 'translated') {
+      const name = chatLanguageName(aside.language ?? this.chatLanguage() ?? this.lang());
+      return { busy: false, lead: name ? `Vertaald naar ${name}` : 'Vertaald', actions: aside.restore !== null ? [{ id: 'restore', label: 'je tekst' }] : [] };
+    }
+    const actions: TrLine['actions'] = [];
+    if (aside.label !== 'Je tekst') actions.push({ id: 'dutch', label: 'in het Nederlands' });
+    if (aside.restore !== null) actions.push({ id: 'restore', label: 'je tekst' });
+    return { busy: false, lead: 'Concept van Claude', actions };
+  });
+  /** A mail to answer with an incoming mail in it: Claude can write a concept (D9). */
+  private readonly answerable = computed(() => {
+    const subject = this.targetSubject();
+    if (!subject) return false;
+    const mails = this.detail().messages.filter((mail) => mail.threadId === subject.threadId);
+    return !mails.length || mails.some((mail) => mail.direction === 'IN');
+  });
+  /** The round button: Send with text or files, Claude's concept on an empty field, stop while Claude writes, else none. */
+  readonly go = computed<'send' | 'claude' | 'stop' | 'none'>(() => {
+    if (this.busy() !== null) return 'stop';
+    if (this.body().trim() || this.files().length) return 'send';
+    return this.ai() && this.answerable() ? 'claude' : 'none';
+  });
+  readonly goLabel = computed(() => ({ send: 'Versturen', claude: 'Concept van Claude', stop: 'Stoppen', none: '' })[this.go()]);
+  readonly goTitle = computed(() => {
+    if (this.go() !== 'send') return this.goLabel();
+    if (!this.layout.pointer()) return 'Versturen';
+    const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    return this.prefs.enterSends() ? 'Versturen (Enter)' : `Versturen (${mac ? '⌘' : 'Ctrl'} Enter)`;
+  });
   readonly canSend = computed(() => {
-    if (this.sending() || this.busy() !== null || this.toWrong() || this.ccWrong()) return false;
+    if (this.busy() !== null || this.toWrong() || this.ccWrong() || this.bccWrong()) return false;
     if (!this.body().trim() && this.files().length === 0) return false;
     const to = this.toOverride();
     return to === null || to.length > 0 || validAddress(this.toText());
   });
 
+  /** The tray's tiles; a picture's object URL is made once here and revoked when its file leaves the tray (effect below). */
+  readonly tiles = computed<Tile[]>(() => this.files().map((file) => {
+    const dot = file.name.lastIndexOf('.');
+    const ext = dot > 0 ? file.name.slice(dot + 1, dot + 5).toUpperCase() : '';
+    let url = this.urls.get(file) ?? null;
+    if (!url && PICTURE_TYPES.has(file.type) && typeof URL.createObjectURL === 'function') {
+      url = URL.createObjectURL(file);
+      this.urls.set(file, url);
+    }
+    return { file, name: file.name, ext, size: formatBytes(file.size), url, pdf: ext === 'PDF' || file.type === 'application/pdf' };
+  }));
+  readonly filesWords = computed(() => {
+    const files = this.files();
+    return `${files.length} ${files.length === 1 ? 'bestand' : 'bestanden'} · ${formatBytes(files.reduce((sum, file) => sum + file.size, 0))}`;
+  });
+  readonly lostWords = computed(() => {
+    const lost = this.lost();
+    return lost.length === 1 ? `Bijlage opnieuw toevoegen: ${lost[0]}` : `${lost.length} bijlagen opnieuw toevoegen`;
+  });
+  /** The accessory lines that show, in their order; the ones that gave way (folded sideways at most two show). */
+  readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean }>(() => {
+    const all: Accessory[] = [];
+    if (this.reply()) all.push('reply');
+    if (this.rcptShown()) all.push('rcpt');
+    if (this.files().length || this.lost().length) all.push('files');
+    if (this.trLine()) all.push('tr');
+    if (this.expanded() || all.length === 0) return { shown: all, hidden: 0, foldFiles: false };
+    const desk = this.desk();
+    const compact = this.layout.state() === 'compact';
+    const keyboard = this.viewport.keyboard();
+    const heights: Record<Accessory, number> = { reply: desk ? 44 : 48, rcpt: desk ? 36 : 40, files: 72, tr: desk ? 36 : 40 };
+    const head = compact && keyboard ? 0 : desk ? 60 : 48;
+    const budget = this.room() - head - 120 - 44 - (this.isNew() ? 40 : 0);
+    let shown = [...all];
+    let foldFiles = false;
+    const height = (): number => shown.reduce((sum, line) => sum + (line === 'files' && foldFiles ? heights.rcpt : heights[line]) + 4, 0);
+    const fits = (): boolean => shown.length <= (compact ? 2 : 4) && height() <= budget;
+    for (const line of [...GIVE_WAY, 'files' as const]) {
+      if (fits()) break;
+      if (!shown.includes(line)) continue;
+      if (line === 'files' && !foldFiles && this.files().length) foldFiles = true;
+      else shown = shown.filter((entry) => entry !== line);
+    }
+    return { shown, hidden: all.length - shown.length, foldFiles };
+  });
+
   private loadedKey: ChatKey | null = null;
-  /** Counts up with every chat: an answer from Claude for another chat is dropped. */
+  /** Counts up with every chat (and with a stop): an answer from Claude for another chat, or after a stop, is dropped. */
   private version = 0;
   private destroyed = false;
-  /** Where the "+" stands: its menu opens above it, and so does the list of templates chosen from that menu. */
-  private plusRect: DOMRect | null = null;
+  private detailsRef: MailSheetRef | null = null;
+  /** What the details were opened from: their popover stays above it. */
+  private anchorEl: Element | null = null;
+  /** Object URLs of the tray's pictures, revoked when their tile goes. */
+  private readonly urls = new Map<File, string>();
 
   constructor() {
-    /* The field is as tall as what stands in it, measured once that is drawn: typed, put in from outside (a template,
-       a concept, a draft of another chat) or streaming in from Claude. The other rows (the details, the files,
-       Claude's strip) take part of the bar's height away. */
-    afterRenderEffect(() => {
-      this.stream();
-      this.body();
-      this.open();
-      this.files();
-      this.aside();
-      this.asideOpen();
-      this.status();
-      this.lineShown();
-      this.short();
-      this.grow();
-    });
     /* A chat brings its own start: what was being written there, else an empty bar that follows the chat's defaults. */
     effect(() => {
       const key = this.key();
@@ -660,31 +569,28 @@ export class ChatComposer {
         this.subject.set(draft?.subject ?? '');
         this.toOverride.set(draft?.to ?? null);
         this.ccOverride.set(draft?.cc ?? null);
+        this.bccList.set(draft?.bcc ?? []);
         this.fromOverride.set(draft?.from ?? null);
         this.lang.set(draft?.lang ?? null);
         this.aside.set(draft?.aside ?? null);
         this.pick.set(draft?.picked ?? null);
+        this.reply.set(draft?.reply ?? null);
+        const files = this.drafts.filesOf(key);
+        this.files.set([...files]);
+        this.lost.set(files.length ? [] : [...(draft?.fileNames ?? [])]);
         this.toText.set('');
         this.ccText.set('');
-        this.files.set([]);
-        this.open.set(false);
+        this.bccText.set('');
         this.busy.set(null);
         this.stream.set(null);
-        this.sending.set(false);
-        this.plusMenu.set(false);
-        this.templateMenu.set(false);
-        this.languageMenu.set(false);
+        this.expanded.set(false);
+        this.detailsRef?.close();
       });
     });
     /* The conversation the target comes to in the chat's list is remembered, for when it leaves that list. */
     effect(() => {
       const listed = this.listed();
       if (listed) untracked(() => this.held.set(listed));
-    });
-    /* Another strip from Claude (or none) starts folded. */
-    effect(() => {
-      this.aside();
-      untracked(() => this.asideOpen.set(false));
     });
     /* Newer mail lets go of a pick that nothing was written under yet: the bar answers as the chat does by itself
        (someone picked on the card an hour ago must not get the answer to another person's new mail). */
@@ -701,54 +607,95 @@ export class ChatComposer {
         this.ccOverride.set(null);
       });
     });
-    /* Whatever is typed is kept at once: switching chat and coming back loses nothing. */
+    /* Whatever is typed is kept at once: switching chat and coming back loses nothing (the device keeps it, 400 ms later). */
     effect(() => {
       const draft = this.snapshot();
       const key = untracked(() => this.key());
       if (key !== this.loadedKey) return;
       untracked(() => this.keep(key, draft));
     });
-    /* The bar's height (a line more of text, the details open, a file) goes up to the chat, which keeps its newest mail
-       clear of it. When the height in sight changes (a keyboard, a turn) the field keeps within what the bar may take. */
-    let observer: ResizeObserver | null = null;
-    let frame = 0;
-    const regrow = (): void => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { if (!this.destroyed) this.grow(); });
-    };
-    afterNextRender(() => {
-      window.visualViewport?.addEventListener('resize', regrow);
-      const bar = this.bar()?.nativeElement;
-      if (!bar || typeof ResizeObserver === 'undefined') return;
-      let last = -1;
-      observer = new ResizeObserver(() => {
-        const height = Math.round(bar.getBoundingClientRect().height);
-        if (height === last) return;
-        last = height;
-        this.resized.emit(height);
-        regrow();
-      });
-      observer.observe(bar);
+    /* The files of the bar stay with the chat in memory (a reload loses them: ChatDrafts.unsaved). */
+    effect(() => {
+      const files = this.files();
+      const key = untracked(() => this.key());
+      if (key !== this.loadedKey) return;
+      untracked(() => this.drafts.setFiles(key, files));
+    });
+    /* A picture in the tray shows itself (an object URL of the local file, made by `tiles`): revoked when its tile goes. */
+    effect(() => {
+      const files = new Set(this.files());
+      for (const [file, url] of this.urls) {
+        if (!files.has(file)) {
+          URL.revokeObjectURL(url);
+          this.urls.delete(file);
+        }
+      }
     });
     /* LEGACY r9: a send of this bar settled in the outbox: the old `sent` still tells the chat (today's mailSent merge). */
     effect(() => {
       const settled = this.outbox.settled();
       if (!settled || !this.handed.has(settled.clientId)) return;
       this.handed.delete(settled.clientId);
+      this.sentWith.delete(settled.clientId);
       untracked(() => { if (!this.destroyed) this.sent.emit({ asked: settled.asked, result: settled.result }); });
     });
-    /* Files in the bar would be lost by a reload: the shell holds the newer build back while there are any. */
+    /* A send that came back (refused before anything was stored, or an undo that reached the server late): its text is
+       back in the field of its chat, with the server's sentence; recipients that need a look open the details. */
+    let seenReturn = untracked(() => this.outbox.returned());
     effect(() => {
-      const held = this.files().length > 0;
-      untracked(() => this.drafts.holdFiles(held));
+      const back = this.outbox.returned();
+      if (!back || back === seenReturn) return;
+      seenReturn = back;
+      untracked(() => {
+        if (back.entry.key !== this.key()) return;
+        this.takeBack(back.entry);
+        this.ui.toast(back.message, back.code === 'CANCELLED' ? 'ok' : 'err');
+        if (back.details) afterNextRender(() => this.openDetails(), { injector: this.injector });
+      });
     });
+    /* The height in sight: the accessory lines give way when it is short (a keyboard, a phone held sideways). */
+    let frame = 0;
+    const measure = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => this.room.set(window.visualViewport?.height ?? window.innerHeight));
+    };
+    let observer: ResizeObserver | null = null;
+    /* Where field-sizing is missing (older WebKit) the field grows by script, as round 8 did. */
+    const sizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
+    afterNextRender(() => {
+      window.visualViewport?.addEventListener('resize', measure);
+      window.addEventListener('resize', measure);
+      /* LEGACY r9: round 8's chat keeps its newest mail clear of the bar through `resized`; the new chat observes the row. */
+      if (typeof ResizeObserver !== 'undefined') {
+        let last = -1;
+        observer = new ResizeObserver(() => {
+          const height = Math.round(this.host.nativeElement.getBoundingClientRect().height);
+          if (height === last) return;
+          last = height;
+          this.resized.emit(height);
+        });
+        observer.observe(this.host.nativeElement);
+      }
+      this.legacyDrop();
+    });
+    if (!sizing) {
+      effect(() => {
+        this.stream();
+        this.body();
+        afterNextRender(() => this.grow(), { injector: this.injector });
+      });
+    }
     inject(DestroyRef).onDestroy(() => {
-      this.drafts.holdFiles(false);
       this.destroyed = true;
       this.version++;
-      observer?.disconnect();
-      window.visualViewport?.removeEventListener('resize', regrow);
       cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.visualViewport?.removeEventListener('resize', measure);
+      window.removeEventListener('resize', measure);
+      this.dropOff?.();
+      this.detailsRef?.close();
+      for (const url of this.urls.values()) URL.revokeObjectURL(url);
+      this.urls.clear();
     });
   }
 
@@ -830,11 +777,85 @@ export class ChatComposer {
     this.loadedKey = key;
   }
 
+  /**
+   * Answer one particular mail (a bubble's "Beantwoorden", a swipe, a double-click): the reply bar stands in the field
+   * and the send goes into that mail's conversation, answering that mail. Its recipients: the server's reply defaults
+   * when it has the outbox (be-contract 4.8), else the conversation's own. null closes the reply bar.
+   */
+  replyTo(mail: ChatMessage | null): void {
+    if (!mail) {
+      this.reply.set(null);
+      return;
+    }
+    const text = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim();
+    this.reply.set({ id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: text.slice(0, 140) });
+    if (!this.subjects().some((entry) => entry.threadId === mail.threadId)) this.held.set(this.subjectOf(mail));
+    /* Answering that mail: its conversation, also when a newer one comes in meanwhile. */
+    this.target.set(mail.threadId);
+    this.subject.set('');
+    this.toOverride.set(null);
+    this.ccOverride.set(null);
+    this.fromOverride.set(null);
+    this.pick.set(null);
+    if (this.store.can('outbox')) void this.replyDefaults(mail.id);
+    this.settle();
+  }
+
+  /** Files into the tray (the picker, a paste, a drop on the chat pane), within the 25 MB of a mail. */
+  addFiles(added: File[]): void {
+    if (!added.length) return;
+    const next = [...this.files(), ...added];
+    if (next.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENT_BYTES) {
+      this.ui.toast('Samen mogen de bijlagen hoogstens 25 MB zijn.', 'err');
+      return;
+    }
+    this.files.set(next);
+    this.lost.set([]);
+  }
+
+  /**
+   * A send comes back into the bar ("Ongedaan maken" within the hold, "Bewerken" of a failed one, a refusal): its text,
+   * subject, conversation, reply target, recipients, sender and files. Something typed meanwhile stays, under it. It is
+   * a new send from here on: the draft gets a new send id.
+   */
+  takeBack(entry: OutboxEntry): void {
+    const input = entry.input;
+    const kept = this.sentWith.get(entry.clientId);
+    this.handed.delete(entry.clientId);
+    this.sentWith.delete(entry.clientId);
+    const typed = this.body().trim();
+    this.body.set(typed && typed !== entry.body.trim() ? `${entry.body}\n\n${this.body()}` : entry.body);
+    if (input.threadId) {
+      if (kept?.held && kept.held.threadId === input.threadId) this.held.set(kept.held);
+      this.target.set(input.threadId);
+      this.subject.set('');
+    } else {
+      this.target.set('new');
+      this.subject.set(input.subject ?? entry.subject ?? '');
+    }
+    this.toOverride.set(input.to?.length ? [...input.to] : null);
+    this.ccOverride.set(input.cc?.length ? [...input.cc] : null);
+    this.bccList.set(input.bcc?.length ? [...input.bcc] : []);
+    const sender = input.from ? this.fromOptions().find((option) => option.email.toLowerCase() === input.from?.toLowerCase()) : undefined;
+    this.fromOverride.set(sender && sender !== this.usualFrom() ? senderId(sender) : null);
+    const mail = input.replyToMessageId ? this.detail().messages.find((message) => message.id === input.replyToMessageId) : undefined;
+    this.reply.set(kept?.reply ?? (mail ? { id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) } : null));
+    if (input.dutch?.trim()) {
+      this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated', language: this.chatLanguage() });
+    }
+    if (entry.files.length) this.files.update((files) => [...files, ...entry.files.filter((file) => !files.includes(file))]);
+    else if (entry.fileNames.length) this.lost.set([...entry.fileNames]);
+    this.drafts.renewClientId(input.key);
+    this.settle();
+  }
+
   /** What the bar holds now, as a draft. */
   private snapshot(): ChatDraft {
+    const files = this.files();
     return {
       body: this.body(), target: this.target(), held: this.held(), subject: this.subject(), to: this.toOverride(), cc: this.ccOverride(),
-      from: this.fromOverride(), lang: this.lang(), aside: this.aside(), picked: this.pick(),
+      from: this.fromOverride(), lang: this.lang(), aside: this.aside(), picked: this.pick(), bcc: this.bccList().length ? this.bccList() : null,
+      reply: this.reply(), fileNames: files.length ? files.map((file) => file.name) : this.lost(),
     };
   }
 
@@ -845,20 +866,26 @@ export class ChatComposer {
    */
   private keep(key: ChatKey, draft: ChatDraft): void {
     const own = draft.picked !== null && !draft.body.trim() ? { ...draft, target: null, held: null, subject: '', to: null, cc: null, picked: null } : draft;
-    const kept = !!own.body.trim() || !!own.subject.trim() || own.target !== null || !!own.to || !!own.cc || !!own.from || !!own.lang || !!own.aside;
+    const kept = !!own.body.trim() || !!own.subject.trim() || own.target !== null || !!own.to || !!own.cc || !!own.from || !!own.lang || !!own.aside
+      || !!own.bcc?.length || !!own.reply || !!own.fileNames?.length;
     if (kept) this.drafts.set(key, own);
     else this.drafts.clear(key);
   }
 
   /* ------------------------------------------------------------ words */
 
-  bytes(size: number): string {
-    return formatBytes(size);
+  /** A first name for an address: the name the chat knows for it ("Ines" of "Ines De Backer"), else the address. */
+  firstName(email: string): string {
+    const name = this.nameOf(email);
+    return name === email ? email : name.split(/\s+/)[0];
   }
 
-  /** A file's name cut in its middle to `most` characters, its extension kept (22 in a narrow bar, else 34: CSS picks). */
-  cut(name: string, most: number): string {
-    return middleCut(name, most);
+  /** The name the chat knows for an address, else the address. */
+  nameOf(email: string): string {
+    const lower = email.toLocaleLowerCase('en');
+    const known = [...(this.detail().emails ?? []), ...this.choices().flatMap((entry) => [...entry.to, ...entry.cc])];
+    const named = known.find((address) => address.email.toLocaleLowerCase('en') === lower && !!address.name?.trim() && address.name.trim().toLocaleLowerCase('en') !== lower);
+    return named?.name?.trim() || email;
   }
 
   idOf(sender: ChatSender): string {
@@ -866,31 +893,64 @@ export class ChatComposer {
   }
 
   /** A conversation in the Onderwerp list: its subject and when its newest mail came. */
-  subjectOption(entry: ChatSubject): string {
-    return [(entry.subject ?? '').trim() || '(geen onderwerp)', rowTime(entry.lastMessageAt, Date.now())].filter(Boolean).join(' · ');
+  subjectOption(entry: ChatSubject): { subject: string; when: string } {
+    return { subject: bareSubject(entry.subject) || '(geen onderwerp)', when: rowTime(entry.lastMessageAt, Date.now()) };
   }
 
   /* ------------------------------------------------------------ the details */
 
   /**
-   * Opens or folds the details. Folding leaves nothing behind that would hold the send back out of sight: half an
-   * address is dropped, and an Aan that was emptied follows the conversation again.
+   * The details (Aan, Cc, Bcc, Van, Onderwerp): a popover above the recipients line with a pointer, a half sheet on
+   * touch (MailOverlay). On touch the cursor stays in the text, so the keyboard stays up under the sheet. Closing leaves
+   * nothing behind that would hold the send back out of sight: half an address is taken in, an Aan emptied follows the
+   * conversation again.
    */
-  toggle(): void {
-    if (this.open()) {
-      this.commit('to');
-      this.commit('cc');
-      this.toText.set('');
-      this.ccText.set('');
+  openDetails(anchor?: Element | null): void {
+    if (this.detailsRef) return;
+    const field = this.field()?.nativeElement;
+    const typing = !!field && document.activeElement === field;
+    this.anchorEl = anchor ?? this.shape()?.nativeElement ?? null;
+    const ref = this.overlay.sheet(this.detailsSheet(), { mode: 'auto', anchor: this.anchorEl, title: 'Details', width: 360 });
+    this.detailsRef = ref;
+    if (typing && !this.layout.pointer()) requestAnimationFrame(() => requestAnimationFrame(() => field?.focus({ preventScroll: true })));
+    void ref.closed.then(() => {
+      if (this.detailsRef === ref) this.detailsRef = null;
+      for (const kind of ['to', 'cc', 'bcc'] as const) {
+        this.commit(kind);
+        this.textOf(kind).set('');
+      }
       if (this.toOverride()?.length === 0) this.toOverride.set(null);
-    }
-    this.open.update((open) => !open);
+    });
+  }
+
+  closeDetails(): void {
+    this.detailsRef?.close();
+  }
+
+  /** What the details were opened from (the recipients line, the field); null when they are not open. */
+  detailsAnchor(): Element | null {
+    return this.detailsRef ? this.anchorEl : null;
+  }
+
+  /** The field's shape: the details popover follows it when it grows. */
+  fieldShape(): Element | null {
+    return this.shape()?.nativeElement ?? null;
   }
 
   /** Another conversation, or a new subject, chosen by the writer: from now on the choice is theirs, not the start's. */
   pickTarget(value: string): void {
     this.choose(value);
     this.pick.set(null);
+    if (value !== 'new' && this.reply()?.threadId !== Number(value)) this.reply.set(null);
+    if (value === 'new') {
+      this.reply.set(null);
+      afterNextRender(() => this.subjectField()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+    }
+  }
+
+  /** A sender chosen by the writer. */
+  chooseFrom(sender: ChatSender): void {
+    this.fromOverride.set(senderId(sender) === (this.usualFrom() ? senderId(this.usualFrom()!) : null) ? null : senderId(sender));
   }
 
   /** Another conversation, or a new subject: the recipients and the sender follow it again. */
@@ -898,62 +958,100 @@ export class ChatComposer {
     const next = value === 'new' ? 'new' : Number(value);
     if (next !== 'new' && !Number.isInteger(next)) return;
     /* The chat's own choice stays "the newest": an answer keeps following it when a newer conversation comes in. */
-    this.target.set(next !== 'new' && next === this.subjects()[0]?.threadId ? null : next);
+    this.target.set(next !== 'new' && next === this.subjects()[0]?.threadId && !this.stale() ? null : next);
     this.toOverride.set(null);
     this.ccOverride.set(null);
     this.fromOverride.set(null);
   }
 
-  typed(field: 'to' | 'cc', value: string): void {
+  textOf(field: 'to' | 'cc' | 'bcc'): WritableSignal<string> {
+    return field === 'to' ? this.toText : field === 'cc' ? this.ccText : this.bccText;
+  }
+
+  listOf(field: 'to' | 'cc' | 'bcc'): string[] {
+    return field === 'to' ? this.to() : field === 'cc' ? this.cc() : this.bcc();
+  }
+
+  typed(field: 'to' | 'cc' | 'bcc', value: string): void {
     /* A comma, semicolon or space ends an address: what stands before it becomes a chip. */
     if (/[,;\s]$/.test(value)) {
       const parsed = parseAddresses(value);
       if (parsed.addresses.length) this.add(field, parsed.addresses);
-      (field === 'to' ? this.toText : this.ccText).set(parsed.rest);
+      this.textOf(field).set(parsed.rest);
       return;
     }
-    (field === 'to' ? this.toText : this.ccText).set(value);
+    this.textOf(field).set(value);
   }
 
-  addressKey(field: 'to' | 'cc', event: KeyboardEvent): void {
-    const text = field === 'to' ? this.toText() : this.ccText();
+  addressKey(field: 'to' | 'cc' | 'bcc', event: KeyboardEvent): void {
+    const text = this.textOf(field)();
     if (event.key === 'Enter') {
       event.preventDefault();
       this.commit(field);
     } else if (event.key === 'Backspace' && !text) {
-      const list = field === 'to' ? this.to() : this.cc();
+      const list = this.listOf(field);
       if (list.length) this.set(field, list.slice(0, -1));
     }
   }
 
   /** Turns what stands in the field into chips; text that is no address stays, in red. */
-  commit(field: 'to' | 'cc'): void {
-    const text = field === 'to' ? this.toText : this.ccText;
+  commit(field: 'to' | 'cc' | 'bcc'): void {
+    const text = this.textOf(field);
     if (!text().trim()) return;
     const parsed = parseAddresses(text());
     if (parsed.addresses.length) this.add(field, parsed.addresses);
     text.set(parsed.rest);
   }
 
-  pasted(field: 'to' | 'cc', event: ClipboardEvent): void {
+  pasted(field: 'to' | 'cc' | 'bcc', event: ClipboardEvent): void {
     const parsed = parseAddresses(event.clipboardData?.getData('text') ?? '');
     if (!parsed.addresses.length) return;
     event.preventDefault();
     this.add(field, parsed.addresses);
   }
 
-  remove(field: 'to' | 'cc', address: string): void {
-    this.set(field, (field === 'to' ? this.to() : this.cc()).filter((entry) => entry !== address));
+  remove(field: 'to' | 'cc' | 'bcc', address: string): void {
+    this.set(field, this.listOf(field).filter((entry) => entry !== address));
   }
 
-  private add(field: 'to' | 'cc', addresses: string[]): void {
-    this.set(field, [...new Set([...(field === 'to' ? this.to() : this.cc()), ...addresses])]);
+  private add(field: 'to' | 'cc' | 'bcc', addresses: string[]): void {
+    this.set(field, [...new Set([...this.listOf(field), ...addresses])]);
   }
 
   /** From the first change on the recipients are the writer's own: they no longer follow the conversation (nor the start). */
-  private set(field: 'to' | 'cc', addresses: string[]): void {
-    (field === 'to' ? this.toOverride : this.ccOverride).set(addresses);
+  private set(field: 'to' | 'cc' | 'bcc', addresses: string[]): void {
+    if (field === 'bcc') this.bccList.set(addresses);
+    else (field === 'to' ? this.toOverride : this.ccOverride).set(addresses);
     this.pick.set(null);
+  }
+
+  /** The server's defaults for an answer to one mail (be-contract 4.8): taken while the writer changed nothing. */
+  private async replyDefaults(id: number): Promise<void> {
+    const version = this.version;
+    try {
+      const defaults = await this.chats.replyDefaults(id);
+      if (version !== this.version || this.reply()?.id !== id || this.toOverride() !== null || this.ccOverride() !== null) return;
+      const same = (a: readonly string[], b: readonly string[]): boolean =>
+        a.length === b.length && a.every((email) => b.some((other) => other.toLocaleLowerCase('en') === email.toLocaleLowerCase('en')));
+      const to = defaults.to.map((address) => address.email);
+      const cc = defaults.cc.map((address) => address.email);
+      if (!same(to, this.to())) this.toOverride.set(to);
+      if (!same(cc, this.cc())) this.ccOverride.set(cc);
+      const sender = defaults.from ? this.fromOptions().find((option) => option.email.toLowerCase() === defaults.from?.toLowerCase()) : undefined;
+      if (sender && this.fromOverride() === null && sender !== this.usualFrom()) this.fromOverride.set(senderId(sender));
+    } catch { /* the conversation's own recipients stay: they are what an answer there gets by itself */ }
+  }
+
+  /** A conversation for a mail the chat's list does not hold (an older one): kept as the answer's conversation. */
+  private subjectOf(mail: ChatMessage): ChatSubject {
+    const ours = new Set((this.detail().senders ?? []).map((sender) => sender.email.toLocaleLowerCase('en')));
+    const others = (list: readonly { name: string | null; email: string }[]) => list.filter((address) => !ours.has(address.email.toLocaleLowerCase('en')));
+    const incoming = mail.direction === 'IN';
+    return {
+      threadId: mail.threadId, subject: mail.subject, lastMessageAt: mail.sentAt, mailboxId: mail.mailboxId,
+      to: incoming ? [mail.from] : others(mail.to), cc: incoming ? others([...mail.to, ...mail.cc]) : others(mail.cc),
+      from: incoming ? mail.to.find((address) => ours.has(address.email.toLocaleLowerCase('en')))?.email ?? null : mail.from.email,
+    };
   }
 
   /* ------------------------------------------------------------ the text */
@@ -966,46 +1064,68 @@ export class ChatComposer {
       return;
     }
     this.body.set(field.value);
-    this.grow();
-  }
-
-  bodyKey(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      void this.send();
-    } else if (event.key === 'Escape' && this.open()) {
-      event.stopPropagation();
-      this.toggle();
-    }
   }
 
   /**
-   * The text field is as tall as its text, up to its CSS maximum (five lines; three or two on a short screen) and up
-   * to what the bar's own cap leaves it beside the other rows: the line, Claude's status and the files whole, the
-   * details and Claude's strip a little (they scroll inside). Folded sideways with the keyboard up the whole bar has
-   * little more than 100 px: the text then scrolls inside a smaller field rather than slide under the keyboard.
+   * Keys of the text (web-architecture 5.3): with a pointer Enter sends and Shift+Enter is a new line (the switch off:
+   * Cmd/Ctrl+Enter sends); on touch the return key is a new line; Cmd/Ctrl+Enter sends everywhere. Never while a
+   * composition is open, never with nothing to send. Esc closes the reply bar, else leaves the field. "/" in an empty
+   * field lists the templates.
    */
+  bodyKey(event: KeyboardEvent): void {
+    if (event.key === 'Enter') {
+      if (event.isComposing || event.keyCode === 229) return;
+      const mod = event.metaKey || event.ctrlKey;
+      const sends = mod || (this.layout.pointer() && this.prefs.enterSends() && !event.shiftKey && !event.altKey);
+      if (!sends) return;
+      event.preventDefault();
+      this.sendNow();
+    } else if (event.key === 'Escape') {
+      if (this.overlay.anyOpen()) return;
+      if (this.reply()) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.replyTo(null);
+      } else {
+        (event.target as HTMLElement).blur();
+      }
+    } else if (event.key === '/' && !this.body() && this.templates().length && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      void this.openTemplates(this.shape()?.nativeElement ?? null);
+    }
+  }
+
+  /** Enter in the subject line goes on to the text. */
+  subjectKey(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    this.focus();
+  }
+
+  /** A paste that carries files (a screenshot) puts them in the tray; text is pasted as text. */
+  pastedBody(event: ClipboardEvent): void {
+    const data = event.clipboardData;
+    const files = Array.from(data?.files ?? []);
+    if (!files.length) return;
+    const stamp = new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
+    this.addFiles(files.map((file) => (/^image\.\w+$/i.test(file.name) ? new File([file], `Schermafbeelding ${stamp}.${file.name.split('.').pop()}`, { type: file.type }) : file)));
+    if (!data?.types.includes('text/plain')) event.preventDefault();
+  }
+
+  /** A press on the field's own ground (between its lines) puts the cursor in the text. */
+  shapeClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.focus();
+  }
+
+  /** The field is as tall as its text (fallback where `field-sizing: content` is missing): its CSS caps it. */
   private grow(): void {
     const field = this.field()?.nativeElement;
     if (!field) return;
     field.style.height = 'auto';
-    let height = field.scrollHeight + 2;
-    const form = field.closest<HTMLElement>('.cc__in');
-    const style = form ? getComputedStyle(form) : null;
-    const cap = style ? parseFloat(style.maxHeight) : Number.NaN;
-    if (form && style && Number.isFinite(cap)) {
-      const gap = parseFloat(style.rowGap) || 0;
-      let others = 0;
-      for (const child of Array.from(form.children) as HTMLElement[]) {
-        if (child.classList.contains('cc__row') || !child.offsetHeight) continue;
-        others += (child.matches('.cc__details, .cc__aside') ? Math.min(child.offsetHeight, 44) : child.offsetHeight) + gap;
-      }
-      height = Math.min(height, Math.max(cap - others, parseFloat(getComputedStyle(field).minHeight) || 0));
-    }
-    field.style.height = `${height}px`;
+    field.style.height = `${field.scrollHeight}px`;
   }
 
-  /** After a text was put in the field from outside: once it is drawn (its height follows by itself), the cursor stands at its end. */
+  /** After a text was put in the field from outside: once it is drawn, the cursor stands at its end. */
   private settle(): void {
     afterNextRender(() => {
       if (!this.destroyed) this.focus();
@@ -1014,76 +1134,86 @@ export class ChatComposer {
 
   /* ------------------------------------------------------------ files */
 
+  pickFiles(): void {
+    this.picker()?.nativeElement.click();
+  }
+
   picked(input: HTMLInputElement): void {
     this.addFiles(Array.from(input.files ?? []));
     input.value = '';
-  }
-
-  dragOver(event: DragEvent): void {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    this.dropping.set(true);
-  }
-
-  drop(event: DragEvent): void {
-    if (!event.dataTransfer?.files.length) return;
-    event.preventDefault();
-    this.dropping.set(false);
-    this.addFiles(Array.from(event.dataTransfer.files));
-  }
-
-  /** Files into the tray (the picker, a paste, a drop on the chat pane), within the 25 MB of a mail. */
-  addFiles(added: File[]): void {
-    if (!added.length) return;
-    const next = [...this.files(), ...added];
-    if (next.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENT_BYTES) {
-      this.ui.toast('Samen mogen de bijlagen hoogstens 25 MB zijn.', 'err');
-      return;
-    }
-    this.files.set(next);
   }
 
   removeFile(index: number): void {
     this.files.update((files) => files.filter((_, at) => at !== index));
   }
 
+  /** LEGACY r9: beside round 8's chat (no drop target of its own) the old chat's root takes files dropped on it. */
+  private dropOff: (() => void) | null = null;
+
+  private legacyDrop(): void {
+    const host = this.host.nativeElement;
+    const pane = host.closest<HTMLElement>('.ibx-ch');
+    if (!pane || host.closest('.mt')) return;
+    const over = (event: DragEvent): void => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      this.dropping.set(true);
+    };
+    const leave = (event: DragEvent): void => {
+      if (!pane.contains(event.relatedTarget as Node | null)) this.dropping.set(false);
+    };
+    const drop = (event: DragEvent): void => {
+      this.dropping.set(false);
+      if (!event.dataTransfer?.files.length || event.defaultPrevented) return;
+      event.preventDefault();
+      this.addFiles(Array.from(event.dataTransfer.files));
+    };
+    pane.addEventListener('dragover', over);
+    pane.addEventListener('dragleave', leave);
+    pane.addEventListener('drop', drop);
+    this.dropOff = () => {
+      pane.removeEventListener('dragover', over);
+      pane.removeEventListener('dragleave', leave);
+      pane.removeEventListener('drop', drop);
+    };
+  }
+
   /* ------------------------------------------------------------ the "+" */
 
-  openPlus(event: Event): void {
-    this.plusRect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    this.plusMenu.set(this.above(this.plusRect, this.plusItems(), 'left'));
-  }
-
-  plusItems(): ContextMenuItem[] {
-    const items: ContextMenuItem[] = [
-      { id: 'details', label: 'Onderwerp en ontvangers', iconName: 'mail' },
-      { id: 'file', label: 'Bijlage', iconName: 'clip' },
-    ];
-    if (this.templates().length) items.push({ id: 'template', label: 'Sjabloon', iconName: 'book' });
-    if (this.ai() && this.targetSubject()) {
-      items.push({ id: 'draft', label: 'Concept van Claude', hint: this.body().trim() ? 'Wat je typte geldt als aanwijzing' : 'In hun taal', iconName: 'auto' });
-    }
+  /** "+" (D16): Bestanden, Sjabloon ▸, Nieuw onderwerp, Details, Notitie, Taak; Claude's concept from what is typed. */
+  async openPlus(): Promise<void> {
+    const plus = this.plus()?.nativeElement;
+    if (!plus) return;
+    const items: MailMenuItem[] = [{ id: 'file', label: 'Bestanden', iconName: 'clip' }];
+    if (this.templates().length) items.push({ id: 'template', label: 'Sjabloon', iconName: 'file', children: this.templateItems() });
+    items.push({ id: 'new', label: 'Nieuw onderwerp', iconName: 'compose', disabled: this.isNew() && this.target() === 'new' });
+    items.push({ id: 'details', label: 'Details', hint: 'Aan, Cc, Van', iconName: 'person' });
+    if (this.ai() && this.answerable() && this.body().trim()) items.push({ id: 'draft', label: 'Concept van Claude', hint: 'met je tekst', iconName: 'sparkle' });
     if (this.asides()) {
-      items.push({ id: 'note', label: 'Notitie', hint: 'Alleen voor ons', iconName: 'note', divider: true });
-      items.push({ id: 'task', label: 'Taak', iconName: 'check' });
+      items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
+      items.push({ id: 'task', label: 'Taak', iconName: 'task' });
     }
-    return items;
-  }
-
-  pickPlus(id: string): void {
-    this.plusMenu.set(false);
-    if (id === 'details') {
-      if (!this.open()) this.toggle();
-    } else if (id === 'file') this.picker()?.nativeElement.click();
-    else if (id === 'template') this.templateMenu.set(this.plusRect ? this.above(this.plusRect, this.templateItems(), 'left') : null);
+    const id = await this.overlay.menu({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: 'start' });
+    if (!id) return;
+    if (id === 'file') this.pickFiles();
+    else if (id.startsWith('tpl:')) void this.pickTemplate(id.slice(4));
+    else if (id === 'new') this.pickTarget('new');
+    else if (id === 'details') this.openDetails(this.shape()?.nativeElement ?? plus);
     else if (id === 'draft') void this.draft();
     else if (id === 'note') this.note.emit();
     else if (id === 'task') this.task.emit();
   }
 
   /** Every template once: it is put in the chat's language when it is used. */
-  templateItems(): ContextMenuItem[] {
-    return this.templates().map((template) => ({ id: String(template.id), label: template.title }));
+  private templateItems(): MailMenuItem[] {
+    return this.templates().map((template) => ({ id: `tpl:${template.id}`, label: template.title }));
+  }
+
+  /** "/" in an empty field: the templates in a menu at the field. */
+  private async openTemplates(anchor: Element | null): Promise<void> {
+    if (!anchor) return;
+    const id = await this.overlay.menu({ items: this.templateItems(), anchor, title: 'Sjabloon', side: 'above', align: 'start' });
+    if (id?.startsWith('tpl:')) void this.pickTemplate(id.slice(4));
   }
 
   /**
@@ -1093,7 +1223,6 @@ export class ChatComposer {
    * something to send, and a toast says it is Dutch.
    */
   async pickTemplate(id: string): Promise<void> {
-    this.templateMenu.set(false);
     const template = this.templates().find((entry) => String(entry.id) === id);
     if (!template || this.busy() !== null) return;
     const language = this.theirs() || 'nl';
@@ -1102,10 +1231,12 @@ export class ChatComposer {
     try {
       const rendered = await this.chats.renderTemplate(template.id, language);
       if (version !== this.version) return;
+      this.busy.set(null);
       this.insert(fillTemplate(rendered.text, this.facts()));
       if (language !== 'nl' && !rendered.translated) this.ui.toast('Het sjabloon staat er in het Nederlands.');
     } catch {
       if (version !== this.version) return;
+      this.busy.set(null);
       this.insert(fillTemplate(template.body, this.facts()));
       /* For a Dutch chat nothing is lost: the text that was asked for is the one that now stands there. */
       if (language !== 'nl') this.ui.toast('Vertalen lukte niet: het sjabloon staat er in het Nederlands.', 'err');
@@ -1116,26 +1247,31 @@ export class ChatComposer {
 
   /* ------------------------------------------------------------ Claude: the own text in their language, a concept */
 
-  translate(event: Event): void {
+  /** The globe: straight to the chat's language, or a menu of languages when it is not known. */
+  async translate(anchor: Element): Promise<void> {
     const language = this.chatLanguage();
-    if (language) void this.runTranslate(language);
-    else this.languageMenu.set(this.above((event.currentTarget as HTMLElement).getBoundingClientRect(), this.languageItems(), 'right'));
-  }
-
-  languageItems(): ContextMenuItem[] {
+    if (language) {
+      void this.runTranslate(language);
+      return;
+    }
     const last = this.lang();
-    return CHAT_LANGUAGES.map((entry) => ({ id: entry.id, label: entry.label, checked: entry.id === last }));
-  }
-
-  pickLanguage(id: string): void {
-    this.languageMenu.set(false);
+    const id = await this.overlay.menu({
+      items: CHAT_LANGUAGES.map((entry) => ({ id: entry.id, label: entry.label, checked: entry.id === last })), anchor, title: 'Vertaal naar', side: 'above', align: 'end',
+    });
+    if (!id) return;
     this.lang.set(id);
     void this.runTranslate(id);
   }
 
+  /** A press on the translation line's action: the own text back, or Claude's Dutch reading in a popover. */
+  trAction(id: 'restore' | 'dutch', anchor: Element): void {
+    if (id === 'restore') this.restore();
+    else this.overlay.sheet(this.dutchSheet(), { mode: 'auto', anchor, title: 'In het Nederlands', width: 360 });
+  }
+
   /**
    * What was typed, in language `to`. The translation streams into the field (the own text is kept until it is whole)
-   * and "Je tekst" above the field puts the own words back. A failure leaves the text as it was.
+   * and "je tekst" in the line above the text puts the own words back. A failure leaves the text as it was.
    */
   private async runTranslate(to: string): Promise<void> {
     const text = this.body();
@@ -1151,7 +1287,7 @@ export class ChatComposer {
       });
       if (version !== this.version) return;
       this.body.set(result.text);
-      this.aside.set({ label: 'Je tekst', text, restore: text, back: 'Terugzetten' });
+      this.aside.set({ label: 'Je tekst', text, restore: text, back: 'Terugzetten', kind: 'translated', language: result.language ?? to });
       if (result.truncated) this.ui.toast('Alleen het begin is vertaald; je eigen tekst staat erboven.', 'err');
     } catch (failure: unknown) {
       if (version === this.version) this.ui.toast(messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.'), 'err');
@@ -1166,8 +1302,9 @@ export class ChatComposer {
 
   /**
    * A concept answer from Claude for the conversation the answer goes into, in the other side's language. What was
-   * typed counts as notes on what to say and can be put back; when the concept is not Dutch its Dutch reading stands
-   * above the field. The concept lands in the field, never in the mail: the writer reads it, changes it and sends it.
+   * typed counts as notes on what to say and can be put back; when the concept is not Dutch its Dutch reading is one
+   * press away. The concept lands in the field (written in with a short reveal), never in the mail: the writer reads
+   * it, changes it and sends it.
    */
   private async draft(): Promise<void> {
     const subject = this.targetSubject();
@@ -1178,16 +1315,34 @@ export class ChatComposer {
     try {
       const draft = await this.crm.aiDraft(subject.threadId, hint);
       if (version !== this.version) return;
+      await this.reveal(draft.text, version);
+      if (version !== this.version) return;
       this.body.set(draft.text);
       const back = 'Mijn tekst terug';
-      this.aside.set(draft.dutch ? { label: 'Zo leest het in het Nederlands', text: draft.dutch, restore: hint || null, back }
-        : hint ? { label: 'Je tekst', text: hint, restore: hint, back } : null);
+      this.aside.set(draft.dutch ? { label: 'Zo leest het in het Nederlands', text: draft.dutch, restore: hint || null, back, kind: 'concept', language: draft.language }
+        : hint ? { label: 'Je tekst', text: hint, restore: hint, back, kind: 'concept', language: draft.language } : { label: 'Concept', text: '', restore: null, back, kind: 'concept', language: draft.language });
       if (draft.truncated) this.ui.toast('Concept van Claude, op de nieuwste mails');
       this.settle();
     } catch (failure: unknown) {
       if (version === this.version) this.ui.toast(messageOf(failure, 'Claude kon geen concept schrijven. Probeer het opnieuw.'), 'err');
     } finally {
-      if (version === this.version) this.busy.set(null);
+      if (version === this.version) {
+        this.stream.set(null);
+        this.busy.set(null);
+      }
+    }
+  }
+
+  /** Claude's answer is written into the field in a few frames (reduced motion: at once). */
+  private async reveal(text: string, version: number): Promise<void> {
+    const motion = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!motion || text.length < 40) return;
+    for (let step = 1; step < REVEAL_STEPS; step++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (version !== this.version) return;
+      const end = Math.round((text.length * step) / REVEAL_STEPS);
+      const cut = text.indexOf(' ', end);
+      this.stream.set(text.slice(0, cut < 0 ? text.length : cut));
     }
   }
 
@@ -1200,33 +1355,49 @@ export class ChatComposer {
     this.settle();
   }
 
-  /**
-   * Where a menu opens on a desk: above its button (its height estimated from its rows: the popover is placed before
-   * it can be measured), at the button's left or right edge; the phone's sheet (null) otherwise.
-   */
-  private above(rect: DOMRect, items: ContextMenuItem[], side: 'left' | 'right'): MenuPoint | null {
-    if (!this.desktop.active()) return null;
-    const height = 48 + items.reduce((sum, item) => sum + (item.hint ? 52 : 37) + (item.divider ? 11 : 0), 0);
-    return { x: side === 'left' ? rect.left : Math.max(8, rect.right - 240), y: Math.max(8, rect.top - 6 - height) };
+  /** The stop square: what Claude is doing is dropped; the text stays as it was before. */
+  private stopClaude(): void {
+    this.version++;
+    this.stream.set(null);
+    this.busy.set(null);
+    this.settle();
   }
 
-  /* ------------------------------------------------------------ sending (LEGACY r9: through the outbox) */
+  /* ------------------------------------------------------------ the round button and sending */
+
+  goPressed(): void {
+    const go = this.go();
+    if (go === 'send') this.sendNow();
+    else if (go === 'claude') void this.draft();
+    else if (go === 'stop') this.stopClaude();
+  }
+
+  /** Send, or show why it cannot go: an address that is not one opens the details. */
+  private sendNow(): void {
+    for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
+    if (this.canSend()) {
+      void this.send();
+      return;
+    }
+    if (this.toWrong() || this.ccWrong() || this.bccWrong() || this.toOverride()?.length === 0) this.openDetails();
+  }
 
   /**
    * Round 9 (web-architecture 5.6): the send goes to the outbox, which shows it at once and holds it 10 s ("Ongedaan
    * maken"), then sends it; the bar is empty in the same frame. The draft's send id goes along, so a repeated try never
-   * makes a second mail. `sent` is still emitted when the outbox settles this send.
+   * makes a second mail. `sent` is still emitted when the outbox settles this send (LEGACY r9).
    */
   async send(): Promise<void> {
-    this.commit('to');
-    this.commit('cc');
+    for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
     if (!this.canSend()) return;
     const key = this.key();
     const subject = this.targetSubject();
     const sender = this.from();
-    const draft: OutboxDraft = { clientId: this.drafts.clientIdOf(key), key, body: this.body() };
+    const reply = this.reply();
+    const draft: OutboxDraft = { clientId: this.drafts.clientIdOf(key), key, body: this.body().replace(/\s+$/, '') };
     if (subject) {
       draft.threadId = subject.threadId;
+      if (reply && reply.threadId === subject.threadId) draft.replyToMessageId = reply.id;
     } else {
       const typed = this.subject().trim();
       draft.subject = typed || null;
@@ -1237,49 +1408,30 @@ export class ChatComposer {
     const cc = this.cc();
     if (to.length) draft.to = to;
     if (to.length || cc.length) draft.cc = cc;
+    if (this.bcc().length && this.canBcc()) draft.bcc = [...this.bcc()];
     if (sender) draft.from = sender.email;
+    const aside = this.aside();
+    if (aside?.kind === 'translated' && aside.restore) draft.dutch = aside.restore;
     this.handed.add(draft.clientId);
+    this.sentWith.set(draft.clientId, { reply, held: subject });
     this.outbox.enqueue(draft, this.files());
     this.body.set('');
     this.subject.set('');
     this.target.set(null);
     this.toOverride.set(null);
     this.ccOverride.set(null);
+    this.bccList.set([]);
     this.fromOverride.set(null);
     this.aside.set(null);
     this.pick.set(null);
+    this.reply.set(null);
     this.files.set([]);
+    this.lost.set([]);
     this.toText.set('');
     this.ccText.set('');
-    this.open.set(false);
-  }
-
-  /**
-   * A send comes back into the bar ("Ongedaan maken" within the hold, "Bewerken" of a failed one): its text, subject,
-   * conversation, recipients, sender and files. It is a new send from here on: the draft gets a new send id.
-   */
-  takeBack(entry: OutboxEntry): void {
-    const input = entry.input;
-    this.handed.delete(entry.clientId);
-    this.body.set(entry.body);
-    if (input.threadId) {
-      this.target.set(input.threadId);
-      this.subject.set('');
-    } else {
-      this.target.set('new');
-      this.subject.set(input.subject ?? entry.subject ?? '');
-    }
-    this.toOverride.set(input.to?.length ? [...input.to] : null);
-    this.ccOverride.set(input.cc?.length ? [...input.cc] : null);
-    const sender = input.from ? this.fromOptions().find((option) => option.email.toLowerCase() === input.from?.toLowerCase()) : undefined;
-    this.fromOverride.set(sender ? senderId(sender) : null);
-    if (entry.files.length) this.files.set([...entry.files]);
-    this.drafts.renewClientId(input.key);
-    this.settle();
-  }
-
-  /** Round 9: answer one particular mail (a bubble's "Beantwoorden", a swipe). web-composer adds the reply bar; nothing yet. */
-  replyTo(_mail: ChatMessage | null): void {
-    /* LEGACY r9: frozen interface (web-architecture 5.9); the reply bar comes with web-composer. */
+    this.bccText.set('');
+    this.expanded.set(false);
+    this.detailsRef?.close();
   }
 }
+
