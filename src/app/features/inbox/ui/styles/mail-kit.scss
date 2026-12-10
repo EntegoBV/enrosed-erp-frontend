@@ -63,6 +63,9 @@ app-mail-app .mu-chip:active { transform: scale(var(--em-press-scale)); }
 app-mail-app .mu-chip[aria-pressed='true'] { background: var(--em-c-accent); color: var(--em-c-on-accent); }
 app-mail-app .mu-chip:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
 @media (hover: hover) { app-mail-app .mu-chip:not([aria-pressed='true']):hover { background: var(--em-c-neutral-soft); } }
+/* Touch: a chip in a chip row takes the row's whole height (44) as its hit; it still looks the 32 px capsule. */
+app-mail-app:not(.mail--desk) .mu-chips .mu-chip { position: relative; }
+app-mail-app:not(.mail--desk) .mu-chips .mu-chip::after { content: ''; position: absolute; inset: calc((var(--em-sz-chip) - var(--em-sz-chip-row)) / 2) 0; }
 
 /* ---- the count pill (accent; grey for Meldingen) */
 app-mail-app .mu-count { display: inline-block; flex: none; min-width: var(--em-sz-badge); height: var(--em-sz-badge); padding: 0 6px; border-radius: var(--em-r-capsule);
@@ -77,7 +80,7 @@ app-mail-app .mu-pill { display: inline-flex; align-items: center; justify-conte
   color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
 
 /* ---- a capsule field (search, a short text) */
-app-mail-app .mu-field { position: relative; display: flex; align-items: center; gap: var(--em-sp-8); height: var(--em-sz-search); padding: 0 var(--em-sp-12);
+app-mail-app .mu-field { position: relative; display: flex; align-items: center; gap: var(--em-sp-8); min-width: 0; height: var(--em-sz-search); padding: 0 var(--em-sp-12);
   border-radius: var(--em-r-capsule); background: var(--em-c-tile-on-theirs); color: var(--em-c-muted); }
 app-mail-app .mu-field .mi { width: 16px; height: 16px; }
 app-mail-app .mu-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--em-c-ink);

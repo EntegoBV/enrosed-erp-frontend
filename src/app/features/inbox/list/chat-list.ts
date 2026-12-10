@@ -17,6 +17,7 @@ import { MailStore } from '../mail-store';
 import { MailIcon } from '../ui/mail-icon';
 import { MailMotion } from '../ui/mail-motion';
 import { RowViews, brusselsClock, chatTime, hitViews, serverPending, type ListEnv, type RowOverlay, type RowView } from './list-model';
+import { markCut, revealPressed, watchCut, watchLargeTitle } from '../ui/mail-kit';
 import { ListSwipe } from './list-swipe';
 
 /** Two lists of views with the same view objects in the same order are the same (a poll changes nothing then). */
@@ -448,21 +449,10 @@ export class ChatList {
 
     /* The touch list's large title: once it has scrolled under the button row, that row shows the title on glass. */
     effect((onCleanup) => {
-      const title = this.largeTitle()?.nativeElement;
       const root = this.scroller()?.nativeElement;
-      if (!title || !root || typeof IntersectionObserver === 'undefined') {
-        untracked(() => this.collapsed.set(false));
-        return;
-      }
-      const head = root.parentElement?.querySelector<HTMLElement>('.ml-head');
-      /* The bar takes the title once the large one is (nearly) under it: its last 12 px count as gone. */
-      const top = Math.round(head?.getBoundingClientRect().height ?? 44) + 12;
-      const observer = new IntersectionObserver((entries) => {
-        const entry = entries[entries.length - 1];
-        this.collapsed.set(!!entry && !entry.isIntersecting && entry.boundingClientRect.top < entry.rootBounds!.top + 1);
-      }, { root, rootMargin: `-${top}px 0px 0px 0px`, threshold: 0 });
-      observer.observe(title);
-      onCleanup(() => observer.disconnect());
+      const head = root?.parentElement?.querySelector<HTMLElement>('.ml-head');
+      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, root, head, (value) => untracked(() => this.collapsed.set(value)));
+      onCleanup(stop);
     });
 
     /* The sentinel under the rows: reaching it reads the next page, 240 px before the end of the list's own scroller.
@@ -488,21 +478,10 @@ export class ChatList {
       this.store.summary();
       place.narrowed();
       if (!row) return;
-      revealPressed(row);
+      revealPressed(row, row.querySelector<HTMLElement>('[data-view][aria-pressed="true"]'));
       markCut(row);
     });
-    effect((onCleanup) => {
-      const row = this.chipRow()?.nativeElement;
-      if (!row) return;
-      const update = (): void => markCut(row);
-      row.addEventListener('scroll', update, { passive: true });
-      const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-      resize?.observe(row);
-      onCleanup(() => {
-        row.removeEventListener('scroll', update);
-        resize?.disconnect();
-      });
-    });
+    effect((onCleanup) => onCleanup(watchCut(this.chipRow()?.nativeElement)));
 
     /* A search that is left (cleared, another view) walks nowhere. */
     effect(() => {
@@ -730,21 +709,3 @@ export class ChatList {
   }
 }
 
-/**
- * Scrolls a sideways chip row so its pressed view chip stands whole in sight, the row's inset beside it. Only the row
- * moves (never the page, as scrollIntoView could); a chip in sight already leaves it as it is.
- */
-function revealPressed(row: HTMLElement): void {
-  const chip = row.querySelector<HTMLElement>('[data-view][aria-pressed="true"]');
-  if (!chip || row.scrollWidth <= row.clientWidth) return;
-  const box = row.getBoundingClientRect();
-  const rect = chip.getBoundingClientRect();
-  const inset = 16;
-  if (rect.right > box.right - inset) row.scrollLeft += Math.ceil(rect.right - box.right + inset);
-  else if (rect.left < box.left + inset) row.scrollLeft -= Math.ceil(box.left + inset - rect.left);
-}
-
-/** Marks a sideways chip row that has more to its right (.is-cut: its end fades), as it stands now. */
-function markCut(row: HTMLElement): void {
-  row.classList.toggle('is-cut', Math.ceil(row.scrollLeft + row.clientWidth) < row.scrollWidth - 1);
-}

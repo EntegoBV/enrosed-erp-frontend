@@ -23,7 +23,7 @@ import { Ui } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { CrmCard } from './crm-card';
-import { markCut, watchCut, watchLargeTitle, whenWords } from './crm/crm-kit';
+import { chatTime, markCut, watchCut, watchLargeTitle } from './ui/mail-kit';
 import { MailCrmStyles } from './crm/crm-styles';
 import { TO_ANSWER, relationLink, statusLabel, typeOfWord } from './crm-model';
 import { InboxAvatar } from './inbox-avatar';
@@ -273,7 +273,7 @@ export class CrmRelations {
     });
     /* Touch: the large title, once under the head, makes the head show it on glass. */
     effect((onCleanup) => {
-      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.listBox()?.nativeElement, (value) => this.collapsed.set(value));
+      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.listBox()?.nativeElement, this.listBox()?.nativeElement.parentElement?.querySelector<HTMLElement>(':scope > .crm-head'), (value) => this.collapsed.set(value));
       onCleanup(stop);
     });
     /* The chips' end fades while more follows: on scroll, and when the counts, the chosen chips or the width change. */
@@ -396,7 +396,7 @@ export class CrmRelations {
   }
 
   timeOf(at: string): string {
-    return whenWords(at, this.store.now());
+    return chatTime(at, this.store.now());
   }
 
   /** The quiet line of a row: the status when it says something, then where they are (or their address). */

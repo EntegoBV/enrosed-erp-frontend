@@ -57,7 +57,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
           @switch (install.platform()) {
             @case ('ios') {
               <li>Open deze pagina in Safari en tik op
-                <svg class="mi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3.5M8 7.5l4-4 4 4M8.5 10H6.5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5h-2"/></svg>
+                <app-mail-icon name="share" [size]="16" />
                 Deel.</li>
               <li>Kies “Zet op beginscherm”.</li>
               <li>Open Enrosed Mail daarna vanaf het beginscherm.</li>

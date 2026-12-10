@@ -5,7 +5,7 @@ export type MailIconName =
   | 'chats' | 'relations' | 'tasks' | 'quotes' | 'settings' | 'erp' | 'compose' | 'search' | 'filter' | 'more' | 'back' | 'forward'
   | 'up' | 'down' | 'close' | 'check' | 'restore' | 'tick' | 'clock' | 'alert' | 'warn' | 'plus' | 'send' | 'sparkle' | 'globe' | 'clip'
   | 'file' | 'pdf' | 'image' | 'download' | 'reply' | 'forward-mail' | 'copy' | 'star' | 'star-fill' | 'bell' | 'mail' | 'link'
-  | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin';
+  | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin' | 'share';
 
 /**
  * The drawings: line glyphs on a 24 grid (tick on a 16 grid, for the 14 px marks of rows and bubbles), stroke 1.75,
@@ -56,6 +56,8 @@ const GLYPHS: Readonly<Record<MailIconName, { d: string; box?: number; fill?: bo
   task: { d: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM8.3 12.2l2.5 2.5 4.9-5' },
   phone: { d: 'M6.6 3.5h2.7l1.4 3.9-1.9 1.3a12.4 12.4 0 0 0 6.5 6.5l1.3-1.9 3.9 1.4v2.7a2 2 0 0 1-2.2 2A16.4 16.4 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z' },
   external: { d: 'M13.5 4.5h6v6M19.5 4.5l-8 8M18 14v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 18V8a1.5 1.5 0 0 1 1.5-1.5h4' },
+  /* iOS's Deel (share) button, for the steps that say where it is (Instellingen › Deze app). */
+  share: { d: 'M12 14.5V3.5M8 7.5l4-4 4 4M8.5 10H6.5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5h-2' },
   info: { d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.5M12 7.6v.2' },
   jump: { d: 'M5.5 9l6.5 6.5L18.5 9' },
   card: { d: 'M4 5.5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM9 12a2.2 2.2 0 1 0 0-4.4A2.2 2.2 0 0 0 9 12ZM5.5 16.2c.6-1.8 1.9-2.7 3.5-2.7s2.9.9 3.5 2.7M14.5 9.5h4M14.5 13h3' },

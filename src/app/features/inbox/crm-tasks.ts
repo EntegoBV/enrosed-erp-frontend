@@ -15,7 +15,8 @@ import {
   TASK_GROUPS, fillTemplate, followUpFacts, followUpIcon, followUpLink, followUpTask, followUpTitle, followUpTone, reminderSubject, taskTone, taskWhen, templatesFor,
 } from './crm-model';
 import { CrmTaskSheet } from './crm-sheets';
-import { crmGlyph, watchLargeTitle } from './crm/crm-kit';
+import { crmGlyph } from './crm/crm-kit';
+import { watchLargeTitle } from './ui/mail-kit';
 import { MailCrmStyles } from './crm/crm-styles';
 import { MAIL_SYMBOLS, mailRootBack, mailWorkspace } from './mail-host';
 import { MailLayout } from './mail-layout';
@@ -145,7 +146,7 @@ export class CrmTasks {
     });
     /* Touch: the large title, once under the head, makes the head show it on glass. */
     effect((onCleanup) => {
-      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.scroller()?.nativeElement, (value) => this.collapsed.set(value));
+      const stop = watchLargeTitle(this.largeTitle()?.nativeElement, this.scroller()?.nativeElement, this.scroller()?.nativeElement.parentElement?.querySelector<HTMLElement>(':scope > .crm-head'), (value) => this.collapsed.set(value));
       onCleanup(stop);
     });
     inject(DestroyRef).onDestroy(() => { this.destroyed = true; });

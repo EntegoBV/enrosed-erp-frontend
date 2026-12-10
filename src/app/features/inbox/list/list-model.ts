@@ -1,5 +1,9 @@
 import type { ChatFilter, ChatHit, ChatKey, ChatPending, ChatRow } from '../../../core/api/chat-api';
 import { initials, markWords, snippetAfterSubject } from '../inbox-model';
+import { brusselsClock, chatTime, reminderWords } from '../ui/mail-kit';
+
+/* The time words live in the kit (ui/mail-kit.ts): the list, Relaties and the card say the same. */
+export { brusselsClock, chatTime, reminderWords };
 
 /*
  * The chat list's view-models (round 9, web-architecture 6.2-6.4): pure functions, no Angular. A row is printed from a
@@ -77,63 +81,6 @@ export interface RowOverlay {
   draft: string | null;
   /** An open send of the client's own (the outbox's legacy transport), else the server's `pending`. */
   pending: { state: string; text: string } | null;
-}
-
-/* ------------------------------------------------------------------ time words (decision 3, web-architecture 6.3) */
-
-const WEEKDAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
-const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
-const brussels = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
-
-/** The Brussels day ('YYYY-MM-DD'), hour and 24-hour clock ('14:02') of an instant. */
-export function brusselsClock(ms: number): { day: string; hour: number; time: string } {
-  let year = '';
-  let month = '';
-  let day = '';
-  let hour = '';
-  let minute = '';
-  for (const part of brussels.formatToParts(new Date(ms))) {
-    if (part.type === 'year') year = part.value;
-    else if (part.type === 'month') month = part.value;
-    else if (part.type === 'day') day = part.value;
-    else if (part.type === 'hour') hour = part.value;
-    else if (part.type === 'minute') minute = part.value;
-  }
-  return { day: `${year}-${month}-${day}`, hour: Number(hour), time: `${hour}:${minute}` };
-}
-
-const utcOf = (iso: string): number => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
-
-/** Whole days from `day` to `today` (both 'YYYY-MM-DD'). */
-function daysBefore(day: string, today: string): number {
-  return Math.round((utcOf(today) - utcOf(day)) / 86_400_000);
-}
-
-/**
- * WhatsApp's time words: today the clock ("14:32"); yesterday "gisteren"; the five days before the weekday in full
- * ("dinsdag"); older "6 dec"; another year "6 dec 2025". Never a day and a clock together. Empty without an instant.
- */
-export function chatTime(at: string | null | undefined, nowMs: number, today = brusselsClock(nowMs).day): string {
-  const ms = at ? Date.parse(at) : Number.NaN;
-  if (Number.isNaN(ms)) return '';
-  const then = brusselsClock(ms);
-  const days = daysBefore(then.day, today);
-  if (days === 0) return then.time;
-  if (days === 1) return 'gisteren';
-  if (days >= 2 && days <= 6) return WEEKDAYS[new Date(utcOf(then.day)).getUTCDay()];
-  const date = `${Number(then.day.slice(8, 10))} ${MONTHS[Number(then.day.slice(5, 7)) - 1]}`;
-  return then.day.slice(0, 4) === today.slice(0, 4) ? date : `${date} ${then.day.slice(0, 4)}`;
-}
-
-/** The day a reminder brings a chat back: "morgen", "dinsdag", "14 dec"; null when there is none or it has come. */
-export function reminderWords(date: string | null | undefined, today: string): string | null {
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= today) return null;
-  const days = -daysBefore(date, today);
-  if (days === 1) return 'morgen';
-  if (days <= 6) return WEEKDAYS[new Date(utcOf(date)).getUTCDay()];
-  return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
 }
 
 /* ------------------------------------------------------------------ the preview line (decision 3, web-architecture 6.4) */

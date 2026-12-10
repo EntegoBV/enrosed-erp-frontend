@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { Icon } from '../../shared/icon';
 import type { InboxKind, InboxPartyType } from '../../core/api/inbox-api';
 import { initials } from './inbox-model';
+import { MailIcon } from './ui/mail-icon';
 
 /** The eight calm identity hues of inbox-model.ts's identityStyle: a name without a hue from the server gets the same one. */
 const IDENTITY_HUES = [162, 24, 284, 206, 338, 46, 122, 250];
@@ -23,7 +23,7 @@ function hueOf(name: string): number {
 @Component({
   selector: 'app-inbox-avatar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [MailIcon],
   host: {
     'aria-hidden': 'true',
     '[style.--ibx-av]': "size() + 'px'",
@@ -32,7 +32,7 @@ function hueOf(name: string): number {
     '[class.is-square]': "party() === 'SUPPLIER'",
     '[class.is-plain]': 'plain()',
   },
-  template: `@if (glyph(); as name) { <app-icon [name]="name" [size]="glyphSize()" /> } @else { {{ letters() }} }`,
+  template: `@if (glyph(); as name) { <app-mail-icon [name]="name" [size]="glyphSize()" /> } @else { {{ letters() }} }`,
   styles: `
     :host { display: grid; flex: none; place-items: center; width: var(--ibx-av, 36px); height: var(--ibx-av, 36px); border-radius: 50%;
       background: hsl(var(--em-hue, 162) 46% 90%); color: hsl(var(--em-hue, 162) 50% 26%); font-size: var(--ibx-av-fs); font-weight: 600;
@@ -52,7 +52,7 @@ export class InboxAvatar {
   readonly hue = input<number | null>(null);
 
   readonly plain = computed(() => this.kind() !== 'CONVERSATION');
-  readonly glyph = computed(() => (this.kind() === 'NOTIFICATION' ? 'bell' : this.kind() === 'INTERNAL' ? 'settings' : null));
+  readonly glyph = computed<'bell' | 'settings' | null>(() => (this.kind() === 'NOTIFICATION' ? 'bell' : this.kind() === 'INTERNAL' ? 'settings' : null));
   readonly glyphSize = computed(() => Math.round(this.size() * 0.46));
   readonly letters = computed(() => this.initials()?.trim() || initials(this.name()));
   readonly tint = computed(() => {

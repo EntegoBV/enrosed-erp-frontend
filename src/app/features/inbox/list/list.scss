@@ -61,9 +61,6 @@ app-mail-chat-list .ml-scroll.is-swapping :is(.ml-rows, .ml-group) { opacity: .5
 app-mail-chat-list .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px 16px 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
 /* The chip bar sticks, painted; the kit's fade (a mask) is on the chip row inside it, so rows never show through the fade. */
 app-mail-chat-list .ml-chipbar { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
-/* Touch: a chip's hit is the chip row's whole height (44); it still looks the kit's 32 px capsule. */
-app-mail-app:not(.mail--desk) app-mail-chat-list .ml-chips .mu-chip { position: relative; }
-app-mail-app:not(.mail--desk) app-mail-chat-list .ml-chips .mu-chip::after { content: ''; position: absolute; inset: calc((var(--em-sz-chip) - var(--em-sz-chip-row)) / 2) 0; }
 
 /* ---- a row (SPEC 2.5): mark 52 centred, text from x 80 top-aligned ((72 - name - 2 lines) / 2 above it), name 600 and
    the time on its baseline, two preview lines (one in compact), the count at the right of line 1; a hairline from x 80;
