@@ -74,7 +74,7 @@ const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
           @if (v.countText) {
             @for (n of [v.countText]; track n) {<span class="mu-count ml-side">{{ n }}</span>}
           } @else if (v.archivedWord) {
-            <span class="ml-side ml-word">{{ v.archivedWord }}</span>
+            <span class="mu-count mu-count--grey ml-side ml-word">{{ v.archivedWord }}</span>
           } @else if (v.pinned) {
             <span class="ml-side ml-pin" title="Vastgemaakt"><svg class="mi" focusable="false"><use href="#mi-pin" /></svg></span>
           } @else if (v.reminder) {

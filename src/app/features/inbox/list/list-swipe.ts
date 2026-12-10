@@ -179,7 +179,7 @@ export class ListSwipe {
     this.under.classList.add('is-leaving');
     this.under.dataset['armed'] = 'start';
     row.style.transform = `translateX(${width}px)`;
-    this.under.style.setProperty('--ml-swipe', `${width}px`);
+    this.under.style.setProperty('--ml-x', `${width}px`);
     this.settleTimer = setTimeout(() => {
       this.host.commit(row);
       this.row = null;
@@ -224,7 +224,7 @@ export class ListSwipe {
       under.style.height = `${row.offsetHeight}px`;
       under.dataset['key'] = row.dataset['row'] ?? '';
     }
-    under.style.setProperty('--ml-swipe', `${Math.abs(offset)}px`);
+    under.style.setProperty('--ml-x', `${Math.abs(offset)}px`);
     if (offset !== 0) under.dataset['side'] = offset > 0 ? 'start' : 'end';
     if (offset > 0 && offset >= swipeGeometry(START_ACTIONS).commit) under.dataset['armed'] = 'start';
     else delete under.dataset['armed'];

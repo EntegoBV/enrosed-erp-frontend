@@ -140,7 +140,7 @@
       <span>{{ info.needsReconnect === 1 ? 'Een mailbox moet opnieuw gekoppeld worden.' : info.needsReconnect + ' mailboxen moeten opnieuw gekoppeld worden.' }}</span>
       <app-mail-icon name="forward" [size]="16" /></a>
   } @else if (info?.demoOnly) {
-    <a class="ml-demo" routerLink="/mail/instellingen"><span class="ml-demo__tag">Voorbeeld</span><span>Gmail koppelen</span><app-mail-icon name="forward" [size]="14" /></a>
+    <a class="mu-banner ml-banner" routerLink="/mail/instellingen"><span>Dit is voorbeeldmail. Gmail koppelen</span><app-mail-icon name="forward" [size]="16" /></a>
   }
 </ng-template>
 
@@ -165,9 +165,9 @@
           <button class="mu-btn" type="button" [disabled]="p.addingDemo()" (click)="p.addDemo()">Voorbeeldmail bekijken</button>
         }
       } @else if (p.searching()) {
-        <p class="ml-none">Niets gevonden voor ‘{{ p.query().trim() }}’.</p>
+        <span>Niets gevonden voor ‘{{ p.query().trim() }}’.</span>
       } @else if (p.narrowed().length) {
-        <p class="ml-none">Niets gevonden.</p>
+        <span>Niets gevonden.</span>
         <button class="mu-btn" type="button" (click)="p.clearFilters()">Filters wissen</button>
       } @else {
         <b>{{ p.emptyTitle() }}</b>

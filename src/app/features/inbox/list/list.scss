@@ -9,37 +9,41 @@
 /* ---- the list: its host is display: contents (head and scroller are the frame slot's flex children); the row's
    measures per shape: 72 / mark 52 / two preview lines; compact and search hits 60 / 40 / one line; the 288 list of
    the open Duo upright 12 side padding, mark 44, gap 10 (SPEC 2.5) */
-app-mail-chat-list { display: contents; --ml-h: var(--em-sz-row); --ml-mark: var(--em-sz-mark-list); --ml-mark-fs: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
-  --ml-gap: var(--em-sz-row-gap); --ml-lines: 2; --ml-lh1: var(--em-lh-name); }
-app-mail-app[data-layout='duo-up'] app-mail-chat-list { --ml-mark: var(--em-sz-mark-split-narrow); --ml-pad: 12px; --ml-gap: 10px; }
+app-mail-chat-list { display: contents; --ml-h: var(--em-sz-row); --ml-m: var(--em-sz-mark-list); --ml-mf: var(--em-fs-name); --ml-pad: var(--em-sz-row-pad-x);
+  --ml-gap: var(--em-sz-row-gap); --ml-n: 2; --ml-l1: var(--em-lh-name);
+  --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--ml-n) * var(--em-lh-sub)) / 2); }
+/* The type roles the place uses (SPEC 1.2) as shorthands, on the place (the list's and the drawer's ancestor): name 600,
+   sub 400, caption 600. Resolved there, so the desk's sizes (app-mail-app.mail--desk) arrive. */
+app-inbox-page { --ml-f-name: 600 var(--em-fs-name)/var(--em-lh-name) var(--em-font); --ml-f-sub: 400 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+  --ml-f-cap: 600 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-app[data-layout='duo-up'] app-mail-chat-list { --ml-m: var(--em-sz-mark-split-narrow); --ml-pad: 12px; --ml-gap: 10px; }
 app-mail-app[data-layout='compact'] app-mail-chat-list, app-mail-chat-list :is(.ml-rows.is-found, .ml-row--found) {
-  --ml-h: var(--em-sz-row-compact); --ml-mark: var(--em-sz-mark-compact); --ml-mark-fs: var(--em-fs-caption); --ml-lines: 1; }
+  --ml-h: var(--em-sz-row-compact); --ml-m: var(--em-sz-mark-compact); --ml-mf: var(--em-fs-caption); --ml-n: 1; }
 @media (max-height: 479.98px) {
-  app-mail-chat-list { --ml-h: var(--em-sz-row-compact); --ml-mark: var(--em-sz-mark-compact); --ml-mark-fs: var(--em-fs-caption); --ml-lines: 1; }
+  app-mail-chat-list { --ml-h: var(--em-sz-row-compact); --ml-m: var(--em-sz-mark-compact); --ml-mf: var(--em-fs-caption); --ml-n: 1; }
 }
 
 /* ---- the head. Desk: 56 high, "Chats" 20 / 700 at x 16, two 36 px ghost discs 10 from the edge; the 36 px search
    field under it (margins 0 12 8). Touch: a 44 px button row under the safe area, over the scroller; it turns to glass
    (blurred element 1) with the title in its middle once the 34 px title has scrolled under it. */
 app-mail-chat-list .ml-head { background: var(--em-c-surface); }
-app-mail-chat-list .ml-head__row { display: flex; align-items: center; gap: var(--em-sp-2); min-width: 0; }
-app-mail-chat-list .ml-head.is-desk .ml-head__row { height: var(--em-sz-list-header); padding: 0 10px 0 var(--em-sp-16); }
+app-mail-chat-list .ml-head__row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+app-mail-chat-list .ml-head.is-desk .ml-head__row { height: var(--em-sz-list-header); padding: 0 10px 0 16px; }
 app-mail-chat-list .ml-head.is-desk .ml-head__back { margin-left: -8px; }
-app-mail-chat-list .ml-head__title { flex: 1; min-width: 0; margin: 0; overflow: hidden; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font);
-  text-overflow: ellipsis; white-space: nowrap; }
-app-mail-chat-list .ml-head.is-desk .ml-search { margin: 0 var(--em-sp-12) var(--em-sp-8); }
+app-mail-chat-list .ml-head__title { flex: 1; min-width: 0; margin: 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+app-mail-chat-list .ml-head.is-desk .ml-search { margin: 0 12px 8px; }
 app-mail-chat-list .ml-head:not(.is-desk) { position: absolute; top: 0; left: 0; right: 0; z-index: 3; padding-top: var(--safe-t, 0px); background: transparent; }
 app-mail-chat-list .ml-head:not(.is-desk)::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-c-surface); }
 app-mail-chat-list .ml-head:not(.is-desk).is-collapsed::before { background: var(--em-glass-fill); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter);
   border-bottom: var(--em-glass-bar-edge); }
-app-mail-chat-list .ml-head:not(.is-desk) .ml-head__row { height: var(--em-sz-list-header); padding: 0 var(--em-sp-4); }
+app-mail-chat-list .ml-head:not(.is-desk) .ml-head__row { height: var(--em-sz-list-header); padding: 0 4px; }
 app-mail-chat-list .ml-head__mid { display: grid; flex: 1; justify-items: center; min-width: 0; opacity: 0; transition: opacity var(--em-t-quick) var(--em-ease); }
 app-mail-chat-list .ml-head.is-collapsed .ml-head__mid { opacity: 1; }
-app-mail-chat-list .ml-head__name { max-width: 100%; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
-app-mail-chat-list .ml-head__mid small { color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-app-mail-chat-list .ml-head__row--search { padding: 0 var(--em-sp-4) 0 var(--em-sp-12) !important; }
+app-mail-chat-list .ml-head__name { max-width: 100%; font: var(--ml-f-name); }
+app-mail-chat-list .ml-head__mid small { color: var(--em-c-ink2); font: 400 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-mail-chat-list .ml-head__row--search { padding: 0 4px 0 12px !important; }
 app-mail-chat-list .ml-head__row--search .ml-search { flex: 1; }
-app-mail-chat-list .ml-head__cancel { padding: 0 var(--em-sp-8); }
+app-mail-chat-list .ml-head__cancel { padding: 0 8px; }
 app-mail-chat-list .ml-search__clear { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent;
   color: var(--em-c-ink2); cursor: pointer; }
 app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) { right: var(--em-sz-duo-hinge-guard); }
@@ -52,20 +56,20 @@ app-mail-app:is([data-layout='stack'][data-tabs='show'], [data-layout='duo-up'])
   padding-bottom: calc(max(8px, var(--safe-b, 0px) - 12px) + var(--em-sz-tab-bar) + 16px); }
 app-mail-app:is([data-layout='duo-side'], [data-layout='compact']) app-mail-chat-list .ml-scroll { padding-bottom: var(--safe-b, 0px); }
 app-mail-chat-list .ml-scroll.is-swapping :is(.ml-rows, .ml-group) { opacity: .55; transition: opacity var(--em-t-quick) linear .15s; }
-app-mail-chat-list .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px var(--em-sp-16) 0; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+app-mail-chat-list .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px 16px 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
 app-mail-chat-list .ml-chips { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
 
 /* ---- a row (SPEC 2.5): mark 52 centred, text from x 80 top-aligned ((72 - name - 2 lines) / 2 above it), name 600 and
    the time on its baseline, two preview lines (one in compact), the count at the right of line 1; a hairline from x 80;
    the open chat a soft-accent tint inset 8 / 1 with radius 12 (its own and the one above it hide their hairline) */
 app-mail-chat-list .ml-rows { display: block; position: relative; }
-app-mail-chat-list .ml-row { position: relative; display: grid; grid-template-columns: var(--ml-mark) minmax(0, 1fr);
-  grid-template-rows: calc((var(--ml-h) - var(--ml-lh1) - var(--ml-lines) * var(--em-lh-sub)) / 2) var(--ml-lh1) auto 1fr;
+app-mail-chat-list .ml-row { position: relative; display: grid; grid-template-columns: var(--ml-m) minmax(0, 1fr);
+  grid-template-rows: var(--ml-pt) var(--ml-l1) auto 1fr;
   column-gap: var(--ml-gap); height: var(--ml-h); padding: 0 var(--ml-pad); background: var(--em-c-surface); color: var(--em-c-ink); text-decoration: none;
-  content-visibility: auto; contain-intrinsic-block-size: auto var(--ml-h); -webkit-touch-callout: none; -webkit-user-drag: none; touch-action: pan-y; outline: 0; }
+  content-visibility: auto; contain-intrinsic-block-size: auto var(--ml-h); -webkit-touch-callout: none; touch-action: pan-y; outline: 0; }
 app-mail-chat-list .ml-row::before { content: ''; position: absolute; inset: 1px 8px; border-radius: var(--em-r-tint); background: transparent;
   transition: background-color var(--em-t-quick) var(--em-ease); }
-app-mail-chat-list .ml-row::after { content: ''; position: absolute; left: calc(var(--ml-pad) + var(--ml-mark) + var(--ml-gap)); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
+app-mail-chat-list .ml-row::after { content: ''; position: absolute; left: calc(var(--ml-pad) + var(--ml-m) + var(--ml-gap)); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
 app-mail-chat-list .ml-row > * { position: relative; }
 app-mail-chat-list .ml-row.is-hover::before { background: var(--em-c-hover); }
 @media (hover: hover) { app-mail-chat-list .ml-row:hover::before { background: var(--em-c-hover); } }
@@ -73,52 +77,51 @@ app-mail-chat-list .ml-row:active::before { background: var(--em-c-pressed); }
 app-mail-chat-list .ml-row.is-current::before { background: var(--em-c-accent-soft); }
 app-mail-chat-list :is(.ml-row.is-current, .ml-row.is-before)::after { opacity: 0; }
 app-mail-chat-list :is(.ml-row:focus-visible, .ml-row.is-walked)::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
-app-mail-chat-list .ml-mark { grid-column: 1; grid-row: 1 / -1; align-self: center; justify-self: center; display: grid; place-items: center; width: var(--ml-mark); height: var(--ml-mark);
-  border-radius: 50%; background: hsl(var(--em-hue, 162) 46% 90%); color: hsl(var(--em-hue, 162) 50% 26%); font: var(--em-fw-semibold) var(--ml-mark-fs)/1 var(--em-font); user-select: none; }
+app-mail-chat-list .ml-mark { grid-column: 1; grid-row: 1 / -1; align-self: center; justify-self: center; display: grid; place-items: center; width: var(--ml-m); height: var(--ml-m);
+  border-radius: 50%; background: hsl(var(--em-hue, 162) 46% 90%); color: hsl(var(--em-hue, 162) 50% 26%); font: 600 var(--ml-mf)/1 var(--em-font); }
 app-mail-chat-list .ml-mark.is-square { border-radius: 30%; }
 app-mail-chat-list .ml-mark.is-plain { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
 app-mail-chat-list .ml-mark .mi { width: 22px; height: 22px; }
-app-mail-chat-list .ml-top { grid-column: 2; grid-row: 2; display: flex; align-items: baseline; gap: var(--em-sp-8); min-width: 0; }
-app-mail-chat-list .ml-name { flex: 1; min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--ml-lh1) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
-app-mail-chat-list .ml-about { color: var(--em-c-muted); font-weight: var(--em-fw-regular); }
-app-mail-chat-list .ml-time { flex: none; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--ml-lh1) var(--em-font); font-variant-numeric: tabular-nums; }
-app-mail-chat-list .ml-time[data-tone='unread'] { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
+app-mail-chat-list .ml-top { grid-column: 2; grid-row: 2; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+app-mail-chat-list .ml-name { flex: 1; min-width: 0; font: 600 var(--em-fs-name)/var(--ml-l1) var(--em-font); }
+app-mail-chat-list .ml-about { color: var(--em-c-muted); font-weight: 400; }
+app-mail-chat-list .ml-time { flex: none; color: var(--em-c-muted); font: 400 var(--em-fs-meta)/var(--ml-l1) var(--em-font); font-variant-numeric: tabular-nums; }
+app-mail-chat-list .ml-time[data-tone='unread'] { color: var(--em-c-accent); font-weight: 600; }
 app-mail-chat-list .ml-time[data-tone='late'] { color: var(--em-c-amber); }
 /* Meldingen waits calmly (6.4): on the Meldingen screen its unread time is ink2 and its count grey, never the accent. */
 app-mail-chat-list .ml-row.is-notice .ml-time[data-tone='unread'] { color: var(--em-c-ink2); }
 app-mail-chat-list .ml-row.is-notice .mu-count { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
-app-mail-chat-list .ml-bot { grid-column: 2; grid-row: 3; display: flex; align-items: flex-start; gap: var(--em-sp-8); min-width: 0; }
-app-mail-chat-list .ml-prev { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--ml-lines); overflow: hidden; overflow-wrap: anywhere;
-  color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-mail-chat-list .ml-bot { grid-column: 2; grid-row: 3; display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+app-mail-chat-list .ml-prev { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--ml-n); overflow: hidden; overflow-wrap: anywhere;
+  color: var(--em-c-muted); font: var(--ml-f-sub); }
 app-mail-chat-list .mi.ml-lead { display: inline-block; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; stroke-width: 1.6; }
 app-mail-chat-list .mi.ml-lead--bad { color: var(--em-c-danger); stroke-width: 2; }
 app-mail-chat-list .mi.ml-lead--amber { color: var(--em-c-amber); stroke-width: 2; }
-app-mail-chat-list .ml-draft { color: var(--em-c-accent); font-weight: var(--em-fw-semibold); }
+app-mail-chat-list .ml-draft { color: var(--em-c-accent); font-weight: 600; }
 /* A Meldingen row: the subject (ink2) over the first words, one line each; one line in compact. */
 app-mail-chat-list .ml-prev--notice { display: grid; }
-app-mail-chat-list :is(.ml-subj, .ml-words) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-mail-chat-list :is(.ml-head__title, .ml-head__name, .ml-name, .ml-subj, .ml-words) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 app-mail-chat-list .ml-subj { color: var(--em-c-ink2); }
 app-mail-app[data-layout='compact'] app-mail-chat-list .ml-words { display: none; }
 app-mail-chat-list .ml-side { flex: none; margin-top: calc((var(--em-lh-sub) - var(--em-sz-badge)) / 2); }
-app-mail-chat-list .ml-remind { display: inline-flex; align-items: center; gap: 3px; margin-top: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-sub) var(--em-font); }
+app-mail-chat-list .ml-remind { display: inline-flex; align-items: center; gap: 3px; margin-top: 0; color: var(--em-c-muted); font: 400 var(--em-fs-meta)/var(--em-lh-sub) var(--em-font); }
 app-mail-chat-list .ml-remind .mi { width: 14px; height: 14px; }
 app-mail-chat-list .ml-pin { display: grid; place-items: center; width: var(--em-sz-badge); height: var(--em-sz-badge); color: var(--em-c-muted); }
 app-mail-chat-list .ml-pin .mi { width: 16px; height: 16px; }
-app-mail-chat-list .ml-word { height: var(--em-sz-badge); padding: 0 var(--em-sp-6); border-radius: var(--em-r-capsule); background: var(--em-c-neutral-soft); color: var(--em-c-ink2);
-  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-sz-badge) var(--em-font); }
+app-mail-chat-list .ml-word { padding: 0 8px; font-weight: 600; }
 app-mail-chat-list .ml-row.is-hover .ml-side { visibility: hidden; }
-app-mail-chat-list .ml-row mark { border-radius: 3px; background: var(--em-c-accent-soft); color: var(--em-c-ink); font-weight: var(--em-fw-semibold); }
+app-mail-chat-list .ml-row mark { border-radius: 3px; background: var(--em-c-accent-soft); color: var(--em-c-ink); font-weight: 600; }
 /* The Meldingen row (SPEC 2.4): 60 high, a 40 neutral mark with the bell in the 52 column, one line, a grey count. */
-app-mail-chat-list .ml-row--pin { --ml-h: var(--em-sz-row-pinned); --ml-lines: 1; }
+app-mail-chat-list .ml-row--pin { --ml-h: var(--em-sz-row-pinned); --ml-n: 1; }
 app-mail-chat-list .ml-mark--pin { width: var(--em-sz-mark-pinned); height: var(--em-sz-mark-pinned); }
 /* A found mail (SPEC 2.26): 64 high, mark 40, the name in sub 600 with the date, two lines with the words marked. */
-app-mail-chat-list .ml-row--hit { --ml-h: 64px; --ml-mark: var(--em-sz-mark-compact); --ml-mark-fs: var(--em-fs-caption); --ml-lines: 2; --ml-lh1: var(--em-lh-sub); }
+app-mail-chat-list .ml-row--hit { --ml-h: 64px; --ml-m: var(--em-sz-mark-compact); --ml-mf: var(--em-fs-caption); --ml-n: 2; --ml-l1: var(--em-lh-sub); }
 app-mail-chat-list .ml-row--hit .ml-name { font-size: var(--em-fs-sub); }
 
 /* ---- the pointer's hover group (6.6): one per list, laid at the hovered row's end over its preview lines; the count gives way */
-app-mail-chat-list .ml-hover { position: absolute; z-index: 2; top: 0; right: 8px; display: none; align-items: center; gap: var(--em-sp-2);
+app-mail-chat-list .ml-hover { position: absolute; z-index: 2; top: 0; right: 8px; display: none; align-items: center; gap: 2px;
   padding-right: max(0px, var(--ml-pad) - 14px);
-  height: calc(var(--ml-lines) * var(--em-lh-sub)); margin-top: calc((var(--ml-h) - var(--ml-lh1) - var(--ml-lines) * var(--em-lh-sub)) / 2 + var(--ml-lh1));
+  height: calc(var(--ml-n) * var(--em-lh-sub)); margin-top: calc(var(--ml-pt) + var(--ml-l1));
   padding-left: 20px; --ml-tint: color-mix(in srgb, var(--em-c-ink) 4%, var(--em-c-surface));
   background: linear-gradient(90deg, transparent, var(--ml-tint) 18px); }
 app-mail-chat-list .ml-hover.is-current { --ml-tint: var(--em-c-accent-soft); }
@@ -133,14 +136,14 @@ app-mail-chat-list .ml-hover:not(.is-archived) .ml-hover__back, app-mail-chat-li
    Right: Afgehandeld (accent, white); left: Gelezen or Ongelezen (ink2, white) and Meer (neutral, ink2), 76 wide each. */
 app-mail-chat-list .ml-under { position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: var(--ml-h); display: none; overflow: hidden; }
 app-mail-chat-list .ml-under.is-on { display: block; }
-app-mail-chat-list :is(.ml-under__start, .ml-under__end) { position: absolute; top: 0; bottom: 0; display: flex; width: var(--ml-swipe, 0px); }
+app-mail-chat-list :is(.ml-under__start, .ml-under__end) { position: absolute; top: 0; bottom: 0; display: flex; width: var(--ml-x, 0px); }
 app-mail-chat-list .ml-under__start { left: 0; background: var(--em-c-accent); }
 app-mail-chat-list .ml-under__end { right: 0; }
 app-mail-chat-list .ml-under[data-side='start'] .ml-under__end, app-mail-chat-list .ml-under[data-side='end'] .ml-under__start { display: none; }
 app-mail-chat-list .ml-under.is-settling > * { transition: width var(--em-t-move) var(--em-ease); }
 app-mail-chat-list .ml-under.is-leaving > * { transition: width var(--em-t-quick) var(--em-ease); }
-app-mail-chat-list .ml-under__btn { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: var(--em-sp-4); min-width: 0; padding: 0;
-  border: 0; background: transparent; color: var(--em-c-on-accent); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); overflow: hidden; white-space: nowrap; }
+app-mail-chat-list .ml-under__btn { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0;
+  border: 0; background: transparent; color: var(--em-c-on-accent); font: var(--ml-f-cap); overflow: hidden; white-space: nowrap; }
 app-mail-chat-list .ml-under__start .ml-under__btn { flex: none; width: 76px; }
 app-mail-chat-list .ml-under__btn .mi { width: 22px; height: 22px; }
 app-mail-chat-list .ml-under__btn--read { background: var(--em-c-ink2); }
@@ -150,41 +153,37 @@ app-mail-chat-list .ml-row.is-settling { transition: transform var(--em-t-move) 
 app-mail-chat-list .ml-row.is-leaving { transition: transform var(--em-t-quick) var(--em-ease); }
 
 /* ---- search groups (SPEC 2.26): a 32 px label in caption 600 ink2 at x 16; nothing found: one sentence */
-app-mail-chat-list .ml-group__head { display: flex; align-items: center; height: 32px; margin: var(--em-sp-4) 0 0; padding: 0 var(--em-sp-16); color: var(--em-c-ink2);
-  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-app-mail-chat-list .ml-none { margin: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-app-mail-chat-list .ml-more { display: grid; place-items: center; min-height: 56px; padding: var(--em-sp-8) var(--em-sp-16); }
+app-mail-chat-list .ml-group__head { display: flex; align-items: center; height: 32px; margin: 4px 0 0; padding: 0 16px; color: var(--em-c-ink2);
+  font: var(--ml-f-cap); }
+app-mail-chat-list .ml-more { display: grid; place-items: center; min-height: 56px; padding: 8px 16px; }
 app-mail-chat-list .ml-more__busy { width: 18px; height: 18px; border: 2px solid var(--em-c-hairline-strong); border-top-color: var(--em-c-ink2); border-radius: 50%; animation: ml-spin .8s linear infinite; }
 @keyframes ml-spin { to { transform: rotate(360deg); } }
-app-mail-chat-list .ml-demo { display: flex; align-items: center; gap: var(--em-sp-8); min-height: 36px; padding: 0 var(--em-sp-16); color: var(--em-c-ink2); text-decoration: none;
-  font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-app-mail-chat-list .ml-demo__tag { padding: 2px var(--em-sp-8); border-radius: var(--em-r-capsule); background: var(--em-c-amber-soft); color: var(--em-c-amber); }
 app-mail-chat-list .ml-skel i { height: calc(var(--ml-h) - 20px); }
 
 /* ---- inside the native host (web-architecture 9.2): one pane, the bars are native and the search is the first row;
    two panes, the head shows its title only */
 app-mail-app[data-hosted][data-panes='1'] app-mail-chat-list .ml-scroll { padding-top: var(--safe-t, 0px); }
-app-mail-chat-list .ml-hostsearch { padding: var(--em-sp-8) var(--em-sp-16); }
+app-mail-chat-list .ml-hostsearch { padding: 8px 16px; }
 app-mail-app[data-hosted][data-panes='2'] app-mail-chat-list .ml-head__mid { opacity: 1; }
 app-mail-app[data-hosted][data-panes='2'] app-mail-chat-list .ml-title { display: none; }
 app-mail-app[data-hosted][data-panes='2'] app-mail-chat-list .ml-scroll { padding-top: calc(var(--safe-t, 0px) + var(--em-sz-list-header)); }
 
 /* ---- the Chats place's main without a chat (6.12): the app's mark, its name and what waits, on the wallpaper */
-app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: var(--em-sp-8); min-height: 100%; padding: var(--em-sp-32) var(--em-sp-24); text-align: center; }
-app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: var(--em-sp-8); border-radius: 18px; background: var(--em-c-accent); color: var(--em-c-on-accent); }
-app-inbox-page .ml-idle__title { margin: 0; font: var(--em-fw-bold) var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
+app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 32px 24px; text-align: center; }
+app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 18px; background: var(--em-c-accent); color: var(--em-c-on-accent); }
+app-inbox-page .ml-idle__title { margin: 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
 app-mail-app:not(.mail--desk) app-inbox-page .ml-idle__title { font-size: var(--em-fs-name); line-height: var(--em-lh-name); }
-app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--em-sp-8); margin-top: var(--em-sp-8); }
+app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--ml-f-sub); }
+app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
 app-inbox-page .ml-idle__waits .mu-btn { background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2); }
-app-inbox-page .ml-idle__keys { margin: var(--em-sp-16) 0 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
-app-inbox-page .ml-opening { padding: var(--em-sp-24); }
+app-inbox-page .ml-idle__keys { margin: 16px 0 0; color: var(--em-c-ink2); font: var(--ml-f-cap); font-weight: 400; }
+app-inbox-page .ml-opening { padding: 24px; }
 
 /* ---- the drawer's head: close (beside, over) or back (a level of its own) */
 app-inbox-page .ml-drawer { display: contents; }
-app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: var(--em-sp-8); height: calc(var(--em-sz-list-header) + var(--safe-t, 0px)); padding: var(--safe-t, 0px) var(--em-sp-12) 0 var(--em-sp-4);
+app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: 8px; height: calc(var(--em-sz-list-header) + var(--safe-t, 0px)); padding: var(--safe-t, 0px) 12px 0 4px;
   border-bottom: 1px solid var(--em-c-hairline); }
-app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: var(--em-sp-12); }
-app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); text-overflow: ellipsis; white-space: nowrap; }
+app-mail-app.mail--desk app-inbox-page .ml-drawer__head { padding-left: 12px; }
+app-inbox-page .ml-drawer__title { min-width: 0; overflow: hidden; font: var(--ml-f-name); text-overflow: ellipsis; white-space: nowrap; }
 app-inbox-page .ml-drawer__body { padding-bottom: var(--safe-b, 0px); }
 app-mail-app[data-layout='duo-side'] app-inbox-page .ml-drawer__head { padding-left: var(--em-sz-duo-hinge-guard); }
