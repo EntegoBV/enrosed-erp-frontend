@@ -8,12 +8,12 @@
  * the newest mail out of sight. Growth above the reader (an older page, a body further up) does not move the view.
  *
  * One ResizeObserver is the only script that moves the view by itself. Its targets: the writing row (its height goes
- * to --mc-h on the chat pane), the thread, the box and the header. The rule: at the bottom, do nothing; scrolled up,
- * when the thread's size changed or the layout changed (a new width of the box, a new header), put the first item in
- * sight back where it stood under the header's line, through every round in which that change arrives. A change of the
- * box's height or of the row alone is not compensated: the conversation rides up with the row and the keyboard, as in
- * WhatsApp. `hold(element)` makes the next change of the thread keep that element instead, pinned or not ("Lees meer",
- * a translation that flips).
+ * to --mc-h on the chat pane), the thread, the pane (for the box, which fills it) and the header. The rule: at the
+ * bottom, do nothing; scrolled up, when the thread's size changed or the layout changed (a new width of the box, a new
+ * header), put the first item in sight back where it stood under the header's line, through every round in which that
+ * change arrives. A change of the box's height or of the row alone is not compensated: the conversation rides up with
+ * the row and the keyboard, as in WhatsApp. `hold(element)` makes the next change of the thread keep that element
+ * instead, pinned or not ("Lees meer", a translation that flips).
  *
  * Positions are read with getBoundingClientRect and moved with scrollBy; no code computes with scrollTop (its sign
  * differs between engines in a reversed box). The one absolute position used is the box's start, scrollTo({ top: 0 }),
@@ -74,7 +74,7 @@ export class ChatScroller {
   private heldFrame = 0;
   private isPinned = true;
   private isFar = false;
-  /** The box's width and height and the header's height at the last round. */
+  /** The box's (the pane's) width and height and the header's height at the last round. */
   private width = -1;
   private height = -1;
   private headHeight = -1;
@@ -96,10 +96,13 @@ export class ChatScroller {
     this.thread = parts.thread;
     this.box.addEventListener('scroll', this.onScroll, { passive: true });
     this.observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => this.resized(entries));
-    /* Border boxes: a change of the box's padding (--mc-h, written in the observer's own round) is not a change of the box,
-       and a row whose padding changes (the bottom inset) is a change of the row. */
+    /* Border boxes: a row whose padding changes (the bottom inset) is a change of the row. The pane stands for the box (the
+       box fills it): a bottom padding taller than the box (the old --mc-h right after a keyboard came up over a short
+       pane) grows the box itself for a moment, and the --mc-h this observer writes in its own round would change an
+       observed size inside that round ("ResizeObserver loop completed with undelivered notifications"); the pane
+       never grows with its content. */
     this.observer?.observe(this.thread, { box: 'border-box' });
-    this.observer?.observe(this.box, { box: 'border-box' });
+    this.observer?.observe(this.pane, { box: 'border-box' });
     this.observer?.observe(parts.head, { box: 'border-box' });
     this.mark();
   }
@@ -227,7 +230,7 @@ export class ChatScroller {
   private pendingRound(): boolean {
     if (this.threadHeight < 0) return false;
     const off = (a: number, b: number): boolean => b >= 0 && Math.abs(a - b) >= 1;
-    return off(this.thread.getBoundingClientRect().height, this.threadHeight) || off(this.box.getBoundingClientRect().width, this.width)
+    return off(this.thread.getBoundingClientRect().height, this.threadHeight) || off(this.pane.getBoundingClientRect().width, this.width)
       || off(this.parts.head.getBoundingClientRect().height, this.headHeight);
   }
 
@@ -249,7 +252,7 @@ export class ChatScroller {
         grew = true;
         this.threadHeight = size?.blockSize ?? rect!.height;
         this.invalidate();
-      } else if (entry.target === this.box) {
+      } else if (entry.target === this.pane) {
         const width = Math.round(size?.inlineSize ?? rect!.width);
         turned ||= this.width >= 0 && width !== this.width;
         taller ||= this.height >= 0 && block !== this.height;
@@ -281,10 +284,9 @@ export class ChatScroller {
   }
 
   /**
-   * The row's height as --mc-h, never more than the box can hold under its top padding: a bottom padding taller than
-   * the box grows the box itself (a keyboard over the folded Duo held sideways leaves about 100 px), and a size this
-   * observer watches must not change inside its own round ("ResizeObserver loop completed with undelivered
-   * notifications"). Read before the write, so nothing is laid out twice.
+   * The row's height as --mc-h, never more than the box can hold under its top padding (a keyboard over the folded Duo
+   * held sideways leaves about 100 px): a bottom padding taller than the box would grow the box past the pane and put
+   * the thread's end out of reach. Read before the write, so nothing is laid out twice.
    */
   private writeBar(): void {
     const room = Math.floor(this.pane.getBoundingClientRect().height - (parseFloat(getComputedStyle(this.box).paddingTop) || 0) - BAR_GAP);
