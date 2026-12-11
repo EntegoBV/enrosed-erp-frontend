@@ -60,6 +60,8 @@ import {
   type LinePart, type PaymentCell, type PhoneHead, type PhoneLines, type SalesDocsFilter, type SalesSection, type SalesTab, type SectionKey,
 } from './sales-list-model';
 import { salesNumber, salesNumberShort } from '../../shared/sales-number';
+import { ErpAiAvailability } from '../../shared/erp-ai-availability';
+import { QuoteFromText } from './quote-from-text';
 
 /** A summary tile (desk) or quick chip (phone); on: null for a plain tile, else whether its filter is on. */
 type TileId = 'ATTENTION' | 'WEBSITE' | 'OUTSTANDING' | 'VALUE' | 'TEGOED' | 'P_OPEN' | 'P_RECEIVED';
@@ -92,7 +94,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
-            EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet],
+            EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
     <app-page-header title="Verkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -713,6 +715,13 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                 Vanuit een geaccepteerde offerte maak je een factuur via de offerte zelf.
               </p>
             }
+            @if (newDocType() === 'OFFERTE' && aiReady()) {
+              <button class="sl-ai-way" type="button" (click)="startFromText()">
+                <app-icon name="auto" [size]="16" />
+                <span><b>Uit tekst of bestand</b><small>Plak een bestelling of mail, of kies een PDF of foto</small></span>
+                <app-icon name="chevron-right" [size]="14" />
+              </button>
+            }
             <div class="field">
               <label class="req" for="so-customer">Klant</label>
               <select class="select" id="so-customer" [ngModel]="chosen()"
@@ -805,6 +814,14 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
         </div>
       </app-sheet>
     }
+
+    <!-- Offerte uit tekst of bestand (AI in de ERP): its own chunk, fetched when the AI sheet is first opened. On immediate
+         inside an @if, as app.ts and Mail use it: a 'when' trigger would add its runtime to the initial bundle. -->
+    @if (fromText()) {
+      @defer (on immediate) {
+        <app-quote-from-text [customers]="customers()" (created)="textCreated($event)" (closed)="fromText.set(false)" />
+      }
+    }
   `,
   styles: `
     .swipe--dragging { user-select:none }
@@ -813,6 +830,15 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
     /* The long press opens the menu (the directive): no iOS callout or text selection on the way. */
     @media(pointer:coarse){[appSalesMenu]{-webkit-touch-callout:none;user-select:none}}
     .doc-choice { margin-bottom:12px }
+    /* The AI way into a new quote: the rose tint and sparkle of the AI notes (shared/ai-fill-note.ts). */
+    .sl-ai-way { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; margin:0 0 12px; padding:8px 12px; border-radius:12px;
+      border:1px solid color-mix(in srgb, var(--rose, #b5654f) 22%, transparent); background:color-mix(in srgb, var(--rose-soft, #fbeee9) 70%, transparent);
+      color:var(--ink); font:inherit; text-align:left; cursor:pointer }
+    .sl-ai-way > span { display:grid; gap:1px; flex:1; min-width:0 }
+    .sl-ai-way b { font-size:14px }
+    .sl-ai-way small { color:var(--ink-2); font-size:12px; line-height:1.35 }
+    .sl-ai-way app-icon { flex:none; color:var(--rose, currentColor) }
+    .sl-ai-way app-icon:last-child { color:var(--muted) }
   `,
 })
 export class SalesList {
@@ -1004,6 +1030,11 @@ export class SalesList {
   }
   readonly query = signal('');
   readonly picking = signal(false);
+  /** Offerte uit tekst of bestand: its sheet is open (quote-from-text.ts). */
+  readonly fromText = signal(false);
+  private readonly aiAvailability = inject(ErpAiAvailability);
+  /** The AI way shows in the new-order sheet once the server says it can ask Claude. */
+  readonly aiReady = computed(() => this.aiAvailability.available() === true);
   readonly chosen = signal<number | null>(null);
   readonly creating = signal(false);
   readonly loading = signal(true);
@@ -1066,10 +1097,15 @@ export class SalesList {
     }
     void this.work.refresh();
     void this.load();
+    /* Before Nieuw is pressed, so the AI way is in the new-order sheet from its first frame (one GET per session once yes). */
+    void this.aiAvailability.check();
     /* The phone home's '+' lands here with ?nieuw=1: open the new-order sheet once and drop the flag so a reload does not reopen it. */
-    if (query.get('nieuw') === '1') {
+    const fresh = query.get('nieuw');
+    if (fresh === '1' || fresh === 'tekst') {
       void this.router.navigate([], { queryParams: { nieuw: null, q: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
-      this.startNew();
+      /* 'tekst' (Offerte uit tekst on the home's '+') opens the AI sheet at once. */
+      if (fresh === 'tekst') this.startFromText();
+      else this.startNew();
     }
   }
 
@@ -1643,12 +1679,26 @@ export class SalesList {
     }
     this.newDocType.set(this.docTab() === 'FACTUUR' ? 'FACTUUR' : 'OFFERTE');
     this.picking.set(true);
+    void this.aiAvailability.check();
     /* While the data is still loading the sheet shows a skeleton; load()
        makes the no-customers-yet call once it actually knows. Deciding on
        an empty in-flight list opened the add-customer form by accident. */
     if (this.loading()) return;
     this.addingCustomer.set(!this.customers().length);
     if (this.addingCustomer()) this.startAddCustomer();
+  }
+
+  /** Offerte uit tekst of bestand: the new-order sheet makes way for the AI sheet. */
+  startFromText(): void {
+    this.picking.set(false);
+    this.addingCustomer.set(false);
+    this.fromText.set(true);
+  }
+
+  /** The AI sheet made the concept quote: open it, as Openen does. */
+  async textCreated(view: SalesOrderView): Promise<void> {
+    this.fromText.set(false);
+    await this.openCreated(view);
   }
 
   selectCustomer(value: number | null): void {
@@ -1682,19 +1732,19 @@ export class SalesList {
     }
 
     this.picking.set(false);
+    await this.openCreated(view);
+    this.creating.set(false);
+  }
+
+  /** A document made here opens in its editor; when that navigation fails it stays reachable in the list. */
+  private async openCreated(view: SalesOrderView): Promise<void> {
     try {
-      const opened = await this.router.navigate(['/sales', view.order.id, 'edit']);
-      if (opened) {
-        this.creating.set(false);
-        return;
-      }
+      if (await this.router.navigate(['/sales', view.order.id, 'edit'])) return;
     } catch {
       /* Keep the freshly created order reachable below. */
     }
-
     this.all.update((orders) => orders.some((row) => row.order.id === view.order.id)
       ? orders : [view, ...orders]);
-    this.creating.set(false);
     this.ui.toast(
       `Order ${salesNumber(view.order)} is aangemaakt. Open hem vanuit het overzicht.`, 'err');
   }

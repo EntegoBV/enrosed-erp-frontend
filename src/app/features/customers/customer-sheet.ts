@@ -17,6 +17,9 @@ import { CustomerPartnerPortalRow } from './customer-partner-portal-row';
 import { CustomerPartnerOriginRow } from './customer-partner-origin';
 import { CustomerPriceBlock } from './customer-price-block';
 import { CustomerAppliedPrices } from './customer-applied-prices';
+import { CustomerInsightBlock } from './customer-insight';
+import { Icon } from '../../shared/icon';
+import { Skeleton } from '../../shared/skeleton';
 import {
   blankCustomer, CRM_STATUSES, customerSince, defaultCustomerCountry, hasTouchpoint, TOUCHPOINT_KINDS, toggleTouchpoint,
   touchpointStamp, VAT_REQUIRED_MESSAGE, vatCountryMismatch, vatNumberMissing,
@@ -32,7 +35,7 @@ import {
 @Component({
   selector: 'app-customer-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices],
+  imports: [FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock, Icon, Skeleton],
   template: `
     <app-sheet [title]="draft().id ? 'Klant bewerken' : 'Nieuwe klant'"
                (closed)="closed.emit()">
@@ -66,6 +69,18 @@ import {
           </div>
           <span class="hint">Bewaard bij Opslaan.</span>
         </div>
+        @if (draft().id; as insightId) {
+          <!-- Klant-inzicht: folded at the start; its figures (and all documents) load only once it is opened. -->
+          <div class="partner-field ci-block">
+            <button class="ci-toggle" type="button" [attr.aria-expanded]="insightOpen()" (click)="insightOpen.set(!insightOpen())">
+              <b>Inzicht</b><small>bestellingen, omzet en betalingen</small><app-icon name="chevron-down" [size]="14" />
+            </button>
+            <!-- On immediate inside an @if (as app.ts): a 'when' trigger would add its runtime to the initial bundle. -->
+            @if (insightOpen()) {
+              @defer (on immediate) { <app-customer-insight [customerId]="insightId" /> } @placeholder { <app-skeleton kind="lines" [rows]="4" /> }
+            }
+          </div>
+        }
         <div class="form-grid">
           <div class="field span-2"><label class="req" for="c-company">Bedrijfsnaam</label>
             <input class="input" id="c-company" [ngModel]="draft().company"
@@ -198,6 +213,15 @@ import {
     .cl-since { color: var(--muted-2); }
     .partner-field { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--rose-line); border-radius: 12px; background: var(--rose-soft); }
     .cl-followup { margin-bottom: 14px; }
+    .ci-block { gap: 0; margin-bottom: 14px; }
+    .ci-toggle { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 32px; margin: 0; padding: 4px 0; border: 0; background: none;
+      color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+    .ci-toggle small { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .ci-toggle app-icon { flex: none; align-self: center; color: var(--muted); transition: transform var(--dur-2, .2s) var(--ease-out, ease); }
+    .ci-toggle[aria-expanded="true"] { margin-bottom: 8px; }
+    .ci-toggle[aria-expanded="true"] app-icon { transform: rotate(180deg); }
+    .ci-toggle[aria-expanded="true"] small { visibility: hidden; }
+    @media (prefers-reduced-motion: reduce) { .ci-toggle app-icon { transition: none; } }
     .cl-followup__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
     .cl-followup__head .cl-since { font-size: 12px; }
     .cl-followup app-segmented { max-width: 100%; }
@@ -274,6 +298,8 @@ export class CustomerSheet implements OnInit {
   /** A partner-made customer's Nagekeken, ticked on the sheet: sent after its Opslaan stored the customer. */
   readonly reviewOnSave = signal(false);
   readonly saving = signal(false);
+  /** Klant-inzicht is open: its block (a chunk of its own) renders and loads the documents. */
+  readonly insightOpen = signal(false);
   private readonly prices = viewChild(CustomerPriceBlock);
   readonly appliedPrices = viewChild(CustomerAppliedPrices);
 

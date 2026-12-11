@@ -5,13 +5,13 @@ import { FinanceIntake } from '../finance/finance-intake';
 
 /*
  * What the home can add, once: the phone's Toevoegen sheet (four tiles, then
- * rows) and the desk's "+ Nieuw" menu read the same eight actions in the
+ * rows) and the desk's "+ Nieuw" menu read the same nine actions in the
  * same order, the camera first (the quick-cost round made it the main one).
  * Photo, Taak and Afspraak need the page (the camera input must be clicked
  * inside the tap; the planner sheets live on the page); the rest navigate.
  */
 
-export type HomeAddId = 'photo' | 'task' | 'event' | 'cost' | 'movement' | 'order' | 'customer' | 'product';
+export type HomeAddId = 'photo' | 'task' | 'event' | 'cost' | 'movement' | 'order' | 'quote-text' | 'customer' | 'product';
 
 export interface HomeAddAction {
   id: HomeAddId;
@@ -36,11 +36,14 @@ export const HOME_ADD_ACTIONS: readonly HomeAddAction[] = [
   { id: 'cost', label: 'Kost boeken', hint: 'zonder foto', menuLabel: 'Kost boeken', icon: 'receipt', tile: true, tone: 'plum' },
   { id: 'movement', label: 'Transactie noteren', hint: null, menuLabel: 'Transactie noteren', icon: 'bank', tile: false, tone: 'grey' },
   { id: 'order', label: 'Nieuwe order', hint: null, menuLabel: 'Nieuwe order', icon: 'sales', tile: false, tone: 'grey' },
+  /* AI in de ERP (2026-12-11): a customer's mail, chat or order list read into a concept quote (sales/quote-from-text.ts). */
+  { id: 'quote-text', label: 'Offerte uit tekst', hint: null, menuLabel: 'Offerte uit tekst of bestand',
+    menuHint: 'Plak een bestelling of kies een PDF of foto', icon: 'auto', tile: false, tone: 'grey' },
   { id: 'customer', label: 'Nieuwe klant', hint: null, menuLabel: 'Nieuwe klant', icon: 'customers', tile: false, tone: 'grey' },
   { id: 'product', label: 'Nieuw product', hint: null, menuLabel: 'Nieuw product', icon: 'products', tile: false, tone: 'grey' },
 ];
 
-/** The desk "+ Nieuw" menu: the same eight, camera first. */
+/** The desk "+ Nieuw" menu: the same nine, camera first. */
 export const HOME_ADD_MENU: readonly ContextMenuItem[] = HOME_ADD_ACTIONS.map((action) => ({
   id: action.id, label: action.menuLabel, iconName: action.icon, ...(action.menuHint ? { hint: action.menuHint } : {}),
 }));
@@ -62,6 +65,7 @@ export class HomeAdd {
         void this.router.navigate(['/costs'], { queryParams: { view: 'bank', tab: 'movements' } });
         return true;
       case 'order': void this.router.navigate(['/sales'], { queryParams: { nieuw: '1' } }); return true;
+      case 'quote-text': void this.router.navigate(['/sales'], { queryParams: { nieuw: 'tekst' } }); return true;
       case 'customer': void this.router.navigate(['/customers'], { queryParams: { nieuw: '1' } }); return true;
       case 'product': void this.router.navigate(['/products/new']); return true;
       default: return false;
