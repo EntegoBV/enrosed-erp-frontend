@@ -7951,3 +7951,8 @@ sheet opens) says yes. It closes the plain sheet and opens `app-quote-send-ai` (
   query as the plain send) behind the same guards as its plain send, then, when asked, the customer sheet's own
   `LoginRequestApi.grantLogin(customerId, null)` with the usual `linkToast` words. The plain send's body is unchanged
   (`{message}`).
+
+- **Fill per pallet (same day)**: every picture sends `fillPct` = `fillOf(top, weight, spec.usableCm, spec.maxWeightKg)`:
+  the loaded height or the weight against the carrier's limit, whichever is more (Palletberekening's "72 % vol"), 100
+  from 99,5 % up. The server prints it as "99 % gevuld" beside the pallet's head; it also prints every quote/invoice PDF's
+  lines in this screen's order (category → range → colour, see the backend's AI-CONTEXT).

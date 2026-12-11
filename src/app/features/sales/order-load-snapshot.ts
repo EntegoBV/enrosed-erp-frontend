@@ -26,6 +26,8 @@ export interface LoadPlanPicture {
   labels: string[];
   heightCm: number | null;
   items: { productId: number; cartons: number }[];
+  /** How full, 0..100: as Palletberekening says "72 % vol", the loaded height or the weight, whichever is nearer its limit. */
+  fillPct: number | null;
 }
 
 /** The body's loadPlan, as the server reads it. */
@@ -102,6 +104,9 @@ export async function drawLoadPlan(
       let top = 0;
       for (const solid of solidsOf(boxes, items)) top = Math.max(top, solid.y + solid.sy);
       const heightCm = boxes.length ? Math.min(400, Math.max(1, Math.ceil(spec.baseHeightCm + top - 1e-6))) : null;
+      let weightKg = 0;
+      for (const box of boxes) weightKg += items.get(box.key)?.weightKg ?? 0;
+      const fillPct = boxes.length ? fillOf(top, weightKg, spec.usableCm, spec.maxWeightKg) : null;
       const label = pallet.label.trim();
       const key = AUTOMATIC.test(label) ? signature(boxes, listed) : null;
       const run = key ? runs.get(key) : undefined;
@@ -112,7 +117,7 @@ export async function drawLoadPlan(
       }
       if (pictures.length >= MAX_PICTURES) throw new Error(`Te veel verschillende pallets voor de PDF (meer dan ${MAX_PICTURES})`);
       scene.setBoxes(boxes, items);
-      const picture: LoadPlanPicture = { image: scene.snapshot(), positions: [index + 1], labels: [label], heightCm, items: listed };
+      const picture: LoadPlanPicture = { image: scene.snapshot(), positions: [index + 1], labels: [label], heightCm, items: listed, fillPct };
       pictures.push(picture);
       if (key) runs.set(key, picture);
       /* Let the page breathe between pictures: a large order takes a moment. */
@@ -128,6 +133,16 @@ export async function drawLoadPlan(
     host.remove();
     for (const url of urls) URL.revokeObjectURL(url);
   }
+}
+
+/**
+ * How full a pallet is, in whole percents: the loaded height against the loading height above the wood, or the weight
+ * against the carrier's limit, whichever is more (Palletberekening's "72 % vol", pallet-calculator-model.ts); 100 from
+ * 99,5 % up, never more.
+ */
+export function fillOf(topCm: number, weightKg: number, usableCm: number, maxWeightKg: number): number {
+  const share = Math.max(usableCm > 0 ? topCm / usableCm : 0, maxWeightKg > 0 ? weightKg / maxWeightKg : 0);
+  return share >= 0.995 ? 100 : Math.max(0, Math.min(100, Math.round(share * 100)));
 }
 
 /** Two pallets are alike when they carry the same omdozen in the same places. */
