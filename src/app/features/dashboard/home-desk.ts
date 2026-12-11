@@ -11,6 +11,7 @@ import type { MenuPoint } from '../../shared/context-menu-position';
 import { Icon } from '../../shared/icon';
 import { NotificationBell } from '../../shared/notification-bell';
 import { PageHeader } from '../../shared/page-header';
+import { AskErpField } from '../../shared/ask-erp';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet } from '../../shared/ui';
 import { weekdayDayMonth } from '../finance/cash-format';
@@ -85,7 +86,7 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
   selector: 'app-home-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    NgTemplateOutlet, RouterLink, Icon, Skeleton, Sheet, ContextMenu, NotificationBell, PageHeader, DashboardSearchConsole, HomeDeskAgenda,
+    NgTemplateOutlet, RouterLink, Icon, AskErpField, Skeleton, Sheet, ContextMenu, NotificationBell, PageHeader, DashboardSearchConsole, HomeDeskAgenda,
     HomeKas, HomeVerkoop, HomeResultaat, HomeInkoop, HomeOntvangen, HomeVoorraad, HomePartners, HomePartnerSales, HomeWebsite, HomeMarkt,
     HomeTica,
   ],
@@ -114,6 +115,8 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
     <main class="content home-desk" [attr.aria-busy]="data.loading() || data.refreshing() || null">
       <!-- One line (two reserved, so nothing moves when the forecast lands): the greeting, then the day in one sentence. -->
       <p class="home-desk__brief">@if (hello(); as hello) {<b class="home-desk__hello">{{ hello }}</b>{{ ' ' }}}@for (part of brief(); track $index) {@if (part.krap) {<a class="home-desk__krap" routerLink="/analyses/cash">{{ part.text }}</a>} @else if (part.strong) {<b>{{ part.text }}</b>} @else {<span>{{ part.text }}</span>}}</p>
+      <!-- "Vraag het je ERP" (2026-12-11): Enter opens Analyses › Overzicht with the answer; hidden while the server has no AI. -->
+      <app-ask-erp variant="desk" />
 
       <div class="home-desk__top">
         <!-- Two columns from 1280 px that each stack their own cards, so a short Te doen leaves no hole under it

@@ -801,6 +801,7 @@ export class App {
         url: () => this.url(),
         active: () => !this.bare(),
         openHelp: () => this.shortcutsOpen.set(true),
+        injector: this.injector,
       });
     });
     onCleanup(() => { cancelled = true; uninstall?.(); });

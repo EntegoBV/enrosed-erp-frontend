@@ -6,6 +6,7 @@ import type { ContextMenuItem } from '../../shared/context-menu';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { NotificationBell } from '../../shared/notification-bell';
+import { AskErpField } from '../../shared/ask-erp';
 import { Skeleton } from '../../shared/skeleton';
 import { AgendaStrip } from './agenda-strip';
 import { DashboardSearchConsole } from './dashboard-search-console';
@@ -62,7 +63,7 @@ const MENU: ContextMenuItem[] = [
   selector: 'app-home-phone',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    NgTemplateOutlet, RouterLink, Icon, IosNav, Skeleton, ContextMenu, NotificationBell, PlannerCards, AgendaStrip, DashboardSearchConsole,
+    NgTemplateOutlet, RouterLink, Icon, IosNav, AskErpField, Skeleton, ContextMenu, NotificationBell, PlannerCards, AgendaStrip, DashboardSearchConsole,
     HomeAddSheet, HomeTaskCells, HomeKas, HomeVerkoop, HomeInkoop, HomeResultaat, HomeOntvangen, HomeVoorraad, HomePartners, HomePartnerSales, HomeWebsite,
     HomeMarkt, HomeTica,
   ],
@@ -90,6 +91,9 @@ const MENU: ContextMenuItem[] = [
       <!-- The wide phone (home-phone.scss): from 800 px the body is two columns, Kas over Te doen beside the Agenda, then
            Cijfers (four blocks a row) and Meer cijfers across both. The '+' below stays outside this body: a slide on the
            body (nav-motion) would trap the fixed accessory. -->
+      <!-- "Vraag het je ERP" (2026-12-11): Enter opens Analyses › Overzicht with the answer; hidden while the server has no AI. -->
+      <app-ask-erp variant="phone" />
+
       <div class="home-phone__body">
       <div class="home-phone__col">
       <app-home-kas variant="phone" />
