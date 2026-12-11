@@ -29,8 +29,9 @@
         </span>
       </button>
       <span class="mt-head__tools">
-        @if (desk && store.can('fast') && open?.subjects?.length) {
-          <button class="mu-disc" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
+        @if (findable() && open?.subjects?.length) {
+          <!-- ux5 (Emre 2026-12-11): touch too, where the header has room (thread.scss); the "…" keeps its row. -->
+          <button class="mu-disc" [class.mt-head__find]="!desk" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
         }
         <button class="mu-disc" type="button" [attr.aria-label]="who.archived ? 'Terugzetten' : 'Afgehandeld'" [attr.title]="who.archived ? 'Terugzetten' : 'Afgehandeld'"
                 [disabled]="!open || busy()" (click)="who.archived ? pickMore('restore') : archive()"><app-mail-icon [name]="who.archived ? 'restore' : 'check'" /></button>

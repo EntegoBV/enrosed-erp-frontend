@@ -43,6 +43,16 @@
  *   folded upright pose "landscape" and put the strip's items at 24, into the status time and the wifi;
  * - the strip's column follows the visible part (--mf-vvt, --mf-vvh) like the box; while a keyboard is up only the back
  *   stays (the foot's items go), and while the writer sheet is open nothing stands in it (the sheet's scrim covers it).
+ *
+ * ux5 (2026-12-11, Emre: "kan de bovenbalk niet naast de klok komen bij status bar verticaal? zodat je nog meer ruimte
+ * krijgt"): the open Duo upright in the home-screen app (standalone, black-translucent bar, a top inset) puts the mail's
+ * top bars IN the status bar's row instead of under it: they start at y 0, their content keeps the clock's zone at the
+ * left (--ml-sb-l) and the status icons' zone at the right (--ml-sb-r) clear, so each screen gains the top inset. The
+ * two reserves are a guess at iOS 27's status bar on the inner display (clock ~90, icons ~110); tune them on his Duo.
+ * <html data-sb-row> says it applies: "wide" when the middle part holds the chat's bar (back, name, three buttons),
+ * "lists" when it holds only the lists' and settings' bars (the chat keeps its bar under the status row); never in a
+ * browser tab (not standalone), in the native app (its bars are native) or on a desk (no Duo pose). Sheets (the
+ * reader, the half sheets) are not bars: they keep their place under the status bar.
  */
 const RULES = `
 :root[data-duo] body:has(app-mail-app:not([data-hosted])) .safe-paint--top{display:none}
@@ -99,6 +109,15 @@ app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data
 :root[data-side-strip] app-mail-app:not([data-hosted]):has(.mf-list .ml-head.is-collapsed) app-mail-nav::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:-24px;
   height:calc(var(--safe-t) + var(--em-sz-list-header));box-sizing:border-box;pointer-events:none;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);
   backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}
+:root{--ml-sb-l:90px;--ml-sb-r:110px}
+:root[data-duo-open=up][data-sb-row=wide] app-mail-app:not([data-hosted]) app-inbox-chat .mt{--mt-head-h:var(--em-sz-chat-header)}
+:root[data-duo-open=up][data-sb-row=wide] app-mail-app:not([data-hosted]) app-inbox-chat .mt-head{padding:0 max(10px,var(--ml-sb-r)) 0 max(16px,var(--ml-sb-l))}
+:root[data-duo-open=up][data-sb-row=wide] app-mail-app:not([data-hosted]) app-inbox-chat .mt-head__back{margin-left:0}
+:root[data-duo-open=up][data-sb-row] app-mail-app:not([data-hosted]) :is(app-mail-chat-list .ml-head,.crm-head):not(.is-desk){padding-top:0}
+:root[data-duo-open=up][data-sb-row] app-mail-app:not([data-hosted]) :is(app-mail-chat-list .ml-head,.crm-head):not(.is-desk) :is(.ml-head__row,.crm-head__row){padding:0 max(4px,var(--ml-sb-r)) 0 max(4px,var(--ml-sb-l))!important}
+:root[data-duo-open=up][data-sb-row] app-mail-app:not([data-hosted]):not(.mail--desk) :is(app-mail-chat-list .ml-scroll,.crm-scroll){padding-top:var(--em-sz-list-header)}
+:root[data-duo-open=up][data-sb-row] app-mail-app:not([data-hosted]) app-mail-settings.ms-t .ms-head{padding:0 max(8px,var(--ml-sb-r)) 0 max(8px,var(--ml-sb-l))}
+:root[data-duo-open=up][data-sb-row] app-mail-app:not([data-hosted]) app-mail-settings.ms-t .ms-scroll{padding-top:calc(var(--em-sz-chat-header) + 12px)}
 `;
 
 const doc = globalThis.document;
@@ -107,6 +126,29 @@ if (doc && !doc.getElementById('mail-strip')) {
   style.id = 'mail-strip';
   style.textContent = RULES;
   doc.head.append(style);
+}
+
+/* ux5: <html data-sb-row> (see above), kept with the window's size, the Duo's pose and the display mode. */
+const win = globalThis.window;
+if (doc && win) {
+  const root = doc.documentElement;
+  const alone = win.matchMedia('(display-mode: standalone)');
+  const probe = doc.createElement('i');
+  probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)';
+  doc.body.append(probe);
+  const fit = (): void => {
+    const style = getComputedStyle(root);
+    const mid = win.innerWidth - (parseFloat(style.getPropertyValue('--ml-sb-l')) || 0) - (parseFloat(style.getPropertyValue('--ml-sb-r')) || 0);
+    const row = (alone.matches || (win.navigator as { standalone?: boolean }).standalone === true) && root.dataset['duoOpen'] === 'up' && probe.offsetHeight > 0
+      && !root.hasAttribute('data-host') && doc.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute('content') === 'black-translucent'
+      ? (mid >= 360 ? 'wide' : mid >= 280 ? 'lists' : null) : null;
+    if (row) root.setAttribute('data-sb-row', row);
+    else root.removeAttribute('data-sb-row');
+  };
+  win.addEventListener('resize', fit);
+  alone.addEventListener('change', fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ['data-duo-open', 'data-host'] });
+  fit();
 }
 
 export {};
