@@ -119,7 +119,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
                 <span class="choice-copy"
                   ><span class="choice-kicker">A4 · prijsloos</span>
                   <strong>Pakbon instellen</strong
-                  ><small>Kies het ontwerp en voeg zo nodig omdoos of barcode toe.</small></span
+                  ><small>Kies taal en ontwerp; voeg zo nodig omdoos of barcode toe.</small></span
                 >
                 <span class="choice-action">Instellen</span>
               </button>
@@ -341,6 +341,25 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
               laadcontrole</span
             ><strong>Geen prijzen</strong>
           </div>
+          <div class="field packing-language">
+            <label for="sales-packing-language">Taal</label>
+            <select
+              class="select"
+              id="sales-packing-language"
+              [ngModel]="packingOptions().language"
+              [disabled]="busy()"
+              (ngModelChange)="patchPacking({ language: $event })"
+            >
+              @for (language of languages; track language.code) {
+                <option [value]="language.code">
+                  {{ language.label }}
+                  @if (language.code === customerLanguage()) {
+                    — klanttaal
+                  }
+                </option>
+              }
+            </select>
+          </div>
           <div class="options-heading">
             <strong>Ontwerp</strong>
             <small>Je keuze blijft bewaard op dit toestel.</small>
@@ -366,7 +385,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
                   (change)="patchPacking({ design: 'v2' })"
                 />
                 <span
-                  ><b>Nieuw · v2</b><small>Naam, maat en kleur apart, zoals de nieuwe inkooporder.</small></span
+                  ><b>Nieuw</b><small>Klassiek kader, met foto, vinkje en naam, maat en kleur apart.</small></span
                 ></label
               >
             </div>
@@ -427,7 +446,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
           }
           <div class="options-heading">
             <strong>Extra productinformatie</strong>
-            <small>Standaard uit; de pakbon gebruikt automatisch de klanttaal.</small>
+            <small>Standaard uit.</small>
           </div>
           <fieldset class="pdf-option-group packing-options">
             <div class="option-grid">
@@ -728,6 +747,10 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
       .packing-options {
         margin-top: 9px;
       }
+      .packing-language {
+        margin-top: 12px;
+        max-width: 260px;
+      }
       .lr {
         display: grid;
         gap: 8px;
@@ -941,6 +964,7 @@ export class SalesPdfSheet implements OnInit {
   ngOnInit(): void {
     this.filename.set(`${this.orderNumber()} - ${this.customerName() || 'klant'}`.trim());
     this.documentOptions.set(normalizeSalesPdfOptions({ language: this.customerLanguage() }));
+    this.packingOptions.update((current) => normalizePackingSlipPdfOptions({ ...current, language: this.customerLanguage() }));
     if (!this.dirty() && this.initialChoice()) this.choice.set(this.initialChoice());
     /* A credit note has no packing slip: skip straight to its settings. */
     if (this.creditNote() && this.choice() !== 'DOCUMENT') this.choice.set('DOCUMENT');

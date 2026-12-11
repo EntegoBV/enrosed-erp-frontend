@@ -32,13 +32,18 @@ export interface NormalizedSalesPdfOptions {
   includeLoadPlan: boolean;
 }
 
-/** The pakbon's two designs: v1 as it always was, v2 in the new purchase order's family. */
+/**
+ * The pakbon's two designs: v1 as it always was; v2 since 2026-12-11 v1's frame with a photo, a tick box and the name
+ * apart from size and colour per line (the default when nothing is remembered).
+ */
 export type PackingSlipDesign = 'v1' | 'v2';
 /** "Eén pakbon" (grouped per pallet in one document) or "Per pallet een blad" (an overview, then a page per pallet). */
 export type PackingSlipLayout = 'combined' | 'per-pallet';
 
 /** The packing slip has no commercial switches: it can only add packing identifiers. */
 export interface PackingSlipPdfOptions {
+  /** The slip's language; empty = the customer's (the server's rule). */
+  language?: LanguageCode | null;
   showOuterCarton?: boolean;
   showBarcode?: boolean;
   design?: PackingSlipDesign;
@@ -46,6 +51,7 @@ export interface PackingSlipPdfOptions {
 }
 
 export interface NormalizedPackingSlipPdfOptions {
+  language?: LanguageCode;
   showOuterCarton: boolean;
   showBarcode: boolean;
   design: PackingSlipDesign;
@@ -72,12 +78,12 @@ export function rememberPackingSlipLayout(layout: PackingSlipLayout): void {
   }
 }
 
-/** The pakbon design last chosen in this browser; v1 when nothing is stored or storage is blocked. */
+/** The pakbon design last chosen in this browser; the new one (v2) when nothing is stored or storage is blocked. */
 export function rememberedPackingSlipDesign(): PackingSlipDesign {
   try {
-    return localStorage.getItem(PACKING_SLIP_DESIGN_KEY) === 'v2' ? 'v2' : 'v1';
+    return localStorage.getItem(PACKING_SLIP_DESIGN_KEY) === 'v1' ? 'v1' : 'v2';
   } catch {
-    return 'v1';
+    return 'v2';
   }
 }
 
@@ -85,7 +91,7 @@ export function rememberPackingSlipDesign(design: PackingSlipDesign): void {
   try {
     localStorage.setItem(PACKING_SLIP_DESIGN_KEY, design);
   } catch {
-    /* a convenience only: without storage the next sheet starts at v1 again */
+    /* a convenience only: without storage the next sheet starts at v2 again */
   }
 }
 
@@ -107,6 +113,7 @@ export function normalizePackingSlipPdfOptions(
   options: PackingSlipPdfOptions = {},
 ): NormalizedPackingSlipPdfOptions {
   return {
+    ...(options.language ? { language: options.language } : {}),
     showOuterCarton: options.showOuterCarton ?? false,
     showBarcode: options.showBarcode ?? false,
     design: options.design === 'v2' ? 'v2' : 'v1',
@@ -133,6 +140,7 @@ export function salesPdfQuery(options: SalesPdfOptions = {}): string {
 export function packingSlipPdfQuery(options: PackingSlipPdfOptions = {}): string {
   const resolved = normalizePackingSlipPdfOptions(options);
   const query = new URLSearchParams();
+  if (resolved.language) query.set('language', resolved.language);
   query.set('showOuterCarton', String(resolved.showOuterCarton));
   query.set('showBarcode', String(resolved.showBarcode));
   /* Only v2 names itself, so every link to the first design stays exactly as it was. */
