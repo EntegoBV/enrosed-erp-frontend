@@ -142,8 +142,10 @@ if (doc && win) {
     const row = (alone.matches || (win.navigator as { standalone?: boolean }).standalone === true) && root.dataset['duoOpen'] === 'up' && probe.offsetHeight > 0
       && !root.hasAttribute('data-host') && doc.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute('content') === 'black-translucent'
       ? (mid >= 360 ? 'wide' : mid >= 280 ? 'lists' : null) : null;
-    if (row) root.setAttribute('data-sb-row', row);
-    else root.removeAttribute('data-sb-row');
+    /* 2026-12-11: OFF. On his Duo iOS keeps every tap in the status-bar row for itself (scroll to top), so the
+       buttons moved up there could not be pressed. The bars stay under the status bar until a tappable way exists. */
+    void row;
+    root.removeAttribute('data-sb-row');
   };
   win.addEventListener('resize', fit);
   alone.addEventListener('change', fit);
