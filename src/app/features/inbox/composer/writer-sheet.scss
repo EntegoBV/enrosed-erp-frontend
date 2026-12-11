@@ -57,8 +57,11 @@ app-chat-composer.is-sheet .ws__close svg { width: 20px; height: 20px; fill: non
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 3; grid-column: 1; max-height: var(--ws-room); }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-surface);
   border-color: var(--em-c-hairline); box-shadow: none; }
-app-chat-composer.is-sheet:has(> app-writer-sheet) .mc__text { --mc-open-h: min(calc(4 * var(--em-lh-body) + 2 * var(--mc-pad-y)), var(--ws-room));
-  min-height: var(--mc-open-h); max-height: var(--ws-room); }
+/* ux5 (Aan/Cc on the Duo): the text's room is what the field's lines leave (--mc-lines-h, set by the bar), at least one
+   row, so the recipients line ("Aan … · cc …") stays in the sheet with the keyboard up, as on the phone. */
+app-chat-composer.is-sheet:has(> app-writer-sheet) .mc__text { --ws-text: max(var(--em-sz-composer), var(--ws-room) - var(--mc-lines-h, 0px));
+  --mc-open-h: min(calc(4 * var(--em-lh-body) + 2 * var(--mc-pad-y)), var(--ws-text));
+  min-height: var(--mc-open-h); max-height: var(--ws-text); }
 
 /* ---- a low screen (fix round, F4: the folded Duo sideways with the keyboard up, under 300 px in sight): the sheet is
    all field. No conversation above it and no grabber: the ground takes the whole height, a short subject row (⌄ at its
@@ -69,7 +72,7 @@ app-chat-composer.is-sheet.is-low .ws__scrim { display: none; }
 app-chat-composer.is-sheet.is-low .ws__ground { grid-row: 1 / -1; border-radius: 0; }
 app-chat-composer.is-sheet.is-low .ws__head { min-height: 40px; padding: 2px 0; }
 app-chat-composer.is-sheet.is-low .ws__grab { display: none; }
-app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) .mc__text { --mc-open-h: var(--ws-room); }
+app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) .mc__text { --mc-open-h: var(--ws-text); }
 
 /* ---- it slides up (move, 0.32 s) and follows a pull; Reduce Motion: it fades */
 app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),

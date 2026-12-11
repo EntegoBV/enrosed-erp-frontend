@@ -54,6 +54,8 @@ type Accessory = 'reply' | 'rcpt' | 'files' | 'tr';
 const GIVE_WAY: readonly Accessory[] = ['tr', 'rcpt', 'files', 'reply'];
 /** With the files tray opened by hand the other lines give way before it folds. */
 const FILES_LAST: readonly Accessory[] = ['tr', 'rcpt', 'reply', 'files'];
+/** One row of the text (--em-sz-composer): what the writer sheet's text keeps at least beside its lines. */
+const COMPOSER_ROW = 44;
 /** A conversation whose newest mail is older than this gets a new subject by itself (D5). */
 const STALE_MS = 30 * 24 * 3600 * 1000;
 /** Claude's concept arrives in one answer; it is written into the field in this many steps (a short reveal, not a wait). */
@@ -142,6 +144,8 @@ interface TrLine {
     '[class.is-large]': 'large() && opened() && desk()',
     '[class.is-sheet]': 'sheet()',
     '[attr.data-go]': 'go()',
+    /* ux5 (Aan/Cc on the Duo): the height the shown lines take; the writer sheet's text yields it (writer-sheet.scss). */
+    '[style.--mc-lines-h.px]': 'fold().height',
   },
   template: `
     @if (sheet() && writerType(); as type) {
@@ -636,20 +640,27 @@ export class ChatComposer implements ClaudeSheetHost {
    * others fold into one count chip: "+N" shows the lines that gave way, the ones shown now giving way to them first,
    * never past the 120 px (`hidden`: how many it brings; 0 outside compact, where lines give way without a chip).
    */
-  readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean }>(() => {
+  readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean; height: number }>(() => {
     const all: Accessory[] = [];
     if (this.reply() || this.forwarding()) all.push('reply');
     if (this.rcptShown()) all.push('rcpt');
     if (this.files().length || this.lost().length) all.push('files');
     if (this.trLine()) all.push('tr');
-    if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false };
+    if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false, height: 0 };
     const desk = this.desk();
     /* A line is 36 / 40 high (the subject line and the folded files line too); the reply bar stands 6 below the top. */
     const line = desk ? 36 : 40;
     const gap = 4;
     /* (the files a stored draft could not keep are one line, "Bijlage opnieuw toevoegen") */
     const heights: Record<Accessory, number> = { reply: (desk ? 44 : 48) + 6, rcpt: line, files: this.files().length ? 72 : line, tr: line };
-    const budget = this.cap() - this.textHeight() - (this.isNew() ? line + gap : 0);
+    /*
+     * ux5 (Emre 2026-12-11: "Aan en die CC knop ... ook bij Duo tonen"): in the folded Duo's writer sheet the text's
+     * opened height (four lines) yields to the lines instead, down to one row (writer-sheet.scss subtracts
+     * --mc-lines-h), so with the keyboard up the recipients line stays as on the phone. Before, the four lines took the
+     * room in the home-screen app (sheet room 141 px with the keyboard) and "Aan … · cc …" gave way.
+     */
+    const text = this.sheet() ? COMPOSER_ROW : this.textHeight();
+    const budget = this.cap() - text - (this.isNew() && !this.sheet() ? line + gap : 0);
     /* The lines give way in `order` (the files first fold to one line, last they go) until at most `most` fit. */
     const fit = (most: number, order: readonly Accessory[]): { shown: Accessory[]; foldFiles: boolean } => {
       let shown = [...all];
@@ -664,11 +675,14 @@ export class ChatComposer implements ClaudeSheetHost {
       return { shown, foldFiles };
     };
     const order = this.filesOpen() ? FILES_LAST : GIVE_WAY;
-    if (this.layout.state() !== 'compact') return { ...fit(4, order), hidden: 0 };
+    const tall = (part: { shown: Accessory[]; foldFiles: boolean }): number =>
+      part.shown.reduce((sum, entry) => sum + (entry === 'files' && part.foldFiles ? line : heights[entry]) + gap, 0);
+    if (this.layout.state() !== 'compact') { const part = fit(4, order); return { ...part, hidden: 0, height: tall(part) }; }
     const closed = fit(2, order);
     const swapped = fit(4, [...GIVE_WAY.filter((entry) => closed.shown.includes(entry)), ...GIVE_WAY.filter((entry) => !closed.shown.includes(entry))]);
     const more = swapped.shown.filter((entry) => !closed.shown.includes(entry)).length;
-    return { ...(this.expanded() && more ? swapped : closed), hidden: more };
+    const part = this.expanded() && more ? swapped : closed;
+    return { ...part, hidden: more, height: tall(part) };
   });
 
   private loadedKey: ChatKey | null = null;

@@ -161,6 +161,9 @@ app-chat-composer .mc__rcpt {
   font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font);
 }
 app-chat-composer .mc__reply ~ .mc__rcpt { border-radius: 0; }
+/* ux5: on touch the line answers a press 44 high (2 above and under the 40 px line) */
+app-mail-app:not(.mail--desk) app-chat-composer .mc__rcpt { position: relative; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__rcpt::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2) 0; }
 app-chat-composer .mc__rcpt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 app-chat-composer .mc__rcpt .mi-host { flex: none; }
 /* 3 the files tray: 56 px tiles, 8 apart, scrolling sideways; the row never widens */
