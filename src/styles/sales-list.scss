@@ -8,6 +8,8 @@
    Every rule hangs on app-sales-list; kit classes are never restyled bare.
    The rows keep their swipe, long-press and wheel gestures.
    ========================================================================== */
+@use 'list-acc';
+
 
 app-sales-list{display:block;min-width:0}
 app-sales-list .sl-nw{white-space:nowrap}
@@ -192,3 +194,6 @@ app-sales-list .ios-cell:has(>.sl-select__native:focus-visible){outline:3px soli
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {app-sales-list .sheet--ios .sl-new{padding:0 var(--ios-inset,16px)}}
 app-sales-list .sl-sec--fold{cursor:pointer;user-select:none}
 app-sales-list .sl-sec--fold:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+
+/* ---- the phone's sections as cards that fold; the lead one left of the Duo's hinge (2026-12-11) */
+@include list-acc.acc('app-sales-list', 'sl');

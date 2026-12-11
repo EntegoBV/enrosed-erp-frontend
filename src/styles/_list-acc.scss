@@ -1,0 +1,41 @@
+/* The Inkoop and Verkoop lists' phone sections as cards that fold (2026-12-11, Emre: "standaard belangrijkste
+   uitgeklapt", and the lists looked poor on the iPhone Duo). A section is one inset card; its head (name, count, what it
+   holds, a chevron) is the card's first row and folds or unfolds it, so a folded section is a tappable card with its
+   summary instead of a grey caption. On the open Duo held sideways the lead section (the first, opened by default) fills
+   the page left of the hinge and the other sections stack on the right page: read top to bottom on each page, never
+   zig-zag over the fold. No output of its own: each list includes it under its host with its own prefix. */
+@use 'duo';
+
+@mixin acc($host, $p) {
+  #{$host} .#{$p}-acc { margin-bottom: 12px; }
+  #{$host} .#{$p}-acc__card { margin-block: 0; }
+  #{$host} .#{$p}-acc__head {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; margin: 0; padding: 8px 14px 8px 16px;
+    border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  #{$host} .#{$p}-acc__head--static { cursor: default; }
+  #{$host} .#{$p}-acc__head:active:not(.#{$p}-acc__head--static) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  #{$host} .#{$p}-acc__head:focus-visible { outline: 3px solid color-mix(in srgb, var(--rose) 55%, transparent); outline-offset: -3px; }
+  #{$host} .#{$p}-acc__label { flex: none; font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+  #{$host} .#{$p}-acc__count {
+    display: inline-grid; flex: none; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  #{$host} .#{$p}-acc__meta {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14px; font-weight: 600;
+    font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #{$host} .#{$p}-acc__meta.#{$p}-warn { color: var(--warn); }
+  #{$host} .#{$p}-acc__chev { flex: none; margin-left: auto; color: var(--muted); transition: transform var(--dur-1, 120ms) var(--ease-out, ease-out); }
+  #{$host} .#{$p}-acc__meta + .#{$p}-acc__chev { margin-left: 0; }
+  #{$host} .#{$p}-acc--shut .#{$p}-acc__chev { transform: rotate(-90deg); }
+  /* The open head stands a little apart from its rows: a full-width line under it, not the rows' inset one. */
+  #{$host} .#{$p}-acc__head + * { border-top: .5px solid var(--ios-sep); }
+  #{$host} .#{$p}-acc__head + *::before { display: none; }
+
+  /* The open Duo held sideways: the lead section on the left page, the others stacked on the right page, both from the
+     same row (the canvas's grid: _lists.scss puts the page's blocks in two columns that meet on the hinge). */
+  #{duo.$side} #{$host} .#{$p}-lead { grid-column: 1; }
+  #{duo.$side} #{$host} .#{$p}-rest { grid-column: 2; }
+}

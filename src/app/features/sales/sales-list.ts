@@ -351,15 +351,33 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           <ng-container *ngTemplateOutlet="emptyState" />
         } @else {
           <div id="sales-document-results" role="tabpanel" [attr.aria-label]="tabLabel()">
-            @for (section of sections(); track section.key) {
+            @let all = sections();
+            <div class="sl-lead"><ng-container *ngTemplateOutlet="phoneSection; context: { $implicit: all[0] }" /></div>
+            @if (all.length > 1) {
+              <div class="sl-rest">
+                @for (section of all.slice(1); track section.key) { <ng-container *ngTemplateOutlet="phoneSection; context: { $implicit: section }" /> }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- One phone section (Verkoop); the lead section and the rest are placed apart on the open Duo held sideways. -->
+    <ng-template #phoneSection let-section>
               @let shut = folded(section);
-              <section class="ios-section sl-section">
-                <div class="ios-section__head">
-                  <h2><button class="sl-psec" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section)">{{ section.label }}<app-icon name="chevron-down" [size]="13" /></button></h2>
-                  <span class="ios-section__trail">{{ section.count }}</span>
-                </div>
-                @if (!shut) {
-                  <div class="ios-group">
+              <!-- A section is one card: its head (name, count, its money) folds and unfolds it; folded, the card is that head. -->
+              <section class="sl-section sl-acc" [class.sl-acc--shut]="shut" [attr.aria-label]="section.label">
+                <div class="ios-group sl-acc__card">
+                  @if (canFold()) {
+                    <button class="sl-acc__head" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section)">
+                      <ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" />
+                      <app-icon class="sl-acc__chev" name="chevron-down" [size]="16" />
+                    </button>
+                  } @else {
+                    <div class="sl-acc__head sl-acc__head--static"><ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" /></div>
+                  }
+                  @if (!shut) {
                     @for (entry of section.entries; track entry.key) {
                       @if (entry.kind === 'PARTNER_CONTAINER') {
                         @let head = phoneHeadOf(entry);
@@ -417,15 +435,15 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                         <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: entry.row, nested: false }" />
                       }
                     }
-                  </div>
-                }
+                  }
+                </div>
               </section>
-            }
-          </div>
-        }
-      </div>
-    }
-
+    </ng-template>
+    <ng-template #accHead let-section>
+      <span class="sl-acc__label">{{ section.label }}</span>
+      <span class="sl-acc__count">{{ section.count }}</span>
+      @if (section.money; as money) { <span class="sl-acc__meta" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
+    </ng-template>
     <ng-template #emptyState>
       @if (query().trim()) {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
@@ -2043,14 +2061,15 @@ export class SalesList {
       credit && roundedAway(credit.openEur) ? `${eur(credit.openEur)} tegoed` : null].filter((fact): fact is string => !!fact);
   }
 
-  /* ---- every section starts folded (Emre: "standaard alles inklappen"); an opened one stays open for this browser
-     session (back from a document keeps it), a new visit starts folded; a search or filter shows them all ---------- */
+  /* ---- the first (most important) section of the tab starts open, the others folded (Emre 2026-12-11: "standaard
+     belangrijkste uitgeklapt"); a section opened or closed by hand stays so for this browser session (back from a
+     document keeps it); a search or filter shows them all ---------- */
   private readonly foldChoices = signal<ReadonlyMap<string, boolean>>(new Map());
   private static readonly FOLD_KEY = 'enrosed.verkoop.sections';
   readonly canFold = computed(() => !this.activeFilterCount() && !this.query().trim());
   folded(section: SalesSection): boolean {
     if (!this.canFold()) return false;
-    return this.foldChoices().get(`${this.docTab()}:${section.key}`) ?? true;
+    return this.foldChoices().get(`${this.docTab()}:${section.key}`) ?? section.key !== this.sections()[0]?.key;
   }
   toggleFold(section: SalesSection): void {
     if (!this.canFold()) return;

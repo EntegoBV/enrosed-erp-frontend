@@ -7,6 +7,8 @@
    The rows keep today's swipe, long-press and wheel gestures.
    ========================================================================== */
 
+@use 'list-acc';
+
 app-purchase-list{display:block;min-width:0}
 app-purchase-list .pl-nw{white-space:nowrap}
 app-purchase-list .pl-warn{color:var(--warn);font-weight:700}
@@ -154,3 +156,9 @@ app-purchase-list .pl-fcount strong{color:var(--ink);font-weight:700}
 app-purchase-list .pl-fsupplier{gap:12px}
 app-purchase-list .pl-group--fold{cursor:pointer;user-select:none}
 app-purchase-list .pl-group--fold:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+
+/* ---- the phone's stage sections as cards that fold; the lead one left of the Duo's hinge (2026-12-11) */
+@include list-acc.acc('app-purchase-list', 'pl');
+/* The desk's stage head: what a folded section holds, beside its count. */
+app-purchase-list .pl-group__hint{margin-left:10px;color:var(--muted);font-size:12px;font-weight:600}
+app-purchase-list .pl-group__hint.pl-warn{color:var(--warn)}
