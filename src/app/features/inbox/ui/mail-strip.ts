@@ -34,6 +34,15 @@
  * - while a touch keyboard is up the tab bar steps aside (point B);
  * - the open Duo upright's sheet, undo bar and toast places moved here from the shell's stylesheets (they are touch only
  *   and the shell had no bytes left).
+ *
+ * ux4 (2026-12-11, Emre's two folded screenshots: "die blur mag gewoon doorlopen tot naar rechts"):
+ * - the chat head's glass runs on under the strip to the page's edge: a band in the strip (.ml-stripacts::before) with the
+ *   head's fill, blur, edge and height (+ the quiet line's 44 while it shows; not while the reader sheet is open); the
+ *   list's collapsed head the same (app-mail-nav::before). The strip's items stay on top of it;
+ * - --ml-st-top is 170 on any page 540 wide or less: a keyboard that shrinks the layout viewport (466 x 378) turned the
+ *   folded upright pose "landscape" and put the strip's items at 24, into the status time and the wifi;
+ * - the strip's column follows the visible part (--mf-vvt, --mf-vvh) like the box; while a keyboard is up only the back
+ *   stays (the foot's items go), and while the writer sheet is open nothing stands in it (the sheet's scrim covers it).
  */
 const RULES = `
 :root[data-duo] body:has(app-mail-app:not([data-hosted])) .safe-paint--top{display:none}
@@ -65,9 +74,10 @@ app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data
 :root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] :is(.mt-head__tools,.mt-head__back,app-chat-reader .rd-close,app-chat-reader .rd-acts){display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted])[data-status=ground]{background:var(--em-c-ground) var(--em-wallpaper) 0 0/var(--em-wallpaper-size)}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--ml-st-top:24px}
-@media (orientation:portrait){:root[data-side-strip] app-mail-app:not([data-hosted]){--ml-st-top:170px}}
-:root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] .ml-stripacts{display:flex;position:fixed;z-index:6;top:var(--ml-st-top);bottom:calc(var(--safe-b) + 8px);right:0;
-  width:var(--safe-r);flex-direction:column;align-items:center;justify-content:space-between}
+@media (orientation:portrait),(max-width:540px){:root[data-side-strip] app-mail-app:not([data-hosted]){--ml-st-top:170px}}
+:root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] .ml-stripacts{display:flex;position:fixed;z-index:6;top:calc(var(--mf-vvt,0px) + var(--ml-st-top));
+  height:calc(var(--mf-vvh,100dvh) - var(--ml-st-top) - var(--safe-b) - 8px);right:0;width:var(--safe-r);flex-direction:column;align-items:center;justify-content:space-between;
+  --ml-band:calc(var(--mt-head-h) + var(--ml-q,0px))}
 :root[data-side-strip=left] app-mail-app:not([data-hosted])[data-panes='1'] .ml-stripacts{right:auto;left:0;width:var(--safe-l)}
 :root[data-side-strip] app-mail-app .ml-si__foot{display:flex;flex-direction:column;align-items:center;gap:4px}
 :root[data-side-strip] app-mail-app .ml-si{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:68px;height:58px;margin:0;padding:0;border:0;
@@ -79,6 +89,16 @@ app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data
 :root[data-side-strip] app-mail-app .ml-si:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
 :root[data-side-strip] app-mail-app .ml-si--back{color:var(--em-c-accent-deep)}
 :root[data-side-strip] app-mail-frame.is-moving .ml-stripacts{visibility:hidden}
+:root[data-side-strip] app-mail-app .ml-stripacts::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:calc(-1 * var(--ml-st-top));height:var(--ml-band);box-sizing:border-box;
+  pointer-events:none;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}
+:root[data-side-strip] app-mail-app:not(.is-kb) .mf-chat:has(.mt.has-quiet) .ml-stripacts{--ml-q:44px}
+:root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'][data-layout=compact] .ml-stripacts{--ml-band:calc(44px + var(--safe-t) + var(--ml-q,0px))}
+:root[data-side-strip] app-mail-app.is-kb[data-layout=compact] .ml-stripacts::before,:root[data-side-strip] app-mail-app .mf-chat:has(app-chat-reader) .ml-stripacts::before{display:none}
+:root[data-side-strip] app-mail-app.is-kb .ml-stripacts .ml-si__foot{display:none}
+:root[data-side-strip] app-mail-app:has(app-writer-sheet) .ml-stripacts>*{visibility:hidden}
+:root[data-side-strip] app-mail-app:not([data-hosted]):has(.mf-list .ml-head.is-collapsed) app-mail-nav::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:-24px;
+  height:calc(var(--safe-t) + var(--em-sz-list-header));box-sizing:border-box;pointer-events:none;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);
+  backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}
 `;
 
 const doc = globalThis.document;

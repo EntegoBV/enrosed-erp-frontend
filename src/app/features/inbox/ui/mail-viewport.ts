@@ -14,7 +14,7 @@ const FOCUS_LOOKS_MS = [120, 360];
  * once per frame, this writes on the box:
  * - `--mf-vvh`: the visual viewport's height, `--mf-vvt`: its offsetTop;
  * - the class `is-kb` while a touch screen's visual viewport is 80 px or more shorter than the window (a keyboard), or
- *   while a text field has the focus and the window is 80 px or more lower than at the focus, at the same width (a
+ *   while a text field has the focus and the window is 80 px or more lower than before the focus, at the same width (a
  *   keyboard that shrinks the layout viewport, 2026-12-10).
  * That is all the script there is for the keyboard: the box shrinks to what is visible, every pane with it, the writing
  * bar stands on the keyboard, the bottom-anchored chat keeps its newest mail in sight.
@@ -37,17 +37,19 @@ export class MailViewport {
     let frame = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let last = '';
-    /* The window when a field took the focus (the first look after it, before a keyboard can move): a keyboard that
-       shrinks the layout viewport itself (the visual viewport shrinks with it, so the test above never fires) shows as
-       the window's height dropping at the same width while the field is in use (duo-canvas.ts `typing`). */
+    /* The window at the last look while no field had the focus: a keyboard that shrinks the layout viewport itself (the
+       visual viewport shrinks with it, so the first test never fires) shows as the window's height dropping at the same
+       width while a field is in use (duo-canvas.ts `typing`). ux4: the last look BEFORE the focus, not the first after
+       it (a keyboard already up when a field took the focus was missed: no is-kb, the writing row under iOS's bar). */
     let at: number[] | null = null;
     const write = (): void => {
       frame = 0;
-      const height = viewport ? viewport.height : view.innerHeight;
+      const inner = view.innerHeight;
+      /* Never taller than the window (a stale visual viewport would put the box's foot under the keyboard). */
+      const height = viewport ? Math.min(viewport.height, inner) : inner;
       const top = viewport ? Math.max(0, viewport.offsetTop) : 0;
-      if (!typing()) at = null;
-      else at ??= [view.innerWidth, view.innerHeight];
-      const keyboard = touch.matches && (view.innerHeight - height >= KEYBOARD_PX || (!!at && at[0] == view.innerWidth && at[1] - view.innerHeight >= KEYBOARD_PX));
+      if (!typing()) at = [view.innerWidth, inner];
+      const keyboard = touch.matches && (inner - height >= KEYBOARD_PX || (typing() && !!at && at[0] == view.innerWidth && at[1] - inner >= KEYBOARD_PX));
       const now = `${Math.round(height * 100) / 100}|${Math.round(top * 100) / 100}|${keyboard}`;
       if (now === last) return;
       last = now;
