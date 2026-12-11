@@ -7769,6 +7769,49 @@ Emre on the Duo's home-screen app, plus two points from the coordinator:
   Vertalen off (its own switch set `translate`; the reworks' set is remembered as `text2`, so the old off default of
   `text` is not carried over).
 - Budgets: Initial 997.37 kB (unchanged), mail shell 118,779 bytes of 118,784 (116 KiB): 5 bytes left.
+
+### Third Duo round (ux3, 2026-12-11, `work/mail-r9/run/ux3/WEB.md`)
+
+Emre on the folded Duo's home-screen app (Safari PWA, not the native shell), plus point D:
+- **His PWA gets the strip.** On the chat list the places stand in the right-hand bar (strip mode, `ui/mail-strip.ts`), so
+  the page has a one-sided inset of 84 there. In a chat the strip was app-mail-app's white padding with three bare discs
+  at its top: his "witte zijbalk". Now, strip mode with a chat in front on one pane (`data-status=ground`): app-mail-app's
+  own background is the chat's ground and pattern (it lies under the strip and lines up with the chat's); the strip
+  (`.ml-stripacts` in inbox-page.html) holds the back ("Chats") at its top (`--ml-st-top`: 170 folded upright, where
+  native controls start under the status area; 24 sideways) and the actions at its foot as labelled items like the
+  places (`.ml-si`: Afgehandeld/Terugzetten, Zoeken with `fast`, Kaart, Meer). With a mail in the reader: back "Chat"
+  closes it (`InboxChat.closeReader`, the reader's own ✕ with its leave), then Antwoorden, Doorsturen, Afgehandeld for a
+  Meldingen mail (`InboxChat.readerActs`, `readerArchive`). The head's back and tools, the reader's ✕ and its foot's
+  buttons step aside in strip mode. Without the strip (382 wide) nothing changed: theme colour and body are the chat's
+  ground in a chat, as since ux2.
+- **Keyboard up (point B):** the header is one line (`.mt-who__line` and the quiet line hide under `.is-kb` on touch);
+  the tab bar steps aside (mail-strip.ts). The writer holds one text field: a new subject is a line (`.mc__subject--label`)
+  until pressed, then the input (`subjectEditing`); iOS's ✓ ↑ ↓ bar itself cannot be hidden by a page.
+- **One shape on touch (point C):** "+" at the field's leading edge, Claude's sparkle and Send at its trailing edge, all
+  36 in a 44 reach, absolutely placed in the bar (composer.scss, `--mc-in`, `--mc-in-o` = the field's offset, the
+  writer sheet's padding). A desk keeps its three shapes (geometry identical). The writer sheet lost its foot row: its
+  head is the subject line in the chat name's place (`WriterSheetHost.subjectLine/editSubject/doneSubject`): "Re: <subject>"
+  for an answer (as the server makes it), "Onderwerp" for a new mail, "Fwd: …" for a forward; pressed it is a field
+  (focused in the same press: `ChangeDetectorRef.detectChanges` then focus, so iOS keeps its keyboard). The send API takes
+  a subject only for a new conversation and a forward (backend `InboxService`: an answer's subject is always
+  `replySubject(...)`); an answer's subject changed to another makes it a new conversation to the same people from the
+  same address (`doneSubject`); while it is being changed, and after, one calm line stands under it in the sheet
+  (`subjectNote`: "Nieuw onderwerp: dit wordt een nieuw gesprek"), the send is never held back.
+- **Choosing chats (point D, capability `bulk`, backend r9ux3/be):** `list/chat-select.ts` (`ChatSelect`, provided by
+  InboxPage), `data/bulk-api.ts` (`POST /api/inbox/chats/bulk {chatKeys ≤ 200, action TRASH|SPAM, dryRun}`, `POST
+  /bulk/undo {undoToken}`, 410 = expired). Starts with a long press on a touch row (480 ms; the click and the browser's
+  context menu after it are swallowed; touch rows are never text-selectable and have no iOS link menu), the avatar's ring (hover/focus) or Shift-click with a pointer, or "Selecteren"
+  first in a row's menu and in the list's "…" / Toon alleen menu. While on: rows toggle (Shift = range), a ring on each
+  avatar (filled with a check when chosen), the head "3 geselecteerd" with Alles/Geen and Klaar (a desk ✕, trash and
+  spam discs in the head); touch has an action bar (Verwijderen, Spam, 48 high) at the list's foot, in the bottom tab bar's place (a side rail and
+  the strip's places stay). A press: dryRun
+  → a sheet with the counts ("37 mails van 3 chats naar de prullenbak van Gmail. Je kan dit 30 dagen terughalen in
+  Gmail.") → the run → the rows leave (FLIP, `InboxPage.dropRows`, an open chat among them closes) → the undo bar
+  "3 chats verwijderd · Ongedaan maken" (8 s; undo POSTs the token and reads the list again). A chat the server leaves
+  alone (`OUTBOX`: a mail still on its way) is named ("1 chat niet: er vertrekt nog een mail") and stays chosen.
+- Budgets: Initial 997.38 kB; the mail shell 118,413 bytes of 118,784 (origin/main c9cb00dd had 118,794, ±15 bytes of
+  chunk-name noise per build): the open Duo upright's sheet, undo bar and toast rules moved from the shell's stylesheets
+  to mail-strip.ts (touch only). The new code is in the /mail page's chunk and the writer sheet's.
 ## Laadindeling en pakbon per pallet (2026-12-10)
 
 Emre: the pakbon must follow what is really on each pallet, marked on the pakbon screen or kept from 3D. His answers:

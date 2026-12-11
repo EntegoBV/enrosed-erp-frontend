@@ -15,16 +15,39 @@
     @if (openKey) {
       <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
                       (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
-      <!-- Strip mode (ui/mail-strip.ts): the chat's actions stand in the Duo's strip; hidden everywhere else. -->
+      <!-- Strip mode (ui/mail-strip.ts): the chat's back and actions stand in the Duo's strip, on the chat's ground; hidden
+           everywhere else. ux3 (Emre 2026-12-11, folded: "die witte zijbalk ... zet de terugknop en de menu-items daar"):
+           back at the strip's top, the actions at its foot; with a mail open in the reader they are the mail's. -->
       @let chatRow = chatView()?.row();
+      @let reader = chatView()?.readerActs();
       <div class="ml-stripacts" hidden>
-        <button class="mu-disc" type="button" [attr.aria-label]="chatRow?.archived ? 'Terugzetten' : 'Afgehandeld'" [disabled]="!chatRow || chatView()?.busy()"
-                (click)="chatRow?.archived ? chatView()?.pickMore('restore') : chatView()?.archive()"><app-mail-icon [name]="chatRow?.archived ? 'restore' : 'check'" /></button>
-        @if (store.can('fast')) {
-          <button class="mu-disc" type="button" aria-label="Zoek in chat" (click)="chatView()?.openFind()"><app-mail-icon name="search" /></button>
-        }
-        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" [disabled]="!chatRow" (click)="chatView()?.openMenu($any($event.currentTarget))">
-          <app-mail-icon name="more" /></button>
+        <button class="ml-si ml-si--back" type="button" [attr.aria-label]="reader ? 'Mail sluiten' : 'Terug naar Chats'" (click)="reader ? chatView()?.closeReader() : closeChat()">
+          <app-mail-icon name="back" [size]="24" /><span>{{ reader ? 'Chat' : 'Chats' }}</span></button>
+        <span class="ml-si__foot">
+          @if (reader) {
+            @if (reader.reply) {
+              <button class="ml-si" type="button" (click)="chatView()?.replyFromReader(reader.mail)"><app-mail-icon name="reply" [size]="24" /><span>Antwoorden</span></button>
+            }
+            @if (reader.forward) {
+              <button class="ml-si" type="button" (click)="chatView()?.forwardFromReader(reader.mail)"><app-mail-icon name="forward-mail" [size]="24" /><span>Doorsturen</span></button>
+            }
+            @if (reader.notice) {
+              <button class="ml-si" type="button" (click)="chatView()?.readerArchive()"><app-mail-icon name="check" [size]="24" /><span>Afgehandeld</span></button>
+            }
+          } @else {
+            <button class="ml-si" type="button" [disabled]="!chatRow || chatView()?.busy()"
+                    (click)="chatRow?.archived ? chatView()?.pickMore('restore') : chatView()?.archive()"><app-mail-icon [name]="chatRow?.archived ? 'restore' : 'check'" [size]="24" />
+              <span>{{ chatRow?.archived ? 'Terugzetten' : 'Afgehandeld' }}</span></button>
+            @if (store.can('fast')) {
+              <button class="ml-si" type="button" (click)="chatView()?.openFind()"><app-mail-icon name="search" [size]="24" /><span>Zoeken</span></button>
+            }
+            @if (chatRow?.kind === 'CONVERSATION') {
+              <button class="ml-si" type="button" (click)="chatView()?.openCard()"><app-mail-icon name="card" [size]="24" /><span>Kaart</span></button>
+            }
+            <button class="ml-si" type="button" aria-haspopup="menu" [disabled]="!chatRow" (click)="chatView()?.openMenu($any($event.currentTarget))">
+              <app-mail-icon name="more" [size]="24" /><span>Meer</span></button>
+          }
+        </span>
       </div>
     } @else if (opening()) {
       <div class="mu-skel ml-opening" role="status" aria-label="Chat openen"><i></i><i></i><i></i></div>

@@ -34,6 +34,7 @@ import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
 import { MailUndo } from './ui/mail-undo';
 import { MailSearch, MailSearchApi } from './data/search-api';
+import { ChatSelect } from './list/chat-select';
 
 const PAGE = 40;
 /** The most rows the server gives in one answer. */
@@ -98,7 +99,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   encapsulation: ViewEncapsulation.None,
   imports: [RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
-  providers: [MailSearch],
+  providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',
   /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
      what waits, on the wallpaper; the drawer's head: close (beside, over) or back (a level of its own). The type
@@ -136,6 +137,8 @@ export class InboxPage {
   readonly layout = inject(MailLayout);
   private readonly overlay = inject(MailOverlay);
   private readonly undo = inject(MailUndo);
+  /** ux3 (point D): the list's selection (capability `bulk`). */
+  readonly select = inject(ChatSelect);
   private readonly chats = inject(ChatApi);
   private readonly inbox = inject(InboxApi);
   private readonly ui = inject(Ui);
@@ -1023,6 +1026,18 @@ export class InboxPage {
   }
 
   /** One pane's back from a chat (its back chevron, the edge swipe, the host's back): the screen it was opened from, or the list. */
+  /**
+   * ux3 (point D): chats sent to Gmail's bin or spam leave the list (the rows slide, FLIP); an open one of them closes.
+   * Their undo reads the list again.
+   */
+  dropRows(keys: ReadonlySet<ChatKey>): void {
+    if (!keys.size) return;
+    const open = this.chatKey();
+    this.reorder(() => this.rows.update((rows) => rows.filter((row) => !keys.has(row.key))));
+    if (open && keys.has(open)) this.closeChat();
+    void this.store.poll();
+  }
+
   closeChat(): void {
     if (this.backSteps) {
       this.location.back();
@@ -1217,6 +1232,8 @@ export class InboxPage {
 
   rowMenuItems(row: ChatRow): MailMenuItem[] {
     const items: MailMenuItem[] = [
+      /* ux3 (point D): the selection starts with this row (capability bulk; a long press on touch starts it too). */
+      ...(this.store.can('bulk') && !this.select.on() ? [{ id: 'select', label: 'Selecteren', iconName: 'check' }] : []),
       row.archived ? { id: 'archive', label: 'Terugzetten', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'check' },
       { id: 'read', label: row.unread > 0 ? 'Als gelezen markeren' : 'Als ongelezen markeren', iconName: 'mail' },
       { id: 'star', label: row.starred ? 'Ster weghalen' : 'Ster geven', iconName: row.starred ? 'star-fill' : 'star' },
@@ -1244,7 +1261,8 @@ export class InboxPage {
   pickRowMenu(menuRow: ChatRow, id: string): void {
     /* The row as it is now: the menu may have stood open while mail came in. */
     const row = this.rows().find((entry) => entry.key === menuRow.key) ?? menuRow;
-    if (id === 'archive') void this.archiveRow(row, !row.archived);
+    if (id === 'select') this.select.start(row.key);
+    else if (id === 'archive') void this.archiveRow(row, !row.archived);
     else if (id === 'read') this.toggleRead(row);
     else if (id === 'star') this.toggleStar(row);
     else if (id.startsWith('remind:')) this.pickReminder(row, id.slice('remind:'.length));
@@ -1325,7 +1343,8 @@ export class InboxPage {
     const items = this.headItems();
     const id = await this.overlay.menu({ items, anchor, title: 'Toon alleen', align: 'start' });
     if (!id) return;
-    if (id === 'settings') void this.router.navigate(['/mail/instellingen']);
+    if (id === 'select') this.select.start();
+    else if (id === 'settings') void this.router.navigate(['/mail/instellingen']);
     else if (id === 'erp') void this.router.navigate(['/dashboard']);
     else if (id.startsWith('view:')) void this.router.navigate(['/mail'], { queryParams: { toon: id.slice('view:'.length) || null }, queryParamsHandling: 'merge', replaceUrl: true });
     else this.pickFilter(id);
@@ -1335,10 +1354,12 @@ export class InboxPage {
     const rail = this.layout.rail();
     const kinds = this.filterItems();
     const items: MailMenuItem[] = [];
+    /* ux3 (point D): choose chats to delete or mark as spam (capability bulk). */
+    if (this.store.can('bulk') && this.rows().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
     if (this.compact()) {
       for (const show of this.chipShows()) {
         const count = this.countOf(show.id);
-        items.push({ id: `view:${show.param ?? ''}`, label: show.chip, hint: count ? String(count) : undefined, checked: this.show() === show.id });
+        items.push({ id: `view:${show.param ?? ''}`, label: show.chip, hint: count ? String(count) : undefined, checked: this.show() === show.id, divider: items.length === 1 && items[0].id === 'select' });
       }
       /* Meldingen narrows by its two views only (a kind or a mailbox is a choice among the chats with people). */
       if (this.automatic()) return items;

@@ -7,7 +7,26 @@
 <!-- The head: desk 56 px (title, Toon alleen, Nieuw bericht) and the search field under it; touch a 44 px button row over
      the list ("…", Zoek, Nieuw bericht), glass once the large title has scrolled under it; the search takes its place. -->
 <header class="ml-head mf-head" [class.is-collapsed]="collapsed() || compact()" [class.is-search]="searchOpen()" [class.is-desk]="desk">
-  @if (desk) {
+  @if (select.on()) {
+    <!-- ux3 (point D): choosing chats. The head says how many; Alles, Klaar (✕ on a desk). A desk keeps Verwijderen and
+         Spam here, touch has them in the bar at the foot. -->
+    <div class="ml-head__row ml-head__row--pick">
+      @if (desk) {
+        <button class="mu-disc" type="button" aria-label="Klaar met selecteren" title="Klaar (Esc)" (click)="select.done()"><app-mail-icon name="close" /></button>
+        <h1 class="ml-head__title ml-pickcount" aria-live="polite">{{ pickWords() }}</h1>
+        <button class="mu-btn mu-btn--quiet ml-pickall" type="button" (click)="pickAll()">{{ allPicked() ? 'Geen' : 'Alles' }}</button>
+        <button class="mu-disc ml-pickact" type="button" aria-label="Verwijderen" title="Verwijderen" [disabled]="!select.count() || bulkBusy()" (click)="bulk('TRASH')">
+          <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg></button>
+        <button class="mu-disc ml-pickact" type="button" aria-label="Spam" title="Spam" [disabled]="!select.count() || bulkBusy()" (click)="bulk('SPAM')">
+          <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z M12 7.5v5.5M12 16.5v.5" /></svg></button>
+      } @else {
+        <button class="mu-btn mu-btn--quiet ml-pickall" type="button" (click)="pickAll()">{{ allPicked() ? 'Geen' : 'Alles' }}</button>
+        <span class="ml-head__mid ml-pickcount" aria-live="polite"><b class="ml-head__name">{{ pickWords() }}</b></span>
+        <button class="mu-btn mu-btn--quiet ml-pickdone" type="button" (click)="select.done()">Klaar</button>
+      }
+    </div>
+    @if (desk) { <ng-container *ngTemplateOutlet="searchBox" /> }
+  } @else if (desk) {
     <div class="ml-head__row">
       @if (meldingen) {
         <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" title="Chats" (click)="p.closeNotices()"><app-mail-icon name="back" /></button>
@@ -229,6 +248,30 @@
       } @else {
         <b>{{ p.emptyTitle() }}</b>
       }
+    </div>
+  }
+</ng-template>
+
+<!-- ux3 (point D): touch's action bar while choosing, in the tab bar's place (the places step aside meanwhile). -->
+@if (select.on() && !desk) {
+  <div class="ml-selbar" role="toolbar" aria-label="Geselecteerde chats">
+    <button class="ml-selbar__btn" type="button" [disabled]="!select.count() || bulkBusy()" (click)="bulk('TRASH')">
+      <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>Verwijderen</button>
+    <button class="ml-selbar__btn" type="button" [disabled]="!select.count() || bulkBusy()" (click)="bulk('SPAM')">
+      <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z M12 7.5v5.5M12 16.5v.5" /></svg>Spam</button>
+  </div>
+}
+
+<!-- ux3 (point D): what a run will do, asked once before it does it (the dryRun's counts). -->
+<ng-template #bulkSheet>
+  @if (bulkAsk(); as ask) {
+    <div class="ml-bulk">
+      <p class="ml-bulk__text">{{ ask.text }}</p>
+      @if (ask.left) { <p class="ml-bulk__left">{{ ask.left }}</p> }
+      <div class="ml-bulk__acts">
+        <button class="mu-btn" type="button" (click)="bulkRef?.close()">Annuleer</button>
+        <button class="mu-btn ml-bulk__go" type="button" [disabled]="!ask.go" (click)="bulkGo()">{{ ask.action === 'SPAM' ? 'Naar spam' : 'Naar prullenbak' }}</button>
+      </div>
     </div>
   }
 </ng-template>
