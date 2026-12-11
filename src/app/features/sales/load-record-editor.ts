@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import type { LoadRecordView, LoadUnit, Product, SalesOrderView } from '../../core/api/models';
+import type { LoadRecordView, LoadUnit, OrderPallet, Product, SalesOrderView } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
 import { SalesApi } from '../../core/api/sales-api';
 import { Icon } from '../../shared/icon';
 import { NumPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
-import { orderedProducts, packingUnits, placedCartons, recordFits, relabelUnits, sameItems } from './load-record-model';
+import { layoutFromUnits, orderedProducts, packingUnits, placedCartons, recordComplete, recordFits, relabelUnits, sameItems } from './load-record-model';
 import { carrierWords } from './pallet-calculator-model';
 import { PalletStepper } from './pallet-glyph';
 import { nextPalletLabel, palletTypeLabel } from './pallet-stack';
@@ -157,6 +157,10 @@ export class LoadRecordEditor implements OnInit {
   /** The catalogue: names of products no longer on the order. */
   readonly products = input<readonly Product[]>([]);
   readonly saved = output<LoadRecordView | null>();
+  /** The host takes a hand layout (the editor): on a concept Bewaren makes the pallets the order's own (Zelf indelen). */
+  readonly handLayout = input(false);
+  readonly layout = output<OrderPallet[]>();
+  readonly makesLayout = computed(() => this.handLayout() && this.view().order.status === 'CONCEPT');
   readonly closed = output<void>();
 
   /** The laadindeling this draft started from (a 409 brings the newest). */
@@ -347,16 +351,25 @@ export class LoadRecordEditor implements OnInit {
     const orderId = this.view().order.id;
     /* Kept only when it carries every omdoos of the order: the pakbon and the 3D use it only then (recordFits). */
     const units = this.units();
-    if (units.length && !recordFits(this.view(), units)) {
+    if (units.length && !recordComplete(this.view(), units)) {
       this.error.set(`Zet eerst elke omdoos van de order op een ${this.words().one}: de pakbon gebruikt de laadindeling pas als ze klopt.`);
       return;
+    }
+    /* On a concept whose host takes it, the pallets become the order's own layout first: the count and the freight follow. */
+    const asLayout = this.makesLayout() && units.length > 0;
+    if (asLayout) {
+      const layout = layoutFromUnits(this.view(), units);
+      if ('error' in layout) { this.error.set(layout.error); return; }
+      this.layout.emit(layout.pallets);
     }
     this.saving.set(true);
     this.error.set(null);
     try {
       const saved = await this.sales.saveLoadRecord(orderId, units, this.base()?.savedAt ?? null);
       this.saved.emit(saved);
-      this.ui.toast(saved ? 'Laadindeling bewaard · prijs en vracht blijven' : 'Laadindeling gewist');
+      this.ui.toast(!saved ? 'Laadindeling gewist' : asLayout
+        ? `Eigen indeling bewaard · ${units.length.toLocaleString('nl-BE')} ${units.length === 1 ? this.words().one : this.words().other}, vracht volgt`
+        : 'Laadindeling bewaard · prijs en vracht blijven');
       this.closed.emit();
     } catch (failure: unknown) {
       if ((failure as { status?: number } | null)?.status === 409) {

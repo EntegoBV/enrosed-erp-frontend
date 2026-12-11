@@ -1255,7 +1255,8 @@ interface JourneyStep {
         <app-sales-pdf-sheet [orderId]="data.order.id" [orderNumber]="salesNumber(data.order)"
                              [customerName]="customerName()" [customerLanguage]="customerLanguage()"
                              [invoice]="isInvoiceDoc()" [creditNote]="isCreditNoteDoc()" [agreementQuote]="!!advanceAgreement()" [dirty]="dirty()" [saving]="saving()"
-                             [view]="data" [products]="products()" (saveRequested)="save()" (closed)="pdfSheet.set(false)" />
+                             [view]="data" [products]="products()" (saveRequested)="save()" (closed)="pdfSheet.set(false)"
+                             [handLayout]="canEditShipping() && !financiallyLocked() && !reportLocked()" (layout)="handlePalletAction({ type: 'set-layout', pallets: $event })" />
       }
 
       @if (customerSheet(); as customer) {
@@ -1284,7 +1285,8 @@ interface JourneyStep {
 
       @let deskPallet3d = pallets3d();
       @if (deskPallet3d !== null) {
-        <app-order-pallets-3d [view]="data" [products]="products()" [start]="deskPallet3d" (closed)="pallets3d.set(null)" />
+        <app-order-pallets-3d [view]="data" [products]="products()" [start]="deskPallet3d" (closed)="pallets3d.set(null)"
+                              [handLayout]="canEditShipping() && !financiallyLocked() && !reportLocked()" (layout)="handlePalletAction({ type: 'set-layout', pallets: $event })" />
       }
 
       @if (settlementOpen()) {

@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LANGUAGES, LanguageCode, type LoadRecordView, type LoadUnit, type Product, type SalesOrderView } from '../../core/api/models';
+import { LANGUAGES, LanguageCode, type LoadRecordView, type LoadUnit, type OrderPallet, type Product, type SalesOrderView } from '../../core/api/models';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { SalesApi } from '../../core/api/sales-api';
 import {
@@ -457,10 +457,12 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
         @if (orderView(); as data) {
           @if (editorOpen()) {
             <app-load-record-editor [view]="data" [record]="record() ?? null" [products]="products()"
+                                    [handLayout]="handLayout()" (layout)="layout.emit($event)"
                                     (saved)="recordChanged($event)" (closed)="editorOpen.set(false)" />
           }
           @if (view3d()) {
             <app-order-pallets-3d [view]="data" [products]="products()" [record]="record() ?? null"
+                                  [handLayout]="handLayout()" (layout)="layout.emit($event)"
                                   (saved)="recordChanged($event)" (closed)="view3d.set(false)" />
           }
         }
@@ -857,6 +859,9 @@ export class SalesPdfSheet implements OnInit {
   readonly products = input<readonly Product[]>([]);
   readonly closed = output<void>();
   readonly saveRequested = output<void>();
+  /** The host takes a hand layout: on a concept, Aanduiden and 3D Bewaren make the pallets the order's own. */
+  readonly handLayout = input(false);
+  readonly layout = output<OrderPallet[]>();
 
   readonly languages = LANGUAGES;
   readonly filename = signal('');

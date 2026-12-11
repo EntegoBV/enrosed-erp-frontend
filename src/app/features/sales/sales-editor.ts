@@ -1621,6 +1621,8 @@ function layoutKey(order: SalesOrder): string {
           [saving]="saving()"
           [view]="data"
           [products]="products()"
+          [handLayout]="canEditShipping() && !mobileFinanciallyLocked()"
+          (layout)="handlePalletAction({ type: 'set-layout', pallets: $event })"
           (saveRequested)="save()"
           (closed)="pdfSheet.set(false)"
         />
@@ -1664,7 +1666,8 @@ function layoutKey(order: SalesOrder): string {
       @let editorPallet3d = pallets3d();
       @if (editorPallet3d !== null) {
         @if (view(); as data) {
-          <app-order-pallets-3d [view]="data" [products]="products()" [start]="editorPallet3d" (closed)="pallets3d.set(null)" />
+          <app-order-pallets-3d [view]="data" [products]="products()" [start]="editorPallet3d" (closed)="pallets3d.set(null)"
+                                [handLayout]="canEditShipping() && !mobileFinanciallyLocked()" (layout)="handlePalletAction({ type: 'set-layout', pallets: $event })" />
         }
       }
 
@@ -5402,6 +5405,7 @@ export class SalesEditor {
       case 'rename-pallet': this.renamePallet(event.index, event.label); break;
       case 'set-pallet-type': this.setPalletType(event.index, event.palletType); break;
       case 'set-pallet-height': this.setPalletHeight(event.index, event.heightCm); break;
+      case 'set-layout': this.enqueueShipping((order) => ({ ...order, pallets: event.pallets.map((pallet) => ({ ...pallet, items: pallet.items.map((item) => ({ ...item })) })) })); break;
       case 'add-item': this.addItem(event.palletIndex, event.productId); break;
       case 'set-item-cartons':
         this.setItemCartons(event.palletIndex, event.productId, event.cartons);

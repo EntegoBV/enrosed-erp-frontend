@@ -1,12 +1,12 @@
 import {
   ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, TemplateRef, afterNextRender, computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
-import type { LoadRecordView, LoadUnit, Product, SalesOrderView } from '../../core/api/models';
+import type { LoadRecordView, LoadUnit, OrderPallet, Product, SalesOrderView } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
 import { SalesApi } from '../../core/api/sales-api';
 import { Icon } from '../../shared/icon';
 import { Ui } from '../../shared/ui';
-import { recordFits, recordMismatchText, relabelUnits, savedAtText } from './load-record-model';
+import { layoutFromUnits, recordFits, recordMismatchText, relabelUnits, savedAtText } from './load-record-model';
 import {
   EMPTY_BUILD, orderLoad3d, orderLoadOn, otherNotice3d, pageForListed, palletLabel3d, palletNotice3d, recordLoad3d, type OrderLoad3d, type OtherLoad3d,
   type PalletBuild,
@@ -85,7 +85,8 @@ interface DraftPage {
 
     <ng-template #toolsRef>
       @if (dirty()) {
-        <button class="op3-save" type="button" [disabled]="saving()" (click)="save()" title="Bewaren als laadindeling · prijs en vracht blijven">
+        <button class="op3-save" type="button" [disabled]="saving()" (click)="save()"
+                [title]="makesLayout() ? 'Bewaren als eigen indeling · telling en vracht volgen' : 'Bewaren als laadindeling · prijs en vracht blijven'">
           <app-icon name="tick" [size]="16" /><span>{{ saving() ? 'Bewaren…' : 'Bewaren' }}</span>
         </button>
       }
@@ -110,8 +111,9 @@ interface DraftPage {
     @if (asking()) {
       <div class="op3-layer">
         <div class="op3-ask" role="alertdialog" aria-modal="true" aria-labelledby="op3-ask-title" aria-describedby="op3-ask-text">
-          <h2 id="op3-ask-title">Laadindeling bewaren?</h2>
-          <p id="op3-ask-text">Je wijzigingen zijn nog niet bewaard. Prijs en vracht blijven zoals ze zijn.</p>
+          <h2 id="op3-ask-title">{{ makesLayout() ? 'Indeling bewaren?' : 'Laadindeling bewaren?' }}</h2>
+          <p id="op3-ask-text">{{ makesLayout() ? 'Je wijzigingen zijn nog niet bewaard. Bewaard krijgt de order deze ' + words().other + ': telling en vracht volgen.'
+            : 'Je wijzigingen zijn nog niet bewaard. Prijs en vracht blijven zoals ze zijn.' }}</p>
           <div class="op3-ask__actions">
             <button class="btn" type="button" (click)="asking.set(false)">Annuleren</button>
             <button class="btn" type="button" [disabled]="saving()" (click)="discard()">Weggooien</button>
@@ -159,6 +161,15 @@ export class OrderPallets3d implements OnInit {
   readonly closed = output<void>();
   /** Bewaren kept the laadindeling (or a 409 brought the newest one): the host's summary follows. */
   readonly saved = output<LoadRecordView | null>();
+  /**
+   * The host can take a hand layout (the editor, Transport & levering on a document whose transport may change). On a
+   * concept, Bewaren then makes the pages the order's own pallets (Zelf indelen; 2026-12-11, Emre: "als ik zelf net op 4
+   * pallets heb gekregen ipv 5 in de 3d ... moet dit ook veranderen naar 4 en ook meteen manueel ingedeeld worden"), so
+   * the count and the freight follow; the placement is kept as the laadindeling, so 3D reopens as built.
+   */
+  readonly handLayout = input(false);
+  readonly layout = output<OrderPallet[]>();
+  readonly makesLayout = computed(() => this.handLayout() && this.view().order.status === 'CONCEPT' && (this.view().order.loadMode ?? 'PALLETS') === 'PALLETS');
 
   readonly chosen = signal<number | null>(null);
   /** The laadindeling the view stands on: undefined while it is fetched, null when there is none. */
@@ -442,7 +453,10 @@ export class OrderPallets3d implements OnInit {
     return relabelUnits(units, this.words().label);
   }
 
-  /** Bewaren: all pages as the order's laadindeling (never its hand layout); the view then stands on what was kept. */
+  /**
+   * Bewaren: all pages as the order's laadindeling; on a concept whose host takes a hand layout (makesLayout) first as the
+   * order's own pallets, so the count and the freight follow. The view then stands on what was kept.
+   */
   async save(close = false): Promise<void> {
     const draft = this.draft();
     if (this.saving()) return;
@@ -455,11 +469,21 @@ export class OrderPallets3d implements OnInit {
       return;
     }
     const orderId = this.view().order.id;
+    const units = this.units(draft);
+    const asLayout = this.makesLayout();
+    if (asLayout) {
+      /* The order's own pallets first (the host's view follows at once), with their 3D height. */
+      const layout = layoutFromUnits(this.view(), units);
+      if ('error' in layout) { this.asking.set(false); this.ui.toast(layout.error, 'err'); return; }
+      this.layout.emit(layout.pallets);
+    }
     this.saving.set(true);
     try {
-      const saved = await this.sales.saveLoadRecord(orderId, this.units(draft), this.record()?.savedAt ?? null);
+      const saved = await this.sales.saveLoadRecord(orderId, units, this.record()?.savedAt ?? null);
       this.settled(saved);
-      this.ui.toast('Laadindeling bewaard · prijs en vracht blijven');
+      this.ui.toast(asLayout
+        ? `Eigen indeling bewaard · ${units.length.toLocaleString('nl-BE')} ${units.length === 1 ? this.words().one : this.words().other}, vracht volgt`
+        : 'Laadindeling bewaard · prijs en vracht blijven');
       if (close) this.closed.emit();
     } catch (failure: unknown) {
       this.asking.set(false);

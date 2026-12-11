@@ -7,7 +7,8 @@ import { salesAllProductsUnavailable, salesLineUnavailable, salesLineRequestedQu
 import { SalesSplitSheet } from './sales-split-sheet';
 import { SalesFulfillmentCard } from './sales-fulfillment-card';
 import { salesSplitBlockReason } from './sales-split-state';
-import type { SalesSplitResult } from '../../core/api/models';
+import type { OrderPallet, SalesSplitResult } from '../../core/api/models';
+import { shippingSnapshot } from '../../core/api/sales-shipping';
 import { cancelledByCustomer, customerCanStillChange, customerMessageIsReadOnly, documentDeletable, isWebOrder, isWebOrderConflict, originalCustomerMessage, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import { SalesWebOrderNote } from './sales-web-order-note';
 import { SalesCustomerAddressNotice } from './sales-customer-address-notice';
@@ -186,7 +187,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
 
       @let viewPallet3d = pallets3d();
       @if (viewPallet3d !== null) {
-        <app-order-pallets-3d [view]="data" [products]="products()" [start]="viewPallet3d" (closed)="pallets3d.set(null)" />
+        <app-order-pallets-3d [view]="data" [products]="products()" [start]="viewPallet3d" (closed)="pallets3d.set(null)"
+                              [handLayout]="layoutable()" (layout)="saveLayout($event)" />
       }
 
       @if (pdfSheet()) {
@@ -201,6 +203,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           [initialChoice]="pdfInitialChoice()"
           [view]="data"
           [products]="products()"
+          [handLayout]="layoutable()"
+          (layout)="saveLayout($event)"
           (closed)="closePdfSheet()"
         />
       }
@@ -1814,6 +1818,25 @@ export class SalesView {
    * website order into processing; when that happened without the button,
    * the screen says so once.
    */
+  /** A concept staff may still change (not archived, not the customer's own web order): 3D and Aanduiden make its hand layout. */
+  readonly layoutable = computed(() => {
+    const data = this.view();
+    return !!data && data.order.status === 'CONCEPT' && !data.order.archivedAt && !data.webOrder?.customerEditable
+      && (data.order.loadMode ?? 'PALLETS') === 'PALLETS' && data.order.docType !== 'CREDITNOTA';
+  });
+
+  /** The pallets 3D or Aanduiden kept on a concept become its own layout (Zelf indelen): count and freight follow. */
+  async saveLayout(pallets: OrderPallet[]): Promise<void> {
+    const data = this.view();
+    if (!data || !this.layoutable()) return;
+    try {
+      this.show(await this.sales.updateShipping(data.order.id, shippingSnapshot({ ...data.order, pallets, maxPalletHeightCm: null, palletSpillCm: null }),
+        webOrderRevision(data)), false);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De indeling kon niet bewaard worden. Probeer opnieuw.'), 'err');
+    }
+  }
+
   show(fresh: SalesOrderView, announceProcessing = true): void {
     const previous = this.view();
     if (announceProcessing && previous?.order.id === fresh.order.id && previous.webOrder

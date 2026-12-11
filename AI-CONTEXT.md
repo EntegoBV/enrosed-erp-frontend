@@ -7964,3 +7964,21 @@ sheet opens) says yes. It closes the plain sheet and opens `app-quote-send-ai` (
   failure) and, on a stale chunk, shows "De ERP is intussen bijgewerkt" with a "Pagina herladen" button instead of a
   technical error. Checked by hiding the chunk under an open page: the notice shows on ticking, the button reloads, the
   download with 3D then works.
+
+## 3D Bewaren maakt de eigen indeling op een concept (2026-12-11)
+
+Emre on sales/140: "als ik bijvoorbeeld zelf net op 4 pallets heb gekregen ipv 5 in de 3d, Lading 5 pallets automatische
+indeling ... moet dit ook veranderen naar 4 en ook meteen manueel ingedeeld worden".
+- On a CONCEPT whose host takes a hand layout, Bewaren in 3D and in Aanduiden first emits `layout` (OrderPallet[] from
+  `layoutFromUnits`: label, type, items, the 3D height clamped into base..max, source null; a page clearly above the
+  document's height is refused by name), then keeps the laadindeling (boxes) as before, so 3D reopens as built. Toast
+  "Eigen indeling bewaard · 4 pallets, vracht volgt". Sent/accepted documents keep the 2026-12-10 behaviour (record
+  only, price and freight untouched).
+- Hosts: shipping planner (`set-layout` ShippingPalletAction → editor `enqueueShipping`), editor and desk (3D and the
+  pakbon sheet, `[handLayout]` = canEditShipping and not financially/report locked), the phone read view
+  (`layoutable()`: concept, not archived, not the customer's web order; `saveLayout` → `updateShipping` with height and
+  spill null so the server keeps the document's own).
+- `recordFits` on a CONCEPT compares pallet by pallet with the order's own pallets (hand, else automatic), so a layout
+  changed after it, or Automatisch again, wins ("past niet meer: andere indeling dan de order"); other statuses keep the
+  totals rule. Aanduiden's completeness guard is `recordComplete` (totals). Backend `QuoteService.recordFits` the same.
+

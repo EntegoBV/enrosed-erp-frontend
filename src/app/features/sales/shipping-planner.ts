@@ -62,7 +62,9 @@ export type ShippingPalletAction =
   | { type: 'set-pallet-type'; index: number; palletType: string }
   | { type: 'set-pallet-height'; index: number; heightCm: number | null }
   | { type: 'add-item'; palletIndex: number; productId: number }
-  | { type: 'set-item-cartons'; palletIndex: number; productId: number; cartons: number };
+  | { type: 'set-item-cartons'; palletIndex: number; productId: number; cartons: number }
+  /** The pallets as 3D built them (Bewaren on a concept, 2026-12-11): they become the order's own layout. */
+  | { type: 'set-layout'; pallets: OrderPallet[] };
 
 const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
@@ -323,7 +325,8 @@ const CBM = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 3, maximumFr
     }
     @let at3d = view3d();
     @if (at3d !== null) {
-      <app-order-pallets-3d [view]="view()" [products]="products()" [start]="at3d" (closed)="view3d.set(null)" />
+      <app-order-pallets-3d [view]="view()" [products]="products()" [start]="at3d" (closed)="view3d.set(null)"
+                            [handLayout]="canEdit()" (layout)="run({ type: 'set-layout', pallets: $event })" />
     }
     @if (loadOpen()) {
       <app-sheet title="Lading" variant="ios" (closed)="loadOpen.set(false)">

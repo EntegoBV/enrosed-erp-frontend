@@ -1,4 +1,4 @@
-import type { LoadRecordView, LoadUnit, SalesOrderView } from '../../core/api/models';
+import type { LoadRecordView, LoadUnit, OrderPallet, SalesOrderView } from '../../core/api/models';
 import { carrierWords, type CarrierWords } from './pallet-calculator-model';
 import { palletTypeLabel } from './pallet-stack';
 import { plannerLines, plannerSpec, type PlannerLine } from './shipping-planner-model';
@@ -8,7 +8,8 @@ import { plannerLines, plannerSpec, type PlannerLine } from './shipping-planner-
  * ... manueel aanduiden welke product op welke pallet is terechtgekomen"), free of Angular: which pallets the pakbon
  * prints and where they come from, how a kept record compares with the order, and the words the pakbon sheet shows.
  * A laadindeling is a record of what was loaded, apart from the order: it never changes the price, the freight or the
- * pallet count.
+ * pallet count. On a concept (2026-12-11) Bewaren also makes the pallets the order's own layout (layoutFromUnits), which
+ * does count; there the record must match those pallets one by one (recordFits).
  */
 
 /** Where the pakbon's pallets come from, the server's order (first that applies). */
@@ -145,7 +146,40 @@ export function sourceText(source: PackingSource, record: LoadRecordView | null,
 export function recordFits(view: SalesOrderView, units: readonly Pick<LoadUnit, 'items'>[]): boolean {
   const planned = plannedUnits(view).units;
   if (!planned.length) return true;
+  /* A concept is still being planned (2026-12-11: 3D Bewaren there makes its pallets the order's own layout): the record
+     must stand pallet by pallet as the order's own pallets do, so a layout changed after it, or Automatisch again, wins. */
+  if (view.order.status === 'CONCEPT') {
+    const filled = <T extends Pick<LoadUnit, 'items'>>(list: readonly T[]) => list.filter((unit) => unit.items.some((item) => item.cartons > 0));
+    const kept = filled(units); const own = filled(planned);
+    return kept.length === own.length && kept.every((unit, index) => sameItems(unit.items, own[index].items));
+  }
   return sameItems(units.flatMap((unit) => unit.items), planned.flatMap((unit) => unit.items));
+}
+
+/** Every omdoos of the order on a pallet, none more: the record may be kept (Aanduiden, 3D). */
+export function recordComplete(view: SalesOrderView, units: readonly Pick<LoadUnit, 'items'>[]): boolean {
+  const planned = plannedUnits(view).units;
+  return !planned.length || sameItems(units.flatMap((unit) => unit.items), planned.flatMap((unit) => unit.items));
+}
+
+/**
+ * The kept pages as the order's own pallets (2026-12-11: Bewaren on a concept makes them its hand layout, Zelf indelen):
+ * label, type and items as kept, the measured height when there is one, which the server keeps within the document's
+ * height (a top a rounding above it counts as the height itself). A page clearly higher is refused by name.
+ */
+export function layoutFromUnits(view: SalesOrderView, units: readonly LoadUnit[]): { pallets: OrderPallet[] } | { error: string } {
+  const spec = plannerSpec(view);
+  const max = spec.maxHeightCm;
+  const high = units.find((unit) => unit.heightCm != null && unit.heightCm > max + 1);
+  if (high) return { error: `${high.label} is te hoog: ${high.heightCm!.toLocaleString('nl-BE')} cm, max ${max.toLocaleString('nl-BE')} cm` };
+  const type = palletTypeLabel(view.order.palletProfile);
+  return {
+    pallets: units.map((unit) => ({
+      id: null, label: unit.label, type: unit.type || type, source: null,
+      heightCm: unit.heightCm == null ? null : Math.max(Math.ceil(spec.baseHeightCm), Math.min(unit.heightCm, Math.floor(max))),
+      items: unit.items.filter((item) => item.cartons > 0).map(({ productId, cartons }) => ({ productId, cartons })),
+    })),
+  };
 }
 
 /** "116 omdozen, de order telt er 107": what a laadindeling that no longer fits carries against the order's pallets; null when it fits. */
@@ -154,7 +188,7 @@ export function recordMismatchText(view: SalesOrderView, record: LoadRecordView 
   const count = (units: readonly Pick<LoadUnit, 'items'>[]) => units.reduce((sum, unit) => sum + unit.items.reduce((part, item) => part + Math.max(0, item.cartons), 0), 0);
   const kept = count(record.units);
   const wanted = count(plannedUnits(view).units);
-  return kept === wanted ? 'andere omdozen dan de order' : `${omdozen(kept)}, de order telt er ${wanted.toLocaleString('nl-BE')}`;
+  return kept === wanted ? 'andere indeling dan de order' : `${omdozen(kept)}, de order telt er ${wanted.toLocaleString('nl-BE')}`;
 }
 
 /** The same products with the same omdozen, whatever the order. */
