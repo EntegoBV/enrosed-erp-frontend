@@ -703,6 +703,7 @@ export class ChatComposer implements ClaudeSheetHost {
         this.held.set(draft?.held ?? null);
         this.subject.set(draft?.subject ?? '');
         this.subjectEditing.set(false);
+        this.subjectSplit.set(false);
         this.toOverride.set(draft?.to ?? null);
         this.ccOverride.set(draft?.cc ?? null);
         this.bccList.set(draft?.bcc ?? []);
@@ -1167,6 +1168,7 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** Another conversation, or a new subject, chosen by the writer: from now on the choice is theirs, not the start's. */
   pickTarget(value: string): void {
+    this.subjectSplit.set(false);
     this.choose(value);
     this.pick.set(null);
     if (value !== 'new' && this.reply()?.threadId !== Number(value)) this.reply.set(null);
@@ -1655,6 +1657,7 @@ export class ChatComposer implements ClaudeSheetHost {
     this.body.set('');
     this.subject.set('');
     this.subjectEditing.set(false);
+    this.subjectSplit.set(false);
     this.target.set(null);
     this.toOverride.set(null);
     this.ccOverride.set(null);
@@ -1771,6 +1774,23 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** The subject line is a field now (pressed). */
   readonly subjectEditing = signal(false);
+  /** What the field holds while an answer's subject is being changed (it is applied when the field is left). */
+  private readonly subjectTyped = signal('');
+  /** An answer whose subject was changed: it goes as a new conversation (doneSubject). */
+  private readonly subjectSplit = signal(false);
+  /**
+   * The one calm line under the subject (coordinator, ux3): an answer's subject being changed, or changed, makes a new
+   * conversation. The send is never held back by it.
+   */
+  readonly subjectNote = computed<string | null>(() => {
+    const note = 'Nieuw onderwerp: dit wordt een nieuw gesprek';
+    if (this.subjectEditing()) {
+      if (this.forwarding() || this.isNew()) return this.subjectSplit() ? note : null;
+      const typed = this.subjectTyped().replace(/\s+/g, ' ').trim();
+      return typed && typed.toLocaleLowerCase('nl') !== this.replySubject().toLocaleLowerCase('nl') ? note : null;
+    }
+    return this.subjectSplit() && this.isNew() && !this.forwarding() ? note : null;
+  });
   /**
    * An answer's subject as the server makes it (backend InboxService: "Re: " + the answered mail's own subject, else the
    * conversation's): the send API takes no subject for an answer, only for a new conversation and a forward.
@@ -1798,6 +1818,7 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** The line pressed: it becomes the field (the caller focuses it in the same press, so iOS keeps its keyboard). */
   editSubject(): void {
+    this.subjectTyped.set(this.subjectValue());
     this.subjectEditing.set(true);
     /* Drawn now, inside the press: iOS moves its keyboard to a field focused in the same gesture. */
     this.cdr.detectChanges();
@@ -1809,6 +1830,7 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** Typed in the subject field: a new mail's or a forward's subject follows at once (an answer's waits for the end). */
   typedSubject(value: string): void {
+    this.subjectTyped.set(value);
     if (this.forwarding() || this.isNew()) this.subject.set(value);
   }
 
@@ -1835,6 +1857,7 @@ export class ChatComposer implements ClaudeSheetHost {
     const cc = this.cc();
     const from = this.from();
     this.choose('new');
+    this.subjectSplit.set(true);
     this.pick.set(null);
     this.reply.set(null);
     this.subject.set(typed);

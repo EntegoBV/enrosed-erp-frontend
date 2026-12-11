@@ -7795,11 +7795,12 @@ Emre on the folded Duo's home-screen app (Safari PWA, not the native shell), plu
   (focused in the same press: `ChangeDetectorRef.detectChanges` then focus, so iOS keeps its keyboard). The send API takes
   a subject only for a new conversation and a forward (backend `InboxService`: an answer's subject is always
   `replySubject(...)`); an answer's subject changed to another makes it a new conversation to the same people from the
-  same address (`doneSubject`).
+  same address (`doneSubject`); while it is being changed, and after, one calm line stands under it in the sheet
+  (`subjectNote`: "Nieuw onderwerp: dit wordt een nieuw gesprek"), the send is never held back.
 - **Choosing chats (point D, capability `bulk`, backend r9ux3/be):** `list/chat-select.ts` (`ChatSelect`, provided by
   InboxPage), `data/bulk-api.ts` (`POST /api/inbox/chats/bulk {chatKeys ≤ 200, action TRASH|SPAM, dryRun}`, `POST
   /bulk/undo {undoToken}`, 410 = expired). Starts with a long press on a touch row (480 ms; the click and the browser's
-  context menu after it are swallowed), the avatar's ring (hover/focus) or Shift-click with a pointer, or "Selecteren"
+  context menu after it are swallowed; touch rows are never text-selectable and have no iOS link menu), the avatar's ring (hover/focus) or Shift-click with a pointer, or "Selecteren"
   first in a row's menu and in the list's "…" / Toon alleen menu. While on: rows toggle (Shift = range), a ring on each
   avatar (filled with a check when chosen), the head "3 geselecteerd" with Alles/Geen and Klaar (a desk ✕, trash and
   spam discs in the head); touch has an action bar (Verwijderen, Spam, 48 high) at the list's foot, in the bottom tab bar's place (a side rail and
@@ -7808,7 +7809,7 @@ Emre on the folded Duo's home-screen app (Safari PWA, not the native shell), plu
   Gmail.") → the run → the rows leave (FLIP, `InboxPage.dropRows`, an open chat among them closes) → the undo bar
   "3 chats verwijderd · Ongedaan maken" (8 s; undo POSTs the token and reads the list again). A chat the server leaves
   alone (`OUTBOX`: a mail still on its way) is named ("1 chat niet: er vertrekt nog een mail") and stays chosen.
-- Budgets: Initial 997.39 kB; the mail shell 118,409 bytes of 118,784 (origin/main c9cb00dd had 118,794, ±15 bytes of
+- Budgets: Initial 997.38 kB; the mail shell 118,413 bytes of 118,784 (origin/main c9cb00dd had 118,794, ±15 bytes of
   chunk-name noise per build): the open Duo upright's sheet, undo bar and toast rules moved from the shell's stylesheets
   to mail-strip.ts (touch only). The new code is in the /mail page's chunk and the writer sheet's.
 ## Laadindeling en pakbon per pallet (2026-12-10)
