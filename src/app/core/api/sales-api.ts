@@ -412,6 +412,16 @@ export class SalesApi {
       this.http.get(api(`/api/sales-orders/${id}/pdf?${query}`), { responseType: 'blob' }));
   }
 
+  /**
+   * The same download with the load plan in 3D (2026-12-11): the pictures of the order's pallets go in the body
+   * (order-load-snapshot.ts), the switches in the query as on the GET. Nothing is stored.
+   */
+  quotePdfWithLoadPlan(id: number, options: SalesPdfOptions, loadPlan: unknown): Promise<Blob> {
+    const query = salesPdfQuery(options);
+    return firstValueFrom(
+      this.http.post(api(`/api/sales-orders/${id}/pdf?${query}`), { loadPlan }, { responseType: 'blob' }));
+  }
+
   /** Price-free packing slip, with optional outer-carton and barcode details. */
   packingSlip(id: number, options: PackingSlipPdfOptions = {}): Promise<Blob> {
     const query = packingSlipPdfQuery(options);

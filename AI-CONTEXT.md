@@ -7869,3 +7869,22 @@ row in the customer sheet of a stored customer; opening it loads `customer-insig
 60 s); figures by `salesAnalysis` (the Analyses revenue rule): last order (issued invoice without voorschot, or an accepted quote
 without invoice), rhythm over 12 months, invoiced this year vs the same days last year, open/overdue incl. btw, average days to pay,
 top 3 products, open quotes. "AI-advies" sends exactly those figures (no customer name) to `explain` (screen CUSTOMER). Not yet seen live.
+
+## Laadplan in 3D op offerte en factuur (2026-12-11)
+
+Emre: "Wanneer ik offerte of factuur pdf doe wil ik optie om de pallet vulling ook in 3d te kunnen tonen op de pdf".
+- **Option**: the PDF sheet's document settings get a group "Lading" with "Pallets in 3D" ("Karren in 3D" on a kar),
+  only where the pakbon shows pallets (`palletsShown`: no credit note, no loose cartons, goods with omdozen). Off by
+  default, for this download only (`SalesPdfOptions.includeLoadPlan`, never in the query).
+- **Drawing** (`order-load-snapshot.ts`, loaded with `import()` on download, so three.js stays out of the sales chunk):
+  the pallets of "Pallets in 3D bekijken" (`recordLoad3d` while the kept laadindeling fits, else `orderLoad3d`), each
+  `settle`d, photographed with a `BuilderScene` in print mode (constructor's 4th argument: `preserveDrawingBuffer`,
+  pixel ratio 1, no dashed loading height or spill band) on a hidden 960 × 960 host: `snapshot()` frames the carrier and
+  its boxes from the usual corner (`frameLoad`), draws once without an animation frame and returns a JPEG on white
+  (~90 kB). Photos come as blobs through `CatalogApi.photoBlob` (small rendition), the logo from `logo-ui.png`. Pallets
+  with an automatic name and the same omdozen in the same places go as one picture with all their numbers (174 pallets
+  of ENR-2026-0014 → 5 pictures); more than 60 different pictures throws.
+- **Download**: "3D tekenen…" then "PDF maken…"; `SalesApi.quotePdfWithLoadPlan` POSTs `{loadPlan}` to
+  `/api/sales-orders/{id}/pdf?<same query>`. No pallets to draw: the normal PDF with the toast "· geen pallets om in
+  3D te tonen". A failure to draw reads "3D tekenen lukte niet: …"; a server refusal shows its sentence (`pdfFailure`
+  reads the JSON out of the blob error body).

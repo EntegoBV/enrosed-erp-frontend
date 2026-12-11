@@ -13,6 +13,11 @@ export interface SalesPdfOptions {
   showOuterCarton?: boolean;
   /** Shows product and packaging barcodes as separate product facts. */
   showBarcode?: boolean;
+  /**
+   * The load plan in 3D on a page of its own (2026-12-11). Not a query switch: the browser draws the pictures
+   * and posts them (SalesApi.quotePdfWithLoadPlan); off by default, for this download only.
+   */
+  includeLoadPlan?: boolean;
 }
 
 export interface NormalizedSalesPdfOptions {
@@ -24,6 +29,7 @@ export interface NormalizedSalesPdfOptions {
   includePaymentDetails: boolean;
   showOuterCarton: boolean;
   showBarcode: boolean;
+  includeLoadPlan: boolean;
 }
 
 /** The pakbon's two designs: v1 as it always was, v2 in the new purchase order's family. */
@@ -93,6 +99,7 @@ export function normalizeSalesPdfOptions(options: SalesPdfOptions = {}): Normali
     includePaymentDetails: options.includePaymentDetails ?? true,
     showOuterCarton: options.showOuterCarton ?? false,
     showBarcode: options.showBarcode ?? false,
+    includeLoadPlan: options.includeLoadPlan ?? false,
   };
 }
 
