@@ -56,6 +56,8 @@ type PhoneSheet = 'menu' | 'horizon' | 'buffer' | 'how' | 'price' | 'pace' | 'pa
              [attr.aria-current]="tab.id === 'cash' ? 'page' : null">{{ tab.label }}</a>
         }
       </nav>
+      <!-- The page's question field and AI cards (analyses-page.ts, an-ai.ts). -->
+      <ng-content />
 
       @if (warnings().length) {
         <div class="ios-banner" role="status"><span>Niet alle actuele cijfers konden laden: {{ warnings().join(', ') }}.</span></div>
@@ -213,6 +215,12 @@ type PhoneSheet = 'menu' | 'horizon' | 'buffer' | 'how' | 'price' | 'pace' | 'pa
       @case ('menu') {
         <app-sheet title="Kasprognose" variant="ios" (closed)="sheet.set(null)">
           <div body class="ios-group cf-sheet-group">
+            @if (askable()) {
+              <button class="ios-cell" type="button" (click)="sheet.set(null); ask.emit()"><app-icon name="auto" [size]="18" /><span class="ios-cell__body"><span class="ios-cell__title">Vraag het je cijfers</span></span></button>
+            }
+            @if (explainable()) {
+              <button class="ios-cell" type="button" [disabled]="!forecast()" (click)="sheet.set(null); explain.emit()"><app-icon name="auto" [size]="18" /><span class="ios-cell__body"><span class="ios-cell__title">Uitleg met AI</span></span></button>
+            }
             <button class="ios-cell" type="button" (click)="copyLink()"><app-icon name="share" [size]="18" /><span class="ios-cell__body"><span class="ios-cell__title">Link kopiëren</span></span></button>
             <button class="ios-cell" type="button" (click)="openBuffer()"><app-icon name="bank" [size]="18" /><span class="ios-cell__body"><span class="ios-cell__title">Buffer instellen</span>
               <span class="ios-cell__sub">nu {{ whole(buffer()) }}</span></span></button>
@@ -363,6 +371,11 @@ export class CashPhone {
   readonly bell = output<void>();
   /** "Vernieuwen": the page reloads its own data and the bank's. */
   readonly refreshed = output<void>();
+  /** AI (2026-12-11): the ⋯ menu's "Vraag het je cijfers" and "Uitleg met AI", when the server can ask Claude. */
+  readonly askable = input(false);
+  readonly explainable = input(false);
+  readonly ask = output<void>();
+  readonly explain = output<void>();
 
   readonly band: ['with', 'slow'] = ['with', 'slow'];
   readonly whole = eurWhole;

@@ -90,6 +90,10 @@ import { scrollBehavior } from '../../shared/motion';
 import type { CostCharge, PartnerFinancingRow, SalesProductMetric } from './analysis-metrics';
 import { AnDrill } from './an-drill';
 import { AnDrillHost } from './drill-host';
+import { AnAiCards, AnAiState, AnAskField, EXPLAIN_TABS } from './an-ai';
+import type { AnAiSource } from './an-ai';
+import { cashExplain, overviewExplain, resultExplain, salesExplain } from './erp-explain';
+import type { ExplainData, ExplainParts } from './erp-explain';
 import type { DrillView } from './drill-model';
 import {
   acceptedView, channelView, countryView, customerView, funnelView, invoicedView, marginViews, openInvoicesView, openQuotesView, overdueView,
@@ -222,12 +226,12 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
 @Component({
   selector: 'app-analyses-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [CashState],
+  providers: [CashState, AnAiState],
   /* The area's styles stay in this lazy chunk (styles.css is at the 1 MB initial budget); every rule is scoped under the page. */
   encapsulation: ViewEncapsulation.None,
   styleUrls: ['../../../styles/analyses.scss', '../../../styles/analyses-tabs.scss', '../../../styles/analyses-sources.scss', '../../../styles/analyses-drill.scss'],
   host: { '(document:visibilitychange)': 'visible()', '(document:keydown)': 'deskKey($event)' },
-  imports: [Icon, TrendChart, AnDrill, CashDesk, CashPhone, AnHow, AnPeriodPicker, AnPeriodSheet, AnVisitorsRow, ResultMonthBars, LoadError, IosNav, NotificationBell, NgTemplateOutlet, Segmented, Sheet, Skeleton,
+  imports: [Icon, TrendChart, AnDrill, AnAskField, AnAiCards, CashDesk, CashPhone, AnHow, AnPeriodPicker, AnPeriodSheet, AnVisitorsRow, ResultMonthBars, LoadError, IosNav, NotificationBell, NgTemplateOutlet, Segmented, Sheet, Skeleton,
     AnPartnerSales,
     RouterLink,
     PageHeader,
@@ -239,6 +243,12 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
   template: `
     @if (desk.active()) {
     <app-page-header [title]="head().title" [subtitle]="head().subtitle" [parent]="parent()">
+      @if (ai.available()) {
+        <app-an-ask variant="desk" />
+        @if (explainable()) {
+          <button class="btn" type="button" [disabled]="!canExplain()" title="Uitleg met AI over de cijfers van dit scherm" (click)="explainNow()"><app-icon name="auto" [size]="15" />Uitleg</button>
+        }
+      }
       <button class="btn" type="button" [disabled]="busy()" (click)="refresh()"><app-icon name="refresh" [size]="15" />{{ busy() ? 'Vernieuwen…' : 'Vernieuwen' }}</button>
     </app-page-header>
 
@@ -262,13 +272,17 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
         }
       </nav>
 
+      <app-an-ai-cards [tab]="section()" />
       @for (tab of [section()]; track tab) {
         <div class="an-body mo-fade"><ng-container *ngTemplateOutlet="body; context: { $implicit: tab }" /></div>
       }
     </main>
     } @else if (section() === 'cash') {
       <app-cash-phone [tabs]="analysisTabs" [pageWarnings]="dataWarnings()" [backLabel]="backLabel()" [backAriaLabel]="backAria()"
-                      [bellCount]="bellCount()" [bellLabel]="bellLabel()" (back)="goBack()" (bell)="openBell()" (refreshed)="refresh()" />
+                      [bellCount]="bellCount()" [bellLabel]="bellLabel()" (back)="goBack()" (bell)="openBell()" (refreshed)="refresh()"
+                      [askable]="ai.available()" [explainable]="ai.available()" (ask)="ai.focusField()" (explain)="explainNow()">
+        <ng-container *ngTemplateOutlet="phoneAi" />
+      </app-cash-phone>
     } @else {
       <div class="ios-page an an-phone" [attr.aria-busy]="busy() || filtering()">
         <app-ios-nav [title]="phoneTitle()" [subtitle]="phoneCaption()" [backLabel]="backLabel()" [backAriaLabel]="backAria()" (back)="goBack()"
@@ -288,11 +302,18 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
                [attr.aria-current]="section() === item.id ? 'page' : null">{{ item.label }}</a>
           }
         </nav>
+        <ng-container *ngTemplateOutlet="phoneAi" />
         @for (tab of [section()]; track tab) {
           <div class="an-body mo-fade" [class.an-body--legacy]="legacyTab(tab)"><ng-container *ngTemplateOutlet="body; context: { $implicit: tab }" /></div>
         }
       </div>
     }
+
+    <!-- The phone's question field and the AI cards, at the top of the tab (Kasprognose projects them under its chips). -->
+    <ng-template #phoneAi>
+      @if (ai.available()) { <app-an-ask variant="phone" /> }
+      <app-an-ai-cards [tab]="section()" />
+    </ng-template>
 
     <!-- Page level: the bell and the sheets never sit in the sticky nav, the tool row or the faded body (critique B7, N5). -->
     @if (!desk.active()) { <app-notification-bell class="an-bell-host" /> }
@@ -365,6 +386,14 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
       @case ('menu') {
         <app-sheet [title]="phoneTitle()" variant="ios" (closed)="sheet.set(null)">
           <div body class="ios-group">
+            @if (ai.available()) {
+              <button class="ios-cell" type="button" (click)="sheet.set(null); ai.focusField()"><app-icon name="auto" [size]="18" />
+                <span class="ios-cell__body"><span class="ios-cell__title">Vraag het je cijfers</span></span></button>
+              @if (explainable()) {
+                <button class="ios-cell" type="button" [disabled]="!canExplain()" (click)="sheet.set(null); explainNow()"><app-icon name="auto" [size]="18" />
+                  <span class="ios-cell__body"><span class="ios-cell__title">Uitleg met AI</span></span></button>
+              }
+            }
             @if (howLines().length) {
               <button class="ios-cell" type="button" (click)="sheet.set('how')"><app-icon name="info" [size]="18" />
                 <span class="ios-cell__body"><span class="ios-cell__title">Hoe gerekend</span></span></button>
@@ -1397,6 +1426,10 @@ export class AnalysesPage {
   /** The native host's chrome: the bell, Vernieuwen, the ⋯ rows as the menu; pull to refresh runs refresh(). */
   readonly hostPage = computed<HostPageInput>(() => {
     const menu: HostMenuItem[] = [];
+    if (this.ai.available()) {
+      menu.push({ id: 'ask', label: 'Vraag het je cijfers', icon: 'auto' });
+      if (this.explainable()) menu.push({ id: 'explain', label: 'Uitleg met AI', icon: 'auto', disabled: !this.canExplain() });
+    }
     if (this.howLines().length) menu.push({ id: 'how', label: 'Hoe gerekend', icon: 'info' });
     if (this.section() === 'market') menu.push({ id: 'addRate', label: 'Tarief toevoegen', icon: 'plus' });
     for (const link of this.menuLinks()) {
@@ -1419,6 +1452,8 @@ export class AnalysesPage {
       case 'refresh': event.finish(this.refresh()); break;
       case 'how': this.sheet.set('how'); break;
       case 'addRate': this.addRate(); break;
+      case 'ask': this.ai.focusField(); break;
+      case 'explain': this.explainNow(); break;
     }
   }
 
@@ -1987,6 +2022,72 @@ export class AnalysesPage {
   });
   readonly attentionCount = computed(() => this.attention().filter((row) => row.count > 0).length);
 
+  /* ---------- AI (2026-12-11): "Vraag het je cijfers" and "Uitleg met AI" (an-ai.ts, erp-question.ts, erp-explain.ts) */
+  readonly ai = inject(AnAiState);
+  /** What the question reads: this page's load, its data, and the forecast only for a question about the bank. */
+  private readonly aiSource: AnAiSource = {
+    ensureLoaded: () => { if (this.data() === 'idle') void this.load(); },
+    loading: () => this.loading(),
+    questionData: (cash) => ({
+      today: this.today(), orders: this.salesOrders(), customers: this.customers(), products: this.products(), costs: this.costs(),
+      purchases: this.purchases(), ticaDays: this.ticaDays(), incoming: this.incomingPayments(), inventory: this.inventoryMetrics(),
+      forecast: cash ? this.cashState.forecast() : null,
+      cashMissing: cash && this.cashSources.state() === 'ready' && this.cashSources.bankMissing(),
+      failed: this.dataWarnings(), unitText: (id, count) => this.unitWords(id, count), countryName: (code) => this.countryLabel(code),
+    }),
+    lists: () => ({ customers: this.customers(), products: this.products(), suppliers: this.suppliers(), costs: this.costs() }),
+    today: () => this.today(),
+    ensureCash: () => this.cashSources.ensure(this.today()),
+  };
+  /** The tabs with "Uitleg": Overzicht, Verkoop, Resultaat and Kasprognose. */
+  readonly explainable = computed(() => this.section() in EXPLAIN_TABS);
+  readonly canExplain = computed(() => !this.loading() && !this.loadFailed() && (this.section() !== 'cash' || !!this.cashState.forecast()));
+
+  /** Uitleg: the totals the tab shows (and those of the period before) to Claude; the bullets show above the tab. */
+  explainNow(): void {
+    if (!this.canExplain()) return;
+    const parts = this.explainParts();
+    if (parts) void this.ai.explainTab(this.section(), parts);
+  }
+
+  private explainParts(): ExplainParts | null {
+    const data: ExplainData = {
+      today: this.today(), orders: this.salesOrders(), customers: this.customers(), costs: this.costs(), purchases: this.purchases(),
+      ticaDays: this.ticaDays(), incoming: this.incomingPayments(), productName: (id, fallback) => this.productName(id, fallback),
+      countryName: (code) => this.countryLabel(code),
+    };
+    const from = this.salesFromDate() || null, to = this.salesToDate() || null;
+    switch (this.section()) {
+      case 'sales': {
+        const all = this.allSales().invoices;
+        return salesExplain({ data, label: this.salesPeriodLabel(), from, to, now: this.salesMetrics(),
+          receivedNow: this.failed('inkomende betalingen') ? null : this.incoming().receivedEur,
+          today: { openQuotes: this.openSales().length, openQuotesEur: this.pipelineValue(), openQuotesMarginEur: this.pipelineMissingCostLines() ? null : this.pipelineMargin(),
+            openInvoices: all.outstanding, openInvoicesEur: all.outstandingValueEur, overdue: all.overdue, overdueEur: all.overdueValueEur, avgDaysToPaid: all.avgDaysToPaid } });
+      }
+      case 'result': return resultExplain({ data, label: this.salesPeriodLabel(), from, to, now: this.result() });
+      case 'overview': {
+        const forecast = this.cashState.forecast(), im = this.inventoryMetrics(), digest = this.containerDigest(), financing = this.financing();
+        const values: Record<string, number | null> = { quotes: this.pipelineValue(), overdue: this.allSales().invoices.overdueValueEur,
+          variance: this.overviewReport().totals.totalLossValueEur, advance: financing.unbilledAdvanceEur };
+        return overviewExplain({ data, figures: {
+          ytdSales: this.ytdSales(), ytdResult: this.ytdResult(),
+          cash: forecast ? { todayEur: forecast.mode === 'relative' ? null : forecast.startEur, lowestEur: forecast.lowestWith.eur, lowestDay: forecast.lowestWith.day,
+            bufferEur: forecast.bufferEur } : null,
+          stock: this.failed('voorraad') ? null : { costValueEur: im.stock.costValueEur, salesValueEur: im.stock.salesValueEur,
+            zeroWithoutIncoming: im.zeroStock.withoutIncomingCount, runningOut: im.reorder.count },
+          purchasing: this.failed('inkoop') ? null : { toPayEur: digest.totals.remainingEur, openContainers: digest.openCount },
+          attention: this.attention().map((row) => ({ key: row.key, title: row.title, count: row.count, value: values[row.key] ?? null })),
+        } });
+      }
+      case 'cash': {
+        const forecast = this.cashState.forecast();
+        return forecast ? cashExplain(forecast, this.cashState.location().horizon) : null;
+      }
+      default: return null;
+    }
+  }
+
   /** Advance schedules to wait for before the first forecast (critique N13): only with partner financings that have one. */
   private readonly schedulesNeeded = computed(() => !this.dataWarnings().includes('partnerfinanciering')
     && financingsWithSchedule(this.partnerSummaries()).length > 0);
@@ -1999,6 +2100,16 @@ export class AnalysesPage {
 
   constructor() {
     this.cashState.attach(this.cashPage, this.loading, this.today, this.schedulesNeeded);
+    this.ai.attach(this.aiSource);
+    /* ?vraag= (Home, ⌘K): asked once, then taken out of the address, so a reload or Back does not ask again. */
+    effect(() => {
+      const question = this.queryParams().get('vraag')?.trim();
+      if (!question) return;
+      untracked(() => {
+        void this.ai.ask(question);
+        this.writeParams({ vraag: null });
+      });
+    });
     effect(() => {
       const range = this.ticaLines();
       if (range && untracked(this.ticaCard).key !== `${range.from}|${range.to}`) untracked(() => void this.loadTicaCard(range));
