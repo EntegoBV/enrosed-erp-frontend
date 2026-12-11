@@ -7869,3 +7869,24 @@ row in the customer sheet of a stored customer; opening it loads `customer-insig
 60 s); figures by `salesAnalysis` (the Analyses revenue rule): last order (issued invoice without voorschot, or an accepted quote
 without invoice), rhythm over 12 months, invoiced this year vs the same days last year, open/overdue incl. btw, average days to pay,
 top 3 products, open quotes. "AI-advies" sends exactly those figures (no customer name) to `explain` (screen CUSTOMER). Not yet seen live.
+
+## Versturen met AI on a quote (2026-12-11, `work/mail-r9/run/sq/RESULT.md`)
+
+The send sheet of a quote (desk `sales-desk.ts`, phone editor `sales-editor.ts`, phone read view `sales-view.ts`) has a
+second button beside the plain send, which stays the primary: "Versturen met AI…" (desk) / "Met AI…" (phone). It shows
+only for a quote that leaves as a quote (not an invoice, credit note or the web-order "Factuur" choice) and while
+`QuoteSendAiStatus` (core/api/quote-send-ai-api.ts, one GET /api/quote-send-ai/status per 10 min, checked when the send
+sheet opens) says yes. It closes the plain sheet and opens `app-quote-send-ai` (features/sales/quote-send-ai.ts, its own
+~15 kB chunk through `@if` + `@defer (on immediate)`; the first bundle stays 997.39 kB, SalesApi untouched).
+- The sheet: facts from GET `/facts` as tick boxes grouped (Aanvraag, Voorraad, Levering, Lading, Klant, Offerte; a
+  group of more than 4 shows 3 and "+ N meer · aangevinkt"); hovering a fact on the desk shows the sentence Claude gets.
+  Right column: language (the customer's, "· klant"), a wish field (Enter writes), "Schrijven" / "Opnieuw" (one POST
+  `/message` per click, never by itself), the editable "Extra bericht" (another tick or language marks it "feiten
+  gewijzigd"; "Vorige tekst" undoes one rewrite), "Voorbeeld van de mail" (POST `/preview`, the server's own mail in an
+  iframe `sandbox="allow-same-origin"`, no scripts, `pointer-events: none`, as tall as the mail). Blockers (the send's
+  own refusals) show red and disable Versturen.
+- Versturen ("Versturen + login" when `login-new` is ticked) emits `{extraMessage, grantLogin}`; the host sends through
+  `QuoteSendAiApi.send` (POST /api/sales-orders/{id}/send `{message: '', extraMessage}`, with the web-order revision
+  query as the plain send) behind the same guards as its plain send, then, when asked, the customer sheet's own
+  `LoginRequestApi.grantLogin(customerId, null)` with the usual `linkToast` words. The plain send's body is unchanged
+  (`{message}`).
