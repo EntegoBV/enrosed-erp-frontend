@@ -60,6 +60,7 @@ import { SalesAdvanceInvoiceSheet } from './sales-advance-invoice-sheet';
 import { ProductCostHistorySheet } from '../products/product-cost-history-sheet';
 import { SALES_CHANNELS, channelChoices, channelCode } from './sales-channels';
 import { salesNumber } from '../../shared/sales-number';
+import { QuoteSendAi } from './quote-send-ai';
 
 type RailTab = 'order' | 'delivery' | 'check' | 'status' | 'payments';
 
@@ -87,7 +88,7 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
@@ -1408,11 +1409,22 @@ interface JourneyStep {
           </div>
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="sendSheet.set(false)">Annuleren</button>
+            <span class="spacer"></span>
+            @if (aiOffered()) {
+              <button class="btn" type="button" [disabled]="sending() || sendIssues().length > 0" (click)="openAiSend()">Versturen met AI…</button>
+            }
             <button class="btn btn--primary" type="button" [disabled]="sending() || sendIssues().length > 0 || sendConfirmBlocked()" (click)="confirmSend()">
               {{ sending() ? 'Bezig…' : sendConfirmLabel() }}
             </button>
           </div>
         </app-sheet>
+      }
+
+      @if (aiSendOpen() && view(); as current) {
+        @defer (on immediate) {
+          <app-quote-send-ai [orderId]="current.order.id" variant="desk" [busy]="sending()"
+                             (closed)="aiSendOpen.set(false)" (send)="sendWithAi($event)" />
+        }
       }
 
       @if (shipSheet(); as ship) {

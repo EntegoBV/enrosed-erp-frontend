@@ -80,6 +80,10 @@ import { shippedPallets } from './pallet-stack';
 import { carrierNoun, carrierWords, type CarrierWords } from './pallet-calculator-model';
 import { freightGap, isKarOrder } from './shipping-planner-model';
 import { salesNumber } from '../../shared/sales-number';
+import { QuoteSendAi } from './quote-send-ai';
+import { QuoteSendAiApi, QuoteSendAiStatus, type QuoteAiSend } from '../../core/api/quote-send-ai-api';
+import { LoginRequestApi } from '../../core/api/login-request-api';
+import { linkToast } from '../customers/customer-login-state';
 
 type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control' | 'sales-status';
 
@@ -94,7 +98,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
-            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d],
+            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi],
   template: `
     @if (view(); as data) {
       @if (cancelSheet()) {
@@ -1107,10 +1111,20 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </div>
         <div foot style="display:contents">
           <button class="btn" type="button" (click)="sendSheetOpen.set(false)">Annuleren</button>
+          @if (aiOffered()) {
+            <button class="btn" type="button" [disabled]="sendingQuote() || allProductsUnavailable()" (click)="openAiSend()">Met AI…</button>
+          }
           <button class="btn btn--primary" type="button" [disabled]="sendingQuote() || allProductsUnavailable() || sendConfirmBlocked()"
                   (click)="confirmSendFromView()">{{ sendingQuote() ? 'Bezig…' : sendConfirmLabel() }}</button>
         </div>
       </app-sheet>
+    }
+
+    @if (aiSendOpen()) {
+      @defer (on immediate) {
+        <app-quote-send-ai [orderId]="data.order.id" variant="ios" [busy]="sendingQuote()"
+                           (closed)="aiSendOpen.set(false)" (send)="sendWithAi($event)" />
+      }
     }
 
     @if (reportCost(); as request) {
@@ -1902,8 +1916,60 @@ export class SalesView {
   readonly sendConfirmLabel = computed(() => this.sendsInvoice() ? 'Factuur versturen' : (this.sendCopy()?.confirm ?? 'Versturen'));
   readonly sendConfirmBlocked = computed(() => this.sendsInvoice() && !webOrderInvoiceReady(this.sendChoice(), this.sendAgreedVia()));
 
+  /* "Versturen met AI" (2026-12-11): a choice beside the plain send, which stays the default. */
+  private readonly quoteAiStatus = inject(QuoteSendAiStatus);
+  private readonly quoteAi = inject(QuoteSendAiApi);
+  private readonly customerLogins = inject(LoginRequestApi);
+  readonly aiSendOpen = signal(false);
+  /** A quote that leaves as a quote, on a server that has the AI. */
+  readonly aiOffered = computed(() => !this.isInvoice() && !this.isCreditNote() && !this.sendsInvoice()
+    && this.quoteAiStatus.available() === true);
+
+  /** From the send sheet to the AI sheet: the plain sheet closes, its personal message is not used there. */
+  openAiSend(): void {
+    if (!this.aiOffered() || this.sendingQuote()) return;
+    this.sendSheetOpen.set(false);
+    this.aiSendOpen.set(true);
+  }
+
+  /**
+   * Versturen from the AI sheet: the same send as the plain one (same endpoint, same checks) with the words he kept as
+   * the extra message; then, when he ticked it, the website login through the customer sheet's own "Login geven".
+   */
+  async sendWithAi(choice: QuoteAiSend): Promise<void> {
+    const data = this.view();
+    if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
+    this.sendingQuote.set(true);
+    try {
+      const sent = await this.quoteAi.send(data.order.id!, choice.extraMessage, webOrderRevision(data));
+      this.show(sent);
+      this.aiSendOpen.set(false);
+      void this.work.refresh(true);
+      this.ui.toast(webOrderSendCopy(data)?.toast ?? 'Offerte verstuurd');
+      if (choice.grantLogin && sent.order.customerId) await this.grantLoginAfterSend(sent.order.customerId);
+    } catch (failure: unknown) {
+      this.actionFailed(failure, 'Versturen mislukt', data.order.id);
+    } finally {
+      this.sendingQuote.set(false);
+    }
+  }
+
+  /** The website login after the quote left: "Login geven" with the customer's own address and its own mail. */
+  private async grantLoginAfterSend(customerId: number): Promise<void> {
+    try {
+      const granted = await this.customerLogins.grantLogin(customerId, null);
+      const toast = linkToast(granted.account.email, granted.invitation);
+      const why = granted.invitation.error ?? toast.text;
+      this.ui.toast(toast.kind === 'ok' ? 'Websitelogin gegeven · ' + toast.text
+        : 'Websitelogin gegeven, maar ' + why.charAt(0).toLowerCase() + why.slice(1), toast.kind);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De websitelogin kon niet gegeven worden; doe het vanuit de klant.'), 'err');
+    }
+  }
+
   /** The quote's send sheet starts on what the order allows: the invoice when it can go, else the approval. */
   openSendSheet(): void {
+    void this.quoteAiStatus.check();
     this.sendMode.set(this.sendChoice()?.defaultMode ?? 'approval');
     this.sendAgreedVia.set(null);
     this.sendSheetOpen.set(true);

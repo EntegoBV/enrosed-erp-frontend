@@ -70,6 +70,10 @@ import { messageOf } from '../../core/api/errors';
 import { STANDARD_PAYMENT_TERMS } from '../../core/api/geo';
 import { WorkQueue } from '../../core/api/work-queue';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
+import { QuoteSendAi } from './quote-send-ai';
+import { QuoteSendAiApi, QuoteSendAiStatus, type QuoteAiSend } from '../../core/api/quote-send-ai-api';
+import { LoginRequestApi } from '../../core/api/login-request-api';
+import { linkToast } from '../customers/customer-login-state';
 import { DesktopViewport, deskViewport } from '../../core/platform/desktop-viewport';
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
@@ -132,7 +136,7 @@ function layoutKey(order: SalesOrder): string {
   selector: 'app-sales-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
-            ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet,
+            ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill],
   template: `
     @if (view(); as data) {
@@ -1772,11 +1776,21 @@ function layoutKey(order: SalesOrder): string {
           </div>
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="sendSheet.set(false)">Annuleren</button>
+            @if (aiOffered()) {
+              <button class="btn" type="button" [disabled]="sending() || sendIssues().length > 0" (click)="openAiSend()">Met AI…</button>
+            }
             <button class="btn btn--primary" type="button"
                     [disabled]="sending() || sendIssues().length > 0 || sendConfirmBlocked()"
                     (click)="confirmSend()">{{ sending() ? 'Bezig…' : sendConfirmLabel() }}</button>
           </div>
         </app-sheet>
+      }
+
+      @if (aiSendOpen()) {
+        @defer (on immediate) {
+          <app-quote-send-ai [orderId]="data.order.id" variant="ios" [busy]="sending()"
+                             (closed)="aiSendOpen.set(false)" (send)="sendWithAi($event)" />
+        }
       }
     } @else {
       <app-page-header [title]="loadError() ? 'Document niet beschikbaar' : 'Document laden'" subtitle="Verkoop" [showBack]="true"
@@ -3345,6 +3359,13 @@ export class SalesEditor {
   });
   readonly sendMessage = signal('');
   readonly sending = signal(false);
+  /* "Versturen met AI" (2026-12-11): a choice beside the plain send, which stays the default. */
+  private readonly quoteAiStatus = inject(QuoteSendAiStatus);
+  private readonly quoteAi = inject(QuoteSendAiApi);
+  private readonly customerLogins = inject(LoginRequestApi);
+  readonly aiSendOpen = signal(false);
+  /** A quote that leaves as a quote, on a server that has the AI. */
+  readonly aiOffered = computed(() => !this.isClaimDoc() && !this.sendsInvoice() && this.quoteAiStatus.available() === true);
   /** The send sheet of a taken website order: the invoice or the approval, and how the customer agreed. */
   readonly sendChoice = computed(() => webOrderSendChoice(this.view()));
   readonly sendMode = signal<WebOrderSendMode>('invoice');
@@ -4808,6 +4829,7 @@ export class SalesEditor {
 
   async openSend(): Promise<void> {
     if (this.webOrderOpen()) return;
+    void this.quoteAiStatus.check();
     /* First save, then send: pressing Verstuur with unsaved changes
        writes them before anything leaves. */
     if (this.dirty() && !(await this.save())) return;
@@ -4833,6 +4855,57 @@ export class SalesEditor {
   confirmSend(): void {
     if (this.sendsInvoice()) void this.sendWebOrderInvoice();
     else void this.send();
+  }
+
+  /** From the send sheet to the AI sheet: the plain sheet closes, its personal message is not used there. */
+  openAiSend(): void {
+    if (!this.aiOffered() || this.sending()) return;
+    this.sendSheet.set(false);
+    this.aiSendOpen.set(true);
+  }
+
+  /**
+   * Versturen from the AI sheet: the same send as the plain one (same checks, same endpoint) with the words he kept as
+   * the extra message; then, when he ticked it, the website login through the customer sheet's own "Login geven".
+   */
+  async sendWithAi(choice: QuoteAiSend): Promise<void> {
+    if (this.sending()) return;
+    this.sending.set(true);
+    let actingId = this.view()?.order.id ?? -1;
+    try {
+      if (!(await this.flushPendingEdits())) return;
+      const data = this.view();
+      if (!data) return;
+      actingId = data.order.id;
+      if (this.sendIssues().length) {
+        this.ui.toast(this.sendIssues()[0], 'err');
+        return;
+      }
+      const sent = await this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data));
+      this.adopt(sent);
+      this.aiSendOpen.set(false);
+      void this.work.refresh(true);
+      this.ui.toast(webOrderSendCopy(data)?.toast ?? 'Offerte verstuurd naar de klant');
+      if (choice.grantLogin && sent.order.customerId) await this.grantLoginAfterSend(sent.order.customerId);
+      await this.router.navigate(['/sales', sent.order.id]);
+    } catch (failure: unknown) {
+      this.actionFailed(failure, 'Versturen mislukt', actingId);
+    } finally {
+      this.sending.set(false);
+    }
+  }
+
+  /** The website login after the quote left: "Login geven" with the customer's own address and its own mail. */
+  private async grantLoginAfterSend(customerId: number): Promise<void> {
+    try {
+      const granted = await this.customerLogins.grantLogin(customerId, null);
+      const toast = linkToast(granted.account.email, granted.invitation);
+      const why = granted.invitation.error ?? toast.text;
+      this.ui.toast(toast.kind === 'ok' ? 'Websitelogin gegeven · ' + toast.text
+        : 'Websitelogin gegeven, maar ' + why.charAt(0).toLowerCase() + why.slice(1), toast.kind);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De websitelogin kon niet gegeven worden; doe het vanuit de klant.'), 'err');
+    }
   }
 
   /**
