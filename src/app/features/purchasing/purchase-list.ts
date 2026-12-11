@@ -25,7 +25,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { containerPayables } from '../finance/payables';
 import { containerName, containerNumberHint } from './container-name';
 import {
-  fillTone, groupSums, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, shortSupplier, stageSections, statusLine,
+  fillTone, groupSums, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, sectionHint, shortSupplier, stageSections, statusLine,
   supplierMark, type ListPayment, type StageKey,
 } from './purchase-list-model';
 import { CbmPipe, DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
@@ -158,6 +158,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                     }
                     <span class="pl-group__name">{{ section.label }}</span>
                     <span class="wk-group__count">· {{ section.rows.length }}</span>
+                    @if (section.hint) { <span class="pl-group__hint" [class.pl-warn]="section.hintWarn">{{ section.hint }}</span> }
                     @if (section.nowEur > 0) { <span class="pl-group__sum pl-warn pl-nw">{{ section.nowEur | eur: 0 }} nu te betalen</span> }
                   </span>
                 </div>
@@ -286,19 +287,32 @@ function euro0(value: number): string { return EURO_0.format(value); }
         } @else if (!sections().length) {
           <ng-container *ngTemplateOutlet="emptyState" />
         } @else {
-          @for (section of sections(); track section.key) {
+          @let all = sections();
+          <div class="pl-lead"><ng-container *ngTemplateOutlet="phoneSection; context: { $implicit: all[0] }" /></div>
+          @if (all.length > 1) {
+            <div class="pl-rest">
+              @for (section of all.slice(1); track section.key) { <ng-container *ngTemplateOutlet="phoneSection; context: { $implicit: section }" /> }
+            </div>
+          }
+        }
+      </div>
+    }
+
+    <!-- One phone section (Inkoop); the lead section and the rest are placed apart on the open Duo held sideways. -->
+    <ng-template #phoneSection let-section>
             @let shut = isFolded(section.key);
-            <section class="ios-section pl-section">
-              <div class="ios-section__head">
+            <!-- A section is one card: its head (name, count, what it holds) folds and unfolds it; folded, the card is that head. -->
+            <section class="pl-section pl-acc" [class.pl-acc--shut]="shut" [attr.aria-label]="section.label">
+              <div class="ios-group pl-acc__card">
                 @if (canFold()) {
-                  <h2><button class="pl-shead" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section.key)">{{ section.label }}<app-icon name="chevron-down" [size]="14" /></button></h2>
+                  <button class="pl-acc__head" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section.key)">
+                    <ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" />
+                    <app-icon class="pl-acc__chev" name="chevron-down" [size]="16" />
+                  </button>
                 } @else {
-                  <h2>{{ section.label }}</h2>
+                  <div class="pl-acc__head pl-acc__head--static"><ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" /></div>
                 }
-                <span class="ios-section__trail">{{ section.rows.length }}</span>
-              </div>
-              @if (!shut) {
-              <div class="ios-group">
+                @if (!shut) {
                 @for (row of section.rows; track row.order.id) {
                   @let pay = paymentOf(row);
                   @let mark = markOf(row.order.supplierId);
@@ -354,14 +368,16 @@ function euro0(value: number): string { return EURO_0.format(value); }
                     }
                   </div>
                 }
+                }
               </div>
-              }
             </section>
-          }
-        }
-      </div>
-    }
-
+    </ng-template>
+    <ng-template #accHead let-section>
+      <span class="pl-acc__label">{{ section.label }}</span>
+      <span class="pl-acc__count">{{ section.rows.length }}</span>
+      @if (section.nowEur > 0) { <span class="pl-acc__meta pl-warn">{{ section.nowEur | eur: 0 }} nu</span> }
+      @else if (section.hint) { <span class="pl-acc__meta" [class.pl-warn]="section.hintWarn">{{ section.hint }}</span> }
+    </ng-template>
     <ng-template #emptyState>
       @if (query().trim()) {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
@@ -603,6 +619,7 @@ export class PurchaseList {
   /** One section per stage (Onderweg, Besteld, Calculaties, Ontvangen), with what it still asks now. */
   readonly sections = computed(() => stageSections(this.filtered()).map((section) => ({
     ...section, nowEur: groupSums(section.rows.map((row) => this.paymentOf(row))).nowEur,
+    ...sectionHint(section.key, section.rows.map((row) => row.order)),
   })));
 
   /** The Betaling column: the same open container amounts as Kosten & bank's Te betalen (F10). */
@@ -1129,15 +1146,16 @@ export class PurchaseList {
     }
   }
 
-  /* ---- every stage section starts folded (Emre: "standaard alles inklappen"); an opened one stays open for this
-     browser session (back from a container keeps it), a new visit starts folded; a search or quick filter shows them all ---- */
+  /* ---- the first (most important) stage section starts open, the others folded (Emre 2026-12-11: "standaard
+     belangrijkste uitgeklapt"); a section opened or closed by hand stays so for this browser session (back from a
+     container keeps it); a search or quick filter shows them all ---- */
   private readonly foldChoices = signal<Record<string, boolean>>({});
   private static readonly FOLD_KEY = 'enrosed.inkoop.stages';
   readonly canFold = computed(() => this.query().trim() === '' && this.statusFilter() === 'ALL');
   private foldId(key: StageKey): string { return (this.archiveTab() ? 'archive:' : 'active:') + key; }
   isFolded(key: StageKey): boolean {
     if (!this.canFold()) return false;
-    return this.foldChoices()[this.foldId(key)] ?? true;
+    return this.foldChoices()[this.foldId(key)] ?? key !== this.sections()[0]?.key;
   }
   toggleFold(key: StageKey): void {
     const next = { ...this.foldChoices(), [this.foldId(key)]: !this.isFolded(key) };

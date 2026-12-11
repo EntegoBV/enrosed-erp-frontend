@@ -184,3 +184,19 @@ export function supplierMark(id: number, name: string): { initials: string; colo
 export function shortSupplier(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).join(' ');
 }
+
+/**
+ * What a stage section's head says beside its count, so a folded section still tells what is in it: the next arrival
+ * (Onderweg, Besteld) or how many received containers still wait to be booked into stock (Ontvangen, amber).
+ */
+export function sectionHint(key: StageKey, orders: readonly Pick<PurchaseOrder, 'expectedArrival' | 'stockBooked'>[]): { hint: string | null; hintWarn: boolean } {
+  if (key === 'ONDERWEG' || key === 'BESTELD') {
+    const next = nextArrival(orders);
+    return { hint: next ? `aankomst ${next}` : null, hintWarn: false };
+  }
+  if (key === 'ONTVANGEN') {
+    const open = orders.filter((order) => order.stockBooked === false).length;
+    return { hint: open ? `${open} nog bij te boeken` : null, hintWarn: open > 0 };
+  }
+  return { hint: null, hintWarn: false };
+}
