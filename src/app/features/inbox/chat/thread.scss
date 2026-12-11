@@ -24,6 +24,11 @@ app-inbox-chat .mt-head { position: absolute; inset: 0 0 auto 0; z-index: 3; dis
 app-inbox-chat .mt-head::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-glass-fill);
   -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
 app-inbox-chat .mt-head__back { margin: 0 -8px 0 -12px; }
+/* ux3 (Emre 2026-12-11, point B): while a touch keyboard is up the header is one compact line, back and name (its second
+   line and the quiet line under it go), so the room above the keyboard is the conversation's. */
+app-mail-app.is-kb:not(.mail--desk) app-inbox-chat .mt-who__line,
+app-mail-app.is-kb:not(.mail--desk) app-inbox-chat .mt-quiet { display: none; }
+app-mail-app.is-kb:not(.mail--desk) app-inbox-chat .mt.has-quiet { --mt-quiet-h: 0px; }
 app-inbox-chat .mt-who { display: flex; align-items: center; gap: var(--em-sp-12); flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none;
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
 app-inbox-chat .mt-who__mark { flex: none; }

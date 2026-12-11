@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, Directive, ElementRef, Injector, TemplateRef, ViewContainerRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
+  ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, Directive, ElementRef, Injector, TemplateRef, ViewContainerRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
   output, signal, untracked, viewChild,
 } from '@angular/core';
 import type { OnInit, Type, WritableSignal } from '@angular/core';
@@ -219,9 +219,16 @@ interface TrLine {
           </div>
         }
       }
-      @if (isNew()) {
-        <input #subjectField class="mc__subject" animate.leave="mc-leave" type="text" maxlength="250" autocomplete="off" placeholder="Onderwerp, mag leeg blijven" aria-label="Onderwerp"
-               [value]="subject()" (input)="subject.set($any($event.target).value)" (keydown)="subjectKey($event)" />
+      @if (isNew() && !sheet()) {
+        @if (desk() || subjectEditing()) {
+          <input class="mc__subject" animate.leave="mc-leave" type="text" maxlength="250" autocomplete="off" enterkeyhint="next" placeholder="Onderwerp, mag leeg blijven" aria-label="Onderwerp"
+                 [value]="subject()" (input)="subject.set($any($event.target).value)" (keydown)="subjectKey($event)" (blur)="subjectBlur($any($event.target).value)" />
+        } @else {
+          <!-- ux3 (touch): the subject is a line until it is pressed, so the writer holds one text field (iOS then has no
+               field to go up or down to above the keyboard); a press makes it the field. -->
+          <button class="mc__subject mc__subject--label" animate.leave="mc-leave" type="button" [class.is-empty]="!subject().trim()" aria-label="Onderwerp"
+                  (pointerdown)="$event.preventDefault()" (click)="editSubject()">{{ subject().trim() || 'Onderwerp' }}</button>
+        }
       }
       <div class="mc__write">
         <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-globe]="inField()" [class.has-big]="bigShown()"
@@ -281,11 +288,11 @@ export class ChatComposer implements ClaudeSheetHost {
   /** What a send of this bar answered (its reply bar, the conversation it went into): undo and "Bewerken" bring them back. */
   private readonly sentWith = new Map<string, { reply: ComposerReply | null; held: ChatSubject | null; forward?: MailForward | null }>();
   private readonly injector = inject(Injector);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
   private readonly shape = viewChild<ElementRef<HTMLElement>>('shape');
   private readonly plus = viewChild<ElementRef<HTMLElement>>('plus');
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
-  private readonly subjectField = viewChild<ElementRef<HTMLInputElement>>('subjectField');
   private readonly detailsSheet = viewChild.required<TemplateRef<unknown>>('detailsSheet');
   private readonly dutchSheet = viewChild.required<TemplateRef<unknown>>('dutchSheet');
   private readonly claudeSheet = viewChild.required<TemplateRef<unknown>>('claudeSheet');
@@ -695,6 +702,7 @@ export class ChatComposer implements ClaudeSheetHost {
         this.target.set(draft?.target ?? null);
         this.held.set(draft?.held ?? null);
         this.subject.set(draft?.subject ?? '');
+        this.subjectEditing.set(false);
         this.toOverride.set(draft?.to ?? null);
         this.ccOverride.set(draft?.cc ?? null);
         this.bccList.set(draft?.bcc ?? []);
@@ -1164,7 +1172,8 @@ export class ChatComposer implements ClaudeSheetHost {
     if (value !== 'new' && this.reply()?.threadId !== Number(value)) this.reply.set(null);
     if (value === 'new') {
       this.reply.set(null);
-      afterNextRender(() => this.subjectField()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+      if (!this.desk()) this.subjectEditing.set(true);
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('input.mc__subject, input.ws__subj')?.focus({ preventScroll: true }), { injector: this.injector });
     }
   }
 
@@ -1645,6 +1654,7 @@ export class ChatComposer implements ClaudeSheetHost {
     if (this.bridge.present) this.bridge.haptic('light');
     this.body.set('');
     this.subject.set('');
+    this.subjectEditing.set(false);
     this.target.set(null);
     this.toOverride.set(null);
     this.ccOverride.set(null);
@@ -1750,10 +1760,87 @@ export class ChatComposer implements ClaudeSheetHost {
     void this.draft(request, choice.task);
   }
 
-  /** The conversation's name for the writer sheet's title. */
+  /** The conversation's name (the writer sheet's accessible name). */
   sheetTitle(): string {
     const chat = this.detail().chat;
     return chat.name?.trim() || chat.counterpartEmail || '';
+  }
+
+  /* ---- ux3 (Emre 2026-12-11, point C): the subject line. In the writer sheet it takes the place of the chat's name; on
+     touch a new subject is a line too. A line until pressed, then a field (one text field in the writer otherwise). */
+
+  /** The subject line is a field now (pressed). */
+  readonly subjectEditing = signal(false);
+  /**
+   * An answer's subject as the server makes it (backend InboxService: "Re: " + the answered mail's own subject, else the
+   * conversation's): the send API takes no subject for an answer, only for a new conversation and a forward.
+   */
+  readonly replySubject = computed(() => {
+    const target = this.targetSubject();
+    if (!target) return '';
+    const reply = this.reply();
+    const bare = bareSubject(reply && reply.threadId === target.threadId ? reply.subject : target.subject);
+    return bare ? `Re: ${bare}` : 'Re: (geen onderwerp)';
+  });
+  /** What the line says: the typed subject, "Onderwerp" (empty, a new mail), an answer's "Re: …", a forward's "Fwd: …". */
+  readonly subjectLine = computed<{ text: string; empty: boolean }>(() => {
+    const typed = this.subject().trim();
+    const forward = this.forwarding();
+    if (forward) return typed ? { text: typed, empty: false } : { text: `Fwd: ${bareSubject(forward.subject) || '(geen onderwerp)'}`, empty: false };
+    if (!this.isNew()) return { text: this.replySubject(), empty: false };
+    return typed ? { text: typed, empty: false } : { text: 'Onderwerp', empty: true };
+  });
+
+  /** What the field starts with when the line is pressed. */
+  subjectValue(): string {
+    return this.forwarding() || this.isNew() ? this.subject() : this.replySubject();
+  }
+
+  /** The line pressed: it becomes the field (the caller focuses it in the same press, so iOS keeps its keyboard). */
+  editSubject(): void {
+    this.subjectEditing.set(true);
+    /* Drawn now, inside the press: iOS moves its keyboard to a field focused in the same gesture. */
+    this.cdr.detectChanges();
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>('input.mc__subject, input.ws__subj');
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  /** Typed in the subject field: a new mail's or a forward's subject follows at once (an answer's waits for the end). */
+  typedSubject(value: string): void {
+    if (this.forwarding() || this.isNew()) this.subject.set(value);
+  }
+
+  /** The inline field (touch) let go: the line again. */
+  subjectBlur(value: string): void {
+    if (!this.desk()) this.doneSubject(value);
+  }
+
+  /**
+   * The subject field is done (Enter, the focus elsewhere): the line again. A new mail or a forward keeps what was
+   * typed. An answer cannot carry another subject (the server makes "Re: …"): a different one makes the mail a new
+   * conversation to the same people from the same address, as a mail program does when the subject changes.
+   */
+  doneSubject(value: string): void {
+    if (!this.subjectEditing()) return;
+    this.subjectEditing.set(false);
+    const typed = value.replace(/\s+/g, ' ').trim();
+    if (this.forwarding() || this.isNew()) {
+      this.subject.set(typed);
+      return;
+    }
+    if (!typed || typed.toLocaleLowerCase('nl') === this.replySubject().toLocaleLowerCase('nl')) return;
+    const to = this.to();
+    const cc = this.cc();
+    const from = this.from();
+    this.choose('new');
+    this.pick.set(null);
+    this.reply.set(null);
+    this.subject.set(typed);
+    this.toOverride.set(to.length ? [...to] : null);
+    this.ccOverride.set(cc.length ? [...cc] : null);
+    if (from) this.fromOverride.set(senderId(from));
   }
 
   /** The writer sheet goes; the text stays as the draft, the one-row bar shows it, the keyboard goes down. */

@@ -53,7 +53,7 @@ export interface MailPlace {
 }
 
 /** What a round-9 server can do (design/be-contract.md 2): a feature is offered only when its word is in the summary. */
-export type MailCapability = 'clean' | 'outbox' | 'forward' | 'fast' | 'thumbs' | 'legs';
+export type MailCapability = 'clean' | 'outbox' | 'forward' | 'fast' | 'thumbs' | 'legs' | 'bulk';
 
 export function showOf(param: string | null | undefined): ChatFilter {
   return SHOWS.find((show) => show.param === param)?.id ?? 'ALL';

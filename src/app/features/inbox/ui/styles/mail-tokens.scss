@@ -247,7 +247,7 @@ body:has(app-mail-app) app-ui-host .toasts { --mail-toast-w: calc(100vw - 24px -
   right: auto; left: calc(env(safe-area-inset-left, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); width: min(376px, var(--mail-toast-w)); margin: 0; }
 body:has(app-mail-app:is([data-layout='desk-wide'], [data-layout='desk'])) app-ui-host .toasts { left: 84px; width: 336px; }
 body:has(app-mail-app:is([data-layout='laptop'], [data-layout='duo-side'], [data-layout='compact']:where(:not([data-hosted])))) app-ui-host .toasts { left: 76px; width: min(316px, 100vw - 88px); }
-body:has(app-mail-app[data-layout='duo-up']) app-ui-host .toasts { width: 264px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); }
+/* (duo-up's toasts: ui/mail-strip.ts, touch only, since ux3) */
 body:has(app-mail-app[data-layout='stack'][data-tabs='show']) app-ui-host .toasts { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
 body:has(app-mail-app[data-panes='1'][data-front='main']) app-ui-host .toasts { top: calc(env(safe-area-inset-top, 0px) + 56px); bottom: auto; width: var(--mail-toast-w); }
 body:has(app-mail-app) app-ui-host .toast { border: 1px solid rgba(255,255,255,.7); border-radius: 16px; background: rgba(255,255,255,.86); color: #1a1614;

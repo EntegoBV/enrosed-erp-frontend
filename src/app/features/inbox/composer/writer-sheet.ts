@@ -6,6 +6,14 @@ import { MailLayout } from '../mail-layout';
 export interface WriterSheetHost {
   sheetTitle(): string;
   closeSheet(): void;
+  /** ux3, point C: the subject line in the sheet's head (in the place of the chat's name). */
+  subjectLine(): { text: string; empty: boolean };
+  subjectEditing(): boolean;
+  subjectValue(): string;
+  editSubject(): void;
+  typedSubject(value: string): void;
+  doneSubject(value: string): void;
+  focus(): void;
 }
 
 /** A pull this far down (px), or a quick flick, closes the sheet. */
@@ -34,9 +42,19 @@ const LOW_PX = 300;
   template: `
     <div class="ws__scrim" aria-hidden="true" (pointerdown)="$event.preventDefault()" (click)="bar().closeSheet()"></div>
     <div class="ws__ground" aria-hidden="true"></div>
-    <div class="ws__head" (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="up($event)">
+    <div class="ws__head" [attr.aria-label]="bar().sheetTitle()" role="group" (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="up($event)">
       <span class="ws__grab" aria-hidden="true"></span>
-      <b class="ws__title">{{ bar().sheetTitle() }}</b>
+      <!-- ux3 (point C): the subject in the chat name's place. A line until pressed, then the field: the sheet holds one
+           text field otherwise, so iOS has no field above or below the text to step to. -->
+      @if (bar().subjectEditing()) {
+        <input class="ws__subj" type="text" maxlength="250" autocomplete="off" enterkeyhint="next" aria-label="Onderwerp" placeholder="Onderwerp"
+               [value]="bar().subjectValue()" (pointerdown)="$event.stopPropagation()" (input)="bar().typedSubject($any($event.target).value)"
+               (keydown)="subjectKey($event)" (blur)="bar().doneSubject($any($event.target).value)" />
+      } @else {
+        @let line = bar().subjectLine();
+        <button class="ws__subj ws__subj--line" type="button" [class.is-empty]="line.empty" aria-label="Onderwerp wijzigen"
+                (pointerdown)="$event.stopPropagation(); $event.preventDefault()" (click)="bar().editSubject()">{{ line.text }}</button>
+      }
       <button class="ws__close" type="button" aria-label="Sluiten" (pointerdown)="$event.preventDefault(); $event.stopPropagation()" (click)="bar().closeSheet()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
     </div>
@@ -82,6 +100,15 @@ export class WriterSheet {
       const state = layout.state();
       if ((state !== 'stack' && state !== 'compact') || canvas.pose()) untracked(() => this.bar().closeSheet());
     });
+  }
+
+  /** Enter goes on to the text (the subject line again); Esc too, without the change. */
+  subjectKey(event: KeyboardEvent): void {
+    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') (event.target as HTMLInputElement).value = this.bar().subjectValue();
+    this.bar().focus();
   }
 
   /** The bar (the sheet): the pull moves its parts, not the dimmed conversation. */

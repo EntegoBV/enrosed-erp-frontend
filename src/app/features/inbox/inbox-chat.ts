@@ -2491,6 +2491,29 @@ export class InboxChat {
     this.forward(mail);
   }
 
+  /**
+   * ux3: what the Duo's strip holds while the reader is open (inbox-page.html .ml-stripacts): the mail and the reader's
+   * own foot actions (Afgehandeld for a Meldingen mail, Doorsturen, Beantwoorden), the same conditions as there.
+   */
+  readonly readerActs = computed(() => {
+    const mail = this.readerMail();
+    if (!mail) return null;
+    return { mail, notice: this.reading(), forward: this.canForward(), reply: !!this.detail()?.canSend && !this.reading() };
+  });
+
+  /** The strip's back while the reader is open: the reader closes the way its own ✕ closes it (with its leave). */
+  closeReader(): void {
+    const own = this.host.nativeElement.querySelector<HTMLButtonElement>('app-chat-reader .rd-close');
+    if (own) own.click();
+    else this.readerId.set(null);
+  }
+
+  /** The strip's Afgehandeld for a Meldingen mail in the reader (the reader's foot does the same). */
+  readerArchive(): void {
+    this.readerId.set(null);
+    void this.archive();
+  }
+
   /** The mail in the reader, as it stands now (its body may still come). */
   readonly readerMail = computed(() => {
     const id = this.readerId();

@@ -1,11 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input,
-  linkedSignal, signal, untracked, viewChild,
+  linkedSignal, signal, untracked, viewChild, type TemplateRef,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../../core/api/auth';
 import { ChatApi, type ChatKey, type ChatRow } from '../../../core/api/chat-api';
+import { messageOf } from '../../../core/api/errors';
 import { DesktopViewport } from '../../../core/platform/desktop-viewport';
 import { HostBridge } from '../../../core/platform/host-bridge';
 import { LoadError } from '../../../shared/load-error';
@@ -22,6 +23,12 @@ import { markCut, revealPressed, watchCut, watchLargeTitle } from '../ui/mail-ki
 import { ListSwipe } from './list-swipe';
 import { MailSearch } from '../data/search-api';
 import { SearchPanel } from './search-panel';
+import { ChatSelect } from './chat-select';
+import { MailBulkApi, type BulkAction, type BulkAnswer } from '../data/bulk-api';
+import { MailOverlay, type MailSheetRef } from '../ui/mail-overlay';
+import { MailUndo } from '../ui/mail-undo';
+import { Ui } from '../../../shared/ui';
+import { ROW_LONG_PRESS_MS, ROW_LONG_PRESS_SLOP_PX } from '../../../shared/row-actions';
 
 /** Two lists of views with the same view objects in the same order are the same (a poll changes nothing then). */
 const sameViews = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((view, index) => view === b[index]);
@@ -42,6 +49,31 @@ const PRESS_SLOP_PX = 8;
 /** The sends that are still open (a SENT entry has settled into a mail). */
 const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
 
+/** ux3 (point D): why the server left a chat alone, in calm words (backend r9ux3/be's failed[].reason). */
+const REASONS: Record<string, string> = {
+  OUTBOX: 'er vertrekt nog een mail',
+  GONE: 'bestaat niet meer',
+  RECONNECT: 'koppel Gmail opnieuw in Instellingen',
+  GMAIL: 'Gmail weigerde',
+};
+
+/** What a run left alone, in a line: "1 chat niet: er vertrekt nog een mail · 2 chats niet: Gmail weigerde". */
+function failedWords(failed: readonly { chatKey: string; reason: string }[]): string {
+  const counts = new Map<string, number>();
+  for (const entry of failed) {
+    const words = REASONS[entry.reason] ?? 'niet gelukt';
+    counts.set(words, (counts.get(words) ?? 0) + 1);
+  }
+  return [...counts].map(([words, n]) => `${n} ${n === 1 ? 'chat' : 'chats'} niet: ${words}`).join(' · ');
+}
+
+/** The answer of a refused call: its status and its code (409 RECONNECT, 410 UNDO_EXPIRED). */
+function refusal(failure: unknown): { status: number; code: string | null } {
+  const response = failure as { status?: number; error?: { code?: unknown } | null } | null;
+  const code = response?.error && typeof response.error === 'object' && typeof response.error.code === 'string' ? response.error.code : null;
+  return { status: response?.status ?? 0, code };
+}
+
 /**
  * The rows of the chat list (round 9, web-architecture 6.2, 6.6, 6.7, 6.10): one `<a>` per chat printed from its view-model,
  * no per-row buttons, listeners or wrappers. What acts on a row is shared and delegated on this box with plain DOM
@@ -54,7 +86,7 @@ const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
   selector: 'app-mail-chat-rows',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { class: 'ml-rows' },
+  host: { class: 'ml-rows', '[class.is-picking]': 'select.on()', '[class.can-pick]': "store.can('bulk')" },
   template: `
     <div class="ml-under" #under aria-hidden="true">
       @if (swiped(); as s) {
@@ -70,7 +102,7 @@ const OPEN_SENDS = new Set(['HELD', 'SENDING', 'FAILED', 'MAYBE_SENT']);
     </div>
     @for (v of views(); track v.key) {
       <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-open]="v.key" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
-         [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="v.label">
+         [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="v.label">
         <span class="ml-mark" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
         <span class="ml-top"><span class="ml-name">{{ v.name }}</span><span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
         <span class="ml-bot">
@@ -119,6 +151,13 @@ export class ChatRows {
   private readonly box = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly under = viewChild.required<ElementRef<HTMLElement>>('under');
   private readonly hover = viewChild.required<ElementRef<HTMLElement>>('hover');
+  /** ux3 (point D): the selection (InboxPage's); its rows toggle instead of opening. */
+  readonly select = inject(ChatSelect);
+  readonly store = inject(MailStore);
+  /** A finger resting on a row (touch, capability bulk): after the long press the selection starts with that row. */
+  private hold: { x: number; y: number; key: ChatKey; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** A long press just started the selection: the click and the context menu that follow it are not the row's. */
+  private held = 0;
 
   /** The row whose actions the underlay shows (a swipe started on it). */
   readonly swiped = signal<{ key: ChatKey; archived: boolean; unread: boolean } | null>(null);
@@ -138,8 +177,12 @@ export class ChatRows {
       box.addEventListener('pointermove', this.onPressMove, { passive: true });
       box.addEventListener('pointercancel', this.onPressEnd, { passive: true });
       box.addEventListener('contextmenu', this.onMenu);
+      box.addEventListener('click', this.onPick);
+      box.addEventListener('pointerup', this.onHoldEnd, { passive: true });
       this.swipe = new ListSwipe(box, this.under().nativeElement, {
         rowOf: (target) => {
+          /* While choosing a row does not slide. */
+          if (this.select.on()) return null;
           const row = target instanceof Element ? target.closest<HTMLElement>('a.ml-row[data-row]') : null;
           return row && box.contains(row) ? row : null;
         },
@@ -172,6 +215,9 @@ export class ChatRows {
       this.box.removeEventListener('pointermove', this.onPressMove);
       this.box.removeEventListener('pointercancel', this.onPressEnd);
       this.box.removeEventListener('contextmenu', this.onMenu);
+      this.box.removeEventListener('click', this.onPick);
+      this.box.removeEventListener('pointerup', this.onHoldEnd);
+      this.onHoldEnd();
       this.swipe?.destroy();
     });
   }
@@ -216,7 +262,14 @@ export class ChatRows {
   private readonly onDown = (event: PointerEvent): void => {
     clearTimeout(this.prefetchTimer);
     this.onPressEnd();
+    this.onHoldEnd();
+    /* a new touch: what a long press before it swallowed is over */
+    this.held = 0;
     if (!event.isPrimary || event.button > 0) return;
+    if (event.pointerType !== 'mouse' && this.store.can('bulk')) {
+      const key = this.rowOf((event.target as Element).closest<HTMLElement>('a.ml-row[data-row]'))?.key;
+      if (key) this.hold = { x: event.clientX, y: event.clientY, key, timer: setTimeout(() => this.held$(key), ROW_LONG_PRESS_MS) };
+    }
     const key = this.rowOf((event.target as Element).closest<HTMLElement>('a.ml-row[data-row]'))?.key;
     if (!key || key === this.place().chatKey()) return;
     const read = (): void => {
@@ -231,6 +284,8 @@ export class ChatRows {
   };
 
   private readonly onPressMove = (event: PointerEvent): void => {
+    const hold = this.hold;
+    if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > ROW_LONG_PRESS_SLOP_PX) this.onHoldEnd();
     const press = this.press;
     if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP_PX) this.onPressEnd();
   };
@@ -238,6 +293,58 @@ export class ChatRows {
   private readonly onPressEnd = (): void => {
     clearTimeout(this.press?.timer);
     this.press = null;
+    this.onHoldEnd();
+  };
+
+  /* ------------------------------------------------------------ ux3 (point D): choosing rows */
+
+  private readonly onHoldEnd = (): void => {
+    clearTimeout(this.hold?.timer);
+    this.hold = null;
+  };
+
+  /** The long press: the selection starts with the row (or the row joins it), felt in the app. */
+  private held$(key: ChatKey): void {
+    this.hold = null;
+    this.swipe?.close();
+    this.held = performance.now();
+    if (this.select.on()) {
+      if (!this.select.has(key)) this.select.toggle(key);
+    } else this.select.start(key);
+    if (this.layout.hosted) this.bridge.haptic('light');
+  }
+
+  /** A long press just happened: what follows it in the same touch (its click, the browser's context menu) is swallowed. */
+  private justHeld(): boolean {
+    return this.held > 0 && performance.now() - this.held < 1500;
+  }
+
+  /**
+   * A click on a row while choosing toggles it (Shift: the range from the last one); with a pointer, a click on the
+   * avatar's ring or a Shift-click starts the selection. Prevented here, the list's own click (open the chat) leaves it.
+   */
+  private readonly onPick = (event: MouseEvent): void => {
+    const row = (event.target as Element).closest<HTMLElement>('a.ml-row[data-row]');
+    const key = this.rowOf(row)?.key;
+    if (!key) return;
+    if (this.justHeld()) {
+      event.preventDefault();
+      this.held = 0;
+      return;
+    }
+    const picking = this.select.on();
+    const ring = this.layout.pointer() && !!(event.target as Element).closest('.ml-mark') && this.store.can('bulk');
+    const shift = event.shiftKey && this.layout.pointer() && this.store.can('bulk');
+    if (!picking && !ring && !shift) return;
+    event.preventDefault();
+    if (!picking) {
+      this.select.start(shift && !ring ? this.place().chatKey() : null);
+      if (shift && !ring && this.place().chatKey()) this.select.range(key, this.views().map((view) => view.key));
+      else this.select.toggle(key);
+      return;
+    }
+    if (shift) this.select.range(key, this.views().map((view) => view.key));
+    else this.select.toggle(key);
   };
 
   /** The hover group over the row that just became the open chat: its tint follows the row's (accentSoft, not hover). */
@@ -290,6 +397,10 @@ export class ChatRows {
 
   /** Right-click on a row: its menu at the pointer (a selection being copied keeps the browser's own menu). */
   private readonly onMenu = (event: MouseEvent): void => {
+    if (this.justHeld() || (this.select.on() && !this.layout.pointer())) {
+      event.preventDefault();
+      return;
+    }
     const element = (event.target as Element).closest<HTMLElement>('a.ml-row[data-row]');
     const row = this.rowOf(element);
     if (!row) return;
@@ -360,6 +471,123 @@ export class ChatList {
   private readonly more = viewChild<ElementRef<HTMLElement>>('more');
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchinput');
   private readonly rowsView = viewChild(ChatRows);
+
+  /* ------------------------------------------------------------ ux3 (point D): choosing chats, Verwijderen, Spam */
+
+  readonly select = inject(ChatSelect);
+  private readonly bulkApi = inject(MailBulkApi);
+  private readonly mailOverlay = inject(MailOverlay);
+  private readonly undo = inject(MailUndo);
+  private readonly ui = inject(Ui);
+  private readonly router = inject(Router);
+  private readonly bulkSheet = viewChild.required<TemplateRef<unknown>>('bulkSheet');
+  /** What the confirm sheet says (the dryRun's counts) and whether it can go. */
+  readonly bulkAsk = signal<{ action: BulkAction; text: string; left: string | null; go: boolean; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
+  readonly bulkBusy = signal(false);
+  bulkRef: MailSheetRef | null = null;
+  /** "3 geselecteerd", "Selecteer chats" with none. */
+  readonly pickWords = computed(() => {
+    const n = this.select.count();
+    return n ? `${n} geselecteerd` : 'Selecteer chats';
+  });
+  readonly allPicked = computed(() => {
+    const keys = this.select.keys();
+    const shown = this.shownRows();
+    return shown.length > 0 && shown.slice(0, 200).every((view) => keys.has(view.key));
+  });
+
+  pickAll(): void {
+    this.select.all(this.shownRows().map((view) => view.key));
+  }
+
+  /**
+   * Verwijderen / Spam: first a dryRun (what it would move), then the sheet that says so, then the run (bulkGo). A chat
+   * the server cannot do now (a mail of it still on its way) is named and stays chosen.
+   */
+  async bulk(action: BulkAction): Promise<void> {
+    const keys = [...this.select.keys()];
+    if (!keys.length || this.bulkBusy()) return;
+    this.bulkBusy.set(true);
+    let dry: BulkAnswer;
+    try {
+      dry = await this.bulkApi.run(keys, action, true);
+    } catch (failure: unknown) {
+      this.bulkBusy.set(false);
+      this.refused(failure, 'Dat lukte nu niet. Probeer het opnieuw.');
+      return;
+    }
+    this.bulkBusy.set(false);
+    const blocked = new Set(dry.failed.map((entry) => entry.chatKey));
+    const go = keys.filter((key) => !blocked.has(key));
+    const chats = go.length;
+    const mails = dry.mails;
+    const what = `${mails} ${mails === 1 ? 'mail' : 'mails'} van ${chats} ${chats === 1 ? 'chat' : 'chats'}`;
+    const text = !chats ? 'Hier kan nu niets mee.'
+      : action === 'SPAM' ? `${what} naar spam in Gmail. Je kan dit 30 dagen terughalen in Gmail.`
+      : `${what} naar de prullenbak van Gmail. Je kan dit 30 dagen terughalen in Gmail.`;
+    this.bulkAsk.set({ action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0, keys: go, blocked: [...blocked] });
+    const ref = this.mailOverlay.sheet(this.bulkSheet(), { mode: this.desktop.active() ? 'dialog' : 'half', title: action === 'SPAM' ? 'Als spam markeren' : 'Verwijderen', width: 400 });
+    this.bulkRef = ref;
+    void ref.closed.then(() => {
+      if (this.bulkRef === ref) this.bulkRef = null;
+    });
+  }
+
+  /** The sheet's Naar prullenbak / Naar spam: the run; the rows go, the undo bar comes, what failed stays chosen. */
+  async bulkGo(): Promise<void> {
+    const ask = this.bulkAsk();
+    this.bulkRef?.close();
+    if (!ask?.go || this.bulkBusy()) return;
+    this.bulkBusy.set(true);
+    let answer: BulkAnswer;
+    try {
+      answer = await this.bulkApi.run(ask.keys, ask.action);
+    } catch (failure: unknown) {
+      this.bulkBusy.set(false);
+      this.refused(failure, ask.action === 'SPAM' ? 'Als spam markeren is niet gelukt.' : 'Verwijderen is niet gelukt.');
+      return;
+    }
+    this.bulkBusy.set(false);
+    const failed = new Set(answer.failed.map((entry) => entry.chatKey));
+    const gone = new Set(ask.keys.filter((key) => !failed.has(key)));
+    const place = this.place();
+    /* The rows go now; a chat with a mail newer than the last sync comes back with the server's next read (not fought). */
+    place.dropRows(gone);
+    /* What the server left alone (named in the sheet already, or by this run) stays chosen. */
+    const keep = [...ask.blocked.filter((key) => !gone.has(key)), ...failed];
+    if (keep.length) this.select.keep(keep);
+    else this.select.done();
+    if (failed.size) this.ui.toast(failedWords(answer.failed), 'err');
+    if (!gone.size) return;
+    const n = gone.size;
+    const token = answer.undoToken;
+    this.undo.show({
+      text: `${n} ${n === 1 ? 'chat' : 'chats'} ${ask.action === 'SPAM' ? 'naar spam' : 'verwijderd'}`,
+      ms: 8000,
+      undo: async () => {
+        if (!token) return;
+        try {
+          await this.bulkApi.undo(token);
+        } catch (failure: unknown) {
+          const expired = refusal(failure).status === 410;
+          this.ui.toast(expired ? 'Ongedaan maken kan niet meer. Terughalen kan nog in Gmail.' : messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
+        }
+        void place.reload(true);
+        void this.store.poll();
+      },
+    });
+  }
+
+  /** A refused call: Google refused the mailbox (409 RECONNECT, nothing moved) has its way to Instellingen. */
+  private refused(failure: unknown, fallback: string): void {
+    if (refusal(failure).code === 'RECONNECT') {
+      this.ui.toast(messageOf(failure, 'Google weigerde: koppel Gmail opnieuw.'), 'err', {
+        label: 'Mailbox koppelen', run: () => void this.router.navigate(['/mail/instellingen']),
+      });
+      return;
+    }
+    this.ui.toast(messageOf(failure, fallback), 'err');
+  }
 
   /** The touch list's large title has scrolled under the button row: that row shows the title, on glass. */
   readonly collapsed = signal(false);
@@ -515,6 +743,20 @@ export class ChatList {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+
+    /* ux3 (point D): Esc ends the choosing (an open sheet or menu takes Esc first); so does opening the search on touch. */
+    effect((onCleanup) => {
+      if (!this.select.on()) return;
+      const key = (event: KeyboardEvent): void => {
+        if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('app-mail-overlays .mx-menu, app-mail-overlays .mx-sheet')) return;
+        this.select.done();
+      };
+      document.addEventListener('keydown', key);
+      onCleanup(() => document.removeEventListener('keydown', key));
+    });
+    effect(() => {
+      if (this.searchOpen()) untracked(() => this.select.done());
+    });
 
     /* A plain click on a row, a found Meldingen chat or a found mail opens it (delegated: no listener per row). A
        middle click or one with a modifier keeps the link's own manners (a new tab). How a row got the focus is noted

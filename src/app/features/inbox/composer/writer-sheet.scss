@@ -10,11 +10,13 @@
 
 app-chat-composer.mc.is-sheet:has(> app-writer-sheet) {
   --ws-pad: 12px;
-  /* The field's room: what is in sight less the chat's header, 64 px of conversation, the grabber row and the foot row. */
-  --ws-room: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 64px - 52px - var(--em-sz-composer-disc) - var(--em-sp-8) - var(--mc-foot));
+  /* ux3: "+", Claude and Send stand inside the field (composer.scss); here they keep the sheet's side padding. */
+  --mc-in-o: var(--ws-pad);
+  /* The field's room: what is in sight less the chat's header, 64 px of conversation and the subject row. */
+  --ws-room: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 64px - 48px - var(--mc-foot));
   position: fixed; z-index: 40; left: 0; right: 0; top: var(--mf-vvt, 0px); bottom: auto; height: var(--mf-vvh, 100dvh);
-  display: grid; grid-template-columns: var(--em-sz-composer-disc) minmax(0, 1fr) var(--em-sz-composer-disc); grid-template-rows: minmax(0, 1fr) auto auto auto;
-  column-gap: var(--em-sz-composer-gap); align-items: end; padding: 0 var(--ws-pad) var(--mc-foot); pointer-events: auto;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto;
+  align-items: end; padding: 0 var(--ws-pad) var(--mc-foot); pointer-events: auto;
 }
 app-writer-sheet { display: contents; }
 /* The sheet brings no navigation: the rail or the tab bar stays out of sight while it is open (also when a keyboard that
@@ -25,51 +27,53 @@ app-mail-app:has(app-chat-composer.is-sheet > app-writer-sheet) app-mail-nav { v
 :root[data-side-strip] body:has(app-chat-composer.is-sheet > app-writer-sheet) .safe-paint--side { display: none; }
 
 /* ---- the dimmed conversation: a press closes the sheet (the text stays as the draft) */
-app-chat-composer.is-sheet .ws__scrim { grid-row: 1 / -1; grid-column: 1 / -1; align-self: stretch; margin: 0 calc(-1 * var(--ws-pad)) calc(-1 * var(--mc-foot));
+app-chat-composer.is-sheet .ws__scrim { grid-row: 1 / -1; grid-column: 1; align-self: stretch; margin: 0 calc(-1 * var(--ws-pad)) calc(-1 * var(--mc-foot));
   background: var(--em-c-scrim); animation: ws-fade var(--em-t-settle) var(--em-ease); -webkit-tap-highlight-color: transparent; }
 
-/* ---- the sheet: its ground under the grabber, the field and the foot row */
-app-chat-composer.is-sheet .ws__ground { grid-row: 2 / -1; grid-column: 1 / -1; align-self: stretch; margin: 0 calc(-1 * var(--ws-pad)) calc(-1 * var(--mc-foot));
+/* ---- the sheet: its ground under the subject row and the field. ux3 (point B): no row of its own under the field
+   any more ("+" and Send are inside it), the grabber stands in the ground's top edge. */
+app-chat-composer.is-sheet .ws__ground { grid-row: 2 / -1; grid-column: 1; align-self: stretch; margin: 0 calc(-1 * var(--ws-pad)) calc(-1 * var(--mc-foot));
   border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; background: var(--em-glass-solid); box-shadow: 0 -8px 32px rgba(60, 40, 20, .16); }
-app-chat-composer.is-sheet .ws__head { grid-row: 2; grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: var(--em-sp-8); height: 52px;
-  padding: 10px 0 0 4px; touch-action: none; cursor: grab; }
-app-chat-composer.is-sheet .ws__grab { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--em-c-hairline-strong); }
-app-chat-composer.is-sheet .ws__title { flex: 1; min-width: 0; overflow: hidden; color: var(--em-c-ink); text-overflow: ellipsis; white-space: nowrap;
-  font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
-app-chat-composer.is-sheet .ws__close { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+app-chat-composer.is-sheet .ws__head { grid-row: 2; grid-column: 1; position: relative; display: flex; align-items: center; gap: var(--em-sp-8); height: 48px;
+  padding: 10px 0 2px; touch-action: none; cursor: grab; }
+app-chat-composer.is-sheet .ws__grab { position: absolute; top: 5px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--em-c-hairline-strong); }
+/* ux3 (point C): the subject in the chat name's place: a quiet line, the field once pressed (17 px: iOS zooms into less). */
+app-chat-composer.is-sheet .ws__subj { flex: 1; min-width: 0; height: 36px; margin: 0; padding: 0 var(--em-sz-composer-field-pad-x); border: 0; border-radius: 12px;
+  background: transparent; color: var(--em-c-ink); outline: 0; text-align: left; font: var(--em-fw-semibold) var(--em-fs-body)/36px var(--em-font); }
+app-chat-composer.is-sheet .ws__subj--line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; -webkit-tap-highlight-color: transparent; }
+app-chat-composer.is-sheet .ws__subj--line.is-empty { color: var(--em-c-ink2); font-weight: var(--em-fw-regular); }
+app-chat-composer.is-sheet input.ws__subj { background: var(--em-c-surface); box-shadow: inset 0 0 0 1px var(--em-c-hairline); }
+app-chat-composer.is-sheet input.ws__subj::placeholder { color: var(--em-c-ink2); opacity: 1; font-weight: var(--em-fw-regular); }
+app-chat-composer.is-sheet .ws__close { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
   background: var(--em-c-neutral-soft); color: var(--em-c-ink2); cursor: pointer; }
 app-chat-composer.is-sheet .ws__close::after { content: ''; position: absolute; inset: -4px; }
 app-chat-composer.is-sheet .ws__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The bar's own parts in the sheet: the field over the whole row (four lines, or what the room allows; it grows up to
-   the room that keeps 64 px of conversation in sight), "+" at the left of the foot row, Send or Claude at its right. */
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 3; grid-column: 1 / -1; margin-bottom: var(--em-sp-8); max-height: var(--ws-room); }
+/* The bar's own field in the sheet: four lines, or what the room allows; it grows up to the room that keeps 64 px of
+   conversation in sight. "+", Claude and Send are inside it (composer.scss). */
+app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 3; grid-column: 1; max-height: var(--ws-room); }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-surface);
   border-color: var(--em-c-hairline); box-shadow: none; }
 app-chat-composer.is-sheet:has(> app-writer-sheet) .mc__text { --mc-open-h: min(calc(4 * var(--em-lh-body) + 2 * var(--mc-pad-y)), var(--ws-room));
   min-height: var(--mc-open-h); max-height: var(--ws-room); }
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__plus { grid-row: 4; grid-column: 1; }
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__go { grid-row: 4; grid-column: 3; }
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__go.mc-leave { width: var(--em-sz-composer-disc); margin-left: 0; }
 
 /* ---- a low screen (fix round, F4: the folded Duo sideways with the keyboard up, under 300 px in sight): the sheet is
-   all field. No conversation above it and no grabber row: the ground takes the whole height, the field what is left
-   above the foot row, and ⌄ stands in the foot row beside Send. */
+   all field. No conversation above it and no grabber: the ground takes the whole height, a short subject row (⌄ at its
+   end), the field what is left. */
 app-chat-composer.mc.is-sheet.is-low:has(> app-writer-sheet) {
-  --ws-room: calc(var(--mf-vvh, 100dvh) - var(--em-sp-8) - var(--em-sz-composer-disc) - var(--em-sp-8) - var(--mc-foot)); padding-top: var(--em-sp-8); }
-app-chat-composer.is-sheet.is-low .ws__ground { grid-row: 1 / -1; margin-top: calc(-1 * var(--em-sp-8)); border-radius: 0; }
-app-chat-composer.is-sheet.is-low .ws__head { display: contents; }
-app-chat-composer.is-sheet.is-low :is(.ws__grab, .ws__title) { display: none; }
-app-chat-composer.is-sheet.is-low .ws__close { grid-row: 4; grid-column: 2; justify-self: end; align-self: center; }
-app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) > .mc__field { align-self: stretch; }
+  --ws-room: calc(var(--mf-vvh, 100dvh) - 40px - var(--mc-foot)); }
+app-chat-composer.is-sheet.is-low .ws__scrim { display: none; }
+app-chat-composer.is-sheet.is-low .ws__ground { grid-row: 1 / -1; border-radius: 0; }
+app-chat-composer.is-sheet.is-low .ws__head { height: 40px; padding: 2px 0; }
+app-chat-composer.is-sheet.is-low .ws__grab { display: none; }
 app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) .mc__text { --mc-open-h: var(--ws-room); }
 
 /* ---- it slides up (move, 0.32 s) and follows a pull; Reduce Motion: it fades */
 app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),
 app-chat-composer.is-sheet :is(.ws__ground, .ws__head) {
-  transform: translateY(var(--ws-pull, 0px)); animation: ws-up var(--em-t-settle) var(--em-ease-settle) backwards; }
+  translate: 0 var(--ws-pull, 0px); animation: ws-up var(--em-t-settle) var(--em-ease-settle) backwards; }
 app-chat-composer.is-sheet:not(.is-pulled):has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),
-app-chat-composer.is-sheet:not(.is-pulled) :is(.ws__ground, .ws__head) { transition: transform var(--em-t-move) var(--em-ease); }
+app-chat-composer.is-sheet:not(.is-pulled) :is(.ws__ground, .ws__head) { transition: translate var(--em-t-move) var(--em-ease); }
 app-chat-composer.is-sheet.is-pulled .ws__head { cursor: grabbing; }
 @keyframes ws-up { from { transform: translateY(calc(var(--mf-vvh, 100dvh) * .6)); } }
 @keyframes ws-fade { from { opacity: 0; } }
