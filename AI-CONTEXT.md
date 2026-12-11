@@ -1574,6 +1574,27 @@ the rows behind it; **the rows add up to the clicked figure** (A.4).
   Resultaat's missing-cost rule is Verkoop's (non-advance invoices, D-O7),
   also per channel (`ResultChannelRow.missingCostLines`, D-O4).
 
+### AI in Analyses, Home and ⌘K (2026-12-11, FE-AN of work/invoice-ai/SPEC4-erp-ai.md)
+
+"Vraag het je cijfers": Claude only turns the question (+ the name lists of `questionRequest`) into a structured query
+(`core/api/erp-ai-api.ts`, `/api/erp-ai/question`); the pure `features/analyses/erp-question.ts` `answerQuestion()`
+computes the answer from the page's own data with the screens' functions (Omzet/Brutomarge/Gefactureerd/Open/Vervallen/
+Open offertes as Verkoop via `salesDocumentRows`, TICA added unless a customer, product or country narrows it; per
+product as Verkoop › Producten via `salesLineRows`, goederen excl. btw; Eigen kosten and Resultaat as Resultaat via
+`resultCostRows` / `resultAnalysis` + `withTicaResult`; Ontvangen via `incomingMoneyTotals`; Kostwaarde from
+`inventoryAnalysis().capital`; bank and lowest point from the Kasprognose forecast). A missing product cost keeps the
+margin "—" (the screens' rule); a combination no screen computes (margin per product, results per customer, costs per
+customer, the bank per anything) is refused calmly in `refusalOf`. Details opens the one Analyses drill-down (the
+Verkoop/Resultaat views when they fit, else a plain list whose rows add up). `an-ai.ts`: `AnAiState` (page-provided,
+CashState's attach pattern), `app-an-ask` (desk header / top of a phone tab, three example chips while focused) and
+`app-an-ai-cards` (answer card + Uitleg card above the tab). `?vraag=` asks once the data is there and is then removed
+from the address. "Uitleg met AI" (desk header next to Vernieuwen, phone ⋯, Overzicht/Verkoop/Resultaat/Kasprognose):
+`erp-explain.ts` builds the facts (totals of the period and the period before, months, top 5, splits; ≤ 28 KB) and
+answers are kept per screen+facts for the session. Home: `shared/ask-erp.ts` `app-ask-erp` under the desk brief and on
+top of the phone home; ⌘K / Ctrl+K (desk, not while typing) mounts `AskErpBar` from the lazy shortcut chunk via
+`ApplicationRef.bootstrap` (createComponent or an App `@defer` cost 0.2-0.4 kB of the 997.4 kB initial budget). Every
+field hides while `ErpAiStatus` (core/api, one status call per 10 min) says no.
+
 ## Workspaces
 
 ### Kosten & bank
