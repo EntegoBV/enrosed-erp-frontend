@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LANGUAGES, LanguageCode, type LoadRecordView, type LoadUnit, type Product, type SalesOrderView } from '../../core/api/models';
+import { CatalogApi } from '../../core/api/catalog-api';
 import { SalesApi } from '../../core/api/sales-api';
 import {
   NormalizedPackingSlipPdfOptions,
@@ -177,7 +178,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
           <div class="options-heading">
             <strong>Aanvullende inhoud</strong>
             <small
-              >Omdoos en barcode staan standaard uit. De keuze geldt alleen voor deze
+              >Omdoos, barcode en 3D staan standaard uit. De keuze geldt alleen voor deze
               download.</small
             >
           </div>
@@ -289,6 +290,26 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
                 >
               </div>
             </fieldset>
+            @if (palletsShown()) {
+              <fieldset class="pdf-option-group">
+                <legend>Lading</legend>
+                <div class="option-grid">
+                  <label class="pdf-option pdf-option--extra"
+                    ><input
+                      id="sales-pdf-load-plan"
+                      type="checkbox"
+                      [ngModel]="documentOptions().includeLoadPlan"
+                      [disabled]="busy()"
+                      (ngModelChange)="patchDocument({ includeLoadPlan: $event })"
+                    />
+                    <span
+                      ><b>{{ words().list }} in 3D</b
+                      ><small>Elke {{ words().one }} als 3D-beeld op een extra blad, zoals in de 3D-weergave.</small></span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+            }
           </div>
         } @else {
           <div class="document-summary">
@@ -462,7 +483,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
             @if (choice() === 'PACKING_SLIP') {
               {{ packingBusy() ? 'Pakbon maken…' : 'Pakbon downloaden' }}
             } @else {
-              {{ documentBusy() ? 'PDF maken…' : docWord() + ' downloaden' }}
+              {{ drawing() ? '3D tekenen…' : documentBusy() ? 'PDF maken…' : docWord() + ' downloaden' }}
             }
           </button>
         }
@@ -805,6 +826,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
 })
 export class SalesPdfSheet implements OnInit {
   private readonly sales = inject(SalesApi);
+  private readonly catalog = inject(CatalogApi);
   private readonly ui = inject(Ui);
 
   readonly orderId = input.required<number>();
@@ -862,6 +884,8 @@ export class SalesPdfSheet implements OnInit {
     return this.packing().source === 'record' ? recordWarnings(this.packing().units, orderedProducts(view)) : [];
   });
   readonly documentBusy = signal(false);
+  /** The pallets are being drawn in 3D for the PDF (before the PDF itself is asked). */
+  readonly drawing = signal(false);
   readonly packingBusy = signal(false);
   readonly busy = computed(() => this.documentBusy() || this.packingBusy());
   readonly error = signal<string | null>(null);
@@ -875,6 +899,7 @@ export class SalesPdfSheet implements OnInit {
       value.includeLogistics,
       value.includeTerms,
       value.includePaymentDetails,
+      value.includeLoadPlan && this.palletsShown(),
     ].filter(Boolean).length;
   });
   readonly packingOptionCount = computed(() => {
@@ -981,15 +1006,50 @@ export class SalesPdfSheet implements OnInit {
     this.error.set(null);
     this.documentBusy.set(true);
     try {
-      const blob = await this.sales.quotePdf(this.orderId(), this.documentOptions());
+      const options = this.documentOptions();
+      const view = this.orderView();
+      let blob: Blob;
+      let without = false;
+      if (options.includeLoadPlan && view && this.palletsShown()) {
+        /* The pallets as "Pallets in 3D bekijken" shows them: the kept laadindeling while it fits, else the order's. */
+        this.drawing.set(true);
+        let plan: unknown = null;
+        try {
+          const record = await this.recordForPlan(view);
+          const { drawLoadPlan } = await import('./order-load-snapshot');
+          plan = await drawLoadPlan(view, this.products(), record, (url) => this.catalog.photoBlob(url));
+        } catch (failure: unknown) {
+          throw new Error(failure instanceof Error && failure.message ? `3D tekenen lukte niet: ${failure.message}` : '3D tekenen lukte niet.');
+        } finally {
+          this.drawing.set(false);
+        }
+        without = !plan;
+        blob = plan ? await this.sales.quotePdfWithLoadPlan(this.orderId(), options, plan) : await this.sales.quotePdf(this.orderId(), options);
+      } else {
+        blob = await this.sales.quotePdf(this.orderId(), options);
+      }
       saveBlob(blob, `${this.safeFilename(this.filename()) || this.orderNumber()}.pdf`);
-      this.ui.toast(`${this.docWord()} gedownload`);
+      this.ui.toast(without ? `${this.docWord()} gedownload · geen ${this.words().other} om in 3D te tonen` : `${this.docWord()} gedownload`);
       this.closed.emit();
     } catch (failure: unknown) {
-      this.error.set(messageOf(failure, 'Controleer de order en probeer opnieuw.'));
+      this.error.set(failure instanceof Error ? failure.message : await pdfFailure(failure, 'Controleer de order en probeer opnieuw.'));
       this.ui.toast('PDF maken mislukt', 'err');
     } finally {
       this.documentBusy.set(false);
+    }
+  }
+
+  /** The laadindeling for the 3D pages: the one the sheet has, else fetched now; none when it cannot be read (3D then shows the order's pallets). */
+  private async recordForPlan(view: SalesOrderView): Promise<LoadRecordView | null> {
+    const known = this.record();
+    if (known !== undefined && !this.recordFailed()) return known;
+    try {
+      const record = await this.sales.loadRecord(view.order.id);
+      this.record.set(record);
+      this.recordFailed.set(false);
+      return record;
+    } catch {
+      return null;
     }
   }
 
@@ -1015,4 +1075,18 @@ export class SalesPdfSheet implements OnInit {
   private safeFilename(value: string): string {
     return value.trim().replace(/[\\/:*?"<>|]+/g, '-');
   }
+}
+
+/** The server's sentence from an error whose body came as a blob (the PDF routes answer blobs). */
+async function pdfFailure(failure: unknown, fallback: string): Promise<string> {
+  const body = (failure as { error?: unknown } | null)?.error;
+  if (body instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await body.text()) as { message?: unknown };
+      if (typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message.trim();
+    } catch {
+      /* not our JSON */
+    }
+  }
+  return messageOf(failure, fallback);
 }

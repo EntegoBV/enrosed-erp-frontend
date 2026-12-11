@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Group, HemisphereLight,
+  Box3, BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Group, HemisphereLight,
   LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap,
   PerspectiveCamera, Plane, Quaternion, Raycaster, RepeatWrapping, Scene, ShadowMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   BufferGeometry, Float32BufferAttribute, type Material,
@@ -117,9 +117,14 @@ export class BuilderScene {
   private readonly tweens = new Map<number, Tween>();
   private readonly calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(private readonly host: HTMLElement, logo: HTMLImageElement | null, accent: string) {
-    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  /**
+   * print (2026-12-11, the load plan on a quote or invoice PDF): a scene that is never shown, only photographed
+   * with snapshot(): its pixels stay readable after a draw, one pixel per CSS pixel of the host, and the carrier
+   * without the dashed loading height and the spill band (marks for the screen, not for the customer's paper).
+   */
+  constructor(private readonly host: HTMLElement, logo: HTMLImageElement | null, accent: string, private readonly print = false) {
+    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: print });
+    this.renderer.setPixelRatio(print ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -179,9 +184,11 @@ export class BuilderScene {
     this.carrier.clear();
     this.carrier.userData['kind'] = kind;
     this.carrier.add(kind === 'kar' ? karModel(deck, this.base) : palletModel(deck, this.base, this.woodTexture));
-    this.carrier.add(heightFrame(deck, this.base, this.accent));
-    const allowance = spillOutline(deck, this.base, this.accent);
-    if (allowance) this.carrier.add(allowance);
+    if (!this.print) {
+      this.carrier.add(heightFrame(deck, this.base, this.accent));
+      const allowance = spillOutline(deck, this.base, this.accent);
+      if (allowance) this.carrier.add(allowance);
+    }
     const reach = Math.max(deck.lengthCm, deck.widthCm);
     this.ground.scale.setScalar(reach * 2.4);
     const shadow = this.sun.shadow.camera;
@@ -506,6 +513,51 @@ export class BuilderScene {
     this.controls.update();
     this.moved = false;
     this.render();
+  }
+
+  /**
+   * The load as a picture (print mode): seen from the usual corner, framed on what stands on the carrier (and the
+   * carrier itself) rather than on its full loading height, drawn at once (no animation frame: a page in the
+   * background draws none) and laid on white. A JPEG data URL of the host's size.
+   */
+  snapshot(quality = 0.86): string {
+    this.frameLoad();
+    this.renderer.render(this.scene, this.camera);
+    const source = this.renderer.domElement;
+    const out = document.createElement('canvas');
+    out.width = source.width;
+    out.height = source.height;
+    const context = out.getContext('2d');
+    if (!context) throw new Error('Geen 2D-tekenvlak');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, out.width, out.height);
+    context.drawImage(source, 0, 0);
+    return out.toDataURL('image/jpeg', quality);
+  }
+
+  /** The camera from the usual corner, as close as it gets with the carrier and every box in view. */
+  private frameLoad(): void {
+    const bounds = new Box3().setFromObject(this.carrier).union(new Box3().setFromObject(this.boxes));
+    if (bounds.isEmpty()) bounds.set(new Vector3(-60, 0, -40), new Vector3(60, this.base, 40));
+    /* A low load still gets some sky: a picture of only the floor reads as nothing. */
+    bounds.max.y = Math.max(bounds.max.y, this.base + 30);
+    const centre = bounds.getCenter(new Vector3());
+    const back = new Vector3(0.82, 0.52, 1).normalize();
+    const right = new Vector3().crossVectors(Y_AXIS, back).normalize();
+    const up = new Vector3().crossVectors(back, right);
+    const tanV = Math.tan(((this.camera.fov * Math.PI) / 180) / 2);
+    const tanH = tanV * this.camera.aspect;
+    let distance = 0;
+    for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
+      const corner = new Vector3(x, y, z).sub(centre);
+      /* Seen from `distance` along back, the corner stands at depth distance − corner·back. */
+      distance = Math.max(distance, Math.abs(corner.dot(right)) / tanH + corner.dot(back), Math.abs(corner.dot(up)) / tanV + corner.dot(back));
+    }
+    distance *= 1.06;
+    this.camera.position.copy(centre).addScaledVector(back, distance);
+    this.camera.lookAt(centre);
+    this.camera.updateMatrixWorld();
+    this.controls.target.copy(centre);
   }
 
   render(): void {
