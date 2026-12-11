@@ -7956,3 +7956,11 @@ sheet opens) says yes. It closes the plain sheet and opens `app-quote-send-ai` (
   the loaded height or the weight against the carrier's limit, whichever is more (Palletberekening's "72 % vol"), 100
   from 99,5 % up. The server prints it as "99 % gevuld" beside the pallet's head; it also prints every quote/invoice PDF's
   lines in this screen's order (category → range → colour, see the backend's AI-CONTEXT).
+- **A page of an older build (same day, Emre on production: "3D tekenen lukte niet: 'text/html' is not a valid
+  JavaScript MIME type for module script …chunk-DWR-sBDw.js")**: two other releases came within the hour, so his open
+  tab's 3D chunk was gone and Vercel answered index.html. `isStaleChunkError` now also knows WebKit's wording ("is not a
+  valid JavaScript MIME type", Safari and the iOS shell), so the app's own stale-chunk reload (app.config.ts) covers
+  those browsers too. The sheet loads the 3D part as soon as the option is ticked (`snapshotModule`, retried after a
+  failure) and, on a stale chunk, shows "De ERP is intussen bijgewerkt" with a "Pagina herladen" button instead of a
+  technical error. Checked by hiding the chunk under an open page: the notice shows on ticking, the button reloads, the
+  download with 3D then works.

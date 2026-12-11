@@ -25,6 +25,7 @@ import {
   normalizeSalesPdfOptions,
 } from '../../core/api/sales-pdf-options';
 import { saveBlob } from '../../core/api/download';
+import { isStaleChunkError } from '../../core/platform/reload-guard';
 import { messageOf } from '../../core/api/errors';
 import { Sheet, Ui } from '../../shared/ui';
 import { LoadRecordEditor } from './load-record-editor';
@@ -51,7 +52,13 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
             </div>
           </div>
         }
-        @if (error()) {
+        @if (staleBuild()) {
+          <div class="download-error" role="alert">
+            <b>De ERP is intussen bijgewerkt.</b
+            ><span>Herlaad de pagina en download opnieuw: de 3D laadt dan weer.</span>
+            <button class="btn btn--sm" type="button" (click)="reloadPage()">Pagina herladen</button>
+          </div>
+        } @else if (error()) {
           <div class="download-error" role="alert">
             <b>PDF maken lukte niet.</b><span>{{ error() }}</span>
           </div>
@@ -783,6 +790,10 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
       .save-warning b {
         display: block;
       }
+      .download-error .btn {
+        align-self: flex-start;
+        margin-top: 4px;
+      }
       .download-error {
         flex-direction: column;
         border: 1px solid var(--danger);
@@ -886,6 +897,12 @@ export class SalesPdfSheet implements OnInit {
   readonly documentBusy = signal(false);
   /** The pallets are being drawn in 3D for the PDF (before the PDF itself is asked). */
   readonly drawing = signal(false);
+  /**
+   * The 3D part of an older build is no longer on the host (a release since this page loaded): only a reload helps.
+   * Seen when the option is ticked (the part loads then) or at the download.
+   */
+  readonly staleBuild = signal(false);
+  private snapshotPart: Promise<typeof import('./order-load-snapshot')> | null = null;
   readonly packingBusy = signal(false);
   readonly busy = computed(() => this.documentBusy() || this.packingBusy());
   readonly error = signal<string | null>(null);
@@ -970,6 +987,25 @@ export class SalesPdfSheet implements OnInit {
 
   patchDocument(patch: SalesPdfOptions): void {
     this.documentOptions.update((current) => normalizeSalesPdfOptions({ ...current, ...patch }));
+    /* Ticked: the 3D part (three.js) loads now, so a page left over from an older build says so before the download. */
+    if (patch.includeLoadPlan) void this.snapshotModule().catch(() => undefined);
+  }
+
+  /** The 3D drawing part, loaded once; a failed load is tried again next time (a stale build is marked). */
+  private snapshotModule(): Promise<typeof import('./order-load-snapshot')> {
+    if (!this.snapshotPart) {
+      const part = import('./order-load-snapshot');
+      this.snapshotPart = part;
+      part.catch((failure: unknown) => {
+        if (this.snapshotPart === part) this.snapshotPart = null;
+        if (isStaleChunkError(failure)) this.staleBuild.set(true);
+      });
+    }
+    return this.snapshotPart;
+  }
+
+  reloadPage(): void {
+    window.location.reload();
   }
 
   patchPacking(patch: PackingSlipPdfOptions): void {
@@ -1016,9 +1052,13 @@ export class SalesPdfSheet implements OnInit {
         let plan: unknown = null;
         try {
           const record = await this.recordForPlan(view);
-          const { drawLoadPlan } = await import('./order-load-snapshot');
+          const { drawLoadPlan } = await this.snapshotModule();
           plan = await drawLoadPlan(view, this.products(), record, (url) => this.catalog.photoBlob(url));
         } catch (failure: unknown) {
+          if (isStaleChunkError(failure)) {
+            this.staleBuild.set(true);
+            throw new Error('De ERP is intussen bijgewerkt: herlaad de pagina en download opnieuw.');
+          }
           throw new Error(failure instanceof Error && failure.message ? `3D tekenen lukte niet: ${failure.message}` : '3D tekenen lukte niet.');
         } finally {
           this.drawing.set(false);

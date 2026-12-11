@@ -70,9 +70,14 @@ export function runningMain(doc: Document): string {
   return src.split(/[?#]/)[0].split('/').pop() ?? '';
 }
 
+/**
+ * A lazy chunk of an older build that the host no longer has. Vercel answers a missing file with index.html, so Safari
+ * (and the iOS shell's WebKit) rejects the import with "'text/html' is not a valid JavaScript MIME type" (2026-12-11,
+ * the PDF sheet's 3D after two releases in an hour); Chrome and Firefox say they could not fetch or load the module.
+ */
 export function isStaleChunkError(error: unknown): boolean {
   const text = String((error as { message?: string })?.message ?? error ?? '');
-  return /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|error loading dynamically imported module/i.test(text);
+  return /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|error loading dynamically imported module|is not a valid JavaScript MIME type/i.test(text);
 }
 
 /* ------------------------------------------------------------- what is open */
