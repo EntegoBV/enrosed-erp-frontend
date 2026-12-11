@@ -7833,3 +7833,18 @@ pallets (116 omdozen); the 15x30 line grew from 44 to 66 omdozen after it, so th
   `ground` (dirty while any), Naar… takes a ground box too, the panel's "van n" counts the ground, and Bewaren refuses
   while omdozen lie on the ground ("Zet eerst de omdoos van de grond op een pallet"). Elsewhere the ground lasts while
   the page shows (Palletberekening's kept build stores the carrier only).
+
+## AI in Verkoop en Klanten (2026-12-11, `work/invoice-ai/SPEC4-erp-ai.md` stream FE-SALES)
+
+**Offerte uit tekst of bestand**: in Verkoop's "Nieuwe offerte" sheet (only once `ErpAiAvailability`, shared/erp-ai-availability.ts, has
+had a yes from GET /api/erp-ai/status) and as "Offerte uit tekst" on the home's '+' (`/sales?nieuw=tekst`). `quote-from-text.ts` (its
+own chunk through `@if` + `@defer (on immediate)`; a `when` trigger put its runtime in the initial bundle, +0.23 kB) posts the text
+and/or one PDF/picture (≤ 20 MB) to `orderLines`; the review shows each line as written, the product (picker, `selectionOnly`), the
+quantity in the product's sales unit and the order-step notice; `quote-from-text-model.ts` converts (CARTON × carton.piecesPerCarton,
+which is in sales units; DISPLAY/PACKAGE × the display's pieces on a piece basis; PIECE ÷ them on a display basis; anything unsure is
+kept and marked), matches the read customer name by words, and merges lines of one product. "Offerte maken" = `createOrder` (OFFERTE)
++ one `updateOrder` with `unitPriceEur: null` lines (klantprijzen apply), then the editor opens. **Klant-inzicht**: a folded "Inzicht"
+row in the customer sheet of a stored customer; opening it loads `customer-insight.ts` (own chunk) and GET /api/sales-orders (kept
+60 s); figures by `salesAnalysis` (the Analyses revenue rule): last order (issued invoice without voorschot, or an accepted quote
+without invoice), rhythm over 12 months, invoiced this year vs the same days last year, open/overdue incl. btw, average days to pay,
+top 3 products, open quotes. "AI-advies" sends exactly those figures (no customer name) to `explain` (screen CUSTOMER). Not yet seen live.
