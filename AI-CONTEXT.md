@@ -7888,3 +7888,7 @@ Emre: "Wanneer ik offerte of factuur pdf doe wil ik optie om de pallet vulling o
   `/api/sales-orders/{id}/pdf?<same query>`. No pallets to draw: the normal PDF with the toast "· geen pallets om in
   3D te tonen". A failure to draw reads "3D tekenen lukte niet: …"; a server refusal shows its sentence (`pdfFailure`
   reads the JSON out of the blob error body).
+- **Fill per pallet (same day)**: every picture sends `fillPct` = `fillOf(top, weight, spec.usableCm, spec.maxWeightKg)`:
+  the loaded height or the weight against the carrier's limit, whichever is more (Palletberekening's "72 % vol"), 100
+  from 99,5 % up. The server prints it as "99 % gevuld" beside the pallet's head; it also prints every quote/invoice PDF's
+  lines in this screen's order (category → range → colour, see the backend's AI-CONTEXT).
