@@ -20,7 +20,13 @@ app-mail-app.mail--desk app-mail-chat-list { --ml-py: 6px; }
 app-inbox-page { --ml-f-name: 600 var(--em-fs-name)/var(--em-lh-name) var(--em-font); --ml-f-sub: 400 var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
   --ml-f-cap: 600 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
 app-mail-app[data-layout='duo-up'] app-mail-chat-list { --ml-m: var(--em-sz-mark-split-narrow); --ml-pad: 12px; --ml-gap: 10px; }
-app-mail-app[data-layout='compact'] app-mail-chat-list, app-mail-chat-list :is(.ml-rows.is-found, .ml-row--found) {
+app-mail-chat-list.ml-reading {
+  --ml-pad: 12px; --ml-gap: 8px; --em-sz-chip-pad-x: 10px; --em-sz-chip-gap: 6px;
+  .ml-chips.mu-chips { padding-inline: var(--ml-pad); }
+  .ml-top, .ml-bot { gap: 5px; }
+  .ml-selbar__btn { padding-inline: 8px; gap: 5px; }
+}
+app-mail-app[data-layout='compact'] app-mail-chat-list, app-mail-chat-list.ml-reading, app-mail-chat-list :is(.ml-rows.is-found, .ml-row--found) {
   --ml-h: var(--em-sz-row-compact); --ml-m: var(--em-sz-mark-compact); --ml-mf: var(--em-fs-caption); --ml-n: 1; }
 @media (max-height: 479.98px) {
   app-mail-chat-list { --ml-h: var(--em-sz-row-compact); --ml-m: var(--em-sz-mark-compact); --ml-mf: var(--em-fs-caption); --ml-n: 1; }
@@ -51,11 +57,14 @@ app-mail-chat-list .ml-search__clear { position: relative; display: grid; place-
   background: transparent; color: var(--em-c-ink2); cursor: pointer; }
 /* Touch: the 28 px look keeps a 44 px hit. */
 app-mail-app:not(.mail--desk) app-mail-chat-list .ml-search__clear::after { content: ''; position: absolute; inset: -8px; }
-app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) { right: var(--em-sz-duo-hinge-guard); }
+app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) { right: var(--mf-list-guard); }
 
 /* ---- the scroller: on touch it runs under the head (its top padding is the head); a floating tab bar keeps the last
    row above it; the large title (34 px in a 52 px row) scrolls away; the chips stick at the top */
 app-mail-chat-list .ml-scroll { position: relative; scrollbar-width: thin; }
+/* Native Tab and Shift+Tab scrolling should clear the sticky filter row too. */
+app-mail-app.mail--desk app-mail-chat-list .ml-scroll:has(> .ml-chipbar) { scroll-padding-top: var(--em-sz-chip-row); }
+app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-scroll { overflow-anchor: none; }
 app-mail-app:not(.mail--desk) app-mail-chat-list .ml-scroll { padding-top: calc(var(--safe-t, 0px) + var(--em-sz-list-header)); }
 /* One end stop for both touch scrolling and focus. A real trailing block
    also contributes to WebKit scrollHeight when flex end padding is lost. */
@@ -98,6 +107,14 @@ app-mail-chat-list .ml-row { --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--m
    of a search keep their fixed one-line shape. (--ml-h stays the size a row is assumed to have before it is drawn.) */
 app-mail-chat-list .ml-rows:not(.is-found) > .ml-row { height: auto; min-height: var(--ml-h); grid-template-rows: 1fr var(--ml-l1) auto 1fr;
   padding-block: var(--ml-py); }
+/* On desktop the two flexible spacers can stretch a three-line preview to
+   118px. Centre the text tracks as a unit. Keep the existing 72px minimum
+   and let enlarged text and notification previews grow naturally. */
+app-mail-app.mail--desk app-mail-chat-list .ml-rows:not(.is-found) > .ml-row:not(.ml-row--pin, .ml-row--hit) {
+  --ml-n: 2; --ml-m: var(--em-sz-mark-compact);
+  grid-template-rows: 0 var(--ml-l1) auto 0;
+  align-content: center;
+}
 /* WebKit otherwise replaces estimated heights on the first flick to the end.
    Measure variable previews before scrolling so the last chat clears the tabs. */
 app-mail-app:not(.mail--desk) .ml-rows:not(.is-found) > .ml-row { content-visibility: visible; }
@@ -138,7 +155,7 @@ app-mail-chat-list .ml-prev--notice { display: grid; }
 app-mail-chat-list .ml-prev--notice .ml-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 app-mail-chat-list :is(.ml-head__title, .ml-head__name, .ml-name, .ml-subj, .ml-words) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 app-mail-chat-list .ml-subj { color: var(--em-c-ink2); }
-app-mail-app[data-layout='compact'] app-mail-chat-list .ml-words { display: none; }
+app-mail-app[data-layout='compact'] app-mail-chat-list .ml-words, app-mail-chat-list.ml-reading .ml-words { display: none; }
 app-mail-chat-list .ml-side { flex: none; margin-top: calc((var(--em-lh-sub) - var(--em-sz-badge)) / 2); }
 /* A count whose figure changed pops again: another animation name restarts it on the same element (RowView.pop). */
 app-mail-chat-list .mu-count.is-pop { animation-name: ml-pop; }

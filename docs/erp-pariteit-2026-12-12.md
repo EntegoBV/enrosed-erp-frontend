@@ -163,3 +163,14 @@ De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo 
 | Safari op de gesloten Duo-simulator | Scherm 466 × 678, webvlak en visualViewport 382 × 580, rechterinzet 0. De browser raakte de proefknop op x=381. Verder naar rechts en midden in de systeemstrook gaf elementFromPoint geen doel terug. De app gebruikt daarom de kopregel en schuift alleen de achtergrond door als WebKit een inzet geeft. Geen bewijs voor de fysieke klok of een geïnstalleerde PWA. |
 | Dashboard | Eén titel naast Zoeken, Meldingen en Meer. Drie tikvlakken van 44 × 44 px. Plus 52 × 52 px in het bestaande dock. De knoppen eindigen op x=380. Zoeken kreeg invoerfocus, de bel toonde drie proefmeldingen, Meer en Toevoegen openden. Escape bracht de focus terug. |
 | Offerte | In de vorige versie bedekte de kop 44 px van de sectierij. Bij 382 × 580 en bij 466 × 678 met nagebootste rechterinzet van 84 px sluiten beide rijen op y=44 aan. Na de eerste drie sectietikken begon de gekozen sectie rond y=115, circa 10 px onder de rij. Status bleef bij het pagina-einde geselecteerd. Onderbalk kromp en kwam terug. Donker en licht, verzonden demo-offerte, PDF-instellingen, Meer en terug zonder verzending of annulering. |
+
+### Mail · open Duo in landschap en desktop (basis 6df73c0a)
+
+| Onderdeel | Controle met lokale proefberichten |
+| --- | --- |
+| Chats naast gesprek | In Chrome bij 951 × 669 met een gesimuleerde rechterinzet van 84 px ging de chatlijst na selectie van 475,5 naar 303,5 px. Het gesprek kreeg circa 564 px. In WebKit bij 867 × 610 met een navigatiebalk links werd de verhouding 281 / 522 px. Bij twee door de browser gemelde schermsegmenten begrenzen de segmenten de kolommen. Die fysieke variant is niet geverifieerd. |
+| Terug naar de chatlijst | De laatste rij stond voor openen op y=577. Na selectie was ze zichtbaar op y=609 en na sluiten kreeg dezelfde rij focus op y=577 bij dezelfde scrollpositie (1.011 px). |
+| Bericht lezen | Inkomend en uitgaand, 16 proefberichten. Onderruimte bij gesloten schrijver van 64 naar 10 px plus veilige onderrand. Het laatste bericht eindigde op y=659 bij 669 px hoogte. Lees meer was aantikbaar en vouwde ruim 2.200 tekens open. Bijlageknop en link afzonderlijk naast de plus bereikbaar. |
+| Concept | Tekst bleef staan bij wisselen via portret en gesloten terug naar open landschap en na sluiten en opnieuw openen van het schrijfvenster. Geen mail verstuurd. |
+| Start en hervatten | WebKit met gesimuleerde standalone-indicatie op /mail koos mail.webmanifest. Bij het eerste zichtbare appvlak en na laden was de onderrand y=610 van 610 px. In Chrome bleef het gesprek bruikbaar na gesimuleerd bevriezen, hervatten en draaien. Geen installatie of hardwareclaim. |
+| Desktop | Bij 1280 × 800 van zes naar acht volledige rijen, bij 1440 × 900 van zeven naar tien. Zelfde lijst en filterpositie, twee regels tekstvoorbeeld, vaste schrijver met afzender. Shift+Tab hield de rij in beeld onder de filters van 44 px. |

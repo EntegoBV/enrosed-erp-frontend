@@ -39,6 +39,7 @@ const sameViews = <T>(a: readonly T[], b: readonly T[]): boolean => a.length ===
  */
 const CHATS_FOUND = 5;
 const CHATS_FOUND_TOUCH = 3;
+type ListAnchor = { key: string; offset: number };
 
 /** A row hovered this long with a pointer reads its chat into the cache (web-architecture 4.13, 11.6). */
 const PREFETCH_MS = 150;
@@ -447,6 +448,7 @@ export class ChatRows {
   selector: 'app-mail-chat-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  host: { '[class.ml-reading]': 'duoChat() !== null' },
   imports: [NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows, SearchPanel],
   templateUrl: './chat-list.html',
   styleUrl: './list.scss',
@@ -617,6 +619,8 @@ export class ChatList {
   readonly searchOpen = signal(false);
   /** compact (the folded Duo held sideways, a phone held sideways): no large title, one preview line, chips behind "…". */
   readonly compact = computed(() => this.layout.state() === 'compact');
+  /** Only a selected chat narrows the Duo list. Keep the same rows, filters and search field mounted. */
+  readonly duoChat = computed(() => this.layout.state() === 'duo-side' ? this.place().chatKey() : null);
 
   /* ------------------------------------------------------------ view-models (6.2) */
 
@@ -758,7 +762,9 @@ export class ChatList {
    * the sticky chips), noted while the list scrolls; null at the list's top. A turn, a fold or a resize puts that row
    * back there (the head and the rows' height differ per layout, and iOS has no scroll anchoring).
    */
-  private anchor: { key: string; offset: number } | null = null;
+  private anchor: ListAnchor | null = null;
+  /** A search may list the same conversation twice, as a chat and as a matching message. */
+  private duoOrigin: HTMLElement | null = null;
   /** Two panes opened with a chat (a deep link, a turn): its row is brought into the list's sight once it is there. */
   private revealPending = false;
   private moreObserver: IntersectionObserver | null = null;
@@ -813,19 +819,33 @@ export class ChatList {
         cancelAnimationFrame(frame);
       });
     });
-    /* ... and put back after a change of layout (WF-R13); two panes again with a chat open show its row too. */
-    let shown: { layout: string; panes: 1 | 2 } | null = null;
+    /* A turn or a change of preview density changes the heights of all preceding rows.
+       Keep the reader's place. At the end of the list a shorter list may clamp scrollTop,
+       so remember the original anchor until the user scrolls or chooses another chat. */
+    let shown: { layout: string; chat: ChatKey | null } | null = null;
+    let opened: { anchor: ListAnchor | null; top: number } | null = null;
     effect(() => {
       const layout = `${this.layout.state()} ${this.desktop.active()}`;
-      const panes = this.layout.panes();
-      untracked(() => {
-        const anchor = this.anchor;
-        if (shown && layout !== shown.layout && anchor) {
-          const reveal = panes === 2 && shown.panes === 1 && this.place().chatKey() !== null;
-          afterNextRender(() => this.keepAnchor(anchor, reveal), { injector: this.injector });
+      const chat = this.duoChat();
+      const before = shown;
+      shown = { layout, chat };
+      if (!before || (layout === before.layout && chat === before.chat)) return;
+      const anchor = this.anchor;
+      const closing = layout === before.layout && !chat ? before.chat : null;
+      afterNextRender(() => {
+        const list = this.scroller()?.nativeElement;
+        if (!list) return;
+        if (closing && opened && Math.abs(list.scrollTop - opened.top) < 1) {
+          if (opened.anchor) this.keepAnchor(opened.anchor);
+          else list.scrollTop = 0;
+        } else if (anchor && (layout !== before.layout || !chat || !before.chat)) {
+          this.keepAnchor(anchor);
         }
-        shown = { layout, panes };
-      });
+        if (chat) this.revealOpenRow();
+        if (closing) this.restoreRowFocus(list, closing);
+        if (!chat || this.duoOrigin?.dataset['open'] !== chat) this.duoOrigin = null;
+        opened = chat && !before.chat && layout === before.layout ? { anchor, top: list.scrollTop } : null;
+      }, { injector: this.injector });
     });
 
     /* Two panes that start with a chat open (a deep link, a turn from one pane): its row is brought into sight. */
@@ -865,6 +885,7 @@ export class ChatList {
     afterRenderEffect(() => {
       const row = this.chipRow()?.nativeElement;
       const place = this.place();
+      this.duoChat();
       place.show();
       this.store.summary();
       place.narrowed();
@@ -1042,6 +1063,7 @@ export class ChatList {
   private openElement(link: HTMLElement): void {
     const key = link.dataset['open'];
     if (!key) return;
+    if (this.layout.state() === 'duo-side') this.duoOrigin = link;
     const message = Number(link.dataset['m']);
     this.place().openRowChat(key, Number.isInteger(message) && message > 0 ? message : null);
   }
@@ -1067,10 +1089,15 @@ export class ChatList {
     const key = this.place().chatKey();
     const list = this.scroller()?.nativeElement;
     if (key === null || !list || !this.place().beside()) return false;
-    const row = list.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+    const row = this.openLink(list, key);
     if (!row) return false;
     this.reveal(list, row);
     return true;
+  }
+
+  private openLink(list: HTMLElement, key: ChatKey): HTMLElement | null {
+    if (this.duoOrigin?.dataset['open'] === key && list.contains(this.duoOrigin)) return this.duoOrigin;
+    return list.querySelector<HTMLElement>(`a.ml-row[data-open="${CSS.escape(key)}"]`);
   }
 
   /** Where rows start to show in the list's scroller: under its top padding (the touch head) and the sticky chip bar. */
@@ -1079,7 +1106,7 @@ export class ChatList {
   }
 
   /** The first row wholly in view (its key, and its top against rowsTop); null at the list's top or without rows. */
-  private firstInView(list: HTMLElement): { key: string; offset: number } | null {
+  private firstInView(list: HTMLElement): ListAnchor | null {
     if (list.scrollTop < 1) return null;
     const items = list.querySelectorAll<HTMLElement>('.ml-rows > a.ml-row');
     const top = this.rowsTop(list);
@@ -1095,14 +1122,22 @@ export class ChatList {
     return item && key ? { key, offset: item.getBoundingClientRect().top - top } : null;
   }
 
-  /** After a change of layout: the noted row back where it stood; with `reveal` then the open chat's row in sight beside it. */
-  private keepAnchor(anchor: { key: string; offset: number }, reveal: boolean): void {
+  /** After a change of layout, put the noted row back where it stood. */
+  private keepAnchor(anchor: ListAnchor): void {
     const list = this.scroller()?.nativeElement;
     const item = list?.querySelector<HTMLElement>(`.ml-rows > a.ml-row[data-row="${CSS.escape(anchor.key)}"]`);
     if (!list || !item) return;
     const shift = item.getBoundingClientRect().top - (this.rowsTop(list) + anchor.offset);
     if (Math.abs(shift) >= 1) list.scrollTop += Math.round(shift);
-    if (reveal) this.revealOpenRow();
+  }
+
+  /** The chat's close button has gone. Never take focus from an active search, menu or another control. */
+  private restoreRowFocus(list: HTMLElement, key: ChatKey): void {
+    const row = this.openLink(list, key);
+    const doc = list.ownerDocument;
+    if (!row || (doc.activeElement !== doc.body && doc.activeElement !== row) || this.mailOverlay.anyOpen()) return;
+    this.reveal(list, row);
+    row.focus({ preventScroll: true });
   }
 }
 

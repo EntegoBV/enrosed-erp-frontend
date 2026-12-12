@@ -89,6 +89,23 @@ app-mail-app.mail--desk app-inbox-chat .mt-scroll { -webkit-mask: var(--mt-edge)
 app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
 app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
 
+/* On the open Duo the closed writer is a single corner button. Reserve room beside the messages for
+   it and the jump button. Keep this width while writing so opening a draft doesn't rewrap the thread. */
+app-mail-app[data-layout='duo-side']:not(.mail--desk) {
+  app-inbox-chat .mt:has(> app-chat-composer.mc) .mt-thread {
+    padding-inline-end: calc(var(--em-sz-column-pad) + var(--em-sz-bubble-side-room));
+    /* Reuse the bubbles' side room for the buttons, keeping a visible offset between senders. */
+    .mt-col { --em-sz-bubble-side-room: 24px; --em-sz-bubble-max-pct: 80%; }
+  }
+  /* The host already insets the pane, and the keyboard replaces the home indicator. Override the
+     bar height only on the scroller: the jump button still sits above the measured + button. */
+  &:is(.is-kb, [data-hosted]) { --mt-bottom-inset: 0px; }
+  app-inbox-chat .mt:has(> app-chat-composer.mc:not(.is-writer)) > .mt-scroll {
+    --mc-h: var(--mt-bottom-inset, var(--safe-b, 0px));
+    --mt-edge: none;
+  }
+}
+
 /* ---- a day: its pill floats while its day is on screen, the next day's pushes it out; at rest it fades (4.8) */
 app-inbox-chat .mt-day { position: relative; }
 app-inbox-chat .mt-daypill { position: sticky; z-index: 2; top: 0; display: flex; justify-content: center; height: var(--em-sz-day-label);

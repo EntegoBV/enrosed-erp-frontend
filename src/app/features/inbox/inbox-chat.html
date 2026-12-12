@@ -8,6 +8,9 @@
   <header class="mt-head" #head>
     @if (onePane() && !hybridChat()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
+    } @else if (layout.state() === 'duo-side' && !layout.hosted && !finding()) {
+      <button class="mu-disc mt-head__back" type="button" aria-label="Terug naar de chatlijst"
+              title="Terug naar de chatlijst" (click)="closed.emit()"><app-mail-icon name="back" [size]="22" /></button>
     }
     @if (finding()) {
       <!-- Zoek in chat (4.15): the header is the search; up goes to older hits, Enter too; Esc or the cross closes. -->

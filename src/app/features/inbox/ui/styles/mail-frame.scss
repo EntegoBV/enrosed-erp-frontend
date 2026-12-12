@@ -26,8 +26,27 @@ app-mail-app > :is(app-chat-picker, app-mail-icon-sprite) { display: contents; }
 app-mail-app:is([data-layout='desk-wide'], [data-layout='desk'], [data-layout='laptop']) {
   --mf-rail-w: var(--em-sz-rail); --mf-list-w: var(--em-sz-list); --mf-drawer-w: var(--em-sz-drawer);
 }
-/* The open Duo held sideways: rail + list end on the hinge (the one constant of DuoCanvas). */
-app-mail-app[data-layout='duo-side'] { --mf-rail-w: var(--em-sz-rail-narrow); --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)); }
+/* The open Duo starts with the list up to the fold. A conversation on a continuous screen gets
+   the extra space. The shell's list width also positions Undo, outside the frame. */
+app-mail-app[data-layout='duo-side'] {
+  --mf-rail-w: var(--em-sz-rail-narrow);
+  --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l));
+  --mf-list-guard: var(--em-sz-duo-hinge-guard);
+  &:has(app-mail-chat-list:where(.ml-reading)) {
+    --mf-list-w: clamp(280px, (100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .35, 316px);
+    --mf-list-guard: 0px;
+  }
+  /* A reported physical division takes precedence in both states. Keep the gap empty. */
+  @media (horizontal-viewport-segments: 2) {
+    &:has(app-mail-chat-list) {
+      --mf-left-edge: env(viewport-segment-right 0 0, var(--hinge-x));
+      --mf-right-edge: env(viewport-segment-left 1 0, var(--hinge-x));
+      --mf-list-w: calc(var(--mf-left-edge) - var(--mf-rail-w) - var(--safe-l));
+      --mf-list-guard: var(--em-sz-duo-hinge-guard);
+      app-mail-frame { column-gap: max(0px, var(--mf-right-edge) - var(--mf-left-edge)); }
+    }
+  }
+}
 app-mail-app[data-layout='duo-up'] { --mf-list-w: var(--em-sz-duo-upright-list); }
 /* compact: a 56 px rail of glyphs only (web-architecture 2.3, [P]: the first look decides). */
 app-mail-app[data-layout='compact'] { --mf-rail-w: 56px; }
@@ -116,7 +135,7 @@ app-mail-frame[data-panes='2'] > :is(.mf-main, .mf-drawer) { grid-column: 2; }
 app-mail-frame[data-panes='2'][data-span='full'] { grid-template-columns: minmax(0, 1fr); }
 app-mail-frame[data-panes='2'][data-span='full'] > .mf-list { display: none; }
 app-mail-frame[data-panes='2'][data-span='full'] > :is(.mf-main, .mf-drawer) { grid-column: 1; }
-app-mail-frame[data-layout='duo-side'] > .mf-list { padding-inline-end: var(--em-sz-duo-hinge-guard); }
+app-mail-frame[data-layout='duo-side'] > .mf-list { padding-inline-end: var(--mf-list-guard); }
 /* beside: its own column from 1280; the column appears in one step, its content slides 24 px and fades in. */
 app-mail-frame[data-drawer-as='beside'] > .mf-drawer { display: none; }
 app-mail-frame[data-drawer-as='beside'][data-drawer] { grid-template-columns: var(--mf-list-w) minmax(0, 1fr) var(--mf-drawer-w); }
