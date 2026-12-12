@@ -118,7 +118,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
              [routerLink]="mobileBackRoute()"
              [attr.aria-label]="!isNew() && editorReady() ? 'Terug naar product' : 'Terug naar Producten'"><app-icon name="chevron-left" [size]="18" />@if (!phoneBackCompact()) {<span>{{ !isNew() && editorReady() ? 'Product' : 'Producten' }}</span>}</a>
         }
-        <div class="product-mobile-title" [style.grid-column]="hybridReady ? '1 / -1' : null">
+        <div class="product-mobile-title">
           <h1 [title]="draft().name">{{ editorReady() ? (draft().name || 'Nieuw product') : 'Product laden…' }}</h1>
           @if (hybridReady) {
             <span role="status">{{ isNew() ? (draft().name ? 'Nieuw product · ' : '') : 'Bewerken · ' }}{{ hybridStatus() }}</span>
@@ -134,6 +134,10 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
           } @else {
             <span class="product-mobile-actions" aria-hidden="true"></span>
           }
+        }
+        @if (hybridReady) {
+          <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
+                            [attention]="workspaceDirty() || !!saveError()" (pick)="pickHybrid($event)" />
         }
       </header>
     }
@@ -1471,10 +1475,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     </div>
 
     @if (!desktop.active()) {
-      @if (hybrid()) {
-        <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
-                            [attention]="workspaceDirty() || !!saveError()" (pick)="pickHybrid($event)" />
-      } @else {
+      @if (!hybrid()) {
         <nav class="erp-workspace__mobile-actions product-editor-dock" aria-label="Product opslaan">
           <span class="product-editor-dock__context" [class.product-editor-dock__photos]="dockPhotoNote()" role="status">
             <strong>{{ mobileSaveStatus() }}</strong>

@@ -128,6 +128,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 <button class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
               </span>
             }
+            @if (hybrid()) { <app-hybrid-actions title="Container" primary="edit" [items]="hybridItems()" (pick)="hostAction($event)" /> }
           </ng-container>
           <!-- The container at a glance: status, route, name, progress with its days and the two figures that matter. -->
           <section hero class="mpo-summary" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-title">
@@ -699,9 +700,6 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
       </div>
 
       <!-- Sheets and menus at host level: never inside the sticky nav, the tabs or a pane. -->
-      @if (hybrid()) {
-        <app-hybrid-actions title="Container" primary="edit" [items]="hybridItems()" (pick)="hostAction($event)" />
-      }
       @if (data.order.trackingReference) {
         <app-purchase-tracking [orderId]="data.order.id" [trackingReference]="data.order.trackingReference" (bill)="openBill()" />
       }

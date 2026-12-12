@@ -276,3 +276,29 @@
     &.dock-folded::before { width: calc(100% - 8px); }
   }
 }
+
+/* Hybrid uses the phone dock in both folded orientations. Only move existing
+   add buttons; text actions and the site builder's More button stay put. */
+:root[data-duo-hybrid]:not([data-host], [data-nav-rail]) {
+  --hybrid-plus-edge: 6px;
+  .fab:not(.fab--text), app-files-phone .ios-accessory {
+    left: auto;
+    right: calc(var(--safe-r) + var(--hybrid-plus-edge));
+  }
+
+  /* Mail's chat pane already starts and ends inside the system insets. */
+  app-mail-app:not(.mail--desk) app-chat-composer.mc:not(.is-writer, .is-sheet) {
+    right: var(--hybrid-plus-edge);
+  }
+
+  /* When folded sideways the centred 520px dock can extend underneath the
+     repositioned plus if WebKit includes the system strip in its width. */
+  @media (min-width: 600px) {
+    .shell:has(> .main .fab:not(.fab--text)) > .tabbar,
+    app-files-phone .ios-tabbar--with-accessory {
+      left: calc(var(--safe-l) + 10px);
+      right: calc(var(--safe-r) + var(--hybrid-plus-edge) + var(--ios-tabbar-h, 60px) + 12px);
+      width: auto;
+    }
+  }
+}

@@ -211,6 +211,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <button class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
                       (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
             }
+            @if (hybrid()) { <app-hybrid-actions title="Acties" primary="save" [limit]="3" [items]="hybridItems()" [attention]="dirty() || saving()" (pick)="hostAction($event)" /> }
           </ng-container>
           <!-- As the product editor: what is being edited, its status, and two figures that open their tab. -->
           <section hero class="mpo-summary mpo-summary--edit" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-edit-title">
@@ -976,9 +977,6 @@ function storedQuantityUnit(): 'piece' | 'carton' {
       </div>
 
       <!-- The phone's own sheets, at host level: never inside the sticky nav, the tabs or a pane. -->
-      @if (hybrid()) {
-        <app-hybrid-actions title="Acties" primary="save" [limit]="3" [items]="hybridItems()" [attention]="dirty() || saving()" (pick)="hostAction($event)" />
-      }
       @if (actionsOpen()) {
         <app-context-menu title="Acties" variant="ios" cancelLabel="Annuleren" [items]="actionsMenuItems()" (pick)="pickAction($event)" (closed)="actionsOpen.set(false)" />
       }

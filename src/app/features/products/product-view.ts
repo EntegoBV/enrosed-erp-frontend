@@ -97,7 +97,9 @@ export type { ReceivedContainer } from './received-containers';
       <div class="ios-page pd-phone" [class.pd-phone--hybrid]="hybrid()">
         <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="hybrid() ? null : ''" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          @if (!hybrid()) {
+          @if (hybrid()) {
+            <app-hybrid-actions trail title="Product" [items]="hybridItems()" primary="edit" (pick)="pickHybrid($event, product)" />
+          } @else {
             <span trail class="ios-glass-group pph-actions">
               <a class="ios-circle pph-edit" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /><span>Bewerken</span></a>
               <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
@@ -641,9 +643,6 @@ export type { ReceivedContainer } from './received-containers';
           <app-context-menu title="Product" variant="ios" cancelLabel="Annuleren" [items]="moreItems" (pick)="pickMore($event, product)" (closed)="moreMenu.set(false)" />
         }
       </div>
-      @if (hybrid()) {
-        <app-hybrid-actions title="Product" [items]="hybridItems()" primary="edit" (pick)="pickHybrid($event, product)" />
-      }
     } @else if (loadError(); as error) {
       <div class="ios-page pd-phone">
         <app-ios-nav title="Product" [largeTitle]="false" backLabel="" backAriaLabel="Terug" (back)="goBack()" />
@@ -662,10 +661,7 @@ export type { ReceivedContainer } from './received-containers';
   /* The area partials arrive with this screen's lazy chunk; their rules are scoped under app-product-view. */
   styleUrls: ['../../../styles/products/_product-phone.scss', '../../../styles/products/_product-phone-closed.scss'],
   styles: `
-    /* Keep the scroll title and top inset without an empty toolbar above the photo. */
-    app-product-view .pd-phone--hybrid .ios-nav {
-      --ios-nav-h: 34px; margin-bottom: calc(-1 * var(--ios-nav-h)); pointer-events: none;
-    }
+    app-product-view .pd-phone--hybrid .ios-nav__title { opacity: 1; transform: none; }
   `,
   encapsulation: ViewEncapsulation.None,
 })

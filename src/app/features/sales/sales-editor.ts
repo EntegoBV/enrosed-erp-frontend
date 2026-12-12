@@ -157,7 +157,11 @@ function layoutKey(order: SalesOrder): string {
             <strong>{{ data.priced.totals.total | eur: (isPartnerDocument(data.order) ? 2 : 0) }}</strong>
           </div>
           }
-          @if (!hybrid()) {
+          @if (hybrid()) {
+            <app-hybrid-actions [items]="hybridActions()" primary="save" [limit]="3" [title]="salesNumber(data.order)"
+                            [attention]="showDocumentSave() || !!saveError()"
+                            (pick)="pickHybridAction($event, editorHeader)" />
+          } @else {
             <!-- One primary at a time: with unsaved changes the only next
                  step is saving; once saved, sending takes the spot. -->
             @if (showDocumentSave()) {
@@ -194,12 +198,6 @@ function layoutKey(order: SalesOrder): string {
           }
         </div>
       </app-page-header>
-
-      @if (hybrid()) {
-        <app-hybrid-actions [items]="hybridActions()" primary="save" [title]="salesNumber(data.order)"
-                            [attention]="showDocumentSave() || !!saveError()"
-                            (pick)="pickHybridAction($event, editorHeader)" />
-      }
 
       <main class="content sales-page erp-workspace erp-workspace--edit erp-workspace--sales">
         <!-- A compact cockpit: status, readiness and commercial scale are

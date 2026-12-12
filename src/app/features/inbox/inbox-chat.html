@@ -50,11 +50,10 @@
         }
       </span>
     }
+    @if (hybridChat() && !readerMail() && !gallery()) {
+      <app-hybrid-actions #actions title="Chat" [items]="hybridItems()" (pick)="pickHybrid($event, actions.anchor)" />
+    }
   </header>
-  @if (hybridChat() && !readerMail() && !gallery()) {
-    <app-hybrid-actions #actions style="--hybrid-z: 3" title="Chat" [items]="hybridItems()"
-                        (pick)="pickHybrid($event, actions.anchor)" />
-  }
 
   @if (onlyThread(); as line) {
     <div class="mt-quiet">

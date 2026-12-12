@@ -57,15 +57,14 @@ import { FilesInspector } from './files-inspector';
         <!-- ============================ the file screen -->
         <app-ios-nav [title]="c.detail()?.name ?? 'Bestand'" [largeTitle]="false" [backLabel]="hybrid() ? null : ''"
                      [backAriaLabel]="'Terug naar ' + c.heading()" (back)="c.goBack()">
-          @if (!hybrid()) {
+          @if (hybrid()) {
+            <app-hybrid-actions trail title="Bestand" [items]="fileActions()" (pick)="$event.id === 'back' ? c.goBack() : fileScreenMenu()" />
+          } @else {
             <span trail>
               <button class="ios-circle" type="button" aria-label="Meer acties" [disabled]="!c.detail()" (click)="fileScreenMenu()"><app-icon name="more" [size]="22" /></button>
             </span>
           }
         </app-ios-nav>
-        @if (hybrid()) {
-          <app-hybrid-actions title="Bestand" [items]="fileActions()" (pick)="$event.id === 'back' ? c.goBack() : fileScreenMenu()" />
-        }
         <app-files-inspector layout="screen" />
       } @else {
         <app-ios-nav #listNav [title]="navTitle()" [backLabel]="c.picking() || hybrid() ? null : isRoot() ? rootBackLabel() : ''"
@@ -78,11 +77,13 @@ import { FilesInspector } from './files-inspector';
           @if (c.picking()) {
             <span trail><button class="ios-capsule ios-capsule--sm" type="button" (click)="c.togglePicking(false)"><b>Klaar</b></button></span>
           } @else {
-            <span trail class="ios-glass-group">
+            <span trail [class.ios-glass-group]="!hybrid()" [style.display]="hybrid() ? 'contents' : null">
               @if (isList()) {
                 <button class="ios-capsule ios-capsule--sm" type="button" [disabled]="!c.assets().length" (click)="c.togglePicking(true)">Selecteer</button>
               }
-              @if (!hybrid()) {
+              @if (hybrid()) {
+                <app-hybrid-actions [title]="navTitle()" [items]="listActions()" (pick)="$event.id === 'back' ? listNav.goBack() : screenMenu()" />
+              } @else {
                 <button class="ios-circle" type="button" aria-label="Meer" (click)="screenMenu()"><app-icon name="more" [size]="22" /></button>
               }
             </span>
@@ -109,9 +110,6 @@ import { FilesInspector } from './files-inspector';
             }
           </div>
         </app-ios-nav>
-        @if (hybrid() && !c.picking()) {
-          <app-hybrid-actions [title]="navTitle()" [items]="listActions()" (pick)="$event.id === 'back' ? listNav.goBack() : screenMenu()" />
-        }
 
         @if (showRecentSearches()) {
           <!-- ============================ recent searches -->

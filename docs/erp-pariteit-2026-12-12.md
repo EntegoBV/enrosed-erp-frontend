@@ -120,9 +120,9 @@ De vergelijkingen gebruiken dezelfde demo-offerte en mobiele vensters. De versie
 | Open en desktop | De beelden van Meer, offerte en Beheren bij 669 × 951, 951 × 669 en 1280 × 800 zijn per scherm vergeleken met 9c3f7474. Alle negen paren waren byte voor byte gelijk. |
 | Systeemgrens | Een meetpagina met viewport-fit=cover in Safari op de gesloten Duo-simulator met iOS 27.3 meldde een scherm van 466 × 678, een webvlak van 382 × 580 en 0 px insets. Safari hield rechts 84 px buiten het webvlak. De zelfstandige weergaven zijn browsersimulaties. De exacte ruimte vanuit een geïnstalleerd pictogram en de klok op fysieke hardware zijn niet geverifieerd. |
 
-### Gesloten Duo · Hybride (basis 792d5d94)
+### Gesloten Duo · Hybride in 35909f39 (eerste versie, bediening inmiddels vervangen)
 
-De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo volgt de actieve werkruimte, ook binnen een andere installatie. De opslag is lokaal per WebKit-container. Duo-indeling blijft de standaard. Hybride gebruikt de bestaande iPhone-pagina en de beschikbare vensterbreedte. De actieknoppen zijn versleepbaar langs de rechterrand. Een tik elders of omlaag scrollen vouwt ze in. Een tik op de drie puntjes of omhoog scrollen herstelt ze.
+De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo volgt de actieve werkruimte, ook binnen een andere installatie. De opslag is lokaal per WebKit-container. Duo-indeling blijft de standaard. Hybride gebruikt de bestaande iPhone-pagina en de beschikbare vensterbreedte. In deze eerste versie waren de acties versleepbaar langs de rechterrand. Dit kon bedragen afdekken. Voor de huidige bediening zie de laatste sectie.
 
 | Onderdeel | Controle met lokale demonstratiegegevens |
 | --- | --- |
@@ -139,3 +139,19 @@ De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo 
 | Inkoop | Lijst en dossier beginnen hoger, respectievelijk op 108 en 60 px. Zoeken kreeg focus, Escape hield 001 vast, wissen gaf een leeg veld met focus. Het filtermenu en de samenvatting toonden het bedrag bij Nu te betalen en de teller bij Actie vereist. Archief, Weergave, Track & trace, Openen en Bewerken blijven bereikbaar. |
 | Dossier | Route en planning gebruiken de ordergegevens. Lading vroeg bij twee bezoeken aan dezelfde leverancier één keer de foto-index op. Alle negen foto's kwamen tijdens scrollen in beeld. De variant zonder foto kreeg een pictogram. |
 | Grenzen | Donker en licht in Chrome, ook 867 × 610 zonder zij-inzet, 382 × 580 en 669 × 951. Inkoop bij 1280 × 800 gaf dezelfde opname als bij 35909f39. Geen fysiek toestel. |
+
+### Open Duo · Container bewerken (d03a0ae4)
+
+| Onderdeel | Controle met demogegevens |
+| --- | --- |
+| Naast elkaar | Bij 951 × 669 met rechts 84 px inzet staan de order, de vijf secties en de meldingen links. Het formulier rechts scrolde zelfstandig ruim 1.000 px tot Partnercontainer. Bij 867 × 610 zonder inzet staan de acties in de kopregel. Een gemelde schermvouw begrenst de kolommen. |
+| Invoer en terug | Pijl omlaag ging van Overzicht naar Producten. Betalingen bleef geselecteerd bij 669 × 951 → 382 × 580 → 951 × 669. De gewijzigde proefnaam verscheen weer op Overzicht. Terug bood Opslaan, Niet opslaan en Annuleren. Na Annuleren bleef de invoer staan. De voorbeeldberekening kwam uit lokale demogegevens. |
+| Ontvangen | De eigen actieruimte onder de linker lijst laat de velden rechts vrij. De bestaande bevestiging is geopend en afgebroken. Geen boeking of opslag uitgevoerd. |
+
+### Gesloten Duo · Hybride met acties in de kopregel (basis 36882c1b)
+
+| Onderdeel | Controle met demogegevens |
+| --- | --- |
+| Inkoop → Overzicht | Op 382 × 580 verdween een deel van het bedrag bij Afspraak onder het zwevende menu. De acties zitten nu in de kopregel van 44 px. Tijdens omlaag scrollen komt PDF onder Meer. Bij omhoog scrollen keert PDF terug. Voorlopig, Afspraak en Verschil bleven vrij bij stilstand in licht en donker. Het geopende menu bedekt ook de ontvangknop, zodat de laatste keuze bereikbaar blijft. |
+| Producten | In de proeflijst met Display, Domes en Boxes 13 is de strip 382 px breed. De eerste marge is 16 px. De vervaging is 6 px in plaats van 16 px en verdwijnt op het einde. Met focus op de laatste knop scrolde de rij van 0 naar 148 px en terug. De laatste knop eindigde rond x=370. De pagina zelf werd niet breder. De bestaande plus eindigt op x=376, met 14 px tussen navigatie en plus. |
+| Toestelgrenzen | Dezelfde bruikbare breedte in Chrome bij 382 × 580 en 466 × 678 met een nagebootste inzet van 84 px. Safari in de iOS 27.3 Duo-simulator toonde de gesloten startschermen via een lokaal aangeboden TEST-build. Rotaties en kleinere vensters zijn browsersimulaties. Gewone iPhone op 390 px en desktop op 1280 px activeerden Hybride niet. Geen fysieke Duo, geïnstalleerde PWA of echt schermtoetsenbord geverifieerd in deze ronde. |

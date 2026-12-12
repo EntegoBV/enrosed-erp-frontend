@@ -111,7 +111,7 @@
     }
     .mpo-summary { margin-bottom: 0; padding: 13px; }
   }
-  /* In Hybrid the toolbar hands its controls to the floating rail. */
+  /* The Hybrid title shares a single row with the actions from first paint. */
   :root[data-duo-hybrid] .mpo-phone--view .ios-nav__title { opacity: 1; transform: none; }
   :root[data-appearance=dark] .mpo-phone .mpo-attention__count { color: var(--bg); }
   :root:has(.mpo-phone.mpo-side-tabs) { scroll-padding-top: calc(var(--safe-t) + var(--ios-nav-h) + 8px); }

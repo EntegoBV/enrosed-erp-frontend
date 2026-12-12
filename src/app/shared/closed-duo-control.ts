@@ -19,8 +19,8 @@ import { ClosedDuoLayout, DUO_WORKSPACES } from '../core/platform/closed-duo-lay
             </select>
           </label>
         }
-        <p>Alleen bij dichtgevouwen scherm. Hybride combineert de iPhone-indeling met acties rechts.
-          Scrol omlaag om ze in te klappen en tik om ze weer te tonen.</p>
+        <p>Alleen bij dichtgevouwen scherm. Hybride houdt de iPhone-indeling met acties rechtsboven.
+          Extra acties vind je onder Meer.</p>
         @if (layout.temporary()) { <p role="status">Deze keuze geldt alleen voor deze sessie.</p> }
       </section>
     }

@@ -243,8 +243,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       }
 
       @if (hybrid()) {
-        <app-hybrid-actions [items]="quoteActions()" primary="edit" [title]="salesNumber(data.order)"
-                            (pick)="pickQuoteAction($event)" />
+        <app-page-header [title]="salesNumber(data.order)" [large]="false" [hidePhoneBack]="true" [showBell]="false">
+          <app-hybrid-actions [items]="quoteActions()" primary="edit" [title]="salesNumber(data.order)"
+                              (pick)="pickQuoteAction($event)" />
+        </app-page-header>
       } @else if (closedQuote()) {
         <span #quoteSlot class="shero-slot" aria-hidden="true"></span>
         @if (quoteMenu()) {
@@ -273,7 +275,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           }
           <div class="sales-hero__top">
             <div class="sales-hero__identity">
-              <span class="eyebrow">{{ documentKind() }}@if ((closedQuote() || hybrid()) && data.order.number) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
+              <span class="eyebrow">{{ documentKind() }}@if (closedQuote() && data.order.number) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
               <h1 id="sales-overview-title">
                 @if (customer()) {
                   <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->

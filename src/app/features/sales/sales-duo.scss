@@ -12,8 +12,7 @@
 
   :root[data-duo-hybrid] app-sales-view {
     .sales-hero__identity { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-    .shero-number { display: inline-block; max-width: 100%; }
-    /* A document can have just one extra action, now on the floating bar. */
+    /* A document can have just one extra action, now in the header. */
     .manage-more:not(:has(.manage-actions > *)) { display: none; }
   }
 

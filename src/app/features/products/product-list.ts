@@ -1,7 +1,7 @@
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { GridColumns, GridLayout } from '../../shared/grid-columns';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Location, NgStyle, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, Router, RouterLink } from '@angular/router';
@@ -253,7 +253,7 @@ interface ProductSwipe {
             @if (sheetFilterCount(); as n) { <span class="ios-count plp-filter__badge">{{ n }}</span> }
           </button>
         </div>
-        <div class="ios-chips plp-chips" role="group" aria-label="Categorie en aandacht">
+        <div class="ios-chips plp-chips" role="group" aria-label="Categorie en aandacht" (focusin)="revealChip($event)">
           @if (closedDuo()) {
             <button class="ios-chip plp-category" type="button" aria-haspopup="dialog" [attr.aria-expanded]="deskMenu()?.kind === 'category'"
                     [class.plp-category--active]="categoryFilter() !== null" (click)="openMenu('category', $event)">
@@ -277,6 +277,7 @@ interface ProductSwipe {
             <button class="ios-circle" type="button" title="Filters en volgorde wissen" aria-label="Filters en volgorde wissen"
                     (click)="resetSelection()"><app-icon name="close" [size]="16" /></button>
           }
+          @if (hybrid()) { <span #chipEnd class="plp-chip-end" aria-hidden="true"></span> }
         </div>
         @if (incomingFailed()) {
           <div class="family-load-warning plp-warning" role="status">
@@ -625,6 +626,8 @@ export class ProductList implements ProductListTableHost {
   readonly preview = signal<ProductGroup | null>(null);
   private readonly duo = inject(DuoCanvas);
   readonly closedDuo = this.duo.closed;
+  protected readonly hybrid = this.duo.hybrid;
+  private readonly chipEnd = viewChild<ElementRef<HTMLElement>>('chipEnd');
   private readonly selectedId = signal<number | null>(null);
   readonly inspectTable = signal(false);
   marginFor(product: Product) { return productMargin(this.salesPrice(product), this.purchasePrice(product)); }
@@ -749,6 +752,20 @@ export class ProductList implements ProductListTableHost {
       .map((family) => [family.id!, family])));
 
   constructor() {
+    // The marker follows asynchronous category/count changes and the optional Aandacht chip.
+    afterRenderEffect((cleanup) => {
+      const end = this.chipEnd()?.nativeElement;
+      const row = end?.parentElement;
+      if (!end || !row || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(([entry]) => {
+        row.classList.toggle('plp-chips--more', !entry.isIntersecting);
+      }, { root: row });
+      observer.observe(end);
+      cleanup(() => {
+        observer.disconnect();
+        row.classList.remove('plp-chips--more');
+      });
+    });
     // When the same selection moves into the inspector, discard its old modal.
     effect(() => { if (this.split()) this.preview.set(null); });
     /* Names the unit under each price ("per diamant"); "per stuk" until it arrives. */
@@ -923,6 +940,11 @@ export class ProductList implements ProductListTableHost {
     this.query.set(value);
     if (this.queryTimer !== null) clearTimeout(this.queryTimer);
     this.queryTimer = setTimeout(() => { this.queryTimer = null; this.urlQuery.set(value); }, 300);
+  }
+
+  protected revealChip(event: FocusEvent): void {
+    if (!this.hybrid() || !(event.target instanceof HTMLElement)) return;
+    event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   setCategory(category: ListCategory): void {

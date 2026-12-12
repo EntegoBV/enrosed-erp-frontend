@@ -1,3 +1,13 @@
+/* Hybrid uses the shell's safe width. The end marker and gap give the last
+   chip 12px of clear space without a permanent mask or a second safe inset. */
+:root[data-duo-hybrid] app-product-list .plp-chips {
+  width: 100%; gap: 6px; padding-inline-end: 0; scroll-padding-inline: var(--ios-inset) 12px;
+  -webkit-mask-image: var(--chip-fade, none); mask-image: var(--chip-fade, none);
+  &.plp-chips--more { --chip-fade: linear-gradient(to left, transparent, #000 6px); }
+  .ios-chip { gap: 4px; padding-inline: 10px; min-width: 44px; justify-content: center; }
+  .plp-chip-end { flex: 0 0 6px; }
+}
+
 /* The shell has already set aside the right rail. Fit the space it leaves,
    including a folded viewport without the extra strip. */
 :root[data-duo-closed] app-product-list {
