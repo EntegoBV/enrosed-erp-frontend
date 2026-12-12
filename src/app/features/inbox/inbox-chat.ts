@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
+  ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
   signal, untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -147,6 +147,7 @@ export class InboxChat {
   private readonly cache = inject(ChatCache);
   private readonly bridge = inject(HostBridge);
   private readonly injector = inject(Injector);
+  private readonly changes = inject(ChangeDetectorRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly composer = viewChild(ChatComposer);
   private readonly paneRef = viewChild.required<ElementRef<HTMLElement>>('pane');
@@ -1935,7 +1936,8 @@ export class InboxChat {
   openFind(): void {
     if (!this.findable() || !this.detail()) return;
     this.finding.set(true);
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.mt-find input')?.focus(), { injector: this.injector });
+    this.changes.detectChanges();
+    this.host.nativeElement.querySelector<HTMLInputElement>('.mt-find input')?.focus({ preventScroll: true });
   }
 
   closeFind(): void {

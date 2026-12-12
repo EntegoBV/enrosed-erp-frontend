@@ -79,6 +79,9 @@ app-mail-app:not(.mail--desk) app-mail-chat-list .ml-scroll { padding-top: calc(
 /* One end stop for both touch scrolling and focus. A real trailing block
    also contributes to WebKit scrollHeight when flex end padding is lost. */
 app-mail-app:not([data-hosted], .mail--desk, .is-kb) app-mail-chat-list { --ml-foot: var(--safe-b, 0px); }
+/* Keep the end stop in the mounted background list too. Removing it clamps
+   scrollTop on the last page and puts the selected chat under the dock on Back. */
+:root[data-duo-open='up']:not([data-host]) app-mail-app[data-layout='stack'][data-nav='tabs'][data-tabs='hide'] app-mail-chat-list,
 :root:not([data-side-strip]) app-mail-app[data-nav='tabs']:not(.is-kb):is([data-tabs='show'], [data-layout='duo-up']) app-mail-chat-list {
   --ml-foot: calc(var(--mf-tabs-bottom) + var(--em-sz-tab-bar) + 8px); }
 app-mail-chat-list .ml-scroll { scroll-padding-bottom: var(--ml-foot, 0px); }

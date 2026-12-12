@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input,
+  ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input,
   linkedSignal, signal, untracked, viewChild, type TemplateRef,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -475,6 +475,7 @@ export class ChatList {
   private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
   private readonly more = viewChild<ElementRef<HTMLElement>>('more');
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchinput');
+  private readonly changes = inject(ChangeDetectorRef);
   private readonly rowsView = viewChild(ChatRows);
 
   scrollFilters(direction: number): void {
@@ -974,7 +975,9 @@ export class ChatList {
 
   openSearch(): void {
     this.searchOpen.set(true);
-    afterNextRender(() => this.searchField()?.nativeElement.focus(), { injector: this.injector });
+    // WebKit needs the mounted input and focus in the same tap handler.
+    this.changes.detectChanges();
+    this.searchField()?.nativeElement.focus({ preventScroll: true });
   }
 
   closeSearch(): void {

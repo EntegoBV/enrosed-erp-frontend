@@ -199,6 +199,7 @@ interface TrLine {
               (click)="closeWriter()"><app-mail-icon name="close" [size]="18" /></button>
     </div>
     <button #plus class="mc__plus mc__options" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
+            [attr.aria-expanded]="plusOpen()"
             (pointerdown)="keepTextFocus($event)" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
 
     <div #shape class="mc__field" (click)="shapeClick($event)">
@@ -341,6 +342,7 @@ export class ChatComposer implements ClaudeSheetHost {
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
   private readonly shape = viewChild<ElementRef<HTMLElement>>('shape');
   private readonly plus = viewChild<ElementRef<HTMLElement>>('plus');
+  readonly plusOpen = computed(() => this.overlay.openMenu()?.request.anchor === (this.plus()?.nativeElement ?? null));
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
   private readonly detailsSheet = viewChild.required<TemplateRef<unknown>>('detailsSheet');
   private readonly dutchSheet = viewChild.required<TemplateRef<unknown>>('dutchSheet');
@@ -1402,6 +1404,17 @@ export class ChatComposer implements ClaudeSheetHost {
    * the field. "/" in an empty field lists the templates.
    */
   bodyKey(event: KeyboardEvent): void {
+    // Touch keeps the keyboard and caret in the wide writer while its menu is
+    // open. Never interpret a menu key as Send or a change to the draft.
+    if (this.plusOpen() && this.wideWriter()) {
+      if (event.key === 'Escape') return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return;
+      this.overlay.closeMenu(null);
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        return;
+      }
+    }
     if (event.key === 'Enter') {
       if (event.isComposing || event.keyCode === 229) return;
       const mod = event.metaKey || event.ctrlKey;
@@ -1513,6 +1526,9 @@ export class ChatComposer implements ClaudeSheetHost {
    * with the focus nowhere in particular, as MailOverlay gives it back to the element that had it.
    */
   private async menuFrom(request: MailMenuRequest, event?: MouseEvent): Promise<string | null> {
+    // Blurring here would switch MailViewport to its keyboard-free height,
+    // displacing both the anchor and Send before the OS keyboard has moved.
+    if (this.wideWriter()) return this.overlay.menu({ ...request, writer: this.host.nativeElement });
     const field = this.field()?.nativeElement;
     const lent = !!field && !!event && event.detail > 0 && document.activeElement === field;
     this.lending = lent;
@@ -1705,6 +1721,10 @@ export class ChatComposer implements ClaudeSheetHost {
 
   goPressed(event?: MouseEvent): void {
     const go = this.go();
+    if (this.plusOpen() && this.wideWriter() && go !== 'claude') {
+      this.overlay.closeMenu(null);
+      return;
+    }
     if (go === 'send') this.sendNow();
     /* The second press of a double-click (or tap) on Send lands on the button that just turned to Claude's sparkle: it
        asks Claude nothing. A press that means it comes a moment later. */
@@ -1818,6 +1838,7 @@ export class ChatComposer implements ClaudeSheetHost {
    */
   async openClaude(anchor: Element | null, event?: MouseEvent): Promise<void> {
     if (this.claudeRef || this.claudeOpen() || !this.ai() || !this.targetSubject() || this.busy() !== null) return;
+    if (this.plusOpen() && this.wideWriter()) this.overlay.closeMenu(null);
     /* The sheet's chunk (the first time) and the server's choices come first; claudeOpen keeps a second press out meanwhile. */
     const thread = this.targetSubject()!.threadId;
     const version = this.version;

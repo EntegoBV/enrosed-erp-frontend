@@ -139,7 +139,8 @@ app-mail-app[data-layout=duo-side] :is(.mn__places,.mn__foot,.mn__brand){flex-sh
 :root[data-side-strip] app-mail-app.is-kb[data-layout=compact] .ml-stripacts::before,:root[data-side-strip] app-mail-app .mf-chat:has(app-chat-reader) .ml-stripacts::before{display:none}
 :root[data-side-strip] app-mail-app.is-kb .ml-stripacts .ml-si__foot{display:none}
 :root[data-side-strip] app-mail-app:has(app-writer-sheet) .ml-stripacts>*{visibility:hidden}
-:root[data-side-strip] app-mail-app:not([data-hosted]):has(.mf-list .ml-head.is-collapsed) app-mail-nav::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:-24px;
+/* Only a single pane's title reaches the strip. A split rail starts below the system controls. */
+:root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1']:has(.mf-list .ml-head.is-collapsed) app-mail-nav::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:-24px;
   height:calc(var(--safe-t) + var(--em-sz-list-header));box-sizing:border-box;pointer-events:none;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);
   backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}
 :root{--ml-sb-l:90px;--ml-sb-r:110px}

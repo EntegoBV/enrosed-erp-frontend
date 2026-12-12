@@ -34,6 +34,8 @@ export interface MailMenuRequest {
   /** Which edge of the anchor the menu lines up with; by default the one nearer the window's middle. */
   align?: 'start' | 'end';
   side?: 'below' | 'above';
+  /** The wide reply sheet keeps its keyboard, selection and own actions while this menu floats over it. */
+  writer?: HTMLElement;
   /** An element lifted out of the dimmed rest while the menu is open (a bubble on touch: `.is-lifted`). */
   lift?: Element | null;
   /** Touch quick actions: a capsule of up to five 40 px buttons above the anchor (web-architecture 4.9). */
@@ -250,7 +252,7 @@ interface MenuRow {
         </div>
       }
       <div class="mx-menu" #menu role="menu" tabindex="-1" data-kit-overlay [attr.aria-label]="open.request.title || null" [class.is-touch]="open.touch"
-           (keydown)="menuKey($event, 0)">
+           (mousedown)="open.request.writer && $event.preventDefault()" (keydown)="menuKey($event, 0)">
         @if (swapped(); as parent) {
           <button class="mx-menu__item mx-menu__back" type="button" role="menuitem" tabindex="-1" (click)="unswap()" (pointerenter)="hover($event)">
             <app-mail-icon name="back" [size]="18" /><span class="mx-menu__label">{{ parent.label }}</span></button>
@@ -328,13 +330,26 @@ export class MailOverlays {
     /* The menu, its tray, its spotlight and its flyout stand against their anchors once they are drawn. */
     let shown: number | null = null;
     afterRenderEffect({
-      write: () => {
+      write: (onCleanup) => {
         const open = this.overlay.openMenu();
         this.swapped();
         this.flyout();
         const fresh = open !== null && open.id !== shown;
         shown = open?.id ?? null;
         if (open) this.placeMenu(open, fresh);
+        const writer = open?.request.writer;
+        if (!open || !writer) return;
+        // MailViewport applies keyboard changes after the browser event. Follow
+        // the resulting boxes, including height-only resizes with the menu up.
+        const observer = new ResizeObserver(() => {
+          if (this.overlay.openMenu() !== open) return;
+          if (!writer.isConnected || !writer.offsetHeight || this.layout.state() !== 'duo-side') {
+            this.overlay.closeMenu(null);
+          } else this.placeMenu(open, false);
+        });
+        observer.observe(this.host.nativeElement);
+        observer.observe(writer);
+        onCleanup(() => observer.disconnect());
       },
     });
     afterRenderEffect({
@@ -398,8 +413,9 @@ export class MailOverlays {
   hover(event: PointerEvent, item?: MailMenuItem): void {
     if (event.pointerType !== 'mouse') return;
     const button = event.currentTarget as HTMLElement;
-    if (!(button as HTMLButtonElement).disabled) button.focus({ preventScroll: true });
     const open = this.overlay.openMenu();
+    if (open?.request.writer?.contains(document.activeElement)) return;
+    if (!(button as HTMLButtonElement).disabled) button.focus({ preventScroll: true });
     if (!open || open.touch || !item) return;
     if (item.children?.length) {
       if (this.flyout()?.id !== item.id) this.flownAt = performance.now();
@@ -471,6 +487,11 @@ export class MailOverlays {
 
   /** Esc closes the newest layer (a flyout, swapped rows, the menu, the top sheet); it goes no further. */
   onKey(event: KeyboardEvent): void {
+    const writer = this.overlay.openMenu()?.request.writer;
+    if (writer?.contains(document.activeElement) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      this.menuKey(event, 0);
+      return;
+    }
     if (event.key !== 'Escape' || !this.overlay.anyOpen()) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -487,7 +508,8 @@ export class MailOverlays {
 
   /** A turn or a fold: a menu's place is gone with it. */
   onResize(): void {
-    if (this.overlay.openMenu()) this.overlay.closeMenu(null);
+    const open = this.overlay.openMenu();
+    if (open && !open.request.writer) this.overlay.closeMenu(null);
   }
 
   /* ------------------------------------------------------------ a half sheet follows the finger down */
@@ -528,6 +550,12 @@ export class MailOverlays {
   }
 
   private focusSoon(level: 0 | 1, index: number): void {
+    if (this.overlay.openMenu()?.request.writer?.contains(document.activeElement)) {
+      // The touch submenu reuses the same scrolling card. Show its Back row
+      // even when the previous set of actions was scrolled to its last row.
+      this.host.nativeElement.querySelector<HTMLElement>('.mx-menu')?.scrollTo(0, 0);
+      return;
+    }
     requestAnimationFrame(() => this.items(level)[index]?.focus({ preventScroll: true }));
   }
 
@@ -582,14 +610,34 @@ export class MailOverlays {
     const anchorElement = open.request.anchor instanceof Element ? open.request.anchor : null;
     const { box, left: minX, right: maxX } = this.bounds(anchorElement);
     const at = this.anchorRect(open.request.anchor, box);
+    const writer = open.request.writer;
+    const inset = writer ? parseFloat(getComputedStyle(root).getPropertyValue('--safe-t')) || 0 : this.hostInsets().top;
+    const top = 8 + inset;
+    if (writer) {
+      // Prefer a scrollable card ending just above +. If the anchor is
+      // unusually high the existing collision logic can flip it below.
+      const room = Math.floor(Math.max(at.top - top - 6, box.height - 8 - at.bottom - 6, 0));
+      menu.style.maxHeight = `min(${room}px, 7 * var(--em-sz-menu-item) + 12px)`;
+      if (fresh) menu.scrollTop = 0;
+      // Keep the existing AI shortcut independently tappable if available.
+      // The rest of the scrim (especially over Send) still eats outside taps.
+      const scrim = root.querySelector<HTMLElement>('.mx-scrim');
+      const shortcut = writer.querySelector('.mc__spark-in:enabled, .mc__go[data-go="claude"]');
+      if (scrim && shortcut) {
+        const { left, right, top, bottom } = this.anchorRect(shortcut, box);
+        scrim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+          ${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`;
+      } else scrim?.style.removeProperty('clip-path');
+    } else {
+      menu.style.removeProperty('max-height');
+      root.querySelector<HTMLElement>('.mx-scrim')?.style.removeProperty('clip-path');
+    }
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
     const pointLike = !anchorElement;
     const align = open.request.align ?? (pointLike ? 'start' : (at.left + at.right) / 2 > (minX + maxX) / 2 ? 'end' : 'start');
     let x = align === 'end' ? at.right - width : at.left;
     x = Math.min(Math.max(x, minX), Math.max(minX, maxX - width));
-    /* The highest a menu or the tray may start: 8 under the layer's top, inside the native app 8 under its bar. */
-    const top = 8 + this.hostInsets().top;
     /* The touch tray (4.9): 8 above the lifted element; a menu that has no room under the element goes above the tray. */
     const tray = root.querySelector<HTMLElement>('.mx-tray');
     let trayTop: number | null = null;
@@ -647,7 +695,7 @@ export class MailOverlays {
     if (fresh) {
       /* The first row takes the focus only for a keyboard opening (Enter or Space on the button); a click focuses the card. */
       if (open.keys) this.items(0)[0]?.focus({ preventScroll: true });
-      else menu.focus({ preventScroll: true });
+      else if (!writer?.contains(document.activeElement)) menu.focus({ preventScroll: true });
     }
   }
 
