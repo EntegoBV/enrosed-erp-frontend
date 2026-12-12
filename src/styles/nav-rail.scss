@@ -261,21 +261,26 @@
   }
 }
 
-/* Hybrid occupies the header's existing action slot, within the safe canvas. */
+/* Use one lane inside the web viewport. The shell still owns the system
+   insets, including in dialogs, and the bottom tabs span the usable width. */
+:root[data-duo-hybrid] { --hybrid-lane: clamp(48px, 13vw, 50px); }
 :root[data-duo-hybrid] .shell:not(.shell--bare) {
   --hybrid-edge: 2px;
+  > .main:has(:is(app-purchase-view, app-purchase-editor, app-sales-view, app-sales-editor, app-product-view, app-product-editor) app-hybrid-actions) {
+    padding-right: calc(var(--safe-r) + var(--hybrid-lane));
+    :is(.appbar, .ios-nav, .product-mobile-header)::before {
+      right: calc(-1 * (var(--safe-r) + var(--hybrid-lane)));
+    }
+  }
   :is(.appbar, .ios-nav):has(app-hybrid-actions) {
-    padding-right: var(--hybrid-action-inset, 6px);
-    /* A title and commands are visible before the large heading collapses.
-       Keep the scrolled figures legible even if Safari drops the blur. */
+    /* Keep the scrolled figures legible even if Safari drops the blur. */
     &::before { opacity: 1; background: var(--hybrid-header-paint, color-mix(in srgb, var(--bg) 97%, transparent)); }
   }
   /* The sticky order dock normally paints above the sticky header. A sheet
      opened from its action slot must also cover the dock and trap taps. */
   .ios-nav:has(app-hybrid-actions app-context-menu) { z-index: 100; }
   #product-editor-workspace .product-mobile-header:has(app-hybrid-actions) {
-    padding-right: 6px;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     .product-mobile-title { justify-items: start; text-align: left; }
   }
 }

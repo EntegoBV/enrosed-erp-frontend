@@ -89,6 +89,29 @@ app-mail-app.mail--desk app-inbox-chat .mt-scroll { -webkit-mask: var(--mt-edge)
 app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
 app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
 
+/* The frame has already removed WebKit's side insets. Only the transcript and its own controls
+   need a lane beside the rail. The header, writer and reader keep the full usable width. */
+:root[data-duo-hybrid] {
+  app-inbox-chat .mt:has(> app-hybrid-actions) {
+    > :is(.mt-scroll, .mt-quiet, .mt-foot) { right: var(--hybrid-lane); }
+    /* Keep a place for the jump button above + even before it appears. Scrolling must not
+       shift Back or put a button over a message. The measured composer height includes safe-b. */
+    > .mt-jump { right: calc((var(--hybrid-lane) - var(--em-sz-jump)) / 2); }
+    > app-hybrid-actions {
+      z-index: 4;
+      --hybrid-above: calc(var(--mc-h, 56px) - var(--safe-b) + var(--em-sz-jump) + 22px);
+    }
+    /* Preserve message wrapping and scroll position while the writer covers the lane. */
+    &:has(> app-chat-composer.is-writer) > app-hybrid-actions { display: none; }
+  }
+  /* A moving pane becomes a containing block for fixed controls until its push settles. */
+  app-mail-frame:is(.is-moving, .is-dragging, .is-releasing) app-inbox-chat app-hybrid-actions { visibility: hidden; }
+  app-mail-app:has(app-inbox-chat app-hybrid-actions) app-mail-overlays {
+    left: var(--safe-l);
+    right: var(--safe-r);
+  }
+}
+
 /* On the open Duo the closed writer is a single corner button. Reserve room beside the messages for
    it and the jump button. Keep this width while writing so opening a draft doesn't rewrap the thread. */
 app-mail-app[data-layout='duo-side']:not(.mail--desk) {

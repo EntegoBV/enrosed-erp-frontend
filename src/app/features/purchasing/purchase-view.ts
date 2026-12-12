@@ -692,9 +692,14 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           </section>
         </div>
 
-        <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties">
+        <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties"
+             [class.mpo-dock--receive]="hybrid() && readStep() === 'ONTVANGEN'">
           @if (!inlineStep && readStep(); as step) {
-            <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)">{{ stepLabel(step, costsApplied(), true) }}</button>
+            <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)"
+                    [attr.aria-haspopup]="step === 'ONTVANGEN' ? 'dialog' : null">
+              @if (hybrid() && step === 'ONTVANGEN') { <app-icon name="stock" [size]="17" /> }
+              {{ stepLabel(step, costsApplied(), true) }}
+            </button>
           }
         </nav>
       </div>
@@ -890,6 +895,41 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--later,.ios-cell__sub.mpo-moved--later{color:var(--warn);font-weight:650}
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--earlier,.ios-cell__sub.mpo-moved--earlier{color:var(--ok);font-weight:650}
     .mpo-stale{margin:0 16px 14px}.mpo-stale__link{color:inherit;font-weight:700;white-space:nowrap}
+    /* A sticky button stays in the flow at the end of each tab. The shell
+       already excludes the side insets, even when WebKit reports a strip. */
+    @media screen {
+      .mpo-phone--view:has(> .mpo-dock--receive) {
+        --hybrid-above: calc(var(--receive-lift) + 52px);
+        padding-bottom: calc(var(--safe-b) + var(--receive-lift));
+      }
+      .mpo-phone--view .mpo-dock.mpo-dock--receive {
+        bottom: calc(var(--safe-b) + var(--receive-lift));
+        width: fit-content; max-width: calc(100% - 20px);
+        margin: 0 calc(10px - var(--hybrid-lane)) 0 auto; padding: 0; border: 0;
+        background: transparent;
+      }
+      .mpo-phone--view .mpo-dock--receive .btn {
+        min-height: 44px; padding: 9px 16px; gap: 7px; border-radius: 999px;
+        font-size: 14px; font-weight: 650;
+        box-shadow: inset 0 1px #ffffff30, 0 2px 6px #28061924, 0 7px 18px #28061926;
+      }
+      .mpo-phone--view .mpo-dock--receive .btn:focus-visible { outline-color: white; }
+      .mpo-phone--view:has(app-hybrid-actions) {
+        --ios-inset: 10px;
+        --order-edge: 10px;
+        .mpo-summary { padding: 10px; margin-bottom: 0; }
+        .mpo-summary__title { font-size: 19px; margin-top: 4px; }
+        .mpo-summary__sub { white-space: normal; overflow-wrap: anywhere; }
+        .mpo-progress { margin: 8px 0; gap: 4px; }
+        .mpo-tiles { margin-top: 8px; gap: 6px; }
+        .mpo-tile { padding: 8px; border-radius: 12px; }
+        .mpo-tile__value { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
+        .mpo-tile__chev { top: 8px; right: 5px; }
+        .mpo-head { margin: 0 10px 10px; }
+        .mpo-fill { padding: 12px; }
+        .mpo-pane { padding-top: 6px; }
+      }
+    }
   `,
 })
 export class PurchaseView {

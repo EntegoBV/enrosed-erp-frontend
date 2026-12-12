@@ -67,7 +67,8 @@ import { FilesInspector } from './files-inspector';
         </app-ios-nav>
         <app-files-inspector layout="screen" />
       } @else {
-        <app-ios-nav #listNav [title]="navTitle()" [backLabel]="c.picking() || hybrid() ? null : isRoot() ? rootBackLabel() : ''"
+        <app-ios-nav #listNav [title]="navTitle()" [inlineDuo]="hybrid() && !c.picking()"
+                     [backLabel]="c.picking() || hybrid() ? null : isRoot() ? rootBackLabel() : ''"
                      [backUrl]="isRoot() ? ret.phoneUrl() : null"
                      [backAriaLabel]="isRoot() ? 'Terug naar ' + ret.label() : 'Terug naar ' + c.parentTitle()" (back)="c.goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">

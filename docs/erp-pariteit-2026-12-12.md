@@ -174,3 +174,12 @@ De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo 
 | Concept | Tekst bleef staan bij wisselen via portret en gesloten terug naar open landschap en na sluiten en opnieuw openen van het schrijfvenster. Geen mail verstuurd. |
 | Start en hervatten | WebKit met gesimuleerde standalone-indicatie op /mail koos mail.webmanifest. Bij het eerste zichtbare appvlak en na laden was de onderrand y=610 van 610 px. In Chrome bleef het gesprek bruikbaar na gesimuleerd bevriezen, hervatten en draaien. Geen installatie of hardwareclaim. |
 | Desktop | Bij 1280 × 800 van zes naar acht volledige rijen, bij 1440 × 900 van zeven naar tien. Zelfde lijst en filterpositie, twee regels tekstvoorbeeld, vaste schrijver met afzender. Shift+Tab hield de rij in beeld onder de filters van 44 px. |
+
+### Hybride · gesloten Duo met verticale acties (basis 84d77163)
+
+| Onderdeel | Controle met demogegevens |
+| --- | --- |
+| Inkoop, Producten en Verkoop | Document en editor hebben een eigen verticale zijbalk voor contextacties. Bij 382 px en bij 466 px met 84 px gereserveerd bleef 332 px over voor de inhoud. Acties van 44 × 44 px staan binnen de rand. De hoofdtabs blijven onderaan op schermen met een dock. |
+| Inkoop → Producten | Bij een vertrokken demo-order opent de zwevende knop de bestaande vraag ‘Container ontvangen?’. Alleen Annuleren uitgevoerd. Het laatste product bleef na het uitklappen van de hoofdtabs 22 px boven de actie. De productregel en het menu konden open en dicht. Ook bekeken bij 382 × 428 en lichte weergave met 22 px onderinzet. |
+| Documenten, Media en Mail | Rechteracties gecontroleerd in de bestandslijsten en in een chat. De selectie- en schrijfmodus behouden hun eigen bediening. |
+| Afbakening | Browserprofielen in Chrome met een gesimuleerde schermmaat en veilige insets. Gewone iPhone, Duo-indeling, open Duo en desktop houden de bestaande bediening. Fysieke toetsing van de camera, systeemstrook en gebaren blijft open. |

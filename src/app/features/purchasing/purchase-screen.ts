@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, afterEveryRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, afterEveryRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Ui } from '../../shared/ui';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -31,6 +31,9 @@ import type { PhoneTab } from './purchase-phone-model';
  */
 @Component({
   selector: 'app-purchase-screen',
+  // Both phone routes share these rules, including the surrounding shell's dock.
+  encapsulation: ViewEncapsulation.None,
+  styleUrls: ['../../../styles/_purchase-navigation.scss', '../../../styles/_purchase-closed.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PurchaseDesk, PurchaseEditor, PurchaseView],
   template: `

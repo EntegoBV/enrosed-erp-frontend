@@ -97,6 +97,17 @@
   }
 }
 
+/* The shell already accounts for the system strip. Keep the dock, sheets and Quick Look on the
+   full safe canvas. Picking removes the rail and automatically returns its space to the list. */
+:root[data-duo-hybrid] #files-workspace .files-phone:has(app-hybrid-actions) {
+  --ios-inset: 12px;
+  padding-inline-end: var(--hybrid-lane);
+  /* The title sits entirely above the rail. Keep the sticky glass continuous while scrolling. */
+  .ios-nav { margin-inline-end: calc(-1 * var(--hybrid-lane)); }
+  .ios-subbar::before { right: calc(-1 * (var(--hybrid-lane) + var(--safe-r))); pointer-events: none; }
+  .files-phone__subbar { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* The wide phone: tiles of a hand's width instead of three blown-up thumbnails (four at 669, four to five in the column). */
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) {
   app-files-page#files-workspace .files-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }

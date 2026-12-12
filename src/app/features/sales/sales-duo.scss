@@ -15,21 +15,17 @@
        sticky boundary. Only the hero adds depth further down the page. */
     --quote-wash: linear-gradient(90deg, #490522, #6e1134 72%, #76183a);
     --hybrid-header-paint: var(--quote-wash);
-    --hybrid-action-inset: var(--hybrid-edge);
     .appbar:has(app-hybrid-actions) {
       &::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
-      .appbar__title, .commands { color: #fff; }
-      .commands {
-        --glass-sheen: linear-gradient(160deg, #ffffff1f, #ffffff08);
-        --glass-bg-strong: #36071966;
-        --glass-highlight: inset 0 0 0 1px #ffffff38;
-        --action: #ffffff33;
-        --rose-dark: #fff;
-      }
+      .appbar__title { color: #fff; }
     }
     .sales-hero__identity { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-    /* A document can have just one extra action, now in the header. */
+    /* A document can have just one extra action, now on the rail. */
     .manage-more:not(:has(.manage-actions > *)) { display: none; }
+    .line-facts strong, .sales-line__copy strong, .purchase-model__copy > strong {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
 
     /* Only Hybrid keeps an app bar above the phone document. Join both
        surfaces edge to edge so scrolled text cannot show between them. */
@@ -47,7 +43,6 @@
       -webkit-backdrop-filter: none;
       button { min-height: 44px; padding-block: 3px; border-radius: 12px; }
       button:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
-      .workflow-nav__copy { max-width: 100%; }
       .workflow-nav__copy small { opacity: 1; }
       .workflow-nav__active { background: var(--rose-soft); box-shadow: none; }
     }
@@ -71,8 +66,70 @@
   }
   @media (max-width: 500px) {
     :root[data-duo-hybrid] app-sales-view .sales-view-page .sales-hero {
+      /* Match the header paint. Only the background crosses the action
+         lane and WebKit inset, the quote itself stays in the column. */
+      margin-right: calc(-12px - var(--safe-r) - var(--hybrid-lane));
+      padding-right: calc(16px + var(--safe-r) + var(--hybrid-lane));
       padding-top: 10px;
       background: linear-gradient(transparent, #47041c52 95%), var(--hybrid-header-paint);
+    }
+  }
+
+  :root[data-duo-hybrid] {
+    :is(app-sales-view, app-sales-editor) .workflow-nav__copy {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 100%;
+      b { max-width: 100%; line-height: 1.15; }
+    }
+
+    app-sales-editor {
+      .quote-hero__facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); }
+      .po-family__identity > strong, .order-line__identity h3 {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .order-line__head, .order-line__link { gap: 6px; }
+      .order-line__photo { width: 40px; height: 40px; }
+      .order-line__index { overflow-wrap: anywhere; }
+      .line-fields .field:nth-child(3) { grid-column: 1 / -1; }
+      /* This step control is fixed to the viewport, unlike the form. It
+         must stop before the rail, also when the final action wraps. */
+      .sales-mobile-dock.erp-workspace__mobile-dock {
+        right: calc(var(--safe-r) + var(--hybrid-lane) + 10px);
+        .btn { flex: 0 1 auto; min-width: 0; white-space: normal; }
+        button { min-width: 44px; min-height: 44px; }
+      }
+      .workflow-content :focus {
+        scroll-margin-block: calc(var(--appbar-h) + 84px) calc(var(--safe-b) + 104px);
+      }
+    }
+  }
+
+  /* Both folded layouts place a narrower document next to a rail. Size
+     the summary and paired fields for that space, including when WebKit
+     reports a wider viewport that contains the system strip. */
+  :root:is([data-duo-closed], [data-duo-hybrid]) {
+    app-sales-view .sales-hero {
+      .hero-facts strong, .hero-details b { white-space: normal; overflow-wrap: anywhere; }
+      .hero-facts :is(small, span), .hero-details small { color: rgb(255 255 255 / 79%); }
+      .hero-stepper { padding-inline: 6px; }
+      .hero-stepper .stepper__label { font-size: 10px; letter-spacing: -.02em; }
+      .hero-stepper .stepper__step:not(.stepper__step--done, .stepper__step--now) .stepper__label { color: rgb(255 255 255 / 75%); }
+      .hero-stepper .stepper__step:is(.stepper__step--done, .stepper__step--now) .stepper__dot { color: #550c2b; }
+    }
+    app-sales-editor {
+      .quote-hero__top { gap: 8px; padding: 12px; flex-wrap: wrap; }
+      .quote-hero__top > div:first-child { flex-basis: 130px; }
+      .history-button { max-width: 100%; flex-wrap: wrap; }
+      .quote-hero__customer, .quote-hero__meta { overflow-wrap: anywhere; }
+      .quote-hero__customer { font-size: 20px; }
+      .hero-fact { padding: 9px 5px; }
+      .hero-fact__label { letter-spacing: .025em; overflow-wrap: anywhere; }
+      .hero-fact strong { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+      .hero-fact > span, .quote-hero__eyebrow { color: rgb(255 255 255 / 78%); }
+      .field-duo, .line-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .section-heading > div { min-width: 0; }
+      .section-heading p { max-width: 100%; white-space: normal; }
     }
   }
 
@@ -99,12 +156,6 @@
         min-width: 44px; min-height: 44px; padding-inline: 9px;
       }
       .sales-hero__identity { max-width: 100%; overflow-wrap: anywhere; }
-      .hero-facts strong, .hero-details b { white-space: normal; overflow-wrap: anywhere; }
-      .hero-facts :is(small, span), .hero-details small { color: rgb(255 255 255 / 79%); }
-      .hero-stepper { padding-inline: 6px; }
-      .hero-stepper .stepper__label { font-size: 10px; letter-spacing: -.02em; }
-      .hero-stepper .stepper__step:not(.stepper__step--done, .stepper__step--now) .stepper__label { color: rgb(255 255 255 / 75%); }
-      .hero-stepper .stepper__step:is(.stepper__step--done, .stepper__step--now) .stepper__dot { color: #550c2b; }
     }
     /* For a drawable strip, keep the full burgundy wash. A light theme
        needs a brighter end of the gradient behind dark status glyphs. */
@@ -265,18 +316,6 @@
         font-size: 12px; line-height: 1.15; white-space: normal;
       }
       .quote-header-button--send svg { width: 18px; height: 18px; }
-      .quote-hero__top { gap: 8px; padding: 12px; flex-wrap: wrap; }
-      .quote-hero__top > div:first-child { flex-basis: 130px; }
-      .history-button { max-width: 100%; flex-wrap: wrap; }
-      .quote-hero__customer, .quote-hero__meta { overflow-wrap: anywhere; }
-      .quote-hero__customer { font-size: 20px; }
-      .hero-fact { padding: 9px 5px; }
-      .hero-fact__label { letter-spacing: .025em; overflow-wrap: anywhere; }
-      .hero-fact strong { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
-      .hero-fact > span, .quote-hero__eyebrow { color: rgb(255 255 255 / 78%); }
-      .field-duo, .line-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .section-heading > div { min-width: 0; }
-      .section-heading p { max-width: 100%; white-space: normal; }
     }
 
     &[data-side-strip='right'] app-sales-editor:not(.sales-viewport-tight) {

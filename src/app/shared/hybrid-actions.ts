@@ -5,25 +5,34 @@ import {
 import { ContextMenu, type ContextMenuItem } from './context-menu';
 import { Icon } from './icon';
 
-/** Part of the existing phone header: the actions never float over the
- * document. Back and the primary command keep their place as the user reads. */
+/** The closed Duo's context lane. The page reserves its width, the system
+ * inset stays outside it, and the main tabs keep their own bottom row. */
 @Component({
   selector: 'app-hybrid-actions',
+  host: { 'data-fixed-bar': '' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, ContextMenu],
   template: `
     <div class="commands" role="group" [attr.aria-label]="title()">
-      @for (item of direct(); track item.id) {
-        <button type="button" [attr.aria-label]="item.label" [title]="item.label" [disabled]="item.disabled"
-                [attr.aria-haspopup]="item.iconName === 'more' ? 'dialog' : null"
-                [class.primary]="item.id === primary() && !item.disabled" (click)="choose(item)">
-          <app-icon [name]="item.iconName || 'more'" [size]="20" />
+      @if (back(); as item) {
+        <button type="button" class="back" [attr.aria-label]="item.label" [title]="item.label"
+                [disabled]="item.disabled" (click)="choose(item)">
+          <app-icon [name]="item.iconName || 'chevron-left'" [size]="21" />
         </button>
       }
-      @if (extra().length) {
-        <button type="button" aria-label="Meer acties" title="Meer acties" aria-haspopup="dialog"
-                [attr.aria-expanded]="menu()" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
-      }
+      <div class="tools">
+        @for (item of commands(); track item.id) {
+          <button type="button" [attr.aria-label]="item.label" [title]="item.label" [disabled]="item.disabled"
+                  [attr.aria-haspopup]="item.iconName === 'more' ? 'dialog' : null"
+                  [class.primary]="item.id === primary() && !item.disabled" (click)="choose(item)">
+            <app-icon [name]="item.iconName || 'more'" [size]="20" />
+          </button>
+        }
+        @if (extra().length) {
+          <button type="button" aria-label="Meer acties" title="Meer acties" aria-haspopup="dialog"
+                  [attr.aria-expanded]="menu()" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
+        }
+      </div>
     </div>
     @if (menu() && extra().length) {
       <app-context-menu [title]="title()" [items]="extra()" variant="ios"
@@ -31,15 +40,26 @@ import { Icon } from './icon';
     }
   `,
   styles: `
-    :host { display: flex; flex: none; align-items: center; justify-self: end; }
-    .commands { display: flex; align-items: center; position: relative; isolation: isolate; color: var(--ink); }
-    .commands::before {
-      content: ''; position: absolute; z-index: -1; inset: 3px 0; border-radius: 22px;
-      background: var(--glass-sheen), var(--glass-bg-strong); box-shadow: var(--glass-highlight), 0 1px 5px #23041412;
+    :host {
+      --edge-b: max(calc(var(--safe-b) + var(--hybrid-above, 84px)), var(--keyboard, 0px));
+      --edge-t: max(calc(var(--safe-t) + var(--hybrid-below, 54px)), var(--pan, 0px));
+      display: block; position: fixed; z-index: 31;
+      right: env(safe-area-inset-right, 0px); bottom: var(--edge-b);
+      width: var(--hybrid-lane); color: var(--ink);
+    }
+    .commands {
+      display: flex; flex-direction: column; align-items: center; gap: 7px;
+      max-height: calc(100dvh - var(--edge-t) - var(--edge-b));
+      padding: 3px 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none;
+    }
+    .tools, .back {
+      flex: none; background: var(--glass-sheen), var(--glass-bg-strong);
+      border-radius: 24px; box-shadow: var(--glass-highlight), 0 1px 4px #23041420;
       -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
     }
+    .tools:empty { display: none; }
     button {
-      position: relative; display: grid; place-items: center; padding: 0; margin: 0;
+      position: relative; flex: none; isolation: isolate; display: grid; place-items: center; padding: 0; margin: 0;
       width: 44px; height: 44px; border: 0; border-radius: 22px; color: inherit;
       background: transparent; cursor: pointer; touch-action: manipulation;
     }
@@ -72,6 +92,9 @@ export class HybridActions {
     const slots = this.compact() && !this.attention() ? Math.min(3, this.limit()) : this.limit();
     return commands.slice(0, slots - Number(commands.length < all.length || all.length > slots));
   });
+  // Keep the command budget inclusive of Back, including while scrolling.
+  readonly back = computed(() => this.direct().find(item => item.id === 'back'));
+  readonly commands = computed(() => this.direct().filter(item => item.id !== 'back'));
   readonly extra = computed(() => this.items().filter(item => !this.direct().includes(item)));
 
   constructor() {
@@ -79,10 +102,23 @@ export class HybridActions {
     afterNextRender(() => {
       const doc = this.anchor.ownerDocument;
       const stop = new AbortController();
+      const win = doc.defaultView;
+      const viewport = win?.visualViewport;
+      if (win && viewport) {
+        const fit = () => {
+          const inset = win.innerHeight - viewport.offsetTop - viewport.height;
+          this.anchor.style.setProperty('--keyboard', Math.max(0, inset + 8) + 'px');
+          this.anchor.style.setProperty('--pan', Math.max(0, viewport.offsetTop + 6) + 'px');
+        };
+        fit();
+        viewport.addEventListener('resize', fit, { signal: stop.signal });
+        viewport.addEventListener('scroll', fit, { signal: stop.signal });
+      }
       let from = 0;
       doc.addEventListener('scroll', () => {
         if (this.menu() || this.anchor.matches(':has(:focus-visible)')) return;
         const y = Math.max(0, doc.scrollingElement?.scrollTop ?? 0);
+        from = Math.min(from, doc.documentElement.scrollHeight - doc.documentElement.clientHeight);
         if (y <= 1 || y < from - 10) this.compact.set(false);
         else if (y > from + 16) this.compact.set(true);
         else return;
