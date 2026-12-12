@@ -36,7 +36,10 @@ app-mail-app[data-layout='duo-side'] {
     --mf-list-w: clamp(280px, (100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .35, 316px);
     --mf-list-guard: 0px;
   }
-  /* A reported physical division takes precedence in both states. Keep the gap empty. */
+  &:has(app-mail-chat-list:where(.ml-even)) {
+    --mf-list-w: calc((100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .5);
+  }
+  /* A reported physical division takes precedence in every state. Keep the gap empty. */
   @media (horizontal-viewport-segments: 2) {
     &:has(app-mail-chat-list) {
       --mf-left-edge: env(viewport-segment-right 0 0, var(--hinge-x));

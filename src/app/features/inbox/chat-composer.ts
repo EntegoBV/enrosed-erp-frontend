@@ -136,7 +136,7 @@ interface TrLine {
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [MailIcon, ComposerDetails, MountBar],
-  styleUrl: './composer/composer.scss',
+  styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
   host: {
     class: 'mc',
     '[class.is-busy]': 'busy() !== null',
@@ -159,6 +159,9 @@ interface TrLine {
       <app-mail-icon name="plus" [size]="22" />
     </button>
     <div class="mc__writer-head">
+      @if (wideWriter()) {
+        <span class="mc__conversation" [title]="sheetTitle()">{{ sheetTitle() }}</span>
+      }
       @if (from(); as current) {
         <label class="mc__from" [title]="current.email">
           Van
@@ -588,6 +591,7 @@ export class ChatComposer implements ClaudeSheetHost {
   /** The bar stands as a sheet over the whole width, from the keyboard up (folded Duo outside the app only). */
   readonly sheet = signal(false);
   readonly writerOpen = signal(false);
+  readonly wideWriter = computed(() => this.writerOpen() && !this.layout.hosted && this.layout.state() === 'duo-side');
   /** The writer sheet's own parts, once its lazy chunk is in. */
   readonly writerType = signal<Type<unknown> | null>(null);
   /** The translation or Claude line. */
@@ -683,7 +687,7 @@ export class ChatComposer implements ClaudeSheetHost {
      * --mc-lines-h), so with the keyboard up the recipients line stays as on the phone. Before, the four lines took the
      * room in the home-screen app (sheet room 141 px with the keyboard) and "Aan … · cc …" gave way.
      */
-    const text = this.sheet() ? COMPOSER_ROW : this.textHeight();
+    const text = this.sheet() || this.wideWriter() ? COMPOSER_ROW : this.textHeight();
     const budget = this.cap() - text - (this.isNew() && !this.sheet() ? line + gap : 0);
     /* The lines give way in `order` (the files first fold to one line, last they go) until at most `most` fit. */
     const fit = (most: number, order: readonly Accessory[]): { shown: Accessory[]; foldFiles: boolean } => {
@@ -850,6 +854,22 @@ export class ChatComposer implements ClaudeSheetHost {
         const inSight = this.layout.panes() === 2 || this.layout.front() === 'main';
         this.ui.toast(back.message, back.code === 'CANCELLED' ? 'ok' : 'err', inSight ? undefined : { label: 'Openen', run: () => this.store.openChat(back.entry.key) });
         if (back.details && inSight) afterNextRender(() => this.openDetails(), { injector: this.injector });
+      });
+    });
+    // Both scrollers need the actual height of this one writer, including when a
+    // file or reply line appears. Release the list's end stop on close or fold.
+    effect(onCleanup => {
+      if (!this.wideWriter()) return;
+      const bar = this.host.nativeElement;
+      const frame = bar.closest<HTMLElement>('app-mail-frame');
+      if (!frame) return;
+      const size = new ResizeObserver(() => {
+        frame.style.setProperty('--mf-writer-h', `${bar.offsetHeight}px`);
+      });
+      size.observe(bar);
+      onCleanup(() => {
+        size.disconnect();
+        frame.style.removeProperty('--mf-writer-h');
       });
     });
     /* The field's cap and the text's own height, read off the drawn row: the accessory lines give way when the room in

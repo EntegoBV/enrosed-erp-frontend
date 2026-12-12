@@ -42,6 +42,7 @@
     <ng-container *ngTemplateOutlet="searchBox" />
   } @else if (searchOpen()) {
     <div class="ml-head__row ml-head__row--search">
+      <ng-container *ngTemplateOutlet="splitToggle" />
       <ng-container *ngTemplateOutlet="searchBox" />
       <button class="mu-btn mu-btn--quiet ml-head__cancel" type="button" (click)="closeSearch()">Annuleer</button>
     </div>
@@ -53,6 +54,7 @@
         <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Toon alleen' : 'Meer'" [class.is-on]="p.narrowed().length > 0"
                 (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
       }
+      <ng-container *ngTemplateOutlet="splitToggle" />
       <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
       <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
       @if (!meldingen) {
@@ -65,6 +67,18 @@
     </div>
   }
 </header>
+
+<ng-template #splitToggle>
+  @if (duoChat() !== null && !layout.hosted) {
+    <button class="mu-disc ml-split" type="button" aria-label="50/50, chatlijst en gesprek even breed" aria-controls="mail-rows"
+            [attr.aria-pressed]="equalPanes()" [class.is-on]="equalPanes()"
+            (pointerdown)="$event.preventDefault()"
+            [title]="equalPanes() ? 'Chatlijst smaller maken' : 'Chatlijst en gesprek even breed maken'" (click)="toggleSplit()">
+      <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="3" /><path d="M12 5v14" /></svg>
+      <span>50/50</span>
+    </button>
+  }
+</ng-template>
 
 <div class="ml-scroll mf-scroll" #scroller id="mail-rows" [class.is-swapping]="p.swapping()" [attr.aria-busy]="p.loading()" (keydown)="rowKey($event)">
   @if (layout.hosted && !p.beside()) {
@@ -190,7 +204,7 @@
   <div class="ml-search mu-field">
     <app-mail-icon name="search" [size]="16" />
     <!-- The list follows the words as they are typed (from 2 letters, 260 ms after the last key); ↓ ↑ walk the results. -->
-    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="p.searchHint()" aria-label="Zoek in de chats"
+    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="duoChat() !== null && !equalPanes() ? 'Zoeken' : p.searchHint()" aria-label="Zoek in de chats"
            role="combobox" aria-controls="mail-rows" [attr.aria-expanded]="p.searching()" [value]="p.query()" (input)="p.search($any($event.target).value)"
            (keydown)="searchKey($event)" />
     @if (p.query()) {

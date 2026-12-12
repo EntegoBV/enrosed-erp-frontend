@@ -183,3 +183,12 @@ De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo 
 | Inkoop → Producten | Bij een vertrokken demo-order opent de zwevende knop de bestaande vraag ‘Container ontvangen?’. Alleen Annuleren uitgevoerd. Het laatste product bleef na het uitklappen van de hoofdtabs 22 px boven de actie. De productregel en het menu konden open en dicht. Ook bekeken bij 382 × 428 en lichte weergave met 22 px onderinzet. |
 | Documenten, Media en Mail | Rechteracties gecontroleerd in de bestandslijsten en in een chat. De selectie- en schrijfmodus behouden hun eigen bediening. |
 | Afbakening | Browserprofielen in Chrome met een gesimuleerde schermmaat en veilige insets. Gewone iPhone, Duo-indeling, open Duo en desktop houden de bestaande bediening. Fysieke toetsing van de camera, systeemstrook en gebaren blijft open. |
+
+### Mail · open Duo in landschap (basis 99236447, TEST-build QYIS-HTGO)
+
+| Onderdeel | Controle met uitsluitend demogegevens |
+| --- | --- |
+| Chats → gesprek → + | Chrome 159 met zelfstandig venster nagebootst op 951 × 669 en 84 px rechterinzet. Het schrijfvenster groeide van 544 naar 847 van de 867 bruikbare pixels. Het eindigt 8 px boven de gemelde toetsenbordgrens. WebKit 27.2 op 867 × 610 met linkernavigatie gaf 783 px. Bij een gemelde fysieke schermscheiding blijft het invoerveld rechts van de vouw en is de breedteschakelaar verborgen. |
+| Toetsenbord sluiten | In de browsersimulatie bleef WebKit op de oude versie na sluiten en teruggaan bij een vastgelopen visualViewport op 310 van 610 px staan. Nu gebruiken beide panelen 610 px en de laatste rij eindigt op y=610. Bij vertraagd herstel zonder tweede resize en met focus en oude offset herstelde Chrome van 352 naar 669 px met het concept open. Beide sluitroutes herhaald met donker en licht. |
+| Lijstbreedte en concept | Eerste selectie 35/65, daarna 50/50 en terug met tik en toetsenbord. Zoekterm en zoekresultaat behouden. Lijst en gesprek keerden na twee wissels terug op dezelfde scrollposities. Eén editor met dezelfde 72 tekens en gekozen tweede demoafzender na sluiten, draaien, vouwen en terugkeren. Een tekst van 2990 tekens scrolde intern bij 212 px zichtbare hoogte. Lokale voorbeeldbijlage toegevoegd en verwijderd. Geen bericht verstuurd of AI-verzoek uitgevoerd. |
+| Afbakening | Desktop 1280 × 800 en 1440 × 900 behouden de vaste balk met afzender. De standen, insets, zelfstandige weergave en toetsenbordgrenzen zijn browserprofielen. Geen fysieke Duo, echte schermvouw, geïnstalleerde PWA of gesplitst iOS-toetsenbord in deze controle. |

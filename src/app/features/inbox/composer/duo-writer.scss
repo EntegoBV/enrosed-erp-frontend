@@ -1,0 +1,51 @@
+/* Keep the same textarea, selection and tools as the phone. Position the sheet
+   against MailViewport's visible lower edge, including a panned keyboard. */
+app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]) {
+  app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
+    position: fixed;
+    z-index: 8;
+    left: calc(var(--safe-l) + var(--mf-rail-w) + 10px);
+    right: calc(var(--safe-r) + 10px);
+    bottom: calc(100% - var(--mf-vvt, 0px) - var(--mf-vvh, 100%) + var(--mc-foot));
+    background: var(--em-glass-reading, var(--em-glass-fill));
+
+    .mc__conversation {
+      flex: 1 1 40%; min-width: 0; margin-left: 10px;
+      font: var(--em-fw-semibold) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
+      color: var(--em-c-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    .mc__from { max-width: 55%; }
+    /* A separate hit area for writing help, clear of the Send disc. */
+    .mc__spark-in { width: 44px; height: 44px; right: 48px; bottom: 0; }
+    .mc__text.has-globe { padding-right: 100px; }
+
+    /* 62px of chrome (sender, gap, padding and border). Allow a four-line
+       draft to yield to recipients, subject and files before the text scrolls. */
+    --mc-view: var(--mf-vvh, 100dvh);
+    --mc-room: clamp(44px, min(var(--mc-view) - var(--mc-foot) - var(--mt-head-h) - 92px, var(--mc-view) * .65 - 62px), 232px);
+    .mc__field { max-height: var(--mc-room); }
+    .mc__field:has(> .mc__subject) { --mc-subject-h: calc(var(--mc-acc) + 4px); }
+    .mc__text {
+      --mc-available: max(var(--em-sz-composer), var(--mc-room) - var(--mc-lines-h, 0px) - var(--mc-subject-h, 0px));
+      --mc-open-h: min(4 * var(--em-lh-body) + 2 * var(--mc-pad-y), var(--mc-available));
+      min-height: var(--mc-open-h); max-height: var(--mc-available);
+      transition: none;
+    }
+    /* A real display gap cannot carry a caret or a hit target. */
+    @media (horizontal-viewport-segments: 2) {
+      left: calc(var(--mf-right-edge, var(--hinge-x)) + var(--em-sz-duo-hinge-guard));
+    }
+  }
+
+  &:has(app-chat-composer.mc.is-writer) {
+    --mf-writer-foot: calc(var(--em-sz-composer-margin) + var(--safe-b));
+    &.is-kb { --mf-writer-foot: var(--em-sz-composer-margin); }
+    .mt-scroll {
+      --mc-h: clamp(0px, var(--mf-writer-h, 0px) + var(--mf-writer-foot),
+        var(--mf-vvh, 100dvh) - var(--mt-head-h) - var(--mt-quiet-h, 0px) - 18px);
+    }
+    @media not (horizontal-viewport-segments: 2) {
+      .ml-scroll { --ml-foot: calc(var(--mf-writer-h, 0px) + var(--mf-writer-foot) + 8px); }
+    }
+  }
+}

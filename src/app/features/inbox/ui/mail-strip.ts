@@ -98,6 +98,14 @@ app-mail-app.is-kb:not([data-hosted])[data-nav=tabs] app-mail-nav{visibility:hid
 :root[data-side-strip] app-mail-app .mn__label{display:block}
 :root[data-side-strip] app-mail-app .mn__item::after{content:none}
 :root[data-side-strip] app-mail-app .mn__count{box-shadow:none}
+/* A keyboard shortens both panes. Keep the first destination below the same
+   system reserve as ERP, with independent scrolling down to Settings. */
+app-mail-app[data-layout=duo-side] .mn{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+app-mail-app[data-layout=duo-side] :is(.mn__places,.mn__foot,.mn__brand){flex-shrink:0}
+:root[data-side-strip] app-mail-app[data-layout=duo-side]:not([data-hosted]) app-mail-nav{top:var(--rail-head,max(200px,30svh))}
+:root[data-side-strip] app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn{justify-content:flex-start;padding-top:4px}
+:root[data-side-strip] app-mail-app[data-layout=duo-side] .mn__places{margin-top:auto}
+:root[data-side-strip] app-mail-app[data-layout=duo-side].is-kb .mn__item{height:46px}
 :root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] :is(.mt-head__tools,.mt-head__back,app-chat-reader .rd-close,app-chat-reader .rd-acts){display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted])[data-status=ground]{background:var(--em-c-ground) var(--em-wallpaper) 0 0/var(--em-wallpaper-size)}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--ml-st-top:24px}

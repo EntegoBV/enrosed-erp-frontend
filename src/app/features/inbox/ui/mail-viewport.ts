@@ -5,8 +5,8 @@ import { typing } from '../../../core/platform/duo-canvas';
 
 /** A keyboard is at least this tall; less is a browser bar sliding in or out. */
 const KEYBOARD_PX = 80;
-/** iOS moves the visual viewport a moment after a field takes or loses the focus: look again then. */
-const FOCUS_LOOKS_MS = [120, 360];
+/** The last sample also follows DuoCanvas's 600 ms focus latch. No continuous polling. */
+const SETTLE_MS = [120, 360, 680];
 
 /**
  * A home-screen launch can report an old, shorter Safari visual viewport until
@@ -40,25 +40,34 @@ export class MailViewport {
     const write = (): void => {
       frame = 0;
       const inner = view.innerHeight;
-      const standalone = !box.hasAttribute('data-hosted') &&
+      const hosted = box.hasAttribute('data-hosted');
+      const standalone = !hosted &&
         (installed.matches || (view.navigator as Navigator & { standalone?: boolean }).standalone === true);
       // typing() is a Duo-only latch. Also handle ordinary iPhones and a focused
       // editor restored before our focus listeners were attached.
-      const editing = !!view.document.activeElement?.matches(
+      const field = view.document.activeElement;
+      const editing = !!field?.matches(
         'textarea,[contenteditable=true],input:not([type=checkbox],[type=radio],[type=button],[type=file],[type=submit],[type=range],[type=color])',
-      );
+      ) && !field.closest('[inert]');
       const zoomed = !!viewport && Math.abs(viewport.scale - 1) > .01;
-      const fill = standalone && !zoomed && !editing;
+      const side = !hosted && touch.matches && box.dataset['layout'] === 'duo-side';
       const height = viewport && viewport.height > 0 ? Math.min(viewport.height, inner) : inner;
-      const top = viewport ? Math.max(0, viewport.offsetTop) : 0;
-      if (!typing() && !editing) at = [view.innerWidth, inner];
-      const keyboard = touch.matches && !zoomed && !fill &&
+      if (!editing && (!typing() || at?.[0] !== view.innerWidth || inner > at[1])) at = [view.innerWidth, inner];
+      // A detached editor may leave both visualViewport readings frozen at the
+      // keyboard bounds. Return both panes to CSS at rest: fixed in the PWA,
+      // dynamic viewport units in Safari so the browser bars still take space.
+      const rest = !zoomed && !editing && (standalone || side);
+      const keyboard = touch.matches && !zoomed && !rest &&
         (inner - height >= KEYBOARD_PX || ((editing || typing()) && !!at && at[0] === view.innerWidth && at[1] - inner >= KEYBOARD_PX));
-      const now = fill ? 'fill' : `${Math.round(height * 100) / 100}|${Math.round(top * 100) / 100}|${keyboard}`;
+      // WebKit can restore height before offsetTop. A full-height, unzoomed
+      // viewport cannot still be panned down by the keyboard's old offset.
+      const offset = viewport ? Math.max(0, viewport.offsetTop) : 0;
+      const top = side && !zoomed && !keyboard ? Math.min(offset, inner - height) : offset;
+      const now = rest ? (standalone ? 'fill' : 'dynamic') : `${Math.round(height * 100) / 100}|${Math.round(top * 100) / 100}|${keyboard}`;
       if (now === last) return;
       last = now;
-      box.classList.toggle('mf-fill', fill);
-      if (fill) {
+      box.classList.toggle('mf-fill', rest && standalone);
+      if (rest) {
         box.style.removeProperty('--mf-vvh');
         box.style.removeProperty('--mf-vvt');
       } else {
@@ -75,7 +84,7 @@ export class MailViewport {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
       schedule();
-      for (const delay of FOCUS_LOOKS_MS) {
+      for (const delay of SETTLE_MS) {
         const timer = setTimeout(() => {
           timers.delete(timer);
           schedule();
@@ -85,9 +94,12 @@ export class MailViewport {
     };
     const stop = new AbortController();
     const options = { signal: stop.signal, passive: true };
-    viewport?.addEventListener('resize', schedule, options);
-    viewport?.addEventListener('scroll', schedule, options);
-    view.addEventListener('resize', schedule, options);
+    // Dismissing a split keyboard can keep a focused editor and deliver the
+    // last viewport event before the geometry actually settles.
+    const changed = touch.matches ? settle : schedule;
+    viewport?.addEventListener('resize', changed, options);
+    viewport?.addEventListener('scroll', changed, options);
+    view.addEventListener('resize', changed, options);
     view.addEventListener('orientationchange', settle, options);
     view.addEventListener('pageshow', settle, options);
     installed.addEventListener('change', settle, options);
@@ -96,10 +108,15 @@ export class MailViewport {
     }, options);
     view.document.addEventListener('focusin', settle, options);
     view.document.addEventListener('focusout', settle, options);
+    // A route change can remove the focused editor without a focusout. The
+    // shell reports main → list even when the two panes stay mounted.
+    const pane = touch.matches ? new MutationObserver(settle) : null;
+    pane?.observe(box, { attributeFilter: ['data-front', 'data-layout'] });
     write();
     settle();
     return () => {
       stop.abort();
+      pane?.disconnect();
       if (frame) view.cancelAnimationFrame(frame);
       for (const timer of timers) clearTimeout(timer);
       box.style.removeProperty('--mf-vvh');

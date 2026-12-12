@@ -448,7 +448,10 @@ export class ChatRows {
   selector: 'app-mail-chat-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { '[class.ml-reading]': 'duoChat() !== null' },
+  host: {
+    '[class.ml-reading]': 'duoChat() !== null',
+    '[class.ml-even]': 'duoChat() !== null && equalPanes()',
+  },
   imports: [NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows, SearchPanel],
   templateUrl: './chat-list.html',
   styleUrl: './list.scss',
@@ -621,6 +624,12 @@ export class ChatList {
   readonly compact = computed(() => this.layout.state() === 'compact');
   /** Only a selected chat narrows the Duo list. Keep the same rows, filters and search field mounted. */
   readonly duoChat = computed(() => this.layout.state() === 'duo-side' ? this.place().chatKey() : null);
+  /** Local to Chats. A turn or a different chat keeps the chosen split; a fresh visit starts with a wide reader. */
+  readonly equalPanes = signal(false);
+
+  toggleSplit(): void {
+    this.equalPanes.update(even => !even);
+  }
 
   /* ------------------------------------------------------------ view-models (6.2) */
 
@@ -886,6 +895,7 @@ export class ChatList {
       const row = this.chipRow()?.nativeElement;
       const place = this.place();
       this.duoChat();
+      this.equalPanes();
       place.show();
       this.store.summary();
       place.narrowed();

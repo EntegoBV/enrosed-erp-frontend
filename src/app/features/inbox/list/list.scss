@@ -58,6 +58,16 @@ app-mail-chat-list .ml-search__clear { position: relative; display: grid; place-
 /* Touch: the 28 px look keeps a 44 px hit. */
 app-mail-app:not(.mail--desk) app-mail-chat-list .ml-search__clear::after { content: ''; position: absolute; inset: -8px; }
 app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) { right: var(--mf-list-guard); }
+app-mail-chat-list .ml-head__row .ml-split {
+  align-content: center; grid-template-rows: 21px auto; border-radius: var(--em-r-tint);
+  font: var(--em-fw-semibold) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font);
+  &:focus-visible { outline-offset: -2px; }
+}
+/* Leave room for the query, clear and AI actions while searching in a narrow pane. */
+app-mail-chat-list .ml-head__row--search:has(.ml-split) .ml-search > app-mail-icon { display: none; }
+@media (horizontal-viewport-segments: 2) {
+  app-mail-chat-list .ml-head__row .ml-split { display: none; }
+}
 
 /* ---- the scroller: on touch it runs under the head (its top padding is the head); a floating tab bar keeps the last
    row above it; the large title (34 px in a 52 px row) scrolls away; the chips stick at the top */
