@@ -1,3 +1,4 @@
+import { SplitHandle } from '../../../shared/split-handle';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { MailLayout, type MailFront } from '../mail-layout';
 
@@ -31,6 +32,7 @@ const MOVE_MS = 340;
  */
 @Component({
   selector: 'app-mail-frame',
+  imports: [SplitHandle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: {
@@ -44,6 +46,9 @@ const MOVE_MS = 340;
     '[class.has-edge]': 'edge()',
   },
   template: `
+    @if (layout.panes() === 2 && span() === 'split' && layout.pointer() && !layout.hosted && !layout.state().startsWith('duo')) {
+      <app-split-handle side="left" [minimum]="312" [reserve]="drawer() && layout.drawer() === 'beside' ? 824 : 430" label="Breedte berichtenlijst" storage="mail" />
+    }
     <section class="mf-list" [attr.inert]="listHidden() ? '' : null" [attr.aria-hidden]="listHidden() ? 'true' : null"><ng-content select="[mfList]" /></section>
     <section class="mf-main" [attr.inert]="mainHidden() ? '' : null" [attr.aria-hidden]="mainHidden() ? 'true' : null"><ng-content select="[mfMain]" /></section>
     <aside class="mf-drawer" [attr.inert]="drawerHidden() ? '' : null" [attr.aria-hidden]="drawerHidden() ? 'true' : null"><ng-content select="[mfDrawer]" /></aside>

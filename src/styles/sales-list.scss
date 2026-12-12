@@ -59,14 +59,14 @@ app-sales-list .sl-tiles__end{display:flex;align-items:center;gap:8px;margin-lef
 
 /* ---- desk table: Document · Inhoud · Status · Betaling · Totaal · ⋯ (Offertes have no Betaling); numbers wrap, never cut */
 app-sales-list .sl-card{container:wk-pane/inline-size;--wk-sticky-top:var(--appbar-h,0px)}
-app-sales-list .sl-table{--wk-cols:minmax(240px,2.2fr) minmax(0,1.1fr) minmax(150px,1.2fr) minmax(0,1.3fr) 124px 32px}
-app-sales-list .sl-table--quotes{--wk-cols:minmax(260px,2.4fr) minmax(0,1.2fr) minmax(170px,1.5fr) 124px 32px}
+app-sales-list .sl-table{--wk-cols:minmax(240px,2.2fr) minmax(0,1.1fr) minmax(150px,1.2fr) minmax(0,1.3fr) 124px 64px}
+app-sales-list .sl-table--quotes{--wk-cols:minmax(260px,2.4fr) minmax(0,1.2fr) minmax(170px,1.5fr) 124px 64px}
 /* The folded Inhoud is hidden by default, BEFORE the container query: the same specificity later in the file would always win. */
 app-sales-list .sl-inhoud-inline{display:none}
 /* The Totaal track keeps its 124 px in the fold: 'TOTAAL EXCL. BTW' needs 121 (116 cut its 'T'). */
 @container wk-pane (max-width:859.98px){
-  app-sales-list .sl-table{--wk-cols:minmax(220px,2.3fr) minmax(150px,1.2fr) minmax(0,1.35fr) 124px 32px}
-  app-sales-list .sl-table--quotes{--wk-cols:minmax(220px,2.6fr) minmax(170px,1.6fr) 124px 32px}
+  app-sales-list .sl-table{--wk-cols:minmax(220px,2.3fr) minmax(150px,1.2fr) minmax(0,1.35fr) 124px 64px}
+  app-sales-list .sl-table--quotes{--wk-cols:minmax(220px,2.6fr) minmax(170px,1.6fr) 124px 64px}
   app-sales-list .sl-inhoud-inline{display:inline}
 }
 /* In the fold the Inhoud cell's two lines read as one: main · sub. */
@@ -78,7 +78,7 @@ app-sales-list .sl-inhoud-inline .sl-isep{display:inline}
 app-sales-list .sl-sec{position:static;min-height:34px}
 app-sales-list .sl-sec .wk-group__label{white-space:normal}
 app-sales-list .sl-sec__name{color:var(--ink);font-size:12.5px;font-weight:700;cursor:pointer}
-app-sales-list .sl-sec__money{margin-left:auto;padding-right:calc(32px + var(--wk-gap,12px));color:var(--ink-2);font-size:12.5px;font-variant-numeric:tabular-nums}
+app-sales-list .sl-sec__money{margin-left:auto;padding-right:calc(64px + var(--wk-gap,12px));color:var(--ink-2);font-size:12.5px;font-variant-numeric:tabular-nums}
 app-sales-list .sl-sec__money.sl-warn{color:var(--warn)}
 app-sales-list .sl-row{min-height:58px;align-items:center;row-gap:2px;color:var(--ink);text-decoration:none}
 app-sales-list .sl-cell{display:grid;align-content:center;justify-items:start;gap:2px;min-width:0;padding-block:9px}

@@ -2,7 +2,7 @@
  * The desk's app-level keyboard shortcuts and the Sneltoetsen list.
  *
  * App level owns three keys: '/' focuses the page's search, '?' opens the
- * list and ⌘K / Ctrl+K opens the question bar ("Vraag het je cijfers",
+ * list and ⌘K opens search, ⇧⌘K opens the question bar ("Vraag het je cijfers",
  * shared/ask-erp.ts; the workspaces too). Everything else (Esc, ⌘S, ⌥1–3, arrow keys in a
  * segmented control) already belongs to a screen; the list documents those,
  * it does not unify them. Kosten & bank and Documenten & media have their
@@ -35,7 +35,8 @@ export interface PageShortcutSet {
 export const GLOBAL_SHORTCUTS: readonly ShortcutRow[] = [
   { keys: ['/'], text: 'Zoeken op deze pagina' },
   { keys: ['?'], text: 'Deze lijst tonen' },
-  { keys: ['⌘', 'K'], text: 'Vraag het je cijfers (AI)' },
+  { keys: ['⌘', 'K'], alt: ['Ctrl', 'K'], text: 'Zoek overal en maak onderdelen vast' },
+  { keys: ['⌘', '⇧', 'K'], text: 'Vraag het je cijfers (AI)' },
   { keys: ['Esc'], text: 'Venster, menu of zoekveld sluiten' },
   { keys: ['⌘', 'S'], text: 'Opslaan in een offerte, inkooporder, product of de website-editor' },
   { keys: ['Tab'], alt: ['⇧', 'Tab'], text: 'Volgend of vorig veld' },
@@ -70,6 +71,7 @@ export const PAGE_SHORTCUTS: readonly PageShortcutSet[] = [
     routes: ['/purchasing'],
     rows: [
       { keys: ['↑', '↓'], text: 'Vorige of volgende container' },
+      { keys: ['Spatie'], text: 'Container bekijken' },
       { keys: ['⇧', 'F10'], text: 'Acties voor de container' },
       { keys: ['N'], text: 'Nieuwe inkoopcalculatie' },
     ],
@@ -157,6 +159,7 @@ export const PAGE_SHORTCUTS: readonly PageShortcutSet[] = [
     routes: ['/sales'],
     rows: [
       { keys: ['↑', '↓'], text: 'Vorig of volgend document' },
+      { keys: ['Spatie'], text: 'Document bekijken' },
       { keys: ['⇧', 'F10'], text: 'Acties voor het document' },
       { keys: ['N'], text: 'Nieuwe offerte of factuur' },
     ],
@@ -217,6 +220,7 @@ export interface ShortcutKey {
   metaKey?: boolean;
   ctrlKey?: boolean;
   altKey?: boolean;
+  shiftKey?: boolean;
   /** The focus is in an input, select, textarea or contenteditable. */
   typing: boolean;
   /** A sheet, menu or popover is open. */
@@ -224,13 +228,13 @@ export interface ShortcutKey {
   defaultPrevented?: boolean;
 }
 
-export type ShortcutCommand = 'search' | 'help' | 'ask';
+export type ShortcutCommand = 'search' | 'help' | 'ask' | 'palette';
 
 /** The app-level command for a key press on the desk, or null when the key is someone else's. */
 export function shortcutCommand(event: ShortcutKey, url: string): ShortcutCommand | null {
   if (event.defaultPrevented || event.typing || event.overlay) return null;
-  /* ⌘K / Ctrl+K: "Vraag het je cijfers" everywhere, the workspaces too (they leave this chord alone). */
-  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') return 'ask';
+  /* ⌘K: search, with Shift: "Vraag het je cijfers" everywhere, the workspaces too (they leave this chord alone). */
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') return event.shiftKey ? 'ask' : 'palette';
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   if (!appShortcutsActive(url)) return null;
   if (event.key === '/') return 'search';

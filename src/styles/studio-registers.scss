@@ -1,0 +1,211 @@
+@use 'duo';
+
+:is(app-sales-list, app-purchase-list) {
+  app-order-register-tools {
+    display: block;
+    margin-bottom: 10px;
+    min-width: 0;
+  }
+
+  .register-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink-2);
+    font-size: 12px;
+  }
+
+  .register-tools__count {
+    margin-inline-end: auto;
+    padding-inline: 5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .register-tools__sort select,
+  .register-tools__button,
+  .register-tools__saved summary {
+    min-height: 32px;
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--r, 8px);
+    background-color: var(--surface);
+    color: var(--ink-2);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .register-tools__button[aria-pressed='true'] {
+    border-color: var(--rose-line);
+    background-color: var(--rose-soft);
+    color: var(--rose);
+  }
+
+  .register-tools__saved {
+    position: relative;
+
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      list-style: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+  }
+
+  .register-tools__saved-actions {
+    position: absolute;
+    z-index: 20;
+    inset-inline-end: 0;
+    top: calc(100% + 5px);
+    min-width: max-content;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--r, 8px);
+    background: var(--surface);
+    box-shadow: var(--sh-2);
+
+    button {
+      display: block;
+      width: 100%;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 5px;
+      background: none;
+      color: var(--ink);
+      text-align: start;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--rose-soft); }
+    button:disabled { color: var(--muted); cursor: default; }
+  }
+
+  .register-tools :is(button, summary, select):focus-visible {
+    outline: 2px solid var(--rose);
+    outline-offset: 2px;
+  }
+
+  .register-workspace {
+    :is(.sl-tiles, .pl-tiles) { gap: 6px; margin-bottom: 10px; }
+    :is(.sl-tile, .pl-tile) {
+      align-content: center;
+      min-width: min(112px, 100%);
+      padding: 7px 12px;
+      border-color: transparent;
+      border-radius: var(--r, 8px);
+      background: var(--surface-2);
+      box-shadow: none;
+    }
+
+    :is(.sl-tile, .pl-tile)[aria-pressed='true'] { background: var(--rose-soft); border-color: var(--rose-line); }
+    :is(.sl-tile__value, .pl-tile__value) { font-size: 16px; }
+    :is(.sl-table, .pl-table) .wk-thead { background: var(--surface-2); }
+    :is(.sl-sec, .pl-group) { background: var(--surface-2); }
+    :is(.sl-card, .pl-card) { border-radius: var(--r-lg, 12px); }
+
+    .register-look {
+      position: absolute;
+      top: 13px;
+      inset-inline-end: calc(var(--wk-pad-x, 16px) + 32px);
+      z-index: 2;
+      color: var(--muted);
+      opacity: .7;
+    }
+
+    :is(.sl-swipe, .pl-swipe):is(:hover, :focus-within) .register-look { opacity: 1; }
+    :is(.swipe--open, .swipe--open-start, .swipe--dragging) .register-look { visibility: hidden; }
+  }
+
+  .register-workspace--compact {
+    :is(.sl-row, .pl-row, .sl-head, .sl-head .sales-container__toggle) { min-height: 44px; }
+    :is(.sl-cell, .pl-cell, .sl-prow, .sl-phead, .pl-prow) { padding-block: 5px; }
+    :is(.sl-more, .pl-more, .register-look) { top: 7px; }
+  }
+
+  :is(.sl--phone, .pl--phone) {
+    .register-tools { margin-inline: var(--ios-inset, 4px); }
+    .register-tools__count { font-size: 11px; }
+  }
+
+  .register-tools__view {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    margin-inline-start: auto;
+    padding: 3px 9px;
+    border: 0;
+    border-radius: var(--r, 8px);
+    background: transparent;
+    color: var(--rose);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  .register-view__row {
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    color: var(--ink);
+  }
+
+  .register-view__row select {
+    max-width: 67%;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--rose);
+    font: inherit;
+  }
+
+  .register-view__row input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--rose);
+  }
+
+  .register-preview {
+    padding: 4px 0 8px;
+    overflow-wrap: anywhere;
+    > p { margin: 0 0 12px; color: var(--muted); }
+    dl { margin: 0; }
+    dl > div {
+      display: grid;
+      grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
+      gap: 12px;
+      padding-block: 10px;
+      border-top: 1px solid var(--line);
+    }
+    dt { color: var(--muted); }
+    dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+  }
+  .sheet--ios .register-preview { padding-inline: 16px; }
+  .register-preview__attention { padding-inline-start: 20px; color: var(--warn); }
+}
+
+#{duo.$side} :is(app-sales-list, app-purchase-list) :is(.sl--phone, .pl--phone) > app-order-register-tools {
+  grid-column: 1;
+}
+
+#{duo.$side} :is(app-sales-list, app-purchase-list) :is(.sl--phone, .pl--phone):has(.register-side) {
+  grid-template-rows: auto auto auto auto 1fr;
+  > :is(.pl-lead, .pl-rest, #sales-document-results) { grid-column: 1; display: block; min-width: 0; }
+  > .register-side {
+    display: block; grid-area: 2 / 2 / span 10; min-width: 0;
+    align-self: start; position: sticky; top: calc(var(--duo-stick-t, 44px) + 10px);
+    max-height: calc(100dvh - var(--duo-stick-t, 44px) - var(--safe-b) - 24px);
+    overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg);
+  }
+  .register-selected { background: var(--rose-soft); box-shadow: inset 3px 0 var(--rose); }
+  .register-inspector {
+    border: 1px solid var(--line); background: var(--surface); padding: 16px;
+    border-radius: var(--r-lg); font-size: 13px;
+    h2 { font-size: 18px; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    a.btn { width: 100%; min-height: 44px; }
+  }
+}

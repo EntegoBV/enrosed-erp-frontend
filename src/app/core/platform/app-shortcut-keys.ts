@@ -6,7 +6,7 @@ import { keyContext } from '../../shared/key-context';
 
 /**
  * The app-level keys (app-shortcuts.ts): '/' focuses the page's search,
- * '?' opens Sneltoetsen, ⌘K / Ctrl+K the question bar on the desk. Never
+ * '?' opens Sneltoetsen, ⇧⌘K / Ctrl+Shift+K the question bar on the desk. Never
  * while typing or behind an open sheet or menu; '/' and '?' never with a
  * modifier or in Kosten & bank and Documenten & media (their own handlers
  * own these keys). The App shell installs it from a lazy chunk (with the
@@ -14,16 +14,19 @@ import { keyContext } from '../../shared/key-context';
  */
 export function installShortcutKeys(
   document: Document,
-  options: { url: () => string; active: () => boolean; openHelp: () => void; injector?: Injector },
+  options: { url: () => string; active: () => boolean; openHelp: () => void; openPalette: () => void; injector?: Injector },
 ): () => void {
   const onKeydown = (event: KeyboardEvent) => {
     if (!options.active()) return;
     const context = keyContext(event, null, document);
     const command = shortcutCommand({
-      key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, altKey: event.altKey,
+      key: event.key, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey, altKey: event.altKey,
       typing: context.typing, overlay: context.overlayOpen, defaultPrevented: event.defaultPrevented,
     }, options.url());
-    if (command === 'help') {
+    if (command === 'palette') {
+      event.preventDefault();
+      options.openPalette();
+    } else if (command === 'help') {
       event.preventDefault();
       options.openHelp();
     } else if (command === 'ask') {
@@ -48,7 +51,7 @@ let askBarOpening = false;
 let closeAskBar: (() => void) | null = null;
 
 /**
- * ⌘K / Ctrl+K: the question bar (shared/ask-erp.ts, its own chunk) mounted on the body for as long as it is open, so
+ * ⇧⌘K / Ctrl+Shift+K: the question bar (shared/ask-erp.ts, its own chunk) mounted on the body for as long as it is open, so
  * the first bundle carries nothing of it. It marks itself as an overlay, so a second ⌘K or the page's keys stand down.
  */
 async function openAskBar(document: Document, injector: Injector): Promise<void> {

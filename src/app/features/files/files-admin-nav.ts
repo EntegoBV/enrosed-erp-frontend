@@ -1,3 +1,4 @@
+import { Workspace } from '../../core/platform/workspace';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -34,7 +35,10 @@ const RAIL_MAX = 340;
     @let section = section$();
     <aside class="wk-side files-side" [style.--wk-side-w.px]="width()" [class.files-side--resizing]="resizing()" aria-label="Documenten en media"
            (dragover)="osGuard($event)" (drop)="osGuard($event)">
-      <header class="wk-side__brand"><app-brand-mark subtitle="Documenten & media" /></header>
+      <header class="wk-side__brand"><app-brand-mark [onDark]="true" subtitle="Documenten & media" /></header>
+      <button type="button" class="workspace-finder" title="Zoek overal (⌘ K)" aria-label="Zoek overal" (click)="workspaceSearch.open.set(true)">
+        <app-icon name="search" [size]="17" /><span>Zoek overal</span><kbd>⌘ K</kbd>
+      </button>
       <nav class="wk-side__nav" aria-label="Onderdelen van Documenten en media">
         <span class="wk-side__label">Bibliotheek</span>
         <a class="wk-side__item" routerLink="/files" [queryParams]="{ view: 'all' }" title="Laatst gewijzigd eerst"
@@ -103,6 +107,7 @@ const RAIL_MAX = 340;
   `,
 })
 export class FilesAdminNav {
+  readonly workspaceSearch = inject(Workspace);
   readonly store = inject(FilesStore);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

@@ -1,0 +1,35 @@
+/* ==========================================================================
+   Documenten & media: the desk, the shared dialogs and the workspace nav.
+   Built on the workspace kit (styles/workspace-kit.scss); only what the kit
+   does not have lives here, scoped under app-files-page#files-workspace and
+   app-files-admin-nav. Phone-only rules: styles/files-phone.scss.
+   ========================================================================== */
+
+/* ---- the workspace navigation: tree, drop targets, resize handle */
+app-files-admin-nav {
+  .files-side { position: relative; }
+  .files-side--resizing { cursor: col-resize; user-select: none; }
+  .files-side__folders { position: relative; }
+  .files-side__add { position: absolute; top: 50%; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--wk-side-muted); transform: translateY(-50%); cursor: pointer; }
+  .files-side__add:hover, .files-side__add:focus-visible { background: var(--wk-side-hover); color: #fff; outline: none; }
+  .files-tree { display: grid; gap: 1px; margin: 1px 0 4px; }
+  .files-tree__row { display: flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 6px 0 calc(8px + var(--depth, 0) * 14px); border-radius: 7px; color: var(--wk-side-ink); font-size: 12.5px; cursor: pointer; outline: none; }
+  .files-tree__row:hover { background: var(--wk-side-hover); color: #fff; }
+  .files-tree__row:focus-visible { box-shadow: inset 0 0 0 2px var(--rose-mid); }
+  .files-tree__row.active { background: var(--wk-side-active-bg); color: var(--wk-side-active-ink); }
+  .files-tree__row.is-drop, .wk-side__item.is-drop { box-shadow: inset 0 0 0 2px #d7b876; background: rgb(215 184 118 / 14%); }
+  .files-tree__twist { display: grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--wk-side-muted); transition: transform .15s ease; }
+  .files-tree__twist.is-open { transform: rotate(90deg); }
+  .files-tree__icon { flex: none; color: var(--wk-side-muted); }
+  .files-tree__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files-tree__count { flex: none; color: var(--wk-side-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .files-tree__more { display: none; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--wk-side-muted); }
+  .files-tree__row:hover .files-tree__more { display: grid; }
+  .files-tree__row:hover .files-tree__count { display: none; }
+  .files-tree__more:hover { background: var(--wk-side-hover); color: #fff; }
+  /* Inside the aside (it clips what sticks out), with the line on its very edge. */
+  .files-side__resize { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: 8px; cursor: col-resize; touch-action: none; }
+  .files-side__resize::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 2px; background: transparent; transition: background .12s; }
+  .files-side__resize:hover::after, .files-side__resize:focus-visible::after, .files-side--resizing .files-side__resize::after { background: var(--rose-mid); }
+  .files-side__resize:focus-visible { outline: none; }
+}

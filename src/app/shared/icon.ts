@@ -20,6 +20,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
          stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
          stroke-linejoin="round" aria-hidden="true">
       @switch (name()) {
+        @case ('sidebar') { <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/> }
+        @case ('appearance') { <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/> }
         @case ('folder') { <path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4H10l2 3h7.5A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" /> }
         @case ('phone') { <path d="M6.6 3.5h2.7l1.4 3.9-1.9 1.3a12.4 12.4 0 0 0 6.5 6.5l1.3-1.9 3.9 1.4v2.7a2 2 0 0 1-2.2 2A16.4 16.4 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" /> }
         @case ('note') { <path d="M5.5 4.5h13v10.2l-4.8 4.8H5.5z" /><path d="M13.7 19.5v-4.8h4.8" /><path d="M8.5 9h7" /><path d="M8.5 12.2h4" /> }
@@ -179,6 +181,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         @case ('document') { <path d="M6.5 3.5H14l4 4v13H6.5z" /><path d="M14 3.5v4h4" /><path d="M9.5 12h5M9.5 15.5h5" /> }
         @case ('eye') { <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /> }
         @case ('pencil') { <path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /> }
+        @case ('density') { <path d="M4 5h16M4 10h16M4 15h16M4 20h16" /> }
         @case ('list') { <path d="M9 7h11M9 12h11M9 17h11" /><circle cx="5" cy="7" r="1.1" fill="currentColor" stroke="none" /><circle cx="5" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="5" cy="17" r="1.1" fill="currentColor" stroke="none" /> }
         @case ('grid') { <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /> }
         @case ('tick') { <path d="m5 12.5 4.5 4.5L19 7.5" /> }

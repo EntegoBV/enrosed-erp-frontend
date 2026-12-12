@@ -1,3 +1,4 @@
+import { QuickAdd } from '../../shared/quick-add';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -19,10 +20,11 @@ import { LOAD_ERROR_FALLBACK, LoadError } from '../../shared/load-error';
 import { keyContext } from '../../shared/key-context';
 import { CurPipe, DateNlPipe, EurPipe } from '../../shared/pipes';
 import { messageOf } from '../../core/api/errors';
-import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DesktopViewport, WIDE_PHONE_MEDIA } from '../../core/platform/desktop-viewport';
 import { containerPayables } from '../finance/payables';
 import { statusLabel, statusTone } from '../purchasing/purchase-phone-model';
 import { containerCellSub, containerCounts, supplierOverview, type SupplierContainer } from './supplier-overview';
+import { SupplierInspector } from './supplier-inspector';
 import { sortSupplierProducts, supplierProductCount, supplierProductSub, supplierProductTitle } from './supplier-products';
 
 /**
@@ -65,7 +67,7 @@ function blank(): Supplier {
 @Component({
   selector: 'app-supplier-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Skeleton, FormsModule, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SupplierAddress, Icon, ContextMenu, LoadError, SupplierListStyles, CountryPicker, EurPipe, CurPipe, DateNlPipe],
+  imports: [QuickAdd, Skeleton, FormsModule, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SupplierAddress, Icon, ContextMenu, LoadError, SupplierListStyles, SupplierInspector, CountryPicker, EurPipe, CurPipe, DateNlPipe],
   template: `
     <app-supplier-list-styles />
     <app-page-header [showBack]="true" title="Leveranciers" [subtitle]="subtitle()">
@@ -101,6 +103,7 @@ function blank(): Supplier {
             <div class="wk-empty__actions"><button class="wk-btn" type="button" (click)="setQuery('')">Zoekopdracht wissen</button></div>
           </div></div>
         } @else {
+          <div class="sup-browser">
           <div class="wk-card sup-card">
             <div class="wk-table sup-table">
               <div class="wk-thead" aria-hidden="true">
@@ -136,6 +139,14 @@ function blank(): Supplier {
           </div>
 
           @if (selectedSupplier(); as supplier) {
+            <aside class="sup-inspector" aria-label="Geselecteerde leverancier">
+              <app-supplier-inspector [supplier]="supplier" [location]="supplierLocation(supplier)" secondaryAction="edit"
+                                      (calculate)="newCalculation(supplier)" (edit)="open(supplier)" />
+            </aside>
+          }
+          </div>
+
+          @if (selectedSupplier(); as supplier) {
             @let row = overviewOf(supplier.id);
             <section class="wk-card sup-detail" aria-labelledby="sup-detail-name">
               <header class="sup-detail__head">
@@ -145,8 +156,6 @@ function blank(): Supplier {
                   <p>{{ supplierLocation(supplier) || 'Adres nog niet ingevuld' }} · factureert in {{ supplier.currency }}@if (supplier.incoterm) { · {{ supplier.incoterm }} }</p>
                 </div>
                 <div class="sup-detail__actions">
-                  <button class="wk-btn wk-btn--primary" type="button" (click)="newCalculation(supplier)"><app-icon name="plus" [size]="16" />Nieuwe calculatie</button>
-                  <button class="wk-btn" type="button" (click)="open(supplier)"><app-icon name="pencil" [size]="16" />Bewerken</button>
                   <button class="wk-btn wk-btn--ghost wk-btn--icon" type="button" aria-haspopup="menu" [attr.aria-label]="'Meer acties voor ' + supplier.name"
                           (click)="openMenu($event, supplier)"><app-icon name="more" [size]="16" /></button>
                 </div>
@@ -228,27 +237,10 @@ function blank(): Supplier {
                   </div>
                 }
               </section>
-              <div class="sup-pair">
-                <section class="sup-sec" aria-labelledby="sup-terms-title">
-                  <h3 class="sup-sec__title" id="sup-terms-title">Inkoopafspraken</h3>
-                  <dl class="wk-kv">
-                    <div><dt>Factureert in</dt><dd>{{ supplier.currency }}</dd></div>
-                    <div><dt>Incoterm</dt><dd>{{ supplier.incoterm || '—' }}</dd></div>
-                    <div><dt>Laadhaven</dt><dd>{{ supplier.portOfLoading || '—' }}</dd></div>
-                    <div><dt>Levertijd</dt><dd>{{ supplier.leadTimeDays }} dagen</dd></div>
-                  </dl>
-                </section>
-                <section class="sup-sec" aria-labelledby="sup-contact-title">
-                  <h3 class="sup-sec__title" id="sup-contact-title">Adres en contact</h3>
-                  <app-supplier-address [supplier]="supplier" />
-                  <div class="sup-contact">
-                    @if (supplier.contact) { <b>{{ supplier.contact }}</b> }
-                    @if (supplier.email) { <a class="wk-link" [href]="'mailto:' + supplier.email">{{ supplier.email }}</a> }
-                    @if (supplier.phone) { <a class="wk-link" [href]="'tel:' + supplier.phone">{{ supplier.phone }}</a> }
-                    @if (!supplier.contact && !supplier.email && !supplier.phone) { <span class="sup-muted">Contactgegevens nog niet ingevuld</span> }
-                  </div>
-                </section>
-              </div>
+              <section class="sup-sec" aria-labelledby="sup-contact-title">
+                <h3 class="sup-sec__title" id="sup-contact-title">Adres</h3>
+                <app-supplier-address [supplier]="supplier" [showEmpty]="true" />
+              </section>
               @if (supplier.notes) {
                 <section class="sup-sec" aria-labelledby="sup-notes-title">
                   <h3 class="sup-sec__title" id="sup-notes-title">Interne notitie</h3>
@@ -285,11 +277,13 @@ function blank(): Supplier {
             <button class="ios-capsule ios-capsule--tinted" type="button" (click)="setQuery('')">Zoekopdracht wissen</button>
           </div>
         } @else {
+          <div class="sup-browser sup-browser--phone">
           <div class="ios-group">
             @for (supplier of filtered(); track supplier.id) {
               <!-- Same gesture as before: swipe left reveals delete, a committed swipe asks straight away. -->
               <div class="swipe sup-swipe" [class.swipe--open]="swiped() === supplier.id">
                 <button class="ios-cell swipe__row" type="button"
+                        [class.sup-current]="selectedId() === supplier.id"
                         (touchstart)="swipeStart($event, supplier.id!)"
                         (touchmove)="swipeMove($event, supplier.id!)"
                         (click)="openUnlessSwiped($event, supplier)">
@@ -310,9 +304,16 @@ function blank(): Supplier {
               </div>
             }
           </div>
+          @if (selectedSupplier(); as supplier) {
+            <aside class="sup-inspector sup-inspector--phone" aria-label="Geselecteerde leverancier">
+              <app-supplier-inspector [supplier]="supplier" [location]="supplierLocation(supplier)" secondaryAction="details"
+                                      (calculate)="newCalculation(supplier)" (details)="open(supplier)" />
+            </aside>
+          }
+          </div>
         }
       </div>
-      <button class="fab" type="button" (click)="open(null)">+ Leverancier</button>
+      <app-quick-add place="suppliers" (create)="open(null)" />
     }
 
     <!-- One product row of a supplier: photo, name · kleur · maat on one line (ellipsis), version · ref · last order under it. -->
@@ -362,15 +363,8 @@ function blank(): Supplier {
             @let row = overviewOf(draft().id);
             <!-- Phone: the supplier in full, with its containers and what they still ask. -->
             <div class="sup-sheet">
-              <div class="sup-hero">
-                <span class="sup-mark" aria-hidden="true">{{ draft().name.charAt(0) || '?' }}</span>
-                <span class="sup-hero__copy"><b>{{ draft().name }}</b><span>{{ supplierLocation(draft()) || 'Locatie nog niet ingevuld' }}</span></span>
-                <span class="wk-pill">{{ draft().currency }}</span>
-              </div>
-              <div class="sup-capsules">
-                <!-- Bewerken is the sheet's primary at its foot (the iOS sheet pattern), not a second button here. -->
-                <button class="ios-capsule ios-capsule--tinted" type="button" (click)="newCalculation(draft())"><app-icon name="plus" [size]="16" />Nieuwe calculatie</button>
-              </div>
+              <app-supplier-inspector [supplier]="draft()" [location]="supplierLocation(draft())"
+                                      (calculate)="newCalculation(draft())" />
               <div class="ios-figures sup-figures">
                 <div><small>Nu te betalen</small><strong [class.sup-warn]="(row?.nowEur ?? 0) > 0">{{ containersState() === 'ready' ? ((row?.nowEur ?? 0) | eur: 0) : '—' }}</strong></div>
                 <div><small>Later</small><strong>{{ containersState() === 'ready' ? ((row?.laterEur ?? 0) | eur: 0) : '—' }}</strong></div>
@@ -433,28 +427,8 @@ function blank(): Supplier {
                 }
               </section>
               <section class="ios-section">
-                <div class="ios-section__head"><h2>Inkoopafspraken</h2></div>
-                <div class="ios-group">
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Factureert in</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ draft().currency }}</span></span></div>
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Incoterm</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ draft().incoterm || '—' }}</span></span></div>
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Laadhaven</span></span><span class="ios-cell__trail"><span class="ios-cell__value sup-wrap">{{ draft().portOfLoading || '—' }}</span></span></div>
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Levertijd</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ draft().leadTimeDays }} dagen</span></span></div>
-                </div>
-              </section>
-              <section class="ios-section">
                 <div class="ios-section__head"><h2>Adres</h2></div>
                 <div class="ios-group sup-address"><app-supplier-address [supplier]="draft()" [showEmpty]="true" /></div>
-              </section>
-              <section class="ios-section">
-                <div class="ios-section__head"><h2>Contact</h2></div>
-                <div class="ios-group">
-                  @if (draft().contact) { <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title sup-wrap">{{ draft().contact }}</span></span></div> }
-                  @if (draft().email) { <a class="ios-cell" [href]="'mailto:' + draft().email"><span class="ios-cell__body"><span class="ios-cell__title sup-link sup-wrap">{{ draft().email }}</span></span></a> }
-                  @if (draft().phone) { <a class="ios-cell" [href]="'tel:' + draft().phone"><span class="ios-cell__body"><span class="ios-cell__title sup-link">{{ draft().phone }}</span></span></a> }
-                  @if (!draft().contact && !draft().email && !draft().phone) {
-                    <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title sup-muted">Contactgegevens nog niet ingevuld</span></span></div>
-                  }
-                </div>
               </section>
               @if (draft().notes) {
                 <section class="ios-section">
@@ -600,6 +574,20 @@ function blank(): Supplier {
     }
   `,
   styles: [`
+    .sup-browser { display: grid; gap: 14px; align-items: start; margin-bottom: 14px; }
+    .sup-browser > * { min-width: 0; }
+    @media (min-width: 1150px) {
+      .sup-browser { grid-template-columns: minmax(0, 1fr) clamp(220px, 23vw, 330px); }
+      .sup-inspector { position: sticky; top: calc(var(--appbar-h, 54px) + 12px); }
+      .sup-browser .sup-table { --wk-cols: minmax(156px, 2fr) 52px minmax(72px, 1fr) minmax(92px, 1fr) minmax(56px, .75fr) minmax(90px, 1fr); }
+    }
+    .sup-inspector--phone { display: none; }
+    @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) {
+      .sup-browser--phone { grid-template-columns: minmax(0, 1fr) minmax(220px, 34%); }
+      .sup-inspector--phone { display: block; position: sticky; top: calc(var(--appbar-h, 54px) + 12px); }
+      .sup-current { background: var(--rose-soft); box-shadow: inset 3px 0 var(--rose); }
+    }
+
     :host{display:block}
     .form-section{margin:0 0 12px;padding:12px 12px 0;border:1px solid var(--line);border-radius:16px;background:var(--surface)}.form-section__head{display:flex;align-items:flex-start;gap:9px;margin-bottom:12px}.form-section__head>span{display:grid;width:30px;height:30px;flex:none;place-items:center;border-radius:9px;background:var(--rose-soft);color:var(--rose-dark);font-size:11px;font-weight:760}.form-section__head h3{font-size:13px}.form-section__head p{color:var(--muted);font-size:10.5px}.field-error{color:var(--danger);font-size:11px}.input[aria-invalid="true"]{border-color:var(--danger)}
     @media (min-width: 1024px), (min-width: 680px) and (hover: hover) {.form-section{padding:15px 15px 1px}}
@@ -894,7 +882,8 @@ export class SupplierList {
       if (!this.swipeHandled) this.swiped.set(null);
       return;
     }
-    this.open(supplier);
+    if (window.matchMedia(WIDE_PHONE_MEDIA).matches) this.select(supplier);
+    else this.open(supplier);
   }
 
   removeFromList(supplier: Supplier): void {

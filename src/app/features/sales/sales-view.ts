@@ -1195,7 +1195,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .sales-hero__link { color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
     .sales-view-page { max-width:1180px;margin-inline:auto;padding-bottom:96px;background:transparent }
     .sales-view-page>*+* { margin-top:12px }
-    .sales-hero { overflow:hidden;padding:18px;border-radius:22px;background:linear-gradient(145deg,#27211f,#151210);color:#fff;box-shadow:var(--sh-2) }
+    .sales-hero { overflow:hidden;padding:18px;border-radius:22px;background:var(--hero);color:#fff;box-shadow:var(--sh-2) }
     .sales-hero__top { display:flex;align-items:flex-start;justify-content:space-between;gap:12px }
     .shero-bar { display:flex;align-items:center;gap:8px;margin:-2px 0 12px }
     .shero-back { display:grid;place-items:center;width:34px;height:34px;padding:0 0 2px;border:0;border-radius:50%;background:rgb(255 255 255/.12);color:#fff;font-size:21px;line-height:1;cursor:pointer }

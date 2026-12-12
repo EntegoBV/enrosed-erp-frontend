@@ -1,0 +1,36 @@
+/* The library and the bank share the staff navigation surface. */
+:is(app-finance-admin-nav, app-files-admin-nav) .wk-side {
+  background: var(--nav-glass);
+  color: var(--nav-text);
+  --wk-side-line: var(--line);
+  --wk-side-hover: var(--nav-selected);
+  .wk-side__back { color: var(--nav-text); }
+  .wk-side__back small, .wk-side__account { color: var(--nav-muted); }
+  .wk-side__account button { border-color: var(--line); }
+  :is(.wk-side__back, .wk-side__item, .files-tree__row, .files-side__add, .fin-side-account):is(:hover,:focus-visible) {
+    background: var(--nav-selected);
+    color: var(--nav-active);
+  }
+  .wk-side__item { border-radius: 10px; }
+  .wk-side__item.active, .files-tree__row.active { background: var(--nav-selected); color: var(--nav-active); }
+  .wk-side__label { font-size: 10.5px; letter-spacing: .095em; }
+  .wk-side__count { background: var(--action); color: white; }
+  .wk-side__count--warn { background: var(--gold-soft); color: var(--gold); }
+  .files-tree { max-height: 34dvh; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
+}
+#finance-workspace .fin-cockpit .fin-band {
+  background: linear-gradient(110deg, var(--surface), var(--rose-soft));
+  border-color: var(--line);
+}
+#finance-workspace .fin-band__value { color: var(--rose-dark); }
+@media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+  #finance-workspace .fin-ios .fin-hero {
+    border-radius: var(--r-lg);
+    background: var(--hero);
+    box-shadow: var(--sh-2);
+  }
+}
+
+@media (min-width: 1750px) {
+  #finance-workspace .wk-pane__inner--read:has(.fin-cockpit) { --wk-max: clamp(1350px,76vw,1950px); }
+}

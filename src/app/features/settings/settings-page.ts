@@ -1,3 +1,4 @@
+import { AppearanceControl } from '../../shared/appearance-control';
 import { DOCUMENT, Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -103,7 +104,7 @@ const normalizeCategoryCode = (value: string): string => value
   selector: 'app-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [CompanyStore],
-  imports: [
+  imports: [AppearanceControl,
     Icon,
     NgTemplateOutlet,
     SettingsCompany,
@@ -440,6 +441,7 @@ const normalizeCategoryCode = (value: string): string => value
         <div (click)="toggleSection('appearance', $event)" class="card__head settings-head"><h2>Weergave</h2></div>
         <div class="card__body">
           <p class="small muted" style="margin-bottom:12px">De accentkleur van de app: knoppen, actieve menu-items en markeringen. Geldt op dit toestel.</p>
+          <app-appearance-control />
           <div class="theme-picker" role="radiogroup" aria-label="Kleurschema">
             @for (option of themes; track option.key) {
               <button class="theme-picker__option" type="button" role="radio"
@@ -536,6 +538,7 @@ const normalizeCategoryCode = (value: string): string => value
       <div class="set-ios">
         <section class="ios-section" id="appearance">
           <div class="ios-section__head"><h2>Weergave</h2></div>
+          <app-appearance-control />
           <div class="ios-group set-ios__themes" role="radiogroup" aria-label="Kleurschema" [class.set-focus]="focusRing() === 'appearance'">
             @for (option of themes; track option.key) {
               <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="theme.current() === option.key" (click)="theme.set(option.key)">

@@ -203,11 +203,8 @@
 
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   /* The bar makes room for the '+' beside it; five tabs then use the kit's 9.5 px labels. */
-  .shell:has(> .main .fab:not(.fab--text)) > .tabbar { right: calc(var(--safe-r) + 12px + var(--ios-tabbar-h, 60px)); }
+  .shell:has(> .main .fab:not(.fab--text)) > .tabbar { right: calc(var(--safe-r) + 20px + var(--ios-tabbar-h, 60px)); }
   :is(.shell--home, .shell:has(> .main .fab:not(.fab--text))) > .tabbar .tabbar__item { padding: 0; font-size: 9.5px; letter-spacing: -.02em; }
-  /* One beige on every staff screen of the phone (= --ios-bg): tab switches between legacy and
-     kit pages no longer flash a lighter strip. Login and the customer portal keep theirs. */
-  body:has(.shell:not(.shell--bare)) { --bg: #f2efeb; }
 }
 /* The wide phone (an unfolded iPhone Duo, a landscape iPhone, an upright iPad): the bar stops spanning the screen and
    takes the kit's bar width, centred; beside a '+' the bar and the '+' centre as one group (bar + 12 px + '+'), so at
@@ -227,4 +224,53 @@
 }
 @media (min-width: 1024px), (min-width: 680px) and (hover: hover) {
   .tabbar, .fab { display: none; }
+}
+/* Shrink the glass itself. The selected tab slides left with its badge and the plus stays fixed. */
+@media (max-width: 679.98px), (hover:none) and (max-width:1023.98px) {
+  :where(:root:not([data-host]):not([data-nav-rail])) nav[appDockTabs] { display: flex; }
+  :root:not([data-host]):not([data-nav-rail]) nav[appDockTabs] {
+    max-width: var(--dock-open, 100vw);
+    transition: max-width .36s cubic-bezier(.22,.85,.25,1), left .28s var(--motion), right .28s var(--motion);
+    border-radius: 999px;
+
+    > a {
+      flex: 1 1 0; min-width: 0; border-radius: 999px;
+      transition: flex-grow .32s var(--motion), opacity .14s, transform .33s var(--motion), visibility .14s;
+    }
+    &.dock-folded {
+      max-width: 82px;
+      > a:not(.active) {
+        flex-grow: 0; opacity: 0; transform: scale(.68); padding-inline: 0; pointer-events: none; visibility: hidden;
+      }
+    }
+  }
+  .shell:has(.dock-popup) > .tabbar { z-index: 73; }
+  .shell:has(.dock-popup) > .tabbar, .shell:has(.dock-popup) > .tabbar * { pointer-events: none; }
+
+}
+
+/* The selection follows the five primary tabs, then fills the remaining pill.
+   Workspace bars can have a different number of actions and keep their own thumb. */
+@media (max-width: 679.98px), (hover:none) and (max-width:1023.98px) {
+  :root:not([data-host]):not([data-nav-rail]) .tabbar[appDockTabs]:has(> a.active) {
+    > a::before { content: none; }
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block: 4px;
+      left: 4px;
+      width: calc(20% - 1.6px);
+      border-radius: 999px;
+      background: var(--rose-soft);
+      box-shadow: inset 0 1px 1px var(--glass-edge);
+      pointer-events: none;
+      transition: transform .36s cubic-bezier(.22,.85,.25,1), width .32s var(--motion);
+    }
+    &:not(.dock-folded) {
+      @for $tab from 2 through 5 {
+        &:has(> a:nth-child(#{$tab}).active)::before { transform: translateX(100% * ($tab - 1)); }
+      }
+    }
+    &.dock-folded::before { width: calc(100% - 8px); }
+  }
 }

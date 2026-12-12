@@ -218,25 +218,50 @@ app-mail-app {
 
 /* ---- part 2: the web's own ---- */
 
-/* Kit remaps: ERP pieces inside the mail app (sheets, the customer form) take its look without a changed kit file.
-   The accent is fixed: it does not follow the ERP's palette classes. Light only. */
+/* Keep the original geometry and gestures. Share the ERP semantic materials,
+   including the user's accent and the OS appearance preference. */
 app-mail-app {
-  --rose: var(--em-c-accent); --rose-dark: var(--em-c-accent-deep); --rose-soft: var(--em-c-accent-soft);
-  --accent: var(--em-c-accent); --line: var(--em-c-hairline); --line-strong: var(--em-c-hairline-strong);
-  color-scheme: light;
+  --em-c-ground: var(--bg);
+  --em-c-surface: var(--surface);
+  --em-c-rail: var(--surface-2);
+  --em-c-bubble-theirs: var(--surface);
+  --em-c-bubble-ours: color-mix(in srgb, var(--brand-highlight) 21%, var(--surface));
+  --em-c-bubble-note: var(--warn-soft);
+  --em-c-bubble-earlier: var(--surface-2);
+  --em-c-capsule: var(--material);
+  --em-c-capsule-solid: var(--surface);
+  --em-c-tile-on-theirs: var(--surface-2);
+  --em-c-tile-on-ours: var(--rose-soft);
+  --em-c-accent-soft: var(--rose-soft);
+  --em-c-neutral-soft: var(--line);
+  --em-c-hairline: var(--line);
+  --em-c-hairline-strong: var(--line-strong);
+  --em-c-ink: var(--ink);
+  --em-c-ink2: var(--ink-2);
+  --em-c-muted: var(--muted);
+  --em-c-meta-ours: var(--ink-2);
+  --em-c-faint: var(--muted-2);
+  --em-c-accent: var(--rose);
+  --em-c-accent-deep: var(--rose-dark);
+  --em-c-danger: var(--danger);
+  --em-c-amber: var(--warn);
+  --em-c-amber-soft: var(--warn-soft);
+  --em-c-note-ink: var(--gold);
+  --em-c-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --em-c-pressed: color-mix(in srgb, var(--ink) 9%, transparent);
+  --em-glass-fill: var(--material);
+  --em-glass-solid: var(--surface-2);
+  --em-glass-edge: 1px solid var(--glass-edge);
+  --em-glass-bar-edge: 1px solid var(--line);
   /* The mail draws its own rail: the ERP's rail lane (styles/nav-rail.scss adds it to --safe-l / --safe-r on the body
      while a kit .ios-tabbar is in the page) never applies inside. */
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
 }
 
-/* Outside app-mail-app (web-architecture 3.2). Their colours are the token file's literal values, named:
-   #ffffff = --em-c-surface, #efe9e1 = --em-c-ground, rgba(255,255,255,.86) = --em-c-capsule, #1a1614 = --em-c-ink,
-   #4a423e = --em-c-ink2. web-proof checks them against tokens.json. */
-body:has(app-mail-app) { overflow: hidden; overscroll-behavior: none; background: #ffffff; }
-/* data-status (MailApp): the chat's ground with the chat in front on one pane; Instellingen's tinted page (#f4f1ed =
-   --em-c-tile-on-theirs) under its glass head (#fbf9f7 = --em-glass-solid, also the Duo's status paint there); else white. */
-body:has(app-mail-app[data-status='ground']) { background: #efe9e1; }
-body:has(app-mail-app[data-status='page']) { background: #f4f1ed; }
+body:has(app-mail-app) { overflow: hidden; overscroll-behavior: none; background: var(--surface); }
+body:has(app-mail-app[data-status='ground']) { background: var(--bg); }
+body:has(app-mail-app[data-status='page']) { background: var(--surface-2); }
+:root[data-appearance=dark] app-mail-app { --em-c-on-accent: #10172b; }
 /* Toasts (errors and push news; Afgehandeld's undo is the mail's own bar): capsule paint without blur, at the foot of
    the list column with two panes and with a rail; the stack: above the tab bar on the list level, under the header
    while a chat is in front (never over the writing bar). */

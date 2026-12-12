@@ -1,7 +1,6 @@
 @use 'sass:meta';
+@use './styles/materials';
 @use './styles/finance-workspace';
-@use './styles/finance-bank';
-@use './styles/files-workspace';
 @use './styles/product-editor-workspace';
 
 /* ==========================================================================
@@ -36,56 +35,6 @@ app-product-editor :is(.product-editor-dock__save, .product-editor-dock__view) {
 }
 
 :root {
-  --ink: #1a1614;
-  --ink-2: #4a423e;
-  /* 5.3:1 on white, 4.8:1 on --bg, 4.6:1 on the phone's #f2efeb: AA for the 11-13 px meta lines. */
-  --muted: #736a64;
-  --muted-2: #a9a099;
-  --line: #e9e3de;
-  --line-strong: #d8d0c9;
-  --bg: #f7f4f1;
-  --surface: #ffffff;
-  --surface-2: #fcfaf8;
-
-  /* The accent colour: green unless another palette is chosen under Instellingen. */
-  --rose: #1f7a4d;
-  --rose-dark: #145c39;
-  --rose-mid: #3f9e6d;
-  --rose-soft: #e9f5ee;
-  --rose-line: #cbe6d7;
-  /* Backwards-compatible semantic alias used by newer shared components. */
-  --accent: var(--rose);
-
-  --gold: #a8853f;
-  --gold-soft: #fbf4e6;
-
-  /* "Done" states (received, paid, on time) step aside into blue while the
-     accent is green, so Besteld and Ontvangen never wear the same colour;
-     every other palette hands them the classic green back. */
-  --ok: #1f5f8b;
-  --ok-soft: #e9f2f8;
-  --done-fill: #1f5f8b;
-  --done-ink: #b6dcf2;
-  --warn: #a85e10;
-  --warn-soft: #fdf3e4;
-  --danger: #b4342a;
-  --danger-soft: #fbedeb;
-
-  --blue: #1f5f8b;
-  --blue-soft: #e9f2f8;
-
-  /* The logo normally needs no recolouring. */
-
-  /* iOS-flavoured chrome: generous corners, depth from soft shadow instead
-     of hard borders. */
-  --r-sm: 12px;
-  --r: 16px;
-  --r-lg: 24px;
-
-  --sh-1: 0 1px 2px rgb(26 22 20 / 5%), 0 6px 20px rgb(26 22 20 / 6%);
-  --sh-2: 0 2px 6px rgb(26 22 20 / 6%), 0 10px 24px rgb(26 22 20 / 8%);
-  --sh-3: 0 -4px 24px rgb(26 22 20 / 12%);
-
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -137,31 +86,6 @@ h1, h2, h3, h4, p, figure, dl, dd { margin: 0; }
 img { display: block; max-width: 100%; }
 button { font: inherit; color: inherit; }
 input, select, textarea { font: inherit; color: inherit; }
-/* The other accent palettes, chosen under Instellingen (see Theme). The
-   class sits on <html>, so overlays outside the component tree follow. */
-.theme-blue {
-  --rose: #1f5e9e; --rose-dark: #154577; --rose-mid: #4a86c4; --rose-soft: #e8f0f9; --rose-line: #c9dcef;
-}
-.theme-green {
-  --rose: #1f7a4d; --rose-dark: #145c39; --rose-mid: #3f9e6d; --rose-soft: #e9f5ee; --rose-line: #cbe6d7;
-}
-.theme-blue, .theme-plum, .theme-terracotta, .theme-brown, .theme-rose {
-  --ok: #1b7a4c; --ok-soft: #e8f5ee; --done-fill: #2e7d4f; --done-ink: #9fe0b4;
-}
-.theme-plum {
-  --rose: #6f3c8f; --rose-dark: #532a6d; --rose-mid: #9a6cb7; --rose-soft: #f3ebf8; --rose-line: #ddcbe8;
-}
-/* Terracotta at AA: 5.0:1 as link text on --bg, 5.5:1 under white button text. */
-.theme-terracotta {
-  --rose: #a8502b; --rose-dark: #8a3d1f; --rose-mid: #d07a57; --rose-soft: #fbeee8; --rose-line: #f0d3c6;
-}
-.theme-brown {
-  --rose: #5d4037; --rose-dark: #3e2b25; --rose-mid: #8d6e63; --rose-soft: #f3edea; --rose-line: #e0d3ce;
-}
-.theme-rose {
-  --rose: #b01f3f; --rose-dark: #8a1730; --rose-mid: #d14a67; --rose-soft: #fbecef; --rose-line: #f0d2d9;
-}
-
 a { color: var(--rose); }
 
 /* ------------------------------------------------------------- utilities */
@@ -241,258 +165,14 @@ a { color: var(--rose); }
 
 /* --- onderbalk (mobiel): .tabbar and the '+' (.fab), styled in styles/shell-tabbar.scss --- */
 
-/* --- zijbalk (desktop) --- */
-.sidebar { display: none; }
-.sidebar__brand {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-}
-.sidebar__text--rail { display: none; }
-
-/* On the desk the phone chrome goes: a desktop window from 680px, a touch
-   screen only from 1024px (an unfolded iPhone Duo or an upright iPad keeps
-   the thumb bar). Up to 1023px the sidebar is a narrow rail - icon over a
-   short label - so the content keeps its room; from 1024px it is the full
-   sidebar below. */
 @media (min-width: 1024px), (min-width: 680px) and (hover: hover) {
   .shell { flex-direction: row; }
-  .sidebar {
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-    color: var(--ink);
-    border-right: 1px solid var(--line);
-    position: sticky;
-    top: 0;
-    height: 100dvh;
-    padding-top: var(--safe-t);
-  }
   .tabbar { display: none; }
-  .hide-mobile.hide-mobile { display: revert; }
-  /* !important: a component's own display rule (inline-flex on a pill) must not resurrect it. */
-  .hide-desktop.hide-desktop { display: none !important; }
-}
-
-/* The narrow rail: icon over a short label, no group headers, the long
-   tail behind Meer. Tablets get it by width (680-1023 px). */
-@mixin sidebar-rail {
-  width: 84px;
-  flex: 0 0 84px;
-  overflow-x: clip;
-  .sidebar__brand {
-    display: flex;
-    justify-content: center;
-    padding: 14px 8px 10px;
-    border-bottom: 1px solid var(--line);
-  }
-  .sidebar__brand .brand-mark { padding: 4px; margin: 0; }
-  .sidebar__brand .brand-mark__logo { height: 18px; max-width: 64px; }
-  .sidebar__brand .brand-mark__sub { display: none; }
-  .sidebar__nav { padding: 6px 6px; flex: 1; overflow-y: auto; }
-  .sidebar__label { display: none; }
-  .sidebar__group { display: none; }
-  .sidebar__sub { display: contents; }
-  .sidebar__link.sidebar__link--wide { display: none; }
-  .sidebar__theme { display: none; }
-  .sidebar__link {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 9px 2px 8px;
-    margin: 0 0 2px;
-    border-radius: 10px;
-    color: var(--ink-2);
-    text-decoration: none;
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1.1;
-    text-align: center;
-  }
-  .sidebar__text { min-width: 0; max-width: 100%; }
-  .sidebar__text--full { display: none; }
-  .sidebar__text--rail { display: inline; }
-  .sidebar__link--workspace { margin-top: 2px; border-color: transparent; }
-  .sidebar__link--workspace i { display: none; }
-  .sidebar__link:hover { background: var(--surface-2); color: var(--ink); }
-  .sidebar__link.active { background: var(--rose-soft); color: var(--rose-dark); font-weight: 700; }
-  .sidebar__link.sidebar__link--rail { display: flex; }
-  .sidebar__icon { width: 20px; display: inline-flex; justify-content: center; }
-  .sidebar__count { position: absolute; top: 4px; right: 8px; margin: 0; }
-  .sidebar__foot { padding: 8px 6px 12px; border-top: 1px solid var(--line); text-align: center; }
-  .sidebar__account { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .sidebar__user {
-    overflow: hidden;
-    margin-bottom: 6px;
-    color: var(--muted);
-    font-size: 10px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sidebar__logout {
-    width: 100%;
-    padding: 5px 0;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--ink-2);
-    font-size: 11px;
-    cursor: pointer;
-  }
-}
-
-@media (min-width: 680px) and (max-width: 1023.98px) and (hover: hover) {
-  .sidebar { @include sidebar-rail; }
   .content { padding: 18px 20px 60px; }
-}
-
-/* A Fold shows only the four doors in its rail: home, sales, purchasing and products;
-   everything else waits under Meer, as on a phone. */
-@media (min-width: 680px) and (max-width: 899.98px) and (hover: hover) {
-  .sidebar .sidebar__link:not([data-rail-main]):not(.sidebar__link--rail) { display: none; }
-  .sidebar .sidebar__link--rail { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0; padding-top: 12px; }
-}
-
-@media (min-width: 1024px) {
-  .shell { flex-direction: row; }
-
-  /* Light sidebar in the tab bar's idiom: white surface, hairline edge,
-     the real wordmark, and a soft rose highlight instead of a red pill. */
-  .sidebar {
-    display: flex;
-    flex-direction: column;
-    width: 228px;
-    flex: 0 0 228px;
-    background: var(--surface);
-    color: var(--ink);
-    border-right: 1px solid var(--line);
-    position: sticky;
-    top: 0;
-    height: 100dvh;
-  }
-
-  .sidebar__brand {
-    padding: 18px 18px 14px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .sidebar__nav { padding: 10px; flex: 1; overflow-y: auto; }
-  .sidebar__label {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--muted);
-    padding: 14px 10px 5px;
-  }
-  .sidebar__link {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    margin-bottom: 1px;
-    border-radius: 10px;
-    color: var(--ink-2);
-    text-decoration: none;
-    font-size: 13.5px;
-    font-weight: 500;
-    transition: background 0.16s ease, color 0.16s ease;
-  }
-  .sidebar__link:hover { background: var(--surface-2); color: var(--ink); }
-  .sidebar__link.active {
-    background: var(--rose-soft);
-    color: var(--rose-dark);
-    font-weight: 650;
-  }
-  .sidebar__link.active .sidebar__icon { opacity: 1; }
-  .sidebar__icon { width: 18px; display: inline-flex; justify-content: center; opacity: 0.85; }
-
-  .sidebar__group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 36px;
-    margin: 5px 0 2px;
-    padding: 8px 9px;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    background: transparent;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 720;
-    letter-spacing: 0.035em;
-    color: var(--muted);
-    text-align: left;
-    transition: background .16s ease, border-color .16s ease, color .16s ease;
-  }
-  .sidebar__group:hover { background: var(--surface-2); color: var(--ink-2); }
-  .sidebar__group--open {
-    border-color: var(--line);
-    background: var(--surface-2);
-    color: var(--ink);
-  }
-  .sidebar__group--current {
-    border-color: var(--rose-line);
-    background: var(--rose-soft);
-    color: var(--rose-dark);
-  }
-  .sidebar__group-icon { display: inline-flex; width: 18px; flex: 0 0 18px; opacity: .8; }
-  .sidebar__group-label { min-width: 0; flex: 1; line-height: 1.2; }
-  .sidebar__group-count {
-    display: inline-grid;
-    place-items: center;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: var(--rose);
-    color: #fff;
-    font-size: 9px;
-    letter-spacing: 0;
-  }
-  .sidebar__group-chev {
-    display: grid;
-    width: 20px;
-    height: 20px;
-    flex: 0 0 20px;
-    place-items: center;
-    border-radius: 999px;
-    font-size: 16px;
-    line-height: 1;
-    transition: transform 0.15s ease;
-  }
-  .sidebar__group-chev--open { transform: rotate(90deg); }
-  .sidebar__sub {
-    display: block;
-    margin: 1px 0 7px 16px;
-    padding-left: 7px;
-    border-left: 1px solid var(--line);
-  }
-  .sidebar__sub--closed { display: none; }
-  .sidebar__sub .sidebar__link { padding: 7px 8px; }
-  .sidebar__link.sidebar__link--rail { display: none; }
-  .sidebar__theme { display: flex; justify-content: center; gap: 6px; padding: 10px 8px 6px; }
-  .sidebar__theme button {
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 2px solid transparent;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
-    cursor: pointer;
-  }
-  .sidebar__theme button.active { border-color: var(--ink); }
-
-
-  .tabbar { display: none; }
-  .content { padding: 22px 26px 60px; }
   .hide-mobile.hide-mobile { display: revert; }
-  /* !important: a component's own display rule (inline-flex on a pill) must not resurrect it. */
   .hide-desktop.hide-desktop { display: none !important; }
 }
+@media (min-width: 1024px) { .content { padding: 22px 26px 60px; } }
 
 /* The product header's colour walker: one quiet pill with two arrows and
    the position, the same on the dossier, the desk and the editor. */
@@ -536,31 +216,22 @@ a { color: var(--rose); }
 
 /* Website editing is a distinct product workspace. Its navigation becomes a
    left rail on a regular desktop, while smaller screens keep a work strip. */
-.shell.shell--website { flex-direction: column; background: #f4f1ed; }
-.shell--website .main { background: #f7f5f2; }
-.sidebar__link--workspace {
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink-2);
-}
-.sidebar__link--workspace:hover { border-color: var(--line-strong); background: var(--surface-2); }
-.sidebar__link--workspace.active { border-color: var(--rose-line); background: var(--rose-soft); color: var(--rose-dark); }
-.sidebar__link--workspace i { margin-left: auto; font-style: normal; opacity: .55; }
+.shell.shell--website { flex-direction: column; background: var(--bg); }
+.shell--website .main { background: var(--bg); }
 @media (min-width: 960px) {
   .shell.shell--website { flex-direction: row; }
 }
 
 /* The library workspace: a rail from a Fold upwards, a full sidebar on a wide desk. */
-.shell.shell--files { flex-direction: column; background: #f4f1ed; }
-.shell--files .main { background: #f7f5f2; }
+.shell.shell--files { flex-direction: column; background: var(--bg); }
+.shell--files .main { background: var(--bg); }
 @media (min-width: 1024px), (min-width: 680px) and (hover: hover) {
   .shell.shell--files { flex-direction: row; }
 }
 
 /* Kosten & bank borrows the library's workspace shell: dark navigation left, the money in the middle. */
-.shell.shell--finance { flex-direction: column; background: #f4f1ed; }
-.shell--finance .main { background: #f7f5f2; }
+.shell.shell--finance { flex-direction: column; background: var(--bg); }
+.shell--finance .main { background: var(--bg); }
 @media (min-width: 1024px), (min-width: 680px) and (hover: hover) {
   .shell.shell--finance { flex-direction: row; }
 }
@@ -569,7 +240,7 @@ a { color: var(--rose); }
 
 .card {
   background: var(--surface);
-  border: 1px solid rgb(255 255 255 / 70%);
+  border: 1px solid var(--line);
   border-radius: var(--r);
   box-shadow: var(--sh-1);
   overflow: hidden;
@@ -663,7 +334,7 @@ a { color: var(--rose); }
   gap: 7px;
   min-height: 44px;
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
@@ -774,7 +445,7 @@ a { color: var(--rose); }
   width: 100%;
   min-height: 46px;
   padding: 11px 14px;
-  border: 1px solid rgb(26 22 20 / 10%);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   background: var(--surface);
   /* 16px keeps iOS from zooming in on focus. */
@@ -784,7 +455,7 @@ a { color: var(--rose); }
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--rose-mid);
-  box-shadow: 0 0 0 3px rgb(209 74 103 / 14%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 14%, transparent);
 }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--rose-mid) 55%, transparent);
@@ -1224,42 +895,6 @@ table.data tfoot td {
   .sheet__body { padding: 0; overflow: visible; }
 }
 
-/* ------------------------------------------------------- zijbalk-voettekst */
-@media (min-width: 1024px) {
-  .sidebar__foot {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px 14px;
-    border-top: 1px solid var(--line);
-  }
-  .sidebar__theme { padding: 0; }
-  .sidebar__account {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .sidebar__user {
-    overflow: hidden;
-    font-size: 12px;
-    color: var(--muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sidebar__logout {
-    flex: none;
-    background: transparent;
-    border: 1px solid var(--line-strong);
-    color: var(--ink-2);
-    border-radius: 10px;
-    padding: 6px 12px;
-    font-size: 12.5px;
-    cursor: pointer;
-  }
-  .sidebar__logout:hover { background: var(--surface-2); color: var(--ink); }
-}
-
 /* Login page and customer portal: no navigation, so no room reserved for it. */
 .shell--bare .content { padding-bottom: 40px; }
 
@@ -1442,23 +1077,6 @@ table.data tfoot td {
   line-height: 15px;
   text-align: center;
 }
-/* A link label that shares its row with a count stays on one line. The count
-   moves closer so that the bold label of the open page still fits beside it. */
-.sidebar__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar__text:not(:last-child) { margin-right: -8px; }
-.sidebar__text + .sidebar__count { padding-inline: 4px; }
-.sidebar__count {
-  margin-left: auto;
-  min-width: 19px;
-  padding: 1px 6px;
-  border-radius: 9px;
-  background: var(--rose);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-}
-
 /* The status block doubles as the button to the history. */
 .status-bar {
   display: flex;
@@ -3717,8 +3335,6 @@ a.desk-kpi{text-decoration:none}
 @include meta.load-css('styles/workspace-kit');
 @include meta.load-css('styles/motion');
 @include meta.load-css('styles/shell');
-@include meta.load-css('styles/finance-phone');
-@include meta.load-css('styles/files-phone');
 @include meta.load-css('styles/shell-tabbar');
 @include meta.load-css('styles/purchase-payments');
 @include meta.load-css('styles/purchase-nacalc');
@@ -3730,13 +3346,14 @@ a.desk-kpi{text-decoration:none}
 @include meta.load-css('styles/inventory-count');
 @include meta.load-css('styles/inventory-closing');
 @include meta.load-css('styles/product-sales-setup');
-@include meta.load-css('styles/bank-cockpit');
-@include meta.load-css('styles/finance-invoices');
 @include meta.load-css('styles/cash-forecast');
 /* The home's partials (home-widgets, home-desk, home-phone, home-agenda) load with the home routes, not here:
    features/dashboard/home-styles.ts (the 1 MB initial budget, AI-CONTEXT "Initial bundle budget"). */
 @include meta.load-css('styles/products');
 /* The side rail (iPhone Duo strip, a sideways phone): last, its rules re-place the bars of every partial above. */
+@include meta.load-css('styles/studio');
+@include meta.load-css('styles/studio-orders');
+@include meta.load-css('styles/studio-registers');
 @include meta.load-css('styles/nav-rail');
 /* The native host (enrosed-erp-ios): last of all, every selector under :root[data-host]; nothing without a host. */
 @include meta.load-css('styles/host');

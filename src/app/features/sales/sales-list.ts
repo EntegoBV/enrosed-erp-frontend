@@ -1,3 +1,6 @@
+import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { QuickAdd } from '../../shared/quick-add';
+import { SalesCustomerPicker } from './sales-customer-picker';
 import { SalesSplitSheet } from './sales-split-sheet';
 import { salesSplitBlockReason } from './sales-split-state';
 import { fulfillmentStatusOf } from './quote-status';
@@ -6,7 +9,7 @@ import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { isAdvanceDocument, isPartnerDocument } from './sales-payment-state';
 import { invoiceReceivable } from '../finance/incoming-money';
 import { NgTemplateOutlet } from '@angular/common';
-import { groupSalesInvoices, type SalesContainerGroup, type SalesSplitGroup } from './sales-list-groups';
+import { groupSalesInvoices, type SalesListEntry, type SalesContainerGroup, type SalesSplitGroup } from './sales-list-groups';
 import { SalesContainerMenu } from './sales-container-menu';
 import { shippedPallets } from './pallet-stack';
 import { carrierNoun, carrierWords } from './pallet-calculator-model';
@@ -27,6 +30,7 @@ import { PageHeader } from '../../shared/page-header';
 import { WorkQueue } from '../../core/api/work-queue';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
+import { OrderRegister, OrderRegisterPreview, OrderRegisterTools, type RegisterPreview } from '../../shared/order-register';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
@@ -90,11 +94,26 @@ const NOT_KNOWN_YET = '\u00a0';
 /** Today as the server writes due dates ('YYYY-MM-DD'). */
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
+type SalesRegisterFilters = {
+  query: string; customer: number | ''; docs: SalesDocsFilter; attention: boolean; website: boolean; open: boolean;
+};
+
+function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
+  if (!value || typeof value !== 'object') return null;
+  const filters = value as Partial<SalesRegisterFilters>;
+  return {
+    query: typeof filters.query === 'string' ? filters.query : '',
+    customer: Number.isSafeInteger(filters.customer) ? filters.customer as number : '',
+    docs: filters.docs === 'f' || filters.docs === 'cn' ? filters.docs : 'all',
+    attention: filters.attention === true, website: filters.website === true, open: filters.open === true,
+  };
+}
+
 @Component({
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
-            EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
+  imports: [QuickAdd, SalesCustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
+            OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
     <app-page-header title="Verkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -143,7 +162,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
     <p id="sales-menu-help" class="sr-only">Acties: houd de rij ingedrukt op een aanraakscherm, gebruik de rechtermuisknop of druk op Shift+F10.</p>
 
     @if (desktop.active()) {
-      <div class="content sl">
+      <div class="content sl register-workspace" [class.register-workspace--compact]="register.settings().compact">
         <!-- What the tab holds, as tiles; a tile with a filter narrows the list (pressed again: everything). -->
         @if (ready() && (tiles().length || activeFilterCount())) {
           <div class="sl-tiles" role="group" aria-label="Samenvatting">
@@ -172,6 +191,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
         }
 
         <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
+        <ng-container *ngTemplateOutlet="registerTools" />
         @if (ready() && loadError(); as error) {
           <div class="wk-banner wk-banner--danger wk-banner--inset" role="alert">
             <app-icon name="alert" [size]="16" />
@@ -201,6 +221,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
               @for (section of sections(); track section.key) {
                 @let shut = folded(section);
                 <!-- The whole head folds and unfolds; the button is its keyboard way in (its click bubbles here). -->
+                @if (register.settings().grouped) {
                 <div class="wk-group sl-sec" role="row" [class.sl-sec--fold]="canFold()" (click)="toggleFold(section)">
                   <span class="wk-group__label" role="rowheader">
                     <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
@@ -210,6 +231,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                     @if (section.money; as money) { <span class="sl-sec__money sl-nw" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
                   </span>
                 </div>
+}
                 @if (!shut) {
                   @for (entry of section.entries; track entry.key) {
                     @if (entry.kind === 'PARTNER_CONTAINER') {
@@ -308,7 +330,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
         }
       </div>
     } @else {
-      <div class="content sl--phone">
+      <div class="content sl--phone" [class.register-workspace--compact]="register.settings().compact">
         <app-segmented variant="ios" class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="phoneTabOptions()"
                        [value]="docTab()" (changed)="switchTab($any($event))" />
         <div class="ios-search sl-isearch">
@@ -336,6 +358,11 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
             }
           </div>
         }
+
+        @if (sideDetails(); as selected) {
+          <app-order-register-preview class="register-side" [embedded]="true" [data]="selected" />
+        }
+        <ng-container *ngTemplateOutlet="registerTools" />
 
         @if (ready() && loadError(); as error) {
           <div class="ios-banner ios-banner--danger" role="alert">
@@ -369,6 +396,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
               <!-- A section is one card: its head (name, count, its money) folds and unfolds it; folded, the card is that head. -->
               <section class="sl-section sl-acc" [class.sl-acc--shut]="shut" [attr.aria-label]="section.label">
                 <div class="ios-group sl-acc__card">
+                  @if (register.settings().grouped) {
                   @if (canFold()) {
                     <button class="sl-acc__head" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section)">
                       <ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" />
@@ -377,6 +405,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
                   } @else {
                     <div class="sl-acc__head sl-acc__head--static"><ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" /></div>
                   }
+  }
                   @if (!shut) {
                     @for (entry of section.entries; track entry.key) {
                       @if (entry.kind === 'PARTNER_CONTAINER') {
@@ -508,6 +537,7 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
            (pointercancel)="cancelSwipe($event)"
            (wheel)="wheelSwipe($event, row)"
            (dragstart)="$event.preventDefault()"
+           (keydown.space)="$event.preventDefault(); showPreview(row)"
            (click)="blockWhenSwiped($event)">
           <span class="wk-td wk-td--wrap sl-cell" role="cell">
             <b class="sl-name">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</b>
@@ -543,6 +573,8 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
             </span>
           }
         </a>
+        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon register-look" type="button" aria-haspopup="dialog"
+                aria-label="Voorvertoning" title="Voorvertoning (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon sl-more" type="button" aria-haspopup="menu"
                 [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
         @if (canDelete(row)) {
@@ -585,7 +617,11 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
             <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
           </button>
         }
-        <a class="ios-cell swipe__row sl-prow" [routerLink]="['/sales', row.order.id]"
+        <a class="ios-cell swipe__row sl-prow" [routerLink]="sideBySide() ? null : ['/sales', row.order.id]"
+           [class.register-selected]="sideBySide() && sideDetails()?.route?.[1] === row.order.id"
+           [attr.aria-pressed]="sideBySide() ? sideDetails()?.route?.[1] === row.order.id : null"
+           [attr.tabindex]="sideBySide() ? 0 : null" [attr.role]="sideBySide() ? 'button' : null"
+           (keydown.enter)="sideBySide() && pickRow($event, row)" (keydown.space)="sideBySide() && pickRow($event, row)"
            appSalesMenu [appSalesMenuDisabled]="deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
            (salesMenu)="openRowMenu(null, row)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
            (pointerdown)="startSwipe($event, row)"
@@ -594,12 +630,12 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
            (pointercancel)="cancelSwipe($event)"
            (wheel)="wheelSwipe($event, row)"
            (dragstart)="$event.preventDefault()"
-           (click)="blockWhenSwiped($event)">
+           (click)="pickRow($event, row)">
           <span class="ios-cell__body">
             <span class="sl-ptitle">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</span>
             <span class="sl-psub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
             @if (attn.length) {
-              <span class="sl-pattn"><b>{{ attn.length }}</b><span>{{ keepEuro(attn.join(' · ')) }}</span></span>
+              <span class="sl-pattn"><b>{{ attn.length }}</b><span>{{ sideBySide() && register.settings().compact ? keepEuro(attn[0]) : keepEuro(attn.join(' · ')) }}</span></span>
             }
           </span>
           <span class="ios-cell__trail sl-ptrail">
@@ -647,7 +683,11 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
       }
     </ng-template>
 
-    <button class="fab" type="button" [class.fab--text]="docTab() === 'PARTNER'" (click)="startNew()">{{ docTab() === 'PARTNER' ? 'Container kiezen' : '+ Order' }}</button>
+    @if (docTab() === 'PARTNER') {
+      <button class="fab fab--text" type="button" (click)="startNew()">Container kiezen</button>
+    } @else {
+      <app-quick-add [place]="docTab() === 'FACTUUR' ? 'invoices' : 'sales'" (create)="startNew()" />
+    }
 
     @if (containerMenu(); as menuContainer) {
       <app-sales-container-menu [container]="menuContainer" [customerName]="customerName(menuContainer.rows[0])"
@@ -655,6 +695,17 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
         (closed)="containerMenu.set(null)" (busyChange)="containerDeletingId.set($event ? menuContainer.purchaseOrderId : null)"
         (deleted)="containerDeleted($event)" />
     }
+    <ng-template #registerTools>
+      <app-order-register-tools [count]="ready() ? rows().length + ' van ' + pile().length : ''"
+                                [settings]="register.settings()" [saved]="register.saved() !== null"
+                                (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
+                                (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)" />
+    </ng-template>
+
+    @if (preview(); as details) {
+      <app-order-register-preview [data]="details" [phone]="!desktop.active()" (closed)="preview.set(null)" />
+    }
+
     @if (rowMenu(); as menu) {
       <app-context-menu class="sl-menu" [title]="rowMenuTitle(menu.row)" [items]="rowMenuItems(menu.row)" [anchor]="menu.anchor"
                         variant="ios" cancelLabel="Annuleren" (pick)="pickRowMenu($event, menu.row)" (closed)="rowMenu.set(null)" />
@@ -719,8 +770,6 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
           @if (loading()) {
             <app-skeleton kind="lines" [rows]="3" />
           } @else if (!addingCustomer()) {
-            <p class="tiny muted">Reguliere verkoop aan een klant. Samen inkopen met een partner start vanuit de container; zo blijven voorschot en slotfactuur correct gekoppeld.</p>
-            <a class="btn btn--sm" routerLink="/purchasing" (click)="picking.set(false)">Partnercontainer kiezen ›</a>
             <div class="per-toggle doc-choice" role="group" aria-label="Documenttype">
               <button type="button" [class.on]="newDocType() === 'OFFERTE'"
                       (click)="newDocType.set('OFFERTE')">Offerte</button>
@@ -742,22 +791,17 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
             }
             <div class="field">
               <label class="req" for="so-customer">Klant</label>
-              <select class="select" id="so-customer" [ngModel]="chosen()"
-                      (ngModelChange)="selectCustomer($event)">
-                @for (customer of customers(); track customer.id) {
-                  <option [ngValue]="customer.id">
-                    {{ customer.company }} — {{ customer.city }} ({{ customer.countryCode }})
-                  </option>
-                }
-              </select>
+              <app-sales-customer-picker buttonId="so-customer" [customers]="customers()" [value]="chosen()"
+                                         [disabled]="busy()" (changed)="selectCustomer($event)" />
             </div>
             <button class="btn btn--block" type="button" (click)="startAddCustomer()">
               + Klant staat er nog niet bij
             </button>
-            <p class="tiny muted mt-8">
-              Op de beurs staat de klant vaak nog niet in het systeem. Voeg hem hier meteen toe
-              zonder de order te verlaten.
-            </p>
+            <a class="sl-partner-link" routerLink="/purchasing" (click)="picking.set(false)">
+              <app-icon name="purchase" [size]="17" />
+              <span><b>Samen inkopen met een partner?</b><small>Kies de container om voorschot en slotfactuur te koppelen.</small></span>
+              <app-icon name="chevron-right" [size]="14" />
+            </a>
           } @else {
             <p class="legend"><b>*</b> verplicht — de rest kan je later aanvullen.</p>
             <div class="form-grid">
@@ -860,6 +904,71 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
   `,
 })
 export class SalesList {
+  readonly register = new OrderRegister('enrosed.studio.sales', salesRegisterFilters);
+  readonly preview = signal<RegisterPreview | null>(null);
+
+  saveRegisterFilters(): void {
+    this.register.save({
+      query: this.query(), customer: this.customerFilter(), docs: this.docsFilter(),
+      attention: this.attentionOnly(), website: this.websiteOnly(), open: this.outstandingOnly(),
+    });
+    this.ui.toast('Filters bewaard');
+  }
+
+  applyRegisterFilters(): void {
+    const saved = this.register.saved();
+    if (!saved) return;
+    this.query.set(saved.query);
+    this.customerFilter.set(saved.customer);
+    this.docsFilter.set(this.docTab() === 'FACTUUR' ? saved.docs : 'all');
+    this.attentionOnly.set(saved.attention);
+    this.websiteOnly.set(this.docTab() === 'OFFERTE' && saved.website);
+    this.outstandingOnly.set(this.docTab() === 'FACTUUR' && saved.open);
+    this.rememberNavigation();
+  }
+
+  private readonly canvas = inject(DuoCanvas);
+  private readonly selectedOrderId = signal<number | null>(null);
+  readonly sideBySide = computed(() => this.canvas.pose() === 'side');
+  readonly sideDetails = computed(() => {
+    if (!this.sideBySide()) return null;
+    const visible = this.sections().flatMap(section => section.entries.flatMap(entry => entry.kind === 'DOCUMENT' ? [entry.row] : entry.rows));
+    const selected = visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0];
+    return selected ? this.orderDetails(selected) : null;
+  });
+
+  pickRow(event: Event, row: SalesOrderView): void {
+    this.blockWhenSwiped(event);
+    if (event.defaultPrevented || !this.sideBySide()) return;
+    event.preventDefault();
+    this.selectedOrderId.set(row.order.id);
+  }
+
+  showPreview(row: SalesOrderView): void {
+    this.preview.set(this.orderDetails(row));
+  }
+
+  private orderDetails(row: SalesOrderView): RegisterPreview | null {
+    const state = this.statusLineOf(row);
+    const total = new EurPipe().transform(row.priced.totals.total);
+    const payment = this.paymentOf(row);
+    const paymentDetails = this.phoneMoneyFacts(row);
+    if (payment.state === 'open' && !roundedAway(payment.openEur)) paymentDetails.unshift(new EurPipe().transform(payment.openEur) + ' open');
+    if (payment.state === 'credit') paymentDetails.unshift(this.creditLine(row));
+    return {
+      title: this.rowMenuTitle(row),
+      subtitle: this.rowTitleOf(row),
+      route: ['/sales', row.order.id],
+      facts: [
+        { label: 'Status', value: [statusOf(row).label, state.shown?.text, state.rest].filter(Boolean).join(' · ') },
+        { label: 'Inhoud', value: this.inhoudText(row, true) || '—' },
+        { label: 'Totaal excl. btw', value: (this.creditNoteRow(row) ? '− ' : '') + total },
+        ...(paymentDetails.length ? [{ label: 'Betaling', value: paymentDetails.join(' · ') }] : []),
+      ],
+      attention: this.rowAttention(row),
+    };
+  }
+
   /** A concept invoice or credit note has no number until it leaves. */
   readonly salesNumber = salesNumber;
   readonly salesNumberShort = salesNumberShort;
@@ -1117,7 +1226,11 @@ export class SalesList {
     void this.load();
     /* Before Nieuw is pressed, so the AI way is in the new-order sheet from its first frame (one GET per session once yes). */
     void this.aiAvailability.check();
-    /* The phone home's '+' lands here with ?nieuw=1: open the new-order sheet once and drop the flag so a reload does not reopen it. */
+    // Both the home shortcut and the command menu can open a sheet on this mounted list.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => this.openRequestedOrder(params));
+  }
+
+  private openRequestedOrder(query: ParamMap): void {
     const fresh = query.get('nieuw');
     if (fresh === '1' || fresh === 'tekst') {
       void this.router.navigate([], { queryParams: { nieuw: null, q: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
@@ -1296,8 +1409,23 @@ export class SalesList {
   /** Filtering stays per document; newest first, then containers and split orders gather their members, then the sections. */
   readonly sections = computed<SalesSection[]>(() => {
     const entries = groupSalesInvoices([...this.rows()].sort(newestFirst), (row) => this.needsAction(row));
-    return buildSections(this.docTab(), entries, (row) => this.sectionOf(row), invoiceReceivable, todayIso());
+    const grouped = buildSections(this.docTab(), entries, (row) => this.sectionOf(row), invoiceReceivable, todayIso());
+    if (this.register.settings().grouped) {
+      return grouped.map(section => ({ ...section, entries: this.sortRegisterEntries(section.entries) }));
+    }
+    const first = grouped[0];
+    return first ? [{ ...first, label: this.tabLabel(), entries: this.sortRegisterEntries(entries) }] : [];
   });
+  private sortRegisterEntries(entries: SalesListEntry[]): SalesListEntry[] {
+    return this.register.sorted(entries, entry => {
+      const row = entry.kind === 'DOCUMENT' ? entry.row : entry.rows.reduce((latest, item) => newestFirst(latest, item) <= 0 ? latest : item);
+      return {
+        name: entry.kind === 'PARTNER_CONTAINER' ? entry.purchaseOrderName : this.customerLabel(row.order.customerId),
+        date: row.order.orderDate ?? '',
+        amount: entry.kind === 'DOCUMENT' ? (this.creditNoteRow(row) ? -1 : 1) * row.priced.totals.total : entry.summary.totalEur,
+      };
+    });
+  }
   /** Where a row stands on the active tab. */
   private sectionOf(row: SalesOrderView): SectionKey {
     const tab = this.docTab();
@@ -1990,6 +2118,7 @@ export class SalesList {
     const facts = this.desktop.active() ? [this.inhoudText(row)] : [this.inhoudText(row, true), ...this.phoneMoneyFacts(row)];
     const items: ContextMenuItem[] = [{ id: 'open', label: 'Openen', iconName: 'chevron-right',
       hint: [this.customerName(row), statusOf(row).label, total, ...facts].filter(Boolean).join(' · ') }];
+    items.push({ id: 'preview', label: 'Voorvertoning', iconName: 'eye' });
     if (order.sourceQuoteId && row.sourceQuoteNumber) items.push({ id: 'quote', label: `Naar offerte ${row.sourceQuoteNumber}`, iconName: 'document' });
     if (row.invoicedAsId && row.invoicedAs) items.push({ id: 'invoice', label: `Naar factuur ${row.invoicedAs}`, iconName: 'receipt' });
     if (credit && row.creditedInvoiceId && row.creditedInvoiceNumber) {
@@ -2017,6 +2146,7 @@ export class SalesList {
     const target = item.id === 'open' ? row.order.id : item.id === 'quote' ? row.order.sourceQuoteId
       : item.id === 'invoice' ? row.invoicedAsId : item.id === 'credited' ? row.creditedInvoiceId : null;
     if (target != null) void this.router.navigate(['/sales', target]);
+    else if (item.id === 'preview') this.showPreview(row);
     else if (item.id === 'split') this.openSplit(row);
     else if (item.id === 'archive') void this.toggleArchive(row);
     else if (item.id === 'delete') this.remove(row);
@@ -2061,15 +2191,13 @@ export class SalesList {
       credit && roundedAway(credit.openEur) ? `${eur(credit.openEur)} tegoed` : null].filter((fact): fact is string => !!fact);
   }
 
-  /* ---- the first (most important) section of the tab starts open, the others folded (Emre 2026-12-11: "standaard
-     belangrijkste uitgeklapt"); a section opened or closed by hand stays so for this browser session (back from a
-     document keeps it); a search or filter shows them all ---------- */
+  /* Keep manual section folds for this browser session. Search and filters reopen the sections. */
   private readonly foldChoices = signal<ReadonlyMap<string, boolean>>(new Map());
   private static readonly FOLD_KEY = 'enrosed.verkoop.sections';
-  readonly canFold = computed(() => !this.activeFilterCount() && !this.query().trim());
+  readonly canFold = computed(() => this.register.settings().grouped && !this.activeFilterCount() && !this.query().trim());
   folded(section: SalesSection): boolean {
     if (!this.canFold()) return false;
-    return this.foldChoices().get(`${this.docTab()}:${section.key}`) ?? section.key !== this.sections()[0]?.key;
+    return this.foldChoices().get(`${this.docTab()}:${section.key}`) ?? false;
   }
   toggleFold(section: SalesSection): void {
     if (!this.canFold()) return;

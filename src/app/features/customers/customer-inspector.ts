@@ -1,0 +1,66 @@
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { countryName } from '../../core/api/geo';
+import { Customer } from '../../core/api/models';
+import { Icon } from '../../shared/icon';
+import { crmStatusLabel, customerSince } from './customer-form';
+
+@Component({
+  selector: 'app-customer-inspector',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
+  styleUrl: './customer-inspector.scss',
+  template: `
+    @let account = customer();
+    <section class="inspector" aria-label="Klantgegevens">
+      <header class="identity">
+        <span class="avatar" aria-hidden="true">{{ account.company.trim().slice(0, 1).toUpperCase() }}</span>
+        <div>
+          <h2>{{ account.company }}</h2>
+          @if (account.contact) { <p>{{ account.contact }}</p> }
+        </div>
+      </header>
+
+      @if (account.crmStatus || since()) {
+        <div class="status">
+          @if (account.crmStatus) { <span>{{ crmStatusLabel(account.crmStatus) }}</span> }
+          @if (since(); as date) { <small>{{ date }}</small> }
+        </div>
+      }
+
+      <dl>
+        <div><dt>E-mail</dt><dd>
+          @if (account.email) { <a [href]="'mailto:' + account.email">{{ account.email }}</a> }
+          @else { <span class="missing">Geen e-mailadres</span> }
+        </dd></div>
+        @if (account.phone) {
+          <div><dt>Telefoon</dt><dd><a [href]="'tel:' + account.phone">{{ account.phone }}</a></dd></div>
+        }
+        @if (account.address || address() || country()) {
+          <div><dt>Adres</dt><dd>
+            @if (account.address) { <span>{{ account.address }}</span> }
+            @if (address(); as line) { <span>{{ line }}</span> }
+            @if (country(); as countryName) { <span>{{ countryName }}</span> }
+          </dd></div>
+        }
+        @if (account.vatNumber) { <div><dt>Btw-nummer</dt><dd>{{ account.vatNumber }}</dd></div> }
+        @if (account.incoterm) { <div><dt>Levering</dt><dd>{{ account.incoterm }}</dd></div> }
+        @if (account.paymentTerms) { <div><dt>Betaling</dt><dd>{{ account.paymentTerms }}</dd></div> }
+      </dl>
+
+      @if (showEdit()) {
+        <button class="btn btn--primary" type="button" (click)="edit.emit()">
+          <app-icon name="pencil" [size]="16" /> Bewerken
+        </button>
+      }
+    </section>
+  `,
+})
+export class CustomerInspector {
+  readonly customer = input.required<Customer>();
+  readonly showEdit = input(true);
+  readonly edit = output<void>();
+  readonly crmStatusLabel = crmStatusLabel;
+  readonly since = computed(() => customerSince(this.customer().createdAt));
+  readonly country = computed(() => countryName(this.customer().countryCode));
+  readonly address = computed(() => [this.customer().postalCode, this.customer().city].filter(Boolean).join(' '));
+}

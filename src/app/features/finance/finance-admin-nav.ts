@@ -1,3 +1,4 @@
+import { Workspace } from '../../core/platform/workspace';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -31,7 +32,10 @@ const ACCOUNT_TONES = ['tone-blue', 'tone-teal', 'tone-amber', 'tone-plum', 'ton
   imports: [BrandMark, Icon, RouterLink, WkSideFoot],
   template: `
     <aside class="wk-side" aria-label="Kosten en bank">
-      <header class="wk-side__brand"><app-brand-mark subtitle="Kosten & bank" /></header>
+      <header class="wk-side__brand"><app-brand-mark [onDark]="true" subtitle="Kosten & bank" /></header>
+      <button type="button" class="workspace-finder" title="Zoek overal (⌘ K)" aria-label="Zoek overal" (click)="workspaceSearch.open.set(true)">
+        <app-icon name="search" [size]="17" /><span>Zoek overal</span><kbd>⌘ K</kbd>
+      </button>
       <nav class="wk-side__nav" aria-label="Onderdelen van Kosten en bank">
         @for (group of groups; track group) {
           <span class="wk-side__label">{{ group }}</span>
@@ -70,6 +74,7 @@ const ACCOUNT_TONES = ['tone-blue', 'tone-teal', 'tone-amber', 'tone-plum', 'ton
   `,
 })
 export class FinanceAdminNav {
+  readonly workspaceSearch = inject(Workspace);
   private readonly router = inject(Router);
   readonly shell = inject(FinanceShell);
   readonly groups = FINANCE_GROUPS;

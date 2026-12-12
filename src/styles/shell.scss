@@ -94,30 +94,6 @@
 .appbar__actions { display: flex; flex: none; align-items: center; }
 .appbar__divider { display: none; }
 
-/* The Sneltoetsen key cap in the desk sidebar's account row (1024 px and up);
-   it takes the side's text colour, so it reads on the dark and the light skin. */
-.sidebar__key { display: none; }
-@media (min-width: 1024px) {
-  .sidebar .sidebar__user { margin-right: auto; }
-  .sidebar__key {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 26px;
-    height: 24px;
-    padding: 0;
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-    border-bottom-width: 2px;
-    border-radius: 6px;
-    background: transparent;
-    color: inherit;
-    font: 650 12px var(--mono);
-    opacity: .75;
-    cursor: pointer;
-  }
-  .sidebar__key:hover { opacity: 1; }
-}
-
 /* ------------------------------------------------------------ desk toolbar
    52 px, solid, a crumb to the screen above, the title at the kit's
    .wk-toolbar__title size, compact actions, a divider and the bell. */
@@ -340,37 +316,3 @@
 }
 .skip-link:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
 .main:focus { outline: none; }
-
-/* A count chip carries the whole number; the rail prints at most 9+. */
-.sidebar__count-rail { display: none; }
-.sidebar__rule { display: none; }
-
-@media (min-width: 680px) and (max-width: 1023.98px) and (hover: hover) {
-  .sidebar .sidebar__count-full { display: none; }
-  .sidebar .sidebar__count-rail { display: inline; }
-  /* 16 px, top right of the icon. */
-  .sidebar .sidebar__link > .sidebar__count {
-    top: 4px;
-    right: auto;
-    left: calc(50% + 3px);
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 8px;
-    font-size: 10.5px;
-    font-weight: 750;
-    line-height: 16px;
-  }
-  .sidebar .sidebar__link--rail { position: relative; }
-  .sidebar .sidebar__foot .sidebar__link.sidebar__link--device { display: flex; margin-bottom: 6px; }
-}
-@media (min-width: 1024px) {
-  .sidebar__foot .sidebar__link--device { margin: 0 -4px; }
-}
-@media (min-width: 680px) and (max-width: 899.98px) and (hover: hover) {
-  .sidebar .sidebar__link--rail > .sidebar__count { top: 8px; }
-}
-/* 900-1023: Login-aanvragen stands in the rail with its own chip; the same number on Meer would read as twice as many. */
-@media (min-width: 900px) and (max-width: 1023.98px) {
-  .sidebar .sidebar__link--rail > .sidebar__count { display: none; }
-}

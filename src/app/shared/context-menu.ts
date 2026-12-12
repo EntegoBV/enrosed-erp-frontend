@@ -95,8 +95,10 @@ export interface ContextMenuItem {
     .cm__backdrop { position: fixed; inset: 0; z-index: 60; }
     .cm {
       position: fixed; z-index: 61; min-width: 220px; max-width: min(320px, calc(100vw - 16px));
-      padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
-      box-shadow: 0 12px 32px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+      padding: 6px; border: 1px solid var(--glass-edge); border-radius: 18px;
+      background: var(--glass-sheen), var(--glass-bg-strong);
+      backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter);
+      box-shadow: var(--glass-shadow), var(--glass-highlight);
       animation: mo-lift-in var(--dur-1, .12s) var(--ease-out, ease-out);
     }
     .cm__head {
@@ -108,7 +110,7 @@ export interface ContextMenuItem {
       display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px;
       border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
     }
-    .cm__item:hover, .cm__item:focus-visible { background: var(--surface-2); outline: none; }
+    .cm__item:hover, .cm__item:focus-visible { background: var(--rose-soft); outline: none; }
     .cm__item:disabled { opacity: .45; cursor: default; }
     .cm__item i { width: 20px; flex: none; text-align: center; font-style: normal; font-size: 15px; }
     .cm__item span { display: grid; min-width: 0; gap: 1px; }

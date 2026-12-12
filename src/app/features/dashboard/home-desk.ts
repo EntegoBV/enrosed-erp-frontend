@@ -2,7 +2,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Auth } from '../../core/api/auth';
 import type { PlannerItem } from '../../core/api/planner-api';
 import { plannedBusinessDay } from '../../shared/business-days';
 import { ContextMenu } from '../../shared/context-menu';
@@ -11,20 +10,21 @@ import type { MenuPoint } from '../../shared/context-menu-position';
 import { Icon } from '../../shared/icon';
 import { NotificationBell } from '../../shared/notification-bell';
 import { PageHeader } from '../../shared/page-header';
-import { AskErpField } from '../../shared/ask-erp';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet } from '../../shared/ui';
 import { weekdayDayMonth } from '../finance/cash-format';
 import { DashboardSearchConsole } from './dashboard-search-console';
 import { localPlannerDate } from './dashboard-today-state';
 import { HOME_ADD_MENU, HomeAdd } from './home-add-actions';
+import { HomeTotals } from './home-totals';
 import { HomeData } from './home-data';
 import { HomeDeskAgenda } from './home-desk-agenda';
-import { briefHello, briefing, firstName, overline } from './home-figures';
 import { VAT_SHOW_DAYS, nextWorkday, othersOf, whyOrderLines } from './home-priority';
 import type { HomeSource, HomeTask } from './home-priority';
 import { homeTargetLink } from './home-sources';
+import { HomeUpcoming, HomeWorkspace, HomeWorkspaceView } from './home-workspace';
 import { HomeWide } from './home-wide';
+import { PlannerCards } from './planner-cards';
 import { amount, count } from './widgets/home-w';
 import { HomeInkoop } from './widgets/home-inkoop';
 import { HomeKas } from './widgets/home-kas';
@@ -64,29 +64,11 @@ function whyParts(line: string): { lead: string | null; rest: string } {
 
 type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
 
-/**
- * The desk home (spec-home §3, ≥ 680 px; redesign design §2.1-2.2): a calm
- * page that scrolls normally. The foundation toolbar says "Dashboard" with
- * the day and week, the status, one "Nieuw" button and the bell; the brief
- * under it greets and says the day in one sentence. Row 1 is "Vandaag te
- * doen" (at most seven ranked rows, the reason chip, a verb and a "⋯" menu
- * per row; from 1280 px, on a short day, the first Ook nog rows follow) beside
- * Kas, Verkoop and Resultaat, with Inkoop & containers under Te doen - from
- * 1280 px both columns end on one line, their last card taking the rest. Then
- * the Agenda card and Meer cijfers (TICA first, the full width). "Alle n"
- * (and ?alle=1) opens every open point in one sheet, with the ranking
- * explained underneath.
- *
- * The layout uses media queries only (home-desk.scss): no container query
- * may sit above the planner sheets, the bell or a menu. The page keeps a
- * hidden bell of its own for the "Klanten wachten" row (the toolbar's bell
- * lives inside the page header).
- */
 @Component({
   selector: 'app-home-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    NgTemplateOutlet, RouterLink, Icon, AskErpField, Skeleton, Sheet, ContextMenu, NotificationBell, PageHeader, DashboardSearchConsole, HomeDeskAgenda,
+    NgTemplateOutlet, RouterLink, Icon, Skeleton, Sheet, ContextMenu, NotificationBell, PageHeader, DashboardSearchConsole, HomeDeskAgenda, HomeWorkspace, HomeUpcoming, HomeTotals, PlannerCards,
     HomeKas, HomeVerkoop, HomeResultaat, HomeInkoop, HomeOntvangen, HomeVoorraad, HomePartners, HomePartnerSales, HomeWebsite, HomeMarkt,
     HomeTica,
   ],
@@ -94,7 +76,7 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
   template: `
     @let t = data.tasks();
     <!-- The foundation toolbar: "Dashboard" with the day and week, the status, one "Nieuw" button, then its own bell. -->
-    <app-page-header title="Dashboard" [subtitle]="over()" [parent]="null">
+    <app-page-header title="Dashboard" [parent]="null">
       <!-- The status never wraps (critique N5): its words give way with an ellipsis, "Opnieuw" stays. -->
       @switch (status().kind) {
         @case ('busy') { <span class="wk-pill home-desk-status" role="status"><span class="home-desk-status__text">{{ status().text }}</span></span> }
@@ -113,19 +95,12 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
         <app-icon name="plus" [size]="15" /> Nieuw <app-icon name="chevron-down" [size]="14" /></button>
     </app-page-header>
     <main class="content home-desk" [attr.aria-busy]="data.loading() || data.refreshing() || null">
-      <!-- One line (two reserved, so nothing moves when the forecast lands): the greeting, then the day in one sentence. -->
-      <p class="home-desk__brief">@if (hello(); as hello) {<b class="home-desk__hello">{{ hello }}</b>{{ ' ' }}}@for (part of brief(); track $index) {@if (part.krap) {<a class="home-desk__krap" routerLink="/analyses/cash">{{ part.text }}</a>} @else if (part.strong) {<b>{{ part.text }}</b>} @else {<span>{{ part.text }}</span>}}</p>
-      <!-- "Vraag het je ERP" (2026-12-11): Enter opens Analyses › Overzicht with the answer; hidden while the server has no AI. -->
-      <app-ask-erp variant="desk" />
-
-      <div class="home-desk__top">
-        <!-- Two columns from 1280 px that each stack their own cards, so a short Te doen leaves no hole under it
-             (Emre, 2026-10-16: "gigantische white space"): Te doen with Inkoop under it, the bank, Verkoop and Resultaat
-             beside it. Below 1280 px the wrappers step aside (display: contents) and the grid orders the cards. -->
-        <div class="home-desk__main">
+      <app-home-workspace />
+      @if (workspace.view() === 'werkdag') { <app-home-totals /> }
+      <div class="studio-home-day" [hidden]="workspace.view() !== 'werkdag'">
           <section class="wk-card home-todo" aria-labelledby="home-todo-title" [attr.aria-busy]="!data.tasksReady() || null">
             <header class="home-todo__head">
-              <h2 id="home-todo-title" class="home-desk__card-title">Vandaag te doen</h2>
+              <h2 id="home-todo-title" class="home-desk__card-title">Te doen</h2>
               @if (data.tasksReady()) { <span class="wk-pill home-todo__count" [attr.aria-label]="t.count + ' te doen'">{{ t.count }}</span> }
               <span #whyAnchor class="wk-popover-anchor home-todo__why">
                 <button class="wk-link" type="button" aria-haspopup="dialog" [attr.aria-expanded]="whyOpen()" (click)="whyOpen.set(!whyOpen())">
@@ -163,13 +138,13 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
               }
             } @else {
               @if (nu().length) {
-                <h3 class="home-todo__group"><b class="is-nu">Nu</b> · geld of een termijn loopt vandaag uit</h3>
+                <h3 class="home-todo__group"><b class="is-nu">Nu</b></h3>
                 <ul class="home-tasks">
                   @for (task of nu(); track task.key) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task, sheet: false }" /> }
                 </ul>
               }
               @if (vandaag().length) {
-                <h3 class="home-todo__group"><b class="is-vandaag">Vandaag</b> · iemand wacht, of een termijn binnen {{ vatDays }} dagen</h3>
+                <h3 class="home-todo__group"><b class="is-vandaag">Vandaag</b></h3>
                 <ul class="home-tasks">
                   @for (task of vandaag(); track task.key) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task, sheet: false }" /> }
                 </ul>
@@ -183,7 +158,7 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
             <!-- From 1280 px, on a short day: the first Ook nog rows fill the room beside Kas and Verkoop (critique B5).
                  The same rows as in Alle; never counted in the pill, never part of the cap of seven. -->
             @if (preview().length) {
-              <h3 class="home-todo__group"><b class="is-ooknog">Ook nog</b> · opruimen zonder termijn</h3>
+              <h3 class="home-todo__group"><b class="is-ooknog">Ook nog</b></h3>
               <ul class="home-tasks">
                 @for (task of preview(); track task.key) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task, sheet: false }" /> }
               </ul>
@@ -200,24 +175,26 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
               </footer>
             }
           </section>
-          <app-home-inkoop variant="desk" />
-        </div>
+        <app-home-inkoop variant="desk" />
+        <app-home-kas variant="desk" />
+        <app-home-upcoming />
+      </div>
 
-        <div class="home-desk__figs">
+      <div [hidden]="workspace.view() !== 'planning'">
+        <app-home-desk-agenda />
+      </div>
+
+      <section class="studio-home-figures" [hidden]="workspace.view() !== 'cijfers'" aria-labelledby="studio-home-figures-title">
+        <header class="studio-home-figures__head">
+          <h2 id="studio-home-figures-title">Bedrijfscijfers</h2>
+          <a class="wk-link" routerLink="/analyses/overview">Alle analyses <app-icon name="chevron-right" [size]="14" /></a>
+        </header>
+        @if (workspace.view() === 'cijfers') {
+        <div class="home-desk__more studio-home-metrics">
           <app-home-kas variant="desk" />
           <app-home-verkoop variant="desk" />
           <app-home-resultaat variant="desk" />
-        </div>
-      </div>
-
-      <app-home-desk-agenda />
-
-      <!-- Meer cijfers, as on the phone: the other figure blocks, with the way to every analysis. -->
-      <header class="home-desk__more-head">
-        <h2 class="home-desk__card-title">Meer cijfers</h2>
-        <a class="wk-link" routerLink="/analyses/overview">Alle analyses <span aria-hidden="true">›</span></a>
-      </header>
-      <div class="home-desk__more">
+          <app-home-inkoop variant="desk" />
         <app-home-tica variant="desk" />
         <app-home-ontvangen variant="desk" />
         <app-home-voorraad variant="desk" />
@@ -234,9 +211,12 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
         } @placeholder {
           <div class="wk-card home-desk__placeholder home-desk__placeholder--strip" aria-hidden="true"></div>
         }
-      </div>
+        </div>
+        }
+      </section>
     </main>
 
+    <app-planner-cards section="none" />
     <input #photo type="file" accept="image/*" capture="environment" hidden (change)="add.photoPicked($event)" />
 
     @if (addAnchor(); as anchor) {
@@ -341,17 +321,17 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
 export class HomeDesk {
   readonly data = inject(HomeData);
   readonly add = inject(HomeAdd);
-  private readonly auth = inject(Auth);
+  readonly workspace = inject(HomeWorkspaceView);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
 
-  private readonly agenda = viewChild.required(HomeDeskAgenda);
+  private readonly plannerCards = viewChild.required(PlannerCards);
   private readonly bell = viewChild.required(NotificationBell);
   private readonly photo = viewChild.required<ElementRef<HTMLInputElement>>('photo');
   private readonly addButton = viewChild.required<ElementRef<HTMLButtonElement>>('addButton');
   /** From 1280 px (one listener for the page and its Agenda card). */
-  private readonly wide = inject(HomeWide).active;
+  readonly wide = inject(HomeWide).active;
   private readonly whyAnchor = viewChild<ElementRef<HTMLElement>>('whyAnchor');
 
   readonly vatDays = VAT_SHOW_DAYS;
@@ -365,26 +345,6 @@ export class HomeDesk {
 
   /* ------------------------------------------------------------- header */
 
-  /** The toolbar's subtitle: "vrijdag 16 oktober · week 42". */
-  readonly over = computed(() => overline(this.data.today()));
-  /** "Goedenavond, Emre." before the brief; none before 06:00 (critique N10). */
-  readonly hello = computed(() => briefHello(this.data.hour(), firstName(this.auth.username())));
-  /** "7 dingen te doen en 2 afspraken vandaag. Eerste afspraak om 10:00. De bank wordt krap van 3 tot 11 november." */
-  readonly brief = computed(() => {
-    const t = this.data.tasks();
-    const cash = this.data.cash();
-    const today = this.data.today();
-    const planner = this.data.planner;
-    /* "Nog niet alles geladen." until Te doen shows (critique B2): the count never runs ahead of the list. */
-    const ready = this.data.tasksReady();
-    return briefing({
-      count: t.count, complete: ready && t.complete, settled: ready && this.data.settled(), nowTime: this.data.nowTime(),
-      agenda: planner.loaded() && !planner.error() ? 'ok' : planner.error() ? 'failed' : 'loading',
-      events: planner.items().filter((item) => item.kind === 'EVENT' && item.onDate === today),
-      tight: cash.state === 'ready' ? cash.tight : null,
-      belowZeroFrom: cash.state === 'ready' ? cash.belowZeroFrom : null, today,
-    });
-  });
   /** "Alles bijgewerkt om 08:12", "Niet volledig: kosten" (with Opnieuw), or "Bijwerken…" while a load runs. */
   readonly status = computed<{ kind: 'busy' | 'warn' | 'ok'; text: string }>(() => {
     if (this.data.loading() || this.data.refreshing() || !this.data.settled()) return { kind: 'busy', text: 'Bijwerken…' };
@@ -546,7 +506,7 @@ export class HomeDesk {
   }
 
   private cards() {
-    return this.agenda().cards();
+    return this.plannerCards();
   }
 
   private plannerItem(id: number): PlannerItem | null {

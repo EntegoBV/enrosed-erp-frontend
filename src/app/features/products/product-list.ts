@@ -1,6 +1,9 @@
+import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { QuickAdd } from '../../shared/quick-add';
+import { GridColumns, GridLayout } from '../../shared/grid-columns';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Location, NgTemplateOutlet } from '@angular/common';
+import { Location, NgStyle, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import { CatalogApi } from '../../core/api/catalog-api';
@@ -83,7 +86,7 @@ interface ProductSwipe {
   selector: 'app-product-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onDocumentKey($event)' },
-  imports: [Skeleton, RouterLink, AuthImage, PageHeader, Icon, EurPipe, NgTemplateOutlet,
+  imports: [QuickAdd, NgStyle, GridColumns, Skeleton, RouterLink, AuthImage, PageHeader, Icon, EurPipe, NgTemplateOutlet,
     ProductExportSheet, LoadError, ContextMenu, Sheet, ProductListTable,
     ProductListStyles, IncomingPill],
   template: `
@@ -91,7 +94,7 @@ interface ProductSwipe {
       @if (desktop.active()) {
         <label class="wk-search pl-search">
           <app-icon name="search" [size]="15" />
-          <input type="search" data-page-search [placeholder]="roomy() ? 'Zoek naam, SKU, kleur of barcode' : 'Zoek naam, SKU of barcode'" aria-label="Producten zoeken"
+          <input type="search" data-page-search [placeholder]="roomy() ? 'Zoek naam, SKU, kleur of barcode' : 'Zoek product…'" aria-label="Producten zoeken"
                  [value]="query()" (input)="setQuery($any($event.target).value)" (keydown.escape)="clearSearch($event)" />
           <button class="wk-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="13" /></button>
           <span class="wk-kbd" aria-hidden="true">/</span>
@@ -113,7 +116,7 @@ interface ProductSwipe {
     </app-page-header>
 
     @if (desktop.active()) {
-      <div class="content pl-content">
+      <div class="content pl-content" [class.pl-dense]="layout.compact()">
         <div class="wk-subbar pl-subbar">
           <div class="pl-subbar__chips" role="group" aria-label="Categorie">
             @if (categoriesFolded()) {
@@ -137,6 +140,12 @@ interface ProductSwipe {
                   [disabled]="familyLoading() || familyLoadError()" (click)="openMenu('status', $event)">
             {{ statusChipLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
           <div class="wk-subbar__end pl-subbar__end">
+            <ng-container *ngTemplateOutlet="displaySwitch" />
+            @if (wide() && !photos()) {
+              <button type="button" class="wk-btn wk-btn--sm pl-columns" title="Kolommen aanpassen" aria-label="Kolommen aanpassen" (click)="columnDialog.open.set(true)">
+                <app-icon name="sidebar" [size]="16"/><span>Kolommen</span>
+              </button>
+            }
             <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" aria-haspopup="menu" (click)="openMenu('sort', $event)">
               <app-icon name="order" [size]="14" />{{ sortButton() }}</button>
             @if (!loading()) { <span class="pl-subbar__count">{{ filtered().length }} van {{ products().length }}</span> }
@@ -181,8 +190,14 @@ interface ProductSwipe {
               </div>
             }
           </div>
+        } @else if (photos()) {
+          <div class="pl-photo-workspace">
+            <ng-container *ngTemplateOutlet="gallery" />
+            @if (split()) { <ng-container *ngTemplateOutlet="inspector" /> }
+          </div>
         } @else if (wide()) {
-          <div class="wk-card pl-card mo-fade">
+          <div class="wk-card pl-card mo-fade" [class.pl-custom]="layout.customized()" [class.pl-dense]="layout.compact()"
+               [ngStyle]="columnStyles()">
             <app-product-list-table [host]="this" />
           </div>
         } @else {
@@ -216,13 +231,14 @@ interface ProductSwipe {
         }
       </div>
     } @else {
-      <div class="content plp">
+      <div class="content plp" [class.pl-dense]="layout.compact()" [class.plp-split]="split()">
         <div class="ios-search plp-search">
           <label class="ios-search__field"><app-icon name="search" [size]="16" />
-            <input type="search" placeholder="Zoek naam, SKU of barcode" aria-label="Producten zoeken"
+            <input type="search" placeholder="Zoek product…" aria-label="Zoek product op naam, SKU, kleur of barcode"
                    [value]="query()" (input)="setQuery($any($event.target).value)" />
             <button class="ios-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="14" /></button>
           </label>
+          <ng-container *ngTemplateOutlet="displaySwitch" />
           <button class="ios-circle plp-filter" type="button" aria-label="Filters en volgorde" aria-haspopup="dialog"
                   (click)="filterSheetOpen.set(true)">
             <app-icon name="filter" [size]="18" />
@@ -257,6 +273,10 @@ interface ProductSwipe {
           </div>
         }
 
+        <div class="pl-mobile-register">
+        @if (photos() && groups().length && !loading() && !loadError()) {
+          <ng-container *ngTemplateOutlet="gallery" />
+        } @else {
         @for (section of sections(); track section.key) {
           <section class="ios-section">
             @if (section.name !== null) {
@@ -305,7 +325,87 @@ interface ProductSwipe {
             }
           </section>
         }
+        }
+        </div>
+        @if (split()) { <ng-container *ngTemplateOutlet="inspector" /> }
       </div>
+    }
+
+    <ng-template #displaySwitch>
+      <button type="button" class="pl-display pl-density" title="Compacte weergave" aria-label="Compacte weergave"
+              [attr.aria-pressed]="layout.compact()" (click)="layout.toggleDensity()">
+        <app-icon name="density" [size]="17" />
+      </button>
+      <button class="pl-display" type="button" [attr.aria-label]="photos() ? 'Toon lijst' : 'Toon fotoweergave'"
+              [title]="photos() ? 'Toon lijst' : 'Toon fotoweergave'" [attr.aria-pressed]="photos()" (click)="changeDisplay()">
+        <app-icon [name]="photos() ? 'list' : 'grid'" [size]="17" />
+      </button>
+    </ng-template>
+
+    <ng-template #gallery>
+      <div class="pl-gallery">
+        @for (group of groups(); track group.key) {
+          <button type="button" class="pl-tile" (click)="inspect(group)" [class.pl-chosen]="split() && currentGroup()?.key === group.key"
+                  [attr.aria-haspopup]="split() ? null : 'dialog'">
+            <span class="pl-art">
+              @if (group.photo) { <img [appAuthSrc]="group.photo" alt="" loading="lazy" /> }
+              @else { <app-icon name="image" [size]="26" /> }
+              @if (group.products.length > 1) { <small>{{ group.products.length }} varianten</small> }
+            </span>
+            <strong>{{ group.name }}@if (groupAllDemo(group)) { <small> · demo</small> }</strong>
+            <span class="pl-facts">
+              @if (salesPrice(group.lead); as price) { <b>{{ price | eur }}{{ group.priceVaries ? ' ≠' : '' }}</b> }
+              <span>{{ stockLabel(group.stock) }} op voorraad</span>
+            </span>
+          </button>
+        }
+      </div>
+    </ng-template>
+    <ng-template #detail let-group let-product="product">
+          <div class="pl-preview">
+            @if (salesPhotoUrl(product); as url) { <img class="pl-preview__art" [appAuthSrc]="url" [alt]="product.name" /> }
+            <div class="pl-variant-list">
+              @for (choice of group.products; track choice.id) {
+                <button class="pl-variant" type="button" [attr.aria-pressed]="choice === product" (click)="chooseVariant(choice)">
+                  @if (salesPhotoUrl(choice); as url) { <img [appAuthSrc]="url" alt="" /> }
+                  <span>{{ choice.colour || choice.name }}<small>{{ choice.sku }}</small></span>
+                </button>
+              }
+            </div>
+            <div class="pl-facts">
+              <span>{{ stockLabel(stockOf(product)) }} op voorraad</span>
+              @if (salesPrice(product); as price) { <b>{{ price | eur }} per {{ salesUnit(product).singular }}</b> }
+            </div>
+            @if (incomingFor(product); as incoming) { <app-incoming-pill [value]="incoming" /> }
+          </div>
+    </ng-template>
+    <ng-template #actions let-product>
+          <div class="pl-preview__actions">
+            <a class="btn" [routerLink]="['/products', product.id, 'edit']">Bewerken</a>
+            <a class="btn btn--primary" [routerLink]="['/products', product.id]">Open product</a>
+          </div>
+    </ng-template>
+    <ng-template #inspector>
+      @if (currentGroup(); as group) {
+        @if (currentProduct(); as product) {
+          <aside class="pl-inspector" aria-label="Productdetails">
+            <h2>{{ group.name }}</h2>
+            <ng-container *ngTemplateOutlet="detail; context: { $implicit: group, product: product }" />
+            @if (purchasePrice(product); as cost) {
+              <div class="pl-facts"><span>Kostprijs</span><b>{{ cost | eur }}</b></div>
+            }
+            <ng-container *ngTemplateOutlet="actions; context: { $implicit: product }" />
+          </aside>
+        }
+      }
+    </ng-template>
+    @if (!split() && preview(); as group) {
+      @if (previewProduct(); as product) {
+        <app-sheet [title]="group.name" [backdropCloses]="true" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="preview.set(null)">
+          <div body><ng-container *ngTemplateOutlet="detail; context: { $implicit: group, product: product }" /></div>
+          <div foot style="display:contents"><ng-container *ngTemplateOutlet="actions; context: { $implicit: product }" /></div>
+        </app-sheet>
+      }
     }
 
     <ng-template #phoneGroup let-group>
@@ -372,13 +472,18 @@ interface ProductSwipe {
            [style.--swipe-offset]="draggingProductId() === product.id ? swipeOffset() + 'px' : null"
            [animate.enter]="nested ? 'mo-enter' : ''" [animate.leave]="removingId() === product.id ? 'mo-leave' : ''">
         <a class="swipe__row plp-row" [class.plp-row--nested]="nested" [class.plp-row--inactive]="!product.active"
-           [routerLink]="['/products', product.id]"
+           [routerLink]="split() ? null : ['/products', product.id]"
+           [class.pl-chosen]="split() && currentProduct()?.id === product.id"
+           [attr.role]="split() ? 'button' : null" [attr.tabindex]="split() ? 0 : null"
+           [attr.aria-pressed]="split() ? currentProduct()?.id === product.id : null"
+           (keydown.enter)="split() && selectRow($event, product)"
+           (keydown.space)="split() && selectRow($event, product)"
            (pointerdown)="startSwipe($event, product)"
            (pointermove)="moveSwipe($event, product)"
            (pointerup)="finishSwipe($event)"
            (pointercancel)="cancelSwipe($event)"
            (dragstart)="$event.preventDefault()"
-           (click)="blockWhenSwiped($event, product.id)">
+           (click)="selectRow($event, product)">
           @if (salesPhotoUrl(product); as photo) {
             <img class="ios-thumb" [class.ios-thumb--sm]="nested" [appAuthSrc]="photo" [alt]="product.name" draggable="false" />
           } @else {
@@ -428,7 +533,7 @@ interface ProductSwipe {
       </div>
     </ng-template>
 
-    <a class="fab" routerLink="/products/new">+ Product</a>
+    <app-quick-add place="products" />
 
     @if (exportOpen()) {
       <app-product-export-sheet [availableProducts]="!loading() && !loadError() ? products() : null"
@@ -472,6 +577,7 @@ interface ProductSwipe {
       </app-sheet>
     }
     <!-- The list's partial arrives with this lazy chunk (see ProductListStyles). -->
+    <app-grid-columns #columnDialog [grid]="layout" />
     <app-product-list-styles />
   `,
 })
@@ -483,6 +589,62 @@ export class ProductList implements ProductListTableHost {
   readonly salesPhotoUrl = salesPhotoUrl;
   /** What each price is for: "per diamant", "per display". */
   readonly salesUnit = productSalesUnit;
+
+  readonly photos = signal(this.photoPreference());
+  readonly preview = signal<ProductGroup | null>(null);
+  private readonly duo = inject(DuoCanvas);
+  private readonly selectedId = signal<number | null>(null);
+  readonly split = computed(() => this.duo.pose() === 'side' || (this.desktop.active() && this.full() && this.photos()));
+  readonly currentGroup = computed(() => {
+    const id = this.selectedId();
+    return this.groups().find(g => g.products.some(p => p.id === id)) ?? (this.photos() ? this.groups()[0] : this.sections()[0]?.groups[0]) ?? this.groups()[0] ?? null;
+  });
+  readonly currentProduct = computed(() => {
+    const group = this.currentGroup();
+    return group?.products.find(p => p.id === this.selectedId()) ?? group?.lead ?? null;
+  });
+  readonly previewProduct = computed(() => {
+    const group = this.preview();
+    return group?.products.find(product => product.id === this.selectedId()) ?? group?.lead ?? null;
+  });
+  inspect(group: ProductGroup): void {
+    this.chooseVariant(group.lead);
+    if (!this.split()) this.preview.set(group);
+  }
+  chooseVariant(product: Product): void { this.selectedId.set(product.id); }
+  selectRow(event: Event, product: Product): void {
+    this.blockWhenSwiped(event, product.id);
+    if (event.defaultPrevented || !this.split()) return;
+    event.preventDefault();
+    this.chooseVariant(product);
+  }
+  readonly layout = new GridLayout('erp.product.columns', [
+    { id: 'stock', label: 'Voorraad', width: 100, min: 84 },
+    { id: 'arrival', label: 'Onderweg', width: 124, min: 102 },
+    { id: 'cost', label: 'Kostprijs', width: 92, min: 82 },
+    { id: 'price', label: 'Catalogusprijs', width: 122, min: 116 },
+    { id: 'margin', label: 'Marge', width: 70, min: 64 },
+    { id: 'publication', label: 'Publicatie', width: 120, min: 108 },
+  ]);
+  readonly columnStyles = computed(() => {
+    const css: Record<string, string> = {};
+    if (!this.layout.customized()) return css;
+    const columns = this.layout.visible();
+    css['--tracks'] = ['40px', 'minmax(174px, 1fr)', ...columns.map(c => c.width + 'px'), '32px'].join(' ');
+    css['--min-table'] = (278 + columns.reduce((n, c) => n + c.width, 0) + (columns.length + 2) * 12) + 'px';
+    this.layout.columns().forEach((col, rank) => {
+      css['--rank-' + col.id] = String(rank + 1);
+      css['--display-' + col.id] = col.hidden ? 'none' : 'grid';
+    });
+    return css;
+  });
+  private photoPreference(): boolean {
+    try { return localStorage.getItem('erp.product.display') === 'photos'; } catch { return false; }
+  }
+  changeDisplay(): void {
+    this.photos.update(v => !v);
+    try { localStorage.setItem('erp.product.display', this.photos() ? 'photos' : 'list'); } catch { /* session only */ }
+  }
 
   readonly desktop = inject(DesktopViewport);
   private readonly location = inject(Location);
@@ -553,6 +715,8 @@ export class ProductList implements ProductListTableHost {
       .map((family) => [family.id!, family])));
 
   constructor() {
+    // When the same selection moves into the inspector, discard its old modal.
+    effect(() => { if (this.split()) this.preview.set(null); });
     /* Names the unit under each price ("per diamant"); "per stuk" until it arrives. */
     void this.catalog.unitNames().catch(() => undefined);
     /* The list opens as the address says (back from a product restores it), then writes every change back. */

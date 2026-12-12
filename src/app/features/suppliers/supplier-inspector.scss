@@ -1,0 +1,25 @@
+:host { display: block; min-width: 0; }
+
+.inspector {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--sh-1);
+}
+
+.identity { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; }
+.avatar { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--rose-soft); color: var(--rose); font-weight: 720; }
+h2 { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+p { margin: 2px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+dl { min-width: 0; display: grid; margin: 0; }
+dl > div { display: grid; grid-template-columns: minmax(72px, .75fr) minmax(0, 1.25fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12px; }
+dt { color: var(--muted); }
+dd { min-width: 0; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+a { color: var(--rose); text-underline-offset: 3px; }
+.missing { color: var(--muted); }
+.actions { display: grid; gap: 6px; }
+.btn { min-height: 44px; }

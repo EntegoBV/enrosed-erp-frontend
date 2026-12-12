@@ -1,3 +1,5 @@
+import { AppearanceControl } from '../../shared/appearance-control';
+import { Workspace } from '../../core/platform/workspace';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -26,11 +28,21 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
 @Component({
   selector: 'app-more-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PageHeader, Icon],
+  imports: [AppearanceControl, RouterLink, PageHeader, Icon],
   template: `
     <app-page-header title="Meer" [subtitle]="'Aangemeld als ' + (auth.username() ?? '')" />
 
     <div class="content more-content">
+      <button type="button" class="more-universal" (click)="space.open.set(true)">
+        <app-icon name="search" [size]="20" /> Zoek klanten, producten en orders <app-icon name="chevron-right" [size]="16"/>
+      </button>
+      @if (space.pins().length) {
+        <nav class="more-pins" aria-label="Vastgemaakt">
+          @for (pin of space.pins(); track pin.id) {
+            <a [routerLink]="pin.link" [queryParams]="pin.query ?? null"><app-icon [name]="pin.icon" [size]="16"/>{{ pin.short ?? pin.label }}</a>
+          }
+        </nav>
+      }
       <section class="ios-section" aria-labelledby="meer-snel">
         <div class="ios-section__head"><h2 id="meer-snel">Snel naar</h2></div>
         <nav class="ios-group ios-group--icons" aria-labelledby="meer-snel">
@@ -101,6 +113,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
             </a>
           }
           <!-- The accent colour, right here: the one setting you change on a whim. -->
+          <app-appearance-control />
           <div class="more-theme">
             <div class="ios-cell">
               <span class="ios-tile tone-accent"><app-icon name="eye" [size]="18" /></span>
@@ -148,7 +161,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
     /* Every help line stays whole (no figure or word cut at 360): Meer is a menu, a third line is fine. */
     .ios-cell__sub { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
     .ios-cell__title { overflow: visible; white-space: normal; }
-    .more-theme__row { display: flex; justify-content: space-between; padding: 0 10px 8px 52px; }
+    .more-theme__row { display: flex; flex-wrap: wrap; padding: 0 10px 8px; }
     /* The wide phone: six 44 px swatches a hand's width apart, left under the cell text, not spread over 546 px. */
     @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { .more-theme__row { justify-content: flex-start; gap: 8px; } }
     .more-theme__swatch { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
@@ -160,6 +173,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
   `,
 })
 export class MorePage {
+  readonly space = inject(Workspace);
   readonly auth = inject(Auth);
   /**
    * The running build of this document in a few characters ("D5NX-SZC5": the first four of the main script's and the

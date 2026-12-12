@@ -70,14 +70,16 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, AuthImage, Sheet, CurPipe, NumPipe, PickerPriceHold, IncomingPill],
   template: `
-    <app-sheet [title]="heading()" [wide]="groupByFamily()" [variant]="variant()" (closed)="cancelled.emit()">
+    <app-sheet class="studio-product-dialog" [class.studio-order-dialog]="groupByFamily()" [title]="heading()" [wide]="groupByFamily()" [variant]="variant()" (closed)="cancelled.emit()">
       <div body>
         @if (!createMode()) {
-        <div class="search-bar">
+        <div class="search-bar studio-picker-search">
           <input
             class="input"
             type="search"
             inputmode="search"
+            aria-label="Zoek producten"
+            autocomplete="off"
             placeholder="Zoek op naam, kleur, maat, leverancier, SKU of barcode…"
             [ngModel]="query()"
             (ngModelChange)="searchAgain($event)"
@@ -89,8 +91,8 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
             {{ incomingState() === 'loading' ? 'Onderweg laden…' : 'Onderweg niet geladen · opnieuw' }}
           </button>
         }
-        @if (!chosen() && !quantityStep() && !groupByFamily()) {
-          <div class="picker-filters" aria-label="Producten filteren">
+        @if (!chosen() && !quantityStep() && (categoryOptions().length || !groupByFamily())) {
+          <div class="picker-filters" [class.studio-picker-filters]="groupByFamily()" aria-label="Producten filteren">
             <div class="picker-filter">
               <span class="picker-filter__label">Categorie</span>
               <div class="picker-chips" role="group" aria-label="Filter op categorie">
@@ -229,16 +231,13 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
             @if (!selectionOnly()) {
             <div class="field mt-12">
               <label class="req" for="pick-qty">Aantal {{ salesUnit(product).plural }}</label>
-              <input
-                class="input num right"
-                id="pick-qty"
-                type="number"
-                min="0"
-                step="1"
-                inputmode="numeric"
-                [ngModel]="carton.value()"
-                (ngModelChange)="carton.set(+$event)"
-              />
+              <div class="studio-qty">
+                <button type="button" aria-label="Verlaag aantal" [disabled]="carton.value() <= defaultQuantity(product)"
+                        (click)="stepChosenQuantity(product, -1)">−</button>
+                <input class="input num right" id="pick-qty" type="number" min="0" step="1" inputmode="numeric"
+                       [ngModel]="carton.value()" (ngModelChange)="carton.set(+$event)" />
+                <button type="button" aria-label="Verhoog aantal" (click)="stepChosenQuantity(product, 1)">+</button>
+              </div>
               @if (carton.pending(); as note) {
                 @if (enforceCartons()) {
                   <span class="hint warn-text">
@@ -325,6 +324,10 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                               · {{ entry.quantity / (entry.product.carton.piecesPerCarton ?? 1) | num: 1 }} doos(en)
                             }
                           </div>
+
+                          @if (showPrice()) {
+                            <div class="small studio-picker-price">{{ price(entry.product) | cur: priceCurrency(entry.product) }} / {{ salesUnit(entry.product).singular }}</div>
+                          }
                           @if (cartonNotice(entry.quantity, entry.product); as cartonNote) {
                             <div class="carton-quantity-note" role="status">{{ cartonNote }}</div>
                           }
@@ -333,9 +336,16 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                             <div class="small picker-coming"><span class="muted">{{ stockShort(entry.product) }}</span> <app-incoming-pill variant="inline" [value]="inc" /></div>
                           }
                         </div>
-                        <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
-                               [attr.aria-label]="'Aantal ' + salesUnit(entry.product).plural + ' ' + variantLabel(entry.product) + ' van ' + group.name"
-                               [ngModel]="entry.quantity" (ngModelChange)="setBatchQuantity(entry.product.id!, +$event)" />
+                        <div class="studio-qty studio-qty--batch">
+                          <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
+                                  [disabled]="entry.quantity <= defaultQuantity(entry.product)"
+                                  (click)="stepBatchQuantity(entry, -1)">−</button>
+                          <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
+                                 [attr.aria-label]="'Aantal ' + salesUnit(entry.product).plural + ' ' + variantLabel(entry.product) + ' van ' + group.name"
+                                 [ngModel]="entry.quantity" (ngModelChange)="setBatchQuantity(entry.product.id!, +$event)" />
+                          <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
+                                  (click)="stepBatchQuantity(entry, 1)">+</button>
+                        </div>
                         <button class="picker-batch__remove" type="button"
                                 [attr.aria-label]="variantLabel(entry.product) + ' van ' + group.name + ' weglaten'"
                                 (click)="toggle(entry.product)">×</button>
@@ -369,9 +379,16 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                     <div class="carton-quantity-note" role="status">{{ cartonNote }}</div>
                   }
                 </div>
-                <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
+                <div class="studio-qty studio-qty--batch">
+                  <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
+                          [disabled]="entry.quantity <= defaultQuantity(entry.product)"
+                          (click)="stepBatchQuantity(entry, -1)">−</button>
+                  <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
                        [attr.aria-label]="'Aantal ' + salesUnit(entry.product).plural + ' ' + entry.product.name"
                        [ngModel]="entry.quantity" (ngModelChange)="setBatchQuantity(entry.product.id!, +$event)" />
+                  <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
+                          (click)="stepBatchQuantity(entry, 1)">+</button>
+                </div>
                 <button class="picker-batch__remove" type="button" [attr.aria-label]="entry.product.name + ' weglaten'"
                         (click)="toggle(entry.product)">×</button>
               </div>
@@ -661,7 +678,7 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
       text-overflow: ellipsis; white-space: nowrap; }
     .picker-family { margin: 0 10px 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 15px;
       align-self: stretch; background: var(--surface); box-shadow: 0 2px 9px rgb(0 0 0 / 3%); }
-    .picker-family--open { border-color: var(--rose-line); box-shadow: 0 5px 16px rgb(83 48 59 / 8%); }
+    .picker-family--open { border-color: var(--rose-line); box-shadow: 0 5px 16px color-mix(in srgb, var(--rose) 8%, transparent); }
     .picker-family__head { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: stretch; }
     .picker-family__toggle { min-height: 66px; min-width: 0; padding: 8px 6px 8px 9px; display: grid;
       grid-template-columns: 46px minmax(0,1fr) 24px; align-items: center; gap: 9px; border: 0;
@@ -1000,6 +1017,20 @@ export class ProductPicker implements OnDestroy {
 
   toQuantities(): void {
     if (this.selected().size) this.quantityStep.set(true);
+  }
+
+  stepChosenQuantity(product: Product, direction: -1 | 1): void {
+    this.carton.set(this.steppedQuantity(product, this.carton.value(), direction));
+  }
+
+  stepBatchQuantity(entry: { product: Product; quantity: number }, direction: -1 | 1): void {
+    if (entry.product.id === null) return;
+    this.setBatchQuantity(entry.product.id, this.steppedQuantity(entry.product, entry.quantity, direction));
+  }
+
+  private steppedQuantity(product: Product, quantity: number, direction: -1 | 1): number {
+    const step = this.defaultQuantity(product) || 1;
+    return Math.max(step, quantity + step * direction);
   }
 
   setBatchQuantity(productId: number, quantity: number): void {

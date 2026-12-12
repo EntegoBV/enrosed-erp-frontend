@@ -1,3 +1,4 @@
+import { DockTabs } from './dock-tabs';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
 import { Icon } from './icon';
@@ -28,9 +29,9 @@ export interface IosTab {
 @Component({
   selector: 'app-ios-tabbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, RouterLink],
+  imports: [DockTabs, Icon, RouterLink],
   template: `
-    <nav class="ios-tabbar" [class.ios-tabbar--with-accessory]="!!accessoryIcon()" [attr.aria-label]="label()">
+    <nav appDockTabs class="ios-tabbar" [class.ios-tabbar--with-accessory]="!!accessoryIcon()" [attr.aria-label]="label()">
       @for (tab of tabs(); track tab.id) {
         <a class="ios-tab" [class.active]="tab.active" [attr.aria-current]="tab.active ? 'page' : null"
            [attr.aria-label]="tab.badge ? tab.label + ', ' + tab.badge + ' open' : null"

@@ -3,6 +3,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { enterHome } from './home-data';
 import { HomeDesk } from './home-desk';
 import { HomePhone } from './home-phone';
+import { HomeWorkspaceView } from './home-workspace';
 import { HomeStyles } from './home-styles';
 
 /**
@@ -14,6 +15,7 @@ import { HomeStyles } from './home-styles';
 @Component({
   selector: 'app-dashboard-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [HomeWorkspaceView],
   imports: [HomeDesk, HomePhone, HomeStyles],
   template: `<app-home-styles hidden />@if (desk()) { <app-home-desk /> } @else { <app-home-phone /> }`,
 })

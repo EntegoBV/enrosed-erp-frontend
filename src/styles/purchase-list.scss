@@ -54,20 +54,20 @@ app-purchase-list .pl-tile--warn .pl-tile__value{color:var(--warn)}
 
 /* ---- desk table: the container name wraps and is never cut (B4); rows grow with it */
 app-purchase-list .pl-card{container:wk-pane/inline-size}
-app-purchase-list .pl-table{--wk-cols:minmax(194px,2.6fr) minmax(138px,1fr) minmax(112px,.8fr) minmax(100px,.8fr) 104px 32px}
+app-purchase-list .pl-table{--wk-cols:minmax(194px,2.6fr) minmax(138px,1fr) minmax(112px,.8fr) minmax(100px,.8fr) 104px 64px}
 /* A narrow pane (the sidebar's 1070): the PO number steps into the row's tooltip and ⋯ head so the supplier line stays one line. */
 @container wk-pane (max-width:859.98px){app-purchase-list .pl-po{display:none}}
 /* The folded Lading part is hidden by default, BEFORE the container query: the same specificity later in the file would always win. */
 app-purchase-list .pl-lading-inline{display:none}
 @container wk-pane (max-width:699.98px){
-  app-purchase-list .pl-table{--wk-cols:minmax(200px,2.4fr) minmax(0,1fr) minmax(0,1.25fr) 100px 32px}
+  app-purchase-list .pl-table{--wk-cols:minmax(200px,2.4fr) minmax(0,1fr) minmax(0,1.25fr) 100px 64px}
   app-purchase-list .wk-th.pl-col-lading,app-purchase-list .wk-td.pl-col-lading{display:none}
   app-purchase-list .pl-lading-inline{display:inline}
 }
 /* Stage heads: plain, not sticky; the section's due money at the right, over the Totaal column. */
 app-purchase-list .pl-group{position:static}
 app-purchase-list .pl-group__name{color:var(--ink);font-weight:700}
-app-purchase-list .pl-group__sum{margin-left:auto;padding-right:calc(32px + var(--wk-gap,12px));font-weight:700}
+app-purchase-list .pl-group__sum{margin-left:auto;padding-right:calc(64px + var(--wk-gap,12px));font-weight:700}
 app-purchase-list .pl-row{min-height:58px;align-items:center;row-gap:2px;color:var(--ink);text-decoration:none}
 app-purchase-list .pl-cell{display:grid;align-content:center;gap:2px;padding-block:9px}
 app-purchase-list .pl-name{font-size:14px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}

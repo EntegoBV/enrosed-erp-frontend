@@ -1,0 +1,146 @@
+@use "sass:list";
+app-product-list {
+  .pl-display, .pl-variant, .pl-tile {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer;
+    box-shadow: var(--sh-1); text-align: left;
+  }
+  .pl-display { flex: none; display: grid; place-items: center; width: 33px; height: 33px; border-radius: 10px; }
+  .pl-display[aria-pressed=true], .pl-variant[aria-pressed=true] { border-color: var(--rose-mid); background: var(--rose-soft); color: var(--rose-dark); }
+  .pl-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 188px), 1fr)); gap: 14px; align-items: stretch; }
+  .pl-tile {
+    display: flex; flex-direction: column; min-width: 0; gap: 8px; padding: 8px 8px 12px; border-radius: 17px;
+    transition: box-shadow .2s, translate .2s var(--motion);
+    strong { padding: 0 4px; font-size: 14px; line-height: 1.3; letter-spacing: -.015em; overflow-wrap: anywhere; }
+    .pl-facts { margin-top: auto; padding: 0 4px; }
+  }
+  @media (hover:hover) { .pl-tile:hover { translate: 0 -2px; box-shadow: var(--sh-2); } }
+  .pl-art {
+    position: relative; display: grid; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 1.15;
+    background: var(--surface-2); border-radius: 11px; color: var(--muted);
+    img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+    small { position: absolute; bottom: 7px; left: 7px; font-weight: 620; font-size: 11px; border-radius: 12px; background: var(--glass-bg-strong); color: var(--ink-2); padding: 3px 8px; }
+  }
+  .pl-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pl-facts b { font-size: 14px; color: var(--ink); }
+  .pl-preview { display: grid; gap: 16px; }
+  .pl-preview__art { width: 100%; height: min(36dvh, 350px); object-fit: contain; border-radius: var(--r); background: var(--surface-2); }
+  .pl-preview__actions, .pl-variant-list, .pl-variant { display: flex; gap: 8px; align-items: center; }
+  .pl-variant-list { flex-wrap: wrap; }
+  .pl-variant { min-height: 46px; padding: 5px 10px 5px 6px; border-radius: 11px; font-size: 13px; font-weight: 620; }
+  .pl-variant img { width: 36px; height: 36px; border-radius: 7px; object-fit: cover; }
+  .pl-variant small { display: block; font-size: 11px; color: var(--muted); }
+  .pl-preview__actions { width: 100%; justify-content: flex-end; }
+  .plp-search .pl-display { width: 44px; height: 44px; border-radius: 50%; }
+  .plp .pl-gallery { margin: 14px var(--ios-inset); }
+  @media (max-width: 599px) {
+    .pl-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .pl-tile strong { font-size: 13px; }
+    .pl-tile .pl-facts { font-size: 11px; }
+  }
+  @media (max-width: 1240px) { .pl-subbar__count { display: none; } }
+  @media (max-width: 1090px) { .pl-subbar { flex-wrap: wrap; padding-block: 4px; } }
+  .pl-custom { overflow: auto; max-height: calc(100dvh - var(--appbar-h) - 114px); --wk-sticky-top: 0px; }
+  .pl-custom .pl-table {
+    --wk-cols: var(--tracks);
+    min-width: var(--min-table);
+    .pl-under, .pl-pubdot, .pl-pub__head--dot { display: none; }
+    .pl-pub, .pl-pub__head { display: inline-flex; }
+    .pl-col--pub { justify-items: start; }
+    :is(.wk-thead,.pl-tr) > :last-child { order: 10; }
+    :is(.wk-thead,.pl-tr) > :is(:nth-child(1),:nth-child(2)) {
+      position: sticky; left: 0; background: inherit; z-index: 1; box-shadow: 12px 0 0 var(--surface), -12px 0 0 var(--surface);
+    }
+    :is(.wk-thead,.pl-tr) > :nth-child(2) { left: 52px; }
+    $columns: stock, arrival, cost, price, margin, publication;
+    @for $i from 1 through 6 {
+      $name: list.nth($columns, $i);
+      :is(.wk-thead,.pl-tr) > :nth-child(#{$i + 2}) { order: var(--rank-#{$name}); display: var(--display-#{$name}); }
+    }
+  }
+  .pl-content.pl-dense {
+    --wk-subbar-h: 40px;
+    padding-top: 8px;
+    .pl-subbar { margin-bottom: 5px; }
+    .pl-subbar__end { gap: 6px; }
+    .wk-table, .pl-card { --wk-head-h: 29px; }
+    .wk-group { min-height: 24px; font-size: 11px; }
+    .pl-tr { min-height: 36px; font-size: 12.5px; }
+    .pl-tr .wk-td { padding-block: 1px; }
+    .pl-tr .pl-cell { row-gap: 0; line-height: 1.18; }
+    .pl-tr .pl-name b, .pl-tr .pl-num { font-size: 13px; line-height: 1.2; }
+    .pl-tr .pl-sub { margin-top: 0; font-size: 11.5px; line-height: 1.2; }
+    .pl-tr .pl-cell__sub { font-size: 11px; line-height: 1.18; }
+    .pl-thumb { width: 28px; height: 28px; border-radius: 6px; }
+  }
+}
+@media (max-width: 1180px) { app-product-list .pl-columns span { display: none; } }
+app-product-list .sheet--ios .pl-preview { padding: 8px 16px 16px; }
+
+app-product-list {
+  .pl-mobile-register { display: contents; }
+  .pl-variant-list:empty { display: none; }
+  .pl-inspector {
+    position: sticky; top: calc(var(--appbar-h) + 70px); display: grid; align-content: start; gap: 14px;
+    max-height: calc(100dvh - var(--appbar-h) - 90px); overflow-y: auto;
+    border-radius: var(--r-lg); background: var(--surface); padding: 16px;
+    border: 1px solid var(--line); box-shadow: var(--sh-1);
+    h2 { font-size: 18px; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    .pl-preview__actions { position: sticky; bottom: -16px; background: var(--surface); padding-block: 10px; }
+    .pl-preview__actions a { flex: 1; padding-inline: 8px; }
+  }
+  .pl-tile.pl-chosen, .plp-row.pl-chosen { background: var(--rose-soft); box-shadow: inset 0 0 0 1.5px var(--rose-mid); }
+  .pl-dense .pl-gallery { grid-template-columns: repeat(auto-fill, minmax(min(150px,100%),1fr)); gap: 10px; }
+  .pl-dense .pl-tile { gap: 5px; padding: 6px 6px 9px; border-radius: 13px; }
+  .pl-dense .pl-art { aspect-ratio: 1.35; }
+  .pl-dense .pl-tile strong, .pl-dense .pl-facts b { font-size: 13px; }
+  .pl-dense .plp-row { gap: 9px; padding: 6px 12px; align-items: center; min-height: 50px; }
+  .pl-dense .plp-row .ios-thumb { width: 36px; height: 36px; }
+  .pl-dense :is(.plp-body,.plp-end) { gap: 1px; }
+  .pl-dense .plp-name { font-size: 14px; }
+  .pl-dense :is(.plp-meta,.plp-price) { font-size: 11.5px; }
+  @media (max-width: 599px) {
+    .pl-dense .pl-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .plp .plp-search { gap: 4px; }
+    .plp-search .pl-display { width: 40px; }
+  }
+  @media (min-width:1360px) {
+    .pl-photo-workspace { display: grid; align-items: start; gap: 18px; grid-template-columns: minmax(0,1fr) clamp(315px,24vw,420px); }
+  }
+}
+:root[data-duo-open='side'] app-product-list .content.plp.plp-split {
+  display: grid; grid-template-columns: calc(var(--hinge-x) - var(--safe-l)) minmax(0,1fr);
+  column-gap: 0; align-items: start; grid-template-rows: auto auto auto 1fr;
+  > .plp-search { grid-area: 1 / 1; }
+  > .plp-chips { grid-area: 2 / 1; flex-wrap: nowrap; overflow-x: auto; }
+  > .plp-warning { grid-column: 1; }
+  > .pl-mobile-register { display: block; grid-column: 1; min-width: 0; }
+  .pl-gallery { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  > .pl-inspector {
+    grid-area: 1 / 2 / span 10; margin-inline: 12px; top: calc(var(--duo-stick-t, 44px) + 8px);
+    max-height: calc(100dvh - var(--duo-stick-t, 44px) - 24px);
+    .pl-preview__art { height: min(30dvh, 240px); }
+  }
+}
+:root[data-duo-open='up'] app-product-list {
+  .plp .plp-chips { flex-wrap: nowrap; }
+  .plp .plp-search { padding-bottom: 10px; }
+  .plp.pl-dense .pl-gallery { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+  .plp .plp-row { padding-block: 10px; }
+}
+
+/* Upright, the price fits beside both name and SKU. The rest can still wrap below. */
+:root[data-duo-open='up'] app-product-list .plp.pl-dense {
+  .plp-row { padding-block: 6px; min-height: 52px; }
+  .plp-body:has(.plp-price) {
+    grid-template-columns: minmax(0, 1fr) minmax(135px, auto);
+    column-gap: 12px;
+    align-items: center;
+    > :not(.plp-price) { grid-column: 1; }
+    .plp-price { grid-area: 1 / 2 / span 2; justify-self: end; font-size: 12px; }
+    .plp-chips-line { grid-column: 1 / -1; }
+  }
+  .plp-end { min-width: 64px; }
+}
+@media (pointer:coarse) {
+  app-product-list .pl-content.pl-dense .pl-tr { min-height:44px; }
+}

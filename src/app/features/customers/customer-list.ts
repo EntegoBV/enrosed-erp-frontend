@@ -1,3 +1,4 @@
+import { QuickAdd } from '../../shared/quick-add';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -5,14 +6,15 @@ import { FormsModule } from '@angular/forms';
 import { SalesApi } from '../../core/api/sales-api';
 import { Country, CrmStatus, Customer } from '../../core/api/models';
 import { countryFlag, countryName } from '../../core/api/geo';
-import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DesktopViewport, WIDE_PHONE_MEDIA } from '../../core/platform/desktop-viewport';
 import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
 import { Segmented, SegmentOption } from '../../shared/segmented';
-import { Ui } from '../../shared/ui';
+import { Sheet, Ui } from '../../shared/ui';
 import { messageOf } from '../../core/api/errors';
 import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { partnerShortName } from '../../shared/partner-short-name';
+import { CustomerInspector } from './customer-inspector';
 import { CustomerSheet } from './customer-sheet';
 import {
   CRM_STATUSES, CrmTone, crmStatusLabel, CUSTOMER_SORTS, CustomerSort, customerSince,
@@ -28,7 +30,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 @Component({
   selector: 'app-customer-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Skeleton, FormsModule, PageHeader, Segmented, CustomerSheet, LoadError],
+  imports: [QuickAdd, Skeleton, FormsModule, PageHeader, Segmented, CustomerSheet, CustomerInspector, Sheet, LoadError],
   template: `
     <app-page-header title="Klanten" [subtitle]="filtered().length === 1 ? '1 klant' : filtered().length + ' klanten'">
       <button class="btn btn--primary btn--sm hide-mobile" type="button" (click)="open(null)">
@@ -38,7 +40,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 
     <div class="content">
       <div class="search-bar">
-        <input class="input" type="search" placeholder="Zoek op bedrijf, contact of stad…"
+        <input class="input" type="search" aria-label="Klanten zoeken" placeholder="Zoek op bedrijf, contact of stad…"
                [ngModel]="query()" (ngModelChange)="query.set($event)" />
       </div>
 
@@ -69,11 +71,14 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
       @if (loadError(); as error) {
         <app-load-error [message]="error" [busy]="loading()" (retry)="retryLoad()" />
       } @else {
-      <div class="card"><div class="list">
+      <div class="cl-workspace">
+      <div class="card cl-customer-list"><div class="list">
         @for (customer of filtered(); track customer.id) {
-          <div class="list-item">
-            <button class="customer-open" type="button" (click)="open(customer)"
-                    [attr.aria-label]="customer.company + ' bewerken'">
+          <div class="list-item" [class.cl-active]="selectedCustomer()?.id === customer.id">
+            <button class="customer-open" type="button" (click)="inspect(customer)"
+                    [attr.aria-label]="customer.company + ' bekijken'"
+                    [attr.aria-current]="selectedCustomer()?.id === customer.id ? 'true' : null"
+                    (keydown.enter)="activateCustomer($event, customer)">
               <div class="list-item__body">
                 <div class="list-item__title">{{ customer.company }}</div>
                 @if (metaLine([customer.contact, customer.city]); as who) { <div class="list-item__meta">{{ who }}</div> }
@@ -114,10 +119,23 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
           }
         }
       </div></div>
+      @if (selectedCustomer(); as customer) {
+        <aside class="cl-inspector" aria-label="Geselecteerde klant">
+          <app-customer-inspector [customer]="customer" (edit)="open(customer)" />
+        </aside>
+      }
+      </div>
       }
     </div>
 
-    <button class="fab" type="button" (click)="open(null)">+ Klant</button>
+    <app-quick-add place="customers" (create)="open(null)" />
+
+    @if (phoneCustomer(); as customer) {
+      <app-sheet title="Klantgegevens" variant="ios" (closed)="phoneCustomer.set(null)">
+        <app-customer-inspector body [customer]="customer" [showEdit]="false" />
+        <button foot class="btn btn--primary" type="button" (click)="phoneCustomer.set(null); open(customer)">Bewerken</button>
+      </app-sheet>
+    }
 
     @if (sheet(); as open) {
       <app-customer-sheet [customer]="open.customer" [countries]="countries()"
@@ -140,7 +158,16 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
     .cl-sort--phone { display: flex; justify-content: flex-end; margin: -4px 0 12px; }
     .cl-chip-count { color: inherit; opacity: .75; font-size: 12px; font-variant-numeric: tabular-nums; }
 
-    /* The whole row opens the customer; the end column rides along inside the button. */
+    .cl-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+    .cl-inspector { display: none; }
+    .cl-customer-list { min-width: 0; overflow: hidden; border-radius: var(--r-lg); }
+    @media (min-width: 1024px), (min-width: 680px) and (hover: hover), (min-width: 600px) and (hover: none) {
+      .cl-workspace:has(.cl-inspector) { grid-template-columns: minmax(0, 1fr) clamp(254px, 38vw, 350px); }
+      .cl-inspector { display: block; position: sticky; top: calc(var(--appbar-h, 54px) + 12px); min-width: 0; }
+      .cl-active { background: var(--rose-soft); box-shadow: inset 3px 0 var(--rose); }
+    }
+    .customer-open:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+
     .customer-open { display: flex; align-items: center; gap: 12px; flex: 1; align-self: stretch; min-width: 0; border: 0; background: transparent;
       padding: 0; text-align: left; cursor: pointer; border-radius: 8px; color: inherit; font: inherit; }
     .cl-since { color: var(--muted-2); }
@@ -173,6 +200,8 @@ export class CustomerList {
   /** The open sheet: the customer it edits, or null inside for "Nieuwe klant"; null when no sheet is open. */
   readonly sheet = signal<{ customer: Customer | null } | null>(null);
   readonly loading = signal(true);
+  readonly selectedId = signal<number | null>(null);
+  readonly phoneCustomer = signal<Customer | null>(null);
 
   constructor() {
     /* Deep links (the sales hero, the future CRM menu) filter the list straight to one customer or one status. */
@@ -187,12 +216,11 @@ export class CustomerList {
     this.route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((params) => {
       const id = Number(params.get('klant'));
       if (Number.isSafeInteger(id) && id > 0) { this.wantedId = id; this.openWanted(); }
+      if (params.get('nieuw') === '1') {
+        void this.router.navigate([], { queryParams: { nieuw: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
+        this.open(null);
+      }
     });
-    /* The phone home's '+' lands here with ?nieuw=1: open the sheet once and drop the flag so a reload does not reopen it. */
-    if (query.get('nieuw') === '1') {
-      void this.router.navigate([], { queryParams: { nieuw: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
-      this.open(null);
-    }
   }
 
   /** Set when the list could not be fetched: the screen shows why and Opnieuw proberen instead of a skeleton forever. */
@@ -244,6 +272,23 @@ export class CustomerList {
 
   /* Sorted on the Dutch country name the row shows, not on the ISO code. */
   readonly filtered = computed(() => sortCustomers(filterCustomers(this.searched(), '', this.status()), this.sort(), countryName));
+
+  readonly selectedCustomer = computed(() => {
+    const rows = this.filtered();
+    return rows.find((customer) => customer.id === this.selectedId()) ?? rows[0] ?? null;
+  });
+
+  inspect(customer: Customer): void {
+    this.selectedId.set(customer.id);
+    if (!this.desktop.active() && !window.matchMedia(WIDE_PHONE_MEDIA).matches) this.phoneCustomer.set(customer);
+  }
+
+  activateCustomer(event: Event, customer: Customer): void {
+    if (!this.desktop.active() && !window.matchMedia(WIDE_PHONE_MEDIA).matches) return;
+    if (customer.id !== this.selectedCustomer()?.id) return;
+    event.preventDefault();
+    this.open(customer);
+  }
 
   readonly statusOptions = computed<SegmentOption[]>(() => {
     const searched = this.searched();

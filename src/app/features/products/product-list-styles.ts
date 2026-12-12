@@ -11,7 +11,7 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation } from '@angular/
   selector: 'app-product-list-styles',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
-  styleUrl: '../../../styles/products/_list.scss',
+  styleUrls: ['../../../styles/products/_list.scss', '../../../styles/products/_gallery.scss'],
   encapsulation: ViewEncapsulation.None,
   host: { hidden: '' },
 })

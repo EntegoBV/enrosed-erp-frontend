@@ -404,6 +404,14 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" [disabled]="isReceived()" (click)="openPicker()">＋ Product</button>
               </div>
 
+              @if (data.costing.lines.length) {
+                <button type="button" class="studio-order-summary" (click)="jumpToSection('purchase-costs-section')">
+                  <span>Totaal geland</span>
+                  <strong>{{ data.costing.totals.totalEur | eur }}</strong>
+                  <span aria-hidden="true">›</span>
+                </button>
+              }
+
               @if (isDdp()) {
                 <section class="ios-card mpo-fill" id="purchase-capacity-section" tabindex="-1" aria-label="Lading">
                   <div class="mpo-fill__top">

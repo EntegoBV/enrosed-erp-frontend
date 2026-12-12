@@ -278,6 +278,17 @@ export class AgendaPage {
   tone = dotTone;
 
   constructor() {
+    // A quick task from another tab opens the same planner as this page's plus.
+    let consumed = false;
+    effect(() => {
+      const cards = this.cards();
+      if (consumed || !cards || this.desk() || this.query().get('nieuw') !== 'taak') return;
+      consumed = true;
+      untracked(() => {
+        void this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'merge', queryParams: { nieuw: null }, replaceUrl: true });
+        cards.openNew('TASK', this.selected());
+      });
+    });
     /* A desk has the month in the home's Agenda card: the same day (?dag=), or its Taken view. */
     effect(() => {
       if (!this.desk()) return;

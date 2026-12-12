@@ -15,6 +15,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { PageHeader } from '../../shared/page-header';
 import { DateNlPipe, DateTimeNlPipe } from '../../shared/pipes';
 import { Segmented, SegmentOption } from '../../shared/segmented';
+import { matchesWords } from '../../shared/search-words';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import {
@@ -63,8 +64,17 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
         </div>
       </div>
 
-      <app-segmented class="lr-segments mt-12" label="Status van de aanvragen" [variant]="desktop.active() ? 'desk' : 'ios'"
-                     [options]="segments" [value]="segment()" (changed)="pickSegment($event)" />
+      <div class="lr-toolbar">
+        <app-segmented class="lr-segments" label="Status van de aanvragen" [variant]="desktop.active() ? 'desk' : 'ios'"
+                       [options]="segments" [value]="segment()" (changed)="pickSegment($event)" />
+        @if (rows().length || filterText()) {
+          <label class="lr-filter">
+            <input class="input" type="search" data-page-search aria-label="Zoek in geladen login-aanvragen"
+                   placeholder="Bedrijf, naam, e-mail of btw-nr." [ngModel]="filterText()" (ngModelChange)="filterText.set($event)" />
+            <span role="status">{{ visibleRows().length }} van {{ rows().length }} geladen</span>
+          </label>
+        }
+      </div>
 
       @if (error()) {
         <div class="alert alert--danger lr-error mt-12" role="alert">
@@ -77,7 +87,7 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
       @if (rows().length || !error()) {
         <div class="card mt-12">
           <div class="list">
-            @for (row of rows(); track row.id) {
+            @for (row of visibleRows(); track row.id) {
               <button class="list-item lr-row" type="button" (click)="open(row.id, row)">
                 <div class="list-item__body">
                   <div class="list-item__title">{{ row.companyName }}</div>
@@ -103,6 +113,11 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
             } @empty {
               @if (loading()) {
                 <app-skeleton kind="list" [rows]="4" />
+              } @else if (filterText().trim()) {
+                <div class="empty">
+                  <div class="empty__title">Geen overeenkomst in de geladen aanvragen</div>
+                  <button type="button" class="btn btn--ghost" (click)="filterText.set('')">Zoekopdracht wissen</button>
+                </div>
               } @else {
                 <div class="empty">
                   @switch (segment()) {
@@ -429,7 +444,14 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
     }
   `,
   styles: `
-    .lr-segments { min-width: 300px; }
+    .lr-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-block: 14px; }
+    .lr-segments { min-width: min(300px,100%); }
+    .lr-filter { display: flex; align-items: center; flex: 1 1 320px; max-width: 460px; gap: 10px; }
+    .lr-filter input { min-width: 0; flex: 1; }
+    .lr-filter span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .lr-row { background: var(--surface); color: var(--ink); }
+    .lr-row:hover, .lr-row:focus-visible { background: var(--rose-soft); }
+    @media (max-width: 679px) { .lr-filter, .lr-segments { width: 100%; max-width: none; } }
     /* The wide phone (an unfolded iPhone Duo): the control stays hand-sized instead of spanning the 736 px column. */
     @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { .lr-segments { max-width: 480px; } }
     .lr-row { width: 100%; border: 0; border-bottom: 1px solid var(--line); font: inherit; text-align: left; cursor: pointer; }
@@ -492,6 +514,14 @@ export class LoginRequestsPage {
 
   readonly segment = signal<LoginRequestSegment>('open');
   readonly rows = signal<LoginRequest[]>([]);
+  readonly filterText = signal('');
+  readonly visibleRows = computed(() => {
+    const query = this.filterText().toLocaleLowerCase('nl').trim();
+    if (!query) return this.rows();
+    return this.rows().filter(row => matchesWords(
+      [row.companyName, row.contactName, row.email, row.vatNumber, row.reference].join(' ').toLocaleLowerCase('nl'), query,
+    ));
+  });
   readonly loading = signal(true);
   readonly loadingMore = signal(false);
   readonly error = signal(false);
@@ -592,6 +622,7 @@ export class LoginRequestsPage {
       const segment: LoginRequestSegment = status === 'goedgekeurd' || status === 'afgewezen' ? status : 'open';
       if (segment !== this.segment() || this.listVersion === 0) {
         this.segment.set(segment);
+        this.filterText.set('');
         this.rows.set([]);
         void this.reload();
       }
@@ -888,7 +919,7 @@ export class LoginRequestsPage {
   }
 
   private rowIndex(requestId: number): number {
-    return Math.max(this.rows().findIndex((row) => row.id === requestId), 0);
+    return Math.max(this.visibleRows().findIndex((row) => row.id === requestId), 0);
   }
 
   /**

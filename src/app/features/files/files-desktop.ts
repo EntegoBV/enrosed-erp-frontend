@@ -1,3 +1,4 @@
+import { SplitHandle } from '../../shared/split-handle';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
@@ -39,7 +40,7 @@ const VIEW_PLURALS: Record<string, string> = {
 @Component({
   selector: 'app-files-desktop',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, AuthImage, Icon, MenuTrigger, Segmented, Skeleton, DateTimeNlPipe, DateNlPipe, FilesInspector],
+  imports: [SplitHandle, RouterLink, AuthImage, Icon, MenuTrigger, Segmented, Skeleton, DateTimeNlPipe, DateNlPipe, FilesInspector],
   host: { '(window:keydown)': 'onKey($event)' },
   template: `
     @let location = c.loc();
@@ -325,7 +326,7 @@ const VIEW_PLURALS: Record<string, string> = {
             }
           }
         </div>
-        @if (showDocked()) { <app-files-inspector layout="pane" /> }
+        @if (showDocked()) { <app-files-inspector layout="pane" /><app-split-handle storage="files" /> }
         @if (c.dropActive()) {
           <div class="wk-drop" [class.files-drop--refused]="c.uploadDest().kind === 'none'" [class.files-drop--strip]="groupDrop()">{{ c.dropText() }}</div>
         }

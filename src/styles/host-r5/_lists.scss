@@ -71,18 +71,15 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
     #{$transacties} .fin-ios-banner { width: calc(var(--hinge-x) - 32px - var(--safe-l, 0px)); }
     :is(#sales-document-results, #{$cl} > .card, .sup--phone > .ios-group, .home-open > app-ios-nav > *) { grid-column: 1 / -1; }
 
-    /* One list across the page: a row's body in two columns on the hinge (--x: the body's left edge in the page; the
-       customer's body starts at 12 + 1 + 14 px, the supplier's at 12 + 4 + 16 px). Klanten: name and contact on the left,
-       country and klant sinds on the right; Leveranciers: name on the left, place on the right. The swipe is untouched. */
-    :is(#{$cl} .list-item__body, .sup--phone .swipe__row > .ios-cell__body) {
-      display: grid;
-      grid-auto-flow: dense;
-      align-items: baseline;
-      grid-template-columns: calc(var(--hinge-x) - 12px - var(--safe-l, 0px) - var(--x, 27px)) minmax(0, 1fr);
-      column-gap: 24px;
+    /* The list and the selected record share the same hinge as their toolbars.
+       Keep the inspector outside the row so it stays visible while browsing. */
+    :is(#{$cl} > .cl-workspace, .sup--phone > .sup-browser--phone) {
+      min-width: 0;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      column-gap: inherit;
     }
-    .sup--phone .ios-cell__body { --x: 32px; }
-    #{$cl} :is(.list-item__title, .list-item__title + .list-item__meta) { grid-column: 1; }
+    #{$cl} > .cl-workspace:has(.cl-inspector) { grid-template-columns: subgrid; }
 
     /* .content.ct and .ct-layout > .ct-detail: the partner portal's container table has a .ct and a .ct-detail of its own. */
     .content.ct { grid-template-rows: auto auto auto 1fr; }

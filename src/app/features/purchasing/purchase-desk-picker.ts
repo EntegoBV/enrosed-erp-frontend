@@ -23,17 +23,17 @@ import { offerChip, offerPriceNote } from './purchase-supplier-version';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, Sheet, AuthImage, CurPipe, NumPipe],
   template: `
-    <app-sheet title="Product toevoegen aan de container" [wide]="true" (closed)="closed.emit()">
+    <app-sheet class="studio-order-dialog studio-purchase-dialog" title="Product toevoegen aan de container" [wide]="true" (closed)="closed.emit()">
       <div body class="pick">
         <aside class="pick__side">
           <input class="input pick__search" type="search" autocomplete="off" placeholder="Zoek naam, kleur, maat of SKU…"
-                 aria-label="Zoeken in de catalogus" [ngModel]="query()" (ngModelChange)="query.set($event)" />
+                 aria-label="Zoeken in de catalogus" data-initial-focus [ngModel]="query()" (ngModelChange)="query.set($event)" />
           <nav class="pick__cats" aria-label="Categorieën">
-            <button type="button" [class.on]="category() === null" (click)="category.set(null)">
+            <button type="button" [class.on]="category() === null" [attr.aria-pressed]="category() === null" (click)="category.set(null)">
               <span>Alle producten</span><b>{{ total() }}</b>
             </button>
             @for (option of categories(); track option.key) {
-              <button type="button" [class.on]="category() === option.key" (click)="category.set(option.key)">
+              <button type="button" [class.on]="category() === option.key" [attr.aria-pressed]="category() === option.key" (click)="category.set(option.key)">
                 <span>{{ option.label }}</span><b>{{ option.count }}</b>
               </button>
             }
@@ -73,10 +73,16 @@ import { offerChip, offerPriceNote } from './purchase-supplier-version';
                       <small>{{ product.sku }} · {{ product.stockQuantity | num }} op voorraad · {{ cartonOf(product) | num }}/doos</small>
                     </span>
                     <span class="pick__price">{{ product.exwPrice ?? 0 | cur: (product.exwCurrency ?? 'USD') }}<small>{{ offerPriceNote(product) }}</small></span>
-                    <input class="input num right pick__qty" type="number" min="1" step="1" inputmode="numeric"
+                    <div class="studio-qty studio-qty--purchase">
+                      <button type="button" [disabled]="quantityOf(product) <= cartonOf(product)"
+                              [attr.aria-label]="'Verlaag aantal ' + product.name" (click)="stepQuantity(product, -1)">−</button>
+                      <input class="input num right pick__qty" type="number" min="1" step="1" inputmode="numeric"
                            [attr.aria-label]="'Aantal ' + product.name"
                            [ngModel]="quantityOf(product)" (ngModelChange)="setQuantity(product, +$event)"
                            (keydown.enter)="pick(product)" />
+                      <button type="button" [attr.aria-label]="'Verhoog aantal ' + product.name"
+                              (click)="stepQuantity(product, 1)">+</button>
+                    </div>
                     <button class="btn btn--sm btn--primary" type="button" (click)="pick(product)">Toevoegen</button>
                   </div>
                 }
@@ -192,6 +198,11 @@ export class PurchaseDeskPicker {
 
   quantityOf(product: Product): number {
     return this.draft().get(product.id!) ?? (this.cartonOf(product) || 1);
+  }
+
+  stepQuantity(product: Product, direction: -1 | 1): void {
+    const carton = this.cartonOf(product) || 1;
+    this.setQuantity(product, Math.max(carton, this.quantityOf(product) + direction * carton));
   }
 
   setQuantity(product: Product, quantity: number): void {

@@ -1,3 +1,4 @@
+import { Theme } from '../../core/platform/theme';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, untracked } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
@@ -24,9 +25,9 @@ import { MailViewport } from './ui/mail-viewport';
 
 /** What the browser and the home-screen app paint behind the status bar: white over a list or a card, the chat's ground over a chat. */
 const THEME_LIST = '#ffffff';
-const THEME_CHAT = '#efe9e1';
+const THEME_CHAT = '#f6f4f6';
 /** Instellingen: its glass head over the tinted page (--em-glass-solid). */
-const THEME_PAGE = '#fbf9f7';
+const THEME_PAGE = '#f9f7f8';
 
 /**
  * Enrosed Mail (/mail): an app of its own beside the ERP (Emre, 2026-12-07: "een aparte email app, buiten de app"),
@@ -157,6 +158,7 @@ export class MailApp {
     /* While the app is open the page is the mail app's: its manifest and home-screen name ("Zet op beginscherm" makes an
        icon that starts at /mail), its touch icon, its own icon on the browser tab, and the colour behind the status bar
        (white over a list, the chat's ground over a chat on one pane). All of it goes back on leaving. */
+    const appearance = inject(Theme);
     const theme = this.document.querySelector('meta[name="theme-color"]');
     const swaps: [Element | null, string, string][] = [
       [this.document.querySelector('meta[name="apple-mobile-web-app-title"]'), 'content', 'Enrosed Mail'],
@@ -170,7 +172,9 @@ export class MailApp {
     effect(() => {
       /* The chat's ground only with the chat itself in front: the relation card in front is white (3.2). */
       const status = this.status();
-      theme?.setAttribute('content', status === 'ground' ? THEME_CHAT : status === 'page' ? THEME_PAGE : THEME_LIST);
+      theme?.setAttribute('content', appearance.dark()
+        ? (status === 'ground' ? '#161218' : status === 'page' ? '#312932' : '#241f26')
+        : (status === 'ground' ? THEME_CHAT : status === 'page' ? THEME_PAGE : THEME_LIST));
     });
     inject(DestroyRef).onDestroy(() => {
       stop();

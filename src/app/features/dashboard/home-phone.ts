@@ -1,3 +1,5 @@
+import { QuickAdd } from '../../shared/quick-add';
+import { Workspace } from '../../core/platform/workspace';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -6,14 +8,13 @@ import type { ContextMenuItem } from '../../shared/context-menu';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { NotificationBell } from '../../shared/notification-bell';
-import { AskErpField } from '../../shared/ask-erp';
 import { Skeleton } from '../../shared/skeleton';
 import { AgendaStrip } from './agenda-strip';
 import { DashboardSearchConsole } from './dashboard-search-console';
 import { HomeAdd } from './home-add-actions';
 import { HomeAddSheet } from './home-add-sheet';
 import { HomeData } from './home-data';
-import { greeting, longDate } from './home-figures';
+import { HomeUpcoming, HomeWorkspace, HomeWorkspaceView } from './home-workspace';
 import { othersOf } from './home-priority';
 import type { HomeTask, Tier } from './home-priority';
 import { HomeTaskCells } from './home-task-cells';
@@ -62,8 +63,8 @@ const MENU: ContextMenuItem[] = [
 @Component({
   selector: 'app-home-phone',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    NgTemplateOutlet, RouterLink, Icon, IosNav, AskErpField, Skeleton, ContextMenu, NotificationBell, PlannerCards, AgendaStrip, DashboardSearchConsole,
+  imports: [QuickAdd,
+    NgTemplateOutlet, RouterLink, Icon, IosNav, HomeWorkspace, HomeUpcoming, Skeleton, ContextMenu, NotificationBell, PlannerCards, AgendaStrip, DashboardSearchConsole,
     HomeAddSheet, HomeTaskCells, HomeKas, HomeVerkoop, HomeInkoop, HomeResultaat, HomeOntvangen, HomeVoorraad, HomePartners, HomePartnerSales, HomeWebsite,
     HomeMarkt, HomeTica,
   ],
@@ -72,7 +73,10 @@ const MENU: ContextMenuItem[] = [
     @let bellCount = data.work.actionCount();
     <div class="ios-page home-phone">
       <!-- keepLargeTitle: Vandaag keeps its large title folded sideways too, where the app's photo band stands under it. -->
-      <app-ios-nav title="Vandaag" [subtitle]="subtitle()" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
+      <app-ios-nav title="Dashboard" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
+        <button lead class="ios-circle" type="button" aria-label="Zoek overal" (click)="space.open.set(true)">
+          <app-icon name="search" [size]="20" />
+        </button>
         <span trail class="ios-glass-group">
           <button class="ios-circle home-phone__bell" type="button" [attr.aria-label]="bellLabel()" (click)="bell.open()">
             <app-icon name="bell" [size]="20" />
@@ -88,16 +92,8 @@ const MENU: ContextMenuItem[] = [
         }
       </app-ios-nav>
 
-      <!-- The wide phone (home-phone.scss): from 800 px the body is two columns, Kas over Te doen beside the Agenda, then
-           Cijfers (four blocks a row) and Meer cijfers across both. The '+' below stays outside this body: a slide on the
-           body (nav-motion) would trap the fixed accessory. -->
-      <!-- "Vraag het je ERP" (2026-12-11): Enter opens Analyses › Overzicht with the answer; hidden while the server has no AI. -->
-      <app-ask-erp variant="phone" />
-
-      <div class="home-phone__body">
-      <div class="home-phone__col">
-      <app-home-kas variant="phone" />
-
+      <app-home-workspace variant="phone" />
+      <div class="studio-home-day studio-phone-day" [hidden]="workspace.view() !== 'werkdag'">
       <!-- Te doen: Nu and Vandaag, at most seven rows -->
       <section class="ios-section home-todo" aria-labelledby="home-todo-title">
         <div class="ios-section__head ios-section__head--prominent">
@@ -136,15 +132,20 @@ const MENU: ContextMenuItem[] = [
           </div>
         }
       </section>
+        <aside class="studio-home-outlook" aria-label="Kas en komende afspraken">
+          <app-home-kas variant="phone" />
+          <app-home-upcoming />
+        </aside>
       </div>
-      <div class="home-phone__col">
 
-      <!-- Agenda: W7's card - the pin, the next seven days, the rest of today and what comes; its rows open like Agenda › Dag -->
-      <div class="home-phone__agenda"><app-agenda-strip variant="phone" [cards]="cards" /></div>
+      <div class="home-phone__agenda" [hidden]="workspace.view() !== 'planning'">
+        <app-agenda-strip variant="phone" [cards]="cards" />
+      </div>
 
-      <!-- Cijfers: the blocks in their fixed order -->
+      <div class="studio-phone-metrics" [hidden]="workspace.view() !== 'cijfers'">
       <section class="ios-section home-phone__figures" aria-labelledby="home-figures-title">
-        <div class="ios-section__head"><h2 id="home-figures-title">Cijfers</h2><a class="ios-section__link" routerLink="/analyses/overview">Analyses</a></div>
+        <div class="ios-section__head"><h2 id="home-figures-title">Bedrijfscijfers</h2><a class="ios-section__link" routerLink="/analyses/overview">Analyses</a></div>
+        <app-home-kas variant="phone" />
         <div class="ios-widgets">
           <app-home-verkoop variant="phone" />
           <app-home-tica variant="phone" />
@@ -158,8 +159,7 @@ const MENU: ContextMenuItem[] = [
         </div>
       </section>
 
-      <section class="ios-section home-phone__more" aria-labelledby="home-more-title">
-        <div class="ios-section__head"><h2 id="home-more-title">Meer cijfers</h2></div>
+      <section class="ios-section home-phone__more" aria-label="Overige analyses">
         @defer (on viewport) {
           <div class="home-phone__search"><app-dashboard-search-console /></div>
         } @placeholder {
@@ -179,9 +179,8 @@ const MENU: ContextMenuItem[] = [
         </div>
       </section>
       </div>
-      </div>
 
-      <button class="ios-accessory" type="button" aria-label="Toevoegen" (click)="adding.set(true)"><app-icon name="plus" [size]="26" /></button>
+      <app-quick-add place="home" (task)="cards.openNew('TASK')" (more)="adding.set(true)" />
     </div>
 
     <!-- The desk's words (critique B3): every hidden open point, and how many of them are for today. -->
@@ -209,6 +208,7 @@ const MENU: ContextMenuItem[] = [
   `,
 })
 export class HomePhone {
+  readonly space = inject(Workspace);
   readonly data = inject(HomeData);
   readonly add = inject(HomeAdd);
   private readonly router = inject(Router);
@@ -269,7 +269,7 @@ export class HomePhone {
   }
 
   /** "Goedemorgen · donderdag 15 oktober". */
-  readonly subtitle = computed(() => `${greeting(this.data.hour())} · ${longDate(this.data.today())}`);
+  readonly workspace = inject(HomeWorkspaceView);
   readonly bellLabel = computed(() => {
     const n = this.data.work.actionCount();
     return n === 0 ? 'Meldingen' : n === 1 ? '1 klant wacht' : `${n} klanten wachten`;

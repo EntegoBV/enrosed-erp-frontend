@@ -189,3 +189,19 @@
     :root[data-nav-rail='right']:not([data-side-strip]):not([data-duo]) .an-phone :is(.an-kpis--5, .an-kpis--6) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 }
+
+/* The folded canvas gives actions a thumb rail without squeezing the height of the list. */
+@media screen and (max-width:500px) {
+  :root[data-duo][data-nav-rail]:not([data-duo-open]):not([data-side-strip]) {
+    --rail-w: 54px;
+    --rail-x: 4px;
+    --rail-lane: 60px;
+    --rail-plus: 50px;
+    --rail-cell: 48px;
+    --rail-gap: 9px;
+    .tabbar__label, .ios-tab__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tabbar .tabbar__item { min-width: 44px; }
+    .tabbar .tabbar__icon { display: grid; place-items: center; }
+    .tabbar__item.active::before { border-radius: 50%; }
+  }
+}

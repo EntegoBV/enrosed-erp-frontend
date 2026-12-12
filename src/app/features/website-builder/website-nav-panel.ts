@@ -1,3 +1,4 @@
+import { Workspace } from '../../core/platform/workspace';
 import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -74,14 +75,17 @@ interface SideCount {
       <aside class="wk-side ws-side" aria-label="Website beheren">
         <header class="wk-side__brand ws-side__brand">
           <div class="ws-side__brandrow">
-            <app-brand-mark subtitle="Website beheren" />
+            <app-brand-mark [onDark]="true" subtitle="Website beheren" />
             @if (environmentLabel) { <span class="ws-env">{{ environmentLabel }}</span> }
           </div>
           <a class="ws-side__site" [href]="previewBaseUrl" target="_blank" rel="noopener">
             {{ previewLinkLabel }} <app-icon name="external" [size]="13" />
           </a>
         </header>
-        <nav class="wk-side__nav" aria-label="Onderdelen van Website beheren">
+        <button type="button" class="workspace-finder" title="Zoek overal (⌘ K)" aria-label="Zoek overal" (click)="workspaceSearch.open.set(true)">
+        <app-icon name="search" [size]="17" /><span>Zoek overal</span><kbd>⌘ K</kbd>
+      </button>
+      <nav class="wk-side__nav" aria-label="Onderdelen van Website beheren">
           @for (group of groups; track group.label) {
             @if (group.label) { <span class="wk-side__label">{{ group.label }}</span> }
             @for (item of group.items; track item.id) {
@@ -108,6 +112,7 @@ interface SideCount {
   `,
 })
 export class WebsiteNavPanel {
+  readonly workspaceSearch = inject(Workspace);
   private readonly router = inject(Router);
   readonly desk = inject(DesktopViewport);
   private readonly store = inject(WebsiteStore);

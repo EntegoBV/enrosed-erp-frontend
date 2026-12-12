@@ -167,7 +167,8 @@ function mediaSignal(query: string) {
           }
           <button class="wk-chip" type="button" aria-haspopup="menu" [attr.aria-pressed]="categoryFilter() !== null" (click)="openMenu($event, null)">
             {{ categoryLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
-          <button class="wk-chip" type="button" [attr.aria-pressed]="hideEmpty()" (click)="hideEmpty.set(!hideEmpty())">Leeg verbergen</button>
+          <button class="wk-chip" type="button" [attr.aria-pressed]="hideEmpty()" (click)="toggleHideEmpty()">Leeg verbergen</button>
+          <button class="wk-chip" type="button" [attr.aria-pressed]="exhaustedOnly()" (click)="toggleExhausted()">Uitverkocht · {{ exhaustedCount() }}</button>
           @if (noCostOnly()) {
             <button class="wk-chip" type="button" aria-pressed="true" aria-label="Filter zonder kostprijs wissen" (click)="noCostOnly.set(false)">Zonder kostprijs <app-icon name="close" [size]="12" /></button>
           }
@@ -266,7 +267,8 @@ function mediaSignal(query: string) {
           <button class="ios-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="14" /></button></label></div>
         <!-- "Alle" is lit only while the list is not cut down by any chip of this row, and pressing it shows everything again. -->
         <div class="ios-chips" role="group" aria-label="Categorie en filters">
-          <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === null && !onwayShown() && !noCostOnly()" (click)="showAll()">Alle</button>
+          <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === null && !onwayShown() && !noCostOnly() && !exhaustedOnly()" (click)="showAll()">Alle</button>
+          <button class="ios-chip" type="button" [attr.aria-pressed]="exhaustedOnly()" (click)="toggleExhausted()">Uitverkocht · {{ exhaustedCount() }}</button>
           @if (onwayProducts() || onwayShown()) {
             <button class="ios-chip skp-onway" type="button" [attr.aria-pressed]="onwayShown()" (click)="onwayOnly.set(!onwayOnly())">Onderweg · {{ onwayProducts() }}</button>
           }
@@ -649,6 +651,7 @@ export class StockPage {
   readonly view = signal<number | null>(null);
   readonly categoryFilter = signal<number | 'none' | null>(null);
   readonly hideEmpty = signal(false);
+  readonly exhaustedOnly = signal(false);
   /** "Zonder kostprijs" clicked: only products with stock and no landed cost. */
   readonly noCostOnly = signal(false);
   /**
@@ -887,7 +890,7 @@ export class StockPage {
     return parts.length ? parts : null;
   }
 
-  readonly filtered = computed(() => {
+  private readonly matchingRows = computed(() => {
     const needle = this.query().trim().toLowerCase();
     const category = this.categoryFilter();
     /* The search knows the series name the row shows and takes the words in any order ("slim dome"). */
@@ -895,10 +898,29 @@ export class StockPage {
       product.sku, product.colour, product.variantSize].join(' ').toLowerCase();
     return this.rows().filter(({ product, total, loosePieces, piecesPerUnit }) =>
       (category === null || (category === 'none' ? product.categoryId == null : product.categoryId === category))
-      && (!this.hideEmpty() || total !== 0 || loosePieces !== 0 || !!this.incomingFor(product.id))
       && (!this.noCostOnly() || lacksCost({ quantity: total, loosePieces, piecesPerUnit, cost: product.landedCostEur }))
       && (!this.onwayShown() || !!this.incomingFor(product.id))
       && (!needle || matchesWords(text(product), needle)));
+  });
+
+  /** Incoming stock is shown on an exhausted row, but does not restore stock at a location. */
+  private readonly exhaustedRows = computed(() => this.matchingRows().filter((row) =>
+    this.figureOf(row.byLocation, row.total) <= 0
+    && this.figureOf(row.looseByLocation, row.loosePieces) <= 0));
+
+  readonly exhaustedCount = computed(() => {
+    const rows = this.exhaustedRows();
+    if (this.showDemo()) return rows.length;
+    const visibleFamilies = new Set(rows.filter((row) => !row.product.demo).map((row) => row.product.familyId));
+    return rows.filter(({ product }) => !product.demo
+      || (product.familyId != null && visibleFamilies.has(product.familyId))).length;
+  });
+
+  readonly filtered = computed(() => {
+    if (this.exhaustedOnly()) return this.exhaustedRows();
+    const rows = this.matchingRows();
+    if (!this.hideEmpty()) return rows;
+    return rows.filter((row) => row.total !== 0 || row.loosePieces !== 0 || !!this.incomingFor(row.product.id));
   });
 
   private readonly groups = computed<StockGroup[]>(() => {
@@ -1025,13 +1047,24 @@ export class StockPage {
   }
 
   readonly hasFilters = computed(() => this.query().trim().length > 0 || this.categoryFilter() !== null || this.view() !== null || this.hideEmpty()
-    || this.noCostOnly() || this.onwayOnly());
+    || this.noCostOnly() || this.onwayOnly() || this.exhaustedOnly());
 
-  /** The phone's "Alle": every category and none of the row's own filters (Onderweg, Zonder kostprijs). */
+  toggleExhausted(): void {
+    this.exhaustedOnly.update((active) => !active);
+    if (this.exhaustedOnly()) this.hideEmpty.set(false);
+  }
+
+  toggleHideEmpty(): void {
+    this.hideEmpty.update((active) => !active);
+    if (this.hideEmpty()) this.exhaustedOnly.set(false);
+  }
+
+  /** The phone's "Alle" clears the category and the other quick filters. */
   showAll(): void {
     this.categoryFilter.set(null);
     this.onwayOnly.set(false);
     this.noCostOnly.set(false);
+    this.exhaustedOnly.set(false);
   }
 
   resetFilters(): void {
@@ -1040,6 +1073,7 @@ export class StockPage {
     this.view.set(null);
     this.hideEmpty.set(false);
     this.noCostOnly.set(false);
+    this.exhaustedOnly.set(false);
     this.onwayOnly.set(false);
     this.sortKey.set('STOCK_SMART');
   }

@@ -63,6 +63,7 @@ import type { HostActionEvent, HostPageInput } from '../../core/platform/host-br
 import { HostStickyBand } from '../../shared/host-page';
 import type { HostAction, HostMenuItem } from '../../core/platform/host';
 import { PageHeader } from '../../shared/page-header';
+import { SalesCustomerPicker } from './sales-customer-picker';
 import { ProductPicker } from '../../shared/product-picker';
 import { DateField } from '../../shared/date-field';
 import { WeekField } from '../../shared/week-field';
@@ -135,7 +136,7 @@ function layoutKey(order: SalesOrder): string {
 @Component({
   selector: 'app-sales-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [SalesCustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill],
   template: `
@@ -604,12 +605,9 @@ function layoutKey(order: SalesOrder): string {
             <div class="form-grid">
               <div class="field span-2">
                 <label class="req" for="so-customer">Klant</label>
-                <select class="select" id="so-customer" [disabled]="mobileFinanciallyLocked() || isCreditNoteDoc() || advanceLocked() || reportLocked()" [ngModel]="data.order.customerId"
-                        (ngModelChange)="setCustomer(+$event)">
-                  @for (customer of customers(); track customer.id) {
-                    <option [ngValue]="customer.id">{{ customer.company }}</option>
-                  }
-                </select>
+                <app-sales-customer-picker buttonId="so-customer" [customers]="customers()" [value]="data.order.customerId"
+                    [disabled]="mobileFinanciallyLocked() || isCreditNoteDoc() || advanceLocked() || reportLocked()"
+                    (changed)="setCustomer($event)" />
                 @if (isCreditNoteDoc() && data.creditedInvoiceNumber) { <span class="hint">Klant en land volgen factuur <a [routerLink]="['/sales', data.creditedInvoiceId]">{{ data.creditedInvoiceNumber }} ›</a></span> }
                 @else if (customerVatNumber()) { <span class="hint">BTW {{ customerVatNumber() }} · {{ vatLabel(data.priced.totals.vatTreatment) }}</span> }
               </div>
@@ -746,6 +744,13 @@ function layoutKey(order: SalesOrder): string {
             }
           </div>
 
+          @if (data.priced.lines.length) {
+            <button type="button" class="studio-order-summary" (click)="scrollToSection('quote-check')">
+              <span>Producttotaal excl. btw</span>
+              <strong>{{ data.priced.totals.goodsTotal | eur }}</strong>
+              <span aria-hidden="true">›</span>
+            </button>
+          }
           @if (allProductsUnavailable()) { <p class="line-availability-notice" role="status">Alle producten staan tijdelijk op 0. Je kunt dit concept bewaren; herstel minstens één product voordat je verstuurt of uitgeeft.</p> }
           <div class="product-lines">
             @if (data.priced.lines.length) {
@@ -1862,7 +1867,7 @@ function layoutKey(order: SalesOrder): string {
       .quote-header-total { display:none }
     }
 
-    .quote-hero { overflow:hidden;border-radius:22px;color:#fff;background:radial-gradient(circle at 92% 0%,color-mix(in srgb,var(--rose-mid) 42%,transparent),transparent 42%),linear-gradient(145deg,#211a17,#33251f 62%,color-mix(in srgb,var(--rose-dark) 58%,#211a17));box-shadow:0 12px 32px rgb(26 22 20/.15) }
+    .quote-hero { overflow:hidden;border-radius:22px;color:#fff;background:var(--hero);box-shadow:0 12px 32px rgb(22 30 58/.15) }
     .quote-hero__top { display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:18px }
     .quote-hero__top>div:first-child { min-width:0;flex:1 }
     .quote-hero__label-row { display:flex;align-items:center;flex-wrap:wrap;gap:7px }
@@ -2075,7 +2080,7 @@ function layoutKey(order: SalesOrder): string {
     .receipt-min__track { display:block;height:4px;border-radius:99px;background:var(--line);overflow:hidden }
     .receipt-min__track i { display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e7b566,var(--warn)) }
     .check-total { display:grid;justify-items:center;gap:3px;margin:0 0 12px;padding:18px 14px;border-radius:18px;
-      background:linear-gradient(135deg,#23201e,#3a3430);color:#fff;text-align:center }
+      background:var(--hero);color:#fff;text-align:center }
     .check-total__label { color:rgb(255 255 255/.65);font-size:10.5px;font-weight:750;letter-spacing:.07em;text-transform:uppercase }
     .check-total__value { font-size:30px;font-weight:800;letter-spacing:-.02em }
     .check-total__incl { color:rgb(255 255 255/.75);font-size:12px }

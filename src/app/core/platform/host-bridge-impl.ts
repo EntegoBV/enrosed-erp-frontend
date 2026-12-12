@@ -714,6 +714,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     }, { injector: this.injector });
     effect(() => {
       theme.current();
+      theme.dark();
       /* The palette class lands in Theme's own effect: read the colours a tick later. */
       queueMicrotask(() => this.bridge.send({ type: 'theme', ...this.themeColours() }));
     }, { injector: this.injector });
@@ -750,7 +751,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
   private themeColours(): HostTheme {
     const style = this.win?.getComputedStyle(this.document.documentElement);
     const read = (name: string, fallback: string): string => (style?.getPropertyValue(name).trim() || fallback);
-    return { accent: read('--rose', '#1f7a4d'), accentDark: read('--rose-dark', '#145c39'), background: read('--ios-bg', '#f2efeb') };
+    return { accent: read('--brand', '#600d2e'), accentDark: read('--brand-deep', '#3e071e'), background: read('--ios-bg', '#f6f4f6') };
   }
 
   /** The main script's file name: production builds hash it, so it names the build. */

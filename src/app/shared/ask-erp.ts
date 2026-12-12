@@ -5,7 +5,7 @@ import { Icon } from './icon';
 
 /*
  * "Vraag het je ERP" outside Analyses (2026-12-11): a slim field on Home (desk under the brief, phone on top) and the
- * ⌘K / Ctrl+K bar of the desk. Enter opens /analyses/overview?vraag=…, where Analyses asks and shows the answer card
+ * ⇧⌘K / Ctrl+Shift+K bar of the desk. Enter opens /analyses/overview?vraag=…, where Analyses asks and shows the answer card
  * (features/analyses/an-ai.ts). Nothing is asked here; the field shows only when the server can ask Claude.
  */
 
@@ -69,7 +69,7 @@ export class AskErpField {
 }
 
 /**
- * ⌘K / Ctrl+K on the desk: a small field in the middle of the screen, mounted on the body by app-shortcut-keys.ts.
+ * ⇧⌘K / Ctrl+Shift+K on the desk: a small field in the middle of the screen, mounted on the body by app-shortcut-keys.ts.
  * Enter asks (on Analyses › Overzicht), Esc or a click beside it closes. Marked as an overlay, so the page's own keys
  * stand down while it is open.
  */

@@ -1,3 +1,4 @@
+import { DockTabs } from './shared/dock-tabs';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked,
   viewChild,
@@ -9,7 +10,9 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { Auth } from './core/api/auth';
-import { THEMES, Theme } from './core/platform/theme';
+import { Workspace } from './core/platform/workspace';
+import { WorkspaceSearch } from './shared/workspace-search';
+import { Theme } from './core/platform/theme';
 import { WorkQueue } from './core/api/work-queue';
 import { UiHost } from './shared/ui';
 import { BrandMark } from './shared/brand-mark';
@@ -54,7 +57,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, NgTemplateOutlet, UiHost, BrandMark, Icon, WebsiteAdminNav, FilesAdminNav, FinanceAdminNav, ShortcutsSheet],
+  imports: [DockTabs, RouterOutlet, RouterLink, NgTemplateOutlet, UiHost, BrandMark, Icon, WebsiteAdminNav, FilesAdminNav, FinanceAdminNav, ShortcutsSheet, WorkspaceSearch],
   template: `
     <div class="shell" [class.shell--bare]="bare()" [class.shell--website]="websiteWorkspace()" [class.shell--files]="filesWorkspace()" [class.shell--finance]="financeWorkspace()"
          [class.shell--workspace]="deskWorkspace()" [class.shell--workspace-phone]="phoneWorkspace()" [class.shell--home]="homeRoute()">
@@ -78,16 +81,28 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
       } @else if (!bare()) {
         <!-- Keyboard: the first stop skips the navigation (visible on focus). -->
         <a class="skip-link" href="#inhoud" (click)="skipToContent($event)">Naar de inhoud</a>
-        <aside class="sidebar" [class.sidebar--animate]="userToggled()">
+        <aside class="sidebar" [class.sidebar--animate]="userToggled()"
+               [class.sidebar--compact]="space.preferences().compact" [class.sidebar--resizing]="space.resizing()"
+               [style.--nav-width.px]="space.preferences().width">
+          <div class="sidebar__mast">
           <a class="sidebar__brand" routerLink="/dashboard" aria-label="Naar dashboard">
-            <app-brand-mark subtitle="Sales &amp; Sourcing" />
+            <app-brand-mark [onDark]="true" />
           </a>
+          <button type="button" class="sidebar__collapse" (click)="space.update({compact: !space.preferences().compact})"
+                  aria-label="Zijbalk in- of uitklappen" [attr.aria-expanded]="!space.preferences().compact" title="Zijbalk in- of uitklappen">
+            <app-icon name="sidebar" [size]="18" />
+          </button>
+          </div>
+          <button class="sidebar__search" type="button" (click)="space.open.set(true)" aria-label="Zoek overal" title="Zoek overal (⌘ K of Ctrl K)">
+            <app-icon name="search" [size]="17" /><span>Zoek overal</span><kbd>⌘ K</kbd>
+          </button>
           <!-- Rendered from NAV_GROUPS (core/platform/nav-items.ts), the table Meer shares. -->
-          <nav class="sidebar__nav">
+          <nav class="sidebar__nav" aria-label="Hoofdnavigatie">
             <ng-template #navLink let-item>
               <!-- The title names the item in full where the 88 px rail cuts its label ("Login-aanv…"). -->
-              <a class="sidebar__link" [routerLink]="item.link" [queryParams]="item.query ?? null" [attr.title]="item.label"
+              <a class="sidebar__link" [attr.data-destination]="item.id" [routerLink]="item.link" [queryParams]="item.query ?? null" [attr.title]="item.label" [attr.aria-label]="item.label"
                  [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null"
+                 [class.sidebar__link--pinned]="space.preferences().pins.includes(item.id)"
                  [class.sidebar__link--wide]="item.wide" [attr.data-rail-main]="item.railMain ? '' : null">
                 <app-icon class="sidebar__icon" [name]="item.icon" [size]="18" />
                 @if (item.short) {
@@ -99,13 +114,23 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                 @if (countOf(item.countKey); as n) {
                   <span class="sidebar__count"><span class="sidebar__count-full">{{ n }}</span><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
                 }
-                @if (itemNew(item)) { <span class="sidebar__new">nieuw</span> }
+                @if (item !== navMail && itemNew(item) && !item.railMain) { <span class="sidebar__new">nieuw</span> }
               </a>
             </ng-template>
 
             <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: navHome }" />
+            <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: navMail }" />
+            @if (space.pins().length) {
+              <div class="sidebar__favorites">
+                <div class="sidebar__section-name">Vastgemaakt</div>
+                @for (item of space.pins(); track item.id) {
+                  <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
+                }
+              </div>
+            }
+
             @for (group of navGroups; track group.id) {
-              <button class="sidebar__group" type="button" (click)="toggleGroup(group.id)"
+              <button class="sidebar__group" [attr.title]="group.label + (groupOpen(group.id) ? ' inklappen' : ' · alle onderdelen')" type="button" (click)="toggleGroup(group.id)"
                       [attr.aria-controls]="'sidebar-' + group.id" [attr.aria-expanded]="groupOpen(group.id)"
                       [attr.aria-current]="groupCurrent(group.id) ? 'location' : null"
                       [class.sidebar__group--open]="groupOpen(group.id)"
@@ -132,24 +157,14 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
               </div>
             }
 
-            <!-- The workspaces everyone opens daily stand on their own, below a
-                 hairline: the library, the money, the website. -->
-            <div class="sidebar__rule" aria-hidden="true"></div>
+            <div class="sidebar__section-name">Werkruimtes</div>
             @for (item of navWorkspaces; track item.id) {
-              <a class="sidebar__link sidebar__link--workspace" [routerLink]="item.link" [attr.title]="item.label"
-                 [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null">
-                <app-icon class="sidebar__icon" [name]="item.icon" [size]="18" />
-                <span class="sidebar__text sidebar__text--full">{{ item.label }}</span>
-                <span class="sidebar__text sidebar__text--rail">{{ item.short ?? item.label }}</span>
-                @if (countOf(item.countKey); as n) {
-                  <span class="sidebar__count"><span class="sidebar__count-full">{{ n }}</span><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
-                }
-              </a>
+              <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
             }
 
             <!-- The narrow rail has no room for group headers; the Meer page
                  carries the long tail there. -->
-            <a class="sidebar__link sidebar__link--rail" [routerLink]="navMore.link" [class.active]="itemActive(navMore)"
+            <a class="sidebar__link sidebar__link--rail" aria-label="Meer" title="Meer" [routerLink]="navMore.link" [class.active]="itemActive(navMore)"
                [attr.aria-current]="itemActive(navMore) ? 'page' : null">
               <app-icon class="sidebar__icon" [name]="navMore.icon" [size]="18" />
               <span class="sidebar__text">{{ navMore.label }}</span>
@@ -164,42 +179,65 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
             <!-- This device's push messages and sounds; the bell's sheet is "Meldingen", so this says where. -->
             @for (item of navDevice; track item.id) {
               <a class="sidebar__link sidebar__link--device" [routerLink]="item.link" [queryParams]="item.query ?? null"
-                 [title]="item.hint ?? ''" [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null">
+                 [title]="item.hint ?? ''" [attr.aria-label]="item.label" [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null">
                 <app-icon class="sidebar__icon" [name]="item.icon" [size]="18" />
                 <span class="sidebar__text sidebar__text--full">{{ item.label }}</span>
                 <span class="sidebar__text sidebar__text--rail">{{ item.short ?? item.label }}</span>
               </a>
             }
-            <div class="sidebar__theme" role="radiogroup" aria-label="Kleurschema">
-              @for (option of themes; track option.key) {
-                <button type="button" role="radio" [title]="option.label"
-                        [class.active]="theme.current() === option.key"
-                        [attr.aria-checked]="theme.current() === option.key"
-                        [style.background]="option.swatch" (click)="theme.set(option.key)">
-                  <span class="sr-only">{{ option.label }}</span>
-                </button>
-              }
+            <div class="sidebar__utilities">
+              <a class="sidebar__all" routerLink="/more" title="Alle onderdelen" aria-label="Alle onderdelen">
+                <app-icon name="grid" [size]="17" /><span>Alle onderdelen</span>
+              </a>
+              <button type="button" class="sidebar__mode" [attr.aria-label]="theme.dark() ? 'Lichte weergave' : 'Donkere weergave'"
+                      [title]="theme.dark() ? 'Lichte weergave' : 'Donkere weergave'" (click)="theme.setAppearance(theme.dark() ? 'light' : 'dark')">
+                <app-icon name="appearance" [size]="18" />
+              </button>
             </div>
             <div class="sidebar__account">
+              <span class="sidebar__avatar" aria-hidden="true">{{ auth.username()?.slice(0, 1) }}</span>
               <div class="sidebar__user" [title]="auth.username() ?? ''">{{ auth.username() }}</div>
               <button class="sidebar__key" type="button" title="Sneltoetsen (?)" aria-label="Sneltoetsen"
                       (click)="shortcutsOpen.set(true)">?</button>
               <button class="sidebar__logout" type="button" (click)="logout()">Afmelden</button>
             </div>
           </div>
+          <div class="sidebar__grip" role="separator" aria-orientation="vertical" aria-label="Breedte zijbalk" tabindex="0"
+               aria-valuemin="218" aria-valuemax="352" [attr.aria-valuenow]="space.preferences().width"
+               (pointerdown)="space.resize($event)" (keydown)="space.resizeKey($event)" (dblclick)="space.update({width:228})"></div>
         </aside>
       }
 
       <!-- No tabindex here: a focusable .main would take the focus on every click in the page
            and switch off the workspace shortcuts. The skip link lends it one for that moment. -->
       <div class="main" id="inhoud">
+        @if (desktopViewport.active() && staffSignedIn() && !bare() && !deskWorkspace() && !websiteWorkspace()) {
+          @if (space.current(); as current) {
+            <nav class="workspace-strip" aria-label="Recent geopend">
+              <span class="workspace-strip__active" aria-current="page"><app-icon [name]="current.icon" [size]="16"/><span>{{ current.label }}</span></span>
+              @for (page of space.previous(); track page.id) {
+                <div class="workspace-strip__link">
+                  <a [routerLink]="page.link" [queryParams]="page.query ?? null" [title]="page.label">
+                    <app-icon [name]="page.icon" [size]="15"/><span>{{ page.label }}</span>
+                  </a>
+                  <button type="button" [attr.aria-label]="page.label + ' uit recent verwijderen'" (click)="space.dismiss(page)">
+                    <app-icon name="close" [size]="12"/>
+                  </button>
+                </div>
+              }
+              <button class="workspace-strip__search" type="button" (click)="space.open.set(true)" title="Zoek overal (⌘ K of Ctrl K)">
+                <app-icon name="search" [size]="16"/><span>Zoek overal</span><kbd>⌘ K</kbd>
+              </button>
+            </nav>
+          }
+        }
         <router-outlet />
       </div>
 
       @if (!bare() && !websiteWorkspace()) {
         <!-- A long press on Verkoop, Inkoop or Producten opens that section's pages above the tab (tab-menu.ts), or
              beside it while the bar stands in the side rail (nav-rail.ts). -->
-        <nav class="tabbar" #tabbar>
+        <nav appDockTabs class="tabbar" aria-label="Hoofdnavigatie" #tabbar>
           <a class="tabbar__item" routerLink="/dashboard"
              [class.active]="phoneTab() === 'home'" [attr.aria-current]="phoneTab() === 'home' ? 'page' : null">
             <span class="tabbar__icon"><app-icon name="home" /></span><span class="tabbar__label">Home</span>
@@ -264,6 +302,9 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
       }
     }
 
+    @if (space.open() && staffSignedIn() && !bare()) {
+      @defer (on immediate) { <app-workspace-search /> }
+    }
     <app-ui-host />
 
     <!-- The status bar's area on an iPhone Duo (duo-status-bar.ts, nav-rail.scss): solid page colour that iOS 27 takes
@@ -311,7 +352,7 @@ export class App {
   readonly auth = inject(Auth);
   /* Instantiated here so the palette is on <html> before the first screen paints. */
   readonly theme = inject(Theme);
-  readonly themes = THEMES;
+  readonly space = inject(Workspace);
   private readonly router = inject(Router);
   private readonly work = inject(WorkQueue);
 
@@ -353,9 +394,10 @@ export class App {
 
   /** A group's sidebar rows for this person: personal screens show for their owner only. */
   sidebarItems(group: NavGroup): NavItem[] {
-    return group.items.filter((item) => navItemVisible(item, this.auth.user()?.username ?? null));
+    return group.items.filter(item => navItemVisible(item, this.auth.user()?.username ?? null));
   }
-  readonly navWorkspaces = NAV_WORKSPACES;
+  readonly navMail = NAV_WORKSPACES.find(item => item.id === 'mail')!;
+  readonly navWorkspaces = NAV_WORKSPACES.filter(item => item.id !== 'mail');
   readonly navMore = NAV_MORE;
   readonly navDevice = NAV_DEVICE;
 
@@ -456,7 +498,7 @@ export class App {
   /** Website editing is a separate desktop workspace, not an ERP submenu. */
   readonly websiteWorkspace = computed(() => this.url().startsWith('/website'));
   /** The library gets its own workspace navigation on a desktop; a phone keeps the tab bar. */
-  private readonly desktopViewport = inject(DesktopViewport);
+  protected readonly desktopViewport = inject(DesktopViewport);
   readonly filesWorkspace = computed(() => this.url().startsWith('/files') && this.desktopViewport.active());
   /** Kosten & bank is a workspace of its own as well: costs, recurring costs and the bank side by side. */
   readonly financeWorkspace = computed(() => this.url().startsWith('/costs') && this.desktopViewport.active());
@@ -495,7 +537,7 @@ export class App {
   /* The bell, the tab badges and the Meer counts stay current while staff is logged in (a partner has none). It waits
      for the identity: with only a credential stored, a partner's first address (say /sales) would ask the staff
      queue while the guard is still asking /api/auth/me who this is. */
-  private readonly staffSignedIn = computed(() => this.auth.isLoggedIn() && this.auth.user() !== null && !this.auth.isPartner());
+  readonly staffSignedIn = computed(() => this.auth.isLoggedIn() && this.auth.user() !== null && !this.auth.isPartner());
   private readonly autoRefreshWork = effect((onCleanup) => {
     if (this.staffSignedIn()) onCleanup(this.work.startAutoRefresh());
   });
@@ -801,6 +843,7 @@ export class App {
         url: () => this.url(),
         active: () => !this.bare(),
         openHelp: () => this.shortcutsOpen.set(true),
+        openPalette: () => this.space.open.set(true),
         injector: this.injector,
       });
     });

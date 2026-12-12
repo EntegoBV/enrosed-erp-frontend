@@ -192,3 +192,18 @@ app-stock-page .skp-demo__head { width: 100%; border: 0; background: none; font:
   app-stock-page .history-after { grid-column: 2; text-align: left; }
   app-stock-page .skp-end { max-width: 116px; }
 }
+
+/* Keep stock and product rows on the same baseline without cropping a batch or location. */
+app-stock-page {
+  .skp-row { min-height: 52px; padding-block: 7px; align-items: center; }
+  .skp-row .ios-thumb { width: 36px; height: 36px; margin-top: 0; }
+  @media (pointer:fine) {
+    --wk-subbar-h: 40px;
+    .sk-tr { min-height: 36px; }
+    .sk-tr .wk-td { padding-block: 2px; }
+    .sk-thumb { width: 28px; height: 28px; border-radius: 6px; }
+    .sk-name { font-size: 13px; line-height: 1.2; }
+    .sk-sub { margin-top: 0; line-height: 1.2; }
+    .wk-group { min-height: 25px; }
+  }
+}

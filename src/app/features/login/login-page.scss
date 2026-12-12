@@ -1,0 +1,62 @@
+:host { display: block; min-height: 100dvh; background: #260714; }
+.login {
+  position: relative; isolation: isolate; display: grid; align-items: center;
+  min-height: 100dvh; grid-template-columns: minmax(340px, .86fr) minmax(0, 1fr);
+  padding: calc(44px + var(--safe-t)) clamp(30px, 6vw, 150px) calc(44px + var(--safe-b));
+  background: linear-gradient(110deg, #390619, #580b27 46%, #270818);
+}
+.login__art { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.login__art::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 5% 110%, #bd5e614d, transparent 47%),
+    linear-gradient(90deg, #310615 0%, #42041bf0 28%, #40031990 50%, #42031c19 80%);
+}
+.login__art img { width: 82%; height: 100%; margin-left: auto; object-fit: cover; object-position: 64% center; }
+.login__card {
+  width: min(100%, 432px); justify-self: center; padding: clamp(26px, 3vw, 42px);
+  border-radius: 30px; border: 1px solid var(--glass-edge); background: var(--glass-sheen), var(--glass-bg-strong);
+  box-shadow: var(--glass-highlight), 0 30px 90px #070d2440;
+  backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter);
+}
+.login__identity { display: flex; align-items: center; gap: 16px; justify-content: space-between; }
+.login__identity span { font-size: 10px; font-weight: 720; letter-spacing: .09em; border-radius: 7px; padding: 4px 8px; background: var(--rose-soft); color: var(--rose-dark); }
+.login__logo { height: 56px; padding: 8px 15px; border-radius: 12px; background: var(--navigation); width: auto; object-fit: contain; object-position: left; }
+.login__head { margin: 30px 0 23px; }
+.login__head h1 { font-size: clamp(23px, 2vw, 30px); line-height: 1.18; letter-spacing: -.042em; font-weight: 690; }
+.login .field { margin-bottom: 16px; }
+.login .field label { color: var(--ink-2); font-weight: 650; }
+.login :is(.input, .select) { min-height: 50px; }
+.login__select-wrap, .login__password { position: relative; }
+.login__select { padding-left: 52px; }
+.login__avatar {
+  display: grid; place-items: center; position: absolute; inset: 50% auto auto 12px; transform: translateY(-50%);
+  width: 29px; height: 29px; border-radius: 8px; background: var(--rose-soft); color: var(--rose-dark);
+  font-size: 13px; font-weight: 700; pointer-events: none;
+}
+.login__password .input { padding-right: 48px; }
+.login__eye {
+  display: grid; place-items: center; position: absolute; top: 50%; right: 3px; transform: translateY(-50%);
+  width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+}
+.login__eye[aria-pressed=true], .login__eye:hover { color: var(--rose); }
+.login__submit { min-height: 50px; justify-content: space-between; padding-inline: 16px; margin-top: 6px; }
+.login__error { margin-bottom: 12px; }
+.login__other { display: block; min-height: 44px; margin: 12px auto 0; border: 0; background: none; color: var(--rose); font-weight: 600; cursor: pointer; }
+.login__other:hover { text-decoration: underline; }
+.login__spinner { width: 15px; height: 15px; border: 2px solid #ffffff50; border-top-color: white; border-radius: 50%; animation: spin-login .8s linear infinite; }
+@keyframes spin-login { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .login__spinner { animation: none; } }
+
+@media (max-width: 760px), (hover: none) and (max-width: 1023.98px) {
+  .login { grid-template-columns: 1fr; align-items: end; padding: max(26svh, calc(48px + var(--safe-t))) max(14px, var(--safe-r)) calc(20px + var(--safe-b)) max(14px, var(--safe-l)); }
+  .login__art img { width: 100%; height: 65svh; object-position: 60% 28%; }
+  .login__art::after { background: linear-gradient(180deg, #33021b2b, #35051938 22%, #350519 64svh); }
+  .login__card { padding: 26px 24px 16px; }
+  .login__head { margin: 22px 0 18px; }
+  .login__logo { height: 53px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .login { align-items: center; padding-block: calc(12px + var(--safe-t)) calc(12px + var(--safe-b)); }
+  .login__card { padding: 20px; }
+  .login__head { margin: 14px 0; }
+}

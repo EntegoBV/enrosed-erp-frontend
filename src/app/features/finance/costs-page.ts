@@ -1,5 +1,6 @@
+import { SplitHandle } from '../../shared/split-handle';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ViewEncapsulation, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -84,6 +85,14 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
  */
 @Component({
   selector: 'app-costs-page',
+  // These rules are scoped to the workspace, including its sibling navigation.
+  encapsulation: ViewEncapsulation.None,
+  styleUrls: [
+    '../../../styles/finance-bank.scss', '../../../styles/finance-phone.scss',
+    '../../../styles/bank-cockpit.scss', '../../../styles/bank-ledger.scss',
+    '../../../styles/bank-detail.scss', '../../../styles/bank-phone.scss',
+    '../../../styles/finance-invoices.scss', '../../../styles/finance-files-navigation.scss',
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [FinanceState, OdooSyncState, InvoiceFinderState, BankMatchState, InvoiceReadingState, BankAssistState, MailInvoiceState],
   host: {
@@ -92,7 +101,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
        closed: the app's own reload for a newer build waits (core/platform/reload-guard.ts). */
     '[attr.data-unsaved]': "state.costBankCreatePending() || state.bankCostLinkPending() ? '' : null",
   },
-  imports: [NgTemplateOutlet, Icon, IosNav, Segmented, Skeleton, Sheet, ContextMenu, FinanceToolbar, FinanceFilters, FinanceStatusBar, FinanceTabbar,
+  imports: [SplitHandle, NgTemplateOutlet, Icon, IosNav, Segmented, Skeleton, Sheet, ContextMenu, FinanceToolbar, FinanceFilters, FinanceStatusBar, FinanceTabbar,
     FinanceCreateMenu, FinanceInspector, PayablesPanel, ReceivablesPanel, BankPanel, CostList, ContainerPaymentsPanel,
     RecurringPanel, CostListsPanel, CostAnalysis, VatReturnPanel, CostSheet, RecurringSheet, BankAccountSheet, BankSheet, BankMovementSheet, PaySheet, AccountCheckSheet,
     AccountHistorySheet, AccountantPackageSheet, FinanceHelpSheet, CostPartySheet, FairSheet, TransactionDetail, BookAsSheet, ExactLinksSheet, UnbankedSheet,
@@ -133,6 +142,9 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
               <ng-container *ngTemplateOutlet="content" />
             </div>
           </div>
+          @if (docked() && (!!state.inspect() || finderPreview())) {
+            <app-split-handle storage="finance" [minimum]="state.inspect()?.kind === 'line' || finderPreview() ? 420 : 340" />
+          }
           @if (docked() && state.inspect(); as target) {
             @if (target.kind === 'line') {
               <aside class="wk-inspector fin-insp-line" aria-label="Transactie"><app-transaction-detail [lineId]="target.id" [order]="lineOrder()" /></aside>

@@ -126,7 +126,11 @@ export function installNavRail(doc: Document): () => void {
        follow one pose. */
     const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc), root.dataset['duoOpen'] === 'side');
     setData(root, 'sideStrip', rail.strip);
-    setData(root, 'navRail', rail.side);
+    // Folded, some browsers keep the hardware strip outside the viewport.
+    // Use a narrow icon rail inside the web canvas when that strip is unavailable.
+    const folded = root.hasAttribute('data-duo') && !root.dataset['duoOpen']
+      && phone.matches && view.innerWidth <= 500 && view.innerHeight >= 390;
+    setData(root, 'navRail', rail.side ?? (folded ? 'right' : null));
   };
 
   /* iOS can settle the insets after the resize, and a home-screen app's insets can arrive after its first frame:

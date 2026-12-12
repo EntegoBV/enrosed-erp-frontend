@@ -1,3 +1,5 @@
+import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { QuickAdd } from '../../shared/quick-add';
 import { ActivatedRoute, type ParamMap } from '@angular/router';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, viewChild } from '@angular/core';
@@ -15,6 +17,7 @@ import {
 } from '../../core/api/geo';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
+import { OrderRegister, OrderRegisterPreview, OrderRegisterTools, type RegisterPreview } from '../../shared/order-register';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
@@ -64,6 +67,17 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
 
 /** The quick filters: everything, due now, on the water, or what waits on us. */
 type QuickFilter = 'ALL' | 'DUE' | 'ONDERWEG' | 'ATTENTION';
+type PurchaseRegisterFilters = { query: string; supplier: number | null; status: QuickFilter };
+
+function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null {
+  if (!value || typeof value !== 'object') return null;
+  const filters = value as Partial<PurchaseRegisterFilters>;
+  return {
+    query: typeof filters.query === 'string' ? filters.query : '',
+    supplier: Number.isSafeInteger(filters.supplier) ? filters.supplier as number : null,
+    status: filters.status === 'DUE' || filters.status === 'ONDERWEG' || filters.status === 'ATTENTION' ? filters.status : 'ALL',
+  };
+}
 
 const EURO_0 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 });
 function euro0(value: number): string { return EURO_0.format(value); }
@@ -71,8 +85,8 @@ function euro0(value: number): string { return EURO_0.format(value); }
 @Component({
   selector: 'app-purchase-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, NgTemplateOutlet, PageHeader, Sheet, Skeleton, SupplierAddress, Icon, Segmented, ContextMenu, LoadError, PurchaseListStyles,
-            EurPipe, NumPipe, CbmPipe, DateNlPipe],
+  imports: [QuickAdd, RouterLink, FormsModule, NgTemplateOutlet, PageHeader, Sheet, Skeleton, SupplierAddress, Icon, Segmented, ContextMenu, LoadError, PurchaseListStyles,
+            OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, CbmPipe, DateNlPipe],
   template: `
     <app-purchase-list-styles />
     <app-page-header title="Inkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage" (hostAction)="hostAction($event)">
@@ -102,7 +116,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
     </app-page-header>
 
     @if (desktop.active()) {
-      <div class="content pl">
+      <div class="content pl register-workspace" [class.register-workspace--compact]="register.settings().compact">
         <!-- Up to three tiles that filter the list; only once the list is known (no false '€ 0'). -->
         @if (ready() && pile().length) {
           @let tile = quick();
@@ -128,6 +142,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
           </div>
         }
 
+        <ng-container *ngTemplateOutlet="registerTools" />
         @if (loadError(); as error) {
           <div class="wk-card"><app-load-error [message]="error" [busy]="loading()" (retry)="reload()" /></div>
         } @else if (loading()) {
@@ -150,6 +165,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
               @for (section of sections(); track section.key) {
                 @let shut = isFolded(section.key);
                 <!-- The whole head folds and unfolds; the button is its keyboard way in (its click bubbles here). -->
+                @if (register.settings().grouped) {
                 <div class="wk-group pl-group" role="row" [class.pl-group--fold]="canFold()" (click)="canFold() && toggleFold(section.key)">
                   <span class="wk-group__label" role="rowheader">
                     @if (canFold()) {
@@ -162,6 +178,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                     @if (section.nowEur > 0) { <span class="pl-group__sum pl-warn pl-nw">{{ section.nowEur | eur: 0 }} nu te betalen</span> }
                   </span>
                 </div>
+}
                 @if (!shut) {
                   @for (row of section.rows; track row.order.id) {
                     @let pay = paymentOf(row);
@@ -189,7 +206,8 @@ function euro0(value: number): string { return EURO_0.format(value); }
                          (wheel)="wheelSwipe($event, row)"
                          (contextmenu)="openRowMenu($event, row)"
                          (dragstart)="$event.preventDefault()"
-                         (click)="blockWhenSwiped($event)"
+                         (keydown.space)="$event.preventDefault(); showPreview(row)"
+           (click)="blockWhenSwiped($event)"
                          (keydown)="rowKey($event, row)">
                         <span class="wk-td wk-td--wrap pl-cell" role="cell">
                           <b class="pl-name">{{ containerName(row.order) }}</b>
@@ -221,7 +239,9 @@ function euro0(value: number): string { return EURO_0.format(value); }
                           </span>
                         }
                       </a>
-                      <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon pl-more" type="button" aria-haspopup="menu"
+                      <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon register-look" type="button" aria-haspopup="dialog"
+                aria-label="Voorvertoning" title="Voorvertoning (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
+        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon pl-more" type="button" aria-haspopup="menu"
                               [attr.aria-label]="'Acties voor ' + containerName(row.order)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
                       @if (row.order.status !== 'ONTVANGEN') {
                         <button class="swipe__delete" type="button" (click)="remove(row.order.id, row.order.number)"
@@ -246,7 +266,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
         }
       </div>
     } @else {
-      <div class="content pl pl--phone">
+      <div class="content pl pl--phone" [class.register-workspace--compact]="register.settings().compact">
         <app-segmented variant="ios" class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
                        [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
         <!-- The search, the Filters circle (badge = choices made there) and Track & trace. -->
@@ -280,6 +300,11 @@ function euro0(value: number): string { return EURO_0.format(value); }
           }
         }
 
+        @if (sideDetails(); as selected) {
+          <app-order-register-preview class="register-side" [embedded]="true" [data]="selected" />
+        }
+        <ng-container *ngTemplateOutlet="registerTools" />
+
         @if (loadError(); as error) {
           <app-load-error [message]="error" [busy]="loading()" (retry)="reload()" />
         } @else if (loading()) {
@@ -304,7 +329,8 @@ function euro0(value: number): string { return EURO_0.format(value); }
             <!-- A section is one card: its head (name, count, what it holds) folds and unfolds it; folded, the card is that head. -->
             <section class="pl-section pl-acc" [class.pl-acc--shut]="shut" [attr.aria-label]="section.label">
               <div class="ios-group pl-acc__card">
-                @if (canFold()) {
+                @if (register.settings().grouped) {
+                  @if (canFold()) {
                   <button class="pl-acc__head" type="button" [attr.aria-expanded]="!shut" (click)="toggleFold(section.key)">
                     <ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" />
                     <app-icon class="pl-acc__chev" name="chevron-down" [size]="16" />
@@ -312,6 +338,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                 } @else {
                   <div class="pl-acc__head pl-acc__head--static"><ng-container *ngTemplateOutlet="accHead; context: { $implicit: section }" /></div>
                 }
+  }
                 @if (!shut) {
                 @for (row of section.rows; track row.order.id) {
                   @let pay = paymentOf(row);
@@ -330,7 +357,11 @@ function euro0(value: number): string { return EURO_0.format(value); }
                       </svg>
                       <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
                     </button>
-                    <a class="ios-cell swipe__row pl-prow" [routerLink]="['/purchasing', row.order.id]"
+                    <a class="ios-cell swipe__row pl-prow" [routerLink]="sideBySide() ? null : ['/purchasing', row.order.id]"
+                       [class.register-selected]="sideBySide() && sideDetails()?.route?.[1] === row.order.id"
+                       [attr.aria-pressed]="sideBySide() ? sideDetails()?.route?.[1] === row.order.id : null"
+                       [attr.tabindex]="sideBySide() ? 0 : null" [attr.role]="sideBySide() ? 'button' : null"
+                       (keydown.enter)="sideBySide() && pickRow($event, row)" (keydown.space)="sideBySide() && pickRow($event, row)"
                        (pointerdown)="startSwipe($event, row)"
                        (pointermove)="moveSwipe($event, row)"
                        (pointerup)="finishSwipe($event, row)"
@@ -338,12 +369,12 @@ function euro0(value: number): string { return EURO_0.format(value); }
                        (wheel)="wheelSwipe($event, row)"
                        (contextmenu)="openRowMenu($event, row)"
                        (dragstart)="$event.preventDefault()"
-                       (click)="blockWhenSwiped($event)">
+                       (click)="pickRow($event, row)">
                       <span class="ios-cell__body">
                         <span class="pl-ptitle">{{ containerName(row.order) }}</span>
                         <span class="pl-psub pl-pwho"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-pwho__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span><span class="pl-pwho__facts">&nbsp;· {{ phoneContainer(row.order.containerType) }}@if (fillOf(row); as fill) { · <span [class]="'pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
                         @if (row.attention?.length) {
-                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ keepEuro(row.attention!.join(' · ')) }}</span></span>
+                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() && register.settings().compact ? keepEuro(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
                         }
                       </span>
                       <span class="ios-cell__trail pl-ptrail">
@@ -404,7 +435,18 @@ function euro0(value: number): string { return EURO_0.format(value); }
       }
     </ng-template>
 
-    <button class="fab" type="button" (click)="startNew()">+ Calculatie</button>
+    <app-quick-add place="purchasing" (create)="startNew()" />
+
+    <ng-template #registerTools>
+      <app-order-register-tools [count]="ready() ? filtered().length + ' van ' + pile().length : ''"
+                                [settings]="register.settings()" [saved]="register.saved() !== null"
+                                (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
+                                (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)" />
+    </ng-template>
+
+    @if (preview(); as details) {
+      <app-order-register-preview [data]="details" [phone]="!desktop.active()" (closed)="preview.set(null)" />
+    }
 
     @if (rowMenu(); as menu) {
       <app-context-menu class="pl-menu" [title]="containerName(menu.row.order)" [items]="rowMenuItems(menu.row)" [anchor]="menu.anchor"
@@ -559,6 +601,68 @@ function euro0(value: number): string { return EURO_0.format(value); }
   `],
 })
 export class PurchaseList {
+  readonly register = new OrderRegister('enrosed.studio.purchase', purchaseRegisterFilters);
+  readonly preview = signal<RegisterPreview | null>(null);
+
+  saveRegisterFilters(): void {
+    this.register.save({ query: this.query(), supplier: this.supplierFilter(), status: this.statusFilter() });
+    this.ui.toast('Filters bewaard');
+  }
+
+  applyRegisterFilters(): void {
+    const saved = this.register.saved();
+    if (!saved) return;
+    this.query.set(saved.query);
+    this.supplierFilter.set(saved.supplier);
+    this.statusFilter.set(saved.status);
+  }
+
+  private readonly canvas = inject(DuoCanvas);
+  private readonly selectedOrderId = signal<number | null>(null);
+  readonly sideBySide = computed(() => this.canvas.pose() === 'side');
+  readonly sideDetails = computed(() => {
+    if (!this.sideBySide()) return null;
+    const visible = this.sections().flatMap(section => section.rows);
+    const selected = visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0];
+    return selected ? this.orderDetails(selected) : null;
+  });
+
+  pickRow(event: Event, row: PurchaseOrderView): void {
+    this.blockWhenSwiped(event);
+    if (event.defaultPrevented || !this.sideBySide()) return;
+    event.preventDefault();
+    this.selectedOrderId.set(row.order.id);
+  }
+
+  showPreview(row: PurchaseOrderView): void {
+    this.preview.set(this.orderDetails(row));
+  }
+
+  private orderDetails(row: PurchaseOrderView): RegisterPreview | null {
+    const order = row.order;
+    if (order.id === null) return null;
+    const totals = row.costing.totals;
+    const number = new NumPipe();
+    const currency = new EurPipe();
+    const fill = this.fillOf(row);
+    const pay = this.paymentOf(row);
+    const payment = pay?.state === 'paid' ? 'Alles betaald'
+      : [pay?.nowEur ? currency.transform(pay.nowEur) + ' nu' : '', pay?.laterEur ? currency.transform(pay.laterEur) + ' later' : ''].filter(Boolean).join(' · ');
+    return {
+      title: containerName(order),
+      subtitle: this.rowTitle(row),
+      route: ['/purchasing', order.id],
+      facts: [
+        { label: 'Planning', value: this.planningOf(row) + (order.status === 'ONTVANGEN' && order.stockBooked === false ? ' · voorraad nog te boeken' : '') },
+        { label: 'Lading', value: [this.shortContainer(order.containerType), number.transform(totals.cartons) + ' dozen',
+          new CbmPipe().transform(totals.cbm), fill ? number.transform(fill.pct, 0) + '% gevuld' : ''].filter(Boolean).join(' · ') },
+        { label: 'Totaal geland', value: currency.transform(totals.totalEur) },
+        ...(payment ? [{ label: 'Betaling', value: payment }] : []),
+      ],
+      attention: row.attention,
+    };
+  }
+
   statusLabel(status: string): string {
     return PURCHASE_STATUS_LABEL[status] ?? status;
   }
@@ -617,10 +721,21 @@ export class PurchaseList {
   });
 
   /** One section per stage (Onderweg, Besteld, Calculaties, Ontvangen), with what it still asks now. */
-  readonly sections = computed(() => stageSections(this.filtered()).map((section) => ({
-    ...section, nowEur: groupSums(section.rows.map((row) => this.paymentOf(row))).nowEur,
-    ...sectionHint(section.key, section.rows.map((row) => row.order)),
-  })));
+  readonly sections = computed(() => {
+    const stages = stageSections(this.filtered());
+    const fields = (row: PurchaseOrderView) => ({
+      name: containerName(row.order), date: row.order.orderDate ?? '', amount: row.costing.totals.totalEur,
+    });
+    const lead = stages[0];
+    const sections = !this.register.settings().grouped && lead
+      ? [{ ...lead, label: 'Containers', rows: stages.flatMap(stage => stage.rows) }]
+      : stages;
+    return sections.map(section => ({
+      ...section, rows: this.register.sorted(section.rows, fields),
+      nowEur: groupSums(section.rows.map(row => this.paymentOf(row))).nowEur,
+      ...sectionHint(section.key, section.rows.map(row => row.order)),
+    }));
+  });
 
   /** The Betaling column: the same open container amounts as Kosten & bank's Te betalen (F10). */
   private readonly payments = computed(() => { const rows = this.orders(); return listPayments(rows, containerPayables(rows)); });
@@ -729,6 +844,10 @@ export class PurchaseList {
 
   constructor() {
     this.readSearch(this.route.snapshot.queryParamMap);
+    // Initial requests wait for suppliers. Later shortcuts reuse the loaded list.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      if (!this.loading() && params.get('nieuw') === '1') this.openRequestedCalculation();
+    });
     /* A query-only navigation reuses this list. The native host's open of /purchasing?q=… onto it (a search hand-off;
        host-bridge-impl marks it nav 'replace') reads the address again, on the working list with every status. */
     this.route.queryParamMap.pipe(
@@ -797,7 +916,7 @@ export class PurchaseList {
     if (params.get('nieuw') !== '1') return;
     const id = Number(params.get('leverancier'));
     void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-    if (!this.suppliers().length) return;
+    if (!this.suppliers().length) { this.ui.toast('Maak eerst een leverancier aan', 'err'); return; }
     if (this.supplierById().has(id)) this.chosen.set(id);
     this.startNew();
   }
@@ -977,6 +1096,7 @@ export class PurchaseList {
     const po = containerNumberHint(containerName(order), order.number) ? ` · ${order.number}` : '';
     const items: ContextMenuItem[] = [
       { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: `${this.supplierName(order.supplierId)}${po}${maker} · besteld ${new DateNlPipe().transform(order.orderDate)} · ${this.statusLabel(order.status)} · ${total}${received}` },
+      { id: 'preview', label: 'Voorvertoning', iconName: 'eye' },
       { id: 'archive', label: order.archivedAt ? 'Terugzetten uit archief' : 'Archiveren', iconName: order.archivedAt ? 'restore' : 'archive',
         hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief', disabled: this.archivingOrderId() !== null },
     ];
@@ -990,6 +1110,7 @@ export class PurchaseList {
   pickRowMenu(item: ContextMenuItem, row: PurchaseOrderView): void {
     this.rowMenu.set(null);
     if (item.id === 'open') void this.router.navigate(['/purchasing', row.order.id]);
+    else if (item.id === 'preview') this.showPreview(row);
     else if (item.id === 'archive') void this.toggleArchive(row);
     else if (item.id === 'delete') this.remove(row.order.id, row.order.number);
   }
@@ -1146,16 +1267,14 @@ export class PurchaseList {
     }
   }
 
-  /* ---- the first (most important) stage section starts open, the others folded (Emre 2026-12-11: "standaard
-     belangrijkste uitgeklapt"); a section opened or closed by hand stays so for this browser session (back from a
-     container keeps it); a search or quick filter shows them all ---- */
+  /* Keep manual stage folds for this browser session. Search and filters reopen the stages. */
   private readonly foldChoices = signal<Record<string, boolean>>({});
   private static readonly FOLD_KEY = 'enrosed.inkoop.stages';
-  readonly canFold = computed(() => this.query().trim() === '' && this.statusFilter() === 'ALL');
+  readonly canFold = computed(() => this.register.settings().grouped && this.query().trim() === '' && this.statusFilter() === 'ALL');
   private foldId(key: StageKey): string { return (this.archiveTab() ? 'archive:' : 'active:') + key; }
   isFolded(key: StageKey): boolean {
     if (!this.canFold()) return false;
-    return this.foldChoices()[this.foldId(key)] ?? key !== this.sections()[0]?.key;
+    return this.foldChoices()[this.foldId(key)] ?? false;
   }
   toggleFold(key: StageKey): void {
     const next = { ...this.foldChoices(), [this.foldId(key)]: !this.isFolded(key) };

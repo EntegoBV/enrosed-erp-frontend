@@ -39,7 +39,7 @@ export class HomePhoneStyles {}
 
 @Component({
   selector: 'app-home-agenda-styles', template: '', changeDetection: ChangeDetectionStrategy.OnPush,
-  encapsulation: ViewEncapsulation.None, styleUrl: '../../../styles/home-agenda.scss',
+  encapsulation: ViewEncapsulation.None, styleUrls: ['../../../styles/home-agenda.scss', '../../../styles/studio-home.scss'],
 })
 export class HomeAgendaStyles {}
 
