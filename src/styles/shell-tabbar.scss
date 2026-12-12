@@ -286,6 +286,23 @@
     right: calc(var(--safe-r) + var(--hybrid-plus-edge));
   }
 
+  /* Match the centre of Home's 52px button, including the fallback when
+     the OS owns the whole strip. Don't move text actions or editors. */
+  @media (max-width: 500px) {
+    .shell:not(.shell--home) .fab:not(.fab--text), app-files-phone .ios-accessory {
+      width: 52px; height: 52px;
+      bottom: calc(var(--safe-b) + 14px);
+      right: calc(var(--safe-r) + var(--hybrid-edge, 2px));
+    }
+    &[data-hybrid-strip='right'] {
+      .shell:not(.shell--home) .fab:not(.fab--text), app-files-phone .ios-accessory {
+        right: calc(var(--hybrid-axis) - 26px);
+      }
+      .shell:not(.shell--home):has(> .main .fab:not(.fab--text)) > .tabbar,
+      app-files-phone .ios-tabbar--with-accessory { right: calc(var(--safe-r) + 10px); }
+    }
+  }
+
   /* Mail's chat pane already starts and ends inside the system insets. */
   app-mail-app:not(.mail--desk) app-chat-composer.mc:not(.is-writer, .is-sheet) {
     right: var(--hybrid-plus-edge);

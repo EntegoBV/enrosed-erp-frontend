@@ -65,7 +65,7 @@ import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { HybridActions } from '../../shared/hybrid-actions';
-import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
+import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import type { HostAction } from '../../core/platform/host';
 import { menuRows } from '../../shared/host-page';
 import { PurchaseNacalcGlance } from './purchase-nacalc-glance';
@@ -104,7 +104,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, HybridActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
     @if (view(); as data) {
-      <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
+      <div appPurchaseNavigation [purchaseWorkspace]="splitView()" #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
         <ng-template #journal>
           @if (data.order.notes) {
             <section class="ios-section mpo-journal" aria-labelledby="mpo-diary-title">
@@ -115,10 +115,16 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         </ng-template>
         @let card = nextStepCard(readStep(), data.costing.lines.length, costsStaleNow().count, stockBatches()?.started === true);
         @let inlineStep = navigation.closed() ? readStep() : null;
-        <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="hybrid() ? null : ''" backAriaLabel="Terug" (back)="goBack()"
+        @let actionRail = hybrid() || splitView();
+        @if (splitView()) {
+          <nav class="mpo-dock mpo-view-tools" aria-label="Containeracties">
+            <app-hybrid-actions title="Container" primary="edit" [attention]="true" [items]="hybridItems()" (pick)="hostAction($event)" />
+          </nav>
+        }
+        <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="actionRail ? null : ''" backAriaLabel="Terug" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <ng-container trail>
-            @if (!hybrid()) {
+            @if (!actionRail) {
               <span class="ios-glass-group">
                 <a class="ios-capsule mpo-edit" [routerLink]="['/purchasing', data.order.id, 'edit']"
                    [queryParams]="readStep() ? { tab: tabParam(activeTab()) } : editQuery()" aria-label="Bewerken" title="Bewerken">
@@ -283,7 +289,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 <div class="ios-card mpo-next">
                   <h3>{{ card.title }}</h3>
                   <p>{{ card.text }}</p>
-                  @if (hybrid() && readStep(); as step) {
+                  @if (actionRail && readStep(); as step) {
                     <button class="btn btn--primary mpo-step-action" type="button" (click)="openStep(step)"
                             [attr.aria-haspopup]="step === 'KOSTPRIJZEN' ? null : 'dialog'">
                       {{ stepLabel(step, costsApplied()) }}
@@ -291,7 +297,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   }
                 </div>
               }
-              @if (!hybrid()) {
+              @if (!actionRail) {
                 <div class="ios-group">
                   <a class="ios-cell" [routerLink]="['/purchasing', data.order.id, 'edit']" [queryParams]="editQuery()">
                     <span class="ios-cell__body"><span class="ios-cell__title">{{ data.costing.lines.length ? 'Order bewerken' : 'Producten toevoegen' }}</span></span>
@@ -698,7 +704,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           </section>
         </div>
 
-        @if (!hybrid()) {
+        @if (!actionRail) {
           <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties">
             @if (!inlineStep && readStep(); as step) {
               <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)"
@@ -902,7 +908,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--earlier,.ios-cell__sub.mpo-moved--earlier{color:var(--ok);font-weight:650}
     .mpo-stale{margin:0 16px 14px}.mpo-stale__link{color:inherit;font-weight:700;white-space:nowrap}
     @media screen {
-      .mpo-phone--view:has(app-hybrid-actions) {
+      .mpo-phone--view:has(app-ios-nav app-hybrid-actions) {
         --ios-inset: 10px;
         --order-edge: 10px;
         .mpo-summary { padding: 10px; margin-bottom: 0; }
@@ -1762,6 +1768,8 @@ export class PurchaseView {
   readonly timelineOpen = signal(false);
   readonly stepInfoOpen = signal(false);
   private readonly canvas = inject(DuoCanvas);
+  private readonly nativeHost = inject(HostBridge).present;
+  readonly splitView = computed(() => !this.nativeHost && this.canvas.pose() === 'side');
   readonly hybrid = this.canvas.hybrid;
   readonly hybridItems = computed<ContextMenuItem[]>(() => [
     { id: 'back', label: 'Terug', iconName: 'chevron-left' },
@@ -1779,7 +1787,7 @@ export class PurchaseView {
       { id: 'invoices', label: 'Facturen', iconName: 'document' },
     ];
     // Keep the inline step reachable from every tab, with its full label.
-    const step = (this.canvas.closed() || this.hybrid()) && this.readStep();
+    const step = (this.canvas.closed() || this.hybrid() || this.splitView()) && this.readStep();
     if (step) items.unshift({ id: 'step', label: stepLabel(step, this.costsApplied()), iconName: 'order' });
     if (data.order.status === 'ONTVANGEN') items.push({ id: 'analysis', label: 'Ontvangstanalyse', iconName: 'analytics' });
     return items;

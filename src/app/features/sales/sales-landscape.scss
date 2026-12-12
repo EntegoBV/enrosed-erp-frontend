@@ -1,3 +1,54 @@
+app-sales-view .sales-summary { display: contents; }
+
+/* Keep the document itself on the window scroller for anchor links, with
+   a single independent column for the quote and its advance invoices. */
+@media screen {
+  :root[data-duo-open='side']:not([data-host]) app-sales-view .sales-view-page:has(.sales-summary--side) {
+    --quote-left: clamp(332px, calc((100vw - var(--safe-l) - var(--safe-r)) * .45), 405px);
+    --quote-right: var(--quote-left);
+    --page-col: 100%;
+    @media (horizontal-viewport-segments: 2) {
+      --quote-left: calc(env(viewport-segment-right 0 0) - var(--safe-l));
+      --quote-right: calc(env(viewport-segment-left 1 0) - var(--safe-l));
+    }
+    padding-left: calc(var(--quote-right) + 8px);
+    padding-bottom: calc(var(--safe-b) + 24px);
+    .sales-summary--side {
+      display: block; float: left; position: sticky; top: calc(var(--safe-t) + 10px);
+      margin: 10px 0 0 calc(4px - var(--quote-right)); width: calc(var(--quote-left) - 20px);
+      max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 20px);
+      overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 17px;
+      &:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: 2px; }
+      .sales-hero { position: static; float: none; width: auto; margin: 0; padding: 12px; border-radius: 17px; }
+      .sales-hero__top { flex-wrap: wrap; gap: 7px; }
+      .sales-hero__identity { min-width: 0; overflow-wrap: anywhere; }
+      .sales-hero h1 { font-size: 21px; }
+      .hero-stepper .stepper__label { font-size: 10px; letter-spacing: -.025em; }
+      .hero-facts { margin-top: 10px; }
+      .hero-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero-details > * { padding: 6px 9px; }
+      .hero-details > button { min-height: 44px; }
+      .hero-facts > div { padding: 8px; }
+      .hero-facts strong, .hero-details b { white-space: normal; overflow-wrap: anywhere; }
+      .hero-facts strong { font-size: 15px; }
+      .hero-facts :is(small, span), .hero-details small, .sales-hero__identity p { color: rgb(255 255 255 / 79%); }
+      .shero-bar { gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+      .shero-bar :is(button, a) { min-height: 44px; min-width: 44px; padding-inline: 9px; display: grid; place-items: center; }
+      .adv-card, .agreement { margin-block: 10px 0; padding: 12px; gap: 9px; }
+      .adv-card__head { gap: 6px; }
+      .adv-row { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; padding: 9px; }
+      .adv-row__money b small { display: block; }
+      .adv-row .adv-pill { grid-column: 1 / -1; }
+      .adv-sum > div { flex-wrap: wrap; gap: 3px 8px; }
+      .adv-sum dd { margin-left: auto; }
+      .agreement li { grid-template-columns: 22px minmax(0, 1fr); gap: 6px; }
+      .agreement li strong { grid-column: 2; text-align: left; }
+    }
+    .sales-section-nav { margin-top: 10px; }
+    .products-card .section-card__head { flex-wrap: wrap; gap: 8px; }
+  }
+}
+
 /* One reading column for the website checks, one for the active form.
    Keep the window as the form scroller so validation and field focus still work. */
 @media screen {

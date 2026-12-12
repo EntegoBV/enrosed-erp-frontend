@@ -110,10 +110,11 @@ app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
     .mt-head::before { background: var(--chat-bar-fill); }
   }
   &:not([data-hybrid-strip]) app-inbox-chat .mt:has(> app-hybrid-actions) {
-    /* Centre the three actions and the 46px compose button in one lane. */
-    --hybrid-lane: 46px;
-    --hybrid-right: calc(env(safe-area-inset-right, 0px) + 1px);
-    > app-chat-composer.mc:not(.is-writer, .is-sheet) { right: 0; }
+    /* Same 28px centre inset as Home. Keep only the width the buttons use. */
+    --hybrid-lane: 51px;
+    --hybrid-right: calc(env(safe-area-inset-right, 0px) + 6px);
+    > app-chat-composer.mc:not(.is-writer, .is-sheet) { right: 5px; }
+    > .mt-jump { right: calc(28px - var(--em-sz-jump) / 2); }
   }
   app-inbox-chat .mt:has(> app-hybrid-actions) {
     > :is(.mt-scroll, .mt-quiet, .mt-foot) { right: var(--hybrid-lane); }
@@ -150,17 +151,20 @@ app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
   }
 }
 
-/* On the open Duo the closed writer is a single corner button. Reserve room beside the messages for
-   it and the jump button. Keep this width while writing so opening a draft doesn't rewrap the thread. */
+/* Portrait keeps the launch and jump controls beside the thread. Landscape
+   gives that space back to the messages since both controls live on the rail. */
+app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]) {
+  --mt-button-room: var(--em-sz-column-pad);
+}
 app-mail-app[data-layout='duo-side']:not(.mail--desk),
 :root[data-duo-open='up']:not([data-host]) app-mail-app[data-layout='stack']:not(.mail--desk) {
   app-inbox-chat .mt:has(> app-chat-composer.mc) .mt-thread {
     padding-inline-end: var(--mt-button-room, calc(var(--em-sz-column-pad) + var(--em-sz-bubble-side-room)));
-    /* Reuse the bubbles' side room for the buttons, keeping a visible offset between senders. */
+    /* Preserve a visible offset between senders. */
     .mt-col { --em-sz-bubble-side-room: 24px; --em-sz-bubble-max-pct: 80%; }
   }
-  /* The host already insets the pane, and the keyboard replaces the home indicator. Override the
-     bar height only on the scroller: the jump button still sits above the measured + button. */
+  /* The host already insets the pane, and the keyboard replaces the home indicator.
+     In portrait the jump button still sits above the measured launch button. */
   &:is(.is-kb, [data-hosted]) { --mt-bottom-inset: 0px; }
   app-inbox-chat .mt:has(> app-chat-composer.mc:not(.is-writer)) > .mt-scroll {
     --mc-h: var(--mt-bottom-inset, var(--safe-b, 0px));
@@ -198,13 +202,15 @@ app-inbox-chat .mt-older__mark { width: 16px; height: 16px; border: 2px solid va
 app-inbox-chat :is(.mt-empty, .mt-error) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--em-sp-8); margin: var(--em-sz-run-break) 0 0; }
 app-inbox-chat :is(.mt-empty, .mt-error) .mu-pill { height: auto; min-height: var(--em-sz-day-label); padding-block: 4px; text-align: center; }
 
-/* ---- the jump button: a 40 disc 12 above the row; the column's right edge on a desk, 12 from the edge on touch */
-app-inbox-chat .mt-jump { position: absolute; z-index: 2; right: 12px; bottom: calc(var(--mc-h, 56px) + 12px); display: grid; place-items: center; width: var(--em-sz-jump);
+/* ---- the jump button follows the launch button onto the open Duo's rail */
+app-inbox-chat .mt-jump { position: absolute; z-index: 2; right: 12px; bottom: calc(var(--mc-h, 56px) + 12px); }
+app-mail-nav .mt-jump { position: relative; --em-sz-jump: 44px; }
+:is(app-inbox-chat, app-mail-nav) .mt-jump { display: grid; place-items: center; width: var(--em-sz-jump);
   height: var(--em-sz-jump); padding: 0; border-radius: 50%; color: var(--em-c-ink2); cursor: pointer; @include m-capsule;
   animation: mt-pop var(--em-t-quick) var(--em-ease); transition: transform var(--em-t-press) ease-out; }
 app-mail-app.mail--desk app-inbox-chat .mt-jump { right: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2); }
-app-inbox-chat .mt-jump:active { transform: scale(var(--em-press-scale)); }
-app-inbox-chat .mt-jump__count { position: absolute; top: -6px; left: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--em-r-capsule);
+:is(app-inbox-chat, app-mail-nav) .mt-jump:active { transform: scale(var(--em-press-scale)); }
+:is(app-inbox-chat, app-mail-nav) .mt-jump__count { position: absolute; top: -6px; left: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--em-r-capsule);
   background: var(--em-c-accent); color: var(--em-c-on-accent); font: var(--em-fw-bold) var(--em-fs-caption)/20px var(--em-font); font-variant-numeric: tabular-nums;
   animation: mt-pop var(--em-t-quick) var(--em-ease); }
 @keyframes mt-pop { from { opacity: 0; transform: scale(.6); } }

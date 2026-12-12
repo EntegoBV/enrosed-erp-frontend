@@ -316,8 +316,8 @@ body:has(.ios-page){background:var(--ios-bg)}
 /* horizontal chips */
 .ios-chips{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;padding:4px var(--ios-inset) 8px;scrollbar-width:none}.ios-chips::-webkit-scrollbar{display:none}
 .ios-chip{position:relative;display:inline-flex;flex:none;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--ios-sep);color:var(--ink);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
-.ios-chip::after{content:'';position:absolute;inset:-4px 0}.ios-chip[aria-pressed=true]{background:var(--rose);box-shadow:none;color:#fff}
-.ios-chip__badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rose);color:#fff;font-size:11px;font-weight:750}.ios-chip[aria-pressed=true] .ios-chip__badge{background:#fff;color:var(--rose)}
+.ios-chip::after{content:'';position:absolute;inset:-4px 0}.ios-chip[aria-pressed=true]{background:var(--action);box-shadow:none;color:#fff}
+.ios-chip__badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--action);color:#fff;font-size:11px;font-weight:750}.ios-chip[aria-pressed=true] .ios-chip__badge{background:#fff;color:var(--action)}
 /* inset grouped sections */
 .ios-section{margin:0 0 22px}
 .ios-section__head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 calc(var(--ios-inset) + 16px) 7px}

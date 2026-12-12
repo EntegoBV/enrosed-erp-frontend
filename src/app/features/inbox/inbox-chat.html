@@ -320,10 +320,16 @@
     </div>
   </div>
 
-  @if (far() || unseen()) {
-    <button class="mt-jump" type="button" aria-label="Naar het nieuwste bericht" title="Naar het nieuwste bericht" (click)="toNewest()">
-      <app-mail-icon name="down" [size]="20" />@if (unseen()) {<span class="mt-jump__count">{{ unseen() }}</span>}</button>
-  }
+  <ng-template #railActions>
+    @if (far() || unseen()) {
+      <button class="mt-jump" type="button" aria-label="Naar het nieuwste bericht" title="Naar het nieuwste bericht" (click)="toNewest()">
+        <app-mail-icon name="down" [size]="20" />@if (unseen()) {<span class="mt-jump__count">{{ unseen() }}</span>}</button>
+    }
+    @if (layout.sideRail() && composer(); as writer) {
+      @if (!writer.writerOpen()) { <ng-container [ngTemplateOutlet]="writer.launcher() ?? null" /> }
+    }
+  </ng-template>
+  @if (!layout.sideRail()) { <ng-container [ngTemplateOutlet]="railActions" /> }
 
   @if (open) {
     @if (open.canSend) {

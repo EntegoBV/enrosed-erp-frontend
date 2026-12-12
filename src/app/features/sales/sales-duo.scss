@@ -1,7 +1,25 @@
-/* Only the upright, folded web canvas. The native host owns its own strip. */
+/* The native host owns its own strip. */
 @media screen {
+  :root:not([data-host]) app-sales-view {
+    /* A connector's negative margins assume two dots. The reopen button
+       takes the full step width; start the line outside its focus ring. */
+    .hero-stepper .stepper__step:has(.status-reopen) + .stepper__line { margin-inline: 5px -8px; }
+    .hero-stepper .stepper__step:is(.stepper__step--done, .stepper__step--now) .stepper__dot { color: var(--brand-deep); }
+    .hero-stepper .stepper__step:not(.stepper__step--done, .stepper__step--now) :is(.stepper__dot, .stepper__label) { color: #fffc; }
+    .profit-mode button { min-height: 36px; font-size: 12px; color: var(--ink-2); }
+    .profit-mode .profit-mode__active { background: var(--action); color: #fff; }
+    .profit-mode button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+    .sales-section-nav .workflow-nav__active > .workflow-nav__mark {
+      background: var(--action); color: #fff; border-color: var(--action);
+    }
+  }
+  :root[data-appearance='dark']:not([data-host]) app-sales-view {
+    :is(.section-card, .totals-card, .sales-section-nav) { border-color: var(--line); }
+    .sales-section-nav .workflow-nav__active { background: var(--rose-soft); color: var(--rose-dark); }
+    .next-step-card p { color: var(--ink-2); }
+    .history-card .badge--neutral { background: var(--surface-2); color: var(--ink); }
+  }
   :root[data-appearance='dark']:is([data-duo-closed], [data-duo-classic]) {
-    app-sales-view .profit-mode .profit-mode__active { background: var(--action); color: #fff; }
     app-sales-editor .send-checklist li:not(.send-checklist__ok) { color: var(--warn); border-color: var(--warn); }
   }
   :root[data-appearance='dark'][data-duo-classic] app-sales-editor .sales-mobile-dock {
@@ -27,10 +45,22 @@
       overflow-wrap: anywhere;
     }
 
-    /* Only Hybrid keeps an app bar above the phone document. Join both
-       surfaces edge to edge so scrolled text cannot show between them. */
+    /* A quote carries its number inside the hero. Only the section tabs
+       stick on scroll. Invoices and credits keep their separate header. */
+    .sales-view-page {
+      --sales-top: var(--appbar-h);
+      &.sales-view-page--hybrid-quote {
+        --sales-top: var(--safe-t);
+        .sales-hero__top, .sales-hero__identity { align-items: center; text-align: center; }
+        .sales-hero__badges { justify-content: center; }
+        .eyebrow { color: #ffd2dd; line-height: 1.45; }
+        .shero-number { white-space: nowrap; }
+        .hero-customer { max-width: 100%; justify-content: center; }
+        .hero-customer__name { min-width: 0; overflow-wrap: anywhere; }
+      }
+    }
     .sales-section-nav {
-      top: var(--appbar-h);
+      top: var(--sales-top);
       max-width: none;
       margin-inline: -12px;
       padding: 3px 8px 5px;
@@ -50,7 +80,7 @@
     /* The window scrolls. Controle is an aside, unlike the three sections.
        Keep their headings and keyboard targets clear of the entire stack. */
     .sales-layout :is(#sales-products, #sales-delivery, #sales-control, #sales-status, :focus) {
-      scroll-margin-top: calc(var(--appbar-h) + var(--sales-nav-h, 68px) + 10px);
+      scroll-margin-top: calc(var(--sales-top) + var(--sales-nav-h, 68px) + 10px);
     }
     .sales-layout :focus {
       scroll-margin-bottom: calc(var(--safe-b) + var(--ios-tabbar-h) + 18px);
@@ -72,6 +102,12 @@
       padding-right: calc(16px + var(--safe-r) + var(--hybrid-lane));
       padding-top: 10px;
       background: linear-gradient(transparent, #47041c52 95%), var(--hybrid-header-paint);
+    }
+    :root[data-duo-hybrid] app-sales-view .sales-view-page--hybrid-quote .sales-hero {
+      padding-top: calc(var(--safe-t) + 14px);
+      /* Centre the identity in the app viewport. Match the internal lane
+         on the left; a hardware strip is outside this calculation. */
+      .sales-hero__top { padding-left: var(--hybrid-lane); }
     }
   }
 

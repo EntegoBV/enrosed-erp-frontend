@@ -25,3 +25,27 @@ dd { display: grid; gap: 1px; min-width: 0; margin: 0; color: var(--ink-2); over
 a { color: var(--rose); text-underline-offset: 3px; }
 .missing { color: var(--warn); }
 .btn { min-height: 44px; }
+
+.inspector.compact {
+  gap: 10px;
+  padding: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  .identity { gap: 9px; }
+  .identity > div { min-width: 0; }
+  .status span, a { color: var(--rose-dark); }
+  dl > div { padding: 7px 0; grid-template-columns: minmax(78px, .7fr) minmax(0, 1.5fr); font-size: 13px; }
+  dt { overflow-wrap: anywhere; }
+}
+/* Keep the inspector title readable in full, even for long company names.
+   The shared customer's sheet retains its ordinary sizing and type. */
+:host ::ng-deep .identity app-customer-picker .customer-trigger {
+  min-height: 44px;
+  padding: 6px 9px;
+  font-weight: 650;
+  color: var(--ink);
+  background-color: var(--surface-2);
+}
+:host ::ng-deep .identity app-customer-picker .customer-caption {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

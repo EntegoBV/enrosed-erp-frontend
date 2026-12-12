@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
@@ -43,11 +43,17 @@ export class HomeWorkspaceView {
 @Component({
   selector: 'app-home-workspace',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AskErpField, RouterLink, Segmented],
+  imports: [AskErpField, Icon, RouterLink, Segmented],
   template: `
     <div class="studio-home-intro">
       <div class="studio-home-greeting">
-        <p>{{ date() }}</p>
+        @if (dateActions()) {
+          <button type="button" class="home-date-actions" aria-haspopup="dialog" [attr.aria-label]="date() + ', dashboardacties'" (click)="actions.emit()">
+            {{ date() }} <app-icon name="chevron-down" [size]="14" />
+          </button>
+        } @else {
+          <p>{{ date() }}</p>
+        }
         <h2>{{ hello() }}</h2>
         @if (view.view() === 'werkdag') {
           <div class="studio-home-brief">
@@ -69,6 +75,8 @@ export class HomeWorkspace {
   readonly view = inject(HomeWorkspaceView);
   readonly views = VIEWS;
   readonly variant = input<'desk' | 'phone'>('desk');
+  readonly dateActions = input(false);
+  readonly actions = output<void>();
   readonly date = computed(() => overline(this.data.today()));
   readonly hello = computed(() => {
     const name = firstName(this.auth.username());

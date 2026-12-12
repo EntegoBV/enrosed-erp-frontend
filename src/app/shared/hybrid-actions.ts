@@ -20,6 +20,7 @@ import { Icon } from './icon';
           <app-icon [name]="item.iconName || 'chevron-left'" [size]="21" />
         </button>
       }
+      <ng-content />
       <div class="tools">
         @for (item of commands(); track item.id) {
           <button type="button" [attr.aria-label]="item.label" [title]="item.label" [disabled]="item.disabled"

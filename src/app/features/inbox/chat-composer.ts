@@ -3,6 +3,7 @@ import {
   output, signal, untracked, viewChild,
 } from '@angular/core';
 import type { OnInit, Type, WritableSignal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChatApi, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatSender, type ChatSubject,
 } from '../../core/api/chat-api';
@@ -133,7 +134,7 @@ interface TrLine {
   selector: 'app-chat-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, ComposerDetails, MountBar],
+  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet],
   styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
   host: {
     class: 'mc',
@@ -153,10 +154,13 @@ interface TrLine {
            title and the dimmed conversation that closes it (its own lazy chunk). -->
       <ng-container [mcMount]="type" [mcBar]="this" />
     }
-    <button class="mc__launch" type="button" aria-label="Bericht schrijven" title="Bericht schrijven"
-            [attr.aria-expanded]="writerOpen()" [class.has-draft]="!!body() || !!subject() || !!files().length || !!reply() || !!forwarding()" (click)="focus()">
-      <app-mail-icon name="plus" [size]="22" />
-    </button>
+    <ng-template #launch>
+      <button class="mc__launch" type="button" aria-label="Bericht schrijven" title="Bericht schrijven"
+              [attr.aria-expanded]="writerOpen()" [class.has-draft]="!!body() || !!subject() || !!files().length || !!reply() || !!forwarding()" (click)="focus()">
+        <app-mail-icon name="plus" [size]="22" />
+      </button>
+    </ng-template>
+    @if (!layout.sideRail()) { <ng-container [ngTemplateOutlet]="launch" /> }
     <div class="mc__writer-head">
       @if (wideWriter()) {
         <span class="mc__conversation" [title]="sheetTitle()">{{ sheetTitle() }}</span>
@@ -338,6 +342,7 @@ export class ChatComposer implements ClaudeSheetHost {
   private readonly injector = inject(Injector);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
+  readonly launcher = viewChild<TemplateRef<unknown>>('launch');
   private readonly shape = viewChild<ElementRef<HTMLElement>>('shape');
   private readonly plus = viewChild<ElementRef<HTMLElement>>('plus');
   readonly plusOpen = computed(() => this.overlay.openMenu()?.request.anchor === (this.plus()?.nativeElement ?? null));
@@ -1907,7 +1912,9 @@ export class ChatComposer implements ClaudeSheetHost {
     const active = document.activeElement;
     if (active instanceof HTMLElement && this.host.nativeElement.contains(active)) active.blur();
     if (restoreFocus && !this.desk()) afterNextRender(() => {
-      if (!this.writerOpen()) this.host.nativeElement.querySelector<HTMLElement>('.mc__launch')?.focus({ preventScroll: true });
+      if (this.writerOpen()) return;
+      const owner = this.layout.sideRail() ? this.host.nativeElement.closest('app-mail-app') : this.host.nativeElement;
+      owner?.querySelector<HTMLElement>('.mc__launch')?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
 

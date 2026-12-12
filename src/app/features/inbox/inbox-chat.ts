@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
   signal, untracked, viewChild,
 } from '@angular/core';
+import type { TemplateRef } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
@@ -122,7 +124,7 @@ const OLDER_MARK_MS = 300;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
-    ChatGallery, HybridActions,
+    ChatGallery, HybridActions, NgTemplateOutlet,
   ],
   templateUrl: './inbox-chat.html',
   styleUrls: ['./chat/thread.scss', './chat/bubble.scss'],
@@ -149,7 +151,8 @@ export class InboxChat {
   private readonly injector = inject(Injector);
   private readonly changes = inject(ChangeDetectorRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly composer = viewChild(ChatComposer);
+  protected readonly composer = viewChild(ChatComposer);
+  private readonly railActions = viewChild<TemplateRef<unknown>>('railActions');
   private readonly paneRef = viewChild.required<ElementRef<HTMLElement>>('pane');
   private readonly headRef = viewChild.required<ElementRef<HTMLElement>>('head');
   private readonly boxRef = viewChild.required<ElementRef<HTMLElement>>('box');
@@ -425,6 +428,15 @@ export class InboxChat {
   private gestureStop: (() => void) | null = null;
 
   constructor() {
+    // Project the existing controls, never the writer. Folding, changing the
+    // split or dismissing the keyboard must not re-create the draft or field.
+    effect(onCleanup => {
+      if (!this.layout.sideRail() || this.layout.front() !== 'main' || this.readerMail() || this.gallery()) return;
+      const actions = this.railActions();
+      if (!actions) return;
+      this.layout.readerActions.set(actions);
+      onCleanup(() => this.layout.readerActions.update(current => current === actions ? null : current));
+    });
     /* UX round, point 6.3: with the writer sheet open the conversation's foot is the sheet's ground (it stands over the
        whole screen; the conversation ends above it), and the bar again once it closed. The ground comes with the
        sheet's lazy part: looked for over a few frames. */

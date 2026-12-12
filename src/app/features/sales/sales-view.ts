@@ -242,7 +242,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </app-page-header>
       }
 
-      @if (hybrid()) {
+      @if (hybridQuote()) {
+        <app-hybrid-actions [items]="quoteActions()" primary="edit" [attention]="true"
+                            [title]="salesNumber(data.order)" (pick)="pickQuoteAction($event)" />
+      } @else if (hybrid()) {
         <app-page-header [title]="salesNumber(data.order)" [large]="false" [hidePhoneBack]="true" [showBell]="false">
           <app-hybrid-actions [items]="quoteActions()" primary="edit" [title]="salesNumber(data.order)"
                               (pick)="pickQuoteAction($event)" />
@@ -255,7 +258,17 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         }
       }
 
-      <main class="content sales-view-page erp-workspace erp-workspace--detail erp-workspace--sales" [class.anim-rise]="!closedQuote()" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
+      <ng-template #advanceBilling>
+        <app-sales-advance-billing [view]="data" variant="ios" [blocked]="invoiceBusy() || sendingQuote() || invoiceBlockedByOrder(data)" (create)="openAdvanceSheet()" (finalInvoice)="makeInvoice(data)" />
+      </ng-template>
+      <ng-template #advanceTerms>
+        @if (advanceAgreement(); as agreement) {
+          <app-sales-advance-agreement [agreement]="agreement" />
+        }
+      </ng-template>
+      <main class="content sales-view-page erp-workspace erp-workspace--detail erp-workspace--sales" [class.anim-rise]="!closedQuote()" [class.sales-view-page--hybrid-quote]="hybridQuote()" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
+        <div class="sales-summary" [class.sales-summary--side]="wideQuote()" [attr.tabindex]="wideQuote() ? 0 : null"
+             [attr.role]="wideQuote() ? 'region' : null" [attr.aria-label]="wideQuote() ? 'Offerteoverzicht en voorschotten' : null">
         <section class="sales-hero erp-workspace__hero" [class.sales-hero--credit]="isCreditNote()" [class.sales-hero--folded]="closedQuote()" id="sales-overview" aria-labelledby="sales-overview-title">
           <!-- On a closed Duo the quote's secondary actions share one rail button. -->
           @if (!desktop.active() && !closedQuote() && !hybrid()) {
@@ -275,7 +288,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           }
           <div class="sales-hero__top">
             <div class="sales-hero__identity">
-              <span class="eyebrow">{{ documentKind() }}@if (closedQuote() && data.order.number) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
+              <span class="eyebrow">{{ documentKind() }}@if (hybridQuote() || ((closedQuote() || wideQuote()) && data.order.number)) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
               <h1 id="sales-overview-title">
                 @if (customer()) {
                   <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->
@@ -451,6 +464,12 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           }
         </section>
 
+          @if (wideQuote()) {
+            <ng-container [ngTemplateOutlet]="advanceBilling" />
+            <ng-container [ngTemplateOutlet]="advanceTerms" />
+          }
+        </div>
+
         <!-- The state of a website order is the first thing to read: straight under the hero. On a phone it also
              carries the primary action, which otherwise sits three screens down in 'Volgende stap'. -->
         @if (webOrderNotice(); as notice) {
@@ -471,7 +490,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
              delivery address of the order as the one-step fix. Renders nothing (and takes no room) otherwise. -->
         <app-sales-customer-address-notice [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="customerAddressTaken($event)" />
         <app-sales-advance-invoices [order]="data.order" [containerName]="containerLabel()" />
-        <app-sales-advance-billing [view]="data" variant="ios" [blocked]="invoiceBusy() || sendingQuote() || invoiceBlockedByOrder(data)" (create)="openAdvanceSheet()" (finalInvoice)="makeInvoice(data)" />
+        @if (!wideQuote()) { <ng-container [ngTemplateOutlet]="advanceBilling" /> }
         @if (data.fulfillment) { <app-sales-fulfillment-card [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="fulfillmentChanged($event)" /> }
         <app-sales-document-note [notes]="customerNote(data)" [fromCustomer]="customerAuthoredMessage(data)" [order]="!!(data.webOrder || data.delivery)" />
         <!-- Mounted only when there is something to show: an empty host with its margin would move every plain document. -->
@@ -479,9 +498,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           <app-sales-web-order-note class="web-order-note" [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="show($event)" />
         }
 
-        @if (advanceAgreement(); as agreement) {
-          <app-sales-advance-agreement [agreement]="agreement" />
-        }
+        @if (!wideQuote()) { <ng-container [ngTemplateOutlet]="advanceTerms" /> }
         <!-- The four-stop rail walks a phone through the document; a desk
              shows every section at once and needs no such bar. -->
         @if (!desktop.active()) {
@@ -556,9 +573,9 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 <div class="line-head-tools">
                   @if (showsMargin() && !isServiceDoc()) {
                   <div class="profit-mode" role="group" aria-label="Winstbedrag tonen per verkoopeenheid of per regel">
-                    <button type="button" [class.profit-mode__active]="profitMode() === 'UNIT'"
+                    <button type="button" [class.profit-mode__active]="profitMode() === 'UNIT'" [attr.aria-pressed]="profitMode() === 'UNIT'"
                             (click)="profitMode.set('UNIT')">Per eenheid</button>
-                    <button type="button" [class.profit-mode__active]="profitMode() === 'LINE'"
+                    <button type="button" [class.profit-mode__active]="profitMode() === 'LINE'" [attr.aria-pressed]="profitMode() === 'LINE'"
                             (click)="profitMode.set('LINE')">Hele regel</button>
                   </div>
                   }
@@ -1402,7 +1419,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .totals-list__main { margin-top:4px;padding:12px 0!important;border-top:1px solid var(--line) }.totals-list__main dt { color:var(--ink)!important;font-weight:760 }.totals-list__main dt small { display:block;margin-top:1px;color:var(--muted);font-size:8.5px;font-weight:550 }.totals-list__main dd { font-size:17px!important }
     .totals-list__incl { border-bottom:0!important }.totals-list__incl dt,.totals-list__incl dd { color:var(--ink-2);font-weight:730 }
     .totals-profit { margin:10px 0 12px;padding:10px;border:1px solid var(--rose-line);border-radius:11px;background:var(--rose-soft) }.totals-profit>span { color:var(--rose-dark);font-size:8.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase }.totals-profit>div { display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:3px }.totals-profit b { font-size:11px }.totals-profit strong { color:var(--ok);font-size:14px;font-variant-numeric:tabular-nums }.totals-profit small { display:block;margin-top:3px;color:var(--muted);font-size:9.5px }
-    .next-step-card { margin:12px 0;padding:12px;border:1px solid var(--rose-line);border-radius:13px;background:linear-gradient(145deg,var(--rose-soft),#fff) }
+    .next-step-card { margin:12px 0;padding:12px;border:1px solid var(--rose-line);border-radius:13px;background:linear-gradient(145deg,var(--rose-soft),var(--surface)) }
     .next-step-card h3 { margin:3px 0 0;font-size:14px;letter-spacing:-.01em }
     .next-step-card p { margin:4px 0 11px;color:var(--muted);font-size:10.5px;line-height:1.45 }
     .manage-more { border-top:1px solid var(--line) }
@@ -1581,6 +1598,8 @@ export class SalesView {
   private readonly injector = inject(Injector);
   private readonly canvas = inject(DuoCanvas);
   readonly hybrid = this.canvas.hybrid;
+  readonly hybridQuote = computed(() => this.hybrid() && !this.isInvoice() && !this.isCreditNote());
+  readonly wideQuote = computed(() => !this.hostBridge.present && this.canvas.pose() === 'side' && !this.isInvoice() && !this.isCreditNote());
   readonly closedQuote = computed(() => this.canvas.closed() && !this.desktop.active() && !this.isInvoice() && !this.isCreditNote());
   private readonly quoteSlot = viewChild<ElementRef<HTMLElement>>('quoteSlot');
   readonly quoteFitsRail = signal(false);
@@ -2310,8 +2329,7 @@ export class SalesView {
   }
 
   constructor() {
-    // The hybrid document keeps its own header above the section links.
-    // Reserve the rendered links' height on the page, including after a turn
+    // Reserve the rendered section links' height, including after a turn
     // or a text-size change, without measuring on every anchor press.
     afterRenderEffect(onCleanup => {
       if (!this.hybrid()) return;

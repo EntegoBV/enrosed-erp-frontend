@@ -117,7 +117,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
-    <app-page-header title="Verkoop" [large]="portrait() ? false : undefined" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
+    <app-page-header title="Verkoop" [large]="compactHeading() ? false : undefined" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <app-segmented class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="tabOptions()"
                        [value]="docTab()" (changed)="switchTab($any($event))" />
@@ -946,7 +946,7 @@ export class SalesList {
 
   private readonly canvas = inject(DuoCanvas);
   private readonly hosted = inject(HostBridge).present;
-  readonly portrait = computed(() => !this.hosted && this.canvas.pose() === 'up');
+  readonly compactHeading = computed(() => !this.hosted && !!this.canvas.pose());
   private readonly selectedOrderId = signal<number | null>(null);
   readonly sideBySide = computed(() => this.canvas.pose() === 'side');
   readonly sideDetails = computed(() => {

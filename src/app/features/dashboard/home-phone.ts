@@ -1,4 +1,5 @@
 import { QuickAdd } from '../../shared/quick-add';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { Workspace } from '../../core/platform/workspace';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
@@ -72,27 +73,41 @@ const MENU: ContextMenuItem[] = [
     @let t = data.tasks();
     @let bellCount = data.work.actionCount();
     <div class="ios-page home-phone">
-      <!-- keepLargeTitle: Vandaag keeps its large title folded sideways too, where the app's photo band stands under it. -->
-      <app-ios-nav title="Dashboard" [inlineDuo]="true" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
-        <button lead class="ios-circle" type="button" aria-label="Zoek overal" (click)="space.open.set(true)">
-          <app-icon name="search" [size]="20" />
-        </button>
-        <span trail class="ios-glass-group">
-          <button class="ios-circle home-phone__bell" type="button" [attr.aria-label]="bellLabel()" (click)="bell.open()">
+      <ng-template #status>
+        @if (data.loading() || data.refreshing()) {
+          <p class="ios-large__sub home-phone__status" role="status">Bijwerken…</p>
+        } @else if (data.warnings().length) {
+          <p class="ios-large__sub home-phone__status is-warn" role="status">Niet volledig: {{ data.warnings().join(', ') }} ·
+            <button class="home-phone__retry" type="button" (click)="data.load()">Opnieuw</button></p>
+        }
+      </ng-template>
+      @if (openDuo()) {
+        <h1 class="home-phone__accessible">Dashboard</h1>
+        <div class="home-tools" role="group" aria-label="Dashboard">
+          <button type="button" [attr.aria-label]="bellLabel()" (click)="bell.open()">
             <app-icon name="bell" [size]="20" />
             @if (bellCount) { <span class="home-phone__badge" aria-hidden="true">{{ bellCount > 9 ? '9+' : bellCount }}</span> }
           </button>
-          <button class="ios-circle" type="button" aria-label="Meer" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
-        </span>
-        @if (data.loading() || data.refreshing()) {
-          <p caption class="ios-large__sub home-phone__status" role="status">Bijwerken…</p>
-        } @else if (data.warnings().length) {
-          <p caption class="ios-large__sub home-phone__status is-warn" role="status">Niet volledig: {{ data.warnings().join(', ') }} ·
-            <button class="home-phone__retry" type="button" (click)="data.load()">Opnieuw</button></p>
-        }
-      </app-ios-nav>
-
-      <app-home-workspace variant="phone" />
+          <button type="button" aria-label="Zoek overal" (click)="space.open.set(true)"><app-icon name="search" [size]="20" /></button>
+        </div>
+      } @else {
+        <!-- keepLargeTitle: Vandaag keeps its large title folded sideways too, where the app's photo band stands under it. -->
+        <app-ios-nav title="Dashboard" [inlineDuo]="true" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
+          <button lead class="ios-circle" type="button" aria-label="Zoek overal" (click)="space.open.set(true)">
+            <app-icon name="search" [size]="20" />
+          </button>
+          <span trail class="ios-glass-group">
+            <button class="ios-circle home-phone__bell" type="button" [attr.aria-label]="bellLabel()" (click)="bell.open()">
+              <app-icon name="bell" [size]="20" />
+              @if (bellCount) { <span class="home-phone__badge" aria-hidden="true">{{ bellCount > 9 ? '9+' : bellCount }}</span> }
+            </button>
+            <button class="ios-circle" type="button" aria-label="Meer" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
+          </span>
+          <ng-container caption *ngTemplateOutlet="status" />
+        </app-ios-nav>
+      }
+      <app-home-workspace variant="phone" [dateActions]="openDuo()" (actions)="menu.set(true)" />
+      @if (openDuo()) { <ng-container *ngTemplateOutlet="status" /> }
       <div class="studio-home-day studio-phone-day" [hidden]="workspace.view() !== 'werkdag'">
       <!-- Te doen: Nu and Vandaag, at most seven rows -->
       <section class="ios-section home-todo" aria-labelledby="home-todo-title">
@@ -208,6 +223,9 @@ const MENU: ContextMenuItem[] = [
   `,
 })
 export class HomePhone {
+  private readonly canvas = inject(DuoCanvas);
+  private readonly native = inject(HostBridge).present;
+  readonly openDuo = computed(() => !this.native && !!this.canvas.pose());
   readonly space = inject(Workspace);
   readonly data = inject(HomeData);
   readonly add = inject(HomeAdd);
