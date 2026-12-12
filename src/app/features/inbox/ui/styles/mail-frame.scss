@@ -10,6 +10,7 @@ app-mail-app {
   --mf-rail-w: 0px; --mf-list-w: 100%; --mf-drawer-w: 0px;
   --mt-head-h: calc(var(--em-sz-chat-header) + var(--safe-t));
   --tabbar-h: 0px;
+  --mf-tabs-bottom: max(8px, var(--safe-b) - 12px);
   position: fixed; z-index: 1; left: 0; right: 0; top: var(--mf-vvt, 0px); height: var(--mf-vvh, 100dvh);
   display: grid; grid-template-columns: var(--mf-rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
   padding: 0 var(--safe-r) 0 var(--safe-l); overflow: clip;
@@ -17,6 +18,7 @@ app-mail-app {
   font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 }
+app-mail-app.mf-fill { top: 0; bottom: 0; height: auto; }
 app-mail-app :is(button, input, textarea, select) { font: inherit; }
 app-mail-app > :is(app-chat-picker, app-mail-icon-sprite) { display: contents; }
 
@@ -66,7 +68,7 @@ app-mail-app[data-layout='compact'] .mn__brand { display: none; }
 
 /* ---- the navigation: a floating tab bar (stack: glass, blurred element 2 on a list; open Duo upright: capsule paint) */
 app-mail-app[data-nav='tabs'] app-mail-nav {
-  position: absolute; z-index: 6; left: calc(var(--safe-l) + 16px); right: calc(var(--safe-r) + 16px); bottom: max(8px, var(--safe-b) - 12px);
+  position: absolute; z-index: 6; left: calc(var(--safe-l) + 16px); right: calc(var(--safe-r) + 16px); bottom: var(--mf-tabs-bottom);
   height: var(--em-sz-tab-bar); transition: transform var(--em-t-move) var(--em-ease), opacity var(--em-t-move) var(--em-ease), visibility 0s;
 }
 app-mail-app[data-layout='duo-up'] app-mail-nav { right: auto; left: calc(var(--safe-l) + 8px); width: calc(var(--mf-list-w) - 16px); }

@@ -1035,9 +1035,9 @@ export class ChatList {
     else if (rect.bottom > box.bottom - this.footRoom(list)) list.scrollTop += Math.ceil(rect.bottom - box.bottom + this.footRoom(list));
   }
 
-  /** What stands over the scroller's foot (its bottom padding: the floating tab bar of a one-pane list). */
+  /** What stands over the scroller's foot (same clearance as native focus scrolling). */
   private footRoom(list: HTMLElement): number {
-    return parseFloat(getComputedStyle(list).paddingBottom) || 0;
+    return parseFloat(getComputedStyle(list).scrollPaddingBottom) || 0;
   }
 
   /** The open chat's row into the list's sight (two panes); false while the row is not drawn yet. */

@@ -125,7 +125,8 @@
   summary::-webkit-details-marker { display: none; }
   &[open] summary > app-icon { transform: rotate(180deg); }
   p { margin: 0 14px 10px; color: var(--muted); line-height: 1.45; font-size: 13px; }
-  nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 8px 8px; }
+  nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 8px 8px; }
+  @media (max-width: 459px) { nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   a {
     display: grid; align-content: start; justify-items: center; gap: 5px;
     color: var(--ink); font-size: 12px; font-weight: 580; padding: 8px 1px; border-radius: 12px;

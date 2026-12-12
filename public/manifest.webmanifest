@@ -1,6 +1,6 @@
 {
-  "name": "Enrosed",
-  "short_name": "Enrosed",
+  "name": "Enrosed ERP",
+  "short_name": "Enrosed ERP",
   "description": "Verkoop, inkoop en catalogus van Enrosed.",
   "id": "/",
   "start_url": "/dashboard",

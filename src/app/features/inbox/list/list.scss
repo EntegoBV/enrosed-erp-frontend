@@ -57,9 +57,13 @@ app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) {
    row above it; the large title (34 px in a 52 px row) scrolls away; the chips stick at the top */
 app-mail-chat-list .ml-scroll { position: relative; scrollbar-width: thin; }
 app-mail-app:not(.mail--desk) app-mail-chat-list .ml-scroll { padding-top: calc(var(--safe-t, 0px) + var(--em-sz-list-header)); }
-app-mail-app:is([data-layout='stack'][data-tabs='show'], [data-layout='duo-up']) app-mail-chat-list .ml-scroll {
-  padding-bottom: calc(max(8px, var(--safe-b, 0px) - 12px) + var(--em-sz-tab-bar) + 16px); }
-app-mail-app:is([data-layout='duo-side'], [data-layout='compact']) app-mail-chat-list .ml-scroll { padding-bottom: var(--safe-b, 0px); }
+/* One end stop for both touch scrolling and focus. A real trailing block
+   also contributes to WebKit scrollHeight when flex end padding is lost. */
+app-mail-app:not([data-hosted], .mail--desk, .is-kb) app-mail-chat-list { --ml-foot: var(--safe-b, 0px); }
+:root:not([data-side-strip]) app-mail-app[data-nav='tabs']:not(.is-kb):is([data-tabs='show'], [data-layout='duo-up']) app-mail-chat-list {
+  --ml-foot: calc(var(--mf-tabs-bottom) + var(--em-sz-tab-bar) + 8px); }
+app-mail-chat-list .ml-scroll { scroll-padding-bottom: var(--ml-foot, 0px); }
+app-mail-chat-list .ml-scroll::after { content: ''; display: block; height: var(--ml-foot, 0px); }
 app-mail-chat-list .ml-scroll.is-swapping :is(.ml-rows, .ml-group) { opacity: .55; transition: opacity var(--em-t-quick) linear .15s; }
 app-mail-chat-list .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px 16px 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
 /* The chip bar sticks, painted; the kit's fade (a mask) is on the chip row inside it, so rows never show through the fade. */
@@ -229,4 +233,4 @@ app-mail-app .ml-bulk__go { background: var(--em-c-danger); color: #fff; }
 app-mail-app .ml-bulk__go:disabled { opacity: .45; }
 app-mail-app .mx-sheet:has(.mx-sheet__body .ml-bulk) .mx-sheet__done { display: none; }
 /* the last rows stay above touch's action bar */
-app-mail-app[data-input] app-mail-chat-list:has(.ml-selbar) .ml-scroll.mf-scroll { padding-bottom: calc(80px + var(--safe-b, 0px)); }
+app-mail-app[data-input] app-mail-chat-list:has(.ml-selbar) .ml-scroll.mf-scroll { --ml-foot: calc(80px + var(--safe-b, 0px)); }

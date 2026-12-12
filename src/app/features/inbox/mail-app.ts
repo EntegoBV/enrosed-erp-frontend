@@ -6,7 +6,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { ChatApi } from '../../core/api/chat-api';
 import { AppInstall } from '../../core/platform/app-install';
-import { useAppManifest } from '../../core/platform/app-manifest';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { Ui } from '../../shared/ui';
@@ -155,20 +154,10 @@ export class MailApp {
         this.bridge.contribute('mail', { tabBar: 'mail', workspaceTabs: tabs });
       });
     }
-    /* While the app is open the page is the mail app's: its manifest and home-screen name ("Zet op beginscherm" makes an
-       icon that starts at /mail), its touch icon, its own icon on the browser tab, and the colour behind the status bar
-       (white over a list, the chat's ground over a chat on one pane). All of it goes back on leaving. */
+    // The router owns the install identity. Mail only changes the status-bar colour.
     const appearance = inject(Theme);
     const theme = this.document.querySelector('meta[name="theme-color"]');
-    const swaps: [Element | null, string, string][] = [
-      [this.document.querySelector('meta[name="apple-mobile-web-app-title"]'), 'content', 'Enrosed Mail'],
-      [this.document.querySelector('link[rel="apple-touch-icon"]'), 'href', 'icons/mail-touch-180.png'],
-      [this.document.querySelector('link[rel="icon"]'), 'href', 'icons/mail-192.png'],
-      [theme, 'content', THEME_LIST],
-    ];
-    const before = swaps.map(([element, attribute]) => element?.getAttribute(attribute) ?? null);
-    useAppManifest(this.document, 'mail');
-    for (const [element, attribute, value] of swaps) element?.setAttribute(attribute, value);
+    const before = theme?.getAttribute('content');
     effect(() => {
       /* The chat's ground only with the chat itself in front: the relation card in front is white (3.2). */
       const status = this.status();
@@ -183,8 +172,7 @@ export class MailApp {
       /* Leaving the app closes "Nieuw bericht": the store outlives the shell and would open it again on return. */
       this.store.picking.set(null);
       this.drafts.flush();
-      useAppManifest(this.document, 'staff');
-      swaps.forEach(([element, attribute], index) => { if (element && before[index] !== null) element.setAttribute(attribute, before[index] as string); });
+      if (before != null) theme?.setAttribute('content', before);
     });
   }
 

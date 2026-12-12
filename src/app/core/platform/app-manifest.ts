@@ -13,7 +13,7 @@ export const APP_START = {
 } as const satisfies Record<AppManifest, string>;
 
 const HEAD = {
-  staff: ['manifest', 'Enrosed'],
+  staff: ['manifest', 'Enrosed ERP'],
   partner: ['partner', 'Partnerportaal'],
   mail: ['mail', 'Enrosed Mail'],
   documents: ['documents', 'Enrosed Documenten'],
@@ -65,7 +65,18 @@ export function useAppManifest(doc: Document, which: AppManifest): void {
   const [file, name] = HEAD[which];
   const link = doc.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   const href = '/' + file + '.webmanifest';
-  if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
+  // A standalone session keeps the identity of the icon that opened it.
+  // Visiting Mail inside ERP must not turn this window into a Mail install.
+  const view = doc.defaultView;
+  if (view && (view.matchMedia('(display-mode: standalone)').matches ||
+      (view.navigator as Navigator & { standalone?: boolean }).standalone)) return;
+  if (link && link.getAttribute('href') !== href) {
+    // Replace the link itself so the browser can discover a new manifest.
+    const next = doc.createElement('link');
+    next.rel = 'manifest';
+    next.href = href;
+    link.replaceWith(next);
+  }
   doc.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', name);
   const filesApp = which === 'documents' || which === 'media';
   doc.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', filesApp ? '/icons/' + which + '-180.png' : which === 'mail' ? '/icons/mail-touch-180.png' : '/apple-touch-icon.png');

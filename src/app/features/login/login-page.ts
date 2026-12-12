@@ -1,5 +1,5 @@
 import { environment } from '../../../environments/environment';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import type { HostPageInput } from '../../core/platform/host-bridge';
 import { HostPage } from '../../shared/host-page';
@@ -163,7 +163,6 @@ export class LoginPage {
     /* "Zet op beginscherm" from the partner login gives an app that starts in the portal (core/platform/app-manifest.ts). */
     const doc = inject(DOCUMENT);
     effect(() => useAppManifest(doc, this.partnerMode() ? 'partner' : this.signInApp === 'partner' ? 'staff' : this.signInApp));
-    inject(DestroyRef).onDestroy(() => useAppManifest(doc, 'staff'));
     /* Straight to the password when the account is known; otherwise the account first. */
     afterNextRender(() => {
       const field = this.partnerMode()

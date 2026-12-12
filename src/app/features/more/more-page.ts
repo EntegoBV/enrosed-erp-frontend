@@ -153,7 +153,7 @@ import { MoreSearch } from './more-search';
                 <span class="ios-cell__body"><span class="ios-cell__title">Zet op beginscherm</span></span>
                 <app-icon name="chevron-down" [size]="16" />
               </summary>
-              <p>Open een app in Safari. Kies in het deelmenu ‘Zet op beginscherm’ en laat ‘Open als webapp’ aan.</p>
+              <p>Kies hieronder de app die je wilt toevoegen. Tik daarna in Safari op Delen en ‘Zet op beginscherm’. Laat ‘Open als webapp’ aan.</p>
               <nav aria-label="Afzonderlijke webapps">
                 @for (app of shortcuts; track app.href) {
                   <a [href]="app.href"><img [src]="app.icon" width="28" height="28" alt="" />{{ app.name }}</a>
@@ -202,6 +202,7 @@ export class MorePage {
   readonly nativeHost = inject(HostBridge).present;
   // A full document navigation lets Safari discover the correct manifest before bootstrap.
   readonly shortcuts = [
+    { name: 'ERP', href: APP_START.staff, icon: '/apple-touch-icon.png' },
     { name: 'Mail', href: APP_START.mail, icon: '/icons/mail-touch-180.png' },
     { name: 'Documenten', href: APP_START.documents, icon: '/icons/documents-180.png' },
     { name: 'Media', href: APP_START.media, icon: '/icons/media-180.png' },

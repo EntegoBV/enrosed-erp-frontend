@@ -9,15 +9,9 @@ const KEYBOARD_PX = 80;
 const FOCUS_LOOKS_MS = [120, 360];
 
 /**
- * The visual viewport, for the mail app's box (round 9, web-architecture 4.6). The shell (app-mail-app) is a fixed box
- * that follows what is visible: on the visual viewport's resize and scroll, and 120 ms and 360 ms after a focus change,
- * once per frame, this writes on the box:
- * - `--mf-vvh`: the visual viewport's height, `--mf-vvt`: its offsetTop;
- * - the class `is-kb` while a touch screen's visual viewport is 80 px or more shorter than the window (a keyboard), or
- *   while a text field has the focus and the window is 80 px or more lower than before the focus, at the same width (a
- *   keyboard that shrinks the layout viewport, 2026-12-10).
- * That is all the script there is for the keyboard: the box shrinks to what is visible, every pane with it, the writing
- * bar stands on the keyboard, the bottom-anchored chat keeps its newest mail in sight.
+ * A home-screen launch can report an old, shorter Safari visual viewport until
+ * the first resume. Leave the resting PWA pinned to the layout viewport in CSS.
+ * Browser chrome, zoom and a keyboard still need the visible height and offset.
  */
 @Injectable({ providedIn: 'root' })
 export class MailViewport {
@@ -32,6 +26,7 @@ export class MailViewport {
     if (!view) return () => undefined;
     const viewport = view.visualViewport;
     const touch = view.matchMedia('(hover: none)');
+    const installed = view.matchMedia('(display-mode: standalone)');
     /* Strip mode's rules (the Duo's strip as an inset): a chunk of their own, on touch screens only. */
     if (touch.matches) void import('./mail-strip');
     let frame = 0;
@@ -45,23 +40,40 @@ export class MailViewport {
     const write = (): void => {
       frame = 0;
       const inner = view.innerHeight;
-      /* Never taller than the window (a stale visual viewport would put the box's foot under the keyboard). */
-      const height = viewport ? Math.min(viewport.height, inner) : inner;
+      const standalone = !box.hasAttribute('data-hosted') &&
+        (installed.matches || (view.navigator as Navigator & { standalone?: boolean }).standalone === true);
+      // typing() is a Duo-only latch. Also handle ordinary iPhones and a focused
+      // editor restored before our focus listeners were attached.
+      const editing = !!view.document.activeElement?.matches(
+        'textarea,[contenteditable=true],input:not([type=checkbox],[type=radio],[type=button],[type=file],[type=submit],[type=range],[type=color])',
+      );
+      const zoomed = !!viewport && Math.abs(viewport.scale - 1) > .01;
+      const fill = standalone && !zoomed && !editing;
+      const height = viewport && viewport.height > 0 ? Math.min(viewport.height, inner) : inner;
       const top = viewport ? Math.max(0, viewport.offsetTop) : 0;
-      if (!typing()) at = [view.innerWidth, inner];
-      const keyboard = touch.matches && (inner - height >= KEYBOARD_PX || (typing() && !!at && at[0] == view.innerWidth && at[1] - inner >= KEYBOARD_PX));
-      const now = `${Math.round(height * 100) / 100}|${Math.round(top * 100) / 100}|${keyboard}`;
+      if (!typing() && !editing) at = [view.innerWidth, inner];
+      const keyboard = touch.matches && !zoomed && !fill &&
+        (inner - height >= KEYBOARD_PX || ((editing || typing()) && !!at && at[0] === view.innerWidth && at[1] - inner >= KEYBOARD_PX));
+      const now = fill ? 'fill' : `${Math.round(height * 100) / 100}|${Math.round(top * 100) / 100}|${keyboard}`;
       if (now === last) return;
       last = now;
-      box.style.setProperty('--mf-vvh', `${Math.round(height * 100) / 100}px`);
-      box.style.setProperty('--mf-vvt', `${Math.round(top * 100) / 100}px`);
+      box.classList.toggle('mf-fill', fill);
+      if (fill) {
+        box.style.removeProperty('--mf-vvh');
+        box.style.removeProperty('--mf-vvt');
+      } else {
+        box.style.setProperty('--mf-vvh', `${Math.round(height * 100) / 100}px`);
+        box.style.setProperty('--mf-vvt', `${Math.round(top * 100) / 100}px`);
+      }
       box.classList.toggle('is-kb', keyboard);
       this.up.set(keyboard);
     };
     const schedule = (): void => {
       if (!frame) frame = view.requestAnimationFrame(write);
     };
-    const focused = (): void => {
+    const settle = (): void => {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       schedule();
       for (const delay of FOCUS_LOOKS_MS) {
         const timer = setTimeout(() => {
@@ -76,17 +88,23 @@ export class MailViewport {
     viewport?.addEventListener('resize', schedule, options);
     viewport?.addEventListener('scroll', schedule, options);
     view.addEventListener('resize', schedule, options);
-    view.addEventListener('orientationchange', schedule, options);
-    view.document.addEventListener('focusin', focused, options);
-    view.document.addEventListener('focusout', focused, options);
+    view.addEventListener('orientationchange', settle, options);
+    view.addEventListener('pageshow', settle, options);
+    installed.addEventListener('change', settle, options);
+    view.document.addEventListener('visibilitychange', () => {
+      if (view.document.visibilityState === 'visible') settle();
+    }, options);
+    view.document.addEventListener('focusin', settle, options);
+    view.document.addEventListener('focusout', settle, options);
     write();
+    settle();
     return () => {
       stop.abort();
       if (frame) view.cancelAnimationFrame(frame);
       for (const timer of timers) clearTimeout(timer);
       box.style.removeProperty('--mf-vvh');
       box.style.removeProperty('--mf-vvt');
-      box.classList.remove('is-kb');
+      box.classList.remove('is-kb', 'mf-fill');
       this.up.set(false);
     };
   }
