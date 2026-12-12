@@ -485,7 +485,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         <!-- The four-stop rail walks a phone through the document; a desk
              shows every section at once and needs no such bar. -->
         @if (!desktop.active()) {
-        <nav class="sales-section-nav workflow-nav erp-workspace__section-nav" hostStickyBand aria-label="Onderdelen van het verkoopdocument">
+        <nav #detailNav class="sales-section-nav workflow-nav erp-workspace__section-nav" hostStickyBand aria-label="Onderdelen van het verkoopdocument">
           <button class="erp-workspace__section-link" type="button"
                   [class.erp-workspace__section-link--active]="activeDetailSection() === 'sales-products'"
                   [class.workflow-nav__active]="activeDetailSection() === 'sales-products'"
@@ -1712,6 +1712,7 @@ export class SalesView {
     'sales-products', 'sales-delivery', 'sales-control', 'sales-status',
   ];
   readonly activeDetailSection = signal<SalesDetailSectionId>('sales-products');
+  private readonly detailNav = viewChild<ElementRef<HTMLElement>>('detailNav');
 
   scrollToSection(id: SalesDetailSectionId): void {
     this.activeDetailSection.set(id);
@@ -1721,7 +1722,7 @@ export class SalesView {
   @HostListener('window:scroll')
   trackDetailSection(): void {
     if (!this.view()) return;
-    const railBottom = document.querySelector('.sales-section-nav')?.getBoundingClientRect().bottom ?? 0;
+    const railBottom = this.detailNav()?.nativeElement.getBoundingClientRect().bottom ?? 0;
     /* Controle is a parallel sticky rail on desktop, so it must not eclipse
        Producten merely because both columns start at the same y-position. */
     const reports = isReportBacked(this.view());
@@ -2309,6 +2310,23 @@ export class SalesView {
   }
 
   constructor() {
+    // The hybrid document keeps its own header above the section links.
+    // Reserve the rendered links' height on the page, including after a turn
+    // or a text-size change, without measuring on every anchor press.
+    afterRenderEffect(onCleanup => {
+      if (!this.hybrid()) return;
+      const nav = this.detailNav()?.nativeElement;
+      const page = nav?.parentElement;
+      if (!nav || !page) return;
+      const observer = new ResizeObserver(() => {
+        page.style.setProperty('--sales-nav-h', nav.getBoundingClientRect().height + 'px');
+      });
+      observer.observe(nav, { box: 'border-box' });
+      onCleanup(() => {
+        observer.disconnect();
+        page.style.removeProperty('--sales-nav-h');
+      });
+    });
     // Measure the usable lane again when WebKit settles its safe areas. Move the
     // same button, keeping keyboard focus and the open menu during a resize.
     afterRenderEffect(onCleanup => {

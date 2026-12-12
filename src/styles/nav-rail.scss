@@ -263,11 +263,12 @@
 
 /* Hybrid occupies the header's existing action slot, within the safe canvas. */
 :root[data-duo-hybrid] .shell:not(.shell--bare) {
+  --hybrid-edge: 2px;
   :is(.appbar, .ios-nav):has(app-hybrid-actions) {
-    padding-right: 6px;
+    padding-right: var(--hybrid-action-inset, 6px);
     /* A title and commands are visible before the large heading collapses.
        Keep the scrolled figures legible even if Safari drops the blur. */
-    &::before { opacity: 1; background: color-mix(in srgb, var(--bg) 97%, transparent); }
+    &::before { opacity: 1; background: var(--hybrid-header-paint, color-mix(in srgb, var(--bg) 97%, transparent)); }
   }
   /* The sticky order dock normally paints above the sticky header. A sheet
      opened from its action slot must also cover the dock and trap taps. */

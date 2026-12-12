@@ -11,9 +11,69 @@
   }
 
   :root[data-duo-hybrid] app-sales-view {
+    /* A horizontal gradient has the same colours on both sides of the
+       sticky boundary. Only the hero adds depth further down the page. */
+    --quote-wash: linear-gradient(90deg, #490522, #6e1134 72%, #76183a);
+    --hybrid-header-paint: var(--quote-wash);
+    --hybrid-action-inset: var(--hybrid-edge);
+    .appbar:has(app-hybrid-actions) {
+      &::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .appbar__title, .commands { color: #fff; }
+      .commands {
+        --glass-sheen: linear-gradient(160deg, #ffffff1f, #ffffff08);
+        --glass-bg-strong: #36071966;
+        --glass-highlight: inset 0 0 0 1px #ffffff38;
+        --action: #ffffff33;
+        --rose-dark: #fff;
+      }
+    }
     .sales-hero__identity { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     /* A document can have just one extra action, now in the header. */
     .manage-more:not(:has(.manage-actions > *)) { display: none; }
+
+    /* Only Hybrid keeps an app bar above the phone document. Join both
+       surfaces edge to edge so scrolled text cannot show between them. */
+    .sales-section-nav {
+      top: var(--appbar-h);
+      max-width: none;
+      margin-inline: -12px;
+      padding: 3px 8px 5px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+      background: var(--bg);
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      button { min-height: 44px; padding-block: 3px; border-radius: 12px; }
+      button:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+      .workflow-nav__copy { max-width: 100%; }
+      .workflow-nav__copy small { opacity: 1; }
+      .workflow-nav__active { background: var(--rose-soft); box-shadow: none; }
+    }
+
+    /* The window scrolls. Controle is an aside, unlike the three sections.
+       Keep their headings and keyboard targets clear of the entire stack. */
+    .sales-layout :is(#sales-products, #sales-delivery, #sales-control, #sales-status, :focus) {
+      scroll-margin-top: calc(var(--appbar-h) + var(--sales-nav-h, 68px) + 10px);
+    }
+    .sales-layout :focus {
+      scroll-margin-bottom: calc(var(--safe-b) + var(--ios-tabbar-h) + 18px);
+    }
+  }
+
+  :root[data-duo-hybrid] body:has(app-sales-view .sales-hero) .safe-paint--top {
+    background: transparent;
+  }
+  :root[data-duo-hybrid][data-appearance='light'] app-sales-view {
+    --quote-edge: linear-gradient(to left, #ffc4d8, transparent var(--safe-r));
+    --hybrid-header-paint: var(--quote-edge), var(--quote-wash);
+  }
+  @media (max-width: 500px) {
+    :root[data-duo-hybrid] app-sales-view .sales-view-page .sales-hero {
+      padding-top: 10px;
+      background: linear-gradient(transparent, #47041c52 95%), var(--hybrid-header-paint);
+    }
   }
 
   :root[data-duo-closed] {
