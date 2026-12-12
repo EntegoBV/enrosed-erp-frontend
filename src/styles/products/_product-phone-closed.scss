@@ -1,5 +1,62 @@
-/* The existing sticky actions stay in the document column, beside the
-   shell's navigation rail. Preserve the same controls when the fold opens. */
+/* Share the existing right rail with the five primary tabs. Only the space
+   between the protected edge and the top of the dock belongs to Product. */
+app-product-view .pph-command-slot { display: none; }
+:root[data-duo-closed][data-nav-rail='right']:not([data-host]) .shell:has(.pph-command-slot) {
+  --pph-start: calc(var(--safe-t) + 8px);
+  --pph-lane: var(--rail-w);
+  --pph-end: calc(var(--rail-bottom) + 5 * var(--rail-cell) + 18px);
+  .pph-command-slot {
+    display: block; position: fixed; top: var(--pph-start); bottom: var(--pph-end);
+    right: 0; width: var(--pph-lane); visibility: hidden; pointer-events: none;
+  }
+  .pd-phone--rail {
+    .ios-nav { z-index: 41; height: calc(var(--safe-t) + 34px); }
+    .ios-nav__title { opacity: 1; transform: none; font-size: 15px; }
+    app-hybrid-actions {
+      --edge-b: max(var(--pph-end), var(--keyboard, 0px));
+      --edge-t: max(var(--pph-start), var(--pan, 0px));
+      right: var(--rail-x); width: var(--rail-w);
+    }
+  }
+}
+/* When iOS gives the web app its side strip, protect the same upper area
+   as the quote and purchase rails. Keep Back beside the product menu when
+   there is only one row, leaving all five main tabs visible at 678 px. */
+:root[data-duo-closed][data-side-strip='right']:not([data-host]) .shell:has(.pph-command-slot) {
+  --pph-start: max(52lvh, var(--safe-t));
+  --pph-lane: 88px;
+  .pd-phone--rail { padding-right: max(0px, 84px - var(--safe-r)); }
+  .pd-phone--rail app-hybrid-actions.pph-pair {
+    width: var(--pph-lane); right: 2px;
+    .commands { flex-direction: row; gap: 0; }
+    .tools, .back { border-radius: 0; box-shadow: none; }
+    .back { border-radius: 22px 0 0 22px; }
+    .tools { border-radius: 0 22px 22px 0; color: var(--rose-dark); }
+  }
+  /* The probe always measures against the full-height five-tab position.
+     Shortening the dock must not trigger the opposite layout on the next frame. */
+  &:has(.pd-phone--short) {
+    --pph-small-dock: clamp(44px, 100dvh - var(--pph-start) - var(--rail-bottom) - 60px, 138px);
+    .pd-phone--short { padding-right: max(0px, 90px - var(--safe-r)); }
+    .pd-phone--short app-hybrid-actions {
+      --edge-b: max(calc(var(--rail-bottom) + var(--pph-small-dock) + 8px), var(--keyboard, 0px));
+    }
+    > .tabbar {
+      width: 94px; right: 2px; padding: 2px; border-radius: 23px;
+      grid-template-columns: repeat(2, 44px); max-height: var(--pph-small-dock);
+      .tabbar__item { border-radius: 20px; touch-action: pan-y; }
+      .tabbar__item:last-child { grid-column: 1 / -1; flex-direction: row; gap: 8px; }
+      .tabbar__item:not(:last-child) .tabbar__label {
+        position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+      }
+      .tabbar__count { left: calc(50% + 1px); }
+    }
+  }
+}
+@media (max-height: 439px) {
+  :root[data-duo-closed][data-nav-rail='right'] .shell:has(.pph-command-slot) { --rail-cell: 44px; }
+}
+
 app-product-view .pph-edit > span { display: none; }
 :root[data-duo-closed] app-product-view .pd-phone {
   --ios-inset: 10px;

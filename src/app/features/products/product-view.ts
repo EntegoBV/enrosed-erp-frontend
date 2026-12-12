@@ -6,7 +6,7 @@ import { ProductCustomerPrices } from './product-customer-prices';
 import { StockMovementSource } from './stock-movement-source';
 import { looseStockText, stockAmountText, stockMovementDelta } from './stock-quantity';
 import { ProductCostHistorySheet } from './product-cost-history-sheet';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulation } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -94,11 +94,16 @@ export type { ReceivedContainer } from './received-containers';
     @if (product(); as product) {
       <!-- The phone product page on the kit's iOS bar, like the phone purchase order: the page root carries
            the bar and every sheet host as direct children (N3), so the shell's push/pop never moves them. -->
-      <div class="ios-page pd-phone" [class.pd-phone--hybrid]="hybrid()">
-        <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="hybrid() ? null : ''" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
+      <div class="ios-page pd-phone" [class.pd-phone--hybrid]="canvas.hybrid()" [class.pd-phone--rail]="railMode() !== null"
+           [class.pd-phone--short]="railMode() === 'short'">
+        @if (canvas.closed()) {
+          <span #commandSlot class="pph-command-slot" aria-hidden="true"></span>
+        }
+        <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="sideActions() ? null : ''" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          @if (hybrid()) {
-            <app-hybrid-actions trail title="Product" [items]="hybridItems()" primary="edit" (pick)="pickHybrid($event, product)" />
+          @if (sideActions()) {
+            <app-hybrid-actions trail title="Product" [class.pph-pair]="editInMenu()"
+                                [items]="sideItems()" primary="edit" (pick)="pickSide($event, product)" />
           } @else {
             <span trail class="ios-glass-group pph-actions">
               <a class="ios-circle pph-edit" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /><span>Bewerken</span></a>
@@ -640,7 +645,7 @@ export type { ReceivedContainer } from './received-containers';
           <app-product-batch-sheet [batch]="batch" [product]="product" (closed)="batchSheet.set(null)" />
         }
         @if (moreMenu()) {
-          <app-context-menu title="Product" variant="ios" cancelLabel="Annuleren" [items]="moreItems" (pick)="pickMore($event, product)" (closed)="moreMenu.set(false)" />
+          <app-context-menu title="Product" variant="ios" cancelLabel="Annuleren" [items]="productMenu()" (pick)="pickMore($event, product)" (closed)="moreMenu.set(false)" />
         }
       </div>
     } @else if (loadError(); as error) {
@@ -961,15 +966,20 @@ export class ProductView {
   /** The screen below in the stack ("Producten", "Voorraad", "Order"); Producten without history. */
   readonly backName = computed(() => this.navHistory.belowLabel() || 'Producten');
   readonly moreMenu = signal(false);
-  readonly hybrid = inject(DuoCanvas).hybrid;
-  readonly hybridItems = computed<ContextMenuItem[]>(() => [
+  readonly canvas = inject(DuoCanvas);
+  private readonly commandSlot = viewChild<ElementRef<HTMLElement>>('commandSlot');
+  readonly railMode = signal<'full' | 'pair' | 'short' | null>(null);
+  readonly editInMenu = computed(() => this.railMode() === 'pair' || this.railMode() === 'short');
+  readonly sideActions = computed(() => this.canvas.hybrid() || this.railMode() !== null);
+  private readonly editItem: ContextMenuItem = { id: 'edit', label: 'Bewerken', iconName: 'pencil' };
+  readonly sideItems = computed<ContextMenuItem[]>(() => [
     { id: 'back', label: 'Terug naar ' + this.backName(), iconName: 'chevron-left' },
-    { id: 'edit', label: 'Bewerken', iconName: 'pencil' },
-    { id: 'more', label: 'Meer acties', iconName: 'more' },
+    ...(this.editInMenu() ? [] : [this.editItem]),
+    { id: 'more', label: this.editInMenu() ? 'Bewerken en meer acties' : 'Meer acties', iconName: 'more' },
   ]);
-  pickHybrid(item: ContextMenuItem, product: Product): void {
+  pickSide(item: ContextMenuItem, product: Product): void {
     if (item.id === 'back') this.goBack();
-    else if (item.id === 'edit') void this.router.navigate(['/products', product.id, 'edit']);
+    else if (item.id === 'edit') this.pickMore(item, product);
     else if (item.id === 'more') this.moreMenu.set(true);
   }
 
@@ -980,6 +990,7 @@ export class ProductView {
     { id: 'build', label: 'Prijsopbouw', iconName: 'list' },
     { id: 'history', label: 'Kostprijshistoriek', iconName: 'recent' },
   ];
+  readonly productMenu = computed(() => this.editInMenu() ? [this.editItem, ...this.moreItems] : this.moreItems);
   /** The native host's chrome: Bewerken as the primary, the '…' rows as the menu. */
   readonly hostPage = computed<HostPageInput | null>(() => {
     const product = this.product();
@@ -1033,6 +1044,7 @@ export class ProductView {
     this.moreMenu.set(false);
     if (product.id === null) return;
     switch (item.id) {
+      case 'edit': void this.router.navigate(['/products', product.id, 'edit']); break;
       case 'book': this.openBooking('RECOUNT'); break;
       case 'photos': void this.router.navigate(['/products', product.id, 'edit'], { queryParams: { tab: 'media' } }); break;
       case 'names': void this.router.navigate(['/products', product.id, 'translations']); break;
@@ -1369,6 +1381,27 @@ export class ProductView {
   });
 
   constructor() {
+    // Measure the usable slot, not the device model. Late WebKit insets and
+    // orientation changes resize it without rebuilding the product page.
+    afterRenderEffect(cleanup => {
+      const slot = this.commandSlot()?.nativeElement;
+      if (!slot) {
+        this.railMode.set(null);
+        return;
+      }
+      const fit = () => {
+        const { width, height } = slot.getBoundingClientRect();
+        // 44px per target, 6px outer padding and 7px between the two groups.
+        // A wide strip fits two buttons side by side above the five main tabs.
+        if (height >= 145) this.railMode.set('full');
+        else if (width >= 88) this.railMode.set(height >= 50 ? 'pair' : 'short');
+        else this.railMode.set(height >= 101 ? 'pair' : null);
+      };
+      fit();
+      const resize = new ResizeObserver(fit);
+      resize.observe(slot);
+      cleanup(() => resize.disconnect());
+    });
     /* Names the product's unit ("bowls") in every label; "stuks" until it arrives. */
     void this.catalog.unitNames().catch(() => undefined);
     effect(() => {
