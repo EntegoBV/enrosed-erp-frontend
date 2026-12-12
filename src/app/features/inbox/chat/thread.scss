@@ -21,7 +21,7 @@ app-mail-app.is-kb[data-layout='compact']:not([data-hosted]) app-inbox-chat .mt-
 /* The bar's edge is the glass's own last row (not a border of the bar): the buttons keep the bar's whole height (44 in compact). */
 app-inbox-chat .mt-head { position: absolute; inset: 0 0 auto 0; z-index: 3; display: flex; align-items: center; gap: var(--em-sp-12);
   height: var(--mt-head-h); padding: var(--safe-t) 10px 0 16px; }
-app-inbox-chat .mt-head::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-glass-fill);
+app-inbox-chat .mt-head::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--em-glass-reading, var(--em-glass-fill));
   -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); border-bottom: var(--em-glass-bar-edge); }
 app-inbox-chat .mt-head__back { margin: 0 -8px 0 -12px; }
 /* ux3 (Emre 2026-12-11, point B): while a touch keyboard is up the header is one compact line, back and name (its second

@@ -251,6 +251,11 @@ app-mail-app {
   --em-c-pressed: color-mix(in srgb, var(--ink) 9%, transparent);
   --em-glass-fill: var(--material);
   --em-glass-solid: var(--surface-2);
+  /* WebKit can skip the blur over a scrolling pane. Keep text below the
+     conversation title and filter menu from competing with their labels. */
+  &:is([data-layout='duo-side'], .mail--desk) {
+    --em-glass-reading: color-mix(in srgb, var(--em-glass-fill) 10%, var(--em-glass-solid));
+  }
   --em-glass-edge: 1px solid var(--glass-edge);
   --em-glass-bar-edge: 1px solid var(--line);
   /* The mail draws its own rail: the ERP's rail lane (styles/nav-rail.scss adds it to --safe-l / --safe-r on the body
