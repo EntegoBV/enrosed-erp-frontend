@@ -565,7 +565,7 @@ export class App {
   private readonly canvas = inject(DuoCanvas);
   readonly railLinks = computed(() => this.canvas.pose() === 'side'
     ? [...this.navGroups.flatMap(group => this.sidebarItems(group)).filter(item => item.id === 'customers' || item.id === 'stock'),
-       this.navMail, ...this.navWorkspaces.filter(item => item.id === 'files')]
+       this.navMail]
        .filter(item => navItemVisible(item, this.auth.user()?.username ?? null)) : []);
   readonly phoneTab = computed(() => this.railLinks().some(item => this.itemActive(item)) ? null : phoneTabForUrl(this.url()));
 

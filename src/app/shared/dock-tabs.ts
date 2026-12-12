@@ -65,7 +65,15 @@ export class DockTabs implements OnDestroy {
     this.nav.addEventListener('keydown', event => {
       if (event.key === 'Tab') reset();
     }, { signal });
-    router.events.pipe(takeUntilDestroyed()).subscribe(e => { if (e instanceof NavigationEnd) reset(); });
+    router.events.pipe(takeUntilDestroyed()).subscribe(e => {
+      if (!(e instanceof NavigationEnd)) return;
+      reset();
+      // On short landscape windows the tab list scrolls independently.
+      // Start each new page with Home reachable, without moving keyboard focus.
+      if (document.documentElement.dataset['duoOpen'] === 'side' && !this.nav.matches(':has(:focus-visible)')) {
+        this.nav.scrollTop = 0;
+      }
+    });
   }
   ngOnDestroy(): void {
     this.listeners.abort();

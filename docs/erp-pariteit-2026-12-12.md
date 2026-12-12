@@ -130,3 +130,12 @@ De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo 
 | Inkoop en Producten | Detail, menu en bewerken. Inkoop opent het bestaande exportvenster. Opslaan reageert op wijzigingen. Tijdelijke tekst in beide editors bleef staan bij 382 × 580 → 669 × 951 → 951 × 669 → gesloten en bij wisselen van voorkeur. Geen ontvangst of opslag uitgevoerd. |
 | Andere apps | De chat gebruikt Terug, zoeken indien beschikbaar en Meer. Lijst, lezer en schrijver behouden hun eigen bediening. Documenten en Media gebruiken Terug en Meer, met de bestaande selectiemodus. Na herladen bleven ERP, Mail en Media op Hybride en Documenten op Standaard iPhone. |
 | Bereik | Chrome met gesimuleerde rechterinzet van 84 px op 466 × 678 en een smaller venster. Op offerte, container en product werd de balk 52 px hoog en kwam hij bij omhoog scrollen terug op 184, 184 en 140 px. WebKit op 382 × 580 apart bekeken. Geen fysiek toestel of bewijs van de exacte systeemzone in standalone. |
+
+### Open Duo in landschap · Hoofdnavigatie en Inkoop (basis 35909f39)
+
+| Onderdeel | Controle met demogegevens |
+| --- | --- |
+| Hoofdnavigatie | Bij 951 × 669 en 84 px rechterinzet begon de balk eerst op 68 px op Dashboard en 140 px op Meer. Nu op beide rond 201 px, met acht tikzones van 45–54 px. Media blijft bereikbaar via Meer → Documenten & media. Bij 465 px hoogte scrolde alleen de balk 121 px en terug. WebKit geeft geen rechthoek van de systeemklok. De marge is bewust ruim en vraagt nog een controle op het toestel. |
+| Inkoop | Lijst en dossier beginnen hoger, respectievelijk op 108 en 60 px. Zoeken kreeg focus, Escape hield 001 vast, wissen gaf een leeg veld met focus. Het filtermenu en de samenvatting toonden het bedrag bij Nu te betalen en de teller bij Actie vereist. Archief, Weergave, Track & trace, Openen en Bewerken blijven bereikbaar. |
+| Dossier | Route en planning gebruiken de ordergegevens. Lading vroeg bij twee bezoeken aan dezelfde leverancier één keer de foto-index op. Alle negen foto's kwamen tijdens scrollen in beeld. De variant zonder foto kreeg een pictogram. |
+| Grenzen | Donker en licht in Chrome, ook 867 × 610 zonder zij-inzet, 382 × 580 en 669 × 951. Inkoop bij 1280 × 800 gaf dezelfde opname als bij 35909f39. Geen fysiek toestel. |

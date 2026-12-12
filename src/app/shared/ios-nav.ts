@@ -101,7 +101,7 @@ function stickLine(sentinel: HTMLElement, bar: HTMLElement): number {
     @if (large) {
       @if (custom) { <ng-content select="[hero]" /> } @else {
         <div class="ios-large" [class.ios-large--keep]="keepLargeTitle()">
-          @if (!portraitTitle()) { <h1 class="ios-large__title">{{ title() }}</h1> }
+          @if (!openDuoTitle()) { <h1 class="ios-large__title">{{ title() }}</h1> }
           @if (subtitle()) { <p class="ios-large__sub">{{ subtitle() }}</p> }
           <ng-content select="[caption]" />
         </div>
@@ -125,7 +125,7 @@ export class IosNav {
   /** Keeps the large title folded sideways too (Vandaag: the app's photo band stands under it). */
   readonly keepLargeTitle = input(false);
   /** One centered heading on the unfolded web dashboard. Keep caption alerts mounted. */
-  readonly inlinePortrait = input(false);
+  readonly inlineOpenDuo = input(false);
   /** The inline bar's title slot shows the projected [titleView] block instead of the text (see above). */
   readonly titleView = input(false);
   readonly backLabel = input<string | null>(null);
@@ -152,11 +152,11 @@ export class IosNav {
 
   private readonly canvas = inject(DuoCanvas);
   private readonly native = inject(HostBridge).present;
-  readonly portraitTitle = computed(() => this.inlinePortrait() && !this.native && this.canvas.pose() === 'up');
+  readonly openDuoTitle = computed(() => this.inlineOpenDuo() && !this.native && this.canvas.pose() !== null);
   /** A plain large title folded into the bar: the Duo folded sideways (compact height), unless the screen keeps it. */
   readonly compactTitle = computed(() => this.canvas.compact() && this.large && !this.custom && !this.keepLargeTitle());
   /** The bar shows the title itself from the start: no large title, or one folded into it. */
-  readonly inline = computed(() => !this.large || this.compactTitle() || this.portraitTitle());
+  readonly inline = computed(() => !this.large || this.compactTitle() || this.openDuoTitle());
 
   constructor() {
     const destroyRef = inject(DestroyRef);

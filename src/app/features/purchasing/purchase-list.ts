@@ -2,7 +2,7 @@ import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { ActivatedRoute, type ParamMap } from '@angular/router';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
@@ -10,7 +10,7 @@ import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { PurchaseOrderView, Supplier } from '../../core/api/models';
-import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
+import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { PageHeader } from '../../shared/page-header';
 import {
   CONTAINER_TYPES, DEFAULT_PURCHASE_CONTAINER_TYPE, PURCHASE_CONTAINER_TYPES, PurchaseContainerType, containerLabel,
@@ -27,6 +27,7 @@ import { keyContext } from '../../shared/key-context';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { containerPayables } from '../finance/payables';
 import { containerName, containerNumberHint } from './container-name';
+import { PurchasePreviewCargo, PurchasePreviewPhotos, PurchasePreviewRoute } from './purchase-list-preview';
 import {
   fillTone, groupSums, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, sectionHint, shortSupplier, stageSections, statusLine,
   supplierMark, type ListPayment, type StageKey,
@@ -85,11 +86,13 @@ function euro0(value: number): string { return EURO_0.format(value); }
 @Component({
   selector: 'app-purchase-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [PurchasePreviewPhotos],
   imports: [QuickAdd, RouterLink, FormsModule, NgTemplateOutlet, PageHeader, Sheet, Skeleton, SupplierAddress, Icon, Segmented, ContextMenu, LoadError, PurchaseListStyles,
-            OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, CbmPipe, DateNlPipe],
+            OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, CbmPipe, DateNlPipe, PurchasePreviewCargo, PurchasePreviewRoute],
   template: `
     <app-purchase-list-styles />
-    <app-page-header title="Inkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage" (hostAction)="hostAction($event)">
+    <app-page-header title="Inkoop" [large]="sideBySide() ? false : undefined"
+                     [subtitle]="desktop.active() ? deskSubtitle() : sideBySide() ? '' : phoneCaption()" [host]="hostPage" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <app-segmented class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
                        [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
@@ -112,8 +115,32 @@ function euro0(value: number): string { return EURO_0.format(value); }
         }
         <a class="wk-btn wk-btn--icon pl-track" routerLink="/purchasing/tracking" title="Track & trace" aria-label="Track &amp; trace"><app-icon name="globe" [size]="16" /></a>
         <button class="btn btn--primary btn--sm pl-new-btn" type="button" title="Nieuwe calculatie (N)" (click)="startNew()"><app-icon name="plus" [size]="16" /><span class="pl-new-btn__label">Nieuw</span></button>
+      } @else if (sideBySide() && !hosted) {
+        <ng-container *ngTemplateOutlet="phoneTabs" />
+        <ng-container *ngTemplateOutlet="phoneActions" />
       }
     </app-page-header>
+
+    <ng-template #phoneTabs>
+      <app-segmented variant="ios" class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
+                     [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
+    </ng-template>
+    <ng-template #phoneActions>
+      @if (sideBySide()) {
+        <button #searchToggle type="button" class="pl-filter" [class.pl-filter--on]="searchOpen() || !!query()"
+                aria-controls="pl-mobile-search" [attr.aria-expanded]="searchOpen()"
+                [attr.aria-label]="searchOpen() ? 'Zoekveld sluiten' : 'Inkooporders zoeken' + (query() ? ', ' + query() : '')"
+                (click)="searchOpen() ? closeSideSearch() : openSideSearch()">
+          <app-icon name="search" [size]="20" />
+        </button>
+      }
+      <button class="pl-filter" type="button" [class.pl-filter--on]="filterCount() > 0" aria-haspopup="dialog"
+              [attr.aria-label]="filterCount() ? 'Filters, ' + filterCount() + ' aan' : 'Filters'" (click)="filtersOpen.set(true)">
+        <app-icon name="filter" [size]="20" />
+        @if (filterCount()) { <span class="pl-filter__badge" aria-hidden="true">{{ filterCount() }}</span> }
+      </button>
+      <a class="pl-filter" routerLink="/purchasing/tracking" aria-label="Track &amp; trace" title="Track & trace"><app-icon name="globe" [size]="20" /></a>
+    </ng-template>
 
     @if (desktop.active()) {
       <div class="content pl register-workspace" [class.register-workspace--compact]="register.settings().compact">
@@ -267,26 +294,30 @@ function euro0(value: number): string { return EURO_0.format(value); }
       </div>
     } @else {
       <div class="content pl pl--phone" [class.register-workspace--compact]="register.settings().compact">
-        <app-segmented variant="ios" class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
-                       [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
-        <!-- The search, the Filters circle (badge = choices made there) and Track & trace. -->
-        <div class="ios-search pl-isearch">
+        @if (!sideBySide()) {
+          <ng-container *ngTemplateOutlet="phoneTabs" />
+        } @else if (hosted) {
+          <!-- Native chrome hides the entire web header. Keep the same tools inside the first pane. -->
+          <div class="pl-native-toolbar"><ng-container *ngTemplateOutlet="phoneTabs" /><ng-container *ngTemplateOutlet="phoneActions" /></div>
+        }
+        <div class="ios-search pl-isearch" id="pl-mobile-search" [class.pl-isearch--closed]="sideBySide() && !searchOpen()">
           <div class="ios-search__field">
             <app-icon name="search" [size]="17" />
-            <input type="search" data-page-search placeholder="Zoek container of PO" aria-label="Inkooporders zoeken"
+            <input #phoneSearch type="search" data-page-search placeholder="Zoek container of PO" aria-label="Inkooporders zoeken"
+                   (focus)="searchOpen.set(true)" (blur)="!sideBySide() && searchOpen.set(false)"
+                   (keydown.escape)="closeSideSearch($event)" (keydown.enter)="closeSideSearch($event)"
                    autocomplete="off" enterkeyhint="search" [value]="query()" (input)="query.set($any($event.target).value)" />
             @if (query()) {
-              <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="16" /></button>
+              <button class="ios-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set(''); sideBySide() && phoneSearch.focus()"><app-icon name="close" [size]="16" /></button>
             }
           </div>
-          <button class="pl-filter" type="button" [class.pl-filter--on]="filterCount() > 0" aria-haspopup="dialog"
-                  [attr.aria-label]="filterCount() ? 'Filters, ' + filterCount() + ' aan' : 'Filters'" (click)="filtersOpen.set(true)">
-            <app-icon name="filter" [size]="20" />
-            @if (filterCount()) { <span class="pl-filter__badge" aria-hidden="true">{{ filterCount() }}</span> }
-          </button>
-          <a class="pl-filter" routerLink="/purchasing/tracking" aria-label="Track &amp; trace" title="Track & trace"><app-icon name="globe" [size]="20" /></a>
+          @if (sideBySide()) {
+            <button type="button" class="ios-search__cancel" (click)="closeSideSearch()">Klaar</button>
+          } @else {
+            <ng-container *ngTemplateOutlet="phoneActions" />
+          }
         </div>
-        @if (ready()) {
+        @if (ready() && !sideBySide()) {
           @let tile = quick();
           @if (tile.nowEur > 0 || tile.attention > 0 || statusFilter() === 'DUE' || statusFilter() === 'ATTENTION') {
             <div class="pl-quick" role="group" aria-label="Snelfilters">
@@ -318,9 +349,9 @@ function euro0(value: number): string { return EURO_0.format(value); }
               @switch (dossierTab()) {
                 @case ('producten') {
                   <div class="po-stat"><b>{{ totals.pieces | num }} stuks</b><span>{{ totals.cartons | num }} dozen · {{ totals.cbm | cbm }}</span></div>
-                  @for (line of row.costing.lines; track $index) {
-                    <div class="po-item"><span>{{ line.productName }}<small>{{ line.quantity | num }} stuks · {{ line.cartons | num }} dozen</small></span><b>{{ line.totalEur | eur }}</b></div>
-                  } @empty { <p>Nog geen producten toegevoegd.</p> }
+                  @if (row.costing.lines.length) {
+                    <app-purchase-preview-cargo [supplierId]="order.supplierId" [lines]="row.costing.lines" />
+                  } @else { <p>Nog geen producten toegevoegd.</p> }
                 }
                 @case ('betalingen') {
                   <div class="po-stat"><b>{{ totals.totalEur | eur }}</b><span>Totaal geland</span></div>
@@ -332,11 +363,12 @@ function euro0(value: number): string { return EURO_0.format(value); }
                   <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'kosten'}">Kosten bekijken <app-icon name="chevron-right" [size]="16"/></a>
                 }
                 @default {
-                  @if (row.costLabels; as legs) {
-                    <div class="po-route"><strong>{{ legs.loadingPort }}</strong><i></i><app-icon name="chevron-right" [size]="16"/><strong>{{ legs.destinationPort }}</strong></div>
-                  }
                   @for (fact of detail.facts; track fact.label) {
-                    <div class="po-item"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
+                    @if (fact.label === 'Planning') {
+                      <app-purchase-preview-route [row]="row" [planning]="fact.value" />
+                    } @else {
+                      <div class="po-item"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
+                    }
                   }
                   <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'dossier'}">Dossier en documenten <app-icon name="chevron-right" [size]="16" /></a>
                 }
@@ -485,7 +517,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
     <app-quick-add place="purchasing" (create)="startNew()" />
 
     <ng-template #registerTools>
-      <app-order-register-tools [count]="ready() ? filtered().length + ' van ' + pile().length : ''"
+      <app-order-register-tools [count]="resultCaption()"
                                 [settings]="register.settings()" [saved]="register.saved() !== null"
                                 (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
                                 (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)" />
@@ -509,7 +541,8 @@ function euro0(value: number): string { return EURO_0.format(value); }
             <div class="ios-section__head"><h2>Tonen</h2></div>
             <div class="ios-group" role="radiogroup" aria-label="Tonen">
               @for (option of quickOptions(); track option.key) {
-                <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="statusFilter() === option.key" (click)="statusFilter.set(option.key)">
+                <button class="ios-cell" type="button" role="radio" [attr.aria-checked]="statusFilter() === option.key"
+                        (click)="sideBySide() ? toggleQuick(option.key) : statusFilter.set(option.key)">
                   <span class="ios-cell__body"><span class="ios-cell__title">{{ option.label }}</span></span>
                   @if (ready()) { <span class="ios-cell__value" [class.pl-warn]="option.key === 'DUE' && option.warn">{{ option.value }}</span> }
                   @if (statusFilter() === option.key) { <app-icon class="ios-cell__tick" name="tick" [size]="18" /> }
@@ -730,8 +763,27 @@ export class PurchaseList {
   readonly keepEuro = keepEuro;
   readonly shortSupplier = shortSupplier;
   readonly desktop = inject(DesktopViewport);
+  readonly hosted = inject(HostBridge).present;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
+  private readonly phoneSearch = viewChild<ElementRef<HTMLInputElement>>('phoneSearch');
+  private readonly searchToggle = viewChild<ElementRef<HTMLButtonElement>>('searchToggle');
+  private readonly changes = inject(ChangeDetectorRef);
+  readonly searchOpen = signal(false);
+
+  openSideSearch(): void {
+    // Reveal and focus inside this gesture so WebKit can open the keyboard.
+    this.searchOpen.set(true);
+    this.changes.detectChanges();
+    this.phoneSearch()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  closeSideSearch(event?: Event): void {
+    if (!this.sideBySide() || (event instanceof KeyboardEvent && event.isComposing)) return;
+    event?.preventDefault();
+    this.searchOpen.set(false);
+    this.searchToggle()?.nativeElement.focus({ preventScroll: true });
+  }
 
   private readonly sourcing = inject(SourcingApi);
   private readonly router = inject(Router);
@@ -843,6 +895,21 @@ export class PurchaseList {
     { id: 'archive', label: 'Archief', count: this.ready() ? this.archivedOrders().length : null },
   ]);
   readonly deskSubtitle = computed(() => this.ready() ? `${this.activeOrders().length} containercalculaties` : NOT_KNOWN_YET);
+  /** One live summary on the left page, including any filters hidden in the toolbar. */
+  readonly resultCaption = computed(() => {
+    if (!this.ready()) return '';
+    const count = `${this.filtered().length} van ${this.pile().length}`;
+    if (!this.sideBySide()) return count;
+    const parts = [count];
+    const active = this.quickOptions().find(option => option.key === this.statusFilter());
+    if (active && active.key !== 'ALL') parts.push(`${active.label} ${active.value}`);
+    else if (this.quick().nowEur > 0) parts.push(`${euro0(this.quick().nowEur)} nu te betalen`);
+    const supplier = this.supplierFilter();
+    if (supplier !== null) parts.push(shortSupplier(this.supplierName(supplier)));
+    const term = this.query().trim();
+    if (term && !this.searchOpen()) parts.push(`“${term.length > 32 ? term.slice(0, 32) + '…' : term}”`);
+    return parts.join(' · ');
+  });
   /** The phone's large-title caption: what is due now on this tab, else the count; with a search or filter, what shows of how many. */
   readonly phoneCaption = computed(() => {
     if (!this.ready()) return NOT_KNOWN_YET;
@@ -1367,7 +1434,7 @@ export class PurchaseList {
     } catch { /* nothing remembered */ }
   }
 
-  /* ---- keyboard (desk): / search, Esc clears then leaves, ↑/↓ between rows, Shift+F10 the row menu, N a new calculation */
+  /* The open Duo also accepts / to reveal its search. Other shortcuts stay on the desk. */
   escapeSearch(event: Event): void {
     const input = event.target as HTMLInputElement;
     event.preventDefault();
@@ -1386,12 +1453,14 @@ export class PurchaseList {
 
   @HostListener('document:keydown', ['$event'])
   onListKey(event: KeyboardEvent): void {
-    if (!this.desktop.active() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!this.desktop.active() && !(this.sideBySide() && event.key === '/')) return;
     const context = keyContext(event, this.host.nativeElement);
     if (context.typing || context.overlayOpen || !context.inScope) return;
     if (event.key === '/') {
       event.preventDefault();
-      this.searchField()?.nativeElement.focus();
+      if (this.sideBySide()) this.openSideSearch();
+      else this.searchField()?.nativeElement.focus();
     } else if ((event.key === 'n' || event.key === 'N') && !event.shiftKey) {
       event.preventDefault();
       this.startNew();

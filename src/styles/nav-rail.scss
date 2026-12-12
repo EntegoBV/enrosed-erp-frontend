@@ -294,18 +294,33 @@
   body:has(.shell:not(.shell--bare)) .safe-paint--top { background: var(--surface); }
 }
 :root[data-duo-open='side']:not([data-host]) {
-  --rail-cell: clamp(44px, calc((100dvh - var(--rail-bottom) - var(--rail-plus) - 60px - var(--safe-t)) / 9), 55px);
   .shell:not(.shell--bare) {
     :is(.appbar, .ios-nav) { background: transparent; }
     :is(.appbar, .ios-nav)::before { background: color-mix(in srgb, var(--bg) 82%, transparent); box-shadow: none; }
     > .tabbar { background: var(--glass-sheen), var(--material); box-shadow: var(--glass-highlight), 0 6px 20px #34192216; }
   }
-  .tabbar { max-height: calc(100dvh - var(--rail-bottom) - var(--rail-plus) - 22px - var(--safe-t)); overflow-y: auto; scrollbar-width: none; }
+  /* WebKit reports the width of the strip, not the height of the system
+     cluster inside it. Clear its upper third even when Safari changes height.
+     With no strip the internal rail is already outside the system area. */
+  --rail-head: calc(var(--safe-t) + 10px);
+  &[data-side-strip] { --rail-head: max(200px, 30svh, var(--safe-t)); }
+  .shell > .tabbar {
+    --rail-accessory: 0px;
+    --rail-room: calc(100dvh - var(--rail-head) - var(--rail-bottom) - var(--rail-accessory));
+    --rail-cell: clamp(44px, calc((var(--rail-room) - 10px) / 8), 55px);
+    max-height: max(52px, var(--rail-room));
+    overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain;
+    scrollbar-width: none; scroll-padding-block: 4px; scroll-snap-type: y proximity;
+    .tabbar__item { scroll-snap-align: start; touch-action: pan-y; }
+  }
+  .shell:is(.shell--home, :has(> .main .fab:not(.fab--text))) > .tabbar {
+    --rail-accessory: calc(var(--rail-plus) + var(--rail-gap));
+  }
 }
 
 /* The long product rail can scroll when the system owns the upper
    portion of the side strip. Keep all destinations reachable. */
-:root[data-duo][data-side-strip]:not([data-host]) .shell:has(.pd-phone) > .tabbar {
+:root[data-duo][data-side-strip]:not([data-host], [data-duo-open='side']) .shell:has(.pd-phone) > .tabbar {
   max-height: calc(48dvh - var(--rail-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -322,7 +337,7 @@
 /* WebKit provides a top inset, not a cut-out for individual system icons.
    Keep the interactive row immediately below it. The status background
    continues to the top edge, including while the day scrolls. */
-:root[data-duo-open='up']:not([data-host]) .shell:not(.shell--bare) .home-phone {
+:root[data-duo-open]:not([data-host]) .shell:not(.shell--bare) .home-phone {
   .ios-nav {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     padding: var(--safe-t) 12px 0;

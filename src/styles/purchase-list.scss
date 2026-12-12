@@ -8,6 +8,7 @@
    ========================================================================== */
 
 @use 'list-acc';
+@use 'duo';
 
 app-purchase-list{display:block;min-width:0}
 app-purchase-list .pl-nw{white-space:nowrap}
@@ -162,3 +163,42 @@ app-purchase-list .pl-group--fold:hover{background:color-mix(in srgb,var(--ink) 
 /* The desk's stage head: what a folded section holds, beside its count. */
 app-purchase-list .pl-group__hint{margin-left:10px;color:var(--muted);font-size:12px;font-weight:600}
 app-purchase-list .pl-group__hint.pl-warn{color:var(--warn)}
+
+/* The open Duo has a single toolbar. Its tabs belong to the list side of
+   the hinge, and the space between the tabs and the tools absorbs resizing. */
+#{duo.$side}:not([data-host]) app-purchase-list {
+  --appbar-h: calc(var(--safe-t) + 52px);
+  .appbar__lead { flex: none; padding-inline: 8px 14px; }
+  .appbar__title { font-size: 21px; font-weight: 720; }
+  .appbar__actions { flex: 1 1 auto; }
+  .appbar__actions > .pl-tabs {
+    flex: 0 1 min(318px, calc(var(--hinge-x) - var(--safe-l, 0px) - 128px));
+    margin-inline-end: auto;
+  }
+}
+#{duo.$side} app-purchase-list {
+  .pl-native-toolbar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
+    grid-area: 1 / 1; margin: 0 4px 4px;
+    .pl-tabs { flex: 1 1 232px; }
+  }
+  .pl-tabs { height: 40px; margin-block: 0; }
+  .pl-tabs .ios-seg__opt {
+    position: relative; padding-inline: 4px;
+    &::after { content: ''; position: absolute; inset: -5px 0; }
+  }
+  .pl-filter { border: 4px solid transparent; background-clip: padding-box; }
+  .pl-filter__badge { top: -3px; right: -3px; }
+  .pl-isearch.pl-isearch--closed { display: none; }
+  .pl-isearch .ios-search__field { border-radius: 13px; }
+  .pl-isearch .ios-search__clear { width: 44px; height: 44px; right: 0; }
+  .pl-isearch input { height: 42px; padding-inline-end: 44px; }
+  .pl-isearch .ios-search__cancel { display: block; min-width: 44px; font-size: 15px; font-weight: 600; }
+  .register-tools { flex-wrap: nowrap; }
+  .register-tools__count {
+    min-width: 0; padding-block: 4px; white-space: normal; overflow-wrap: anywhere;
+    font-weight: 540; color: var(--ink-2); line-height: 1.4;
+  }
+  .pl--phone .register-tools__count { font-size: 12.5px; }
+  .register-tools__view { flex: none; min-height: 44px; font-size: 13px; }
+}
