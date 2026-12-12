@@ -192,7 +192,7 @@ function layoutKey(order: SalesOrder): string {
                 <span>{{ sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur' : 'Ter goedkeuring') : sendForApproval() ? 'Ter goedkeuring' : data.order.sentAt ? 'Opnieuw' : 'Verstuur' }}</span>
               </button>
             }
-            @if (canCancel()) {
+            @if (canCancel() && !closedDuo()) {
               <button class="btn btn--sm quote-header-button quote-header-button--desktop" type="button"
                       [disabled]="busy()" (click)="openCancel()">{{ cancelLabel(data, 'Annuleren') }}</button>
             }
@@ -1496,6 +1496,11 @@ function layoutKey(order: SalesOrder): string {
             <!-- One quiet row: the destructive act far left, the way
                  forward far right, nothing shouting. -->
             <div class="status-actions">
+              @if (closedDuo() && canCancel()) {
+                <button #cancelQuote class="btn btn--danger" type="button" aria-haspopup="dialog"
+                        [disabled]="busy() || dirty() || saving() || sending() || documentMutationBusy() || invoiceConversionBusy() || deleting()"
+                        (click)="cancelQuote.focus({ preventScroll: true }); openCancel()">{{ cancelLabel(data) }}</button>
+              }
               @if (canDelete()) {
                 <button class="delete-draft" type="button" [disabled]="deleting()"
                         (click)="remove()">

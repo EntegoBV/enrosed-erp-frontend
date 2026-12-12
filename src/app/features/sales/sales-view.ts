@@ -66,7 +66,7 @@ import { Skeleton } from '../../shared/skeleton';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
-import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import type { ContextMenuItem } from '../../shared/context-menu';
 import { HybridActions } from '../../shared/hybrid-actions';
 import { Icon } from '../../shared/icon';
 import { WorkQueue } from '../../core/api/work-queue';
@@ -103,7 +103,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
-            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, ContextMenu, HybridActions, Icon],
+            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, HybridActions, Icon],
   template: `
     @if (view(); as data) {
       @if (cancelSheet()) {
@@ -252,10 +252,6 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </app-page-header>
       } @else if (closedQuote()) {
         <span #quoteSlot class="shero-slot" aria-hidden="true"></span>
-        @if (quoteMenu()) {
-          <app-context-menu class="shero-menu" variant="ios" [title]="salesNumber(data.order)" [items]="quoteActions()"
-                            (pick)="pickQuoteAction($event)" (closed)="quoteMenu.set(false)" />
-        }
       }
 
       <ng-template #advanceBilling>
@@ -270,7 +266,6 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         <div class="sales-summary" [class.sales-summary--side]="wideQuote()" [attr.tabindex]="wideQuote() ? 0 : null"
              [attr.role]="wideQuote() ? 'region' : null" [attr.aria-label]="wideQuote() ? 'Offerteoverzicht en voorschotten' : null">
         <section class="sales-hero erp-workspace__hero" [class.sales-hero--credit]="isCreditNote()" [class.sales-hero--folded]="closedQuote()" id="sales-overview" aria-labelledby="sales-overview-title">
-          <!-- On a closed Duo the quote's secondary actions share one rail button. -->
           @if (!desktop.active() && !closedQuote() && !hybrid()) {
             <div class="shero-bar">
               <button class="shero-back" type="button" aria-label="Terug" (click)="goBack()">‹</button>
@@ -316,13 +311,18 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               </p>
             </div>
             @if (closedQuote()) {
-              <div class="shero-tools">
-                <a class="shero-edit" [routerLink]="['/sales', data.order.id, 'edit']">{{ actionLabel() }}</a>
-                <button #quoteTrigger class="shero-actions" type="button" [class.shero-actions--rail]="quoteFitsRail()"
-                        aria-haspopup="dialog" [attr.aria-expanded]="quoteMenu()"
-                        [attr.aria-label]="'Acties voor ' + salesNumber(data.order)" (click)="quoteTrigger.focus({ preventScroll: true }); quoteMenu.set(true)">
-                  <app-icon name="more" [size]="22" />Acties
+              <div class="shero-tools" [class.shero-tools--rail]="quoteFitsRail()"
+                   role="group" [attr.aria-label]="'Offerte ' + salesNumber(data.order)">
+                <button type="button" (click)="goBack()">
+                  <app-icon name="chevron-left" [size]="20" />Terug
                 </button>
+                <button #railPdf type="button" aria-haspopup="dialog" [disabled]="downloading()"
+                        (click)="railPdf.focus({ preventScroll: true }); downloadPdf()">
+                  <app-icon name="pdf" [size]="20" />PDF
+                </button>
+                <a [routerLink]="['/sales', data.order.id, 'edit']">
+                  <app-icon name="pencil" [size]="19" />Beheren
+                </a>
               </div>
             }
             <div class="sales-hero__badges">
@@ -963,7 +963,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
                   </button>
                 } @else {
-                  @if (!hybrid()) {
+                  @if (!hybrid() && !closedQuote()) {
                     <a class="btn btn--primary btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
                       {{ actionLabel() }}
                     </a>
@@ -987,7 +987,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 }
                 @if (!isPartner(data.order) && !data.fulfillment && !isCreditNote() && !isWebOrder()) { <button class="btn btn--block" type="button" [disabled]="!!splitBlockReason(data) || invoiceBusy() || sendingQuote()" (click)="openSplit()">Order splitsen</button>@if (splitBlockReason(data); as reason) { <p class="link-explainer">{{ reason }}</p> } }
 
-                @if (!hybrid() && !nextStepOpensEditor(data) && (!isCreditNote() || data.order.status === 'CONCEPT')) {
+                @if (!hybrid() && !closedQuote() && !nextStepOpensEditor(data) && (!isCreditNote() || data.order.status === 'CONCEPT')) {
                 <a class="btn btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
                   {{ actionLabel() }}
                 </a>
@@ -1603,13 +1603,12 @@ export class SalesView {
   readonly closedQuote = computed(() => this.canvas.closed() && !this.desktop.active() && !this.isInvoice() && !this.isCreditNote());
   private readonly quoteSlot = viewChild<ElementRef<HTMLElement>>('quoteSlot');
   readonly quoteFitsRail = signal(false);
-  readonly quoteMenu = signal(false);
   readonly quoteActions = computed<ContextMenuItem[]>(() => {
     const items: ContextMenuItem[] = [{ id: 'back', label: 'Terug', iconName: 'chevron-left' }];
-    if (this.hybrid() && (!this.isCreditNote() || this.view()?.order.status === 'CONCEPT')) {
+    if (!this.isCreditNote() || this.view()?.order.status === 'CONCEPT') {
       items.push({ id: 'edit', label: this.actionLabel(), iconName: 'pencil' });
     }
-    items.push({ id: 'pdf', label: this.hybrid() ? 'PDF' : 'PDF instellen', iconName: 'pdf', disabled: this.downloading() });
+    items.push({ id: 'pdf', label: 'PDF', iconName: 'pdf', disabled: this.downloading() });
     if (this.canCancel()) items.push({
       id: 'cancel', label: this.cancelLabel(), iconName: 'close', danger: true, disabled: this.cancelling(),
     });
@@ -1620,7 +1619,6 @@ export class SalesView {
   });
 
   pickQuoteAction(item: ContextMenuItem): void {
-    this.quoteMenu.set(false);
     if (!this.quoteActions().some(action => action.id === item.id && !action.disabled)) return;
     if (item.id === 'back') return this.goBack();
     if (item.id === 'edit') {
@@ -1628,7 +1626,7 @@ export class SalesView {
       if (data) void this.routerNav.navigate(['/sales', data.order.id, 'edit']);
       return;
     }
-    // Let the menu return focus to Acties before the next sheet captures its
+    // Let the Hybrid menu return focus before the next sheet captures its
     // opener. Opening both on the same render put focus behind the new sheet.
     const orderId = this.view()?.order.id;
     afterNextRender(() => queueMicrotask(() => {
@@ -1819,7 +1817,7 @@ export class SalesView {
     if (data.webOrder && webOrderNeedsApproval(data)) return 'Deze bestelling wijkt af van wat de klant bestelde of werd al eens verstuurd. Verstuur ze ter goedkeuring, of maak de factuur als de klant buiten de link akkoord ging.';
     if (data.order.docType === 'CREDITNOTA') return this.creditStep()?.help ?? '';
     if ((data.order.docType ?? 'OFFERTE') === 'FACTUUR' && (data.creditedEur ?? 0) > 0 && data.creditedEur! >= Math.abs(data.paymentSummary?.invoiceTotalEur ?? data.priced.totals.totalInclVat) - 0.005) return 'De creditnota nam de hele factuur terug; er valt niets meer te ontvangen.';
-    if (data.order.status === 'CONCEPT' && salesAllProductsUnavailable(data)) return 'Dit concept blijft bewaard. Herstel minstens één product via Bewerken om het document uit te geven of te versturen.';
+    if (data.order.status === 'CONCEPT' && salesAllProductsUnavailable(data)) return `Dit concept blijft bewaard. Herstel minstens één product via ${this.closedQuote() ? 'Beheren' : 'Bewerken'} om het document uit te geven of te versturen.`;
     if (this.pendingRevision()) return 'De klant wacht op jouw keuze. Open het voorstel en neem de wijzigingen gericht over.';
     if ((data.order.docType ?? 'OFFERTE') === 'FACTUUR') {
       if (data.order.status === 'CONCEPT') return 'Mail de PDF vanuit het ERP, of markeer ze bij de extra acties als je ze zelf bezorgde.';
@@ -2345,16 +2343,15 @@ export class SalesView {
         page.style.removeProperty('--sales-nav-h');
       });
     });
-    // Measure the usable lane again when WebKit settles its safe areas. Move the
-    // same button, keeping keyboard focus and the open menu during a resize.
+    // Three 44px targets and 3px padding at both ends. Keep the same elements
+    // in the document if a short viewport cannot fit them above the main tabs.
     afterRenderEffect(onCleanup => {
       const slot = this.quoteSlot()?.nativeElement;
       if (!slot) {
-        this.quoteMenu.set(false);
         this.quoteFitsRail.set(false);
         return;
       }
-      const measure = () => this.quoteFitsRail.set(slot.getBoundingClientRect().height >= 44);
+      const measure = () => this.quoteFitsRail.set(slot.getBoundingClientRect().height >= 138);
       measure();
       const observer = new ResizeObserver(measure);
       observer.observe(slot);
