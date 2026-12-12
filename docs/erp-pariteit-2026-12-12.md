@@ -107,3 +107,15 @@ De Duo-wijzigingen staan in `125773a8`, de desktopwijzigingen in `641bff3d`. Bee
 De enige vooraf geladen Mail-code in de hoofdrouter is de routebeschrijving. Na dezelfde rechtencontrole kunnen de Mail-omgeving en de gevraagde pagina tegelijk laden. Het vooruitladen van overige ERP-tabbladen wacht op de eerste geslaagde navigatie. De cache van privégegevens, serviceworkers, app-identiteiten en aanmeldlogica zijn niet aangepast.
 
 Bij gelijke gesimuleerde 45 ms wachttijd per statisch bestand verscheen de chatlijst in Chrome na 314 in plaats van 423 ms en in mobiele WebKit na 344 in plaats van 450 ms. Mediaan van drie koude starts per variant met lokale demoantwoorden. Op desktop startten voor de bruikbare weergave van Documenten 51 in plaats van 114 scripts. Voor de overige schermen was er in deze simulatie geen duidelijke tijdwinst. De acht paren schermafbeeldingen van de vier startschermen in beide browsers waren byte voor byte gelijk.
+
+## Gesloten Duo na 9c3f7474
+
+De vergelijkingen gebruiken dezelfde demo-offerte en mobiele vensters. De versie met de rechterstrook is gemeten bij 466 × 678 met een rechterinzet van 84 px. In de smallere browserweergave is ook 382 × 580 zonder extra inzet gebruikt.
+
+| Onderdeel | Wat is nagegaan |
+| --- | --- |
+| Verkoop → offerte | Van de lijst naar de offerte, via Bewerken naar Producten, terug naar de offerte en via Acties → Terug naar de lijst. Rechts bij 466 × 678 staat Acties 8 px boven de hoofdnav. De bestaande PDF-instellingen en annuleringsbevestiging geopend en weer gesloten. Focus ging naar het venster en keerde terug naar Acties. Geen annulering of verzending. |
+| Beheren | Op de gesloten Duo volgt de navigatie de doorlopende offerte. Bij Producten begon het productblok in de vorige versie op 374 px met de splitsingskaart erboven. Nu begint het op 52 px, 8 px onder de kop. Terug naar Gegevens toont ook de inleiding. Scrollen naar Levering en Controle, de pijlen, snelle wissels, een kort venster, de laatste stap en terugvouwen met focus in aantal zijn gecontroleerd. De lijst tussen de pijlen scrolde 51 px zonder dat de pagina meebewoog. |
+| Meer en standaard iPhone | Het glas van de ingeklapte titel loopt over de beschikbare zijruimte. Standaard iPhone reserveert geen eigen zijstrook. ERP, Mail, Documenten en Media houden de ondernavigatie en werkelijke veilige insets. De vier voorkeuren staan in de bestaande lokale opslag. |
+| Open en desktop | De beelden van Meer, offerte en Beheren bij 669 × 951, 951 × 669 en 1280 × 800 zijn per scherm vergeleken met 9c3f7474. Alle negen paren waren byte voor byte gelijk. |
+| Systeemgrens | Een meetpagina met viewport-fit=cover in Safari op de gesloten Duo-simulator met iOS 27.3 meldde een scherm van 466 × 678, een webvlak van 382 × 580 en 0 px insets. Safari hield rechts 84 px buiten het webvlak. De zelfstandige weergaven zijn browsersimulaties. De exacte ruimte vanuit een geïnstalleerd pictogram en de klok op fysieke hardware zijn niet geverifieerd. |

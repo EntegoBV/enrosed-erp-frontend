@@ -71,6 +71,18 @@ app-mail-app[data-layout=duo-up] app-mail-undo{bottom:calc(max(8px,var(--safe-b,
 body:has(app-mail-app[data-layout=duo-up]) app-ui-host .toasts{width:264px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px)}
 app-mail-app.is-kb:not([data-hosted])[data-nav=tabs] app-mail-nav{visibility:hidden}
 :root[data-duo-open=up] app-mail-app[data-nav=tabs] app-mail-nav{left:max(16px,50% - 220px);right:max(16px,50% - 220px)}
+/* Classic uses bottom tabs. The frame clips to the safe content column,
+   so continue its glass on the full-width shell, without a second rail. */
+:root[data-duo-classic] app-mail-app[data-status=ground] {
+  background:var(--em-c-ground) var(--em-wallpaper) 0 0/var(--em-wallpaper-size);
+}
+:root[data-duo-classic] app-mail-app:is(:has(.mf-list .ml-head.is-collapsed),[data-status=ground])::after {
+  content:'';position:absolute;top:0;right:0;width:var(--safe-r);z-index:3;pointer-events:none;
+  height:calc(var(--safe-t) + var(--em-sz-list-header));box-sizing:border-box;
+  background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);backdrop-filter:var(--em-glass-filter);
+  border-bottom:var(--em-glass-bar-edge);
+}
+:root[data-duo-classic] app-mail-app[data-status=ground]::after{height:var(--mt-head-h)}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--mf-rail-w:0px;--em-sz-tab-bar:-8px}
 :root[data-side-strip] body:has(app-mail-app:not([data-hosted])) .safe-paint--side{display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted]) app-mail-nav{grid-area:auto;position:absolute;z-index:6;inset:24px 0 var(--safe-b) auto;width:var(--safe-r);height:auto}

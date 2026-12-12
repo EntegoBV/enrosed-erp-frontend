@@ -560,6 +560,7 @@ function layoutKey(order: SalesOrder): string {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg>
             </button>
           }
+          <div class="sales-step-list">
           @for (item of workflowNav(); track item.id; let number = $index) {
             <!-- On the phone, Status lives inside the Controle step; an
                  invoice has no send step at all. -->
@@ -573,10 +574,11 @@ function layoutKey(order: SalesOrder): string {
                     [class.active]="current"
                     [class.erp-workspace__section-link--complete]="workflowComplete(item.id)"
                     [class.erp-workspace__section-link--attention]="workflowAttention(item.id)"
+                    [attr.aria-controls]="closedDuo() ? item.id : null"
                     [attr.aria-current]="current ? 'step' : null"
                     [attr.aria-label]="(closedDuo() ? 'Stap ' + (number + 1) + ' van ' + phoneSteps().length + ', ' : '') + caption + ': ' + hint"
                     [attr.title]="closedDuo() ? hint : null"
-                    (click)="scrollToSection(item.id)">
+                    (click)="goToStep(item.id)">
               <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ closedDuo() ? number + 1 : workflowMark(item.id, number + 1) }}</span>
               <span class="workflow-nav__copy erp-workspace__section-copy">
                 <b>{{ caption }}</b>
@@ -585,6 +587,7 @@ function layoutKey(order: SalesOrder): string {
             </button>
             }
           }
+          </div>
           @if (closedDuo()) {
             @let next = phoneSteps()[phoneStepAt() + 1];
             <button type="button" class="sales-step-arrow" [attr.aria-disabled]="next == null"
@@ -599,7 +602,7 @@ function layoutKey(order: SalesOrder): string {
 
 
         <!-- ==================================== order -->
-        @if (desktop.active() || phoneStep() === 0) {
+        @if (continuousForm() || phoneStep() === 0) {
         <section class="card form-card erp-workspace__section" id="quote-setup" aria-labelledby="quote-setup-title">
           <button class="section-toggle" type="button" (click)="toggle('order')"
                   [attr.aria-expanded]="isOpen('order')" aria-controls="quote-setup-body">
@@ -747,7 +750,7 @@ function layoutKey(order: SalesOrder): string {
         }
 
         <!-- ==================================== lines -->
-        @if (desktop.active() || phoneStep() === 1) {
+        @if (continuousForm() || phoneStep() === 1) {
         @if (isAdvanceInvoice(data)) { <section id="order-lines" class="erp-workspace__section"><app-sales-advance-contents [view]="data" [products]="products()" /></section> } @else {<section class="card products-card erp-workspace__section" id="order-lines" aria-labelledby="order-lines-title">
           <div class="products-card__head">
             <div class="section-heading">
@@ -820,7 +823,7 @@ function layoutKey(order: SalesOrder): string {
                   <a class="order-line__link" [routerLink]="['/products', line.productId]"
                      [title]="line.description + ' openen'">
                   @if (line.photoUrl) {
-                    <img class="order-line__photo" [appAuthSrc]="line.photoUrl"
+                    <img class="order-line__photo" [appAuthSrc]="line.photoUrl" appAuthLazy
                          alt="" loading="lazy" />
                   } @else {
                     <span class="order-line__photo order-line__photo--empty" aria-hidden="true">◇</span>
@@ -1130,7 +1133,7 @@ function layoutKey(order: SalesOrder): string {
         }
 
         <!-- ==================================== transport and delivery -->
-        @if ((desktop.active() || phoneStep() === 2) && !reportLocked()) {
+        @if ((continuousForm() || phoneStep() === 2) && !reportLocked()) {
         @if (isAdvanceInvoice(data)) { <section id="quote-logistics" class="erp-workspace__section"><app-sales-advance-contents [view]="data" mode="delivery" /></section> }
         @else if (isCreditNoteDoc()) { <section id="quote-logistics" class="card erp-workspace__section" aria-label="Levering"><p class="credit-card-note"><b>Geen levering · creditnota.</b> Niet van toepassing op een creditnota. Vracht crediteer je als aparte regel bij Controle.</p></section> }
         @else if (isServiceDoc()) { <!-- A service: nothing to deliver, no Levering step. --> }
@@ -1213,7 +1216,7 @@ function layoutKey(order: SalesOrder): string {
         }
 
         <!-- ==================================== totals: the overview -->
-        @if (desktop.active() || phoneStep() === 3) {
+        @if (continuousForm() || phoneStep() === 3) {
         <section class="card totals-card erp-workspace__section" id="quote-check" aria-labelledby="totals-title">
           <div class="section-card-head">
             <div class="section-heading">
@@ -1265,7 +1268,7 @@ function layoutKey(order: SalesOrder): string {
               @for (line of isAdvanceInvoice(data) ? [] : data.priced.lines; track line.productId) {
                 <li>
                   @if (line.photoUrl) {
-                    <img class="check-lines__photo" [appAuthSrc]="line.photoUrl" alt="" loading="lazy" />
+                    <img class="check-lines__photo" [appAuthSrc]="line.photoUrl" appAuthLazy alt="" loading="lazy" />
                   } @else {
                     <span class="check-lines__photo check-lines__photo--empty" aria-hidden="true">◇</span>
                   }
@@ -1545,13 +1548,13 @@ function layoutKey(order: SalesOrder): string {
           } @else if (transportQueued() || transportSaving()) {
             <span class="tiny muted" role="status">{{ saveError() ? 'Niet opgeslagen' : 'Opslaan…' }}</span>
           }
-          @if (phoneStepAt() < phoneSteps().length - 1) {
-            @if (!closedDuo()) {
-              <button class="sales-mobile-dock__next" type="button" (click)="nextPhoneStep()"
-                      [attr.aria-label]="'Volgende: ' + phoneStepLabels[phoneSteps()[phoneStepAt() + 1]]">
-                <span aria-hidden="true">›</span>
-              </button>
-            }
+          <!-- On a continuous form the final actions are already below Controle.
+               Mounting them on scroll would move the end of the document. -->
+          @if (!closedDuo() && phoneStepAt() < phoneSteps().length - 1) {
+            <button class="sales-mobile-dock__next" type="button" (click)="nextPhoneStep()"
+                    [attr.aria-label]="'Volgende: ' + phoneStepLabels[phoneSteps()[phoneStepAt() + 1]]">
+              <span aria-hidden="true">›</span>
+            </button>
           } @else if (webOrderOpen()) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="busy() || documentMutationBusy()" (click)="openTake()">In verwerking nemen</button>
@@ -1966,6 +1969,7 @@ function layoutKey(order: SalesOrder): string {
   `, `
 
     .workflow-layout { position:relative }
+    .sales-step-list { display:contents }
     /* The stepper: one glass pill with equal segments, the current step a
        raised white thumb, the marks and labels centred on one axis. It
        owns every property the generic section rail would otherwise lend
@@ -3021,6 +3025,9 @@ export class SalesEditor {
   /* ---- the phone walks the order as a stepper, ending on the overview ---- */
   readonly desktop = inject(DesktopViewport);
   readonly closedDuo = inject(DuoCanvas).closed;
+  // Keep the selected section mounted through a fold. Only the closed Duo
+  // needs continuous scrolling through the steps on the phone.
+  readonly continuousForm = computed(() => this.desktop.active() || this.closedDuo());
   readonly phoneStep = signal(0);
   readonly phoneStepLabels = ['Gegevens', 'Producten', 'Levering', 'Controle'] as const;
   /** The phone's steps (indexes into phoneStepLabels): a document from Veilingverkopen has no Levering. */
@@ -3102,13 +3109,25 @@ export class SalesEditor {
 
   nextPhoneStep(): void {
     const steps = this.phoneSteps();
-    this.phoneStep.set(steps[Math.min(steps.length - 1, this.phoneStepAt() + 1)]);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const next = steps[this.phoneStepAt() + 1];
+    if (next != null) this.goToStep(this.workflowSections[next].id);
   }
 
   previousPhoneStep(): void {
-    this.phoneStep.set(this.phoneSteps()[Math.max(0, this.phoneStepAt() - 1)]);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const previous = this.phoneSteps()[this.phoneStepAt() - 1];
+    if (previous != null) this.goToStep(this.workflowSections[previous].id);
+  }
+
+  goToStep(id: (typeof this.workflowSections)[number]['id']): void {
+    // The full first step starts with the advance/split cards. Validation
+    // links can still target the customer form directly via scrollToSection.
+    if (this.closedDuo() && id === 'quote-setup') {
+      this.phoneStep.set(0);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      this.scheduleSectionUpdate();
+      return;
+    }
+    this.scrollToSection(id);
   }
 
   focusPendingRevision(): void {
@@ -3454,6 +3473,7 @@ export class SalesEditor {
 
   constructor() {
     this.referenceLoad = this.loadReference();
+    const scheduleSectionUpdate = () => this.scheduleSectionUpdate();
     // A keyboard can shrink just the visual viewport, or the whole window.
     // Neither changes the folded pose. Reposition the rail without replacing
     // the field being edited, including when iOS pans to keep it visible.
@@ -3464,18 +3484,39 @@ export class SalesEditor {
       const fitRail = () => {
         const height = Math.min(window.innerHeight, viewport?.height || window.innerHeight);
         const tight = height < 520 || window.innerHeight - height > 90;
+        // Moving the rail inside the form changes the available line width.
+        // Keep the field (or the current section) at its reading position
+        // when WebKit opens or closes the keyboard.
+        const reflow = box.classList.contains('sales-viewport-tight') !== tight && window.scrollY > 0;
+        const anchor = reflow ? box.querySelector<HTMLElement>('.workflow-content :is(input,textarea,select):focus')
+          ?? box.querySelector<HTMLElement>('#' + this.workflowSections[untracked(this.phoneStep)].id) : null;
+        const before = anchor?.getBoundingClientRect().top;
         box.classList.toggle('sales-viewport-tight', tight);
         if (tight) {
           const covered = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
           box.style.setProperty('--sales-visible', height + 'px');
           box.style.setProperty('--sales-covered', covered + 'px');
         }
+        if (anchor && before != null) {
+          const shift = anchor.getBoundingClientRect().top - before;
+          if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: 'instant' });
+        }
+        this.scheduleSectionUpdate();
       };
+      // Reflow after a preview, expanding details or loading the revision
+      // history can move the section boundary without a window scroll.
+      const observer = new ResizeObserver(scheduleSectionUpdate);
+      observer.observe(box);
+      box.addEventListener('focusin', scheduleSectionUpdate);
+      box.addEventListener('focusout', scheduleSectionUpdate);
       fitRail();
       window.addEventListener('resize', fitRail);
       viewport?.addEventListener('resize', fitRail);
       viewport?.addEventListener('scroll', fitRail);
       onCleanup(() => {
+        observer.disconnect();
+        box.removeEventListener('focusin', scheduleSectionUpdate);
+        box.removeEventListener('focusout', scheduleSectionUpdate);
         window.removeEventListener('resize', fitRail);
         viewport?.removeEventListener('resize', fitRail);
         viewport?.removeEventListener('scroll', fitRail);
@@ -3506,7 +3547,6 @@ export class SalesEditor {
         this.loadError.set(rawId ? 'Het ordernummer in de link is ongeldig.' : '');
       }
     });
-    const scheduleSectionUpdate = () => this.scheduleSectionUpdate();
     window.addEventListener('scroll', scheduleSectionUpdate, { passive: true });
     window.addEventListener('resize', scheduleSectionUpdate, { passive: true });
     this.destroyRef.onDestroy(() => {
@@ -3518,6 +3558,15 @@ export class SalesEditor {
     });
     effect(() => {
       if (this.view()) this.scheduleSectionUpdate();
+    });
+    // The form switches between a continuous document and a single step.
+    // Keep the current field or step in view when preceding sections leave
+    // or re-enter the DOM. A keyboard resize doesn't change the pose.
+    let folded = this.closedDuo();
+    effect(() => {
+      if (folded === this.closedDuo()) return;
+      folded = this.closedDuo();
+      afterNextRender(() => this.restorePhonePosition(), { injector: this.injector });
     });
   }
 
@@ -5311,14 +5360,69 @@ export class SalesEditor {
     /* A document from Veilingverkopen has no Levering: a jump there lands on Controle. */
     if (id === 'quote-logistics' && this.noDelivery()) id = 'quote-check';
     if (!this.desktop.active()) {
-      this.phoneStep.set(this.stepOf(id as (typeof this.workflowSections)[number]['id']));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const step = this.stepOf(id as (typeof this.workflowSections)[number]['id']);
+      this.phoneStep.set(step);
+      if (this.closedDuo()) {
+        const section = document.getElementById(id) ?? document.getElementById(this.workflowSections[step].id);
+        if (section) this.alignFoldedSection(section);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       return;
     }
     if (this.workflowSections.some((item) => item.id === id)) {
       this.activeSection.set(id as (typeof this.workflowSections)[number]['id']);
     }
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  private sectionReadingTop(): number {
+    const host = this.host.nativeElement;
+    const header = host.querySelector('.appbar')?.getBoundingClientRect().bottom ?? 0;
+    // The side rail's bottom is near the bottom of the screen and cannot
+    // serve as the reading line of a horizontal sticky navigation bar.
+    if (this.closedDuo()) return Math.max(header, window.visualViewport?.offsetTop ?? 0);
+    if (deskViewport(window)) return header;
+    return host.querySelector('.workflow-nav')?.getBoundingClientRect().bottom ?? header;
+  }
+
+  private alignFoldedSection(section: HTMLElement): void {
+    // The form scrolls with the document. An instant jump keeps repeated
+    // arrow taps from racing intermediate scroll events of earlier jumps.
+    const page = document.scrollingElement ?? document.documentElement;
+    const top = page.scrollTop + section.getBoundingClientRect().top - this.sectionReadingTop() - 8;
+    window.scrollTo({ top, behavior: 'instant' });
+    this.scheduleSectionUpdate();
+  }
+
+  private restorePhonePosition(): void {
+    if (this.desktop.active() || !this.view()) return;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && this.host.nativeElement.contains(focused)
+        && focused.matches('.workflow-content :is(input, textarea, select)')) {
+      focused.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    } else if (this.phoneStep() > 0) {
+      const section = document.getElementById(this.workflowSections[this.phoneStep()].id);
+      if (section) {
+        if (this.closedDuo()) this.alignFoldedSection(section);
+        else section.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    }
+    this.scheduleSectionUpdate();
+  }
+
+  private revealRailStep(): void {
+    // Scroll the list alone. scrollIntoView here would also move the page
+    // and, with the keyboard up, may pan WebKit's visual viewport.
+    const list = this.host.nativeElement.querySelector<HTMLElement>('.sales-step-list');
+    if (!list || list.scrollHeight <= list.clientHeight) return;
+    // Tabbing through the links must not pull the focused link out of view.
+    const button = list.querySelector(':focus-visible') ?? list.children.item(this.phoneStepAt());
+    if (!(button instanceof HTMLElement)) return;
+    const top = button.offsetTop;
+    const bottom = top + button.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }
 
   private sectionFrame: number | null = null;
@@ -5339,13 +5443,8 @@ export class SalesEditor {
     });
     if (!sections.length) return;
 
-    const appbarBottom = document.querySelector<HTMLElement>('.appbar')
-      ?.getBoundingClientRect().bottom ?? 0;
-    const mobileNavBottom = !deskViewport(window)
-      ? (document.querySelector<HTMLElement>('.workflow-nav')?.getBoundingClientRect().bottom
-        ?? appbarBottom)
-      : appbarBottom;
-    const activationLine = mobileNavBottom + 24;
+    const readingTop = this.sectionReadingTop();
+    const activationLine = readingTop + 24;
     let current = sections[0].item.id;
     for (const section of sections) {
       if (section.element.getBoundingClientRect().top <= activationLine) {
@@ -5354,8 +5453,24 @@ export class SalesEditor {
         break;
       }
     }
-    const atPageEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
-    this.activeSection.set(atPageEnd ? sections.at(-1)!.item.id : current);
+    const page = document.scrollingElement ?? document.documentElement;
+    const atPageEnd = page.scrollTop + page.clientHeight >= page.scrollHeight - 2;
+    let visible = atPageEnd ? sections.at(-1)!.item.id : current;
+    // When two steps share a screen, the field being edited wins. This
+    // keeps its input mounted if the phone opens with the keyboard up.
+    const field = document.activeElement;
+    if (this.closedDuo() && field?.matches('input, textarea, select')) {
+      const rect = field.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      if (rect.bottom > readingTop && rect.top < (viewport ? viewport.offsetTop + viewport.height : window.innerHeight)) {
+        visible = sections.find(({ element }) => element.contains(field))?.item.id ?? visible;
+      }
+    }
+    this.activeSection.set(visible);
+    if (this.closedDuo()) {
+      this.phoneStep.set(this.stepOf(visible));
+      this.revealRailStep();
+    }
   }
 
   orderSummary(): string {

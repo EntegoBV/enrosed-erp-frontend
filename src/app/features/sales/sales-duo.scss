@@ -1,5 +1,15 @@
 /* Only the upright, folded web canvas. The native host owns its own strip. */
 @media screen {
+  :root[data-appearance='dark']:is([data-duo-closed], [data-duo-classic]) {
+    app-sales-view .profit-mode .profit-mode__active { background: var(--action); color: #fff; }
+    app-sales-editor .send-checklist li:not(.send-checklist__ok) { color: var(--warn); border-color: var(--warn); }
+  }
+  :root[data-appearance='dark'][data-duo-classic] app-sales-editor .sales-mobile-dock {
+    background: var(--glass-sheen), var(--glass-bg-strong);
+    border-color: var(--glass-edge);
+    .sales-mobile-dock__next { background: var(--action); color: #fff; }
+  }
+
   :root[data-duo-closed] {
     /* The shell keeps the content out of the side inset (or its internal
        rail). Let only the hero paint into it, scrolling with the document.
@@ -40,6 +50,65 @@
       background: var(--hero);
     }
 
+    /* A folded quote keeps its primary action beside the customer. The
+       overflow button moves into the free space above the five main tabs
+       (10px frame, 8px gap) only when a full touch target fits there. */
+    app-sales-view {
+      .shero-slot { display: none; }
+      .sales-hero--folded {
+        .sales-hero__top {
+          display: grid; grid-template-columns: minmax(0, 1fr) auto;
+          gap: 8px 12px; align-items: start; text-align: left;
+        }
+        .sales-hero__identity { min-width: 0; align-items: flex-start; }
+        .eyebrow { max-width: 100%; color: #ffd2dd; letter-spacing: .06em; line-height: 1.4; }
+        .shero-number { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+        h1 { max-width: 100%; font-size: 22px; }
+        .hero-customer { overflow-wrap: anywhere; min-height: 44px; margin-block: -3px -4px; }
+        .sales-hero__identity p { color: rgb(255 255 255 / 79%); }
+        .sales-hero__top .sales-hero__badges { grid-column: 1 / -1; justify-content: flex-start; }
+        .hero-facts { margin-top: 12px; }
+        .shero-tools { display: grid; gap: 5px; }
+        .shero-edit, .shero-actions {
+          display: grid; place-items: center; align-content: center;
+          min-height: 44px; border-radius: 24px; padding: 0 12px;
+          &:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+        }
+        .shero-actions {
+          border: 1px solid rgb(255 255 255 / 24%); color: white; background: rgb(255 255 255 / 10%);
+          font: inherit; font-size: 10px; font-weight: 680; line-height: 1.1; cursor: pointer;
+          app-icon { display: flex; }
+          &:active { opacity: .8; }
+        }
+      }
+      .shero-menu {
+        .overlay { justify-content: flex-end; align-items: center; padding-right: calc(var(--safe-r) + 8px); }
+        .sheet.sheet--ios {
+          width: min(278px, calc(100% - 8px)); margin-bottom: 0;
+          /* WebKit can skip the blur on a second layer over the hero. */
+          background: var(--glass-sheen), color-mix(in srgb, var(--surface) 96%, transparent);
+        }
+        .desk-actions .desk-action--danger { margin-top: 6px; background: var(--danger-soft); }
+      }
+    }
+    &[data-nav-rail='right'] app-sales-view {
+      --quote-slot-bottom: calc(var(--rail-bottom) + 5 * var(--rail-cell) + 18px);
+      --quote-slot-top: calc(var(--safe-t) + 8px);
+      .shero-slot {
+        display: block; position: fixed; visibility: hidden; pointer-events: none;
+        right: var(--rail-x); width: var(--rail-w); bottom: var(--quote-slot-bottom);
+        height: max(0px, calc(100dvh - var(--quote-slot-top) - var(--quote-slot-bottom)));
+      }
+      .sales-hero--folded .shero-actions--rail {
+        position: fixed; z-index: 41; right: var(--rail-x); bottom: var(--quote-slot-bottom);
+        width: var(--rail-w); height: 44px; padding: 0; color: var(--ink);
+        border-color: var(--glass-edge); background: var(--glass-sheen), var(--glass-bg-strong);
+        box-shadow: var(--glass-highlight), var(--sh-2);
+        -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+      }
+    }
+    &[data-side-strip='right'] app-sales-view { --quote-slot-top: 52lvh; }
+
     app-sales-editor {
       /* If WebKit owns the strip, reserve a narrow lane within the canvas.
          On a reported right inset the shell already reserves this space. */
@@ -54,8 +123,8 @@
       }
       .sales-page:has(+ .sales-mobile-dock > *) { padding-bottom: 10px; }
 
-      /* The original nav stays mounted. Only the arrows change position
-         when the phone opens, leaving the form, selection and draft intact. */
+      /* Keep the arrows out of the scroller so a short viewport never
+         hides a step behind them. Only the middle track scrolls normally. */
       .workflow-nav.erp-workspace__section-nav {
         position: fixed;
         z-index: 41;
@@ -64,9 +133,9 @@
         max-height: var(--sales-strip-height);
         margin: 0;
         padding: 4px 2px;
-        grid-auto-flow: row;
+        display: grid;
         grid-template-columns: minmax(0, 1fr);
-        grid-auto-rows: minmax(44px, auto);
+        grid-template-rows: auto minmax(44px, 1fr) auto;
         gap: 1px;
         overflow: hidden auto;
         overscroll-behavior: contain;
@@ -77,6 +146,13 @@
         -webkit-backdrop-filter: var(--glass-filter);
         backdrop-filter: var(--glass-filter);
 
+        .sales-step-list {
+          display: grid; position: relative; min-height: 0;
+          grid-template-columns: minmax(0, 1fr);
+          grid-auto-rows: minmax(44px, auto); gap: 1px;
+          overflow: hidden auto; overscroll-behavior: contain;
+          scrollbar-width: none;
+        }
         button {
           gap: 3px; min-height: 44px; padding: 3px 0;
           border-radius: 18px; color: var(--ink-2);
@@ -151,14 +227,6 @@
     app-sales-editor.sales-viewport-tight {
       --sales-strip-bottom: calc(max(var(--safe-b), var(--sales-covered)) + 6px);
       --sales-strip-height: calc(var(--sales-visible) - var(--appbar-h) - 12px - max(0px, var(--safe-b) - var(--sales-covered)));
-      .workflow-nav.erp-workspace__section-nav .sales-step-arrow {
-        position: sticky; z-index: 1;
-        background: var(--surface); opacity: 1;
-        &[aria-disabled=true] { color: var(--line-strong); }
-        &:first-of-type { top: 0; }
-        &:last-of-type { bottom: 0; }
-      }
-      .workflow-nav { scroll-padding-block: 48px; }
     }
   }
 }

@@ -208,7 +208,7 @@
 
 /* The shell spans the strip. A second gradient on the narrower main column
    or the fixed safe-area paint would draw a visible seam while scrolling. */
-:root[data-duo-closed] {
+:root:is([data-duo-closed], [data-duo-classic]) {
   .shell.shell--home {
     background-color: var(--bg);
     background-image: var(--wash);
@@ -217,6 +217,43 @@
     .main, .main .home-phone { background: transparent; }
   }
   body:has(.shell--home) .safe-paint--side { background: transparent; }
+}
+
+/* A classic iPhone layout has no app-owned side lane. Safari can already
+   exclude the system strip from innerWidth. In a wider standalone window
+   the real env() insets protect controls exactly once, inside the canvas.
+   The page background and header materials can use the full viewport. */
+@media screen {
+  /* The condensed header is sticky. Extend only the glass under the
+     status area, never the bell, its sheet or the title's hit target. */
+  :root[data-duo-closed] app-more-page .appbar::before,
+  :root[data-duo-classic] .shell:not(.shell--bare) :is(.appbar, .ios-nav)::before {
+    left: calc(-1 * var(--safe-l));
+    right: calc(-1 * var(--safe-r));
+    pointer-events: none;
+  }
+  :root:is([data-duo-closed], [data-duo-classic]) app-more-page .appbar--condensed::before {
+    background: var(--glass-sheen), color-mix(in srgb, var(--surface) 90%, transparent);
+  }
+  :root[data-duo-classic] {
+    --rail-lane: 0px;
+    --rail-lane-l: 0px;
+    --rail-lane-r: 0px;
+    .shell:not(.shell--bare) {
+      padding-inline: 0;
+      > .main { padding-inline: var(--safe-l) var(--safe-r); }
+    }
+    app-sales-view .sales-hero {
+      margin-inline: calc(-12px - var(--safe-l)) calc(-12px - var(--safe-r));
+      padding-inline: calc(16px + var(--safe-l)) calc(16px + var(--safe-r));
+    }
+    &[data-appearance='light'] app-sales-view .sales-hero {
+      background: linear-gradient(to left, #ffc4d8 0, transparent var(--safe-r)), var(--hero);
+    }
+  }
+}
+
+:root[data-duo-closed] {
   &[data-side-strip][data-nav-rail] {
     --rail-cell: 44px;
     --rail-plus: 54px;

@@ -42,7 +42,7 @@ import { advanceAgreementFor, SalesAdvanceAgreement } from './sales-advance-agre
 import { displayedPaymentTerms, displayedSalesProfit, isAdvanceDocument, isPartnerDocument, skipsShipping } from './sales-payment-state';
 import { linePriceFigures, linePriceHint, linePriceState, linePriceSummary, type LinePriceState } from './line-price-source';
 import { CustomerPriceSaveTrigger, SalesCustomerPriceSave, customerPriceCandidates, type CustomerPriceCandidate, type CustomerPricesSaved } from './sales-customer-price-save';
-import { ChangeDetectionStrategy, Component, HostListener, afterRenderEffect, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { documentTitle } from '../../core/platform/document-title';
 import { Location, NgTemplateOutlet } from '@angular/common';
@@ -65,6 +65,9 @@ import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { Icon } from '../../shared/icon';
 import { WorkQueue } from '../../core/api/work-queue';
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
@@ -99,7 +102,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
-            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi],
+            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, ContextMenu, Icon],
   template: `
     @if (view(); as data) {
       @if (cancelSheet()) {
@@ -238,11 +241,18 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </app-page-header>
       }
 
-      <main class="content sales-view-page anim-rise erp-workspace erp-workspace--detail erp-workspace--sales" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
-        <section class="sales-hero erp-workspace__hero" [class.sales-hero--credit]="isCreditNote()" id="sales-overview" aria-labelledby="sales-overview-title">
-          <!-- Phone: the app bar folds into the hero - back, PDF and the
-               edit action live on the dark surface itself. -->
-          @if (!desktop.active()) {
+      @if (closedQuote()) {
+        <span #quoteSlot class="shero-slot" aria-hidden="true"></span>
+        @if (quoteMenu()) {
+          <app-context-menu class="shero-menu" variant="ios" [title]="salesNumber(data.order)" [items]="quoteActions()"
+                            (pick)="pickQuoteAction($event)" (closed)="quoteMenu.set(false)" />
+        }
+      }
+
+      <main class="content sales-view-page erp-workspace erp-workspace--detail erp-workspace--sales" [class.anim-rise]="!closedQuote()" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
+        <section class="sales-hero erp-workspace__hero" [class.sales-hero--credit]="isCreditNote()" [class.sales-hero--folded]="closedQuote()" id="sales-overview" aria-labelledby="sales-overview-title">
+          <!-- On a closed Duo the quote's secondary actions share one rail button. -->
+          @if (!desktop.active() && !closedQuote()) {
             <div class="shero-bar">
               <button class="shero-back" type="button" aria-label="Terug" (click)="goBack()">‹</button>
               <span class="shero-spacer"></span>
@@ -259,7 +269,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           }
           <div class="sales-hero__top">
             <div class="sales-hero__identity">
-              <span class="eyebrow">{{ documentKind() }}@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
+              <span class="eyebrow">{{ documentKind() }}@if (closedQuote() && data.order.number) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
               <h1 id="sales-overview-title">
                 @if (customer()) {
                   <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->
@@ -286,6 +296,16 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 @if (reportBacked(data)) { <span aria-hidden="true"> · </span><a class="sales-hero__link" routerLink="/veilingverkopen" [queryParams]="reportMeldingLink()">uit veilingverkopen</a> }
               </p>
             </div>
+            @if (closedQuote()) {
+              <div class="shero-tools">
+                <a class="shero-edit" [routerLink]="['/sales', data.order.id, 'edit']">{{ actionLabel() }}</a>
+                <button #quoteTrigger class="shero-actions" type="button" [class.shero-actions--rail]="quoteFitsRail()"
+                        aria-haspopup="dialog" [attr.aria-expanded]="quoteMenu()"
+                        [attr.aria-label]="'Acties voor ' + salesNumber(data.order)" (click)="quoteTrigger.focus({ preventScroll: true }); quoteMenu.set(true)">
+                  <app-icon name="more" [size]="22" />Acties
+                </button>
+              </div>
+            }
             <div class="sales-hero__badges">
               @if (isWebOrder()) {
                 <span class="website-request-pill">
@@ -1550,6 +1570,36 @@ export class SalesView {
   readonly revisions = signal<QuoteRevision[]>([]);
   readonly history = signal<QuoteEvent[]>([]);
   readonly desktop = inject(DesktopViewport);
+  private readonly injector = inject(Injector);
+  private readonly canvas = inject(DuoCanvas);
+  readonly closedQuote = computed(() => this.canvas.closed() && !this.desktop.active() && !this.isInvoice() && !this.isCreditNote());
+  private readonly quoteSlot = viewChild<ElementRef<HTMLElement>>('quoteSlot');
+  readonly quoteFitsRail = signal(false);
+  readonly quoteMenu = signal(false);
+  readonly quoteActions = computed<ContextMenuItem[]>(() => {
+    const items: ContextMenuItem[] = [
+      { id: 'back', label: 'Terug', iconName: 'chevron-left' },
+      { id: 'pdf', label: 'PDF instellen', iconName: 'pdf', disabled: this.downloading() },
+    ];
+    if (this.canCancel()) items.push({
+      id: 'cancel', label: this.cancelLabel(), iconName: 'close', danger: true, disabled: this.cancelling(),
+    });
+    return items;
+  });
+
+  pickQuoteAction(item: ContextMenuItem): void {
+    this.quoteMenu.set(false);
+    if (item.id === 'back') return this.goBack();
+    // Let the menu return focus to Acties before the next sheet captures its
+    // opener. Opening both on the same render put focus behind the new sheet.
+    const orderId = this.view()?.order.id;
+    afterNextRender(() => queueMicrotask(() => {
+      if (this.view()?.order.id !== orderId) return;
+      if (item.id === 'pdf' && !this.downloading()) this.downloadPdf();
+      if (item.id === 'cancel' && this.canCancel() && !this.cancelling()) this.openCancel();
+    }), { injector: this.injector });
+  }
+
   private readonly browserLocation = inject(Location);
 
   goBack(): void {
@@ -2239,6 +2289,21 @@ export class SalesView {
   }
 
   constructor() {
+    // Measure the usable lane again when WebKit settles its safe areas. Move the
+    // same button, keeping keyboard focus and the open menu during a resize.
+    afterRenderEffect(onCleanup => {
+      const slot = this.quoteSlot()?.nativeElement;
+      if (!slot) {
+        this.quoteMenu.set(false);
+        this.quoteFitsRail.set(false);
+        return;
+      }
+      const measure = () => this.quoteFitsRail.set(slot.getBoundingClientRect().height >= 44);
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(slot);
+      onCleanup(() => observer.disconnect());
+    });
     /* Lines name each product's unit ("16 bowls"); "stuks" until the list arrives. */
     void this.catalog.unitNames().catch(() => undefined);
     /* Another document in this screen (a link in the customer's price popup): the open customer sheet was the old one's. */
