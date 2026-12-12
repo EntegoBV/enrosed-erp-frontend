@@ -12,13 +12,14 @@ export const APP_START = {
   media: '/files/media?view=all&kind=IMAGE',
 } as const satisfies Record<AppManifest, string>;
 
+// Keep the initial links in index.html and the SPA's route changes in sync.
 const HEAD = {
-  staff: ['manifest', 'Enrosed ERP'],
-  partner: ['partner', 'Partnerportaal'],
-  mail: ['mail', 'Enrosed Mail'],
-  documents: ['documents', 'Enrosed Documenten'],
-  media: ['media', 'Enrosed Media'],
-} as const satisfies Record<AppManifest, readonly [string, string]>;
+  staff: ['manifest', 'Enrosed ERP', '/apple-touch-icon.png?v=2', '/icons/erp-512.png'],
+  partner: ['partner', 'Partnerportaal', '/icons/partner-180.png', '/icons/icon-512.png'],
+  mail: ['mail', 'Enrosed Mail', '/icons/mail-touch-180.png?v=2', '/icons/mail-192.png?v=2'],
+  documents: ['documents', 'Enrosed Documenten', '/icons/documents-180.png', '/icons/documents-192.png'],
+  media: ['media', 'Enrosed Media', '/icons/media-180.png', '/icons/media-192.png'],
+} as const satisfies Record<AppManifest, readonly [string, string, string, string]>;
 
 const LOCAL_ORIGIN = 'https://enrosed.invalid';
 
@@ -62,7 +63,7 @@ export function staffWorkspaceLoginPath(address: string): string {
 }
 
 export function useAppManifest(doc: Document, which: AppManifest): void {
-  const [file, name] = HEAD[which];
+  const [file, name, touchIcon, favicon] = HEAD[which];
   const link = doc.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   const href = '/' + file + '.webmanifest';
   // A standalone session keeps the identity of the icon that opened it.
@@ -78,9 +79,8 @@ export function useAppManifest(doc: Document, which: AppManifest): void {
     link.replaceWith(next);
   }
   doc.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', name);
-  const filesApp = which === 'documents' || which === 'media';
-  doc.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', filesApp ? '/icons/' + which + '-180.png' : which === 'mail' ? '/icons/mail-touch-180.png' : '/apple-touch-icon.png');
-  doc.querySelector('link[rel="icon"]')?.setAttribute('href', filesApp ? '/icons/' + which + '-192.png' : which === 'mail' ? '/icons/mail-192.png' : '/icons/icon-512.png');
+  doc.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', touchIcon);
+  doc.querySelector('link[rel="icon"]')?.setAttribute('href', favicon);
 }
 
 /** Match the active route on SPA navigations, after lazy workspaces have mounted or torn down. */

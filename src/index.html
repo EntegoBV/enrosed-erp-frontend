@@ -30,8 +30,8 @@
       if ((a == 466 && b == 678) || (a == 669 && b == 951)) document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute('content', 'black-translucent');
     })();
   </script>
-  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/icons/erp-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <script>
     (function () {
       // Install metadata must be available before Angular loads or redirects to sign-in.
@@ -64,8 +64,11 @@
         document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/icons/' + manifest + '-180.png');
         document.querySelector('link[rel="icon"]').setAttribute('href', '/icons/' + manifest + '-192.png');
       } else if (mail) {
-        document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/icons/mail-touch-180.png');
-        document.querySelector('link[rel="icon"]').setAttribute('href', '/icons/mail-192.png');
+        document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/icons/mail-touch-180.png?v=2');
+        document.querySelector('link[rel="icon"]').setAttribute('href', '/icons/mail-192.png?v=2');
+      } else if (manifest === 'partner') {
+        document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/icons/partner-180.png');
+        document.querySelector('link[rel="icon"]').setAttribute('href', '/icons/icon-512.png');
       }
     })();
   </script>

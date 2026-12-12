@@ -11,17 +11,17 @@
   "theme_color": "#ffffff",
   "icons": [
     {
-      "src": "/icons/mail-192.png",
+      "src": "/icons/mail-192.png?v=2",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/icons/mail-512.png",
+      "src": "/icons/mail-512.png?v=2",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/icons/mail-512-maskable.png",
+      "src": "/icons/mail-512-maskable.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -38,7 +38,7 @@
       "url": "/mail?nieuw=1",
       "icons": [
         {
-          "src": "/icons/mail-192.png",
+          "src": "/icons/mail-192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -50,7 +50,7 @@
       "url": "/mail/opvolgen",
       "icons": [
         {
-          "src": "/icons/mail-192.png",
+          "src": "/icons/mail-192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -62,7 +62,7 @@
       "url": "/mail/relaties",
       "icons": [
         {
-          "src": "/icons/mail-192.png",
+          "src": "/icons/mail-192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }

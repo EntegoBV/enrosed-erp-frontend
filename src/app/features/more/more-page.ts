@@ -202,8 +202,8 @@ export class MorePage {
   readonly nativeHost = inject(HostBridge).present;
   // A full document navigation lets Safari discover the correct manifest before bootstrap.
   readonly shortcuts = [
-    { name: 'ERP', href: APP_START.staff, icon: '/apple-touch-icon.png' },
-    { name: 'Mail', href: APP_START.mail, icon: '/icons/mail-touch-180.png' },
+    { name: 'ERP', href: APP_START.staff, icon: '/apple-touch-icon.png?v=2' },
+    { name: 'Mail', href: APP_START.mail, icon: '/icons/mail-touch-180.png?v=2' },
     { name: 'Documenten', href: APP_START.documents, icon: '/icons/documents-180.png' },
     { name: 'Media', href: APP_START.media, icon: '/icons/media-180.png' },
   ];

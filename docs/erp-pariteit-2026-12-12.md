@@ -214,3 +214,9 @@ Het gebouwde hoofdscript importeert twaalf vaste modules. De gegenereerde pagina
 | WebKit · Mail | 423 → 384 | 405 → 367 | 337 → 307 | 17 → 9 | 48 → 48 |
 
 Medianen in ms van drie afwisselende runs per versie met 45 ms gesimuleerde wachttijd per statisch bestand. Chrome 159 op 1440 × 940 en WebKit 27.2 op 669 × 951 met gesimuleerde zelfstandige modus. Eerste inhoud is de browsermeting FCP. Bruikbaar is het eerste animatieframe met een zichtbare taak of chatrij. Opnieuw openen gebeurt in dezelfde browsercontext. Verzoekonderschepping voor de vaste demoantwoorden beperkt de warme cache. *Hervatten is gesimuleerd met pageshow, visibilitychange en twee frames. Daaraan is geen snelheidsclaim verbonden. In elk profiel waren de voor- en nabeelden identiek.
+
+### Beginschermiconen · ERP en Mail
+
+- ERP gebruikt de originele roos en letters van public/logo.png op bordeaux. Mail houdt een lichte envelop op bordeaux. De bronontwerpen staan in tools/pwa-icons. De partnerapplicatie behoudt het oude pictogram. De logo’s in de interface blijven ongewijzigd.
+- Beide reeksen bevatten volledig dekkende RGB-PNG’s van 180, 192, 512 en 512 px met een veilige uitsnede. De uiterste lichte voorgrond ligt bij de maskeerbare varianten binnen 38,3% (ERP) en 35,3% (Mail) van de beeldbreedte vanaf het midden.
+- WebKit met een gesimuleerde zelfstandige start koos het verwachte manifest en touch-icoon voor Dashboard, Mail, Documenten en Media. De vier id’s, scopes en startadressen zijn identiek aan de basisversie. Het vervangen van een bestaand pictogram door iOS is hiermee niet aangetoond.
