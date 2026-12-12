@@ -59,6 +59,7 @@ import { PurchaseFirstInstalmentSheet } from './purchase-first-instalment-sheet'
 import { PurchaseArrivalSheet, arrivalText, orderArrival, orderDepartureDay } from './purchase-arrival-sheet';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { HybridActions } from '../../shared/hybrid-actions';
+import { PurchaseEditTools } from './purchase-edit-tools';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { PurchasePaymentPlanSheet } from './purchase-payment-plan-sheet';
 import { PaymentProofPicker } from '../../shared/payment-proof-picker';
@@ -187,13 +188,14 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
-            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
+            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
-      <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit">
+      <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit"
+           [purchaseWorkspace]="splitEditor()" [class.mpo-workspace]="splitEditor()">
         @let invalidCost = navigation.closed() && negativeExtra() && dirty();
         @let editTitle = navigation.closed() ? (invalidCost ? 'Kost onder nul' : 'Bewerken') : 'Container bewerken';
-        <app-ios-nav #editorNav [title]="nativeHost || (editorNav.condensed() && !invalidCost) ? containerName(data.order) : editTitle" [customLarge]="true" [backLabel]="hybrid() ? null : ''" backAriaLabel="Terug naar de container" (back)="goBack()"
+        <app-ios-nav #editorNav [title]="nativeHost || (editorNav.condensed() && !invalidCost && !splitEditor()) ? containerName(data.order) : editTitle" [customLarge]="true" [backLabel]="hybrid() || splitEditor() ? null : ''" backAriaLabel="Terug naar de container" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <ng-container trail>
             @if (navigation.closed()) {
@@ -205,7 +207,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <span class="mpo-saved" role="status">@if (saving()) { Opslaan… } @else { <span aria-hidden="true">✓</span> Opgeslagen }</span>
               }
             }
-            @if (!hybrid()) {
+            @if (!hybrid() && !splitEditor()) {
               <button class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
                       (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
             }
@@ -257,14 +259,19 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             }
           </section>
           <div below class="ios-subbar mpo-tabs">
-            <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes" [vertical]="navigation.vertical()"
+            <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes" [vertical]="splitEditor() || navigation.vertical()"
                            [options]="tabOptions()" [value]="phoneTab()" (changed)="setPhoneTab($any($event))" (click)="tabsClicked($event)" />
+            @if (splitEditor()) {
+              <ng-container [ngTemplateOutlet]="orderNotices" />
+            }
           </div>
         </app-ios-nav>
 
-        <div id="mpo-panes" class="mpo-panes">
-          <!-- ===== Overzicht ===== -->
-          <section class="mpo-pane" id="mpo-pane-overzicht" role="tabpanel" aria-label="Overzicht" [hidden]="phoneTab() !== 'overzicht'">
+        @if (splitEditor()) {
+          <app-purchase-edit-tools [section]="sectionTitle()" [dirty]="dirty()" [saving]="saving()" [invalid]="negativeExtra()"
+                                   [menu]="actionsOpen()" (back)="goBack()" (more)="actionsOpen.set(true)" (save)="save()" />
+        }
+        <ng-template #orderNotices>
             @if (isReceived()) {
               <div class="ios-banner ios-banner--info mpo-received" role="status">
                 @if (data.order.stockBooked === false) {
@@ -281,6 +288,12 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <span class="mpo-attention__body"><b>Actie vereist</b>@for (item of data.attention; track item) { <span>{{ item }}</span> }</span>
               </div>
             }
+        </ng-template>
+        <div id="mpo-panes" class="mpo-panes" [attr.tabindex]="splitEditor() ? 0 : null"
+             [attr.role]="splitEditor() ? 'region' : null" [attr.aria-labelledby]="splitEditor() ? 'editing-section' : null">
+          <!-- ===== Overzicht ===== -->
+          <section class="mpo-pane" id="mpo-pane-overzicht" role="tabpanel" aria-label="Overzicht" [hidden]="phoneTab() !== 'overzicht'">
+            @if (!splitEditor()) { <ng-container [ngTemplateOutlet]="orderNotices" /> }
             <!-- Web puts fields before reference information, in keyboard and visual order.
                  The native shell retains its original overview. Neither order depends on pose. -->
             <ng-template #costSummary>
@@ -289,7 +302,8 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             @if (nativeHost) { <ng-container [ngTemplateOutlet]="costSummary" /> }
 
             <div id="purchase-order-section" tabindex="-1">
-              @let hints = !navigation.closed() || orderHints();
+              @let compactFields = navigation.closed() || splitEditor();
+              @let hints = !compactFields || orderHints();
               <ng-template #supplierSummary>
                 <section class="ios-section" aria-labelledby="mpo-supplier-title">
                   <div class="ios-section__head"><h2 id="mpo-supplier-title">Leverancier</h2></div>
@@ -309,12 +323,12 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
               <section class="ios-section" aria-labelledby="mpo-order-title">
                 <div class="ios-section__head"><h2 id="mpo-order-title">{{ nativeHost ? 'Order' : 'Ordergegevens' }}</h2>
-                  @if (navigation.closed()) {
+                  @if (compactFields) {
                     <button type="button" class="mpo-disclose" [attr.aria-expanded]="hints" aria-label="Uitleg bij de ordervelden"
                             (click)="orderHints.set(!hints)">Uitleg <app-icon [name]="hints ? 'chevron-up' : 'chevron-down'" [size]="13" /></button>
                   }
                 </div>
-                <div class="ios-group">
+                <div class="ios-group mpo-order-fields" [class.mpo-paired-dates]="splitEditor() && isReceived() && !hints">
                   <label class="ios-cell mpo-field-row" for="po-number">
                     <span class="ios-cell__body"><span class="ios-cell__title">Ordernummer</span>
                       @if (numberLocked()) { <span class="ios-cell__sub mpo-wrap">{{ hints ? 'Ligt vast sinds de bestelling' : 'Vastgelegd' }}</span> }</span>
@@ -327,8 +341,8 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     <input class="mpo-input mpo-input--wide" id="po-alias" type="text" autocomplete="off" [ngModel]="data.order.alias"
                            (ngModelChange)="patch({ alias: $event })" placeholder="Bijv. voorjaar, kleurvariant…" />
                   </label>
-                  @if (navigation.closed()) { <h3 class="mpo-field-group">Planning en betaling</h3> }
-                  <div class="ios-cell mpo-field-row">
+                  @if (compactFields) { <h3 class="mpo-field-group">Planning en betaling</h3> }
+                  <div class="ios-cell mpo-field-row mpo-date-row">
                     <span class="ios-cell__body"><label class="ios-cell__title" for="po-date">Orderdatum</label></span>
                     <span class="mpo-date"><app-date-field fieldId="po-date" [value]="data.order.orderDate" (valueChange)="patch({ orderDate: $event })" /></span>
                   </div>
@@ -341,7 +355,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                       <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                     </button>
                   } @else {
-                    <div class="ios-cell mpo-field-row">
+                    <div class="ios-cell mpo-field-row mpo-date-row">
                       <span class="ios-cell__body"><label class="ios-cell__title" for="po-received">Ontvangen op</label>
                         @if (hints) { <span class="ios-cell__sub mpo-wrap">Corrigeer als de container op een andere dag binnenkwam</span> }</span>
                       <span class="mpo-date"><app-date-field fieldId="po-received" [value]="data.order.receivedOn ?? ''" (valueChange)="$event && patch({ receivedOn: $event })" /></span>
@@ -425,11 +439,11 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     </select><app-icon name="chevron-down" [size]="14" /></span>
                   </label>
                 </div>
-                @if (navigation.closed()) {
+                @if (compactFields) {
                   <button type="button" class="mpo-disclose" [attr.aria-expanded]="clearanceHints()" aria-controls="mpo-clearance-help"
                           (click)="clearanceHints.set(!clearanceHints())">Inklaring en btw <app-icon [name]="clearanceHints() ? 'chevron-up' : 'chevron-down'" [size]="13" /></button>
                 }
-                <p class="ios-section__foot" id="mpo-clearance-help" [hidden]="navigation.closed() && !clearanceHints()">Bepaalt de btw-aangifte. In Nederland klaart de fiscaal vertegenwoordiger in. Blijft daar en wordt daar verkocht (btw verlegd naar de klant): alleen de aankoop, rooster 81. Via Nederland naar ons in België: ook 86/55/59. Inklaring in België: 81 en de invoer-btw.</p>
+                <p class="ios-section__foot" id="mpo-clearance-help" [hidden]="compactFields && !clearanceHints()">Bepaalt de btw-aangifte. In Nederland klaart de fiscaal vertegenwoordiger in. Blijft daar en wordt daar verkocht (btw verlegd naar de klant): alleen de aankoop, rooster 81. Via Nederland naar ons in België: ook 86/55/59. Inklaring in België: 81 en de invoer-btw.</p>
               </section>
 
               <section class="ios-section" aria-labelledby="mpo-basis-title">
@@ -918,7 +932,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
           </section>
         </div>
 
-        <nav class="erp-workspace__mobile-actions mpo-savebar" [class.is-dirty]="dirty()" aria-label="Opslaan">
+        <nav class="erp-workspace__mobile-actions mpo-savebar" [class.is-dirty]="dirty()" [attr.aria-label]="splitEditor() ? 'Orderstatus en volgende stap' : 'Opslaan'">
           <!-- A hairline along the top edge on Producten: how full the container is while you compose it. -->
           @if (phoneTab() === 'producten' && !isDdp() && data.costing.containerFill; as fill) {
             <div class="dock-fill mpo-savebar__fill" role="meter" aria-label="Containervulling"
@@ -930,7 +944,18 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <span class="dock-fill__track"><i [style.width.%]="fill.fillPercent > 100 ? 100 : fill.fillPercent"></i></span>
             </div>
           }
-          @if (!navigation.closed()) {
+          @if (splitEditor()) {
+            @if (dirty()) {
+              <div id="order-change" class="po-change" role="status">
+                @if (negativeExtra()) {
+                  <button type="button" (click)="jumpToSection('purchase-costs-section')">Corrigeer de negatieve Enrosed kost bij Kosten ›</button>
+                } @else { {{ unsavedText() }} }
+              </div>
+            } @else if (editStep(); as step) {
+              <span class="po-next">Volgende stap</span>
+              <button class="btn po-step" type="button" aria-haspopup="dialog" [disabled]="saving()" (click)="runEditStep(step)">{{ editStepLabel(step) }}</button>
+            }
+          } @else if (!navigation.closed()) {
             <span class="mpo-savebar__state" role="status">
               @if (saving()) {
                 <strong>Opslaan…</strong><small>Even geduld</small>
@@ -1536,6 +1561,13 @@ export class PurchaseEditor {
     });
   });
   readonly nativeHost = inject(HostBridge).present;
+  private readonly canvas = inject(DuoCanvas);
+  readonly splitEditor = computed(() => !this.nativeHost && this.canvas.pose() === 'side');
+  readonly sectionTitle = computed(() => this.tabOptions().find(option => option.id === this.phoneTab())?.label ?? 'Overzicht');
+  private paneTop(): void {
+    const pane = this.phoneHost.nativeElement.querySelector<HTMLElement>('#mpo-panes');
+    if (pane) pane.scrollTop = 0;
+  }
   readonly location = inject(Location);
   private readonly phoneHost = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Focusing a phone tab never moves the page, also just before the bar sticks (the desk has no tabs: nothing to do). */
@@ -1543,16 +1575,18 @@ export class PurchaseEditor {
 
   /** Switches the tab in place: the URL follows without a history entry, a stuck bar stays stuck over the new pane's top. */
   setPhoneTab(tab: PhoneTab, { scroll = true }: { scroll?: boolean } = {}): void {
-    const stick = phoneStickPoint(this.phoneHost.nativeElement);
+    const stick = this.splitEditor() ? null : phoneStickPoint(this.phoneHost.nativeElement);
     const stuck = phoneTabsStuck(stick);
     this.phoneTab.set(tab);
     replaceTabInUrl(this.location, tab);
-    if (scroll) keepPhoneTabsStuck(stick, stuck);
+    if (scroll && this.splitEditor()) this.paneTop();
+    else if (scroll) keepPhoneTabsStuck(stick, stuck);
   }
 
   /** Tapping the tab that is already open, with the bar stuck, goes back to its top. */
   tabsClicked(event: Event): void {
     if (!tappedSelectedTab(event)) return;
+    if (this.splitEditor()) return this.paneTop();
     const stick = phoneStickPoint(this.phoneHost.nativeElement);
     if (phoneTabsStuck(stick)) scrollPhoneTabsTop(stick);
   }
@@ -1699,7 +1733,7 @@ export class PurchaseEditor {
     });
   });
 
-  readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly hybrid = this.canvas.hybrid;
   readonly hybridItems = computed<ContextMenuItem[]>(() => {
     const actions = this.actionsMenuItems();
     const dock = this.dirty() ? null : this.editStep();
@@ -1750,7 +1784,12 @@ export class PurchaseEditor {
       if (!scroll) return;
       requestAnimationFrame(() => {
         const target = document.getElementById(sectionId);
-        if (sectionId === rootSectionOf(tab) || sectionId === 'purchase-overview') scrollPhoneTabsTop(phoneStickPoint(this.phoneHost.nativeElement));
+        if (this.splitEditor()) {
+          const pane = this.phoneHost.nativeElement.querySelector<HTMLElement>('#mpo-panes');
+          if (pane && target && pane.contains(target) && sectionId !== rootSectionOf(tab)) {
+            pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+          } else this.paneTop();
+        } else if (sectionId === rootSectionOf(tab) || sectionId === 'purchase-overview') scrollPhoneTabsTop(phoneStickPoint(this.phoneHost.nativeElement));
         else target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         target?.focus({ preventScroll: true });
       });

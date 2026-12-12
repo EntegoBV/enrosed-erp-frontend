@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Directive, effect, inject, input, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { DuoCanvas, watchWindow } from '../../core/platform/duo-canvas';
 import { readSafeInsets, stripSide } from '../../core/platform/nav-rail';
@@ -20,6 +20,7 @@ export class PurchaseNavigation {
   private readonly canvas = inject(DuoCanvas);
   readonly closed = this.canvas.closed;
   readonly split = signal(false);
+  readonly workspace = input(false, { alias: 'purchaseWorkspace' });
   readonly vertical = signal(false);
   readonly inStrip = signal(false);
   readonly actions = signal(false);
@@ -37,6 +38,13 @@ export class PurchaseNavigation {
       const strip = stripSide(safe) === 'right';
       const folded = this.closed();
       const landscape = this.canvas.pose() === 'side';
+      if (landscape && this.workspace()) {
+        this.split.set(true);
+        this.vertical.set(false);
+        this.inStrip.set(strip && height - Math.max(height * .52, 220) - safe.bottom >= 208);
+        this.actions.set(false);
+        return;
+      }
       // Below the system cluster: 5 × 44 pt + 10 pt of tab insets. On
       // a closed Duo reserve a separate Back (44 + 8) before fitting More.
       const room = height * .48 - Math.max(16, safe.bottom) - 8;

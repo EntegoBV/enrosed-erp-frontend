@@ -1,0 +1,98 @@
+@use 'purchase-edit-fields';
+
+/* A single editor instance. Only the two scrolling regions change with the fold. */
+@media screen {
+  :root[data-duo-open='side']:not([data-host]) app-purchase-editor .mpo-phone--edit.mpo-workspace {
+    --fold-start: env(viewport-segment-right 0 0, var(--hinge-x));
+    --fold-end: env(viewport-segment-left 1 0, var(--hinge-x));
+    --order-edge: 12px;
+    --ios-inset: 12px;
+    --mpo-tabs-h: 0px;
+    display: grid;
+    grid-template-columns: calc(var(--fold-start) - var(--safe-l)) minmax(0, 1fr);
+    column-gap: max(0px, calc(var(--fold-end) - var(--fold-start)));
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-width: none; height: 100dvh; padding: var(--safe-t) 0 var(--safe-b);
+    margin: 0; overflow: clip; box-sizing: border-box;
+    > app-ios-nav, .mpo-panes {
+      display: block; min-width: 0; min-height: 0; margin: 0;
+      overflow: auto; overscroll-behavior: contain; scroll-padding-block: 10px 24px;
+      scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+    }
+    > app-ios-nav { grid-area: 1 / 1 / 3; }
+    .ios-nav, app-purchase-edit-tools {
+      display: flex; position: static; align-items: center; gap: 6px;
+      min-height: 50px; height: auto; padding: 3px 14px; margin: 0;
+    }
+    .ios-nav::before, .ios-large__sentinel, .ios-nav__lead, .ios-nav__trail, .mpo-tabs::before { display: none; }
+    .ios-nav__title, app-purchase-edit-tools h2 {
+      color: var(--ink); margin: 0; padding: 0; font-size: 17px; font-weight: 680; letter-spacing: -.025em;
+    }
+    .mpo-summary.mpo-summary--edit {
+      float: none; position: static; width: auto; max-height: none; overflow: visible;
+      margin: 0 12px; padding: 12px; gap: 4px; border-radius: 17px;
+      :is(button,a) { scroll-margin: 0; }
+    }
+    .mpo-summary__title, .mpo-summary__sub { text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+    .mpo-tabs {
+      position: static; width: auto; height: auto; margin: 12px 0 0; padding: 0 12px 12px;
+      background: none; box-shadow: none; border: 0;
+    }
+    .mpo-tabs .ios-seg {
+      display: grid; grid-auto-flow: row; grid-template-columns: minmax(0,1fr);
+      height: auto; padding: 4px; border-radius: 17px; background: var(--surface);
+      &::before { display: none; }
+      .ios-seg__opt {
+        display: flex; flex-direction: row; align-items: center; justify-content: flex-start;
+        padding: 0 12px; gap: 10px; height: 44px; font-size: 14px; color: var(--ink);
+        border-radius: 13px; font-weight: 550; letter-spacing: -.01em;
+        &[aria-selected=true] { background: var(--rose-soft); color: var(--rose-dark); font-weight: 680; }
+        &::after { content: ''; width: 7px; height: 7px; margin-left: auto;
+          border: solid currentColor; border-width: 1.5px 1.5px 0 0; opacity: .6; transform: rotate(45deg); }
+        .ios-seg__dot { position: static; }
+      }
+    }
+    .mpo-tabs .ios-banner { margin: 10px 0 0; padding: 10px 12px; font-size: 13px; line-height: 1.35; }
+    app-purchase-edit-tools {
+      grid-area: 1 / 2; justify-content: space-between; min-width: 0; flex-wrap: wrap;
+      .po-status { display: inline-flex; gap: 4px; align-items: center; color: var(--ink-2); font-size: 12px; font-weight: 550; }
+      .po-status.changed { color: var(--rose-dark); }
+      .po-tools { display: flex; align-items: center; border-radius: 22px; background: var(--surface); padding: 2px; }
+      button {
+        display: flex; flex-direction: column; justify-content: center; align-items: center;
+        background: none; border: 0; color: var(--ink); width: 44px; height: 44px;
+        border-radius: 22px; padding: 0; gap: 2px; font-size: 11px; font-weight: 620;
+        span { display: none; }
+        &:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+      }
+      button.po-save { color: white; background: var(--action); }
+      button:disabled { opacity: .48; }
+    }
+    &.mpo-in-strip app-purchase-edit-tools .po-tools {
+      flex-direction: column; position: fixed; z-index: 45;
+      right: calc((var(--safe-r) - 66px) / 2); bottom: calc(max(16px, var(--safe-b)) + 8px);
+      width: 66px; padding: 4px; gap: 4px; border-radius: 32px;
+      box-shadow: var(--glass-highlight), 0 3px 14px #23111c14;
+      background: var(--glass-sheen), var(--glass-bg-strong); backdrop-filter: var(--glass-filter);
+      button { width: 58px; height: 56px; border-radius: 28px; }
+      button span { display: block; }
+    }
+    .mpo-panes {
+      grid-area: 2 / 2 / 4; padding: 0 0 16px;
+      &:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: -3px; border-radius: 12px; }
+    }
+    .mpo-pane:not([hidden]) > :first-child { margin-top: 0; }
+    .mpo-savebar.erp-workspace__mobile-actions {
+      grid-area: 3 / 1; position: relative; inset: auto; width: auto; transform: none;
+      margin: 0; padding: 8px 12px; gap: 8px; align-items: center; min-height: 0;
+      background: var(--bg); border: none; justify-content: space-between; flex-wrap: wrap;
+      &:not(:has(> *)) { display: none; }
+      .po-change, .po-next { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+      .po-change button { background: none; border: none; min-height: 44px; color: var(--danger); text-align: left; }
+      .po-step { background: var(--rose-soft); color: var(--rose-dark); border: none; min-height: 44px; font-weight: 650; }
+      .dock-fill { position: static; display: grid; align-items: center; grid-template-columns: auto 1fr; gap: 8px; flex-basis: 100%; height: auto; }
+      .dock-fill__label { position: static; }
+      .dock-fill__track { border-radius: 3px; }
+    }
+  }
+}
