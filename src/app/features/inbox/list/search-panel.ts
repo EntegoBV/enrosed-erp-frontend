@@ -2,6 +2,9 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked,
 } from '@angular/core';
 import { saveBlob } from '../../../core/api/download';
+import { ChatApi, type ChatListQuery } from '../../../core/api/chat-api';
+import { RouterLink } from '@angular/router';
+import { KINDS } from '../mail-store';
 import { messageOf } from '../../../core/api/errors';
 import { InboxApi, type InboxAttachment } from '../../../core/api/inbox-api';
 import { DateField } from '../../../shared/date-field';
@@ -49,12 +52,16 @@ interface Tile {
   selector: 'app-mail-search-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, DateField],
+  imports: [MailIcon, DateField, RouterLink],
   styleUrl: './search-panel.scss',
   host: { '[class]': "'sp sp--' + part()" },
   template: `
     @switch (part()) {
       @case ('chips') {
+        @if (relationLabel(); as label) {
+          <button class="mu-chip" type="button" aria-pressed="true" [attr.aria-label]="label + ' niet meer als filter'"
+                  (click)="dropRelation()">{{ label }}<app-mail-icon name="close" [size]="14" /></button>
+        }
         <!-- What narrows the search stands first, each takes itself away: Claude's person, the period. -->
         @if (find.person(); as person) {
           <button class="mu-chip" type="button" aria-pressed="true" [attr.aria-label]="person + ' niet meer als filter'" (click)="dropPerson()">
@@ -75,6 +82,9 @@ interface Tile {
         }
         <button class="mu-chip" type="button" [attr.aria-pressed]="find.direction() === 'OUT'" (click)="toggleDirection('OUT')">Van mij</button>
         <button class="mu-chip" type="button" [attr.aria-pressed]="find.direction() === 'IN'" (click)="toggleDirection('IN')">Van hen</button>
+        @if (!place().automatic() && place().show() !== 'TO_ANSWER') {
+          <a class="mu-chip" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden' }" queryParamsHandling="merge" [replaceUrl]="true">Te beantwoorden</a>
+        }
         @if (find.files() && !find.period()) {
           <button class="mu-chip" type="button" aria-haspopup="true" [attr.aria-expanded]="find.choosing()" [attr.aria-pressed]="find.choosing()"
                   (click)="find.choosing.set(!find.choosing())">
@@ -82,6 +92,12 @@ interface Tile {
         }
       }
       @case ('top') {
+        @if (find.smart(); as intent) {
+          <div class="sp-understood">
+            <span>Slim zoeken@if (intent.words) { · <strong>{{ intent.words }}</strong>}</span>
+            <button type="button" (click)="place().literalSearch()">Zoek letterlijk</button>
+          </div>
+        }
         @if (find.choosing()) {
           <div class="sp-dates" role="group" aria-label="Periode">
             <button class="mu-chip" type="button" (click)="setMonth('this')">Deze maand</button>
@@ -105,7 +121,10 @@ interface Tile {
         }
       }
       @case ('files') {
-        @if (find.files() && (tiles().length || (find.filesOnly() && answered()))) {
+        @if (find.files() && busy() && !answered()) {
+          <p class="sp-none" role="status">Bestanden zoeken…</p>
+        }
+        @if (find.files() && (tiles().length || ((find.filesOnly() || hasMore()) && answered()))) {
           <section class="ml-group sp-files" aria-labelledby="sp-files-title" [attr.aria-busy]="busy()">
             <h2 class="ml-group__head" id="sp-files-title">Bestanden</h2>
             @for (t of tiles(); track t.file.id) {
@@ -123,15 +142,15 @@ interface Tile {
                 <button class="sp-tile__chat" type="button" [attr.aria-label]="'In chat tonen: ' + t.file.chatName" (click)="showInChat(t.file)">In chat tonen</button>
               </div>
             } @empty {
-              <p class="sp-none">Geen bestanden gevonden.
-                @if (find.asked() && place().searching()) {
+              <p class="sp-none">{{ hasMore() ? 'Nog geen overeenkomst op deze pagina.' : 'Geen bestanden gevonden.' }}
+                @if (!hasMore() && find.asked() && place().searching()) {
                   <!-- Fix round (F9): Claude's question found no files: the same question in the mails, one press. -->
                   <button class="sp-wider" type="button" (click)="wider()">Ook in berichten</button>
                 }</p>
             }
-            @if (!find.filesOnly() && total() > tiles().length) {
+            @if (!find.filesOnly() && (total() > tiles().length || hasMore())) {
               <div class="ml-more"><button class="mu-btn" type="button" (click)="setShow('FILES')">Alle bestanden</button></div>
-            } @else if (find.filesOnly() && cursor()) {
+            } @else if (find.filesOnly() && hasMore()) {
               <div class="ml-more">
                 @if (busy()) { <span class="ml-more__busy" role="status" aria-label="Meer bestanden laden"></span> }
                 @else { <button class="mu-btn" type="button" (click)="more()">Meer laden</button> }
@@ -149,6 +168,9 @@ export class SearchPanel {
 
   readonly find = inject(MailSearch);
   private readonly api = inject(MailSearchApi);
+  private readonly chats = inject(ChatApi);
+  readonly relationLabel = computed(() => this.place().kind() === 'ALL'
+    ? KINDS.find(kind => kind.id === this.find.relationship())?.label : null);
   private readonly inbox = inject(InboxApi);
   private readonly media = inject(MailMedia);
   private readonly ui = inject(Ui);
@@ -156,9 +178,16 @@ export class SearchPanel {
   /* ------------------------------------------------------------ the files (part 'files' asks; every part reads) */
 
   private readonly found = signal<FoundFile[]>([]);
-  readonly cursor = signal<string | null>(null);
+  private readonly cursor = signal<string | null>(null);
+  private readonly statusCursor = signal<string | null>(null);
+  private readonly eligible = signal<Set<string> | null>(null);
+  private readonly matches = computed(() => {
+    const keys = this.eligible();
+    return keys ? this.found().filter(file => keys.has(file.chatKey)) : this.found();
+  });
+  readonly hasMore = computed(() => !!this.cursor() || (!!this.statusCursor() && this.matches().length < this.found().length));
   readonly total = computed(() => this.find.fileTotal());
-  readonly busy = signal(false);
+  readonly busy = this.find.fileBusy;
   /** The question of the files in view has been answered (an empty answer then says so). */
   readonly answered = signal(false);
   readonly opening = signal<number | null>(null);
@@ -169,7 +198,7 @@ export class SearchPanel {
   readonly tiles = computed<Tile[]>(() => {
     const words = this.find.fileQuery(this.place().query()).q ?? '';
     const today = brusselsDay();
-    const files = this.find.filesOnly() ? this.found() : this.found().slice(0, TILES);
+    const files = this.find.filesOnly() ? this.matches() : this.matches().slice(0, TILES);
     return files.map((file) => {
       const kind = fileKind(file);
       const who = file.direction === 'OUT' ? 'Ik' : file.fromName || file.chatName;
@@ -222,31 +251,45 @@ export class SearchPanel {
       if (this.part() !== 'files') return;
       const files = this.find.files();
       const query = { ...this.find.fileQuery(this.place().query()), ...this.scope() };
+      const filter = this.statusQuery();
       const filesOnly = this.find.filesOnly();
       const searching = this.place().searching();
       untracked(() => {
-        clearTimeout(timer);
-        const key = JSON.stringify([query, filesOnly]);
+        const key = JSON.stringify([query, filesOnly, filter]);
         /* Words (or Claude's person or chat) ask for files; without words only the files view does (fix round, F8:
            the newest files of every chat). */
         const wordless = !query.q && !query.person && !query.chat;
         if (!files || (searching ? wordless && !filesOnly : !filesOnly)) {
+          clearTimeout(timer);
           this.version++;
           this.asked = '';
           this.found.set([]);
           this.cursor.set(null);
+          this.statusCursor.set(null);
+          this.eligible.set(null);
+          this.busy.set(false);
           this.find.fileTotal.set(0);
           this.answered.set(false);
           return;
         }
         if (key === this.asked) return;
-        timer = setTimeout(() => void this.load(query, filesOnly, key), this.asked ? SETTLE_MS : 0);
+        clearTimeout(timer);
+        this.version++;
+        this.found.set([]);
+        this.cursor.set(null);
+        this.statusCursor.set(null);
+        this.find.fileTotal.set(0);
+        this.answered.set(false);
+        this.busy.set(true);
+        const delay = this.asked ? SETTLE_MS : 0;
+        this.asked = key;
+        timer = setTimeout(() => void this.load(query, filesOnly, filter), delay);
       });
     });
     destroyRef.onDestroy(() => {
       clearTimeout(timer);
       this.version++;
-      if (this.part() === 'files') this.find.fileTotal.set(0);
+      if (this.part() === 'files') { this.find.fileTotal.set(0); this.busy.set(false); }
     });
   }
 
@@ -257,21 +300,35 @@ export class SearchPanel {
   private readonly scope = computed(() => {
     const place = this.place();
     const kind = place.kind();
-    return { mailboxId: place.mailboxId() ?? undefined, chatKind: kind === 'ALL' || kind === 'NOTIFICATIONS' ? undefined : kind };
+    return { mailboxId: place.mailboxId() ?? undefined,
+      chatKind: kind === 'ALL' ? this.find.relationship() ?? undefined : kind === 'NOTIFICATIONS' ? undefined : kind };
   });
 
-  private async load(query: ReturnType<MailSearch['fileQuery']>, filesOnly: boolean, key: string): Promise<void> {
+  // /files has no response status. Intersect the two authorised feeds by
+  // chat key, advancing both cursors explicitly rather than filtering page one.
+  private readonly statusQuery = computed<ChatListQuery | null>(() => {
+    const filter = this.place().show();
+    if (filter === 'ALL' || this.place().automatic()) return null;
+    const scope = this.scope();
+    return { scope: 'people', filter, kind: scope.chatKind ?? 'ALL', mailboxId: scope.mailboxId, limit: 100 };
+  });
+
+  private async load(query: ReturnType<MailSearch['fileQuery']>, filesOnly: boolean, filter: ChatListQuery | null): Promise<void> {
     const version = ++this.version;
-    this.asked = key;
     this.busy.set(true);
     try {
-      const page = await this.api.files({ ...query, limit: filesOnly ? PAGE : TILES });
+      const [page, statuses] = await Promise.all([
+        this.api.files({ ...query, limit: filesOnly || filter ? PAGE : TILES }),
+        filter ? this.chats.list(filter) : null,
+      ]);
       if (version !== this.version) return;
+      this.eligible.set(statuses ? new Set(statuses.items.map(row => row.key)) : null);
+      this.statusCursor.set(statuses?.nextCursor ?? null);
       this.found.set(page.items ?? []);
-      this.cursor.set(filesOnly ? page.nextCursor : null);
-      this.find.fileTotal.set(page.total ?? page.items?.length ?? 0);
+      this.cursor.set(page.nextCursor);
+      this.find.fileTotal.set(statuses ? this.matches().length : page.total ?? page.items?.length ?? 0);
       this.answered.set(true);
-      this.thumbsFor(page.items ?? []);
+      this.thumbsFor(this.matches());
     } catch (failure: unknown) {
       if (version !== this.version) return;
       /* The chats and mails still stand; the files say nothing this time (a later word asks again). */
@@ -287,16 +344,26 @@ export class SearchPanel {
 
   async more(): Promise<void> {
     const cursor = this.cursor();
-    if (!cursor || this.busy()) return;
+    const statusCursor = this.statusCursor();
+    const filter = this.statusQuery();
+    if (!this.hasMore() || this.busy()) return;
     const version = this.version;
     this.busy.set(true);
     try {
-      const page = await this.api.files({ ...this.find.fileQuery(this.place().query()), ...this.scope(), cursor, limit: PAGE });
+      const [page, statuses] = await Promise.all([
+        cursor ? this.api.files({ ...this.find.fileQuery(this.place().query()), ...this.scope(), cursor, limit: PAGE }) : null,
+        statusCursor && filter ? this.chats.list({ ...filter, cursor: statusCursor }) : null,
+      ]);
       if (version !== this.version) return;
-      this.found.update((before) => [...before, ...(page.items ?? []).filter((file) => !before.some((known) => known.id === file.id))]);
-      this.cursor.set(page.nextCursor);
-      this.thumbsFor(page.items ?? []);
+      const prior = new Set(this.matches().map(file => file.id));
+      if (statuses) this.eligible.set(new Set([...(this.eligible() ?? []), ...statuses.items.map(row => row.key)]));
+      this.statusCursor.set(statuses?.nextCursor ?? null);
+      if (page) this.found.update((before) => [...before, ...page.items.filter(file => !before.some(known => known.id === file.id))]);
+      this.cursor.set(page?.nextCursor ?? null);
+      if (filter) this.find.fileTotal.set(this.matches().length);
+      this.thumbsFor(this.matches().filter(file => !prior.has(file.id)));
     } catch (failure: unknown) {
+      if (version !== this.version) return;
       this.ui.toast(messageOf(failure, 'Meer bestanden konden niet worden geladen.'), 'err');
     } finally {
       if (version === this.version) this.busy.set(false);
@@ -317,7 +384,16 @@ export class SearchPanel {
   /* ------------------------------------------------------------ what the chips and tiles do */
 
   setShow(show: SearchShow): void {
+    if (show === 'ALL' && this.find.smart()?.words === '') {
+      this.place().literalSearch(true);
+      return;
+    }
     this.find.show.set(show);
+  }
+
+  dropRelation(): void {
+    this.find.relationship.set(null);
+    void this.place().reload();
   }
 
   toggleDirection(direction: 'IN' | 'OUT'): void {
@@ -333,7 +409,7 @@ export class SearchPanel {
     const words = place.query().trim();
     const person = this.find.person();
     const asked = this.find.asked();
-    this.find.show.set('ALL');
+    this.setShow('ALL');
     if (person && !words.toLowerCase().includes(person.toLowerCase())) {
       const field = `${words} ${person}`.trim();
       if (asked) this.find.asked.set({ field, words: asked.words });

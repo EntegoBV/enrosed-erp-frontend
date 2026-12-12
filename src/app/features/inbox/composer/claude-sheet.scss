@@ -47,7 +47,9 @@ app-claude-sheet .mcs__hint:focus { border-color: var(--em-c-accent); }
 app-claude-sheet .mcs__hint::placeholder { color: var(--em-c-muted); opacity: 1; }
 app-mail-app:not(.mail--desk) app-claude-sheet .mcs__hint { height: 44px; font-size: var(--em-fs-body); }
 app-claude-sheet .mcs__foot { display: flex; align-items: center; gap: var(--em-sp-12); }
-app-claude-sheet .mcs__rule { flex: 1; min-width: 0; margin: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-claude-sheet .mcs__rule { min-width: 0; margin: 0; color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-claude-sheet .mcs__foot .mcs__rule { flex: 1; }
+app-mail-app:not(.mail--desk) app-claude-sheet .mcs__chips .mu-chip { min-height: 42px; }
 app-claude-sheet .mcs__go { flex: none; }
 app-mail-app:not(.mail--desk) app-claude-sheet .mcs__go { min-height: 44px; }
 @media (hover: hover) {
@@ -78,6 +80,11 @@ app-mail-app .mx-sheet.is-tall app-claude-sheet .mcs__foot { margin-top: auto; }
   top: calc(var(--safe-t, 0px) + 16px); bottom: calc(var(--safe-b, 0px) + 16px); right: 0; left: 0 !important; width: min(600px, 100% - 32px) !important;
   max-height: none; margin: 0 auto; }
 :root[data-duo-open] app-mail-app.is-kb .mx-sheet[data-mode='dialog']:has(.mx-sheet__body app-claude-sheet) { bottom: 12px; }
+:root[data-duo-open] app-mail-app:not(.mail--desk) .mx-sheet[data-mode='dialog']:has(app-claude-sheet):not(:has(.mcs__hint--big)) {
+  height: fit-content;
+  max-height: calc(100% - var(--safe-t) - var(--safe-b) - 32px);
+  margin-block: auto;
+}
 :root[data-duo-open] .mx-sheet[data-mode='dialog'] app-claude-sheet.mcs { display: flex; flex-direction: column; min-height: 100%; }
 :root[data-duo-open] .mx-sheet[data-mode='dialog'] app-claude-sheet .mcs__foot { margin-top: auto; border-radius: 0 0 var(--em-r-card) var(--em-r-card); }
 app-claude-sheet .mcs__hint--big { flex: 1 0 auto; height: auto; min-height: calc(4 * var(--em-lh-body) + 20px); max-height: 50%; padding: 10px var(--em-sp-12);
@@ -85,3 +92,17 @@ app-claude-sheet .mcs__hint--big { flex: 1 0 auto; height: auto; min-height: cal
 /* ux2: under "ERP-gegevens", what the switch shares (the server's erpShared), small and soft */
 app-claude-sheet .mcs__shared { display: block; margin-top: 1px; font-size: 12px; line-height: 16px; opacity: .6; }
 app-claude-sheet .mcs__sw:has(.mcs__shared) { padding-block: 6px; }
+
+/* Suggestions remain readable in a narrow popover and scroll with the sheet. */
+app-claude-sheet .mcs__pending { padding-block: 20px; }
+app-claude-sheet .mcs__preview { min-width: 0; display: grid; gap: var(--em-sp-12); }
+app-claude-sheet .mcs__preview h3 { margin: 0; font-size: var(--em-fs-body); }
+app-claude-sheet .mcs__preview summary { cursor: pointer; color: var(--em-c-accent); }
+app-claude-sheet .mcs__text, app-claude-sheet .mcs__error, app-claude-sheet .mcs__rule { overflow-wrap: anywhere; }
+app-claude-sheet .mcs__text { user-select: text; -webkit-user-select: text; white-space: pre-wrap; line-height: 1.45; margin: 0; }
+app-claude-sheet .mcs__foot--preview { justify-content: space-between; flex-wrap: wrap; }
+app-mail-app:not(.mail--desk) app-claude-sheet .mu-btn { min-height: 44px; }
+app-claude-sheet .mcs__erp, app-claude-sheet .mcs__notice { padding: 0 12px; border-radius: var(--em-r-tint); background: var(--em-c-tile-on-theirs); }
+app-claude-sheet .mcs__erp summary { cursor: pointer; font-weight: var(--em-fw-semibold); line-height: 40px; }
+app-claude-sheet .mcs__erp app-ask-erp { margin: 8px 0 12px; }
+app-claude-sheet .mcs__notice { padding-block: 12px; margin: 0; }

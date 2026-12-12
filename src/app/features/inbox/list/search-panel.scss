@@ -60,3 +60,10 @@ app-mail-app.mail--desk .mu-chips:has(> app-mail-search-panel) { flex-wrap: wrap
 app-mail-search-panel .sp-wider { margin-left: var(--em-sp-8); padding: 0; border: 0; background: none; color: var(--em-c-accent-deep); cursor: pointer;
   font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
 @media (hover: hover) { app-mail-search-panel .sp-wider:hover { text-decoration: underline; } }
+
+app-mail-search-panel .sp-understood {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0 8px; padding: 0 14px; color: var(--em-c-ink2); font-size: 13px;
+  span { min-width: 0; overflow-wrap: anywhere; }
+  button { border: 0; padding: 0 2px; min-height: 44px; background: transparent; color: var(--em-c-accent-deep); font-weight: 650; cursor: pointer; }
+}

@@ -122,10 +122,19 @@
                       <button class="mb__reply" type="button" (click)="revealMail(reply.target)"><b>{{ reply.subject }}</b><span>{{ reply.words }}</span></button>
                     }
                     @if (mail?.doc; as doc) {
-                      <!-- A mail the ERP sent with a document: the document's tile (the whole mail is in its menu). -->
-                      <a class="mb__file mb__file--doc" [routerLink]="['/sales', doc.id]" title="Openen in het ERP">
-                        <span class="mb__file-mark is-pdf"><app-mail-icon name="pdf" [size]="22" /></span>
-                        <span class="mb__file-text"><b>{{ doc.title }}</b><small>PDF · In het ERP</small></span></a>
+                      <a class="mb__file mb__file--doc" [routerLink]="['/sales', doc.id]">
+                        <span class="mb__file-mark"><app-mail-icon name="quotes" [size]="22" /></span>
+                        <span class="mb__file-text">
+                          <b>{{ doc.title }}</b>
+                          @if (doc.status || doc.amount) {
+                            <small class="mb__doc-facts">
+                              @if (doc.status) { <span>{{ doc.status }}</span> }
+                              @if (doc.amount) { <span>{{ doc.amount }}</span> }
+                            </small>
+                          }
+                          <small class="mb__doc-open">Openen in ERP <app-mail-icon name="forward" [size]="12" /></small>
+                        </span>
+                      </a>
                     }
                     @if (mail && mail.photos.length) {
                       <div class="mb__photos" [attr.data-n]="mail.photos.length > 4 ? 4 : mail.photos.length">
@@ -141,9 +150,11 @@
                     @if (mail && mail.files.length) {
                       <ul class="mb__files" aria-label="Bijlagen">
                         @for (file of mail.files; track file.id) {
-                          <li><button class="mb__file" type="button" [disabled]="downloading() === file.id" [attr.title]="file.fileName" (click)="download(file)">
+                          @let details = fileMeta(file);
+                          <li><button class="mb__file" type="button" [disabled]="downloading() === file.id" [attr.title]="file.fileName"
+                                      [attr.aria-label]="file.fileName + ' downloaden · ' + details" (click)="download(file)">
                             <span class="mb__file-mark" [class.is-pdf]="isPdf(file)"><app-mail-icon [name]="isPdf(file) ? 'pdf' : 'file'" [size]="22" /></span>
-                            <span class="mb__file-text"><b>{{ cut(file.fileName) }}</b><small>{{ fileMeta(file) }}</small></span>
+                            <span class="mb__file-text"><b>{{ cut(file.fileName) }}</b><small>{{ details }}</small></span>
                             <app-mail-icon class="mb__file-get" name="download" [size]="20" /></button></li>
                         }
                       </ul>

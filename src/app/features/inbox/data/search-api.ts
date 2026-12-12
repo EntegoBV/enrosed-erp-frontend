@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { api } from '../../../core/api/api.config';
 import type { ChatFile, ChatKey, ChatListQuery, ChatPage } from '../../../core/api/chat-api';
 import { MailStore } from '../mail-store';
+import type { SearchIntent } from './search-intent';
 
 /*
  * Search with files and an AI ask (UX round after round 9, 2026-12-10; Emre: "Zoeken moet beter kunnen alsook mss AI
@@ -192,8 +193,15 @@ export class MailSearch {
   private readonly store = inject(MailStore);
   /** The server lists files across chats and takes a period for /chats (capability `files`). */
   readonly files = computed(() => this.store.summary()?.capabilities?.includes('files') ?? false);
-  /** Claude can turn a question into filters (capability `ai-search`, Claude on the server). */
-  readonly ai = computed(() => !!this.store.summary()?.aiAvailable && (this.store.summary()?.capabilities?.includes('ai-search') ?? false));
+  // The legacy endpoint can include matched contacts. Only offer the remote
+  // action if the server explicitly supports a query without mailbox context.
+  readonly ai = computed(() => !!this.store.summary()?.aiAvailable
+    && !!this.store.summary()?.capabilities?.includes('ai-search-query-only'));
+
+  readonly smart = signal<SearchIntent | null>(null);
+  readonly relationship = signal<SearchIntent['chatKind']>(null);
+  private manual: Pick<SearchIntent, 'show' | 'period' | 'direction'> | null = null;
+  private literal = false;
 
   readonly show = signal<SearchShow>('ALL');
   /** Van mij (OUT) / Van hen (IN). */
@@ -211,6 +219,7 @@ export class MailSearch {
   readonly choosing = signal(false);
   /** How many files the words find (the panel's last answer; 0 before one): the list's empty line waits on it. */
   readonly fileTotal = signal(0);
+  readonly fileBusy = signal(false);
 
   /** Anything narrows the search beyond its words. */
   readonly narrowed = computed(() => this.show() !== 'ALL' || this.direction() !== null || this.period() !== null || this.person() !== null || this.chat() !== null);
@@ -219,6 +228,10 @@ export class MailSearch {
 
   /** Everything back to a plain search (a cleared field, another place). */
   reset(): void {
+    this.smart.set(null);
+    this.manual = null;
+    this.relationship.set(null);
+    this.literal = false;
     this.show.set('ALL');
     this.direction.set(null);
     this.period.set(null);
@@ -227,6 +240,34 @@ export class MailSearch {
     this.note.set('');
     this.asked.set(null);
     this.choosing.set(false);
+  }
+
+  /** Restore only the filters the previous phrase supplied. Keep user edits. */
+  interpret(intent: SearchIntent | null, field: string): void {
+    const previous = this.smart();
+    const manual = this.manual;
+    if (previous && manual) {
+      if (this.show() === previous.show) this.show.set(manual.show);
+      if (this.period() === previous.period) this.period.set(manual.period);
+      if (this.direction() === previous.direction) this.direction.set(manual.direction);
+      this.asked.set(null);
+      this.relationship.set(null);
+    }
+    this.smart.set(null);
+    this.manual = null;
+    if (!intent || this.literal) return;
+    this.manual = { show: this.show(), period: this.period(), direction: this.direction() };
+    if (this.show() === 'ALL' || (this.show() === 'FILES' && intent.show !== 'ALL')) this.show.set(intent.show);
+    if (!this.period()) this.period.set(intent.period);
+    if (!this.direction()) this.direction.set(intent.direction);
+    this.relationship.set(intent.chatKind);
+    this.asked.set({ field, words: intent.words });
+    this.smart.set(intent);
+  }
+
+  useLiteral(): void {
+    this.interpret(null, '');
+    this.literal = true;
   }
 
   /** Claude's answer as chips; the words for the field come back (Claude's words, else the person, else the question). */
