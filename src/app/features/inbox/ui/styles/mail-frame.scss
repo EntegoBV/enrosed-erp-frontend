@@ -201,3 +201,29 @@ app-mail-app[data-hosted][data-panes='1'] { --mt-head-h: var(--safe-t); }
 app-mail-app[data-hosted][data-panes='1'] :is(.ml-head, .ml-title, .mt-head) { display: none; }
 /* Two panes: the header's buttons are the native bar's; Zoek in chat keeps its own (older, newer, close: release B1). */
 app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a):not(.mt-who, .mt-find button) { display: none; }
+
+/* Closed Hybrid keeps the list's native menu anchors and Mail's own bottom tabs.
+   Only the scroller next to an active command group needs room. On a device
+   with a tappable outer strip the shell already took that inset. */
+:root[data-duo-hybrid] app-mail-app[data-layout='stack']:not([data-hosted]) {
+  .mf-head:has(.mf-actions) + .mf-scroll {
+    margin-inline-end: var(--hybrid-lane);
+  }
+  .mf-actions .mu-disc {
+    width: 44px; height: 44px; touch-action: manipulation;
+    background: var(--glass-sheen), var(--glass-bg-strong);
+    box-shadow: var(--glass-highlight), 0 1px 4px #23041420;
+    &:focus-visible { outline-offset: -3px; }
+    &.is-on { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+    &:enabled:has([name='plus'], [name='compose']) { background: var(--em-c-accent); color: var(--em-c-on-accent); }
+  }
+  .mf-head:has(.mf-actions) {
+    .crm-head__room { display: none; }
+    .ms-title, .ml-drawer__title { text-align: center; flex: 1; }
+    .ml-drawer__title { opacity: 1; }
+    &.crm-head--card .crm-head__mid { opacity: 1; }
+    .ml-head__mid, .crm-head__mid { justify-items: start; padding-inline-start: 12px; }
+  }
+  app-mail-frame:is(.is-moving, .is-dragging, .is-releasing) .mf-actions { visibility: hidden; }
+  &:has(app-mail-frame > :not([inert]) .mf-head .mf-actions) app-mail-overlays { left: var(--safe-l); right: var(--safe-r); }
+}

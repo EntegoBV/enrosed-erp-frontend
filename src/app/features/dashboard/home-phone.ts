@@ -101,7 +101,7 @@ const MENU: ContextMenuItem[] = [
               <app-icon name="bell" [size]="20" />
               @if (bellCount) { <span class="home-phone__badge" aria-hidden="true">{{ bellCount > 9 ? '9+' : bellCount }}</span> }
             </button>
-            <button class="ios-circle" type="button" aria-label="Meer" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
+            <button data-rail-action="more" class="ios-circle" type="button" aria-label="Meer" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
           </span>
           <ng-container caption *ngTemplateOutlet="status" />
         </app-ios-nav>

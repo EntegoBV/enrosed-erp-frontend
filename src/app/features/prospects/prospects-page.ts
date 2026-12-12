@@ -23,7 +23,7 @@ const blankActivity = (): ActivityDraft => ({ channel: 'NOTE', type: 'NOTE', sta
   imports: [FormsModule, PageHeader, Skeleton, Sheet, DateField, TimeField],
   template: `
     <app-page-header title="Prospects" subtitle="Groothandels & contactopvolging">
-      <button class="btn btn--primary btn--sm" type="button" (click)="openEditor()">+ Nieuw</button>
+      <button data-rail-action="add" class="btn btn--primary btn--sm" type="button" (click)="openEditor()">+ Nieuw</button>
     </app-page-header>
     <div class="content prospect-page">
       <section class="card prospect-summary" aria-label="E-mails vandaag">

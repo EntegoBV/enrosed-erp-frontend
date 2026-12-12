@@ -32,7 +32,7 @@
     .fin-ios > app-finance-tabbar .ios-tabbar { --ios-tabbar-h: 64px; }
     .fin-ios > app-finance-tabbar .ios-tab { font-size: 10.5px; }
     .fin-phone-add::before { background: var(--rose-soft); }
-    .fin-phone-add { color: var(--rose-dark); }
+    :root:not([data-duo-hybrid]) & .fin-phone-add { color: var(--rose-dark); }
     /* the kit's segmented control under the large title: 12.5 px keeps 'Containers' whole at 375 */
     .fin-phone-seg .ios-seg__opt { padding: 0 4px; font-size: 12.5px; }
     /* container names and their terms wrap whole (the owner's rule: texts wrap, nothing ends in "…") */

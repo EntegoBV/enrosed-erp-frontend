@@ -57,7 +57,7 @@ const LIST_LIMIT = 1000;
           <app-icon name="plus" [size]="15" />Melding toevoegen</a>
         <button class="btn btn--primary btn--sm" type="button" [disabled]="!canInvoice()" (click)="openInvoice(false)">Factureren…</button>
       } @else {
-        <a class="btn btn--icon-mobile" aria-label="Melding toevoegen" [routerLink]="['/veilingverkopen/melding']" [queryParams]="newQuery()">
+        <a data-rail-action="add" class="btn btn--icon-mobile" aria-label="Melding toevoegen" [routerLink]="['/veilingverkopen/melding']" [queryParams]="newQuery()">
           <app-icon name="plus" [size]="20" /></a>
       }
     </app-page-header>

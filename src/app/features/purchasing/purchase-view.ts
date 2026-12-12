@@ -118,7 +118,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         @let actionRail = hybrid() || splitView();
         @if (splitView()) {
           <nav class="mpo-dock mpo-view-tools" aria-label="Containeracties">
-            <app-hybrid-actions title="Container" primary="edit" [attention]="true" [items]="hybridItems()" (pick)="hostAction($event)" />
+            <app-hybrid-actions title="Container" primary="edit" [items]="hybridItems()" (pick)="hostAction($event)" />
           </nav>
         }
         <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="actionRail ? null : ''" backAriaLabel="Terug" (back)="goBack()"

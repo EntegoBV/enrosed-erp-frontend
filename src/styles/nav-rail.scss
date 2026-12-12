@@ -1,3 +1,5 @@
+@use "hybrid-header";
+
 /* ==========================================================================
    The side rail (2026-10-29, the iPhone Duo follow-up; core/platform/nav-rail.ts decides, AI-CONTEXT "Side rail").
    iOS 27.1 apps on an iPhone Duo stand their tab bar in a strip on the side of the screen, under the status bar;
@@ -265,13 +267,14 @@
    where exposed, otherwise reserve only the actual button width. */
 :root[data-duo-hybrid] {
   --hybrid-width: 44px;
-  --hybrid-lane: var(--hybrid-width);
+  --hybrid-lane: 51px;
+  --hybrid-axis: calc(var(--safe-r) + 28px);
+  --hybrid-right: calc(var(--hybrid-axis) - var(--hybrid-width) / 2);
   &[data-hybrid-strip='right'] {
     --hybrid-lane: 0px;
     --hybrid-start: 52lvh;
     --hybrid-bottom: 14px;
     --hybrid-axis: calc(env(safe-area-inset-right, 0px) / 2);
-    --hybrid-right: calc(var(--hybrid-axis) - var(--hybrid-width) / 2);
     .shell--home > .tabbar { right: calc(var(--safe-r) + 10px); }
   }
 }

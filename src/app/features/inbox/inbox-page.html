@@ -79,14 +79,25 @@
       <!-- The head: close (beside, over) or back (a level of its own). On a level of its own the chat's name shows only
            once the card's own name has scrolled under the head (it would stand twice on the first screen). -->
       <header class="ml-drawer__head mf-head" [class.is-named]="!beside() && cardNameGone()">
-        <button class="mu-disc" type="button" [attr.aria-label]="beside() ? 'Relatiekaart sluiten' : 'Terug naar de chat'" (click)="closeCard()">
-          <app-mail-icon [name]="beside() ? 'close' : 'back'" [size]="beside() ? 20 : 24" /></button>
+        @if (layout.hybridActions()) {
+          <app-hybrid-actions class="mf-actions" title="Relatie" [items]="[{ id: 'back', label: 'Terug naar de chat' }]" (pick)="closeCard()">
+            @if (cardRef(); as card) {
+              @if (!card.error()) {
+                <button class="mu-disc" type="button" aria-label="Meer" aria-haspopup="menu" [disabled]="!card.card()" (click)="card.openMore($event)">
+                  <app-mail-icon name="more" /></button>
+              }
+            }
+          </app-hybrid-actions>
+        } @else {
+          <button class="mu-disc" type="button" [attr.aria-label]="beside() ? 'Relatiekaart sluiten' : 'Terug naar de chat'" (click)="closeCard()">
+            <app-mail-icon [name]="beside() ? 'close' : 'back'" [size]="beside() ? 20 : 24" /></button>
+        }
         <b class="ml-drawer__title">{{ beside() ? (who?.party ? 'Relatiekaart' : 'Onbekend adres') : chatTitle() }}</b>
       </header>
       <div class="mf-scroll ml-drawer__body" #drawerBody (scroll)="drawerScrolled($any($event.currentTarget))">
         @if (who?.party; as party) {
           @defer (on immediate) {
-            <app-crm-card mode="drawer" [type]="party.type" [id]="party.id" (closed)="closeCard()" (changed)="store.poll()"
+            <app-crm-card #relationCard mode="drawer" [type]="party.type" [id]="party.id" (closed)="closeCard()" (changed)="store.poll()"
                           [linkable]="true" [autoLinked]="chatView()?.detail()?.linkSource === 'AI'"
                           (relink)="chatView()?.pickMore('link')" (unlink)="chatView()?.unlink()" (unlinkAuto)="chatView()?.unlink(true)" />
           }

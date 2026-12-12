@@ -123,11 +123,11 @@ export interface PageHeaderParent {
             [class.appbar--tight]="!desktop.active() && fold() === 'none'">
       @if (!hidePhoneBack() && backControl(); as control) {
         @if (control.text) {
-          <button class="appbar__back ios-capsule ios-back" type="button" [attr.aria-label]="control.aria" (click)="back()">
+          <button data-rail-action="back" class="appbar__back ios-capsule ios-back" type="button" [attr.aria-label]="control.aria" (click)="back()">
             <app-icon name="chevron-left" [size]="22" />{{ control.text }}
           </button>
         } @else {
-          <button class="appbar__back ios-circle" type="button" [attr.aria-label]="control.aria" (click)="back()">
+          <button data-rail-action="back" class="appbar__back ios-circle" type="button" [attr.aria-label]="control.aria" (click)="back()">
             <app-icon name="chevron-left" [size]="22" />
           </button>
         }

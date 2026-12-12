@@ -76,7 +76,7 @@ const whole = (value: number) => value.toLocaleString('nl-BE');
   template: `
     <app-page-header [showBack]="true" backTo="/stock/inventaris" [showBell]="false" [title]="title()" [subtitle]="subtitle()">
       @if (view()) {
-        <button class="btn btn--sm inv-count__more" type="button" aria-label="Meer" (click)="openMenu($event)"><app-icon name="more" [size]="20" /></button>
+        <button data-rail-action="more" class="btn btn--sm inv-count__more" type="button" aria-label="Meer" (click)="openMenu($event)"><app-icon name="more" [size]="20" /></button>
       }
     </app-page-header>
 

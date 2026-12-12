@@ -365,5 +365,43 @@
       --sales-strip-bottom: calc(max(var(--safe-b), var(--sales-covered)) + 6px);
       --sales-strip-height: calc(var(--sales-visible) - var(--appbar-h) - 12px - max(0px, var(--safe-b) - var(--sales-covered)));
     }
+
+    /* A quotation in the web editor owns the entire rail. Keep the
+       document controls and the step arrows in one bounded stack. */
+    app-sales-editor.sales-closed-quote {
+      .appbar {
+        position: relative; z-index: 30;
+        padding-right: calc(8px + var(--sales-lane));
+      }
+      .sales-page.erp-workspace { scroll-padding-top: var(--safe-t); }
+      :is(#quote-setup, #order-lines, #quote-logistics, #quote-check, #quote-status) {
+        scroll-margin-top: calc(var(--safe-t) + 8px);
+      }
+      .workflow-nav.erp-workspace__section-nav {
+        grid-auto-flow: row;
+        grid-template-rows: auto auto minmax(44px, 1fr) auto;
+        .sales-editor-tools {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          /* Reserve both arrows and one full step even with a keyboard.
+             The controls can scroll independently on shorter screens. */
+          max-height: max(44px, calc(var(--sales-strip-height) - 145px));
+          overflow: hidden auto;
+          overscroll-behavior: contain;
+          padding-bottom: 4px;
+          border-bottom: 1px solid var(--line);
+          button { color: var(--ink); }
+          button:disabled { opacity: .55; cursor: wait; }
+          button:active { background: var(--rose-soft); }
+          app-icon { display: flex; }
+        }
+      }
+    }
+
+    /* Use the same clear area below the system cluster as the quote
+       detail. With a keyboard the existing inside lane takes over. */
+    &[data-side-strip='right'] app-sales-editor.sales-closed-quote:not(.sales-viewport-tight) {
+      --sales-strip-height: calc(100dvh - max(244px, 38lvh, var(--safe-t)) - var(--sales-strip-bottom));
+    }
   }
 }

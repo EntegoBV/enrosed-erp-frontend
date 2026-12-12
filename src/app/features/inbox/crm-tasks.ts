@@ -9,6 +9,7 @@ import type { InboxParty, InboxTask } from '../../core/api/inbox-api';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { HostPage } from '../../shared/host-page';
 import { Ui } from '../../shared/ui';
 import {
@@ -49,7 +50,7 @@ interface TaskForm { task: InboxTask | null; party: InboxParty | null; documentI
   selector: 'app-crm-tasks',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, MailCrmStyles, MailFrame, MailIcon, HostPage, CrmTaskSheet],
+  imports: [HybridActions, NgTemplateOutlet, MailCrmStyles, MailFrame, MailIcon, HostPage, CrmTaskSheet],
   templateUrl: './crm-tasks.html',
   styleUrl: './crm/crm-tasks.scss',
 })

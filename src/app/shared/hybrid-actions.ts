@@ -68,12 +68,6 @@ import { Icon } from './icon';
     button.primary::before { content: ''; position: absolute; z-index: -1; inset: 5px; background: var(--action); border-radius: 50%; }
     button:disabled { opacity: .46; }
     button:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: -3px; }
-    button:enabled:active { transform: scale(.9); }
-    @media (prefers-reduced-motion: no-preference) {
-      button { transition: transform .15s; }
-      button app-icon { animation: reveal .18s ease-out; }
-      @keyframes reveal { from { opacity: 0; transform: scale(.85); } }
-    }
     @media print { :host { display: none; } }
   `,
 })
@@ -81,16 +75,14 @@ export class HybridActions {
   readonly items = input.required<readonly ContextMenuItem[]>();
   readonly title = input('Acties');
   readonly primary = input('');
-  readonly attention = input(false);
   readonly limit = input(4);
   readonly pick = output<ContextMenuItem>();
   readonly anchor = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly menu = signal(false);
-  private readonly compact = signal(false);
   readonly direct = computed(() => {
     const all = this.items();
     const commands = all.filter(a => !a.danger);
-    const slots = this.compact() && !this.attention() ? Math.min(3, this.limit()) : this.limit();
+    const slots = this.limit();
     return commands.slice(0, slots - Number(commands.length < all.length || all.length > slots));
   });
   // Keep the command budget inclusive of Back, including while scrolling.
@@ -115,16 +107,6 @@ export class HybridActions {
         viewport.addEventListener('resize', fit, { signal: stop.signal });
         viewport.addEventListener('scroll', fit, { signal: stop.signal });
       }
-      let from = 0;
-      doc.addEventListener('scroll', () => {
-        if (this.menu() || this.anchor.matches(':has(:focus-visible)')) return;
-        const y = Math.max(0, doc.scrollingElement?.scrollTop ?? 0);
-        from = Math.min(from, doc.documentElement.scrollHeight - doc.documentElement.clientHeight);
-        if (y <= 1 || y < from - 10) this.compact.set(false);
-        else if (y > from + 16) this.compact.set(true);
-        else return;
-        from = y;
-      }, { signal: stop.signal, passive: true });
       destroy.onDestroy(() => stop.abort());
     });
   }

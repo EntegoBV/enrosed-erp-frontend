@@ -243,7 +243,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       }
 
       @if (hybridQuote()) {
-        <app-hybrid-actions [items]="quoteActions()" primary="edit" [attention]="true"
+        <app-hybrid-actions [items]="quoteActions()" primary="edit"
                             [title]="salesNumber(data.order)" (pick)="pickQuoteAction($event)" />
       } @else if (hybrid()) {
         <app-page-header [title]="salesNumber(data.order)" [large]="false" [hidePhoneBack]="true" [showBell]="false">

@@ -53,7 +53,7 @@ type PhoneSheet = 'menu' | 'horizon' | 'buffer' | 'how' | 'price' | 'pace' | 'pa
             @if (bellCount()) { <span class="an-badge" aria-hidden="true">{{ bellCount() > 9 ? '9+' : bellCount() }}</span> }
           </button>
           <button class="ios-circle" type="button" aria-label="Vernieuwen" [disabled]="state.sources.refreshing()" (click)="refresh()"><app-icon name="refresh" [size]="19" /></button>
-          <button class="ios-circle" type="button" aria-label="Meer acties" (click)="sheet.set('menu')"><app-icon name="more" [size]="20" /></button>
+          <button data-rail-action="more" class="ios-circle" type="button" aria-label="Meer acties" (click)="sheet.set('menu')"><app-icon name="more" [size]="20" /></button>
         </div>
       </app-ios-nav>
       <nav #chips class="ios-chips cf-phone__tabs" aria-label="Analyseonderdelen">

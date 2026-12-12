@@ -103,6 +103,8 @@ export class MailLayout {
   readonly rail: Signal<boolean> = computed(() => this.nav() === 'rail');
   /** One slot on the open Duo for the active reader's own actions. The native host supplies its own bars. */
   readonly sideRail = computed(() => this.state() === 'duo-side' && !this.hosted && !this.desktop.active());
+  /** Closed Hybrid in the web app. The native host already supplies its own header actions. */
+  readonly hybridActions = computed(() => this.canvas.hybrid() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
   readonly readerActions = signal<TemplateRef<unknown> | null>(null);
 
   /** What the mail frame on screen reports; null while the routed place shows no frame (between two places). */

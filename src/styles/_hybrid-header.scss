@@ -1,0 +1,56 @@
+/* Move the real header controls. Their routers, guards, menu anchors and
+   focus targets stay mounted when the user changes pose or preference.
+   Only screen-level actions opt in, never controls in rows or dialogs. */
+:root[data-duo-hybrid]:not([data-host]) {
+  --header-foot: calc(var(--safe-b) + 88px);
+  &[data-hybrid-strip='right'] {
+    --header-foot: calc(var(--safe-b) + 18px);
+    .shell:has(.fab:not(.fab--text), app-website-tabbar .ios-accessory) { --header-foot: calc(var(--safe-b) + 76px); }
+  }
+  .shell:not(.shell--bare) > .main:has([data-rail-action]) {
+    padding-right: calc(var(--safe-r) + var(--hybrid-lane));
+    :is(.appbar, .ios-nav)::before { right: calc(-1 * (var(--safe-r) + var(--hybrid-lane))); }
+  }
+
+  .shell :is(.appbar, .ios-nav) {
+    --add-space: 0px;
+    --more-space: 0px;
+    &:has([data-rail-action='add']) { --add-space: 50px; }
+    &:has([data-rail-action='more']) { --more-space: 50px; }
+    [data-rail-action] {
+      position: fixed;
+      z-index: 31;
+      inset: auto var(--hybrid-right) var(--header-foot) auto;
+      width: 44px; height: 44px; padding: 0; margin: 0;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 50%; border: 0; gap: 0;
+      font-size: 0; color: var(--ink);
+      background: var(--glass-sheen), var(--glass-bg-strong);
+      box-shadow: var(--glass-highlight), 0 1px 5px #23041420;
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      touch-action: manipulation;
+      &::before { display: none; }
+      &:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+      &:active { transform: none; }
+    }
+    [data-rail-action='back'] { bottom: calc(var(--header-foot) + var(--add-space) + var(--more-space)); }
+    [data-rail-action='more'] { bottom: calc(var(--header-foot) + var(--add-space)); }
+    [data-rail-action='add'] {
+      color: white; background: var(--action);
+      &:not(:has(app-icon))::after { content: '+'; font-size: 24px; font-weight: 450; }
+    }
+  }
+
+  /* Files and Website have their own accessory next to the bottom tabs. */
+  #files-workspace .files-phone:has(.ios-accessory) app-hybrid-actions { --hybrid-bottom: 80px; }
+  app-website-tabbar .ios-accessory {
+    left: auto; right: calc(var(--hybrid-axis) - 26px);
+    bottom: calc(var(--safe-b) + 14px); height: 52px; width: 52px;
+  }
+  &[data-hybrid-strip='right'] app-website-tabbar .ios-tabbar--with-accessory { right: calc(var(--safe-r) + 10px); }
+
+  /* The form's last-step CTA can replace a secondary command. Anchor
+     the rail to its first slot so PDF never moves between steps. */
+  app-sales-editor app-hybrid-actions .commands { height: 189px; }
+}

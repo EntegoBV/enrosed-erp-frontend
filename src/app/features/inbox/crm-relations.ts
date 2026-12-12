@@ -17,6 +17,7 @@ import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { HostPage, menuRows } from '../../shared/host-page';
 import { keyContext } from '../../shared/key-context';
 import { Ui } from '../../shared/ui';
@@ -89,7 +90,7 @@ const JOINED = [{ path: '/mail/relaties', below: true }] as const;
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'rememberList($event)', '(window:keydown)': 'onKey($event)' },
-  imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, InboxAvatar, CrmCard, CustomerSheet, ContactSheet, HostPage],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, InboxAvatar, CrmCard, CustomerSheet, ContactSheet, HostPage],
   templateUrl: './crm-relations.html',
   styleUrl: './crm/crm-relations.scss',
 })
@@ -115,7 +116,7 @@ export class CrmRelations {
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchinput');
   private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chips');
   /** The card on screen: the descriptors carry its actions and its menu. */
-  private readonly cardRef = viewChild(CrmCard);
+  readonly cardRef = viewChild(CrmCard);
 
   /** The relation in the address, bound by the router. */
   readonly kind = input<string | undefined>();

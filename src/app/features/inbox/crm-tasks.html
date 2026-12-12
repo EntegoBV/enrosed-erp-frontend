@@ -3,7 +3,7 @@
 @let me = owner() === 'ME';
 <!-- A full page of the frame (round 9): no list column; on one pane it is a place's root with the tab bar. -->
 <app-mail-frame open="main" span="full" [hostPage]="host()" (hostAction)="hostAction($event)">
-  <header mfMain class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
+  <header mfMain class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact() || layout.hybridActions()">
     @if (desk) {
       <div class="crm-head__row crm-page" [attr.data-cols]="two() ? 2 : 1">
         <h1 class="crm-head__title">Opvolgen</h1>
@@ -17,15 +17,28 @@
       </div>
     } @else {
       <div class="crm-head__row">
-        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openMenu($event)"><app-mail-icon name="more" /></button>
-        <span class="crm-head__mid" aria-hidden="true"><b>Opvolgen</b>@if (many()) { <small>{{ me ? 'Mijn taken' : 'Iedereen' }}</small> }</span>
-        <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuwe taak" (click)="add()"><app-mail-icon name="plus" /></button>
+        <ng-template #leading>
+          <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openMenu($event)"><app-mail-icon name="more" /></button>
+        </ng-template>
+        <ng-template #trailing>
+          <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuwe taak" (click)="add()"><app-mail-icon name="plus" /></button>
+        </ng-template>
+        @if (layout.hybridActions()) {
+          <app-hybrid-actions class="mf-actions" title="Opvolgen" [items]="[]">
+            <ng-container *ngTemplateOutlet="leading" />
+            <ng-container *ngTemplateOutlet="trailing" />
+          </app-hybrid-actions>
+        } @else {
+          <ng-container *ngTemplateOutlet="leading" />
+        }
+        <span class="crm-head__mid" [attr.aria-hidden]="layout.hybridActions() ? null : 'true'" [attr.role]="layout.hybridActions() ? 'heading' : null" [attr.aria-level]="layout.hybridActions() ? 1 : null"><b>Opvolgen</b>@if (many()) { <small>{{ me ? 'Mijn taken' : 'Iedereen' }}</small> }</span>
+        @if (!layout.hybridActions()) { <ng-container *ngTemplateOutlet="trailing" /> }
       </div>
     }
   </header>
 
   <div mfMain class="crm-scroll mf-scroll" #scroller [attr.aria-busy]="loading()">
-    @if (!desk && !compact() && !(layout.hosted && layout.panes() === 1)) { <h1 class="crm-title" #largetitle>Opvolgen</h1> }
+    @if (!desk && !layout.hybridActions() && !compact() && !(layout.hosted && layout.panes() === 1)) { <h1 class="crm-title" #largetitle>Opvolgen</h1> }
     @if (error(); as message) {
       <div class="mu-empty" role="alert"><b>Opvolgen kon niet worden geladen</b><span>{{ message }}</span>
         <button class="mu-btn" type="button" [disabled]="loading()" (click)="load()">Opnieuw</button></div>

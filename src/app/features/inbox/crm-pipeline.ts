@@ -7,6 +7,7 @@ import { messageOf } from '../../core/api/errors';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { HostPage } from '../../shared/host-page';
 import { STAGE_LABEL, dealAge, dealOld, relationLink } from './crm-model';
 import { CrmTaskSheet } from './crm-sheets';
@@ -67,7 +68,7 @@ const WAITING: readonly CrmStageCode[] = ['REQUEST', 'SENT', 'VIEWED', 'CHANGE']
   selector: 'app-crm-pipeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, HostPage, CrmTaskSheet],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, HostPage, CrmTaskSheet],
   templateUrl: './crm-pipeline.html',
   styleUrl: './crm/crm-pipeline.scss',
 })

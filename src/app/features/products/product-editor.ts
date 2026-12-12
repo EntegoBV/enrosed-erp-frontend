@@ -137,7 +137,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         }
         @if (hybridReady) {
           <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
-                            [attention]="workspaceDirty() || !!saveError()" (pick)="pickHybrid($event)">
+                            (pick)="pickHybrid($event)">
             <ng-container *ngTemplateOutlet="mobileTabs" />
           </app-hybrid-actions>
         }
