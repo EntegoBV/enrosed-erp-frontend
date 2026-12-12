@@ -101,8 +101,11 @@ export class MailLayout {
   readonly nav: Signal<'rail' | 'tabs' | 'none'> = computed(() => (this.hosted ? 'none' : this.state() === 'stack' || this.state() === 'duo-up' ? 'tabs' : 'rail'));
   /** A rail instead of a tab bar (data-nav 'rail'). */
   readonly rail: Signal<boolean> = computed(() => this.nav() === 'rail');
-  /** One slot on the open Duo for the active reader's own actions. The native host supplies its own bars. */
-  readonly sideRail = computed(() => this.state() === 'duo-side' && !this.hosted && !this.desktop.active());
+  /** One active reader slot: in the navigation on the open Duo, in the chat's own strip when folded.
+   * Keep the composer in the pane in both cases. The native host supplies its own bars. */
+  readonly landscapeRail = computed(() => this.state() === 'duo-side' && !this.hosted && !this.desktop.active());
+  readonly foldedRail = computed(() => this.canvas.closed() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
+  readonly sideRail = computed(() => this.landscapeRail() || this.foldedRail());
   /** Closed Hybrid in the web app. The native host already supplies its own header actions. */
   readonly hybridActions = computed(() => this.canvas.hybrid() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
   readonly readerActions = signal<TemplateRef<unknown> | null>(null);

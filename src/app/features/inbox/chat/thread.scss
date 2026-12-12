@@ -205,12 +205,12 @@ app-inbox-chat :is(.mt-empty, .mt-error) .mu-pill { height: auto; min-height: va
 /* ---- the jump button follows the launch button onto the open Duo's rail */
 app-inbox-chat .mt-jump { position: absolute; z-index: 2; right: 12px; bottom: calc(var(--mc-h, 56px) + 12px); }
 app-mail-nav .mt-jump { position: relative; --em-sz-jump: 44px; }
-:is(app-inbox-chat, app-mail-nav) .mt-jump { display: grid; place-items: center; width: var(--em-sz-jump);
+:is(app-inbox-chat, app-mail-nav, .ml-stripacts.is-folded) .mt-jump { display: grid; place-items: center; width: var(--em-sz-jump);
   height: var(--em-sz-jump); padding: 0; border-radius: 50%; color: var(--em-c-ink2); cursor: pointer; @include m-capsule;
   animation: mt-pop var(--em-t-quick) var(--em-ease); transition: transform var(--em-t-press) ease-out; }
 app-mail-app.mail--desk app-inbox-chat .mt-jump { right: max(var(--em-sz-column-pad), (100% - var(--em-sz-column-max)) / 2); }
-:is(app-inbox-chat, app-mail-nav) .mt-jump:active { transform: scale(var(--em-press-scale)); }
-:is(app-inbox-chat, app-mail-nav) .mt-jump__count { position: absolute; top: -6px; left: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--em-r-capsule);
+:is(app-inbox-chat, app-mail-nav, .ml-stripacts.is-folded) .mt-jump:active { transform: scale(var(--em-press-scale)); }
+:is(app-inbox-chat, app-mail-nav, .ml-stripacts.is-folded) .mt-jump__count { position: absolute; top: -6px; left: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--em-r-capsule);
   background: var(--em-c-accent); color: var(--em-c-on-accent); font: var(--em-fw-bold) var(--em-fs-caption)/20px var(--em-font); font-variant-numeric: tabular-nums;
   animation: mt-pop var(--em-t-quick) var(--em-ease); }
 @keyframes mt-pop { from { opacity: 0; transform: scale(.6); } }

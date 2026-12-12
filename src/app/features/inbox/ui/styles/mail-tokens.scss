@@ -250,7 +250,12 @@ app-mail-app {
   --em-c-hover: color-mix(in srgb, var(--ink) 5%, transparent);
   --em-c-pressed: color-mix(in srgb, var(--ink) 9%, transparent);
   --em-glass-fill: var(--material);
+  --em-glass-menu: var(--glass-menu);
   --em-glass-solid: var(--surface-2);
+  @media (prefers-reduced-transparency: reduce) { --em-glass-fill: var(--em-glass-solid); }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    --em-glass-fill: var(--em-glass-solid);
+  }
   /* WebKit can skip the blur over a scrolling pane. Keep text below the
      conversation title and filter menu from competing with their labels. */
   &:is([data-layout='duo-side'], .mail--desk) {

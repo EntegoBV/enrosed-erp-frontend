@@ -17,7 +17,7 @@ app-mail-app .mx-spot { position: absolute; pointer-events: none; box-shadow: 0 
 /* ---- a menu: glass (blurred element 3), 220 to 280 wide, radius 14; at its button, also on a phone */
 app-mail-app .mx-menu { position: absolute; left: 0; top: 0; z-index: 2; min-width: var(--em-sz-menu-min-width); max-width: 280px; max-height: calc(100% - 16px);
   padding: var(--em-sp-6) 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; outline: 0;
-  border: var(--em-glass-edge); border-radius: var(--em-r-menu); background: var(--em-glass-reading, var(--em-glass-fill));
+  border: var(--em-glass-edge); border-radius: var(--em-r-menu); background: var(--em-glass-menu);
   -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter); box-shadow: var(--em-sh-menu);
   opacity: 0; transform: scale(.96); transition: opacity var(--em-t-quick) var(--em-ease), transform var(--em-t-quick) var(--em-ease); }
 app-mail-app .mx-menu.is-placed { opacity: 1; transform: none; }
@@ -27,8 +27,9 @@ app-mail-app .mx-menu--sub { z-index: 3; }
 app-mail-app .mx-menu__item { position: relative; display: flex; align-items: center; gap: var(--em-sp-12); width: 100%; min-height: var(--em-sz-menu-item);
   padding: 0 14px; border: 0; background: transparent; color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
   text-align: left; cursor: pointer; outline: 0; }
-app-mail-app .mx-menu__item:focus-visible, app-mail-app .mx-menu__item:focus, app-mail-app .mx-menu__item.is-open { background: rgba(26, 22, 20, .06); }
-app-mail-app .mx-menu__item:active:not(:disabled) { background: rgba(26, 22, 20, .10); }
+app-mail-app .mx-menu__item:focus, app-mail-app .mx-menu__item.is-open { background: var(--em-c-pressed); }
+app-mail-app .mx-menu__item:focus-visible { outline: 2px solid var(--em-c-accent-deep); outline-offset: -3px; }
+app-mail-app .mx-menu__item:active:not(:disabled) { background: var(--em-c-pressed); }
 app-mail-app .mx-menu__item:disabled { color: var(--em-c-faint); cursor: default; }
 app-mail-app .mx-menu__item.is-danger { color: var(--em-c-danger); }
 app-mail-app .mx-menu__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -40,8 +41,8 @@ app-mail-app .mx-menu__tick { color: var(--em-c-accent-deep); }
 app-mail-app .mx-menu__item.is-danger .mx-menu__glyph { color: var(--em-c-danger); }
 app-mail-app .mx-menu__back { color: var(--em-c-ink2); font-weight: var(--em-fw-semibold); }
 app-mail-app .mx-menu__back .mi { width: 18px; height: 18px; }
-app-mail-app .mx-menu__sep { height: 1px; margin: var(--em-sp-6) 0; background: rgba(26, 22, 20, .08); }
-@media (hover: hover) { app-mail-app .mx-menu__item:not(:disabled):hover { background: rgba(26, 22, 20, .06); } }
+app-mail-app .mx-menu__sep { height: 1px; margin: var(--em-sp-6) 0; background: var(--em-c-hairline); }
+@media (hover: hover) { app-mail-app .mx-menu__item:not(:disabled,:active,:focus,.is-open):hover { background: var(--em-c-hover); } }
 
 /* ---- the touch tray: a 48 px capsule of up to five 40 px buttons above the lifted element (capsule paint: the menu is the blurred one) */
 app-mail-app .mx-tray { position: absolute; left: 0; top: 0; z-index: 2; display: flex; gap: var(--em-sp-4); height: 48px; padding: var(--em-sp-4); pointer-events: auto;

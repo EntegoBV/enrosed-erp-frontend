@@ -175,7 +175,7 @@
                       <p class="mb__fwd">{{ line }}@if (tail === 'fwd') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
                     }
                     @if (item.paragraphs.length) {
-                      <!-- The greeting line and the sign-off are soft parts, the bubble's muted ink; a name joined to its closing is kept whole (thread-model's bubbleParagraphs). -->
+                      <!-- The clamp recognises the sign-off by this marker. All words use the bubble's normal text style. -->
                       <div class="mb__text">@for (para of item.paragraphs; track $index; let last = $last) {<p>@for (part of para; track $index) {@if (part.url) {<a
                         [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft" [class.mb__keep]="part.keep">{{
                         part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>}</div>
@@ -217,8 +217,9 @@
                     }@if (globe && mail) {
                       <!-- ux2 (Emre 2026-12-10): a mail in neither Dutch nor English: the globe by the tick shows it in Dutch, again shows the
                            original; tinted when a Dutch reading is kept (no new call then). Not a pill (DECISIONS 4). -->
-                      <button class="mb__globe" type="button" [class.is-on]="globe === 'on'" [attr.aria-pressed]="dutchView(mail.mail).caption === 'dutch'"
-                              [attr.aria-label]="dutchView(mail.mail).caption === 'dutch' ? 'Origineel tonen' : 'In het Nederlands'"
+                      @let reading = caption === 'dutch' || caption === 'busy' || paired().has(mail.mail.id);
+                      <button class="mb__globe" type="button" [class.is-on]="globe === 'on'" [attr.aria-pressed]="reading"
+                              [attr.aria-label]="reading ? 'Origineel tonen' : 'Vertaal naar Nederlands'"
                               (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); flipDutch(mail.mail, $any($event.currentTarget).closest('.mb'))">
                         <app-mail-icon name="globe" [size]="14" /></button>
                     }</span>

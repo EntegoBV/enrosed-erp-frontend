@@ -123,7 +123,7 @@ body { font-kerning: normal; }
   box-shadow: 0 2px 5px color-mix(in srgb, var(--action) 18%, transparent), inset 0 1px #ffffff24;
 }
 .btn.btn--primary:hover, .wk-btn.wk-btn--primary:hover { background: var(--brand-deep); }
-.appbar::before, .wk-toolbar--sticky::before { background: var(--glass-sheen), var(--material); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); }
+.appbar::before, .wk-toolbar--sticky::before { background: var(--glass-sheen), var(--material); backdrop-filter: var(--glass-bar-filter); -webkit-backdrop-filter: var(--glass-bar-filter); }
 .appbar__title, .wk-toolbar__title { letter-spacing: -.025em; font-weight: 680; }
 .appbar__title-text { line-height: 1.25; }
 .appbar__large-title, .ios-large__title { letter-spacing: -.04em; font-weight: 740; }
@@ -204,9 +204,9 @@ body { font-kerning: normal; }
 }
 .wk-side .wk-side__brand app-brand-mark { filter: none; }
 .wk-side__brand::before { color: var(--nav-active); background: var(--nav-selected); }
-:where(.wk-popover, .tabbar-menu, .register-tools__saved-actions) { background: var(--material); }
+:where(.wk-popover, .tabbar-menu, .register-tools__saved-actions) { background: var(--glass-menu); }
 :root .wk-popover, :root .tabbar-menu, .shell .register-tools__saved-actions {
-  background: var(--glass-sheen), var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-sheen), var(--glass-menu); border: 1px solid var(--glass-edge);
   border-radius: 18px; -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
 }
@@ -214,7 +214,6 @@ body { font-kerning: normal; }
 .sheet { border: 1px solid var(--glass-edge); box-shadow: var(--glass-highlight), var(--sh-3); }
 @media (prefers-reduced-transparency:reduce) {
   .overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .sidebar, .wk-side { background: var(--surface); }
 }
 
 .workspace-strip { display: none; }
@@ -342,7 +341,7 @@ body { font-kerning: normal; }
     .sheet:has(.desk-actions) {
       width: min(440px, calc(100% - 20px)); margin-bottom: max(10px, var(--safe-b)); padding-bottom: 0;
       max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 30px); border-radius: 29px;
-      background: var(--glass-sheen), var(--glass-bg-strong);
+      background: var(--glass-sheen), var(--glass-menu);
       .sheet__body { padding: 0 9px 9px; }
       .sheet__head { padding-block: 4px; border: 0; }
       .sheet__foot:not(:empty) { padding: 8px; }
@@ -354,15 +353,12 @@ body { font-kerning: normal; }
     .sheet .ios-cell { min-height: 46px; }
   }
 }
-@media (prefers-reduced-transparency:reduce) {
-  .shell:not(.shell--bare) .sheet:has(.desk-actions) { background: var(--surface); }
-}
 
 /* Radio choices use the full row as their target. A narrow or split screen
    keeps a single reading column for long supplier names and amounts. */
 @media screen and (hover:none) {
   .shell:not(.shell--bare) .sheet.sheet--ios:has([role=radiogroup]) {
-    background: var(--glass-sheen), var(--glass-bg-strong);
+    background: var(--glass-sheen), var(--glass-menu);
     .ios-section { margin: 0 0 12px; }
     .ios-section__head { padding-inline: 18px; min-height: 29px; }
     .ios-group[role=radiogroup] {

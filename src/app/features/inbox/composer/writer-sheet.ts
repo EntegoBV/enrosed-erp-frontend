@@ -42,7 +42,7 @@ const LOW_PX = 300;
   encapsulation: ViewEncapsulation.None,
   styleUrl: './writer-sheet.scss',
   template: `
-    <div class="ws__scrim" aria-hidden="true" (pointerdown)="$event.preventDefault()" (click)="bar().closeSheet()"></div>
+    <div class="ws__scrim" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="bar().closeSheet()"></div>
     <div class="ws__ground" aria-hidden="true"></div>
     <div class="ws__head" [attr.aria-label]="bar().sheetTitle()" role="group" (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="up($event)">
       <span class="ws__grab" aria-hidden="true"></span>
@@ -55,10 +55,10 @@ const LOW_PX = 300;
       } @else {
         @let line = bar().subjectLine();
         <button class="ws__subj ws__subj--line" type="button" [class.is-empty]="line.empty" aria-label="Onderwerp wijzigen"
-                (pointerdown)="$event.stopPropagation(); $event.preventDefault()" (click)="bar().editSubject()">{{ line.text }}</button>
+                (pointerdown)="$event.stopPropagation()" (mousedown)="$event.preventDefault()" (click)="bar().editSubject()">{{ line.text }}</button>
       }
       @if (bar().subjectNote(); as note) { <span class="ws__note" role="status">{{ note }}</span> }
-      <button class="ws__close" type="button" aria-label="Sluiten" (pointerdown)="$event.preventDefault(); $event.stopPropagation()" (click)="bar().closeSheet()">
+      <button class="ws__close" type="button" aria-label="Sluiten" (pointerdown)="$event.stopPropagation()" (mousedown)="$event.preventDefault()" (click)="bar().closeSheet()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
     </div>
   `,

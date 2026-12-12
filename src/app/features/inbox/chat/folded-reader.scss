@@ -1,0 +1,76 @@
+/* A folded Duo gives us either the system's outer strip or just the app rectangle.
+   Keep the same controls beside the transcript in the latter; the header,
+   full reader and actual writing sheet always get the full available width. */
+:root[data-duo-closed] app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) {
+  --ml-chat-lane: 0px;
+  /* A menu or raised keyboard can move controls into the system cluster.
+     Use the full safe conversation width for both overlays. */
+  &:has(.ml-stripacts.is-folded) app-mail-overlays,
+  app-chat-composer.mc.is-sheet:has(> app-writer-sheet) {
+    left: var(--safe-l);
+    right: var(--safe-r);
+  }
+  .ml-stripacts.is-folded {
+    --ml-st-top: max(52lvh, var(--safe-t));
+    justify-content: flex-start;
+    .ml-si { flex: none; width: min(100%, 70px); height: 44px; gap: 1px; font-size: 10px; line-height: 12px; }
+    .ml-si:focus-visible { outline-offset: -2px; }
+    .ml-si__foot {
+      width: 100%; gap: 0; flex: 1 1 auto; min-height: 44px;
+      overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+    }
+    .mt-jump { position: relative; --em-sz-jump: 44px; }
+    .mt-jump__count { left: -2px; }
+    :is(.mt-jump, .mc__launch) { flex: none; margin-top: 5px; }
+    /* A short Safari window can have less than five hit targets left. */
+    @media (max-height: 590px) {
+      overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+    }
+  }
+  /* Neither the keyboard nor a floating sheet can leave the launch button
+     pinned above another view. Search keeps its close and Back in the header. */
+  &:is(.is-kb, :has(app-chat-composer.is-writer, app-chat-gallery)) .ml-stripacts.is-folded { display: none; }
+  &.is-kb .mf-chat:has(.mt-find) .mt-head__back { display: inline-grid; }
+  app-mail-frame:is(.is-moving, .is-dragging, .is-releasing) .ml-stripacts.is-folded { visibility: hidden; }
+
+  app-inbox-chat .mt {
+    > :is(.mt-scroll, .mt-foot) { right: var(--ml-chat-lane); }
+    /* Leave the real writer and cannot-reply foot measured by ChatScroller. */
+    &:has(> app-chat-composer.mc:not(.is-writer, .is-sheet)) > .mt-scroll {
+      --mc-h: var(--mt-bottom-inset, var(--safe-b));
+      --mt-edge: none;
+    }
+    .mt-thread {
+      --em-sz-column-pad: 8px; --em-sz-bubble-pad-x: 10px;
+      --em-sz-bubble-side-room: 16px; --em-sz-bubble-max-pct: 88%;
+    }
+    :is(.mb__name, .mb__subject, .mb__card-from, .mb__to[aria-expanded=true]) { white-space: normal; overflow-wrap: anywhere; }
+    /* A teammate's name can precede the time on outgoing mail. Give that
+       line its natural height instead of overlaying text, ticks or Lees meer. */
+    .mb--ours:not(.mb--note, .is-over-photo) {
+      .mb__space { display: none; }
+      .mb__meta {
+        position: static; white-space: normal; overflow-wrap: anywhere; margin-top: 2px;
+        justify-content: flex-end; text-align: end; flex-wrap: wrap;
+      }
+    }
+    .mb.is-over-photo .mb__meta { max-width: calc(100% - 20px); height: auto; min-height: 18px; white-space: normal; }
+    .mb__meta > * { flex: none; }
+  }
+  &.is-kb { --mt-bottom-inset: 0px; }
+}
+
+/* No exposed strip: only the chat needs a slim lane inside the app. */
+:root[data-duo-closed]:not([data-side-strip]) app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) {
+  --ml-chat-lane: 52px;
+  .ml-stripacts.is-folded {
+    display: flex; position: absolute; z-index: 6;
+    inset: calc(var(--mt-head-h) + 8px) 0 calc(var(--safe-b) + 8px) auto;
+    width: var(--ml-chat-lane); flex-direction: column; align-items: center;
+    .ml-si--archive span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  &:not(.is-kb) .mf-chat:has(.ml-stripacts.is-folded) :is(.mt-head__tools, .mt-head__back) { display: none; }
+  .mf-chat:has(.mt.has-quiet) .ml-stripacts.is-folded { top: calc(var(--mt-head-h) + 52px); }
+  &[data-front=main] app-mail-undo { right: calc(var(--safe-r) + var(--ml-chat-lane) + 4px); }
+  &.is-kb app-inbox-chat .mt { --ml-chat-lane: 0px; }
+}

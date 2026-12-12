@@ -1,7 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
@@ -99,7 +99,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   selector: 'app-inbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [HybridActions, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
   providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',

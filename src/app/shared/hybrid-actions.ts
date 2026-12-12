@@ -1,6 +1,6 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender,
-  computed, inject, input, output, signal,
+  computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import { ContextMenu, type ContextMenuItem } from './context-menu';
 import { Icon } from './icon';
@@ -30,13 +30,13 @@ import { Icon } from './icon';
           </button>
         }
         @if (extra().length) {
-          <button type="button" aria-label="Meer acties" title="Meer acties" aria-haspopup="dialog"
+          <button #more type="button" aria-label="Meer acties" title="Meer acties" [attr.aria-haspopup]="anchoredMenu() ? 'menu' : 'dialog'"
                   [attr.aria-expanded]="menu()" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
         }
       </div>
     </div>
     @if (menu() && extra().length) {
-      <app-context-menu [title]="title()" [items]="extra()" variant="ios"
+      <app-context-menu [trigger]="anchoredMenu() ? moreButton()?.nativeElement ?? null : null" [title]="title()" [items]="extra()" variant="ios"
                         (pick)="choose($event)" (closed)="menu.set(false)" />
     }
   `,
@@ -76,6 +76,8 @@ export class HybridActions {
   readonly title = input('Acties');
   readonly primary = input('');
   readonly limit = input(4);
+  readonly anchoredMenu = input(false);
+  readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('more');
   readonly pick = output<ContextMenuItem>();
   readonly anchor = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly menu = signal(false);

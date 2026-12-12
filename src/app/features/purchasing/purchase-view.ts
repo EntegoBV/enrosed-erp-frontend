@@ -118,7 +118,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         @let actionRail = hybrid() || splitView();
         @if (splitView()) {
           <nav class="mpo-dock mpo-view-tools" aria-label="Containeracties">
-            <app-hybrid-actions title="Container" primary="edit" [items]="hybridItems()" (pick)="hostAction($event)" />
+            <app-hybrid-actions title="Container" primary="edit" [anchoredMenu]="true" [items]="hybridItems()" (pick)="hostAction($event)" />
           </nav>
         }
         <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="actionRail ? null : ''" backAriaLabel="Terug" (back)="goBack()"
@@ -131,10 +131,10 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   <app-icon name="pencil" [size]="17" /><span>Bewerken</span>
                 </a>
                 <button class="ios-circle" type="button" aria-label="PDF downloaden" (click)="pdfOpen.set(true)"><app-icon name="pdf" [size]="19" /></button>
-                <button class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
+                <button #moreButton class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="menu" [attr.aria-expanded]="!!moreMenu()" (click)="moreMenu.set(moreButton)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
               </span>
             }
-            @if (hybrid()) { <app-hybrid-actions title="Container" primary="edit" [items]="hybridItems()" (pick)="hostAction($event)" /> }
+            @if (hybrid()) { <app-hybrid-actions title="Container" primary="edit" [anchoredMenu]="true" [items]="hybridItems()" (pick)="hostAction($event)" /> }
           </ng-container>
           <!-- The container at a glance: status, route, name, progress with its days and the two figures that matter. -->
           <section hero class="mpo-summary" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-title">
@@ -736,8 +736,8 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           (closed)="kostenPayee.set(null)" (add)="afterKostenSheet(recordPayment, $event)" (edit)="afterKostenSheet(showPayment, $event)"
           (download)="downloadDocument($event)" (invoiceFile)="openDocumentFile($event)" />
       }
-      @if (moreMenu()) {
-        <app-context-menu title="Container" variant="ios" cancelLabel="Annuleren" [items]="moreItems()" (pick)="pickMore($event)" (closed)="moreMenu.set(false)" />
+      @if (moreMenu(); as trigger) {
+        <app-context-menu title="Container" variant="ios" [trigger]="trigger" [items]="moreItems()" (pick)="pickMore($event)" (closed)="moreMenu.set(null)" />
       }
       @if (stepOpen(); as step) {
         <app-purchase-step-confirm-sheet [text]="stepText(step)" [tracking]="data.order.trackingReference ?? ''" [busy]="false"
@@ -1764,7 +1764,7 @@ export class PurchaseView {
 
   /* ---- the ⋯ menu ------------------------------------------------------- */
 
-  readonly moreMenu = signal(false);
+  readonly moreMenu = signal<HTMLButtonElement | null>(null);
   readonly timelineOpen = signal(false);
   readonly stepInfoOpen = signal(false);
   private readonly canvas = inject(DuoCanvas);
@@ -1794,7 +1794,7 @@ export class PurchaseView {
   });
 
   pickMore(item: ContextMenuItem): void {
-    this.moreMenu.set(false);
+    this.moreMenu.set(null);
     const id = this.view()?.order.id;
     if (id == null) return;
     if (item.id === 'step') {

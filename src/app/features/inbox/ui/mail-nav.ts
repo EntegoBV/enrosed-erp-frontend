@@ -23,7 +23,7 @@ import { MailIcon } from './mail-icon';
   encapsulation: ViewEncapsulation.None,
   imports: [RouterLink, MailIcon, NgTemplateOutlet],
   template: `
-    @let side = layout.sideRail();
+    @let side = layout.landscapeRail();
     <ng-template #preferences>
       @if (settings(); as place) {
         <a class="mn__item" [routerLink]="place.link" [class.is-on]="active() === 'settings'" [attr.aria-current]="active() === 'settings' ? 'page' : null"
