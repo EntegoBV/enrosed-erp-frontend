@@ -73,6 +73,19 @@ Het ERP-manifest stond eerst al in de HTML en aanmelding kon een module buiten h
 | Documenten | `/files/documents?view=all&kind=DOCUMENT` | `/files/documents/login` |
 | Media | `/files/media?view=all&kind=IMAGE` | `/files/media/login` |
 
-Open in Safari **Meer → App op dit toestel → Zet op beginscherm**. Kies de app en gebruik het deelmenu van Safari. Een oud pictogram dat meteen het ERP opent kan nog het ERP-startadres bevatten. Voeg dan de gewenste module opnieuw toe. Houd de bestaande ERP-app zelf intact.
+Open in Safari **Meer → App op dit toestel → Zet op beginscherm**. Kies de app en gebruik het deelmenu van Safari. De bestemming van eerder geïnstalleerde pictogrammen moet op het toestel worden gecontroleerd.
 
 De rest van de eerste matrix blijft van toepassing. Er is geen volledige regressiecontrole per rol of integratie uitgevoerd, geen testcode toegevoegd en geen testsuite gedraaid.
+
+## Duo en beginscherm · na ac63fd01
+
+De schermvergelijkingen gebruiken demogegevens. De afmetingen hieronder zijn CSS-pixels uit een browser met een gesimuleerde schermgrootte. De wijzigingen aan de schermen zitten in `7db4c1da` en `621fb439`. De laatste correctie op de hoogte van de chatrijen staat in dezelfde wijziging als deze notitie.
+
+| Workflow | Gecontroleerd | Resterende grens |
+| --- | --- | --- |
+| Dashboard en Verkoop, 669 × 951 | Eén balk. Te doen schuift 46 px omhoog. Filter Alleen acties geeft 8 van 16 offertes en na wissen weer 16. Websiteofferte geopend, gedraaid, dichtgevouwen en teruggegaan. De balk houdt ruimte vrij en neemt geen breedte over uit een lopende animatie. | Werkelijke positie van klok, batterij en aanraakbare rand op de Duo. |
+| Inkoop, bewerken en dossier | Ordergegevens staat boven de nacalculatie. De tab Producten, het aantal en de focus bleven behouden bij draaien en vouwen. In landschap staan dagboek en ontvangst links en documenten rechts. Ontvangstbevestiging geopend en geannuleerd. | Geen ontvangst of voorraadmutatie uitgevoerd. De scheiding volgt de schermsegmenten of de bestaande Duo-vouwpositie. |
+| Inkooporder exporteren | Smal zijpaneel met acties onder de tekst. Laatste optie en Sluiten bereikbaar. Inspectiedossier en interne calculatie met lokale demogegevens als PDF geopend of gedownload. | Geen verzending naar een leverancier. |
+| Mail, eerste weergave en hervatten | Een verouderde zichtbare hoogte van 863 op 951 px gesimuleerd. Direct en via Dashboard → Meer → Mail vult Mail vanaf de eerste gemeten weergave de beschikbare 951 px. Concept bleef bij draaien en verkleinen voor het toetsenbord behouden. | De afwijking in hoogte is nagebootst. Het moment waarop iOS de hoogte op het toestel doorgeeft is onbekend. |
+| Mail, eerste snelle scroll | WebKit 27.2 stelde de maat van zeven variabele chats uit. De lijst groeide van 1642 naar 1692 px bij de eerste scroll. Na vooraf opmaken van de mobiele rijen blijft de lijst 1692 px. Laatste chat eindigt op 879 px en tabs beginnen op 887 px. | Browser met aanraakschermemulatie, zonder fysieke onderrand. Controle op zeer lange mailboxen blijft open. |
+| ERP, Mail, Documenten en Media | Vier afzonderlijke startlinks en aanmeldpaden. Ingelogd in Chrome op TEST naar Dashboard na Mail. Lokale demo-aanmelding keerde terug naar elke gekozen module. Safari op de iOS-simulator bereikte de vier inlogpagina’s via directe links. | Installatie naast elkaar, koude start via een bestaand of nieuw pictogram en de fysieke Duo zijn afzonderlijke controles. |

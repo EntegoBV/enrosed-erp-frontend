@@ -81,6 +81,9 @@ app-mail-chat-list .ml-row { --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--m
    of a search keep their fixed one-line shape. (--ml-h stays the size a row is assumed to have before it is drawn.) */
 app-mail-chat-list .ml-rows:not(.is-found) > .ml-row { height: auto; min-height: var(--ml-h); grid-template-rows: 1fr var(--ml-l1) auto 1fr;
   padding-block: var(--ml-py); }
+/* WebKit otherwise replaces estimated heights on the first flick to the end.
+   Measure variable previews before scrolling so the last chat clears the tabs. */
+app-mail-app:not(.mail--desk) .ml-rows:not(.is-found) > .ml-row { content-visibility: visible; }
 app-mail-chat-list .ml-row::before { content: ''; position: absolute; inset: 1px 8px; border-radius: var(--em-r-tint); background: transparent;
   transition: background-color var(--em-t-quick) var(--em-ease); }
 app-mail-chat-list .ml-row::after { content: ''; position: absolute; left: calc(var(--ml-pad) + var(--ml-m) + var(--ml-gap)); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
