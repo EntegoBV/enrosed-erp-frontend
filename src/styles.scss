@@ -36,42 +36,55 @@ app-product-editor :is(.product-editor-dock__save, .product-editor-dock__view) {
 }
 
 :root {
-  --ink: #2a2426;
-  --ink-2: #50464a;
-  --muted: #71676a;
-  --muted-2: #918387;
-  --line: #e6dfda;
-  --line-strong: #cfc3bd;
-  --bg: #f7f5f0;
-  --surface: #fff;
-  --surface-2: #faf8f4;
+  --ink: #1a1614;
+  --ink-2: #4a423e;
+  /* 5.3:1 on white, 4.8:1 on --bg, 4.6:1 on the phone's #f2efeb: AA for the 11-13 px meta lines. */
+  --muted: #736a64;
+  --muted-2: #a9a099;
+  --line: #e9e3de;
+  --line-strong: #d8d0c9;
+  --bg: #f7f4f1;
+  --surface: #ffffff;
+  --surface-2: #fcfaf8;
 
-  --rose: #702e46;
-  --rose-dark: #512136;
-  --rose-mid: #a45b72;
-  --rose-soft: #f7ecf0;
-  --rose-line: #e7cbd4;
+  /* The accent colour: green unless another palette is chosen under Instellingen. */
+  --rose: #1f7a4d;
+  --rose-dark: #145c39;
+  --rose-mid: #3f9e6d;
+  --rose-soft: #e9f5ee;
+  --rose-line: #cbe6d7;
+  /* Backwards-compatible semantic alias used by newer shared components. */
   --accent: var(--rose);
-  --gold: #906a32;
-  --gold-soft: #faf2e3;
 
-  --ok: #246746;
-  --ok-soft: #e9f4ed;
-  --done-fill: #286a4a;
-  --done-ink: #c4edd3;
-  --warn: #995811;
-  --warn-soft: #fcf2df;
-  --danger: #ac332d;
-  --danger-soft: #fbecea;
+  --gold: #a8853f;
+  --gold-soft: #fbf4e6;
+
+  /* "Done" states (received, paid, on time) step aside into blue while the
+     accent is green, so Besteld and Ontvangen never wear the same colour;
+     every other palette hands them the classic green back. */
+  --ok: #1f5f8b;
+  --ok-soft: #e9f2f8;
+  --done-fill: #1f5f8b;
+  --done-ink: #b6dcf2;
+  --warn: #a85e10;
+  --warn-soft: #fdf3e4;
+  --danger: #b4342a;
+  --danger-soft: #fbedeb;
+
   --blue: #1f5f8b;
   --blue-soft: #e9f2f8;
 
-  --r-sm: 9px;
-  --r: 13px;
-  --r-lg: 20px;
-  --sh-1: 0 2px 6px rgb(52 38 38 / 4%);
-  --sh-2: 0 6px 22px rgb(52 38 38 / 8%);
-  --sh-3: 0 -4px 24px rgb(52 38 38 / 12%);
+  /* The logo normally needs no recolouring. */
+
+  /* iOS-flavoured chrome: generous corners, depth from soft shadow instead
+     of hard borders. */
+  --r-sm: 12px;
+  --r: 16px;
+  --r-lg: 24px;
+
+  --sh-1: 0 1px 2px rgb(26 22 20 / 5%), 0 6px 20px rgb(26 22 20 / 6%);
+  --sh-2: 0 2px 6px rgb(26 22 20 / 6%), 0 10px 24px rgb(26 22 20 / 8%);
+  --sh-3: 0 -4px 24px rgb(26 22 20 / 12%);
 
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
@@ -131,7 +144,9 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 .theme-green {
   --rose: #1f7a4d; --rose-dark: #145c39; --rose-mid: #3f9e6d; --rose-soft: #e9f5ee; --rose-line: #cbe6d7;
-  --ok: #1f5f8b; --ok-soft: #e9f2f8; --done-fill: #1f5f8b; --done-ink: #b6dcf2;
+}
+.theme-blue, .theme-plum, .theme-terracotta, .theme-brown, .theme-rose {
+  --ok: #1b7a4c; --ok-soft: #e8f5ee; --done-fill: #2e7d4f; --done-ink: #9fe0b4;
 }
 .theme-plum {
   --rose: #6f3c8f; --rose-dark: #532a6d; --rose-mid: #9a6cb7; --rose-soft: #f3ebf8; --rose-line: #ddcbe8;
@@ -554,7 +569,7 @@ a { color: var(--rose); }
 
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid rgb(255 255 255 / 70%);
   border-radius: var(--r);
   box-shadow: var(--sh-1);
   overflow: hidden;
@@ -648,7 +663,7 @@ a { color: var(--rose); }
   gap: 7px;
   min-height: 44px;
   padding: 10px 18px;
-  border-radius: var(--r-sm);
+  border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
@@ -759,7 +774,7 @@ a { color: var(--rose); }
   width: 100%;
   min-height: 46px;
   padding: 11px 14px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid rgb(26 22 20 / 10%);
   border-radius: var(--r-sm);
   background: var(--surface);
   /* 16px keeps iOS from zooming in on focus. */
@@ -769,7 +784,7 @@ a { color: var(--rose); }
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--rose-mid);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 14%, transparent);
+  box-shadow: 0 0 0 3px rgb(209 74 103 / 14%);
 }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--rose-mid) 55%, transparent);

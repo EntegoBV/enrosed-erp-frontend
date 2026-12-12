@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, HostListener, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject } from '@angular/core';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ContextMenu } from '../../shared/context-menu';
 import { Icon } from '../../shared/icon';
@@ -31,8 +31,6 @@ import { FilesUploadTray } from './files-upload-tray';
     '[attr.data-unsaved]': "c.trayHoldsWork() ? '' : null",
   },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  encapsulation: ViewEncapsulation.None,
-  styleUrl: '../../../styles/finance-files-navigation.scss',
   providers: [FilesController],
   imports: [
     FilesDesktop, FilesPhone, FilesUploadTray, FilesQuickLook, FilesFolderPicker, FilesLinkPicker, ContextMenu, Sheet, Icon,

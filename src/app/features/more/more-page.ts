@@ -1,15 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import { buildCode, buildIdOf } from '../../core/platform/fresh-build';
 import { Icon } from '../../shared/icon';
-import { matchesWords } from '../../shared/search-words';
 import { PageHeader } from '../../shared/page-header';
 import { THEMES, Theme } from '../../core/platform/theme';
 import { WorkQueue } from '../../core/api/work-queue';
 import {
-  NAV_DEVICE, NAV_GROUPS, NAV_HOME, NAV_WORKSPACES, groupCountKeys, meerItems, meerLabel, navItemIsNew, navItemVisible,
+  NAV_DEVICE, NAV_GROUPS, NAV_WORKSPACES, groupCountKeys, meerItems, meerLabel, navItemIsNew,
 } from '../../core/platform/nav-items';
 import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-items';
 
@@ -29,45 +28,21 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, PageHeader, Icon],
   template: `
-    <app-page-header title="Meer" subtitle="Alle onderdelen" />
+    <app-page-header title="Meer" [subtitle]="'Aangemeld als ' + (auth.username() ?? '')" />
 
     <div class="content more-content">
-      <label class="more-finder">
-        <app-icon name="search" [size]="19" />
-        <input type="search" #searchBox data-page-search aria-label="Zoek een onderdeel" placeholder="Zoek een onderdeel"
-               autocomplete="off" [value]="query()" (input)="query.set(searchBox.value)" />
-      </label>
-      @if (query().trim()) {
-        <section class="ios-section more-results" aria-labelledby="meer-resultaten">
-          <div class="ios-section__head"><h2 id="meer-resultaten" aria-live="polite">{{ results().length }} {{ results().length === 1 ? 'resultaat' : 'resultaten' }}</h2></div>
-          @if (results().length) {
-            <nav class="ios-group" aria-labelledby="meer-resultaten">
-              @for (result of results(); track result.item.id) {
-                <a class="ios-cell" [routerLink]="result.item.link" [queryParams]="result.item.query ?? null">
-                  <app-icon class="more-result-icon" [name]="result.item.icon" [size]="18" />
-                  <span class="ios-cell__body">
-                    <span class="ios-cell__title">{{ titleOf(result.item) }}</span>
-                    <span class="ios-cell__sub">{{ result.group }}</span>
-                  </span>
-                  @if (countOf(result.item.countKey); as n) { <span class="ios-count">{{ n }}</span> }
-                  <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                </a>
-              }
-            </nav>
-          } @else {
-            <button type="button" class="more-reset" (click)="query.set(''); searchBox.focus()">Toon alle onderdelen</button>
-          }
-        </section>
-      } @else {
-      <section class="ios-section more-doors" aria-labelledby="meer-snel">
-        <div class="ios-section__head"><h2 id="meer-snel">Werkruimtes</h2></div>
-        <nav class="more-doors__grid" aria-labelledby="meer-snel">
+      <section class="ios-section" aria-labelledby="meer-snel">
+        <div class="ios-section__head"><h2 id="meer-snel">Snel naar</h2></div>
+        <nav class="ios-group ios-group--icons" aria-labelledby="meer-snel">
           @for (item of workspaces; track item.id) {
-            <a class="more-door" [routerLink]="item.link" [class.more-door--mail]="item.id === 'mail'">
-              <app-icon class="more-door__icon" [name]="item.icon" [size]="21" />
+            <a class="ios-cell" [routerLink]="item.link">
+              <span [class]="'ios-tile tone-' + item.tone"><app-icon [name]="item.icon" [size]="18" /></span>
+              <span class="ios-cell__body">
+                <span class="ios-cell__title">{{ item.label }}</span>
+                <span class="ios-cell__sub">{{ item.hint }}</span>
+              </span>
               @if (countOf(item.countKey); as n) { <span class="ios-count">{{ n }}</span> }
-              <span class="more-door__name">{{ item.label }}</span>
-              <app-icon class="more-door__arrow" name="arrow-out" [size]="14" />
+              <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
             </a>
           }
         </nav>
@@ -76,8 +51,8 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
       <!-- One disclosure per domain, one open at a time: the menu stays one
            screen tall, and every drawer of the old settings page lives where
            you would look for it. Sidebar order (N27). -->
-      <section class="ios-section more-departments" aria-labelledby="meer-werkruimtes">
-        <div class="ios-section__head"><h2 id="meer-werkruimtes">Afdelingen</h2></div>
+      <section class="ios-section" aria-labelledby="meer-werkruimtes">
+        <div class="ios-section__head"><h2 id="meer-werkruimtes">Werkruimtes</h2></div>
         <div class="ios-group ios-group--icons">
           @for (group of groups; track group.id) {
             <details class="ios-disclosure" name="meer-groepen">
@@ -85,6 +60,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
                 <span [class]="'ios-tile tone-' + group.tone"><app-icon [name]="group.meerIcon ?? group.icon" [size]="18" /></span>
                 <span class="ios-cell__body">
                   <span class="ios-cell__title ios-cell__title--strong">{{ group.label }}</span>
+                  <span class="ios-cell__sub">{{ group.hint }}</span>
                 </span>
                 @if (groupCount(group); as n) {
                   <span class="ios-count" [attr.aria-label]="countLabel(group, n)">{{ n }}</span>
@@ -111,7 +87,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
         </div>
       </section>
 
-      <section class="ios-section more-device" aria-labelledby="meer-toestel">
+      <section class="ios-section" aria-labelledby="meer-toestel">
         <div class="ios-section__head"><h2 id="meer-toestel">App op dit toestel</h2></div>
         <div class="ios-group ios-group--icons">
           @for (item of device; track item.id) {
@@ -145,7 +121,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
         </div>
       </section>
 
-      <section class="ios-section more-signout">
+      <section class="ios-section">
         <div class="ios-group">
           <button class="ios-cell ios-cell--danger" type="button" (click)="logout()">Afmelden</button>
         </div>
@@ -153,74 +129,18 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
              in the native shell every tab is its own web view that loads on its own, so it is the Meer tab's build only (another tab may be older). -->
         <p class="ios-section__foot">Aangemeld als {{ auth.username() }}@if (build) { · {{ build }} }</p>
       </section>
-      }
     </div>
   `,
   styles: `
     :host { display: block; min-width: 0; }
-    .more-content {
-      --ios-inset: 0px;
-      display: grid;
-      min-width: 0;
-      width: 100%;
-      max-width: 1040px;
-      align-content: start;
-      gap: 20px;
-      padding-inline: 16px;
-      margin-inline: auto;
-    }
-    .more-content .ios-section { min-width: 0; margin: 0; }
-    .more-content .ios-section__head { margin: 0 0 8px; padding: 0; }
-    .more-content .ios-section__head h2 { color: var(--ink-2); font-size: 14px; font-weight: 680; line-height: 1.35; letter-spacing: 0; text-transform: none; }
-    .more-content .ios-group { margin: 0; border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
-    .more-content .ios-cell, .more-content summary { min-height: 48px; }
-    .more-content .ios-tile { color: var(--rose-dark); background: var(--rose-soft); border-radius: 8px; }
-    .more-finder {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      min-height: 48px;
-      padding: 0 14px;
-      border: 1px solid var(--line-strong);
-      border-radius: 10px;
-      background: var(--surface);
-      color: var(--muted);
-    }
-    .more-finder:focus-within { outline: 2px solid var(--rose); outline-offset: 1px; }
-    .more-finder input { width: 100%; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; }
-    .more-doors__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .more-door {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      grid-template-rows: auto 1fr;
-      align-items: center;
-      gap: 12px 4px;
-      min-width: 0;
-      padding: 12px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: var(--surface);
-      color: var(--ink);
-      text-decoration: none;
-    }
-    .more-door--mail { border-color: var(--rose); background: var(--rose); color: #fff; }
-    .more-door__icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--surface-2); color: var(--rose-dark); }
-    .more-door--mail .more-door__icon { background: rgb(255 255 255 / 15%); color: white; }
-    .more-door__name { align-self: end; grid-column: 1; font-size: 14px; font-weight: 680; line-height: 1.25; overflow-wrap: anywhere; }
-    .more-door__arrow { align-self: end; color: var(--muted); }
-    .more-door--mail .more-door__arrow { color: #f0dfc0; }
-    .more-door:is(:hover, :focus-visible) { border-color: var(--rose); box-shadow: 0 2px 6px rgb(70 38 46 / 12%); }
-    .more-door:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
-    .more-result-icon { margin-inline-end: 8px; color: var(--rose-dark); }
-    .more-reset { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--rose-dark); font: inherit; cursor: pointer; }
-    @media (min-width: 680px) {
-      .more-content { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; gap: 18px 22px; padding-inline: 24px; }
-      .more-finder, .more-doors, .more-results { grid-column: 1 / -1; }
-      .more-doors__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .more-departments { grid-row: span 2; }
-      .more-device, .more-signout { grid-column: 2; }
-    }
+    /* From 800 px (the sideways iPhone Duo at 951, an upright iPad) the header follows this page's 640 column
+       (--page-col, read by styles/shell.scss and styles.scss). Not from 600: at 669 every other page's column is wider
+       than the screen, so the title stays at the phone's 20 px and nothing jumps on the push to Instellingen; there
+       the shell's column rule outranks .more-content's cap and the groups take the screen like Instellingen's. */
+    @media (min-width: 800px) and (max-width: 1023.98px) and (hover: none) { :host { --page-col: 640px; } }
+    /* The kit's groups carry their own inset; the content gives them the width. */
+    .more-content { max-width: 640px; padding-inline: 0; }
+    @media (min-width: 1024px), (min-width: 680px) and (hover: hover) { .more-content { --ios-inset: 0px; } }
     .ios-tile { flex: none; }
     .ios-cell__title .wk-pill { margin-left: 6px; }
     .ios-disclosure > summary .ios-count { margin-left: 4px; }
@@ -228,7 +148,7 @@ import type { NavCountKey, NavGroup, NavItem } from '../../core/platform/nav-ite
     /* Every help line stays whole (no figure or word cut at 360): Meer is a menu, a third line is fine. */
     .ios-cell__sub { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
     .ios-cell__title { overflow: visible; white-space: normal; }
-    .more-theme__row { display: flex; flex-wrap: wrap; padding: 0 8px 8px; }
+    .more-theme__row { display: flex; justify-content: space-between; padding: 0 10px 8px 52px; }
     /* The wide phone: six 44 px swatches a hand's width apart, left under the cell text, not spread over 546 px. */
     @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { .more-theme__row { justify-content: flex-start; gap: 8px; } }
     .more-theme__swatch { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
@@ -256,22 +176,6 @@ export class MorePage {
   readonly workspaces = NAV_WORKSPACES;
   readonly groups = NAV_GROUPS;
   readonly device = NAV_DEVICE;
-
-  readonly query = signal('');
-  readonly results = computed(() => {
-    const needle = this.query().trim().toLocaleLowerCase('nl');
-    if (!needle) return [];
-    const username = this.auth.user()?.username ?? null;
-    const sections = [
-      { label: 'Werkruimtes', items: [NAV_HOME, ...this.workspaces] },
-      ...this.groups,
-      { label: 'App op dit toestel', items: this.device },
-    ];
-    return sections.flatMap(group => group.items
-      .filter(item => navItemVisible(item, username)
-        && matchesWords([item.label, item.short, item.meerLabel, group.label, item.hint].filter(Boolean).join(' ').toLocaleLowerCase('nl'), needle))
-      .map(item => ({ item, group: group.label })));
-  });
 
   constructor() {
     /* Not forced: shares a request that is already under way. */

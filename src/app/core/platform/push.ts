@@ -4,7 +4,6 @@ import { firstValueFrom } from 'rxjs';
 import { api } from '../api/api.config';
 import { Ui } from '../../shared/ui';
 import { WorkQueue } from '../api/work-queue';
-import { currentPushSubscription } from './push-subscription';
 
 /**
  * Phone notifications for this device, via web push.
@@ -31,11 +30,11 @@ export class PushSetup {
 
   async init(): Promise<void> {
     if (document.documentElement.dataset['host']) { this.hosted.set(true); return; }
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
     this.supported.set(true);
     try {
       this.registration = await navigator.serviceWorker.register('/push-sw.js');
-      const subscription = await currentPushSubscription(this.registration);
+      const subscription = await this.registration.pushManager.getSubscription();
       this.enabled.set(subscription !== null);
       navigator.serviceWorker.addEventListener('message', (event) => {
         const data = event.data;
@@ -111,7 +110,7 @@ export class PushSetup {
   async disable(): Promise<void> {
     this.busy.set(true);
     try {
-      const subscription = await currentPushSubscription(this.registration);
+      const subscription = await this.registration?.pushManager.getSubscription();
       if (subscription) {
         await firstValueFrom(this.http.delete<{ subscriptions: number }>(
           api('/api/push/subscriptions'), { body: { endpoint: subscription.endpoint } }));

@@ -21,10 +21,12 @@
   grid-auto-flow: column;
   height: var(--ios-tabbar-h, 60px);
   padding: 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 4px 16px rgb(52 31 39 / 12%);
+  border: 1px solid var(--glass-edge);
+  border-radius: calc(var(--ios-tabbar-h, 60px) / 2);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
   /* the bar narrows beside a '+' and widens without one: visibly on purpose (N10) */
   transition: right var(--dur-2, .2s) var(--ease-out, ease);
 }
@@ -38,7 +40,7 @@
   gap: 2px;
   min-width: 0;
   padding: 0 2px;
-  border-radius: 11px;
+  border-radius: calc(var(--ios-tabbar-h, 60px) / 2 - 4px);
   color: var(--ink-2);
   font-size: 10px;
   font-weight: 650;
@@ -47,19 +49,19 @@
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* A solid selection is recognisable beside the other four destinations. */
+/* The open tab sits on an accent pill that fades and grows in. */
 .tabbar__item::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--rose);
+  background: color-mix(in srgb, var(--rose) 13%, transparent);
   opacity: 0;
   transform: scale(.85);
   transition: opacity var(--dur-2, .2s) var(--ease-out, ease), transform var(--dur-2, .2s) var(--ease-out, ease);
 }
-.tabbar__item.active { color: white; }
+.tabbar__item.active { color: var(--rose); }
 .tabbar__item.active::before { opacity: 1; transform: none; }
 .tabbar__item:focus-visible { outline: 3px solid color-mix(in srgb, var(--rose) 55%, transparent); outline-offset: 2px; }
 /* A long press is the bar's own (tab-menu.ts): no callout, selection or link drag, and the three
@@ -203,6 +205,9 @@
   /* The bar makes room for the '+' beside it; five tabs then use the kit's 9.5 px labels. */
   .shell:has(> .main .fab:not(.fab--text)) > .tabbar { right: calc(var(--safe-r) + 12px + var(--ios-tabbar-h, 60px)); }
   :is(.shell--home, .shell:has(> .main .fab:not(.fab--text))) > .tabbar .tabbar__item { padding: 0; font-size: 9.5px; letter-spacing: -.02em; }
+  /* One beige on every staff screen of the phone (= --ios-bg): tab switches between legacy and
+     kit pages no longer flash a lighter strip. Login and the customer portal keep theirs. */
+  body:has(.shell:not(.shell--bare)) { --bg: #f2efeb; }
 }
 /* The wide phone (an unfolded iPhone Duo, a landscape iPhone, an upright iPad): the bar stops spanning the screen and
    takes the kit's bar width, centred; beside a '+' the bar and the '+' centre as one group (bar + 12 px + '+'), so at

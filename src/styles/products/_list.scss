@@ -66,10 +66,9 @@ app-product-list .plp-demo__chev--open { transform: rotate(180deg); }
   app-product-list .plp-search { padding: 0 var(--ios-inset) 6px; }
   app-product-list .plp-filter { margin-right: -6px; }
   app-product-list .plp-filter__badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
-  app-product-list .plp-filters { display: flex; align-items: end; gap: 8px; margin: 4px var(--ios-inset) 16px; }
-  app-product-list .plp-category { display: grid; flex: 1; min-width: 0; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 650; }
-  app-product-list .plp-category select { width: 100%; height: 44px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); }
-  app-product-list .plp-filters .ios-chip { min-height: 44px; border-radius: 9px; }
+  app-product-list .plp-chips { margin-bottom: 4px; }
+  app-product-list .plp-chip-count { color: var(--muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  app-product-list .ios-chip[aria-pressed=true] .plp-chip-count { color: rgb(255 255 255 / 82%); }
   app-product-list .plp-chip__badge--warn { background: var(--warn); }
   app-product-list .plp-warning {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
@@ -98,10 +97,15 @@ app-product-list .swipe--dragging .swipe__row { transform: translateX(var(--swip
   app-product-list .pl-content { min-width: 0; }
 
   app-product-list .pl-subbar { gap: 8px; }
+  app-product-list .pl-subbar__chips {
+    display: flex; flex: 0 1 auto; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  app-product-list .pl-subbar__chips::-webkit-scrollbar { display: none; }
   app-product-list .pl-subbar .wk-chip { flex: none; }
   app-product-list .pl-subbar .wk-chip:disabled { opacity: .5; cursor: default; }
   app-product-list .pl-chip-count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
   app-product-list .wk-chip[aria-pressed=true] .pl-chip-count { color: inherit; opacity: .75; }
+  app-product-list .pl-subbar__sep { flex: none; width: 1px; height: 20px; background: var(--line-strong); }
   app-product-list .pl-subbar__end { display: flex; align-items: center; gap: 10px; }
   app-product-list .pl-subbar__count { color: var(--muted); }
   app-product-list .pl-warning {
@@ -190,7 +194,7 @@ app-product-list-table .wk-group__label { font-size: 11.5px; letter-spacing: .06
 app-product-list-table .wk-group__count { font-size: 12px; letter-spacing: 0; text-transform: none; }
 app-product-list-table .pl-demo .wk-group__toggle[aria-expanded=false] app-icon { transform: rotate(-90deg); }
 
-/* On a narrower register, Onderweg folds under Voorraad with its date (B2), the points
+/* 900–1359: Onderweg folds under Voorraad with its date (B2), the points
    move after the name, Marge waits for the product page, Publicatie is a dot. */
 @media (max-width: 1359.98px) {
   app-product-list-table .pl-table { --wk-cols: 40px minmax(0, 1fr) 124px 84px 116px 24px 28px; }
@@ -204,33 +208,4 @@ app-product-list-table .pl-demo .wk-group__toggle[aria-expanded=false] app-icon 
   app-product-list-table .pl-pill--narrow { display: inline-flex; }
   /* The shared status pill (shared/incoming-pill) under the stock figure. */
   app-product-list-table .pl-under { display: block; margin-top: 3px; }
-}
-
-
-app-product-list .pl-results { min-width: 0; }
-@media (min-width: 1280px) {
-  app-product-list .content.pl-content {
-    display: grid;
-    grid-template-columns: clamp(155px, 12.5vw, 198px) minmax(0, 1fr);
-    gap: 20px;
-    align-items: start;
-  }
-  app-product-list .pl-index {
-    position: sticky;
-    top: calc(var(--wk-bar-h) + 12px);
-    padding: 12px 8px 8px;
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    background: var(--surface);
-  }
-  app-product-list .pl-index h2 { margin: 0 8px 8px; color: var(--muted); font-size: 12px; font-weight: 650; }
-  app-product-list .pl-index__items { max-height: 66dvh; overflow-y: auto; }
-  app-product-list .pl-index button {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    width: 100%; min-height: 38px; padding: 7px 9px; border: 0; border-radius: 7px;
-    background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
-  }
-  app-product-list .pl-index button:hover { background: var(--surface-2); }
-  app-product-list .pl-index button[aria-pressed=true] { background: var(--rose-soft); color: var(--rose-dark); font-weight: 650; }
-  app-product-list .pl-index button span { font-size: 11px; font-variant-numeric: tabular-nums; }
 }
