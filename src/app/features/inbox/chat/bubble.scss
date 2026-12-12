@@ -180,3 +180,13 @@ app-inbox-chat .mb__globe { position: relative; display: grid; place-items: cent
 app-inbox-chat .mb__globe::after { content: ''; position: absolute; inset: -15px; }
 app-inbox-chat .mb__globe.is-on { color: var(--em-c-accent-deep); }
 app-inbox-chat .mb__globe:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; border-radius: 50%; }
+
+app-inbox-chat .mb__parallel {
+  margin-block: 10px 12px;
+  padding-top: 9px;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  header { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; margin-bottom: 5px; }
+  .mb__reading { white-space: pre-wrap; overflow-wrap: anywhere; }
+  button { display: block; min-height: 32px; padding: 0; color: inherit; background: none; border: 0; text-decoration: underline; font-size: 13px; cursor: pointer; }
+  @media (pointer: coarse) { button { min-height: 44px; } }
+}

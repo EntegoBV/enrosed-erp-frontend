@@ -1,4 +1,4 @@
-import { ApplicationConfig, ErrorHandler, Injector, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, ErrorHandler, Injector, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   TitleStrategy, provideRouter, withComponentInputBinding, withInMemoryScrolling, withNavigationErrorHandler, withRouterConfig,
@@ -7,6 +7,7 @@ import {
 import { routes } from './app.routes';
 import { authInterceptor } from './core/api/auth.interceptor';
 import { InFlight, inFlightInterceptor } from './core/api/in-flight';
+import { trackAppManifest } from './core/platform/app-manifest';
 import { NavHistory } from './core/platform/nav-history-service';
 import { isStaleChunkError, reloadForStaleChunk } from './core/platform/reload-guard';
 import type { StaleChunkContext } from './core/platform/reload-guard';
@@ -42,6 +43,7 @@ class StaleBuildErrorHandler implements ErrorHandler {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    provideAppInitializer(trackAppManifest),
     { provide: ErrorHandler, useClass: StaleBuildErrorHandler },
     provideHttpClient(withInterceptors([authInterceptor, inFlightInterceptor])),
     provideRouter(

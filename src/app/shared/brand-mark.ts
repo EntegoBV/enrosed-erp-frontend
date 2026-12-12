@@ -6,7 +6,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="brand-mark" [class.brand-mark--small]="small()" [class.brand-mark--on-dark]="onDark()">
-      <img class="brand-mark__logo" [src]="onDark() ? 'logo-ui-gold.png' : 'logo-ui.png'" alt="Enrosed" draggable="false" />
+      <img class="brand-mark__logo" src="logo-ui.png" alt="Enrosed" draggable="false" />
       @if (subtitle()) {
         <span class="brand-mark__sub">{{ subtitle() }}</span>
       }
@@ -35,7 +35,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     .brand-mark--on-dark .brand-mark__logo { height: 36px; max-width: 100%; }
     .brand-mark--on-dark .brand-mark__sub { color: var(--nav-muted); }
     .brand-mark--small .brand-mark__logo { height: 19px; }
-    :host-context([data-appearance=dark]) .brand-mark:not(.brand-mark--on-dark) .brand-mark__logo { filter: invert(1); }
+    :host-context([data-appearance=dark]) .brand-mark__logo { filter: invert(1); }
     .brand-mark__sub {
       font-size: 10px;
       letter-spacing: 0.16em;

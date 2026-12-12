@@ -144,3 +144,24 @@ app-product-list {
 @media (pointer:coarse) {
   app-product-list .pl-content.pl-dense .pl-tr { min-height:44px; }
 }
+
+app-product-list {
+  .pl-ledger { display: contents; }
+  .pl-inspector__title { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+  .pl-inspector__title button { flex-shrink: 0; }
+  .pl-detail-switch app-icon { transform: scaleX(-1); }
+  .pl-ledger--open {
+    display: grid; align-items: start; gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(276px, 21vw, 360px);
+    .pl-card { --wk-sticky-top: 0px; min-width: 0; overflow-x: auto; max-height: calc(100dvh - var(--appbar-h) - 110px); }
+    .pl-inspector { gap: 11px; border-radius: 16px; }
+    .pl-preview__art { height: min(23dvh, 185px); }
+    .pl-tr.pl-tr--selected { color: var(--ink); background: var(--rose-soft); box-shadow: inset 3px 0 var(--rose); }
+    .pl-card:not(.pl-custom) .pl-table {
+      --wk-cols: 34px minmax(153px,1fr) 76px 95px 77px 110px 55px 94px 26px;
+      --wk-gap: 8px; min-width: 820px;
+    }
+  }
+  @media (max-width: 1359px) {
+    .pl-ledger--open .pl-card:not(.pl-custom) .pl-table { --wk-cols: 32px minmax(155px,1fr) 110px 83px 110px 24px 28px; min-width: 632px; }
+  }
+}

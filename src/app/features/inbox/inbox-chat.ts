@@ -181,7 +181,9 @@ export class InboxChat {
   /** The mail a search hit, an old link or a reply strip pointed at: flashed for a moment. */
   readonly marked = signal<number | null>(null);
   /** Mails in Dutch asked for here, by mail id (the ones the server kept come with the mail). */
-  private readonly translations = signal<Readonly<Record<number, Translation>>>({});
+  readonly paired = signal<ReadonlySet<number>>(new Set());
+  readonly translationErrors = signal<Readonly<Record<number, string>>>({});
+  readonly translations = signal<Readonly<Record<number, Translation>>>({});
   /** This chat's "Nu vertalen" (dutch) or "Origineel tonen" (original) while the app stays open; null follows "Altijd vertalen". */
   private readonly shownLanguage = signal<'dutch' | 'original' | null>(null);
   /** The mails whose bubble shows the other language than the chat does. */
@@ -324,12 +326,9 @@ export class InboxChat {
       ...found.websites.map((site) => ({ key: 's' + site, icon: 'external', label: site, href: `https://${site}`, external: true })),
     ];
   });
-  /** The quiet line under the header, only when needed: the subject filter, or an address nobody linked yet. */
-  readonly quiet = computed<{ kind: 'thread'; subject: string } | { kind: 'unknown' } | null>(() => {
-    const only = this.onlyThread();
-    if (only) return { kind: 'thread', subject: only.subject };
-    const detail = this.detail();
-    return detail && !detail.chat.party && detail.chat.kind === 'CONVERSATION' ? { kind: 'unknown' } : null;
+  readonly needsLink = computed(() => {
+    const chat = this.detail()?.chat;
+    return !!chat && !chat.party && chat.kind === 'CONVERSATION';
   });
 
   /** What a template's blanks are filled with: whom the greeting names, the company, the document the chat names, who writes. */
@@ -538,6 +537,8 @@ export class InboxChat {
     this.unreadCount.set(0);
     this.marked.set(null);
     this.translations.set({});
+    this.paired.set(new Set());
+    this.translationErrors.set({});
     this.shownLanguage.set(SHOWN_LANGUAGE.get(key) ?? null);
     this.flipped.set(new Set<number>());
     this.expanded.set(new Set<string>());
@@ -1401,7 +1402,32 @@ export class InboxChat {
    * place of the mail's own (also while it streams in), with "Vertaald · origineel"; turned back, "Origineel ·
    * vertaling". Our own mail that was translated before sending carries its Dutch and flips the same way.
    */
+  /** Read just this message in parallel, independently of the chat-wide language setting. */
+  readAlong(mail: ChatMessage): void {
+    this.scroller?.hold(this.bubbleOf(mail.id));
+    this.paired.update(ids => new Set(ids).add(mail.id));
+    this.translationErrors.update(errors => ({ ...errors, [mail.id]: '' }));
+    if (this.dutchText(mail) || this.translations()[mail.id]?.busy) return;
+    if (!this.aiAvailable()) {
+      this.translationErrors.update(errors => ({ ...errors, [mail.id]: 'Vertalen is momenteel niet beschikbaar.' }));
+      return;
+    }
+    void this.translate(mail, false);
+  }
+
+  showOriginal(mail: ChatMessage): void {
+    this.scroller?.hold(this.bubbleOf(mail.id));
+    const paired = new Set(this.paired());
+    paired.delete(mail.id);
+    this.paired.set(paired);
+    const flipped = new Set(this.flipped());
+    if (this.showDutch() && mail.direction === 'IN') flipped.add(mail.id);
+    else flipped.delete(mail.id);
+    this.flipped.set(flipped);
+  }
+
   dutchView(mail: ChatMessage): DutchView {
+    if (this.paired().has(mail.id)) return NO_DUTCH;
     const flipped = this.flipped().has(mail.id);
     if (mail.direction === 'OUT') {
       if (!mail.translation) return NO_DUTCH;
@@ -1432,6 +1458,7 @@ export class InboxChat {
 
   /** The caption under a bubble, or the menu's Vertalen: its original, or its Dutch reading again (asked now when there is none yet). */
   flipDutch(mail: ChatMessage, element?: Element | null): void {
+    if (this.paired().has(mail.id)) return this.showOriginal(mail);
     this.scroller?.hold(element ?? this.bubbleOf(mail.id));
     const flipped = new Set(this.flipped());
     if (!flipped.delete(mail.id)) flipped.add(mail.id);
@@ -1501,7 +1528,7 @@ export class InboxChat {
       this.streamed.delete(mail.id);
       if (result.language?.toLowerCase() === 'nl') {
         this.translated(mail.id, { text: '', busy: false });
-        if (!auto) this.ui.toast('Deze mail is al in het Nederlands.');
+        if (!auto && !this.paired().has(mail.id)) this.ui.toast('Deze mail is al in het Nederlands.');
         return;
       }
       this.scroller?.hold(this.bubbleOf(mail.id));
@@ -1510,7 +1537,9 @@ export class InboxChat {
       if (chat !== this.chat || this.destroyed) return;
       this.streamed.delete(mail.id);
       this.translated(mail.id, null);
-      if (!auto || !this.autoPaused) this.ui.toast(messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.'), 'err');
+      const error = messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.');
+      if (this.paired().has(mail.id)) this.translationErrors.update(errors => ({ ...errors, [mail.id]: error }));
+      else if (!auto || !this.autoPaused) this.ui.toast(error, 'err');
       if (auto) this.autoPaused = true;
     } finally {
       if (chat === this.chat) {
@@ -1817,17 +1846,17 @@ export class InboxChat {
     const reply: MailMenuItem | null = canSend && !item.card ? { id: 'reply', label: 'Beantwoorden', iconName: 'reply' } : null;
     /* Doorsturen (4.15): only through the server's outbox, which carries what is passed on (be-contract 4.2). */
     const forward: MailMenuItem | null = !item.card && this.canForward() ? { id: 'forward', label: 'Doorsturen', iconName: 'forward-mail' } : null;
-    const translate: MailMenuItem | null = view.caption === 'dutch' ? { id: 'translate', label: 'Origineel tonen', iconName: 'globe' }
-      : view.caption === 'original' || (mail.direction === 'IN' && this.aiAvailable() && this.dutchState(mail) !== 'none') ? { id: 'translate', label: 'Vertalen', iconName: 'globe' } : null;
+    const translate: MailMenuItem | null = this.paired().has(mail.id) || view.caption === 'dutch'
+      ? { id: 'original', label: 'Origineel tonen', iconName: 'globe' }
+      : this.dutchText(mail) || item.text.trim() ? { id: 'translate', label: 'Vertaal naar Nederlands', iconName: 'globe' } : null;
     const full: MailMenuItem = { id: 'full', label: 'Volledige mail', iconName: 'mail' };
     const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Taak maken', iconName: 'task' } : null;
     const only: MailMenuItem | null = this.onlyThread() ? null : { id: 'only', label: 'Toon alleen dit onderwerp', iconName: 'filter' };
     if (!touch) return { tray: [], items: [reply, copy, translate, forward, full, task, only].filter((entry): entry is MailMenuItem => !!entry) };
-    /* Touch: the tray of the reference (2.19: Beantwoorden, Doorsturen, Vertalen, Taak; a per-mail Ster has no API), the
-       rest in the menu under the bubble. */
+    // Keep the full translation label visible even on touch.
     return {
-      tray: [reply, forward, translate, task].filter((entry): entry is MailMenuItem => !!entry),
-      items: [copy, full, only].filter((entry): entry is MailMenuItem => !!entry),
+      tray: [reply, forward, task].filter((entry): entry is MailMenuItem => !!entry),
+      items: [copy, translate, full, only].filter((entry): entry is MailMenuItem => !!entry),
     };
   }
 
@@ -1850,7 +1879,8 @@ export class InboxChat {
     if (item.kind !== 'mail') return;
     const mail = item.mail;
     if (id === 'reply') this.reply(mail);
-    else if (id === 'translate') this.flipDutch(mail);
+    else if (id === 'translate') this.readAlong(mail);
+    else if (id === 'original') this.showOriginal(mail);
     else if (id === 'full') this.openReader(mail);
     else if (id === 'forward') this.forward(mail);
     else if (id === 'task') this.addTask();

@@ -41,12 +41,12 @@ const RAIL_MAX = 340;
       </button>
       <nav class="wk-side__nav" aria-label="Onderdelen van Documenten en media">
         <span class="wk-side__label">Bibliotheek</span>
-        <a class="wk-side__item" routerLink="/files" [queryParams]="{ view: 'all' }" title="Laatst gewijzigd eerst"
+        <a class="wk-side__item" [routerLink]="libraryPath()" [queryParams]="{ view: 'all' }" title="Laatst gewijzigd eerst"
            [class.active]="section === 'recent'" [attr.aria-current]="section === 'recent' ? 'page' : null">
           <app-icon name="recent" [size]="18" /><span class="wk-side__text">Recent</span><span class="wk-side__short">Recent</span>
         </a>
         <div class="files-side__folders">
-          <a class="wk-side__item" routerLink="/files" [queryParams]="{}" title="Zoals ze automatisch geordend worden"
+          <a class="wk-side__item" [routerLink]="libraryPath()" [queryParams]="{}" title="Zoals ze automatisch geordend worden"
              [class.active]="section === 'folders' && (!wide() || activeFolder() === null)" [class.is-drop]="dropOn() === 'top'"
              [attr.aria-current]="section === 'folders' && activeFolder() === null ? 'page' : null"
              (dragover)="over($event, null)" (dragleave)="dropOn.set(null)" (drop)="drop($event, null)">
@@ -80,14 +80,14 @@ const RAIL_MAX = 340;
 
         <span class="wk-side__label">Gekoppeld aan</span>
         @for (view of views; track view.key) {
-          <a class="wk-side__item" routerLink="/files" [queryParams]="{ view: view.key }" [title]="view.hint"
+          <a class="wk-side__item" [routerLink]="libraryPath()" [queryParams]="{ view: view.key }" [title]="view.hint"
              [class.active]="section === view.key" [attr.aria-current]="section === view.key ? 'page' : null">
             <app-icon [name]="view.iconName" [size]="18" /><span class="wk-side__text">{{ view.label }}</span><span class="wk-side__short">{{ view.railLabel }}</span>
           </a>
         }
 
         <span class="wk-side__label">Beheer</span>
-        <a class="wk-side__item" routerLink="/files" [queryParams]="{ view: 'all', archief: 1 }" title="Opgeborgen bestanden"
+        <a class="wk-side__item" [routerLink]="libraryPath()" [queryParams]="{ view: 'all', archief: 1 }" title="Opgeborgen bestanden"
            [class.active]="section === 'archive'" [attr.aria-current]="section === 'archive' ? 'page' : null">
           <app-icon name="archive" [size]="18" /><span class="wk-side__text">Archief</span><span class="wk-side__short">Archief</span>
         </a>
@@ -123,10 +123,16 @@ export class FilesAdminNav {
     map(() => this.router.url),
   ), { initialValue: this.router.url });
 
+  readonly libraryPath = computed(() => {
+    const path = this.url().split(/[?#]/)[0];
+    return path === '/files/documents' || path === '/files/media' ? path : '/files';
+  });
+
   /** Where the address bar points: the same reading as the page's. */
   private readonly location = computed(() => {
     const params = new URLSearchParams(this.url().split('?')[1]?.split('#')[0] ?? '');
-    return parseFilesLocation((key) => params.get(key));
+    return parseFilesLocation((key) => params.get(key), this.libraryPath() === '/files/documents' ? 'DOCUMENT'
+      : this.libraryPath() === '/files/media' ? 'IMAGE' : null);
   });
   readonly section$ = computed(() => navSection(this.location()));
   readonly activeFolder = computed(() => navFolderId(this.location()));
@@ -182,7 +188,7 @@ export class FilesAdminNav {
   }
 
   open(id: number): void {
-    void this.router.navigate(['/files'], { queryParams: { map: id } });
+    void this.router.navigate([this.libraryPath()], { queryParams: { map: id } });
   }
 
   twist(event: MouseEvent, id: number): void {

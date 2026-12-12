@@ -191,7 +191,7 @@ body { font-kerning: normal; }
 @media (max-width:679.98px), (max-width:1023.98px) and (hover:none) {
   .shell:not(.shell--bare) .main { background-color: var(--bg); }
 }
-:root:not([data-appearance=dark]) :is(.sidebar,.wk-side) .brand-mark__logo { filter: brightness(.67) saturate(1.25); }
+:root:not([data-appearance=dark]) :is(.sidebar,.wk-side) .brand-mark__logo { filter: none; }
 .wk-side, .shell--website .wk-side {
   color: var(--nav-text); background: var(--nav-glass);
   --wk-side-line: var(--line); --wk-side-ink: var(--nav-text); --wk-side-muted: var(--nav-muted);
@@ -246,3 +246,131 @@ body { font-kerning: normal; }
 }
 
 @media print { .workspace-strip { display: none !important; } }
+
+/* A stationery-like, opaque work surface inside a translucent frame. */
+@media screen and (min-width:1024px) and (hover:hover) {
+  .shell:has(> .sidebar) {
+    background-color: var(--bg);
+    .sidebar {
+      top: 8px; height: calc(100dvh - 16px); margin: 8px 8px 8px 9px;
+      border-radius: 17px; border: 1px solid var(--glass-edge);
+      box-shadow: var(--glass-highlight), 0 0 0 1px var(--line), 0 5px 16px #2b051008;
+    }
+    .sidebar:not(.sidebar--compact) {
+      .sidebar__mast { min-height: 53px; padding-left: 19px; }
+      .sidebar__brand .brand-mark__logo { height: 26px; }
+      .sidebar__nav { padding-inline: 8px; }
+      .sidebar__link { margin-block: 0; min-height: 33px; border-radius: 9px; }
+      .sidebar__group { min-height: 26px; }
+      .sidebar__foot { padding: 6px 9px 10px; }
+      .sidebar__link.active::before { width: 0; }
+      .sidebar__link.active { box-shadow: inset 0 0 0 1px var(--rose-line); }
+    }
+    > .main { background: var(--surface); width: 0; border-left: 1px solid var(--line); }
+    .workspace-strip { padding: 7px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .workspace-strip__active { box-shadow: var(--glass-highlight), 0 1px 3px #340d2010; }
+    .appbar { border-bottom-color: var(--line); }
+  }
+  .shell:not(.shell--bare) {
+    .sheet__head { padding: 7px 12px 7px 18px; min-height: 50px; }
+    .sheet__head h2 { font-size: 15px; letter-spacing: -.015em; }
+    .sheet__close { min-width: 30px; min-height: 30px; padding: 2px; font-size: 19px; }
+    .sheet__body { padding: 14px 18px; }
+    .sheet__foot:not(:empty) { padding: 10px 18px; }
+    .sheet { border-radius: 18px; }
+    .sheet__foot .btn { min-height: 34px; padding-block: 6px; font-size: 13px; }
+    .field { gap: 4px; margin-bottom: 11px; }
+    .field > label { font-size: 12px; }
+    .field > :is(.input,.select), .field .input-affix .input { min-height: 35px; padding-block: 7px; font-size: 13.5px; }
+    .field .textarea { font-size: 13.5px; }
+    .wk-tr--link:focus-visible { outline: 1.5px solid var(--rose-mid); outline-offset: -2px; background: var(--rose-soft); }
+    .wk-group { font-variant-numeric: tabular-nums; }
+  }
+}
+
+@media screen {
+  .shell:not(.shell--bare) {
+    .overlay { background: rgb(31 18 29 / 23%); }
+    .sheet {
+      border: 1px solid var(--glass-edge); background: var(--surface);
+      box-shadow: 0 24px 70px #24091d33, 0 2px 6px #24091d0c, var(--glass-highlight);
+    }
+    .sheet__head, .sheet__foot { background: var(--glass-sheen), color-mix(in srgb,var(--surface-2) 76%, transparent); }
+    .sheet__close {
+      display: grid; place-items: center; border-radius: 50%; color: var(--ink-2);
+      background: var(--surface); box-shadow: var(--glass-highlight), 0 1px 4px #220a1712;
+    }
+    .field:focus-within > label { color: var(--rose-dark); }
+    .field :is(.select,.textarea,.input):not(:focus):not([aria-invalid=true]):not(:disabled) { background-color: var(--surface-2); border-color: var(--line); }
+    .field :is(.select,.textarea,.input)[aria-invalid=true] { border-color: var(--danger); }
+    .field :is(.select,.textarea,.input):focus { background-color: var(--surface); border-color: var(--rose-mid); box-shadow: 0 0 0 3px var(--rose-soft); }
+    .sheet__close:hover { color: var(--rose); background: var(--rose-soft); }
+    .wk-seg { border-radius: 11px; }
+    .wk-seg::before { border-radius: 9px; }
+    .ios-seg { border-radius: 14px; }
+    .ios-seg::before { border-radius: 11px; }
+    .ios-search__field { box-shadow: inset 0 1px 1px #27091907; border: 1px solid transparent; }
+    .ios-search__field:focus-within { border-color: var(--rose-mid); background-color: var(--surface); }
+  }
+}
+
+@media screen and (max-width:679.98px), screen and (hover:none) and (max-width:1023.98px) {
+  .shell:not(.shell--bare) {
+    .sheet__head { background: transparent; }
+    .sheet__close { font-size: 21px; }
+    .sheet:has(.desk-actions) {
+      width: min(440px, calc(100% - 20px)); margin-bottom: max(10px, var(--safe-b)); padding-bottom: 0;
+      max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 30px); border-radius: 29px;
+      background: var(--glass-sheen), var(--glass-bg-strong);
+      .sheet__body { padding: 0 9px 9px; }
+      .sheet__head { padding-block: 4px; border: 0; }
+      .sheet__foot:not(:empty) { padding: 8px; }
+      .desk-actions { border: 0; background: transparent; overflow: visible; }
+      .desk-action { min-height: 48px; border-radius: 15px; }
+      .desk-action:active { background: var(--rose-soft); }
+    }
+    .sheet .field > :is(.input,.select) { min-height: 46px; border-radius: 13px; }
+    .sheet .ios-cell { min-height: 46px; }
+  }
+}
+@media (prefers-reduced-transparency:reduce) {
+  .shell:not(.shell--bare) .sheet:has(.desk-actions) { background: var(--surface); }
+}
+
+/* Radio choices use the full row as their target. A narrow or split screen
+   keeps a single reading column for long supplier names and amounts. */
+@media screen and (hover:none) {
+  .shell:not(.shell--bare) .sheet.sheet--ios:has([role=radiogroup]) {
+    background: var(--glass-sheen), var(--glass-bg-strong);
+    .ios-section { margin: 0 0 12px; }
+    .ios-section__head { padding-inline: 18px; min-height: 29px; }
+    .ios-group[role=radiogroup] {
+      padding: 4px; background: color-mix(in srgb, var(--surface) 82%, transparent);
+      margin-inline: 12px; border-radius: 20px; box-shadow: var(--glass-highlight);
+    }
+    .ios-group [role=radio].ios-cell {
+      padding: 8px 12px; gap: 7px; background: transparent; border-radius: 16px;
+      &::after { display: none; }
+      &[aria-checked=true] { background: var(--rose-soft); color: var(--rose-dark); }
+      &[aria-checked=true] .ios-cell__title { color: inherit; font-weight: 630; }
+      .ios-cell__title { font-size: 15px; line-height: 1.24; white-space: normal; }
+    }
+  }
+  app-product-list .sheet .plp-sheet .ios-group[role=radiogroup] {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 3px;
+    .ios-cell { min-width: 0; height: auto; }
+    &:has(> :nth-child(odd):last-child) > :first-child { grid-column: 1 / -1; }
+  }
+  /* Two short columns for sorting keep every choice on the lower display. */
+  :root[data-duo-open='up'] app-product-list .overlay > .sheet:has(.plp-sheet) {
+    height: auto;
+    max-height: calc(100dvh - var(--fold-y) - var(--safe-b) - 38px);
+    .sheet__body { padding-bottom: 0; }
+    .plp-sheet { display: grid; grid-template-columns: 31% minmax(0, 1fr); }
+    .ios-section { margin-block: 0; }
+    .ios-section:first-child .ios-group { display: block; }
+    .ios-section:last-child .ios-group { margin-left: 0; }
+    .ios-group[role=radiogroup] .ios-cell { padding-inline: 8px; }
+    .ios-cell__title { text-wrap: balance; }
+  }
+}

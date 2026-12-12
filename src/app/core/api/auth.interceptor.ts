@@ -1,6 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { Auth } from './auth';
 import { API_BASE } from './api.config';
@@ -14,7 +13,6 @@ import { API_BASE } from './api.config';
  */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(Auth);
-  const router = inject(Router);
 
   const isOurApi = request.url.startsWith(API_BASE);
   const isPortal = request.url.includes('/api/portal/');
@@ -27,9 +25,8 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(outgoing).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (error.status === 401 && !isPortal && !request.url.includes('/api/auth/me')) {
-        auth.logout();
-        router.navigate(['/login']);
+      if (error.status === 401 && isOurApi && !isPortal && !request.url.includes('/api/auth/me')) {
+        auth.endSession(outgoing.headers.get('Authorization'));
       }
       return throwError(() => error);
     }),

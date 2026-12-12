@@ -20,7 +20,7 @@
 }
 .login__identity { display: flex; align-items: center; gap: 16px; justify-content: space-between; }
 .login__identity span { font-size: 10px; font-weight: 720; letter-spacing: .09em; border-radius: 7px; padding: 4px 8px; background: var(--rose-soft); color: var(--rose-dark); }
-.login__logo { height: 56px; padding: 8px 15px; border-radius: 12px; background: var(--navigation); width: auto; object-fit: contain; object-position: left; }
+.login__logo { height: 56px; padding: 8px 15px; border-radius: 12px; background: #fff; width: auto; object-fit: contain; object-position: left; }
 .login__head { margin: 30px 0 23px; }
 .login__head h1 { font-size: clamp(23px, 2vw, 30px); line-height: 1.18; letter-spacing: -.042em; font-weight: 690; }
 .login .field { margin-bottom: 16px; }
@@ -59,4 +59,12 @@
   .login { align-items: center; padding-block: calc(12px + var(--safe-t)) calc(12px + var(--safe-b)); }
   .login__card { padding: 20px; }
   .login__head { margin: 14px 0; }
+}
+
+:host-context([data-duo-open='side']) .login {
+  grid-template-columns: calc(var(--hinge-x) - var(--safe-l) - 24px) minmax(0,1fr);
+  column-gap: 24px; padding: calc(var(--safe-t) + 18px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 18px) calc(var(--safe-l) + 12px);
+  .login__art img { object-position: 16% center; }
+  .login__card { grid-column: 2; padding: 21px; }
+  .login__logo { min-width: 0; max-width: 78%; }
 }

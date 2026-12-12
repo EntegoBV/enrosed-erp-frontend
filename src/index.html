@@ -15,7 +15,6 @@
        full screen, without Safari's address bar and tabs. Safari reads
        display:standalone from the manifest; the apple-* tags cover older
        iOS versions and set the home-screen name and icon. -->
-  <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Enrosed">
@@ -33,6 +32,43 @@
   </script>
   <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <script>
+    (function () {
+      // Install metadata must be available before Angular loads or redirects to sign-in.
+      var path = location.pathname, query = new URLSearchParams(location.search);
+      if (path === '/login') {
+        var next = query.get('returnTo');
+        if (next && next[0] === '/' && next[1] !== '/') {
+          try {
+            var target = new URL(next, location.origin);
+            if (target.origin === location.origin) path = target.pathname;
+          } catch (e) { /* default to the login page */ }
+        }
+      }
+      var manifest = 'manifest', title = 'Enrosed', mail = false;
+      if (/^\/(?:mail|inbox)(?:\/|$)/.test(path)) {
+        manifest = 'mail'; title = 'Enrosed Mail'; mail = true;
+      } else if (/^\/files\/documents(?:\/|$)/.test(path)) {
+        manifest = 'documents'; title = 'Enrosed Documenten';
+      } else if (/^\/files\/media(?:\/|$)/.test(path)) {
+        manifest = 'media'; title = 'Enrosed Media';
+      } else if (/^\/partner(?:\/|$)/.test(path) || (path === '/login' && query.get('partner') === '1')) {
+        manifest = 'partner'; title = 'Partnerportaal';
+      }
+      var link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = '/' + manifest + '.webmanifest';
+      document.head.appendChild(link);
+      document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', title);
+      if (manifest === 'media' || manifest === 'documents') {
+        document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/icons/' + manifest + '-180.png');
+        document.querySelector('link[rel="icon"]').setAttribute('href', '/icons/' + manifest + '-192.png');
+      } else if (mail) {
+        document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/icons/mail-touch-180.png');
+        document.querySelector('link[rel="icon"]').setAttribute('href', '/icons/mail-192.png');
+      }
+    })();
+  </script>
   <!-- A build file the browser keeps as the app's page leaves the app blank: a host asked for a file it has not got yet
        answers with this page (200, text/html), and vercel.json marks every main-/chunk-/styles- file immutable for a year,
        so that answer stays (seen 2026-11-15 after a release). When such a file fails to load, it is fetched again past

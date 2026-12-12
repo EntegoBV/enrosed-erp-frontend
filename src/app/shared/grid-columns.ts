@@ -77,7 +77,12 @@ export class GridLayout {
     @if (open()) {
       <app-sheet title="Tabel aanpassen" [backdropCloses]="true" (closed)="open.set(false)">
         <div body>
-          <label class="density"><input type="checkbox" [checked]="grid().compact()" (change)="density()" />Compacte rijen</label>
+          <div class="density"><strong>Rijhoogte</strong>
+            <div role="group" aria-label="Rijhoogte">
+              <button type="button" [attr.aria-pressed]="grid().compact()" (click)="!grid().compact() && density()">Compact</button>
+              <button type="button" [attr.aria-pressed]="!grid().compact()" (click)="grid().compact() && density()">Ruim</button>
+            </div>
+          </div>
           <p>Sleep de kolommen in de gewenste volgorde. De eerste kolommen blijven vaststaan.</p>
           @for (column of grid().columns(); track column.id; let i = $index) {
             <div class="field-row" draggable="true" (dragstart)="drag(i, $event)" (dragover)="$event.preventDefault(); over.set(i)"
@@ -103,8 +108,12 @@ export class GridLayout {
   styles: `
     :host { display: contents; }
     p { margin: 10px 0; font-size: 13px; color: var(--muted); line-height: 1.5; white-space: normal; }
+    .density { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+    .density div { display: flex; background: var(--surface-2); padding: 3px; border-radius: 11px; }
+    .density button { border: 0; border-radius: 9px; background: transparent; padding: 7px 14px; cursor: pointer; color: var(--muted); font: inherit; }
+    .density button[aria-pressed=true] { color: var(--rose-dark); font-weight: 640; box-shadow: var(--sh-1); background: var(--surface); }
     .field-row, label, .actions { display: flex; align-items: center; gap: 8px; }
-    .field-row { min-height: 50px; border-top: 1px solid var(--line); cursor: grab; }
+    .field-row { min-height: 44px; border-top: 1px solid var(--line); cursor: grab; }
     .field-row.moving { opacity: .48; }
     .field-row.over { box-shadow: inset 0 2px var(--rose); }
     label { cursor: pointer; flex: 1; min-width: 124px; font-size: 13px; font-weight: 580; }

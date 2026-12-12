@@ -722,7 +722,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     }
 
                     @if (showsMargin() || line.discountPct) {
-                    <!-- On (or beside) a customer price the figure is highlighted with the K; the open panel names both prices. -->
+                    <!-- The open panel names both prices and the badge tint indicates an agreed price. -->
                     @let priceState = linePriceState(line);
                     <button class="line-breakdown-toggle" type="button"
                             [attr.aria-expanded]="openLine() === line.productId"
@@ -734,8 +734,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                       </span>
                       <span class="line-breakdown-toggle__total" [class.line-price-pill]="!!priceState"
                             [class.line-price-pill--own]="priceState?.source === 'CUSTOMER'" [class.line-price-pill--stale]="priceState?.stale">
-                        @if (priceState) { <i class="line-price-pill__k" aria-hidden="true">K</i><span class="sr-only">{{ priceSummary(priceState) }}</span> }
-                        {{ profitMode() === 'UNIT' ? (line.netUnitPrice | eur: 2) : (line.net | eur) }}
+                        @if (priceState) { <span class="sr-only">{{ priceSummary(priceState) }}</span> }
+                        {{ profitMode() === 'UNIT' ? (line.netUnitPrice | eur: 2) : (line.net | eur: 2) }}
                       </span>
                       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"
                            [class.chevron-open]="openLine() === line.productId">
@@ -1288,12 +1288,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .line-breakdown-toggle small { color:var(--muted);font-size:9px }
     .line-breakdown-toggle strong { font-size:11px }
     .line-breakdown-toggle__total { color:var(--rose);font-size:12px;font-weight:760;font-variant-numeric:tabular-nums }
-    /* A customer price: the figure in a pill with the K (filled on it, outlined beside it, a dot when the price changed since). */
-    .line-price-pill { position:relative;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 10px 3px 5px;border-radius:999px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--muted) 38%,transparent) }
+    /* Fill when the agreed price is in use, outline otherwise. A dot marks a changed price. */
+    .line-price-pill { position:relative;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 10px;border-radius:999px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--muted) 38%,transparent) }
     .line-price-pill--own { background:var(--rose-soft);color:var(--rose-dark);box-shadow:none }
-    .line-price-pill__k { position:relative;display:inline-grid;width:18px;height:18px;place-items:center;border-radius:6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--muted) 42%,transparent);color:var(--muted);font-size:10px;font-style:normal;font-weight:800 }
-    .line-price-pill--own .line-price-pill__k { background:var(--surface);box-shadow:none;color:var(--rose-dark) }
-    .line-price-pill--stale .line-price-pill__k::after { content:'';position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 1.5px var(--surface) }
+    .line-price-pill--stale::after { content:'';position:absolute;top:-2px;right:-2px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 1.5px var(--surface) }
     .line-breakdown__prices { margin-bottom:3px;padding-bottom:4px;border-bottom:1px solid var(--line) }
     .line-breakdown__prices small { color:var(--muted);font-size:10px;font-weight:500 }
     .line-breakdown__price--current>span { color:var(--rose-dark)!important;font-weight:700 }

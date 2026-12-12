@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject
 import { Router } from '@angular/router';
 import { ErpAiStatus } from '../core/api/erp-ai-status';
 import { Icon } from './icon';
+import { QuestionExamples } from './question-examples';
 
 /*
  * "Vraag het je ERP" outside Analyses (2026-12-11): a slim field on Home (desk under the brief, phone on top) and the
@@ -14,14 +15,15 @@ const ASK_URL = ['/analyses', 'overview'];
 @Component({
   selector: 'app-ask-erp',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, QuestionExamples],
   host: { '[class]': "'ask-host--' + variant()", '[hidden]': "variant() !== 'bar' && status.available() !== true" },
   template: `
     <form class="ask" role="search" (submit)="submit($event)">
       <app-icon name="auto" [size]="variant() === 'bar' ? 20 : 16" />
       <input #field class="ask__input" type="text" enterkeyhint="send" maxlength="300" autocomplete="off"
              [placeholder]="variant() === 'bar' ? 'Vraag iets over je cijfers…' : 'Vraag het je ERP…'" [attr.aria-label]="'Vraag iets over je cijfers'"
-             [value]="draft()" (input)="draft.set($any($event.target).value)" />
+             [value]="draft()" (input)="draft.set($any($event.target).value)" (keydown.arrowdown)="status.available() && examples.show($event)" />
+      <app-question-examples #examples [hidden]="status.available() !== true" [field]="field" (selected)="draft.set($event)" />
       @if (draft().trim()) { <button class="ask__send" type="submit" aria-label="Vragen"><app-icon name="chevron-right" [size]="16" /></button> }
     </form>
   `,
@@ -32,6 +34,7 @@ const ASK_URL = ['/analyses', 'overview'];
     :host(.ask-host--phone) { margin: 2px var(--ios-inset, 16px) 14px; }
     .ask { display: flex; align-items: center; gap: 8px; min-width: 0; height: 38px; padding: 0 4px 0 12px; border-radius: 12px;
       border: 1px solid color-mix(in srgb, var(--rose, #1f7a4d) 22%, var(--line)); background: color-mix(in srgb, var(--rose-soft, #e9f5ee) 45%, var(--surface, #fff)); }
+    app-question-examples[hidden] { display: none; }
     .ask:focus-within { border-color: var(--rose); }
     :host(.ask-host--phone) .ask { height: 44px; }
     :host(.ask-host--bar) .ask { height: 52px; padding: 0 8px 0 16px; border: 0; border-radius: 0; background: transparent; }

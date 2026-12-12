@@ -144,9 +144,9 @@ function positiveInt(value: string | null): number | null {
  * (doel only with a record view); view=all Recent, as are retired views;
  * map=<id> a folder; nothing is Mappen. A view makes map meaningless.
  */
-export function parseFilesLocation(get: (key: string) => string | null): FilesLocation {
+export function parseFilesLocation(get: (key: string) => string | null, defaultKind: MediaKind | null = null): FilesLocation {
   const kindParam = get('kind');
-  const kind: MediaKind | null = kindParam === 'IMAGE' || kindParam === 'DOCUMENT' ? kindParam : null;
+  const kind = kindParam === 'IMAGE' || kindParam === 'DOCUMENT' ? kindParam : kindParam === null ? defaultKind : null;
   const query = (get('q') ?? '').trim() || null;
   const base = { kind, query, fileId: positiveInt(get('bestand')), folderId: 'root' as const, redirected: false };
   if (get('archief') === '1') return { ...base, place: 'archive', view: null, targetId: null };
@@ -163,7 +163,7 @@ export function parseFilesLocation(get: (key: string) => string | null): FilesLo
 }
 
 /** The query parameters of a location; parseFilesLocation reads them back unchanged. */
-export function filesQueryParams(location: FilesLocation): Record<string, string> {
+export function filesQueryParams(location: FilesLocation, defaultKind: MediaKind | null = null): Record<string, string> {
   const params: Record<string, string> = {};
   if (location.place === 'archive') {
     params['view'] = 'all';
@@ -177,6 +177,7 @@ export function filesQueryParams(location: FilesLocation): Record<string, string
     params['map'] = String(location.folderId);
   }
   if (location.kind) params['kind'] = location.kind;
+  else if (defaultKind) params['kind'] = 'ALL';
   if (location.query) params['q'] = location.query;
   if (location.fileId !== null) params['bestand'] = String(location.fileId);
   return params;

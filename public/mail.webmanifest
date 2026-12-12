@@ -4,7 +4,7 @@
   "description": "De mail, de relaties en de opvolging van Enrosed in één app.",
   "id": "/mail",
   "start_url": "/mail",
-  "scope": "/",
+  "scope": "/mail",
   "display": "standalone",
   "lang": "nl",
   "background_color": "#ffffff",

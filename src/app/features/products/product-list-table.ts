@@ -39,6 +39,9 @@ export interface ListSection {
  * and every action; the table only lays it out and handles the keyboard.
  */
 export interface ProductListTableHost {
+  inspectTable(): boolean;
+  currentProduct(): Product | null;
+  chooseVariant(product: Product): void;
   sections(): ListSection[];
   demoGroups(): ListGroup[];
   showDemoFold(): boolean;
@@ -150,7 +153,7 @@ interface Channels { website: boolean; app: boolean; title: string }
         @let rowKey = 'h:' + group.key;
         <!-- The whole series head folds (B10); the lead opens through ⋯ › Openen or a variant. -->
         <div class="wk-tr wk-tr--link pl-tr pl-tr--head" role="row" [attr.aria-expanded]="open" [attr.data-row]="rowKey"
-             [attr.tabindex]="tabIndexOf(rowKey)" (click)="rowClick($event, group, null)">
+             [attr.tabindex]="tabIndexOf(rowKey)" (contextmenu)="context($event, group.lead, true)" (click)="rowClick($event, group, null)">
           <span class="wk-td" role="cell">
             @if (group.photo) { <img class="pl-thumb" [appAuthSrc]="group.photo" alt="" draggable="false" /> }
             @else { <span class="pl-thumb pl-thumb--empty" aria-hidden="true">◈</span> }
@@ -222,8 +225,10 @@ interface Channels { website: boolean; app: boolean; title: string }
       @let margin = marginOf(product);
       @let rowKey = 'p:' + product.id;
       <div class="wk-tr wk-tr--link pl-tr" role="row" [class.wk-tr--sub]="nested" [class.pl-tr--variant]="nested"
+           [class.pl-tr--selected]="list.inspectTable() && list.currentProduct()?.id === product.id"
+           [attr.aria-current]="list.inspectTable() && list.currentProduct()?.id === product.id ? 'true' : null"
            [class.pl-tr--inactive]="!product.active" [attr.data-row]="rowKey" [attr.data-head]="head || null"
-           [attr.tabindex]="tabIndexOf(rowKey)" (click)="rowClick($event, null, product)"
+           [attr.tabindex]="tabIndexOf(rowKey)" (contextmenu)="context($event, product, false)" (click)="rowClick($event, null, product)"
            [animate.enter]="nested ? 'mo-enter' : ''" [animate.leave]="list.removingId() === product.id ? 'mo-leave' : ''">
         <span class="wk-td" role="cell">
           @if (list.salesPhotoUrl(product); as photo) { <img class="pl-thumb" [class.pl-thumb--sm]="nested" [appAuthSrc]="photo" alt="" draggable="false" /> }
@@ -382,13 +387,20 @@ export class ProductListTable {
     const target = event.target as Element;
     if (target.closest('a, button')) return;
     if (group) this.host().toggle(group);
-    else if (product?.id != null) void this.router.navigate(['/products', product.id]);
+    else if (product?.id != null) {
+      if (this.host().inspectTable()) this.host().chooseVariant(product);
+      else void this.router.navigate(['/products', product.id]);
+    }
   }
 
   onFocusIn(event: FocusEvent): void {
     const row = (event.target as Element).closest<HTMLElement>('[data-row]');
     const key = row?.dataset['row'];
     if (key && key !== this.focused()) this.focused.set(key);
+    if (key && this.host().inspectTable() && event.target === row) {
+      const item = key.startsWith('h:') ? this.groupOf(key)?.lead : this.productOf(key);
+      if (item) this.host().chooseVariant(item);
+    }
   }
 
   private rows(): HTMLElement[] {
@@ -437,6 +449,14 @@ export class ProductListTable {
     const index = rows.indexOf(row);
     const list = this.host();
     switch (event.key) {
+      case 'ContextMenu': case 'F10': {
+        if (event.key === 'F10' && !event.shiftKey) return;
+        event.preventDefault();
+        row.querySelector<HTMLButtonElement>('.wk-td--actions button')?.click();
+        return;
+      }
+      case 'Home': event.preventDefault(); this.focusRow(rows[0]); return;
+      case 'End': event.preventDefault(); this.focusRow(rows.at(-1)); return;
       case 'ArrowDown': event.preventDefault(); this.focusRow(rows[index + 1]); return;
       case 'ArrowUp': event.preventDefault(); this.focusRow(rows[index - 1]); return;
       case 'ArrowRight': {
@@ -475,6 +495,13 @@ export class ProductListTable {
     }
   }
 
+  context(event: MouseEvent, product: Product, head: boolean): void {
+    if ((event.target as Element).closest('a,button') || window.getSelection()?.toString()) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).focus({preventScroll: true});
+    this.openMenu(event, product, head);
+  }
+
   openMenu(event: MouseEvent, product: Product, head: boolean): void {
     event.stopPropagation();
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -483,7 +510,8 @@ export class ProductListTable {
       { id: 'edit', label: 'Bewerken', iconName: 'pencil' },
     ];
     if (!head) items.push({ id: 'delete', label: 'Verwijderen…', iconName: 'trash', danger: true, divider: true });
-    this.menu.set({ product, at: { x: box.right - 4, y: box.bottom + 4 }, items });
+    const at = event.type === 'contextmenu' ? { x: event.clientX, y: event.clientY } : { x: box.right - 4, y: box.bottom + 4 };
+    this.menu.set({ product, at, items });
   }
 
   pick(item: ContextMenuItem): void {

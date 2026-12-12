@@ -205,3 +205,10 @@ app-inbox-chat .mt-veil { position: absolute; z-index: 4; inset: 8px; display: g
   app-inbox-chat :is(.mt-jump, .mt-jump__count) { animation-name: mt-fade; }
   @keyframes mt-fade { from { opacity: 0; } }
 }
+
+/* The whole identity remains a single, full-height target for the contact card. */
+app-inbox-chat .mt-who__address {
+  display: flex; align-items: baseline; gap: 7px;
+  > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  strong { flex: none; font-weight: 620; color: var(--em-c-accent); }
+}

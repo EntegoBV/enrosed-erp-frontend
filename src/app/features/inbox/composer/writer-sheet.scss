@@ -12,10 +12,10 @@ app-chat-composer.mc.is-sheet:has(> app-writer-sheet) {
   --ws-pad: 12px;
   /* ux3: "+", Claude and Send stand inside the field (composer.scss); here they keep the sheet's side padding. */
   --mc-in-o: var(--ws-pad);
-  /* The field's room: what is in sight less the chat's header, 64 px of conversation and the subject row. */
-  --ws-room: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 64px - 48px - var(--mc-foot));
+  /* The field's room: what is in sight less the chat's header, 20 px of conversation, sender and subject rows. */
+  --ws-room: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 20px - 48px - 44px - var(--mc-foot));
   position: fixed; z-index: 40; left: 0; right: 0; top: var(--mf-vvt, 0px); bottom: auto; height: var(--mf-vvh, 100dvh);
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto;
   align-items: end; padding: 0 var(--ws-pad) var(--mc-foot); pointer-events: auto;
 }
 app-writer-sheet { display: contents; }
@@ -54,7 +54,8 @@ app-chat-composer.is-sheet .ws__close svg { width: 20px; height: 20px; fill: non
 
 /* The bar's own field in the sheet: four lines, or what the room allows; it grows up to the room that keeps 64 px of
    conversation in sight. "+", Claude and Send are inside it (composer.scss). */
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 3; grid-column: 1; max-height: var(--ws-room); }
+app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__writer-head { grid-row: 3; grid-column: 1; position: relative; }
+app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 4; grid-column: 1; max-height: var(--ws-room); }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-surface);
   border-color: var(--em-c-hairline); box-shadow: none; }
 /* ux5 (Aan/Cc on the Duo): the text's room is what the field's lines leave (--mc-lines-h, set by the bar), at least one
@@ -67,7 +68,7 @@ app-chat-composer.is-sheet:has(> app-writer-sheet) .mc__text { --ws-text: max(va
    all field. No conversation above it and no grabber: the ground takes the whole height, a short subject row (⌄ at its
    end), the field what is left. */
 app-chat-composer.mc.is-sheet.is-low:has(> app-writer-sheet) {
-  --ws-room: calc(var(--mf-vvh, 100dvh) - 40px - var(--mc-foot)); }
+  --ws-room: calc(var(--mf-vvh, 100dvh) - 40px - 44px - var(--mc-foot)); }
 app-chat-composer.is-sheet.is-low .ws__scrim { display: none; }
 app-chat-composer.is-sheet.is-low .ws__ground { grid-row: 1 / -1; border-radius: 0; }
 app-chat-composer.is-sheet.is-low .ws__head { min-height: 40px; padding: 2px 0; }
@@ -75,15 +76,15 @@ app-chat-composer.is-sheet.is-low .ws__grab { display: none; }
 app-chat-composer.is-sheet.is-low:has(> app-writer-sheet) .mc__text { --mc-open-h: var(--ws-text); }
 
 /* ---- it slides up (move, 0.32 s) and follows a pull; Reduce Motion: it fades */
-app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),
+app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__writer-head, .mc__field, .mc__plus, .mc__go),
 app-chat-composer.is-sheet :is(.ws__ground, .ws__head) {
   translate: 0 var(--ws-pull, 0px); animation: ws-up var(--em-t-settle) var(--em-ease-settle) backwards; }
-app-chat-composer.is-sheet:not(.is-pulled):has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),
+app-chat-composer.is-sheet:not(.is-pulled):has(> app-writer-sheet) > :is(.mc__writer-head, .mc__field, .mc__plus, .mc__go),
 app-chat-composer.is-sheet:not(.is-pulled) :is(.ws__ground, .ws__head) { transition: translate var(--em-t-move) var(--em-ease); }
 app-chat-composer.is-sheet.is-pulled .ws__head { cursor: grabbing; }
 @keyframes ws-up { from { transform: translateY(calc(var(--mf-vvh, 100dvh) * .6)); } }
 @keyframes ws-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__field, .mc__plus, .mc__go),
+  app-chat-composer.is-sheet:has(> app-writer-sheet) > :is(.mc__writer-head, .mc__field, .mc__plus, .mc__go),
   app-chat-composer.is-sheet :is(.ws__ground, .ws__head) { animation-name: ws-fade; }
 }

@@ -40,7 +40,7 @@ import {
 } from './core/platform/tab-menu';
 import { installNavRail, readSafeInsets } from './core/platform/nav-rail';
 import { installDuoStatusBar } from './core/platform/duo-status-bar';
-import { installDuoCanvas } from './core/platform/duo-canvas';
+import { DuoCanvas, installDuoCanvas } from './core/platform/duo-canvas';
 import { installHost, installHostStyles } from './core/platform/host';
 import { HostBridge } from './core/platform/host-bridge';
 import type { TabMenu, TabMenuRow, TabPress } from './core/platform/tab-menu';
@@ -259,6 +259,14 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
              [class.active]="phoneTab() === 'products'" [attr.aria-current]="phoneTab() === 'products' ? 'page' : null">
             <span class="tabbar__icon"><app-icon name="products" /></span><span class="tabbar__label">Producten</span>
           </a>
+          @for (item of railLinks(); track item.id) {
+            <a class="tabbar__item tabbar__extra" [routerLink]="item.link" [queryParams]="item.query ?? null"
+               [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null">
+              <span class="tabbar__icon"><app-icon [name]="item.icon" />
+                @if (countOf(item.countKey); as n) { <span class="tabbar__count">{{ n > 9 ? '9+' : n }}</span> }
+              </span><span class="tabbar__label">{{ item.short || item.label }}</span>
+            </a>
+          }
           <a class="tabbar__item" routerLink="/more"
              [class.active]="phoneTab() === 'more'" [attr.aria-current]="phoneTab() === 'more' ? 'page' : null">
             <span class="tabbar__icon">
@@ -470,7 +478,7 @@ export class App {
   readonly openWork = this.work.actionCount;
   readonly openLoginRequests = this.work.loginRequestCount;
   /** The count on the phone's Meer tab: what waits behind it (login requests, and the Inbox, which lives there on the phone). */
-  readonly openBehindMore = computed(() => this.work.loginRequestCount() + this.work.inboxOpen());
+  readonly openBehindMore = computed(() => this.work.loginRequestCount() + (this.railLinks().includes(this.navMail) ? 0 : this.work.inboxOpen()));
 
   /**
    * The login page and the customer portal get no navigation. The terms
@@ -484,7 +492,8 @@ export class App {
     /* By whole path segment: /login-requests or /offertes are staff addresses (a 404 inside the shell), not the login page. */
     const path = this.url().split(/[?#]/)[0];
     const is = (root: string) => path === root || path.startsWith(root + '/');
-    return is('/login') || is('/offerte') || is('/partner') || is('/mail') || this.auth.isPartner()
+    return is('/login') || path === '/files/documents/login' || path === '/files/media/login'
+      || is('/offerte') || is('/partner') || is('/mail') || this.auth.isPartner()
       || (is('/voorwaarden') && !this.auth.isLoggedIn());
   });
 
@@ -552,7 +561,12 @@ export class App {
    * a screen reached only from Meer lights Meer, in agreement with the
    * back control's tab root ("‹ Verkoop", "‹ Meer").
    */
-  readonly phoneTab = computed(() => phoneTabForUrl(this.url()));
+  private readonly canvas = inject(DuoCanvas);
+  readonly railLinks = computed(() => this.canvas.pose() === 'side'
+    ? [...this.navGroups.flatMap(group => this.sidebarItems(group)).filter(item => item.id === 'customers' || item.id === 'stock'),
+       this.navMail, ...this.navWorkspaces.filter(item => item.id === 'files')]
+       .filter(item => navItemVisible(item, this.auth.user()?.username ?? null)) : []);
+  readonly phoneTab = computed(() => this.railLinks().some(item => this.itemActive(item)) ? null : phoneTabForUrl(this.url()));
 
   /* ---- The tab bar's long press (core/platform/tab-menu.ts): Verkoop, Inkoop and Producten
      open their pages in a menu above the tab, so a sub-page is no detour through Meer. The
@@ -826,8 +840,7 @@ export class App {
   });
 
   logout(): void {
-    this.auth.logout();
-    this.router.navigate(['/login']);
+    this.auth.endSession();
   }
 
   /** The Sneltoetsen sheet. */

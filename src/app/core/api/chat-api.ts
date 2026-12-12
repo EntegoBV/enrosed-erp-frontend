@@ -1,6 +1,5 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
 import { Auth } from './auth';
@@ -533,7 +532,6 @@ export interface RenderedTemplate {
 export class ChatApi {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(Auth);
-  private readonly router = inject(Router);
 
   /**
    * The chats. Round 9 (capability `fast`): with `stamp` (the last `ChatPage.stamp`, '' for the first call) a 204
@@ -781,8 +779,7 @@ export class ChatApi {
       throw new HttpErrorResponse({ status: 0, error: new Error('offline') });
     }
     if (response.status === 401) {
-      this.auth.logout();
-      void this.router.navigate(['/login']);
+      this.auth.endSession(login);
       throw new HttpErrorResponse({ status: 401 });
     }
     if (!response.ok || !response.body) {

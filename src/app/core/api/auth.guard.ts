@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router, UrlTree } from '@angular/router';
 import { Auth, isPartnerUser } from './auth';
 import type { CurrentUser } from './models';
+import { staffWorkspaceLoginPath } from '../platform/app-manifest';
 import { HostBridge } from '../platform/host-bridge';
 
 /*
@@ -15,7 +16,9 @@ import { HostBridge } from '../platform/host-bridge';
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(Auth);
   const router = inject(Router);
-  const toLogin = (): UrlTree => router.createUrlTree(['/login'], { queryParams: { returnTo: state.url } });
+  const host = inject(HostBridge);
+  const login = host.present ? '/login' : staffWorkspaceLoginPath(state.url);
+  const toLogin = (): UrlTree => router.createUrlTree([login], { queryParams: { returnTo: state.url } });
 
   if (!auth.isLoggedIn()) return toLogin();
   const decide = (user: CurrentUser | null): boolean | UrlTree => {

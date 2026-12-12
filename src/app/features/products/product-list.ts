@@ -33,6 +33,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { Sheet } from '../../shared/ui';
 import { ProductListStyles } from './product-list-styles';
+import { productMargin } from './product-figures';
 import { ProductListTable, type ProductListTableHost } from './product-list-table';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { keyContext } from '../../shared/key-context';
@@ -142,6 +143,10 @@ interface ProductSwipe {
           <div class="wk-subbar__end pl-subbar__end">
             <ng-container *ngTemplateOutlet="displaySwitch" />
             @if (wide() && !photos()) {
+              <button type="button" class="pl-display pl-detail-switch" title="Detailpaneel" aria-label="Detailpaneel"
+                      [attr.aria-pressed]="inspectTable()" (click)="inspectTable.set(!inspectTable())">
+                <app-icon name="sidebar" [size]="16"/>
+              </button>
               <button type="button" class="wk-btn wk-btn--sm pl-columns" title="Kolommen aanpassen" aria-label="Kolommen aanpassen" (click)="columnDialog.open.set(true)">
                 <app-icon name="sidebar" [size]="16"/><span>Kolommen</span>
               </button>
@@ -196,9 +201,12 @@ interface ProductSwipe {
             @if (split()) { <ng-container *ngTemplateOutlet="inspector" /> }
           </div>
         } @else if (wide()) {
+          <div class="pl-ledger" [class.pl-ledger--open]="inspectTable()">
           <div class="wk-card pl-card mo-fade" [class.pl-custom]="layout.customized()" [class.pl-dense]="layout.compact()"
                [ngStyle]="columnStyles()">
             <app-product-list-table [host]="this" />
+          </div>
+          @if (inspectTable()) { <ng-container *ngTemplateOutlet="inspector" /> }
           </div>
         } @else {
           <!-- 680–899: the phone rows in cards, a section per category. -->
@@ -389,10 +397,18 @@ interface ProductSwipe {
       @if (currentGroup(); as group) {
         @if (currentProduct(); as product) {
           <aside class="pl-inspector" aria-label="Productdetails">
-            <h2>{{ group.name }}</h2>
+            <div class="pl-inspector__title">
+              <h2>{{ group.name }}</h2>
+              @if (desktop.active() && !photos()) {
+                <button type="button" class="wk-btn wk-btn--icon" (click)="inspectTable.set(false)" aria-label="Detailpaneel sluiten"><app-icon name="close" [size]="16" /></button>
+              }
+            </div>
             <ng-container *ngTemplateOutlet="detail; context: { $implicit: group, product: product }" />
             @if (purchasePrice(product); as cost) {
               <div class="pl-facts"><span>Kostprijs</span><b>{{ cost | eur }}</b></div>
+            }
+            @if (marginFor(product); as margin) {
+              <div class="pl-facts"><span>Marge per {{ salesUnit(product).singular }}</span><b>{{ margin.eur | eur }} · {{ margin.pct }}%</b></div>
             }
             <ng-container *ngTemplateOutlet="actions; context: { $implicit: product }" />
           </aside>
@@ -572,7 +588,9 @@ interface ProductSwipe {
         <div foot style="display:contents">
           @if (sheetFilterCount()) { <button class="btn" type="button" (click)="clearSheetFilters()">Filters wissen</button> }
           <span class="spacer"></span>
-          <button class="btn btn--primary" type="button" (click)="filterSheetOpen.set(false)">Klaar</button>
+          <button class="btn btn--primary" type="button" (click)="filterSheetOpen.set(false)">
+            Toon {{ filtered().length }} {{ filtered().length === 1 ? 'product' : 'producten' }}
+          </button>
         </div>
       </app-sheet>
     }
@@ -594,6 +612,8 @@ export class ProductList implements ProductListTableHost {
   readonly preview = signal<ProductGroup | null>(null);
   private readonly duo = inject(DuoCanvas);
   private readonly selectedId = signal<number | null>(null);
+  readonly inspectTable = signal(false);
+  marginFor(product: Product) { return productMargin(this.salesPrice(product), this.purchasePrice(product)); }
   readonly split = computed(() => this.duo.pose() === 'side' || (this.desktop.active() && this.full() && this.photos()));
   readonly currentGroup = computed(() => {
     const id = this.selectedId();

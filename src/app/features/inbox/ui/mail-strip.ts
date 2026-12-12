@@ -18,9 +18,7 @@
  * - the status bar is translucent over the mail: the ERP's solid status paint (.safe-paint--top, a white or beige band
  *   as deep as the top inset) is off outside the native host, so the chat's glass head and the list's own head, which
  *   pad by the inset, run under the bar edge to edge, as iOS apps do;
- * - the open Duo held sideways with a chat open: the list steps back to 280 px, so the conversation gets the room
- *   (it ends on the hinge again when no chat is open); the page's ground there is the chat's (#efe9e1 =
- *   --em-c-ground), which Safari paints in the strip beside the conversation;
+ * - open landscape keeps the chat and its tools to the right of the fold.
  * - the open Duo upright is the stack (one pane); its tab bar keeps a phone's width, centred (440 at most).
  *
  * ux3 (2026-12-11, Emre on the folded Duo's home-screen app, which DOES give the page the strip as an inset: "in een chat
@@ -56,16 +54,23 @@
  */
 const RULES = `
 :root[data-duo] body:has(app-mail-app:not([data-hosted])) .safe-paint--top{display:none}
-body:has(app-mail-app[data-layout=duo-side]){background:#efe9e1}
+body:has(app-mail-app[data-layout=duo-side]){background:var(--bg)}
+app-mail-app[data-layout=duo-side] {
+  --em-c-rail:transparent;
+  background:var(--em-c-ground) var(--em-wallpaper) 0 0/var(--em-wallpaper-size);
+}
+app-mail-app[data-layout=duo-side] .mn {background:transparent;border:0}
+app-mail-app[data-layout=duo-side] .ml-head__row:not(.ml-head__row--search) {gap:5px;padding-inline:8px}
+app-mail-app[data-layout=duo-side] .ml-head__row .mu-disc {flex:none;min-width:44px;min-height:44px}
+app-mail-app[data-layout=duo-side] .ml-head__row .mu-disc .mi {width:24px;height:24px}
+app-mail-app[data-layout=duo-side] .ml-head__row .mu-disc:first-child {margin:0}
+app-mail-app[data-layout=duo-side] .ml-head__row .ml-head__mid {min-width:0}
 app-mail-app[data-layout=duo-up] .mx-sheet[data-mode=half]{max-height:45%}
 app-mail-app[data-layout=duo-up] .mx-sheet[data-mode=half].is-tall{max-height:none;top:calc(var(--safe-t,0px) + 8px)}
 app-mail-app[data-layout=duo-up] app-mail-undo{bottom:calc(max(8px,var(--safe-b,0px) - 12px) + var(--em-sz-tab-bar) + 8px)}
 body:has(app-mail-app[data-layout=duo-up]) app-ui-host .toasts{width:264px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px)}
 app-mail-app.is-kb:not([data-hosted])[data-nav=tabs] app-mail-nav{visibility:hidden}
 :root[data-duo-open=up] app-mail-app[data-nav=tabs] app-mail-nav{left:max(16px,50% - 220px);right:max(16px,50% - 220px)}
-app-mail-frame[data-layout=duo-side][data-panes='2']{transition:grid-template-columns var(--em-t-push) var(--em-ease)}
-app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data-span=full]){grid-template-columns:280px minmax(0,1fr)}
-app-mail-frame[data-layout=duo-side][data-panes='2']:not([data-front=list],[data-span=full])>.mf-list{padding-inline-end:0}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--mf-rail-w:0px;--em-sz-tab-bar:-8px}
 :root[data-side-strip] body:has(app-mail-app:not([data-hosted])) .safe-paint--side{display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted]) app-mail-nav{grid-area:auto;position:absolute;z-index:6;inset:24px 0 var(--safe-b) auto;width:var(--safe-r);height:auto}

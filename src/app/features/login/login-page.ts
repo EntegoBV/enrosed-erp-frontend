@@ -7,7 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Auth, isPartnerUser } from '../../core/api/auth';
 import { PARTNER_PASSWORD_HINT } from '../../core/api/partner-password';
-import { useAppManifest } from '../../core/platform/app-manifest';
+import { APP_START, appForAddress, localAppAddress, useAppManifest } from '../../core/platform/app-manifest';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { Icon } from '../../shared/icon';
 import {
@@ -48,7 +48,7 @@ function isPartnerPath(url: string): boolean {
 
       <form class="login__card" (ngSubmit)="submit()" [attr.aria-busy]="busy()">
         <div class="login__identity">
-          <img class="login__logo" src="logo-ui-gold.png" alt="Enrosed" />
+          <img class="login__logo" src="logo-ui.png" alt="Enrosed" />
           @if (environmentLabel) { <span>{{ environmentLabel }}</span> }
         </div>
         @if (partnerMode()) {
@@ -65,7 +65,7 @@ function isPartnerPath(url: string): boolean {
           </div>
         } @else {
           <header class="login__head">
-            <h1>Welkom terug</h1>
+            <h1>{{ destinationName || 'Welkom terug' }}</h1>
           </header>
 
           <div class="field">
@@ -142,10 +142,17 @@ export class LoginPage {
 
   /** The account that signed in last on this device, preselected (only the name is kept). */
   readonly username = signal<'emre' | 'berat' | ''>(readLastAccount(deviceStore()));
+  private readonly workspace = appForAddress('/' + (this.route.snapshot.routeConfig?.path ?? 'login'));
+  private readonly returnAddress = localAppAddress(this.route.snapshot.queryParamMap.get('returnTo'));
+  private readonly signInApp = this.workspace === 'staff' ? appForAddress(this.returnAddress?.pathname ?? null) : this.workspace;
+
+  readonly destinationName = { mail: 'Enrosed Mail', documents: 'Documenten', media: 'Media', staff: '', partner: '' }[this.signInApp];
+
   /** The partner who signed in last on this device: the login opens in partner mode with the name filled in. */
   private readonly lastPartner = this.host.present ? '' : readLastPartner(deviceStore());
   readonly partnerMode = signal(!this.host.present
-    && (this.route.snapshot.queryParamMap.get('partner') === '1' || this.lastPartner !== ''));
+    && (this.signInApp === 'partner' || (this.signInApp === 'staff'
+      && (this.route.snapshot.queryParamMap.get('partner') === '1' || this.lastPartner !== ''))));
   readonly partnerName = signal(this.lastPartner);
   readonly showPassword = signal(false);
   private readonly accountField = viewChild<ElementRef<HTMLSelectElement>>('accountField');
@@ -155,7 +162,7 @@ export class LoginPage {
   constructor() {
     /* "Zet op beginscherm" from the partner login gives an app that starts in the portal (core/platform/app-manifest.ts). */
     const doc = inject(DOCUMENT);
-    effect(() => useAppManifest(doc, this.partnerMode() ? 'partner' : 'staff'));
+    effect(() => useAppManifest(doc, this.partnerMode() ? 'partner' : this.signInApp === 'partner' ? 'staff' : this.signInApp));
     inject(DestroyRef).onDestroy(() => useAppManifest(doc, 'staff'));
     /* Straight to the password when the account is known; otherwise the account first. */
     afterNextRender(() => {
@@ -219,7 +226,8 @@ export class LoginPage {
     this.busy.set(true);
     try {
       const user = await this.auth.login(name, this.password());
-      const returnTo = this.route.snapshot.queryParamMap.get('returnTo');
+      const address = localAppAddress(this.route.snapshot.queryParamMap.get('returnTo'));
+      const returnTo = address ? address.pathname + address.search + address.hash : null;
       let target: string;
       if (isPartnerUser(user)) {
         /* A partner only ever returns into the portal. */
@@ -228,7 +236,11 @@ export class LoginPage {
       } else {
         forgetLastPartner(deviceStore());
         rememberLastAccount(deviceStore(), user.username);
-        target = returnTo && !isPartnerPath(returnTo) ? returnTo : '/dashboard';
+        const fallback = this.signInApp === 'partner' ? APP_START.staff : APP_START[this.signInApp];
+        const fromScopedLogin = this.workspace !== 'staff';
+        target = returnTo && !isPartnerPath(returnTo)
+          && (!fromScopedLogin || appForAddress(returnTo) === this.workspace)
+          && !address?.pathname.endsWith('/login') ? returnTo : fallback;
       }
       /* The screen takes the login form's place in the history: back never shows the form to a signed-in user. */
       await this.router.navigateByUrl(target, { replaceUrl: true });

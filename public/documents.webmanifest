@@ -1,0 +1,30 @@
+{
+  "name": "Enrosed Documenten",
+  "short_name": "Documenten",
+  "description": "Documenten van Enrosed doorzoeken en beheren.",
+  "id": "/files/documents",
+  "start_url": "/files/documents?view=all&kind=DOCUMENT",
+  "scope": "/files/documents",
+  "display": "standalone",
+  "lang": "nl",
+  "background_color": "#f6f4f6",
+  "theme_color": "#f6f4f6",
+  "icons": [
+    {
+      "src": "/icons/documents-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/documents-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/documents-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

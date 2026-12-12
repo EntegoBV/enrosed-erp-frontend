@@ -205,3 +205,31 @@
     .tabbar__item.active::before { border-radius: 50%; }
   }
 }
+
+/* The portrait title and system inset are one continuous surface. Keep safe
+   insets on the root intact for the native host, Mail and fixed overlays. */
+:root[data-duo-open='up']:not([data-host]) {
+  --studio-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  --appbar-h: calc(44px + var(--studio-top));
+  .shell:not(.shell--bare) {
+    :is(.appbar, .ios-nav) { padding-top: var(--studio-top); height: var(--appbar-h); background: var(--surface); }
+    :is(.appbar, .ios-nav)::before { background: var(--surface); }
+    :is(.appbar__large, .ios-large) { background: var(--surface); max-width: none; }
+  }
+  body:has(.shell:not(.shell--bare)) .safe-paint--top { background: var(--surface); }
+}
+:root[data-duo-open='side']:not([data-host]) {
+  --rail-cell: clamp(44px, calc((100dvh - var(--rail-bottom) - var(--rail-plus) - 60px - var(--safe-t)) / 9), 55px);
+  .shell:not(.shell--bare) {
+    :is(.appbar, .ios-nav) { background: transparent; }
+    :is(.appbar, .ios-nav)::before { background: color-mix(in srgb, var(--bg) 82%, transparent); box-shadow: none; }
+    > .tabbar { background: var(--glass-sheen), var(--material); box-shadow: var(--glass-highlight), 0 6px 20px #34192216; }
+  }
+  .tabbar { max-height: calc(100dvh - var(--rail-bottom) - var(--rail-plus) - 22px - var(--safe-t)); overflow-y: auto; scrollbar-width: none; }
+}
+
+/* WebKit samples the page background outside the standalone viewport. */
+:root[data-duo]:has(app-login-page) {
+  &, body, .safe-paint--side, .safe-paint--top { background: #350519; color-scheme: dark; }
+  .login__card { color-scheme: light dark; }
+}

@@ -143,6 +143,7 @@ interface TrLine {
     '[class.is-open]': 'opened()',
     '[class.is-large]': 'large() && opened() && desk()',
     '[class.is-sheet]': 'sheet()',
+    '[class.is-writer]': 'writerOpen()',
     '[attr.data-go]': 'go()',
     /* ux5 (Aan/Cc on the Duo): the height the shown lines take; the writer sheet's text yields it (writer-sheet.scss). */
     '[style.--mc-lines-h.px]': 'fold().height',
@@ -153,7 +154,31 @@ interface TrLine {
            title and the dimmed conversation that closes it (its own lazy chunk). -->
       <ng-container [mcMount]="type" [mcBar]="this" />
     }
-    <button #plus class="mc__plus" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
+    <button class="mc__launch" type="button" aria-label="Bericht schrijven" title="Bericht schrijven"
+            [attr.aria-expanded]="writerOpen()" [class.has-draft]="!!body() || !!subject() || !!files().length || !!reply() || !!forwarding()" (click)="focus()">
+      <app-mail-icon name="plus" [size]="22" />
+    </button>
+    <div class="mc__writer-head">
+      @if (from(); as current) {
+        <label class="mc__from" [title]="current.email">
+          Van
+          <span>{{ current.email }}</span>
+          @if (fromOptions().length > 1) {
+            <app-mail-icon name="down" [size]="14" />
+            <select aria-label="Van" (change)="selectSender($any($event.target).value)">
+              @for (option of fromOptions(); track idOf(option)) {
+                <option [value]="idOf(option)" [selected]="option === current">{{ option.email }}</option>
+              }
+            </select>
+          }
+        </label>
+      } @else {
+        <span>Van · Standaardmailbox</span>
+      }
+      <button class="mc__writer-close" type="button" aria-label="Schrijven sluiten" title="Schrijven sluiten (Esc)"
+              (click)="closeWriter()"><app-mail-icon name="close" [size]="18" /></button>
+    </div>
+    <button #plus class="mc__plus mc__options" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
             (pointerdown)="$event.preventDefault()" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
 
     <div #shape class="mc__field" (click)="shapeClick($event)">
@@ -475,7 +500,7 @@ export class ChatComposer implements ClaudeSheetHost {
     const known = new Set(this.subjects().flatMap((entry) => [...entry.to, ...entry.cc]).map((address) => address.email.toLocaleLowerCase('en')));
     return to.some((email) => !known.has(email.toLocaleLowerCase('en')));
   });
-  /** "Aan Ines, Rick +1 · cc Mirjam · van verkoop@" */
+  /** "Aan Ines, Rick +1 · cc Mirjam" */
   readonly rcptWords = computed(() => {
     const names = (list: readonly string[], most: number): string =>
       list.length > most ? `${list.slice(0, most).map((email) => this.firstName(email)).join(', ')} +${list.length - most}` : list.map((email) => this.firstName(email)).join(', ');
@@ -483,8 +508,6 @@ export class ChatComposer implements ClaudeSheetHost {
     const parts = [to.length ? `Aan ${names(to, 2)}` : `Aan ${this.toOverride() ? '(niemand)' : 'de relatie'}`];
     if (this.cc().length) parts.push(`cc ${names(this.cc(), 1)}`);
     if (this.bcc().length) parts.push(`bcc ${names(this.bcc(), 1)}`);
-    const from = this.from();
-    if (from && (this.fromByHand() || this.isNew())) parts.push(`van ${from.email.split('@')[0]}@`);
     return parts.join(' · ');
   });
   /** The conversation's subject as the details show it. */
@@ -564,6 +587,7 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** The bar stands as a sheet over the whole width, from the keyboard up (folded Duo outside the app only). */
   readonly sheet = signal(false);
+  readonly writerOpen = signal(false);
   /** The writer sheet's own parts, once its lazy chunk is in. */
   readonly writerType = signal<Type<unknown> | null>(null);
   /** The translation or Claude line. */
@@ -708,8 +732,10 @@ export class ChatComposer implements ClaudeSheetHost {
     effect(() => {
       const key = this.key();
       if (key === this.loadedKey) return;
+      const switching = this.loadedKey !== null;
       this.loadedKey = key;
       untracked(() => {
+        if (switching && this.writerOpen()) this.closeWriter(false);
         this.version++;
         const draft = this.drafts.get(key);
         this.body.set(draft?.body ?? '');
@@ -860,6 +886,7 @@ export class ChatComposer implements ClaudeSheetHost {
       this.isNew();
       this.inField();
       this.opened();
+      this.writerOpen();
       this.large();
       this.sheet();
       this.go();
@@ -881,6 +908,8 @@ export class ChatComposer implements ClaudeSheetHost {
       effect(() => {
         this.stream();
         this.body();
+        this.writerOpen();
+        this.layout.state();
         afterNextRender(() => this.grow(), { injector: this.injector });
       });
     }
@@ -903,6 +932,13 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** Puts the cursor at the end of the text. */
   focus(): void {
+    if (!this.desk() && !this.writerOpen()) {
+      this.writerOpen.set(true);
+      // The host binding is refreshed by the parent view. Reveal the field in the
+      // same tap so Safari can give it the keyboard before the next render.
+      this.host.nativeElement.classList.add('is-writer');
+      this.cdr.detectChanges();
+    }
     const field = this.field()?.nativeElement;
     if (!field) return;
     field.focus({ preventScroll: true });
@@ -938,6 +974,7 @@ export class ChatComposer implements ClaudeSheetHost {
     }
     if (named || answered || where.subject?.trim() || address) this.pick.set(this.detail().chat.lastMessageAt ?? '');
     if (text) {
+      this.writerOpen.set(true);
       const current = this.body().trimEnd();
       this.body.set(current ? `${current}\n\n${text}` : text);
     }
@@ -1038,6 +1075,7 @@ export class ChatComposer implements ClaudeSheetHost {
     }
     this.files.set(next);
     this.lost.set([]);
+    this.writerOpen.set(true);
   }
 
   /**
@@ -1193,9 +1231,15 @@ export class ChatComposer implements ClaudeSheetHost {
     }
   }
 
+  selectSender(id: string): void {
+    const sender = this.fromOptions().find(option => senderId(option) === id);
+    if (sender) this.chooseFrom(sender);
+  }
+
   /** A sender chosen by the writer. */
   chooseFrom(sender: ChatSender): void {
-    this.fromOverride.set(senderId(sender) === (this.usualFrom() ? senderId(this.usualFrom()!) : null) ? null : senderId(sender));
+    // An explicit choice, even the current default, wins over late reply defaults.
+    if (this.fromOptions().includes(sender)) this.fromOverride.set(senderId(sender));
   }
 
   /** Another conversation, or a new subject: the recipients and the sender follow it again. */
@@ -1283,8 +1327,9 @@ export class ChatComposer implements ClaudeSheetHost {
       if (!same(to, this.to())) this.toOverride.set(to);
       if (!same(cc, this.cc())) this.ccOverride.set(cc);
       const sender = defaults.from ? this.fromOptions().find((option) => option.email.toLowerCase() === defaults.from?.toLowerCase()) : undefined;
-      if (sender && this.fromOverride() === null && sender !== this.usualFrom()) this.fromOverride.set(senderId(sender));
-      this.defaultsGiven = { to: this.toOverride(), cc: this.ccOverride(), from: this.fromOverride() };
+      const applied = sender && this.fromOverride() === null && sender !== this.usualFrom() ? senderId(sender) : null;
+      if (applied) this.fromOverride.set(applied);
+      this.defaultsGiven = { to: this.toOverride(), cc: this.ccOverride(), from: applied };
     } catch { /* the conversation's own recipients stay: they are what an answer there gets by itself */ }
   }
 
@@ -1328,7 +1373,7 @@ export class ChatComposer implements ClaudeSheetHost {
       this.sendNow();
     } else if (event.key === 'Escape') {
       if (this.overlay.anyOpen()) return;
-      if (this.reply()) {
+      if (this.reply() && this.desk()) {
         event.preventDefault();
         event.stopPropagation();
         this.replyTo(null);
@@ -1336,12 +1381,10 @@ export class ChatComposer implements ClaudeSheetHost {
         event.preventDefault();
         event.stopPropagation();
         this.large.set(false);
-      } else if (this.sheet()) {
+      } else {
         event.preventDefault();
         event.stopPropagation();
-        this.closeSheet();
-      } else {
-        (event.target as HTMLElement).blur();
+        this.closeWriter();
       }
     } else if (event.key === '/' && !this.body() && this.templates().length && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
@@ -1691,8 +1734,10 @@ export class ChatComposer implements ClaudeSheetHost {
     this.filesOpen.set(false);
     this.large.set(false);
     this.detailsRef?.close();
-    /* The writer sheet closes once the waiting bubble stands in the conversation (it is drawn in the next frame). */
-    if (this.sheet()) afterNextRender(() => requestAnimationFrame(() => this.closeSheet()), { injector: this.injector });
+    /* Close once the waiting bubble is drawn. */
+    afterNextRender(() => requestAnimationFrame(() => {
+      if (!this.destroyed && !this.desk() && this.key() === key && !this.body() && !this.files().length) this.closeWriter(false);
+    }), { injector: this.injector });
   }
 
   /* ------------------------------------------------------------ UX round: the field opens, Claude's sheet, the writer sheet */
@@ -1700,6 +1745,7 @@ export class ChatComposer implements ClaudeSheetHost {
   /** The text took the focus: the field opens (CSS); on a folded Duo outside the app the bar becomes the writer sheet. */
   focused$(): void {
     this.focused.set(true);
+    this.writerOpen.set(true);
     if (!this.sheet() && this.sheetable()) this.openSheet();
   }
 
@@ -1880,13 +1926,24 @@ export class ChatComposer implements ClaudeSheetHost {
     if (from) this.fromOverride.set(senderId(from));
   }
 
-  /** The writer sheet goes; the text stays as the draft, the one-row bar shows it, the keyboard goes down. */
-  closeSheet(): void {
+  /** Close either presentation while keeping the draft signals and file tray. */
+  closeWriter(restoreFocus = true): void {
     clearTimeout(this.sheetTimer);
-    if (!this.sheet()) return;
     this.sheet.set(false);
-    const field = this.field()?.nativeElement;
-    if (field && document.activeElement === field) field.blur();
+    this.writerOpen.set(false);
+    this.host.nativeElement.classList.remove('is-writer');
+    this.large.set(false);
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && this.host.nativeElement.contains(active)) active.blur();
+    if (restoreFocus && !this.desk()) afterNextRender(() => {
+      if (!this.writerOpen()) this.host.nativeElement.querySelector<HTMLElement>('.mc__launch')?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  closeSheet(): void {
+    // Unfolding changes presentation only. Keep the same field and selection.
+    if (!this.sheetable()) this.sheet.set(false);
+    else this.closeWriter();
   }
 
   /**

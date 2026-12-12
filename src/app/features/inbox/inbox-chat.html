@@ -4,7 +4,7 @@
 @let hover = pointer();
 <!-- The chat pane (web-architecture 4.1): the ground and its pattern; the header and the writing row lie over the one
      scroller; the reader and the gallery lie over this pane only. -->
-<div class="mt" #pane [class.has-quiet]="!!quiet()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
+<div class="mt" #pane [class.has-quiet]="!!onlyThread()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
   <header class="mt-head" #head>
     @if (onePane()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
@@ -20,12 +20,18 @@
         <button class="mu-disc" type="button" aria-label="Zoeken sluiten" title="Zoeken sluiten" (click)="closeFind()"><app-mail-icon name="close" /></button>
       </div>
     } @else if (who) {
-      <button class="mt-who" type="button" [attr.title]="who.party ? 'Relatiekaart' : 'Wie is dit?'" (click)="openCard()">
+      <button class="mt-who" type="button" [attr.title]="needsLink() ? 'Onbekend adres koppelen' : who.party ? 'Relatiekaart' : 'Wie is dit?'" (click)="openCard()">
         <app-inbox-avatar class="mt-who__mark" [name]="who.name" [party]="who.party?.type ?? null" [kind]="who.kind" [size]="36"
                           [initials]="who.initials ?? null" [hue]="who.hue ?? null" />
         <span class="mt-who__text">
-          <b class="mt-who__name">{{ who.name }}@if (who.starred) {<app-mail-icon class="mt-who__star" name="star-fill" [size]="14" />}</b>
-          @if (whoLine(who); as line) { <small class="mt-who__line">{{ line }}</small> }
+          @let addressAsName = needsLink() && who.counterpartEmail === who.name;
+          <b class="mt-who__name">{{ addressAsName ? whoLine(who) || 'Onbekend adres' : who.name }}@if (who.starred) {<app-mail-icon class="mt-who__star" name="star-fill" [size]="14" />}</b>
+          @if (needsLink()) {
+            <small class="mt-who__line mt-who__address">
+              <span>{{ addressAsName ? who.name : whoLine(who) || 'Onbekend adres' }}</span>
+              <strong><span class="sr-only">Onbekend adres </span>Koppelen</strong>
+            </small>
+          } @else if (whoLine(who); as line) { <small class="mt-who__line">{{ line }}</small> }
         </span>
       </button>
       <span class="mt-head__tools">
@@ -44,16 +50,10 @@
     }
   </header>
 
-  @if (quiet(); as line) {
-    <!-- One quiet line under the header, only when needed (reference 2.6). -->
+  @if (onlyThread(); as line) {
     <div class="mt-quiet">
-      @if (line.kind === 'thread') {
-        <span class="mt-quiet__chip"><app-mail-icon name="filter" [size]="14" /><span class="mt-quiet__text">{{ line.subject }}</span>
-          <button class="mt-quiet__x" type="button" aria-label="Alle onderwerpen tonen" title="Alle onderwerpen tonen" (click)="clearOnly()"><app-mail-icon name="close" [size]="14" /></button></span>
-      } @else {
-        <span class="mt-quiet__chip"><span class="mt-quiet__text">Onbekend adres</span>
-          <button class="mt-quiet__btn" type="button" (click)="openCard()">Koppelen</button></span>
-      }
+      <span class="mt-quiet__chip"><app-mail-icon name="filter" [size]="14" /><span class="mt-quiet__text">{{ line.subject }}</span>
+        <button class="mt-quiet__x" type="button" aria-label="Alle onderwerpen tonen" title="Alle onderwerpen tonen" (click)="clearOnly()"><app-mail-icon name="close" [size]="14" /></button></span>
     </div>
   }
 
@@ -174,6 +174,20 @@
                         }
                         @if (tail === 'caption') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}
                       </p>
+                    }
+                    @if (mail && paired().has(mail.mail.id)) {
+                      @let source = mail.mail;
+                      @let error = translationErrors()[source.id];
+                      <section class="mb__parallel" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+                        <header><app-mail-icon name="globe" [size]="15" /> Nederlands</header>
+                        <div role="status">@if (error) {
+                          {{ error }}
+                          @if (aiAvailable()) { <button type="button" (click)="readAlong(source)">Opnieuw proberen</button> }
+                        } @else if (translations()[source.id]?.busy) { Vertalen… }
+                        @else if (!dutchText(source)) { Dit bericht is al in het Nederlands. }</div>
+                        @if (dutchText(source)) { <div class="mb__reading">{{ dutchText(source) }}</div> }
+                        <button type="button" (click)="showOriginal(source)">Origineel tonen</button>
+                      </section>
                     }
                     @if (bare && !overPhoto) { <p class="mb__line"><span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span></p> }
                     <span class="mb__meta">{{ metaWords }}@switch (mark) {

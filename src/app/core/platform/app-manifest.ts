@@ -1,18 +1,85 @@
-/**
- * The installable app's manifest: Enrosed for the staff (public/manifest.webmanifest, starts at /dashboard) or the
- * partner portal (public/partner.webmanifest, starts at /partner), or the mail app (public/mail.webmanifest, starts at
- * /mail: an app of its own on the Home Screen while its shell, features/inbox/mail-app.ts, is open).
- *
- * iOS reads the manifest when the page is added to the Home Screen (like the status bar meta, duo-status-bar.ts),
- * and a home-screen app has its own storage: no session and no last sign-in. Added from the portal with the staff
- * manifest it started at /dashboard and showed the staff login ("Kies Emre of Berat"). So the portal and the
- * partner login point the link at the partner manifest while they show, and put it back when they close.
- */
-export type AppManifest = 'staff' | 'partner' | 'mail';
+import { DOCUMENT } from '@angular/common';
+import { DestroyRef, inject } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
 
-const HREF: Readonly<Record<AppManifest, string>> = { staff: 'manifest.webmanifest', partner: 'partner.webmanifest', mail: 'mail.webmanifest' };
+export type AppManifest = 'staff' | 'partner' | 'mail' | 'documents' | 'media';
+
+export const APP_START = {
+  staff: '/dashboard',
+  partner: '/partner',
+  mail: '/mail',
+  documents: '/files/documents?view=all&kind=DOCUMENT',
+  media: '/files/media?view=all&kind=IMAGE',
+} as const satisfies Record<AppManifest, string>;
+
+const HEAD = {
+  staff: ['manifest', 'Enrosed'],
+  partner: ['partner', 'Partnerportaal'],
+  mail: ['mail', 'Enrosed Mail'],
+  documents: ['documents', 'Enrosed Documenten'],
+  media: ['media', 'Enrosed Media'],
+} as const satisfies Record<AppManifest, readonly [string, string]>;
+
+const LOCAL_ORIGIN = 'https://enrosed.invalid';
+
+/** Only local destinations may be used for returnTo. */
+export function localAppAddress(value: string | null): URL | null {
+  if (!value?.startsWith('/') || value.startsWith('//')) return null;
+  try {
+    const url = new URL(value, LOCAL_ORIGIN);
+    return url.origin === LOCAL_ORIGIN ? url : null;
+  } catch { return null; }
+}
+
+function inside(path: string, root: string): boolean {
+  return path === root || path.startsWith(root + '/');
+}
+
+export function appForAddress(address: string | null): AppManifest {
+  const url = localAppAddress(address);
+  if (!url) return 'staff';
+  const path = url.pathname;
+  if (inside(path, '/mail') || inside(path, '/inbox')) return 'mail';
+  if (inside(path, '/files/documents')) return 'documents';
+  if (inside(path, '/files/media')) return 'media';
+  if (inside(path, '/partner')) return 'partner';
+  if (path === '/login') {
+    const next = localAppAddress(url.searchParams.get('returnTo'));
+    if (next && next.pathname !== '/login') return appForAddress(next.pathname);
+    if (url.searchParams.get('partner') === '1') return 'partner';
+  }
+  return 'staff';
+}
+
+export function staffWorkspaceLoginPath(address: string): string {
+  const app = appForAddress(address);
+  switch (app) {
+    case 'mail': return '/mail/login';
+    case 'documents': return '/files/documents/login';
+    case 'media': return '/files/media/login';
+    default: return '/login';
+  }
+}
 
 export function useAppManifest(doc: Document, which: AppManifest): void {
+  const [file, name] = HEAD[which];
   const link = doc.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  if (link && link.getAttribute('href') !== HREF[which]) link.setAttribute('href', HREF[which]);
+  const href = '/' + file + '.webmanifest';
+  if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
+  doc.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', name);
+  const filesApp = which === 'documents' || which === 'media';
+  doc.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', filesApp ? '/icons/' + which + '-180.png' : which === 'mail' ? '/icons/mail-touch-180.png' : '/apple-touch-icon.png');
+  doc.querySelector('link[rel="icon"]')?.setAttribute('href', filesApp ? '/icons/' + which + '-192.png' : which === 'mail' ? '/icons/mail-192.png' : '/icons/icon-512.png');
+}
+
+/** Match the active route on SPA navigations, after lazy workspaces have mounted or torn down. */
+export function trackAppManifest(): void {
+  const router = inject(Router);
+  const doc = inject(DOCUMENT);
+  const subscription = router.events.subscribe(event => {
+    if (event instanceof NavigationEnd && !/^\/login(?:[?#]|$)/.test(event.urlAfterRedirects)) {
+      useAppManifest(doc, appForAddress(event.urlAfterRedirects));
+    }
+  });
+  inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
 }

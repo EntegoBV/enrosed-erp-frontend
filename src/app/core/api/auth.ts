@@ -2,6 +2,8 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { staffWorkspaceLoginPath } from '../platform/app-manifest';
+import { HostBridge } from '../platform/host-bridge';
 import { api } from './api.config';
 import { AuthSession, CurrentUser } from './models';
 
@@ -30,6 +32,7 @@ export function isPartnerUser(user: CurrentUser | null | undefined): boolean {
 export class Auth {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly host = inject(HostBridge);
 
   private readonly credentials = signal<string | null>(this.restore(STORAGE_KEY));
   readonly user = signal<CurrentUser | null>(this.restoreUser());
@@ -89,7 +92,7 @@ export class Auth {
     this.user.set(this.restoreUser());
     /* Signed out in another tab: this one goes to the login page too,
        instead of sitting on a screen whose next call would fail. */
-    if (wasLoggedIn && !this.isLoggedIn()) { void this.router.navigate(['/login']); return; }
+    if (wasLoggedIn && !this.isLoggedIn()) { this.showLogin(); return; }
     if (this.isLoggedIn() && !this.user()) {
       queueMicrotask(() => void this.resume().then(() => this.followRole(wasPartner)));
       return;
@@ -164,6 +167,24 @@ export class Auth {
     return user;
   }
 
+  /** A delayed 401 must never clear a newer session, or replace a login already in progress. */
+  endSession(header: string | null = this.header()): void {
+    if (!header || header !== this.header()) return;
+    this.logout();
+    this.showLogin();
+  }
+
+  private showLogin(): void {
+    // During a cold launch /auth/me can reject before the router has committed its first URL.
+    const navigation = this.router.currentNavigation();
+    const address = navigation?.finalUrl?.toString() ?? navigation?.initialUrl.toString()
+      ?? (this.router.navigated ? this.router.url : window.location.pathname);
+    // Scoped logins already default to APP_START. Never replay a previous action,
+    // draft, private search or AI question through the login URL.
+    const path = this.host.present ? '/login' : staffWorkspaceLoginPath(address);
+    void this.router.navigate([path], { replaceUrl: path !== '/login' });
+  }
+
   logout(): void {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -228,8 +249,7 @@ export class Auth {
       this.user.set(this.userOf(session));
     } catch (failure: unknown) {
       if ((failure as { status?: number }).status === 401) {
-        this.logout();
-        void this.router.navigate(['/login']);
+        this.endSession('Basic ' + encoded);
       }
       /* A transient failure leaves the previously working credential alone.
          The next reload retries the one-time exchange. */
@@ -237,16 +257,16 @@ export class Auth {
   }
 
   private async refreshIdentity(): Promise<void> {
+    const encoded = this.credentials();
+    if (!encoded) return;
     try {
       const user = await firstValueFrom(this.http.get<CurrentUser>(api('/api/auth/me')));
-      const encoded = this.credentials();
-      if (!encoded) return;
+      if (encoded !== this.credentials()) return;
       this.persistUser(user);
       this.user.set(user);
     } catch (failure: unknown) {
       if ((failure as { status?: number }).status === 401) {
-        this.logout();
-        void this.router.navigate(['/login']);
+        this.endSession('Basic ' + encoded);
       }
     }
   }

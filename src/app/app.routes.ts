@@ -3,8 +3,15 @@ import { authGuard, partnerGuard } from './core/api/auth.guard';
 import { unsavedChangesGuard } from './core/guards/unsaved-changes.guard';
 import { settingsOverviewUp } from './features/settings/settings-overview-up';
 
+const workspaceLogins: Routes = ['mail/login', 'files/documents/login', 'files/media/login'].map(path => ({
+  path,
+  title: 'Aanmelden',
+  loadComponent: () => import('./features/login/login-page').then(m => m.LoginPage),
+}));
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+  ...workspaceLogins,
 
   /* Login and the customer portal live outside the guard:
      the customer has no account, only a token in the link. */
@@ -404,6 +411,20 @@ export const routes: Routes = [
     title: 'Documenten & media',
     canActivate: [authGuard],
     loadComponent: () => import('./features/files/files-page').then((m) => m.FilesPage),
+  },
+  {
+    path: 'files/documents',
+    title: 'Documenten',
+    canActivate: [authGuard],
+    data: { defaultKind: 'DOCUMENT' },
+    loadComponent: () => import('./features/files/files-page').then(m => m.FilesPage),
+  },
+  {
+    path: 'files/media',
+    title: 'Media',
+    canActivate: [authGuard],
+    data: { defaultKind: 'IMAGE' },
+    loadComponent: () => import('./features/files/files-page').then(m => m.FilesPage),
   },
   { path: 'settings/documents-media', pathMatch: 'full', redirectTo: 'files' },
   /* The way up from a settings view to the overview: a path of its own, so the

@@ -166,6 +166,7 @@ export interface QuickLookState { ids: number[]; index: number; original: boolea
  */
 @Injectable()
 export class FilesController {
+  private readonly defaultKind: MediaKind | null = inject(ActivatedRoute).snapshot.data['defaultKind'] ?? null;
   readonly media = inject(MediaApi);
   readonly store = inject(FilesStore);
   private readonly ui = inject(Ui);
@@ -428,7 +429,7 @@ export class FilesController {
   constructor() {
     void this.store.loadFolders();
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) =>
-      this.applyLocation(parseFilesLocation((key) => params.get(key))));
+      this.applyLocation(parseFilesLocation((key) => params.get(key), this.defaultKind)));
 
     /* A change made through the store (a drop on the tree, a folder edit) makes the list stale. */
     let seenRevision = this.store.revision();
@@ -512,7 +513,7 @@ export class FilesController {
     this.applyLocation(target);
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: filesQueryParams(target),
+      queryParams: filesQueryParams(target, this.defaultKind),
       replaceUrl: !!options.replace,
       state: { filesDepth: options.replace ? depth : depth + 1 },
       scroll: options.replace ? 'manual' : undefined,
@@ -529,14 +530,14 @@ export class FilesController {
     this.navigate({ ...FILES_HOME, folderId: id, kind: this.loc().kind });
   }
 
-  openHome(): void { this.navigate(FILES_HOME); }
+  openHome(): void { this.navigate({ ...FILES_HOME, kind: this.defaultKind }); }
 
-  openRecent(): void { this.navigate({ ...FILES_HOME, place: 'recent' }); }
+  openRecent(): void { this.navigate({ ...FILES_HOME, place: 'recent', kind: this.defaultKind }); }
 
-  openArchive(): void { this.navigate({ ...FILES_HOME, place: 'archive' }); }
+  openArchive(): void { this.navigate({ ...FILES_HOME, place: 'archive', kind: this.defaultKind }); }
 
   openView(key: LinkView['key'], targetId: number | null = null): void {
-    this.navigate({ ...FILES_HOME, place: 'view', view: key, targetId });
+    this.navigate({ ...FILES_HOME, place: 'view', view: key, targetId, kind: this.defaultKind });
   }
 
   /** "Alle … tonen": the view without its record. */
@@ -736,7 +737,7 @@ export class FilesController {
     if (this.recentStripFailed()) this.recentStrip.set(null);
     this.recentStripFailed.set(false);
     try {
-      this.recentStrip.set(await this.media.assets({ limit: 10 }));
+      this.recentStrip.set(await this.media.assets({ limit: 10, kind: this.defaultKind ?? undefined }));
     } catch {
       this.recentStrip.set([]);
       this.recentStripFailed.set(true);
@@ -825,7 +826,7 @@ export class FilesController {
     const next = { ...this.loc(), fileId };
     this.loc.set(next);
     void this.router.navigate([], {
-      relativeTo: this.route, queryParams: filesQueryParams(next), replaceUrl: true,
+      relativeTo: this.route, queryParams: filesQueryParams(next, this.defaultKind), replaceUrl: true,
       state: { filesDepth: this.historyDepth() }, scroll: 'manual',
     });
   }

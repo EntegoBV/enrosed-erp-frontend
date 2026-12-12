@@ -5,6 +5,7 @@ import {
   ElementRef,
   HostListener,
   afterRenderEffect,
+  computed,
   inject,
   input,
   output,
@@ -54,8 +55,15 @@ export interface ContextMenuItem {
       <div #menu class="cm" role="menu" [attr.aria-label]="heading() || 'Acties'"
            [style.left.px]="position().x" [style.top.px]="position().y">
         @if (heading()) { <div class="cm__head">{{ heading() }}</div> }
-        @for (item of items(); track item.id) {
-          @if (item.divider) { <hr class="cm__divider" /> }
+        @if (items().length > 8) {
+          <label class="cm__search"><app-icon name="search" [size]="15" />
+            <input #filter type="search" placeholder="Zoek een actie" aria-label="Zoek een actie"
+              [value]="query()" (input)="query.set(filter.value)" autocomplete="off" />
+          </label>
+          @if (!choices().length) { <p class="cm__empty" role="status">Geen acties gevonden</p> }
+        }
+        @for (item of choices(); track item.id) {
+          @if (item.divider && !$first) { <hr class="cm__divider" /> }
           <button class="cm__item" type="button"
                   [attr.role]="item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'"
                   [attr.aria-checked]="item.checked !== undefined ? !!item.checked : null"
@@ -71,7 +79,14 @@ export interface ContextMenuItem {
     } @else {
       <app-sheet [title]="heading() || 'Acties'" [variant]="variant()" (closed)="close()">
         <div body class="desk-actions">
-          @for (item of items(); track item.id) {
+          @if (items().length > 8) {
+          <label class="cm__search"><app-icon name="search" [size]="15" />
+            <input #filter type="search" placeholder="Zoek een actie" aria-label="Zoek een actie"
+              [value]="query()" (input)="query.set(filter.value)" autocomplete="off" />
+          </label>
+          @if (!choices().length) { <p class="cm__empty" role="status">Geen acties gevonden</p> }
+        }
+        @for (item of choices(); track item.id) {
             <button class="desk-action" type="button" [class.desk-action--danger]="item.danger"
                     [attr.role]="item.checked !== undefined ? 'menuitemcheckbox' : null"
                     [attr.aria-checked]="item.checked !== undefined ? !!item.checked : null"
@@ -101,6 +116,15 @@ export interface ContextMenuItem {
       box-shadow: var(--glass-shadow), var(--glass-highlight);
       animation: mo-lift-in var(--dur-1, .12s) var(--ease-out, ease-out);
     }
+    .cm__search {
+      display: flex; align-items: center; gap: 7px; color: var(--muted);
+      margin: 3px 4px 6px; background: var(--surface-2); padding: 0 9px; border-radius: 10px;
+      position: sticky; top: 0; z-index: 1;
+    }
+    .cm__search input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; min-height: 31px; font-size: 13px; color: var(--ink); }
+    .cm__search:focus-within { box-shadow: 0 0 0 2px var(--rose-mid); }
+    .cm__empty { font-size: 13px; color: var(--muted); padding: 8px; }
+    .cm { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
     .cm__head {
       padding: 6px 10px 7px; color: var(--muted); font-size: 11px; font-weight: 750;
       letter-spacing: .05em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -116,7 +140,17 @@ export interface ContextMenuItem {
     .cm__item span { display: grid; min-width: 0; gap: 1px; }
     .cm__item b { font-size: 13px; font-weight: 600; }
     .cm__item small { color: var(--muted); font-size: 11px; }
+    .cm__item[aria-checked=true] { color: var(--rose-dark); background: var(--rose-soft); }
+    .cm__item:focus-visible { box-shadow: inset 0 0 0 1.5px var(--rose-mid); }
     .cm__item--danger b { color: var(--danger); }
+    .desk-actions .cm__search { margin: 0 0 6px; border-radius: 16px; }
+    .desk-actions .cm__search input { min-height: 44px; font-size: 16px; }
+    .desk-actions .desk-action { min-height: 50px; border: 0; gap: 12px; padding: 8px 10px; border-radius: 15px; }
+    .desk-actions .desk-action[aria-checked=true] { color: var(--rose-dark); background: var(--rose-soft); }
+    .desk-action b { font-size: 15px; font-weight: 560; }
+    .desk-action small { font-size: 12px; margin-top: 2px; }
+    .desk-action .cm__icon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; color: var(--rose-dark); background: var(--rose-soft); }
+    .desk-action--danger .cm__icon { background: var(--danger-soft); color: var(--danger); }
     .desk-action i { width: 22px; text-align: center; }
     /* The phone sheet greys a disabled choice as the desk popover does. */
     .desk-action:disabled { background: none; cursor: default; opacity: .45; }
@@ -129,6 +163,14 @@ export class ContextMenu {
   readonly desktop = inject(DesktopViewport);
 
   readonly items = input<ContextMenuItem[]>([]);
+  readonly query = signal('');
+  readonly choices = computed(() => {
+    const words = this.query().toLocaleLowerCase('nl').trim().split(/\s+/);
+    return this.items().filter(item => {
+      const row = [item.label, item.hint].join(' ').toLocaleLowerCase('nl');
+      return words.every(word => row.includes(word));
+    });
+  });
   readonly heading = input('', { alias: 'title' });
   /** Where the pointer was; the popover opens there, clamped to the window. */
   readonly anchor = input<MenuPoint | null>(null);
@@ -166,7 +208,7 @@ export class ContextMenu {
       untracked(() => this.position.set(next));
       if (!this.focused) {
         this.focused = true;
-        element.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+        element.querySelector<HTMLElement>('input,button:not(:disabled)')?.focus();
       }
     });
   }
@@ -174,16 +216,34 @@ export class ContextMenu {
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
     if (!this.desktop.active()) return;
+    if (event.key === 'Escape' && this.query()) {
+      event.preventDefault();
+      this.query.set('');
+      this.menu()?.nativeElement.querySelector('input')?.focus();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       this.close();
       return;
     }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (event.target instanceof HTMLInputElement && event.key === 'Enter') {
+      event.preventDefault();
+      const first = this.choices().find(item => !item.disabled);
+      if (first) this.choose(first);
+      return;
+    }
+    if (event.key === 'Tab') { this.close(); return; }
+    if (event.target instanceof HTMLInputElement && !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
     const buttons = [...(this.menu()?.nativeElement.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
     if (!buttons.length) return;
     event.preventDefault();
     const index = buttons.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Home' || event.key === 'End' || index < 0) {
+      buttons[event.key === 'End' || event.key === 'ArrowUp' ? buttons.length - 1 : 0].focus();
+      return;
+    }
     const step = event.key === 'ArrowDown' ? 1 : -1;
     buttons[(index + step + buttons.length) % buttons.length].focus();
   }

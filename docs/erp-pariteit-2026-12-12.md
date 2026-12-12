@@ -1,6 +1,6 @@
 # ERP-pariteit · 12 december 2026
 
-Statische vergelijking van de herwerkte frontend met `origin/main` op `478cf1e5`. De hoofdrouter, deelrouters voor Mail en het partnerportaal, toegangs- en vertrekguards en centrale navigatiedefinities hebben dezelfde broncode als op `origin/main`. Nieuwe bediening zit in de bestaande schermen en shell. De tabel koppelt routes en acties uit de bron aan controles die nog in een ingelogde testomgeving moeten gebeuren. De matrix beschrijft de broncode. De visuele controle staat hieronder apart vermeld.
+De eerste ontwerpversie op TEST was `4efda75a`, gebaseerd op de productietree van `origin/main` op `478cf1e5`. De tweede versie bouwt daarop voort. De bestaande routes blijven behouden. De hoofdrouter en aanmeldlogica zijn uitgebreid voor de drie aparte apps. De eerste tabel is een inventaris van workflows en resterende controles per module. Onderaan staan de feitelijk uitgevoerde controles per ronde.
 
 | Onderdeel en ingang | In de bron | Nog te verifiëren |
 | --- | --- | --- |
@@ -45,3 +45,34 @@ De Angular-webapp draaide lokaal met de Quarkus-demo. Alleen de oude dashboardbe
 Bij 1440 × 720 en dezelfde tien demoproducten verdeeld over vier categorieën toont `main` acht volledige rijen. De nieuwe compacte tabel toont alle tien, inclusief de kolommen voor prijs, voorraad, marge en publicatie. Een gewone rij ging van 52,75 naar 36 px en de miniatuur van 36 naar 28 px. De filterbalk ging van 48 naar 40 px. Bij 1440 × 900 passen in beide versies alle tien producten. De fotocatalogus in het prototype toont op 1440 × 720 acht tegels in twee rijen met eigen voorbeelddata. Die rechtstreekse fotokeuze blijft optioneel in de nieuwe versie. Langere namen, varianten en extra meldingen mogen rijen laten groeien. Op aanraakschermen is extra ruimte behouden.
 
 Dit zijn browserweergaven op gesimuleerde schermformaten. De fysieke vouw, systeemstrook, camera, native terugnavigatie en het schermtoetsenbord vereisen een toestel. De Angular-build controleert of de frontend compileert. Er is geen testcode geschreven of uitgevoerd. Volledige functionele pariteit, rolwissels en externe integraties blijven onbevestigd.
+
+## Tweede ronde · interacties en appstarts
+
+De visuele referentie was `Enrosed ERP prototype.zip`. De gedragsreferentie was het ingelogde ERP in Chrome, alleen ter inzage. De onderstaande bediening gebeurde lokaal met fictieve gegevens in een geïsoleerde omgeving. Alleen de echte TEST-release wordt apart gecontroleerd in Chrome.
+
+| Ingang | Gecontroleerd in de interface | Grens van de controle |
+| --- | --- | --- |
+| Producten op desktop | Oude logo, 36 px standaardrij, alle tien producten op 1440 × 720, product kiezen, pijltjestoets naar de volgende rij, detailpaneel, contextmenu, Escape en kolommen | Geen massabewerking, export of extern publiceren |
+| Producten op Duo | Gesloten zijbalk, open portret met doorlopende kop, filters onder de horizontale vouw op 669 × 951, extra navigatie in landschap | Vensters met gesimuleerde aanraakbediening. Geen fysieke toetsing van de schermranden |
+| Verkoop en Prijsopbouw | Fictieve offerte bewerkt, een product gekozen en opgeslagen, opnieuw geopend en prijsopbouw uitgeklapt op 466 × 678. Per stuk € 3,14 en voor 24 stuks € 75,36. De losse K is uit het label, de klantprijs en waarschuwing blijven beschikbaar | Geen echte klantprijs of verzending. Geen wijziging aan berekeningen |
+| Inkoop in landschap | Overzicht links, tweede dossier gekozen, Lading en zoekterm behouden bij 951 → 669 → 466 → 951. Bewerken kwam op het juiste producttabblad. Terug herstelde dossier, Lading en zoekterm | De editor heeft samenvatting links en handelingen rechts. Geen betaling, ontvangst of boeking uitgevoerd |
+| Meer | Zoekterm met vijf resultaten op meerdere breedtes, wissen, opnieuw zoeken, resultaat openen en terug naar dezelfde zoekterm. Ook pijltje en Enter op smal scherm | Alleen voorbeeldregisters. Rechten en persoonlijke schermen via de bestaande navigatieregels |
+| Vraag je ERP | Toetsenbordselectie van open offertewaarde en tik op voorraadwaarde vulden het veld zonder verzenden. Escape sluit. Controle van positie op desktop en drie Duo-formaten | Beschikbaarheid gesimuleerd. Vragen zijn beperkt tot de ondersteunde analysegegevens. Geen verzoek naar AI gestuurd |
+| Mail | Desktop met vaste balk, mobiele plus en keuze van afzender. Concept en afzender na sluiten en draaien. Dossierkoppeling in de adresregel. Nieuwe mail en antwoord met een tweede fictieve identiteit | Uitgaande verzoeken lokaal onderschept. Gekozen adres in beide verzoeken, mailbox bij nieuwe mail en bestaande conversatie bij antwoord. Geen echte mail verzonden |
+| Berichtvertaling | Desktopmenu en lang indrukken op telefoon, originele tekst bij Nederlandse vertaling, laadstatus, fout bij onbeschikbaarheid, terug naar origineel | De bestaande vertaalroute krijgt het bericht-ID. Synthetische respons, geen extern model bevraagd |
+| Afzonderlijke webapps | Mail, Documenten en Media toegevoegd via Safari in een tijdelijke iPhone Duo-simulator op iOS 27.3. Elk pictogram opende de juiste zelfstandige aanmelding. WebKit apart uitgelogd gestart en na lokale demoaanmelding terug naar de juiste module, inclusief ERP | Geen fysiek toestel. De volledige aanmelding binnen elk geïnstalleerd venster en een upgrade van oude pictogrammen zijn niet aangetoond |
+
+### Installatie en bestaande snelkoppelingen
+
+Het ERP-manifest stond eerst al in de HTML en aanmelding kon een module buiten haar eigen bereik brengen. Nu volgt de installatie-informatie het pad vóór het starten van Angular en bij interne navigatie. Elke module heeft een aanmeldpad binnen haar eigen bereik. De bestaande ERP-app houdt haar start op `/dashboard`. De bestandenbibliotheek op `/files` blijft de gezamenlijke ingang.
+
+| App | Start | Aanmelding |
+| --- | --- | --- |
+| ERP | `/dashboard` | `/login` |
+| Mail | `/mail` | `/mail/login` |
+| Documenten | `/files/documents?view=all&kind=DOCUMENT` | `/files/documents/login` |
+| Media | `/files/media?view=all&kind=IMAGE` | `/files/media/login` |
+
+Open in Safari **Meer → App op dit toestel → Zet op beginscherm**. Kies de app en gebruik het deelmenu van Safari. Een oud pictogram dat meteen het ERP opent kan nog het ERP-startadres bevatten. Voeg dan de gewenste module opnieuw toe. Houd de bestaande ERP-app zelf intact.
+
+De rest van de eerste matrix blijft van toepassing. Er is geen volledige regressiecontrole per rol of integratie uitgevoerd, geen testcode toegevoegd en geen testsuite gedraaid.

@@ -300,8 +300,53 @@ function euro0(value: number): string { return EURO_0.format(value); }
           }
         }
 
-        @if (sideDetails(); as selected) {
-          <app-order-register-preview class="register-side" [embedded]="true" [data]="selected" />
+        @if (sideOrder(); as row) {
+          @let detail = sideDetails()!;
+          @let totals = row.costing.totals;
+          @let order = row.order;
+          <aside class="register-side po-inspect" aria-label="Inkoopdossier">
+            <header>
+              <div><h2>{{ detail.title }}</h2><span>{{ statusLabel(order.status) }}</span></div>
+              <p>{{ supplierName(order.supplierId) }} · {{ order.orderDate | dateNl }}</p>
+              <nav aria-label="In dit dossier">
+                @for (view of dossierViews; track view.key) {
+                  <button type="button" [attr.aria-pressed]="dossierTab() === view.key" (click)="dossierTab.set(view.key); resetDossier()">{{ view.name }}</button>
+                }
+              </nav>
+            </header>
+            <div class="po-inspect__body" #dossierScroll tabindex="0" role="region" aria-label="Dossiergegevens">
+              @switch (dossierTab()) {
+                @case ('producten') {
+                  <div class="po-stat"><b>{{ totals.pieces | num }} stuks</b><span>{{ totals.cartons | num }} dozen · {{ totals.cbm | cbm }}</span></div>
+                  @for (line of row.costing.lines; track $index) {
+                    <div class="po-item"><span>{{ line.productName }}<small>{{ line.quantity | num }} stuks · {{ line.cartons | num }} dozen</small></span><b>{{ line.totalEur | eur }}</b></div>
+                  } @empty { <p>Nog geen producten toegevoegd.</p> }
+                }
+                @case ('betalingen') {
+                  <div class="po-stat"><b>{{ totals.totalEur | eur }}</b><span>Totaal geland</span></div>
+                  @if (paymentOf(row); as pay) {
+                    <div class="po-item">Nu te betalen<b>{{ pay.nowEur | eur }}</b></div>
+                    <div class="po-item">Later<b>{{ pay.laterEur | eur }}</b></div>
+                  }
+                  @for (message of row.attention; track $index) { <p class="po-attention">{{ message }}</p> }
+                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'kosten'}">Kosten bekijken <app-icon name="chevron-right" [size]="16"/></a>
+                }
+                @default {
+                  @if (row.costLabels; as legs) {
+                    <div class="po-route"><strong>{{ legs.loadingPort }}</strong><i></i><app-icon name="chevron-right" [size]="16"/><strong>{{ legs.destinationPort }}</strong></div>
+                  }
+                  @for (fact of detail.facts; track fact.label) {
+                    <div class="po-item"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
+                  }
+                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'dossier'}">Dossier en documenten <app-icon name="chevron-right" [size]="16" /></a>
+                }
+              }
+            </div>
+            <footer>
+              <a class="btn" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab: dossierTab()}">Openen</a>
+              <a class="btn btn--primary" [routerLink]="['/purchasing', order.id, 'edit']" [queryParams]="{tab: dossierTab()}">Bewerken</a>
+            </footer>
+          </aside>
         }
         <ng-container *ngTemplateOutlet="registerTools" />
 
@@ -313,12 +358,14 @@ function euro0(value: number): string { return EURO_0.format(value); }
           <ng-container *ngTemplateOutlet="emptyState" />
         } @else {
           @let all = sections();
+          <div class="po-results">
           <div class="pl-lead"><ng-container *ngTemplateOutlet="phoneSection; context: { $implicit: all[0] }" /></div>
           @if (all.length > 1) {
             <div class="pl-rest">
               @for (section of all.slice(1); track section.key) { <ng-container *ngTemplateOutlet="phoneSection; context: { $implicit: section }" /> }
             </div>
           }
+          </div>
         }
       </div>
     }
@@ -620,11 +667,21 @@ export class PurchaseList {
   private readonly canvas = inject(DuoCanvas);
   private readonly selectedOrderId = signal<number | null>(null);
   readonly sideBySide = computed(() => this.canvas.pose() === 'side');
-  readonly sideDetails = computed(() => {
+  readonly dossierViews = [
+    { key: 'overzicht', name: 'Overzicht' }, { key: 'producten', name: 'Lading' }, { key: 'betalingen', name: 'Betaling' },
+  ] as const;
+  readonly dossierTab = signal<(typeof this.dossierViews)[number]['key']>('overzicht');
+  private readonly dossierScroll = viewChild<ElementRef<HTMLElement>>('dossierScroll');
+  resetDossier(): void { this.dossierScroll()?.nativeElement.scrollTo(0, 0); }
+  readonly sideOrder = computed(() => {
     if (!this.sideBySide()) return null;
     const visible = this.sections().flatMap(section => section.rows);
     const selected = visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0];
-    return selected ? this.orderDetails(selected) : null;
+    return selected ?? null;
+  });
+  readonly sideDetails = computed(() => {
+    const row = this.sideOrder();
+    return row ? this.orderDetails(row) : null;
   });
 
   pickRow(event: Event, row: PurchaseOrderView): void {
@@ -632,6 +689,7 @@ export class PurchaseList {
     if (event.defaultPrevented || !this.sideBySide()) return;
     event.preventDefault();
     this.selectedOrderId.set(row.order.id);
+    this.resetDossier();
   }
 
   showPreview(row: PurchaseOrderView): void {
@@ -844,6 +902,24 @@ export class PurchaseList {
 
   constructor() {
     this.readSearch(this.route.snapshot.queryParamMap);
+    // Attach list state only to this browser history entry. Back from a dossier
+    // restores its list, while a fresh navigation still starts unfiltered.
+    const state = history.state?.purchaseList;
+    if (state && !this.route.snapshot.queryParamMap.has('q') && state.owner === this.auth.username()) {
+      this.selectedOrderId.set(state.id);
+      this.dossierTab.set(state.tab);
+      this.query.set(state.search);
+      this.statusFilter.set(state.status);
+      this.supplierFilter.set(state.supplier);
+      this.archiveTab.set(state.archive);
+    }
+    effect(() => {
+      const row = this.sideOrder();
+      if (!row || !this.router.url.startsWith('/purchasing')) return;
+      const purchaseList = { owner: this.auth.username(), id: row.order.id, tab: this.dossierTab(), search: this.query(),
+        status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab() };
+      history.replaceState({ ...history.state, purchaseList }, '');
+    });
     // Initial requests wait for suppliers. Later shortcuts reuse the loaded list.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
       if (!this.loading() && params.get('nieuw') === '1') this.openRequestedCalculation();

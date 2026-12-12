@@ -45,7 +45,6 @@ export class WkSideFoot {
   }
 
   logout(): void {
-    this.auth.logout();
-    void this.router.navigate(['/login']);
+    this.auth.endSession();
   }
 }

@@ -8,6 +8,7 @@ import { messageOf } from '../../core/api/errors';
 import type { CompanyCost, Customer, Product, Supplier } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Icon } from '../../shared/icon';
+import { QuestionExamples } from '../../shared/question-examples';
 import { monthShort } from './analyses-words';
 import { AnDrillHost } from './drill-host';
 import type { ExplainParts } from './erp-explain';
@@ -23,7 +24,6 @@ import type { FamilyName, QuestionData, QuestionResult } from './erp-question';
 
 export const QUESTION_SEES = 'De AI krijgt enkel je vraag en de namen van je klanten, producten en leveranciers; de ERP rekent het antwoord zelf uit.';
 export const EXPLAIN_SEES = 'De AI krijgt de totalen van dit scherm (bedragen, aantallen en de namen in de top 5) voor deze en de vorige periode. Er wordt niets bewaard of aangepast.';
-const EXAMPLES = ['Omzet per maand dit jaar', 'Welke producten verkochten het best vorige maand?', 'Hoeveel staat er open bij klanten?'];
 const NO_AI = 'Vragen aan de AI kan nu niet.';
 
 /** What AnalysesPage lends the state (CashState's pattern): its load, its data and the cash forecast. */
@@ -153,30 +153,23 @@ export class AnAiState {
 }
 
 /**
- * The question field: in the desk header (the examples in a small popover while it is empty and focused) or at the
- * top of a phone tab (the examples under it). Enter asks; nothing else happens on a key.
+ * Example questions fill the draft. Only an explicit submission asks the ERP.
  */
 @Component({
   selector: 'app-an-ask',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, QuestionExamples],
   host: { '[class.aq-host--desk]': "variant() === 'desk'", '[class.aq-host--phone]': "variant() === 'phone'" },
   template: `
     <form class="aq" role="search" (submit)="submit($event)">
       <app-icon name="auto" [size]="16" />
       <input #field class="aq__input" type="text" enterkeyhint="send" maxlength="300" autocomplete="off"
              placeholder="Vraag iets over je cijfers…" aria-label="Vraag iets over je cijfers"
-             [value]="draft()" (input)="draft.set($any($event.target).value)" (focus)="focused.set(true)" (blur)="focused.set(false)"
+             [value]="draft()" (input)="draft.set($any($event.target).value)" (keydown.arrowdown)="examples.show($event)"
              (keydown.escape)="escape($event)" />
+      <app-question-examples #examples [field]="field" (selected)="draft.set($event)" />
       @if (draft().trim()) { <button class="aq__send" type="submit" aria-label="Vragen"><app-icon name="chevron-right" [size]="16" /></button> }
     </form>
-    @if (focused() && !draft().trim()) {
-      <div class="aq__chips" role="group" aria-label="Voorbeelden">
-        @for (example of examples; track example) {
-          <button class="aq__chip" type="button" (mousedown)="$event.preventDefault()" (click)="pick(example)">{{ example }}</button>
-        }
-      </div>
-    }
   `,
   styles: `
     :host { position: relative; display: block; min-width: 0; }
@@ -192,22 +185,12 @@ export class AnAiState {
     .aq__send { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--rose); color: #fff; cursor: pointer; }
     :host(.aq-host--phone) .aq__send { width: 34px; height: 34px; }
     .aq__send app-icon { color: #fff; }
-    .aq__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    :host(.aq-host--desk) .aq__chips { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: max(100%, 300px); padding: 10px; border: 1px solid var(--line);
-      border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%); }
-    :host(.aq-host--phone) .aq__chips { margin-top: 8px; }
-    .aq__chip { min-height: 28px; padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit;
-      font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
-    .aq__chip:hover { border-color: var(--rose); }
-    :host(.aq-host--phone) .aq__chip { min-height: 34px; font-size: 13px; }
   `,
 })
 export class AnAskField {
   readonly state = inject(AnAiState);
   readonly variant = input<'desk' | 'phone'>('desk');
   readonly draft = signal('');
-  readonly focused = signal(false);
-  readonly examples = EXAMPLES;
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private seenFocus = untracked(this.state.focusRequest);
 
@@ -228,12 +211,6 @@ export class AnAskField {
     const text = this.draft().trim();
     if (!text) return;
     void this.state.ask(text);
-    this.field().nativeElement.blur();
-  }
-
-  pick(example: string): void {
-    this.draft.set(example);
-    void this.state.ask(example);
     this.field().nativeElement.blur();
   }
 
