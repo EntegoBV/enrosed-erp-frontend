@@ -286,7 +286,8 @@ export class PageHeader {
   });
 
   /** The phone large title (never on the desk: one h1 there). */
-  readonly largeShown = computed(() => !this.desktop.active() && (this.large() ?? parentOf(this.url()) === null));
+  readonly largeShown = computed(() => !this.desktop.active()
+    && (this.large() ?? ((this.hosted || this.canvas.pose() !== 'up') && parentOf(this.url()) === null)));
   /** The large title folded into the bar: the Duo folded sideways (compact height). */
   readonly compactTitle = computed(() => this.largeShown() && this.canvas.compact());
   /** The bar holds the title (and the subtitle under it) from the start: no large title, or one folded into the bar. */

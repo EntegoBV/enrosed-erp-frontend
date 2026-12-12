@@ -20,7 +20,7 @@ import { SalesView } from './sales-view';
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The hero reaches the shell's side inset. Keep its global styles in the lazy sales bundle.
   encapsulation: ViewEncapsulation.None,
-  styleUrls: ['./sales-duo.scss', './sales-workstation.scss'],
+  styleUrls: ['./sales-duo.scss', './sales-workstation.scss', './sales-landscape.scss', './sales-portrait.scss'],
   imports: [SalesDesk, SalesEditor, SalesView],
   template: `
     @if (desktop.active()) {

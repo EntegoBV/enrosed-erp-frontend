@@ -261,7 +261,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           @if (!desktop.active() && !closedQuote() && !hybrid()) {
             <div class="shero-bar">
               <button class="shero-back" type="button" aria-label="Terug" (click)="goBack()">‹</button>
-              <span class="shero-spacer"></span>
+              <span class="shero-spacer" [attr.data-document]="salesNumber(data.order)"></span>
               @if (canCancel()) {
                 <button class="shero-pdf" type="button" [disabled]="cancelling()" [attr.aria-label]="isWebOrder() ? cancelLabel() : null" (click)="openCancel()">Annuleren</button>
               } @else if (canCancelCredit()) {

@@ -138,6 +138,7 @@ function layoutKey(order: SalesOrder): string {
  */
 @Component({
   selector: 'app-sales-editor',
+  host: { '[class.sales-wide]': 'landscapeEditor()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesCustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
@@ -199,7 +200,9 @@ function layoutKey(order: SalesOrder): string {
         </div>
       </app-page-header>
 
+      @let railSteps = closedDuo() || landscapeEditor();
       <main class="content sales-page erp-workspace erp-workspace--edit erp-workspace--sales">
+        <div class="sales-editor-overview" [attr.tabindex]="landscapeEditor() ? 0 : null">
         <!-- A compact cockpit: status, readiness and commercial scale are
              visible before somebody starts editing a long order. -->
         <section class="quote-hero erp-workspace__hero" aria-labelledby="quote-overview-title">
@@ -558,9 +561,10 @@ function layoutKey(order: SalesOrder): string {
           </section>
         }
 
+        </div>
         <div class="workflow-layout erp-workspace__layout">
         <nav class="workflow-nav erp-workspace__section-nav" hostStickyBand aria-label="Onderdelen van de offerte">
-          @if (closedDuo()) {
+          @if (railSteps) {
             <button type="button" class="sales-step-arrow" [attr.aria-disabled]="phoneStepAt() === 0"
                     [attr.aria-label]="phoneStepAt() ? 'Terug naar ' + phoneStepLabels[phoneSteps()[phoneStepAt() - 1]] : 'Vorige stap'"
                     (click)="phoneStepAt() > 0 && previousPhoneStep()">
@@ -573,7 +577,7 @@ function layoutKey(order: SalesOrder): string {
                  invoice has no send step at all. -->
             @if (item.id !== 'quote-status' ? true : (desktop.active() && !isInvoiceDoc())) {
             @let current = desktop.active() ? activeSection() === item.id : stepOfId(item.id) === phoneStep();
-            @let caption = closedDuo() ? phoneStepLabels[stepOfId(item.id)] : item.label;
+            @let caption = railSteps ? phoneStepLabels[stepOfId(item.id)] : item.label;
             @let hint = workflowHint(item.id);
             <button type="button"
                     class="erp-workspace__section-link"
@@ -581,12 +585,12 @@ function layoutKey(order: SalesOrder): string {
                     [class.active]="current"
                     [class.erp-workspace__section-link--complete]="workflowComplete(item.id)"
                     [class.erp-workspace__section-link--attention]="workflowAttention(item.id)"
-                    [attr.aria-controls]="closedDuo() ? item.id : null"
+                    [attr.aria-controls]="railSteps ? item.id : null"
                     [attr.aria-current]="current ? 'step' : null"
-                    [attr.aria-label]="(closedDuo() ? 'Stap ' + (number + 1) + ' van ' + phoneSteps().length + ', ' : '') + caption + ': ' + hint"
-                    [attr.title]="closedDuo() ? hint : null"
+                    [attr.aria-label]="(railSteps ? 'Stap ' + (number + 1) + ' van ' + phoneSteps().length + ', ' : '') + caption + ': ' + hint"
+                    [attr.title]="railSteps ? hint : null"
                     (click)="goToStep(item.id)">
-              <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ closedDuo() ? number + 1 : workflowMark(item.id, number + 1) }}</span>
+              <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ railSteps ? number + 1 : workflowMark(item.id, number + 1) }}</span>
               <span class="workflow-nav__copy erp-workspace__section-copy">
                 <b>{{ caption }}</b>
                 <small>{{ hint }}</small>
@@ -595,7 +599,7 @@ function layoutKey(order: SalesOrder): string {
             }
           }
           </div>
-          @if (closedDuo()) {
+          @if (railSteps) {
             @let next = phoneSteps()[phoneStepAt() + 1];
             <button type="button" class="sales-step-arrow" [attr.aria-disabled]="next == null"
                     [attr.aria-label]="next == null ? 'Volgende stap' : 'Volgende: ' + phoneStepLabels[next]"
@@ -1537,8 +1541,8 @@ function layoutKey(order: SalesOrder): string {
         <!-- On a closed Duo the step controls live in the rail above. The
              remaining actions follow the form, with the same preflight. -->
         <div class="sales-mobile-dock erp-workspace__mobile-dock" role="group"
-             [attr.aria-label]="closedDuo() ? 'Offerteacties' : 'Offerte navigatie en acties'">
-          @if (!closedDuo()) {
+             [attr.aria-label]="railSteps ? 'Offerteacties' : 'Offerte navigatie en acties'">
+          @if (!railSteps) {
             @if (phoneStepAt() > 0) {
               <button class="sales-mobile-dock__back" type="button" (click)="previousPhoneStep()"
                       [attr.aria-label]="'Terug naar ' + phoneStepLabels[phoneSteps()[phoneStepAt() - 1]]">‹</button>
@@ -1560,10 +1564,12 @@ function layoutKey(order: SalesOrder): string {
           <!-- On a continuous form the final actions are already below Controle.
                Mounting them on scroll would move the end of the document. -->
           @if (!closedDuo() && phoneStepAt() < phoneSteps().length - 1) {
-            <button class="sales-mobile-dock__next" type="button" (click)="nextPhoneStep()"
-                    [attr.aria-label]="'Volgende: ' + phoneStepLabels[phoneSteps()[phoneStepAt() + 1]]">
-              <span aria-hidden="true">›</span>
-            </button>
+            @if (!landscapeEditor()) {
+              <button class="sales-mobile-dock__next" type="button" (click)="nextPhoneStep()"
+                      [attr.aria-label]="'Volgende: ' + phoneStepLabels[phoneSteps()[phoneStepAt() + 1]]">
+                <span aria-hidden="true">›</span>
+              </button>
+            }
           } @else if (webOrderOpen()) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="busy() || documentMutationBusy()" (click)="openTake()">In verwerking nemen</button>
@@ -1877,7 +1883,8 @@ function layoutKey(order: SalesOrder): string {
     .quote-hero__link { margin-left: 6px; color: inherit; font-size: 12px; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
     :host { display:block }
     .sales-page { max-width:1120px;padding-bottom:96px }
-    .sales-page>*+* { margin-top:12px }
+    .sales-editor-overview { display:contents }
+    .sales-page>*+*,.sales-editor-overview>*+* { margin-top:12px }
     #quote-setup,#order-lines,#quote-logistics,#quote-check,#quote-status { scroll-margin-top:calc(var(--appbar-h) + 76px) }
     .sr-only { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0 }
 
@@ -3037,6 +3044,11 @@ export class SalesEditor {
   readonly desktop = inject(DesktopViewport);
   private readonly canvas = inject(DuoCanvas);
   readonly closedDuo = this.canvas.closed;
+  // A browser with side chrome may report a smaller canvas than the installed app.
+  private readonly wideTouch = window.matchMedia('(hover: none) and (min-width: 680px) and (max-width: 960px) and (min-height: 460px) and (orientation: landscape)');
+  private readonly wideBrowser = signal(this.wideTouch.matches);
+  readonly landscapeEditor = computed(() => !document.documentElement.hasAttribute('data-host')
+    && (this.canvas.pose() === 'side' || this.wideBrowser()));
   readonly hybrid = this.canvas.hybrid;
   // Keep the selected section mounted through a fold. Only the closed Duo
   // needs continuous scrolling through the steps on the phone.
@@ -3522,18 +3534,22 @@ export class SalesEditor {
   private referenceLoad: Promise<void> = Promise.resolve();
 
   constructor() {
+    const resize = () => this.wideBrowser.set(this.wideTouch.matches);
+    this.wideTouch.addEventListener('change', resize);
+    this.destroyRef.onDestroy(() => this.wideTouch.removeEventListener('change', resize));
     this.referenceLoad = this.loadReference();
     const scheduleSectionUpdate = () => this.scheduleSectionUpdate();
     // A keyboard can shrink just the visual viewport, or the whole window.
     // Neither changes the folded pose. Reposition the rail without replacing
     // the field being edited, including when iOS pans to keep it visible.
     effect((onCleanup) => {
-      if (!this.closedDuo()) return;
+      const wide = this.landscapeEditor();
+      if (!this.closedDuo() && !wide) return;
       const box = this.host.nativeElement;
       const viewport = window.visualViewport;
       const fitRail = () => {
         const height = Math.min(window.innerHeight, viewport?.height || window.innerHeight);
-        const tight = height < 520 || window.innerHeight - height > 90;
+        const tight = height < (wide ? 360 : 520) || window.innerHeight - height > 90;
         // Moving the rail inside the form changes the available line width.
         // Keep the field (or the current section) at its reading position
         // when WebKit opens or closes the keyboard.
@@ -3613,9 +3629,11 @@ export class SalesEditor {
     // Keep the current field or step in view when preceding sections leave
     // or re-enter the DOM. A keyboard resize doesn't change the pose.
     let folded = this.closedDuo();
+    let landscape = this.landscapeEditor();
     effect(() => {
-      if (folded === this.closedDuo()) return;
+      if (folded === this.closedDuo() && landscape === this.landscapeEditor()) return;
       folded = this.closedDuo();
+      landscape = this.landscapeEditor();
       afterNextRender(() => this.restorePhonePosition(), { injector: this.injector });
     });
   }
@@ -5415,6 +5433,13 @@ export class SalesEditor {
       if (this.closedDuo()) {
         const section = document.getElementById(id) ?? document.getElementById(this.workflowSections[step].id);
         if (section) this.alignFoldedSection(section);
+      } else if (this.landscapeEditor()) {
+        afterNextRender(() => {
+          if (!this.landscapeEditor() || this.phoneStep() !== step) return;
+          const section = document.getElementById(id) ?? document.getElementById(this.workflowSections[step].id);
+          if (section) this.alignFoldedSection(section);
+          this.revealRailStep();
+        }, { injector: this.injector });
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -5431,7 +5456,7 @@ export class SalesEditor {
     const header = host.querySelector('.appbar')?.getBoundingClientRect().bottom ?? 0;
     // The side rail's bottom is near the bottom of the screen and cannot
     // serve as the reading line of a horizontal sticky navigation bar.
-    if (this.closedDuo()) return Math.max(header, window.visualViewport?.offsetTop ?? 0);
+    if (this.closedDuo() || this.landscapeEditor()) return Math.max(header, window.visualViewport?.offsetTop ?? 0);
     if (deskViewport(window)) return header;
     return host.querySelector('.workflow-nav')?.getBoundingClientRect().bottom ?? header;
   }
@@ -5454,7 +5479,7 @@ export class SalesEditor {
     } else if (this.phoneStep() > 0) {
       const section = document.getElementById(this.workflowSections[this.phoneStep()].id);
       if (section) {
-        if (this.closedDuo()) this.alignFoldedSection(section);
+        if (this.closedDuo() || this.landscapeEditor()) this.alignFoldedSection(section);
         else section.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
     }
@@ -5519,6 +5544,8 @@ export class SalesEditor {
     this.activeSection.set(visible);
     if (this.closedDuo()) {
       this.phoneStep.set(this.stepOf(visible));
+    }
+    if (this.closedDuo() || this.landscapeEditor()) {
       this.revealRailStep();
     }
   }

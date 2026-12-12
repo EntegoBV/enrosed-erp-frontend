@@ -1,0 +1,141 @@
+/* One reading column for the website checks, one for the active form.
+   Keep the window as the form scroller so validation and field focus still work. */
+@media screen {
+  :root:not([data-host]) .shell:not(.shell--bare) app-sales-editor.sales-wide {
+    --step-width: 68px;
+    --step-right: calc(var(--safe-r) + 4px);
+    --step-reserve: calc(var(--step-width) + 4px);
+    --step-top: calc(var(--appbar-h) + 8px);
+    --step-bottom: calc(var(--safe-b) + 8px);
+    --step-height: 100dvh;
+    --page-col: 100%;
+
+    app-page-header > .appbar, app-page-header > .appbar::before {
+      background: var(--surface);
+      opacity: 1;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .quote-header-button--send:not(.quote-header-button--send-quiet) {
+      background: var(--action); color: white;
+    }
+    .content.sales-page.erp-workspace--sales {
+      display: grid;
+      grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+      align-items: start;
+      gap: 12px;
+      padding: 8px calc(10px + var(--step-reserve)) 12px 10px;
+      margin-inline: 0;
+      max-width: none;
+    }
+    .sales-editor-overview {
+      display: block;
+      position: sticky;
+      top: calc(var(--appbar-h) + 8px);
+      max-height: calc(100dvh - var(--appbar-h) - var(--safe-b) - 16px);
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      overflow-wrap: anywhere;
+      min-width: 0;
+      border-radius: 16px;
+      &:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: 2px; }
+    }
+    @media (max-width: 759px) {
+      .content.sales-page.erp-workspace--sales { grid-template-columns: minmax(0, 1fr); }
+      .sales-editor-overview { position: static; max-height: none; overflow: visible; }
+    }
+    @media (horizontal-viewport-segments: 2) {
+      .content.sales-page.erp-workspace--sales {
+        grid-template-columns: calc(env(viewport-segment-right 0 0) - var(--safe-l) - 16px) minmax(0, 1fr);
+        column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 12px);
+      }
+    }
+    .quote-hero.erp-workspace__hero { float: none; width: auto; margin: 0; border-radius: 16px; }
+    .quote-hero__top { gap: 8px; padding: 12px; flex-wrap: wrap; }
+    .website-review__head { flex-wrap: wrap; gap: 6px; padding: 12px; }
+    .website-review h2 { font-size: 16px; }
+    .website-review__head p { font-size: 13px; color: var(--ink-2); }
+    .website-review__source { padding: 3px 8px; }
+    .website-review__grid {
+      grid-template-columns: minmax(0, 1fr);
+      > button { padding: 12px; min-height: 0; gap: 5px; overflow-wrap: anywhere; }
+      small { color: var(--ink-2); }
+    }
+    .workflow-layout.erp-workspace__layout { display: block; min-width: 0; margin: 0; }
+    .workflow-content :is(input, select, textarea, button) { scroll-margin-block: calc(var(--appbar-h) + 8px) 12px; }
+    .workflow-layout > .workflow-nav.workflow-nav.erp-workspace__section-nav {
+      float: none;
+      clear: none;
+      position: fixed;
+      z-index: 41;
+      inset: auto var(--step-right) var(--step-bottom) auto;
+      width: var(--step-width);
+      max-width: none;
+      max-height: calc(var(--step-height) - var(--step-top) - var(--safe-b) - 8px);
+      margin: 0;
+      padding: 1px 3px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(44px, 1fr) auto;
+      grid-auto-flow: row;
+      gap: 1px;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      border: 1px solid var(--glass-edge);
+      border-radius: 26px;
+      background: var(--glass-sheen), var(--glass-bg-strong);
+      box-shadow: var(--glass-highlight), var(--sh-1);
+      &::before { display: none; }
+      .sales-step-list {
+        display: grid; position: relative; min-height: 0;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1px;
+        overflow: hidden auto; overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+      button {
+        display: flex; flex-direction: column; justify-content: center; align-items: center;
+        gap: 3px; min-height: 44px; padding: 3px 0;
+        border-radius: 17px; color: var(--ink);
+        font-size: 10.5px; letter-spacing: -.025em;
+        &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+      }
+      .sales-step-arrow { color: var(--rose-dark); }
+      .sales-step-arrow[aria-disabled=true] { color: var(--muted); opacity: .5; cursor: default; }
+      .workflow-nav__copy { justify-items: center; text-align: center; }
+      .workflow-nav__copy small { display: none; }
+      .workflow-nav__copy b { line-height: 1.15; }
+      button > .workflow-nav__mark {
+        width: 20px; height: 20px; border: 0;
+        background: var(--surface-2); color: var(--ink); font-size: 11px;
+      }
+      .workflow-nav__active {
+        background: var(--action); color: white;
+        > .workflow-nav__mark { background: white; color: var(--brand); }
+      }
+    }
+    .sales-mobile-dock.erp-workspace__mobile-dock {
+      position: static; inset: auto; transform: none;
+      width: auto; max-width: none; margin: 0;
+      padding: 0 calc(10px + var(--step-reserve)) calc(var(--safe-b) + 12px) 10px;
+      flex-wrap: wrap; justify-content: flex-end;
+      background: none; border: 0; box-shadow: none;
+      -webkit-backdrop-filter: none; backdrop-filter: none;
+      &:empty { display: none; }
+    }
+    &.sales-viewport-tight {
+      --step-height: var(--sales-visible);
+      --step-bottom: calc(var(--sales-covered) + var(--safe-b) + 8px);
+    }
+  }
+
+  /* Same axis and upper exclusion as the main rail. Without an interactive
+     side strip, and while typing, reserve a lane inside the app instead. */
+  :root[data-side-strip='right']:not([data-host]) .shell:not(.shell--bare) app-sales-editor.sales-wide:not(.sales-viewport-tight) {
+    --step-width: var(--rail-w, 68px);
+    --step-right: var(--rail-x);
+    --step-reserve: 0px;
+    --step-top: var(--rail-head, max(200px, 30svh, var(--safe-t)));
+  }
+}

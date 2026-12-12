@@ -299,7 +299,7 @@
 /* The portrait title and system inset are one continuous surface. Keep safe
    insets on the root intact for the native host, Mail and fixed overlays. */
 :root[data-duo-open='up']:not([data-host]) {
-  --studio-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  --studio-top: var(--safe-t);
   --appbar-h: calc(44px + var(--studio-top));
   .shell:not(.shell--bare) {
     :is(.appbar, .ios-nav) { padding-top: var(--studio-top); height: var(--appbar-h); background: var(--surface); }
