@@ -21,7 +21,7 @@ import { DesktopViewport } from './core/platform/desktop-viewport';
 import { WorkspaceReturn } from './core/platform/workspace-return';
 import { sidebarGroupForUrl, toggleSidebarGroup } from './core/platform/sidebar-navigation';
 import {
-  NAV_DEVICE, NAV_GROUPS, NAV_HOME, NAV_MORE, NAV_WORKSPACES, groupCountKeys, navItemActive, navItemIsNew, navItemUrl, navItemVisible,
+  NAV_DEVICE, NAV_GROUPS, NAV_HOME, NAV_MAIL, NAV_MORE, NAV_WORKSPACES, groupCountKeys, navItemActive, navItemIsNew, navItemUrl, navItemVisible,
 } from './core/platform/nav-items';
 import type { NavCountKey, NavGroup, NavItem } from './core/platform/nav-items';
 import type { SidebarGroup } from './core/platform/sidebar-navigation';
@@ -80,10 +80,11 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
         <a class="skip-link" href="#inhoud" (click)="skipToContent($event)">Naar de inhoud</a>
         <aside class="sidebar" [class.sidebar--animate]="userToggled()">
           <a class="sidebar__brand" routerLink="/dashboard" aria-label="Naar dashboard">
-            <app-brand-mark subtitle="Sales &amp; Sourcing" />
+            <app-brand-mark [onDark]="true" />
+            <span class="sidebar__brand-caption">Sales &amp; Sourcing</span>
           </a>
           <!-- Rendered from NAV_GROUPS (core/platform/nav-items.ts), the table Meer shares. -->
-          <nav class="sidebar__nav">
+          <nav class="sidebar__nav" aria-label="Hoofdnavigatie">
             <ng-template #navLink let-item>
               <!-- The title names the item in full where the 88 px rail cuts its label ("Login-aanv…"). -->
               <a class="sidebar__link" [routerLink]="item.link" [queryParams]="item.query ?? null" [attr.title]="item.label"
@@ -99,11 +100,18 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                 @if (countOf(item.countKey); as n) {
                   <span class="sidebar__count"><span class="sidebar__count-full">{{ n }}</span><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
                 }
-                @if (itemNew(item)) { <span class="sidebar__new">nieuw</span> }
+                @if (item !== navMail && itemNew(item)) { <span class="sidebar__new">nieuw</span> }
               </a>
             </ng-template>
 
             <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: navHome }" />
+            <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: navMail }" />
+            <a class="sidebar__directory" routerLink="/more" [class.active]="itemActive(navMore)"
+               [attr.aria-current]="itemActive(navMore) ? 'page' : null">
+              <app-icon name="search" [size]="16" /> Alle onderdelen
+              <app-icon class="sidebar__directory-arrow" name="chevron-right" [size]="14" />
+            </a>
+            <div class="sidebar__section-name">Afdelingen</div>
             @for (group of navGroups; track group.id) {
               <button class="sidebar__group" type="button" (click)="toggleGroup(group.id)"
                       [attr.aria-controls]="'sidebar-' + group.id" [attr.aria-expanded]="groupOpen(group.id)"
@@ -132,19 +140,9 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
               </div>
             }
 
-            <!-- The workspaces everyone opens daily stand on their own, below a
-                 hairline: the library, the money, the website. -->
-            <div class="sidebar__rule" aria-hidden="true"></div>
+            <div class="sidebar__section-name">Werkruimtes</div>
             @for (item of navWorkspaces; track item.id) {
-              <a class="sidebar__link sidebar__link--workspace" [routerLink]="item.link" [attr.title]="item.label"
-                 [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null">
-                <app-icon class="sidebar__icon" [name]="item.icon" [size]="18" />
-                <span class="sidebar__text sidebar__text--full">{{ item.label }}</span>
-                <span class="sidebar__text sidebar__text--rail">{{ item.short ?? item.label }}</span>
-                @if (countOf(item.countKey); as n) {
-                  <span class="sidebar__count"><span class="sidebar__count-full">{{ n }}</span><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
-                }
-              </a>
+              <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
             }
 
             <!-- The narrow rail has no room for group headers; the Meer page
@@ -199,7 +197,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
       @if (!bare() && !websiteWorkspace()) {
         <!-- A long press on Verkoop, Inkoop or Producten opens that section's pages above the tab (tab-menu.ts), or
              beside it while the bar stands in the side rail (nav-rail.ts). -->
-        <nav class="tabbar" #tabbar>
+        <nav class="tabbar" aria-label="Hoofdnavigatie" #tabbar>
           <a class="tabbar__item" routerLink="/dashboard"
              [class.active]="phoneTab() === 'home'" [attr.aria-current]="phoneTab() === 'home' ? 'page' : null">
             <span class="tabbar__icon"><app-icon name="home" /></span><span class="tabbar__label">Home</span>
@@ -224,7 +222,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
           <a class="tabbar__item" routerLink="/more"
              [class.active]="phoneTab() === 'more'" [attr.aria-current]="phoneTab() === 'more' ? 'page' : null">
             <span class="tabbar__icon">
-              <app-icon name="more" />
+              <app-icon name="grid" />
               @if (openBehindMore(); as n) {
                 <span class="tabbar__count">{{ n > 9 ? '9+' : n }}</span>
               }
@@ -355,7 +353,8 @@ export class App {
   sidebarItems(group: NavGroup): NavItem[] {
     return group.items.filter((item) => navItemVisible(item, this.auth.user()?.username ?? null));
   }
-  readonly navWorkspaces = NAV_WORKSPACES;
+  readonly navMail = NAV_MAIL;
+  readonly navWorkspaces = NAV_WORKSPACES.filter(item => item !== NAV_MAIL);
   readonly navMore = NAV_MORE;
   readonly navDevice = NAV_DEVICE;
 

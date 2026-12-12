@@ -1,0 +1,114 @@
+/* Route-scoped styles, including the sidebar rendered by the ERP shell. */
+:is(app-finance-admin-nav, app-files-admin-nav) .wk-side {
+  --wk-side-bg: #fffcf9;
+  --wk-side-ink: #41343b;
+  --wk-side-muted: #76656a;
+  --wk-side-line: #e4d9d5;
+  --wk-side-hover: #f5edef;
+  --wk-side-active-bg: #702e46;
+  --wk-side-active-ink: #fff;
+  border-right: 1px solid var(--wk-side-line);
+
+  .wk-side__brand {
+    border-bottom: 2px solid #bea16c;
+    background: #522b3d;
+    --brand-sub: #f3e4d4;
+  }
+  .wk-side__brand app-brand-mark { filter: none; }
+  .wk-side__brand .brand-mark__logo { filter: brightness(0) invert(1); }
+  .wk-side__item:hover, .files-tree__row:hover, .files-side__add:hover,
+  .files-tree__more:hover, .wk-side__back:hover { color: #61263c; }
+  .wk-side__item.is-open:not(.active) { color: var(--wk-side-ink); }
+  .fin-side-account__ok { color: #607466; }
+  .wk-side__item.active, .files-tree__row.active { color: white; }
+  .wk-side__item.active:hover, .files-tree__row.active:hover { background: #61263c; }
+  .wk-side__count { background: #eee1e4; color: #682c42; }
+  .wk-side__item.active .wk-side__count { background: white; color: #682c42; }
+  .wk-side__count--warn { background: #f3dbb7; color: #674318; }
+  .wk-side__back { color: var(--wk-side-ink); }
+  .wk-side__back small, .wk-side__account, .fin-side-single,
+  .fin-side-account__text small { color: var(--wk-side-muted); }
+  .fin-side-account__text small.is-warn, .fin-side-single.is-warn { color: #985115; }
+  .wk-side__item.active :is(.fin-side-single, .fin-side-account__text small) { color: #fff0d4; opacity: 1; }
+  .wk-side__account button { border-color: var(--wk-side-line); }
+  .files-tree { max-height: 34dvh; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
+  .files-tree__row.active :is(.files-tree__icon, .files-tree__count, .files-tree__twist, .files-tree__more) { color: white; }
+}
+@media (min-width: 900px) {
+  :is(app-finance-admin-nav, app-files-admin-nav) .wk-side {
+    .wk-side__brand { min-height: 78px; }
+    .wk-side__item { min-height: 39px; }
+    .wk-side__label { margin-top: 17px; }
+    .wk-side__label:first-child { margin-top: 4px; }
+  }
+}
+
+#finance-workspace .fin-cockpit .fin-band {
+  background: #fbf6ef;
+  border-color: #ddcec0;
+}
+#finance-workspace .fin-band__value { color: #702e46; }
+
+@media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+  :is(#files-workspace, #finance-workspace) .ios-large__title {
+    color: #402d35;
+    font: normal clamp(32px, 7.5vw, 40px)/1.1 Georgia, 'Times New Roman', serif;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+  }
+  #finance-workspace .fin-ios .fin-hero {
+    border-radius: 14px;
+    background: linear-gradient(120deg, #482331, #71354a);
+    box-shadow: none;
+  }
+  #finance-workspace .finance-sections-shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 var(--ios-inset) 12px;
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid #deced1;
+      border-radius: 8px;
+      background: white;
+      color: #702e46;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+  }
+  #files-workspace .files-home-sections { margin: 12px var(--ios-inset) 14px; }
+  #files-workspace #files-home-panel .ios-section__head .ios-section__link {
+    display: flex; align-items: center; gap: 3px; min-height: 44px;
+  }
+  #files-workspace .files-home-folders.has-folders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+    gap: 8px;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    border: 0;
+
+    .ios-cell {
+      align-items: start;
+      justify-items: start;
+      display: grid;
+      gap: 8px;
+      padding: 12px;
+      min-width: 0;
+      border: 1px solid #e5dad4;
+      border-radius: 12px;
+      background: white;
+    }
+    .ios-cell::after, .ios-cell__chev { display: none; }
+    .ios-cell__body { width: 100%; }
+    .ios-cell__title, .ios-cell__sub { white-space: normal; overflow-wrap: anywhere; }
+  }
+}

@@ -131,49 +131,61 @@ import { FilesInspector } from './files-inspector';
               }
             </div>
           </section>
-          <section class="ios-section">
-            <div class="ios-section__head"><h2>Mappen</h2></div>
-            <div class="ios-group ios-group--icons">
-              @for (folder of c.childFolders(); track folder.id) {
-                <button class="ios-cell" type="button" appMenuTrigger (menuTrigger)="c.openFolderMenu(folder, null)" (click)="c.openFolder(folder.id)">
-                  <span class="ios-tile ios-tile--soft tone-amber"><app-icon name="folder" [size]="18" /></span>
-                  <span class="ios-cell__body"><span class="ios-cell__title">{{ folder.name }}</span><span class="ios-cell__sub">{{ meta(folder.id) }}</span></span>
-                  <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
-                </button>
-              } @empty {
-                @if (c.store.loading()) {
-                  <div class="files-phone__skel"><app-skeleton kind="list" [rows]="3" /></div>
-                } @else if (c.store.failed()) {
-                  <button class="ios-cell" type="button" (click)="c.store.loadFolders()">
-                    <span class="ios-tile ios-tile--soft tone-grey"><app-icon name="alert" [size]="18" /></span>
-                    <span class="ios-cell__body"><span class="ios-cell__title">Mappen niet geladen</span><span class="ios-cell__sub">Tik om het opnieuw te proberen</span></span>
-                  </button>
-                } @else {
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Nog geen mappen</span><span class="ios-cell__sub ios-cell__sub--2">Bestanden komen vanzelf in de juiste map zodra je ze koppelt.</span></span></div>
-                }
+          <div class="files-home-sections">
+            <app-segmented variant="ios" semantics="tabs" label="Bibliotheek" controls="files-home-panel" [options]="homeSections"
+                           [value]="homeSection()" (changed)="homeSection.set($event)" />
+          </div>
+          <div id="files-home-panel" role="tabpanel" [attr.aria-label]="homeSection() === 'folders' ? 'Mappen' : 'Gekoppeld aan'">
+            @if (homeSection() === 'folders') {
+              <section class="ios-section">
+                <div class="ios-section__head">
+                  <h2>@if (c.childFolders().length; as n) { {{ n }} {{ n === 1 ? 'map' : 'mappen' }} } @else { Mappen }</h2>
+                  <button type="button" class="ios-section__link" (click)="c.newFolder(c.currentFolderId())"><app-icon name="plus" [size]="14" /> Nieuwe map</button>
+                </div>
+                <div class="ios-group ios-group--icons files-home-folders" [class.has-folders]="c.childFolders().length > 0">
+                  @for (folder of c.childFolders(); track folder.id) {
+                    <button class="ios-cell" type="button" appMenuTrigger (menuTrigger)="c.openFolderMenu(folder, null)" (click)="c.openFolder(folder.id)">
+                      <span class="ios-tile ios-tile--soft tone-amber"><app-icon name="folder" [size]="18" /></span>
+                      <span class="ios-cell__body"><span class="ios-cell__title">{{ folder.name }}</span><span class="ios-cell__sub">{{ meta(folder.id) }}</span></span>
+                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
+                    </button>
+                  } @empty {
+                    @if (c.store.loading()) {
+                      <div class="files-phone__skel"><app-skeleton kind="list" [rows]="3" /></div>
+                    } @else if (c.store.failed()) {
+                      <button class="ios-cell" type="button" (click)="c.store.loadFolders()">
+                        <span class="ios-tile ios-tile--soft tone-grey"><app-icon name="alert" [size]="18" /></span>
+                        <span class="ios-cell__body"><span class="ios-cell__title">Mappen niet geladen</span><span class="ios-cell__sub">Tik om het opnieuw te proberen</span></span>
+                      </button>
+                    } @else {
+                      <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Nog geen mappen</span><span class="ios-cell__sub ios-cell__sub--2">Bestanden komen vanzelf in de juiste map zodra je ze koppelt.</span></span></div>
+                    }
+                  }
+                </div>
+              </section>
+              @if (c.assets().length) {
+                <section class="ios-section">
+                  <div class="ios-section__head"><h2>Zonder map</h2><span class="ios-section__trail">{{ c.assets().length }}{{ c.hasMore() ? '+' : '' }}</span></div>
+                  <div class="ios-group ios-group--thumbs">
+                    @for (asset of c.sorted(); track asset.id) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: asset }" /> }
+                  </div>
+                </section>
               }
-            </div>
-          </section>
-          @if (c.assets().length) {
-            <section class="ios-section">
-              <div class="ios-section__head"><h2>Zonder map</h2><span class="ios-section__trail">{{ c.assets().length }}{{ c.hasMore() ? '+' : '' }}</span></div>
-              <div class="ios-group ios-group--thumbs">
-                @for (asset of c.sorted(); track asset.id) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: asset }" /> }
-              </div>
-            </section>
-          }
-          <section class="ios-section">
-            <div class="ios-section__head"><h2>Gekoppeld aan</h2></div>
-            <div class="ios-group ios-group--icons">
-              @for (view of views; track view.key) {
-                <button class="ios-cell" type="button" (click)="c.openView(view.key)">
-                  <span class="ios-tile" [class]="view.tone"><app-icon [name]="view.iconName" [size]="18" /></span>
-                  <span class="ios-cell__body"><span class="ios-cell__title">{{ view.label }}</span><span class="ios-cell__sub ios-cell__sub--2">{{ view.hint }}</span></span>
-                  <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
-                </button>
-              }
-            </div>
-          </section>
+            } @else {
+              <section class="ios-section">
+                <h2 class="sr-only">Gekoppeld aan</h2>
+                <div class="ios-group ios-group--icons">
+                  @for (view of views; track view.key) {
+                    <button class="ios-cell" type="button" (click)="c.openView(view.key)">
+                      <span class="ios-tile" [class]="view.tone"><app-icon [name]="view.iconName" [size]="18" /></span>
+                      <span class="ios-cell__body"><span class="ios-cell__title">{{ view.label }}</span><span class="ios-cell__sub ios-cell__sub--2">{{ view.hint }}</span></span>
+                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          </div>
         } @else {
           <!-- ============================ a list screen -->
           @if (c.inOverig() && !c.searching()) {
@@ -355,6 +367,11 @@ export class FilesPhone {
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
 
   readonly views = LINK_VIEWS;
+  readonly homeSection = signal('folders');
+  readonly homeSections: SegmentOption[] = [
+    { id: 'folders', label: 'Mappen', icon: 'folder' },
+    { id: 'linked', label: 'Gekoppeld aan', icon: 'link' },
+  ];
   readonly kinds: SegmentOption[] = [
     { id: 'all', label: 'Alles' },
     { id: 'IMAGE', label: 'Foto’s' },
