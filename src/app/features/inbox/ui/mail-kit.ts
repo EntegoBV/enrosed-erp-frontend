@@ -68,7 +68,12 @@ export function reminderWords(date: string | null | undefined, today: string): s
 
 /** Marks a sideways chip row that has more to its right (`.is-cut`: its end fades), as it stands now. */
 export function markCut(row: HTMLElement | null | undefined): void {
-  if (row) row.classList.toggle('is-cut', Math.ceil(row.scrollLeft + row.clientWidth) < row.scrollWidth - 1);
+  if (!row) return;
+  // Read before changing either edge. A layout read between the two writes
+  // can temporarily widen the row and clamp its scroll position.
+  const { scrollLeft, clientWidth, scrollWidth } = row;
+  row.classList.toggle('is-cut', Math.ceil(scrollLeft + clientWidth) < scrollWidth - 1);
+  row.classList.toggle('is-shifted', scrollLeft > 1);
 }
 
 /** Keeps `markCut` current while the row scrolls or changes size (its figures change its chips' widths); returns the cleanup. */

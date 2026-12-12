@@ -40,6 +40,7 @@ export interface ListSection {
  */
 export interface ProductListTableHost {
   inspectTable(): boolean;
+  currentGroup(): ListGroup | null;
   currentProduct(): Product | null;
   chooseVariant(product: Product): void;
   sections(): ListSection[];
@@ -151,8 +152,10 @@ interface Channels { website: boolean; app: boolean; title: string }
         @let onway = list.groupIncoming(group);
         @let margin = marginOf(group.lead);
         @let rowKey = 'h:' + group.key;
+        @let previewed = list.inspectTable() && !open && list.currentGroup()?.key === group.key;
         <!-- The whole series head folds (B10); the lead opens through ⋯ › Openen or a variant. -->
         <div class="wk-tr wk-tr--link pl-tr pl-tr--head" role="row" [attr.aria-expanded]="open" [attr.data-row]="rowKey"
+             [class.pl-tr--selected]="previewed" [attr.aria-current]="previewed ? 'true' : null"
              [attr.tabindex]="tabIndexOf(rowKey)" (contextmenu)="context($event, group.lead, true)" (click)="rowClick($event, group, null)">
           <span class="wk-td" role="cell">
             @if (group.photo) { <img class="pl-thumb" [appAuthSrc]="group.photo" alt="" draggable="false" /> }

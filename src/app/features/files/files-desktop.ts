@@ -52,11 +52,13 @@ const VIEW_PLURALS: Record<string, string> = {
         <div class="wk-toolbar__lead">
           @if (c.searching()) {
             <h1 class="wk-toolbar__title">{{ c.globalSearch() ? 'Zoekresultaten' : c.placeTitle() }}</h1>
-            <span class="wk-chips">
-              <span class="wk-chip is-on">Zoeken: “{{ location.query }}”
-                <button class="wk-chip__x" type="button" aria-label="Zoekopdracht wissen" (click)="c.clearQuery()"><app-icon name="close" [size]="10" /></button></span>
-              @if (c.globalSearch()) { <span class="wk-chip files-chip--quiet">In alle mappen</span> }
-            </span>
+            @if (c.multi()) {
+              <!-- Selection actions replace the search field. Retain its clear action here. -->
+              <span class="wk-chip is-on files-query">
+                <span [title]="location.query">{{ location.query }}</span>
+                <button class="wk-chip__x" type="button" aria-label="Zoekopdracht wissen" (click)="c.clearQuery()"><app-icon name="close" [size]="10" /></button>
+              </span>
+            } @else if (c.globalSearch()) { <span class="files-scope">In alle mappen</span> }
           } @else if (location.place === 'folders') {
             <nav class="wk-crumbs files-crumbs" aria-label="Pad">
               @if (c.crumbs().length) {
@@ -121,7 +123,7 @@ const VIEW_PLURALS: Record<string, string> = {
                      (keydown.escape)="c.clearQuery(); blur($event)" />
               <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="c.clearQuery()"><app-icon name="close" [size]="14" /></button>
             </label>
-            <button class="wk-btn wk-btn--icon" type="button" aria-label="Info" title="Info (⌘I)" [attr.aria-pressed]="infoShown()" (click)="c.toggleInspector()"><app-icon name="info" [size]="17" /></button>
+            <button class="wk-btn wk-btn--icon" type="button" aria-label="Info" title="Info (⌘I)" [attr.aria-pressed]="infoShown()" (click)="toggleInfo()"><app-icon name="info" [size]="17" /></button>
             @if (location.place === 'folders' && !c.searching()) {
               <button class="wk-btn wk-btn--icon" type="button" aria-label="Nieuwe map" title="Nieuwe map" (click)="c.newFolder(c.currentFolderId())"><app-icon name="folder" [size]="17" /></button>
             }
@@ -175,7 +177,7 @@ const VIEW_PLURALS: Record<string, string> = {
                 @switch (e.action) {
                   @case ('add') { <button class="wk-btn wk-btn--primary" type="button" (click)="c.pickFiles()"><app-icon name="plus" [size]="16" />Bestanden toevoegen</button> }
                   @case ('clear') { <button class="wk-btn" type="button" (click)="c.clearQuery()">Zoekopdracht wissen</button> }
-                  @case ('kind') { <button class="wk-btn" type="button" (click)="c.setKind(null)">Alles tonen</button> }
+                  @case ('kind') { <button class="wk-btn" type="button" (click)="c.setKind(null)">Alle bestandstypen tonen</button> }
                   @case ('area') { @if (view?.area; as area) { <a class="wk-btn" [routerLink]="area.route.link" [queryParams]="area.route.query">{{ area.label }}</a> } }
                   @case ('folders') { <button class="wk-btn" type="button" (click)="c.store.loadFolders()">Opnieuw proberen</button> }
                 }
@@ -383,9 +385,19 @@ export class FilesDesktop {
   /** The Mappen home waits for the folders before it can say there are none. */
   readonly foldersPending = computed(() =>
     this.c.showsFolders() && this.c.currentFolderId() === null && this.c.store.loading() && !this.c.store.folders().length);
-  readonly showDocked = computed(() => this.c.docked() && this.c.inspectorOn());
+  // Avoid a second empty state next to an empty list. Info stays available
+  // without changing the saved pane preference for a populated workspace.
+  private readonly emptyPane = computed(() => !this.c.assets().length && !this.c.childFolders().length
+    && !this.c.selectionCount() && !this.c.detail());
+  private readonly emptyInfo = signal(false);
+  readonly showDocked = computed(() => this.c.docked() && (this.emptyPane() ? this.emptyInfo() : this.c.inspectorOn()));
   readonly showDrawer = computed(() => !this.c.docked() && this.c.drawerOpen());
-  readonly infoShown = computed(() => this.c.docked() ? this.c.inspectorOn() : this.c.drawerOpen());
+  readonly infoShown = computed(() => this.showDocked() || this.showDrawer());
+
+  toggleInfo(): void {
+    if (this.c.docked() && this.emptyPane()) this.emptyInfo.update(value => !value);
+    else this.c.toggleInspector();
+  }
   readonly groupable = computed(() => datesGroupable(this.c.sort()));
   /** The Map column only where files come from several folders. */
   readonly showMap = computed(() => this.c.place() !== 'folders' || this.c.searching());
@@ -689,7 +701,7 @@ export class FilesDesktop {
         return;
       case 'inspector':
         event.preventDefault();
-        this.c.toggleInspector();
+        this.toggleInfo();
         return;
       case 'shortcuts':
         event.preventDefault();

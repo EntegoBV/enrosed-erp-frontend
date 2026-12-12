@@ -1,0 +1,54 @@
+/* SalesDesk only renders on the desktop route. Keep the product grid and
+   the side panel independent, including when a long document is open. */
+@media screen {
+  app-sales-desk {
+    .desk-hero__top { padding: 10px 16px; }
+    .desk-hero__eyebrow { color: #ffdaea; }
+    .desk-hero__who h1 { line-height: 1.2; margin-bottom: 3px; }
+    .desk-hero__who p { line-height: 1.4; }
+    .desk-status { background: #2a001634; }
+    .desk-status__step:not([aria-current]) { color: #fffD; }
+    .desk-status__step--now { color: #560c2d; background: #fff; }
+    .desk-status__step--now i { background: var(--brand); }
+    .desk-status__step--done i {
+      display: grid; place-items: center; width: 14px; height: 14px;
+      font: 800 10px/1 var(--font); color: #053421; background: #adf1d2;
+    }
+    .desk-kpi { padding: 8px 12px; }
+    .desk-kpi strong { overflow-wrap: anywhere; }
+    .desk-kpi--go { background: var(--action); }
+    .desk-kpi--go:hover:not(:disabled) { background: var(--brand-deep); }
+    .desk-kpi--button:hover { box-shadow: inset 0 -3px #ffd6e5; }
+    .desk-hero :is(button,a):focus-visible {
+      outline: 2px solid white; outline-offset: -3px; border-radius: 6px;
+    }
+    .desk-hero .hero-customer:focus-visible { outline-offset: 0; text-decoration: underline; }
+    .desk-body { margin-top: 10px; }
+    .desk-table-bar { padding: 9px 16px; }
+    .desk-table .desk-row td { padding-block: 7px; }
+    .desk-availability:not(.desk-availability--restore) {
+      min-height: 32px; padding: 4px 7px; color: var(--ink-2);
+    }
+    .desk-table .desk-row:focus-within td { background: var(--rose-soft); }
+    .desk-product__copy { overflow-wrap: anywhere; }
+    .desk-panel { scroll-padding-block: 10px; }
+    .desk-panel .desk-form .field { margin-bottom: 3px; }
+    .desk-rail { min-width: 0; }
+    .desk-tabs {
+      flex-wrap: wrap;
+      button {
+        display: inline-flex; gap: 5px; align-items: center; justify-content: center;
+        color: var(--ink-2); padding-inline: 5px;
+      }
+      button.on { color: var(--rose-dark); box-shadow: inset 0 -2px var(--rose), var(--sh-1); }
+      .desk-tabs__dot { position: static; flex: none; }
+    }
+    .desk-body :is(button, a, select, input, summary):focus-visible {
+      outline: 2px solid var(--rose); outline-offset: 1px;
+    }
+    .desk-main, .desk-row, .desk-rail { scroll-margin-top: calc(var(--appbar-h) + 10px); }
+    @media (pointer:coarse) {
+      .desk-tabs button, .desk-availability { min-height: 44px; }
+    }
+  }
+}

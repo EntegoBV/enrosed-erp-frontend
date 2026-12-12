@@ -122,7 +122,7 @@ interface ProductSwipe {
           <div class="pl-subbar__chips" role="group" aria-label="Categorie">
             @if (categoriesFolded()) {
               <button class="wk-chip" type="button" aria-haspopup="menu" [attr.aria-pressed]="categoryFilter() !== null"
-                      (click)="openMenu('category', $event)">{{ categoryChipLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
+                      [title]="categoryChipLabel()" (click)="openMenu('category', $event)"><span>{{ categoryChipLabel() }}</span> <app-icon name="chevron-down" [size]="13" /></button>
             } @else {
               <button class="wk-chip" type="button" [attr.aria-pressed]="categoryFilter() === null" (click)="setCategory(null)">
                 Alle <span class="pl-chip-count">{{ chipTotal() }}</span></button>
@@ -145,14 +145,14 @@ interface ProductSwipe {
             @if (wide() && !photos()) {
               <button type="button" class="pl-display pl-detail-switch" title="Detailpaneel" aria-label="Detailpaneel"
                       [attr.aria-pressed]="inspectTable()" (click)="inspectTable.set(!inspectTable())">
-                <app-icon name="sidebar" [size]="16"/>
+                <app-icon name="eye" [size]="16"/>
               </button>
               <button type="button" class="wk-btn wk-btn--sm pl-columns" title="Kolommen aanpassen" aria-label="Kolommen aanpassen" (click)="columnDialog.open.set(true)">
                 <app-icon name="sidebar" [size]="16"/><span>Kolommen</span>
               </button>
             }
-            <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" aria-haspopup="menu" (click)="openMenu('sort', $event)">
-              <app-icon name="order" [size]="14" />{{ sortButton() }}</button>
+            <button class="wk-btn wk-btn--ghost wk-btn--sm pl-sort" type="button" aria-haspopup="menu" [title]="sortButton()" (click)="openMenu('sort', $event)">
+              <app-icon name="order" [size]="14" /><span>{{ sortButton() }}</span></button>
             @if (!loading()) { <span class="pl-subbar__count">{{ filtered().length }} van {{ products().length }}</span> }
             @if (hasFilters()) { <button class="wk-link" type="button" (click)="resetFilters()">Filters wissen</button> }
           </div>

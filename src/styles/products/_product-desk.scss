@@ -5,20 +5,26 @@
    only movement references ellipsize (with a title). */
 
 app-product-desk { display: block; min-width: 0; }
-app-product-desk .pdk { display: grid; gap: 14px; align-content: start; }
+app-product-desk .pdk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; padding-top: 14px; }
 app-product-desk .appbar .btn app-icon { margin-right: 5px; }
 
 /* ---- hero card ---- */
 app-product-desk .pdk-hero { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(26 22 20 / 4%); }
-app-product-desk .pdk-hero__top { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px 20px 16px; }
-app-product-desk .pdk-hero__top--series { grid-template-columns: 96px minmax(0, 1fr) minmax(0, auto); }
+app-product-desk .pdk-hero__top { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 16px; }
+app-product-desk .pdk-hero__top--series { grid-template-columns: 80px minmax(0, 1fr) minmax(0, auto); }
 app-product-desk .pdk-hero__photo {
-  display: grid; place-items: center; width: 96px; height: 96px; padding: 0; overflow: hidden; border: 0; border-radius: 14px;
+  display: grid; place-items: center; width: 80px; height: 80px; padding: 0; overflow: hidden; border: 0; border-radius: 12px;
   background: var(--surface-2); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / 8%); color: var(--muted-2); font-size: 22px; cursor: zoom-in;
 }
 app-product-desk .pdk-hero__photo img { width: 100%; height: 100%; object-fit: cover; }
 app-product-desk .pdk-hero__photo--empty { cursor: default; }
-app-product-desk .pdk-id { min-width: 0; }
+app-product-desk .pdk-id { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 1200px) {
+  app-product-desk .pdk-hero__top:not(.pdk-hero__top--series) .pdk-id {
+    display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%); column-gap: 16px;
+    .pdk-chips { grid-area: 1 / 2 / span 3; align-self: center; justify-content: flex-end; margin-top: 0; }
+  }
+}
 app-product-desk .pdk-eyebrow { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
 app-product-desk .pdk-title { margin: 2px 0 3px; font-size: 24px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; }
 app-product-desk .pdk-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; color: var(--ink-2); font-size: 13px; }
@@ -46,16 +52,22 @@ app-product-desk .pdk-series__chip i { width: 10px; height: 10px; border-radius:
 app-product-desk .pdk-series__chip b { color: var(--muted); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
 app-product-desk .pdk-series__chip.now { border-color: var(--rose); background: var(--rose-soft); color: var(--rose-dark); }
 app-product-desk .pdk-series__chip.off { opacity: .6; }
+app-product-desk :is(.pdk-series__chip, .pdk-chip) {
+  max-width: 100%; height: auto; padding-block: 4px; white-space: normal; overflow-wrap: anywhere;
+  i, b { flex: none; }
+}
 
 /* the six figures: every cell a button; labels and sub-lines wrap (B5) */
 app-product-desk .pdk-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--line); background: var(--surface-2); }
 app-product-desk .pdk-kpi {
-  display: grid; align-content: start; gap: 1px; min-width: 0; padding: 12px 18px 13px; border: 0; border-left: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; min-width: 0; padding: 10px 14px; border: 0; border-left: 1px solid var(--line);
   background: transparent; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
   transition: background var(--dur-1, .12s);
 }
 app-product-desk .pdk-kpi:first-child { border-left: 0; }
 app-product-desk .pdk-kpi:hover { background: var(--surface); }
+app-product-desk .pdk-hero :is(button, a):focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+app-product-desk .pdk-kpi:is(button:enabled, a):is(:hover, :focus-visible) small { color: var(--rose-dark); text-decoration: underline; }
 app-product-desk .pdk-kpi--static, app-product-desk .pdk-kpi:disabled { cursor: default; }
 app-product-desk .pdk-kpi--static:hover, app-product-desk .pdk-kpi:disabled:hover { background: transparent; }
 app-product-desk .pdk-kpi small { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
@@ -76,7 +88,7 @@ app-product-desk .pdk-col { display: grid; gap: 14px; min-width: 0; align-conten
 app-product-desk .pdk-card[id] { scroll-margin-top: calc(var(--appbar-h, 52px) + 12px); }
 app-product-desk .pdk-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 /* A location stays with its figure and an order number stays whole: sub-lines break only between the parts. */
-app-product-desk .pdk-nw { display: inline-block; }
+app-product-desk .pdk-nw { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 app-product-desk .pdk-card { display: block; min-width: 0; padding: 14px 18px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 2px rgb(26 22 20 / 4%); }
 app-product-desk .pdk-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 app-product-desk .pdk-card__head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
@@ -89,13 +101,16 @@ app-product-desk .pdk-total em { margin-left: 4px; color: var(--muted); font-siz
 app-product-desk .pdk-total.is-bad { color: var(--danger); }
 app-product-desk .pdk-more { margin-top: 6px; font-size: 12.5px; }
 
-/* price flow: EXW → Kostprijs → Prijsregel → Catalogusprijs = Marge; 3 + 2 below 1360 (B5) */
+/* Keep the five price steps together down to 1280, then split 3 + 2. */
 app-product-desk .pdk-flow { display: flex; align-items: stretch; gap: 5px; }
 app-product-desk .pdk-flow__step {
-  display: grid; flex: 1 1 0; align-content: start; gap: 2px; min-width: 96px; padding: 9px 11px;
+  display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 0; align-content: start; gap: 2px;
+  min-width: 0; padding: 9px 11px; overflow-wrap: anywhere;
   border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
 }
 app-product-desk .pdk-flow__step small { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .07em; line-height: 1.25; text-transform: uppercase; }
+/* The origin price includes a currency code, for example CN¥ or US$. */
+app-product-desk .pdk-flow__step:first-child { flex-grow: 1.26; }
 app-product-desk .pdk-flow__step b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
 app-product-desk .pdk-flow__step span { color: var(--muted); font-size: 11px; line-height: 1.35; }
 app-product-desk .pdk-flow__link { justify-self: start; margin-top: 3px; padding: 0; font-size: 11.5px; text-align: left; }
@@ -106,7 +121,14 @@ app-product-desk .pdk-flow__step--margin b { color: var(--ok); }
 app-product-desk .pdk-flow__step--margin.is-bad { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-soft); }
 app-product-desk .pdk-flow__step--margin.is-bad b { color: var(--danger); }
 app-product-desk .pdk-flow-note { margin: 8px 2px 0; color: var(--muted); font-size: 12px; }
-@media (max-width: 1359.98px) {
+@media (min-width: 1280px) and (max-width: 1599.98px) {
+  app-product-desk .pdk-flow { gap: 2px; }
+  app-product-desk .pdk-flow__step { padding: 8px 7px; }
+  app-product-desk .pdk-flow__step small { font-size: 11.5px; letter-spacing: 0; text-transform: none; }
+  app-product-desk .pdk-flow__step b { font-size: 16px; }
+  app-product-desk .pdk-flow__step .pcu-chip { height: auto; padding: 3px 5px; white-space: normal; line-height: 1.25; }
+}
+@media (max-width: 1279.98px) {
   app-product-desk .pdk-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); row-gap: 8px; }
   app-product-desk .pdk-flow__op--break { display: none; }
   app-product-desk .pdk-flow__step--price { grid-column: 1; }
@@ -208,7 +230,7 @@ app-product-desk .pdk-skel__kpi { display: grid; gap: 8px; cursor: default; }
   app-product-desk .pdk-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   app-product-desk .pdk-strip .pdk-kpi:nth-child(4) { border-left: 0; }
   app-product-desk .pdk-strip .pdk-kpi:nth-child(n + 4) { border-top: 1px solid var(--line); }
-  app-product-desk .pdk-hero__top--series { grid-template-columns: 96px minmax(0, 1fr); }
+  app-product-desk .pdk-hero__top--series { grid-template-columns: 80px minmax(0, 1fr); }
   app-product-desk .pdk-series { grid-column: 1 / -1; justify-items: start; max-width: none; }
   app-product-desk .pdk-series__chips { justify-content: flex-start; }
   app-product-desk .pd-price__detail { grid-template-columns: minmax(0, 1fr); }

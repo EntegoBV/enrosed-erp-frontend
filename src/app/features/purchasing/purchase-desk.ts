@@ -227,7 +227,7 @@ export class PurchaseDeskStyles {}
                 <span class="pdk-tile__sub">@switch (step) {
                   @case ('BIJBOEKEN') { @if (data.order.receivedOn) { ontvangen {{ data.order.receivedOn | dateNl }} · nog niet in de voorraad } @else { de stuks staan nog niet in de voorraad } }
                   @case ('KOSTPRIJZEN') { @if (costsStaleCard().count; as n) { {{ differenceCount(n) }} met de productkaarten } @else if (batchStaleCount(); as n) { {{ differenceCount(n) }} met de batches } @else { zet de gelande kost op de {{ batchesStarted() ? 'batches en productkaarten' : 'productkaarten' }} } }
-                  @default { {{ dirty() ? 'slaat eerst op' : 'klaar wanneer jij het bent' }} }
+                  @default { @if (dirty()) { Slaat eerst op } }
                 }</span>
                 <app-icon class="pdk-tile__chev" name="chevron-right" [size]="14" />
               </button>
@@ -262,7 +262,7 @@ export class PurchaseDeskStyles {}
           <main class="pdk-main" [attr.data-switched]="viewSwitched() ? '' : null">
             <div class="pdk-bar">
               <app-segmented label="Weergave" semantics="tabs" [options]="viewOptions()" [value]="mainView()" (changed)="switchView($event === 'payments' ? 'payments' : $event === 'nacalc' ? 'nacalc' : 'products')" />
-              @if (barHints()) { <span class="pdk-bar__keys" aria-hidden="true"><kbd class="wk-kbd">⌥1</kbd> <kbd class="wk-kbd">⌥2</kbd> <kbd class="wk-kbd">⌥3</kbd></span> }
+              @if (barHints()) { <span class="pdk-bar__keys" aria-hidden="true" title="Wissel met Alt + 1, 2 of 3 tussen Producten, Betalingen en Nacalculatie"><kbd class="wk-kbd">⌥1</kbd> <kbd class="wk-kbd">⌥2</kbd> <kbd class="wk-kbd">⌥3</kbd></span> }
               @if (!railDocked()) {
                 <!-- Below a 1140px host the panel is a drawer: its tabs as buttons here, a second click closes it. -->
                 <div class="pdk-bar__rail" role="group" aria-label="Paneel">
@@ -331,7 +331,7 @@ export class PurchaseDeskStyles {}
 
             @if (data.costing.lines.length) {
               <div class="desk-table-wrap">
-              <table class="desk-table" [class.desk-table--editing]="editing()">
+              <table class="desk-table" [class.desk-table--editing]="editing()" aria-label="Producten in deze inkooporder">
                 <thead>
                   <tr>
                     <th class="c-product">Product</th>
@@ -449,7 +449,7 @@ export class PurchaseDeskStyles {}
                           } @else {
                             <b>{{ line.cartons | num }}</b>
                           }
-                          <small>{{ piecesPerCarton(line.productId) | num }}/doos · {{ line.cbm | cbm }}</small>
+                          <small>{{ piecesPerCarton(line.productId) | num }}/doos · <span class="pdk-nw">{{ line.cbm | cbm }}</span></small>
                         </td>
                         <td class="c-price">
                           @if (editing()) {
@@ -574,7 +574,7 @@ export class PurchaseDeskStyles {}
             <!-- ============================ the rail: everything else, one tab away (docked from a 1140px host) -->
             <aside class="pdk-rail" aria-label="Paneel">
               <div class="pdk-rail__bar"><app-segmented label="Paneel" semantics="tabs" [options]="railOptions()" [value]="activeRailTab()" (changed)="railTab.set($any($event))" /></div>
-              <div class="pdk-rail__panel"><ng-container *ngTemplateOutlet="railPanel" /></div>
+              <div class="pdk-rail__panel" role="region" [attr.aria-label]="railTabLabel()" tabindex="0"><ng-container *ngTemplateOutlet="railPanel" /></div>
             </aside>
           }
         </div>
@@ -628,14 +628,14 @@ export class PurchaseDeskStyles {}
                   <div class="desk-form">
                     <div class="field">
                       <label for="dk-alias">Herkenbare naam <span class="opt"></span></label>
-                      <input class="input" id="dk-alias" [ngModel]="data.order.alias" (ngModelChange)="patch({ alias: $event })" placeholder="Bijv. voorjaar, kleurvariant…" />
-                      <span class="hint">De titel van deze container in de hele ERP.</span>
+                      <input class="input" id="dk-alias" aria-describedby="dk-alias-hint" [ngModel]="data.order.alias" (ngModelChange)="patch({ alias: $event })" placeholder="Bijv. voorjaar, kleurvariant…" />
+                      <span class="hint" id="dk-alias-hint">Titel van deze container in het ERP.</span>
                     </div>
                     <div class="field">
                       <label for="dk-number">Ordernummer</label>
-                      <input class="input" id="dk-number" autocomplete="off" [ngModel]="data.order.number" [disabled]="numberLocked()"
+                      <input class="input" id="dk-number" [attr.aria-describedby]="numberLocked() ? 'dk-number-hint' : null" autocomplete="off" [ngModel]="data.order.number" [disabled]="numberLocked()"
                              (ngModelChange)="$event?.trim() && !numberLocked() && patch({ number: $event.trim() })" />
-                      @if (numberLocked()) { <span class="hint">Ligt vast sinds de bestelling: de kostprijzen op de productkaarten verwijzen ernaar.</span> }
+                      @if (numberLocked()) { <span class="hint" id="dk-number-hint">Vast sinds bestelling. Kostprijzen op productkaarten verwijzen naar dit nummer.</span> }
                     </div>
                     <div class="desk-form__duo">
                       <div class="field">

@@ -57,6 +57,37 @@ app-sales-list .sl-tile--warn .sl-tile__value{color:var(--warn)}
 app-sales-list .sl-tile__sub{color:var(--muted);font-size:11.5px;font-weight:600;white-space:nowrap}
 app-sales-list .sl-tiles__end{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:12.5px;font-variant-numeric:tabular-nums}
 
+/* Desktop only. The toolbar wraps by its real width (sidebar, long totals,
+   additional filters), without squeezing the amount or dropping the count. */
+app-sales-list .sl.register-workspace {
+  padding-top: 10px;
+  .sl-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 7px 12px; margin-bottom: 10px;
+    .sl-tiles { align-items: center; min-width: 0; margin: 0; }
+    .sl-tile {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px;
+      min-width: 0; min-height: 32px; max-width: 100%; padding: 5px 10px;
+      border: 1px solid var(--line); border-radius: 10px;
+    }
+    .sl-tile--plain { background: none; border-color: transparent; padding-inline: 0; margin-right: 4px; }
+    .sl-tile__value { font-size: 15px; font-weight: 720; }
+    .sl-tile__label { color: var(--ink-2); }
+    .sl-tile[aria-pressed=true] { border-color: var(--rose-line); background: var(--rose-soft); }
+    .sl-tiles__end { margin-left: 0; }
+    app-order-register-tools { flex: 1 1 max-content; margin: 0; }
+    .register-tools__count { padding: 0; }
+    :is(select, .register-tools__button, summary) { border-radius: 10px; }
+  }
+  .sl-cell .wk-pill { color: color-mix(in srgb, var(--tone, var(--ink-2)) 50%, var(--ink)); }
+  .sl-sec:not(.sl-sec--fold) .sl-sec__name { cursor: default; }
+  .sl-row { scroll-margin-block: calc(var(--appbar-h) + var(--wk-head-h, 36px) + 4px) 8px; }
+  .sl-more, .register-look { opacity: 1; color: var(--ink-2); }
+  :is(.sl-more, .register-look, .wk-group__toggle):focus-visible {
+    outline: 2px solid var(--rose); outline-offset: -2px; background: var(--rose-soft);
+  }
+}
+
 /* ---- desk table: Document · Inhoud · Status · Betaling · Totaal · ⋯ (Offertes have no Betaling); numbers wrap, never cut */
 app-sales-list .sl-card{container:wk-pane/inline-size;--wk-sticky-top:var(--appbar-h,0px)}
 app-sales-list .sl-table{--wk-cols:minmax(240px,2.2fr) minmax(0,1.1fr) minmax(150px,1.2fr) minmax(0,1.3fr) 124px 64px}

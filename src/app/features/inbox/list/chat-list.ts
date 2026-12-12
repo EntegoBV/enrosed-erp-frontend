@@ -472,6 +472,28 @@ export class ChatList {
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchinput');
   private readonly rowsView = viewChild(ChatRows);
 
+  scrollFilters(direction: number): void {
+    const row = this.chipRow()?.nativeElement;
+    if (row) row.scrollBy({ left: direction * Math.max(100, row.clientWidth - 80),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+
+  focusFilter(event: KeyboardEvent): void {
+    if (!this.desktop.active() || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const row = this.chipRow()?.nativeElement;
+    if (!row || !(event.target instanceof HTMLElement)) return;
+    const chips = Array.from(row.querySelectorAll<HTMLElement>('.mu-chip'));
+    const index = chips.indexOf(event.target);
+    if (index < 0) return;
+    const next = event.key === 'ArrowRight' ? chips[index + 1] : event.key === 'ArrowLeft' ? chips[index - 1]
+      : event.key === 'Home' ? chips[0] : event.key === 'End' ? chips.at(-1) : null;
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    next.focus({ preventScroll: true });
+    revealPressed(row, next);
+  }
+
   /* ------------------------------------------------------------ ux3 (point D): choosing chats, Verwijderen, Spam */
 
   readonly select = inject(ChatSelect);

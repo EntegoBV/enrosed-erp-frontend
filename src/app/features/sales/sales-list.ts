@@ -164,7 +164,8 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
 
     @if (desktop.active()) {
       <div class="content sl register-workspace" [class.register-workspace--compact]="register.settings().compact">
-        <!-- What the tab holds, as tiles; a tile with a filter narrows the list (pressed again: everything). -->
+        <div class="sl-toolbar">
+        <!-- Summary and list controls share a row when they fit. The live result count lives in registerTools. -->
         @if (ready() && (tiles().length || activeFilterCount())) {
           <div class="sl-tiles" role="group" aria-label="Samenvatting">
             @for (tile of tiles(); track tile.id) {
@@ -184,15 +185,15 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             }
             @if (activeFilterCount()) {
               <span class="sl-tiles__end">
-                <span class="sl-muted">{{ rows().length }} van {{ pile().length }}</span>
                 <button class="wk-btn wk-btn--ghost wk-btn--sm sl-clear" type="button" (click)="clearFilters()">Filters wissen</button>
               </span>
             }
           </div>
         }
 
-        <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
         <ng-container *ngTemplateOutlet="registerTools" />
+        </div>
+        <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
         @if (ready() && loadError(); as error) {
           <div class="wk-banner wk-banner--danger wk-banner--inset" role="alert">
             <app-icon name="alert" [size]="16" />
@@ -225,8 +226,10 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                 @if (register.settings().grouped) {
                 <div class="wk-group sl-sec" role="row" [class.sl-sec--fold]="canFold()" (click)="toggleFold(section)">
                   <span class="wk-group__label" role="rowheader">
-                    <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
-                            [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
+                    @if (canFold()) {
+                      <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
+                              [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
+                    }
                     <span class="sl-sec__name">{{ section.label }}</span>
                     <span class="wk-group__count">· {{ section.count }}</span>
                     @if (section.money; as money) { <span class="sl-sec__money sl-nw" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
@@ -596,9 +599,9 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
           }
         </a>
         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon register-look" type="button" aria-haspopup="dialog"
-                aria-label="Voorvertoning" title="Voorvertoning (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
+                [attr.aria-label]="'Voorvertoning van ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Voorvertoning (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon sl-more" type="button" aria-haspopup="menu"
-                [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
+                [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Acties (Shift+F10)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
         @if (canDelete(row)) {
           <button class="swipe__delete" type="button"
                   [disabled]="deletingOrderId() !== null || containerDeletingId() !== null"

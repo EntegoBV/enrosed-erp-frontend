@@ -21,21 +21,23 @@ app-files-page#files-workspace {
   /* ---- the toolbar and the notices */
   .files-bar .wk-toolbar__lead { overflow: hidden; }
   /*
-   * The location always keeps room: as the bar narrows the search folds
-   * into its icon (<1280), the buttons lose their words and the type filter
-   * its long label (<1100), Lijst/Raster and Sorteren become one "Weergave"
+   * Keep the local search field visible beside the type filter while the
+   * toolbar has room. Lijst/Raster and Sorteren become one "Weergave"
    * menu and the selection its size (<760).
    */
   .files-bar__view { display: flex; flex: none; align-items: center; gap: 8px; }
   .files-bar__viewmenu { display: none; }
-  @container wk-bar (max-width: 1279.98px) {
+  @container wk-bar (min-width: 940px) and (max-width: 1279.98px) {
+    .files-bar__search { width: clamp(176px, 19cqw, 230px); }
+  }
+  @container wk-bar (max-width: 939.98px) {
     .files-bar__search { width: auto; }
     .files-bar__search input { width: 32px; padding-right: 0; cursor: pointer; }
     .files-bar__search input::placeholder { color: transparent; }
     .files-bar__search:focus-within input, .files-bar__search input:not(:placeholder-shown) { width: 220px; padding-right: 28px; cursor: text; }
     .files-bar__search:focus-within input::placeholder { color: var(--muted); }
   }
-  @container wk-bar (max-width: 1099.98px) {
+  @container wk-bar (max-width: 999.98px) {
     .files-bar__text { display: none; }
     .files-bar__tools > .wk-btn:not(.wk-btn--icon) { gap: 4px; padding: 0 8px; }
     .files-bar__tools > .wk-btn.files-bar__add { width: 32px; padding: 0; }
@@ -50,13 +52,23 @@ app-files-page#files-workspace {
   .files-bar__prefix { flex: none; color: var(--muted); font-size: 13px; }
   .files-bar .wk-crumbs h1 { margin: 0; }
   .files-crumbs > button.files-drop { background: var(--rose-soft); box-shadow: inset 0 0 0 2px var(--rose); color: var(--rose-dark); }
-  .files-chip--quiet { border-style: dashed; color: var(--muted); cursor: default; }
+  .files-query { min-width: 46px; }
+  .files-query span, .files-scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files-scope { color: var(--muted); font-size: 13px; }
+  .files-bar__search input::-webkit-search-cancel-button { display: none; }
   .files-strip > app-icon { color: var(--blue); }
   .files-pane__notice { padding: 14px 16px 0; }
   .files-pane__skeleton { padding: 8px 16px; }
   .files-more { display: grid; place-items: center; min-height: 48px; padding: 8px; }
   /* The arrow keys scroll a row into view below the sticky header and the stuck group row. */
   .files-pane { scroll-padding-top: calc(var(--wk-head-h) + 32px); scroll-padding-bottom: 8px; }
+  .files-pane > .wk-empty {
+    align-content: center;
+    min-height: min(60dvh, 500px);
+    .wk-empty__icon { background: var(--rose-soft); color: var(--rose-dark); }
+    .wk-empty__title { color: var(--ink); font-size: 17px; }
+  }
+  .files-bar .wk-btn[aria-pressed=true] { color: var(--rose-dark); background: var(--rose-soft); }
 
   /* ---- the list: a kit table with the files' columns
      Grootte is 96 px: a folder row shows its total there ("214 bestanden", 87 px at 12.5 px). */

@@ -23,7 +23,7 @@ import { SalesCreditNoteSheet } from './sales-credit-note-sheet';
 import { SalesOffsetSheet } from './sales-offset-sheet';
 import { advanceAgreementFor, SalesAdvanceAgreement } from './sales-advance-agreement';
 import { isAdvanceDocument, isPartnerDocument, withPaymentState } from './sales-payment-state';
-import { ChangeDetectionStrategy, Component, computed, signal, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal, effect, inject, untracked, ElementRef, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthImage } from '../../core/api/auth-image';
@@ -798,24 +798,33 @@ interface JourneyStep {
             }</main>
 
           <!-- ============================ the rail: everything that is not a product line -->
-          <aside class="desk-rail" aria-label="Documentgegevens">
-            <div class="desk-tabs" role="tablist">
-              <button type="button" role="tab" [class.on]="railTab() === 'order'" [attr.aria-selected]="railTab() === 'order'" (click)="railTab.set('order')">Klant</button>
+          <aside class="desk-rail" aria-label="Documentgegevens" #documentRail>
+            <div class="desk-tabs" role="tablist" aria-label="Documentgegevens" (keydown)="navigateDocumentTabs($event)">
+              <button type="button" role="tab" id="sd-tab-order" aria-controls="sd-panel" [tabIndex]="railTab() === 'order' ? 0 : -1"
+                      [class.on]="railTab() === 'order'" [attr.aria-selected]="railTab() === 'order'" (click)="selectDocumentTab('order')">Klant</button>
               @if (!isCreditNoteDoc() && !reportBacked(data) && !isServiceDoc()) {
-              <button type="button" role="tab" [class.on]="railTab() === 'delivery'" [attr.aria-selected]="railTab() === 'delivery'" (click)="railTab.set('delivery')">
-                Levering @if (data.order.freight === 'TE_BEPALEN' || data.priced.validation.freightPricingIssue || layoutAttention(data)) { <i class="desk-tabs__dot" aria-hidden="true"></i> }
+              <button type="button" role="tab" id="sd-tab-delivery" aria-controls="sd-panel" [tabIndex]="railTab() === 'delivery' ? 0 : -1"
+                      [class.on]="railTab() === 'delivery'" [attr.aria-selected]="railTab() === 'delivery'" (click)="selectDocumentTab('delivery')">
+                Levering @if (data.order.freight === 'TE_BEPALEN' || data.priced.validation.freightPricingIssue || layoutAttention(data)) { <i class="desk-tabs__dot" aria-hidden="true"></i><span class="sr-only">, levering nakijken</span> }
               </button>
               }
-              <button type="button" role="tab" [class.on]="railTab() === 'check'" [attr.aria-selected]="railTab() === 'check'" (click)="railTab.set('check')">
-                Prijs @if (!isCreditNoteDoc() && !isPartnerDocument(data.order) && !reportLocked() && data.advanceBilling?.stage !== 'ADVANCE' && data.order.countryCode && data.priced.validation.minOrderValue > 0 && !data.priced.validation.meetsMinimum) { <i class="desk-tabs__dot" aria-hidden="true"></i> }
+              <button type="button" role="tab" id="sd-tab-check" aria-controls="sd-panel" [tabIndex]="railTab() === 'check' ? 0 : -1"
+                      [class.on]="railTab() === 'check'" [attr.aria-selected]="railTab() === 'check'" (click)="selectDocumentTab('check')">
+                Prijs @if (!isCreditNoteDoc() && !isPartnerDocument(data.order) && !reportLocked() && data.advanceBilling?.stage !== 'ADVANCE' && data.order.countryCode && data.priced.validation.minOrderValue > 0 && !data.priced.validation.meetsMinimum) { <i class="desk-tabs__dot" aria-hidden="true"></i><span class="sr-only">, minimumorder niet bereikt</span> }
               </button>
-              @if (isClaimDoc()) { <button type="button" role="tab" [class.on]="railTab() === 'payments'" [attr.aria-selected]="railTab() === 'payments'" (click)="railTab.set('payments')">{{ isCreditNoteDoc() ? 'Afhandeling' : 'Betalingen' }} @if (isCreditNoteDoc() && creditStep()?.key === 'apply' || creditStep()?.key === 'refund') { <i class="desk-tabs__dot" aria-hidden="true"></i> }</button> }
-              <button type="button" role="tab" [class.on]="railTab() === 'status'" [attr.aria-selected]="railTab() === 'status'" (click)="railTab.set('status')">
-                {{ isClaimDoc() ? 'Status' : 'Versturen' }} @if (pendingRevision() || (!isClaimDoc() && sendIssues().length && data.order.status === 'CONCEPT')) { <i class="desk-tabs__dot" aria-hidden="true"></i> }
+              @if (isClaimDoc()) {
+                <button type="button" role="tab" id="sd-tab-payments" aria-controls="sd-panel" [tabIndex]="railTab() === 'payments' ? 0 : -1"
+                        [class.on]="railTab() === 'payments'" [attr.aria-selected]="railTab() === 'payments'" (click)="selectDocumentTab('payments')">
+                  {{ isCreditNoteDoc() ? 'Afhandeling' : 'Betalingen' }} @if (isCreditNoteDoc() && creditStep()?.key === 'apply' || creditStep()?.key === 'refund') { <i class="desk-tabs__dot" aria-hidden="true"></i><span class="sr-only">, actie nodig</span> }
+                </button>
+              }
+              <button type="button" role="tab" id="sd-tab-status" aria-controls="sd-panel" [tabIndex]="railTab() === 'status' ? 0 : -1"
+                      [class.on]="railTab() === 'status'" [attr.aria-selected]="railTab() === 'status'" (click)="selectDocumentTab('status')">
+                {{ isClaimDoc() ? 'Status' : 'Versturen' }} @if (pendingRevision() || (!isClaimDoc() && sendIssues().length && data.order.status === 'CONCEPT')) { <i class="desk-tabs__dot" aria-hidden="true"></i><span class="sr-only">, actie nodig</span> }
               </button>
             </div>
 
-            <div class="desk-panel">
+            <div class="desk-panel" id="sd-panel" role="tabpanel" [attr.aria-labelledby]="'sd-tab-' + railTab()">
               @switch (railTab()) {
                 @case ('payments') { <app-sales-receipts [view]="data" [dirty]="dirty()" [openRequest]="receiptOpenRequest()" [refundRequest]="refundOpenRequest()" (changed)="paymentReceived($event)" (applyRequested)="openOffset($event)" /> }
                 @case ('order') {
@@ -1757,15 +1766,38 @@ export class SalesDesk extends SalesEditor {
     return 'Afgerond ✓';
   }
 
-  /** KPI tiles and banners open a rail tab. Below 1440 px the rail stands under the table, so it is
-      brought into view as well; beside the table (sticky) it already is. */
-  showRail(tab: RailTab): void {
+  private readonly documentRail = viewChild<ElementRef<HTMLElement>>('documentRail');
+
+  selectDocumentTab(tab: RailTab): void {
+    if (this.railTab() === tab) return;
     this.railTab.set(tab);
-    const rail = document.querySelector<HTMLElement>('.desk-rail');
-    if (!rail || getComputedStyle(rail).position === 'sticky') return;
+    this.documentRail()?.nativeElement.querySelector('.desk-panel')?.scrollTo(0, 0);
+  }
+
+  navigateDocumentTabs(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const list = event.currentTarget as HTMLElement;
+    const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role=tab]'));
+    const index = tabs.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const target = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
+      : event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length]
+      : event.key === 'ArrowLeft' ? tabs[(index + tabs.length - 1) % tabs.length] : null;
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+    target.click();
+  }
+
+  /** A long banner can push even the sticky rail below the fold. Make the
+      selected tab reachable directly from the document summary. */
+  showRail(tab: RailTab): void {
+    this.selectDocumentTab(tab);
+    const rail = this.documentRail()?.nativeElement;
+    if (!rail) return;
     const top = rail.getBoundingClientRect().top;
-    /* Instant, not smooth: a smooth scroll does not run in a background tab, and the click must always show the rail. */
     if (top < 0 || top > window.innerHeight * 0.6) rail.scrollIntoView({ block: 'start' });
+    rail.querySelector<HTMLElement>('#sd-tab-' + tab)?.focus({ preventScroll: true });
   }
 
   /** The checklist and the website review jump to a rail tab instead of scrolling a page. */

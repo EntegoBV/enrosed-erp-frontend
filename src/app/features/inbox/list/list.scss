@@ -68,6 +68,23 @@ app-mail-chat-list .ml-scroll.is-swapping :is(.ml-rows, .ml-group) { opacity: .5
 app-mail-chat-list .ml-title { height: var(--em-sz-large-title-row); margin: 0; padding: 3px 16px 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
 /* The chip bar sticks, painted; the kit's fade (a mask) is on the chip row inside it, so rows never show through the fade. */
 app-mail-chat-list .ml-chipbar { position: sticky; top: 0; z-index: 2; background: var(--em-c-surface); }
+app-mail-chat-list .ml-chipbar--desk {
+  display: flex; align-items: center;
+  .ml-chips.mu-chips { min-width: 0; flex: 1; scroll-padding-inline: 14px; }
+  .ml-chip-scroll {
+    display: none; flex: none; align-items: center; justify-content: center;
+    width: 28px; height: 32px; border: 0; border-radius: 9px;
+    color: var(--em-c-ink2); background: transparent; cursor: pointer;
+    &:is(:hover, :focus-visible) { color: var(--em-c-accent-deep); background: var(--em-c-accent-soft); }
+  }
+  &:has(.is-shifted, .is-cut) {
+    .ml-chips.mu-chips { padding-inline: 5px; }
+    .ml-chip-scroll { display: flex; }
+  }
+  &:not(:has(.is-shifted)) .ml-chip-scroll:first-child,
+  &:not(:has(.is-cut)) .ml-chip-scroll:last-child { visibility: hidden; }
+  .mu-chip:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+}
 
 /* ---- a row (SPEC 2.5): mark 52 centred, text from x 80 top-aligned ((72 - name - 2 lines) / 2 above it), name 600 and
    the time on its baseline, two preview lines (one in compact), the count at the right of line 1; a hairline from x 80;

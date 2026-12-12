@@ -36,6 +36,9 @@ const ASK_URL = ['/analyses', 'overview'];
       border: 1px solid color-mix(in srgb, var(--rose, #1f7a4d) 22%, var(--line)); background: color-mix(in srgb, var(--rose-soft, #e9f5ee) 45%, var(--surface, #fff)); }
     app-question-examples[hidden] { display: none; }
     .ask:focus-within { border-color: var(--rose); }
+    :host(.ask-host--desk) .ask:focus-within {
+      background: var(--surface); box-shadow: 0 0 0 3px var(--rose-soft);
+    }
     :host(.ask-host--phone) .ask { height: 44px; }
     :host(.ask-host--bar) .ask { height: 52px; padding: 0 8px 0 16px; border: 0; border-radius: 0; background: transparent; }
     .ask app-icon { flex: none; color: var(--rose, currentColor); }

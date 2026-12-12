@@ -194,9 +194,16 @@ app-product-list-table .wk-group__label { font-size: 11.5px; letter-spacing: .06
 app-product-list-table .wk-group__count { font-size: 12px; letter-spacing: 0; text-transform: none; }
 app-product-list-table .pl-demo .wk-group__toggle[aria-expanded=false] app-icon { transform: rotate(-90deg); }
 
-/* 900–1359: Onderweg folds under Voorraad with its date (B2), the points
-   move after the name, Marge waits for the product page, Publicatie is a dot. */
-@media (max-width: 1359.98px) {
+/* The full register fits from 1200 px, or 1360 with the inspector open.
+   The custom layout keeps its user-selected columns and widths. */
+@media (min-width: 1200px) and (max-width: 1359.98px) {
+  app-product-list .pl-ledger:not(.pl-ledger--open) .pl-card:not(.pl-custom) .pl-table {
+    --wk-cols: 36px minmax(0, 1fr) 88px 112px 86px 126px 62px 110px 28px;
+    --wk-gap: 9px;
+  }
+}
+/* On narrower tables Onderweg folds under Voorraad with its date (B2). */
+@mixin compact-product-columns {
   app-product-list-table .pl-table { --wk-cols: 40px minmax(0, 1fr) 124px 84px 116px 24px 28px; }
   app-product-list-table .pl-col--onderweg,
   app-product-list-table .pl-col--marge { display: none; }
@@ -208,4 +215,19 @@ app-product-list-table .pl-demo .wk-group__toggle[aria-expanded=false] app-icon 
   app-product-list-table .pl-pill--narrow { display: inline-flex; }
   /* The shared status pill (shared/incoming-pill) under the stock figure. */
   app-product-list-table .pl-under { display: block; margin-top: 3px; }
+}
+@media (max-width: 1199.98px) { @include compact-product-columns; }
+@media (min-width: 1200px) and (max-width: 1359.98px) {
+  :where(.pl-ledger--open, .pl-card.pl-custom) { @include compact-product-columns; }
+}
+
+app-product-list-table {
+  /* Keyboard navigation must clear the pinned category as well as the headers. */
+  .pl-tr { scroll-margin-block: calc(var(--wk-sticky-top, 0px) + var(--wk-head-h) + 36px) 6px; }
+  .pl-table .wk-td--actions { opacity: 1; }
+  .pl-tr:not(:hover, :focus-within, .pl-tr--selected) .wk-td--actions .wk-btn { color: var(--muted); }
+  .wk-th__btn { gap: 2px; }
+  .wk-th__btn:focus-visible { outline-offset: -2px; }
+  .wk-th[aria-sort] .wk-th__btn { color: var(--rose-dark); letter-spacing: 0; }
+  .pl-sub, .pl-cell__sub { overflow-wrap: anywhere; }
 }

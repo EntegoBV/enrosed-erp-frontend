@@ -97,8 +97,14 @@
   } @else if (!compact()) {
     <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
          The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
-    <div class="ml-chipbar">
-      <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips>
+    <div class="ml-chipbar" [class.ml-chipbar--desk]="desk">
+      @if (desk) {
+        <button class="ml-chip-scroll" type="button" aria-label="Vorige chatfilters" (click)="scrollFilters(-1)">
+          <app-mail-icon name="back" [size]="15" />
+        </button>
+      }
+      <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips
+           (keydown)="focusFilter($event)">
         @for (chip of p.narrowed(); track chip.key) {
           <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
@@ -112,6 +118,11 @@
           <button class="mu-chip" type="button" aria-pressed="false" (click)="find.show.set('FILES')">Bestanden</button>
         }
       </div>
+      @if (desk) {
+        <button class="ml-chip-scroll" type="button" aria-label="Volgende chatfilters" (click)="scrollFilters(1)">
+          <app-mail-icon name="forward" [size]="15" />
+        </button>
+      }
     </div>
   }
   @if (p.pinned() && !filesOnly) {
