@@ -229,7 +229,7 @@ interface CostRow { label: string; amount: number }
     .vp-cell{min-height:60px}
     .vp-fig{color:var(--ink);font-weight:600}
     .vp-strong{font-weight:750}
-    .vp-tint{padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:color-mix(in srgb,var(--tone) 85%,var(--ink));font-size:15px}
+    .vp-tint{padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:color-mix(in srgb,var(--tone) 50%,var(--ink));font-size:15px}
   `,
 })
 export class PartnerSalesDetail {

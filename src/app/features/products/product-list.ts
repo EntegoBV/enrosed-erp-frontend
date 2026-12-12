@@ -4,7 +4,7 @@ import { GridColumns, GridLayout } from '../../shared/grid-columns';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Location, NgStyle, NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
@@ -202,7 +202,7 @@ interface ProductSwipe {
           </div>
         } @else if (wide()) {
           <div class="pl-ledger" [class.pl-ledger--open]="inspectTable()">
-          <div class="wk-card pl-card mo-fade" [class.pl-custom]="layout.customized()" [class.pl-dense]="layout.compact()"
+          <div #ledgerScroll class="wk-card pl-card mo-fade" [class.pl-custom]="layout.customized()" [class.pl-dense]="layout.compact()"
                [ngStyle]="columnStyles()">
             <app-product-list-table [host]="this" />
           </div>
@@ -630,6 +630,7 @@ export class ProductList implements ProductListTableHost {
   private readonly chipEnd = viewChild<ElementRef<HTMLElement>>('chipEnd');
   private readonly selectedId = signal<number | null>(null);
   readonly inspectTable = signal(false);
+  private readonly ledgerScroll = viewChild<ElementRef<HTMLElement>>('ledgerScroll');
   marginFor(product: Product) { return productMargin(this.salesPrice(product), this.purchasePrice(product)); }
   readonly split = computed(() => this.duo.pose() === 'side' || (this.desktop.active() && this.full() && this.photos()));
   readonly currentGroup = computed(() => {
@@ -772,6 +773,7 @@ export class ProductList implements ProductListTableHost {
     void this.catalog.unitNames().catch(() => undefined);
     /* The list opens as the address says (back from a product restores it), then writes every change back. */
     this.openAs(readListQuery(this.route.snapshot.queryParams));
+    this.keepLedgerPosition();
     if (this.route.snapshot.queryParamMap.has('q')) this.releaseSearch();
     /* A query-only navigation reuses this list: the native host's open of /products?q=… onto it (a search hand-off;
        host-bridge-impl marks it nav 'replace') opens it as that address says again. */
@@ -788,6 +790,39 @@ export class ProductList implements ProductListTableHost {
     });
     this.destroyRef.onDestroy(() => { if (this.queryTimer !== null) clearTimeout(this.queryTimer); });
     void this.load();
+  }
+
+  /** The table keeps its own scroller when the inspector opens. Only
+   * returning to this exact history entry resumes it, never a new visit
+   * through the sidebar. The element exists once the data has arrived. */
+  private keepLedgerPosition(): void {
+    const navigation = this.router.currentNavigation();
+    const saved = navigation?.extras.state?.['productLedger'];
+    if (navigation?.trigger === 'popstate' && this.desktop.active() && this.wide() && !this.photos()
+        && saved && Number.isFinite(saved.top) && saved.query === this.addressSearch()) {
+      this.inspectTable.set(saved.inspect === true);
+      this.selectedId.set(Number.isInteger(saved.product) ? saved.product : null);
+      this.demoOpen.set(saved.demo !== false);
+      let pending = true;
+      afterRenderEffect(() => {
+        const table = this.ledgerScroll()?.nativeElement;
+        if (!pending || !table) return;
+        pending = false;
+        table.scrollTop = saved.top;
+        table.scrollLeft = saved.left || 0;
+      });
+    }
+    this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (!(event instanceof NavigationStart) || event.navigationTrigger !== 'imperative') return;
+      const table = this.ledgerScroll()?.nativeElement;
+      if (!table || this.location.path().split('?')[0] !== '/products') return;
+      const query = this.addressSearch();
+      const productLedger = {
+        top: table.scrollTop, left: table.scrollLeft, query, inspect: this.inspectTable(),
+        product: this.selectedId(), demo: this.demoOpen(),
+      };
+      this.location.replaceState('/products', query.slice(1), { ...this.location.getState() as object, productLedger });
+    });
   }
 
   /** The list as an address opens it; a typing timer still running cannot bring the earlier search back. */

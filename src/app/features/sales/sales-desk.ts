@@ -30,7 +30,7 @@ import { AuthImage } from '../../core/api/auth-image';
 import { PricedLine, SalesOrder, SalesOrderView, PurchaseOrderView,
 } from '../../core/api/models';
 import { PageHeader } from '../../shared/page-header';
-import { SalesCustomerPicker } from './sales-customer-picker';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { ProductPicker } from '../../shared/product-picker';
 import { Segmented } from '../../shared/segmented';
 import { DateField } from '../../shared/date-field';
@@ -89,7 +89,7 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesCustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
@@ -832,7 +832,7 @@ interface JourneyStep {
                     <p class="desk-form__group">Klant &amp; document</p>
                     <div class="field">
                       <label class="req" for="sd-customer">Klant</label>
-                      <app-sales-customer-picker buttonId="sd-customer" [customers]="customers()" [value]="data.order.customerId"
+                      <app-customer-picker buttonId="sd-customer" [customers]="customers()" [value]="data.order.customerId"
                     [disabled]="financiallyLocked() || isCreditNoteDoc() || advanceLocked() || reportLocked()"
                     (changed)="setCustomer($event)" />
                       @if (isCreditNoteDoc() && data.creditedInvoiceNumber) { <span class="hint">Klant en land volgen factuur <a [routerLink]="['/sales', data.creditedInvoiceId]">{{ data.creditedInvoiceNumber }}</a>.</span> }

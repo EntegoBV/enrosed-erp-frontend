@@ -30,6 +30,7 @@ import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import { Category, Customer, LANGUAGES, LanguageCode, Product, ProductFamily } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { DateField } from '../../shared/date-field';
 import { PageHeader } from '../../shared/page-header';
 import { Ui } from '../../shared/ui';
@@ -146,6 +147,7 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
   selector: 'app-catalog-export',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CustomerPicker,
     AuthImage,
     CatalogBrochureSettings,
     CatalogLoadSettings,
@@ -307,18 +309,14 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
               @if (includePrices()) {
                 <div class="price-target">
                   <div class="price-target__who">
-                    <label class="field"><span>Voor klant (optioneel)</span>
-                      <select class="select" #recipientSelect (change)="chooseRecipient(recipientSelect)">
-                        <option value="" [selected]="recipientValue() === ''">Geen klant</option>
-                        @if (customerId() !== null && !targetKnown()) {
-                          <option [value]="recipientValue()" selected>{{ customersState() === 'ERROR' ? 'Klant #' + customerId() : 'Klanten laden…' }}</option>
-                        }
-                        @for (customer of customers(); track customer.id) {
-                          <option [value]="'c' + customer.id" [selected]="recipientValue() === 'c' + customer.id">{{ customer.company }}{{ customer.city ? ' — ' + customer.city : '' }}</option>
-                        }
-                        <option value="name" [selected]="recipientValue() === 'name'">Andere naam…</option>
-                      </select>
-                    </label>
+                    <div class="field">
+                      <label for="catalog-recipient">Voor klant (optioneel)</label>
+                      <app-customer-picker buttonId="catalog-recipient" label="Voor klant" [customers]="customers()"
+                                           [value]="customerId()" [selectedLabel]="recipientCaption()"
+                                           placeholder="Geen klant" clearLabel="Geen klant" extraLabel="Andere naam…"
+                                           (changed)="chooseRecipient('c' + $event)" (cleared)="chooseRecipient('')"
+                                           (extra)="chooseRecipient('name')" />
+                    </div>
                     @if (named()) {
                       <label class="field"><span>Naam op de prijslijst</span>
                         <input class="input" maxlength="120" autocomplete="off" placeholder="Bijvoorbeeld: Bloemen Janssens"
@@ -1010,7 +1008,13 @@ export class CatalogExport {
       perKar: figure(catalogueUnits(product, carriers.kar)),
     };
   });
-  readonly targetKnown = computed(() => this.customers().some((customer) => customer.id === this.customerId()));
+  readonly recipientCaption = computed(() => {
+    const id = this.customerId();
+    if (id === null) return this.named() ? 'Andere naam…' : '';
+    const customer = this.customers().find(c => c.id === id);
+    if (!customer) return this.customersState() === 'ERROR' ? 'Klant #' + id : 'Klanten laden…';
+    return [customer.company, customer.city].filter(Boolean).join(' — ');
+  });
   /** The stored customer's id while prices are on: their prices load for it. */
   private readonly targetCustomerId = computed(() => this.includePrices() ? this.customerId() : null);
   readonly targetCustomer = computed(() => {
@@ -1356,10 +1360,8 @@ export class CatalogExport {
   }
 
   /** Another customer (or none, or a free name): the one-off prices were for the previous one, so they go, after a question. */
-  chooseRecipient(select: HTMLSelectElement): void {
-    const value = select.value;
-    const previous = this.recipientValue();
-    if (value === previous) return;
+  chooseRecipient(value: string): void {
+    if (value === this.recipientValue()) return;
     const commit = () => {
       this.customerId.set(value.startsWith('c') ? Number(value.slice(1)) : null);
       this.named.set(value === 'name');
@@ -1375,7 +1377,7 @@ export class CatalogExport {
       title: 'Andere klant kiezen?',
       message: count === 1 ? 'Je aangepaste prijs vervalt.' : `Je ${count} aangepaste prijzen vervallen.`,
       confirmLabel: 'Andere klant',
-    }, commit, undefined, () => { select.value = previous; });
+    }, commit);
   }
 
   /**

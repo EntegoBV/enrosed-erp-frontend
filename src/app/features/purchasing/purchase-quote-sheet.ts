@@ -6,6 +6,7 @@ import { SourcingApi } from '../../core/api/sourcing-api';
 import { QuoteAdvanceTerms } from './quote-advance-terms';
 import { AdvanceScheduleDraft, cents, scheduleDraft, schedulePreset, advanceInvoiceScheduleRequest, shouldRecalculateLegacySchedule, recreatedScheduleDraft } from './partner-advance-schedule-state';
 import { SalesApi } from '../../core/api/sales-api';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { EurPipe, NumPipe, EurUpPipe, WeekNlPipe } from '../../shared/pipes';
 import { WeekField, isoWeekOf } from '../../shared/week-field';
 import { Sheet, Ui } from '../../shared/ui';
@@ -37,7 +38,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
 @Component({
   selector: 'app-purchase-quote-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, NumPipe, EurPipe, EurUpPipe, WeekNlPipe, WeekField, QuoteAdvanceTerms],
+  imports: [CustomerPicker, Sheet, NumPipe, EurPipe, EurUpPipe, WeekNlPipe, WeekField, QuoteAdvanceTerms],
   template: `
     <app-sheet [title]="partner() ? 'Conceptvoorschotfacturen' : 'Reguliere verkoopofferte'" [variant]="variant()" (closed)="closed.emit()">
       <div body class="pq">
@@ -45,41 +46,19 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
         <p class="pq__hint">{{ partner() ? 'Maak direct één conceptfactuur per voorschottermijn. Er wordt niets verstuurd of uitgegeven. Na de veiling volgt de slotfactuur met de afrekening en ons aandeel in het resultaat.' : 'Een gewone verkoop aan deze klant, ook als hij daarnaast partnercontainers heeft. Klantprijzen en normale verkoopvoorwaarden gelden.' }}</p>
         <p class="pq__intro">@if (partner()) { De partnerbijdrage voor {{ order().number }} volgt de hieronder getoonde financieringsafspraak. Elke factuur bevat het bedrag van die termijn en de producten en aantallen ter informatie. Samen dekken de termijnen de partnerbijdrage. } @else { Alle {{ lines().length }} productregels van {{ order().number }} gaan mee met dezelfde aantallen. Prijzen en korting volgen de klant; de offerte opent meteen om bij te sturen. }</p>
         <div class="pq__pick">
-          <label class="pq__search">
-            <span class="sr-only">Klant zoeken</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-            <input class="input" type="search" autocomplete="off" autofocus
-                   [value]="query()" [disabled]="loading()"
-                   [placeholder]="loading() ? 'Klanten laden…' : 'Zoek op naam, plaats, land of btw-nummer'"
-                   (input)="query.set($any($event.target).value)"
-                   (keydown.enter)="$event.preventDefault(); chooseFirst()" />
-          </label>
           @if (partnerCustomers().length) {
             <div class="pq__scope" role="group" aria-label="Welke klanten">
-              <button type="button" [class.on]="!showAll()" (click)="showAll.set(false)">Partners <small>{{ partnerCustomers().length }}</small></button>
-              <button type="button" [class.on]="showAll()" (click)="showAll.set(true)">Alle klanten <small>{{ customers().length }}</small></button>
+              <button type="button" [class.on]="!showAll()" [attr.aria-pressed]="!showAll()" (click)="showAll.set(false)">Partners <small>{{ partnerCustomers().length }}</small></button>
+              <button type="button" [class.on]="showAll()" [attr.aria-pressed]="showAll()" (click)="showAll.set(true)">Alle klanten <small>{{ customers().length }}</small></button>
             </div>
           }
           @if (loadError(); as error) {
             <p class="pq__error">{{ error }} <button class="linklike" type="button" (click)="load()">Opnieuw</button></p>
           } @else {
-            <div class="pq__list" role="listbox" aria-label="Klanten">
-              @for (customer of visible(); track customer.id) {
-                <button class="pq__customer" type="button" role="option"
-                        [class.pq__customer--on]="chosen() === customer.id"
-                        [attr.aria-selected]="chosen() === customer.id"
-                        (click)="choose(customer)">
-                  <span class="pq__flag" aria-hidden="true">{{ flag(customer.countryCode) }}</span>
-                  <span class="pq__who"><b>{{ customer.company }}@if (customer.partner) { <em class="pq__partner-tag">partner</em> }</b><small>{{ where(customer) }}</small></span>
-                  <i aria-hidden="true">{{ chosen() === customer.id ? '✓' : '' }}</i>
-                </button>
-              } @empty {
-                <p class="pq__empty-list">{{ loading() ? 'Klanten laden…' : query() ? 'Geen klant gevonden voor "' + query() + '"' : partnersOnly() ? 'Nog geen partnerklanten' : 'Nog geen klanten' }}</p>
-              }
-              @if (hidden() > 0) {
-                <p class="pq__more">Nog {{ hidden() }} klanten · zoek verder om ze te zien</p>
-              }
-            </div>
+            <app-customer-picker [label]="partnersOnly() ? 'Partner kiezen' : 'Klant kiezen'"
+                                 [placeholder]="loading() ? 'Klanten laden…' : partnersOnly() ? 'Partner kiezen' : 'Klant kiezen'"
+                                 [disabled]="loading() || busy()" [customers]="partnersOnly() ? partnerCustomers() : customers()"
+                                 [value]="chosen()" [selectedLabel]="chosenCustomer()?.company ?? ''" (changed)="chooseById($event)" />
           }
           @if (chosenCustomer(); as customer) {
             <p class="pq__chosen">{{ partner() ? 'Facturen voor' : 'Offerte voor' }} <b>{{ customer.company }}</b> · {{ customer.incoterm || 'DAP' }}@if (customer.language) { · {{ customer.language }} }</p>
@@ -196,21 +175,6 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
     .pq__error { margin: 0; color: var(--danger); font-size: 13px; }
     .pq__error--foot { flex: 1 1 100%; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
     .pq__pick { display: grid; gap: 8px; }
-    .pq__search { position: relative; display: block; }
-    .pq__search svg { position: absolute; left: 12px; top: 50%; width: 17px; height: 17px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 1.8; pointer-events: none; }
-    .pq__search .input { min-height: 46px; padding-left: 38px; font-size: 15px; }
-    .pq__list { display: grid; max-height: 38dvh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-    .pq__customer { display: grid; grid-template-columns: 26px minmax(0, 1fr) 20px; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .pq__customer:last-of-type { border-bottom: 0; }
-    .pq__customer:hover { background: var(--surface-2); }
-    .pq__customer--on { background: var(--rose-soft); box-shadow: inset 3px 0 0 var(--rose); }
-    .pq__flag { font-size: 18px; text-align: center; }
-    .pq__who { display: grid; min-width: 0; }
-    .pq__who b { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-    .pq__who small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-    .pq__customer i { color: var(--rose-dark); font-style: normal; font-weight: 700; text-align: center; }
-    .pq__empty-list, .pq__more { margin: 0; padding: 12px; color: var(--muted); font-size: 13px; }
-    .pq__more { border-top: 1px dashed var(--line); font-size: 12px; }
     .pq__chosen { margin: 0; color: var(--ink-2); font-size: 13px; }
     .pq__lines { display: grid; max-height: 40dvh; margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: 12px; }
     .pq__lines li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; font-size: 13px; }
@@ -237,7 +201,6 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
     .pq__scope button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
     .pq__scope button.on { background: var(--surface); color: var(--ink); box-shadow: var(--sh-1); }
     .pq__scope small { padding: 0 6px; border-radius: 999px; background: var(--rose-soft); color: var(--rose-dark); font-size: 10.5px; font-weight: 750; }
-    .pq__partner-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--rose-soft); color: var(--rose-dark); font-size: 10px; font-style: normal; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; vertical-align: middle; }
     .pq__quick { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
     .pq__quick button { min-width: 34px; padding: 4px 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
     .pq__quick button.on { background: var(--rose); color: #fff; }
@@ -289,7 +252,6 @@ export class PurchaseQuoteSheet {
   readonly loadError = signal<string | null>(null);
   readonly chosen = signal<number | null>(null);
   readonly busy = signal(false);
-  readonly query = signal('');
   /** Why the last attempt was refused, shown next to the button until the next try. */
   readonly createError = signal<string | null>(null);
   readonly pricing = signal<PurchaseQuotePricing>('CUSTOMER');
@@ -345,19 +307,7 @@ export class PurchaseQuoteSheet {
   readonly previewTotal = computed(() => containerQuoteSubtotal(this.lines().map(line => ({ unitPrice: this.unitPrice(line), quantity: line.quantity })))
     + this.chosenCosts().reduce((sum, cost) => sum + this.costAmount(cost), 0));
 
-  /** Every customer the search matches, the chosen one always among them. */
-  readonly matches = computed(() => {
-    const needle = normalise(this.query());
-    const chosen = this.chosen();
-    const pool = this.partnersOnly() ? this.partnerCustomers() : this.customers();
-    return pool.filter((customer) => customer.id === chosen || !needle
-      || normalise([customer.company, customer.city, customer.countryCode, this.countryName(customer.countryCode),
-        customer.vatNumber, customer.contact, customer.email].filter(Boolean).join(' ')).includes(needle));
-  });
-  readonly visible = computed(() => this.matches().slice(0, SHOWN));
-  readonly hidden = computed(() => Math.max(0, this.matches().length - SHOWN));
   readonly chosenCustomer = computed(() => this.customers().find((row) => row.id === this.chosen()) ?? null);
-  private readonly regionNames = new Intl.DisplayNames(['nl'], { type: 'region' });
 
   constructor() {
     void this.load();
@@ -488,24 +438,9 @@ export class PurchaseQuoteSheet {
     finally { this.termsLoading.set(false); }
   }
 
-  /** Enter in the search box takes the first match: one hit, one key. */
-  chooseFirst(): void {
-    const first = this.visible()[0];
-    if (first) this.choose(first);
-  }
-
-  where(customer: Customer): string {
-    return [customer.city, this.countryName(customer.countryCode), customer.vatNumber].filter(Boolean).join(' · ');
-  }
-
-  countryName(code: string | null | undefined): string {
-    if (!code) return '';
-    try { return this.regionNames.of(code.toUpperCase()) ?? code; } catch { return code; }
-  }
-
-  flag(code: string | null | undefined): string {
-    if (!code || code.length !== 2) return '🏳';
-    return [...code.toUpperCase()].map((letter) => String.fromCodePoint(127397 + letter.charCodeAt(0))).join('');
+  chooseById(id: number): void {
+    const customer = this.customers().find(c => c.id === id);
+    if (customer) this.choose(customer);
   }
 
   /** Atomically creates partner draft invoices (one per term) or a regular quote, then opens the returned document. */
@@ -559,11 +494,4 @@ export class PurchaseQuoteSheet {
       this.busy.set(false);
     }
   }
-}
-
-/** Rows shown before the list asks for a narrower search. */
-const SHOWN = 40;
-
-function normalise(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('nl-BE').trim();
 }

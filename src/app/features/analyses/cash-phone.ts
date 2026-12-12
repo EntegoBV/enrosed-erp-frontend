@@ -38,6 +38,12 @@ type PhoneSheet = 'menu' | 'horizon' | 'buffer' | 'how' | 'price' | 'pace' | 'pa
   selector: 'app-cash-phone',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CashChart, CashDefaults, CashMonths, CashPoSheet, Icon, IosNav, NgTemplateOutlet, RouterLink, Sheet],
+  styles: `
+    .cf-recon__warn { color: var(--danger); }
+    .cf-quality-line.is-warn > span { color: var(--warn); }
+    .cf-phone__tabs .ios-chip[aria-pressed=true] { color: var(--rose-dark); background: var(--rose-soft); box-shadow: inset 0 0 0 1px var(--rose-line); }
+    .cf-phone__tabs .ios-chip:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+  `,
   template: `
     <div class="ios-page cf-phone">
       <app-ios-nav title="Kasprognose" subtitle="Banksaldo vandaag en wat er komt" [backLabel]="backLabel()" [backAriaLabel]="backAriaLabel()" (back)="back.emit()">

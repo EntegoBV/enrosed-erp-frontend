@@ -1,0 +1,79 @@
+<button #trigger type="button" class="customer-trigger" [attr.id]="buttonId()" [disabled]="disabled()"
+        [class.input]="mode() === 'field' || mode() === 'compact'" [class.compact]="mode() === 'compact'"
+        [class.wk-chip]="mode() === 'chip' && desktop.active()" [class.ios-chip]="mode() === 'chip' && !desktop.active()"
+        [class.is-on]="mode() === 'chip' && hasValue()" [class.ios-cell]="mode() === 'cell'"
+        [attr.aria-label]="mode() === 'chip' && !hasValue() || label() === caption() ? label() : label() + ', ' + caption()" [title]="caption()"
+        aria-haspopup="dialog" [attr.aria-expanded]="opened()" (click)="show()" (keydown.arrowdown)="$event.preventDefault(); show()">
+  @if (mode() === 'cell') { <span class="ios-cell__body"><span class="ios-cell__title">Klant</span></span> }
+  <span class="customer-caption" [class.ios-cell__value]="mode() === 'cell'">{{ caption() }}</span>
+  <app-icon name="chevron-down" [size]="mode() === 'chip' ? 12 : 15" />
+</button>
+
+@if (opened() && !disabled()) {
+  @if (desktop.active()) {
+    <dialog #popover data-kit-overlay class="customer-popover" [attr.aria-label]="label()"
+            (click)="($event.target === popover) && close()" (cancel)="$event.preventDefault(); close()"
+            (keydown)="$event.stopPropagation(); onKey($event)">
+      <ng-container *ngTemplateOutlet="picker" />
+    </dialog>
+  } @else {
+    <app-sheet [title]="label()" variant="ios" [backdropCloses]="true" (closed)="close()">
+      <div body class="customer-sheet" (keydown)="onKey($event)">
+        <ng-container *ngTemplateOutlet="picker" />
+      </div>
+    </app-sheet>
+  }
+}
+
+<ng-template #picker>
+  <div class="customer-panel">
+    <div class="customer-search">
+      <app-icon name="search" [size]="16" />
+      <input #search data-initial-focus type="search" role="combobox" aria-expanded="true" aria-autocomplete="list"
+             [attr.aria-controls]="listId" [attr.aria-activedescendant]="activeId()" aria-label="Zoek een klant"
+             autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Naam, plaats of btw-nummer"
+             [value]="query()" (input)="query.set(search.value); refine()" />
+      @if (desktop.active()) {
+        <button type="button" aria-label="Sluiten" (click)="close()"><app-icon name="close" [size]="16" /></button>
+      }
+    </div>
+    <div class="customer-tools">
+      @if (countries().length) {
+        <select #land aria-label="Filter op land" [value]="country()" (change)="country.set(land.value); refine()">
+          <option value="">Alle landen</option>
+          @for (item of countries(); track item[0]) { <option [value]="item[0]">{{ item[1] }}</option> }
+        </select>
+        <div class="customer-sort" role="group" aria-label="Sorteren op">
+          <button type="button" [attr.aria-pressed]="sort() === 'name'" (click)="sort.set('name'); refine()">Naam</button>
+          <button type="button" [attr.aria-pressed]="sort() === 'country'" (click)="sort.set('country'); refine()">Land</button>
+        </div>
+      }
+      <button type="button" class="customer-reset" [disabled]="!query() && !country() && sort() === 'name'"
+              (click)="reset()">Reset</button>
+    </div>
+    <div #list [id]="listId" class="customer-list" role="listbox" aria-label="Klanten">
+      @for (row of matches(); track row.id) {
+        <button type="button" role="option" tabindex="-1" [id]="listId + '-' + row.id"
+                [class.active]="active() === row.id" [attr.aria-selected]="value() === row.id"
+                (mousedown)="$event.preventDefault()" (click)="pick(row.id)">
+          <span>
+            <strong>{{ row.company }}</strong>
+            @if (row.meta || row.partner) { <small>{{ row.meta }}{{ row.partner ? (row.meta ? ' · Partner' : 'Partner') : '' }}</small> }
+          </span>
+          @if (value() === row.id) { <app-icon name="tick" [size]="17" /> }
+        </button>
+      }
+    </div>
+    @if (!matches().length) {
+      <div class="customer-empty" role="status">
+        Geen klanten gevonden.
+        @if (query() || country()) { <button type="button" (click)="reset()">Wis zoekfilters</button> }
+      </div>
+    }
+    <div class="customer-end">
+      @if (clearLabel()) { <button type="button" (click)="close(); cleared.emit()">{{ clearLabel() }}</button> }
+      @if (extraLabel()) { <button type="button" (click)="close(); extra.emit()">{{ extraLabel() }}</button> }
+      <span role="status">{{ matches().length }} {{ matches().length === 1 ? 'klant' : 'klanten' }}</span>
+    </div>
+  </div>
+</ng-template>

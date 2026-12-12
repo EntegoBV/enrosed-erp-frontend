@@ -95,9 +95,9 @@
       align-content: center;
       min-width: min(112px, 100%);
       padding: 7px 12px;
-      border-color: transparent;
+      border-color: var(--line);
       border-radius: var(--r, 8px);
-      background: var(--surface-2);
+      background: var(--surface);
       box-shadow: none;
     }
 

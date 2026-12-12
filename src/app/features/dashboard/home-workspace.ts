@@ -6,7 +6,7 @@ import { AskErpField } from '../../shared/ask-erp';
 import { Icon } from '../../shared/icon';
 import { Segmented } from '../../shared/segmented';
 import type { SegmentOption } from '../../shared/segmented';
-import { addDaysIso } from './agenda-days';
+import { addDaysIso, weekdayMon0 } from './agenda-days';
 import { HomeData } from './home-data';
 import { briefing, firstName, greeting, overline, shortDate } from './home-figures';
 
@@ -93,7 +93,7 @@ export class HomeWorkspace {
 @Component({
   selector: 'app-home-upcoming',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, RouterLink],
   template: `
     <section class="studio-home-upcoming" aria-labelledby="studio-home-upcoming-title">
       <header>
@@ -102,13 +102,28 @@ export class HomeWorkspace {
           Planning <app-icon name="chevron-right" [size]="14" />
         </button>
       </header>
+      @if (week()) {
+        <nav class="studio-week" aria-label="Komende zeven dagen">
+          @for (day of days(); track day.iso) {
+            <a [routerLink]="[]" [queryParams]="{weergave: 'planning', agenda: 'maand', dag: day.iso}"
+               [attr.aria-current]="$first ? 'date' : null" [attr.aria-label]="day.label" [title]="day.label">
+              <span>{{ day.weekday }}</span><b>{{ day.number }}</b>
+              <span class="studio-week__dots" aria-hidden="true">
+                @for (marker of day.types; track marker) {
+                  <i class="home-ag__key is-{{ marker }}"></i>
+                }
+              </span>
+            </a>
+          }
+        </nav>
+      }
       @if (entries().length) {
         <ul>
           @for (entry of entries(); track entry.key) {
             <li>
               <span class="studio-home-upcoming__date">{{ entry.date === data.today() ? 'Vandaag' : date(entry.date) }}</span>
               <span class="studio-home-upcoming__entry"><strong>{{ entry.title }}</strong>
-                @if (entry.atTime) { <small>{{ entry.atTime }}</small> }
+                @if (entry.atTime) { <small>{{ entry.atTime.slice(0, 5) }}</small> }
               </span>
             </li>
           }
@@ -118,7 +133,7 @@ export class HomeWorkspace {
       } @else if (!data.planner.loaded()) {
         <p role="status">Afspraken laden…</p>
       } @else {
-        <p>Geen afspraken deze week.</p>
+        <p>Geen afspraken in de komende zeven dagen.</p>
       }
     </section>
   `,
@@ -126,7 +141,18 @@ export class HomeWorkspace {
 export class HomeUpcoming {
   readonly data = inject(HomeData);
   readonly view = inject(HomeWorkspaceView);
+  readonly week = input(false);
   readonly date = shortDate;
+  readonly days = computed(() => {
+    const agenda = this.data.agenda();
+    return Array.from({ length: 7 }, (_, index) => {
+      const iso = addDaysIso(this.data.today(), index);
+      const types = agenda.markers(iso).types;
+      const weekday = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'][weekdayMon0(iso)];
+      const label = [shortDate(iso), ...types].join(' · ');
+      return { iso, weekday, number: Number(iso.slice(-2)), types, label };
+    });
+  });
   readonly entries = computed(() => {
     const model = this.data.agenda();
     const today = this.data.today();

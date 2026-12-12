@@ -25,7 +25,7 @@ const SCROLL_KEY = 'enrosed.build.scroll';
 const SEEN_KEY = 'enrosed.build.seen';
 const SEEN_KEEP = 6;
 /** The inner scrollers of the desk workspaces and desks: a quiet reload there must not jump to the top. */
-const SCROLL_PANES = '.wk-pane, .wk-inspector, .desk-panel';
+const SCROLL_PANES = '.wk-pane, .wk-inspector, .desk-panel, app-product-list .pl-ledger .pl-card';
 /**
  * sessionStorage, read by a development build only (unhashed entry files; a production build never looks at it):
  * `{ "running": "main-AAAAAAAA.js|styles-AAAAAAAA.css", "latest": "main-AAAAAAAA.js|styles-BBBBBBBB.css",

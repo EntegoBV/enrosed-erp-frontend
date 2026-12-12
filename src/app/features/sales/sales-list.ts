@@ -1,7 +1,7 @@
 import { HostBridge } from '../../core/platform/host-bridge';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
-import { SalesCustomerPicker } from './sales-customer-picker';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { SalesSplitSheet } from './sales-split-sheet';
 import { salesSplitBlockReason } from './sales-split-state';
 import { fulfillmentStatusOf } from './quote-status';
@@ -113,7 +113,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
 @Component({
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QuickAdd, SalesCustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
+  imports: [QuickAdd, CustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
             OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
@@ -130,15 +130,10 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
           <button class="wk-search__clear" type="button" aria-label="Zoekopdracht wissen" (click)="query.set('')"><app-icon name="close" [size]="14" /></button>
         </div>
         @if (customersWithOrders().length > 1 || customerFilter() !== '') {
-          <span class="wk-chip sl-select" [class.is-on]="customerFilter() !== ''" [attr.title]="customerFilter() === '' ? null : activeCustomerLabel()">
-            <span class="sl-select__label">{{ customerFilter() === '' ? 'Klant' : activeCustomerLabel() }}</span><app-icon name="chevron-down" [size]="12" />
-            <select class="sl-select__native" aria-label="Filter op klant" [ngModel]="customerFilter()" (ngModelChange)="customerFilter.set($event)">
-              <option [ngValue]="''">Alle klanten</option>
-              @for (customer of customersWithOrders(); track customer.id) {
-                <option [ngValue]="customer.id">{{ customerLabel(customer.id) }}</option>
-              }
-            </select>
-          </span>
+          <app-customer-picker class="sl-select" [class.is-on]="customerFilter() !== ''" mode="chip" label="Filter op klant"
+                               placeholder="Klant" clearLabel="Alle klanten" [customers]="customersWithOrders()"
+                               [value]="customerFilter()" [selectedLabel]="customerFilter() === '' ? '' : activeCustomerLabel()"
+                               (changed)="customerFilter.set($event)" (cleared)="customerFilter.set('')" />
         }
         @if (docTab() === 'FACTUUR') {
           <span class="wk-chip sl-select" [class.is-on]="docsFilter() !== 'all'">
@@ -769,17 +764,9 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
           <section class="ios-section">
             <div class="ios-section__head"><h2>Klant</h2></div>
             <div class="ios-group">
-              <label class="ios-cell">
-                <span class="ios-cell__body"><span class="ios-cell__title">Klant</span></span>
-                <span class="ios-cell__value sl-fvalue">{{ activeCustomerLabel() }}</span>
-                <app-icon class="ios-cell__chev" name="chevron-down" [size]="16" />
-                <select class="sl-select__native" aria-label="Filter op klant" [ngModel]="customerFilter()" (ngModelChange)="customerFilter.set($event)">
-                  <option [ngValue]="''">Alle klanten</option>
-                  @for (customer of customersWithOrders(); track customer.id) {
-                    <option [ngValue]="customer.id">{{ customerLabel(customer.id) }}</option>
-                  }
-                </select>
-              </label>
+              <app-customer-picker mode="cell" label="Filter op klant" clearLabel="Alle klanten"
+                                   [customers]="customersWithOrders()" [value]="customerFilter()" [selectedLabel]="activeCustomerLabel()"
+                                   (changed)="customerFilter.set($event)" (cleared)="customerFilter.set('')" />
             </div>
           </section>
         </div>
@@ -821,7 +808,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             }
             <div class="field">
               <label class="req" for="so-customer">Klant</label>
-              <app-sales-customer-picker buttonId="so-customer" [customers]="customers()" [value]="chosen()"
+              <app-customer-picker buttonId="so-customer" [customers]="customers()" [value]="chosen()"
                                          [disabled]="busy()" (changed)="selectCustomer($event)" />
             </div>
             <button class="btn btn--block" type="button" (click)="startAddCustomer()">

@@ -98,6 +98,7 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
       <app-home-workspace />
       @if (workspace.view() === 'werkdag') { <app-home-totals /> }
       <div class="studio-home-day" [hidden]="workspace.view() !== 'werkdag'">
+        <div class="studio-home-column">
           <section class="wk-card home-todo" aria-labelledby="home-todo-title" [attr.aria-busy]="!data.tasksReady() || null">
             <header class="home-todo__head">
               <h2 id="home-todo-title" class="home-desk__card-title">Te doen</h2>
@@ -175,9 +176,12 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
               </footer>
             }
           </section>
-        <app-home-inkoop variant="desk" />
-        <app-home-kas variant="desk" />
-        <app-home-upcoming />
+          <app-home-kas variant="desk" />
+        </div>
+        <div class="studio-home-column">
+          <app-home-inkoop variant="desk" />
+          <app-home-upcoming [week]="true" />
+        </div>
       </div>
 
       <div [hidden]="workspace.view() !== 'planning'">

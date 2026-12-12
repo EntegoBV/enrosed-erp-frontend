@@ -27,6 +27,10 @@ const PRICE_OPTIONS: SegmentOption[] = [
  */
 @Component({
   selector: 'app-cash-po-sheet',
+  styles: `
+    .cf-po__error { color: var(--danger); }
+    .cf-likely { color: var(--warn); }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CashPriceEditor, CashChart, DateField, Icon, NgTemplateOutlet, RouterLink, Segmented],
   template: `

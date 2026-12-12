@@ -2,15 +2,15 @@
    The original --rose names are the public interface used by feature styles. */
 :root {
   color-scheme: light;
-  --bg: #f6f4f6;
+  --bg: #f5f3f0;
   --surface: #fff;
-  --surface-2: #f9f7f8;
+  --surface-2: #f7f6f4;
   --ink: #211b23;
   --ink-2: #4c414e;
-  --muted: #756873;
-  --muted-2: #847883;
-  --line: #e9e3e7;
-  --line-strong: #d7cdd3;
+  --muted: #6b6369;
+  --muted-2: #71696f;
+  --line: #e5e0dc;
+  --line-strong: #d5ccc8;
   --brand: #600d2e;
   --brand-deep: #3e071e;
   --brand-highlight: #bd6684;
@@ -44,10 +44,10 @@
   --nav-text: #403842;
   --nav-active: #681333;
   --nav-accent: #896219;
-  --nav-glass: linear-gradient(155deg, #fff5f8c7 5%, #fafafea8 62%, #f5f4fc98);
+  --nav-glass: linear-gradient(155deg, #fffaf8ce 5%, #fffefbc4 62%, #faf8f8c0);
   --nav-selected: #8b103516;
-  --wash: radial-gradient(ellipse at 0% 0%, #efe0e6 0%, transparent 42%),
-    radial-gradient(ellipse at 100% 20%, #f7ede8, transparent 40%);
+  --wash: radial-gradient(ellipse at 0% 0%, #ecdee1 0%, transparent 42%),
+    radial-gradient(ellipse at 100% 20%, #f1e9e0, transparent 40%);
   --nav-muted: #746674;
   --navigation: radial-gradient(ellipse at 2% 2%, #a6385738, transparent 56%),
     linear-gradient(158deg, #590924, #42051c 55%, #2b0517);

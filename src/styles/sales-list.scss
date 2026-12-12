@@ -31,7 +31,7 @@ app-sales-list .appbar__lead{flex-shrink:0}
 /* Below 1440 px the toolbar's tools leave the subtitle no room; the counts stand on the tabs, so the line steps aside there. */
 @media (min-width: 1024px) and (max-width: 1439.98px), (min-width: 680px) and (max-width: 1439.98px) and (hover: hover) {app-sales-list .appbar__sub{display:none}}
 app-sales-list .sl-clear{flex:none;color:var(--rose-dark)}
-/* A chip over a transparent native picker (Klant, Filter): the phone filter technique of Inkoop. */
+/* Klant and the document filter share a toolbar slot size. */
 app-sales-list .sl-select{position:relative;flex:0 1 auto;min-width:56px;max-width:180px}
 /* Only a chosen customer gives way (ellipsis); 'Klant' and 'Filter' stay whole. */
 app-sales-list .sl-select:not(.is-on){flex-shrink:0}
@@ -42,6 +42,22 @@ app-sales-list .sl-select:has(>.sl-select__native:focus-visible){outline:2px sol
 @media (max-width:1100px){app-sales-list .sl-select{max-width:130px}}
 /* The tools shrink inside the bar (the search first, then a long customer name) instead of pushing it wider. */
 app-sales-list .appbar__actions{flex:0 1 auto;min-width:0}
+@media (max-width: 1180px) {
+  app-sales-list .sl-tabs .wk-seg__opt { padding-inline: 6px; }
+  app-sales-list .sl-search .wk-kbd { display: none; }
+  app-sales-list .sl-search input:placeholder-shown { padding-right: 6px; }
+}
+/* Keep the search, customer and document filters usable next to a wide
+   sidebar, including the extra filter on Facturen. */
+@media (max-width: 889px), (min-width: 1024px) and (max-width: 1119px) {
+  app-sales-list:has(.appbar .sl-tabs.wk-seg) {
+    --appbar-h: calc(91px + var(--safe-t));
+    .appbar { padding-bottom: 39px; }
+    .sl-tabs.wk-seg { position: absolute; bottom: 7px; inset-inline: 16px; }
+    .sl-tabs .wk-seg__opt { flex: 1; }
+    .sl-search { flex-basis: 230px; }
+  }
+}
 
 /* ---- summary tiles: what the tab holds; a tile with a filter is a toggle (aria-pressed) */
 app-sales-list .sl-tiles{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:0 0 12px}
@@ -99,6 +115,16 @@ app-sales-list .sl-inhoud-inline{display:none}
   app-sales-list .sl-table{--wk-cols:minmax(220px,2.3fr) minmax(150px,1.2fr) minmax(0,1.35fr) 124px 64px}
   app-sales-list .sl-table--quotes{--wk-cols:minmax(220px,2.6fr) minmax(170px,1.6fr) 124px 64px}
   app-sales-list .sl-inhoud-inline{display:inline}
+}
+@container wk-pane (max-width:659px) {
+  /* Always keep the amount and its two neighbouring actions in separate
+     columns. Client, status and payment text can use an extra line. */
+  app-sales-list .sl-table {
+    --wk-gap: 8px; --wk-pad-x: 12px;
+    --wk-cols: minmax(0, 1.6fr) minmax(0, 1.05fr) minmax(0, 1fr) 124px 64px;
+  }
+  app-sales-list .sl-table--quotes { --wk-cols: minmax(0, 2fr) minmax(0, 1.2fr) 124px 64px; }
+  app-sales-list .sl-table .sl-cell:not(.sl-total) { overflow-wrap: anywhere; }
 }
 /* In the fold the Inhoud cell's two lines read as one: main · sub. */
 app-sales-list .sl-inhoud-inline .sl-main,app-sales-list .sl-inhoud-inline .sl-sub{display:inline;color:inherit;font-size:inherit;font-weight:inherit}

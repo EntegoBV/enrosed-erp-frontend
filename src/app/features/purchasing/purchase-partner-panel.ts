@@ -5,6 +5,7 @@ import { messageOf } from '../../core/api/errors';
 import { Customer, PurchaseOrder, PurchaseOrderView, SalesOrderView } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
 import { Ui } from '../../shared/ui';
 import { partnerDocumentKind } from '../sales/partner-settlement';
@@ -21,7 +22,7 @@ import { pctLabel } from './purchase-nacalc-metrics';
 @Component({
   selector: 'app-purchase-partner-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, EurPipe, DateNlPipe, NumPipe],
+  imports: [CustomerPicker, FormsModule, RouterLink, EurPipe, DateNlPipe, NumPipe],
   template: `
     <section class="po-partner" [class.po-partner--on]="on()" aria-labelledby="po-partner-title">
       <header class="po-partner__head">
@@ -39,9 +40,8 @@ import { pctLabel } from './purchase-nacalc-metrics';
             <div class="field">
               <label for="po-partner-customer">Partner</label>
               @if (partners().length) {
-                <select class="select" id="po-partner-customer" [ngModel]="draftCustomerId()" (ngModelChange)="pickCustomer(+$event)">
-                  @for (customer of partners(); track customer.id) { <option [value]="customer.id">{{ customer.company }}</option> }
-                </select>
+                <app-customer-picker buttonId="po-partner-customer" label="Partner kiezen" placeholder="Kies de partner…"
+                                     [customers]="partners()" [value]="draftCustomerId()" (changed)="pickCustomer($event)" />
               } @else {
                 <p class="hint">Nog geen partnerklant. Zet bij de klant "Partner" aan; dan staat hij hier.</p>
               }

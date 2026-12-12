@@ -100,10 +100,14 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
           <!-- Rendered from NAV_GROUPS (core/platform/nav-items.ts), the table Meer shares. -->
           <nav class="sidebar__nav" aria-label="Hoofdnavigatie">
             <ng-template #navLink let-item>
-              <!-- The title names the item in full where the 88 px rail cuts its label ("Login-aanv…"). -->
-              <a class="sidebar__link" [attr.data-destination]="item.id" [routerLink]="item.link" [queryParams]="item.query ?? null" [attr.title]="item.label" [attr.aria-label]="item.label"
+              @let count = countOf(item.countKey);
+              @let pinned = space.preferences().pins.includes(item.id);
+              <!-- Keep the full label and exact count available in the icon rail. -->
+              <a class="sidebar__link" [attr.data-destination]="item.id" [routerLink]="item.link" [queryParams]="item.query ?? null"
+                 [attr.title]="item.label + (count ? ' (' + count + ')' : '') + (pinned ? ' · Vastgemaakt' : '')"
+                 [attr.aria-label]="item.label" [attr.aria-description]="count ? 'Aantal ' + count : null"
                  [class.active]="itemActive(item)" [attr.aria-current]="itemActive(item) ? 'page' : null"
-                 [class.sidebar__link--pinned]="space.preferences().pins.includes(item.id)"
+                 [class.sidebar__link--pinned]="pinned"
                  [class.sidebar__link--wide]="item.wide" [attr.data-rail-main]="item.railMain ? '' : null">
                 <app-icon class="sidebar__icon" [name]="item.icon" [size]="18" />
                 @if (item.short) {
@@ -112,19 +116,21 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                 } @else {
                   <span class="sidebar__text">{{ item.label }}</span>
                 }
-                @if (countOf(item.countKey); as n) {
-                  <span class="sidebar__count"><span class="sidebar__count-full">{{ n }}</span><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
+                @if (pinned && item === navMail) {
+                  <app-icon class="sidebar__pin" name="star-fill" [size]="14" />
+                }
+                @if (count) {
+                  <span class="sidebar__count"><span class="sidebar__count-full">{{ count }}</span><span class="sidebar__count-rail">{{ count > 9 ? '9+' : count }}</span></span>
                 }
                 @if (item !== navMail && itemNew(item) && !item.railMain) { <span class="sidebar__new">nieuw</span> }
               </a>
             </ng-template>
 
             <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: navHome }" />
-            <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: navMail }" />
-            @if (space.pins().length) {
-              <div class="sidebar__favorites">
+            @if (sidebarPins().length) {
+              <div class="sidebar__favorites" role="group" aria-label="Vastgemaakt">
                 <div class="sidebar__section-name">Vastgemaakt</div>
-                @for (item of space.pins(); track item.id) {
+                @for (item of sidebarPins(); track item.id) {
                   <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
                 }
               </div>
@@ -136,7 +142,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                       [attr.aria-current]="groupCurrent(group.id) ? 'location' : null"
                       [class.sidebar__group--open]="groupOpen(group.id)"
                       [class.sidebar__group--current]="groupCurrent(group.id)">
-                <app-icon class="sidebar__group-icon" [name]="group.icon" [size]="16" />
+                <app-icon class="sidebar__group-icon" [name]="group.icon" [size]="18" />
                 <span class="sidebar__group-label">
                   @if (group.short) {
                     <span class="sidebar__text sidebar__text--full">{{ group.label }}</span><span class="sidebar__text sidebar__text--rail">{{ group.short }}</span>
@@ -145,8 +151,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                 @if (!groupOpen(group.id) && groupCount(group); as n) {
                   <span class="sidebar__group-count">{{ n }}</span>
                 }
-                <span class="sidebar__group-chev" aria-hidden="true"
-                      [class.sidebar__group-chev--open]="groupOpen(group.id)">›</span>
+                <app-icon class="sidebar__group-chev" name="chevron" [size]="16" />
               </button>
               <div class="sidebar__sub" [id]="'sidebar-' + group.id"
                    [class.sidebar__sub--closed]="!groupOpen(group.id)">
@@ -158,14 +163,18 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
               </div>
             }
 
-            <div class="sidebar__section-name">Werkruimtes</div>
-            @for (item of navWorkspaces; track item.id) {
-              <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
-            }
+            <div class="sidebar__workspaces" role="group" aria-label="Werkruimtes">
+              <div class="sidebar__section-name">Werkruimtes</div>
+              @for (item of navWorkspaces(); track item.id) {
+                <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
+              }
+            </div>
 
             <!-- The narrow rail has no room for group headers; the Meer page
                  carries the long tail there. -->
-            <a class="sidebar__link sidebar__link--rail" aria-label="Meer" title="Meer" [routerLink]="navMore.link" [class.active]="itemActive(navMore)"
+            <a class="sidebar__link sidebar__link--rail" aria-label="Meer" [title]="openLoginRequests() ? 'Meer (' + openLoginRequests() + ')' : 'Meer'"
+               [attr.aria-description]="openLoginRequests() ? 'Login-aanvragen ' + openLoginRequests() : null"
+               [routerLink]="navMore.link" [class.active]="itemActive(navMore)"
                [attr.aria-current]="itemActive(navMore) ? 'page' : null">
               <app-icon class="sidebar__icon" [name]="navMore.icon" [size]="18" />
               <span class="sidebar__text">{{ navMore.label }}</span>
@@ -174,6 +183,13 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
                 <span class="sidebar__count"><span class="sidebar__count-rail">{{ n > 9 ? '9+' : n }}</span></span>
               }
             </a>
+            @if (railPins().length) {
+              <div class="sidebar__rail-pins" role="group" aria-label="Vastgemaakt">
+                @for (item of railPins(); track item.id) {
+                  <ng-container [ngTemplateOutlet]="navLink" [ngTemplateOutletContext]="{ $implicit: item }" />
+                }
+              </div>
+            }
           </nav>
 
           <div class="sidebar__foot">
@@ -406,7 +422,11 @@ export class App {
     return group.items.filter(item => navItemVisible(item, this.auth.user()?.username ?? null));
   }
   readonly navMail = NAV_WORKSPACES.find(item => item.id === 'mail')!;
-  readonly navWorkspaces = NAV_WORKSPACES.filter(item => item.id !== 'mail');
+  readonly navWorkspaces = computed(() => NAV_WORKSPACES.filter(item => navItemVisible(item, this.auth.user()?.username ?? null)));
+  /** Mail keeps its workspace position and shows its star there. The rail already includes the main and workspace links. */
+  readonly sidebarPins = computed(() => this.space.pins().filter(item => item !== this.navMail));
+  readonly railPins = computed(() => this.sidebarPins().filter(item =>
+    !item.railMain && item !== NAV_MORE && !NAV_WORKSPACES.includes(item) && !NAV_DEVICE.includes(item)));
   readonly navMore = NAV_MORE;
   readonly navDevice = NAV_DEVICE;
 

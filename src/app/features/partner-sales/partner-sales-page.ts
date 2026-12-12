@@ -7,7 +7,10 @@ import {
   PartnerInvoiceResult, PartnerSalesApi, PartnerSalesFilteredTotals, PartnerSalesPartnerSummary, StaffPartnerReport, isMissingEndpoint,
 } from '../../core/api/partner-sales-api';
 import { WorkQueue } from '../../core/api/work-queue';
+import { SalesApi } from '../../core/api/sales-api';
+import type { Customer } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { Icon } from '../../shared/icon';
 import { LoadError } from '../../shared/load-error';
 import { PageHeader } from '../../shared/page-header';
@@ -46,7 +49,7 @@ const LIST_LIMIT = 1000;
 @Component({
   selector: 'app-partner-sales-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, LoadError, PageHeader, PartnerSalesDetail, PartnerSalesInvoiceSheet, PartnerSalesTable, RouterLink, Sheet, Skeleton],
+  imports: [CustomerPicker, Icon, LoadError, PageHeader, PartnerSalesDetail, PartnerSalesInvoiceSheet, PartnerSalesTable, RouterLink, Sheet, Skeleton],
   template: `
     <app-page-header title="Veilingverkopen">
       @if (desk.active()) {
@@ -90,13 +93,9 @@ const LIST_LIMIT = 1000;
               </span>
             }
             @if (partnerChoices().length > 1) {
-              <label class="wk-chip vv-select" [class.is-on]="customer() != null">
-                <span class="vv-select__label">{{ customerName() || 'Alle partners' }}</span><app-icon name="chevron-down" [size]="13" />
-                <select class="vv-select__native" aria-label="Partner" [value]="customer() ?? ''" (change)="setCustomer($any($event.target).value)">
-                  <option value="">Alle partners</option>
-                  @for (partner of partnerChoices(); track partner.customerId) { <option [value]="partner.customerId">{{ partner.customerName }}</option> }
-                </select>
-              </label>
+              <app-customer-picker class="vv-partner-picker" mode="chip" label="Partner" placeholder="Alle partners" clearLabel="Alle partners"
+                                   [customers]="partnerOptions()" [value]="customer()" [selectedLabel]="customerName()"
+                                   (opening)="loadPartnerPlaces()" (changed)="setCustomer($event)" (cleared)="setCustomer(null)" />
             }
             @if (onlyLine(); as line) {
               <button class="wk-chip vv-only" type="button" aria-pressed="true" title="Toon alle meldingen" (click)="clearOnly()">{{ line }}<app-icon name="close" [size]="12" /></button>
@@ -140,12 +139,9 @@ const LIST_LIMIT = 1000;
             </select>
           </label>
           @if (partnerChoices().length > 1) {
-            <label class="ios-chip vv-iselect" [attr.aria-pressed]="customer() != null">{{ customerName() ? short(customerName()) : 'Alle partners' }} ▾
-              <select class="vv-select__native" aria-label="Partner" [value]="customer() ?? ''" (change)="setCustomer($any($event.target).value)">
-                <option value="">Alle partners</option>
-                @for (partner of partnerChoices(); track partner.customerId) { <option [value]="partner.customerId">{{ partner.customerName }}</option> }
-              </select>
-            </label>
+            <app-customer-picker class="vv-partner-picker" mode="chip" label="Partner" placeholder="Alle partners" clearLabel="Alle partners"
+                                 [customers]="partnerOptions()" [value]="customer()" [selectedLabel]="customerName() ? short(customerName()) : ''"
+                                 (opening)="loadPartnerPlaces()" (changed)="setCustomer($event)" (cleared)="setCustomer(null)" />
           }
         </div>
         @if (loaded() && !missing() && shownTotal(); as t) {
@@ -258,16 +254,22 @@ const LIST_LIMIT = 1000;
   `,
   styles: `
     :host{display:block;min-width:0}
-    .vv-subbar{display:grid;gap:6px;padding-block:6px}
+    /* Same width as the table. The full-bleed sticky backdrop would paint beyond both edges. */
+    .vv-subbar{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+    .vv-subbar::before{content:none}
     .vv-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+    .vv-filters .wk-chip{padding-inline:9px}
+    .vv-filters [aria-pressed=true] .wk-seg__count{color:inherit}
     .vv-divider{width:1px;height:18px;background:var(--line)}
     .vv-select{position:relative;max-width:220px}
+    .vv-partner-picker{max-width:220px;flex:none}
     .vv-select__label{min-width:0;overflow:hidden;text-overflow:ellipsis}
     .vv-select__native{position:absolute;inset:0;width:100%;height:100%;opacity:0;font:inherit;cursor:pointer}
     .vv-select:has(>.vv-select__native:focus-visible){outline:2px solid var(--rose);outline-offset:2px}
     .vv-range{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:12px}
     .vv-date{height:28px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
-    .vv-search{width:228px;margin-left:auto}
+    .vv-search{flex:1 1 184px;min-width:0;max-width:248px;margin-left:auto}
+    .vv-search input:focus-visible,.vv-date:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
     .vv-only{gap:6px;max-width:280px}
     .vv-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--rose-line);border-radius:10px;background:var(--rose-soft)}
     .vv-bulk__count{margin-right:4px;color:var(--rose-dark);font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -283,6 +285,8 @@ const LIST_LIMIT = 1000;
     @media (prefers-reduced-motion:reduce){.is-flash{animation:none;background:var(--rose-soft)}}
     .vv-ichips{margin:0 0 8px;padding-inline:var(--ios-inset,16px);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
     .vv-ichips .ios-chip{flex:none;min-height:36px}
+    .vv-ichips .ios-chip[aria-pressed=true]{color:var(--rose-dark);background:var(--rose-soft);box-shadow:inset 0 0 0 1px var(--rose-line)}
+    .vv-ichips .ios-chip:focus-visible,.vv-iselect:has(>.vv-select__native:focus-visible){outline:2px solid var(--rose);outline-offset:2px}
     .vv-iselect{position:relative}
     .vv-sum{display:grid;gap:2px;margin-top:4px}
     .vv-sum__label{color:var(--muted);font-size:13px;font-weight:600}
@@ -293,7 +297,7 @@ const LIST_LIMIT = 1000;
     .vv-prow{min-height:64px}
     .vv-ptitle{overflow:hidden;font-size:16px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
     .vv-psub{overflow:hidden;color:var(--muted);font-size:13.5px;text-overflow:ellipsis;white-space:nowrap}
-    .vv-pfig{padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--tone,var(--muted)) 14%,var(--surface));color:color-mix(in srgb,var(--tone,var(--muted)) 85%,var(--ink));font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .vv-pfig{padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--tone,var(--muted)) 14%,var(--surface));color:color-mix(in srgb,var(--tone,var(--muted)) 50%,var(--ink));font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
     .vv-pstate{color:var(--muted);font-size:12.5px;white-space:nowrap}
     .vv-prow.is-void .vv-pfig{text-decoration:line-through}
     .vv-sheet-foot{display:grid;gap:8px;width:100%}
@@ -412,6 +416,28 @@ export class PartnerSalesPage {
   });
 
   readonly partnerChoices = computed<PartnerSalesPartnerSummary[]>(() => this.work.partnerSales()?.partners ?? []);
+  /** The summary alone determines eligibility, independent of the current
+   * server page. Optional address data can only enrich an existing choice. */
+  private readonly sales = inject(SalesApi);
+  private readonly places = signal<Map<number, Pick<Customer, 'city' | 'countryCode'>> | null>(null);
+  private loadingPlaces = false;
+  readonly partnerOptions = computed(() => this.partnerChoices().map(p => ({
+    id: p.customerId, company: p.customerName, ...this.places()?.get(p.customerId),
+  })));
+  async loadPartnerPlaces(): Promise<void> {
+    if (this.places() || this.loadingPlaces) return;
+    this.loadingPlaces = true;
+    try {
+      const customers = await this.sales.customers();
+      const ids = new Set(this.partnerChoices().map(p => p.customerId));
+      const places = new Map<number, Pick<Customer, 'city' | 'countryCode'>>();
+      for (const { id, city, countryCode } of customers) {
+        if (id !== null && ids.has(id)) places.set(id, { city, countryCode });
+      }
+      this.places.set(places);
+    } catch { /* The full summary remains searchable by name. Retry on the next open. */ }
+    finally { this.loadingPlaces = false; }
+  }
   readonly customerName = computed(() => this.partnerChoices().find((partner) => partner.customerId === this.customer())?.customerName ?? '');
   /** The partner's name on each row only while several partners are listed together. */
   readonly showCustomer = computed(() => this.customer() == null && new Set(this.rows().map((report) => report.customerId)).size > 1);
@@ -556,8 +582,7 @@ export class PartnerSalesPage {
     this.toAddress({ period: { kind: 'van-tot', from: from ?? current.from ?? '', to: to ?? current.to ?? '' } });
   }
 
-  setCustomer(value: string): void {
-    const id = value === '' ? null : Number(value);
+  setCustomer(id: number | null): void {
     const next = id != null && Number.isSafeInteger(id) ? id : null;
     if (next !== this.customer()) this.toAddress({ customer: next });
   }
