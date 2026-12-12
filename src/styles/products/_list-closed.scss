@@ -1,0 +1,86 @@
+/* The shell has already set aside the right rail. Fit the space it leaves,
+   including a folded viewport without the extra strip. */
+:root[data-duo-closed] app-product-list {
+  .appbar__title { font-size: 17px; font-weight: 720; }
+  .content.plp { --ios-inset: 10px; --ios-radius: 15px; padding-top: 3px; }
+  .plp-search {
+    gap: 2px; padding: 0 7px 0 var(--ios-inset);
+    .ios-search__field { margin-right: 4px; border-radius: 13px; }
+    input { height: 42px; padding-right: 42px; }
+    .ios-search__clear { right: 0; width: 44px; height: 44px; }
+    .pl-display, .plp-filter { width: 44px; height: 44px; margin: 0; }
+    .pl-display { padding: 0; border: 0; box-shadow: none; background: transparent; }
+    .pl-display[aria-pressed=true] {
+      background: radial-gradient(circle closest-side, var(--rose-soft) 80%, transparent 84%);
+    }
+  }
+  /* A single reachable picker replaces the long, horizontally scrolling
+     category strip. Active category names can use a second line. */
+  .plp-chips {
+    align-items: center; gap: 6px; padding: 3px var(--ios-inset) 5px;
+    overflow: visible; mask-image: none; -webkit-mask-image: none;
+    .ios-chip { padding: 6px 12px; font-size: 13px; line-height: 1.25; border-radius: 14px; }
+    .plp-category {
+      flex: 1; min-width: 0; justify-content: space-between;
+      white-space: normal; text-align: left; overflow-wrap: anywhere;
+      app-icon { flex: none; }
+    }
+    .plp-category--active { color: var(--rose-dark); background: var(--rose-soft); box-shadow: inset 0 0 0 1px var(--rose-mid); }
+    .ios-circle { margin-block: -4px; }
+  }
+  .plp .ios-section { margin-bottom: 12px; }
+  .plp .ios-section__head { padding: 0 18px 5px; gap: 6px; overflow-wrap: anywhere; }
+  .plp .ios-section__head h2 { font-size: 12px; }
+  .plp .plp-demo__head { min-height: 44px; align-items: center; }
+  .plp .ios-group--thumbs { --ios-sep-inset: 50px; }
+  .plp-row {
+    padding: 8px; gap: 8px; align-items: center;
+    .ios-thumb { margin: 0; width: 40px; height: 40px; }
+    &:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+  }
+  .plp-body {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+    > * { min-width: 0; max-width: 100%; }
+  }
+  .plp-name, .plp-price { flex-basis: 100%; }
+  .plp-name { font-weight: 650; }
+  .plp-meta { gap: 2px 5px; }
+  .plp-dots { gap: 2px; flex-wrap: wrap; }
+  .plp-chev { color: var(--ink-2); }
+  .plp-chips-line { gap: 3px; margin: 0; }
+  .plp-chip { padding-inline: 5px; height: 16px; }
+  .plp-nw { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .plp-end {
+    grid-template-columns: minmax(0, 1fr); min-width: 48px; max-width: 35%;
+    padding: 0; overflow-wrap: anywhere;
+    strong { font-size: 16px; }
+    .inc { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+    .inc__n, .inc__more { max-width: 100%; white-space: normal; }
+    .inc__n { padding: 1px 5px; font-size: 11.5px; }
+  }
+  .pl-dense {
+    .plp-row { padding-block: 5px; min-height: 50px; }
+    .plp-row .ios-thumb { width: 34px; height: 34px; border-radius: 8px; }
+    .plp-body { row-gap: 1px; }
+    .plp-meta, .plp-price { line-height: 1.25; font-size: 12px; }
+    .plp-row--nested .ios-thumb { width: 28px; height: 28px; }
+    .plp-row--nested .plp-name { font-size: 13px; }
+  }
+  .plp .plp-row--nested { padding-left: 18px; }
+  .plp-swipe--nested::after { left: 8px; background: var(--rose-mid); }
+  /* Do not let the red action underneath peek through rounded card edges. */
+  .plp-swipe:not(.swipe--dragging, .swipe--open, :focus-within) .swipe__delete { opacity: 0; }
+  .plp-head--open { background: color-mix(in srgb, var(--rose) 5%, var(--surface)); }
+  .plp .pl-gallery { margin-block: 0; gap: 8px; }
+  .pl-tile, .pl-preview, .pl-variant { overflow-wrap: anywhere; min-width: 0; }
+  .pl-preview { gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  .pl-variant { max-width: 100%; }
+  .pl-variant img { flex: none; }
+  .pl-preview__actions { flex-wrap: wrap; }
+  .sheet:has(.plp-sheet, .pl-preview) .sheet__foot .btn {
+    min-width: 0; min-height: 44px; padding-inline: 6px; white-space: normal;
+    font-size: 14px; line-height: 1.2; text-align: center;
+  }
+  .plp-sheet .ios-cell__title, app-context-menu .desk-action b { overflow-wrap: anywhere; }
+  app-context-menu .cm__search input { min-height: 44px; font-size: 16px; }
+}

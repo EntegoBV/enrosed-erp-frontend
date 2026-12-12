@@ -76,6 +76,7 @@ import { QuoteSendAiApi, QuoteSendAiStatus, type QuoteAiSend } from '../../core/
 import { LoginRequestApi } from '../../core/api/login-request-api';
 import { linkToast } from '../customers/customer-login-state';
 import { DesktopViewport, deskViewport } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
@@ -552,26 +553,46 @@ function layoutKey(order: SalesOrder): string {
 
         <div class="workflow-layout erp-workspace__layout">
         <nav class="workflow-nav erp-workspace__section-nav" hostStickyBand aria-label="Onderdelen van de offerte">
+          @if (closedDuo()) {
+            <button type="button" class="sales-step-arrow" [attr.aria-disabled]="phoneStepAt() === 0"
+                    [attr.aria-label]="phoneStepAt() ? 'Terug naar ' + phoneStepLabels[phoneSteps()[phoneStepAt() - 1]] : 'Vorige stap'"
+                    (click)="phoneStepAt() > 0 && previousPhoneStep()">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg>
+            </button>
+          }
           @for (item of workflowNav(); track item.id; let number = $index) {
             <!-- On the phone, Status lives inside the Controle step; an
                  invoice has no send step at all. -->
             @if (item.id !== 'quote-status' ? true : (desktop.active() && !isInvoiceDoc())) {
+            @let current = desktop.active() ? activeSection() === item.id : stepOfId(item.id) === phoneStep();
+            @let caption = closedDuo() ? phoneStepLabels[stepOfId(item.id)] : item.label;
+            @let hint = workflowHint(item.id);
             <button type="button"
                     class="erp-workspace__section-link"
-                    [class.workflow-nav__active]="desktop.active() ? activeSection() === item.id : stepOfId(item.id) === phoneStep()"
-                    [class.active]="desktop.active() ? activeSection() === item.id : stepOfId(item.id) === phoneStep()"
+                    [class.workflow-nav__active]="current"
+                    [class.active]="current"
                     [class.erp-workspace__section-link--complete]="workflowComplete(item.id)"
                     [class.erp-workspace__section-link--attention]="workflowAttention(item.id)"
-                    [attr.aria-current]="activeSection() === item.id ? 'step' : null"
-                    [attr.aria-label]="item.label + ': ' + workflowHint(item.id)"
+                    [attr.aria-current]="current ? 'step' : null"
+                    [attr.aria-label]="(closedDuo() ? 'Stap ' + (number + 1) + ' van ' + phoneSteps().length + ', ' : '') + caption + ': ' + hint"
+                    [attr.title]="closedDuo() ? hint : null"
                     (click)="scrollToSection(item.id)">
-              <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ workflowMark(item.id, number + 1) }}</span>
+              <span class="workflow-nav__mark erp-workspace__section-mark" aria-hidden="true">{{ closedDuo() ? number + 1 : workflowMark(item.id, number + 1) }}</span>
               <span class="workflow-nav__copy erp-workspace__section-copy">
-                <b>{{ item.label }}</b>
-                <small>{{ workflowHint(item.id) }}</small>
+                <b>{{ caption }}</b>
+                <small>{{ hint }}</small>
               </span>
             </button>
             }
+          }
+          @if (closedDuo()) {
+            @let next = phoneSteps()[phoneStepAt() + 1];
+            <button type="button" class="sales-step-arrow" [attr.aria-disabled]="next == null"
+                    [attr.aria-label]="next == null ? 'Volgende stap' : 'Volgende: ' + phoneStepLabels[next]"
+                    (click)="next != null && nextPhoneStep()">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+            </button>
+            <span class="sr-only" role="status">Stap {{ phoneStepAt() + 1 }} van {{ phoneSteps().length }}, {{ phoneStepLabels[phoneStep()] }}</span>
           }
         </nav>
         <div class="workflow-content erp-workspace__content">
@@ -1503,18 +1524,20 @@ function layoutKey(order: SalesOrder): string {
       </main>
 
       @if (!desktop.active()) {
-        <!-- A fixed decision dock keeps navigation and the one relevant action
-             within thumb reach. The form itself remains a single source of truth. -->
+        <!-- On a closed Duo the step controls live in the rail above. The
+             remaining actions follow the form, with the same preflight. -->
         <div class="sales-mobile-dock erp-workspace__mobile-dock" role="group"
-             aria-label="Offerte navigatie en acties">
-          @if (phoneStepAt() > 0) {
-            <button class="sales-mobile-dock__back" type="button" (click)="previousPhoneStep()"
-                    [attr.aria-label]="'Terug naar ' + phoneStepLabels[phoneSteps()[phoneStepAt() - 1]]">‹</button>
+             [attr.aria-label]="closedDuo() ? 'Offerteacties' : 'Offerte navigatie en acties'">
+          @if (!closedDuo()) {
+            @if (phoneStepAt() > 0) {
+              <button class="sales-mobile-dock__back" type="button" (click)="previousPhoneStep()"
+                      [attr.aria-label]="'Terug naar ' + phoneStepLabels[phoneSteps()[phoneStepAt() - 1]]">‹</button>
+            }
+            <span class="sales-mobile-dock__context">
+              <small>Stap {{ phoneStepAt() + 1 }} van {{ phoneSteps().length }}</small>
+              <strong>{{ phoneStepLabels[phoneStep()] }}</strong>
+            </span>
           }
-          <span class="sales-mobile-dock__context">
-            <small>Stap {{ phoneStepAt() + 1 }} van {{ phoneSteps().length }}</small>
-            <strong>{{ phoneStepLabels[phoneStep()] }}</strong>
-          </span>
           @if (canEdit() && documentDirty() && !transportSaving()) {
             <button class="btn btn--primary sales-mobile-dock__save" type="button" [disabled]="saving() || saveConflict()" (click)="save()">
               {{ saving() ? 'Opslaan…' : 'Opslaan' }}
@@ -1523,10 +1546,12 @@ function layoutKey(order: SalesOrder): string {
             <span class="tiny muted" role="status">{{ saveError() ? 'Niet opgeslagen' : 'Opslaan…' }}</span>
           }
           @if (phoneStepAt() < phoneSteps().length - 1) {
-            <button class="sales-mobile-dock__next" type="button" (click)="nextPhoneStep()"
-                    [attr.aria-label]="'Volgende: ' + phoneStepLabels[phoneSteps()[phoneStepAt() + 1]]">
-              <span aria-hidden="true">›</span>
-            </button>
+            @if (!closedDuo()) {
+              <button class="sales-mobile-dock__next" type="button" (click)="nextPhoneStep()"
+                      [attr.aria-label]="'Volgende: ' + phoneStepLabels[phoneSteps()[phoneStepAt() + 1]]">
+                <span aria-hidden="true">›</span>
+              </button>
+            }
           } @else if (webOrderOpen()) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="busy() || documentMutationBusy()" (click)="openTake()">In verwerking nemen</button>
@@ -2995,6 +3020,7 @@ export class SalesEditor {
 
   /* ---- the phone walks the order as a stepper, ending on the overview ---- */
   readonly desktop = inject(DesktopViewport);
+  readonly closedDuo = inject(DuoCanvas).closed;
   readonly phoneStep = signal(0);
   readonly phoneStepLabels = ['Gegevens', 'Producten', 'Levering', 'Controle'] as const;
   /** The phone's steps (indexes into phoneStepLabels): a document from Veilingverkopen has no Levering. */
@@ -3428,6 +3454,36 @@ export class SalesEditor {
 
   constructor() {
     this.referenceLoad = this.loadReference();
+    // A keyboard can shrink just the visual viewport, or the whole window.
+    // Neither changes the folded pose. Reposition the rail without replacing
+    // the field being edited, including when iOS pans to keep it visible.
+    effect((onCleanup) => {
+      if (!this.closedDuo()) return;
+      const box = this.host.nativeElement;
+      const viewport = window.visualViewport;
+      const fitRail = () => {
+        const height = Math.min(window.innerHeight, viewport?.height || window.innerHeight);
+        const tight = height < 520 || window.innerHeight - height > 90;
+        box.classList.toggle('sales-viewport-tight', tight);
+        if (tight) {
+          const covered = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
+          box.style.setProperty('--sales-visible', height + 'px');
+          box.style.setProperty('--sales-covered', covered + 'px');
+        }
+      };
+      fitRail();
+      window.addEventListener('resize', fitRail);
+      viewport?.addEventListener('resize', fitRail);
+      viewport?.addEventListener('scroll', fitRail);
+      onCleanup(() => {
+        window.removeEventListener('resize', fitRail);
+        viewport?.removeEventListener('resize', fitRail);
+        viewport?.removeEventListener('scroll', fitRail);
+        box.classList.remove('sales-viewport-tight');
+        box.style.removeProperty('--sales-visible');
+        box.style.removeProperty('--sales-covered');
+      });
+    });
     /* Lines name each product's unit ("16 bowls"); "stuks" until the list arrives. */
     void this.catalog.unitNames().catch(() => undefined);
     /* A reused editor on a document without Levering: a stale Levering step moves on to Controle. */

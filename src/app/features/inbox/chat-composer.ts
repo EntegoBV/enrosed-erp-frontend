@@ -1954,7 +1954,8 @@ export class ChatComposer implements ClaudeSheetHost {
     const state = this.layout.state();
     const root = document.documentElement;
     /* Folded only: the open Duo upright is the stack too since ux2, with room for the inline bar. */
-    return !this.layout.hosted && (state === 'stack' || state === 'compact') && root.hasAttribute('data-duo') && !root.hasAttribute('data-duo-open');
+    return !this.layout.hosted && (state === 'stack' || state === 'compact')
+      && root.matches('[data-duo]:not([data-duo-open], [data-duo-classic])');
   }
 
   /** Fixed to the screen only once the pane's push has ended (a fixed box inside a moving pane is placed by the pane). */

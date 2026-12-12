@@ -206,6 +206,24 @@
   }
 }
 
+/* The shell spans the strip. A second gradient on the narrower main column
+   or the fixed safe-area paint would draw a visible seam while scrolling. */
+:root[data-duo-closed] {
+  .shell.shell--home {
+    background-color: var(--bg);
+    background-image: var(--wash);
+    background-repeat: no-repeat;
+    background-size: 100% 480px;
+    .main, .main .home-phone { background: transparent; }
+  }
+  body:has(.shell--home) .safe-paint--side { background: transparent; }
+  &[data-side-strip][data-nav-rail] {
+    --rail-cell: 44px;
+    --rail-plus: 54px;
+    --rail-gap: 8px;
+  }
+}
+
 /* The portrait title and system inset are one continuous surface. Keep safe
    insets on the root intact for the native host, Mail and fixed overlays. */
 :root[data-duo-open='up']:not([data-host]) {

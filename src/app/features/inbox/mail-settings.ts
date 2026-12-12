@@ -7,6 +7,7 @@ import { readSafeInsets } from '../../core/platform/nav-rail';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { HostPage } from '../../shared/host-page';
+import { ClosedDuoControl } from '../../shared/closed-duo-control';
 import { SettingsMailboxes } from '../settings/settings-mailboxes';
 import { CrmAiSettings, CrmAppSettings, CrmTemplates } from './crm-settings';
 import { MailLayout } from './mail-layout';
@@ -39,7 +40,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '[class.ms-t]': '!desktop.active()' },
-  imports: [HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates],
+  imports: [HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates, ClosedDuoControl],
   template: `
     @let back = pushed();
     <app-mail-frame [open]="'main'" [span]="'full'" [root]="!back" (back)="goBack()" [hostPage]="host()" (hostAction)="hostAction($event)">
@@ -59,6 +60,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
               <div class="ms-sec__head"><h2 id="ms-h-app">Deze app</h2>
                 <button class="mu-disc ms-info" type="button" [class.is-on]="help() === 'app'" [attr.aria-expanded]="help() === 'app'" aria-label="Uitleg bij Deze app"
                         (click)="toggleHelp('app')"><app-mail-icon name="info" /></button></div>
+              <app-closed-duo-control />
               <app-crm-app-settings [help]="help() === 'app'" />
               <!-- One quiet fact (2026-12-10): a screenshot tells whether iOS gives this page the Duo's strip. -->
               <p class="ms-screen">{{ screen() }}</p>

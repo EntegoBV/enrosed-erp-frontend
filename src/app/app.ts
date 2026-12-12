@@ -41,6 +41,7 @@ import {
 import { installNavRail, readSafeInsets } from './core/platform/nav-rail';
 import { installDuoStatusBar } from './core/platform/duo-status-bar';
 import { DuoCanvas, installDuoCanvas } from './core/platform/duo-canvas';
+import { ClosedDuoLayout } from './core/platform/closed-duo-layout';
 import { installHost, installHostStyles } from './core/platform/host';
 import { HostBridge } from './core/platform/host-bridge';
 import type { TabMenu, TabMenuRow, TabPress } from './core/platform/tab-menu';
@@ -349,7 +350,7 @@ export class App {
        is on <html> before the rail reads it. */
     const duo = this.document.documentElement.hasAttribute('data-duo');
     if (duo) installHostStyles(this.document);
-    destroyRef.onDestroy(installDuoCanvas(this.document, duo));
+    destroyRef.onDestroy(installDuoCanvas(this.document, duo, duo ? inject(ClosedDuoLayout).classic : undefined));
     /* The tab bar's place (bottom, or the iPhone Duo's side rail) is on <html> before the shell's first frame. */
     destroyRef.onDestroy(installNavRail(this.document));
   }

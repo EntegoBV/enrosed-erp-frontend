@@ -91,7 +91,7 @@ interface ProductSwipe {
     ProductExportSheet, LoadError, ContextMenu, Sheet, ProductListTable,
     ProductListStyles, IncomingPill],
   template: `
-    <app-page-header title="Producten" [subtitle]="listSubtitle()" [host]="hostPage" (hostAction)="hostAction($event)">
+    <app-page-header title="Producten" [large]="closedDuo() ? false : undefined" [subtitle]="listSubtitle()" [host]="hostPage" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <label class="wk-search pl-search">
           <app-icon name="search" [size]="15" />
@@ -109,9 +109,9 @@ interface ProductSwipe {
         <a class="btn btn--sm btn--icon-mobile" routerLink="/stock" title="Voorraad" aria-label="Voorraad">
           <app-icon name="stock" [size]="18" />
         </a>
-        <button class="btn btn--sm" type="button" title="Exporteren" aria-label="Exporteren"
+        <button class="btn btn--sm" [class.btn--icon-mobile]="closedDuo()" type="button" title="Exporteren" aria-label="Exporteren"
                 aria-haspopup="dialog" (click)="exportOpen.set(true)">
-          <app-icon name="download" [size]="16" /> Exporteren
+          <app-icon name="download" [size]="16" /> @if (!closedDuo()) { Exporteren }
         </button>
       }
     </app-page-header>
@@ -242,8 +242,8 @@ interface ProductSwipe {
       <div class="content plp" [class.pl-dense]="layout.compact()" [class.plp-split]="split()">
         <div class="ios-search plp-search">
           <label class="ios-search__field"><app-icon name="search" [size]="16" />
-            <input type="search" placeholder="Zoek product…" aria-label="Zoek product op naam, SKU, kleur of barcode"
-                   [value]="query()" (input)="setQuery($any($event.target).value)" />
+            <input type="search" [placeholder]="closedDuo() ? 'Zoeken' : 'Zoek product…'" aria-label="Zoek product op naam, SKU, kleur of barcode"
+                   [value]="query()" (input)="setQuery($any($event.target).value)" (keydown.escape)="closedDuo() ? clearSearch($event) : null" />
             <button class="ios-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="14" /></button>
           </label>
           <ng-container *ngTemplateOutlet="displaySwitch" />
@@ -254,16 +254,28 @@ interface ProductSwipe {
           </button>
         </div>
         <div class="ios-chips plp-chips" role="group" aria-label="Categorie en aandacht">
-          <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === null" (click)="setCategory(null)">Alle</button>
-          @for (chip of categoryChips(); track chip.key) {
-            <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === chip.id" (click)="setCategory(chip.id)">
-              {{ chip.label }} <span class="plp-chip-count">{{ chip.count }}</span>
+          @if (closedDuo()) {
+            <button class="ios-chip plp-category" type="button" aria-haspopup="dialog" [attr.aria-expanded]="deskMenu()?.kind === 'category'"
+                    [class.plp-category--active]="categoryFilter() !== null" (click)="openMenu('category', $event)">
+              <span>{{ categoryFilter() === null ? 'Alle categorieën' : categoryChipLabel() }}</span>
+              <app-icon name="chevron-down" [size]="15" />
             </button>
+          } @else {
+            <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === null" (click)="setCategory(null)">Alle</button>
+            @for (chip of categoryChips(); track chip.key) {
+              <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === chip.id" (click)="setCategory(chip.id)">
+                {{ chip.label }} <span class="plp-chip-count">{{ chip.count }}</span>
+              </button>
+            }
           }
           @if (attentionCount() !== null) {
             <button class="ios-chip plp-chip--warn" type="button" [attr.aria-pressed]="statusFilter() === 'NEEDS_WORK'" (click)="toggleAttention()">
               Aandacht @if (attentionCount()) { <span class="ios-chip__badge plp-chip__badge--warn">{{ attentionCount() }}</span> }
             </button>
+          }
+          @if (closedDuo() && activeFilterCount()) {
+            <button class="ios-circle" type="button" title="Filters en volgorde wissen" aria-label="Filters en volgorde wissen"
+                    (click)="resetSelection()"><app-icon name="close" [size]="16" /></button>
           }
         </div>
         @if (incomingFailed()) {
@@ -556,7 +568,8 @@ interface ProductSwipe {
                               [availableFamilies]="!familyLoading() && !familyLoadError() ? families() : null" (closed)="exportOpen.set(false)" />
     }
     @if (deskMenu(); as menu) {
-      <app-context-menu [title]="menu.title" [anchor]="menu.at" [items]="menu.items" (pick)="pickDeskMenu($event)" (closed)="deskMenu.set(null)" />
+      <app-context-menu [title]="menu.title" [variant]="closedDuo() ? 'ios' : 'default'" [anchor]="menu.at" [items]="menu.items"
+                        (pick)="pickDeskMenu($event)" (closed)="deskMenu.set(null)" />
     }
     @if (filterSheetOpen()) {
       <app-sheet variant="ios" title="Filters en volgorde" (closed)="filterSheetOpen.set(false)">
@@ -611,6 +624,7 @@ export class ProductList implements ProductListTableHost {
   readonly photos = signal(this.photoPreference());
   readonly preview = signal<ProductGroup | null>(null);
   private readonly duo = inject(DuoCanvas);
+  readonly closedDuo = this.duo.closed;
   private readonly selectedId = signal<number | null>(null);
   readonly inspectTable = signal(false);
   marginFor(product: Product) { return productMargin(this.salesPrice(product), this.purchasePrice(product)); }
@@ -933,6 +947,7 @@ export class ProductList implements ProductListTableHost {
   /** "78 producten · 30 reeksen": reeksen are series of two or more; empty while loading. */
   readonly listSubtitle = computed(() => {
     if (this.loading() || this.loadError()) return '';
+    if (this.closedDuo() && this.hasFilters()) return `${this.filtered().length} van ${this.products().length} producten`;
     const families = new Map<number, number>();
     for (const product of this.products()) {
       if (product.familyId != null) families.set(product.familyId, (families.get(product.familyId) ?? 0) + 1);
@@ -1368,6 +1383,11 @@ export class ProductList implements ProductListTableHost {
     if (this.queryTimer !== null) { clearTimeout(this.queryTimer); this.queryTimer = null; }
     this.query.set('');
     this.urlQuery.set('');
+    this.resetSelection();
+  }
+
+  /** Clear just the category, publication and sort controls. Keep the search in place. */
+  resetSelection(): void {
     this.categoryFilter.set(null);
     this.statusFilter.set('ALL');
     this.sortKey.set('STOCK_SMART');

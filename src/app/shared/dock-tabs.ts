@@ -48,6 +48,11 @@ export class DockTabs implements OnDestroy {
       if (this.phone.matches && !this.frame) this.frame = requestAnimationFrame(update);
     }, { passive: true, signal });
     window.addEventListener('resize', reset, { signal });
+    // A cross-window preference switch can change the bar's orientation
+    // without resizing. Never carry a folded tab into the new rail.
+    const rail = new MutationObserver(reset);
+    rail.observe(document.documentElement, { attributes: true, attributeFilter: ['data-nav-rail'] });
+    signal.addEventListener('abort', () => rail.disconnect(), { once: true });
     document.addEventListener('click', event => {
       if (this.folded() && event.target instanceof Element && event.target.closest('.dock-add')) reset();
     }, { capture: true, signal });

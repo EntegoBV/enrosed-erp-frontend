@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Theme } from '../core/platform/theme';
+import { ClosedDuoControl } from './closed-duo-control';
 
 @Component({
   selector: 'app-appearance-control',
+  imports: [ClosedDuoControl],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div role="group" aria-label="Weergave">
@@ -12,6 +14,7 @@ import { Theme } from '../core/platform/theme';
         </button>
       }
     </div>
+    <app-closed-duo-control [allApps]="true" />
   `,
   styles: `
     :host { display: block; padding: 6px 12px 12px; }

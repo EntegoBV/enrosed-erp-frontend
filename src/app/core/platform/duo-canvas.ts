@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { HostBridge } from './host-bridge';
 
@@ -66,6 +66,7 @@ export const typing = signal(false);
 /* What takes a keyboard (the app has no contenteditable editor); a switch, a box or a button brings none (fix round). */
 const FIELD = 'textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit],[type=file],[type=color])';
 const compact = signal(false);
+const closed = signal(false);
 /** The last press on the page while the pose is 'side': where (clientX) and when. */
 let press = { x: 0, at: 0 };
 
@@ -120,7 +121,7 @@ export function watchWindow(view: Window, apply: () => void, queries: MediaQuery
  * passive capture listener notes each press before the page handles it (DuoCanvas.sideOf). Off a Duo it does nothing.
  * Returns the uninstall.
  */
-export function installDuoCanvas(doc: Document, duo: boolean): () => void {
+export function installDuoCanvas(doc: Document, duo: boolean, classic?: Signal<boolean>): () => void {
   const view = doc.defaultView;
   if (!duo || !view) return () => undefined;
   const root = doc.documentElement;
@@ -131,15 +132,24 @@ export function installDuoCanvas(doc: Document, duo: boolean): () => void {
   doc.addEventListener('pointerdown', (event) => {
     if (pose() === 'side') press = { x: event.clientX, at: Date.now() };
   }, { capture: true, passive: true, signal: stop.signal });
-  return watchWindow(view, () => {
+  const update = () => {
     const width = view.innerWidth;
     const height = view.innerHeight;
     const open = duoOpenPose(width, height, touch.matches, true);
     if (open) root.dataset['duoOpen'] = open;
     else delete root.dataset['duoOpen'];
-    compact.set(root.toggleAttribute('data-compact-h', !open && compactPose(width, height, touch.matches, true)));
+    const sideways = !open && compactPose(width, height, touch.matches, true);
+    // A keyboard can make a folded portrait viewport shorter than its width.
+    const folded = !!classic && !open && touch.matches && width <= 500;
+    const standard = !!classic?.() && (folded || sideways);
+    root.toggleAttribute('data-duo-classic', standard);
+    closed.set(root.toggleAttribute('data-duo-closed', folded && !standard));
+    compact.set(root.toggleAttribute('data-compact-h', sideways && !standard));
     pose.set(open);
-  }, [touch], stop);
+  };
+  // Apply preference changes without a resize or remounting the routed view.
+  if (classic) effect(() => { classic(); untracked(update); });
+  return watchWindow(view, update, [touch], stop);
 }
 
 /**
@@ -154,6 +164,8 @@ export class DuoCanvas {
   readonly pose: Signal<DuoOpen | null> = pose;
   /** The folded Duo held sideways. */
   readonly compact: Signal<boolean> = compact;
+  /** Closed, upright web canvas using the enhanced Duo controls. */
+  readonly closed: Signal<boolean> = closed;
 
   /**
    * The page an opener's popup belongs to, open sideways only (null otherwise):

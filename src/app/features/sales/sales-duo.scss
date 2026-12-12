@@ -1,0 +1,164 @@
+/* Only the upright, folded web canvas. The native host owns its own strip. */
+@media screen {
+  :root[data-duo-closed] {
+    /* The shell keeps the content out of the side inset (or its internal
+       rail). Let only the hero paint into it, scrolling with the document.
+       An opaque fixed safe-paint would cover that part of the background. */
+    &[data-side-strip='right'] body:has(app-sales-view .sales-hero) .safe-paint--side {
+      display: none;
+    }
+
+    app-sales-view .sales-hero {
+      margin-right: calc(-12px - var(--safe-r));
+      padding-right: calc(16px + var(--safe-r));
+
+      /* With no drawable system strip the internal lane fades to the page
+         colour that surrounds the standalone viewport. */
+      background: linear-gradient(90deg, transparent calc(100% - var(--safe-r) - 48px),
+          #e8759226 calc(100% - var(--safe-r)), var(--bg)), var(--hero);
+
+      .shero-bar { gap: 5px; flex-wrap: wrap; }
+      .shero-bar :is(button, a) {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 44px; min-height: 44px; padding-inline: 9px;
+      }
+      .sales-hero__identity { max-width: 100%; overflow-wrap: anywhere; }
+      .hero-facts strong, .hero-details b { white-space: normal; overflow-wrap: anywhere; }
+      .hero-facts :is(small, span), .hero-details small { color: rgb(255 255 255 / 79%); }
+      .hero-stepper { padding-inline: 6px; }
+      .hero-stepper .stepper__label { font-size: 10px; letter-spacing: -.02em; }
+      .hero-stepper .stepper__step:not(.stepper__step--done, .stepper__step--now) .stepper__label { color: rgb(255 255 255 / 75%); }
+      .hero-stepper .stepper__step:is(.stepper__step--done, .stepper__step--now) .stepper__dot { color: #550c2b; }
+    }
+    /* For a drawable strip, keep the full burgundy wash. A light theme
+       needs a brighter end of the gradient behind dark status glyphs. */
+    &[data-side-strip='right'] app-sales-view .sales-hero {
+      background: radial-gradient(ellipse calc(2 * var(--safe-r) + 32px) 135% at 105% 30%,
+        #ffb7cad9 10%, #f797b2bd 37%, #e875925e 58%, #ad2a5414 79%, transparent), var(--hero);
+    }
+    &[data-side-strip='right'][data-appearance='dark'] app-sales-view .sales-hero {
+      background: var(--hero);
+    }
+
+    app-sales-editor {
+      /* If WebKit owns the strip, reserve a narrow lane within the canvas.
+         On a reported right inset the shell already reserves this space. */
+      --sales-lane: 68px;
+      --sales-strip-width: 64px;
+      --sales-strip-right: calc(var(--safe-r) + 4px);
+      --sales-strip-bottom: calc(max(16px, var(--safe-b)) + 8px);
+      --sales-strip-height: calc(100dvh - var(--appbar-h) - 12px - var(--sales-strip-bottom));
+
+      .sales-page.erp-workspace {
+        padding: 8px calc(10px + var(--sales-lane)) calc(12px + var(--safe-b)) 10px;
+      }
+      .sales-page:has(+ .sales-mobile-dock > *) { padding-bottom: 10px; }
+
+      /* The original nav stays mounted. Only the arrows change position
+         when the phone opens, leaving the form, selection and draft intact. */
+      .workflow-nav.erp-workspace__section-nav {
+        position: fixed;
+        z-index: 41;
+        inset: auto var(--sales-strip-right) var(--sales-strip-bottom) auto;
+        width: var(--sales-strip-width);
+        max-height: var(--sales-strip-height);
+        margin: 0;
+        padding: 4px 2px;
+        grid-auto-flow: row;
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-rows: minmax(44px, auto);
+        gap: 1px;
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        border: 1px solid var(--glass-edge);
+        border-radius: 28px;
+        background: var(--glass-sheen), var(--glass-bg-strong);
+        box-shadow: var(--glass-highlight), 0 4px 20px #2c0e1e1a;
+        -webkit-backdrop-filter: var(--glass-filter);
+        backdrop-filter: var(--glass-filter);
+
+        button {
+          gap: 3px; min-height: 44px; padding: 3px 0;
+          border-radius: 18px; color: var(--ink-2);
+          font-size: 10.5px; letter-spacing: -.025em;
+          &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+        }
+        .sales-step-arrow { color: var(--rose-dark); }
+        .sales-step-arrow[aria-disabled=true] { color: var(--muted); opacity: .42; cursor: default; }
+        .workflow-nav__copy small { display: none; }
+        .workflow-nav__copy b { line-height: 1.15; }
+        button > .workflow-nav__mark {
+          position: relative; width: 19px; height: 19px; border: 0;
+          background: var(--surface-2); color: var(--ink); font-size: 11px;
+        }
+        .erp-workspace__section-link--attention .workflow-nav__mark::after,
+        .erp-workspace__section-link--complete .workflow-nav__mark::after {
+          position: absolute; top: 0; left: calc(100% + 1px);
+          font-size: 11px; content: '✓'; color: var(--ok);
+        }
+        .erp-workspace__section-link--attention .workflow-nav__mark::after { content: '!'; color: var(--warn); }
+        .workflow-nav__active {
+          background: var(--action); color: #fff; box-shadow: var(--sh-1);
+          > .workflow-nav__mark { background: white; color: var(--brand); }
+          > .workflow-nav__mark::after { color: white; }
+        }
+      }
+
+      /* Save and the final preflight action keep their full text in flow.
+         A step without actions needs no footer or reserved bottom band. */
+      .sales-mobile-dock.erp-workspace__mobile-dock {
+        position: static; flex-wrap: wrap;
+        padding: 0 calc(10px + var(--sales-lane)) calc(12px + var(--safe-b)) 10px;
+        border: 0; border-radius: 0; background: none; box-shadow: none;
+        backdrop-filter: none; -webkit-backdrop-filter: none;
+        &:empty { display: none; }
+        .btn { flex: 1 1 132px; min-height: 44px; white-space: normal; }
+      }
+
+      /* Leave room for an editable document number when Save appears. */
+      .quote-header-total, .quote-header-button--send span { display: none; }
+      .quote-header-actions { gap: 3px; }
+      .quote-header-button {
+        min-width: 44px; min-height: 44px; padding: 4px 9px;
+        font-size: 12px; line-height: 1.15; white-space: normal;
+      }
+      .quote-header-button--send svg { width: 18px; height: 18px; }
+      .quote-hero__top { gap: 8px; padding: 12px; flex-wrap: wrap; }
+      .quote-hero__top > div:first-child { flex-basis: 130px; }
+      .history-button { max-width: 100%; flex-wrap: wrap; }
+      .quote-hero__customer, .quote-hero__meta { overflow-wrap: anywhere; }
+      .quote-hero__customer { font-size: 20px; }
+      .hero-fact { padding: 9px 5px; }
+      .hero-fact__label { letter-spacing: .025em; overflow-wrap: anywhere; }
+      .hero-fact strong { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+      .hero-fact > span, .quote-hero__eyebrow { color: rgb(255 255 255 / 78%); }
+      .field-duo, .line-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .section-heading > div { min-width: 0; }
+      .section-heading p { max-width: 100%; white-space: normal; }
+    }
+
+    &[data-side-strip='right'] app-sales-editor:not(.sales-viewport-tight) {
+      --sales-lane: 0px;
+      --sales-strip-width: 70px;
+      --sales-strip-right: calc((var(--safe-r) - var(--sales-strip-width)) / 2);
+      /* The upper half belongs to the clock, battery and network. If less
+         height remains, scroll this rail, never compress its hit areas. */
+      --sales-strip-height: calc(100dvh - 52lvh - var(--sales-strip-bottom));
+    }
+
+    /* A keyboard can cover the entire lower part of the system strip.
+       Keep the same buttons inside the page in the visible viewport. */
+    app-sales-editor.sales-viewport-tight {
+      --sales-strip-bottom: calc(max(var(--safe-b), var(--sales-covered)) + 6px);
+      --sales-strip-height: calc(var(--sales-visible) - var(--appbar-h) - 12px - max(0px, var(--safe-b) - var(--sales-covered)));
+      .workflow-nav.erp-workspace__section-nav .sales-step-arrow {
+        position: sticky; z-index: 1;
+        background: var(--surface); opacity: 1;
+        &[aria-disabled=true] { color: var(--line-strong); }
+        &:first-of-type { top: 0; }
+        &:last-of-type { bottom: 0; }
+      }
+      .workflow-nav { scroll-padding-block: 48px; }
+    }
+  }
+}

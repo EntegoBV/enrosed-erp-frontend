@@ -122,6 +122,11 @@ export function installNavRail(doc: Document): () => void {
   const landscape = view.matchMedia(RAIL_LANDSCAPE_MEDIA);
 
   const apply = (): void => {
+    if (root.hasAttribute('data-duo-classic')) {
+      setData(root, 'sideStrip', null);
+      setData(root, 'navRail', null);
+      return;
+    }
     /* The open Duo held sideways: the canvas's own mark (installDuoCanvas, duoOpenPose), so the rail and the two pages
        follow one pose. */
     const pose = root.dataset['duoOpen'];
@@ -130,7 +135,7 @@ export function installNavRail(doc: Document): () => void {
     setData(root, 'sideStrip', rail.strip);
     // Folded, some browsers keep the hardware strip outside the viewport.
     // Use a narrow icon rail inside the web canvas when that strip is unavailable.
-    const folded = root.hasAttribute('data-duo') && !root.dataset['duoOpen']
+    const folded = root.hasAttribute('data-duo-closed')
       && phone.matches && view.innerWidth <= 500 && view.innerHeight >= 390;
     setData(root, 'navRail', rail.side ?? (folded ? 'right' : null));
   };
@@ -142,10 +147,13 @@ export function installNavRail(doc: Document): () => void {
   // Standalone WebKit may update env() without another resize.
   const observer = new ResizeObserver(apply);
   observer.observe(probe, { box: 'border-box' });
+  const mode = new MutationObserver(apply);
+  mode.observe(root, { attributes: true, attributeFilter: ['data-duo-classic'] });
   const timers = [setTimeout(apply, 1000), setTimeout(apply, 3000)];
   return () => {
     unwatch();
     observer.disconnect();
+    mode.disconnect();
     for (const timer of timers) clearTimeout(timer);
     probe.remove();
     setData(root, 'sideStrip', null);

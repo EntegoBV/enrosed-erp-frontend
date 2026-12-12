@@ -96,7 +96,7 @@ export type { ReceivedContainer } from './received-containers';
         <app-ios-nav [title]="product.name" [customLarge]="true" backLabel="" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <span trail class="ios-glass-group pph-actions">
-            <a class="ios-circle" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /></a>
+            <a class="ios-circle pph-edit" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /><span>Bewerken</span></a>
             <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
           </span>
           <section hero class="pph-card" id="product-overview" tabindex="-1" aria-labelledby="product-title">
@@ -141,8 +141,8 @@ export type { ReceivedContainer } from './received-containers';
                     <button type="button" (click)="scrollToDetailSection('product-suppliers')" [attr.aria-label]="more + ' andere leverancier' + (more === 1 ? '' : 's')">+{{ more }}</button>
                   }
                 }
-                <button type="button" (click)="scrollToDetailSection('product-publication')" [attr.title]="publicName()">
-                  <app-icon name="globe" [size]="16" />Website &amp; orderapp
+                <button type="button" class="pph-publication" (click)="scrollToDetailSection('product-publication')" [attr.title]="publicName()">
+                  <app-icon name="globe" [size]="16" /><span>Website &amp; orderapp</span>
                   @if (publicName(); as name) { <span class="sr-only"> · {{ name }}</span> }
                 </button>
               </div>
@@ -652,8 +652,8 @@ export type { ReceivedContainer } from './received-containers';
       </div>
     }
   `,
-  /* The area partial arrives with this screen's lazy chunk; its rules are scoped under app-product-view. */
-  styleUrl: '../../../styles/products/_product-phone.scss',
+  /* The area partials arrive with this screen's lazy chunk; their rules are scoped under app-product-view. */
+  styleUrls: ['../../../styles/products/_product-phone.scss', '../../../styles/products/_product-phone-closed.scss'],
   encapsulation: ViewEncapsulation.None,
 })
 export class ProductView {

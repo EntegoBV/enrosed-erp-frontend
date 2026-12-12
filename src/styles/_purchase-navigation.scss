@@ -248,3 +248,159 @@
     }
   }
 }
+
+/* Closed Duo web canvas only. The system owns the upper part of the strip.
+   Back is the original IosNav trigger, including the editor's leave guard.
+   Its 44pt target + 8pt gap are reserved by PurchaseNavigation. */
+@media screen {
+  :root[data-duo-closed]:not([data-host]) .mpo-phone.mpo-side-tabs {
+    --order-tab-height: min(278px, calc(48dvh - var(--order-rail-bottom) - var(--order-actions-space) - 52px));
+    .ios-nav { z-index: 42; }
+    .ios-nav__lead .ios-circle {
+      position: fixed; right: var(--order-rail-end);
+      bottom: calc(var(--order-rail-bottom) + var(--order-actions-space) + var(--order-tab-height) + 8px);
+      width: 70px; height: 44px; display: flex; align-items: center; justify-content: center;
+      background: var(--glass-sheen), var(--glass-bg-strong); border-radius: 22px;
+      box-shadow: var(--glass-highlight), 0 2px 8px #2c0e1e12;
+      color: var(--rose-dark); scroll-margin: 0;
+      &::before { display: none; }
+      &::after { content: 'Terug'; font: 650 12px/1 var(--font); padding-right: 5px; }
+    }
+    .mpo-tabs .ios-seg { height: var(--order-tab-height); }
+    .ios-nav__trail > :is(.ios-glass-group, .mpo-actions)::before {
+      border-radius: 22px; border: 0; box-shadow: var(--glass-highlight);
+    }
+    .mpo-edit span { display: inline; }
+  }
+
+  :root[data-duo-closed]:not([data-host]) {
+    &:has(.mpo-phone) { scroll-padding-bottom: calc(var(--safe-b) + 16px); }
+    &:has(.mpo-savebar__fill) { scroll-padding-bottom: calc(var(--safe-b) + 42px); }
+    .mpo-phone {
+      --order-edge: 10px;
+      --ios-inset: var(--order-edge);
+      --ios-radius: 15px;
+      .ios-nav { background: var(--bg); }
+      .ios-nav__title { opacity: 1; transform: none; }
+      .mpo-panes { padding-bottom: calc(var(--safe-b) + 8px); }
+      .mpo-dock, .mpo-savebar:not(:has(.mpo-savebar__fill)) { display: none; }
+      .mpo-savebar:has(.mpo-savebar__fill) { min-height: 0; border-top: 0; padding-bottom: var(--safe-b); }
+      .mpo-saved {
+        display: inline-flex; gap: 3px; margin-right: 5px; color: var(--ink-2);
+        font-size: 12px; font-weight: 600; white-space: nowrap;
+        span { color: var(--ok); font-weight: 800; }
+      }
+      .mpo-unsaved {
+        grid-column: 1 / -1; display: grid; align-content: center; min-height: 44px;
+        margin-top: 5px; color: var(--ink-2); font-size: 12px; line-height: 1.35;
+        overflow-wrap: anywhere;
+        strong { color: var(--warn); font-size: 13px; }
+      }
+      .mpo-save, .mpo-inline-step .btn {
+        min-height: 44px; height: auto; max-width: 100%; padding: 6px 11px;
+        border-radius: 14px; font-size: 13px; line-height: 1.25; white-space: normal;
+      }
+      .mpo-inline-step {
+        grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 5px; margin-top: 6px; color: var(--ink-2); font-size: 12px; font-weight: 600;
+        .btn { margin-left: auto; }
+        .mpo-next { flex: 1 1 100%; margin: 0; font-weight: 400; }
+        h3 { font-size: 14px; }
+        p { color: var(--ink-2); font-size: 13px; }
+      }
+      .mpo-disclose {
+        display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px;
+        min-height: 44px; padding: 0; border: 0; background: none;
+        font: 650 12px/1.3 var(--font); color: var(--rose-dark); cursor: pointer;
+      }
+      :is(.mpo-disclose, .mpo-inline-step .btn):focus-visible {
+        outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 10px;
+      }
+
+      /* Keep the same h1 and sticky sentinel for tab jumps. Order identity
+         and the two live amounts stay in view when the timeline is folded. */
+      .mpo-summary {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+        gap: 2px 6px; margin: 3px var(--order-edge) 0; padding: 10px;
+        .mpo-summary__top { display: contents; }
+        .wk-pill { grid-area: 1 / 2; justify-self: end; color: var(--ink); }
+        .mpo-summary__title {
+          grid-area: 1 / 1; margin: 0; font-size: 17px; line-height: 1.2;
+          overflow: visible; display: block;
+        }
+        .mpo-summary__sub {
+          grid-area: 2 / 1 / 3 / -1; color: var(--ink-2); font-size: 12px;
+          white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
+        }
+        .mpo-summary__route {
+          grid-area: 3 / 1; text-align: left; font-size: 12px; color: var(--ink-2);
+          white-space: normal; overflow-wrap: anywhere; line-height: 1.3;
+          &.mpo-track-link { min-height: 44px; color: var(--rose-dark); }
+        }
+        .mpo-timeline { grid-area: 3 / 2; justify-self: end; }
+        .mpo-summary__meta, .mpo-progress, .mpo-tiles { grid-column: 1 / -1; }
+        .mpo-progress { margin: 6px 0; gap: 3px; }
+        .mpo-progress[hidden] { display: none; }
+        .mpo-progress__label, .mpo-progress__date {
+          white-space: normal; overflow-wrap: anywhere; display: block; font-size: 11px;
+        }
+        .mpo-tiles { gap: 6px; margin-top: 2px; }
+        .mpo-tile { min-height: 48px; padding: 7px 8px; border-radius: 11px; gap: 1px 5px; }
+        .mpo-tile__label, .mpo-tile__sub {
+          font-size: 11.5px; line-height: 1.25; color: var(--ink-2); display: block; overflow-wrap: anywhere;
+        }
+        .mpo-tile__chev { top: 7px; right: 4px; color: var(--ink-2); }
+        .mpo-tile__value { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
+        .mpo-tile__value--long { font-size: 14px; line-height: 1.35; }
+      }
+
+      #mpo-pane-overzicht {
+        .mpo-attention, .mpo-received {
+          gap: 8px; padding: 9px 11px; border-radius: 12px; margin-bottom: 10px;
+          font-size: 13px; color: var(--ink); overflow-wrap: anywhere;
+        }
+        .mpo-attention__body b { color: var(--ink); font-size: 11px; }
+        .ios-figures { margin-inline: var(--order-edge); margin-bottom: 11px; }
+        .ios-figures > div { padding: 7px 10px; }
+        .ios-figures small { color: var(--ink-2); }
+        .ios-figures strong { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
+        .mpo-fillrow { display: flex; align-items: center; gap: 10px; }
+        .mpo-fillrow__line { flex: 1; gap: 5px; }
+        .ios-section { margin-bottom: 15px; }
+        .ios-section__head { padding: 0 18px 5px; align-items: center; }
+        .ios-section__head h2 { font-size: 12px; color: var(--ink-2); }
+        .ios-cell { min-height: 44px; gap: 8px; padding: 7px 11px; }
+        div.ios-cell:not(.mpo-field-row, .mpo-seg-row) { min-height: 0; }
+        .ios-cell__title, .ios-cell__value, .ios-cell__sub {
+          font-size: 14px; white-space: normal; overflow-wrap: anywhere;
+        }
+        .ios-cell__sub { font-size: 12.5px; }
+        .ios-cell__trail { max-width: 60%; }
+        .mpo-glance {
+          .wk-pill { color: var(--ink); }
+          .ios-cell--tall .ios-cell__body { display: flex; gap: 2px 8px; flex-wrap: wrap; align-items: baseline; }
+          .ios-cell--tall .ios-cell__sub { color: var(--ink-2); }
+          .mpo-glance__value { margin-left: auto; font-size: 17px; white-space: normal; overflow-wrap: anywhere; }
+          .ios-cell__value { font-variant-numeric: tabular-nums; }
+          button .ios-cell__title { color: var(--rose-dark); font-weight: 600; }
+          .ios-section__foot { color: var(--ink-2); margin-inline: 18px; }
+        }
+      }
+      #purchase-order-section {
+        .ios-section__head:has(.mpo-disclose) { padding-block: 0; }
+        .ios-section > .mpo-disclose { margin-inline: 20px; }
+        .mpo-field-group {
+          margin: 0; padding: 7px 11px; color: var(--ink-2);
+          background: var(--surface-2); font-size: 12px; font-weight: 650;
+        }
+        .mpo-field-row { padding-block: 4px; row-gap: 3px; }
+        .mpo-field-row--stack { padding-block: 8px; }
+        .mpo-field-row .ios-cell__title { font-weight: 550; }
+        .mpo-pick, .mpo-select { color: var(--ink); min-height: 40px; }
+        #po-number { max-width: 53%; text-align: right; }
+        .mpo-date { width: min(58%, 156px); }
+        #po-terms .ios-cell__value { color: var(--ink); }
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, viewChild, ViewEncapsulation } from '@angular/core';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { SalesDesk } from './sales-desk';
@@ -18,6 +18,9 @@ import { SalesView } from './sales-view';
 @Component({
   selector: 'app-sales-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The hero reaches the shell's side inset. Keep its global styles in the lazy sales bundle.
+  encapsulation: ViewEncapsulation.None,
+  styleUrl: './sales-duo.scss',
   imports: [SalesDesk, SalesEditor, SalesView],
   template: `
     @if (desktop.active()) {

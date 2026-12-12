@@ -6,6 +6,8 @@ import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
 import { MediaAssetSummary, MediaFolder } from '../../core/api/media-models';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
+import { ClosedDuoLayout } from '../../core/platform/closed-duo-layout';
+import { ClosedDuoControl } from '../../shared/closed-duo-control';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { IosTab, IosTabbar } from '../../shared/ios-tabbar';
@@ -42,7 +44,7 @@ import { FilesInspector } from './files-inspector';
   selector: 'app-files-phone',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    NgTemplateOutlet, RouterLink, AuthImage, Icon, IosNav, IosTabbar, MenuTrigger, DateNlPipe, Segmented, Skeleton, SwipeActions, Sheet, FilesInspector,
+    NgTemplateOutlet, RouterLink, AuthImage, Icon, IosNav, IosTabbar, MenuTrigger, DateNlPipe, Segmented, Skeleton, SwipeActions, Sheet, FilesInspector, ClosedDuoControl,
   ],
   template: `
     @let location = c.loc();
@@ -327,6 +329,11 @@ import { FilesInspector } from './files-inspector';
       </div>
     </ng-template>
 
+    @if (displayOpen()) {
+      <app-sheet title="Weergave" variant="ios" (closed)="displayOpen.set(false)">
+        <div body><app-closed-duo-control /></div>
+      </app-sheet>
+    }
     @if (addOpen()) {
       <app-sheet title="Toevoegen" variant="ios" (closed)="addOpen.set(false)">
         <div body>
@@ -361,6 +368,8 @@ export class FilesPhone {
     { id: 'DOCUMENT', label: 'Documenten' },
   ];
   readonly addOpen = signal(false);
+  readonly displayOpen = signal(false);
+  private readonly duoLayout = inject(ClosedDuoLayout);
   readonly searchFocus = signal(false);
   private observer: IntersectionObserver | null = null;
 
@@ -618,10 +627,14 @@ export class FilesPhone {
     } else {
       items = [select, ...view, sort, { id: 'download-all', label: 'Alles downloaden', iconName: 'download', divider: true, disabled: !this.c.assets().length }];
     }
+    if (this.duoLayout.available) {
+      items.push({ id: 'closed-duo', label: 'Weergave · Gesloten Duo', iconName: 'eye', divider: true });
+    }
     this.c.menu.set({
       title: this.navTitle(), items, anchor: null,
       run: (id) => {
         switch (id) {
+          case 'closed-duo': this.displayOpen.set(true); break;
           case 'select': this.c.togglePicking(true); break;
           case 'new-folder': this.c.newFolder(this.c.currentFolderId()); break;
           case 'layout-list': this.c.setLayout('list'); break;

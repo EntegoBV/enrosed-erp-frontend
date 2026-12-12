@@ -1,0 +1,83 @@
+/* The existing sticky actions stay in the document column, beside the
+   shell's navigation rail. Preserve the same controls when the fold opens. */
+app-product-view .pph-edit > span { display: none; }
+:root[data-duo-closed] app-product-view .pd-phone {
+  --ios-inset: 10px;
+  --ios-radius: 15px;
+  overflow-wrap: anywhere;
+
+  .ios-nav:not(.ios-nav--condensed) .pph-edit {
+    display: flex; justify-content: center; gap: 5px;
+    width: auto; min-width: 44px; padding-inline: 8px;
+    font-size: 13px; font-weight: 650; color: var(--rose-dark); text-decoration: none;
+    span { display: inline; }
+  }
+  .pph-card { margin: 3px var(--ios-inset) 12px; padding: 10px; border-radius: 17px; }
+  .pph-top { grid-template-columns: 72px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .pph-photo { border-radius: 12px; }
+  .pph-photo__count { right: 3px; bottom: 3px; padding-inline: 5px; }
+  .pph-id { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 9px; }
+  .pph-status, .pph-title { flex-basis: 100%; }
+  .pph-status { margin: 0; gap: 3px 6px; }
+  .pph-title { font-size: 17px; line-height: 1.16; }
+  .pph-cat, .pph-sku { font-size: 12px; }
+  .pph-opt, .pph-sku { min-width: 0; margin: 0; }
+  .pph-opt { font-size: 13px; }
+  .pph-opt i { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 24%, transparent); }
+  .pph-links {
+    > :is(a, button) { padding: 5px 7px; border-radius: 11px; line-height: 1.24; }
+    .pph-supplier { flex: 1 1 110px; }
+    .pph-supplier span { min-width: 0; white-space: normal; overflow: visible; text-align: left; }
+    .pph-supplier ~ .pph-publication { flex: 0 0 100px; }
+  }
+
+  /* Keep the active colour, each stock figure and the existing all-colours
+     toggle visible without a horizontal sweep. Grow only the long labels. */
+  .pph-series { margin: 6px 0; gap: 0 4px; }
+  .pph-series:has(button) { margin: 0; }
+  .pph-series button { padding-inline: 2px; }
+  .pph-options { gap: 4px; }
+  .pph-variant {
+    min-width: 0; gap: 5px; padding: 5px 8px; border-radius: 11px;
+    background: var(--surface-2);
+    > span { min-width: 0; }
+    b { max-width: 50%; text-align: right; }
+    &[aria-current] { background: var(--rose-soft); }
+  }
+  .pph-figs {
+    margin: 9px -10px -10px; border-radius: 0 0 17px 17px;
+    > button { grid-template-columns: minmax(0, 1fr); min-height: 44px; padding: 7px 10px 8px; }
+    strong { font-size: 17px; font-weight: 730; }
+    small { color: var(--ink-2); }
+    span { line-height: 1.25; }
+  }
+  .pph-nw { max-width: 100%; }
+  .pph-onway {
+    min-height: 44px; margin: 0 var(--ios-inset) 12px; padding: 8px 10px;
+    border-radius: 13px; font-size: 14px;
+    + .pph-onway { margin-top: -6px; }
+  }
+  button.pph-onway { width: calc(100% - 2 * var(--ios-inset)); }
+
+  > .ios-section {
+    margin-bottom: 14px;
+    .ios-section__head { flex-wrap: wrap; align-items: center; gap: 3px 8px; padding: 0 18px 5px; }
+    .ios-section__head h2 { font-size: 12px; }
+    .ios-section__head:has(.ios-section__link) { margin-top: -8px; padding-bottom: 0; }
+    .ios-section__link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+    .ios-group { --ios-sep-inset: 11px; }
+    .ios-cell { min-height: 44px; padding: 7px 11px; gap: 8px; }
+    .ios-cell__body, .ios-cell__trail { grid-template-columns: minmax(0, 1fr); }
+    .ios-cell__title, .ios-cell__sub, .pph-sup__name, .pph-batch__name {
+      white-space: normal; overflow: visible; text-overflow: clip;
+    }
+    .ios-cell__title, .ios-cell__value, .pph-delta { font-size: 14px; }
+    .ios-cell__sub, .ios-cell__meta { font-size: 12px; }
+    .ios-cell__value, .ios-cell__meta { min-width: 0; white-space: normal; text-align: right; }
+    .ios-cell > .ios-cell__value { max-width: 50%; }
+    .pph-title-chip, .pph-sup__title, .pph-batch__title { flex-wrap: wrap; }
+    .pph-places { padding: 10px 11px; }
+    /* This heading already appears above the group. Retain the list's accessible name. */
+    .pph-places .pl__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+}

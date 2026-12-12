@@ -189,8 +189,21 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit">
-        <app-ios-nav #editorNav [title]="nativeHost || editorNav.condensed() ? containerName(data.order) : 'Container bewerken'" [customLarge]="true" backLabel="" backAriaLabel="Terug naar de container" (back)="goBack()"
+        @let invalidCost = navigation.closed() && negativeExtra() && dirty();
+        @let editTitle = navigation.closed() ? (invalidCost ? 'Kost onder nul' : 'Bewerken') : 'Container bewerken';
+        <app-ios-nav #editorNav [title]="nativeHost || (editorNav.condensed() && !invalidCost) ? containerName(data.order) : editTitle" [customLarge]="true" backLabel="" backAriaLabel="Terug naar de container" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
+          <ng-container trail>
+            @if (navigation.closed()) {
+              @if (dirty()) {
+                <button class="btn btn--primary mpo-save" type="button" aria-describedby="mpo-unsaved" [disabled]="saving() || negativeExtra()" (click)="save()">
+                  {{ saving() ? 'Opslaan…' : 'Opslaan' }}
+                </button>
+              } @else {
+                <span class="mpo-saved" role="status">@if (saving()) { Opslaan… } @else { <span aria-hidden="true">✓</span> Opgeslagen }</span>
+              }
+            }
+          </ng-container>
           <button trail class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
                   (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
           <!-- As the product editor: what is being edited, its status, and two figures that open their tab. -->
@@ -223,6 +236,21 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <app-icon class="mpo-tile__chev" name="chevron-right" [size]="14" />
               </button>
             </div>
+            @if (navigation.closed()) {
+              @if (dirty()) {
+                <div class="mpo-unsaved" id="mpo-unsaved" role="status">
+                  <strong>{{ saving() ? 'Bezig met opslaan' : 'Niet opgeslagen' }}</strong>
+                  @if (invalidCost) {
+                    <button class="mpo-disclose" type="button" (click)="jumpToSection('purchase-costs-section')">Corrigeer Enrosed kost bij Kosten <app-icon name="chevron-right" [size]="14" /></button>
+                  } @else { <span>{{ unsavedText() }}</span> }
+                </div>
+              } @else if (editStep(); as step) {
+                <div class="mpo-inline-step">
+                  <span>Volgende stap</span>
+                  <button class="btn btn--primary" type="button" aria-haspopup="dialog" [disabled]="saving()" (click)="runEditStep(step)">{{ editStepLabel(step) }}</button>
+                </div>
+              }
+            }
           </section>
           <div below class="ios-subbar mpo-tabs">
             <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes" [vertical]="navigation.vertical()"
@@ -257,6 +285,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             @if (nativeHost) { <ng-container [ngTemplateOutlet]="costSummary" /> }
 
             <div id="purchase-order-section" tabindex="-1">
+              @let hints = !navigation.closed() || orderHints();
               <ng-template #supplierSummary>
                 <section class="ios-section" aria-labelledby="mpo-supplier-title">
                   <div class="ios-section__head"><h2 id="mpo-supplier-title">Leverancier</h2></div>
@@ -275,20 +304,26 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               @if (nativeHost) { <ng-container [ngTemplateOutlet]="supplierSummary" /> }
 
               <section class="ios-section" aria-labelledby="mpo-order-title">
-                <div class="ios-section__head"><h2 id="mpo-order-title">{{ nativeHost ? 'Order' : 'Ordergegevens' }}</h2></div>
+                <div class="ios-section__head"><h2 id="mpo-order-title">{{ nativeHost ? 'Order' : 'Ordergegevens' }}</h2>
+                  @if (navigation.closed()) {
+                    <button type="button" class="mpo-disclose" [attr.aria-expanded]="hints" aria-label="Uitleg bij de ordervelden"
+                            (click)="orderHints.set(!hints)">Uitleg <app-icon [name]="hints ? 'chevron-up' : 'chevron-down'" [size]="13" /></button>
+                  }
+                </div>
                 <div class="ios-group">
                   <label class="ios-cell mpo-field-row" for="po-number">
                     <span class="ios-cell__body"><span class="ios-cell__title">Ordernummer</span>
-                      @if (numberLocked()) { <span class="ios-cell__sub mpo-wrap">Ligt vast sinds de bestelling</span> }</span>
+                      @if (numberLocked()) { <span class="ios-cell__sub mpo-wrap">{{ hints ? 'Ligt vast sinds de bestelling' : 'Vastgelegd' }}</span> }</span>
                     <input #numberInput class="mpo-input mpo-input--wide" id="po-number" type="text" autocomplete="off" enterkeyhint="done"
                            [value]="data.order.number" [disabled]="numberLocked()" (change)="setNumber(numberInput)" />
                   </label>
                   <label class="ios-cell mpo-field-row mpo-field-row--stack" for="po-alias">
                     <span class="ios-cell__body"><span class="ios-cell__title">Herkenbare naam</span>
-                      <span class="ios-cell__sub mpo-wrap">De titel van deze container in de hele ERP.</span></span>
+                      @if (hints) { <span class="ios-cell__sub mpo-wrap">De titel van deze container in de hele ERP.</span> }</span>
                     <input class="mpo-input mpo-input--wide" id="po-alias" type="text" autocomplete="off" [ngModel]="data.order.alias"
                            (ngModelChange)="patch({ alias: $event })" placeholder="Bijv. voorjaar, kleurvariant…" />
                   </label>
+                  @if (navigation.closed()) { <h3 class="mpo-field-group">Planning en betaling</h3> }
                   <div class="ios-cell mpo-field-row">
                     <span class="ios-cell__body"><label class="ios-cell__title" for="po-date">Orderdatum</label></span>
                     <span class="mpo-date"><app-date-field fieldId="po-date" [value]="data.order.orderDate" (valueChange)="patch({ orderDate: $event })" /></span>
@@ -304,13 +339,13 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                   } @else {
                     <div class="ios-cell mpo-field-row">
                       <span class="ios-cell__body"><label class="ios-cell__title" for="po-received">Ontvangen op</label>
-                        <span class="ios-cell__sub mpo-wrap">Corrigeer als de container op een andere dag binnenkwam</span></span>
+                        @if (hints) { <span class="ios-cell__sub mpo-wrap">Corrigeer als de container op een andere dag binnenkwam</span> }</span>
                       <span class="mpo-date"><app-date-field fieldId="po-received" [value]="data.order.receivedOn ?? ''" (valueChange)="$event && patch({ receivedOn: $event })" /></span>
                     </div>
                   }
                   <button class="ios-cell" id="po-terms" type="button" [disabled]="saving() || payingBusy() || paymentPlanBusy()" (click)="openPaymentPlan()">
                     <span class="ios-cell__body"><span class="ios-cell__title">Betaalplan</span>
-                      <span class="ios-cell__sub mpo-wrap">Bij Betalingen zie je per termijn wat open staat.</span></span>
+                      @if (hints) { <span class="ios-cell__sub mpo-wrap">Bij Betalingen zie je per termijn wat open staat.</span> }</span>
                     <span class="ios-cell__trail"><span class="ios-cell__value mpo-value">{{ planLabel(data.order) }}</span></span>
                     <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                   </button>
@@ -386,7 +421,11 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     </select><app-icon name="chevron-down" [size]="14" /></span>
                   </label>
                 </div>
-                <p class="ios-section__foot">Bepaalt de btw-aangifte. In Nederland klaart de fiscaal vertegenwoordiger in. Blijft daar en wordt daar verkocht (btw verlegd naar de klant): alleen de aankoop, rooster 81. Via Nederland naar ons in België: ook 86/55/59. Inklaring in België: 81 en de invoer-btw.</p>
+                @if (navigation.closed()) {
+                  <button type="button" class="mpo-disclose" [attr.aria-expanded]="clearanceHints()" aria-controls="mpo-clearance-help"
+                          (click)="clearanceHints.set(!clearanceHints())">Inklaring en btw <app-icon [name]="clearanceHints() ? 'chevron-up' : 'chevron-down'" [size]="13" /></button>
+                }
+                <p class="ios-section__foot" id="mpo-clearance-help" [hidden]="navigation.closed() && !clearanceHints()">Bepaalt de btw-aangifte. In Nederland klaart de fiscaal vertegenwoordiger in. Blijft daar en wordt daar verkocht (btw verlegd naar de klant): alleen de aankoop, rooster 81. Via Nederland naar ons in België: ook 86/55/59. Inklaring in België: 81 en de invoer-btw.</p>
               </section>
 
               <section class="ios-section" aria-labelledby="mpo-basis-title">
@@ -887,20 +926,22 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <span class="dock-fill__track"><i [style.width.%]="fill.fillPercent > 100 ? 100 : fill.fillPercent"></i></span>
             </div>
           }
-          <span class="mpo-savebar__state" role="status">
-            @if (saving()) {
-              <strong>Opslaan…</strong><small>Even geduld</small>
-            } @else if (dirty()) {
-              @let what = negativeExtra() ? 'Enrosed kost onder nul: eerst rechtzetten' : unsavedText();
-              <strong>Niet opgeslagen</strong><small [title]="what">{{ what }}</small>
-            } @else {
-              <strong>Alles opgeslagen</strong>@if (nativeHost) { <small>Je kunt verder bewerken</small> }
+          @if (!navigation.closed()) {
+            <span class="mpo-savebar__state" role="status">
+              @if (saving()) {
+                <strong>Opslaan…</strong><small>Even geduld</small>
+              } @else if (dirty()) {
+                @let what = negativeExtra() ? 'Enrosed kost onder nul: eerst rechtzetten' : unsavedText();
+                <strong>Niet opgeslagen</strong><small [title]="what">{{ what }}</small>
+              } @else {
+                <strong>Alles opgeslagen</strong>@if (nativeHost) { <small>Je kunt verder bewerken</small> }
+              }
+            </span>
+            @if (dirty()) {
+              <button class="btn btn--primary mpo-savebar__btn" type="button" [disabled]="saving() || negativeExtra()" (click)="save()"><span aria-hidden="true">✓</span> Opslaan</button>
+            } @else if (editStep(); as step) {
+              <button class="btn btn--primary mpo-savebar__btn" type="button" (click)="runEditStep(step)">{{ editStepLabel(step) }}</button>
             }
-          </span>
-          @if (dirty()) {
-            <button class="btn btn--primary mpo-savebar__btn" type="button" [disabled]="saving() || negativeExtra()" (click)="save()"><span aria-hidden="true">✓</span> Opslaan</button>
-          } @else if (editStep(); as step) {
-            <button class="btn btn--primary mpo-savebar__btn" type="button" (click)="runEditStep(step)">{{ editStepLabel(step) }}</button>
           }
         </nav>
       </div>
@@ -1406,6 +1447,8 @@ export class PurchaseEditor {
   /** A series' landed figure per unit: one figure, or the range of its variants (F17). */
   readonly landedRangeText = landedRangeText;
   readonly desktop = inject(DesktopViewport);
+  readonly orderHints = signal(false);
+  readonly clearanceHints = signal(false);
   readonly pdfOpen = signal(false);
   /** The container as an offer: the sheet that picks the customer and opens the new quote. */
   readonly quoteOpen = signal(false);

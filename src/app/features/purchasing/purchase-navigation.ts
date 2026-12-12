@@ -1,6 +1,6 @@
-import { DestroyRef, Directive, inject, signal } from '@angular/core';
+import { DestroyRef, Directive, effect, inject, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { duoOpenPose, watchWindow } from '../../core/platform/duo-canvas';
+import { DuoCanvas, watchWindow } from '../../core/platform/duo-canvas';
 import { readSafeInsets, stripSide } from '../../core/platform/nav-rail';
 
 /**
@@ -17,6 +17,8 @@ import { readSafeInsets, stripSide } from '../../core/platform/nav-rail';
   },
 })
 export class PurchaseNavigation {
+  private readonly canvas = inject(DuoCanvas);
+  readonly closed = this.canvas.closed;
   readonly split = signal(false);
   readonly vertical = signal(false);
   readonly inStrip = signal(false);
@@ -33,22 +35,26 @@ export class PurchaseNavigation {
       const height = win.innerHeight;
       const safe = readSafeInsets(doc);
       const strip = stripSide(safe) === 'right';
-      const folded = width <= 500 && height > width;
-      const landscape = duoOpenPose(width, height, touch.matches, true) === 'side';
-      // The top half belongs to the system. Five 44 pt targets, their
-      // border and the home-indicator clearance have to fit below it.
+      const folded = this.closed();
+      const landscape = this.canvas.pose() === 'side';
+      // Below the system cluster: 5 × 44 pt + 10 pt of tab insets. On
+      // a closed Duo reserve a separate Back (44 + 8) before fitting More.
       const room = height * .48 - Math.max(16, safe.bottom) - 8;
+      const required = 230 + (folded ? 52 : 0);
       const content = width - safe.left - safe.right - (strip ? 0 : 76);
-      const vertical = touch.matches && (folded || landscape) && room >= 230
+      const vertical = touch.matches && (folded || landscape) && room >= required
         && content >= (landscape ? 778 : 300);
       this.split.set(landscape);
       this.vertical.set(vertical);
       this.inStrip.set(vertical && strip);
       // Put the existing menu trigger below the tabs only if its own row
       // also fits. It stays in the top toolbar on shorter screens.
-      this.actions.set(vertical && room >= 280);
+      this.actions.set(vertical && room >= required + 50);
     };
     const stop = watchWindow(win, update, [touch]);
+    // A preference change at the same viewport width has no resize event.
+    // Keep the tab buttons, edit fields and any focused control mounted.
+    effect(update);
     // The safe inset can arrive after the initial viewport in standalone mode.
     const inset = doc.querySelector('[data-safe-area-probe]');
     const observer = new ResizeObserver(update);

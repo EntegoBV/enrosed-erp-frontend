@@ -82,6 +82,7 @@ import {
   replaceTabInUrl, rootSectionOf, statusTone, stepConfirm, tabOfSection, tabParam, tabSegments, type AskedStep, type PhoneStep, type PhoneTab,
 } from './purchase-phone-model';
 import { PurchaseNavigation } from './purchase-navigation';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTabsStuck, scrollPhoneTabsTop, tappedSelectedTab } from './purchase-phone-scroll';
 
 /**
@@ -111,7 +112,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             </section>
           }
         </ng-template>
-        <app-ios-nav [title]="containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug" (back)="goBack()"
+        @let card = nextStepCard(readStep(), data.costing.lines.length, costsStaleNow().count, stockBatches()?.started === true);
+        @let inlineStep = navigation.closed() ? readStep() : null;
+        <app-ios-nav #orderNav [title]="navigation.closed() && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <span trail class="ios-glass-group">
             <a class="ios-capsule mpo-edit" [routerLink]="['/purchasing', data.order.id, 'edit']"
@@ -133,8 +136,12 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             </div>
             <h1 id="mpo-title" class="mpo-summary__title" [title]="containerName(data.order)">{{ containerName(data.order) }}</h1>
             <p class="mpo-summary__sub" [title]="data.order.alias ? data.order.number + ' · ' + supplierName() : supplierName()">{{ data.order.alias ? data.order.number + ' · ' + supplierName() : supplierName() }}</p>
-            <p class="mpo-summary__meta">gemaakt door {{ creatorName(data) }}</p>
-            <ol class="mpo-progress" aria-label="Voortgang van de inkooporder">
+            @if (navigation.closed()) {
+              <button type="button" class="mpo-disclose mpo-timeline" [attr.aria-expanded]="timelineOpen()" aria-controls="mpo-timeline"
+                      (click)="timelineOpen.set(!timelineOpen())">Tijdlijn <app-icon [name]="timelineOpen() ? 'chevron-up' : 'chevron-down'" [size]="13" /></button>
+            }
+            <p class="mpo-summary__meta" [hidden]="navigation.closed() && !timelineOpen()">gemaakt door {{ creatorName(data) }}</p>
+            <ol class="mpo-progress" id="mpo-timeline" [hidden]="navigation.closed() && !timelineOpen()" aria-label="Voortgang van de inkooporder">
               @for (step of progress(); track step.label) {
                 <li class="mpo-progress__step" [class.is-done]="step.state === 'done'" [class.is-now]="step.state === 'now'" [class.is-todo]="step.state === 'todo'"
                     [attr.aria-current]="step.state === 'now' ? 'step' : null">
@@ -173,6 +180,14 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 <app-icon class="mpo-tile__chev" name="chevron-right" [size]="14" />
               </button>
             </div>
+            @if (inlineStep; as step) {
+              <div class="mpo-inline-step">
+                <button class="mpo-disclose" type="button" [attr.aria-expanded]="stepInfoOpen()" aria-controls="mpo-step-info"
+                        (click)="stepInfoOpen.set(!stepInfoOpen())">Volgende stap <app-icon [name]="stepInfoOpen() ? 'chevron-up' : 'chevron-down'" [size]="13" /></button>
+                <button class="btn btn--primary" type="button" aria-haspopup="dialog" (click)="openStep(step)">{{ stepLabel(step, costsApplied()) }}</button>
+                <div class="mpo-next" id="mpo-step-info" [hidden]="!stepInfoOpen()"><h3>{{ card.title }}</h3><p>{{ card.text }}</p></div>
+              </div>
+            }
             @if (navigation.split() && activeTab() === 'dossier') {
               <ng-container [ngTemplateOutlet]="journal" />
             }
@@ -257,13 +272,13 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             <app-purchase-nacalc-glance [nacalc]="nacalc()" [state]="paymentState()" (open)="scrollToCard('purchase-result-section', 'purchase-costs-section')" />
 
             <section class="ios-section" id="purchase-actions-section" tabindex="-1" aria-labelledby="mpo-actions-title">
-              <div class="ios-section__head"><h2>Volgende stap</h2></div>
-              <div class="ios-card mpo-next">
-                <!-- The dock's step in words (readNextStep): the card and the dock never name two different steps (I-B6). -->
-                @let card = nextStepCard(readStep(), data.costing.lines.length, costsStaleNow().count, stockBatches()?.started === true);
-                <h3 id="mpo-actions-title">{{ card.title }}</h3>
-                <p>{{ card.text }}</p>
-              </div>
+              <div class="ios-section__head"><h2 id="mpo-actions-title">{{ inlineStep ? 'Orderacties' : 'Volgende stap' }}</h2></div>
+              @if (!inlineStep) {
+                <div class="ios-card mpo-next">
+                  <h3>{{ card.title }}</h3>
+                  <p>{{ card.text }}</p>
+                </div>
+              }
               <div class="ios-group">
                 <a class="ios-cell" [routerLink]="['/purchasing', data.order.id, 'edit']" [queryParams]="editQuery()">
                   <span class="ios-cell__body"><span class="ios-cell__title">{{ data.costing.lines.length ? 'Order bewerken' : 'Producten toevoegen' }}</span></span>
@@ -670,7 +685,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         </div>
 
         <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties">
-          @if (readStep(); as step) {
+          @if (!inlineStep && readStep(); as step) {
             <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)">{{ stepLabel(step, costsApplied(), true) }}</button>
           }
         </nav>
@@ -1708,6 +1723,9 @@ export class PurchaseView {
   /* ---- the ⋯ menu ------------------------------------------------------- */
 
   readonly moreMenu = signal(false);
+  readonly timelineOpen = signal(false);
+  readonly stepInfoOpen = signal(false);
+  private readonly canvas = inject(DuoCanvas);
   readonly moreItems = computed<ContextMenuItem[]>(() => {
     const data = this.view();
     if (!data) return [];
@@ -1717,6 +1735,9 @@ export class PurchaseView {
       { id: 'files', label: 'Documenten & media', iconName: 'folder' },
       { id: 'invoices', label: 'Facturen', iconName: 'document' },
     ];
+    // Keep the next step reachable when the compact summary has scrolled away.
+    const step = this.canvas.closed() && this.readStep();
+    if (step) items.unshift({ id: 'step', label: stepLabel(step, this.costsApplied()), iconName: 'order' });
     if (data.order.status === 'ONTVANGEN') items.push({ id: 'analysis', label: 'Ontvangstanalyse', iconName: 'analytics' });
     return items;
   });
@@ -1725,7 +1746,10 @@ export class PurchaseView {
     this.moreMenu.set(false);
     const id = this.view()?.order.id;
     if (id == null) return;
-    if (item.id === 'quote') this.quoteOpen.set(true);
+    if (item.id === 'step') {
+      const step = this.readStep();
+      if (step) this.openStep(step);
+    } else if (item.id === 'quote') this.quoteOpen.set(true);
     else if (item.id === 'files') void this.routerNav.navigate(['/files'], { queryParams: { view: 'purchase', doel: id } });
     else if (item.id === 'invoices') void this.routerNav.navigate(['/costs'], { queryParams: { view: 'invoices', po: id } });
     else if (item.id === 'analysis') void this.routerNav.navigate(['/analyses/purchasing'], { queryParams: { orderId: id } });
