@@ -105,7 +105,10 @@ export function startIdlePreload(router: Router, document: Document): void {
       void import('../../features/files/files-admin-nav').catch(() => undefined);
       void import('../../features/website-builder/website-admin-nav').catch(() => undefined);
     };
-    if (typeof view.requestIdleCallback === 'function') view.requestIdleCallback(run, { timeout: 3000 });
+    // Leave the first render and its data requests ahead of unrelated workspace chunks.
+    if (typeof view.requestIdleCallback === 'function') {
+      view.setTimeout(() => view.requestIdleCallback!(run, { timeout: 3000 }), 350);
+    }
     else view.setTimeout(run, 1500);
   }
 }

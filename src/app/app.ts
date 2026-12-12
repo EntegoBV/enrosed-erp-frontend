@@ -812,7 +812,9 @@ export class App {
    */
   private idlePreloadStarted = false;
   private readonly idlePreload = effect(() => {
-    if (this.idlePreloadStarted || !preloadWanted(this.auth.isLoggedIn(), this.bare())) return;
+    // An idle CPU while the first route's chunks are in transit is not an idle network.
+    if (this.idlePreloadStarted || !this.router.lastSuccessfulNavigation()
+        || !preloadWanted(this.auth.isLoggedIn(), this.bare())) return;
     this.idlePreloadStarted = true;
     void import('./core/platform/shell-loading').then((m) => m.startIdlePreload(this.router, this.document));
   });

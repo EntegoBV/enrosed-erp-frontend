@@ -89,3 +89,21 @@ De schermvergelijkingen gebruiken demogegevens. De afmetingen hieronder zijn CSS
 | Mail, eerste weergave en hervatten | Een verouderde zichtbare hoogte van 863 op 951 px gesimuleerd. Direct en via Dashboard → Meer → Mail vult Mail vanaf de eerste gemeten weergave de beschikbare 951 px. Concept bleef bij draaien en verkleinen voor het toetsenbord behouden. | De afwijking in hoogte is nagebootst. Het moment waarop iOS de hoogte op het toestel doorgeeft is onbekend. |
 | Mail, eerste snelle scroll | WebKit 27.2 stelde de maat van zeven variabele chats uit. De lijst groeide van 1642 naar 1692 px bij de eerste scroll. Na vooraf opmaken van de mobiele rijen blijft de lijst 1692 px. Laatste chat eindigt op 879 px en tabs beginnen op 887 px. | Browser met aanraakschermemulatie, zonder fysieke onderrand. Controle op zeer lange mailboxen blijft open. |
 | ERP, Mail, Documenten en Media | Vier afzonderlijke startlinks en aanmeldpaden. Ingelogd in Chrome op TEST naar Dashboard na Mail. Lokale demo-aanmelding keerde terug naar elke gekozen module. Safari op de iOS-simulator bereikte de vier inlogpagina’s via directe links. | Installatie naast elkaar, koude start via een bestaand of nieuw pictogram en de fysieke Duo zijn afzonderlijke controles. |
+
+## Gesloten Duo, desktop en opstarten · na 25f87018
+
+De Duo-wijzigingen staan in `125773a8`, de desktopwijzigingen in `641bff3d`. Beelden en interacties zijn gecontroleerd met demogegevens. Deze controles vullen de matrix aan en vervangen geen controle per rol.
+
+| Onderdeel | Gecontroleerd | Begrenzing |
+| --- | --- | --- |
+| Gesloten Duo | Achtergrond van Dashboard en de meescrollende offerte, verticale stappen met vorige en volgende, terugknop in de inkooprail en ontvangst bij Volgende stap. Licht en donker, ook met krappe breedte of hoogte. | Gereserveerde systeemruimte nagebootst. Klok en statusbalk vragen een fysieke Duo. Ontvangstbevestiging geannuleerd. |
+| Weergave | Standaard Duo, met afzonderlijke iPhone-keuze voor ERP, Mail, Documenten en Media. Voorkeuren bleven bewaard na herladen. Invoer in offerte en container en zoeken in Producten bleven staan tijdens omschakelen en vouwen. | De keuze is lokaal per werkruimte binnen de browseropslag. Een geïsoleerde installatie heeft eigen opslag. Geen synchronisatie tussen toestellen. |
+| Producten | Gesloten van zes naar zeven volledige rijen, filter en varianten uitgeklapt. Desktop bij 1280 px met 36 px per rij, inclusief Onderweg, Marge en publicatiekanalen. | Synthetische producten, ook met zes kleurvarianten. |
+| Werkdag op desktop | 1280, 1440 en 1680 px. Dashboard, vraag invullen met toetsenbord, offerte en tab Levering, inkoopregels met lange bedragen, Mail en bestandsbeheer met zoekveld en zijpaneel. | Geen vraag verstuurd, geen echte bestelling of berichten gewijzigd. |
+| Mail en appstarts | Alle vier startadressen en hun inlogroutes met eigen manifest. Mail, Relaties, Opvolgen, Offertes en Instellingen via hun eigen URL. | Browsercontrole is geen koude start vanaf een fysiek beginschermpictogram. |
+
+### Opstarten ten opzichte van 641bff3d
+
+De enige vooraf geladen Mail-code in de hoofdrouter is de routebeschrijving. Na dezelfde rechtencontrole kunnen de Mail-omgeving en de gevraagde pagina tegelijk laden. Het vooruitladen van overige ERP-tabbladen wacht op de eerste geslaagde navigatie. De cache van privégegevens, serviceworkers, app-identiteiten en aanmeldlogica zijn niet aangepast.
+
+Bij gelijke gesimuleerde 45 ms wachttijd per statisch bestand verscheen de chatlijst in Chrome na 314 in plaats van 423 ms en in mobiele WebKit na 344 in plaats van 450 ms. Mediaan van drie koude starts per variant met lokale demoantwoorden. Op desktop startten voor de bruikbare weergave van Documenten 51 in plaats van 114 scripts. Voor de overige schermen was er in deze simulatie geen duidelijke tijdwinst. De acht paren schermafbeeldingen van de vier startschermen in beide browsers waren byte voor byte gelijk.

@@ -1,5 +1,4 @@
 import type { Routes, UrlMatchResult, UrlSegment } from '@angular/router';
-import { MailApp } from './mail-app';
 
 /**
  * /mail is the chat list; the chat that is open stands in the query (?chat=<key>), so opening one never rebuilds the
@@ -27,7 +26,7 @@ export function relationsMatcher(segments: UrlSegment[]): UrlMatchResult | null 
 export const MAIL_ROUTES: Routes = [
   {
     path: '',
-    component: MailApp,
+    loadComponent: () => import('./mail-app').then(m => m.MailApp),
     children: [
       { path: 'instellingen', title: 'Instellingen', loadComponent: () => import('./mail-settings').then((m) => m.MailSettings) },
       { path: 'opvolgen', title: 'Opvolgen', loadComponent: () => import('./crm-tasks').then((m) => m.CrmTasks) },

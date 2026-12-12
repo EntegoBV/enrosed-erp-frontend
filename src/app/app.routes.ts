@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, partnerGuard } from './core/api/auth.guard';
 import { unsavedChangesGuard } from './core/guards/unsaved-changes.guard';
+import { MAIL_ROUTES } from './features/inbox/mail.routes';
 import { settingsOverviewUp } from './features/settings/settings-overview-up';
 
 const workspaceLogins: Routes = ['mail/login', 'files/documents/login', 'files/media/login'].map(path => ({
@@ -155,12 +156,12 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/login-requests/login-requests-page').then((m) => m.LoginRequestsPage),
   },
-  /* The mail app: an app of its own beside the ERP, with its own shell and its own lazy chunk (features/inbox/mail.routes.ts).
-     app.ts draws no ERP navigation on this address. */
+  /* Only the matchers are eager. The router loads the Mail shell and the matched page
+     in parallel once the guard has passed. */
   {
     path: 'mail',
     canActivate: [authGuard],
-    loadChildren: () => import('./features/inbox/mail.routes').then((m) => m.MAIL_ROUTES),
+    children: MAIL_ROUTES,
   },
   {
     path: 'contactaanvragen',
