@@ -34,6 +34,7 @@ import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
 import { MailUndo } from './ui/mail-undo';
 import { MailSearch, MailSearchApi } from './data/search-api';
+import { parseSearchIntent } from './data/search-intent';
 import { ChatSelect } from './list/chat-select';
 
 const PAGE = 40;
@@ -468,7 +469,12 @@ export class InboxPage {
       if (now === period && way === direction) return;
       period = now;
       direction = way;
-      untracked(() => { if (this.searching()) void this.reload(); });
+      untracked(() => {
+        if (this.searching()) {
+          clearTimeout(this.searchTimer);
+          void this.reload();
+        }
+      });
     });
 
     /* The server said something changed: the list follows quietly, and the open chat is told. */
@@ -634,6 +640,7 @@ export class InboxPage {
    */
   private takeQuery(scope: 'people' | 'notices', param: string | null): boolean {
     const before = this.query();
+    const changedScope = this.scopeShown !== scope;
     if (scope !== this.scopeShown) {
       if (this.scopeShown) this.scopeWords[this.scopeShown] = before;
       this.query.set(this.scopeWords[scope]);
@@ -643,6 +650,10 @@ export class InboxPage {
     if (typed !== this.addressWords[scope]) {
       this.addressWords[scope] = typed;
       if (typed && typed !== this.query()) this.query.set(typed);
+    }
+    if (changedScope || before !== this.query()) {
+      this.find.reset();
+      if (scope === 'people' && this.find.files()) this.find.interpret(parseSearchIntent(this.query()), this.query());
     }
     return searchWords(this.query()) !== searchWords(before);
   }
@@ -836,8 +847,8 @@ export class InboxPage {
    * searching, the search's period (capability `files`) limits the mails found.
    */
   private listQuery(): ChatListQuery & { after?: string; before?: string; direction?: 'IN' | 'OUT' } {
-    const kind = this.kind();
-    const q = searchWords(this.query()) || undefined;
+    const kind = this.kind() === 'ALL' ? this.find.relationship() ?? 'ALL' : this.kind();
+    const q = searchWords(this.find.smart()?.words ?? this.query()) || undefined;
     const people = kind !== 'NOTIFICATIONS';
     /* Round 9 (`fast`, 6.13): the whole list of people, nothing narrowed, starts with the chats pinned for the team. */
     const pins = people && !q && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null && this.store.can('fast');
@@ -897,11 +908,34 @@ export class InboxPage {
 
   search(value: string): void {
     this.query.set(value);
+    const intent = !this.automatic() && this.find.files() ? parseSearchIntent(value) : null;
+    this.find.interpret(intent, value);
     clearTimeout(this.searchTimer);
     /* One letter asks nothing; the list reads again when the words it was asked with are no longer the ones typed. */
     const words = searchWords(value);
-    if (words === this.searched) return;
+    if (words === this.searched && !intent && this.shown?.kind === this.kind()) return;
     this.searchTimer = setTimeout(() => void this.reload(), words ? 260 : 0);
+  }
+
+  literalSearch(includeChats = false): void {
+    this.find.useLiteral();
+    if (includeChats) this.find.show.set('ALL');
+    clearTimeout(this.searchTimer);
+    void this.reload();
+  }
+
+  clearAll(): void {
+    this.find.reset();
+    this.query.set('');
+    clearTimeout(this.searchTimer);
+    if (this.show() === 'ALL' && !this.narrowed().length) {
+      void this.reload();
+      return;
+    }
+    void this.router.navigate(['/mail'], {
+      queryParams: { toon: null, box: null, soort: this.automatic() ? 'meldingen' : null, q: null },
+      queryParamsHandling: 'merge', replaceUrl: true,
+    });
   }
 
   /**
@@ -939,6 +973,7 @@ export class InboxPage {
   /** Everything that narrows the list goes: the words, the kind, Met ster, the mailbox. The view (a chip, a place) stays. */
   clearFilters(): void {
     clearTimeout(this.searchTimer);
+    this.find.reset();
     this.query.set('');
     const chips = this.narrowed();
     if (chips.length) {

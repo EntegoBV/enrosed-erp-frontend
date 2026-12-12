@@ -1,5 +1,6 @@
 import type { ChainPart, ChatKey, ChatMessage } from '../../../core/api/chat-api';
 import type { InboxAttachment, InboxMoment, InboxNote, InboxTask } from '../../../core/api/inbox-api';
+import { STATUS_LABEL } from '../../sales/quote-status';
 import type { OutboxEntry, OutboxState } from '../data/mail-outbox';
 import { NOTE_LABEL, firstName, taskWhen } from '../crm-model';
 import { clockTime, dayOf, documentWord, euroWords, momentRoute, momentTitle, shiftDay, splitSignature, todayIso } from '../inbox-model';
@@ -31,7 +32,7 @@ export interface ReplyStrip {
 }
 
 /** A mail the ERP sent with a document: a document tile in our bubble. */
-export interface DocTile { id: number; number: string; title: string }
+export interface DocTile { id: number; title: string; status: string | null; amount: string }
 
 interface Bubble {
   key: string;
@@ -522,25 +523,34 @@ function toLines(mail: ChatMessage, ours: ReadonlySet<string>): { short: string;
 }
 
 /**
- * The kind of document an ERP mail's subject names, in the languages the ERP writes them: the moment of a mailed
- * document is left out of the chat by the server (the mail is that moment), so the subject is what is left to tell it.
+ * The server can omit a sent moment when the mail itself is in the chat. A subject or file name
+ * gives a hint only. It must never provide an ERP id, number, status or amount.
  */
-function documentTypeOfSubject(subject: string | null | undefined): 'OFFERTE' | 'FACTUUR' | 'CREDITNOTA' | null {
-  const text = subject ?? '';
-  if (/\b(credit ?nota|credit ?note|avoir|gutschrift|nota di credito|nota de cr[eé]dito)\b/i.test(text)) return 'CREDITNOTA';
-  if (/\b(factuur|invoice|facture|rechnung|fattura|factura)\b/i.test(text)) return 'FACTUUR';
-  if (/\b(offerte|quotation|quote|devis|offre|angebot|preventivo|presupuesto|oferta)\b/i.test(text)) return 'OFFERTE';
+export function documentHint(name: string | null | undefined): string | null {
+  const text = (name ?? '').replace(/[_-]/g, ' ');
+  if (/\b(credit ?nota|credit ?note|avoir|gutschrift|nota di credito|nota de cr[eé]dito)\b/i.test(text)) return 'Mogelijke creditnota';
+  if (/\b(factuur|invoice|facture|rechnung|fattura|factura)\b/i.test(text)) return 'Mogelijke factuur';
+  if (/\b(offerte|quotation|quote|devis|offre|angebot|preventivo|presupuesto|oferta)\b/i.test(text)) return 'Mogelijke offerte';
   return null;
 }
 
-/** The tile of a mail the ERP sent with a document: "Offerte ENR-2026-0002 · € 4.505,69". */
-function docTile(mail: ChatMessage, moments: readonly InboxMoment[]): DocTile {
-  const same = moments.filter((moment) => moment.documentId === mail.erpDocumentId);
-  const typed = same.find((moment) => !!moment.documentType)?.documentType ?? documentTypeOfSubject(mail.subject);
-  const priced = same.filter((moment) => moment.amount !== null && moment.amount !== undefined).at(-1);
-  const number = mail.erpDocumentNumber?.trim() || '';
-  const title = [documentWord(typed) + (number ? ` ${number}` : ''), priced ? euroWords(priced.amount) : ''].filter(Boolean).join(' · ');
-  return { id: mail.erpDocumentId!, number: number || 'document', title };
+function hasSalesLink(mail: ChatMessage): mail is ChatMessage & { erpDocumentId: number } {
+  return mail.direction === 'OUT' && mail.erpDocumentId != null && Number.isSafeInteger(mail.erpDocumentId) && mail.erpDocumentId > 0;
+}
+
+/** Match only the ERP's own id. Never borrow details from a different document in the same conversation. */
+function docTile(mail: ChatMessage & { erpDocumentId: number }, moments: readonly InboxMoment[]): DocTile {
+  const sentNumber = mail.erpDocumentNumber?.trim();
+  const same = moments.filter((moment) => moment.documentId === mail.erpDocumentId
+    && (!sentNumber || !moment.documentNumber?.trim() || moment.documentNumber.trim() === sentNumber))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const typed = same.find((moment) => moment.documentType)?.documentType;
+  const number = sentNumber || same.find((moment) => moment.documentNumber?.trim())?.documentNumber?.trim();
+  const kind = typed ? documentWord(typed) : documentHint(mail.subject) ?? 'Document';
+  const latest = same[0]?.documentStatus;
+  const status = latest && Object.hasOwn(STATUS_LABEL, latest) ? STATUS_LABEL[latest as keyof typeof STATUS_LABEL] : null;
+  const amount = euroWords(same.find((moment) => moment.amount != null)?.amount);
+  return { id: mail.erpDocumentId, title: number ? `${kind} ${number}` : kind, status, amount };
 }
 
 /** A laid-out mail that does not survive as text (round 8's sign: a table in a mail the ERP or a machine wrote). */
@@ -597,7 +607,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
   const pending = only === null ? input.pending.filter((entry) => !stored.has(entry.clientId))
     : input.pending.filter((entry) => !stored.has(entry.clientId) && entry.input.threadId === only);
   const from = input.older && mails.length ? Date.parse(mails[0].sentAt) || 0 : Number.NEGATIVE_INFINITY;
-  const sentDocs = input.mails.filter((mail) => mail.direction === 'OUT' && mail.erpDocumentId !== null);
+  const sentDocs = input.mails.filter(hasSalesLink);
   const told = (moment: InboxMoment): boolean => moment.documentId !== null && sentDocs.some((mail) => mail.erpDocumentId === moment.documentId
     && Math.abs((Date.parse(mail.sentAt) || 0) - (Date.parse(moment.at) || 0)) <= DOC_MOMENT_MS);
   /* A view of a document that was sent folds into the capsule of that send ("Bekeken 11:40"). */
@@ -726,8 +736,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const dutch = input.dutch(mail);
     /* Who may sign it (a bare first name at the end is a sign-off): the writer; for ours, me or the colleague who sent it. */
     const signers = signersOf(mail, input.me);
-    const doc = side === 'ours' && mail.erpDocumentId !== null ? docTile(mail, input.moments) : null;
-    const { photos, files } = filesOf(mail, doc ? `${doc.number}.pdf`.toLocaleLowerCase('en') : null, input.pictured);
+    const doc = hasSalesLink(mail) ? docTile(mail, input.moments) : null;
+    // The ERP link opens the current record. The original attachment remains independently downloadable.
+    const { photos, files } = filesOf(mail, null, input.pictured);
     /* Our mailbox's signature under our own words is soft too; a mail of files with only that signature shows no words. */
     const own = side === 'ours' && dutch === null ? signatureAt(words.text, input.signatures ?? []) : -1;
     const filesOnly = own === 0 && (files.length > 0 || photos.length > 0 || !!doc);

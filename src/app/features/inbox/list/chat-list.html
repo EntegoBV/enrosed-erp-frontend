@@ -94,6 +94,7 @@
          round: a filter that applies is never out of sight). -->
     <div class="ml-chipbar">
       <div class="ml-chips mu-chips" role="group" aria-label="Zoek in" #chips>
+        <button type="button" class="mu-chip" (click)="p.clearAll()" aria-label="Zoekopdracht en alle filters wissen">Wis alles</button>
         @for (chip of p.narrowed(); track chip.key) {
           <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
@@ -105,7 +106,7 @@
         @defer (on immediate) { <app-mail-search-panel part="chips" [place]="p" /> }
       </div>
     </div>
-    @if (searching) {
+    @if (searching || browsing) {
       @defer (on immediate) { <app-mail-search-panel part="top" [place]="p" /> }
     }
   } @else if (!compact()) {
@@ -119,6 +120,9 @@
       }
       <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips
            (keydown)="focusFilter($event)">
+        @if (p.show() !== 'ALL' || p.narrowed().length) {
+          <button type="button" class="mu-chip" (click)="p.clearAll()">Wis alles</button>
+        }
         @for (chip of p.narrowed(); track chip.key) {
           <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
@@ -252,7 +256,8 @@
     }
   } @else if (!p.ready()) {
     <div class="mu-skel ml-skel" role="status" aria-label="Chats laden"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  } @else if (!p.rows().length && !hitRows().length && !noticeRows().length && !(p.searching() && (find.fileTotal() || find.filesOnly()))) {
+  } @else if (!p.rows().length && !hitRows().length && !noticeRows().length && !find.filesOnly()
+              && !(p.searching() && (find.fileTotal() || find.fileBusy()))) {
     <div class="mu-empty">
       @if (info && info.mailboxes === 0) {
         <b>Nog geen mailbox gekoppeld</b>

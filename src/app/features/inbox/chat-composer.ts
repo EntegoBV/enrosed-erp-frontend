@@ -16,8 +16,8 @@ import { Ui } from '../../shared/ui';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
 import { guessLanguage } from './chat-language';
-import type { ClaudeChoice, ClaudeSheetHost } from './composer/claude-sheet';
-import { AiApi, type AiDraftRequest, type AiOptions, type AiTask } from './data/ai-api';
+import type { ClaudePreview, ClaudeSheetHost } from './composer/claude-sheet';
+import { AiApi, type AiOptions } from './data/ai-api';
 import { ChatDrafts, type ChatDraft, type ComposerAside, type ComposerReply } from './data/chat-drafts';
 import { MailOutbox, type OutboxDraft, type OutboxEntry } from './data/mail-outbox';
 import { MAX_ATTACHMENT_BYTES, parseAddresses, rowTime, validAddress } from './inbox-model';
@@ -58,8 +58,6 @@ const FILES_LAST: readonly Accessory[] = ['tr', 'rcpt', 'reply', 'files'];
 const COMPOSER_ROW = 44;
 /** A conversation whose newest mail is older than this gets a new subject by itself (D5). */
 const STALE_MS = 30 * 24 * 3600 * 1000;
-/** Claude's concept arrives in one answer; it is written into the field in this many steps (a short reveal, not a wait). */
-const REVEAL_STEPS = 18;
 /** After a send the round button (now Claude's sparkle) answers a press only after this long: a double press sends once. */
 const CLAUDE_AFTER_SEND_MS = 1_000;
 
@@ -124,8 +122,8 @@ interface TrLine {
  *
  * Kept from round 8, as it was: which conversation an answer goes into and that it never slides to another one by
  * itself (target, held, listed, targetSubject), the pick that came with a start, `insert`, `answering`, `carryTo`, the
- * recipient and sender defaults, the address parsing, the 25 MB rule, templates in the chat's language, the streamed
- * translation with "je tekst", Claude's concept with its Dutch reading. Nothing is ever sent by Claude.
+ * recipient and sender defaults, the address parsing, the 25 MB rule, templates in the chat's language, the preview of
+ * a translation or concept with its Dutch reading. Nothing is ever sent by Claude.
  *
  * Sending goes through MailOutbox (the server's outbox with capability `outbox`, else the old synchronous call after a
  * 10 s hold on the client): the field is empty in the same frame and the thread draws the waiting mail. A refusal gives
@@ -282,9 +280,9 @@ interface TrLine {
       }
       <div class="mc__write">
         <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-globe]="inField()" [class.has-big]="bigShown()"
-                  [attr.aria-label]="placeholder()" [readOnly]="stream() !== null" [value]="stream() ?? body()" (input)="typedBody($any($event.target))"
+                  [attr.aria-label]="placeholder()" [value]="body()" (input)="typedBody($any($event.target))"
                   (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
-        @if (!body() && stream() === null) {
+        @if (!body()) {
           <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
           <span class="mc__ph" aria-hidden="true">{{ placeholderShown() }}</span>
         }
@@ -390,9 +388,7 @@ export class ChatComposer implements ClaudeSheetHost {
   /** Names of files a stored draft held: a File cannot be stored, so they have to be added again after a reload. */
   readonly lost = signal<string[]>([]);
   /** What Claude is doing for this text; null when nothing. */
-  readonly busy = signal<'translate' | 'draft' | 'template' | null>(null);
-  /** The translation while it streams in (and Claude's concept while it is written in): shown in the field. */
-  readonly stream = signal<string | null>(null);
+  readonly busy = signal<'template' | null>(null);
   /** Folded sideways: the lines that gave way are shown in place of the others (a press on "+N"). */
   readonly expanded = signal(false);
   /** The files tray stays open, the other lines giving way first (a press on the folded files line). */
@@ -590,7 +586,7 @@ export class ChatComposer implements ClaudeSheetHost {
   /** The text has the focus (a menu that borrows it for a moment keeps it: `lending`). */
   readonly focused = signal(false);
   /** Open: at least three lines (compact two, a desk four); an empty field at rest is the one row again (decision 24). */
-  readonly opened = computed(() => this.focused() || !!this.body() || this.stream() !== null || this.claudeOpen());
+  readonly opened = computed(() => this.focused() || !!this.body() || this.claudeOpen());
   /** A desk's large writing panel (⤢): about 70 % of the chat pane, the same column. */
   readonly large = signal(false);
   readonly bigShown = computed(() => this.desk() && this.layout.pointer() && this.opened() && !this.sheet());
@@ -616,8 +612,6 @@ export class ChatComposer implements ClaudeSheetHost {
   /** The translation or Claude line. */
   readonly trLine = computed<TrLine | null>(() => {
     const busy = this.busy();
-    if (busy === 'draft') return { busy: true, lead: 'Claude schrijft…', actions: [] };
-    if (busy === 'translate') return { busy: true, lead: `Vertalen naar het ${chatLanguageName(this.chatLanguage() ?? this.lang()) ?? 'andere taal'}…`, actions: [] };
     if (busy === 'template') return { busy: true, lead: 'Sjabloon klaarzetten…', actions: [] };
     const aside = this.aside();
     if (!aside) return null;
@@ -786,7 +780,6 @@ export class ChatComposer implements ClaudeSheetHost {
         this.ccText.set('');
         this.bccText.set('');
         this.busy.set(null);
-        this.stream.set(null);
         this.expanded.set(false);
         this.filesOpen.set(false);
         this.large.set(false);
@@ -921,7 +914,6 @@ export class ChatComposer implements ClaudeSheetHost {
     effect(() => {
       /* What moves the cap or the text's height: the text, the subject line, the globe and the round button (the
          field's width), the layout state, the keyboard. Read once the row is drawn. */
-      this.stream();
       this.body();
       this.isNew();
       this.inField();
@@ -946,7 +938,6 @@ export class ChatComposer implements ClaudeSheetHost {
     });
     if (!sizing) {
       effect(() => {
-        this.stream();
         this.body();
         this.writerOpen();
         this.layout.state();
@@ -1388,12 +1379,6 @@ export class ChatComposer implements ClaudeSheetHost {
   /* ------------------------------------------------------------ the text */
 
   typedBody(field: HTMLTextAreaElement): void {
-    /* While a translation streams in the field is Claude's: a key pressed meanwhile is not kept. */
-    const streaming = this.stream();
-    if (streaming !== null) {
-      field.value = streaming;
-      return;
-    }
     this.body.set(field.value);
   }
 
@@ -1480,13 +1465,12 @@ export class ChatComposer implements ClaudeSheetHost {
     }, { injector: this.injector });
   }
 
-  /** Cancelling pointerdown can suppress WebKit's click while the keyboard
-   * is up. Keep focus on the wide writer by cancelling only its mouse
-   * default. Leave native selects, text selection and dismissal alone. */
+  /** Cancelling a touch pointerdown suppresses WebKit's click. Prevent the
+   * subsequent mouse focus change instead, leaving native selects alone. */
   keepTextFocus(event: MouseEvent): void {
     if (event.type === 'pointerdown') {
-      if (!this.wideWriter()) event.preventDefault();
-    } else if (this.wideWriter() && event.target instanceof Element
+      if (!this.wideWriter() && (event as PointerEvent).pointerType !== 'touch') event.preventDefault();
+    } else if (event.target instanceof Element
         && event.target.closest('button:not(.mc__writer-close, .mc__file-count)')) {
       event.preventDefault();
     }
@@ -1616,90 +1600,6 @@ export class ChatComposer implements ClaudeSheetHost {
     else this.overlay.sheet(this.dutchSheet(), { mode: this.sheetMode(), anchor, title: 'In het Nederlands', width: 360 });
   }
 
-  /**
-   * What was typed, in language `to`. The translation streams into the field (the own text is kept until it is whole)
-   * and "je tekst" in the line above the text puts the own words back. A failure leaves the text as it was.
-   */
-  private async runTranslate(to: string): Promise<void> {
-    const text = this.body();
-    if (!text.trim() || this.busy() !== null) return;
-    const version = this.version;
-    this.busy.set('translate');
-    /* The own text stands (and cannot be typed in) until the first words of the translation replace it. */
-    this.stream.set(text);
-    try {
-      /* A text the server will not take (too long, no key, the hourly limit) comes back as its own Dutch sentence, shown as it is. */
-      const result = await this.chats.translateText({ text, to, key: this.key() }, (soFar) => {
-        if (version === this.version) this.stream.set(soFar);
-      });
-      if (version !== this.version) return;
-      /* "je tekst" stays the writer's own Dutch, also when a translation is translated once more. */
-      const before = this.aside();
-      const translated = !!before && (before.kind ?? (before.back === 'Terugzetten' ? 'translated' : 'concept')) === 'translated';
-      const own = translated && before.restore !== null ? before.restore : text;
-      this.body.set(result.text);
-      this.aside.set({ label: 'Je tekst', text: own, restore: own, back: 'Terugzetten', kind: 'translated', language: result.language ?? to });
-      if (result.truncated) this.ui.toast('Alleen het begin is vertaald; je eigen tekst staat erboven.', 'err');
-    } catch (failure: unknown) {
-      if (version === this.version) this.ui.toast(messageOf(failure, 'Vertalen is niet gelukt. Probeer het opnieuw.'), 'err');
-    } finally {
-      if (version === this.version) {
-        this.stream.set(null);
-        this.busy.set(null);
-        this.settle();
-      }
-    }
-  }
-
-  /**
-   * A concept answer from Claude for the conversation the answer goes into, in the other side's language. What was
-   * typed counts as notes on what to say and can be put back; when the concept is not Dutch its Dutch reading is one
-   * press away. The concept lands in the field (written in with a short reveal), never in the mail: the writer reads
-   * it, changes it and sends it.
-   */
-  private async draft(request: AiDraftRequest = { hint: this.body().trim() }, task: AiTask = 'REPLY'): Promise<void> {
-    const subject = this.targetSubject();
-    if (!subject || this.busy() !== null) return;
-    /* What "je tekst" puts back: the text as it stood (the notes of an answer, the text a task reworked). */
-    const hint = this.body().trim();
-    const version = this.version;
-    this.busy.set('draft');
-    try {
-      const draft = await this.aiApi.draft(subject.threadId, request);
-      if (version !== this.version) return;
-      await this.reveal(draft.text, version);
-      if (version !== this.version) return;
-      this.body.set(draft.text);
-      const back = 'Mijn tekst terug';
-      /* A translation by Claude is a translation: "je tekst" keeps the writer's words, and they go with the mail as its Dutch. */
-      if (task === 'TRANSLATE' && hint) this.aside.set({ label: 'Je tekst', text: hint, restore: hint, back: 'Terugzetten', kind: 'translated', language: draft.language });
-      else this.aside.set(draft.dutch ? { label: 'Zo leest het in het Nederlands', text: draft.dutch, restore: hint || null, back, kind: 'concept', language: draft.language }
-        : hint ? { label: 'Je tekst', text: hint, restore: hint, back, kind: 'concept', language: draft.language } : { label: 'Concept', text: '', restore: null, back, kind: 'concept', language: draft.language });
-      if (draft.truncated) this.ui.toast('Concept van Claude, op de nieuwste mails');
-      this.settle();
-    } catch (failure: unknown) {
-      if (version === this.version) this.ui.toast(messageOf(failure, 'Claude kon geen concept schrijven. Probeer het opnieuw.'), 'err');
-    } finally {
-      if (version === this.version) {
-        this.stream.set(null);
-        this.busy.set(null);
-      }
-    }
-  }
-
-  /** Claude's answer is written into the field in a few frames (reduced motion: at once). */
-  private async reveal(text: string, version: number): Promise<void> {
-    const motion = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!motion || text.length < 40) return;
-    for (let step = 1; step < REVEAL_STEPS; step++) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      if (version !== this.version) return;
-      const end = Math.round((text.length * step) / REVEAL_STEPS);
-      const cut = text.indexOf(' ', end);
-      this.stream.set(text.slice(0, cut < 0 ? text.length : cut));
-    }
-  }
-
   /** The own text back in the field, in place of what Claude wrote. */
   restore(): void {
     const kept = this.aside();
@@ -1712,7 +1612,6 @@ export class ChatComposer implements ClaudeSheetHost {
   /** The stop square: what Claude is doing is dropped; the text stays as it was before. */
   private stopClaude(): void {
     this.version++;
-    this.stream.set(null);
     this.busy.set(null);
     this.settle();
   }
@@ -1848,7 +1747,7 @@ export class ChatComposer implements ClaudeSheetHost {
       this.claudeFull() ? this.aiApi.options(thread).catch(() => null) : Promise.resolve(null),
     ]);
     this.claudeOpen.set(false);
-    if (this.destroyed || version !== this.version) return;
+    if (this.destroyed || version !== this.version || !this.ai() || thread !== this.targetSubject()?.threadId) return;
     if (!loaded) {
       this.ui.toast('Claude kon niet openen. Probeer het opnieuw.', 'err');
       return;
@@ -1876,31 +1775,23 @@ export class ChatComposer implements ClaudeSheetHost {
     });
   }
 
-  /**
-   * "Schrijven" in Claude's sheet: the call, and the result in the field as round 9's concept (reveal, the Dutch
-   * reading, "je tekst"). The server without `ai-options` gets round 9's `{ hint }`; its Vertalen is the field's own
-   * translation (translate-text).
-   */
-  claudeWrite(choice: ClaudeChoice): void {
-    this.claudeRef?.close();
-    const text = this.body().trim();
-    if (choice.task === 'TRANSLATE' && !this.claudeFull()) {
-      if (!choice.code || !text) return;
-      this.lang.set(choice.code);
-      void this.runTranslate(choice.code);
-      return;
-    }
-    let request: AiDraftRequest;
-    if (this.claudeFull()) {
-      request = { task: choice.task, language: choice.language, formal: choice.formal, useHistory: choice.useHistory, useErp: choice.useErp, useNotes: choice.useNotes };
-      /* The code the sheet showed goes along for every choice (fix round): the server uses it where it knows none itself. */
-      if (choice.code) request.languageCode = choice.code;
-      if (choice.task === 'REPLY') request.hint = text || choice.hint;
-      else request.text = text;
-    } else {
-      request = { hint: text || choice.hint };
-    }
-    void this.draft(request, choice.task);
+  /** A suggestion stays local to the sheet until this explicit action. Recheck the
+   * conversation and draft after any async work, including a change on another tab. */
+  claudeInsert(preview: ClaudePreview): void {
+    if (!this.claudeRef || !this.ai() || this.busy() !== null || !preview.text.trim()
+      || preview.threadId !== this.targetSubject()?.threadId || preview.original !== this.body()
+      || preview.owner !== this.claudeUser() || preview.key !== this.key()) return;
+    this.claudeRef.close();
+    const original = preview.original;
+    this.writerOpen.set(true);
+    this.body.set(original ? `${original}\n\n${preview.text}` : preview.text);
+    // Appended text is a mixed draft. Do not send the original as its Dutch translation.
+    this.aside.set({
+      kind: 'concept', language: preview.language, back: 'Mijn tekst terug',
+      restore: original || null, label: preview.dutch ? 'Zo leest het in het Nederlands' : 'Je tekst',
+      text: preview.dutch || '',
+    });
+    this.settle();
   }
 
   /** The conversation's name (the writer sheet's accessible name). */

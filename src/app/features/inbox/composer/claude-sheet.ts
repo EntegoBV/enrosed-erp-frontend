@@ -1,21 +1,24 @@
-import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MailLayout } from '../mail-layout';
 import type { Signal } from '@angular/core';
-import type { AiLanguage, AiOptions, AiTask } from '../data/ai-api';
+import { ChatApi, type ChatDetail, type ChatKey, type ChatSubject } from '../../../core/api/chat-api';
+import { CrmApi, type CrmAiDraft } from '../../../core/api/crm-api';
+import { Auth } from '../../../core/api/auth';
+import { ErpAiStatus } from '../../../core/api/erp-ai-status';
+import { AskErpField } from '../../../shared/ask-erp';
+import { messageOf } from '../../../core/api/errors';
+import { AiApi, type AiDraftRequest, type AiLanguage, type AiOptions, type AiTask } from '../data/ai-api';
 import { MailIcon } from '../ui/mail-icon';
 
-/** What the sheet hands back: the writing bar makes the call and puts the result in the field (as round 9's concept). */
-export interface ClaudeChoice {
-  task: AiTask;
-  language: AiLanguage;
-  /** Two letters: the language picked under "Andere…", else the one MAIL or CUSTOMER stands for (null when unknown). */
-  code: string | null;
-  formal: boolean;
-  useHistory: boolean;
-  useErp: boolean;
-  useNotes: boolean;
-  /** "Wat moet erin?" (an empty field only). */
-  hint: string;
+type Action = AiTask | 'SUMMARY';
+
+export interface ClaudePreview extends CrmAiDraft {
+  original: string;
+  threadId: number;
+  key: ChatKey;
+  owner: string | null;
+  context: string;
+  action: Action;
 }
 
 /** What the sheet reads on the writing bar (ChatComposer is this; a type, so the two files make no cycle). */
@@ -31,7 +34,10 @@ export interface ClaudeSheetHost {
   readonly claudeOptions: Signal<AiOptions | null>;
   /** Who is signed in: the choices are remembered per user on this device. */
   readonly claudeUser: Signal<string | null>;
-  claudeWrite(choice: ClaudeChoice): void;
+  readonly detail: Signal<ChatDetail>;
+  readonly targetSubject: Signal<ChatSubject | null>;
+  readonly ai: Signal<boolean>;
+  claudeInsert(preview: ClaudePreview): void;
 }
 
 /** The three "Mag gebruiken" switches. */
@@ -88,100 +94,140 @@ export function languageName(code: string | null | undefined, list: readonly { c
 
 const STORE_PREFIX = 'enrosed.mail.claude.v1.';
 
-const TASKS: readonly { id: AiTask; label: string }[] = [
-  { id: 'IMPROVE', label: 'Verbeteren' }, { id: 'SHORTER', label: 'Korter' }, { id: 'FORMAL', label: 'Formeler' },
-  { id: 'FRIENDLY', label: 'Vriendelijker' }, { id: 'TRANSLATE', label: 'Vertalen' }, { id: 'REPLY', label: 'Antwoord schrijven' },
+const TASKS: readonly { id: Action; label: string }[] = [
+  { id: 'REPLY', label: 'Stel antwoord voor' }, { id: 'SUMMARY', label: 'Vat gesprek samen' },
+  { id: 'IMPROVE', label: 'Herschrijf' }, { id: 'SHORTER', label: 'Korter' }, { id: 'FORMAL', label: 'Formeler' },
+  { id: 'FRIENDLY', label: 'Vriendelijker' }, { id: 'TRANSLATE', label: 'Vertaal' },
 ];
 
 /**
  * Claude, from the writing bar (UX round, point 3; plan section 3): a popover at its button on a desk, a half sheet on
  * touch (MailOverlay). Wat (one choice), Taal (the mail's, the customer's when it differs, another), Mag gebruiken (three
  * switches, greyed when the server says a block holds nothing), Aanspreken (u / je), an optional line of notes, and
- * "Schrijven". Nothing is sent by Claude: the result lands in the field. Lazy: the bar opens it through @defer.
+ * a local preview. Only an explicit insertion can change the draft.
  */
 @Component({
   selector: 'app-claude-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon],
+  imports: [MailIcon, AskErpField],
   styleUrl: './claude-sheet.scss',
   template: `
-    <div class="mcs__group" role="radiogroup" aria-label="Wat">
-      <span class="mcs__label" aria-hidden="true">Wat</span>
-      <div class="mcs__chips">
-        @for (task of tasks(); track task.id) {
-          <button class="mu-chip" type="button" role="radio" [attr.aria-pressed]="task.id === chosenTask()" [attr.aria-checked]="task.id === chosenTask()"
-                  (click)="task$.set(task.id)">{{ task.label }}</button>
+    @if (loading()) {
+      <div class="mcs__pending" role="status" tabindex="-1">Claude maakt een {{ chosenTask() === 'SUMMARY' ? 'samenvatting' : 'voorstel' }}…</div>
+      <div class="mcs__foot">
+        <button type="button" class="mu-btn" (click)="reset()">Stoppen</button>
+      </div>
+    } @else if (preview(); as result) {
+      <section class="mcs__preview" aria-label="Voorbeeld">
+        <h3 tabindex="-1">{{ result.action === 'SUMMARY' ? 'Samenvatting' : 'Voorstel' }}</h3>
+        <p class="mcs__rule">{{ result.context }}</p>
+        @if (result.truncated) {
+          <strong>Alleen een deel van de invoer is verwerkt.</strong>
         }
+        <p class="mcs__text">{{ result.text }}</p>
+        @if (result.dutch) {
+          <details><summary>In het Nederlands</summary><p class="mcs__text">{{ result.dutch }}</p></details>
+        }
+      </section>
+      @if (stale()) { <p class="mcs__rule" role="alert">Het gesprek of concept is gewijzigd. Maak een nieuw voorstel.</p> }
+      <div class="mcs__foot mcs__foot--preview">
+        <button class="mu-btn" type="button" (click)="reset()">Terug</button>
+        <button class="mu-btn mu-btn--accent" type="button" [disabled]="stale()" (click)="bar().claudeInsert(result)">
+          {{ result.original ? 'Voeg onderaan toe' : 'Invoegen' }}
+        </button>
       </div>
-    </div>
-    @if (languageShown()) {
-      <div class="mcs__group" role="radiogroup" aria-label="Taal">
-        <span class="mcs__label" aria-hidden="true">Taal</span>
+    } @else {
+      <div class="mcs__group" role="group" aria-label="AI-acties">
+        <span class="mcs__label">AI-acties</span>
         <div class="mcs__chips">
-          @for (option of languageOptions(); track option.id) {
-            @if (option.id === 'OTHER') {
-              <!-- Andere…: the device's own list (a picker on touch), so the sheet keeps its size. -->
-              <label class="mu-chip mcs__other" [attr.aria-pressed]="chosenLanguage() === 'OTHER'">{{ option.label }}
-                <select aria-label="Andere taal" (change)="pickOther($any($event.target).value)">
-                  <option value="" [selected]="!code() || chosenLanguage() !== 'OTHER'" disabled>Andere taal</option>
-                  @for (entry of otherList(); track entry.code) { <option [value]="entry.code" [selected]="chosenLanguage() === 'OTHER' && entry.code === code()">{{ entry.name }}</option> }
-                </select></label>
-            } @else {
-              <button class="mu-chip" type="button" role="radio" [attr.aria-pressed]="option.id === chosenLanguage()" [attr.aria-checked]="option.id === chosenLanguage()"
-                      (click)="pickLanguage(option.id)">{{ option.label }}</button>
-            }
+          @for (task of tasks(); track task.id) {
+            <button class="mu-chip" type="button" [attr.aria-pressed]="task.id === chosenTask()"
+                    (click)="task$.set(task.id); error.set(null)">{{ task.label }}</button>
           }
         </div>
       </div>
-    }
-    @if (full()) {
-      <!-- (shown for every task: the popover keeps the size it was placed with) -->
-      <div class="mcs__group">
-        <span class="mcs__label">Mag gebruiken</span>
-        <!-- Nothing to use (no ERP facts, no notes): a quiet "geen" in the switch's place, not a greyed switch that reads as "not allowed". -->
-        <div class="mcs__switches">
-          <label class="mcs__sw"><span>{{ group() === 'reply' ? 'Eerdere mails' : 'Hun laatste mail' }}</span>
-            <input type="checkbox" role="switch" [checked]="sw().useHistory" (change)="setSwitch('useHistory', $any($event.target).checked)" /></label>
-          @if (erpHidden()) {
-            <!-- A chat linked to no relation: nothing in the ERP to share, no row (ux2). -->
-          } @else if (erpHas()) {
-            <label class="mcs__sw"><span>ERP-gegevens@if (erpShared()?.length) {<small class="mcs__shared">{{ erpShared()!.join(' · ') }}</small>}</span>
-              <input type="checkbox" role="switch" [checked]="sw().useErp" (change)="setSwitch('useErp', $any($event.target).checked)" /></label>
-          } @else {
-            <div class="mcs__sw is-off"><span>ERP-gegevens</span><i>geen</i></div>
-          }
-          @if (notesHas()) {
-            <label class="mcs__sw"><span>Interne notities</span>
-              <input type="checkbox" role="switch" [checked]="sw().useNotes" (change)="setSwitch('useNotes', $any($event.target).checked)" /></label>
-          } @else {
-            <div class="mcs__sw is-off"><span>Interne notities</span><i>geen</i></div>
-          }
-        </div>
-      </div>
-      <div class="mcs__group mcs__group--row" role="radiogroup" aria-label="Aanspreken">
-        <span class="mcs__label" aria-hidden="true">Aanspreken</span>
-        <div class="mcs__seg">
-          <button type="button" role="radio" [attr.aria-pressed]="formal()" [attr.aria-checked]="formal()" (click)="formal.set(true)">u</button>
-          <button type="button" role="radio" [attr.aria-pressed]="!formal()" [attr.aria-checked]="!formal()" (click)="formal.set(false)">je</button>
-        </div>
-      </div>
-    }
-    @if (!hasText()) {
-      @if (roomy) {
-        <!-- The open Duo (ux2): the card in the middle has room for a few lines; Enter writes, Shift+Enter is a new line. -->
-        <textarea class="mcs__hint mcs__hint--big" rows="4" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
-                  [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="enterHint($any($event))"></textarea>
-      } @else {
-        <input class="mcs__hint" type="text" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
-               [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="write()" />
+      @if (staff() && status.available() === true) {
+        <details class="mcs__erp">
+          <summary>Vraag ERP · Cijfers in Analyses</summary>
+          <p class="mcs__rule">Je vraag opent Analyses. Het gesprek en je concept blijven in Mail.</p>
+          <app-ask-erp variant="phone" />
+        </details>
       }
+      <p class="mcs__rule">Gesprek · {{ bar().targetSubject()?.subject || '(geen onderwerp)' }}</p>
+      @if (chosenTask() === 'SUMMARY') {
+        <p class="mcs__notice">Bij ‘Samenvatten’ verwerkt Claude de e-mails in dit gesprek. Controleer het resultaat voordat je het deelt.</p>
+      } @else {
+        @if (languageShown()) {
+          <div class="mcs__group" role="radiogroup" aria-label="Taal">
+            <span class="mcs__label" aria-hidden="true">Taal</span>
+            <div class="mcs__chips">
+              @for (option of languageOptions(); track option.id) {
+                @if (option.id === 'OTHER') {
+                  <!-- Andere…: the device's own list (a picker on touch), so the sheet keeps its size. -->
+                  <label class="mu-chip mcs__other" [attr.aria-pressed]="chosenLanguage() === 'OTHER'">{{ option.label }}
+                    <select aria-label="Andere taal" (change)="pickOther($any($event.target).value)">
+                      <option value="" [selected]="!code() || chosenLanguage() !== 'OTHER'" disabled>Andere taal</option>
+                      @for (entry of otherList(); track entry.code) { <option [value]="entry.code" [selected]="chosenLanguage() === 'OTHER' && entry.code === code()">{{ entry.name }}</option> }
+                    </select></label>
+                } @else {
+                  <button class="mu-chip" type="button" role="radio" [attr.aria-pressed]="option.id === chosenLanguage()" [attr.aria-checked]="option.id === chosenLanguage()"
+                          (click)="pickLanguage(option.id)">{{ option.label }}</button>
+                }
+              }
+            </div>
+          </div>
+        }
+        @if (full()) {
+          <!-- (shown for every task: the popover keeps the size it was placed with) -->
+          <div class="mcs__group">
+            <span class="mcs__label">Mag gebruiken</span>
+            <!-- Nothing to use (no ERP facts, no notes): a quiet "geen" in the switch's place, not a greyed switch that reads as "not allowed". -->
+            <div class="mcs__switches">
+              <label class="mcs__sw"><span>{{ group() === 'reply' ? 'Eerdere mails' : 'Hun laatste mail' }}</span>
+                <input type="checkbox" role="switch" [checked]="sw().useHistory" (change)="setSwitch('useHistory', $any($event.target).checked)" /></label>
+              @if (erpHidden()) {
+                <!-- A chat linked to no relation: nothing in the ERP to share, no row (ux2). -->
+              } @else if (erpHas()) {
+                <label class="mcs__sw"><span>ERP-gegevens@if (erpShared()?.length) {<small class="mcs__shared">{{ erpShared()!.join(' · ') }}</small>}</span>
+                  <input type="checkbox" role="switch" [checked]="sw().useErp" (change)="setSwitch('useErp', $any($event.target).checked)" /></label>
+              } @else {
+                <div class="mcs__sw is-off"><span>ERP-gegevens</span><i>geen</i></div>
+              }
+              @if (notesHas()) {
+                <label class="mcs__sw"><span>Interne notities</span>
+                  <input type="checkbox" role="switch" [checked]="sw().useNotes" (change)="setSwitch('useNotes', $any($event.target).checked)" /></label>
+              } @else {
+                <div class="mcs__sw is-off"><span>Interne notities</span><i>geen</i></div>
+              }
+            </div>
+          </div>
+          <div class="mcs__group mcs__group--row" role="radiogroup" aria-label="Aanspreken">
+            <span class="mcs__label" aria-hidden="true">Aanspreken</span>
+            <div class="mcs__seg">
+              <button type="button" role="radio" [attr.aria-pressed]="formal()" [attr.aria-checked]="formal()" (click)="formal.set(true)">u</button>
+              <button type="button" role="radio" [attr.aria-pressed]="!formal()" [attr.aria-checked]="!formal()" (click)="formal.set(false)">je</button>
+            </div>
+          </div>
+        }
+        @if (!hasText()) {
+          @if (roomy) {
+            <!-- The open Duo (ux2): the card in the middle has room for a few lines; Enter writes, Shift+Enter is a new line. -->
+            <textarea class="mcs__hint mcs__hint--big" rows="4" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
+                      [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="enterHint($any($event))"></textarea>
+          } @else {
+            <input class="mcs__hint" type="text" maxlength="400" autocomplete="off" placeholder="Wat moet erin?" aria-label="Wat moet erin?"
+                   [value]="hint()" (input)="hint.set($any($event.target).value)" (keydown.enter)="write()" />
+          }
+        }
+      }
+      @if (error()) { <p role="alert" tabindex="-1" class="mcs__error">{{ error() }}</p> }
+      <div class="mcs__foot">
+        <p class="mcs__rule">Controleer de tekst vóór je hem invoegt.</p>
+        <button class="mu-btn mu-btn--accent mcs__go" type="button" [disabled]="!ready()" (click)="write()">
+          <app-mail-icon name="sparkle" [size]="18" />{{ chosenTask() === 'SUMMARY' ? 'Samenvatten' : 'Voorbeeld' }}</button>
+      </div>
     }
-    <div class="mcs__foot">
-      <p class="mcs__rule">Verzint geen prijzen of data; open plekken staan tussen [ ].</p>
-      <button class="mu-btn mu-btn--accent mcs__go" type="button" [disabled]="!ready()" (click)="write()">
-        <app-mail-icon name="sparkle" [size]="18" />Schrijven</button>
-    </div>
   `,
   host: { class: 'mcs' },
 })
@@ -191,7 +237,26 @@ export class ClaudeSheet {
 
   /** The server's choices for this conversation (capability `ai-options`), asked by the bar before it opened this. */
   readonly options = computed<AiOptions | null>(() => (this.full() ? this.bar().claudeOptions() : null));
-  readonly task$ = signal<AiTask | null>(null);
+  private readonly auth = inject(Auth);
+  readonly staff = computed(() => this.auth.user()?.roles.includes('admin') === true);
+  readonly status = inject(ErpAiStatus);
+  private readonly crm = inject(CrmApi);
+  private readonly api = inject(AiApi);
+  private readonly chats = inject(ChatApi);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroy = inject(DestroyRef);
+  private generation = 0;
+  readonly loading = signal(false);
+  readonly preview = signal<ClaudePreview | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly stale = computed(() => {
+    const result = this.preview();
+    const bar = this.bar();
+    return !result || !bar.ai() || bar.targetSubject()?.threadId !== result.threadId
+      || bar.body() !== result.original || bar.claudeUser() !== result.owner || bar.detail().chat.key !== result.key;
+  });
+  readonly task$ = signal<Action | null>(null);
   readonly language = signal<AiLanguage>('MAIL');
   readonly code = signal<string | null>(null);
   readonly formal = signal(true);
@@ -208,13 +273,13 @@ export class ClaudeSheet {
   /** Wat: an empty field writes an answer; with text, the text can be reworked (round 9's server: an answer, or Vertalen). */
   readonly tasks = computed(() => {
     const answer = this.bar().canAnswer();
-    if (!this.hasText()) return TASKS.filter((task) => task.id === 'REPLY');
+    if (!this.hasText()) return TASKS.filter((task) => (task.id === 'REPLY' && answer) || task.id === 'SUMMARY');
     /* Round 9's server: an answer, or the field's own translation into a language other than Dutch that is known. */
     const foreign = [this.mailCode(), this.customerCode()].some((code) => !!code && code !== 'nl');
-    const offered = this.full() ? TASKS : TASKS.filter((task) => (task.id === 'TRANSLATE' && foreign) || task.id === 'REPLY');
+    const offered = this.full() ? TASKS : TASKS.filter((task) => (task.id === 'TRANSLATE' && foreign) || task.id === 'REPLY' || task.id === 'SUMMARY');
     return offered.filter((task) => task.id !== 'REPLY' || answer);
   });
-  readonly chosenTask = computed<AiTask>(() => {
+  readonly chosenTask = computed<Action>(() => {
     const tasks = this.tasks();
     const chosen = this.task$();
     if (chosen && tasks.some((task) => task.id === chosen)) return chosen;
@@ -264,6 +329,8 @@ export class ClaudeSheet {
   readonly notesHas = computed(() => this.options()?.hasNotes !== false);
   /** Schrijven: a picked language must be named; a translation needs a language the client knows, and not Dutch. */
   readonly ready = computed(() => {
+    if (!this.bar().ai() || !this.bar().targetSubject() || this.loading()) return false;
+    if (this.chosenTask() === 'SUMMARY') return true;
     if (this.chosenLanguage() === 'OTHER' && !this.code()) return false;
     if (this.chosenTask() === 'TRANSLATE') return !!this.languageCode() && this.languageCode() !== 'nl';
     return true;
@@ -278,9 +345,9 @@ export class ClaudeSheet {
   constructor() {
     /* With a pointer and an empty field the notes line takes the cursor (Enter writes); on touch no keyboard comes up by itself. */
     const layout = inject(MailLayout);
-    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    if (this.staff()) void this.status.check();
     afterNextRender(() => {
-      if (layout.pointer()) host.nativeElement.querySelector<HTMLElement>('.mcs__hint')?.focus({ preventScroll: true });
+      if (layout.pointer()) this.host.nativeElement.querySelector<HTMLElement>('.mcs__hint')?.focus({ preventScroll: true });
     });
     effect(() => {
       const user = this.bar().claudeUser();
@@ -311,20 +378,91 @@ export class ClaudeSheet {
     this.language.set('OTHER');
   }
 
-  /** Schrijven: the choice is remembered (Taal, switches, Aanspreken) and handed to the bar, which closes the sheet. */
-  write(): void {
-    if (!this.ready()) return;
-    const language = this.chosenLanguage();
-    const sw = this.sw();
-    const choice: ClaudeChoice = {
-      task: this.chosenTask(), language, code: this.languageCode(), formal: this.formal(),
-      useHistory: sw.useHistory, useErp: sw.useErp && this.erpHas(), useNotes: sw.useNotes && this.notesHas(), hint: this.hasText() ? '' : this.hint().trim(),
-    };
-    const all = this.switches();
-    /* A translation's target is not the language to write in next time (fix round): Vertalen keeps the remembered one. */
-    const kept = choice.task === 'TRANSLATE' ? this.stored() : { language, code: language === 'OTHER' ? this.code() : null };
-    this.remember({ language: kept.language, code: kept.code, formal: this.formal(), reply: all.reply, text2: all.text, translate: all.translate });
-    this.bar().claudeWrite(choice);
+  reset(): void {
+    this.generation++;
+    this.loading.set(false);
+    this.preview.set(null);
+    this.error.set(null);
+    this.focus('.mcs__chips button[aria-pressed="true"]');
+  }
+
+  private focus(selector: string): void {
+    afterNextRender(() => {
+      const element = this.host.nativeElement;
+      const body = element.closest('.mx-sheet__body');
+      if (body) body.scrollTop = 0;
+      element.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  /** No generated text reaches the composer until the author accepts the preview. */
+  async write(): Promise<void> {
+    const bar = this.bar();
+    const subject = bar.targetSubject();
+    if (!subject || !this.ready() || this.preview()) return;
+    const generation = ++this.generation;
+    const action = this.chosenTask();
+    const original = bar.body();
+    const text = original.trim();
+    const key = bar.detail().chat.key;
+    const threadId = subject.threadId;
+    const owner = bar.claudeUser();
+    const context = ['Gekozen context · ' + (subject.subject || '(geen onderwerp)')];
+    this.error.set(null);
+    this.loading.set(true);
+    this.focus('.mcs__pending');
+    try {
+      let result: CrmAiDraft;
+      if (action === 'SUMMARY') {
+        result = { ...await this.crm.aiSummary(threadId), language: null, dutch: null };
+      } else {
+        const language = this.chosenLanguage();
+        const code = this.languageCode();
+        const sw = this.sw();
+        const all = this.switches();
+        const kept = action === 'TRANSLATE' ? this.stored() : { language, code: language === 'OTHER' ? this.code() : null };
+        this.remember({ language: kept.language, code: kept.code, formal: this.formal(), reply: all.reply, text2: all.text, translate: all.translate });
+        if (text) context.push('Eigen concept');
+        if (action === 'TRANSLATE' && !this.full() && code) {
+          result = { ...await this.chats.translateText({ text: original, to: code, key }, () => {}), dutch: null };
+        } else {
+          const request: AiDraftRequest = action === 'REPLY' ? { hint: text || this.hint().trim() } : { text };
+          if (this.full()) {
+            request.task = action;
+            request.language = language;
+            if (code) request.languageCode = code;
+            request.formal = this.formal();
+            request.useHistory = sw.useHistory;
+            request.useErp = sw.useErp && this.erpHas();
+            request.useNotes = sw.useNotes && this.notesHas();
+            if (request.useHistory) context.push(action === 'REPLY' ? 'Eerdere mails' : 'Hun laatste mail');
+            if (request.useErp) context.push(...(this.erpShared() ?? ['ERP-gegevens']));
+            if (request.useNotes) context.push('Interne notities');
+          }
+          result = await this.api.draft(threadId, request);
+        }
+      }
+      if (generation !== this.generation || this.destroy.destroyed) return;
+      if (!bar.ai() || bar.claudeUser() !== owner || bar.detail().chat.key !== key || bar.targetSubject()?.threadId !== threadId) {
+        this.error.set('Je toegang of het gesprek is gewijzigd. Open de schrijfhulp opnieuw.');
+        return;
+      }
+      if (!result.text?.trim()) {
+        this.error.set('Geen tekst ontvangen. Probeer het opnieuw.');
+        return;
+      }
+      this.preview.set({ ...result, context: context.join(' · '), threadId, key, owner, original, action });
+      this.focus('.mcs__preview h3');
+    } catch (failure) {
+      if (generation === this.generation && !this.destroy.destroyed) {
+        this.error.set(messageOf(failure, 'Claude kon geen tekst maken. Probeer het opnieuw.'));
+      }
+    } finally {
+      if (generation === this.generation && !this.destroy.destroyed) {
+        this.loading.set(false);
+        if (this.error()) this.focus('.mcs__error');
+      }
+    }
   }
 
   private read(user: string | null): void {

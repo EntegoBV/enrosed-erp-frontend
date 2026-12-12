@@ -32,7 +32,7 @@ import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
 import { ChatScroller } from './chat/chat-scroller';
 import { MailMedia } from './chat/mail-media';
-import { bareSubject, buildThread, itemsOf, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
+import { bareSubject, buildThread, documentHint, itemsOf, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { ChatCache } from './data/chat-cache';
@@ -1362,11 +1362,12 @@ export class InboxChat {
     return middleCut(name, most);
   }
 
-  /** "PDF · 184 kB". */
+  /** A file name is a hint, never a link to a record or evidence of its status. */
   fileMeta(file: InboxAttachment): string {
     const dot = file.fileName.lastIndexOf('.');
     const type = dot > 0 ? file.fileName.slice(dot + 1, dot + 5).toUpperCase() : (file.mimeType.split('/')[1] ?? '').slice(0, 4).toUpperCase();
-    return [type, formatBytes(file.sizeBytes)].filter(Boolean).join(' · ');
+    const hint = this.isPdf(file) ? documentHint(file.fileName) : null;
+    return [hint, type, formatBytes(file.sizeBytes)].filter(Boolean).join(' · ');
   }
 
   isPdf(file: InboxAttachment): boolean {

@@ -49,11 +49,23 @@ app-inbox-chat .mb__files .mb__file { margin-bottom: 0; }
 app-inbox-chat .mb__file-mark { display: grid; place-items: center; flex: none; width: var(--em-sz-doc-icon); height: var(--em-sz-doc-icon); border-radius: 8px;
   background: var(--em-c-surface); color: var(--em-c-ink2); }
 app-inbox-chat .mb__file-mark.is-pdf { color: var(--em-c-danger); }
-app-inbox-chat .mb__file-text { display: grid; flex: 1; min-width: 0; }
+app-inbox-chat .mb__file-text { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
 app-inbox-chat .mb__file-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
 app-inbox-chat .mb__file-text small { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); }
 app-inbox-chat .mb--ours .mb__file-text small { color: var(--em-c-meta-ours); }
-app-inbox-chat .mb__file-get { flex: none; color: var(--em-c-ink2); opacity: 0; transition: opacity var(--em-t-quick) var(--em-ease); }
+app-inbox-chat .mb__file-get { flex: none; color: var(--em-c-ink2); opacity: .8; transition: opacity var(--em-t-quick) var(--em-ease); }
+app-inbox-chat .mb__file:focus-visible { outline: 2px solid var(--em-c-accent-deep); outline-offset: -2px; }
+app-inbox-chat .mb__file--doc { box-shadow: inset 3px 0 var(--em-c-accent); padding-block: 8px; }
+app-inbox-chat .mb__file--doc .mb__file-mark { color: var(--em-c-accent-deep); }
+app-inbox-chat .mb__file--doc .mb__file-text b { display: block; overflow: visible; }
+app-inbox-chat .mb__file--doc .mb__doc-facts { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: var(--em-fs-caption); line-height: var(--em-lh-caption); font-variant-numeric: tabular-nums; }
+app-inbox-chat .mb__file--doc .mb__doc-open { display: flex; align-items: center; gap: 2px; color: var(--em-c-accent-deep); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+@media (hover: hover) {
+  app-inbox-chat .mb__file--doc:hover .mb__doc-open { text-decoration: underline; }
+  /* The bubble's menu button floats over the top corner on hover and keyboard focus. */
+  app-inbox-chat .mb__box > .mb__file--doc:first-child { padding-right: 32px; }
+  app-inbox-chat .mb__box > .mb__files:first-child li:first-child .mb__file-get { align-self: flex-end; }
+}
 
 app-inbox-chat .mb.has-photos > .mb__box { width: calc(var(--em-sz-media-grid) + 2 * var(--em-sz-bubble-inset)); }
 app-inbox-chat .mb.has-photos:has(.mb__photos[data-n='1']) > .mb__box { width: calc(var(--em-sz-photo-max) + 2 * var(--em-sz-bubble-inset)); }
