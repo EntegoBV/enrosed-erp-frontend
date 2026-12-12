@@ -121,7 +121,7 @@ export interface PageHeaderParent {
     <header class="appbar" #bar [class.appbar--crumb]="!!crumb()" [class.appbar--large]="largeShown()"
             [class.appbar--condensed]="condensed() || compactTitle()" [class.appbar--two]="inlineTitle() && !!subtitle()"
             [class.appbar--tight]="!desktop.active() && fold() === 'none'">
-      @if (backControl(); as control) {
+      @if (!hidePhoneBack() && backControl(); as control) {
         @if (control.text) {
           <button class="appbar__back ios-capsule ios-back" type="button" [attr.aria-label]="control.aria" (click)="back()">
             <app-icon name="chevron-left" [size]="22" />{{ control.text }}
@@ -217,6 +217,8 @@ export class PageHeader {
    * what renders.
    */
   readonly showBack = input(false);
+  /** A separate control can still use back() with this same history and fallback. */
+  readonly hidePhoneBack = input(false);
   /** Where the phone back control goes when there is no previous screen; also names it ("‹ Meer"). */
   readonly backTo = input<string | null>(null);
   /**

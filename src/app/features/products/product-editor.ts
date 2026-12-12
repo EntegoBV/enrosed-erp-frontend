@@ -30,6 +30,8 @@ import { stockCellEdit, type BookingKind } from './stock-booking';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { HostPage, HostStickyBand, menuRows } from '../../shared/host-page';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { HybridActions } from '../../shared/hybrid-actions';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { Icon } from '../../shared/icon';
 import { autoCartonWeightKg, autoPiecesPerCarton } from './carton-auto';
@@ -105,22 +107,33 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
   imports: [KgPipe, 
     FormsModule, PageHeader, PhotoManager, ProductPhotosPanel, ProductPublicationEditor, ProductSupplierAgreementEditor,
     ProductVariantGroup, ProductFamilySharedFieldsSheet, Sheet, EurPipe, NumPipe, CbmPipe,
-    DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
+    DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, HybridActions, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
     Skeleton, StockBookingSheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, ProductSupplierList, HostPage, HostStickyBand],
   template: `
     @if (!desktop.active()) {
+      @let hybridReady = hybrid() && editorReady();
       <header class="product-mobile-header" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
-        <!-- A long name gets the room: the back capsule folds to the kit's circle (foundation rule B10). -->
-        <a class="product-mobile-back" [class.ios-capsule]="!phoneBackCompact()" [class.ios-circle]="phoneBackCompact()"
-           [routerLink]="!isNew() && editorReady() ? ['/products', draft().id] : ['/products']"
-           [attr.aria-label]="!isNew() && editorReady() ? 'Terug naar product' : 'Terug naar Producten'"><app-icon name="chevron-left" [size]="18" />@if (!phoneBackCompact()) {<span>{{ !isNew() && editorReady() ? 'Product' : 'Producten' }}</span>}</a>
-        <div class="product-mobile-title"><h1 [title]="draft().name">{{ editorReady() ? (draft().name || 'Nieuw product') : 'Product laden…' }}</h1>@if (!isNew() || draft().name) {<span>{{ isNew() ? 'Nieuw product' : 'Bewerken' }}</span>}</div>
-        @if (editorReady() && !isNew()) {
-          <button class="product-mobile-actions ios-capsule" type="button" aria-haspopup="dialog"
-                  [attr.aria-expanded]="!!toolbarMenu()" [disabled]="toolbarBusy()"
-                  (click)="openToolbarMenu($event)">Acties</button>
-        } @else {
-          <span class="product-mobile-actions" aria-hidden="true"></span>
+        @if (!hybridReady) {
+          <a class="product-mobile-back" [class.ios-capsule]="!phoneBackCompact()" [class.ios-circle]="phoneBackCompact()"
+             [routerLink]="mobileBackRoute()"
+             [attr.aria-label]="!isNew() && editorReady() ? 'Terug naar product' : 'Terug naar Producten'"><app-icon name="chevron-left" [size]="18" />@if (!phoneBackCompact()) {<span>{{ !isNew() && editorReady() ? 'Product' : 'Producten' }}</span>}</a>
+        }
+        <div class="product-mobile-title" [style.grid-column]="hybridReady ? '1 / -1' : null">
+          <h1 [title]="draft().name">{{ editorReady() ? (draft().name || 'Nieuw product') : 'Product laden…' }}</h1>
+          @if (hybridReady) {
+            <span role="status">{{ isNew() ? (draft().name ? 'Nieuw product · ' : '') : 'Bewerken · ' }}{{ hybridStatus() }}</span>
+          } @else if (!isNew() || draft().name) {
+            <span>{{ isNew() ? 'Nieuw product' : 'Bewerken' }}</span>
+          }
+        </div>
+        @if (!hybridReady) {
+          @if (editorReady() && !isNew()) {
+            <button class="product-mobile-actions ios-capsule" type="button" aria-haspopup="dialog"
+                    [attr.aria-expanded]="!!toolbarMenu()" [disabled]="toolbarBusy()"
+                    (click)="openToolbarMenu($event)">Acties</button>
+          } @else {
+            <span class="product-mobile-actions" aria-hidden="true"></span>
+          }
         }
       </header>
     }
@@ -200,7 +213,8 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     </header>
 
     @if (toolbarMenu(); as anchor) {
-      <app-context-menu title="Productacties" [items]="toolbarMenuItems()" [anchor]="anchor"
+      <app-context-menu title="Productacties" [items]="toolbarMenuItems()" [anchor]="anchor === 'sheet' ? null : anchor"
+                        [variant]="anchor === 'sheet' ? 'ios' : 'default'"
                         (pick)="pickToolbarAction($event)" (closed)="closeToolbarMenu()" />
     }
 
@@ -1457,21 +1471,23 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     </div>
 
     @if (!desktop.active()) {
-      <nav class="erp-workspace__mobile-actions product-editor-dock"
-           aria-label="Product opslaan">
-        @if (dockPhotoNote()) {
-          <!-- Photos are saved the moment they change: on this tab the dock says so instead of "Alles opgeslagen". -->
-          <span class="product-editor-dock__context product-editor-dock__photos" role="status"><strong>Foto’s worden meteen bewaard</strong><small>Hier hoef je niet op te slaan</small></span>
-        } @else {
-          <span class="product-editor-dock__context" role="status"><strong>{{ saveBusy() ? saveActionLabel() : workspaceDirty() ? 'Wijzigingen klaar' : channelPrices()?.dirty() ? 'TICA-prijs apart opslaan' : 'Alles opgeslagen' }}</strong><small>{{ saveBusy() ? 'Even geduld' : workspaceDirty() ? 'Bewaar deze productvariant' : channelPrices()?.dirty() ? 'Gebruik de knop bij de TICA-prijs' : 'Je kunt verder bewerken' }}</small></span>
-        }
-        <button class="btn product-editor-dock__save" type="button"
-                [class.btn--primary]="workspaceDirty()"
-                [class.erp-workspace__primary--dirty]="workspaceDirty()"
-                [disabled]="saveBusy() || !workspaceDirty()" (click)="save()">
-          <span class="product-save-check" aria-hidden="true">✓</span>{{ saveBusy() ? 'Opslaan…' : (isNew() ? 'Aanmaken' : 'Opslaan') }}
-        </button>
-      </nav>
+      @if (hybrid()) {
+        <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
+                            [attention]="workspaceDirty() || !!saveError()" (pick)="pickHybrid($event)" />
+      } @else {
+        <nav class="erp-workspace__mobile-actions product-editor-dock" aria-label="Product opslaan">
+          <span class="product-editor-dock__context" [class.product-editor-dock__photos]="dockPhotoNote()" role="status">
+            <strong>{{ mobileSaveStatus() }}</strong>
+            <small>{{ dockPhotoNote() ? 'Hier hoef je niet op te slaan' : saveBusy() ? 'Even geduld' : workspaceDirty() ? 'Bewaar deze productvariant' : channelPrices()?.dirty() ? 'Gebruik de knop bij de TICA-prijs' : 'Je kunt verder bewerken' }}</small>
+          </span>
+          <button class="btn product-editor-dock__save" type="button"
+                  [class.btn--primary]="workspaceDirty()"
+                  [class.erp-workspace__primary--dirty]="workspaceDirty()"
+                  [disabled]="mobileSave().disabled" (click)="save()">
+            <span class="product-save-check" aria-hidden="true">✓</span>{{ mobileSave().label }}
+          </button>
+        </nav>
+      }
       @if (mobileSectionsOpen()) {
         <app-sheet title="Productonderdelen" (closed)="mobileSectionsOpen.set(false)">
           <div body class="product-section-sheet"><p>Kies wat je wilt aanpassen.</p><div class="product-section-choices">
@@ -2045,7 +2061,34 @@ export class ProductEditor implements OnDestroy {
     if (item) this.pickToolbarAction(item);
   }
 
-  readonly toolbarMenu = signal<MenuPoint | null>(null);
+  readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly mobileBackRoute = computed(() => !this.isNew() && this.editorReady() ? ['/products', this.draft().id] : ['/products']);
+  readonly mobileSaveStatus = computed(() => this.dockPhotoNote() ? 'Foto’s worden meteen bewaard'
+    : this.saveBusy() ? this.saveActionLabel() : this.workspaceDirty() ? 'Wijzigingen klaar'
+    : this.channelPrices()?.dirty() ? 'TICA-prijs apart opslaan' : 'Alles opgeslagen');
+  readonly hybridStatus = computed(() => !this.saveBusy() && this.saveError() ? 'Opslaan niet voltooid'
+    : this.isNew() && !this.workspaceDirty() && !this.saveBusy() ? 'Vul de gegevens in' : this.mobileSaveStatus());
+  readonly mobileSave = computed<ContextMenuItem>(() => ({
+    id: 'save', label: this.saveBusy() ? 'Opslaan…' : this.isNew() ? 'Aanmaken' : 'Opslaan',
+    iconName: this.isNew() ? 'plus' : 'check', disabled: this.saveBusy() || !this.workspaceDirty(),
+  }));
+  readonly hybridItems = computed<ContextMenuItem[]>(() => [
+    { id: 'back', label: this.isNew() ? 'Terug naar Producten' : 'Terug naar product', iconName: 'chevron-left' },
+    this.mobileSave(),
+    ...(this.isNew() ? [] : [{ id: 'more', label: 'Acties', iconName: 'more', disabled: this.toolbarBusy() }]),
+  ]);
+  pickHybrid(item: ContextMenuItem): void {
+    if (!this.hybrid() || !this.editorReady() || !this.hybridItems().some(row => row.id === item.id && !row.disabled)) return;
+    if (item.id === 'back') void this.router.navigate(this.mobileBackRoute());
+    else if (item.id === 'save') void this.save();
+    else if (item.id === 'more') {
+      this.toolbarMenuTrigger = null;
+      this.toolbarMenuDesktop = false;
+      this.toolbarMenu.set('sheet');
+    }
+  }
+
+  readonly toolbarMenu = signal<MenuPoint | 'sheet' | null>(null);
   private toolbarMenuTrigger: HTMLElement | null = null;
   private toolbarMenuDesktop: boolean | null = null;
   readonly toolbarMenuItems = computed<ContextMenuItem[]>(() => {

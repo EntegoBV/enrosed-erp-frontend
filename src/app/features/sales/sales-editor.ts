@@ -63,6 +63,8 @@ import type { HostActionEvent, HostPageInput } from '../../core/platform/host-br
 import { HostStickyBand } from '../../shared/host-page';
 import type { HostAction, HostMenuItem } from '../../core/platform/host';
 import { PageHeader } from '../../shared/page-header';
+import type { ContextMenuItem } from '../../shared/context-menu';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { SalesCustomerPicker } from './sales-customer-picker';
 import { ProductPicker } from '../../shared/product-picker';
 import { DateField } from '../../shared/date-field';
@@ -139,11 +141,11 @@ function layoutKey(order: SalesOrder): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesCustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
-            EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill],
+            EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions],
   template: `
     @if (view(); as data) {
-      <app-page-header [title]="salesNumber(data.order)" [subtitle]="customerName()"
-                       [showBack]="true" [showBell]="false"
+      <app-page-header #editorHeader [title]="salesNumber(data.order)" [subtitle]="customerName()"
+                       [showBack]="true" [hidePhoneBack]="hybrid()" [showBell]="false"
                        [titleEditable]="mobileCommercialEditable() && !!data.order.number"
                        (titleChange)="patch({ number: $event })"
                        [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -155,42 +157,49 @@ function layoutKey(order: SalesOrder): string {
             <strong>{{ data.priced.totals.total | eur: (isPartnerDocument(data.order) ? 2 : 0) }}</strong>
           </div>
           }
-          <!-- One primary at a time: with unsaved changes the only next
-               step is saving; once saved, sending takes the spot. -->
-          @if (canEdit() && documentDirty() && !transportSaving()) {
-            <button class="btn btn--primary btn--sm quote-header-button" type="button"
-                    [disabled]="saving() || saveConflict()" (click)="save()">
-              {{ saving() ? 'Bezig…' : 'Opslaan' }}
-            </button>
-          }
-          <button class="btn btn--sm quote-header-button" type="button"
-                  (click)="openPdfSheet()">PDF</button>
-          @if (webOrderOpen()) {
-            <button class="btn btn--primary btn--sm quote-header-button" type="button"
-                    [disabled]="busy() || documentMutationBusy()" style="min-height:44px" (click)="openTake()">In verwerking nemen</button>
-          } @else if (canReopen(data)) {
-            <button class="btn btn--primary btn--sm quote-header-button" type="button"
-                    [disabled]="busy() || dirty() || documentMutationBusy()" style="min-height:44px" (click)="reopen()">Heropen</button>
-          } @else if (!isClaimDoc() && (data.order.status === 'CONCEPT'
-                     || data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN')) {
-            <button class="btn btn--sm quote-header-button quote-header-button--send" type="button"
-                    [class.quote-header-button--send-quiet]="dirty() || invoiceFirst(data)"
-                    [disabled]="sending()"
-                    [attr.aria-label]="sendChoice() ? sendLabel(data) : sendForApproval() ? 'Versturen ter goedkeuring' : data.order.sentAt ? 'Offerte opnieuw versturen' : 'Offerte versturen'"
-                    (click)="openSend()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4 22-7z"/>
-              </svg>
-              <span>{{ sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur' : 'Ter goedkeuring') : sendForApproval() ? 'Ter goedkeuring' : data.order.sentAt ? 'Opnieuw' : 'Verstuur' }}</span>
-            </button>
-          }
-          @if (canCancel()) {
-            <button class="btn btn--sm quote-header-button quote-header-button--desktop" type="button"
-                    [disabled]="busy()" (click)="openCancel()">{{ cancelLabel(data, 'Annuleren') }}</button>
+          @if (!hybrid()) {
+            <!-- One primary at a time: with unsaved changes the only next
+                 step is saving; once saved, sending takes the spot. -->
+            @if (showDocumentSave()) {
+              <button class="btn btn--primary btn--sm quote-header-button" type="button"
+                      [disabled]="saving() || saveConflict()" (click)="save()">
+                {{ saving() ? 'Bezig…' : 'Opslaan' }}
+              </button>
+            }
+            <button class="btn btn--sm quote-header-button" type="button"
+                    (click)="openPdfSheet()">PDF</button>
+            @if (webOrderOpen()) {
+              <button class="btn btn--primary btn--sm quote-header-button" type="button"
+                      [disabled]="busy() || documentMutationBusy()" style="min-height:44px" (click)="openTake()">In verwerking nemen</button>
+            } @else if (canReopen(data)) {
+              <button class="btn btn--primary btn--sm quote-header-button" type="button"
+                      [disabled]="busy() || dirty() || documentMutationBusy()" style="min-height:44px" (click)="reopen()">Heropen</button>
+            } @else if (showHeaderSend(data)) {
+              <button class="btn btn--sm quote-header-button quote-header-button--send" type="button"
+                      [class.quote-header-button--send-quiet]="dirty() || invoiceFirst(data)"
+                      [disabled]="sending()"
+                      [attr.aria-label]="sendChoice() ? sendLabel(data) : sendForApproval() ? 'Versturen ter goedkeuring' : data.order.sentAt ? 'Offerte opnieuw versturen' : 'Offerte versturen'"
+                      (click)="openSend()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4 22-7z"/>
+                </svg>
+                <span>{{ sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur' : 'Ter goedkeuring') : sendForApproval() ? 'Ter goedkeuring' : data.order.sentAt ? 'Opnieuw' : 'Verstuur' }}</span>
+              </button>
+            }
+            @if (canCancel()) {
+              <button class="btn btn--sm quote-header-button quote-header-button--desktop" type="button"
+                      [disabled]="busy()" (click)="openCancel()">{{ cancelLabel(data, 'Annuleren') }}</button>
+            }
           }
         </div>
       </app-page-header>
+
+      @if (hybrid()) {
+        <app-hybrid-actions [items]="hybridActions()" primary="save" [title]="salesNumber(data.order)"
+                            [attention]="showDocumentSave() || !!saveError()"
+                            (pick)="pickHybridAction($event, editorHeader)" />
+      }
 
       <main class="content sales-page erp-workspace erp-workspace--edit erp-workspace--sales">
         <!-- A compact cockpit: status, readiness and commercial scale are
@@ -1541,10 +1550,12 @@ function layoutKey(order: SalesOrder): string {
               <strong>{{ phoneStepLabels[phoneStep()] }}</strong>
             </span>
           }
-          @if (canEdit() && documentDirty() && !transportSaving()) {
-            <button class="btn btn--primary sales-mobile-dock__save" type="button" [disabled]="saving() || saveConflict()" (click)="save()">
-              {{ saving() ? 'Opslaan…' : 'Opslaan' }}
-            </button>
+          @if (showDocumentSave()) {
+            @if (!hybrid()) {
+              <button class="btn btn--primary sales-mobile-dock__save" type="button" [disabled]="saving() || saveConflict()" (click)="save()">
+                {{ saving() ? 'Opslaan…' : 'Opslaan' }}
+              </button>
+            }
           } @else if (transportQueued() || transportSaving()) {
             <span class="tiny muted" role="status">{{ saveError() ? 'Niet opgeslagen' : 'Opslaan…' }}</span>
           }
@@ -1559,8 +1570,10 @@ function layoutKey(order: SalesOrder): string {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="busy() || documentMutationBusy()" (click)="openTake()">In verwerking nemen</button>
           } @else if (webOrderCancelled()) {
-            <button class="btn btn--primary sales-mobile-dock__primary" type="button"
-                    (click)="openPdfSheet()">PDF bekijken</button>
+            @if (!hybrid()) {
+              <button class="btn btn--primary sales-mobile-dock__primary" type="button"
+                      (click)="openPdfSheet()">PDF bekijken</button>
+            }
           } @else if (!dirty() && pendingRevision()) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     (click)="focusPendingRevision()">Wijziging beoordelen</button>
@@ -1593,7 +1606,7 @@ function layoutKey(order: SalesOrder): string {
           } @else if (!dirty() && isCreditNoteDoc() && data.order.status === 'CONCEPT') {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="busy() || documentMutationBusy()" (click)="issueCreditNote(true)">Uitreiken</button>
-          } @else if (!dirty() && isClaimDoc()) {
+          } @else if (!hybrid() && !dirty() && isClaimDoc()) {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     (click)="openPdfSheet()">PDF bekijken</button>
           }
@@ -3024,7 +3037,9 @@ export class SalesEditor {
 
   /* ---- the phone walks the order as a stepper, ending on the overview ---- */
   readonly desktop = inject(DesktopViewport);
-  readonly closedDuo = inject(DuoCanvas).closed;
+  private readonly canvas = inject(DuoCanvas);
+  readonly closedDuo = this.canvas.closed;
+  readonly hybrid = this.canvas.hybrid;
   // Keep the selected section mounted through a fold. Only the closed Duo
   // needs continuous scrolling through the steps on the phone.
   readonly continuousForm = computed(() => this.desktop.active() || this.closedDuo());
@@ -3037,6 +3052,43 @@ export class SalesEditor {
   /** The rail's stops: Levering only on a document that delivers. */
   readonly workflowNav = computed(() => this.workflowSections.filter((item) => item.id !== 'quote-logistics' || !this.noDelivery()));
 
+  readonly showDocumentSave = computed(() => this.canEdit() && this.documentDirty() && !this.transportSaving());
+
+  showHeaderSend(data: SalesOrderView): boolean {
+    return !this.isClaimDoc() && ['CONCEPT', 'VERZONDEN', 'BEKEKEN'].includes(data.order.status);
+  }
+
+  /** Hybrid keeps the phone stepper, including its final preflight action.
+   * Move the header controls beside the form without repeating that action. */
+  readonly hybridActions = computed<ContextMenuItem[]>(() => {
+    const data = this.view();
+    if (!data) return [];
+    const items: ContextMenuItem[] = [{ id: 'back', label: 'Terug', iconName: 'chevron-left' }];
+    const primary = this.hostPage()?.primary;
+    if (primary?.id === 'save') {
+      items.push({ id: 'save', label: this.saving() ? 'Opslaan…' : 'Opslaan', iconName: 'check', disabled: primary.disabled });
+    }
+    items.push({ id: 'openPdfSheet', label: 'PDF', iconName: 'pdf' });
+    const finalAction = this.phoneStepAt() === this.phoneSteps().length - 1 ? primary?.id : null;
+    if (this.webOrderOpen()) {
+      if (finalAction !== 'openTake') items.push({ id: 'openTake', label: 'In verwerking nemen', iconName: 'inbox', disabled: this.busy() || this.documentMutationBusy() });
+    } else if (this.canReopen(data)) {
+      if (finalAction !== 'reopen') items.push({ id: 'reopen', label: 'Heropenen', iconName: 'restore', disabled: this.busy() || this.dirty() || this.documentMutationBusy() });
+    } else if (this.showHeaderSend(data) && finalAction !== 'openSend') {
+      items.push({ id: 'openSend', label: this.sendLabel(data), iconName: 'send', disabled: this.sending() });
+    }
+    if (this.canCancel()) items.push({
+      id: 'openCancel', label: this.cancelLabel(data), iconName: 'close', danger: true, disabled: this.busy(),
+    });
+    return items;
+  });
+
+  pickHybridAction(item: ContextMenuItem, header: PageHeader): void {
+    if (!this.hybridActions().some(action => action.id === item.id && !action.disabled)) return;
+    if (item.id === 'back') return header.back();
+    this.hostAction(item);
+  }
+
   /**
    * The native host's chrome: Opslaan while something is unsaved, else the dock's step primary (the same chain as
    * the phone dock, whose buttons the host hides), PDF, Annuleren in the menu; a dirty editor guards the back swipe.
@@ -3046,7 +3098,7 @@ export class SalesEditor {
     if (!data) return null;
     const dirty = this.dirty();
     let primary: HostAction | null = null;
-    if (this.canEdit() && this.documentDirty() && !this.transportSaving()) {
+    if (this.showDocumentSave()) {
       primary = { id: 'save', label: 'Opslaan', symbol: 'checkmark', disabled: this.saving() || this.saveConflict() };
     } else if (this.webOrderOpen()) {
       primary = { id: 'openTake', label: 'In verwerking nemen', disabled: this.busy() || this.documentMutationBusy() };
@@ -3081,7 +3133,7 @@ export class SalesEditor {
     };
   });
 
-  hostAction(event: HostActionEvent): void {
+  hostAction(event: Pick<HostActionEvent, 'id'>): void {
     const data = this.view();
     switch (event.id) {
       case 'save': void this.save(); break;

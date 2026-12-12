@@ -12,13 +12,15 @@ import { ClosedDuoLayout, DUO_WORKSPACES } from '../core/platform/closed-duo-lay
           <label>
             <span>{{ app.name }}</span>
             <select [attr.aria-label]="'Gesloten Duo · ' + app.name" [value]="layout.mode(app.key)"
-                    (change)="layout.set(app.key, option.value === 'iphone' ? 'iphone' : 'duo')" #option>
+                    (change)="layout.set(app.key, option.value)" #option>
               <option value="duo">Duo-indeling</option>
               <option value="iphone">Standaard iPhone</option>
+              <option value="hybrid">Hybride</option>
             </select>
           </label>
         }
-        <p>Alleen bij dichtgevouwen scherm. De Duo-indeling gebruikt de zijbalk.</p>
+        <p>Alleen bij dichtgevouwen scherm. Hybride combineert de iPhone-indeling met acties rechts.
+          Scrol omlaag om ze in te klappen en tik om ze weer te tonen.</p>
         @if (layout.temporary()) { <p role="status">Deze keuze geldt alleen voor deze sessie.</p> }
       </section>
     }

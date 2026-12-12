@@ -64,6 +64,7 @@ import { IosNav } from '../../shared/ios-nav';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { HybridActions } from '../../shared/hybrid-actions';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import type { HostAction } from '../../core/platform/host';
 import { menuRows } from '../../shared/host-page';
@@ -100,7 +101,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
             EurPipe, EurUpPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
-            IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
+            IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, HybridActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
@@ -114,16 +115,20 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         </ng-template>
         @let card = nextStepCard(readStep(), data.costing.lines.length, costsStaleNow().count, stockBatches()?.started === true);
         @let inlineStep = navigation.closed() ? readStep() : null;
-        <app-ios-nav #orderNav [title]="navigation.closed() && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug" (back)="goBack()"
+        <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="hybrid() ? null : ''" backAriaLabel="Terug" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          <span trail class="ios-glass-group">
-            <a class="ios-capsule mpo-edit" [routerLink]="['/purchasing', data.order.id, 'edit']"
-               [queryParams]="readStep() ? { tab: tabParam(activeTab()) } : editQuery()" aria-label="Bewerken" title="Bewerken">
-              <app-icon name="pencil" [size]="17" /><span>Bewerken</span>
-            </a>
-            <button class="ios-circle" type="button" aria-label="PDF downloaden" (click)="pdfOpen.set(true)"><app-icon name="pdf" [size]="19" /></button>
-            <button class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
-          </span>
+          <ng-container trail>
+            @if (!hybrid()) {
+              <span class="ios-glass-group">
+                <a class="ios-capsule mpo-edit" [routerLink]="['/purchasing', data.order.id, 'edit']"
+                   [queryParams]="readStep() ? { tab: tabParam(activeTab()) } : editQuery()" aria-label="Bewerken" title="Bewerken">
+                  <app-icon name="pencil" [size]="17" /><span>Bewerken</span>
+                </a>
+                <button class="ios-circle" type="button" aria-label="PDF downloaden" (click)="pdfOpen.set(true)"><app-icon name="pdf" [size]="19" /></button>
+                <button class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
+              </span>
+            }
+          </ng-container>
           <!-- The container at a glance: status, route, name, progress with its days and the two figures that matter. -->
           <section hero class="mpo-summary" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-title">
             <div class="mpo-summary__top">
@@ -279,23 +284,25 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   <p>{{ card.text }}</p>
                 </div>
               }
-              <div class="ios-group">
-                <a class="ios-cell" [routerLink]="['/purchasing', data.order.id, 'edit']" [queryParams]="editQuery()">
-                  <span class="ios-cell__body"><span class="ios-cell__title">{{ data.costing.lines.length ? 'Order bewerken' : 'Producten toevoegen' }}</span></span>
-                  <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                </a>
-                <button class="ios-cell" type="button" (click)="pdfOpen.set(true)">
-                  <span class="ios-cell__body"><span class="ios-cell__title">PDF downloaden</span></span>
-                  <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
-                </button>
-                <!-- A partner container makes its advance invoices in the partner panel on this tab; the ⋯ menu keeps the entry too. -->
-                @if (!data.order.partnerCustomerId) {
-                  <button class="ios-cell" type="button" [disabled]="!quoteLinesOf(data).length" (click)="quoteOpen.set(true)">
-                    <span class="ios-cell__body"><span class="ios-cell__title">Verkoopofferte maken</span></span>
+              @if (!hybrid()) {
+                <div class="ios-group">
+                  <a class="ios-cell" [routerLink]="['/purchasing', data.order.id, 'edit']" [queryParams]="editQuery()">
+                    <span class="ios-cell__body"><span class="ios-cell__title">{{ data.costing.lines.length ? 'Order bewerken' : 'Producten toevoegen' }}</span></span>
+                    <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                  </a>
+                  <button class="ios-cell" type="button" (click)="pdfOpen.set(true)">
+                    <span class="ios-cell__body"><span class="ios-cell__title">PDF downloaden</span></span>
                     <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                   </button>
-                }
-              </div>
+                  <!-- A partner container makes its advance invoices in the partner panel on this tab; the ⋯ menu keeps the entry too. -->
+                  @if (!data.order.partnerCustomerId) {
+                    <button class="ios-cell" type="button" [disabled]="!quoteLinesOf(data).length" (click)="quoteOpen.set(true)">
+                      <span class="ios-cell__body"><span class="ios-cell__title">Verkoopofferte maken</span></span>
+                      <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                    </button>
+                  }
+                </div>
+              }
             </section>
 
             <section class="ios-section" aria-labelledby="mpo-order-title">
@@ -692,6 +699,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
       </div>
 
       <!-- Sheets and menus at host level: never inside the sticky nav, the tabs or a pane. -->
+      @if (hybrid()) {
+        <app-hybrid-actions title="Container" primary="edit" [items]="hybridItems()" (pick)="hostAction($event)" />
+      }
       @if (data.order.trackingReference) {
         <app-purchase-tracking [orderId]="data.order.id" [trackingReference]="data.order.trackingReference" (bill)="openBill()" />
       }
@@ -1726,6 +1736,13 @@ export class PurchaseView {
   readonly timelineOpen = signal(false);
   readonly stepInfoOpen = signal(false);
   private readonly canvas = inject(DuoCanvas);
+  readonly hybrid = this.canvas.hybrid;
+  readonly hybridItems = computed<ContextMenuItem[]>(() => [
+    { id: 'back', label: 'Terug', iconName: 'chevron-left' },
+    { id: 'edit', label: this.view()?.costing.lines.length ? 'Bewerken' : 'Producten toevoegen', iconName: 'pencil' },
+    { id: 'pdf', label: 'PDF downloaden', iconName: 'pdf' },
+    ...this.moreItems(),
+  ]);
   readonly moreItems = computed<ContextMenuItem[]>(() => {
     const data = this.view();
     if (!data) return [];
@@ -1773,11 +1790,12 @@ export class PurchaseView {
     };
   });
 
-  hostAction(event: HostActionEvent): void {
+  hostAction(event: HostActionEvent | ContextMenuItem): void {
     const data = this.view();
     if (!data) return;
     const step = this.readStep();
     switch (event.id) {
+      case 'back': this.goBack(); break;
       case 'edit':
         void this.routerNav.navigate(['/purchasing', data.order.id, 'edit'], { queryParams: step ? { tab: tabParam(this.activeTab()) } : this.editQuery() });
         break;

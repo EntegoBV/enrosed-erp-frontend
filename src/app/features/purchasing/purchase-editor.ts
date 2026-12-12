@@ -58,6 +58,7 @@ import { PurchaseSettleSheet } from './purchase-settle-sheet';
 import { PurchaseFirstInstalmentSheet } from './purchase-first-instalment-sheet';
 import { PurchaseArrivalSheet, arrivalText, orderArrival, orderDepartureDay } from './purchase-arrival-sheet';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { PurchasePaymentPlanSheet } from './purchase-payment-plan-sheet';
 import { PaymentProofPicker } from '../../shared/payment-proof-picker';
@@ -116,6 +117,7 @@ import { productSalesUnit } from '../products/product-sales-unit';
 import { latestOwnFreightQuote, purchaseFxDefaults, purchaseFxReference } from './purchase-price-context';
 import { landedRangeText, purchaseLineSections } from './purchase-product-line-groups';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { containerName } from './container-name';
 import {
   STEP_BUTTON, actionsMenu, costsSupersededCount, countWords, editNextStep, lineCount, linePriceText, orderNumberLocked, parseTab, paymentsDot, productsDot, replaceTabInUrl, rootSectionOf, statusLabel, statusTone, stepConfirm,
@@ -185,13 +187,13 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
-            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
+            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit">
         @let invalidCost = navigation.closed() && negativeExtra() && dirty();
         @let editTitle = navigation.closed() ? (invalidCost ? 'Kost onder nul' : 'Bewerken') : 'Container bewerken';
-        <app-ios-nav #editorNav [title]="nativeHost || (editorNav.condensed() && !invalidCost) ? containerName(data.order) : editTitle" [customLarge]="true" backLabel="" backAriaLabel="Terug naar de container" (back)="goBack()"
+        <app-ios-nav #editorNav [title]="nativeHost || (editorNav.condensed() && !invalidCost) ? containerName(data.order) : editTitle" [customLarge]="true" [backLabel]="hybrid() ? null : ''" backAriaLabel="Terug naar de container" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <ng-container trail>
             @if (navigation.closed()) {
@@ -203,9 +205,11 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <span class="mpo-saved" role="status">@if (saving()) { Opslaan… } @else { <span aria-hidden="true">✓</span> Opgeslagen }</span>
               }
             }
+            @if (!hybrid()) {
+              <button class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
+                      (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
+            }
           </ng-container>
-          <button trail class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
-                  (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
           <!-- As the product editor: what is being edited, its status, and two figures that open their tab. -->
           <section hero class="mpo-summary mpo-summary--edit" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-edit-title">
             <div class="mpo-summary__top">
@@ -937,9 +941,9 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <strong>Alles opgeslagen</strong>@if (nativeHost) { <small>Je kunt verder bewerken</small> }
               }
             </span>
-            @if (dirty()) {
+            @if (dirty() && !hybrid()) {
               <button class="btn btn--primary mpo-savebar__btn" type="button" [disabled]="saving() || negativeExtra()" (click)="save()"><span aria-hidden="true">✓</span> Opslaan</button>
-            } @else if (editStep(); as step) {
+            } @else if (!dirty() && editStep(); as step) {
               <button class="btn btn--primary mpo-savebar__btn" type="button" (click)="runEditStep(step)">{{ editStepLabel(step) }}</button>
             }
           }
@@ -947,6 +951,9 @@ function storedQuantityUnit(): 'piece' | 'carton' {
       </div>
 
       <!-- The phone's own sheets, at host level: never inside the sticky nav, the tabs or a pane. -->
+      @if (hybrid()) {
+        <app-hybrid-actions title="Acties" primary="save" [limit]="3" [items]="hybridItems()" [attention]="dirty() || saving()" (pick)="hostAction($event)" />
+      }
       @if (actionsOpen()) {
         <app-context-menu title="Acties" variant="ios" cancelLabel="Annuleren" [items]="actionsMenuItems()" (pick)="pickAction($event)" (closed)="actionsOpen.set(false)" />
       }
@@ -1672,7 +1679,8 @@ export class PurchaseEditor {
     };
   });
 
-  hostAction(event: HostActionEvent): void {
+  hostAction(event: HostActionEvent | ContextMenuItem): void {
+    if (event.id === 'back') { this.goBack(); return; }
     if (event.id === 'save') { void this.save(); return; }
     if (event.id === 'editStep') { const step = this.editStep(); if (step) this.runEditStep(step); return; }
     const item = this.actionsMenuItems().find((candidate) => candidate.id === event.id);
@@ -1689,6 +1697,23 @@ export class PurchaseEditor {
       costsApplied: this.costsApplied(), staleCount: this.costsStaleCount(), partner: data.order.partnerCustomerId != null, canQuote: this.quoteLines().length > 0,
       dirty: this.dirty(), saving: this.saving(), booking: this.booking(), deleting: this.deletingOrder(), stepBackBusy: this.stepBackBusy(),
     });
+  });
+
+  readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly hybridItems = computed<ContextMenuItem[]>(() => {
+    const actions = this.actionsMenuItems();
+    const dock = this.dirty() ? null : this.editStep();
+    // Keep Save in a stable position while a field commits on blur. The
+    // full-text next step stays in the dock; never turn it into a bare icon.
+    return [
+      { id: 'back', label: 'Terug naar de container', iconName: 'chevron-left' },
+      { id: 'save', label: this.saving() ? 'Opslaan…' : 'Opslaan', iconName: 'tick',
+        disabled: !this.dirty() || this.saving() || this.negativeExtra() },
+      ...actions.filter(item => item.id === 'pdf'),
+      ...actions.filter(item => item.id !== 'pdf'
+        && !(item.id === 'next' && dock && dock === stepToward(this.nextStep()?.to))
+        && !(item.id === 'book' && dock === 'BIJBOEKEN')),
+    ];
   });
 
   pickAction(item: ContextMenuItem): void {

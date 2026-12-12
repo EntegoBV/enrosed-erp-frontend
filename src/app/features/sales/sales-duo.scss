@@ -10,6 +10,13 @@
     .sales-mobile-dock__next { background: var(--action); color: #fff; }
   }
 
+  :root[data-duo-hybrid] app-sales-view {
+    .sales-hero__identity { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+    .shero-number { display: inline-block; max-width: 100%; }
+    /* A document can have just one extra action, now on the floating bar. */
+    .manage-more:not(:has(.manage-actions > *)) { display: none; }
+  }
+
   :root[data-duo-closed] {
     /* The shell keeps the content out of the side inset (or its internal
        rail). Let only the hero paint into it, scrolling with the document.

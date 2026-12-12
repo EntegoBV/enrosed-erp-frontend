@@ -350,7 +350,7 @@ export class App {
        is on <html> before the rail reads it. */
     const duo = this.document.documentElement.hasAttribute('data-duo');
     if (duo) installHostStyles(this.document);
-    destroyRef.onDestroy(installDuoCanvas(this.document, duo, duo ? inject(ClosedDuoLayout).classic : undefined));
+    destroyRef.onDestroy(installDuoCanvas(this.document, duo, duo ? inject(ClosedDuoLayout).activeMode : undefined));
     /* The tab bar's place (bottom, or the iPhone Duo's side rail) is on <html> before the shell's first frame. */
     destroyRef.onDestroy(installNavRail(this.document));
   }

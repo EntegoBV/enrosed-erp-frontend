@@ -1,6 +1,7 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { HostBridge } from './host-bridge';
+import type { ClosedMode } from './closed-duo-layout';
 
 /**
  * The iPhone Duo's canvas (round 8, 2026-12-09): one place that knows the hinge and the pose, for the app's web view
@@ -67,6 +68,7 @@ export const typing = signal(false);
 const FIELD = 'textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit],[type=file],[type=color])';
 const compact = signal(false);
 const closed = signal(false);
+const hybrid = signal(false);
 /** The last press on the page while the pose is 'side': where (clientX) and when. */
 let press = { x: 0, at: 0 };
 
@@ -121,7 +123,7 @@ export function watchWindow(view: Window, apply: () => void, queries: MediaQuery
  * passive capture listener notes each press before the page handles it (DuoCanvas.sideOf). Off a Duo it does nothing.
  * Returns the uninstall.
  */
-export function installDuoCanvas(doc: Document, duo: boolean, classic?: Signal<boolean>): () => void {
+export function installDuoCanvas(doc: Document, duo: boolean, mode?: Signal<ClosedMode>): () => void {
   const view = doc.defaultView;
   if (!duo || !view) return () => undefined;
   const root = doc.documentElement;
@@ -140,15 +142,19 @@ export function installDuoCanvas(doc: Document, duo: boolean, classic?: Signal<b
     else delete root.dataset['duoOpen'];
     const sideways = !open && compactPose(width, height, touch.matches, true);
     // A keyboard can make a folded portrait viewport shorter than its width.
-    const folded = !!classic && !open && touch.matches && width <= 500;
-    const standard = !!classic?.() && (folded || sideways);
+    const folded = !!mode && !open && touch.matches && width <= 500;
+    const layout = mode && (folded || sideways) ? mode() : 'duo';
+    // Both phone layouts use every available point. Hybrid adds context
+    // actions only where supplied, never a lane or a different page tree.
+    const standard = layout !== 'duo';
     root.toggleAttribute('data-duo-classic', standard);
+    hybrid.set(root.toggleAttribute('data-duo-hybrid', layout === 'hybrid'));
     closed.set(root.toggleAttribute('data-duo-closed', folded && !standard));
     compact.set(root.toggleAttribute('data-compact-h', sideways && !standard));
     pose.set(open);
   };
   // Apply preference changes without a resize or remounting the routed view.
-  if (classic) effect(() => { classic(); untracked(update); });
+  if (mode) effect(() => { mode(); untracked(update); });
   return watchWindow(view, update, [touch], stop);
 }
 
@@ -166,6 +172,7 @@ export class DuoCanvas {
   readonly compact: Signal<boolean> = compact;
   /** Closed, upright web canvas using the enhanced Duo controls. */
   readonly closed: Signal<boolean> = closed;
+  readonly hybrid: Signal<boolean> = hybrid;
 
   /**
    * The page an opener's popup belongs to, open sideways only (null otherwise):

@@ -27,6 +27,8 @@ import { costQuantity, costWords, entryCostBasis, productCostBasis, sameCostBasi
 interface PriceBuild { rows: PriceRow[]; source: string | null; live: CostBuild['live']; drift: CostDriftNotice | null; }
 import { IosNav } from '../../shared/ios-nav';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { HybridActions } from '../../shared/hybrid-actions';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { menuRows } from '../../shared/host-page';
 import { NavHistory } from '../../core/platform/nav-history-service';
@@ -86,19 +88,21 @@ export type { ReceivedContainer } from './received-containers';
   selector: 'app-product-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [KgPipe, Skeleton, ProductCostHistory, ProductCostHistorySheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, RouterLink, NgTemplateOutlet, AuthImage, PhotoLightbox, ProductSupplierAgreementPhotoViewer, ProductMediaCard,
-    ProductPlacesLine, IosNav, ContextMenu, Icon, Sheet, LoadError, StockBookingSheet, ProductBatchSheet, CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe,
+    ProductPlacesLine, IosNav, ContextMenu, HybridActions, Icon, Sheet, LoadError, StockBookingSheet, ProductBatchSheet, CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe,
   ],
   template: `
     @if (product(); as product) {
       <!-- The phone product page on the kit's iOS bar, like the phone purchase order: the page root carries
            the bar and every sheet host as direct children (N3), so the shell's push/pop never moves them. -->
-      <div class="ios-page pd-phone">
-        <app-ios-nav [title]="product.name" [customLarge]="true" backLabel="" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
+      <div class="ios-page pd-phone" [class.pd-phone--hybrid]="hybrid()">
+        <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="hybrid() ? null : ''" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          <span trail class="ios-glass-group pph-actions">
-            <a class="ios-circle pph-edit" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /><span>Bewerken</span></a>
-            <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
-          </span>
+          @if (!hybrid()) {
+            <span trail class="ios-glass-group pph-actions">
+              <a class="ios-circle pph-edit" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /><span>Bewerken</span></a>
+              <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
+            </span>
+          }
           <section hero class="pph-card" id="product-overview" tabindex="-1" aria-labelledby="product-title">
             <div class="pph-top">
               <div class="pph-photo-col">
@@ -637,6 +641,9 @@ export type { ReceivedContainer } from './received-containers';
           <app-context-menu title="Product" variant="ios" cancelLabel="Annuleren" [items]="moreItems" (pick)="pickMore($event, product)" (closed)="moreMenu.set(false)" />
         }
       </div>
+      @if (hybrid()) {
+        <app-hybrid-actions title="Product" [items]="hybridItems()" primary="edit" (pick)="pickHybrid($event, product)" />
+      }
     } @else if (loadError(); as error) {
       <div class="ios-page pd-phone">
         <app-ios-nav title="Product" [largeTitle]="false" backLabel="" backAriaLabel="Terug" (back)="goBack()" />
@@ -654,6 +661,12 @@ export type { ReceivedContainer } from './received-containers';
   `,
   /* The area partials arrive with this screen's lazy chunk; their rules are scoped under app-product-view. */
   styleUrls: ['../../../styles/products/_product-phone.scss', '../../../styles/products/_product-phone-closed.scss'],
+  styles: `
+    /* Keep the scroll title and top inset without an empty toolbar above the photo. */
+    app-product-view .pd-phone--hybrid .ios-nav {
+      --ios-nav-h: 34px; margin-bottom: calc(-1 * var(--ios-nav-h)); pointer-events: none;
+    }
+  `,
   encapsulation: ViewEncapsulation.None,
 })
 export class ProductView {
@@ -952,6 +965,18 @@ export class ProductView {
   /** The screen below in the stack ("Producten", "Voorraad", "Order"); Producten without history. */
   readonly backName = computed(() => this.navHistory.belowLabel() || 'Producten');
   readonly moreMenu = signal(false);
+  readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly hybridItems = computed<ContextMenuItem[]>(() => [
+    { id: 'back', label: 'Terug naar ' + this.backName(), iconName: 'chevron-left' },
+    { id: 'edit', label: 'Bewerken', iconName: 'pencil' },
+    { id: 'more', label: 'Meer acties', iconName: 'more' },
+  ]);
+  pickHybrid(item: ContextMenuItem, product: Product): void {
+    if (item.id === 'back') this.goBack();
+    else if (item.id === 'edit') void this.router.navigate(['/products', product.id, 'edit']);
+    else if (item.id === 'more') this.moreMenu.set(true);
+  }
+
   readonly moreItems: ContextMenuItem[] = [
     { id: 'book', label: 'Voorraad boeken', iconName: 'stock' },
     { id: 'photos', label: 'Foto’s beheren', iconName: 'media' },

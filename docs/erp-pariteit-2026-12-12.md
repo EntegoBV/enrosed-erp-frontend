@@ -119,3 +119,14 @@ De vergelijkingen gebruiken dezelfde demo-offerte en mobiele vensters. De versie
 | Meer en standaard iPhone | Het glas van de ingeklapte titel loopt over de beschikbare zijruimte. Standaard iPhone reserveert geen eigen zijstrook. ERP, Mail, Documenten en Media houden de ondernavigatie en werkelijke veilige insets. De vier voorkeuren staan in de bestaande lokale opslag. |
 | Open en desktop | De beelden van Meer, offerte en Beheren bij 669 × 951, 951 × 669 en 1280 × 800 zijn per scherm vergeleken met 9c3f7474. Alle negen paren waren byte voor byte gelijk. |
 | Systeemgrens | Een meetpagina met viewport-fit=cover in Safari op de gesloten Duo-simulator met iOS 27.3 meldde een scherm van 466 × 678, een webvlak van 382 × 580 en 0 px insets. Safari hield rechts 84 px buiten het webvlak. De zelfstandige weergaven zijn browsersimulaties. De exacte ruimte vanuit een geïnstalleerd pictogram en de klok op fysieke hardware zijn niet geverifieerd. |
+
+### Gesloten Duo · Hybride (basis 792d5d94)
+
+De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo volgt de actieve werkruimte, ook binnen een andere installatie. De opslag is lokaal per WebKit-container. Duo-indeling blijft de standaard. Hybride gebruikt de bestaande iPhone-pagina en de beschikbare vensterbreedte. De actieknoppen zijn versleepbaar langs de rechterrand. Een tik elders of omlaag scrollen vouwt ze in. Een tik op de drie puntjes of omhoog scrollen herstelt ze.
+
+| Onderdeel | Controle met lokale demonstratiegegevens |
+| --- | --- |
+| Offerte | Via Bewerken naar de volgende stap en terug. PDF opent de bestaande instellingen. Annuleren zit in Meer met de bestaande bevestiging. Niets verzonden. |
+| Inkoop en Producten | Detail, menu en bewerken. Inkoop opent het bestaande exportvenster. Opslaan reageert op wijzigingen. Tijdelijke tekst in beide editors bleef staan bij 382 × 580 → 669 × 951 → 951 × 669 → gesloten en bij wisselen van voorkeur. Geen ontvangst of opslag uitgevoerd. |
+| Andere apps | De chat gebruikt Terug, zoeken indien beschikbaar en Meer. Lijst, lezer en schrijver behouden hun eigen bediening. Documenten en Media gebruiken Terug en Meer, met de bestaande selectiemodus. Na herladen bleven ERP, Mail en Media op Hybride en Documenten op Standaard iPhone. |
+| Bereik | Chrome met gesimuleerde rechterinzet van 84 px op 466 × 678 en een smaller venster. Op offerte, container en product werd de balk 52 px hoog en kwam hij bij omhoog scrollen terug op 184, 184 en 140 px. WebKit op 382 × 580 apart bekeken. Geen fysiek toestel of bewijs van de exacte systeemzone in standalone. |

@@ -67,6 +67,7 @@ import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { Icon } from '../../shared/icon';
 import { WorkQueue } from '../../core/api/work-queue';
 import {
@@ -102,7 +103,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
-            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, ContextMenu, Icon],
+            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, ContextMenu, HybridActions, Icon],
   template: `
     @if (view(); as data) {
       @if (cancelSheet()) {
@@ -241,7 +242,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         </app-page-header>
       }
 
-      @if (closedQuote()) {
+      @if (hybrid()) {
+        <app-hybrid-actions [items]="quoteActions()" primary="edit" [title]="salesNumber(data.order)"
+                            (pick)="pickQuoteAction($event)" />
+      } @else if (closedQuote()) {
         <span #quoteSlot class="shero-slot" aria-hidden="true"></span>
         @if (quoteMenu()) {
           <app-context-menu class="shero-menu" variant="ios" [title]="salesNumber(data.order)" [items]="quoteActions()"
@@ -252,7 +256,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
       <main class="content sales-view-page erp-workspace erp-workspace--detail erp-workspace--sales" [class.anim-rise]="!closedQuote()" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
         <section class="sales-hero erp-workspace__hero" [class.sales-hero--credit]="isCreditNote()" [class.sales-hero--folded]="closedQuote()" id="sales-overview" aria-labelledby="sales-overview-title">
           <!-- On a closed Duo the quote's secondary actions share one rail button. -->
-          @if (!desktop.active() && !closedQuote()) {
+          @if (!desktop.active() && !closedQuote() && !hybrid()) {
             <div class="shero-bar">
               <button class="shero-back" type="button" aria-label="Terug" (click)="goBack()">‹</button>
               <span class="shero-spacer"></span>
@@ -269,7 +273,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           }
           <div class="sales-hero__top">
             <div class="sales-hero__identity">
-              <span class="eyebrow">{{ documentKind() }}@if (closedQuote() && data.order.number) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
+              <span class="eyebrow">{{ documentKind() }}@if ((closedQuote() || hybrid()) && data.order.number) { <span class="shero-number">· {{ salesNumber(data.order) }}</span> }@if (isCreditNote() && data.creditedInvoiceNumber && !isPartnerDocument(data.order)) { · op {{ data.creditedInvoiceNumber }} }</span>
               <h1 id="sales-overview-title">
                 @if (customer()) {
                   <!-- The name opens the customer sheet (Klant bewerken, as in Klanten) over the document. -->
@@ -940,9 +944,11 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
                   </button>
                 } @else {
-                  <a class="btn btn--primary btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
-                    {{ actionLabel() }}
-                  </a>
+                  @if (!hybrid()) {
+                    <a class="btn btn--primary btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
+                      {{ actionLabel() }}
+                    </a>
+                  }
                   @if (canCreateInvoice(data)) {
                     <!-- Sent and not answered: the confirm notes that the customer agreed outside the link. -->
                     <button class="btn btn--block" type="button" [disabled]="invoiceBusy() || sendingQuote()"
@@ -962,7 +968,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 }
                 @if (!isPartner(data.order) && !data.fulfillment && !isCreditNote() && !isWebOrder()) { <button class="btn btn--block" type="button" [disabled]="!!splitBlockReason(data) || invoiceBusy() || sendingQuote()" (click)="openSplit()">Order splitsen</button>@if (splitBlockReason(data); as reason) { <p class="link-explainer">{{ reason }}</p> } }
 
-                @if (!nextStepOpensEditor(data) && (!isCreditNote() || data.order.status === 'CONCEPT')) {
+                @if (!hybrid() && !nextStepOpensEditor(data) && (!isCreditNote() || data.order.status === 'CONCEPT')) {
                 <a class="btn btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
                   {{ actionLabel() }}
                 </a>
@@ -983,7 +989,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                   } @else if (data.order.goodsReturnedAt) {
                     <p class="link-explainer">Goederen terug in voorraad geboekt op {{ data.order.goodsReturnedAt | dateNl }}.</p>
                   }
-                  <button class="btn btn--block" type="button" (click)="openPdfSheet('DOCUMENT')">PDF instellen</button>
+                  @if (!hybrid()) { <button class="btn btn--block" type="button" (click)="openPdfSheet('DOCUMENT')">PDF instellen</button> }
                   @if (data.creditedInvoiceId) { <a class="btn btn--block" [routerLink]="['/sales', data.creditedInvoiceId]">Naar de factuur</a> }
                 } @else if (isInvoice()) {
                   @if ((data.order.status === 'CONCEPT' || (!data.order.sentAt && ['UITGEREIKT', 'BETAALD'].includes(data.order.status)))) {
@@ -1572,24 +1578,35 @@ export class SalesView {
   readonly desktop = inject(DesktopViewport);
   private readonly injector = inject(Injector);
   private readonly canvas = inject(DuoCanvas);
+  readonly hybrid = this.canvas.hybrid;
   readonly closedQuote = computed(() => this.canvas.closed() && !this.desktop.active() && !this.isInvoice() && !this.isCreditNote());
   private readonly quoteSlot = viewChild<ElementRef<HTMLElement>>('quoteSlot');
   readonly quoteFitsRail = signal(false);
   readonly quoteMenu = signal(false);
   readonly quoteActions = computed<ContextMenuItem[]>(() => {
-    const items: ContextMenuItem[] = [
-      { id: 'back', label: 'Terug', iconName: 'chevron-left' },
-      { id: 'pdf', label: 'PDF instellen', iconName: 'pdf', disabled: this.downloading() },
-    ];
+    const items: ContextMenuItem[] = [{ id: 'back', label: 'Terug', iconName: 'chevron-left' }];
+    if (this.hybrid() && (!this.isCreditNote() || this.view()?.order.status === 'CONCEPT')) {
+      items.push({ id: 'edit', label: this.actionLabel(), iconName: 'pencil' });
+    }
+    items.push({ id: 'pdf', label: this.hybrid() ? 'PDF' : 'PDF instellen', iconName: 'pdf', disabled: this.downloading() });
     if (this.canCancel()) items.push({
       id: 'cancel', label: this.cancelLabel(), iconName: 'close', danger: true, disabled: this.cancelling(),
+    });
+    else if (this.canCancelCredit()) items.push({
+      id: 'cancelCredit', label: 'Creditnota annuleren', iconName: 'close', danger: true, disabled: this.invoiceBusy(),
     });
     return items;
   });
 
   pickQuoteAction(item: ContextMenuItem): void {
     this.quoteMenu.set(false);
+    if (!this.quoteActions().some(action => action.id === item.id && !action.disabled)) return;
     if (item.id === 'back') return this.goBack();
+    if (item.id === 'edit') {
+      const data = this.view();
+      if (data) void this.routerNav.navigate(['/sales', data.order.id, 'edit']);
+      return;
+    }
     // Let the menu return focus to Acties before the next sheet captures its
     // opener. Opening both on the same render put focus behind the new sheet.
     const orderId = this.view()?.order.id;
@@ -1597,6 +1614,7 @@ export class SalesView {
       if (this.view()?.order.id !== orderId) return;
       if (item.id === 'pdf' && !this.downloading()) this.downloadPdf();
       if (item.id === 'cancel' && this.canCancel() && !this.cancelling()) this.openCancel();
+      if (item.id === 'cancelCredit') this.cancelCredit();
     }), { injector: this.injector });
   }
 

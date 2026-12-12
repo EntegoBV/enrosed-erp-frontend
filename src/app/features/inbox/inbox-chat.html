@@ -6,7 +6,7 @@
      scroller; the reader and the gallery lie over this pane only. -->
 <div class="mt" #pane [class.has-quiet]="!!onlyThread()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
   <header class="mt-head" #head>
-    @if (onePane()) {
+    @if (onePane() && !hybridChat()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
     }
     @if (finding()) {
@@ -35,7 +35,7 @@
         </span>
       </button>
       <span class="mt-head__tools">
-        @if (findable() && open?.subjects?.length) {
+        @if (!hybridChat() && findable() && open?.subjects?.length) {
           <!-- ux5 (Emre 2026-12-11): touch too, where the header has room (thread.scss); the "…" keeps its row. -->
           <button class="mu-disc" [class.mt-head__find]="!desk" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
         }
@@ -44,11 +44,17 @@
         @if (desk) {
           <button class="mu-disc" type="button" aria-label="Relatiekaart" title="Relatiekaart" (click)="openCard()"><app-mail-icon name="info" /></button>
         }
-        <button class="mu-disc mt-head__more" type="button" aria-haspopup="menu" aria-label="Meer" title="Meer" [disabled]="!open"
-                (click)="openMenu($any($event.currentTarget))"><app-mail-icon name="more" /></button>
+        @if (!hybridChat()) {
+          <button class="mu-disc mt-head__more" type="button" aria-haspopup="menu" aria-label="Meer" title="Meer" [disabled]="!open"
+                  (click)="openMenu($any($event.currentTarget))"><app-mail-icon name="more" /></button>
+        }
       </span>
     }
   </header>
+  @if (hybridChat() && !readerMail() && !gallery()) {
+    <app-hybrid-actions #actions style="--hybrid-z: 3" title="Chat" [items]="hybridItems()"
+                        (pick)="pickHybrid($event, actions.anchor)" />
+  }
 
   @if (onlyThread(); as line) {
     <div class="mt-quiet">

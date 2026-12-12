@@ -8,6 +8,8 @@ import { MediaAssetSummary, MediaFolder } from '../../core/api/media-models';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { ClosedDuoLayout } from '../../core/platform/closed-duo-layout';
 import { ClosedDuoControl } from '../../shared/closed-duo-control';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { IosTab, IosTabbar } from '../../shared/ios-tabbar';
@@ -44,6 +46,7 @@ import { FilesInspector } from './files-inspector';
   selector: 'app-files-phone',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    HybridActions,
     NgTemplateOutlet, RouterLink, AuthImage, Icon, IosNav, IosTabbar, MenuTrigger, DateNlPipe, Segmented, Skeleton, SwipeActions, Sheet, FilesInspector, ClosedDuoControl,
   ],
   template: `
@@ -52,15 +55,20 @@ import { FilesInspector } from './files-inspector';
     <div class="ios-page files-phone" [class.files-phone--picking]="c.picking()">
       @if (location.fileId !== null) {
         <!-- ============================ the file screen -->
-        <app-ios-nav [title]="c.detail()?.name ?? 'Bestand'" [largeTitle]="false" backLabel=""
+        <app-ios-nav [title]="c.detail()?.name ?? 'Bestand'" [largeTitle]="false" [backLabel]="hybrid() ? null : ''"
                      [backAriaLabel]="'Terug naar ' + c.heading()" (back)="c.goBack()">
-          <span trail>
-            <button class="ios-circle" type="button" aria-label="Meer acties" [disabled]="!c.detail()" (click)="fileScreenMenu()"><app-icon name="more" [size]="22" /></button>
-          </span>
+          @if (!hybrid()) {
+            <span trail>
+              <button class="ios-circle" type="button" aria-label="Meer acties" [disabled]="!c.detail()" (click)="fileScreenMenu()"><app-icon name="more" [size]="22" /></button>
+            </span>
+          }
         </app-ios-nav>
+        @if (hybrid()) {
+          <app-hybrid-actions title="Bestand" [items]="fileActions()" (pick)="$event.id === 'back' ? c.goBack() : fileScreenMenu()" />
+        }
         <app-files-inspector layout="screen" />
       } @else {
-        <app-ios-nav [title]="navTitle()" [backLabel]="c.picking() ? null : isRoot() ? rootBackLabel() : ''"
+        <app-ios-nav #listNav [title]="navTitle()" [backLabel]="c.picking() || hybrid() ? null : isRoot() ? rootBackLabel() : ''"
                      [backUrl]="isRoot() ? ret.phoneUrl() : null"
                      [backAriaLabel]="isRoot() ? 'Terug naar ' + ret.label() : 'Terug naar ' + c.parentTitle()" (back)="c.goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -74,7 +82,9 @@ import { FilesInspector } from './files-inspector';
               @if (isList()) {
                 <button class="ios-capsule ios-capsule--sm" type="button" [disabled]="!c.assets().length" (click)="c.togglePicking(true)">Selecteer</button>
               }
-              <button class="ios-circle" type="button" aria-label="Meer" (click)="screenMenu()"><app-icon name="more" [size]="22" /></button>
+              @if (!hybrid()) {
+                <button class="ios-circle" type="button" aria-label="Meer" (click)="screenMenu()"><app-icon name="more" [size]="22" /></button>
+              }
             </span>
           }
           @if (caption(); as text) {
@@ -99,6 +109,9 @@ import { FilesInspector } from './files-inspector';
             }
           </div>
         </app-ios-nav>
+        @if (hybrid() && !c.picking()) {
+          <app-hybrid-actions [title]="navTitle()" [items]="listActions()" (pick)="$event.id === 'back' ? listNav.goBack() : screenMenu()" />
+        }
 
         @if (showRecentSearches()) {
           <!-- ============================ recent searches -->
@@ -359,6 +372,15 @@ import { FilesInspector } from './files-inspector';
 export class FilesPhone {
   readonly c = inject(FilesController);
   readonly ret = inject(WorkspaceReturn);
+  readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly fileActions = computed<ContextMenuItem[]>(() => [
+    { id: 'back', label: 'Terug naar ' + this.c.heading(), iconName: 'chevron-left' },
+    { id: 'more', label: 'Meer acties', iconName: 'more', disabled: !this.c.detail() },
+  ]);
+  readonly listActions = computed<ContextMenuItem[]>(() => [
+    { id: 'back', label: 'Terug naar ' + (this.isRoot() ? this.ret.label() : this.c.parentTitle()), iconName: 'chevron-left' },
+    { id: 'more', label: 'Meer', iconName: 'more' },
+  ]);
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
 
   readonly views = LINK_VIEWS;

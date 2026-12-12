@@ -17,6 +17,9 @@ import {
 import type { Country, Customer } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { HybridActions } from '../../shared/hybrid-actions';
+import type { ContextMenuItem } from '../../shared/context-menu';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { formatBytes } from '../../shared/format-bytes';
 import { ROW_LONG_PRESS_MS, ROW_LONG_PRESS_SLOP_PX, ROW_SWIPE_AXIS_LOCK_PX, ROW_SWIPE_EDGE_GUARD_PX } from '../../shared/row-actions';
@@ -119,7 +122,7 @@ const OLDER_MARK_MS = 300;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
-    ChatGallery,
+    ChatGallery, HybridActions,
   ],
   templateUrl: './inbox-chat.html',
   styleUrls: ['./chat/thread.scss', './chat/bubble.scss'],
@@ -230,6 +233,21 @@ export class InboxChat {
   private readonly sentKeys = signal<ReadonlyMap<number, string>>(new Map<number, string>());
 
   readonly onePane = computed(() => this.layout.panes() === 1);
+  private readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly hybridChat = computed(() => this.hybrid() && this.onePane() && !this.finding());
+  readonly hybridItems = computed<ContextMenuItem[]>(() => {
+    const items: ContextMenuItem[] = [{ id: 'back', label: 'Terug naar Chats', iconName: 'chevron-left' }];
+    if (this.row()) {
+      if (this.findable() && this.detail()?.subjects?.length) items.push({ id: 'search', label: 'Zoek in chat', iconName: 'search' });
+      items.push({ id: 'more', label: 'Meer', iconName: 'more', disabled: !this.detail() });
+    }
+    return items;
+  });
+  pickHybrid(item: ContextMenuItem, anchor: HTMLElement): void {
+    if (item.id === 'back') this.back.emit();
+    else if (item.id === 'search') this.openFind();
+    else if (item.id === 'more') void this.openMenu(anchor);
+  }
   /** A mouse or a trackpad: the hover chevron, right-click, double-click. */
   readonly pointer = this.layout.pointer;
   /** Little height in sight (a phone held sideways, a keyboard up): the writing bar keeps lower caps. */

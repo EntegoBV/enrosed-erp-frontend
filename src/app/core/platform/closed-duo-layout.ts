@@ -11,7 +11,7 @@ export const DUO_WORKSPACES = [
   { key: 'media', name: 'Media' },
 ] as const;
 export type DuoWorkspace = typeof DUO_WORKSPACES[number]['key'];
-export type ClosedMode = 'duo' | 'iphone';
+export type ClosedMode = 'duo' | 'iphone' | 'hybrid';
 const PREFIX = 'enrosed.closed-duo.';
 
 /** Follow the current workspace, including when Mail opens inside the ERP app.
@@ -26,9 +26,9 @@ export class ClosedDuoLayout {
   readonly workspace = this.current.asReadonly();
   private readonly choices = signal<Partial<Record<DuoWorkspace, ClosedMode>>>({});
   readonly temporary = signal(false);
-  readonly classic = computed(() => {
+  readonly activeMode = computed<ClosedMode>(() => {
     const key = this.current();
-    return key !== 'partner' && this.mode(key) === 'iphone';
+    return key === 'partner' ? 'duo' : this.mode(key);
   });
 
   constructor() {
@@ -39,7 +39,8 @@ export class ClosedDuoLayout {
       try {
         const values: Partial<Record<DuoWorkspace, ClosedMode>> = {};
         for (const { key } of DUO_WORKSPACES) {
-          if (view.localStorage.getItem(PREFIX + key) === 'iphone') values[key] = 'iphone';
+          const value = view.localStorage.getItem(PREFIX + key);
+          if (value === 'iphone' || value === 'hybrid') values[key] = value;
         }
         this.choices.set(values);
       } catch { this.temporary.set(true); }
@@ -58,7 +59,8 @@ export class ClosedDuoLayout {
 
   mode(key: DuoWorkspace): ClosedMode { return this.choices()[key] ?? 'duo'; }
 
-  set(key: DuoWorkspace, value: ClosedMode): void {
+  set(key: DuoWorkspace, value: string): void {
+    if (value !== 'duo' && value !== 'iphone' && value !== 'hybrid') return;
     if (!this.available || this.mode(key) === value) return;
     this.choices.update(previous => ({ ...previous, [key]: value }));
     try { this.view?.localStorage.setItem(PREFIX + key, value); }

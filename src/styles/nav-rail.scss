@@ -261,6 +261,26 @@
   }
 }
 
+/* Only the top of a detail page shares space with the expanded control.
+   The page, its tables and the ordinary bottom navigation stay full width. */
+@media screen {
+  :root[data-duo-hybrid] {
+    :is(app-sales-view, app-sales-editor, app-product-view, app-purchase-view, app-purchase-editor) app-hybrid-actions {
+      --hybrid-top: 8px;
+      --hybrid-start: 100%;
+      --hybrid-z: 62;
+    }
+    app-sales-view .sales-hero :is(.sales-hero__top, .hero-facts) { margin-right: 50px; }
+    app-sales-editor {
+      app-hybrid-actions { --hybrid-top: 56px; }
+      .quote-hero :is(.quote-hero__top, .quote-hero__facts) { padding-right: 58px; }
+    }
+    app-product-view .pph-card :is(.pph-top, .pph-context) { margin-right: 40px; }
+    .mpo-phone--view .mpo-summary :is(.mpo-summary__top, .mpo-summary__title, .mpo-summary__sub, .mpo-summary__meta, .mpo-progress) { margin-right: 40px; }
+    .mpo-phone--edit .mpo-summary.mpo-summary--edit { margin-right: 68px; }
+  }
+}
+
 /* The portrait title and system inset are one continuous surface. Keep safe
    insets on the root intact for the native host, Mail and fixed overlays. */
 :root[data-duo-open='up']:not([data-host]) {
