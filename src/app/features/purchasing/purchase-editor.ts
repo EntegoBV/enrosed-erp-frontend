@@ -2,7 +2,7 @@ import { bankAmountsMatch } from '../../shared/bank-transaction-options';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
@@ -124,7 +124,7 @@ import {
 import { PurchaseNavigation } from './purchase-navigation';
 import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTabsStuck, scrollPhoneTabsTop, tappedSelectedTab } from './purchase-phone-scroll';
 import { IosNav } from '../../shared/ios-nav';
-import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
+import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import type { HostAction } from '../../core/platform/host';
 import { menuRows } from '../../shared/host-page';
 import { Icon } from '../../shared/icon';
@@ -185,24 +185,24 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
-            IosNav, Icon, Segmented, PurchaseNavigation, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
+            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit">
-        <app-ios-nav [title]="containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug naar de container" (back)="goBack()"
+        <app-ios-nav #editorNav [title]="nativeHost || editorNav.condensed() ? containerName(data.order) : 'Container bewerken'" [customLarge]="true" backLabel="" backAriaLabel="Terug naar de container" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <button trail class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
                   (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
           <!-- As the product editor: what is being edited, its status, and two figures that open their tab. -->
           <section hero class="mpo-summary mpo-summary--edit" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-edit-title">
             <div class="mpo-summary__top">
-              <span class="mpo-summary__eyebrow">Container bewerken</span>
+              @if (nativeHost) { <span class="mpo-summary__eyebrow">Container bewerken</span> }
               <span class="wk-pill" [class]="statusTone(data.order.status)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ statusText(data.order.status) }}</span>
             </div>
-            <h1 id="mpo-edit-title" class="mpo-summary__title" [title]="containerName(data.order)">{{ containerName(data.order) }}</h1>
+            <h1 id="mpo-edit-title" class="mpo-summary__title" [attr.aria-label]="nativeHost ? null : 'Container bewerken, ' + containerName(data.order)" [title]="containerName(data.order)">{{ containerName(data.order) }}</h1>
             <p class="mpo-summary__sub" [title]="data.order.alias ? data.order.number + ' · ' + supplierName() : supplierName()">{{ data.order.alias ? data.order.number + ' · ' + supplierName() : supplierName() }}</p>
             <div class="mpo-tiles">
-              <!-- The fill as the value, the pieces below it: an overfull container's '103% · 12.400 st' never runs past the tile. -->
+              <!-- Keep fill and pieces separate so a long quantity can wrap. -->
               @let ladingFill = isDdp() ? null : data.costing.containerFill;
               @let ladingPieces = (data.costing.totals.pieces | num) + ' ' + countWords(data.reconciliation?.totals?.setBasis).short;
               @let lading = ladingFill ? (ladingFill.fillPercent | num: 0) + '%' : ladingPieces;
@@ -249,25 +249,33 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <span class="mpo-attention__body"><b>Actie vereist</b>@for (item of data.attention; track item) { <span>{{ item }}</span> }</span>
               </div>
             }
-            <app-purchase-nacalc-glance [nacalc]="nacalc()" [state]="paymentState()" (open)="jumpToSection('purchase-result-section')" />
+            <!-- Web puts fields before reference information, in keyboard and visual order.
+                 The native shell retains its original overview. Neither order depends on pose. -->
+            <ng-template #costSummary>
+              <app-purchase-nacalc-glance [nacalc]="nacalc()" [state]="paymentState()" (open)="jumpToSection('purchase-result-section')" />
+            </ng-template>
+            @if (nativeHost) { <ng-container [ngTemplateOutlet]="costSummary" /> }
 
             <div id="purchase-order-section" tabindex="-1">
-              <section class="ios-section" aria-labelledby="mpo-supplier-title">
-                <div class="ios-section__head"><h2 id="mpo-supplier-title">Leverancier</h2></div>
-                <div class="ios-group ios-group--icons">
-                  <div class="ios-cell ios-cell--tall">
-                    <span class="ios-cell__lead"><span class="ios-tile tone-accent" aria-hidden="true">{{ supplierName().charAt(0) }}</span></span>
-                    <span class="ios-cell__body">
-                      <span class="ios-cell__title ios-cell__title--strong mpo-wrap">{{ supplierName() }}</span>
-                      <span class="ios-cell__sub mpo-address"><app-supplier-address [supplier]="supplier()" [inline]="true" [showEmpty]="true" /></span>
-                    </span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value">{{ supplier()?.currency }}</span></span>
+              <ng-template #supplierSummary>
+                <section class="ios-section" aria-labelledby="mpo-supplier-title">
+                  <div class="ios-section__head"><h2 id="mpo-supplier-title">Leverancier</h2></div>
+                  <div class="ios-group ios-group--icons">
+                    <div class="ios-cell ios-cell--tall">
+                      <span class="ios-cell__lead"><span class="ios-tile tone-accent" aria-hidden="true">{{ supplierName().charAt(0) }}</span></span>
+                      <span class="ios-cell__body">
+                        <span class="ios-cell__title ios-cell__title--strong mpo-wrap">{{ supplierName() }}</span>
+                        <span class="ios-cell__sub mpo-address"><app-supplier-address [supplier]="supplier()" [inline]="true" [showEmpty]="true" /></span>
+                      </span>
+                      <span class="ios-cell__trail"><span class="ios-cell__value">{{ supplier()?.currency }}</span></span>
+                    </div>
                   </div>
-                </div>
-              </section>
+                </section>
+              </ng-template>
+              @if (nativeHost) { <ng-container [ngTemplateOutlet]="supplierSummary" /> }
 
               <section class="ios-section" aria-labelledby="mpo-order-title">
-                <div class="ios-section__head"><h2 id="mpo-order-title">Order</h2></div>
+                <div class="ios-section__head"><h2 id="mpo-order-title">{{ nativeHost ? 'Order' : 'Ordergegevens' }}</h2></div>
                 <div class="ios-group">
                   <label class="ios-cell mpo-field-row" for="po-number">
                     <span class="ios-cell__body"><span class="ios-cell__title">Ordernummer</span>
@@ -318,6 +326,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 </div>
               </section>
 
+              @if (!nativeHost) { <ng-container [ngTemplateOutlet]="supplierSummary" /> }
               <section class="ios-section" aria-labelledby="mpo-route-title">
                 <div class="ios-section__head"><h2 id="mpo-route-title">Route en container</h2></div>
                 <div class="ios-group">
@@ -390,6 +399,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               </section>
             </div>
 
+            @if (!nativeHost) { <ng-container [ngTemplateOutlet]="costSummary" /> }
             <div class="mpo-partner">
               <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="jumpToSection('purchase-partner-section')" (unlink)="unlinkPartnerDoc($event)" />
             </div>
@@ -884,7 +894,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               @let what = negativeExtra() ? 'Enrosed kost onder nul: eerst rechtzetten' : unsavedText();
               <strong>Niet opgeslagen</strong><small [title]="what">{{ what }}</small>
             } @else {
-              <strong>Alles opgeslagen</strong><small>Je kunt verder bewerken</small>
+              <strong>Alles opgeslagen</strong>@if (nativeHost) { <small>Je kunt verder bewerken</small> }
             }
           </span>
           @if (dirty()) {
@@ -1475,6 +1485,7 @@ export class PurchaseEditor {
       betalingen: paymentsDot(this.paymentLedger()?.summary, this.paymentState()),
     });
   });
+  readonly nativeHost = inject(HostBridge).present;
   readonly location = inject(Location);
   private readonly phoneHost = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Focusing a phone tab never moves the page, also just before the bar sticks (the desk has no tabs: nothing to do). */

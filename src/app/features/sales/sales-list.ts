@@ -1,3 +1,4 @@
+import { HostBridge } from '../../core/platform/host-bridge';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { SalesCustomerPicker } from './sales-customer-picker';
@@ -116,7 +117,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
-    <app-page-header title="Verkoop" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
+    <app-page-header title="Verkoop" [large]="portrait() ? false : undefined" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <app-segmented class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="tabOptions()"
                        [value]="docTab()" (changed)="switchTab($any($event))" />
@@ -353,8 +354,13 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
         @if (phoneChips().length) {
           <div class="ios-chips sl-ichips" role="group" aria-label="Snelfilters">
             @for (tile of phoneChips(); track tile.id) {
-              <button class="ios-chip" type="button" [attr.aria-pressed]="tile.on" [attr.title]="tile.hint" (click)="pickTile(tile.id)">{{ tile.label }}
-                <span class="ios-chip__badge" [class.sl-ichip__badge--warn]="tile.warn">{{ tile.value }}</span></button>
+              <button class="ios-chip" type="button" [attr.aria-pressed]="tile.on" [attr.title]="tile.hint" (click)="pickTile(tile.id)">
+                @if (tile.id === 'ATTENTION' && actionSectionHasCount()) {
+                  Alleen acties<span class="sr-only">, {{ tile.value }} {{ tile.value === '1' ? 'document' : 'documenten' }}</span>
+                } @else {
+                  {{ tile.label }} <span class="sl-filter-value">{{ tile.value }}</span>
+                }
+              </button>
             }
           </div>
         }
@@ -418,7 +424,9 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                           <span class="ios-cell__body">
                             <span class="sl-ptitle" [attr.title]="entry.purchaseOrderNumber && entry.purchaseOrderNumber !== entry.purchaseOrderName ? 'Inkooporder ' + entry.purchaseOrderNumber : null">{{ entry.purchaseOrderName }}</span>
                             <span class="sl-psub">{{ head.sub }}</span>
-                            @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
+                            @if (head.attention; as attn) {
+                              <ng-container *ngTemplateOutlet="groupTasks; context: { $implicit: attn, expanded: groupOpen(entry.key) }" />
+                            }
                           </span>
                           <span class="ios-cell__trail sl-ptrail">
                             <span class="sl-ptotal">{{ head.total }}</span>
@@ -445,7 +453,9 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                           <span class="ios-cell__body">
                             <span class="sl-ptitle">{{ customerLabel(entry.rows[0].order.customerId) }}</span>
                             <span class="sl-psub">{{ salesNumber(entry.rows[0].order) }} · {{ head.sub }}</span>
-                            @if (head.attention; as attn) { <span class="sl-pattn"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span> }
+                            @if (head.attention; as attn) {
+                              <ng-container *ngTemplateOutlet="groupTasks; context: { $implicit: attn, expanded: groupOpen(entry.key) }" />
+                            }
                           </span>
                           <span class="ios-cell__trail sl-ptrail">
                             <span class="sl-ptotal">{{ head.total }}</span>
@@ -468,9 +478,21 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                 </div>
               </section>
     </ng-template>
+    <ng-template #groupTasks let-attn let-expanded="expanded">
+      <span class="sl-pattn">
+        <span [class.sr-only]="!expanded && attn.count === 1">{{ attn.count }} {{ attn.count === 1 ? 'actie' : 'acties' }}</span>
+        @if (!expanded) {
+          @if (attn.count > 1) { · }
+          {{ keepEuro(attn.text) }}
+        }
+      </span>
+    </ng-template>
     <ng-template #accHead let-section>
-      <span class="sl-acc__label">{{ section.label }}</span>
-      <span class="sl-acc__count">{{ section.count }}</span>
+      <span class="sl-acc__label">{{ section.label }} <span class="sl-acc__count">{{ section.count }}</span>
+        @if (section.key === 'ACTIE' ? sharedAction() : null; as action) {
+          <span class="sl-pattn sl-common-action">{{ keepEuro(action) }}</span>
+        }
+      </span>
       @if (section.money; as money) { <span class="sl-acc__meta" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
     </ng-template>
     <ng-template #emptyState>
@@ -633,10 +655,15 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
            (click)="pickRow($event, row)">
           <span class="ios-cell__body">
             <span class="sl-ptitle">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</span>
-            <span class="sl-psub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
-            @if (attn.length) {
-              <span class="sl-pattn"><b>{{ attn.length }}</b><span>{{ sideBySide() && register.settings().compact ? keepEuro(attn[0]) : keepEuro(attn.join(' · ')) }}</span></span>
-            }
+            <span class="sl-psub sl-document-meta">
+              <span>{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel" [class.sr-only]="onlyWebsite()">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
+              @if (attn.length) {
+                <span class="sr-only">{{ attn.length }} {{ attn.length === 1 ? 'actie' : 'acties' }}. {{ attn.join(' · ') }}</span>
+                @if (attn[0] !== sharedAction()) {
+                  <span aria-hidden="true" class="sl-pattn" [attr.title]="attn.join(' · ')">{{ keepEuro(attn[0]) }}@if (attn.length > 1) { <span class="sl-extra-tasks">+{{ attn.length - 1 }}</span> }</span>
+                }
+              }
+            </span>
           </span>
           <span class="ios-cell__trail sl-ptrail">
             <span class="sl-ptotal" [class.so-credit]="creditNoteRow(row)">{{ creditNoteRow(row) ? '− ' : '' }}{{ trailEuro(row.priced.totals.total) }}</span>
@@ -928,6 +955,8 @@ export class SalesList {
   }
 
   private readonly canvas = inject(DuoCanvas);
+  private readonly hosted = inject(HostBridge).present;
+  readonly portrait = computed(() => !this.hosted && this.canvas.pose() === 'up');
   private readonly selectedOrderId = signal<number | null>(null);
   readonly sideBySide = computed(() => this.canvas.pose() === 'side');
   readonly sideDetails = computed(() => {
@@ -1923,7 +1952,9 @@ export class SalesList {
   /** The phone's four tabs: the counts only while they fit (from 390 px, under 100; the large title's caption says the active one). */
   readonly phoneTabOptions = computed<SegmentOption[]>(() => {
     const options = this.tabOptions();
-    return this.smallPhone() || options.some((option) => (option.count ?? 0) >= 100) ? options.map((option) => ({ ...option, count: null })) : options;
+    const hideCounts = this.smallPhone() || options.some(option => (option.count ?? 0) >= 100);
+    return options.map(option => ({ ...option, count: hideCounts ? null : option.count,
+      dot: option.id === this.docTab() ? null : option.dot }));
   });
   /** The tabs that hold something of the bell's (the same source): their warn dot. */
   private readonly workTabs = computed(() => {
@@ -1954,6 +1985,29 @@ export class SalesList {
     PARTNER: 'partnerdocumenten', ARCHIEF: 'in het archief' })[this.docTab()]);
 
   readonly actionCount = computed(() => this.searched().filter((row) => this.needsAction(row)).length);
+  /** A queue made up entirely of website requests already has a channel filter. */
+  readonly onlyWebsite = computed(() => this.docTab() === 'OFFERTE' && this.phoneChips().some(t => t.id === 'WEBSITE')
+    && this.rows().every(r => channelCode(r.order.salesChannel) === 'WEBSITE'));
+  /** Split orders can add non-actionable siblings to the section. Keep both totals in that case. */
+  readonly actionSectionHasCount = computed(() => {
+    if (!this.register.settings().grouped || this.websiteOnly()) return false;
+    const first = this.sections()[0];
+    return first?.key === 'ACTIE' && first.count === this.actionCount();
+  });
+  /** Show an identical reason once above a queue. Mixed tasks and split orders keep their row-level labels. */
+  readonly sharedAction = computed(() => {
+    if (!this.register.settings().grouped) return null;
+    const first = this.sections()[0];
+    if (first?.key !== 'ACTIE' || first.entries.length < 2) return null;
+    let shared: string | null = null;
+    for (const entry of first.entries) {
+      if (entry.kind !== 'DOCUMENT') return null;
+      const tasks = this.rowAttention(entry.row);
+      if (tasks.length !== 1 || (shared !== null && shared !== tasks[0])) return null;
+      shared = tasks[0];
+    }
+    return shared;
+  });
 
   /** What the shown documents still hold, on Facturen and Partners with the archive's open ones: the phone caption. */
   readonly shownMoney = computed(() => listMoney(this.moneyRows(), invoiceReceivable, todayIso()));
@@ -2118,7 +2172,8 @@ export class SalesList {
     const facts = this.desktop.active() ? [this.inhoudText(row)] : [this.inhoudText(row, true), ...this.phoneMoneyFacts(row)];
     const items: ContextMenuItem[] = [{ id: 'open', label: 'Openen', iconName: 'chevron-right',
       hint: [this.customerName(row), statusOf(row).label, total, ...facts].filter(Boolean).join(' · ') }];
-    items.push({ id: 'preview', label: 'Voorvertoning', iconName: 'eye' });
+    const tasks = this.desktop.active() ? 0 : this.rowAttention(row).length;
+    items.push({ id: 'preview', label: 'Voorvertoning', iconName: 'eye', hint: tasks > 1 ? 'Bekijk alle ' + tasks + ' acties' : undefined });
     if (order.sourceQuoteId && row.sourceQuoteNumber) items.push({ id: 'quote', label: `Naar offerte ${row.sourceQuoteNumber}`, iconName: 'document' });
     if (row.invoicedAsId && row.invoicedAs) items.push({ id: 'invoice', label: `Naar factuur ${row.invoicedAs}`, iconName: 'receipt' });
     if (credit && row.creditedInvoiceId && row.creditedInvoiceNumber) {

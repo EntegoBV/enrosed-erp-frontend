@@ -124,7 +124,9 @@ export function installNavRail(doc: Document): () => void {
   const apply = (): void => {
     /* The open Duo held sideways: the canvas's own mark (installDuoCanvas, duoOpenPose), so the rail and the two pages
        follow one pose. */
-    const rail = navRailFor(phone.matches, landscape.matches, readSafeInsets(doc), root.dataset['duoOpen'] === 'side');
+    const pose = root.dataset['duoOpen'];
+    // A keyboard can temporarily make a portrait window wider than tall.
+    const rail = navRailFor(phone.matches, landscape.matches && pose !== 'up', readSafeInsets(doc), pose === 'side');
     setData(root, 'sideStrip', rail.strip);
     // Folded, some browsers keep the hardware strip outside the viewport.
     // Use a narrow icon rail inside the web canvas when that strip is unavailable.

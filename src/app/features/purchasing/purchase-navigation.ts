@@ -17,6 +17,7 @@ import { readSafeInsets, stripSide } from '../../core/platform/nav-rail';
   },
 })
 export class PurchaseNavigation {
+  readonly split = signal(false);
   readonly vertical = signal(false);
   readonly inStrip = signal(false);
   readonly actions = signal(false);
@@ -40,6 +41,7 @@ export class PurchaseNavigation {
       const content = width - safe.left - safe.right - (strip ? 0 : 76);
       const vertical = touch.matches && (folded || landscape) && room >= 230
         && content >= (landscape ? 778 : 300);
+      this.split.set(landscape);
       this.vertical.set(vertical);
       this.inStrip.set(vertical && strip);
       // Put the existing menu trigger below the tabs only if its own row

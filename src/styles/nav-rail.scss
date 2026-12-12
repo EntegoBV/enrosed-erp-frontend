@@ -243,3 +243,36 @@
   &, body, .safe-paint--side, .safe-paint--top { background: #350519; color-scheme: dark; }
   .login__card { color-scheme: light dark; }
 }
+
+/* WebKit provides a top inset, not a cut-out for individual system icons.
+   Keep the interactive row immediately below it. The status background
+   continues to the top edge, including while the day scrolls. */
+:root[data-duo-open='up']:not([data-host]) .shell:not(.shell--bare) .home-phone {
+  .ios-nav {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding: var(--safe-t) 12px 0;
+    height: calc(var(--safe-t) + 48px);
+    border-bottom: 1px solid var(--line);
+  }
+  .ios-nav__lead { justify-self: start; }
+  .ios-nav__trail { justify-self: end; }
+  .ios-large:empty { display: none; }
+  .studio-home-intro { padding-top: 12px; }
+}
+
+/* The sales views use window scrolling and restore it on Back. Give the
+   controls a continuous footer and keep the last row and keyboard focus
+   clear of both the tabs and the optional partner action. */
+:root[data-duo-open='up']:not([data-nav-rail], [data-host]):has(.sl--phone, .sales-view-page, .home-phone) {
+  --studio-footer: calc(var(--safe-b) + var(--ios-tabbar-h, 60px) + 20px);
+  &:has(.fab--text) { --studio-footer: calc(var(--safe-b) + var(--ios-tabbar-h, 60px) + 80px); }
+  scroll-padding-bottom: calc(var(--studio-footer) + 8px);
+  .shell:has(> .tabbar)::before {
+    content: ''; position: fixed; inset: auto 0 0; height: var(--studio-footer);
+    z-index: 39; background: var(--bg); border-top: 1px solid var(--line);
+  }
+  .main :is(.content.sl--phone, .content.sales-view-page, .ios-page.home-phone) {
+    padding-bottom: calc(var(--studio-footer) + 12px);
+  }
+  .shell > .tabbar[appDockTabs] { transition: none; }
+}

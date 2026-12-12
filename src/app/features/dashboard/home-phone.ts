@@ -73,7 +73,7 @@ const MENU: ContextMenuItem[] = [
     @let bellCount = data.work.actionCount();
     <div class="ios-page home-phone">
       <!-- keepLargeTitle: Vandaag keeps its large title folded sideways too, where the app's photo band stands under it. -->
-      <app-ios-nav title="Dashboard" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
+      <app-ios-nav title="Dashboard" [inlinePortrait]="true" [keepLargeTitle]="true" [host]="hostPage()" (hostAction)="hostAction($event)">
         <button lead class="ios-circle" type="button" aria-label="Zoek overal" (click)="space.open.set(true)">
           <app-icon name="search" [size]="20" />
         </button>

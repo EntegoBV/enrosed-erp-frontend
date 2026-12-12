@@ -229,7 +229,9 @@
 @media (max-width: 679.98px), (hover:none) and (max-width:1023.98px) {
   :where(:root:not([data-host]):not([data-nav-rail])) nav[appDockTabs] { display: flex; }
   :root:not([data-host]):not([data-nav-rail]) nav[appDockTabs] {
-    max-width: var(--dock-open, 100vw);
+    /* Let CSS own the open width. Sampling a half-open animation on a
+       quick scroll reversal used to cap all five tabs at that width. */
+    max-width: min(100vw, var(--ios-tabbar-w, 520px));
     transition: max-width .36s cubic-bezier(.22,.85,.25,1), left .28s var(--motion), right .28s var(--motion);
     border-radius: 999px;
 

@@ -124,3 +124,127 @@
 @media (max-width: 407px) {
   .mpo-phone .mpo-edit span { display: none; }
 }
+
+/* Web editor only. Keep the hero's h1 and the sticky sentinel in place:
+   the title hands off to the bar and tab jumps use the sentinel's position. */
+@media screen {
+  :root:not([data-host]) .mpo-phone.mpo-phone--edit {
+    --ios-inset: var(--order-edge);
+    .ios-nav { background: var(--bg); }
+    .ios-nav__title { opacity: 1; transform: none; }
+    .mpo-summary--edit {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 6px;
+      padding: 10px 12px;
+      margin-bottom: 0;
+    }
+    .mpo-summary__top { grid-area: 1 / 2; align-self: start; }
+    .mpo-summary__top .wk-pill { color: var(--ink); }
+    .mpo-summary__top .wk-pill__dot { background: var(--tone, var(--ink-2)); }
+    .mpo-summary__title { grid-area: 1 / 1; margin: 0; font-size: 17px; line-height: 1.22; }
+    .mpo-summary__sub { grid-column: 1 / -1; color: var(--ink-2); font-size: 12px; }
+    .mpo-tiles { grid-column: 1 / -1; margin-top: 5px; gap: 6px; }
+    .mpo-tile {
+      display: flex; flex-wrap: wrap; align-content: center; align-items: baseline;
+      gap: 0 6px; min-height: 46px; padding: 6px 9px; border-radius: 10px;
+    }
+    .mpo-tile__label { flex-basis: 100%; color: var(--ink-2); font-size: 11.5px; }
+    .mpo-tile__value { font-size: 15px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+    .mpo-tile__sub { color: var(--ink-2); font-size: 11.5px; }
+    .mpo-tile__chev { top: 6px; right: 6px; color: var(--ink-2); }
+
+    &:not(.mpo-side-tabs) {
+      --mpo-tabs-h: 60px;
+      .mpo-tabs { padding-block: 6px 4px; }
+      .mpo-tabs .ios-seg { height: 50px; border-radius: 14px; }
+      .mpo-tabs .ios-seg::before { border-radius: 11px; }
+      .mpo-tabs .ios-seg__opt { gap: 2px; border-radius: 11px; }
+      .mpo-tabs [aria-selected=true] { font-weight: 750; color: var(--rose-dark); }
+    }
+
+    .mpo-pane { padding-top: 7px; }
+    .mpo-attention { margin-bottom: 10px; padding: 9px 12px; gap: 8px; border-radius: 12px; font-size: 13px; }
+    .mpo-attention__body { min-width: 0; overflow-wrap: anywhere; }
+    .mpo-attention__body b { font-size: 11px; color: var(--ink); }
+    #purchase-order-section {
+      .ios-section { margin-bottom: 15px; }
+      .ios-section__head { padding-inline: calc(var(--order-edge) + 10px); padding-bottom: 5px; }
+      .ios-section__head h2 { color: var(--ink-2); font-size: 12px; }
+      .ios-cell { min-height: 46px; padding: 6px 12px; }
+      .mpo-input, .mpo-date .datefield__text { height: 38px; }
+      .mpo-input:disabled { opacity: 1; color: var(--ink-2); -webkit-text-fill-color: currentColor; background: transparent; }
+      .mpo-field-row:focus-within { background: color-mix(in srgb, var(--rose) 5%, var(--surface)); }
+    }
+    .mpo-glance .wk-pill:not([class*="tone-"]) { background: var(--surface-2); color: var(--ink); }
+    .mpo-savebar {
+      padding-block: 6px calc(6px + var(--safe-b));
+      &:has(.dock-fill) { padding-top: 25px; }
+      .mpo-savebar__state { color: var(--ink); }
+      .mpo-savebar__state small { color: var(--ink-2); }
+      .mpo-savebar__btn { min-height: 44px; border-radius: 13px; }
+    }
+  }
+
+  /* Only use inline icons when the full width is available to the tabs.
+     The two-page layout needs stacked labels in its narrower right pane. */
+  @media (min-width: 600px) {
+    :root:not([data-host], [data-duo-open='side']) .mpo-phone--edit:not(.mpo-side-tabs) .mpo-tabs {
+      .ios-seg__opt { flex-direction: row; gap: 5px; font-size: 12px; }
+      .ios-seg__dot { top: 6px; left: auto; right: 6px; }
+    }
+  }
+}
+
+.mpo-document button app-icon { display: none; }
+@media screen {
+  /* Use the physical pane boundary when WebKit exposes it. On a continuous
+     Duo display the shared canvas already knows the fold. The reading pane
+     uses its full height, including the space previously lost to the dock. */
+  :root[data-duo-open='side']:not([data-host]) app-purchase-view .mpo-phone--view {
+    --order-fold-start: env(viewport-segment-right 0 0, var(--hinge-x));
+    --order-fold-end: env(viewport-segment-left 1 0, var(--hinge-x));
+    --po-col: calc(var(--order-fold-end) - var(--safe-l));
+    --order-left: calc(var(--order-fold-start) - var(--safe-l));
+    --order-foot: 0px;
+    &:has(.mpo-dock > button) { --order-foot: 72px; }
+    .mpo-summary {
+      margin-inline: 12px;
+      width: calc(var(--order-left) - 24px);
+      max-height: calc(100dvh - var(--duo-bar-t) - var(--safe-b) - var(--order-foot) - 24px);
+      padding: 14px;
+    }
+    .mpo-summary__title { font-size: 19px; }
+    .mpo-progress { margin: 10px 0; }
+    .mpo-tiles { margin-top: 10px; }
+    .mpo-tile { padding: 10px; }
+    .mpo-journal {
+      margin: 14px 0 0;
+      border-top: 1px solid var(--line);
+      padding: 12px 0 0;
+      .ios-section__head { padding: 0; }
+      h2 { color: var(--ink-2); }
+    }
+    .mpo-diary { padding: 0; margin: 0; border-radius: 0; box-shadow: none; }
+    .mpo-dock.erp-workspace__mobile-actions {
+      position: fixed; margin: 0; left: var(--safe-l); right: auto;
+      width: var(--order-left); padding-inline: 12px;
+      background: var(--bg); border: none;
+    }
+    .mpo-panes { padding-bottom: calc(var(--safe-b) + 10px); }
+    #purchase-files-section {
+      --ios-inset: 8px;
+      .ios-section__head { padding-inline: 14px; }
+      .ios-group { margin-inline: 8px; }
+      .ios-cell { padding-inline: 11px; gap: 7px; }
+    }
+    .mpo-document {
+      padding-block: 9px;
+      .ios-cell__title { font-size: 14px; font-weight: 600; line-height: 1.3; }
+      .ios-cell__sub { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+      button { min-width: 44px; min-height: 44px; padding: 0; border-radius: 15px; }
+      button app-icon { display: block; }
+      button span { display: none; }
+    }
+  }
+}

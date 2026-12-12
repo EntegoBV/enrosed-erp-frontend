@@ -103,6 +103,14 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
+        <ng-template #journal>
+          @if (data.order.notes) {
+            <section class="ios-section mpo-journal" aria-labelledby="mpo-diary-title">
+              <div class="ios-section__head"><h2 id="mpo-diary-title">Dagboek</h2></div>
+              <div class="ios-card mpo-diary"><app-diary [notes]="data.order.notes" /></div>
+            </section>
+          }
+        </ng-template>
         <app-ios-nav [title]="containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <span trail class="ios-glass-group">
@@ -165,6 +173,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 <app-icon class="mpo-tile__chev" name="chevron-right" [size]="14" />
               </button>
             </div>
+            @if (navigation.split() && activeTab() === 'dossier') {
+              <ng-container [ngTemplateOutlet]="journal" />
+            }
           </section>
           <div below class="ios-subbar mpo-tabs">
             <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes" [vertical]="navigation.vertical()"
@@ -601,13 +612,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           <!-- ===== Dossier ===== -->
           <section class="mpo-pane" id="mpo-pane-dossier" role="tabpanel" aria-label="Dossier" [hidden]="activeTab() !== 'dossier'">
             <div id="purchase-files-section" tabindex="-1">
-              @if (data.order.notes) {
-                <!-- The container's diary: agreements, the receipt, the booking and every payment. -->
-                <section class="ios-section" aria-labelledby="mpo-diary-title">
-                  <div class="ios-section__head"><h2 id="mpo-diary-title">Dagboek</h2></div>
-                  <div class="ios-card mpo-diary"><app-diary [notes]="data.order.notes" /></div>
-                </section>
-              }
+              @if (!navigation.split()) { <ng-container [ngTemplateOutlet]="journal" /> }
               @if (data.receiptReports?.length) {
                 <section class="ios-section" id="purchase-reports-section" tabindex="-1" aria-labelledby="mpo-reports-title">
                   <div class="ios-section__head"><h2 id="mpo-reports-title">Schade en tekorten</h2>
@@ -633,12 +638,15 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span></div>
                 <div class="ios-group">
                   @for (doc of docs; track doc.id) {
-                    <div class="ios-cell">
+                    <div class="ios-cell mpo-document">
                       <span class="ios-cell__body">
                         <span class="ios-cell__title mpo-wrap">{{ doc.kindLabel }}{{ doc.label ? ' · ' + doc.label : '' }}</span>
                         <span class="ios-cell__sub mpo-wrap">{{ doc.originalFilename }} · {{ doc.addedAt | dateNl }}@if (doc.actor) { · {{ actorLabel(doc.actor) }} }</span>
                       </span>
-                      <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="downloadDocument(doc)">Openen</button>
+                      <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="downloadDocument(doc)"
+                              [attr.aria-label]="'Openen · ' + doc.originalFilename" title="Document openen">
+                        <app-icon name="download" [size]="18" /><span>Openen</span>
+                      </button>
                     </div>
                   } @empty {
                     <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>

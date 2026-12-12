@@ -140,8 +140,9 @@ app-sales-list .sl--phone>.sl-tabs .ios-seg__opt{gap:3px;padding:0 4px}
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { app-sales-list .sl--phone>.sl-tabs{max-width:560px} }
 app-sales-list .sl-isearch:has(+.sl-ichips){margin-bottom:4px}
 app-sales-list .sl-ichips{margin-bottom:6px}
-app-sales-list .sl-ichip__badge--warn{background:var(--warn)}
-app-sales-list .ios-chip[aria-pressed=true] .sl-ichip__badge--warn{background:#fff;color:var(--warn)}
+app-sales-list .sl-ichips .ios-chip{padding-inline:12px;font-size:13px}
+app-sales-list .sl-filter-value{font-variant-numeric:tabular-nums;font-weight:700}
+app-sales-list .ios-chip[aria-pressed=false] .sl-filter-value{color:var(--ink-2)}
 app-sales-list .sl-filter{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
 app-sales-list .sl-filter--on{background:var(--rose-soft);color:var(--rose-dark)}
 app-sales-list .sl-filter:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
@@ -157,8 +158,11 @@ app-sales-list .sl-section:has(.sl-psec[aria-expanded=false]){margin-bottom:10px
 app-sales-list .sl-prow,app-sales-list .sl-phead{align-items:flex-start;gap:10px;padding-block:8px;color:var(--ink);text-decoration:none}
 app-sales-list .sl-ptitle{display:-webkit-box;overflow:hidden;font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 app-sales-list .sl-psub{color:var(--muted);font-size:13px;line-height:1.35}
-app-sales-list .sl-pattn{display:flex;align-items:baseline;gap:6px;margin-top:3px;color:var(--warn);font-size:12.5px;font-weight:650;line-height:1.35}
-app-sales-list .sl-pattn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:800}
+/* Keep the action beside the reference when both fit. Wrap the reason as one unit on narrow panes. */
+app-sales-list .sl-document-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;overflow-wrap:anywhere}
+app-sales-list .sl-pattn{color:color-mix(in srgb,var(--warn) 52%,var(--ink));font-size:12.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+app-sales-list .sl-extra-tasks{margin-inline-start:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+app-sales-list .sl-common-action{display:block;letter-spacing:normal}
 /* The trail gives way before the number and its facts (Inkoop fix round 2): both size from their content and shrink, and
    the trail sizes from its total: the day line breaks before its day ('geldig tot' / '01/11/2026') and a credit note's
    tegoed line wraps too (one long line pushed the total out of the row, or squeezed the name to four lines). Long
@@ -197,3 +201,21 @@ app-sales-list .sl-sec--fold:hover{background:color-mix(in srgb,var(--ink) 4%,tr
 
 /* ---- the phone's sections as cards that fold; the lead one left of the Duo's hinge (2026-12-11) */
 @include list-acc.acc('app-sales-list', 'sl');
+app-sales-list .sl--phone .sl-acc__head{min-height:44px;gap:6px}
+app-sales-list .sl--phone .sl-acc__label{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;font-size:15px}
+app-sales-list .sl--phone .sl-acc__count{min-width:0;padding:0;background:none;font-size:13px}
+app-sales-list .sl--phone .sl-acc__meta{flex:1 0 auto;font-size:13px}
+
+/* The bell above this list already carries the same queue total. */
+.shell:has(.sl--phone) > .tabbar [data-tab-menu=sales] .tabbar__count { display: none; }
+app-sales-list .sl--phone .sl-acc__label .sl-acc__count { margin-left: 4px; color: var(--ink-2); }
+:root[data-duo-open='up']:not([data-host]) app-sales-list .sl--phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  > * { grid-column: 1 / -1; min-width: 0; }
+  > .sl-tabs { max-width: none; }
+  > .sl-ichips { grid-column: 1; margin-block: 0 6px; }
+  > .sl-ichips + app-order-register-tools { grid-column: 2; margin-bottom: 6px; }
+  .register-tools__view, .ios-chip { min-height: 44px; }
+}

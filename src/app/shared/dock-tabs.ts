@@ -22,16 +22,21 @@ export class DockTabs implements OnDestroy {
     const router = inject(Router);
     if (document.documentElement.hasAttribute('data-host')) return;
     const signal = this.listeners.signal;
-    const reset = () => { this.anchor = Math.max(0, window.scrollY); this.folded.set(false); };
+    const reset = () => {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.anchor = Math.max(0, window.scrollY);
+      this.folded.set(false);
+    };
     const update = () => {
       this.frame = 0;
       const y = Math.max(0, window.scrollY);
-      if (y < 20 || document.documentElement.hasAttribute('data-nav-rail')) { reset(); return; }
+      // The open portrait canvas keeps a full-width bar in its reserved footer.
+      if (y < 20 || document.documentElement.matches('[data-nav-rail], [data-duo-open="up"]')) { reset(); return; }
       if (!this.folded()) {
         this.anchor = Math.min(this.anchor, y);
         if (y < 72 || y - this.anchor < 38 || !this.nav.offsetWidth || !this.nav.querySelector('.active')) return;
         if (document.querySelector('[data-kit-overlay], .overlay, dialog[open]') || this.nav.matches(':focus-within:has(:focus-visible)')) return;
-        this.nav.style.setProperty('--dock-open', this.nav.offsetWidth + 'px');
         this.folded.set(true);
         this.anchor = y;
       } else {
@@ -42,7 +47,7 @@ export class DockTabs implements OnDestroy {
     window.addEventListener('scroll', () => {
       if (this.phone.matches && !this.frame) this.frame = requestAnimationFrame(update);
     }, { passive: true, signal });
-    window.addEventListener('resize', () => { reset(); this.nav.style.removeProperty('--dock-open'); }, { signal });
+    window.addEventListener('resize', reset, { signal });
     document.addEventListener('click', event => {
       if (this.folded() && event.target instanceof Element && event.target.closest('.dock-add')) reset();
     }, { capture: true, signal });
@@ -55,7 +60,7 @@ export class DockTabs implements OnDestroy {
     this.nav.addEventListener('keydown', event => {
       if (event.key === 'Tab') reset();
     }, { signal });
-    router.events.pipe(takeUntilDestroyed()).subscribe(e => { if (e instanceof NavigationEnd) { reset(); this.nav.style.removeProperty('--dock-open'); } });
+    router.events.pipe(takeUntilDestroyed()).subscribe(e => { if (e instanceof NavigationEnd) reset(); });
   }
   ngOnDestroy(): void {
     this.listeners.abort();
