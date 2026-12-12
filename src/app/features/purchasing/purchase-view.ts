@@ -81,6 +81,7 @@ import {
   STEP_SYMBOL, costsAppliedFor, costsSupersededCount, countWords, landedTile, lineCount, nextStepCard, parseTab, paymentTile, paymentsDot, productsDot, progressSteps, readNextStep, stepLabel,
   replaceTabInUrl, rootSectionOf, statusTone, stepConfirm, tabOfSection, tabParam, tabSegments, type AskedStep, type PhoneStep, type PhoneTab,
 } from './purchase-phone-model';
+import { PurchaseNavigation } from './purchase-navigation';
 import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTabsStuck, scrollPhoneTabsTop, tappedSelectedTab } from './purchase-phone-scroll';
 
 /**
@@ -90,7 +91,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
  * A white summary card - status, route, name, progress with its days,
  * Totaal geland and what is due - over five tabs: Overzicht, Producten,
  * Kosten (with the complete Nacalculatie), Betalingen and Dossier. The tab
- * lives in ?tab=; the dock holds Bewerken and the next step, which always
+ * lives in ?tab=; the toolbar holds Bewerken. The next step always
  * asks first and then runs in the editor. Styles: styles/purchase-phone.scss.
  */
 @Component({
@@ -98,15 +99,19 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
             EurPipe, EurUpPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
-            IosNav, Icon, Segmented, ContextMenu, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
+            IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
     @if (view(); as data) {
-      <div class="mpo-phone mpo-phone--view">
+      <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
         <app-ios-nav [title]="containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <span trail class="ios-glass-group">
+            <a class="ios-capsule mpo-edit" [routerLink]="['/purchasing', data.order.id, 'edit']"
+               [queryParams]="readStep() ? { tab: tabParam(activeTab()) } : editQuery()" aria-label="Bewerken" title="Bewerken">
+              <app-icon name="pencil" [size]="17" /><span>Bewerken</span>
+            </a>
             <button class="ios-circle" type="button" aria-label="PDF downloaden" (click)="pdfOpen.set(true)"><app-icon name="pdf" [size]="19" /></button>
-            <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
+            <button class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
           </span>
           <!-- The container at a glance: status, route, name, progress with its days and the two figures that matter. -->
           <section hero class="mpo-summary" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-title">
@@ -162,7 +167,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             </div>
           </section>
           <div below class="ios-subbar mpo-tabs">
-            <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes"
+            <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes" [vertical]="navigation.vertical()"
                            [options]="tabOptions()" [value]="activeTab()" (changed)="selectTab($any($event))" (click)="tabsClicked($event)" />
           </div>
         </app-ios-nav>
@@ -658,11 +663,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
 
         <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties">
           @if (readStep(); as step) {
-            <a class="btn mpo-dock__edit" [routerLink]="['/purchasing', data.order.id, 'edit']" [queryParams]="{ tab: tabParam(activeTab()) }">
-              <app-icon name="pencil" [size]="17" />Bewerken</a>
             <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)">{{ stepLabel(step, costsApplied(), true) }}</button>
-          } @else {
-            <a class="btn btn--primary erp-workspace__primary" [routerLink]="['/purchasing', data.order.id, 'edit']" [queryParams]="editQuery()">Bewerken</a>
           }
         </nav>
       </div>

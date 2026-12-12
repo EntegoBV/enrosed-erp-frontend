@@ -46,6 +46,7 @@ export interface SegmentOption {
     '[class.ios-seg--sub]': "variant() === 'ios' && hasSub()",
     '[attr.role]': "tabs() ? 'tablist' : 'radiogroup'",
     '[attr.aria-label]': 'label()',
+    '[attr.aria-orientation]': "vertical() ? 'vertical' : null",
     '[style.--seg-n]': 'options().length',
     '[style.--seg-i]': 'selectedIndex()',
     '(keydown)': 'onKey($event)',
@@ -88,6 +89,7 @@ export class Segmented {
   readonly variant = input<'desk' | 'ios'>('desk');
   /** The accessible name of the group. */
   readonly label = input.required<string>();
+  readonly vertical = input(false);
   readonly semantics = input<'radio' | 'tabs'>('radio');
   /** The id of the panel the tabs control (semantics 'tabs' only). */
   readonly controls = input<string | null>(null);
@@ -111,6 +113,11 @@ export class Segmented {
     const current = this.selectedIndex();
     let next: number;
     switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        if (!this.vertical()) return;
+        next = this.step(options, current, event.key === 'ArrowDown' ? 1 : -1);
+        break;
       case 'ArrowRight': next = this.step(options, current, 1); break;
       case 'ArrowLeft': next = this.step(options, current, -1); break;
       case 'Home': next = enabled[0]; break;

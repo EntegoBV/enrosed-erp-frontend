@@ -38,7 +38,8 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
      buttons keep the second page's end. A bar that stands in the second page only (the product's) has no such share and
      stays as it is. Not the mail app's (its own shell). Kosten & bank sets its bar's tracks under its page id. */
   #{duo.$side}:not([data-host]) .shell:not(.shell--bare) {
-    :is(.ios-nav, #finance-workspace .fin-ios .ios-nav) { grid-template-columns: auto minmax(0, 1fr) minmax(auto, calc(100% + var(--safe-l, 0px) + 24px - var(--hinge-x))); }
+    // Product and purchase pages align their own compact controls at the end.
+    :is(.ios-nav, #finance-workspace .fin-ios .ios-nav):not(.mpo-phone *, .pd-phone *) { grid-template-columns: auto minmax(0, 1fr) minmax(auto, calc(100% + var(--safe-l, 0px) + 24px - var(--hinge-x))); }
     .appbar__actions { min-width: calc(100% + var(--safe-l, 0px) + 24px - var(--hinge-x)); justify-content: flex-end; }
   }
 

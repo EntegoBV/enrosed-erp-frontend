@@ -121,6 +121,7 @@ import {
   STEP_BUTTON, actionsMenu, costsSupersededCount, countWords, editNextStep, lineCount, linePriceText, orderNumberLocked, parseTab, paymentsDot, productsDot, replaceTabInUrl, rootSectionOf, statusLabel, statusTone, stepConfirm,
   STEP_SYMBOL, stepTarget, stepToward, tabOfSection, tabParam, tabSegments, unsavedSummary, type AskedStep, type PhoneStep, type PhoneTab,
 } from './purchase-phone-model';
+import { PurchaseNavigation } from './purchase-navigation';
 import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTabsStuck, scrollPhoneTabsTop, tappedSelectedTab } from './purchase-phone-scroll';
 import { IosNav } from '../../shared/ios-nav';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
@@ -184,14 +185,14 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
-            IosNav, Icon, Segmented, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
+            IosNav, Icon, Segmented, PurchaseNavigation, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
-      <div class="mpo-phone mpo-phone--edit">
+      <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit">
         <app-ios-nav [title]="containerName(data.order)" [customLarge]="true" backLabel="" backAriaLabel="Terug naar de container" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           <button trail class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
-                  (click)="actionsOpen.set(true)">Acties <app-icon name="chevron-down" [size]="14" /></button>
+                  (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
           <!-- As the product editor: what is being edited, its status, and two figures that open their tab. -->
           <section hero class="mpo-summary mpo-summary--edit" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-edit-title">
             <div class="mpo-summary__top">
@@ -224,7 +225,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             </div>
           </section>
           <div below class="ios-subbar mpo-tabs">
-            <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes"
+            <app-segmented class="ios-seg--stacked" variant="ios" semantics="tabs" label="Onderdelen van deze container" controls="mpo-panes" [vertical]="navigation.vertical()"
                            [options]="tabOptions()" [value]="phoneTab()" (changed)="setPhoneTab($any($event))" (click)="tabsClicked($event)" />
           </div>
         </app-ios-nav>

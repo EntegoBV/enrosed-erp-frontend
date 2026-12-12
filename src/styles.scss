@@ -3357,3 +3357,5 @@ a.desk-kpi{text-decoration:none}
 @include meta.load-css('styles/nav-rail');
 /* The native host (enrosed-erp-ios): last of all, every selector under :root[data-host]; nothing without a host. */
 @include meta.load-css('styles/host');
+
+@include meta.load-css('styles/purchase-navigation');

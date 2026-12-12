@@ -6,7 +6,7 @@ import { ProductCustomerPrices } from './product-customer-prices';
 import { StockMovementSource } from './stock-movement-source';
 import { looseStockText, stockAmountText, stockMovementDelta } from './stock-quantity';
 import { ProductCostHistorySheet } from './product-cost-history-sheet';
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulation } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -16,7 +16,7 @@ import { SourcingApi } from '../../core/api/sourcing-api';
 import { brusselsToday, incomingOf } from '../../shared/product-incoming';
 import { AuthImage } from '../../core/api/auth-image';
 import { PhotoLightbox } from '../../shared/photo-lightbox';
-import { Category, StockLevel, Product, ProductCostHistoryEntry, ProductFamily, ProductPhotoOverview, ProductSupplierAgreementPhoto, PurchaseOrderView, ReceiptIssue, StockMovement, Supplier, ProductStock, ExpectedStock } from '../../core/api/models';
+import { Category, StockLevel, Product, ProductCostHistoryEntry, ProductFamily, ProductFamilyMember, ProductPhotoOverview, ProductSupplierAgreementPhoto, PurchaseOrderView, ReceiptIssue, StockMovement, Supplier, ProductStock, ExpectedStock } from '../../core/api/models';
 import { salesPhoto } from '../../shared/sales-photo';
 import { photoKeyForProductPhoto, placeCards, resolvedPlaces, tileUses, variantShortLabel } from './product-photos-state';
 import { ProductPlaceLine, ProductPlacesLine } from './product-places-line';
@@ -30,7 +30,6 @@ import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { menuRows } from '../../shared/host-page';
 import { NavHistory } from '../../core/platform/nav-history-service';
-import { capsuleLabel } from '../../core/platform/return-label';
 import { colourHexOf } from '../purchasing/purchase-desk-format';
 import { groupPublicationIssues } from './publication-groups';
 import { plainPublicationIssue } from './publication-issues';
@@ -46,7 +45,6 @@ import { fullLoadWords } from '../sales/pallet-full';
 import { catalogueCartons } from './catalog-load';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
-import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import { CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe } from '../../shared/pipes';
@@ -95,15 +93,10 @@ export type { ReceivedContainer } from './received-containers';
       <!-- The phone product page on the kit's iOS bar, like the phone purchase order: the page root carries
            the bar and every sheet host as direct children (N3), so the shell's push/pop never moves them. -->
       <div class="ios-page pd-phone">
-        <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="backText()" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
+        <app-ios-nav [title]="product.name" [customLarge]="true" backLabel="" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          <span trail class="ios-glass-group">
-            <!-- Condensed, Bewerken becomes a circle so the small title keeps its room. -->
-            @if (barCondensed()) {
-              <a class="ios-circle" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="19" /></a>
-            } @else {
-              <a class="ios-capsule pph-edit" [routerLink]="['/products', product.id, 'edit']">Bewerken</a>
-            }
+          <span trail class="ios-glass-group pph-actions">
+            <a class="ios-circle" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /></a>
             <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
           </span>
           <section hero class="pph-card" id="product-overview" tabindex="-1" aria-labelledby="product-title">
@@ -118,7 +111,6 @@ export type { ReceivedContainer } from './received-containers';
                     <img [appAuthSrc]="photo.mediumUrl || photo.url" appAuthSize="medium" [alt]="product.name + ' — foto ' + (galleryIndex() + 1)" draggable="false" />
                     <span class="pph-photo__count">{{ galleryIndex() + 1 }} / {{ photos.length }} <span aria-hidden="true">⤢</span></span>
                   </button>
-                  @if (currentSlideBadges().length) { <span class="pph-badges">{{ currentSlideBadges().join(' · ') }}</span> }
                   <span class="sr-only" role="status" aria-live="polite">Foto {{ galleryIndex() + 1 }} van {{ photos.length }}</span>
                 } @else {
                   <span class="pph-photo pph-photo--empty" aria-hidden="true"><app-icon name="media" [size]="28" /></span>
@@ -134,25 +126,49 @@ export type { ReceivedContainer } from './received-containers';
                   <p class="pph-opt">@if (dotColour(product.colourHex, product.colour); as hex) { <i [style.background]="hex" aria-hidden="true"></i> }{{ product.colour }}@if (product.colour && product.variantSize) { · }{{ product.variantSize }}</p>
                 }
                 @if (product.sku) { <p class="pph-sku">{{ product.sku }}</p> }
+              </div>
+            </div>
+            <div class="pph-context">
+              @if (currentSlideBadges().length) {
+                <p class="pph-badges">Foto · {{ currentSlideBadges().join(' · ') }}</p>
+              }
+              <div class="pph-links">
                 @if (supplierName(); as name) {
-                  <span class="pph-supplier-line"><a class="pph-supplier" [routerLink]="['/suppliers']" [queryParams]="{ q: name }">{{ name }} ›</a>
-                    @if (otherSuppliers(); as more) { <button class="linklike pph-supplier-more" type="button" (click)="scrollToDetailSection('product-suppliers')" [attr.aria-label]="more + ' andere leverancier' + (more === 1 ? '' : 's')">+{{ more }}</button> }</span>
+                  <a class="pph-supplier" [routerLink]="['/suppliers']" [queryParams]="{ q: name }" [title]="name" [attr.aria-label]="'Leverancier: ' + name">
+                    <app-icon name="suppliers" [size]="16" /><span>{{ name }}</span>
+                  </a>
+                  @if (otherSuppliers(); as more) {
+                    <button type="button" (click)="scrollToDetailSection('product-suppliers')" [attr.aria-label]="more + ' andere leverancier' + (more === 1 ? '' : 's')">+{{ more }}</button>
+                  }
                 }
-                @if (publicName(); as name) { <p class="pph-pub">Op de website: {{ name }}</p> }
+                <button type="button" (click)="scrollToDetailSection('product-publication')" [attr.title]="publicName()">
+                  <app-icon name="globe" [size]="16" />Website &amp; orderapp
+                  @if (publicName(); as name) { <span class="sr-only"> · {{ name }}</span> }
+                </button>
               </div>
             </div>
             @if (variantMembers().length > 1) {
-              <p class="pph-series">Reeks · {{ variantMembers().length }} kleuren</p>
-              <div class="pph-variants" #variantRail role="list" aria-label="Kleuren in deze reeks">
-                @for (member of variantMembers(); track member.productId) {
-                  @let total = memberStock(member.productId);
-                  @if (member.productId === product.id) {
-                    <span class="pph-variant now" role="listitem" aria-current="page">@if (dotColour(member.colourHex, member.colour); as hex) { <i [style.background]="hex" aria-hidden="true"></i> }{{ variantOptionLabel(member) }}@if (total !== null) { <b>{{ total | num }}</b> }</span>
-                  } @else {
-                    <a class="pph-variant" role="listitem" [class.off]="!member.active" [routerLink]="['/products', member.productId]">@if (dotColour(member.colourHex, member.colour); as hex) { <i [style.background]="hex" aria-hidden="true"></i> }{{ variantOptionLabel(member) }}@if (total !== null) { <b>{{ total | num }}</b> }</a>
-                  }
+              <div class="pph-series">
+                <span>{{ variantMembers().length }} varianten · voorraad</span>
+                @if (variantMembers().length > previewCount) {
+                  <button type="button" aria-controls="pph-options" [attr.aria-expanded]="allVariants()" (click)="allVariants.set(!allVariants())">
+                    {{ allVariants() ? 'Toon minder' : 'Toon alle ' + variantMembers().length }}
+                    <app-icon class="pph-fold" [class.open]="allVariants()" name="chevron-right" [size]="14" />
+                  </button>
                 }
               </div>
+              <nav class="pph-options" id="pph-options" aria-label="Varianten in deze reeks">
+                @for (member of visibleVariants(); track member.productId) {
+                  @let total = memberStock(member.productId);
+                  @let current = member.productId === product.id;
+                  <a class="pph-variant" [class.off]="!member.active" [attr.aria-current]="current ? 'page' : null"
+                     [routerLink]="current ? null : ['/products', member.productId]">
+                    @if (dotColour(member.colourHex, member.colour); as hex) { <i [style.background]="hex" aria-hidden="true"></i> }
+                    <span>{{ variantOptionLabel(member) }}</span>
+                    @if (total !== null) { <b><span class="sr-only">Voorraad </span>{{ total | num }}</b> }
+                  </a>
+                }
+              </nav>
             } @else if (familyLoadError()) {
               <p class="pph-variant-error" role="alert">Varianten niet geladen. <button class="linklike" type="button" (click)="retryFamily()">Opnieuw proberen</button></p>
             }
@@ -359,7 +375,7 @@ export type { ReceivedContainer } from './received-containers';
         </ng-template>
 
         <!-- 5 · Website & publicatie, read-only (B14) -->
-        <section class="ios-section" id="product-publication" aria-labelledby="pph-web-title">
+        <section class="ios-section" id="product-publication" tabindex="-1" aria-labelledby="pph-web-title">
           <div class="ios-section__head"><h2 id="pph-web-title">Website &amp; publicatie</h2></div>
           @if (familyLoading()) {
             <app-skeleton kind="group" [rows]="2" />
@@ -662,8 +678,6 @@ export class ProductView {
   readonly lightbox = signal(-1);
   readonly galleryIndex = signal(0);
   readonly agreementLightbox = signal(-1);
-  readonly desktop = inject(DesktopViewport);
-  private readonly variantRail = viewChild<ElementRef<HTMLElement>>('variantRail');
   private galleryPointer: { id: number; x: number; y: number } | null = null;
   private gallerySuppressClickUntil = 0;
 
@@ -933,14 +947,10 @@ export class ProductView {
 
   /* ---- the phone page (ProductView renders below 680 px only; ProductDesk from 680) ---- */
   private readonly navHistory = inject(NavHistory);
-  private readonly iosNav = viewChild(IosNav);
   /** A colour dot: the product's own swatch, or the standard one for that name. */
   readonly dotColour = colourHexOf;
   /** The screen below in the stack ("Producten", "Voorraad", "Order"); Producten without history. */
   readonly backName = computed(() => this.navHistory.belowLabel() || 'Producten');
-  /** A capsule while it fits and the bar is large; the 44 px circle once the bar condenses (N3). */
-  readonly barCondensed = computed(() => this.iosNav()?.condensed() ?? false);
-  readonly backText = computed(() => (this.barCondensed() ? '' : capsuleLabel(this.backName())));
   readonly moreMenu = signal(false);
   readonly moreItems: ContextMenuItem[] = [
     { id: 'book', label: 'Voorraad boeken', iconName: 'stock' },
@@ -1063,6 +1073,7 @@ export class ProductView {
     const target = document.getElementById(id);
     if (!target) return;
     if (target instanceof HTMLDetailsElement) target.open = true;
+    if (id === 'product-publication') target.focus({ preventScroll: true });
     target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     const url = new URL(window.location.href);
     url.hash = id;
@@ -1269,7 +1280,15 @@ export class ProductView {
   private catalogueNavigationLoaded = false;
   private catalogueNavigationRequest: Promise<void> | null = null;
 
-  readonly variantOptionLabel = productVariantOptionLabel;
+  // A size shared across the family belongs in the heading, once.
+  readonly commonVariantSize = computed(() => {
+    const members = this.variantMembers();
+    const size = members[0]?.size?.trim();
+    return size && this.product()?.variantSize?.trim() === size && members.every(m => m.size?.trim() === size && m.colour?.trim()) ? size : null;
+  });
+  variantOptionLabel(member: ProductFamilyMember): string {
+    return productVariantOptionLabel(this.commonVariantSize() ? { ...member, size: null } : member);
+  }
   readonly variantNeighbours = computed(() =>
     productCatalogNavigation(
       this.catalogueProducts(),
@@ -1283,6 +1302,17 @@ export class ProductView {
   readonly variantMembers = computed(() => {
     return [...(this.family()?.members ?? [])]
       .sort((a, b) => a.position - b.position || a.productId - b.productId);
+  });
+
+  // Keep the selected colour visible even when the series is collapsed.
+  readonly previewCount = 4;
+  readonly allVariants = signal(false);
+  readonly visibleVariants = computed(() => {
+    const members = this.variantMembers();
+    if (this.allVariants() || members.length <= this.previewCount) return members;
+    const index = members.findIndex(member => member.productId === this.product()?.id);
+    const start = Math.max(0, Math.min(index - 1, members.length - this.previewCount));
+    return members.slice(start, start + this.previewCount);
   });
 
   readonly supplierName = computed(() =>
@@ -1320,11 +1350,6 @@ export class ProductView {
   constructor() {
     /* Names the product's unit ("bowls") in every label; "stuks" until it arrives. */
     void this.catalog.unitNames().catch(() => undefined);
-    afterRenderEffect(() => {
-      this.product()?.id;
-      this.desktop.active();
-      this.revealSelectedVariant(this.variantRail()?.nativeElement);
-    });
     effect(() => {
       const product = this.product();
       if (!product || product.id === null || product.familyId == null || this.memberLevelsFor === product.id) return;
@@ -1341,15 +1366,6 @@ export class ProductView {
       const id = Number(params.get('id'));
       if (Number.isInteger(id) && id > 0) void this.loadProduct(id);
     });
-  }
-
-  private revealSelectedVariant(rail: HTMLElement | undefined): void {
-    const selected = rail?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!rail || !selected) return;
-    const bounds = rail.getBoundingClientRect();
-    const item = selected.getBoundingClientRect();
-    if (item.left < bounds.left) rail.scrollLeft += item.left - bounds.left - 1;
-    else if (item.right > bounds.right) rail.scrollLeft += item.right - bounds.right + 1;
   }
 
   retryFamily(): void {
@@ -1435,6 +1451,7 @@ export class ProductView {
     this.familyLoading.set(false);
     this.lightbox.set(-1);
     this.galleryIndex.set(0);
+    this.allVariants.set(false);
     this.photoOverview.set(null);
     this.cancelGallerySwipe();
     this.gallerySuppressClickUntil = 0;

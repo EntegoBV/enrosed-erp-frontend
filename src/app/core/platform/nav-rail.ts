@@ -137,9 +137,13 @@ export function installNavRail(doc: Document): () => void {
      each change is read next frame and again at 300 ms (watchWindow, the canvas's watcher: installed after it, the rail
      reads its fresh mark at the same moments), and the start is read again at 1 s and 3 s. */
   const unwatch = watchWindow(view, apply, [phone, landscape]);
+  // Standalone WebKit may update env() without another resize.
+  const observer = new ResizeObserver(apply);
+  observer.observe(probe, { box: 'border-box' });
   const timers = [setTimeout(apply, 1000), setTimeout(apply, 3000)];
   return () => {
     unwatch();
+    observer.disconnect();
     for (const timer of timers) clearTimeout(timer);
     probe.remove();
     setData(root, 'sideStrip', null);

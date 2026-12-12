@@ -228,6 +228,16 @@
   .tabbar { max-height: calc(100dvh - var(--rail-bottom) - var(--rail-plus) - 22px - var(--safe-t)); overflow-y: auto; scrollbar-width: none; }
 }
 
+/* The long product rail can scroll when the system owns the upper
+   portion of the side strip. Keep all destinations reachable. */
+:root[data-duo][data-side-strip]:not([data-host]) .shell:has(.pd-phone) > .tabbar {
+  max-height: calc(48dvh - var(--rail-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y proximity;
+  .tabbar__item { scroll-snap-align: start; }
+}
+
 /* WebKit samples the page background outside the standalone viewport. */
 :root[data-duo]:has(app-login-page) {
   &, body, .safe-paint--side, .safe-paint--top { background: #350519; color-scheme: dark; }

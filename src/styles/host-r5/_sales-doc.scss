@@ -45,6 +45,9 @@ $c1: calc(var(--hinge-x) - var(--safe-l, 0px));
       float: left;
       position: sticky;
       top: calc(var(--duo-bar-t) + 4px);
+      max-height: calc(100dvh - var(--duo-bar-t) - var(--safe-b) - 22px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
       width: calc(#{$c1} - 32px);
       margin: 4px 0 18px calc(16px - #{$c1});
     }

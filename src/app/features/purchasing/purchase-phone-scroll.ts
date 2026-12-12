@@ -49,7 +49,7 @@ export function tappedSelectedTab(event: Event): boolean {
 }
 
 /** The keys that move keyboard focus onto a tab: Tab and Shift+Tab, and the tabs' own arrow, Home and End keys. */
-const TAB_FOCUS_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+const TAB_FOCUS_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
 
 /** How far a tab's scroll area moves down: the part of the root's top scroll padding the tab sits in; 0 below it. */
 export function tabLift(scrollPaddingTop: number, tabTop: number): number {

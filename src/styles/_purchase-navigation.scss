@@ -1,0 +1,126 @@
+/* The web order owns its navigation. In the native shell the bridge already
+   publishes these actions, including Back and the unsaved-changes guard. */
+@media screen {
+  :root:not([data-host]) .mpo-phone {
+    --order-edge: 14px;
+    padding-bottom: 0;
+
+    .ios-nav {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 0;
+      padding-inline: var(--order-edge);
+    }
+    .ios-nav__title { grid-area: 1 / 1; text-align: left; padding-right: 6px; font-size: 15px; }
+    .ios-nav__lead { grid-area: 1 / 2; }
+    .ios-nav__trail { grid-area: 1 / 3; }
+    .ios-nav__lead .ios-circle::before { inset: 4px 0; border-radius: 20px 0 0 20px; box-shadow: none; }
+    .ios-nav__trail > :is(.ios-glass-group, .mpo-actions)::before {
+      inset: 4px 0; border-radius: 0 20px 20px 0;
+      border-left: 1px solid var(--line); box-shadow: none;
+    }
+    .ios-nav__trail .ios-glass-group { padding-left: 0; }
+    .mpo-actions.ios-capsule, .mpo-edit { min-height: 44px; padding-inline: 10px; font-size: 13px; font-weight: 640; }
+    .mpo-edit { color: var(--rose-dark); min-width: 44px; }
+    :is(.ios-nav, .mpo-tabs, .erp-workspace__mobile-actions) :is(button, a):focus-visible {
+      outline: 2px solid var(--ink); outline-offset: -3px;
+    }
+
+    /* In normal flow the last row always has its own space. The opaque
+       footer stays against the viewport edge, without a floating card. */
+    .erp-workspace__mobile-actions {
+      position: sticky; inset: auto; bottom: 0; z-index: 31;
+      width: auto; max-width: none; margin: 0;
+      padding: 9px var(--order-edge) calc(9px + var(--safe-b));
+      border: 0; border-top: 1px solid var(--line); border-radius: 0;
+      background: var(--surface); color: var(--ink);
+      box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+      &:empty { display: none; }
+      .btn { min-height: 46px; height: auto; padding: 9px 13px; line-height: 1.22; border-radius: 15px; white-space: normal; text-align: center; }
+    }
+    .mpo-savebar__state { padding: 0; gap: 3px; }
+    .mpo-savebar__state strong { line-height: 1.24; }
+    .mpo-savebar__state small { color: var(--ink-2); }
+    .mpo-savebar__btn { max-width: 58%; }
+    .mpo-savebar:has(.dock-fill) { padding-top: 25px; }
+    .mpo-savebar .dock-fill { left: var(--order-edge); right: var(--order-edge); }
+    .mpo-savebar .dock-fill__label { top: 5px; background: transparent; padding: 0; border: 0; color: var(--ink-2); box-shadow: none; font-size: 11px; }
+    .mpo-summary { margin-inline: var(--order-edge); }
+    .mpo-summary__title { font-size: 22px; margin-top: 6px; }
+    .mpo-more-icon, .mpo-more-label { display: none; }
+    .mpo-attention__body { color: var(--ink); }
+    .mpo-glance .wk-pill:not([class*="tone-"]) { background: var(--surface-2); color: var(--ink-2); }
+    .mpo-progress__label { font-size: clamp(10px, 2.8vw, 12px); letter-spacing: -.015em; }
+    .mpo-progress__date { font-size: clamp(10px, 2.75vw, 11px); }
+    .mpo-tile { padding: 12px; }
+    .mpo-tiles { gap: 8px; }
+    .mpo-tile__value { font-size: 19px; }
+    .mpo-tile__value--long { font-size: 16px; }
+    .mpo-fillrow__line { flex-wrap: wrap; }
+  }
+
+  /* Keep the sticky sentinel and its top intact. The same segmented control
+     moves to a single rail and remains mounted, including focus and badges. */
+  :root:not([data-host]) .mpo-phone.mpo-side-tabs {
+    --mpo-tabs-h: 0px;
+    --order-edge: 12px;
+    --ios-inset: 12px;
+    --order-rail-bottom: calc(max(16px, var(--safe-b)) + 8px);
+    --order-actions-space: 0px;
+    --order-rail-end: calc(var(--safe-r) + 4px);
+    --order-rail-space: 76px;
+    padding-right: var(--order-rail-space);
+    &.mpo-in-strip {
+      --order-rail-space: 0px;
+      --order-rail-end: calc((var(--safe-r) - 70px) / 2);
+    }
+    &.mpo-rail-actions {
+      --order-actions-space: 50px;
+      .ios-nav { z-index: 42; }
+      .ios-nav__trail .mpo-actions {
+        position: fixed; inset: auto var(--order-rail-end) var(--order-rail-bottom) auto;
+        width: 70px; height: 44px; padding: 0; display: flex; flex-direction: column; gap: 0;
+        align-items: center; justify-content: center;
+        border-radius: 22px; background: var(--rose-soft); color: var(--rose-dark);
+        font-size: 11px; font-weight: 680; line-height: 1.15;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rose) 18%, transparent);
+        &::before, .mpo-menu-chevron { display: none; }
+        .mpo-more-icon, .mpo-more-label { display: block; }
+      }
+      &.mpo-phone--edit .ios-nav__lead .ios-circle::before { border-radius: 50%; inset: 4px; }
+    }
+    .mpo-tabs { height: 0; padding: 0; z-index: 41; }
+    .mpo-tabs::before { display: none; }
+    .mpo-tabs .ios-seg {
+      position: fixed; right: var(--order-rail-end); bottom: calc(var(--order-rail-bottom) + var(--order-actions-space));
+      width: 70px; height: min(278px, calc(48dvh - var(--order-rail-bottom) - var(--order-actions-space)));
+      grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr);
+      padding: 4px 2px; border-radius: 27px; border: 1px solid var(--glass-edge);
+      background: var(--glass-sheen), var(--glass-bg-strong); box-shadow: var(--glass-highlight), 0 5px 16px #2c0e1e16;
+      -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+    }
+    .mpo-tabs .ios-seg::before {
+      inset: 4px 2px auto; width: auto; height: calc((100% - 8px) / var(--seg-n));
+      transform: translateY(calc(var(--seg-i) * 100%)); border-radius: 22px;
+      box-shadow: none; background: var(--rose-soft);
+    }
+    .ios-seg__opt[role=tab] {
+      font-size: 10.5px; font-weight: 550; line-height: 1.15; gap: 4px; padding-inline: 0;
+      scroll-margin: 0; color: var(--ink-2);
+      &[aria-selected=true] { color: var(--rose-dark); font-weight: 750; }
+      .ios-seg__dot { top: 6px; left: calc(50% + 10px); width: 7px; height: 7px; }
+    }
+    .mpo-summary { margin-bottom: 0; padding: 13px; }
+  }
+  :root[data-appearance=dark] .mpo-phone .mpo-attention__count { color: var(--bg); }
+  :root:has(.mpo-phone.mpo-side-tabs) { scroll-padding-top: calc(var(--safe-t) + var(--ios-nav-h) + 8px); }
+  :root[data-duo-open='side']:not([data-host]) {
+    .shell:not(.shell--bare) :is(.mpo-phone, .pd-phone) .ios-nav { background: var(--bg); }
+    .mpo-phone .ios-nav__title { max-width: calc(var(--po-col) - 40px); }
+  }
+  :root[data-duo-open='side']:not([data-host]) .mpo-phone .erp-workspace__mobile-actions {
+    margin-left: var(--po-col); left: auto; right: auto; clear: both;
+  }
+}
+@media (max-width: 407px) {
+  .mpo-phone .mpo-edit span { display: none; }
+}
