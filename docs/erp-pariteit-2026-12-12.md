@@ -201,3 +201,16 @@ De derde keuze onder Instellingen → Dit toestel → Weergave → Gesloten Duo 
 | Duo-indeling, webvlak zonder strook | Op 382 × 580 en 382 × 428 staan Terug, Bewerken en ⋯ boven elkaar in de bestaande rechterkolom, 11 px vrij boven de hoofdnavigatie. Bij scrollen blijven bedragen leesbaar. |
 | Interactie | Producten → demoproduct → ⋯, Enter en Escape met focusherstel. Bewerken opende het formulier en Terug de productlijst. Geen boeking of wijziging uitgevoerd. Hybride houdt drie rechteracties en de onderste hoofdnavigatie. Standaard iPhone, gewone iPhone, open Duo in beide standen en desktop gebruiken hun bestaande bediening. |
 | Afbakening | Chrome 159 en WebKit 27.2 met gesimuleerde schermen en lichte en donkere weergave. WebKit op 382 px, rechterinzet en korte hoogtes in Chrome. Geen fysieke toetsing van klok, camera, werkelijke aanraakzone of geïnstalleerde PWA. |
+
+### Starttijd · tweede meting op basis van 9414cacb
+
+Het gebouwde hoofdscript importeert twaalf vaste modules. De gegenereerde pagina bevatte tien laadverwijzingen. De twee overige modules (samen 3566 bytes) worden nu parallel met het hoofdscript aangevraagd. De gebouwde bestanden buiten index.html blijven byte voor byte gelijk. Geen wijziging aan routes, rechten, verzoeken om gegevens of caching.
+
+| Profiel | Eerste inhoud | Bruikbaar koud | Opnieuw openen | Hervatten* | Scripts bij eerste gebruik |
+| --- | --- | --- | --- | --- | --- |
+| Chrome · Dashboard | 228 → 180 | 448 → 394 | 403 → 349 | 28 → 11 | 66 → 66 |
+| Chrome · Mail | 384 → 340 | 373 → 329 | 346 → 294 | 27 → 21 | 47 → 47 |
+| WebKit · Dashboard | 236 → 217 | 507 → 488 | 432 → 409 | 12 → 12 | 66 → 66 |
+| WebKit · Mail | 423 → 384 | 405 → 367 | 337 → 307 | 17 → 9 | 48 → 48 |
+
+Medianen in ms van drie afwisselende runs per versie met 45 ms gesimuleerde wachttijd per statisch bestand. Chrome 159 op 1440 × 940 en WebKit 27.2 op 669 × 951 met gesimuleerde zelfstandige modus. Eerste inhoud is de browsermeting FCP. Bruikbaar is het eerste animatieframe met een zichtbare taak of chatrij. Opnieuw openen gebeurt in dezelfde browsercontext. Verzoekonderschepping voor de vaste demoantwoorden beperkt de warme cache. *Hervatten is gesimuleerd met pageshow, visibilitychange en twee frames. Daaraan is geen snelheidsclaim verbonden. In elk profiel waren de voor- en nabeelden identiek.

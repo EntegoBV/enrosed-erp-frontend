@@ -4,8 +4,8 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build",
-    "build:test": "ng build --configuration production,test",
+    "build": "ng build && node tools/preload-entry.mjs",
+    "build:test": "ng build --configuration production,test && node tools/preload-entry.mjs",
     "watch": "ng build --watch --configuration development"
   },
   "private": true,
