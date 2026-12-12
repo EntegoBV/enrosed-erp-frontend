@@ -261,9 +261,20 @@
   }
 }
 
-/* Use one lane inside the web viewport. The shell still owns the system
-   insets, including in dialogs, and the bottom tabs span the usable width. */
-:root[data-duo-hybrid] { --hybrid-lane: clamp(48px, 13vw, 50px); }
+/* The shell has already kept the inset clear. Reuse its lower portion
+   where exposed, otherwise reserve only the actual button width. */
+:root[data-duo-hybrid] {
+  --hybrid-width: 44px;
+  --hybrid-lane: var(--hybrid-width);
+  &[data-hybrid-strip='right'] {
+    --hybrid-lane: 0px;
+    --hybrid-start: 52lvh;
+    --hybrid-bottom: 14px;
+    --hybrid-axis: calc(env(safe-area-inset-right, 0px) / 2);
+    --hybrid-right: calc(var(--hybrid-axis) - var(--hybrid-width) / 2);
+    .shell--home > .tabbar { right: calc(var(--safe-r) + 10px); }
+  }
+}
 :root[data-duo-hybrid] .shell:not(.shell--bare) {
   --hybrid-edge: 2px;
   > .main:has(:is(app-purchase-view, app-purchase-editor, app-sales-view, app-sales-editor, app-product-view, app-product-editor) app-hybrid-actions) {

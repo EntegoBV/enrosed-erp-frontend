@@ -103,7 +103,7 @@ export function readSafeInsets(doc: Document): SafeInsets {
   return { top: px(style.paddingTop), right: px(style.paddingRight), bottom: px(style.paddingBottom), left: px(style.paddingLeft) };
 }
 
-function setData(root: HTMLElement, key: 'navRail' | 'sideStrip', value: string | null): void {
+function setData(root: HTMLElement, key: 'navRail' | 'sideStrip' | 'hybridStrip', value: string | null): void {
   if (value === null) delete root.dataset[key];
   else if (root.dataset[key] !== value) root.dataset[key] = value;
 }
@@ -121,7 +121,28 @@ export function installNavRail(doc: Document): () => void {
   const phone = view.matchMedia(PHONE_MEDIA);
   const landscape = view.matchMedia(RAIL_LANDSCAPE_MEDIA);
 
+  // Hybrid keeps its bottom tabs. Only the context actions and Home + can
+  // share the ordinary rail's axis. Never infer usable space from screen.width:
+  // the installed app and a browser tab can have different web viewports.
+  const hybridStrip = (): void => {
+    let side: RailSide | null = null;
+    if (root.hasAttribute('data-duo-hybrid') && phone.matches && view.innerWidth <= 500) {
+      const insets = readSafeInsets(doc);
+      if (stripSide(insets) === 'right') {
+        const viewport = view.visualViewport;
+        const x = view.innerWidth - insets.right / 2;
+        const bottom = viewport ? viewport.offsetTop + viewport.height : view.innerHeight;
+        const end = Math.min(bottom - 8, view.innerHeight - insets.bottom - 14);
+        // Check the whole target fits the current web area, even with the
+        // keyboard up. Match the upper exclusion used by Product and Sales.
+        if (end - 50 >= view.innerHeight * .52 && x + 26 <= (viewport?.width ?? view.innerWidth)
+            && doc.elementFromPoint(x, end - 26)) side = 'right';
+      }
+    }
+    setData(root, 'hybridStrip', side);
+  };
   const apply = (): void => {
+    hybridStrip();
     if (root.hasAttribute('data-duo-classic')) {
       setData(root, 'sideStrip', null);
       setData(root, 'navRail', null);
@@ -148,15 +169,19 @@ export function installNavRail(doc: Document): () => void {
   const observer = new ResizeObserver(apply);
   observer.observe(probe, { box: 'border-box' });
   const mode = new MutationObserver(apply);
-  mode.observe(root, { attributes: true, attributeFilter: ['data-duo-classic'] });
+  mode.observe(root, { attributes: true, attributeFilter: ['data-duo-classic', 'data-duo-hybrid'] });
+  // The pose watcher intentionally holds its state while a field has focus.
+  view.visualViewport?.addEventListener('resize', hybridStrip);
   const timers = [setTimeout(apply, 1000), setTimeout(apply, 3000)];
   return () => {
     unwatch();
     observer.disconnect();
     mode.disconnect();
+    view.visualViewport?.removeEventListener('resize', hybridStrip);
     for (const timer of timers) clearTimeout(timer);
     probe.remove();
     setData(root, 'sideStrip', null);
     setData(root, 'navRail', null);
+    setData(root, 'hybridStrip', null);
   };
 }

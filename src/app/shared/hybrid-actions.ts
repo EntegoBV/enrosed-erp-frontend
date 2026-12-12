@@ -5,8 +5,8 @@ import {
 import { ContextMenu, type ContextMenuItem } from './context-menu';
 import { Icon } from './icon';
 
-/** The closed Duo's context lane. The page reserves its width, the system
- * inset stays outside it, and the main tabs keep their own bottom row. */
+/** The closed Duo's context actions share the available strip or use a
+ * single in-page lane. The main tabs keep their own bottom row. */
 @Component({
   selector: 'app-hybrid-actions',
   host: { 'data-fixed-bar': '' },
@@ -41,11 +41,11 @@ import { Icon } from './icon';
   `,
   styles: `
     :host {
-      --edge-b: max(calc(var(--safe-b) + var(--hybrid-above, 84px)), var(--keyboard, 0px));
-      --edge-t: max(calc(var(--safe-t) + var(--hybrid-below, 54px)), var(--pan, 0px));
+      --edge-b: max(calc(var(--safe-b) + var(--hybrid-bottom, var(--hybrid-above, 84px))), var(--keyboard, 0px));
+      --edge-t: max(calc(var(--safe-t) + var(--hybrid-below, 54px)), var(--pan, 0px), var(--hybrid-start, 0px));
       display: block; position: fixed; z-index: 31;
-      right: env(safe-area-inset-right, 0px); bottom: var(--edge-b);
-      width: var(--hybrid-lane); color: var(--ink);
+      right: var(--hybrid-right, env(safe-area-inset-right, 0px)); bottom: var(--edge-b);
+      width: var(--hybrid-width, 44px); color: var(--ink);
     }
     .commands {
       display: flex; flex-direction: column; align-items: center; gap: 7px;

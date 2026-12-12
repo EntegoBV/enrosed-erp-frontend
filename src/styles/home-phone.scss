@@ -49,8 +49,11 @@ app-home-add-sheet { display: contents; }
   .fab.dock-add {
     width: 52px; height: 52px;
     bottom: calc(var(--safe-b) + 14px);
-    right: calc(var(--safe-r) + var(--hybrid-edge));
+    right: var(--home-add-right, calc(var(--safe-r) + var(--hybrid-edge)));
   }
+}
+:root[data-duo-hybrid][data-hybrid-strip='right'] .shell--home {
+  --home-add-right: calc(var(--hybrid-axis) - 26px);
 }
 /* ---- the wide phone. From 800 px (the sideways iPhone Duo at 951, an upright iPad) the body is a grid of two
    columns: Kas with Te doen right under it on the left, the Agenda beside them on the right (it spans their two

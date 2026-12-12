@@ -59,27 +59,14 @@ export class DockTabs implements OnDestroy {
     document.addEventListener('click', event => {
       if (this.folded() && event.target instanceof Element && event.target.closest('.dock-add')) reset();
     }, { capture: true, signal });
-    const expand = () => {
-      // When the two floating actions unstack, keep an already-visible
-      // last line above both of them without triggering another fold.
-      const page = document.scrollingElement;
-      const atEnd = this.folded() && page && page.scrollHeight - page.clientHeight - page.scrollTop < 2
-        && document.querySelector('.mpo-dock--receive');
-      reset();
-      if (atEnd && page) requestAnimationFrame(() => {
-        if (!atEnd.isConnected || signal.aborted) return;
-        this.anchor = page.scrollHeight - page.clientHeight;
-        page.scrollTop = this.anchor;
-      });
-    };
     this.nav.addEventListener('click', event => {
       if (!this.folded()) return;
       event.stopImmediatePropagation();
       event.preventDefault();
-      expand();
+      reset();
     }, { capture: true, signal });
     this.nav.addEventListener('keydown', event => {
-      if (event.key === 'Tab') expand();
+      if (event.key === 'Tab') reset();
     }, { signal });
     router.events.pipe(takeUntilDestroyed()).subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;

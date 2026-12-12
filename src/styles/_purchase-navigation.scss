@@ -117,14 +117,14 @@
     padding-inline: 5px;
     .ios-seg__opt { font-size: 10.5px; padding-inline: 0; letter-spacing: -.025em; }
   }
-  :root[data-duo-hybrid]:has(.mpo-dock--receive) {
-    --receive-lift: 80px;
-    .shell > nav.tabbar { display: flex; }
-    &:has(.shell > .tabbar.dock-folded) { --receive-lift: 18px; }
-    scroll-padding-bottom: calc(var(--safe-b) + var(--receive-lift) + 52px);
-    &:has([aria-modal=true], textarea:focus, input:focus, [contenteditable=true]:focus) .mpo-dock--receive {
-      opacity: 0; pointer-events: none;
+  :root[data-duo-hybrid] .mpo-phone {
+    &.mpo-phone--view { padding-bottom: calc(var(--safe-b) + var(--tabbar-h) + 16px); }
+    .mpo-step-action {
+      min-height: 44px; height: auto; padding: 10px 16px; border-radius: 14px;
+      white-space: normal; font-size: 14px; font-weight: 650;
     }
+    .mpo-next .mpo-step-action { margin-top: 12px; }
+    .ios-section > .mpo-step-action { margin-inline: var(--order-edge); }
   }
   :root[data-appearance=dark] .mpo-phone .mpo-attention__count { color: var(--bg); }
   :root:has(.mpo-phone.mpo-side-tabs) { scroll-padding-top: calc(var(--safe-t) + var(--ios-nav-h) + 8px); }

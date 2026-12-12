@@ -194,6 +194,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit"
            [purchaseWorkspace]="splitEditor()" [class.mpo-workspace]="splitEditor()">
         @let invalidCost = navigation.closed() && negativeExtra() && dirty();
+        @let inlineReceipt = hybrid() && !dirty() && editStep() === 'ONTVANGEN';
         @let editTitle = navigation.closed() ? (invalidCost ? 'Kost onder nul' : 'Bewerken') : 'Container bewerken';
         <app-ios-nav #editorNav [title]="nativeHost || (editorNav.condensed() && !invalidCost && !splitEditor()) ? containerName(data.order) : editTitle" [customLarge]="true" [backLabel]="hybrid() || splitEditor() ? null : ''" backAriaLabel="Terug naar de container" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -458,6 +459,13 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             </div>
 
             @if (!nativeHost) { <ng-container [ngTemplateOutlet]="costSummary" /> }
+            @if (inlineReceipt) {
+              <section class="ios-section" aria-labelledby="mpo-receive-title">
+                <div class="ios-section__head"><h2 id="mpo-receive-title">Volgende stap</h2></div>
+                <button class="btn btn--primary mpo-step-action" type="button" aria-haspopup="dialog"
+                        [disabled]="saving()" (click)="runEditStep('ONTVANGEN')">{{ editStepLabel('ONTVANGEN') }}</button>
+              </section>
+            }
             <div class="mpo-partner">
               <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="jumpToSection('purchase-partner-section')" (unlink)="unlinkPartnerDoc($event)" />
             </div>
@@ -969,7 +977,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             </span>
             @if (dirty() && !hybrid()) {
               <button class="btn btn--primary mpo-savebar__btn" type="button" [disabled]="saving() || negativeExtra()" (click)="save()"><span aria-hidden="true">✓</span> Opslaan</button>
-            } @else if (!dirty() && editStep(); as step) {
+            } @else if (!dirty() && !inlineReceipt && editStep(); as step) {
               <button class="btn btn--primary mpo-savebar__btn" type="button" (click)="runEditStep(step)">{{ editStepLabel(step) }}</button>
             }
           }
@@ -1736,7 +1744,7 @@ export class PurchaseEditor {
     const actions = this.actionsMenuItems();
     const dock = this.dirty() ? null : this.editStep();
     // Keep Save in a stable position while a field commits on blur. The
-    // full-text next step stays in the dock; never turn it into a bare icon.
+    // full-text next step stays in the dock or the overview.
     return [
       { id: 'back', label: 'Terug naar de container', iconName: 'chevron-left' },
       { id: 'save', label: this.saving() ? 'Opslaan…' : 'Opslaan', iconName: 'tick',

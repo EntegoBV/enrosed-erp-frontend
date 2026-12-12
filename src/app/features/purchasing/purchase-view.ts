@@ -283,6 +283,12 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 <div class="ios-card mpo-next">
                   <h3>{{ card.title }}</h3>
                   <p>{{ card.text }}</p>
+                  @if (hybrid() && readStep(); as step) {
+                    <button class="btn btn--primary mpo-step-action" type="button" (click)="openStep(step)"
+                            [attr.aria-haspopup]="step === 'KOSTPRIJZEN' ? null : 'dialog'">
+                      {{ stepLabel(step, costsApplied()) }}
+                    </button>
+                  }
                 </div>
               }
               @if (!hybrid()) {
@@ -692,16 +698,16 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           </section>
         </div>
 
-        <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties"
-             [class.mpo-dock--receive]="hybrid() && readStep() === 'ONTVANGEN'">
-          @if (!inlineStep && readStep(); as step) {
-            <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)"
-                    [attr.aria-haspopup]="step === 'ONTVANGEN' ? 'dialog' : null">
-              @if (hybrid() && step === 'ONTVANGEN') { <app-icon name="stock" [size]="17" /> }
-              {{ stepLabel(step, costsApplied(), true) }}
-            </button>
-          }
-        </nav>
+        @if (!hybrid()) {
+          <nav class="erp-workspace__mobile-actions mpo-dock" aria-label="Containeracties">
+            @if (!inlineStep && readStep(); as step) {
+              <button class="btn btn--primary erp-workspace__primary" type="button" (click)="openStep(step)"
+                      [attr.aria-haspopup]="step === 'ONTVANGEN' ? 'dialog' : null">
+                {{ stepLabel(step, costsApplied(), true) }}
+              </button>
+            }
+          </nav>
+        }
       </div>
 
       <!-- Sheets and menus at host level: never inside the sticky nav, the tabs or a pane. -->
@@ -895,25 +901,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--later,.ios-cell__sub.mpo-moved--later{color:var(--warn);font-weight:650}
     .mpo-progress__tracking .mpo-progress__date.mpo-moved--earlier,.ios-cell__sub.mpo-moved--earlier{color:var(--ok);font-weight:650}
     .mpo-stale{margin:0 16px 14px}.mpo-stale__link{color:inherit;font-weight:700;white-space:nowrap}
-    /* A sticky button stays in the flow at the end of each tab. The shell
-       already excludes the side insets, even when WebKit reports a strip. */
     @media screen {
-      .mpo-phone--view:has(> .mpo-dock--receive) {
-        --hybrid-above: calc(var(--receive-lift) + 52px);
-        padding-bottom: calc(var(--safe-b) + var(--receive-lift));
-      }
-      .mpo-phone--view .mpo-dock.mpo-dock--receive {
-        bottom: calc(var(--safe-b) + var(--receive-lift));
-        width: fit-content; max-width: calc(100% - 20px);
-        margin: 0 calc(10px - var(--hybrid-lane)) 0 auto; padding: 0; border: 0;
-        background: transparent;
-      }
-      .mpo-phone--view .mpo-dock--receive .btn {
-        min-height: 44px; padding: 9px 16px; gap: 7px; border-radius: 999px;
-        font-size: 14px; font-weight: 650;
-        box-shadow: inset 0 1px #ffffff30, 0 2px 6px #28061924, 0 7px 18px #28061926;
-      }
-      .mpo-phone--view .mpo-dock--receive .btn:focus-visible { outline-color: white; }
       .mpo-phone--view:has(app-hybrid-actions) {
         --ios-inset: 10px;
         --order-edge: 10px;
@@ -1790,8 +1778,8 @@ export class PurchaseView {
       { id: 'files', label: 'Documenten & media', iconName: 'folder' },
       { id: 'invoices', label: 'Facturen', iconName: 'document' },
     ];
-    // Keep the next step reachable when the compact summary has scrolled away.
-    const step = this.canvas.closed() && this.readStep();
+    // Keep the inline step reachable from every tab, with its full label.
+    const step = (this.canvas.closed() || this.hybrid()) && this.readStep();
     if (step) items.unshift({ id: 'step', label: stepLabel(step, this.costsApplied()), iconName: 'order' });
     if (data.order.status === 'ONTVANGEN') items.push({ id: 'analysis', label: 'Ontvangstanalyse', iconName: 'analytics' });
     return items;

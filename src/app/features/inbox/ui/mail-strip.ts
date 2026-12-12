@@ -83,6 +83,14 @@ app-mail-app.is-kb:not([data-hosted])[data-nav=tabs] app-mail-nav{visibility:hid
   border-bottom:var(--em-glass-bar-edge);
 }
 :root[data-duo-classic] app-mail-app[data-status=ground]::after{height:var(--mt-head-h)}
+/* The collapsed list stays mounted behind a chat. Its shorter title
+   must not size the continuation of the active conversation header. */
+:root[data-duo-classic][data-duo-hybrid] app-mail-app[data-status=ground][data-panes='1']::after{
+  height:var(--mt-head-h);background:var(--chat-bar-fill,var(--em-glass-fill));
+}
+:root[data-duo-hybrid] app-mail-app[data-status=ground]:not(.is-kb):has(.mt.has-quiet)::after{
+  height:calc(var(--mt-head-h) + 44px);
+}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--mf-rail-w:0px;--em-sz-tab-bar:-8px}
 :root[data-side-strip] body:has(app-mail-app:not([data-hosted])) .safe-paint--side{display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted]) app-mail-nav{grid-area:auto;position:absolute;z-index:6;inset:24px 0 var(--safe-b) auto;width:var(--safe-r);height:auto}
