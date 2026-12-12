@@ -72,7 +72,7 @@
   @if (duoChat() !== null && !layout.hosted) {
     <button class="mu-disc ml-split" type="button" aria-label="50/50, chatlijst en gesprek even breed" aria-controls="mail-rows"
             [attr.aria-pressed]="equalPanes()" [class.is-on]="equalPanes()"
-            (pointerdown)="$event.preventDefault()"
+            (mousedown)="$event.preventDefault()"
             [title]="equalPanes() ? 'Chatlijst smaller maken' : 'Chatlijst en gesprek even breed maken'" (click)="toggleSplit()">
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="3" /><path d="M12 5v14" /></svg>
       <span>50/50</span>

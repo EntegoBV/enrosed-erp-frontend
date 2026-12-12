@@ -139,6 +139,7 @@ interface TrLine {
   styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
   host: {
     class: 'mc',
+    '(mousedown)': 'keepTextFocus($event)',
     '[class.is-busy]': 'busy() !== null',
     '[class.is-open]': 'opened()',
     '[class.is-large]': 'large() && opened() && desk()',
@@ -178,16 +179,32 @@ interface TrLine {
       } @else {
         <span>Van · Standaardmailbox</span>
       }
+      @if (wideWriter()) {
+        <button #addresses class="mc__addresses" type="button" aria-haspopup="dialog"
+                [attr.aria-label]="rcptWords() + ' · Aan en Cc bewerken'" [title]="rcptWords()"
+                (pointerdown)="keepTextFocus($event)" (click)="openDetails(addresses)">
+          Aan
+          <strong>{{ to().length ? nameOf(to()[0]) : toOverride() ? '(niemand)' : 'de relatie' }}</strong>
+          @if (to().length > 1) { <b>+{{ to().length - 1 }}</b> }
+          <span>{{ cc().length ? 'Cc ' + cc().length : 'Cc' }}</span>
+          @if (bcc().length) { <span>Bcc {{ bcc().length }}</span> }
+          <app-mail-icon name="down" [size]="14" />
+        </button>
+        @if (files().length && !fold().shown.includes('files')) {
+          <button type="button" class="mc__file-count" [attr.aria-label]="filesWords() + ' bekijken'"
+                  (click)="showFiles()"><app-mail-icon name="clip" [size]="17" />{{ files().length }}</button>
+        }
+      }
       <button class="mc__writer-close" type="button" aria-label="Schrijven sluiten" title="Schrijven sluiten (Esc)"
               (click)="closeWriter()"><app-mail-icon name="close" [size]="18" /></button>
     </div>
     <button #plus class="mc__plus mc__options" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
-            (pointerdown)="$event.preventDefault()" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
+            (pointerdown)="keepTextFocus($event)" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
 
     <div #shape class="mc__field" (click)="shapeClick($event)">
       @if (fold().hidden > 0) {
         <button class="mc__fold" type="button" [attr.aria-label]="expanded() ? 'Minder regels tonen' : fold().hidden + ' regels meer tonen'"
-                (pointerdown)="$event.preventDefault()" (click)="expanded.set(!expanded())">{{ expanded() ? '−' : '+' + fold().hidden }}</button>
+                (pointerdown)="keepTextFocus($event)" (click)="expanded.set(!expanded())">{{ expanded() ? '−' : '+' + fold().hidden }}</button>
       }
       <!-- The lines stand in a fixed order, each in its own slot: a slot never moves, so a line that leaves (its leave
            animation running) cannot catch one that stays. -->
@@ -197,26 +214,26 @@ interface TrLine {
           <div class="mc__acc mc__reply" animate.leave="mc-leave">
             <span class="mc__reply-text"><b>{{ answering.subject || 'Bericht' }}</b><span>{{ answering.words }}</span></span>
             <button class="mc__x" type="button" aria-label="Niet meer op dit bericht antwoorden" title="Niet meer op dit bericht antwoorden"
-                    (pointerdown)="$event.preventDefault()" (click)="replyTo(null)"><app-mail-icon name="close" [size]="16" /></button>
+                    (pointerdown)="keepTextFocus($event)" (click)="replyTo(null)"><app-mail-icon name="close" [size]="16" /></button>
           </div>
         } @else if (forwarding(); as passing) {
           <!-- Doorsturen (4.15): the mail passed on, in the reply bar's place; it goes along whole, with its files. -->
           <div class="mc__acc mc__reply" animate.leave="mc-leave">
             <span class="mc__reply-text"><b>Doorsturen · {{ passing.subject }}</b><span>{{ passing.words }}</span></span>
             <button class="mc__x" type="button" aria-label="Niet doorsturen" title="Niet doorsturen"
-                    (pointerdown)="$event.preventDefault()" (click)="forwarding.set(null)"><app-mail-icon name="close" [size]="16" /></button>
+                    (pointerdown)="keepTextFocus($event)" (click)="forwarding.set(null)"><app-mail-icon name="close" [size]="16" /></button>
           </div>
         }
       }
       @if (lines.includes('rcpt')) {
         <button #rcpt class="mc__acc mc__rcpt" animate.leave="mc-leave" type="button" aria-haspopup="dialog" title="Ontvangers en afzender"
-                (pointerdown)="$event.preventDefault()" (click)="openDetails(rcpt)">
+                (pointerdown)="keepTextFocus($event)" (click)="openDetails(rcpt)">
           <span class="mc__rcpt-text">{{ rcptWords() }}</span><app-mail-icon name="down" [size]="12" />
         </button>
       }
       @if (lines.includes('files')) {
         @if (fold().foldFiles && files().length) {
-          <button class="mc__acc mc__filesline" animate.leave="mc-leave" type="button" (pointerdown)="$event.preventDefault()" (click)="filesOpen.set(true)">
+          <button class="mc__acc mc__filesline" animate.leave="mc-leave" type="button" (pointerdown)="keepTextFocus($event)" (click)="showFiles()">
             <app-mail-icon name="clip" [size]="16" /><span>{{ filesWords() }}</span></button>
         } @else if (files().length) {
           <ul class="mc__acc mc__files" animate.leave="mc-leave" aria-label="Bijlagen">
@@ -225,7 +242,7 @@ interface TrLine {
                 @if (tile.url) { <img [src]="tile.url" alt="" draggable="false" /> }
                 @else { <span class="mc__tile-type" [class.is-pdf]="tile.pdf"><app-mail-icon [name]="tile.pdf ? 'pdf' : 'file'" [size]="22" /><b>{{ tile.ext }}</b></span> }
                 <span class="mu-sr">{{ tile.name }}, {{ tile.size }}</span>
-                <button class="mc__tile-x" type="button" [attr.aria-label]="tile.name + ' weghalen'" (pointerdown)="$event.preventDefault()"
+                <button class="mc__tile-x" type="button" [attr.aria-label]="tile.name + ' weghalen'" (pointerdown)="keepTextFocus($event)"
                         (click)="removeFile($index)"><app-mail-icon name="close" [size]="12" /></button>
               </li>
             }
@@ -233,8 +250,8 @@ interface TrLine {
         } @else {
           <div class="mc__acc mc__filesline mc__lost" animate.leave="mc-leave">
             <app-mail-icon name="clip" [size]="16" /><span>{{ lostWords() }}</span>
-            <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="pickFiles()">Kiezen</button>
-            <button class="mc__x" type="button" aria-label="Vergeten" title="Vergeten" (pointerdown)="$event.preventDefault()" (click)="lost.set([])">
+            <button class="mc__act" type="button" (pointerdown)="keepTextFocus($event)" (click)="pickFiles()">Kiezen</button>
+            <button class="mc__x" type="button" aria-label="Vergeten" title="Vergeten" (pointerdown)="keepTextFocus($event)" (click)="lost.set([])">
               <app-mail-icon name="close" [size]="16" /></button>
           </div>
         }
@@ -246,7 +263,7 @@ interface TrLine {
             <span class="mc__tr-lead">{{ tr.lead }}</span>
             @for (action of tr.actions; track action.id) {
               <span class="mc__dot" aria-hidden="true">·</span>
-              <button class="mc__act" type="button" (pointerdown)="$event.preventDefault()" (click)="trAction(action.id, trEl)">{{ action.label }}</button>
+              <button class="mc__act" type="button" (pointerdown)="keepTextFocus($event)" (click)="trAction(action.id, trEl)">{{ action.label }}</button>
             }
           </div>
         }
@@ -259,7 +276,7 @@ interface TrLine {
           <!-- ux3 (touch): the subject is a line until it is pressed, so the writer holds one text field (iOS then has no
                field to go up or down to above the keyboard); a press makes it the field. -->
           <button class="mc__subject mc__subject--label" animate.leave="mc-leave" type="button" [class.is-empty]="!subject().trim()" aria-label="Onderwerp"
-                  (pointerdown)="$event.preventDefault()" (click)="editSubject()">{{ subject().trim() || 'Onderwerp' }}</button>
+                  (pointerdown)="keepTextFocus($event)" (click)="editSubject()">{{ subject().trim() || 'Onderwerp' }}</button>
         }
       }
       <div class="mc__write">
@@ -273,7 +290,7 @@ interface TrLine {
         @if (bigShown()) {
           <!-- A desk: the large writing panel (UX round, point 1); Esc or this again closes it. -->
           <button class="mc__big" type="button" [attr.aria-label]="large() ? 'Kleiner' : 'Groter'" [title]="large() ? 'Kleiner (Esc)' : 'Groter'"
-                  [attr.aria-pressed]="large()" (pointerdown)="$event.preventDefault()" (click)="large.set(!large()); focus()">
+                  [attr.aria-pressed]="large()" (pointerdown)="keepTextFocus($event)" (click)="large.set(!large()); focus()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="large() ? 'M4 14h6v6M3 21l7-7M20 10h-6V4M21 3l-7 7' : 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'" /></svg></button>
         }
         @if (hintShown()) { <span class="mc__hint" aria-hidden="true">{{ sendKeys() }}</span> }
@@ -281,13 +298,13 @@ interface TrLine {
       @if (inField()) {
         <!-- With text and Claude: the sparkle opens Claude (verbeteren, korter, vertalen, ...); it took the globe's place. -->
         <button #sparkEl class="mc__globe mc__spark-in" type="button" aria-haspopup="dialog" aria-label="Claude" title="Claude"
-                [disabled]="busy() !== null" (pointerdown)="$event.preventDefault()" (click)="openClaude(sparkEl, $event)">
+                [disabled]="busy() !== null" (pointerdown)="keepTextFocus($event)" (click)="openClaude(sparkEl, $event)">
           <app-mail-icon name="sparkle" [size]="20" /></button>
       }
     </div>
 
     @if (go() !== 'none') {
-      <button #goEl class="mc__go" animate.leave="mc-leave" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="$event.preventDefault()"
+      <button #goEl class="mc__go" animate.leave="mc-leave" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="keepTextFocus($event)"
               (click)="goPressed($event)">
         <span class="mc__g mc__g--send"><app-mail-icon name="send" [size]="22" /></span>
         <span class="mc__g mc__g--claude"><app-mail-icon name="sparkle" [size]="22" /></span>
@@ -671,7 +688,8 @@ export class ChatComposer implements ClaudeSheetHost {
   readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean; height: number }>(() => {
     const all: Accessory[] = [];
     if (this.reply() || this.forwarding()) all.push('reply');
-    if (this.rcptShown()) all.push('rcpt');
+    // The wide reply exposes these same live recipients in its header.
+    if (!this.wideWriter() && this.rcptShown()) all.push('rcpt');
     if (this.files().length || this.lost().length) all.push('files');
     if (this.trLine()) all.push('tr');
     if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false, height: 0 };
@@ -1449,7 +1467,28 @@ export class ChatComposer implements ClaudeSheetHost {
     }, { injector: this.injector });
   }
 
+  /** Cancelling pointerdown can suppress WebKit's click while the keyboard
+   * is up. Keep focus on the wide writer by cancelling only its mouse
+   * default. Leave native selects, text selection and dismissal alone. */
+  keepTextFocus(event: MouseEvent): void {
+    if (event.type === 'pointerdown') {
+      if (!this.wideWriter()) event.preventDefault();
+    } else if (this.wideWriter() && event.target instanceof Element
+        && event.target.closest('button:not(.mc__writer-close, .mc__file-count)')) {
+      event.preventDefault();
+    }
+  }
+
   /* ------------------------------------------------------------ files */
+
+  showFiles(): void {
+    this.filesOpen.set(true);
+    // At the shortest keyboard height a subject and the attachment tray
+    // cannot both fit. Dismiss the keyboard to reveal the existing tray.
+    if (this.wideWriter() && this.viewport.keyboard()) {
+      this.host.nativeElement.querySelector<HTMLElement>('textarea:focus, input:focus')?.blur();
+    }
+  }
 
   pickFiles(): void {
     this.picker()?.nativeElement.click();
@@ -1467,8 +1506,8 @@ export class ChatComposer implements ClaudeSheetHost {
   /* ------------------------------------------------------------ the "+" */
 
   /**
-   * A menu opened from a button of the row. A press on "+" or the globe leaves the cursor in the text (their pointerdown
-   * is prevented), and a focused text field always matches :focus-visible, which MailOverlay reads as a keyboard
+   * A menu opened from a button of the row. A press on "+" or the globe leaves the cursor in the text,
+   * and a focused text field always matches :focus-visible, which MailOverlay reads as a keyboard
    * opening: its first row would take the focus and look chosen. For a click made with a mouse or a finger (detail > 0;
    * a key's click has 0) the text lets go of the focus while the menu is open, and takes it back when the menu closes
    * with the focus nowhere in particular, as MailOverlay gives it back to the element that had it.

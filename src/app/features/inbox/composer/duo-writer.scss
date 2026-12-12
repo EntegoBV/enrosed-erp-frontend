@@ -10,11 +10,34 @@ app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]) {
     background: var(--em-glass-reading, var(--em-glass-fill));
 
     .mc__conversation {
-      flex: 1 1 40%; min-width: 0; margin-left: 10px;
+      flex: 1 1 24%; min-width: 0; margin-left: 8px;
       font: var(--em-fw-semibold) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
       color: var(--em-c-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
-    .mc__from { max-width: 55%; }
+    .mc__from { flex: 0 1 auto; max-width: 34%; }
+    .mc__file-count {
+      display: flex; align-items: center; justify-content: center; gap: 3px;
+      min-width: 44px; height: 44px; color: var(--em-c-ink);
+      border: 0; border-radius: 14px; cursor: pointer; background: var(--em-c-capsule);
+    }
+    .mc__addresses {
+      display: flex; align-items: center; gap: 6px; flex: 1 1 30%;
+      min-width: 0; min-height: 44px; padding: 0 10px; white-space: nowrap;
+      border: 0; border-radius: 14px; cursor: pointer; color: inherit;
+      background: var(--em-c-capsule); font: inherit;
+      strong {
+        flex: 1; min-width: 0; text-align: left; text-overflow: ellipsis; overflow: hidden;
+        color: var(--em-c-ink); font-weight: var(--em-fw-semibold);
+      }
+      span { border-left: 1px solid var(--em-c-hairline-strong); padding-left: 7px; }
+      &:active { background: var(--em-c-pressed); }
+      &:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
+    }
+    .mc__writer-close { flex: none; }
+    @media (horizontal-viewport-segments: 2) {
+      .mc__conversation { display: none; }
+      .mc__addresses, .mc__from { padding-inline: 5px; gap: 3px; }
+    }
     /* A separate hit area for writing help, clear of the Send disc. */
     .mc__spark-in { width: 44px; height: 44px; right: 48px; bottom: 0; }
     .mc__text.has-globe { padding-right: 100px; }
@@ -37,7 +60,20 @@ app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]) {
     }
   }
 
+  /* When typing, give the space between the safe top and the keyboard
+     to the actual text field. Keep the unraised sheet compact at rest. */
+  &.is-kb app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
+    --mc-room: max(44px, var(--mc-view) - var(--mc-foot) - 62px - max(10px, var(--safe-t)));
+    .mc__text { --mc-open-h: var(--mc-available); }
+  }
+
   &:has(app-chat-composer.mc.is-writer) {
+    /* Keep Details and its Done control in the same usable canvas. The
+       overlay measures the two panes relative to its own bounding box. */
+    app-mail-overlays { left: var(--safe-l); right: var(--safe-r); }
+    &.is-kb .mx-sheet[data-mode='half']:has(app-composer-details) {
+      max-height: calc(100% - max(10px, var(--safe-t)));
+    }
     --mf-writer-foot: calc(var(--em-sz-composer-margin) + var(--safe-b));
     &.is-kb { --mf-writer-foot: var(--em-sz-composer-margin); }
     .mt-scroll {

@@ -228,3 +228,18 @@ Medianen in ms van drie afwisselende runs per versie met 45 ms gesimuleerde wach
 - Inkoop toont de beschikbare volgende stap in het overzicht en in Meer. Ontvangst in de editor staat eveneens in het overzicht zolang de order ongewijzigd is. Producten heeft geen zwevende ontvangstknop meer. Bij de demo-order waren de laatste productregel, de knop in het overzicht en het bestaande bevestigingsvenster bereikbaar. Beide bevestigingen zijn geannuleerd.
 - Mail met een synthetisch gesprek, beide kleurmodi. De brede chatballonnen gingen van 252 naar 322 px bij de hierboven gemeten inzet. Lees meer, einde van de tekst, menu, zoeken met lokaal zoekantwoord, sluiten, schrijven en terug naar Chats zijn bekeken. Het voorbeeldbericht is niet verzonden.
 - Deze afmetingen komen uit browserprofielen. Een DOM-tikpunt kan geen iOS-gebaar of afscherming buiten het webvlak uitsluiten. Controle van het werkelijk geïnstalleerde icoon en de fysieke klok en camera blijft nodig.
+
+### Mail · Schrijven op open Duo in landschap
+
+Van, Aan en Cc staan in één kop. De knop voor de ontvangers hergebruikt de bestaande details met Aan, Cc, eventuele Bcc, afzender en onderwerp. De details en de knop Klaar blijven binnen de beschikbare breedte. Bij de kortste hoogte en met een nieuw onderwerp blijft de bijlagenteller bereikbaar. De desktopbalk en de mobiele weergave zonder geopend toetsenbord behouden hun bestaande hoogteregels.
+
+| Zichtbare hoogte | Tekstvak voor (8abe4486) | Tekstvak na |
+| --- | --- | --- |
+| 200 px | 52 px | 120 px |
+| 250 px | 57 px | 170 px |
+| 300 px | 89 px | 220 px |
+| 350 px | 110 px | 270 px |
+
+- Een kort antwoord met twee Aan- en twee Cc-adressen. Chrome op 951 × 669 met 84 px rechterinzet. De nieuwe hoogtes zijn ook gemeten in WebKit op 867 × 610 zonder rechterinzet. De ruimte boven het venster was 10 px, onder 8 px. Het veld scrolde intern tot regel 34. De afmetingen zijn simulaties van visualViewport met en zonder verschuiving, geen fysiek gesplitst toetsenbord.
+- Op beide engines een andere toegelaten demo-afzender gekozen, een Aan en een Cc toegevoegd en het venster gesloten en heropend. Eén tekstvak met hetzelfde concept. Na draaien en vouwen in Chrome bleef de selectie behouden. De 50/50-knop wisselde in WebKit tussen 281 en 402 px en in Chrome tussen 303 en 434 px. De panelen namen na toetsenbordsluiting opnieuw de volledige hoogte in. Op desktop 1280 en 1440 bleef de vaste schrijfbalk zichtbaar.
+- Aanraakbediening in WebKit hersteld voor de brede editor en de wisselknop. Met het blokkeren van pointerdown kon een tik eindigen zonder klik. De brede editor houdt de focus nu via mousedown. Geen mail verzonden, AI-verzoek uitgevoerd of echte bijlage geüpload.
