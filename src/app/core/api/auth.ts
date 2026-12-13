@@ -1,3 +1,4 @@
+import { forgetMailPreviews } from '../platform/mail-preview-storage';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -186,6 +187,7 @@ export class Auth {
   }
 
   logout(): void {
+    void forgetMailPreviews();
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(USER_KEY);

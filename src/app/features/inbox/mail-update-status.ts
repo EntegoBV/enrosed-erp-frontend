@@ -1,3 +1,4 @@
+import { forgetMailPreviews } from '../../core/platform/mail-preview-storage';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
@@ -20,9 +21,18 @@ import { MailIcon } from './ui/mail-icon';
       <button type="button" class="mu-btn" (click)="check()" [disabled]="busy()" aria-label="Versie en mailboxstatus controleren">
         <app-mail-icon name="restore" [size]="17" />Controleer
       </button>
+    </div>
+    <div class="status">
+      <div>
+        <strong>Recent geopend</strong>
+        <small>Deze browser bewaart maximaal zeven dagen versleutelde tekstfragmenten van de 30 laatst geopende gesprekken. Afmelden wist de kopieën.</small>
+        @if (cleanup()) { <small role="status">{{ cleanup() }}</small> }
+      </div>
+      <button class="mu-btn" type="button" aria-label="Bewaarde mailfragmenten wissen" (click)="clearPreviews()">Wis cache</button>
     </div>`,
   styles:`
     :host {display:block;margin-top:8px}
+    .status + .status { margin-top:10px; }
     .status {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;
       background:var(--em-c-surface);border:1px solid var(--em-c-hairline);border-radius:var(--em-r-card);flex-wrap:wrap}
     .status > div {display:grid;gap:3px;flex:1 1 152px;min-width:0}
@@ -32,6 +42,10 @@ import { MailIcon } from './ui/mail-icon';
   `
 })
 export class MailUpdateStatus {
+  readonly cleanup = signal('');
+  async clearPreviews(): Promise<void> {
+    this.cleanup.set(await forgetMailPreviews() ? 'Lokale mailfragmenten gewist.' : 'Wissen is niet gelukt.');
+  }
   private readonly document = inject(DOCUMENT);
   private readonly api = inject(InboxApi);
   private readonly destroy = inject(DestroyRef);

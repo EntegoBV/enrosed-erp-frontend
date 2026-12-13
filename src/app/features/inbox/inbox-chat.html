@@ -144,6 +144,24 @@
         @if (error(); as message) {
           <div class="mt-error"><span class="mu-pill">{{ message }}</span><button class="mu-btn" type="button" (click)="load()">Opnieuw</button></div>
         }
+        @if (!open && excerpts().length) {
+          <section class="mt-resuming" aria-label="Bewaarde berichten">
+            <div role="status">@if (loading()) { <span class="mt-resuming__dot" aria-hidden="true"></span> }Bewaarde versie</div>
+            @for (entry of excerpts(); track $index) {
+              <div class="mt-resuming__mail">
+                <strong>{{ entry.subject }}</strong>
+                <p>{{ entry.body }}</p>
+              </div>
+            }
+          </section>
+        } @else if (!open && loading()) {
+          <section class="mt-skeleton" role="status" aria-label="Gesprek laden">
+            <i aria-hidden="true"></i>
+            <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div aria-hidden="true"><i></i><i></i><i></i></div>
+            <div aria-hidden="true"><i></i><i></i><i></i></div>
+          </section>
+        }
         @for (day of days(); track day.key) {
           <section class="mt-day" [attr.data-day]="day.key">
             <div class="mt-daypill"><span class="mu-pill">{{ day.label }}</span></div>

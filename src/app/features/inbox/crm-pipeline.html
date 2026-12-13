@@ -40,6 +40,33 @@
     } @else if (!ready) {
       <div class="mu-skel crm-page" role="status" aria-label="Offertes laden"><i></i><i></i><i></i><i></i></div>
     } @else {
+      @if (!board && !empty()) {
+        <div class="crm-quote-tools">
+          <div class="crm-quote-search">
+            <label>
+              <app-mail-icon name="search" [size]="18" />
+              <input type="search" aria-label="Klant of offertenummer" placeholder="Klant of offertenummer" maxlength="180"
+                [value]="quoteQuery()" (input)="quoteQuery.set($any($event.target).value)" autocomplete="off" />
+            </label>
+            <select aria-label="Offertes sorteren" [value]="quoteOrder()" (change)="quoteOrder.set($any($event.target).value)">
+              <option value="default">Standaard</option>
+              <option value="date">Vervaldag</option>
+              <option value="amount">Hoogste bedrag</option>
+            </select>
+          </div>
+          <div class="crm-quote-filters" role="group" aria-label="Offertefase">
+            <button type="button" [attr.aria-pressed]="!quoteStage()" (click)="quoteStage.set('')">Alles</button>
+            @for (column of stages(); track column.stage) {
+              @if (column.count) {
+                <button type="button" [attr.aria-pressed]="quoteStage() === column.stage"
+                        (click)="quoteStage.set(quoteStage() === column.stage ? '' : column.stage)">
+                  {{ column.label }} <span>{{ column.count }}</span>
+                </button>
+              }
+            }
+          </div>
+        </div>
+      }
       <div class="crm-pipe crm-page" [class.crm-page--wide]="board" [attr.data-view]="board ? 'board' : 'stages'">
         <div class="crm-pipe__page">
           <!-- The three figures as one row, one word each; the whole meaning is in each figure's label. -->
@@ -48,7 +75,12 @@
               <div class="crm-fig" role="group" [attr.aria-label]="cell.says" [attr.title]="cell.says"><dt>{{ cell.word }}</dt><dd>{{ cell.value }}</dd></div>
             }
           </dl>
-          @if (empty()) {
+          @if (!board && !empty() && !filled().length) {
+            <div class="mu-empty">
+              <b>Geen offertes gevonden</b>
+              <button type="button" class="mu-btn" (click)="quoteQuery.set(''); quoteStage.set('')">Alle offertes</button>
+            </div>
+          } @else if (empty()) {
             <div class="mu-empty"><b>Geen offertes onderweg</b></div>
           } @else if (board) {
             <!-- With a pointer: the board across the page; an empty stage folded to a 44 px head. -->

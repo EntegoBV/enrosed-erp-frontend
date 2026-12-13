@@ -118,8 +118,20 @@ export class CrmPipelinePage {
    * Touch: the stages with quotes, and where each stands on the open Duo held sideways: the first ones on the left page
    * until about half the quotes stand there, the rest on the right page.
    */
+  readonly quoteQuery = signal('');
+  readonly quoteStage = signal('');
+  readonly quoteOrder = signal('default');
   readonly filled = computed(() => {
-    const stages = this.stages().filter((stage) => stage.deals.length);
+    const query = this.quoteQuery().trim().toLocaleLowerCase();
+    const selected = this.quoteStage();
+    const order = this.quoteOrder();
+    const stages = this.stages().filter(stage => !selected || selected === stage.stage).map(stage => {
+      const deals = stage.deals.filter(view => !query ||
+        [view.deal.party.name,view.deal.number].join(' ').toLocaleLowerCase().includes(query));
+      if (order === 'date') deals.sort((a,b) => (a.deal.validUntil ?? '9999').localeCompare(b.deal.validUntil ?? '9999'));
+      if (order === 'amount') deals.sort((a,b) => (b.deal.amount ?? -Infinity) - (a.deal.amount ?? -Infinity));
+      return query ? { ...stage, count:deals.length, total:'', deals } : { ...stage, deals };
+    }).filter(stage => stage.deals.length);
     const all = stages.reduce((sum, stage) => sum + stage.deals.length + 2, 0);
     let left = 0;
     return stages.map((stage, index) => {
