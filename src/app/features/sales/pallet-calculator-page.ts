@@ -222,6 +222,12 @@ function packOf(line: CalcLine): PackLine {
         </button>
       }
     </app-page-header>
+    @if (shareInRail() && canShare()) {
+      <button class="pc-share-rail" type="button" data-rail-action="share" (click)="share()"
+              [attr.aria-label]="'Verdeel 1 ' + words().one" [title]="'Verdeel 1 ' + words().one">
+        <app-icon name="layers" [size]="19" /><span>Verdeel</span>
+      </button>
+    }
     <div class="content pc">
       @if (loadError(); as error) {
         <div class="pc-panel pc-gap"><app-load-error title="Producten konden niet worden geladen" [message]="error" [busy]="loading()" (retry)="load()" /></div>
@@ -264,9 +270,6 @@ function packOf(line: CalcLine): PackLine {
                   <h2 class="pc-sum__title">Gemengde {{ words().one }}</h2>
                   @if (canShare()) {
                     <p class="pc-sum__facts">Vul aantallen in of verdeel één {{ words().one }}.</p>
-                    <button class="btn btn--primary btn--sm pc-sum__action" type="button" (click)="share()">
-                      <app-icon name="layers" [size]="16" /><span>Verdeel 1 {{ words().one }}</span>
-                    </button>
                   } @else {
                     <p class="pc-sum__facts pc-warn">Geen van deze omdozen past op deze {{ words().one }}.</p>
                   }
@@ -330,12 +333,12 @@ function packOf(line: CalcLine): PackLine {
                       }
                     </div>
                   }
-                  @if (canShare()) {
-                    <button class="btn btn--sm pc-sum__action" type="button" (click)="share()">
-                      <app-icon name="layers" [size]="16" /><span>Verdeel 1 {{ words().one }}</span>
-                    </button>
-                  }
                 }
+              }
+              @if (canShare() && !shareInRail()) {
+                <button class="btn btn--sm pc-sum__action" [class.btn--primary]="summaryKind() === 'choose'" type="button" (click)="share()">
+                  <app-icon name="layers" [size]="16" /><span>Verdeel 1 {{ words().one }}</span>
+                </button>
               }
             </section>
           }
@@ -565,6 +568,14 @@ function packOf(line: CalcLine): PackLine {
     .pc-sum__units{margin:6px 0 0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
     .pc-sum__facts{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
     .pc-sum__action{margin-top:14px}
+    .pc-share-rail{
+      position:fixed;z-index:31;right:var(--hybrid-right);bottom:calc(var(--header-foot) + 52px);
+      width:44px;min-height:50px;display:grid;place-items:center;gap:2px;
+      border:0;border-radius:17px;padding:6px 0;background:var(--action);color:white;
+      box-shadow:var(--glass-highlight),0 2px 6px #23041424;font:inherit;touch-action:manipulation;
+    }
+    .pc-share-rail span{font-size:10px;font-weight:600;line-height:1.2}
+    .pc-share-rail:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
     .pc-warn{color:var(--warn)}
     .pc-unplaced{display:flex;font-weight:600;white-space:nowrap}
     .pc-cont{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
@@ -661,6 +672,7 @@ export class PalletCalculatorPage {
   /** The open Duo held sideways (duo-canvas.ts): the result and the pallet settings stand in the second page. */
   readonly duoSide = computed(() => this.duo.pose() === 'side');
   private readonly hostBridge = inject(HostBridge);
+  readonly shareInRail = computed(() => this.duo.hybrid() && !this.hostBridge.present && !this.desktop.active());
   private readonly ui = inject(Ui);
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
