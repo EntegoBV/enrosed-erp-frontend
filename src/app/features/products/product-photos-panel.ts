@@ -968,7 +968,9 @@ export class ProductPhotosPanel {
     afterNextRender(() => {
       const panel = this.host.nativeElement.querySelector('.pp');
       if (!panel || typeof ResizeObserver === 'undefined') return;
-      resize = new ResizeObserver((entries) => this.wide.set((entries[0]?.contentRect.width ?? 0) >= 700));
+      resize = new ResizeObserver((entries) => {
+        if (panel.isConnected) this.wide.set((entries[0]?.contentRect.width ?? 0) >= 700);
+      });
       resize.observe(panel);
     });
     inject(DestroyRef).onDestroy(() => {

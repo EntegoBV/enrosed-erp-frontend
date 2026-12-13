@@ -8,6 +8,7 @@ import { ProductCostHistorySheet } from './product-cost-history-sheet';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnDestroy,
   HostListener,
   computed,
@@ -4430,6 +4431,11 @@ export class ProductEditor implements OnDestroy {
     );
   }
 
+  private readonly editorElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  canSuspend(): boolean {
+    return this.editorReady() && !this.workspaceDirty() && !this.toolbarBusy() && !this.channelPrices()?.dirty();
+  }
+
   canDeactivate(): boolean | Promise<boolean> {
     if (this.openingCreatedProduct) return true;
     const channelPrices = this.channelPrices?.();
@@ -4470,6 +4476,7 @@ export class ProductEditor implements OnDestroy {
   /** Familiar desktop shortcut; it calls the exact same save path as every visible action. */
   @HostListener('window:keydown', ['$event'])
   saveShortcut(event: KeyboardEvent): void {
+    if (!this.editorElement.nativeElement.isConnected) return;
     if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
     const productWorkChanged = this.dirty() || this.familyDirty() || this.agreementDirty()

@@ -1,6 +1,6 @@
 import { ProductCostHistory } from './product-cost-history';
 import { ProductCostHistorySheet } from './product-cost-history-sheet';
-import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
@@ -902,7 +902,9 @@ export class ProductDesk extends ProductView {
    * (the stepper's own links). Off while typing, with a sheet open or with
    * a photo enlarged (the lightboxes are no kit overlay).
    */
+  private readonly deskElement = inject<ElementRef<HTMLElement>>(ElementRef);
   onDocumentKey(event: KeyboardEvent): void {
+    if (!this.deskElement.nativeElement.isConnected) return;
     const product = this.product();
     if (!product || product.id === null) return;
     if (this.lightbox() >= 0 || this.agreementLightbox() >= 0) return;

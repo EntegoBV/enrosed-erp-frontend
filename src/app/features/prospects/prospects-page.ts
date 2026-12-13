@@ -457,6 +457,10 @@ export class ProspectsPage {
     return (this.editing() && JSON.stringify(this.draft()) !== this.originalDraft)
       || (this.activityOpen() && JSON.stringify(this.activityDraft()) !== this.originalActivity);
   }
+  canSuspend(): boolean {
+    return !this.editing() && !this.importOpen() && !this.activityOpen() && !this.saving() && !this.importing()
+      && !this.loading() && !this.listError() && !this.detailError();
+  }
   canDeactivate(): boolean { return !this.saving() && !this.importing() && (!this.dirty() || window.confirm('Er zijn niet-opgeslagen wijzigingen. Dit scherm toch verlaten?')); }
   @HostListener('window:beforeunload', ['$event'])
   warnBeforeUnload(event: BeforeUnloadEvent): void { if (this.saving() || this.importing() || this.dirty()) { event.preventDefault(); event.returnValue = ''; } }

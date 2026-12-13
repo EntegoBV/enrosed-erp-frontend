@@ -2469,7 +2469,7 @@ export class AnalysesPage {
 
   /** The page became visible again: a new day rolls the presets and "vandaag" over. */
   visible(): void {
-    if (document.visibilityState !== 'visible') return;
+    if (!this.host.nativeElement.isConnected || document.visibilityState !== 'visible') return;
     const day = localIsoDay();
     if (day !== this.today()) this.today.set(day);
   }

@@ -24,7 +24,11 @@ export function elementWidth(target: () => Element | null | undefined): Signal<n
     if (!element) return;
     width.set(element.getBoundingClientRect().width);
     if (typeof ResizeObserver === 'undefined') return;
-    observer = new ResizeObserver(() => width.set(element.getBoundingClientRect().width));
+    observer = new ResizeObserver(() => {
+      // Detaching a desktop tab reports zero width. Keep its inspector
+      // mounted until a real measurement is available on return.
+      if (element.isConnected) width.set(element.getBoundingClientRect().width);
+    });
     observer.observe(element);
   });
   inject(DestroyRef).onDestroy(() => observer?.disconnect());
