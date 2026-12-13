@@ -239,6 +239,7 @@
     .mpo-view-tools app-hybrid-actions {
       --hybrid-width: 68px;
       --hybrid-right: calc(var(--safe-r) + 5px);
+      --hybrid-start: var(--duo-tools-top);
       --hybrid-below: 10px;
       --hybrid-bottom: 14px;
       z-index: 45;
@@ -247,7 +248,6 @@
     &.mpo-in-strip {
       --order-rail-space: 0px;
       .mpo-view-tools app-hybrid-actions {
-        --hybrid-start: max(var(--rail-head, 0px), 52lvh);
         --hybrid-right: calc((var(--safe-r) - var(--hybrid-width)) / 2);
         --hybrid-bottom: 8px;
         --rail-gap: 3px;

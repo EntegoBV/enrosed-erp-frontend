@@ -24,6 +24,7 @@ export class PurchaseNavigation {
   readonly vertical = signal(false);
   readonly inStrip = signal(false);
   readonly actions = signal(false);
+  readonly actionLimit = signal(8);
 
   constructor() {
     const doc = inject(DOCUMENT);
@@ -41,7 +42,12 @@ export class PurchaseNavigation {
       if (landscape && this.workspace()) {
         this.split.set(true);
         this.vertical.set(false);
-        this.inStrip.set(strip && height - Math.max(height * .52, 220) - safe.bottom >= 208);
+        // Keep Back and Home on the same axis as every other page.
+        // Leave whole action rows below them. More absorbs the remainder.
+        const first = strip ? Math.max(212, height * .32, safe.top) : safe.top + 10;
+        const room = height - first - 112 - safe.bottom - 12;
+        this.inStrip.set(strip && room >= 96);
+        this.actionLimit.set(Math.max(2, Math.floor((room - 6) / 46)));
         this.actions.set(false);
         return;
       }

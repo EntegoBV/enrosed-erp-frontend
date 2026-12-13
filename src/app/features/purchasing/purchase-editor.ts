@@ -271,7 +271,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
         @if (splitEditor()) {
           <app-purchase-edit-tools [section]="sectionTitle()" [dirty]="dirty()" [saving]="saving()" [invalid]="negativeExtra()"
-                                   [menu]="actionsOpen()" (back)="goBack()" (more)="actionsOpen.set(true)" (save)="save()" />
+                                   [menu]="actionsOpen()" (more)="actionsOpen.set(true)" (save)="save()" />
         }
         <ng-template #orderNotices>
             @if (isReceived()) {
@@ -4642,6 +4642,7 @@ export class PurchaseEditor {
   }
 
   constructor() {
+    this.canvas.bindBack(() => this.splitEditor() && !!this.view(), () => this.goBack());
     effect(() => {
       const routeId = this.id();
       if (routeId) untracked(() => { void this.load(+routeId); });

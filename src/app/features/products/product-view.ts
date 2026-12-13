@@ -95,15 +95,18 @@ export type { ReceivedContainer } from './received-containers';
       <!-- The phone product page on the kit's iOS bar, like the phone purchase order: the page root carries
            the bar and every sheet host as direct children (N3), so the shell's push/pop never moves them. -->
       <div class="ios-page pd-phone" [class.pd-phone--hybrid]="canvas.hybrid()" [class.pd-phone--rail]="railMode() !== null">
-        @if (canvas.closed()) {
+        @if (canvas.webSide()) {
+          <app-hybrid-actions class="duo-product-actions" title="Product" [items]="sideItems()" primary="edit"
+                              [captions]="wideCaptions" (pick)="pickSide($event, product)" />
+        } @else if (canvas.closed()) {
           <span #commandSlot class="pph-command-slot" aria-hidden="true"></span>
         }
         <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="sideActions() ? null : ''" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          @if (sideActions()) {
+          @if (sideActions() && !canvas.webSide()) {
             <app-hybrid-actions trail title="Product"
                                 [items]="sideItems()" primary="edit" (pick)="pickSide($event, product)" />
-          } @else {
+          } @else if (!canvas.webSide()) {
             <span trail class="ios-glass-group pph-actions">
               <a class="ios-circle pph-edit" [routerLink]="['/products', product.id, 'edit']" aria-label="Bewerken" title="Bewerken"><app-icon name="pencil" [size]="18" /><span>Bewerken</span></a>
               <button class="ios-circle" type="button" aria-label="Meer acties" aria-haspopup="dialog" [attr.aria-expanded]="moreMenu()" (click)="moreMenu.set(true)"><app-icon name="more" [size]="20" /></button>
@@ -185,7 +188,9 @@ export type { ReceivedContainer } from './received-containers';
             <div class="pph-figs">
               <button type="button" (click)="scrollToStock()">
                 <small>Voorraad</small>
-                @if (stockLevels()) { <strong [class.is-bad]="stockTotal() < 0">{{ stockTotal() | num }}<em>{{ unitFor(product, stockTotal()) }}</em></strong>@if (stockLooseTotal()) { <span>+ {{ looseText(stockLooseTotal(), product) }}</span> }<span>@for (part of locationLine(); track $index) {@if (!$first) { · }<span class="pph-nw">{{ part }}</span>}</span> }
+                @if (stockLevels()) { <strong [class.is-bad]="stockTotal() < 0">{{ stockTotal() | num }}<em>{{ unitFor(product, stockTotal()) }}</em></strong>@if (stockLooseTotal()) { <span>+ {{ looseText(stockLooseTotal(), product) }}</span> }@if (canvas.webSide()) {
+                    <span>Alle locaties ›</span>
+                  } @else { <span>@for (part of locationLine(); track $index) {@if (!$first) { · }<span class="pph-nw">{{ part }}</span>}</span> } }
                 @else if (product.inventoryKnown) { <strong>{{ product.stockQuantity | num }}<em>{{ unitFor(product, product.stockQuantity) }}</em></strong><span>in voorraad</span> }
                 @else { <strong>—</strong><span>nog niet bevestigd</span> }
               </button>
@@ -969,10 +974,11 @@ export class ProductView {
   private readonly commandSlot = viewChild<ElementRef<HTMLElement>>('commandSlot');
   readonly railMode = signal<'full' | 'pair' | null>(null);
   readonly editInMenu = computed(() => this.railMode() === 'pair');
-  readonly sideActions = computed(() => this.canvas.hybrid() || this.railMode() !== null);
+  readonly wideCaptions = { edit: 'Bewerken', more: 'Acties' };
+  readonly sideActions = computed(() => this.canvas.webSide() || this.canvas.hybrid() || this.railMode() !== null);
   private readonly editItem: ContextMenuItem = { id: 'edit', label: 'Bewerken', iconName: 'pencil' };
   readonly sideItems = computed<ContextMenuItem[]>(() => [
-    { id: 'back', label: 'Terug naar ' + this.backName(), iconName: 'chevron-left' },
+    ...(this.canvas.webSide() ? [] : [{ id: 'back', label: 'Terug naar ' + this.backName(), iconName: 'chevron-left' }]),
     ...(this.editInMenu() ? [] : [this.editItem]),
     { id: 'more', label: this.editInMenu() ? 'Bewerken en meer acties' : 'Meer acties', iconName: 'more' },
   ]);

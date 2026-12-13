@@ -199,6 +199,7 @@ export interface PhotoPlaceChange {
           <p class="sr-only" role="status">Foto’s laden…</p>
         }
       } @else {
+        <div class="pp-channels">
         <section class="pl" aria-labelledby="pp-places-title">
           <header class="pl-head">
             <h3 id="pp-places-title">@if (colourHex(); as hex) { <i class="pp-dot" [style.background]="hex" aria-hidden="true"></i> }{{ heading().title }}</h3>
@@ -310,6 +311,7 @@ export interface PhotoPlaceChange {
                                      (toggled)="othersToggled($event)" (retry)="loadOthers()" />
         }
 
+        </div>
         <section class="gl" id="pp-gallery" aria-labelledby="pp-photos-title">
           <header class="gl__head">
             <h3 id="pp-photos-title">{{ reordering() ? 'Volgorde op de website' : gallery().heading }}</h3>
@@ -472,6 +474,7 @@ export interface PhotoPlaceChange {
   styles: `
     :host { display: block; min-width: 0; }
     /* The query container stays inside: containment would trap the fixed sheets below. */
+    .pp-channels { display: contents; }
     .pp { position: relative; display: grid; gap: 18px; min-width: 0; container: pp / inline-size; }
     .pp--drop { outline: 2px dashed var(--rose); outline-offset: 6px; border-radius: 16px; }
     .pp-drop { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 4px; border-radius: 16px; text-align: center;

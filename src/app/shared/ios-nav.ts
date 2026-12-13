@@ -159,6 +159,7 @@ export class IosNav {
   readonly inline = computed(() => !this.large || this.compactTitle() || this.duoTitle());
 
   constructor() {
+    this.canvas.bindBack(() => this.backLabel() !== null, () => this.goBack());
     const destroyRef = inject(DestroyRef);
     const bridge = inject(HostBridge);
     const element = inject<ElementRef<HTMLElement>>(ElementRef);

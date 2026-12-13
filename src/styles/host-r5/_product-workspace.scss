@@ -1,0 +1,184 @@
+@use '../duo';
+
+/* The Duo advertises either a usable right inset or a shorter web viewport.
+   The main navigation reserves its own lane on the product card. The editor
+   has no main navigation, so only it needs to make that reservation here. */
+@media screen {
+  #{duo.$side}:not([data-host]) {
+    .duo-product-actions {
+      --hybrid-width: var(--rail-w);
+      --hybrid-right: var(--rail-x);
+      --hybrid-start: var(--duo-tools-top);
+      --hybrid-below: 10px;
+      --hybrid-bottom: 12px;
+      z-index: 45;
+      .commands { gap: 6px; padding-block: 2px; }
+      .commands.captioned .tools button { min-height: 51px; }
+      .commands.captioned .tools button.primary::before {
+        inset: 3px; width: auto; margin: 0; border-radius: 18px;
+      }
+      &:has(app-context-menu) { z-index: 80; }
+    }
+    &:not([data-side-strip='right']) #product-editor-workspace { padding-right: var(--rail-lane); }
+    &[data-side-strip='left'] {
+      app-product-view .pd-phone { margin-right: var(--rail-lane); }
+      .duo-product-actions { --hybrid-right: 5px; --hybrid-start: var(--safe-t); }
+    }
+
+    /* Leave the product and save state together. Just the steps stick when
+       the user scrolls. Fields remain mounted through a fold or step change. */
+    #product-editor-workspace {
+      --page-col: 100%;
+      --product-header-h: var(--safe-t);
+      .product-mobile-identity {
+        grid-template-columns: 52px minmax(0, 1fr) minmax(130px, 23%) minmax(190px, 26%);
+        padding: 10px 14px; gap: 12px; margin-top: var(--safe-t);
+        background: var(--surface); border-bottom: 1px solid var(--line);
+      }
+      .product-mobile-title { justify-items: start; gap: 4px; text-align: left; }
+      .product-mobile-title h1 { font-size: 17px; white-space: normal; overflow-wrap: anywhere; }
+      .product-mobile-title span { font-size: 12px; }
+      .product-mobile-photo { width: 52px; height: 52px; overflow: visible; }
+      .product-mobile-photo img { width: 100%; height: 100%; min-height: 0; position: absolute; }
+      .product-mobile-variant { overflow-wrap: anywhere; }
+      .product-mobile-variant:has(.product-variant-picker) {
+        position: relative; display: grid; align-content: center; min-height: 48px;
+        border: 1px solid var(--line); background: var(--surface-2); border-radius: 13px;
+        padding: 6px 28px 6px 10px;
+        &:focus-within { outline: 2px solid var(--rose); }
+        > app-icon { position: absolute; right: 9px; top: calc(50% - 8px); }
+      }
+      .product-variant-picker {
+        position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px;
+      }
+      .product-mobile-identity .product-mobile-metrics {
+        grid-column: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        > button { border-left: 1px solid var(--line); margin: 0; padding: 0 8px; min-width: 0; justify-items: start; text-align: left; }
+        small { font-size: 12px; }
+        b { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+      }
+      .content.product-editor-page { padding: 0 12px calc(14px + var(--safe-b)); }
+      .product-editor-page > .subnav.erp-workspace__nav {
+        top: var(--safe-t); padding-block: 8px; margin-bottom: 0;
+        &::before { inset: calc(-1 * var(--safe-t)) -12px 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      }
+      .subnav .ios-seg { background: var(--surface-2); }
+      .subnav .ios-seg::before { background: var(--action); box-shadow: none; }
+      .subnav .ios-seg__opt { font-size: 12px; background: transparent; }
+      .ios-seg__opt[aria-selected=true] { color: white; }
+      .ios-seg__opt:focus-visible { outline-offset: -3px; outline: 2px solid currentColor; }
+      .editor-canvas :is(input, select, textarea, summary, .photo-details) { scroll-margin-block: calc(var(--safe-t) + 82px) 18px; }
+      .identity-layout__main { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+      .identity-name, .identity-colour, .identity-layout__main .field.span-2 { grid-column: span 2; }
+      .identity-layout__measurements .measure-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .identity-extra > summary { min-height: 52px; padding-block: 9px; }
+      #packaging .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+      #packaging .form-grid .field { margin-bottom: 0; }
+      #sales > .card__body {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px;
+        > app-product-sales-setup, > app-product-channel-price { grid-column: 1 / -1; min-width: 0; }
+        .price-method, .field { grid-column: 1; margin: 0; min-width: 0; }
+        .price-preview { grid-area: 2 / 2 / 4; margin: 0; min-width: 0; align-self: stretch; align-content: center; flex-wrap: wrap; }
+      }
+      #stock .stock-tiles {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px;
+      }
+      .stock-hint { font-size: 13px; }
+      .editor-section-note p { font-size: 12px; color: var(--ink-2); }
+    }
+
+    .shell:has(.pd-phone .duo-product-actions) > .tabbar {
+      --product-tools: 114px;
+    }
+    app-product-view .ios-page.pd-phone:has(.pph-card) {
+      --product-overview: clamp(285px, calc((100vw - var(--safe-l) - var(--safe-r)) * .38), 355px);
+      @media (horizontal-viewport-segments: 2) {
+        --product-overview: calc(env(viewport-segment-right 0 0) - var(--safe-l));
+      }
+      --ios-inset: 12px;
+      padding: calc(var(--safe-t) + 10px) 0 calc(var(--safe-b) + 15px) var(--product-overview);
+      .ios-nav { display: none; }
+      .pph-card {
+        top: calc(var(--safe-t) + 10px);
+        width: calc(var(--product-overview) - 16px);
+        margin: 0 0 10px calc(10px - var(--product-overview));
+        max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 20px);
+        padding: 11px; border-radius: 17px; scrollbar-width: thin;
+      }
+      .pph-top { align-items: center; gap: 9px; }
+      .pph-title { font-size: 17px; }
+      .pph-links > :is(a, button) { padding: 6px 8px; }
+      .pph-supplier { flex-basis: 135px; }
+      .pph-supplier span { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+      .pph-figs { margin: 10px -11px -11px; border-radius: 0 0 17px 17px; }
+      .pph-figs > button { padding: 8px 10px; min-height: 44px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+      .pph-figs strong { font-size: 17px; }
+      .pph-places .pl__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .pph-places__actions { margin-top: 0; padding-top: 9px; }
+      .pph-places__actions:first-child { padding-top: 0; border-top: 0; }
+      > .ios-section { margin-bottom: 18px; }
+      > .ios-section .ios-cell { min-height: 44px; padding-block: 8px; }
+      > .ios-section :is(.ios-cell__title, .ios-cell__sub) { white-space: normal; overflow-wrap: anywhere; }
+    }
+  }
+}
+
+/* Destinations and the colour's library are both actionable at first paint.
+   The same uploader, picker and reordering controls stay mounted. */
+@media screen {
+  #{duo.$side}:not([data-host]) #product-editor-workspace {
+    #media .section-head { min-height: 45px; padding-block: 8px; }
+    #media .photo-workspace { padding: 3px 12px 14px; }
+    .photo-toolbar__copy, .photo-manager .photo-add-group > * { font-size: 13px; }
+    .photo-manager .photo-add-group > * { min-height: 44px; }
+    .photo-manager .photo-strip { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+    .photo-toolbar__copy small { font-size: 12px; }
+    .pp:has(> .pp-channels) {
+      display: grid; grid-template-columns: minmax(0, 51fr) minmax(0, 49fr);
+      gap: 16px; align-items: start;
+      .pp-channels { display: grid; min-width: 0; gap: 12px; }
+      .pp-channels > * { min-width: 0; }
+      .pl-head { display: grid; align-content: center; min-height: 44px; }
+      .pl-head p { font-size: 12px; }
+      .places { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .place {
+        grid-template-columns: 80px minmax(0, 1fr) auto;
+        grid-template-rows: auto auto; align-items: start; gap: 5px 10px;
+        padding: 10px; border-radius: 15px; border-color: var(--line);
+      }
+      .place .place__pic {
+        grid-area: 1 / 1 / 3; align-self: center; height: 80px; min-height: 0;
+        border-radius: 11px; padding: 2px; border: 1px solid var(--line);
+        &.place__pic--none { border-style: dashed; font-size: 11px; }
+        img { max-height: 74px; }
+        .place__zoom { width: 19px; height: 19px; right: 3px; bottom: 3px; border-radius: 6px; }
+      }
+      .place .place__name { grid-area: 1 / 2; padding: 0; font-size: 14px; }
+      .place .place__meta { grid-area: 2 / 2; padding: 0; gap: 4px; }
+      .place__meta .pp-chip { font-size: 11px; padding: 1px 6px; }
+      .place .place__act { grid-area: 1 / 3 / 3; align-self: center; padding: 0; max-width: 105px; }
+      .place .place__act .btn { min-height: 44px; padding-inline: 10px; font-size: 13px; }
+      .place__cap, .place__same, .place__why { font-size: 12px; line-height: 1.32; }
+      .place__same app-icon { flex: none; }
+      .place__why { grid-template-columns: 32px minmax(0, 1fr); gap: 6px; }
+      .place__why img { width: 32px; height: 32px; }
+      .place__act:has(.place__same) { max-width: 95px; }
+      .gl { border-left: 1px solid var(--line); padding-left: 15px; gap: 10px; }
+      .gl__head { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+      .gl__head h3 { font-size: 16px; }
+      .gl__actions { justify-content: flex-end; }
+      .gl__actions .btn { min-height: 44px; font-size: 13px; padding-inline: 12px; }
+      .gl__actions:has(.pp-order) { grid-column: 1 / -1; justify-content: flex-start; }
+      .gl__head .pp-seg::before { background: var(--surface); }
+      .gl__head .pp-seg { grid-area: 2 / 1 / 3 / -1; width: auto; background: var(--surface-2); }
+      .gl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .gl-tile__pic { height: 125px; }
+      .gl-tile__pic img { max-height: 113px; }
+      .gl-tile__foot { padding: 7px; }
+      .gl-dup, .sr-row { grid-template-columns: 44px minmax(0, 1fr); }
+      .gl-dup .btn, .sr-row .btn { grid-column: 2; min-height: 44px; }
+      .sr__rows { grid-template-columns: minmax(0, 1fr); }
+      .sr-row > img, .sr-row__none { height: 44px; width: 44px; }
+    }
+  }
+}

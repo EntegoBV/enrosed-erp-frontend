@@ -2,6 +2,7 @@ import { HostBridge } from '../../core/platform/host-bridge';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { CustomerPicker } from '../../shared/customer-picker';
+import { SalesListPreview } from './sales-list-preview';
 import { SalesSplitSheet } from './sales-split-sheet';
 import { salesSplitBlockReason } from './sales-split-state';
 import { fulfillmentStatusOf } from './quote-status';
@@ -114,7 +115,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [QuickAdd, CustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
-            OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
+            OrderRegisterTools, OrderRegisterPreview, SalesListPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
     <app-page-header title="Verkoop" [large]="compactHeading() ? false : undefined" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -363,8 +364,9 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
           </div>
         }
 
-        @if (sideDetails(); as selected) {
-          <app-order-register-preview class="register-side" [embedded]="true" [data]="selected" />
+        @if (sideOrder(); as selected) {
+          <app-sales-list-preview class="register-side" [row]="selected" [detail]="sideDetails()!"
+                                  [customer]="customerName(selected)" [countries]="countries()" />
         }
         <ng-container *ngTemplateOutlet="registerTools" />
 
@@ -949,11 +951,14 @@ export class SalesList {
   readonly compactHeading = computed(() => !this.hosted && !!this.canvas.pose());
   private readonly selectedOrderId = signal<number | null>(null);
   readonly sideBySide = computed(() => this.canvas.pose() === 'side');
-  readonly sideDetails = computed(() => {
+  readonly sideOrder = computed(() => {
     if (!this.sideBySide()) return null;
     const visible = this.sections().flatMap(section => section.entries.flatMap(entry => entry.kind === 'DOCUMENT' ? [entry.row] : entry.rows));
-    const selected = visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0];
-    return selected ? this.orderDetails(selected) : null;
+    return visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0] ?? null;
+  });
+  readonly sideDetails = computed(() => {
+    const row = this.sideOrder();
+    return row ? this.orderDetails(row) : null;
   });
 
   pickRow(event: Event, row: SalesOrderView): void {
