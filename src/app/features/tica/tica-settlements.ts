@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListene
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TicaApi, TicaSettlement, TicaSettlementWrite } from '../../core/api/tica-api';
+import { TicaApi, TicaSettlement, TicaSettlementPreview, TicaSettlementWrite } from '../../core/api/tica-api';
+import { Auth } from '../../core/api/auth';
+import { existingSettlements, TicaMailPreview } from './tica-mail-review';
 import { BankingApi, BankStatementLine } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
 import { saveBlob } from '../../core/api/download';
@@ -44,6 +46,8 @@ export class TicaSettlements {
   private readonly banking = inject(BankingApi);
   private readonly ui = inject(Ui);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly auth = inject(Auth);
+  private mailPreview: TicaMailPreview | null = null;
   private initialDraft = '';
   readonly rows = signal<TicaSettlement[]>([]);
   readonly loading = signal(true);
@@ -86,6 +90,9 @@ export class TicaSettlements {
   ];
 
   constructor() {
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    const info = navigation?.extras.info;
+    if (info instanceof TicaMailPreview) this.mailPreview = info;
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = Number(params.get('settlement'));
       if (id && !this.editing() && !this.busy()) { const row = this.rows().find(row => row.id === id); if (row) this.show(row); }
@@ -106,10 +113,27 @@ export class TicaSettlements {
   }
   async reload(): Promise<void> {
     this.loading.set(true); this.error.set(null);
-    try { const rows = await this.api.settlements(); if (!this.destroyRef.destroyed) { this.rows.set(rows); this.answered.set(true);
-      const id = Number(this.route.snapshot.queryParamMap.get('settlement'));
-      if (id && !this.editing() && !this.selected()) { const row = rows.find(row => row.id === id); if (row) this.show(row); }
-    } }
+    try {
+      const rows = await this.api.settlements();
+      if (this.destroyRef.destroyed) return;
+      this.rows.set(rows);
+      this.answered.set(true);
+      const params = this.route.snapshot.queryParamMap;
+      const id = Number(params.get('settlement'));
+      const preview = this.mailPreview?.take(this.auth.user()?.username);
+      this.mailPreview = null;
+      if (this.editing() || this.selected() || this.uploading()) return;
+      if (id) {
+        const row = rows.find(row => row.id === id);
+        if (row) this.show(row);
+      } else if (preview && params.get('tab') === 'afrekeningen') {
+        // A scheduled Odoo import may have finished while the user was reading the preview in Mail.
+        const matches = existingSettlements(preview, rows);
+        if (!matches.length) this.prefill(preview);
+        else if (matches.length === 1) this.show(matches[0]);
+        else this.ui.toast('Meerdere afrekeningen gevonden. Controleer het documentnummer.', 'err');
+      }
+    }
     catch (failure) { if (!this.destroyRef.destroyed) this.error.set(messageOf(failure, 'De TICA-afrekeningen konden niet worden geladen.')); }
     finally { if (!this.destroyRef.destroyed) { this.loading.set(false); this.ready.set(true); } }
   }
@@ -169,13 +193,16 @@ export class TicaSettlements {
     try {
       const preview = await this.api.previewSettlementDocument(file);
       if (this.destroyRef.destroyed) return;
-      this.startNew();
-      const { fileName, warnings, ...values } = preview;
-      this.draft.set({ ...emptyDraft(), ...values, documentNote: null });
-      this.previewWarnings.set(preview.warnings ?? []);
+      this.prefill(preview);
     } catch (failure) {
       if (!this.destroyRef.destroyed) this.uploadError.set(messageOf(failure, 'De creditnota kon niet worden ingelezen. Voeg de afrekening handmatig toe.'));
     } finally { if (!this.destroyRef.destroyed) this.uploading.set(false); }
+  }
+  private prefill(preview: TicaSettlementPreview): void {
+    this.startNew();
+    const { fileName, warnings, ...values } = preview;
+    this.draft.set({ ...emptyDraft(), ...values, documentNote: null });
+    this.previewWarnings.set(warnings ?? []);
   }
   async saveDraft(): Promise<boolean> {
     if (this.busy()) return false;

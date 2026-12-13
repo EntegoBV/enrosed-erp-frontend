@@ -17,6 +17,7 @@ import { crypticLine } from './bank-assist-state';
 import { KEEP_LABEL, changePreview } from './bank-change-preview';
 import type { ChangePreview, KeepAs, LinkTarget } from './bank-change-preview';
 import { BankMovementPanel } from './bank-movement-panel';
+import { BankMailReview } from './bank-mail-review';
 import { allocatedLine, feeLike, legDistance, lineStatus, linkedContainers, pairedTransfer, suggestedContainers, vatPeriodLabel } from './bank-suggestions';
 import type { LineSuggestion } from './bank-suggestions';
 import { isLinkTarget } from './bank-match';
@@ -81,7 +82,7 @@ interface InvoiceBlock {
 @Component({
   selector: 'app-transaction-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain],
+  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain, BankMailReview],
   styleUrl: './bank-movement-panel.scss',
   host: { style: 'display: contents' },
   template: `
@@ -132,6 +133,20 @@ interface InvoiceBlock {
           <app-bank-line-explain [line]="row" [offer]="explainOffered()" />
           <!-- The phone row has no ⋯ any more: every line action (Intrekken too) is here, the sheet's own ⋯ at the top right (critique B6). -->
           @if (!state.desk()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
+        </section>
+
+        <section class="wk-section" aria-label="Inkomende mail bij deze transactie">
+          <button type="button" class="wk-link" style="display:flex;align-items:center;gap:8px;min-height:44px"
+                  [attr.aria-expanded]="mailLine() === row.id" (click)="mailLine.set(mailLine() === row.id ? null : row.id)">
+            <app-icon name="mail" [size]="17" />
+            {{ mailLine() === row.id ? 'Inkomende mail sluiten' : 'Zoek in inkomende mail' }}
+          </button>
+          @if (mailLine() === row.id) {
+            @defer (on immediate) {
+              <app-bank-mail-review [context]="mailContext()" />
+            } @loading { <p class="fin-hint">Zoeken voorbereiden…</p> }
+              @error { <p class="fin-hint">De mailzoeker kon niet laden. Probeer opnieuw.</p> }
+          }
         </section>
 
         @if (advice(); as tip) {
@@ -413,6 +428,8 @@ export class TransactionDetail extends BankMovementPanel {
   readonly serverPending = SERVER_PENDING;
 
   readonly line = computed(() => this.state.bankStatements().find((row) => row.id === this.lineId()) ?? null);
+  readonly mailLine = signal<number | null>(null);
+  readonly mailContext = computed(() => this.bankMailContext(this.line()!));
   /** "Wat is dit?" is offered on a line whose bank text says little, and on one still to link that no rule or AI match places. */
   readonly explainOffered = computed(() => { const row = this.line(); return !!row && (this.status() === 'OPEN' || crypticLine(row)); });
   readonly suggestion = computed<LineSuggestion | undefined>(() => { const row = this.line(); return row ? this.suggestionOf(row) : undefined; });
@@ -909,6 +926,7 @@ export class TransactionDetail extends BankMovementPanel {
 
   constructor() {
     super();
+    effect(() => { this.lineId(); this.mailLine.set(null); });
     /*
      * The detail runs the old sheet's state machine on its own line: opened on arrival, closed when the line is linked or
      * gone. "Splitsen…" from the list (its ⋯, key S) opens the line in the split (FinanceState.splitOnOpen).

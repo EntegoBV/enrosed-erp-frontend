@@ -14,7 +14,7 @@
   <div mfMain class="mf-chat" [attr.aria-label]="openKey ? 'Chat' : null">
     @if (openKey) {
       <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
-                      (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
+                      (spam)="spam($event)" (hideSender)="hideSender($event)" (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
       <!-- The closed Duo uses the chat's strip for the jump and reply launchers. An opened
            individual mail keeps its own reader actions instead. -->
       @let chatRow = chatView()?.row();
@@ -42,9 +42,13 @@
           } @else {
             <button class="ml-si ml-si--archive" type="button" [disabled]="!chatRow || chatView()?.busy()"
                     (click)="chatRow?.archived ? chatView()?.pickMore('restore') : chatView()?.archive()"><app-mail-icon [name]="chatRow?.archived ? 'restore' : 'check'" [size]="24" />
-              <span>{{ chatRow?.archived ? 'Terugzetten' : 'Afgehandeld' }}</span></button>
+              <span>{{ chatRow?.archived ? 'Heropen' : 'Klaar' }}</span></button>
             @if (store.can('fast')) {
               <button class="ml-si" type="button" (click)="chatView()?.openFind()"><app-mail-icon name="search" [size]="24" /><span>Zoeken</span></button>
+            }
+            @if (folded && chatView()?.canBrowseFiles()) {
+              <button class="ml-si" type="button" aria-label="Bijlagen in chat" (click)="chatView()?.filesOpen.set(true)">
+                <app-mail-icon name="clip" [size]="22" /><span>Bijlagen</span></button>
             }
             @if (chatRow?.kind === 'CONVERSATION') {
               <button class="ml-si" type="button" (click)="chatView()?.openCard()"><app-mail-icon name="card" [size]="24" /><span>Kaart</span></button>
@@ -57,22 +61,88 @@
     } @else if (opening()) {
       <div class="mu-skel ml-opening" role="status" aria-label="Chat openen"><i></i><i></i><i></i></div>
     } @else {
-      <!-- Nothing chosen (two panes): the app's mark, its name and what waits; never a chat opened by itself (that marks mail read). -->
-      @let unread = countOf('UNREAD');
-      @let answer = countOf('TO_ANSWER');
-      @let tasks = store.tasksDue();
       <div class="ml-idle">
-        <span class="ml-idle__mark" aria-hidden="true"><app-mail-icon name="mail" [size]="30" /></span>
-        <h2 class="ml-idle__title">Enrosed Mail</h2>
-        <p class="ml-idle__line">{{ ready() && rows().length ? 'Kies een chat om te lezen en te antwoorden.' : '' }}</p>
-        @if (!meldingen && (unread || answer || tasks)) {
-          <div class="ml-idle__waits">
-            @if (unread) { <a class="mu-btn" routerLink="/mail" [queryParams]="{ toon: 'ongelezen' }" queryParamsHandling="merge" [replaceUrl]="true">{{ unread }} ongelezen</a> }
-            @if (answer) { <a class="mu-btn" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden' }" queryParamsHandling="merge" [replaceUrl]="true">{{ answer }} te beantwoorden</a> }
-            @if (tasks) { <a class="mu-btn" routerLink="/mail/opvolgen">{{ tasks }} {{ tasks === 1 ? 'taak' : 'taken' }} vandaag</a> }
+        @if (desktop.active() || layout.pointer()) {
+          <section class="ml-deskwork">
+            <div class="ml-deskwork__head">
+              <h2>Postvak</h2>
+              <button type="button" class="mu-btn mu-btn--quiet" (click)="quickMenu($event)" aria-haspopup="menu">Snel naar <kbd>⌘ K</kbd></button>
+              <button type="button" class="mu-btn mu-btn--accent" [disabled]="!hasMailbox()" (click)="store.compose()">
+                <app-mail-icon name="compose" [size]="17" />Nieuwe mail
+              </button>
+            </div>
+            <div class="ml-deskwork__tabs" role="group" aria-label="Categorieën in geladen gesprekken">
+              @for (group of groups(); track group.key) {
+                <button type="button" [attr.aria-pressed]="category() === group.key" (click)="setCategory(group.key)">
+                  {{ group.label }} <b>{{ group.count }}</b>
+                </button>
+              }
+            </div>
+            <div class="ml-deskwork__title">
+              <h3>{{ category() ? categoryNames[category()!] : (groups()[0].count ? 'Belangrijke mail' : 'Recente mail') }}</h3>
+              <span>{{ visible().length }} geladen gesprekken</span>
+            </div>
+            <div class="ml-deskwork__columns" role="group" aria-label="Gesprekken sorteren">
+              @for (column of columns; track column.key) {
+                @let active = order().key === column.key;
+                <button type="button" [attr.aria-label]="'Sorteren op ' + column.label + (active ? (order().reverse ? ', nu aflopend' : ', nu oplopend') : '')"
+                        [attr.aria-pressed]="active" (click)="sortInbox(column.key)">
+                  <span>{{ column.label }}</span>
+                  @if (active) { <app-mail-icon [name]="order().reverse ? 'down' : 'up'" [size]="13" /> }
+                </button>
+              }
+            </div>
+            @for (entry of highlights(); track entry.row.key) {
+              @let row = entry.row;
+              <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key)">
+                <span>{{ row.name }}</span>
+                <span><b>@if (row.hasAttachments) { <app-mail-icon name="clip" [size]="13" /> } {{ row.subject || '(geen onderwerp)' }}</b>
+                  @if (row.summary) { <small>{{ row.summary }}</small> }
+                </span>
+                <span>@if (entry.tag; as tag) { <span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span> }</span>
+                <span>{{ entry.time }}</span>
+              </button>
+            } @empty {
+              <p class="ml-deskwork__empty">{{ ready() ? 'Geen gesprekken in deze selectie.' : 'Mail ophalen…' }}</p>
+            }
+            @if (nextCursor()) { <button type="button" class="mu-btn" [disabled]="loadingMore()" (click)="loadMore()">Meer laden</button> }
+            <h3>Snel naar</h3>
+            <div class="ml-deskwork__tools">
+              @for (view of workViews; track view.id) {
+                <button type="button" (click)="goView(view)" [attr.aria-pressed]="activeView(view)"><app-mail-icon [name]="view.icon" [size]="15" />{{ view.label }}</button>
+              }
+            </div>
+            <p class="ml-work__keys"><kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren <kbd>R</kbd> Antwoorden <kbd>E</kbd> Afhandelen</p>
+          </section>
+        } @else {
+        <div class="ml-work">
+          <div class="ml-work__head">
+            <h2><span>ENROSED Mail</span>Snel naar</h2>
+            <button type="button" class="mu-btn mu-btn--accent" [disabled]="!hasMailbox()" (click)="store.compose()">
+              <app-mail-icon name="compose" [size]="18" />Nieuwe mail
+            </button>
           </div>
+          <div class="ml-work__views">
+            @for (view of priorities(); track view.id) {
+              <button type="button" class="ml-work__action" [attr.aria-pressed]="activeView(view)" (click)="goView(view)">
+                <app-mail-icon [name]="view.icon" [size]="20" /><span>{{ view.label }}</span>
+                <b>{{ view.count ?? '–' }}</b><app-mail-icon name="forward" [size]="16" />
+              </button>
+            }
+          </div>
+          <h3>Relaties en verkoop</h3>
+          <div class="ml-work__shortcuts">
+            @for (view of workViews; track view.id) {
+              <button type="button" class="ml-work__action" [attr.aria-pressed]="activeView(view)" (click)="goView(view)">
+                <app-mail-icon [name]="view.icon" [size]="20" /><span>{{ view.label }}</span><app-mail-icon name="forward" [size]="16" />
+              </button>
+            }
+          </div>
+          @if (layout.pointer()) {
+            <p class="ml-work__keys"><kbd>⌘ / Ctrl + K</kbd> Snel naar <kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren</p>
+          }
+        </div>
         }
-        @if (layout.pointer()) { <p class="ml-idle__keys">C nieuw bericht · / zoeken · J K door de chats</p> }
       </div>
     }
   </div>

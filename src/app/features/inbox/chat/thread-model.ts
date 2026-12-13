@@ -1,3 +1,4 @@
+import { splitClosing } from '../data/mail-closing';
 import type { ChainPart, ChatKey, ChatMessage } from '../../../core/api/chat-api';
 import type { InboxAttachment, InboxMoment, InboxNote, InboxTask } from '../../../core/api/inbox-api';
 import { STATUS_LABEL } from '../../sales/quote-status';
@@ -45,6 +46,7 @@ interface Bubble {
 }
 
 export interface MailItem extends Bubble {
+  signature?: string;
   kind: 'mail';
   mail: ChatMessage;
   thread: number;
@@ -745,8 +747,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     /* Ours (UX round, point 5): the closing of the signature it carried (the server's signatureText, else the one found
        under the words) ends the bubble; the company block does not. */
     const closing = side === 'ours' ? closingOf(typeof mail.signatureText === 'string' ? mail.signatureText : own > 0 ? words.text.slice(own) : null) : undefined;
+    const trimmed = side !== 'ours' && dutch === null ? splitClosing(words.text) : {body:words.text};
     const shown = dutch !== null ? { text: dutch, paragraphs: bubbleParagraphs(calm(dutch), signers) }
-      : { text: words.text, paragraphs: filesOnly ? [] : bubbleParagraphs(words.text, signers, own, closing) };
+      : { text: words.text, paragraphs: filesOnly || !trimmed.body ? [] : bubbleParagraphs(trimmed.body, signers, own, closing) };
     const card = input.notice ? 'notice' : !doc && richOf(mail, false) ? 'rich' : null;
     const chain = mail.chainState === 'SPLIT' ? (mail.chain ?? []) : [];
     const client = mail.clientId ?? input.sentKeys.get(mail.id) ?? null;
@@ -825,7 +828,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const item: MailItem = {
       kind: 'mail', key, side, first: true, last: true, carried, mail, thread: mail.threadId, name: null, hue: null, subjectLine, reply,
       to: to?.short ?? null, toAll: to?.all ?? null, forwardLine: forward, card, doc,
-      paragraphs: forward ? [] : shown.paragraphs, text: shown.text, long: words.long, files, photos, time, by, spans: mail.spansChats === true,
+      paragraphs: forward ? [] : shown.paragraphs, text: shown.text, signature: trimmed.signature, long: words.long, files, photos, time, by, spans: mail.spansChats === true,
       label: `${writer}, ${time}${side === 'ours' ? ', verstuurd' : ''}: ${forward ?? (subjectLine ? `${subjectLine}. ` : '') + ((filesOnly ? '' : shown.text) || files.map((file) => file.fileName).join(', ') || photos.map((file) => file.fileName).join(', '))}`.slice(0, 600),
     };
     if (card) {

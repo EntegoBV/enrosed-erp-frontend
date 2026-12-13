@@ -183,7 +183,7 @@ export class SearchPanel {
   private readonly eligible = signal<Set<string> | null>(null);
   private readonly matches = computed(() => {
     const keys = this.eligible();
-    return keys ? this.found().filter(file => keys.has(file.chatKey)) : this.found();
+    return this.found().filter(file => (!keys || keys.has(file.chatKey)) && !this.place().isHiddenKey(file.chatKey));
   });
   readonly hasMore = computed(() => !!this.cursor() || (!!this.statusCursor() && this.matches().length < this.found().length));
   readonly total = computed(() => this.find.fileTotal());
@@ -326,7 +326,7 @@ export class SearchPanel {
       this.statusCursor.set(statuses?.nextCursor ?? null);
       this.found.set(page.items ?? []);
       this.cursor.set(page.nextCursor);
-      this.find.fileTotal.set(statuses ? this.matches().length : page.total ?? page.items?.length ?? 0);
+      this.find.fileTotal.set(statuses || this.place().hidden.addresses().size ? this.matches().length : page.total ?? page.items?.length ?? 0);
       this.answered.set(true);
       this.thumbsFor(this.matches());
     } catch (failure: unknown) {
@@ -360,7 +360,7 @@ export class SearchPanel {
       this.statusCursor.set(statuses?.nextCursor ?? null);
       if (page) this.found.update((before) => [...before, ...page.items.filter(file => !before.some(known => known.id === file.id))]);
       this.cursor.set(page?.nextCursor ?? null);
-      if (filter) this.find.fileTotal.set(this.matches().length);
+      if (filter || this.place().hidden.addresses().size) this.find.fileTotal.set(this.matches().length);
       this.thumbsFor(this.matches().filter(file => !prior.has(file.id)));
     } catch (failure: unknown) {
       if (version !== this.version) return;

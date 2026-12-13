@@ -14,6 +14,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { formatBytes } from '../../shared/format-bytes';
 import { Ui } from '../../shared/ui';
+import { mentionsAttachment } from './composer/attachment-reminder';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
 import { guessLanguage } from './chat-language';
@@ -157,7 +158,7 @@ interface TrLine {
     <ng-template #launch>
       <button class="mc__launch" type="button" aria-label="Bericht schrijven" title="Bericht schrijven"
               [attr.aria-expanded]="writerOpen()" [class.has-draft]="!!body() || !!subject() || !!files().length || !!reply() || !!forwarding()" (click)="focus()">
-        <app-mail-icon name="plus" [size]="22" />
+        <app-mail-icon [name]="forwarding() ? 'forward-mail' : targetSubject() ? 'reply' : 'compose'" [size]="22" />
       </button>
     </ng-template>
     @if (!layout.sideRail()) { <ng-container [ngTemplateOutlet]="launch" /> }
@@ -181,7 +182,17 @@ interface TrLine {
       } @else {
         <span>Van · Standaardmailbox</span>
       }
-      @if (wideWriter()) {
+      @if (desk()) {
+        <button #addresses class="mc__recipient" type="button" aria-haspopup="dialog"
+                [attr.aria-label]="rcptWords() + ' · Ontvangers bewerken'" [title]="rcptWords()"
+                (pointerdown)="keepTextFocus($event)" (click)="openDetails(addresses)">
+          <span>{{ rcptWords() }}</span><app-mail-icon name="down" [size]="14" />
+        </button>
+        <button class="mc__attach" type="button" aria-label="Bestanden kiezen" title="Bestanden kiezen"
+                (pointerdown)="keepTextFocus($event)" (click)="pickFiles()">
+          <app-mail-icon name="clip" [size]="18" />
+        </button>
+      } @else if (wideWriter()) {
         <button #addresses class="mc__addresses" type="button" aria-haspopup="dialog"
                 [attr.aria-label]="rcptWords() + ' · Aan en Cc bewerken'" [title]="rcptWords()"
                 (pointerdown)="keepTextFocus($event)" (click)="openDetails(addresses)">
@@ -223,6 +234,12 @@ interface TrLine {
           <!-- Doorsturen (4.15): the mail passed on, in the reply bar's place; it goes along whole, with its files. -->
           <div class="mc__acc mc__reply" animate.leave="mc-leave">
             <span class="mc__reply-text"><b>Doorsturen · {{ passing.subject }}</b><span>{{ passing.words }}</span></span>
+            @if (passing.attachmentCount) {
+              <span class="mc__original" title="Oorspronkelijke bijlagen gaan mee">
+                <app-mail-icon name="clip" [size]="16" />{{ passing.attachmentCount }}
+                <span class="mu-sr">oorspronkelijke bijlagen gaan mee</span>
+              </span>
+            }
             <button class="mc__x" type="button" aria-label="Niet doorsturen" title="Niet doorsturen"
                     (pointerdown)="keepTextFocus($event)" (click)="forwarding.set(null)"><app-mail-icon name="close" [size]="16" /></button>
           </div>
@@ -250,6 +267,16 @@ interface TrLine {
               </li>
             }
           </ul>
+        } @else if (showReminder()) {
+          <div class="mc__acc mc__filesline mc__reminder" role="status">
+            <button type="button" class="mc__act" aria-label="Bijlage toevoegen"
+                    (pointerdown)="keepTextFocus($event)" (click)="pickFiles()">
+              <app-mail-icon name="clip" [size]="17" /><span>Bijlage toevoegen?</span>
+            </button>
+            <button type="button" class="mc__x" aria-label="Herinnering verbergen" title="Herinnering verbergen"
+                    (pointerdown)="keepTextFocus($event)" (click)="reminderDismissed.set(true)">
+              <app-mail-icon name="close" [size]="16" /></button>
+          </div>
         } @else {
           <div class="mc__acc mc__filesline mc__lost" animate.leave="mc-leave">
             <app-mail-icon name="clip" [size]="16" /><span>{{ lostWords() }}</span>
@@ -392,6 +419,15 @@ export class ChatComposer implements ClaudeSheetHost {
   readonly files = signal<File[]>([]);
   /** Names of files a stored draft held: a File cannot be stored, so they have to be added again after a reload. */
   readonly lost = signal<string[]>([]);
+  readonly reminderDismissed = signal(false);
+  private readonly needsAttachment = computed(() => {
+    // A previous draft's missing files have their own, more specific reminder.
+    // Forwards include the original files automatically. A shell may not have listed them yet.
+    const forward = this.forwarding();
+    return !this.files().length && !this.lost().length && (!forward || forward.attachmentCount === 0)
+      && mentionsAttachment(this.body());
+  });
+  readonly showReminder = computed(() => this.needsAttachment() && !this.reminderDismissed());
   /** What Claude is doing for this text; null when nothing. */
   readonly busy = signal<'template' | null>(null);
   /** Folded sideways: the lines that gave way are shown in place of the others (a press on "+N"). */
@@ -689,9 +725,9 @@ export class ChatComposer implements ClaudeSheetHost {
   readonly fold = computed<{ shown: Accessory[]; hidden: number; foldFiles: boolean; height: number }>(() => {
     const all: Accessory[] = [];
     if (this.reply() || this.forwarding()) all.push('reply');
-    // The wide reply exposes these same live recipients in its header.
-    if (!this.wideWriter() && this.rcptShown()) all.push('rcpt');
-    if (this.files().length || this.lost().length) all.push('files');
+    // Desktop and the wide reply expose these same live recipients in their header.
+    if (!this.desk() && !this.wideWriter() && this.rcptShown()) all.push('rcpt');
+    if (this.files().length || this.lost().length || this.showReminder()) all.push('files');
     if (this.trLine()) all.push('tr');
     if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false, height: 0 };
     const desk = this.desk();
@@ -751,6 +787,9 @@ export class ChatComposer implements ClaudeSheetHost {
   private readonly urls = new Map<File, string>();
 
   constructor() {
+    effect(() => {
+      if (!this.needsAttachment()) this.reminderDismissed.set(false);
+    });
     /* A chat brings its own start: what was being written there, else an empty bar that follows the chat's defaults. */
     effect(() => {
       const key = this.key();
@@ -761,6 +800,7 @@ export class ChatComposer implements ClaudeSheetHost {
         if (switching && this.writerOpen()) this.closeWriter(false);
         this.version++;
         const draft = this.drafts.get(key);
+        this.reminderDismissed.set(false);
         this.body.set(draft?.body ?? '');
         this.target.set(draft?.target ?? null);
         this.held.set(draft?.held ?? null);
@@ -1148,7 +1188,7 @@ export class ChatComposer implements ClaudeSheetHost {
     this.reply.set(answered);
     /* A forward that came back: the mail it passes on is back in its bar (the server may say why it did not leave). */
     this.forwarding.set(input.forwardOfMessageId
-      ? { id: input.forwardOfMessageId, subject: kept?.forward?.subject ?? input.forwardSubject ?? '', words: kept?.forward?.words ?? '' } : null);
+      ? kept?.forward ?? { id: input.forwardOfMessageId, subject: input.forwardSubject ?? '', words: '' } : null);
     if (input.dutch?.trim()) {
       this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated', language: this.chatLanguage() });
     }
@@ -1545,7 +1585,7 @@ export class ChatComposer implements ClaudeSheetHost {
       items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
       items.push({ id: 'task', label: 'Taak', iconName: 'task' });
     }
-    const id = await this.menuFrom({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: 'start' }, event);
+    const id = await this.menuFrom({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: this.desk() ? 'start' : 'end' }, event);
     if (!id) return;
     if (id === 'file') this.pickFiles();
     else if (id.startsWith('tpl:')) void this.pickTemplate(id.slice(4));

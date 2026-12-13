@@ -283,6 +283,7 @@ export class CrmTaskSheet {
   readonly threadId = input<number | null>(null);
   readonly documentId = input<number | null>(null);
   readonly startTitle = input('');
+  readonly startDetail = input('');
   readonly source = input<string | null>(null);
   readonly staff = input<readonly InboxStaff[]>([]);
   /** Who a new task is for when nothing says otherwise: the caller. */
@@ -311,7 +312,7 @@ export class CrmTaskSheet {
     afterNextRender(() => {
       const task = this.task();
       this.title.set(task?.title ?? this.startTitle());
-      this.detail.set(task?.detail ?? '');
+      this.detail.set(task ? task.detail ?? '' : this.startDetail());
       this.dueOn.set(task ? task.dueOn ?? '' : this.days[1].date ?? '');
       this.dueTime.set(task?.dueTime ?? '');
       this.assignee.set(task?.assignee ?? this.me() ?? this.staff()[0]?.username ?? '');

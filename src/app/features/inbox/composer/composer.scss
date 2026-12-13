@@ -49,7 +49,7 @@ app-chat-composer .mc__go {
     opacity var(--em-t-quick) var(--em-ease);
 }
 app-chat-composer :is(.mc__plus, .mc__go):active { transform: scale(var(--em-press-scale)); }
-app-chat-composer :is(.mc__plus, .mc__go, .mc__globe, .mc__big, .mc__x, .mc__act, .mc__fold, .mc__rcpt, .mc__filesline, .mc__tile-x):focus-visible {
+app-chat-composer :is(.mc__plus, .mc__go, .mc__globe, .mc__big, .mc__x, .mc__act, .mc__fold, .mc__rcpt, .mc__filesline, .mc__tile-x, .mc__recipient, .mc__attach):focus-visible {
   outline: 2px solid var(--em-c-accent); outline-offset: 2px;
 }
 app-chat-composer .mc__go[data-go='send'] { border-color: transparent; background: var(--em-c-accent); color: var(--em-c-on-accent); }
@@ -140,13 +140,17 @@ app-chat-composer :is(.mc__acc, .mc__subject) { flex: none; min-width: 0; transi
 /* (6 at its right: the cross's 44 px reach stays inside the bar, which clips for its accent bar's rounding) */
 app-chat-composer .mc__reply {
   position: relative; display: flex; align-items: center; gap: var(--em-sp-4); height: var(--em-sz-reply-bar); margin: 6px 6px 0; padding: 0 6px 0 12px;
-  overflow: hidden; border-radius: 14px; background: rgba(255, 255, 255, .5);
+  overflow: hidden; border-radius: 14px; background: var(--em-c-surface);
 }
 app-chat-composer .mc__reply::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--em-sz-strip-bar); background: var(--em-c-accent); }
 app-chat-composer .mc__reply-text { flex: 1; min-width: 0; display: grid; font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
 app-chat-composer .mc__reply-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 app-chat-composer .mc__reply-text b { color: var(--em-c-accent-deep); font-weight: var(--em-fw-semibold); }
 app-chat-composer .mc__reply-text span { color: var(--em-c-ink2); }
+app-chat-composer .mc__original {
+  display: flex; align-items: center; gap: 3px; color: var(--em-c-accent-deep);
+  font-size: var(--em-fs-meta); font-weight: var(--em-fw-semibold);
+}
 app-chat-composer .mc__x {
   position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: var(--em-c-ink2); cursor: pointer;
@@ -195,6 +199,12 @@ app-chat-composer .mc__filesline {
 }
 app-chat-composer button.mc__filesline { cursor: pointer; }
 app-chat-composer .mc__filesline > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-chat-composer .mc__reminder {
+  width: auto; margin: 0 5px; padding-left: 9px; border-radius: 15px; background: var(--em-c-accent-soft);
+  .mc__act { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; }
+  .mc__act::after { inset: calc((100% - var(--em-sz-hit)) / 2) 0; }
+  .mc__act span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+}
 /* 4 the translation or Claude line */
 app-chat-composer .mc__tr {
   display: flex; align-items: center; gap: var(--em-sp-6); height: var(--mc-acc); padding: 0 var(--em-sz-composer-field-pad-x); color: var(--em-c-ink2);
@@ -232,25 +242,21 @@ app-chat-composer :is(.mc__acc, .mc__subject).mc-leave {
   height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
 }
 
-/* ---- ux3 (Emre 2026-12-11, point C): on touch "+" and Claude go inside the field, like iMessage. The row is one shape:
-   "+" at the field's leading edge on its last line, Claude's sparkle and Send at its trailing edge, all 36 px in a 44
-   reach. A desk keeps its three shapes. --mc-in-o: the field's distance from the bar's edges (the writer sheet's side
-   padding). The round button keeps its states (Send in the accent, Claude, stop); it leaves with a fade. */
+/* Touch uses the sender row for "+" and leaves the full leading edge free for text.
+   The writing assistant and Send have separate 44px targets at the trailing edge. */
 app-mail-app:not(.mail--desk) app-chat-composer.mc { --mc-in: 36px; --mc-in-o: 0px; --mc-in-b: calc(var(--mc-foot) + (var(--em-sz-composer) - var(--mc-in)) / 2); }
 app-mail-app:not(.mail--desk) app-chat-composer :is(.mc__plus, .mc__go) {
-  position: absolute; z-index: 2; bottom: var(--mc-in-b); width: var(--mc-in); height: var(--mc-in); border-color: transparent; background: transparent; box-shadow: none; }
-app-mail-app:not(.mail--desk) app-chat-composer .mc__plus { left: calc(var(--mc-in-o) + 4px); }
-app-mail-app:not(.mail--desk) app-chat-composer .mc__go { right: calc(var(--mc-in-o) + 4px); }
+  position: absolute; z-index: 2; border-color: transparent; background: transparent; box-shadow: none; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__plus { top: 4px; right: 56px; width: 44px; height: 44px; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__go { right: calc(var(--mc-in-o) + 4px); bottom: var(--mc-in-b); width: var(--mc-in); height: var(--mc-in); }
 app-mail-app:not(.mail--desk) app-chat-composer .mc__go[data-go='send'] { background: var(--em-c-accent); }
-app-mail-app:not(.mail--desk) app-chat-composer :is(.mc__plus, .mc__go)::after { content: ''; position: absolute; inset: calc((var(--mc-in) - var(--em-sz-hit)) / 2); }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__go::after { content: ''; position: absolute; inset: calc((var(--mc-in) - var(--em-sz-hit)) / 2); }
 app-mail-app:not(.mail--desk) app-chat-composer .mc__go.mc-leave { width: var(--mc-in); margin: 0; transform: scale(.6); }
-/* the text and its placeholder make room for them */
-app-mail-app:not(.mail--desk) app-chat-composer .mc__text,
-app-mail-app:not(.mail--desk) app-chat-composer .mc__ph { padding-left: calc(var(--mc-in) + 8px); }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__writer-head > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) :is(.mc__text, .mc__ph) { padding-right: calc(var(--mc-in) + 8px); }
-app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__text.has-globe { padding-right: calc(2 * var(--mc-in) + 8px); }
-app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__spark-in { right: calc(var(--mc-in) + 4px); }
-app-mail-app:not(.mail--desk) app-chat-composer .mc__spark-in { bottom: calc((var(--em-sz-composer) - 32px) / 2); }
+app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__text.has-globe { padding-right: 92px; }
+app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__spark-in { right: 44px; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__spark-in { width: 44px; height: 44px; right: 0; bottom: 0; }
 /* The subject as a line on touch (a field once pressed). */
 app-chat-composer .mc__subject--label { display: block; overflow: hidden; color: var(--em-c-ink); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 app-chat-composer .mc__subject--label.is-empty { color: var(--em-c-ink2); font-weight: var(--em-fw-regular); }
@@ -269,7 +275,13 @@ app-mail-app.mail--desk app-chat-composer.mc {
   row-gap: 4px;
 }
 app-mail-app.mail--desk app-chat-composer.mc[data-go='none'] { grid-template-columns: auto minmax(0, 1fr); }
-app-mail-app.mail--desk app-chat-composer .mc__writer-head { grid-area: 1 / 2 / 2 / -1; justify-self: start; max-width: 100%; }
+app-mail-app.mail--desk app-chat-composer .mc__writer-head {
+  grid-area: 1 / 2 / 2 / 3; justify-self: start; max-width: 100%; gap: 0;
+  border-radius: 18px; background: var(--em-c-surface); box-shadow: inset 0 0 0 1px var(--em-c-hairline);
+  > span, .mc__recipient span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  > span { padding-inline: 10px; }
+  .mc__from, .mc__recipient, .mc__attach { min-height: 32px; border-radius: inherit; }
+}
 app-mail-app.mail--desk app-chat-composer .mc__field { grid-area: 2 / 2; }
 app-mail-app.mail--desk app-chat-composer .mc__options { grid-area: 2 / 1; }
 app-mail-app.mail--desk app-chat-composer .mc__go { grid-area: 2 / 3; }
@@ -282,9 +294,12 @@ app-chat-composer .mc__from {
   position: relative; pointer-events: auto; min-width: 0; display: flex; gap: 6px; align-items: center; min-height: 44px;
   padding-inline: 10px; border-radius: 22px;
 }
-app-mail-app.mail--desk app-chat-composer .mc__from {
-  min-height: 28px; background: var(--em-c-surface); box-shadow: inset 0 0 0 1px var(--em-c-hairline);
+app-chat-composer :is(.mc__recipient, .mc__attach) {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding-inline: 10px; border: 0;
+  font: inherit; color: inherit; background: transparent; pointer-events: auto; cursor: pointer;
+  &:hover { background: var(--em-c-hover); color: var(--em-c-ink); }
 }
+app-chat-composer .mc__attach { flex: none; color: var(--em-c-accent-deep); }
 app-chat-composer .mc__from span {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--em-fw-semibold); color: var(--em-c-ink);
 }
@@ -323,7 +338,7 @@ app-mail-app:not(.mail--desk) app-chat-composer.mc.is-writer:not(:has(> app-writ
   border: var(--em-glass-edge); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter);
   box-shadow: var(--em-sh-float); pointer-events: auto;
   .mc__writer-close {
-    width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0;
+    width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0; margin-left: 44px;
     border: 0; border-radius: 50%; color: var(--em-c-ink2); cursor: pointer; background: transparent;
   }
   .mc__field {

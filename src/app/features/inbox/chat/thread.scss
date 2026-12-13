@@ -99,7 +99,9 @@ app-mail-app .mx-spot.is-cut::after { content: ''; position: absolute; inset: au
 /* With a pointer the scroll bar keeps its whole height (a strip at the right the fade leaves alone). */
 app-mail-app.mail--desk app-inbox-chat .mt-scroll { -webkit-mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat;
   mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat; }
-app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
+/* Let short mail begin at the top without making its observed height depend
+   on composer padding. Longer threads keep their reversed scroll anchor. */
+app-inbox-chat .mt-thread { flex: none; margin-bottom:auto; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
 app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
 
 /* The frame has already removed WebKit's side insets. Only the transcript and its own controls
@@ -110,15 +112,21 @@ app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
     .mt-head::before { background: var(--chat-bar-fill); }
   }
   &:not([data-hybrid-strip]) app-inbox-chat .mt:has(> app-hybrid-actions) {
-    /* Same 28px centre inset as Home. Keep only the width the buttons use. */
-    --hybrid-lane: 51px;
-    --hybrid-right: calc(env(safe-area-inset-right, 0px) + 6px);
-    > app-chat-composer.mc:not(.is-writer, .is-sheet) { right: 5px; }
-    > .mt-jump { right: calc(28px - var(--em-sz-jump) / 2); }
+    /* A 46px launcher and the 44px commands share a single centre line. */
+    --hybrid-lane: 48px;
+    --hybrid-right: calc(env(safe-area-inset-right, 0px) + (var(--hybrid-lane) - var(--hybrid-width, 44px)) / 2);
+    > app-chat-composer.mc:not(.is-writer, .is-sheet) { right: calc((var(--hybrid-lane) - 46px) / 2); }
   }
   app-inbox-chat .mt:has(> app-hybrid-actions) {
     > :is(.mt-scroll, .mt-quiet, .mt-foot) { right: var(--hybrid-lane); }
-    .mt-col { --em-sz-bubble-side-room: 36px; --em-sz-bubble-max-pct: 80%; }
+    @media (min-width: 540px) {
+      .mt-col { --em-sz-bubble-side-room: 36px; --em-sz-bubble-max-pct: 80%; }
+    }
+    /* The launch button sits outside the transcript, even without an exposed strip. */
+    &:has(> app-chat-composer.mc:not(.is-writer)) > .mt-scroll {
+      --mc-h: var(--safe-b);
+      --mt-edge: none;
+    }
     /* Keep a place for the jump button above + even before it appears. Scrolling must not
        shift Back or put a button over a message. The measured composer height includes safe-b. */
     > .mt-jump { right: max(0px, (var(--hybrid-lane) - var(--em-sz-jump)) / 2); }
@@ -144,10 +152,6 @@ app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
       position: fixed; left: auto; right: calc(var(--hybrid-axis) - 23px);
     }
     > .mt-jump { position: fixed; right: calc(var(--hybrid-axis) - var(--em-sz-jump) / 2); }
-    &:has(> app-chat-composer.mc:not(.is-writer)) > .mt-scroll {
-      --mc-h: var(--safe-b);
-      --mt-edge: none;
-    }
   }
 }
 

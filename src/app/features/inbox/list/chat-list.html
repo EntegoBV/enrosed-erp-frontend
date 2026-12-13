@@ -1,13 +1,15 @@
 @let p = place();
 @let desk = desktop.active();
 @let meldingen = p.automatic();
-@let rightNoticeBack = meldingen && (layout.hybridActions() || layout.foldedRail());
+@let folded = layout.hybridActions() || layout.foldedRail();
+@let rightNoticeBack = meldingen && folded;
+@let fixed = persistentSearch() && !select.on();
 @let searching = p.searching();
 @let browsing = browsingFiles();
 @let filesOnly = (searching || browsing) && find.filesOnly();
 <!-- The head: desk 56 px (title, Toon alleen, Nieuw bericht) and the search field under it; touch a 44 px button row over
      the list ("…", Zoek, Nieuw bericht), glass once the large title has scrolled under it; the search takes its place. -->
-<header class="ml-head mf-head" [class.is-collapsed]="collapsed() || compact() || layout.hybridActions()" [class.is-search]="searchOpen()" [class.is-desk]="desk">
+<header class="ml-head mf-head" [class.ml-head--fixed]="fixed" [class.ml-head--folded]="fixed && folded" [class.is-collapsed]="collapsed() || compact() || fixed" [class.is-search]="searchOpen() && !fixed" [class.is-desk]="desk">
   @if (rightNoticeBack && !select.on()) {
     <app-hybrid-actions class="mf-notices-back" [title]="p.heading()"
                         [items]="[{ id: 'back', label: 'Terug naar Chats' }]" (pick)="p.closeNotices()" />
@@ -20,6 +22,8 @@
         <button class="mu-disc" type="button" aria-label="Klaar met selecteren" title="Klaar (Esc)" (click)="select.done()"><app-mail-icon name="close" /></button>
         <h1 class="ml-head__title ml-pickcount" aria-live="polite">{{ pickWords() }}</h1>
         <button class="mu-btn mu-btn--quiet ml-pickall" type="button" (click)="pickAll()">{{ allPicked() ? 'Geen' : 'Alles' }}</button>
+        <button class="mu-disc ml-pickact" type="button" aria-label="Categorie instellen" title="Categorie instellen" [disabled]="!select.count() || bulkBusy() || p.labels.saving()" (click)="p.assignSelection($event)"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg></button>
+        <button class="mu-disc ml-pickact" type="button" aria-label="Leesstatus wijzigen" title="Leesstatus wijzigen" [disabled]="!select.count() || bulkBusy()" (click)="readSelection($event)"><app-mail-icon name="mail" [size]="18" /></button>
         <button class="mu-disc ml-pickact" type="button" aria-label="Verwijderen" title="Verwijderen" [disabled]="!select.count() || bulkBusy()" (click)="bulk('TRASH')">
           <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg></button>
         <button class="mu-disc ml-pickact" type="button" aria-label="Spam" title="Spam" [disabled]="!select.count() || bulkBusy()" (click)="bulk('SPAM')">
@@ -36,7 +40,7 @@
       @if (meldingen) {
         <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" title="Chats" (click)="p.closeNotices()"><app-mail-icon name="back" /></button>
       }
-      <h1 class="ml-head__title">{{ p.heading() }}</h1>
+      <ng-container *ngTemplateOutlet="quick" />
       @if (!meldingen) {
         <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" title="Toon alleen" [class.is-on]="p.narrowed().length > 0"
                 (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
@@ -45,7 +49,7 @@
       }
     </div>
     <ng-container *ngTemplateOutlet="searchBox" />
-  } @else if (searchOpen()) {
+  } @else if (searchOpen() && !fixed) {
     <div class="ml-head__row ml-head__row--search">
       <ng-container *ngTemplateOutlet="splitToggle" />
       <ng-container *ngTemplateOutlet="searchBox" />
@@ -75,16 +79,34 @@
           <ng-container *ngTemplateOutlet="leading" />
           <ng-container *ngTemplateOutlet="trailing" />
         </app-hybrid-actions>
-      } @else {
+      } @else if (meldingen || !fixed) {
         <ng-container *ngTemplateOutlet="leading" />
       }
       <ng-container *ngTemplateOutlet="splitToggle" />
-      <span class="ml-head__mid" [attr.aria-hidden]="layout.hybridActions() ? null : 'true'" [attr.role]="layout.hybridActions() ? 'heading' : null" [attr.aria-level]="layout.hybridActions() ? 1 : null"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
-      <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
+      @if (fixed) {
+        <ng-container *ngTemplateOutlet="quick" />
+        @if (folded) { <ng-container *ngTemplateOutlet="searchBox" /> }
+        @if (!meldingen && !layout.hybridActions()) { <ng-container *ngTemplateOutlet="leading" /> }
+      } @else {
+        <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
+        <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
+      }
       @if (!layout.hybridActions()) { <ng-container *ngTemplateOutlet="trailing" /> }
     </div>
+    @if (fixed && !folded) { <ng-container *ngTemplateOutlet="searchBox" /> }
   }
 </header>
+
+<ng-template #quick>
+  <h1 class="ml-head__title">
+    @if (meldingen) { {{ p.heading() }} }
+    @else {
+      <button class="ml-quick" type="button" aria-haspopup="menu" aria-label="Snel naar" title="Snel naar (⌘/Ctrl + K)" (click)="p.quickMenu($event)">
+        <span>{{ p.heading() }}</span><app-mail-icon name="down" [size]="16" />
+      </button>
+    }
+  </h1>
+</ng-template>
 
 <ng-template #splitToggle>
   @if (duoChat() !== null && !layout.hosted) {
@@ -102,7 +124,7 @@
   @if (layout.hosted && !p.beside()) {
     <!-- Inside the native host on one pane the bars are native: the search field is the list's first row (9.2). -->
     <div class="ml-hostsearch"><ng-container *ngTemplateOutlet="searchBox" /></div>
-  } @else if (!desk && !layout.hybridActions() && !compact() && !searchOpen()) {
+  } @else if (!desk && !persistentSearch() && !compact() && !searchOpen()) {
     <h1 class="ml-title" #largetitle>{{ p.heading() }}</h1>
   }
   @if (searching || browsing) {
@@ -127,7 +149,7 @@
     @if (searching || browsing) {
       @defer (on immediate) { <app-mail-search-panel part="top" [place]="p" /> }
     }
-  } @else if (!compact()) {
+  } @else if (!compact() && !select.on()) {
     <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
          The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
     <div class="ml-chipbar" [class.ml-chipbar--desk]="desk">
@@ -138,6 +160,13 @@
       }
       <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips
            (keydown)="focusFilter($event)">
+        @if (p.category(); as key) {
+          <button type="button" aria-pressed="true" class="mu-chip" (click)="p.setCategory(null)">{{ p.categoryNames[key] }} <app-mail-icon name="close" [size]="14" /></button>
+        }
+        <button type="button" aria-haspopup="menu" class="mu-chip ml-categories" aria-label="Categorieën" title="Categorieën" (click)="p.categoryMenu($event)">
+          <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>
+          <app-mail-icon name="down" [size]="13" />
+        </button>
         @if (p.show() !== 'ALL' || p.narrowed().length) {
           <button type="button" class="mu-chip" (click)="p.clearAll()">Wis alles</button>
         }
@@ -146,7 +175,7 @@
              [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
         }
         @for (option of p.chipShows(); track option.id) {
-          <a class="mu-chip" data-view [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
+          <a class="mu-chip" data-view (click)="option.id === 'ALL' && p.setCategory(null)" [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
              [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
         }
         @if (find.files() && !meldingen) {
@@ -154,6 +183,9 @@
           <button class="mu-chip" type="button" aria-pressed="false" (click)="find.show.set('FILES')">Bestanden</button>
         }
       </div>
+      @if (store.can('bulk') && !select.on() && p.results().length) {
+        <button class="ml-start-pick" type="button" title="Chats selecteren" aria-label="Chats selecteren" (click)="select.start()"><app-mail-icon name="check" [size]="17" /></button>
+      }
       @if (desk) {
         <button class="ml-chip-scroll" type="button" aria-label="Volgende chatfilters" (click)="scrollFilters(1)">
           <app-mail-icon name="forward" [size]="15" />
@@ -161,7 +193,7 @@
       }
     </div>
   }
-  @if (p.pinned() && !filesOnly) {
+  @if (p.pinned() && !filesOnly && !p.category() && !select.on()) {
     <!-- Meldingen: automatic senders, newsletters, our own system mail. A screen of its own, pushed (back 'Chats'). -->
     @let unread = store.unreadNotices();
     <a class="ml-row ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }" queryParamsHandling="merge"
@@ -174,7 +206,13 @@
   }
   <ng-container *ngTemplateOutlet="banners" />
   <ng-container *ngTemplateOutlet="states" />
-  @if (p.rows().length && !filesOnly) {
+  @if (!filesOnly && p.ready() && p.rows().length && !p.results().length) {
+    <div class="ml-zero" role="status">Geen zichtbare gesprekken in deze selectie.
+      @if (p.category()) { <button class="mu-btn" type="button" (click)="p.setCategory(null)">Alle categorieën</button> }
+      @if (p.hidden.addresses().size) { <button class="mu-btn" type="button" (click)="p.manageHidden($any($event.currentTarget))">Verborgen afzenders</button> }
+    </div>
+  }
+  @if ((p.rows().length || p.nextCursor()) && !filesOnly) {
     @if (searching) { <h2 class="ml-group__head">Chats</h2> }
     <app-mail-chat-rows [views]="shownRows()" [place]="p" [class.is-found]="p.searching()" />
     @if (shownRows().length < rowViews().length) {
@@ -226,7 +264,7 @@
   <div class="ml-search mu-field">
     <app-mail-icon name="search" [size]="16" />
     <!-- The list follows the words as they are typed (from 2 letters, 260 ms after the last key); ↓ ↑ walk the results. -->
-    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="duoChat() !== null && !equalPanes() ? 'Zoeken' : p.searchHint()" aria-label="Zoek in de chats"
+    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="folded || (duoChat() !== null && !equalPanes()) ? 'Zoeken' : p.searchHint()" aria-label="Zoek in de chats"
            role="combobox" aria-controls="mail-rows" [attr.aria-expanded]="p.searching()" [value]="p.query()" (input)="p.search($any($event.target).value)"
            (keydown)="searchKey($event)" />
     @if (p.query()) {
@@ -307,6 +345,8 @@
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>Verwijderen</button>
     <button class="ml-selbar__btn" type="button" [disabled]="!select.count() || bulkBusy()" (click)="bulk('SPAM')">
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z M12 7.5v5.5M12 16.5v.5" /></svg>Spam</button>
+    <button class="ml-selbar__btn" type="button" aria-label="Categorie instellen" [disabled]="!select.count() || bulkBusy() || p.labels.saving()" (click)="p.assignSelection($event)"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>Categorie</button>
+    <button class="ml-selbar__btn" type="button" [disabled]="!select.count() || bulkBusy()" (click)="readSelection($event)"><app-mail-icon name="mail" [size]="18" />Leesstatus</button>
   </div>
 }
 
@@ -315,6 +355,12 @@
   @if (bulkAsk(); as ask) {
     <div class="ml-bulk">
       <p class="ml-bulk__text">{{ ask.text }}</p>
+      @if (ask.go && ask.sender) {
+        <label class="ml-hide-future">
+          <span>Ook nieuwe mail voor mij verbergen<small>{{ ask.sender }}</small></span>
+          <input type="checkbox" aria-label="Ook nieuwe mail voor mij verbergen" [checked]="hideFuture()" (change)="hideFuture.set($any($event.target).checked)" />
+        </label>
+      }
       @if (ask.left) { <p class="ml-bulk__left">{{ ask.left }}</p> }
       <div class="ml-bulk__acts">
         <button class="mu-btn" type="button" (click)="bulkRef?.close()">Annuleer</button>

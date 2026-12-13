@@ -3,14 +3,14 @@
    the rules key on the bar holding the sheet (app-chat-composer.is-sheet:has(> app-writer-sheet)), so nothing changes
    before this file is in the page. The bar is fixed over the visual viewport (--mf-vvt, --mf-vvh: it stands on the
    keyboard), x 0 to the page's right edge (no --safe-r, no side padding: the strip too when the page has one). One
-   grid: the dimmed conversation over all of it; the sheet's ground, the grabber row, the field and the foot row
-   ("+", Send or Claude) at its foot. The ground is solid (no blur): the chat header stays the one glass on screen with
+   grid: the dimmed conversation over all of it, the sheet's ground, the grabber row, sender and field.
+   The ground is solid (no blur): the chat header stays the one glass on screen with
    the sheet, which is the open overlay. Prefix ws-.
    ========================================================================== */
 
 app-chat-composer.mc.is-sheet:has(> app-writer-sheet) {
   --ws-pad: 12px;
-  /* ux3: "+", Claude and Send stand inside the field (composer.scss); here they keep the sheet's side padding. */
+  /* The Send button stays inside the field with the sheet's side padding. */
   --mc-in-o: var(--ws-pad);
   /* The field's room: what is in sight less the chat's header, 20 px of conversation, sender and subject rows. */
   --ws-room: calc(var(--mf-vvh, 100dvh) - var(--mt-head-h, 0px) - 20px - 48px - 44px - var(--mc-foot));
@@ -30,8 +30,7 @@ app-mail-app:has(app-chat-composer.is-sheet > app-writer-sheet) app-mail-nav { v
 app-chat-composer.is-sheet .ws__scrim { grid-row: 1 / -1; grid-column: 1; align-self: stretch; margin: 0 calc(-1 * var(--ws-pad)) calc(-1 * var(--mc-foot));
   background: var(--em-c-scrim); animation: ws-fade var(--em-t-settle) var(--em-ease); -webkit-tap-highlight-color: transparent; }
 
-/* ---- the sheet: its ground under the subject row and the field. ux3 (point B): no row of its own under the field
-   any more ("+" and Send are inside it), the grabber stands in the ground's top edge. */
+/* The grabber stands in the ground's top edge. */
 app-chat-composer.is-sheet .ws__ground { grid-row: 2 / -1; grid-column: 1; align-self: stretch; margin: 0 calc(-1 * var(--ws-pad)) calc(-1 * var(--mc-foot));
   border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; background: var(--em-glass-solid); box-shadow: 0 -8px 32px rgba(60, 40, 20, .16); }
 app-chat-composer.is-sheet .ws__head { grid-row: 2; grid-column: 1; position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--em-sp-8);
@@ -52,9 +51,9 @@ app-chat-composer.is-sheet .ws__close { position: relative; flex: none; display:
 app-chat-composer.is-sheet .ws__close::after { content: ''; position: absolute; inset: -4px; }
 app-chat-composer.is-sheet .ws__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The bar's own field in the sheet: four lines, or what the room allows; it grows up to the room that keeps 64 px of
-   conversation in sight. "+", Claude and Send are inside it (composer.scss). */
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__writer-head { grid-row: 3; grid-column: 1; position: relative; }
+/* The folded Duo keeps "+" in the existing sender row, below Close and above Send. */
+app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__writer-head { grid-area: 3 / 1; position: relative; min-height: 44px; padding-right: 48px; }
+app-chat-composer.mc.is-sheet:has(> app-writer-sheet) > .mc__plus { grid-area: 3 / 1; position: relative; inset: auto; place-self: center end; }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 4; grid-column: 1; max-height: var(--ws-room); }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-surface);
   border-color: var(--em-c-hairline); box-shadow: none; }

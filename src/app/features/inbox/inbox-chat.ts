@@ -1,3 +1,4 @@
+import { ChatCategories } from './data/chat-categories';
 import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
   signal, untracked, viewChild,
@@ -30,16 +31,20 @@ import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { ChatComposer } from './chat-composer';
 import { guessLanguage, sameText } from './chat-language';
+import { ChatFiles } from './chat/chat-files';
 import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
+import { ChatSuggestion } from './chat/chat-suggestion';
 import { ChatScroller } from './chat/chat-scroller';
 import { MailMedia } from './chat/mail-media';
-import { bareSubject, buildThread, documentHint, itemsOf, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
+import { bareSubject, buildThread, documentHint, itemsOf, ownWords, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { ChatCache } from './data/chat-cache';
 import { ChatDrafts } from './data/chat-drafts';
 import { MailOutbox, type OutboxEntry } from './data/mail-outbox';
+import { openMailTask, suggestMail, suggestedSale, type MailSuggestion } from './data/mail-suggestion';
+import type { FoundFile } from './data/search-api';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxLinkSheet } from './inbox-link-sheet';
 import { dayWords, middleCut, parseAddresses, partyRoute, shiftDay, shortName, todayIso, workday } from './inbox-model';
@@ -124,10 +129,10 @@ const OLDER_MARK_MS = 300;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
-    ChatGallery, HybridActions, NgTemplateOutlet,
+    ChatFiles, ChatGallery, ChatSuggestion, HybridActions, NgTemplateOutlet,
   ],
   templateUrl: './inbox-chat.html',
-  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss'],
+  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss'],
 })
 export class InboxChat {
   readonly desktop = inject(DesktopViewport);
@@ -167,6 +172,10 @@ export class InboxChat {
   readonly closed = output<void>();
   readonly back = output<void>();
   readonly card = output<void>();
+  /** The list owns the Gmail preview, confirmation and undo for the entire chat. */
+  readonly spam = output<ChatKey>();
+  private readonly categories = inject(ChatCategories);
+  readonly hideSender = output<ChatRow>();
 
   /** The chat as the server last gave its newest page: who it is with, and what only that page carries. */
   readonly detail = signal<ChatDetail | null>(null);
@@ -202,10 +211,38 @@ export class InboxChat {
   readonly readerId = signal<number | null>(null);
   /** The pictures in the gallery, over this pane. */
   readonly gallery = signal<{ photos: readonly InboxAttachment[]; start: number } | null>(null);
+  readonly filesOpen = signal(false);
+  readonly canBrowseFiles = computed(() => !!this.store.summary()?.capabilities?.includes('files') && !!this.detail()?.subjects.length);
   readonly linkOpen = signal(false);
   /** The note being written or changed, and the task; null when closed. */
   readonly noteSheet = signal<{ note: InboxNote | null } | null>(null);
-  readonly taskSheet = signal<{ task: InboxTask | null } | null>(null);
+  readonly taskSheet = signal<{ task: InboxTask | null; threadId: number | null; title: string; detail: string } | null>(null);
+  // Keep the reviewed file and message fixed while the inbox refreshes behind the sheet.
+  readonly review = signal<{ mail: ChatMessage; suggestion: MailSuggestion } | null>(null);
+  readonly reviewTask = computed(() => {
+    const row = this.review();
+    return row ? openMailTask(this.detail()?.tasks ?? [], row.mail, row.suggestion) : undefined;
+  });
+  readonly reviewSale = computed(() => {
+    const row = this.review();
+    return row && suggestedSale(row.mail, row.suggestion, this.mails(), this.moments());
+  });
+  // Loading an older page or a batch of bodies only changes some message objects.
+  private readonly suggestionCache = new WeakMap<ChatMessage, MailSuggestion | null>();
+  readonly suggestions = computed(() => {
+    const detail = this.detail();
+    const cues = new Map<number, MailSuggestion>();
+    if (!detail || detail.chat.kind === 'INTERNAL') return cues;
+    for (const mail of this.threadPage()?.mails ?? this.mails()) {
+      let cue = this.suggestionCache.get(mail);
+      if (cue === undefined) {
+        cue = suggestMail(mail, detail);
+        this.suggestionCache.set(mail, cue);
+      }
+      if (cue) cues.set(mail.id, cue);
+    }
+    return cues;
+  });
   /** The summary Claude wrote, in its sheet; null when closed. */
   readonly aiSheet = signal<{ threadId: number; loading: boolean; text: string; error: string | null; truncated: boolean; keeping: boolean } | null>(null);
   readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: CustomerPrefill | null } | null>(null);
@@ -241,7 +278,12 @@ export class InboxChat {
   readonly hybridChat = computed(() => this.hybrid() && this.onePane() && !this.finding());
   readonly hybridItems = computed<ContextMenuItem[]>(() => {
     const items: ContextMenuItem[] = [{ id: 'back', label: 'Terug naar Chats', iconName: 'chevron-left' }];
-    if (this.row()) {
+    const row = this.row();
+    if (row) {
+      if (this.layout.hybridActions()) items.push({
+        id: row.archived ? 'restore' : 'archive', label: row.archived ? 'Terugzetten' : 'Afgehandeld',
+        iconName: row.archived ? 'restore' : 'check', disabled: !this.detail() || this.busy(),
+      });
       if (this.findable() && this.detail()?.subjects?.length) items.push({ id: 'search', label: 'Zoek in chat', iconName: 'search' });
       items.push({ id: 'more', label: 'Meer', iconName: 'more', disabled: !this.detail() });
     }
@@ -249,6 +291,8 @@ export class InboxChat {
   });
   pickHybrid(item: ContextMenuItem, anchor: HTMLElement): void {
     if (item.id === 'back') this.back.emit();
+    else if (item.id === 'archive') void this.archive();
+    else if (item.id === 'restore') this.pickMore('restore');
     else if (item.id === 'search') this.openFind();
     else if (item.id === 'more') void this.openMenu(anchor);
   }
@@ -585,6 +629,8 @@ export class InboxChat {
     this.readerId.set(null);
     if (untracked(() => this.finding())) this.closeFind();
     this.gallery.set(null);
+    this.filesOpen.set(false);
+    this.review.set(null);
     this.linkOpen.set(false);
     this.noteSheet.set(null);
     this.taskSheet.set(null);
@@ -1190,9 +1236,69 @@ export class InboxChat {
   private readonly ownMenus = new WeakSet<MailMenuRequest>();
 
   private async chooseMore(request: MailMenuRequest): Promise<void> {
+    const chat = this.chat;
+    const threadId = this.activeTopic();
     this.ownMenus.add(request);
     const id = await this.overlay.menu(request);
-    if (id && !this.destroyed) this.pickMore(id);
+    if (!id || this.destroyed || chat !== this.chat) return;
+    if ((id === 'summary' || id.startsWith('ai:')) && threadId !== this.activeTopic()) {
+      this.ui.toast('Het onderwerp is gewijzigd. Kies de actie opnieuw.');
+      return;
+    }
+    this.pickMore(id);
+  }
+
+  /** Prefer an explicit topic filter over an unrelated draft in the same relationship. */
+  private activeTopic(): number | null {
+    return this.onlyThread()?.id ?? this.answerThread();
+  }
+
+  private canAssistReply(threadId: number, mail?: ChatMessage): boolean {
+    const bar = this.composer();
+    if (!bar || !bar.ai() || bar.forwarding() || bar.busy() || bar.targetSubject()?.threadId !== threadId) return false;
+    // The existing draft endpoint answers the newest incoming mail of a topic, never an arbitrary older mail.
+    if (mail && (mail.direction !== 'IN' || this.mails().some(other => other.threadId === threadId &&
+        other.direction === 'IN' && Date.parse(other.sentAt) > Date.parse(mail.sentAt)))) return false;
+    return bar.canAnswer() || !!bar.body().trim();
+  }
+
+  private assistantItems(mail?: ChatMessage): MailMenuItem[] {
+    const threadId = mail?.threadId ?? this.activeTopic();
+    if (!this.aiAvailable() || !threadId) return [];
+    const items: MailMenuItem[] = [{ id: 'summary', label: 'Onderwerp samenvatten', iconName: 'sparkle' }];
+    if (this.canAssistReply(threadId, mail)) {
+      items.push({ id: 'ai:reply', label: this.composer()?.body().trim() ? 'Concept verbeteren' : 'Antwoord voorstellen', iconName: 'reply' });
+    }
+    if (this.canNote()) {
+      const existing = this.taskForTopic(threadId, mail);
+      items.push({ id: 'ai:task', label: existing ? 'Openstaande taak bekijken' : 'Taak met samenvatting', iconName: 'task' });
+    }
+    return items;
+  }
+
+  private assistantMenu(mail?: ChatMessage): MailMenuItem | null {
+    const children = this.assistantItems(mail);
+    return children.length ? { id: 'ai', label: 'Claude', iconName: 'sparkle', children } : null;
+  }
+
+  async openAssistant(anchor: Element): Promise<void> {
+    const items = this.assistantItems();
+    if (items.length) await this.chooseMore({ items, anchor, title: 'Claude', align: 'end' });
+  }
+
+  private assistantAction(id: string, mail?: ChatMessage): void {
+    const threadId = mail?.threadId ?? this.activeTopic();
+    if (!this.aiAvailable() || !threadId) return;
+    if (id === 'summary' || id === 'ai:task') void this.summarize(mail, id === 'ai:task');
+    else if (id === 'ai:reply') {
+      if (!this.canAssistReply(threadId, mail)) {
+        this.ui.toast('Open eerst het juiste onderwerp in de schrijfbalk.');
+        return;
+      }
+      // Reuse the editor's prompt, privacy choices and preview without changing recipients or draft content.
+      const anchor = this.host.nativeElement.querySelector('.mt-head__ai') ?? this.headRef().nativeElement;
+      void this.composer()?.openClaude(anchor);
+    }
   }
 
   /**
@@ -1215,23 +1321,38 @@ export class InboxChat {
    */
   readonly findable = computed(() => this.store.can('fast') && !(this.layout.hosted && this.onePane()));
 
-  /**
-   * The "…" in three groups (round 8, at most ten rows): the chat itself (read, star, Herinner mij), what we do with it
-   * (a note, a task, Claude's summary, Vertalen) and who it is (the card and Koppeling, or Koppelen; Toegewezen aan).
-   * Afgehandeld is not here: the header carries it. A row with `children` is a choice of choices (a submenu). Short
-   * words (reference 2.20) and a hint only for a state (the reminder's day, who has it), so no word is cut at the
-   * menu's 280 px on a phone.
-   */
+  private senderActions(): MailMenuItem[] {
+    const detail = this.detail();
+    if (!detail?.subjects.length || detail.chat.kind === 'INTERNAL') return [];
+    const actions: MailMenuItem[] = [];
+    if (detail.chat.counterpartEmail?.trim()) actions.push({ id: 'hideSender', label: 'Afzender verbergen', iconName: 'person' });
+    if (this.store.can('bulk')) actions.push({ id: 'spam', label: 'Chat als spam markeren…', iconName: 'alert', danger: true, disabled: this.busy() });
+    return actions;
+  }
+
+  /** Spell out what the checkmark does. Gmail actions always target the whole chat. */
   moreItems(): MailMenuItem[] {
     const detail = this.detail();
     if (!detail) return [];
     const chat = detail.chat;
-    const items: MailMenuItem[] = [
-      /* Zoek in chat (4.15, `fast`): on a desk it is a header button of its own (reference 2.6), on touch the first row. */
+    const shortcuts: MailMenuItem[] = [
       ...(this.findable() && !this.desktop.active() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
-      chat.unread > 0 ? { id: 'read', label: 'Markeer gelezen', iconName: 'mail' } : { id: 'unread', label: 'Markeer ongelezen', iconName: 'mail' },
-      { id: 'star', label: chat.starred ? 'Ster weghalen' : 'Ster geven', iconName: chat.starred ? 'star-fill' : 'star' },
+      ...(this.canBrowseFiles() && !this.desktop.active() ? [{ id: 'files', label: 'Bijlagen in chat', iconName: 'clip' }] : []),
     ];
+    // Both shortcuts already have buttons on the closed Duo's rail. Keep them in the menu below the sender actions.
+    const folded = this.layout.foldedRail();
+    const items: MailMenuItem[] = folded ? [] : [...shortcuts];
+    const assistant = this.assistantMenu();
+    if (assistant) items.push(assistant);
+    if (!this.layout.hosted) items.push(chat.archived
+      ? { id: 'restore', label: 'Terug naar inbox', iconName: 'restore', disabled: this.busy(), divider: !!items.length }
+      : { id: 'archive', label: 'Chat afhandelen', iconName: 'check', disabled: this.busy(), divider: !!items.length });
+    items.push(chat.unread > 0 ? { id: 'read', label: 'Markeer als gelezen', iconName: 'mail' }
+      : { id: 'unread', label: 'Markeer als ongelezen', iconName: 'mail' });
+    const sender = this.senderActions();
+    if (sender.length) items.push({ ...sender[0], divider: true }, ...sender.slice(1));
+    items.push(this.categories.menu([chat.key]));
+    items.push({ id: 'star', label: chat.starred ? 'Ster verwijderen' : 'Ster toevoegen', iconName: chat.starred ? 'star-fill' : 'star', divider: !!sender.length });
     if (detail.subjects.length) {
       items.push({
         id: 'remind', label: 'Herinner mij', hint: chat.reminderOn ? dayWords(chat.reminderOn, todayIso(this.now())) : undefined, iconName: 'recent',
@@ -1239,8 +1360,7 @@ export class InboxChat {
       });
     }
     const work: MailMenuItem[] = [];
-    if (this.canNote()) work.push({ id: 'note', label: 'Notitie', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'task' });
-    if (this.aiAvailable() && detail.subjects.length) work.push({ id: 'summary', label: 'Samenvatten', iconName: 'auto' });
+    if (this.canNote()) work.push({ id: 'note', label: 'Notitie toevoegen', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'task' });
     if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate || this.showDutch())) {
       work.push({
         id: 'translate', label: 'Vertalen', iconName: 'globe', children: [
@@ -1250,6 +1370,7 @@ export class InboxChat {
       });
     }
     const who: MailMenuItem[] = [];
+    if (chat.counterpartEmail?.trim()) who.push({ id: 'copyAddress', label: 'E-mailadres kopiëren', iconName: 'copy' });
     if (chat.party) {
       who.push({ id: 'card', label: 'Relatiekaart', iconName: 'customers' });
       who.push({
@@ -1273,7 +1394,7 @@ export class InboxChat {
         ],
       });
     }
-    for (const group of [work, who]) if (group.length) items.push({ ...group[0], divider: true }, ...group.slice(1));
+    for (const group of [folded ? shortcuts : [], work, who]) if (group.length) items.push({ ...group[0], divider: true }, ...group.slice(1));
     return items;
   }
 
@@ -1291,6 +1412,11 @@ export class InboxChat {
       return;
     }
     if (id === 'archive') void this.archive();
+    else if (id === 'spam' && this.store.can('bulk') && !this.busy()) this.spam.emit(detail.chat.key);
+    else if (id.startsWith('category:')) void this.categories.assign([detail.chat.key],id);
+    else if (id === 'hideSender' && detail.chat.counterpartEmail) this.hideSender.emit(detail.chat);
+    else if (id === 'copyAddress') void this.copyValue(detail.chat.counterpartEmail, 'E-mailadres');
+    else if (id === 'files' && this.canBrowseFiles()) this.filesOpen.set(true);
     else if (id === 'restore') void this.unarchive(detail.chat.key);
     else if (id === 'unread' || id === 'read') void this.setRead(id === 'read');
     else if (id === 'star') void this.act((key) => this.api.setStarred(key, !detail.chat.starred), 'De ster kon niet worden gewijzigd.');
@@ -1299,7 +1425,7 @@ export class InboxChat {
     else if (id === 'translate:auto' || id === 'auto') void this.setAutoTranslate(!detail.autoTranslate);
     else if (id === 'note') this.addNote();
     else if (id === 'task') this.addTask();
-    else if (id === 'summary') void this.summarize();
+    else if (id === 'summary' || id.startsWith('ai:')) this.assistantAction(id);
     else if (id === 'card') this.openCard();
     else if (id === 'party') void this.editParty();
     else if (id === 'link') this.linkOpen.set(true);
@@ -1370,8 +1496,8 @@ export class InboxChat {
   }
 
   /** A file name for a tile: cut in the middle so the extension stays. */
-  cut(name: string, most = 34): string {
-    return middleCut(name, most);
+  cut(name: string): string {
+    return middleCut(name, this.layout.foldedRail() || this.layout.hybridActions() ? 30 : 34);
   }
 
   /** A file name is a hint, never a link to a record or evidence of its status. */
@@ -1393,15 +1519,6 @@ export class InboxChat {
   /** The conversation an answer goes into (the one chosen in the writing bar, else the chat's newest): Claude's summary, a note and a task hang on it. */
   answerThread(): number | null {
     return this.composer()?.targetSubject()?.threadId ?? this.detail()?.subjects[0]?.threadId ?? null;
-  }
-
-  /** What a task made in this chat starts as. */
-  taskTitle(): string {
-    const detail = this.detail();
-    if (!detail) return '';
-    const thread = this.answerThread();
-    const subject = detail.subjects.find((entry) => entry.threadId === thread)?.subject || detail.chat.name;
-    return `Opvolgen: ${subject}`.slice(0, 200);
   }
 
   /** Seconds left of a held send's undo window ("Ongedaan maken · 8 s"). */
@@ -1626,16 +1743,39 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ Claude: the summary */
 
-  async summarize(): Promise<void> {
-    const threadId = this.answerThread();
-    if (threadId === null) return;
+  private taskForTopic(threadId: number, mail?: ChatMessage): InboxTask | undefined {
+    const tasks = this.detail()?.tasks ?? [];
+    const suggestion = mail && this.suggestions().get(mail.id);
+    return mail && suggestion ? openMailTask(tasks, mail, suggestion) : tasks.find(task => !task.doneAt && task.threadId === threadId);
+  }
+
+  /** A summary can prefill an editable task. Nothing is saved until the user submits the task form. */
+  async summarize(mail?: ChatMessage, forTask = false): Promise<void> {
+    const threadId = mail?.threadId ?? this.activeTopic();
+    if (!this.aiAvailable() || !threadId || (forTask && !this.canNote())) return;
+    const source = mail ?? [...(this.threadPage()?.mails ?? this.mails())].reverse().find(item => item.threadId === threadId);
+    const existing = forTask && this.taskForTopic(threadId, source);
+    if (existing) { this.editTask(existing); return; }
     const chat = this.chat;
-    this.aiSheet.set({ threadId, loading: true, text: '', error: null, truncated: false, keeping: false });
+    const user = this.me();
+    const pending = { threadId, loading: true, text: '', error: null, truncated: false, keeping: false };
+    const current = () => !this.destroyed && chat === this.chat && user === this.me() && this.aiSheet() === pending;
+    this.aiSheet.set(pending);
     try {
       const summary = await this.crm.aiSummary(threadId);
-      if (chat === this.chat && this.aiSheet()?.threadId === threadId) this.aiSheet.set({ threadId, loading: false, text: summary.text, error: null, truncated: summary.truncated, keeping: false });
+      if (!current()) return;
+      if (!summary?.text?.trim()) throw new Error('Geen samenvatting beschikbaar voor dit onderwerp.');
+      if (forTask) {
+        this.aiSheet.set(null);
+        const already = this.taskForTopic(threadId, source);
+        if (already) { this.editTask(already); return; }
+        const label = summary.truncated ? 'Claude · samenvatting van het laatste deel' : 'Claude · samenvatting';
+        this.addTask(source, source && this.suggestions().get(source.id), { threadId, summary: label + '\n' + summary.text.trim() });
+      } else {
+        this.aiSheet.set({ ...pending, loading: false, text: summary.text, truncated: summary.truncated });
+      }
     } catch (failure: unknown) {
-      if (chat !== this.chat || this.aiSheet()?.threadId !== threadId) return;
+      if (!current()) return;
       this.aiSheet.set({ threadId, loading: false, text: '', error: messageOf(failure, 'Samenvatten is niet gelukt. Probeer het opnieuw.'), truncated: false, keeping: false });
     }
   }
@@ -1665,12 +1805,32 @@ export class InboxChat {
     if (note.mine) this.noteSheet.set({ note });
   }
 
-  addTask(): void {
-    if (this.canNote()) this.taskSheet.set({ task: null });
+  /** Freeze the chosen conversation before the editor opens. A newer mail or a draft on a different topic must not retarget a task. */
+  addTask(mail?: ChatMessage, suggestion?: MailSuggestion, context?: { threadId: number; summary: string }): void {
+    const detail = this.detail();
+    if (!detail || !this.canNote()) return;
+    const threadId = mail?.threadId ?? context?.threadId ?? this.activeTopic();
+    const subject = bareSubject(mail?.ownSubject) || bareSubject(mail?.subject)
+      || bareSubject(detail.subjects.find(entry => entry.threadId === threadId)?.subject) || detail.chat.name;
+    const title = suggestion?.taskTitle ?? `Opvolgen · ${subject}`.slice(0, 200);
+    const source = suggestion && mail
+      ? [suggestion.reason, suggestion.reference && 'Referentie in mail · ' + suggestion.reference,
+        suggestion.invoiceReference && suggestion.invoiceReference !== suggestion.reference && 'Factuurnummer in mail · ' + suggestion.invoiceReference,
+        suggestion.amount && 'Bedrag in tekst · ' + suggestion.amount].filter(Boolean).join('\n') : '';
+    const description = [source, context?.summary].filter(Boolean).join('\n\n');
+    this.taskSheet.set({ task: null, threadId, title, detail: description.length > 5000 ? description.slice(0, 4999) + '…' : description });
+  }
+
+  prepareReviewTask(): void {
+    const row = this.review();
+    const existing = this.reviewTask();
+    this.review.set(null);
+    if (existing) this.editTask(existing);
+    else if (row) this.addTask(row.mail, row.suggestion);
   }
 
   editTask(task: InboxTask): void {
-    this.taskSheet.set({ task });
+    this.taskSheet.set({ task, threadId: null, title: '', detail: '' });
   }
 
   /** The task capsule's round box: done (or open again), at once. */
@@ -1788,6 +1948,7 @@ export class InboxChat {
 
   /** The menu of a bubble: at the hover chevron or the pointer (a desk), at the lifted bubble with its tray (touch). */
   async openBubbleMenu(item: ThreadItem, anchor: Element | { x: number; y: number }, touch: boolean): Promise<void> {
+    const chat = this.chat;
     const bubble = this.threadRef().nativeElement.querySelector(`[data-k="${item.key}"]`);
     const { tray, items } = this.bubbleActions(item, touch);
     if (!items.length && !tray.length) return;
@@ -1805,7 +1966,7 @@ export class InboxChat {
     this.ownMenus.add(request);
     const id = await this.overlay.menu(request);
     back?.();
-    if (id) this.bubbleAction(item, id);
+    if (id && !this.destroyed && chat === this.chat) this.bubbleAction(item, id);
   }
 
   /**
@@ -1849,13 +2010,30 @@ export class InboxChat {
     };
   }
 
-  /**
-   * The actions of a bubble. A pointer: one list (Beantwoorden, Kopiëren, Vertalen, Volledige mail, Taak maken, Toon
-   * alleen dit onderwerp; Doorsturen with the capability `forward`). Touch: the quick ones in the tray above the lifted
-   * bubble (Beantwoorden, Doorsturen, Vertalen, Taak), the rest in the menu.
-   */
+  private async copyValue(value: string | null | undefined, what: string): Promise<void> {
+    if (!value?.trim()) { this.ui.toast('Er is geen tekst om te kopiëren.', 'err'); return; }
+    try {
+      await navigator.clipboard.writeText(value.trim());
+      this.ui.toast(what + ' gekopieerd');
+    } catch {
+      this.ui.toast('Kopiëren is niet gelukt. Controleer de klembordtoegang van je browser.', 'err');
+    }
+  }
+
+  /** Keep original text, translation and addressing distinct. Never copy a clipped preview as a complete mail. */
+  private copyFields(mail: ChatMessage) {
+    return [
+      { id: 'copy:body', label: 'Berichttekst', value: mail.bodyLoaded && mail.bodyReady ? ownWords(mail).text : '', iconName: 'mail' },
+      { id: 'copy:dutch', label: 'Nederlandse vertaling', value: this.translations()[mail.id]?.busy ? '' : this.dutchText(mail), iconName: 'globe' },
+      { id: 'copy:subject', label: 'Onderwerp', value: mail.ownSubject || mail.subject, iconName: 'note' },
+      { id: 'copy:email', label: 'E-mailadres afzender', value: mail.from?.email, iconName: 'mail' },
+      { id: 'copy:name', label: 'Naam afzender', value: mail.from?.name, iconName: 'person' },
+    ].filter(field => field.value?.trim());
+  }
+
+  /** On touch keep reply, forward and follow-up in the quick tray above the selected bubble. */
   private bubbleActions(item: ThreadItem, touch: boolean): { tray: MailMenuItem[]; items: MailMenuItem[] } {
-    const copy: MailMenuItem = { id: 'copy', label: 'Kopiëren', iconName: 'copy' };
+    const copy: MailMenuItem = { id: 'copy', label: item.kind === 'note' ? 'Notitie kopiëren' : 'Tekst kopiëren', iconName: 'copy' };
     if (item.kind === 'earlier' || item.kind === 'note') return { tray: [], items: [copy] };
     if (item.kind === 'event') return { tray: [], items: item.pdf ? [{ id: 'pdf', label: 'PDF downloaden', iconName: 'download' }] : [] };
     if (item.kind === 'pending') {
@@ -1869,6 +2047,11 @@ export class InboxChat {
     }
     if (item.kind !== 'mail') return { tray: [], items: [] };
     const mail = item.mail;
+    const fields = this.copyFields(mail);
+    const copyMail: MailMenuItem | null = fields.length ? {
+      id: 'copyMail', label: 'Kopiëren', iconName: 'copy', children: fields.map(({ id, label, iconName }) => ({ id, label, iconName })),
+    } : null;
+    const assistant = this.assistantMenu(mail);
     const canSend = !!this.detail()?.canSend;
     const view = this.dutchView(mail);
     const reply: MailMenuItem | null = canSend && !item.card ? { id: 'reply', label: 'Beantwoorden', iconName: 'reply' } : null;
@@ -1876,22 +2059,23 @@ export class InboxChat {
     const forward: MailMenuItem | null = !item.card && this.canForward() ? { id: 'forward', label: 'Doorsturen', iconName: 'forward-mail' } : null;
     const translate: MailMenuItem | null = this.paired().has(mail.id) || view.caption === 'dutch'
       ? { id: 'original', label: 'Origineel tonen', iconName: 'globe' }
-      : this.dutchText(mail) || item.text.trim() ? { id: 'translate', label: 'Vertaal naar Nederlands', iconName: 'globe' } : null;
+      : this.dutchText(mail) || (this.aiAvailable() && item.text.trim()) ? { id: 'translate', label: 'Vertaal naar Nederlands', iconName: 'globe' } : null;
     const full: MailMenuItem = { id: 'full', label: 'Volledige mail', iconName: 'mail' };
-    const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Taak maken', iconName: 'task' } : null;
+    const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Opvolgtaak', iconName: 'task' } : null;
     const only: MailMenuItem | null = this.onlyThread() ? null : { id: 'only', label: 'Toon alleen dit onderwerp', iconName: 'filter' };
-    if (!touch) return { tray: [], items: [reply, copy, translate, forward, full, task, only].filter((entry): entry is MailMenuItem => !!entry) };
-    // Keep the full translation label visible even on touch.
+    const sender = mail.direction === 'IN' ? this.senderActions() : [];
+    if (sender.length) sender[0].divider = true;
+    const entries = touch ? [copyMail, assistant, translate, full, only] : [reply, forward, copyMail, assistant, translate, full, task, only];
     return {
-      tray: [reply, forward, task].filter((entry): entry is MailMenuItem => !!entry),
-      items: [copy, translate, full, only].filter((entry): entry is MailMenuItem => !!entry),
+      tray: touch ? [reply, forward, task].filter((entry): entry is MailMenuItem => !!entry) : [],
+      items: [...entries.filter((entry): entry is MailMenuItem => !!entry), ...sender],
     };
   }
 
   private bubbleAction(item: ThreadItem, id: string): void {
     if (id === 'copy') {
       const text = item.kind === 'mail' || item.kind === 'pending' || item.kind === 'earlier' ? item.text : item.kind === 'note' ? item.note.body : '';
-      void navigator.clipboard?.writeText(text).then(() => this.ui.toast('Gekopieerd'), () => this.ui.toast('Kopiëren is niet gelukt.', 'err'));
+      void this.copyValue(text, item.kind === 'note' ? 'Notitie' : 'Tekst');
       return;
     }
     if (item.kind === 'event') {
@@ -1907,11 +2091,21 @@ export class InboxChat {
     if (item.kind !== 'mail') return;
     const mail = item.mail;
     if (id === 'reply') this.reply(mail);
+    else if (id.startsWith('copy:')) {
+      const field = this.copyFields(mail).find(field => field.id === id);
+      if (field) void this.copyValue(field.value, field.label);
+    }
+    else if (id === 'summary' || id.startsWith('ai:')) this.assistantAction(id, mail);
+    else if (id === 'spam' && mail.direction === 'IN') this.pickMore(id);
+    else if (id === 'hideSender' && mail.direction === 'IN') {
+      const row = this.detail()?.chat;
+      if (row && mail.from?.email) this.hideSender.emit({ ...row, counterpartEmail: mail.from.email, counterpartName: mail.from.name || mail.from.email });
+    }
     else if (id === 'translate') this.readAlong(mail);
     else if (id === 'original') this.showOriginal(mail);
     else if (id === 'full') this.openReader(mail);
     else if (id === 'forward') this.forward(mail);
-    else if (id === 'task') this.addTask();
+    else if (id === 'task') this.addTask(mail);
     else if (id === 'only') void this.showOnly(mail);
   }
 
@@ -2007,7 +2201,11 @@ export class InboxChat {
   /** Doorsturen (4.15): "Nieuw bericht" chooses who gets it; that chat's writing row then shows the mail in its forward bar. */
   forward(mail: ChatMessage): void {
     const words = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
-    this.store.forward({ id: mail.id, subject: bareSubject(mail.subject) || '(geen onderwerp)', words });
+    const files = mail.attachments?.filter((file) => !file.inline).length ?? 0;
+    this.store.forward({
+      id: mail.id, subject: bareSubject(mail.subject) || '(geen onderwerp)', words,
+      attachmentCount: mail.hasAttachments && !files && !mail.bodyLoaded ? undefined : files,
+    });
   }
 
   /** "Toon alleen dit onderwerp": one conversation, with a chip under the header; with `fast` its own page. */
@@ -2030,8 +2228,8 @@ export class InboxChat {
     afterNextRender(() => this.scroller?.toNewest(), { injector: this.injector });
   }
 
-  /** A reply strip: the mail it answers, revealed and flashed; read in first when it is older than the page. */
-  async revealMail(id: number | null): Promise<void> {
+  /** Reveal a reply, search hit or attachment's original message, including older pages. */
+  async revealMail(id: number | null, fileThread?: number): Promise<void> {
     if (id === null) return;
     const bubble = this.bubbleOf(id);
     if (bubble) {
@@ -2041,22 +2239,40 @@ export class InboxChat {
     }
     const key = this.detail()?.chat.key;
     if (!key) return;
+    const chat = this.chat;
     try {
-      const page = tidy(await this.api.detail(key, { through: id }));
-      if (this.detail()?.chat.key !== key) return;
-      const known = new Set(this.mails().map((mail) => mail.id));
-      const older = page.messages.filter((mail) => !known.has(mail.id) && Date.parse(mail.sentAt) <= Date.parse(this.mails()[0]?.sentAt ?? ''));
-      if (older.length) this.mails.update((mails) => [...older, ...mails]);
-      this.olderCursor.set(page.olderCursor);
+      const fast = this.store.can('fast');
+      const options = fast ? { through: id, bodies: 40, html: false, files: true } : { through: id };
+      const page = tidy(await this.api.detail(key, options));
+      if (chat !== this.chat || this.detail()?.chat.key !== key) return;
+      if (page.messages.some(mail => mail.id === id)) {
+        const known = new Set(this.mails().map(mail => mail.id));
+        const missing = page.messages.filter(mail => !known.has(mail.id));
+        if (missing.length) {
+          this.mails.update(mails => [...missing, ...mails].sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt) || a.id - b.id));
+          this.moments.set(mergeMoments(this.moments(), page.moments));
+          if (this.mails()[0]?.id === page.messages[0]?.id) this.olderCursor.set(page.olderCursor);
+        }
+      } else if (fileThread && page.olderCursor && fast) {
+        // A chat page stops at 400 messages. An older attachment may still be reachable within its own topic.
+        const topic = await this.api.detail(key, { ...options, thread: fileThread });
+        if (chat !== this.chat || this.detail()?.chat.key !== key) return;
+        const target = topic.messages.find(mail => mail.id === id && mail.threadId === fileThread);
+        if (target) {
+          this.onlyThread.set({ id: fileThread, subject: bareSubject(target.subject) || '(geen onderwerp)' });
+          this.threadPage.set({ id: fileThread, mails: topic.messages });
+        }
+      }
       afterNextRender(() => {
+        if (chat !== this.chat || this.detail()?.chat.key !== key) return;
         const found = this.bubbleOf(id);
         if (found) {
           this.scroller?.reveal(found, 'center');
           this.flash(id);
-        }
+        } else if (fileThread) this.ui.toast('Dit bericht is niet beschikbaar in de chat.', 'err');
       }, { injector: this.injector });
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Die mail kon niet worden geladen.'), 'err');
+      if (chat === this.chat) this.ui.toast(messageOf(failure, 'Die mail kon niet worden geladen.'), 'err');
     }
   }
 
@@ -2490,7 +2706,20 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ files */
 
-  async download(file: InboxAttachment): Promise<void> {
+  /** A file search covers the entire chat, even while the reader shows just one topic. */
+  showFileMessage(file: FoundFile): void {
+    this.filesOpen.set(false);
+    if (file.chatKey !== this.detail()?.chat.key) return;
+    if (this.onlyThread() && !this.bubbleOf(file.messageId)) {
+      this.onlyThread.set(null);
+      this.threadPage.set(null);
+    }
+    afterNextRender(() => {
+      if (file.chatKey === this.detail()?.chat.key) void this.revealMail(file.messageId, file.threadId);
+    }, { injector: this.injector });
+  }
+
+  async download(file: Pick<InboxAttachment, 'id' | 'fileName'>): Promise<void> {
     if (this.downloading() !== null) return;
     this.downloading.set(file.id);
     try {
@@ -2584,7 +2813,7 @@ export class InboxChat {
    * one line and about 400 characters (the card shows three lines of them, then "Lees meer"), never cut at a sentence.
    */
   cardWords(item: MailItem): string {
-    const flat = item.text.replace(/\s+/g, ' ').trim();
+    const flat = (item.signature ? item.text.replace(item.signature,"") : item.text).replace(/\s+/g, ' ').trim();
     if (item.card === 'notice' && item.mail.summary) return item.mail.summary;
     if (!flat) return item.mail.summary ?? '';
     return flat.length > CARD_CHARS ? `${flat.slice(0, CARD_CHARS).replace(/\s+\S*$/, '')}…` : flat;

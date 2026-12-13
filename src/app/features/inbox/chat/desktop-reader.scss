@@ -1,0 +1,64 @@
+/* A desktop reading pane starts at the top for a short conversation.
+   The reversed scroller still follows the newest message in longer threads. */
+app-mail-app.mail--desk app-inbox-chat {
+  .mt {
+    --em-sz-column-max: 940px;
+    --em-sz-column-pad: clamp(14px, 2vw, 28px);
+    --em-r-composer: 8px;
+    background: var(--em-c-rail);
+  }
+  .mt-head { background:var(--em-c-surface); border-bottom:1px solid var(--em-c-hairline); }
+  .mt-head .mu-disc { border-radius:6px; }
+  .mt-daypill { justify-content:flex-start; top:0; margin:4px 0; }
+  .mt-daypill .mu-pill { box-shadow:none; padding-left:1px; border:0; font-size:12px; background:var(--em-c-rail); color:var(--em-c-muted); }
+  .mt-day .mb[data-mail] {
+    container-type:inline-size;
+    margin-top:12px; gap:0;
+    > .mb__box {
+      width:100%; max-width:none; padding:15px 20px 21px; border-radius:9px;
+      box-shadow:0 1px 2px #27001a06; border:1px solid var(--em-c-hairline);
+      background:var(--em-c-surface); color:var(--em-c-ink);
+      &::after { display:none; }
+    }
+    &.mb--ours > .mb__box { border-inline-start:3px solid var(--em-c-accent-deep); }
+    > .mb__card { padding:16px 20px; }
+    > .mb__card:hover { border-color:var(--em-c-hairline-strong); }
+    .mb__card-title { font-size:17px; line-height:1.35; }
+    .mb__text { font-size:15px; line-height:1.56; max-width:80ch; }
+    .mb__files { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:7px; margin:10px 0 15px; }
+    .mb__files li { min-width:0; margin:0; }
+    .mb__files .mb__file { width:100%; max-width:410px; height:100%; margin:0; border-radius:6px; }
+    .mb__file-get { opacity:1; }
+    .mb__photos { max-width:min(var(--em-sz-media-grid),100%); }
+    .mb__meta { right:16px; bottom:7px; }
+    .mb-proposal { margin:6px 0 1px; border-radius:6px; }
+  }
+  .mt-desk-party,.mt-desk-tools { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
+  .mt-desk-party { justify-content:space-between; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--em-c-hairline); }
+  .mt-desk-party > div:first-child {
+    min-width:min(146px,100%); flex:1; display:flex; flex-wrap:wrap; gap:2px 9px; align-items:baseline;
+    b { font-size:14px; font-weight:650; }
+    span { color:var(--em-c-muted); font-size:13px; overflow-wrap:anywhere; }
+  }
+  .mt-desk-subject, .mt-desk-tools button {
+    background:transparent; color:inherit; border:0; cursor:pointer; padding:0;
+    &:focus-visible { outline:2px solid var(--em-c-accent); outline-offset:2px; }
+  }
+  .mt-desk-subject {
+    display:block; font:650 17px/1.35 var(--em-font); overflow-wrap:anywhere; text-align:left; margin-bottom:12px;
+    &:hover { color:var(--em-c-accent-deep); text-decoration:underline; text-underline-offset:3px; }
+  }
+  .mt-desk-tools button {
+    color:var(--em-c-ink2); display:inline-flex; align-items:center; gap:5px; padding:6px 7px; min-height:32px;
+    border-radius:5px; font:500 13px/1.2 var(--em-font); transition:background var(--em-t-quick) var(--em-ease);
+    &:hover { color:var(--em-c-accent-deep); background:var(--em-c-accent-soft); }
+  }
+  .mb--card > .mt-desk-tools { margin-top:4px; align-self:flex-end; }
+  .mc:not(.is-sheet) :is(.mc__plus,.mc__go,.mc__field,.mc__writer-head) { border-radius:8px; box-shadow:none; border:1px solid var(--em-c-hairline-strong); }
+  .mc:not(.is-sheet) .mc__field:focus-within { border-color:var(--em-c-accent); }
+  @container (max-width: 575px) {
+    .mt-desk-party .mt-desk-tools button span { display:none; }
+    .mt-desk-party > div:first-child { flex-direction:column; }
+    .mt-day .mb[data-mail] > .mb__box { padding-inline:12px; }
+  }
+}

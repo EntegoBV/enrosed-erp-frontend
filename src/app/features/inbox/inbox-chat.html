@@ -6,7 +6,11 @@
      scroller; the reader and the gallery lie over this pane only. -->
 <div class="mt" #pane [class.has-quiet]="!!onlyThread()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
   <header class="mt-head" #head>
-    @if (onePane() && !hybridChat()) {
+    @if (desk && !onePane() && !finding()) {
+      <button class="mu-disc mt-head__back" type="button" aria-label="Terug naar postvak" title="Terug naar postvak" (click)="closed.emit()">
+        <app-mail-icon name="back" [size]="20" />
+      </button>
+    } @else if (onePane() && !hybridChat()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
     } @else if (layout.state() === 'duo-side' && !layout.hosted && !finding()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug naar de chatlijst"
@@ -38,12 +42,22 @@
         </span>
       </button>
       <span class="mt-head__tools">
+        @if (desk && aiAvailable() && open?.subjects?.length) {
+          <button class="mu-disc mt-head__ai" type="button" aria-haspopup="menu" aria-label="Claude" title="Claude"
+                  (click)="openAssistant($any($event.currentTarget))"><app-mail-icon name="sparkle" /></button>
+        }
+        @if (desk && canBrowseFiles()) {
+          <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Bijlagen in chat" title="Bijlagen in chat"
+                  (click)="filesOpen.set(true)"><app-mail-icon name="clip" /></button>
+        }
         @if (!hybridChat() && findable() && open?.subjects?.length) {
           <!-- ux5 (Emre 2026-12-11): touch too, where the header has room (thread.scss); the "…" keeps its row. -->
           <button class="mu-disc" [class.mt-head__find]="!desk" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
         }
-        <button class="mu-disc" type="button" [attr.aria-label]="who.archived ? 'Terugzetten' : 'Afgehandeld'" [attr.title]="who.archived ? 'Terugzetten' : 'Afgehandeld'"
-                [disabled]="!open || busy()" (click)="who.archived ? pickMore('restore') : archive()"><app-mail-icon [name]="who.archived ? 'restore' : 'check'" /></button>
+        @if (!layout.hybridActions()) {
+          <button class="mu-disc" type="button" [attr.aria-label]="who.archived ? 'Terugzetten' : 'Afgehandeld'" [attr.title]="who.archived ? 'Terugzetten' : 'Afgehandeld'"
+                  [disabled]="!open || busy()" (click)="who.archived ? pickMore('restore') : archive()"><app-mail-icon [name]="who.archived ? 'restore' : 'check'" /></button>
+        }
         @if (desk) {
           <button class="mu-disc" type="button" aria-label="Relatiekaart" title="Relatiekaart" (click)="openCard()"><app-mail-icon name="info" /></button>
         }
@@ -65,6 +79,36 @@
     </div>
   }
 
+  <ng-template #deskTools let-source>
+    <div class="mt-desk-tools" role="group" aria-label="Berichtacties">
+      @if (open?.canSend && !reading()) {
+        <button type="button" title="Beantwoorden" aria-label="Beantwoorden" (click)="reply(source.mail)">
+          <app-mail-icon name="reply" [size]="16" /><span>Beantwoorden</span>
+        </button>
+      }
+      @if (canForward()) {
+        <button type="button" title="Doorsturen" aria-label="Doorsturen" (click)="forward(source.mail)">
+          <app-mail-icon name="forward-mail" [size]="16" /><span>Doorsturen</span>
+        </button>
+      }
+      @if (canNote()) {
+        <button type="button" title="Opvolgtaak" aria-label="Opvolgtaak voor dit bericht" (click)="addTask(source.mail)">
+          <app-mail-icon name="task" [size]="16" /><span>Taak</span>
+        </button>
+      }
+      <button type="button" title="Meer berichtacties" aria-haspopup="menu" aria-label="Opties"
+              (click)="openBubbleMenu(source, $any($event.currentTarget), false)"><app-mail-icon name="more" [size]="17" /></button>
+    </div>
+  </ng-template>
+
+  <ng-template #suggestionButton let-message>
+    @if (suggestions().get(message.id); as suggestion) {
+      <button type="button" class="mb-proposal" aria-haspopup="dialog" [attr.aria-label]="'ERP-voorstel bekijken · ' + suggestion.label"
+              (pointerdown)="$event.stopPropagation()" (click)="review.set({ mail: message, suggestion: suggestion })">
+        <app-mail-icon name="erp" [size]="16" /><span>{{ suggestion.label }}</span><app-mail-icon name="forward" [size]="14" />
+      </button>
+    }
+  </ng-template>
   <div class="mt-scroll" #box>
     <div class="mt-thread" #thread role="log" aria-label="Berichten" (contextmenu)="onContextMenu($event)" (dblclick)="onDoubleClick($event)">
       <div class="mt-col">
@@ -94,9 +138,16 @@
                       <span class="mb__card-time">{{ item.time }}</span>
                     </span>
                     <b class="mb__card-title">{{ item.mail.subject || '(geen onderwerp)' }}</b>
-                    <span class="mb__card-line">{{ cardWords(item) }}</span>
+                    @if (cardWords(item); as words) { <span class="mb__card-line">{{ words }}</span> }
+                    @if (item.files[0]; as file) {
+                      <span class="ml-doc"><app-mail-icon name="clip" [size]="15" /><b>{{ file.fileName }}</b>
+                        @if (item.files.length > 1) { <span>+{{ item.files.length - 1 }}</span> }
+                      </span>
+                    }
                     @if (clamped().has(item.key)) { <span class="mb__card-more" aria-hidden="true">Lees meer</span> }
                   </button>
+                  @if (desk) { <ng-container *ngTemplateOutlet="deskTools; context: { $implicit: item }" /> }
+                  <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: item.mail }" />
                 </article>
               } @else if (item.kind === 'mail' || item.kind === 'pending') {
                 @let mail = item.kind === 'mail' ? item : null;
@@ -117,7 +168,18 @@
                          [class.is-open]="expanded().has(item.key)" [class.is-whole]="whole().has(item.key)" [class.has-photos]="!!mail?.photos.length" [class.is-over-photo]="overPhoto"
                          [class.is-pending]="!!pend" [attr.data-state]="pend?.state ?? null" [attr.aria-label]="item.label">
                   <div class="mb__box">
-                    @if (mail?.name; as name) { <span class="mb__name" [style.--em-hue]="mail.hue">{{ name }}</span> }
+                    @if (desk && mail) {
+                      <div class="mt-desk-party">
+                        <div>
+                          <b>{{ ours ? 'Ik' : mail.mail.from.name || mail.mail.from.email }}</b>
+                          @if (ours || mail.mail.from.name) { <span>{{ mail.mail.from.email }}</span> }
+                        </div>
+                        <ng-container *ngTemplateOutlet="deskTools; context: { $implicit: mail }" />
+                      </div>
+                      <button class="mt-desk-subject" type="button" title="Volledige mail bekijken" (click)="openReader(mail.mail)">
+                        {{ mail.mail.subject || '(geen onderwerp)' }}
+                      </button>
+                    } @else if (mail?.name; as name) { <span class="mb__name" [style.--em-hue]="mail.hue">{{ name }}</span> }
                     @if (item.reply; as reply) {
                       <button class="mb__reply" type="button" (click)="revealMail(reply.target)"><b>{{ reply.subject }}</b><span>{{ reply.words }}</span></button>
                     }
@@ -149,7 +211,7 @@
                     }
                     @if (mail && mail.files.length) {
                       <ul class="mb__files" aria-label="Bijlagen">
-                        @for (file of mail.files; track file.id) {
+                        @for (file of (mail.files.length > 3 && !expanded().has('files' + item.key) ? mail.files.slice(0,2) : mail.files); track file.id) {
                           @let details = fileMeta(file);
                           <li><button class="mb__file" type="button" [disabled]="downloading() === file.id" [attr.title]="file.fileName"
                                       [attr.aria-label]="file.fileName + ' downloaden · ' + details" (click)="download(file)">
@@ -166,7 +228,7 @@
                         }
                       </ul>
                     }
-                    @if (item.subjectLine) { <b class="mb__subject">{{ item.subjectLine }}</b> }
+                    @if (item.subjectLine && (!desk || !mail)) { <b class="mb__subject">{{ item.subjectLine }}</b> }
                     @if (mail?.to) {
                       <button class="mb__to" type="button" [attr.aria-expanded]="expanded().has('to' + item.key)" (click)="open1('to' + item.key, $any($event.currentTarget))">{{
                         expanded().has('to' + item.key) ? mail.toAll : mail.to }}</button>
@@ -183,6 +245,11 @@
                     @if (more) {
                       <p class="mb__line"><button class="mb__more" type="button" (click)="readMore(mail!, $any($event.currentTarget))">Lees meer</button>@if (tail === 'more') {<span
                         class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
+                    }
+                    @if (mail?.signature; as signature) {
+                      <button class="mb__more ml-sign" type="button" [attr.aria-expanded]="expanded().has('signature' + item.key)"
+                              (click)="open1('signature' + item.key, $any($event.currentTarget))">Handtekening {{ expanded().has('signature' + item.key) ? 'verbergen' : 'tonen' }}</button>
+                      @if (expanded().has('signature' + item.key)) { <div class="ml-sign-text">{{ signature }}</div> }
                     }
                     @if (caption && mail) {
                       <p class="mb__line mb__line--caption">
@@ -223,7 +290,7 @@
                               (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); flipDutch(mail.mail, $any($event.currentTarget).closest('.mb'))">
                         <app-mail-icon name="globe" [size]="14" /></button>
                     }</span>
-                    @if (mail && hover) {
+                    @if (mail && hover && !desk) {
                       <!-- A pointer: the chevron in the bubble's top corner and Beantwoorden beside it, on hover (reference 2.8). -->
                       <button class="mb__chev" type="button" aria-haspopup="menu" aria-label="Opties" title="Opties" (click)="openBubbleMenu(item, $any($event.currentTarget), false)">
                         <app-mail-icon name="down" [size]="14" /></button>
@@ -233,6 +300,7 @@
                     }
                     @if (mail && !hover) { <span class="mb__swipe" aria-hidden="true"><app-mail-icon name="reply" [size]="18" /></span> }
                   </div>
+                  @if (mail && !ours) { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: mail.mail }" /> }
                   @if (pend; as sending) {
                     <!-- The state line under the sending bubble (decision 37, reference 2.15): the undo, a failure, a send that may have left. -->
                     @switch (sending.state) {
@@ -349,6 +417,7 @@
     @if (readerMail(); as mail) {
       @defer (on immediate) {
         <app-chat-reader [mail]="mail" [canReply]="!!open?.canSend && !reading()" [canForward]="canForward()" [notice]="reading()" (closed)="readerId.set(null)"
+                         [canTask]="canNote()" (task)="readerId.set(null); addTask($event)"
                          (reply)="replyFromReader($event)" (forward)="forwardFromReader($event)" (archive)="readerId.set(null); archive()" />
       }
     }
@@ -364,6 +433,18 @@
 
 <!-- The ERP's sheets beside the chat, never inside a pane's head or bar (the kit's trap rule); fetched when first asked for. -->
 @if (open) {
+  @if (review(); as row) {
+    @defer (on immediate) {
+      <app-chat-suggestion [mail]="row.mail" [suggestion]="row.suggestion" [sale]="reviewSale()" [existing]="reviewTask()"
+                           [downloading]="downloading()" (save)="download($event)" (prepare)="prepareReviewTask()" (closed)="review.set(null)" />
+    }
+  }
+  @if (filesOpen() && canBrowseFiles()) {
+    @defer (on immediate) {
+      <app-chat-files [chatKey]="open.chat.key" [name]="open.chat.name" [downloading]="downloading()"
+                      (save)="download($event)" (jump)="showFileMessage($event)" (closed)="filesOpen.set(false)" />
+    }
+  }
   @if (linkOpen()) {
     @defer (on immediate) {
       <app-inbox-link-sheet [chatKey]="open.chat.key" [emails]="linkEmails()" (linked)="linked($event)" (createContact)="newContact()" (createCustomer)="newCustomer()"
@@ -378,7 +459,7 @@
   }
   @if (taskSheet(); as sheet) {
     @defer (on immediate) {
-      <app-crm-task-sheet [task]="sheet.task" [party]="open.chat.party" [threadId]="sheet.task ? null : answerThread()" [startTitle]="sheet.task ? '' : taskTitle()"
+      <app-crm-task-sheet [task]="sheet.task" [party]="open.chat.party" [threadId]="sheet.threadId" [startTitle]="sheet.title" [startDetail]="sheet.detail"
                           [staff]="store.summary()?.staff ?? []" [me]="me()" (saved)="crmSaved()" (removed)="crmSaved()" (closed)="taskSheet.set(null)" />
     }
   }

@@ -26,7 +26,9 @@ import { cashTotalOf, openOf } from './finance-metrics';
 import { containerPayables } from './payables';
 import { bankAllocationTargets, filterBankAllocationTargets, type BankAllocationTarget } from './bank-allocation-targets';
 import { bankSearchMatches, legDistance, lineStatus, selectionTotals, vatPeriodLabel } from './bank-suggestions';
-import { isLinkTarget } from './bank-match';
+import { isLinkTarget, maskNumbers } from './bank-match';
+import { MailInvoiceState, mailWords } from './mail-invoice-state';
+import type { BankMailInput } from './bank-mail-match';
 import type { LineSuggestion } from './bank-suggestions';
 import { CLASSIFICATION_LABEL } from './cash-forecast';
 import { eur as signedEur } from './cash-format';
@@ -278,6 +280,27 @@ export class BankMovementPanel {
   readonly search = signal('');
   /** Vraag het je bank (2026-12-10): a search that reads as a question filters nothing; Enter asks it instead. */
   protected readonly bankAssist = inject(BankAssistState, { optional: true });
+  private readonly mailInvoices = inject(MailInvoiceState, { optional: true });
+
+  /** Existing links take precedence over a candidate. Reuse the invoice search's
+   * sender hints, including any previous AI interpretation of the bank text. */
+  protected bankMailContext(row: BankStatementLine): BankMailInput & { label: string; kind: string } {
+    const saved = this.linkedDocuments(row);
+    const booked = this.allocated(row) || !!row.classification;
+    const suggestion = booked || saved.length ? undefined : this.suggestionOf(row);
+    const target = suggestion?.target;
+    const label = target ? ('title' in target ? target.title : target.label) : '';
+    const documents = saved.map((document) => [document.label, document.number].filter(Boolean).join(' '));
+    const prior = this.bankAssist?.proposalFor(row.id);
+    return {
+      day: this.state.lineDay(row), amountEur: row.amountEur, bankText: maskNumbers(row.reference ?? ''),
+      parties: this.mailInvoices?.lineWords(row) ?? mailWords([prior?.merchant, prior?.party, this.titleOf(row), row.counterparty]),
+      documents, suggestion: label,
+      label: documents.join(' · ') || (booked ? this.koppeling(row)?.text : label) || prior?.explanation || '',
+      kind: booked ? (row.classification ? 'Geboekt als' : 'Al gekoppeld') : saved.length ? 'Eerdere registratie'
+        : suggestion?.source === 'ai' || (!target && prior?.explanation) ? 'Bestaand AI-voorstel' : 'ERP-voorstel',
+    };
+  }
   readonly searchText = computed(() => { const text = this.search(); return this.bankAssist?.available() && isBankQuestion(text) ? '' : text; });
   askBank(event: Event): void {
     const text = this.search();

@@ -1,3 +1,7 @@
+import { ChatCategories } from './data/chat-categories';
+import { CATEGORIES, badge, categories, categoryKeys, type Category } from './list/mail-priority';
+import { chatTime } from './ui/mail-kit';
+import { HiddenSenders } from './data/hidden-senders';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
@@ -19,12 +23,13 @@ import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { HybridActions } from '../../shared/hybrid-actions';
 import { HostPage, menuRows } from '../../shared/host-page';
 import { keyContext } from '../../shared/key-context';
-import { Ui } from '../../shared/ui';
+import { Ui, escapeHtml } from '../../shared/ui';
 import { CrmCard } from './crm-card';
 import { KIND_WORD } from './crm-model';
 import { CrmUnknownCard } from './crm/crm-unknown-card';
 import { InboxChat } from './inbox-chat';
 import { parseAddresses, reminderChoices, reminderDay, searchWords, shortName } from './inbox-model';
+import { WORK_VIEWS, type QuickView } from './list/quick-views';
 import { ChatList } from './list/chat-list';
 import { sameRow } from './list/list-model';
 import { MAIL_SYMBOLS, composeAction, mailRootBack, mailWorkspace } from './mail-host';
@@ -101,21 +106,14 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   encapsulation: ViewEncapsulation.None,
   imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
-  providers: [MailSearch, ChatSelect],
+  providers: [MailSearch, ChatSelect, HiddenSenders, ChatCategories],
   templateUrl: './inbox-page.html',
+  styleUrl: './list/mail-start.scss',
   /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
      what waits, on the wallpaper; the drawer's head: close (beside, over) or back (a level of its own). The type
      shorthands --ml-f-* are set on app-inbox-page by list.scss. */
   styles: `
-    app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 32px 24px; text-align: center; }
-    app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 18px; background: var(--em-c-accent);
-      color: var(--em-c-on-accent); }
-    app-inbox-page .ml-idle__title { margin: 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
-    app-mail-app:not(.mail--desk) app-inbox-page .ml-idle__title { font-size: var(--em-fs-name); line-height: var(--em-lh-name); }
-    app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--ml-f-sub); }
-    app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
-    app-inbox-page .ml-idle__waits .mu-btn { background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2); }
-    app-inbox-page .ml-idle__keys { margin: 16px 0 0; color: var(--em-c-ink2); font: var(--ml-f-cap); font-weight: 400; }
+
     app-inbox-page .ml-opening { padding: 24px; }
     app-inbox-page .ml-drawer { display: contents; }
     app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: 8px; height: calc(var(--em-sz-list-header) + var(--safe-t, 0px));
@@ -182,6 +180,116 @@ export class InboxPage {
   readonly query = signal('');
 
   readonly rows = signal<ChatRow[]>([]);
+  readonly hidden = inject(HiddenSenders);
+  readonly labels = inject(ChatCategories);
+  readonly category = signal<Category|null>(null);
+  readonly categoryNames = CATEGORIES;
+  readonly visible = computed(() => this.rows().filter(row => !this.hidden.includes(row)).map(row => this.labels.decorate(row)));
+  readonly results = computed(() => {
+    const key = this.category();
+    return key ? this.visible().filter(row => categories(row).includes(key)) : this.visible();
+  });
+  readonly visibleNotices = computed(() => this.notices().filter(row => !this.hidden.includes(row)).map(row => this.labels.decorate(row)));
+  readonly visiblePeek = computed(() => {
+    const row = this.peek();
+    return row && !this.hidden.includes(row) ? row : null;
+  });
+  private readonly hiddenKeys = computed(() => new Set([...this.rows(), ...this.notices()]
+    .filter(row => this.hidden.includes(row)).map(row => row.key)));
+  isHiddenKey(key: ChatKey): boolean {
+    return this.hiddenKeys().has(key) || (key.startsWith('e-') && this.hidden.addresses().has(key.slice(2).toLowerCase()));
+  }
+  readonly visibleHits = computed(() => this.hits().filter(hit => !this.isHiddenKey(hit.chatKey)));
+  readonly groups = computed(() => categoryKeys.map(key => ({
+    key, label:CATEGORIES[key], count:this.visible().filter(row => categories(row).includes(key)).length,
+  })));
+  readonly columns = [
+    {key:'name', label:'Afzender'}, {key:'subject', label:'Onderwerp en samenvatting'},
+    {key:'tag', label:'Categorie'}, {key:'date', label:'Datum'},
+  ] as const;
+  readonly order = signal<{key:string; reverse:boolean}>({key:'date',reverse:true});
+  private readonly collation = new Intl.Collator('nl-BE',{sensitivity:'base',numeric:true});
+
+  sortInbox(key:string): void {
+    this.order.update(current => ({key, reverse:current.key === key ? !current.reverse : key === 'date'}));
+  }
+
+  readonly highlights = computed(() => {
+    const group = this.category();
+    const priority = this.visible().filter(row => categories(row).includes(group ?? 'important'));
+    const selected = !group && !priority.length ? this.visible() : priority;
+    const now = this.store.now();
+    const entries = selected.map(row => ({row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
+    const {key,reverse} = this.order();
+    return entries.sort((a,b) => {
+      const byTime = Date.parse(a.row.lastMessageAt) - Date.parse(b.row.lastMessageAt);
+      const delta = key === 'date' ? byTime : key === 'tag' ? this.collation.compare(a.tag?.label ?? '',b.tag?.label ?? '')
+        : key === 'name' ? this.collation.compare(a.row.name,b.row.name) : this.collation.compare(a.row.subject || '',b.row.subject || '');
+      return (reverse ? -delta : delta) || -byTime;
+    });
+  });
+
+  @HostListener('window:focus')
+  refreshSenders(): void { void this.hidden.reload(); void this.labels.reload(); }
+
+  async assignSelection(event: Event): Promise<void> {
+    const keys = this.results().filter(row => this.select.has(row.key)).map(row => row.key);
+    if (!keys.length || this.labels.saving()) return;
+    const menu = this.labels.menu(keys);
+    const id = await this.overlay.menu({title:'Categorie voor mij',anchor:event.currentTarget as Element,items:menu.children ?? []});
+    if (id && keys.length === this.select.count() && keys.every(key => this.select.has(key)) && await this.labels.assign(keys,id)) this.select.done();
+  }
+
+  async categoryMenu(event: Event): Promise<void> {
+    const id = await this.overlay.menu({
+      title:'Categorie in geladen gesprekken', anchor:event.currentTarget as Element, align:'start',
+      items:[{id:'all',label:'Alle categorieën',checked:!this.category()},
+        ...this.groups().map(group => ({id:group.key,label:group.label,checked:this.category() === group.key,hint:String(group.count)})),
+        ...(this.hidden.addresses().size ? [{id:'hidden',label:'Verborgen afzenders',divider:true}] : [])],
+    });
+    if (id === 'hidden') void this.manageHidden(event.target as Element);
+    else if (id === 'all') this.setCategory(null);
+    else if (id && categoryKeys.includes(id as Category)) this.setCategory(id as Category);
+  }
+
+  setCategory(key: Category|null): void {
+    this.select.done();
+    this.category.set(this.category() === key ? null : key);
+    this.listView()?.scrollToStart();
+  }
+
+  spam(key: ChatKey): void {
+    if (!this.store.can('bulk') || this.listView()?.bulkBusy()) return;
+    void this.listView()?.bulk('SPAM',key);
+  }
+
+  hideSender(row: ChatRow): void {
+    const email = row.counterpartEmail?.trim().toLowerCase();
+    if (!email || this.hidden.busy()) return;
+    this.ui.confirm({
+      title:'Afzender verbergen?', confirmLabel:'Verbergen',
+      message:'Gesprekken met <b>' + escapeHtml(email) + '</b> als laatste afzender verdwijnen uit jouw lijst, ook bij nieuwe reclame. Je kunt dit terugdraaien via Categorieën. Mail blijft bewaard.',
+    }, () => void this.updateSender(email,true,row.key));
+  }
+
+  private async updateSender(email:string, hide:boolean, key?:ChatKey): Promise<void> {
+    if (!await this.hidden.change(email,hide)) {
+      this.ui.toast('De afzender kon niet worden bijgewerkt. Probeer opnieuw.', 'err');
+      return;
+    }
+    this.select.done();
+    if (hide && key === this.chatKey()) this.closeChat();
+    this.ui.toast(hide ? 'Afzender verborgen' : 'Afzender weer zichtbaar');
+  }
+
+  async manageHidden(anchor: Element): Promise<void> {
+    const list = [...this.hidden.addresses()].sort();
+    const id = await this.overlay.menu({title:'Opnieuw tonen in je inbox',anchor,
+      items:list.map((email,index) => ({id:String(index),label:email,hint:'Tonen'}))});
+    if (id != null && list[Number(id)]) void this.updateSender(list[Number(id)],false);
+  }
+
+
   /** A search of the chats: the Meldingen chats the words find too (at most NOTICES_MOST). */
   readonly notices = signal<ChatRow[]>([]);
   /** The mails found by their text, with the words they were found with. */
@@ -443,6 +551,9 @@ export class InboxPage {
   }
 
   constructor() {
+    effect(() => {
+      if (this.searching() || this.find.filesOnly() || this.compact()) this.category.set(null);
+    });
     const destroyRef = inject(DestroyRef);
     /* "Nieuw bericht" and "Volledige mail" are chunks of their own: read in once the list stands, so their first press
        does not wait for the network (on a phone 0.3 to 0.4 s). Plain imports of the same files: no new chunk, nothing
@@ -927,6 +1038,7 @@ export class InboxPage {
   }
 
   clearAll(): void {
+    this.category.set(null);
     this.find.reset();
     this.query.set('');
     clearTimeout(this.searchTimer);
@@ -1210,6 +1322,28 @@ export class InboxPage {
     void this.archiveRow(row, !row.archived);
   }
 
+  async readMany(rows: ChatRow[], read: boolean): Promise<void> {
+    const failed: ChatKey[] = [];
+    for (const row of rows) {
+      if (this.destroyed || !this.select.on()) break;
+      if (!this.select.has(row.key) || (row.unread === 0) === read) continue;
+      this.dropRead(row.key);
+      try {
+        const updated = await this.chats.setRead(row.key,read);
+        this.place(updated,false);
+        if (row.key === this.chatKey()) {
+          this.openFallback.set(updated);
+          void this.chatView()?.refresh();
+        }
+      } catch { failed.push(row.key); }
+    }
+    void this.store.poll();
+    if (failed.length) {
+      this.select.keep(failed);
+      this.ui.toast('Niet bijgewerkt: ' + failed.length + '. Probeer het opnieuw.', 'err');
+    } else this.select.done();
+  }
+
   toggleRead(row: ChatRow): void {
     /* Read or unread by hand wins over the read Afgehandeld still has waiting. */
     this.dropRead(row.key);
@@ -1271,6 +1405,7 @@ export class InboxPage {
     const items: MailMenuItem[] = [
       /* ux3 (point D): the selection starts with this row (capability bulk; a long press on touch starts it too). */
       ...(this.store.can('bulk') && !this.select.on() ? [{ id: 'select', label: 'Selecteren', iconName: 'check' }] : []),
+      this.labels.menu([row.key]),
       row.archived ? { id: 'archive', label: 'Terugzetten', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'check' },
       { id: 'read', label: row.unread > 0 ? 'Als gelezen markeren' : 'Als ongelezen markeren', iconName: 'mail' },
       { id: 'star', label: row.starred ? 'Ster weghalen' : 'Ster geven', iconName: row.starred ? 'star-fill' : 'star' },
@@ -1292,6 +1427,8 @@ export class InboxPage {
     }
     /* The relation card beside the chat (an address without a relation: who it may be, and Koppelen). */
     if (row.kind === 'CONVERSATION') items.push({ id: 'card', label: 'Relatiekaart', iconName: 'card', divider: true });
+    if (row.counterpartEmail?.trim()) items.push({id:'hide', label:'Afzender verbergen', iconName:'person',divider:true});
+    if (this.store.can('bulk') && !this.select.on()) items.push({id:'spam',label:'Chat als spam markeren…',iconName:'alert',danger:true});
     return items;
   }
 
@@ -1299,6 +1436,9 @@ export class InboxPage {
     /* The row as it is now: the menu may have stood open while mail came in. */
     const row = this.rows().find((entry) => entry.key === menuRow.key) ?? menuRow;
     if (id === 'select') this.select.start(row.key);
+    else if (id.startsWith('category:')) void this.labels.assign([row.key],id);
+    else if (id === 'spam') this.spam(row.key);
+    else if (id === 'hide') this.hideSender(row);
     else if (id === 'archive') void this.archiveRow(row, !row.archived);
     else if (id === 'read') this.toggleRead(row);
     else if (id === 'star') this.toggleStar(row);
@@ -1375,6 +1515,55 @@ export class InboxPage {
    * a submenu, then Instellingen and Naar de ERP (the rail's foot has them otherwise). compact: the views first (the
    * chips are behind this menu there).
    */
+  readonly workViews = WORK_VIEWS;
+  readonly priorities = computed<QuickView[]>(() => {
+    const info = this.store.summary();
+    return [
+      { id:'answer', label:'Te beantwoorden', icon:'reply', filter:'beantwoorden', count:info?.counts?.people.toAnswer ?? info?.toAnswer },
+      { id:'unread', label:'Ongelezen', icon:'mail', filter:'ongelezen', count:info?.counts?.people.unread ?? info?.unreadChats },
+      { id:'tasks', label:'Opvolgen tot vandaag', icon:'tasks', route:'/mail/opvolgen', count:info?.tasksDue },
+    ];
+  });
+
+  activeView(view: QuickView): boolean | null {
+    if (view.route) return null;
+    return !this.query() && !this.mailboxId() && !this.find.narrowed()
+      && this.show() === showOf(view.filter) && this.kind() === kindOf(view.kind);
+  }
+
+  async quickMenu(event?: Event): Promise<void> {
+    if (this.select.on()) return;
+    const views: QuickView[] = [{ id:'all', label:'Alle chats', icon:'chats' }, ...this.priorities(), ...WORK_VIEWS];
+    const anchor = event?.currentTarget instanceof Element ? event.currentTarget
+      : document.querySelector('.ml-quick') ?? { x: 90, y: 48 };
+    const choice = await this.overlay.menu({
+      title:'Snel naar', anchor, align:'start', navigation:true,
+      items: views.map(v => ({ id:v.id, label:v.label, iconName:v.icon, checked:this.activeView(v) || undefined,
+        hint:v.count != null ? String(v.count) : undefined, divider:v.id === 'customers' || v.id === 'offers' })),
+    });
+    const view = views.find(v => v.id === choice);
+    if (view) this.goView(view);
+  }
+
+  goView(view: QuickView): void {
+    this.category.set(null);
+    if (view.route) {
+      void this.router.navigate([view.route], { queryParams:view.id === 'settlements' ? {tab:'afrekeningen'} : {} });
+      return;
+    }
+    this.select.done();
+    const refreshing = !!this.query() || this.find.narrowed();
+    clearTimeout(this.searchTimer);
+    this.scopeWords.people = '';
+    this.query.set('');
+    this.find.reset();
+    this.listView()?.searchOpen.set(false);
+    const same = this.activeView(view);
+    void this.router.navigate(['/mail'], { queryParams:{ soort:view.kind, toon:view.filter }, replaceUrl:true });
+    if (refreshing && same) void this.reload();
+    this.listView()?.scrollToStart();
+  }
+
   async openHeadMenu(event: Event): Promise<void> {
     const anchor = event.currentTarget as Element;
     const items = this.headItems();
@@ -1392,7 +1581,7 @@ export class InboxPage {
     const kinds = this.filterItems();
     const items: MailMenuItem[] = [];
     /* ux3 (point D): choose chats to delete or mark as spam (capability bulk). */
-    if (this.store.can('bulk') && this.rows().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
+    if (this.store.can('bulk') && this.results().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
     if (this.compact()) {
       for (const show of this.chipShows()) {
         const count = this.countOf(show.id);
@@ -1450,7 +1639,15 @@ export class InboxPage {
   onKey(event: KeyboardEvent): void {
     if (!(this.desktop.active() || this.layout.pointer()) || event.defaultPrevented || event.altKey) return;
     const context = keyContext(event, null);
-    if (context.typing || context.overlayOpen || context.mod || this.overlay.anyOpen()) return;
+    if (this.select.on()) return;
+    if (context.typing || context.overlayOpen || this.overlay.anyOpen() || event.isComposing) return;
+    if (context.mod) {
+      if (event.key.toLowerCase() === 'k' && !event.shiftKey && !this.select.on()) {
+        event.preventDefault();
+        void this.quickMenu();
+      }
+      return;
+    }
     if (event.key === 'Escape') {
       if (this.cardOpen()) {
         event.preventDefault();
@@ -1469,9 +1666,9 @@ export class InboxPage {
     const keyed = !!row && !!this.listView()?.keyed(row);
     if (row && !keyed && /^[jkeu]$/.test(key)) row.blur();
     const focused = keyed ? row?.getAttribute('data-row') ?? null : null;
-    const target = (focused !== null ? this.rows().find((entry) => entry.key === focused) : null) ?? this.openRow();
+    const target = (focused !== null ? this.results().find((entry) => entry.key === focused) : null) ?? this.openRow();
     if (key === 'j' || key === 'k') {
-      const rows = this.rows();
+      const rows = this.results();
       if (!rows.length) return;
       const at = rows.findIndex((entry) => entry.key === this.chatKey());
       /* Without an open chat in the list: J takes the row where the last one stood, K the one above it. */

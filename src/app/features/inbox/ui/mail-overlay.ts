@@ -26,6 +26,8 @@ export interface MailMenuItem {
 }
 
 export interface MailMenuRequest {
+  /** A navigation menu can use the available height to show all destinations. */
+  navigation?: boolean;
   items: MailMenuItem[];
   /** The button the menu belongs to, or a point (a right-click). */
   anchor: Element | { x: number; y: number };
@@ -251,7 +253,7 @@ interface MenuRow {
           }
         </div>
       }
-      <div class="mx-menu" #menu role="menu" tabindex="-1" data-kit-overlay [attr.aria-label]="open.request.title || null" [class.is-touch]="open.touch"
+      <div class="mx-menu" #menu role="menu" tabindex="-1" data-kit-overlay [attr.aria-label]="open.request.title || null" [class.is-touch]="open.touch" [class.mx-menu--nav]="open.request.navigation === true"
            (mousedown)="open.request.writer && $event.preventDefault()" (keydown)="menuKey($event, 0)">
         @if (swapped(); as parent) {
           <button class="mx-menu__item mx-menu__back" type="button" role="menuitem" tabindex="-1" (click)="unswap()" (pointerenter)="hover($event)">

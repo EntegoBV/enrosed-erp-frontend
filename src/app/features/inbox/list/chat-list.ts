@@ -25,7 +25,7 @@ import { ListSwipe } from './list-swipe';
 import { MailSearch } from '../data/search-api';
 import { SearchPanel } from './search-panel';
 import { ChatSelect } from './chat-select';
-import { MailBulkApi, type BulkAction, type BulkAnswer } from '../data/bulk-api';
+import { BULK_MOST, MailBulkApi, type BulkAction, type BulkAnswer } from '../data/bulk-api';
 import { MailOverlay, type MailSheetRef } from '../ui/mail-overlay';
 import { MailUndo } from '../ui/mail-undo';
 import { Ui } from '../../../shared/ui';
@@ -103,14 +103,23 @@ function refusal(failure: unknown): { status: number; code: string | null } {
       }
     </div>
     @for (v of views(); track v.key) {
+      <div class="ml-row-wrap">
+      @if (place().desktop.active() && store.can('bulk')) {
+        <label class="ml-checkbox" [title]="'Selecteer ' + v.name">
+          <input type="checkbox" [attr.aria-label]="v.name + ' selecteren'" [checked]="select.has(v.key)"
+                 [disabled]="!select.has(v.key) && select.count() >= limit" (click)="check(v.key,$event)" />
+        </label>
+      }
       <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-open]="v.key" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
-         [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="v.label">
-        <span class="ml-mark" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
-        <span class="ml-top"><span class="ml-name">{{ v.name }}</span><span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
+         [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="select.on() ? (select.has(v.key) ? 'Geselecteerd, ' : 'Niet geselecteerd, ') + v.label : v.label">
+        <span class="ml-mark" [attr.title]="store.can('bulk') ? 'Selecteer ' + v.name : null" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
+        <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.badge; as tag) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
         <span class="ml-bot">
           @if (v.subject) {
             <span class="ml-prev ml-prev--notice"><span class="ml-subj">{{ v.subject }}</span><span class="ml-words">{{ v.preview }}</span></span>
           } @else {
+            <span class="ml-copy">
+            @if (v.topic) { <span class="ml-topic">{{ v.topic }}</span> }
             <span class="ml-prev">@switch (v.lead) {
               @case ('tick') {<svg class="mi ml-lead" focusable="false"><use href="#mi-tick" /></svg>}
               @case ('clip') {<svg class="mi ml-lead" focusable="false"><use href="#mi-clip" /></svg>}
@@ -118,7 +127,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
               @case ('failed') {<svg class="mi ml-lead ml-lead--bad" focusable="false"><use href="#mi-alert" /></svg>}
               @case ('amber') {<svg class="mi ml-lead ml-lead--amber" focusable="false"><use href="#mi-warn" /></svg>}
               @case ('draft') {<b class="ml-draft">Concept:&#32;</b>}
-            }{{ v.preview }}</span>
+            }{{ v.preview }}</span></span>
           }
           @if (v.pinned) {
             <span class="ml-side ml-pin" title="Vastgemaakt"><svg class="mi" focusable="false"><use href="#mi-pin" /></svg></span>
@@ -132,6 +141,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
           }
         </span>
       </a>
+      </div>
     }
     <div class="ml-hover" #hover>
       <button class="ml-hover__btn" type="button" tabindex="-1" data-act="done" (click)="hoverDone()">
@@ -142,6 +152,13 @@ function refusal(failure: unknown): { status: number; code: string | null } {
   `,
 })
 export class ChatRows {
+  readonly limit = BULK_MOST;
+
+  check(key: ChatKey, event: MouseEvent): void {
+    if (!this.select.on()) this.select.start();
+    if (event.shiftKey) this.select.range(key,this.views().map(view => view.key));
+    else this.select.toggle(key);
+  }
   readonly views = input.required<readonly RowView[]>();
   readonly place = input.required<InboxPage>();
 
@@ -241,7 +258,7 @@ export class ChatRows {
   /* ------------------------------------------------------------ the pointer's hover group (6.6) */
 
   private readonly onOver = (event: PointerEvent): void => {
-    if (event.pointerType !== 'mouse') return;
+    if (event.pointerType !== 'mouse' || !this.layout.pointer()) return;
     const target = event.target as Element;
     if (this.hover().nativeElement.contains(target)) return;
     const row = target.closest<HTMLElement>('a.ml-row[data-row]');
@@ -365,7 +382,7 @@ export class ChatRows {
     const found = this.rowOf(row);
     const group = this.hover().nativeElement;
     /* At the row's preview lines (where the count stands): the row's own offset plus its second line's. */
-    group.style.top = `${row.offsetTop + (row.querySelector<HTMLElement>('.ml-bot')?.offsetTop ?? 0)}px`;
+    group.style.top = `${row.getBoundingClientRect().top - this.box.getBoundingClientRect().top + (row.querySelector<HTMLElement>('.ml-bot')?.offsetTop ?? 0)}px`;
     group.classList.add('is-on');
     group.classList.toggle('is-current', row.classList.contains('is-current'));
     const archived = !!found?.archived;
@@ -511,19 +528,36 @@ export class ChatList {
   private readonly router = inject(Router);
   private readonly bulkSheet = viewChild.required<TemplateRef<unknown>>('bulkSheet');
   /** What the confirm sheet says (the dryRun's counts) and whether it can go. */
-  readonly bulkAsk = signal<{ action: BulkAction; text: string; left: string | null; go: boolean; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
+  readonly hideFuture = signal(false);
+  readonly bulkAsk = signal<{ owner:string; sender:string|null; action: BulkAction; text: string; left: string | null; go: boolean; mails:number; threads:number; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
   readonly bulkBusy = signal(false);
   bulkRef: MailSheetRef | null = null;
   /** "3 geselecteerd", "Selecteer chats" with none. */
   readonly pickWords = computed(() => {
     const n = this.select.count();
-    return n ? `${n} geselecteerd` : 'Selecteer chats';
+    return this.desktop.active() ? (n ? `${n} gekozen` : 'Kies chats') : n ? `${n} geselecteerd` : 'Selecteer chats';
   });
   readonly allPicked = computed(() => {
     const keys = this.select.keys();
     const shown = this.shownRows();
     return shown.length > 0 && shown.slice(0, 200).every((view) => keys.has(view.key));
   });
+
+  async readSelection(event: Event): Promise<void> {
+    if (!this.select.count() || this.bulkBusy() || !this.store.can('bulk')) return;
+    const rows = this.place().results().filter(row => this.select.has(row.key));
+    if (!rows.length) return;
+    const choice = await this.mailOverlay.menu({title:rows.length + (rows.length === 1 ? ' chat voor het team' : ' chats voor het team'),
+      anchor:event.currentTarget as Element,items:[
+        {id:'read', label:'Als gelezen markeren',iconName:'check'},
+        {id:'unread',label:'Als ongelezen markeren',iconName:'mail'},
+      ]});
+    if (choice !== 'read' && choice !== 'unread') return;
+    if (rows.length !== this.select.count() || rows.some(row => !this.select.has(row.key))) return;
+    this.bulkBusy.set(true);
+    try { await this.place().readMany(rows,choice === 'read'); }
+    finally { this.bulkBusy.set(false); }
+  }
 
   pickAll(): void {
     this.select.all(this.shownRows().map((view) => view.key));
@@ -533,9 +567,16 @@ export class ChatList {
    * Verwijderen / Spam: first a dryRun (what it would move), then the sheet that says so, then the run (bulkGo). A chat
    * the server cannot do now (a mail of it still on its way) is named and stays chosen.
    */
-  async bulk(action: BulkAction): Promise<void> {
-    const keys = [...this.select.keys()];
+  async bulk(action: BulkAction, single?: ChatKey): Promise<void> {
+    const owner = this.auth.user()?.username;
+    if (!owner || !this.store.can('bulk')) return;
+    const keys = single ? [single] : [...this.select.keys()];
     if (!keys.length || this.bulkBusy()) return;
+    if (!single && keys.some(key => !this.shownRows().some(row => row.key === key))) {
+      this.select.done();
+      this.ui.toast('De lijst is veranderd. Selecteer de gesprekken opnieuw.');
+      return;
+    }
     this.bulkBusy.set(true);
     let dry: BulkAnswer;
     try {
@@ -546,15 +587,23 @@ export class ChatList {
       return;
     }
     this.bulkBusy.set(false);
+    if (owner !== this.auth.user()?.username) return;
     const blocked = new Set(dry.failed.map((entry) => entry.chatKey));
     const go = keys.filter((key) => !blocked.has(key));
     const chats = go.length;
     const mails = dry.mails;
-    const what = `${mails} ${mails === 1 ? 'mail' : 'mails'} van ${chats} ${chats === 1 ? 'chat' : 'chats'}`;
+    const what = `${dry.threads} ${dry.threads === 1 ? "mailwisseling" : "mailwisselingen"} · ${mails} ${mails === 1 ? 'mail' : 'mails'} van ${chats} ${chats === 1 ? 'chat' : 'chats'}`;
     const text = !chats ? 'Hier kan nu niets mee.'
-      : action === 'SPAM' ? `${what} naar spam in Gmail. Je kan dit 30 dagen terughalen in Gmail.`
+      : action === 'SPAM' ? `${what} naar spam in Gmail. Dit geldt voor de volledige mailwisselingen in de gedeelde mailbox.`
       : `${what} naar de prullenbak van Gmail. Je kan dit 30 dagen terughalen in Gmail.`;
-    this.bulkAsk.set({ action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0, keys: go, blocked: [...blocked] });
+    // Hide is a personal preference, separate from a shared Gmail move. Always opt in per review.
+    const place = this.place();
+    const target = action === 'SPAM' && keys.length === 1 && go.length === 1 ? keys[0] : null;
+    const row = target ? (place.chatKey() === target ? place.chatView()?.row() ?? place.openRow() : place.rows().find(r => r.key === target)) : null;
+    const email = row?.key === target ? row?.counterpartEmail?.trim().toLowerCase() : null;
+    const sender = email?.includes('@') && !place.hidden.addresses().has(email) ? email : null;
+    this.hideFuture.set(false);
+    this.bulkAsk.set({ owner, sender, action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0 && chats === dry.chats && dry.mails > 0 && dry.threads > 0, mails:dry.mails, threads:dry.threads, keys: go, blocked: [...blocked] });
     const ref = this.mailOverlay.sheet(this.bulkSheet(), { mode: this.desktop.active() ? 'dialog' : 'half', title: action === 'SPAM' ? 'Als spam markeren' : 'Verwijderen', width: 400 });
     this.bulkRef = ref;
     void ref.closed.then(() => {
@@ -566,10 +615,18 @@ export class ChatList {
   async bulkGo(): Promise<void> {
     const ask = this.bulkAsk();
     this.bulkRef?.close();
-    if (!ask?.go || this.bulkBusy()) return;
+    if (!ask?.go || this.bulkBusy() || ask.owner !== this.auth.user()?.username) return;
+    const sender = this.hideFuture() ? ask.sender : null;
     this.bulkBusy.set(true);
     let answer: BulkAnswer;
     try {
+      // A shared mailbox can receive replies while the confirmation sheet is open.
+      const current = await this.bulkApi.run(ask.keys, ask.action, true);
+      if (ask.owner !== this.auth.user()?.username || current.failed.length || current.chats !== ask.keys.length || current.mails !== ask.mails || current.threads !== ask.threads) {
+        this.bulkBusy.set(false);
+        this.ui.toast('De inhoud is veranderd. Controleer de selectie opnieuw. Er is niets verplaatst.', 'err');
+        return;
+      }
       answer = await this.bulkApi.run(ask.keys, ask.action);
     } catch (failure: unknown) {
       this.bulkBusy.set(false);
@@ -577,6 +634,7 @@ export class ChatList {
       return;
     }
     this.bulkBusy.set(false);
+    if (ask.owner !== this.auth.user()?.username) return;
     const failed = new Set(answer.failed.map((entry) => entry.chatKey));
     const gone = new Set(ask.keys.filter((key) => !failed.has(key)));
     const place = this.place();
@@ -584,19 +642,30 @@ export class ChatList {
     place.dropRows(gone);
     /* What the server left alone (named in the sheet already, or by this run) stays chosen. */
     const keep = [...ask.blocked.filter((key) => !gone.has(key)), ...failed];
-    if (keep.length) this.select.keep(keep);
+    if (keep.length && this.select.on()) this.select.keep(keep);
     else this.select.done();
     if (failed.size) this.ui.toast(failedWords(answer.failed), 'err');
     if (!gone.size) return;
     const n = gone.size;
+    let hiddenHere = false;
+    if (sender && answer.done === 1 && !failed.size && !place.hidden.addresses().has(sender)) {
+      hiddenHere = await place.hidden.change(sender,true);
+      if (ask.owner !== this.auth.user()?.username) return;
+      if (!hiddenHere) this.ui.toast('Naar spam verplaatst. De afzender kon niet worden verborgen.','err');
+    }
     const token = answer.undoToken;
     this.undo.show({
-      text: `${n} ${n === 1 ? 'chat' : 'chats'} ${ask.action === 'SPAM' ? 'naar spam' : 'verwijderd'}`,
+      text: hiddenHere ? 'Naar spam verplaatst en afzender verborgen' : `${n} ${n === 1 ? 'chat' : 'chats'} ${ask.action === 'SPAM' ? 'naar spam' : 'verwijderd'}`,
       ms: 8000,
       undo: async () => {
-        if (!token) return;
+        if (!token || ask.owner !== this.auth.user()?.username) return;
         try {
-          await this.bulkApi.undo(token);
+          const restored = await this.bulkApi.undo(token);
+          if (ask.owner !== this.auth.user()?.username) return;
+          if (restored.failed.length) this.ui.toast(failedWords(restored.failed),'err');
+          if (sender && hiddenHere && restored.done === 1 && !restored.failed.length && !await place.hidden.change(sender,false)) {
+            this.ui.toast('Mail teruggezet. Kies Tonen bij Verborgen afzenders in Categorieën.','err');
+          }
         } catch (failure: unknown) {
           const expired = refusal(failure).status === 410;
           this.ui.toast(expired ? 'Ongedaan maken kan niet meer. Terughalen kan nog in Gmail.' : messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
@@ -622,6 +691,11 @@ export class ChatList {
   readonly collapsed = signal(false);
   /** Touch: the search field takes the button row's place. */
   readonly searchOpen = signal(false);
+  readonly persistentSearch = computed(() => !this.layout.hosted && !this.desktop.active() && this.layout.state() !== 'compact');
+
+  scrollToStart(): void {
+    this.scroller()?.nativeElement.scrollTo({ top:0 });
+  }
   /** compact (the folded Duo held sideways, a phone held sideways): no large title, one preview line, chips behind "…". */
   readonly compact = computed(() => this.layout.state() === 'compact');
   /** Only a selected chat narrows the Duo list. Keep the same rows, filters and search field mounted. */
@@ -688,7 +762,7 @@ export class ChatList {
       pending: sends.get(row.key) ?? serverPending(row.pending),
     });
   });
-  readonly rowViews = computed(() => this.views.map(this.place().rows(), this.env(), this.overlay()), { equal: sameViews });
+  readonly rowViews = computed(() => this.views.map(this.place().results(), this.env(), this.overlay()), { equal: sameViews });
   /** Fix round (F8): the files without words (the "Bestanden" chip of the chips): the newest files of every chat. */
   readonly browsingFiles = computed(() => this.find.files() && !this.place().searching() && this.find.show() !== 'ALL' && !this.compact());
   /** Fix round (F9): the words found nothing and read as a question (3 words or more): the empty list asks Claude. */
@@ -708,7 +782,7 @@ export class ChatList {
   /** "In Meldingen" while searching: the same rows in their compact shape, the subject as their line. */
   readonly noticeRows = computed(() => {
     const env = this.env();
-    return this.noticeViews.map(this.place().notices(), { ...env, notices: true, stamp: `${env.stamp}|n` }, this.overlay());
+    return this.noticeViews.map(this.place().visibleNotices(), { ...env, notices: true, stamp: `${env.stamp}|n` }, this.overlay());
   }, { equal: sameViews });
   /** "Berichten" while searching: one row per chat, the newest hit's words marked. */
   readonly hitRows = computed(() => {
@@ -716,20 +790,20 @@ export class ChatList {
     this.stamp();
     /* Van mij / Van hen (the search's chip, or Claude's) narrow the mails found by who sent them. */
     const direction = this.find.direction();
-    const hits = direction ? place.hits().filter((hit) => hit.direction === direction) : place.hits();
+    const hits = direction ? place.visibleHits().filter((hit) => hit.direction === direction) : place.visibleHits();
     return hitViews(hits, place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me(),
       this.signatures());
   });
 
   /** The Meldingen row's line: the newest sender and subject, else what Meldingen holds. */
   readonly peekLine = computed(() => {
-    const peek = this.place().peek();
+    const peek = this.place().visiblePeek();
     if (!peek) return 'Automatische mail en nieuwsbrieven';
     const subject = (peek.subject ?? '').replace(/\s+/g, ' ').trim();
     return subject ? `${peek.name} · ${subject}` : peek.name;
   });
   readonly peekTime = computed(() => {
-    const peek = this.place().peek();
+    const peek = this.place().visiblePeek();
     return peek ? chatTime(peek.lastMessageAt, this.store.now(), this.stamp().slice(0, 10)) : '';
   });
   /**
@@ -886,7 +960,7 @@ export class ChatList {
       this.moreObserver = null;
       if (!sentinel || typeof IntersectionObserver === 'undefined') return;
       this.moreObserver = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !this.place().hits().length) void this.place().loadMore();
+        if (entries.some((entry) => entry.isIntersecting) && !this.place().hits().length && !this.place().category() && this.place().results().length) void this.place().loadMore();
       }, { root, rootMargin: '240px' });
       this.moreObserver.observe(sentinel);
     });
@@ -966,7 +1040,7 @@ export class ChatList {
 
   /** The search field takes the cursor (/ on a desk; touch: the search takes the button row's place first). */
   focusSearch(): void {
-    if (!this.desktop.active() && !(this.layout.hosted && !this.place().beside())) this.searchOpen.set(true);
+    if (!this.desktop.active() && !this.persistentSearch() && !(this.layout.hosted && !this.place().beside())) this.searchOpen.set(true);
     afterNextRender(() => {
       const field = this.searchField()?.nativeElement;
       field?.focus();
@@ -1035,6 +1109,17 @@ export class ChatList {
 
   /** ↓ and ↑ on a row of the list (not in a field): the focus walks the rows. */
   rowKey(event: KeyboardEvent): void {
+    if (event.key === ' ' && this.store.can('bulk') && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const row = (event.target as Element | null)?.closest('[data-row]')?.getAttribute('data-row') as ChatKey | null;
+      if (row && this.shownRows().some(view => view.key === row)) {
+        event.preventDefault();
+        if (event.repeat || this.bulkBusy()) return;
+        if (!this.select.on()) this.select.start(row);
+        else if (event.shiftKey) this.select.range(row,this.shownRows().map(view => view.key));
+        else this.select.toggle(row);
+      }
+      return;
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const target = event.target as Element | null;
     if (!target || target.closest('input, textarea, [contenteditable]') || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -1122,7 +1207,7 @@ export class ChatList {
   /** The first row wholly in view (its key, and its top against rowsTop); null at the list's top or without rows. */
   private firstInView(list: HTMLElement): ListAnchor | null {
     if (list.scrollTop < 1) return null;
-    const items = list.querySelectorAll<HTMLElement>('.ml-rows > a.ml-row');
+    const items = list.querySelectorAll<HTMLElement>('.ml-rows > .ml-row-wrap > a.ml-row');
     const top = this.rowsTop(list);
     let low = 0;
     let high = items.length;
@@ -1139,7 +1224,7 @@ export class ChatList {
   /** After a change of layout, put the noted row back where it stood. */
   private keepAnchor(anchor: ListAnchor): void {
     const list = this.scroller()?.nativeElement;
-    const item = list?.querySelector<HTMLElement>(`.ml-rows > a.ml-row[data-row="${CSS.escape(anchor.key)}"]`);
+    const item = list?.querySelector<HTMLElement>(`.ml-rows > .ml-row-wrap > a.ml-row[data-row="${CSS.escape(anchor.key)}"]`);
     if (!list || !item) return;
     const shift = item.getBoundingClientRect().top - (this.rowsTop(list) + anchor.offset);
     if (Math.abs(shift) >= 1) list.scrollTop += Math.round(shift);

@@ -118,19 +118,19 @@ app-mail-chat-list .ml-row { --ml-pt: calc((var(--ml-h) - var(--ml-l1) - var(--m
   content-visibility: auto; contain-intrinsic-block-size: auto var(--ml-h); -webkit-touch-callout: none; touch-action: pan-y; outline: 0; }
 /* A chat row follows its words (F6): at least --ml-h, its name and lines centred, at most --ml-n lines; the found chats
    of a search keep their fixed one-line shape. (--ml-h stays the size a row is assumed to have before it is drawn.) */
-app-mail-chat-list .ml-rows:not(.is-found) > .ml-row { height: auto; min-height: var(--ml-h); grid-template-rows: 1fr var(--ml-l1) auto 1fr;
+app-mail-chat-list .ml-rows:not(.is-found) > .ml-row-wrap > .ml-row { height: auto; min-height: var(--ml-h); grid-template-rows: 1fr var(--ml-l1) auto 1fr;
   padding-block: var(--ml-py); }
 /* On desktop the two flexible spacers can stretch a three-line preview to
    118px. Centre the text tracks as a unit. Keep the existing 72px minimum
    and let enlarged text and notification previews grow naturally. */
-app-mail-app.mail--desk app-mail-chat-list .ml-rows:not(.is-found) > .ml-row:not(.ml-row--pin, .ml-row--hit) {
+app-mail-app.mail--desk app-mail-chat-list .ml-rows:not(.is-found) > .ml-row-wrap > .ml-row:not(.ml-row--pin, .ml-row--hit) {
   --ml-n: 2; --ml-m: var(--em-sz-mark-compact);
   grid-template-rows: 0 var(--ml-l1) auto 0;
   align-content: center;
 }
 /* WebKit otherwise replaces estimated heights on the first flick to the end.
    Measure variable previews before scrolling so the last chat clears the tabs. */
-app-mail-app:not(.mail--desk) .ml-rows:not(.is-found) > .ml-row { content-visibility: visible; }
+app-mail-app:not(.mail--desk) .ml-rows:not(.is-found) > .ml-row-wrap > .ml-row { content-visibility: visible; }
 app-mail-chat-list .ml-row::before { content: ''; position: absolute; inset: 1px 8px; border-radius: var(--em-r-tint); background: transparent;
   transition: background-color var(--em-t-quick) var(--em-ease); }
 app-mail-chat-list .ml-row::after { content: ''; position: absolute; left: calc(var(--ml-pad) + var(--ml-m) + var(--ml-gap)); right: 0; bottom: 0; height: 1px; background: var(--em-c-hairline); }
@@ -143,6 +143,9 @@ app-mail-chat-list :is(.ml-row.is-current, .ml-row.is-before)::after { opacity: 
 app-mail-chat-list :is(.ml-row:focus-visible, .ml-row.is-walked)::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
 app-mail-chat-list .ml-mark { grid-column: 1; grid-row: 1 / -1; align-self: center; justify-self: center; display: grid; place-items: center; width: var(--ml-m); height: var(--ml-m);
   border-radius: 50%; background: hsl(var(--em-hue, 162) 46% 90%); color: hsl(var(--em-hue, 162) 50% 26%); font: 600 var(--ml-mf)/1 var(--em-font); }
+app-mail-chat-list .ml-row.is-unread:not(.is-notice,.ml-row--pin) .ml-mark:not(.is-plain) {
+  background:var(--em-c-accent); color:var(--em-c-on-accent);
+}
 app-mail-chat-list .ml-mark.is-square { border-radius: 30%; }
 app-mail-chat-list .ml-mark.is-plain { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
 app-mail-chat-list .ml-mark .mi { width: 22px; height: 22px; }
@@ -284,3 +287,49 @@ app-mail-app .ml-bulk__go:disabled { opacity: .45; }
 app-mail-app .mx-sheet:has(.mx-sheet__body .ml-bulk) .mx-sheet__done { display: none; }
 /* the last rows stay above touch's action bar */
 app-mail-app[data-input] app-mail-chat-list:has(.ml-selbar) .ml-scroll.mf-scroll { --ml-foot: calc(80px + var(--safe-b, 0px)); }
+
+/* Keep search, shortcuts and the scrolling filters in the list pane across folds. */
+app-mail-chat-list {
+  .ml-head__title .ml-quick {
+    display:flex; align-items:center; gap:6px; cursor:pointer; padding:0; max-width:100%;
+    min-height:40px; border:0; border-radius:10px; background:none; color:inherit; font:inherit;
+    span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    app-mail-icon { flex:none; color:var(--em-c-muted); }
+    &:hover, &:focus-visible { color:var(--em-c-accent-deep); }
+  }
+  .ml-head.ml-head--fixed:not(.is-desk) {
+    position:relative; right:auto; background:var(--em-c-surface);
+    &::before { display:none; }
+    .ml-head__title { text-align:center; font:var(--ml-f-name); }
+    .ml-quick { margin-inline:auto; min-height:44px; }
+    .ml-search { margin:3px 12px 4px; }
+  }
+  .ml-copy { display:grid; min-width:0; flex:1; }
+  .ml-topic { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:var(--ml-f-sub); color:var(--em-c-ink2); font-weight:500; }
+  .ml-row.is-unread .ml-topic { color:var(--em-c-ink); font-weight:600; }
+  .ml-topic + .ml-prev { -webkit-line-clamp:clamp(1,calc(var(--ml-n) - 1),2); }
+  .is-found .ml-topic { display:none; }
+}
+app-mail-app:not(.mail--desk) app-mail-chat-list .ml-head.ml-head--fixed + .ml-scroll { padding-top:0; scroll-padding-top:var(--em-sz-chip-row); }
+app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head.ml-head--fixed:not(.is-desk) { right:auto; }
+app-mail-app[data-layout='compact'] app-mail-chat-list .ml-topic, app-mail-chat-list.ml-reading .ml-topic { display:none; }
+@media (max-height:479.98px) { app-mail-chat-list .ml-topic { display:none; } }
+
+/* One compact row on the closed Duo, preserving the width of every list item. */
+app-mail-chat-list .ml-head.ml-head--fixed:not(.is-desk) {
+  .ml-head__title:has(.ml-quick) { padding-inline-start:10px; }
+  .ml-quick { margin-inline:0; }
+  &.ml-head--folded {
+    .ml-head__row { min-height:52px; padding-inline:4px; }
+    .ml-head__title { text-align:left; flex:0 1 auto; max-width:32%; }
+    .ml-head__title:not(:has(.ml-quick)) { padding-inline-start:9px; }
+    .ml-search { min-width:0; flex:1; margin:0 4px 0 8px; height:40px; }
+    .ml-search:focus-within { outline:1px solid var(--em-c-accent-deep); }
+    .ml-head__row > .mu-disc:last-child { color:var(--em-c-on-accent); background:var(--em-c-accent); }
+    .ml-head__row:has(.ml-search:focus-within) .ml-search > app-mail-icon { display:none; }
+  }
+}
+:root[data-duo-hybrid] app-mail-app[data-layout='stack']:not([data-hosted]) .ml-head.ml-head--folded:has(.mf-actions) + .ml-scroll { margin-inline-end:0; padding-inline-end:var(--hybrid-lane); }
+@media (max-width:355px) {
+  app-mail-chat-list .ml-head--folded .ml-search > app-mail-icon { display:none; }
+}
