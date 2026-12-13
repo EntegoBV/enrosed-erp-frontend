@@ -6,7 +6,12 @@
      scroller; the reader and the gallery lie over this pane only. -->
 <div class="mt" #pane [class.has-quiet]="!!onlyThread()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
   <header class="mt-head" #head>
-    @if (desk && !onePane() && !finding()) {
+    @if (layout.readingMode() && !onePane() && !finding() && (layout.deskControls() || layout.landscapeRail())) {
+      <button class="mu-disc mt-head__back mt-inbox-return" type="button" aria-label="Chatlijst weergeven"
+              title="Chatlijst weergeven" (click)="layout.readingMode.set(false)">
+        <app-mail-icon name="forward" [size]="20" />
+      </button>
+    } @else if (desk && !onePane() && !finding()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug naar postvak" title="Terug naar postvak" (click)="closed.emit()">
         <app-mail-icon name="back" [size]="20" />
       </button>

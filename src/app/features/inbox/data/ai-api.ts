@@ -56,4 +56,11 @@ export class AiApi {
   draft(threadId: number, request: AiDraftRequest): Promise<CrmAiDraft> {
     return firstValueFrom(this.http.post<CrmAiDraft>(api(`/api/inbox/threads/${threadId}/ai/draft`), request));
   }
+
+  /** Author-only preview for replies and new mail. */
+  ownText(text: string, to: string, style: string | null): Promise<{text:string; truncated:boolean}> {
+    const endpoint = style ? 'rewrite-text' : 'translate-text';
+    return firstValueFrom(this.http.post<{text:string; truncated:boolean}>(api('/api/inbox/ai/' + endpoint),
+      style ? { text, to, style } : { text, to }));
+  }
 }

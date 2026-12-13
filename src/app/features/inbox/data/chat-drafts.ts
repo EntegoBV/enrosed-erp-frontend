@@ -4,6 +4,7 @@ import type { ChatKey, ChatSubject } from '../../../core/api/chat-api';
 
 /** What Claude's translation or concept replaced, kept one tap away above the text field. */
 export interface ComposerAside {
+  revision?: string;
   label: string;
   text: string;
   /** The text that goes back into the field; null when there is nothing to put back. */
