@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, effect, inject, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MailLayout } from '../mail-layout';
@@ -98,6 +98,23 @@ export class MailNav {
   readonly store = inject(MailStore);
   /** The place the address stands in. */
   readonly active = input<MailPlace['id']>('inbox');
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    // The safe top of the rail depends on iOS, Safari and the keyboard. Use
+    // the space it actually got, even in a standalone home-screen window.
+    effect(onCleanup => {
+      if (!this.layout.landscapeRail() || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(([entry]) => {
+        if (entry) this.layout.railRoom.set(entry.contentRect.height >= 580);
+      });
+      observer.observe(host);
+      onCleanup(() => {
+        observer.disconnect();
+        this.layout.railRoom.set(false);
+      });
+    });
+  }
 
   private readonly places = computed(() => this.store.places());
   readonly main = computed(() => this.places().filter((place) => place.id !== 'settings'));
