@@ -42,6 +42,17 @@
         </span>
       </button>
       <span class="mt-head__tools">
+        @if (layout.deskControls()) {
+          <button class="mu-disc mt-focus" type="button" aria-keyshortcuts="F" [attr.aria-pressed]="layout.readingMode()"
+                  [attr.aria-label]="layout.readingMode() ? 'Berichtenlijst tonen' : 'Leesstand'"
+                  [title]="layout.readingMode() ? 'Berichtenlijst tonen (F)' : 'Leesstand (F)'"
+                  (click)="layout.readingMode.set(!layout.readingMode())">
+            <svg class="mi" viewBox="0 0 24 24" aria-hidden="true">
+              @if (layout.readingMode()) { <path d="M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6"/> }
+              @else { <path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6"/> }
+            </svg>
+          </button>
+        }
         @if (desk && nextName(); as name) {
           <button type="button" class="mu-disc mt-next-unread" aria-label="Volgende ongelezen chat" aria-keyshortcuts="N"
                   [attr.title]="'Volgende ongelezen chat · ' + name + ' (N)'" [disabled]="!open || busy()" (click)="advance.emit()">

@@ -3,7 +3,7 @@ import { CATEGORIES, badge, categories, categoryKeys, nextUnreadChat, type Categ
 import { chatTime } from './ui/mail-kit';
 import { HiddenSenders } from './data/hidden-senders';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, HostListener, TemplateRef, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
@@ -155,6 +155,20 @@ export class InboxPage {
   readonly cardRef = viewChild<CrmCard>('relationCard');
   /** The list (one instance in every layout: its scroll, its search and its rows survive a turn). */
   readonly listView = viewChild(ChatList);
+  private readonly folderTemplate = viewChild<TemplateRef<unknown>>('folderTemplate');
+  readonly focusReader = computed(() => this.layout.deskControls() && this.layout.readingMode() && !!this.chatKey() && !this.cardOpen());
+  readonly folderViews = computed<QuickView[]>(() => {
+    const info = this.store.summary();
+    const counts = info?.counts?.people;
+    return [
+      {id:'inbox',label:'Postvak',icon:'mail',count:counts?.unread ?? info?.unreadChats},
+      {id:'unread',label:'Ongelezen',icon:'chats',filter:'ongelezen',count:counts?.unread ?? info?.unreadChats},
+      {id:'answer',label:'Te beantwoorden',icon:'reply',filter:'beantwoorden',count:counts?.toAnswer ?? info?.toAnswer},
+      {id:'stars',label:'Met ster',icon:'star',filter:'ster',count:counts?.starred},
+      {id:'notices',label:'Meldingen',icon:'bell',kind:'meldingen',count:info?.unreadNotices},
+      {id:'done',label:'Afgehandeld',icon:'check',filter:'afgehandeld'},
+    ];
+  });
 
   /** The views as chips (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld. */
   readonly shows = CHIP_ORDER.map((id) => SHOWS.find((show) => show.id === id)!);
@@ -569,6 +583,13 @@ export class InboxPage {
   }
 
   constructor() {
+    effect(onCleanup => {
+      const folders = this.folderTemplate();
+      if (!folders || !this.layout.expandedNav()) return;
+      this.layout.desktopFolders.set(folders);
+      onCleanup(() => this.layout.desktopFolders.update(current => current === folders ? null : current));
+    });
+    inject(DestroyRef).onDestroy(() => this.layout.readingMode.set(false));
     effect(() => {
       if (this.searching() || this.find.filesOnly() || this.compact()) this.category.set(null);
     });
@@ -803,6 +824,7 @@ export class InboxPage {
       const index = this.rows().findIndex((row) => row.key === key);
       if (index >= 0) this.lastIndex = index;
     }
+    if (!key) this.layout.readingMode.set(false);
     this.chatKey.set(key);
     this.focusMessage.set(key === null ? null : message);
   }
@@ -1675,6 +1697,9 @@ export class InboxPage {
       if (this.cardOpen()) {
         event.preventDefault();
         this.closeCard();
+      } else if (this.focusReader()) {
+        event.preventDefault();
+        this.layout.readingMode.set(false);
       } else if (this.query()) {
         event.preventDefault();
         this.search('');
@@ -1690,7 +1715,10 @@ export class InboxPage {
     if (row && !keyed && /^[jkeu]$/.test(key)) row.blur();
     const focused = keyed ? row?.getAttribute('data-row') ?? null : null;
     const target = (focused !== null ? this.results().find((entry) => entry.key === focused) : null) ?? this.openRow();
-    if (key === 'n' && !event.repeat && !event.shiftKey && this.nextUnread()) {
+    if (key === 'f' && !event.repeat && this.layout.deskControls() && this.chatKey() && !this.cardOpen() && !this.chatView()?.readerActs()) {
+      event.preventDefault();
+      this.layout.readingMode.update(on => !on);
+    } else if (key === 'n' && !event.repeat && !event.shiftKey && this.nextUnread()) {
       event.preventDefault();
       void this.advanceUnread();
     } else if (key === 'j' || key === 'k') {
@@ -1720,6 +1748,11 @@ export class InboxPage {
       this.store.compose();
     } else if (key === '/') {
       event.preventDefault();
+      if (this.focusReader()) {
+        this.layout.readingMode.set(false);
+        requestAnimationFrame(() => this.listView()?.focusSearch());
+        return;
+      }
       if (!this.beside() && this.chatKey() !== null && !this.cardOpen()) {
         /* One pane with a chat in front (a narrow desk window): the search is the list's, so back to the list first; the
            field takes the cursor once the list is in front (the effect on the open chat). */

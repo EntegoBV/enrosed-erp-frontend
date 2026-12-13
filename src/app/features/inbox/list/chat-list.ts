@@ -381,8 +381,13 @@ export class ChatRows {
     row.classList.add('is-hover');
     const found = this.rowOf(row);
     const group = this.hover().nativeElement;
-    /* At the row's preview lines (where the count stands): the row's own offset plus its second line's. */
-    group.style.top = `${row.getBoundingClientRect().top - this.box.getBoundingClientRect().top + (row.querySelector<HTMLElement>('.ml-bot')?.offsetTop ?? 0)}px`;
+    const bounds = row.getBoundingClientRect();
+    const compact = this.layout.deskControls() && this.layout.compactRows();
+    // In a two-line list the overlay must stop before the next sender. In
+    // preview mode put the actions alongside the first line of the snippet.
+    const inset = compact ? 1 : row.querySelector<HTMLElement>('.ml-bot')?.offsetTop ?? 0;
+    group.style.top = `${bounds.top - this.box.getBoundingClientRect().top + inset}px`;
+    group.style.height = `${Math.max(28, bounds.height - inset - 1)}px`;
     group.classList.add('is-on');
     group.classList.toggle('is-current', row.classList.contains('is-current'));
     const archived = !!found?.archived;

@@ -87,7 +87,7 @@ app-inbox-page {
   .ml-sign { display:block; margin-top:4px; font-size:13px; }
   .ml-sign-text { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--em-c-muted); font:var(--ml-f-cap); padding:8px 0 18px; }
   .ml-zero { padding:20px; font:var(--ml-f-sub); color:var(--em-c-muted); text-align:center; }
-  .ml-chipbar { display:flex; align-items:center; }
+  .ml-chipbar:not(.ml-chipbar--desk) { display:flex; align-items:center; }
   .ml-chips.mu-chips { min-width:0; flex:1; }
   .ml-categories .mi { width:16px; height:16px; }
   .ml-start-pick { flex:none; display:grid; place-items:center; height:44px; width:44px; padding:0; cursor:pointer;

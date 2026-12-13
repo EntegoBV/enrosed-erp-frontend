@@ -42,8 +42,8 @@ export interface MailFrameReport {
  * (382) is never compact. The state's other inputs are widths, which a keyboard does not change.
  * The open Duo upright is the stack (ux2, 2026-12-10, Emre: two panes of 288 and 381 were cramped): one pane at a
  * time, like a phone.
- * Derived: `panes` (2 for desk-wide, desk, laptop, duo-side, duo-up), `drawer` (beside on desk-wide and desk, over on
- * laptop, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter verstuurt"
+ * Derived: `panes` (2 for desk-wide, desk, laptop, duo-side, duo-up), `drawer` (beside on desk-wide and desk with a rail,
+ * over on smaller desktops and laptops, push elsewhere), `pointer` ((hover: hover) and (pointer: fine): hover chevrons, right-click, "Enter verstuurt"
  * when switched on).
  * Columns come from the state; manners from `pointer`: a narrow desk window is the stack with pointer manners.
  *
@@ -64,6 +64,7 @@ export class MailLayout {
   private readonly wide = this.media('(min-width: 1440px)');
   private readonly mid = this.media('(min-width: 1280px)');
   private readonly narrow = this.media('(min-width: 900px)');
+  private readonly sidebarRoom = this.media('(min-width: 1100px)');
   private readonly upright = this.media('(hover: none) and (min-width: 640px) and (max-width: 1023.98px) and (orientation: portrait)');
   private readonly low = this.media('(hover: none) and (orientation: landscape) and (max-height: 499.98px) and (min-width: 540px)');
   private readonly fine = this.media('(hover: hover) and (pointer: fine)');
@@ -88,7 +89,10 @@ export class MailLayout {
   readonly panes: Signal<1 | 2> = computed(() => (TWO_PANES.has(this.state()) ? 2 : 1));
   readonly drawer: Signal<MailDrawerMode> = computed(() => {
     const state = this.state();
-    return state === 'desk-wide' || state === 'desk' ? 'beside' : state === 'laptop' ? 'over' : 'push';
+    // An open folder column takes another 126–150 px. Keep a legible
+    // message column when inspecting the contact on a smaller desktop.
+    if (state === 'desk-wide' || (state === 'desk' && !this.expandedNav())) return 'beside';
+    return state === 'desk' || state === 'laptop' ? 'over' : 'push';
   });
   /** A mouse or a trackpad: hover chevrons, right-click menus, "Enter verstuurt" (MailPrefs, off by default). */
   readonly pointer: Signal<boolean> = this.fine;
@@ -110,6 +114,39 @@ export class MailLayout {
   readonly hybridActions = computed(() => this.canvas.hybrid() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
   readonly readerActions = signal<TemplateRef<unknown> | null>(null);
   readonly inboxActions = signal<TemplateRef<unknown> | null>(null);
+
+  // The desktop controls stay off the Duo, even when it is open or has a keyboard.
+  readonly deskControls = computed(() => this.pointer() && !this.hosted &&
+    ['desk-wide','desk','laptop'].includes(this.state()));
+  readonly canExpandNav = computed(() => this.deskControls() && this.sidebarRoom());
+  private readonly navChoice = signal(this.saved('pane'));
+  readonly expandedNav = computed(() => this.canExpandNav() && (this.navChoice() ?? this.mid()));
+  readonly compactRows = signal(this.saved('density') ?? false);
+  readonly readingMode = signal(false);
+  readonly desktopFolders = signal<TemplateRef<unknown> | null>(null);
+
+  toggleNav(): void {
+    const next = !this.expandedNav();
+    this.navChoice.set(next);
+    this.save('pane',next);
+  }
+
+  toggleRows(): void {
+    this.compactRows.update(value => !value);
+    this.save('density',this.compactRows());
+  }
+
+  private saved(key:string): boolean | null {
+    try {
+      const current = this.doc.defaultView?.localStorage.getItem('enrosed.mail.desktop.' + key);
+      return current === '1' ? true : current === '0' ? false : null;
+    } catch { return null; }
+  }
+
+  private save(key:string, value:boolean): void {
+    try { this.doc.defaultView?.localStorage.setItem('enrosed.mail.desktop.' + key, value ? '1' : '0'); }
+    catch { /* The preference remains usable in this tab. */ }
+  }
 
   /** What the mail frame on screen reports; null while the routed place shows no frame (between two places). */
   private readonly report = signal<MailFrameReport | null>(null);

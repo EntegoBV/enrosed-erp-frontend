@@ -44,8 +44,18 @@
       @if (!meldingen) {
         <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" title="Toon alleen" [class.is-on]="p.narrowed().length > 0"
                 (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
+        @if (layout.deskControls()) {
+          <button class="mu-disc ml-compact-toggle" type="button" aria-label="Compacte lijst" [attr.aria-pressed]="layout.compactRows()"
+                  [title]="layout.compactRows() ? 'Meer ruimte per mail' : 'Compacte lijst'" (click)="layout.toggleRows()">
+            <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/>
+              @if (layout.compactRows()) { <path d="M4 8.5h11m-11 7h11"/> }
+            </svg>
+          </button>
+        }
+        @if (!layout.expandedNav()) {
         <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" title="Nieuw bericht (C)" [disabled]="!p.hasMailbox()"
                 (click)="store.compose()"><app-mail-icon name="compose" /></button>
+        }
       }
     </div>
     <ng-container *ngTemplateOutlet="searchBox" />
@@ -115,7 +125,7 @@
     @if (meldingen) { {{ p.heading() }} }
     @else {
       <button class="ml-quick" type="button" aria-haspopup="menu" aria-label="Snel naar" title="Snel naar (⌘/Ctrl + K)" (click)="p.quickMenu($event)">
-        <span>{{ p.heading() }}</span><app-mail-icon name="down" [size]="16" />
+        <span>{{ layout.expandedNav() ? (p.show() === 'ALL' ? 'Postvak' : p.viewWord()) : p.heading() }}</span><app-mail-icon name="down" [size]="16" />
       </button>
     }
   </h1>
@@ -178,6 +188,7 @@
         }
         <button type="button" aria-haspopup="menu" class="mu-chip ml-categories" aria-label="Categorieën" title="Categorieën" (click)="p.categoryMenu($event)">
           <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>
+          @if (layout.expandedNav()) { Categorieën }
           <app-mail-icon name="down" [size]="13" />
         </button>
         @if (p.show() !== 'ALL' || p.narrowed().length) {
@@ -187,9 +198,11 @@
           <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
         }
-        @for (option of p.chipShows(); track option.id) {
-          <a class="mu-chip" data-view (click)="option.id === 'ALL' && p.setCategory(null)" [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
-             [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
+        @if (!layout.expandedNav() || meldingen) {
+          @for (option of p.chipShows(); track option.id) {
+            <a class="mu-chip" data-view (click)="option.id === 'ALL' && p.setCategory(null)" [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
+               [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
+          }
         }
         @if (find.files() && !meldingen) {
           <!-- Fix round (F8): straight into the files, without typing first: the newest files of every chat. -->
@@ -206,7 +219,7 @@
       }
     </div>
   }
-  @if (p.pinned() && !filesOnly && !p.category() && !select.on()) {
+  @if (p.pinned() && !filesOnly && !p.category() && !select.on() && !layout.expandedNav()) {
     <!-- Meldingen: automatic senders, newsletters, our own system mail. A screen of its own, pushed (back 'Chats'). -->
     @let unread = store.unreadNotices();
     <a class="ml-row ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }" queryParamsHandling="merge"

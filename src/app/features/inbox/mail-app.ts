@@ -62,6 +62,8 @@ const THEME_PAGE = '#f9f7f8';
     '[attr.data-hosted]': "layout.hosted ? '' : null",
     '[attr.data-nav]': 'layout.nav()',
     '[class.mail--desk]': 'desktop.active()',
+    '[class.mail--expanded]': 'layout.expandedNav()',
+    '[class.mail--compact-list]': 'layout.deskControls() && layout.compactRows()',
     '[class.mail--plain]': "prefs.wallpaper() === 'plain'",
     '[attr.data-unsaved]': "drafts.unsaved() ? '' : null",
     '[attr.data-status]': 'status()',
@@ -82,7 +84,7 @@ const THEME_PAGE = '#f9f7f8';
     }
     <app-mail-overlays />
   `,
-  styleUrls: ['./ui/styles/mail-tokens.scss', './ui/styles/mail-frame.scss', './ui/styles/mail-kit.scss', './ui/styles/mail-overlay.scss'],
+  styleUrls: ['./ui/styles/mail-tokens.scss', './ui/styles/mail-frame.scss', './ui/styles/mail-kit.scss', './ui/styles/mail-overlay.scss', './ui/styles/mail-desktop.scss'],
 })
 export class MailApp {
   readonly desktop = inject(DesktopViewport);
