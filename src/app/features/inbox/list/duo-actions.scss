@@ -96,3 +96,29 @@ app-mail-nav .mn__inbox-tools { display:none; }
     }
   }
 }
+
+/* Match the open iPhone Duo. The group is part of the existing right rail
+   or sits at the trailing edge of the header in a shorter viewport. */
+app-mail-app .mt-duo-tools {
+  display:flex; flex:none; align-items:center; margin-left:auto; position:relative; isolation:isolate;
+  &::before { content:""; position:absolute; inset:4px 0; border-radius:24px; z-index:-1;
+    background:color-mix(in srgb,var(--em-c-ink) 6%,var(--em-c-surface)); }
+  button { display:grid;place-items:center; width:44px;height:44px; padding:0;
+    border:none;border-radius:22px;color:var(--em-c-accent-deep);background:transparent;cursor:pointer; }
+  button:focus-visible { outline:2px solid currentColor;outline-offset:-3px; }
+  button:disabled { opacity:.48; }
+  button:active,button[aria-pressed=true] { background:var(--em-c-accent-soft); }
+}
+app-mail-app .mt-head .mt-duo-tools .mt-duo-exit { order:1; }
+:root app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn:has(> .mt-duo-tools) {
+  --mn-cell:48px;
+  > .mt-duo-tools { order:-1;flex-direction:column;gap:6px;margin:0 auto 4px;
+    &::before { inset:0; }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  app-mail-app .mt-duo-tools button {
+    transition:background .15s,transform .15s;
+    &:active { transform:scale(.94); }
+  }
+}

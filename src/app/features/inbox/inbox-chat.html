@@ -10,11 +10,8 @@
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug naar postvak" title="Terug naar postvak" (click)="closed.emit()">
         <app-mail-icon name="back" [size]="20" />
       </button>
-    } @else if (onePane() && !hybridChat()) {
+    } @else if (onePane() && !hybridChat() && !layout.openDuo()) {
       <button class="mu-disc mt-head__back" type="button" aria-label="Terug" title="Terug" (click)="back.emit()"><app-mail-icon name="back" [size]="24" /></button>
-    } @else if (layout.state() === 'duo-side' && !layout.hosted && !finding()) {
-      <button class="mu-disc mt-head__back" type="button" aria-label="Terug naar de chatlijst"
-              title="Terug naar de chatlijst" (click)="closed.emit()"><app-mail-icon name="back" [size]="22" /></button>
     }
     @if (finding()) {
       <!-- Zoek in chat (4.15): the header is the search; up goes to older hits, Enter too; Esc or the cross closes. -->
@@ -67,7 +64,7 @@
           <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Bijlagen in chat" title="Bijlagen in chat"
                   (click)="filesOpen.set(true)"><app-mail-icon name="clip" /></button>
         }
-        @if (!hybridChat() && findable() && open?.subjects?.length) {
+        @if (!hybridChat() && !layout.openDuo() && findable() && open?.subjects?.length) {
           <!-- ux5 (Emre 2026-12-11): touch too, where the header has room (thread.scss); the "…" keeps its row. -->
           <button class="mu-disc" [class.mt-head__find]="!desk" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
         }
@@ -78,11 +75,14 @@
         @if (desk) {
           <button class="mu-disc" type="button" aria-label="Relatiekaart" title="Relatiekaart" (click)="openCard()"><app-mail-icon name="info" /></button>
         }
-        @if (!hybridChat()) {
+        @if (!hybridChat() && !layout.openDuo()) {
           <button class="mu-disc mt-head__more" type="button" aria-haspopup="menu" aria-label="Meer" title="Meer" [disabled]="!open"
                   (click)="openMenu($any($event.currentTarget))"><app-mail-icon name="more" /></button>
         }
       </span>
+    }
+    @if (layout.openDuo() && !layout.chatActionsInRail() && !finding()) {
+      <ng-container [ngTemplateOutlet]="duoTools" />
     }
   </header>
   @if (hybridChat() && !readerMail() && !gallery()) {
@@ -406,7 +406,28 @@
     </div>
   </div>
 
+  <!-- A single set of controls. Only its outlet moves when Safari or the
+       keyboard leaves too little room for the vertical group. -->
+  <ng-template #duoTools>
+    <div class="mt-duo-tools" role="group" aria-label="Gespreksacties">
+      <button type="button" class="mt-duo-exit" aria-label="Terug naar de chatlijst"
+              title="Gesprek sluiten" (click)="onePane() ? back.emit() : closed.emit()">
+        <app-mail-icon name="close" [size]="20" />
+      </button>
+      @if (findable() && open?.subjects?.length) {
+        <button type="button" aria-label="Zoek in chat" title="Zoek in chat" [attr.aria-pressed]="finding()"
+                (click)="finding() ? closeFind() : openFind()">
+          <app-mail-icon name="search" [size]="20" />
+        </button>
+      }
+      <button class="mt-head__more" type="button" aria-label="Meer" title="Meer" aria-haspopup="menu" [disabled]="!open"
+              (click)="openMenu($any($event.currentTarget))">
+        <app-mail-icon name="more" [size]="20" />
+      </button>
+    </div>
+  </ng-template>
   <ng-template #railActions>
+    @if (layout.chatActionsInRail()) { <ng-container [ngTemplateOutlet]="duoTools" /> }
     @if (far() || unseen()) {
       <button class="mt-jump" type="button" aria-label="Naar het nieuwste bericht" title="Naar het nieuwste bericht" (click)="toNewest()">
         <app-mail-icon name="down" [size]="20" />@if (unseen()) {<span class="mt-jump__count">{{ unseen() }}</span>}</button>

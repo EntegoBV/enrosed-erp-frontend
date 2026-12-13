@@ -113,6 +113,11 @@ export class MailLayout {
   /** Closed Hybrid in the web app. The native host already supplies its own header actions. */
   readonly hybridActions = computed(() => this.canvas.hybrid() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
   readonly readerActions = signal<TemplateRef<unknown> | null>(null);
+  readonly openDuo = computed(() => this.landscapeRail() ||
+    (this.canvas.pose() === 'up' && !this.hosted && !this.desktop.active()));
+  readonly railRoom = signal(false);
+  readonly chatActionsInRail = computed(() => this.landscapeRail() && this.railRoom()
+    && this.front() === 'main' && this.readerActions() !== null);
   readonly inboxActions = signal<TemplateRef<unknown> | null>(null);
 
   // The desktop controls stay off the Duo, even when it is open or has a keyboard.
