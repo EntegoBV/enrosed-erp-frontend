@@ -489,11 +489,11 @@ export interface PhotoPlaceChange {
     .pp-pill--ok i { background: var(--ok); } .pp-pill--warn i { background: var(--warn); } .pp-pill--danger i { background: var(--danger); }
     :is(a, button).pp-pill { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     :is(a, button).pp-pill:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .pp-chip { display: inline-block; max-width: 100%; padding: 2px 9px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #f1ede9;
+    .pp-chip { display: inline-block; max-width: 100%; padding: 2px 9px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
       color: var(--ink-2); font-size: 11.5px; font-weight: 650; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
     .pp-chip--accent { border-color: var(--rose-line); background: var(--rose-soft); color: var(--rose-dark); }
-    .pp-chip--warn { border-color: #f0dcbc; background: var(--warn-soft); color: #7c450b; }
-    .pp-quiet, .pp-hint, .gl-lib, .pp-field small { color: #6a615b; font-size: 12px; line-height: 1.45; }
+    .pp-chip--warn { border-color: color-mix(in srgb, var(--warn) 32%, transparent); background: var(--warn-soft); color: var(--warn); }
+    .pp-quiet, .pp-hint, .gl-lib, .pp-field small { color: var(--muted); font-size: 12px; line-height: 1.45; }
     .pp-hint app-icon { vertical-align: -2px; }
     .pp-link { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--rose-dark);
       font: inherit; font-size: 12.5px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -513,18 +513,18 @@ export interface PhotoPlaceChange {
     button.place__pic { cursor: zoom-in; }
     .place__pic img { max-width: 100%; max-height: 124px; object-fit: contain; }
     .place__zoom { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line);
-      border-radius: 8px; background: rgb(255 255 255 / 92%); color: var(--ink-2); }
-    .place__pic--none { align-content: center; gap: 4px; border-block-style: dashed; background: var(--surface-2); color: #6a615b; font-size: 12.5px;
+      border-radius: 8px; background: var(--surface); color: var(--ink); }
+    .place__pic--none { align-content: center; gap: 4px; border-block-style: dashed; background: var(--surface-2); color: var(--muted); font-size: 12.5px;
       line-height: 1.35; text-align: center; }
     .place__meta { display: grid; align-content: start; justify-items: start; gap: 5px; min-width: 0; padding: 9px 12px 0; }
     .place .pp-chip { white-space: normal; }
     .place__cap, .place__why, .place__same { color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
     /* On a phone the caption stays for screen readers only. */
     .place__cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .place__why { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 8px; color: #5e3608; }
+    .place__why { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 8px; color: var(--warn); }
     .place__why img { width: 40px; height: 40px; border: 1px solid #e6cfa9; border-radius: 8px; background: #fff; object-fit: contain; }
     .place__why span:only-child { grid-column: 1 / -1; }
-    .place__why b { color: #4a2a05; }
+    .place__why b { color: var(--ink); }
     .place__done { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; color: var(--rose-dark); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
     .pp-long { display: none; }
     .place__act { display: grid; gap: 6px; padding: 10px 12px 12px; }
@@ -542,11 +542,11 @@ export interface PhotoPlaceChange {
     .pl-links { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; }
 
     .notes, .pp-series { display: grid; gap: 8px; }
-    .note { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid #f0dcbc;
-      border-radius: 14px; background: var(--warn-soft); color: #5e3608; font-size: 12.5px; line-height: 1.45; }
+    .note { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+      border-radius: 14px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; line-height: 1.45; }
     .note img { width: 48px; height: 48px; border: 1px solid #e6cfa9; border-radius: 10px; background: #fff; object-fit: cover; }
-    .note b { color: #4a2a05; }
-    .note .btn { grid-column: 2; justify-self: start; min-height: 44px; background: #fff; }
+    .note b { color: var(--ink); }
+    .note .btn { grid-column: 2; justify-self: start; min-height: 44px; background: var(--surface); color: var(--ink); }
 
     .sr { border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
     .sr > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px;
@@ -567,7 +567,7 @@ export interface PhotoPlaceChange {
     .sr-row:last-child { border-bottom: 0; border-radius: 0 0 15px 15px; }
     .sr-row > img, .sr-row__none { grid-row: 1 / 3; width: 64px; height: 64px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff;
       object-fit: contain; }
-    .sr-row__none { display: grid; place-items: center; border-style: dashed; background: var(--surface-2); color: #6a615b; }
+    .sr-row__none { display: grid; place-items: center; border-style: dashed; background: var(--surface-2); color: var(--muted); }
     .sr-row__body { display: grid; justify-items: start; gap: 3px; min-width: 0; }
     .sr-row__body b { font-size: 13.5px; line-height: 1.3; }
     .sr-row__body > span:not(.pp-chip) { color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
@@ -593,19 +593,19 @@ export interface PhotoPlaceChange {
     .gl-tile__pic img { max-width: 100%; max-height: 120px; object-fit: contain; }
     .gl-tile__foot { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px 5px; min-width: 0; min-height: 52px; padding: 8px 10px;
       color: var(--ink-2); font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
-    .gl-tile__foot--quiet { color: #6a615b; }
+    .gl-tile__foot--quiet { color: var(--muted); }
     .gl-tile__also { flex-basis: 100%; }
     .gl-tile--order { cursor: default; }
     .gl-tile--dragging { opacity: .45; }
     .gl-tile--drop { border-color: var(--rose); box-shadow: 0 0 0 2px var(--rose); }
     .pp-pos { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; min-width: 24px; height: 24px; padding-inline: 6px;
-      border-radius: 999px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 800; }
+      border-radius: 999px; background: var(--ink); color: var(--surface); font-size: 11.5px; font-weight: 800; }
     .pp-handle { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
       border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink-2); cursor: grab; touch-action: none; }
     .pp-handle:active { cursor: grabbing; }
     .gl-group { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 4px 0 -4px; color: var(--ink-2); font-size: 12.5px; font-weight: 750; }
     .gl-group b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .gl-group span { color: #6a615b; font-weight: 600; }
+    .gl-group span { color: var(--muted); font-weight: 600; }
     .gl-dup { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line);
       border-radius: 14px; background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
     .gl-dup img { width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; object-fit: contain; }
@@ -632,7 +632,7 @@ export interface PhotoPlaceChange {
     .pp-previews img { width: 72px; height: 72px; border: 1px solid var(--line); border-radius: 12px; background: #fff; object-fit: contain; }
     .pp-previews span { display: grid; min-width: 0; }
     .pp-previews b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pp-previews small { color: #6a615b; font-size: 12px; }
+    .pp-previews small { color: var(--muted); font-size: 12px; }
     .pp-field { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
     .pp-field :is(h4, legend) { padding: 0; font-size: 14px; font-weight: 700; }
     .pp-field legend { margin-bottom: 8px; }
@@ -643,11 +643,22 @@ export interface PhotoPlaceChange {
     .pp-switch.switch-row--on { border-color: var(--rose-line); background: var(--rose-soft); }
     .pp-switch.switch-row--on .switch-row__track { background: var(--rose); }
     .pp-warn, .pp-tip { display: flex; gap: 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
-    .pp-warn { padding: 10px 12px; border: 1px solid #f0dcbc; border-radius: 12px; background: var(--warn-soft); color: #5e3608; }
+    .pp-warn { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
     :is(.pp-warn, .pp-tip) app-icon { flex: none; margin-top: 1px; }
     .pp-progress { color: var(--rose-dark); font-size: 13px; font-weight: 650; }
     .pp-foot { display: contents; }
 
+    @container pp (max-width: 345px) {
+      .places { gap: 6px; }
+      .place:not(.place--docs) { grid-template-columns: minmax(0, 1fr); }
+      .place__pic, .place__act { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+      .place__name, .place__meta, .place__act { padding-inline: 7px; }
+      .place__name { gap: 4px; font-size: 13px; }
+      .place--docs { grid-template-columns: 32% minmax(0, 1fr); }
+      .place__act .btn, .place .pp-chip { padding-inline: 5px; overflow-wrap: anywhere; }
+      .place__why { grid-template-columns: minmax(0, 1fr); }
+      .place__pic img { min-width: 0; }
+    }
     @container pp (min-width: 700px) {
       .places { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
       .place__name { padding: 10px 14px 8px; font-size: 15px; }

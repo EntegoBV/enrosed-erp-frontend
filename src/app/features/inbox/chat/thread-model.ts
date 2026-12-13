@@ -13,8 +13,8 @@ import { closingOf, greetingEnd, joinedSignOff, mailParts } from '../mail-words'
  */
 
 /**
- * A stretch of text: words, or a link; `soft` words (a mail's greeting and sign-off) are drawn in the bubble's muted ink,
- * `keep` words (the name joined to a closing) never break inside.
+ * A stretch of text or a link. The clamp uses `soft` to identify a sign-off. The name following a short closing
+ * stays together (`keep`) when there is room. All plain text uses the same ink.
  */
 export interface TextPart { text: string; url: string | null; soft?: boolean; keep?: boolean }
 /** One paragraph of a bubble (paragraphs stand 6 px apart; a single line break stays a line break). */
@@ -182,7 +182,7 @@ export interface ThreadInput {
    * server's thumbnails and a picture refused for good (a refused one becomes a tile). Without it: png, jpeg, gif, webp.
    */
   pictured?: (file: InboxAttachment) => boolean;
-  /** Our mailboxes' signatures, each on one line (the list's): soft under our own words, left out of a mail that only carries files. */
+  /** Our mailboxes' signatures, each on one line (the list's): recognised under our own words, left out of a mail that only carries files. */
   signatures?: readonly string[];
   /**
    * UX round (point 5): the signature an open send will carry (its mailbox's, signature FULL), as written: its closing
@@ -240,15 +240,14 @@ const SHAPED = new Map<string, Paragraph[]>();
 
 /**
  * A bubble's paragraphs (the review's EE-7, so a mail reads like a message): the greeting that is the whole first line,
- * the sign-off at the end and our own mailbox signature under it (`own`: where it starts) are `soft` parts (the bubble's
- * muted ink); the greeting sits tight above the words (no paragraph gap); a closing with a short name stands on one line
+ * the sign-off at the end and our own mailbox signature under it (`own`: where it starts) are marked for the clamp.
+ * The greeting sits tight above the words (no paragraph gap). A closing with a short name stands on one line
  * ("Groeten, Griet") and the name is kept whole (`keep`: CSS, the text keeps its plain spaces for copy and search).
  * mail-words.ts reads them with the list's own detectors; a text without them, or of nothing else, is drawn as it is.
  * Copy and labels keep the text as written.
  * UX round (point 5): for OUR mail (`closing` given, null included) the mailbox signature under the words is not drawn;
  * only its closing (closingOf: "Met vriendelijke groet, Emre", at most three lines, never the company block) ends the
- * bubble, when the words do not end with a sign-off of their own. The parts stay marked soft (the clamp's whole() rule
- * reads them); our bubble draws them in its normal ink (bubble.scss).
+ * bubble, when the words do not end with a sign-off of their own. The clamp's whole() rule still reads the markers.
  */
 export function bubbleParagraphs(text: string, names: readonly (string | null | undefined)[], own = -1, closing?: string | null): Paragraph[] {
   const key = `${own}\u0002${closing === undefined ? '\u0004' : closing ?? ''}\u0003${names.join('\u0001')}\u0000${text}`;
@@ -731,7 +730,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     /* Our mailbox's signature under our own words is soft too; a mail of files with only that signature shows no words. */
     const own = side === 'ours' && dutch === null ? signatureAt(words.text, input.signatures ?? []) : -1;
     const filesOnly = own === 0 && (files.length > 0 || photos.length > 0 || !!doc);
-    /* The text it shows (the Dutch reading too) with its greeting and sign-off muted; copy and the label keep the text whole. */
+    /* The greeting and sign-off markers also apply to translations. Copy and the label keep the text whole. */
     /* Ours (UX round, point 5): the closing of the signature it carried (the server's signatureText, else the one found
        under the words) ends the bubble; the company block does not. */
     const closing = side === 'ours' ? closingOf(typeof mail.signatureText === 'string' ? mail.signatureText : own > 0 ? words.text.slice(own) : null) : undefined;

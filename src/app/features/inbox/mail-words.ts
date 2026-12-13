@@ -1,8 +1,7 @@
 /*
  * A mail's own words, read the same way everywhere (round 9): the greeting before them and the sign-off after them.
- * The list's previews take both off (list/list-model.ts); a bubble draws them in its muted ink (chat/thread-model.ts).
- * UX round (point 5): only for THEIR mail. Our own mail keeps its greeting and closing in the list, and our bubbles
- * draw them in the normal ink.
+ * Incoming list previews omit these parts (list/list-model.ts). Our own mail keeps them in the list.
+ * Bubbles keep them in the normal text colour and use the sign-off marker for the "Lees meer" cutoff.
  * One set of detectors for both, in the languages they know: Dutch, English, French, German, Spanish, Italian,
  * Portuguese, Turkish, Polish, Greek and Chinese. Pure: no Angular, no DOM. Lives in the /mail page's lazy chunk.
  */
@@ -190,7 +189,7 @@ export interface MailParts {
 }
 
 /**
- * A bubble's greeting and sign-off (the review's EE-7: drawn muted, so a mail reads like a message). The greeting counts
+ * A bubble's greeting and sign-off. The greeting counts
  * only as the WHOLE first line, before a blank line or a line that starts a sentence: one that runs on into a sentence on
  * its line stays the writer's ("Dag Anna, dank je."). The sign-off is whole lines at the end (`signOffLines`), else the
  * list's after the last sentence (`signOffAt`). Null when the text has neither, and when taking them apart would leave

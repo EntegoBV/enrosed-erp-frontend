@@ -100,8 +100,8 @@ import { signedEur } from '../../shared/signed-eur';
   styles: `
     :host{display:block;min-width:0}
     /* No overflow on the card: a clipping card would be the head's sticky box (the subbar fix). */
-    .vv-card{container:vv/inline-size}
-    .vv-card .wk-thead{border-radius:15px 15px 0 0}
+    .vv-card{container:vv/inline-size;border-radius:var(--r)}
+    .vv-card .wk-thead{border-radius:calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0}
     .vv-table{--wk-gap:10px;--wk-pad-x:14px;
       --wk-cols:16px 118px minmax(112px,140px) minmax(0,1fr) 96px 120px 16px}
     .vv-mid,.vv-wide{display:none!important}
@@ -131,6 +131,9 @@ import { signedEur } from '../../shared/signed-eur';
     .vv-date{font-size:13px;font-weight:650;white-space:nowrap}
     .vv-open{max-width:100%;min-height:0;padding:0;overflow:hidden;border:0;background:none;color:var(--ink);font:inherit;font-size:13.5px;font-weight:650;text-align:left;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
     .vv-open:focus-visible{outline:2px solid var(--rose-dark);outline-offset:2px;border-radius:4px}
+    .vv-table :is(.wk-th,.vv-cell):focus-within{overflow:visible}
+    .wk-check:is(:checked,:indeterminate){background-color:var(--brand)}
+    .wk-check:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
     .vv-products{max-width:100%;overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
     .vv-sub{max-width:100%;overflow:hidden;color:var(--muted);font-size:11.5px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
     .vv-cell .wk-pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -138,7 +141,7 @@ import { signedEur } from '../../shared/signed-eur';
     .is-void .vv-open,.is-void .vv-total,.is-void .vv-products{color:var(--muted);text-decoration:line-through}
     .vv-expand{border-bottom:1px solid var(--line)}
     .vv-expand__cell{min-width:0}
-    .vv-sum{min-height:46px;border-radius:0 0 15px 15px;border-bottom:0}
+    .vv-sum{min-height:46px;border-radius:0 0 calc(var(--r) - 1px) calc(var(--r) - 1px);border-bottom:0}
     .vv-sum__label{font-size:13px}
     @keyframes vv-flash{from{background:var(--rose-soft)}to{background:var(--surface)}}
     .is-flash{animation:vv-flash 2.4s ease-out}

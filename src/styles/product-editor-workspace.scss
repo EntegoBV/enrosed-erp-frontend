@@ -423,6 +423,44 @@
 }
 
 @keyframes product-section-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+/* The editor hides the primary dock. Its sections and commands share one
+   scrollport, constrained by HybridActions to the live keyboard and inset. */
+:root[data-duo-hybrid]:has(#product-editor-workspace) {
+  --product-paper: color-mix(in srgb, var(--bg) 65%, var(--surface));
+  &, body, .shell, .main, .safe-paint--side, #product-editor-workspace { background: var(--product-paper); }
+  #product-editor-workspace {
+    .product-mobile-header::before {
+      background: var(--product-paper);
+      -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    .product-editor-page > .subnav.erp-workspace__nav { display: none; }
+    .product-editor-page > .editor-canvas { scroll-margin-top: calc(var(--product-header-h) + 8px); }
+    .content.product-editor-page { padding-bottom: calc(var(--safe-b) + 24px); }
+    .product-mobile-photo > span { background: var(--action); }
+    app-hybrid-actions { --hybrid-above: 14px; }
+    .product-mobile-tabs {
+      flex: none; width: 44px; height: auto; padding: 0; grid-template-columns: 1fr;
+      border-radius: 20px; background: var(--surface); box-shadow: var(--glass-highlight), var(--sh-1);
+      button { min-height: 44px; font-size: 10px; gap: 1px; border-radius: 18px; }
+      button:focus-visible { outline-offset: -3px; outline-color: currentColor; }
+      button:not(.is-active) > app-icon { color: color-mix(in srgb, var(--section-tone, var(--ink-2)) 55%, var(--ink)); }
+      button.is-active { color: var(--surface); background: var(--ink); }
+      button.is-active > app-icon { color: inherit; }
+    }
+    .product-section-sheet {
+      h3 { margin: 12px 12px 4px; color: var(--muted); font-size: 13px; }
+      .desk-action { color: var(--ink); overflow-wrap: anywhere; }
+      .desk-action > app-icon { flex: none; }
+      .desk-action[aria-pressed=true] { color: var(--rose-dark); background: var(--rose-soft); }
+      .desk-action--danger { color: var(--danger); }
+      .desk-action:disabled { opacity: .58; }
+      .desk-action:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    }
+  }
+  /* Six 44 pt targets fit in 276 pt. In a shorter keyboard viewport
+     the same rail can still scroll without moving the editor. */
+  &[data-hybrid-strip] #product-editor-workspace app-hybrid-actions .commands { gap: 4px; padding-block: 2px; }
+}
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) { body:has(app-product-editor) .tabbar { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   #product-editor-workspace .editor-section { animation: none; }

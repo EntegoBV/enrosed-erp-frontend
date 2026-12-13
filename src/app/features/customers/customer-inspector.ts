@@ -1,21 +1,28 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { countryName } from '../../core/api/geo';
 import { Customer } from '../../core/api/models';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { Icon } from '../../shared/icon';
 import { crmStatusLabel, customerSince } from './customer-form';
 
 @Component({
   selector: 'app-customer-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, CustomerPicker],
   styleUrl: './customer-inspector.scss',
   template: `
     @let account = customer();
-    <section class="inspector" aria-label="Klantgegevens">
+    <section class="inspector" [class.compact]="!!choices()" aria-label="Klantgegevens">
       <header class="identity">
         <span class="avatar" aria-hidden="true">{{ account.company.trim().slice(0, 1).toUpperCase() }}</span>
         <div>
-          <h2>{{ account.company }}</h2>
+          <h2 [class.sr-only]="canSwitch()">{{ account.company }}</h2>
+          @if (canSwitch()) {
+            <!-- Jump by country, VAT or e-mail inside the current results.
+                 This changes only the preview, never the active filters. -->
+            <app-customer-picker label="Klant bekijken" [customers]="choices() ?? []" [value]="account.id"
+                                 [selectedLabel]="account.company" (changed)="picked.emit($event)" />
+          }
           @if (account.contact) { <p>{{ account.contact }}</p> }
         </div>
       </header>
@@ -57,6 +64,9 @@ import { crmStatusLabel, customerSince } from './customer-form';
 })
 export class CustomerInspector {
   readonly customer = input.required<Customer>();
+  readonly choices = input<readonly Customer[] | null>(null);
+  protected readonly canSwitch = computed(() => (this.choices()?.length ?? 0) > 1);
+  readonly picked = output<number>();
   readonly showEdit = input(true);
   readonly edit = output<void>();
   readonly crmStatusLabel = crmStatusLabel;

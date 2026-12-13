@@ -213,26 +213,89 @@
 
 .mpo-document button app-icon { display: none; }
 @media screen {
-  /* Use the physical pane boundary when WebKit exposes it. On a continuous
-     Duo display the shared canvas already knows the fold. The reading pane
-     uses its full height, including the space previously lost to the dock. */
+  /* The order keeps its original window scroll and tab sentinel. Only the
+     action group uses the right lane. On a continuous screen, preserve at
+     least 380px for the five tabs and the financial rows. */
+  :root[data-duo-open='side']:not([data-host]):has(app-purchase-view .mpo-panes) {
+    scroll-padding-block: calc(var(--safe-t) + 70px) calc(var(--safe-b) + 14px);
+  }
   :root[data-duo-open='side']:not([data-host]) app-purchase-view .mpo-phone--view {
-    --order-fold-start: env(viewport-segment-right 0 0, var(--hinge-x));
-    --order-fold-end: env(viewport-segment-left 1 0, var(--hinge-x));
-    --po-col: calc(var(--order-fold-end) - var(--safe-l));
-    --order-left: calc(var(--order-fold-start) - var(--safe-l));
-    --order-foot: 0px;
-    &:has(.mpo-dock > button) { --order-foot: 72px; }
+    --order-rail-space: 78px;
+    --order-room: calc(100vw - var(--safe-l) - var(--safe-r) - var(--order-rail-space));
+    --order-left: max(274px, min(392px, calc(var(--order-room) * .42), calc(var(--order-room) - 380px)));
+    --po-col: var(--order-left);
+    --duo-bar-t: var(--safe-t);
+    --mpo-tabs-h: 66px;
+    --ios-inset: 10px;
+    padding: var(--safe-t) var(--order-rail-space) 0 0;
+    max-width: none;
+    @media (horizontal-viewport-segments: 2) {
+      --order-left: calc(env(viewport-segment-right 0 0) - var(--safe-l));
+      --po-col: calc(env(viewport-segment-left 1 0) - var(--safe-l));
+    }
+
+    .ios-nav { display: none; }
+    .mpo-view-tools { display: contents; }
+    .mpo-view-tools app-hybrid-actions {
+      --hybrid-width: 68px;
+      --hybrid-right: calc(var(--safe-r) + 5px);
+      --hybrid-below: 10px;
+      --hybrid-bottom: 14px;
+      z-index: 45;
+      &:has(app-context-menu) { z-index: 80; }
+    }
+    &.mpo-in-strip {
+      --order-rail-space: 0px;
+      .mpo-view-tools app-hybrid-actions {
+        --hybrid-start: max(var(--rail-head, 0px), 52lvh);
+        --hybrid-right: calc((var(--safe-r) - var(--hybrid-width)) / 2);
+        --hybrid-bottom: 8px;
+        --rail-gap: 3px;
+        --rail-inset: 1px;
+      }
+    }
+    .mpo-tabs {
+      padding: 8px 8px 4px;
+      &::before { inset: calc(-1 * var(--safe-t)) 0 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .ios-seg { background: var(--surface-2); }
+      .ios-seg::before { background: var(--action); box-shadow: inset 0 0 0 1px var(--rose-line); }
+      .ios-seg__opt { color: var(--ink-2); padding-inline: 1px; }
+      .ios-seg__opt[aria-selected=true] { color: white; font-weight: 720; }
+      .ios-seg__opt:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+      .ios-seg__opt > span { white-space: normal; overflow-wrap: anywhere; }
+    }
     .mpo-summary {
-      margin-inline: 12px;
-      width: calc(var(--order-left) - 24px);
-      max-height: calc(100dvh - var(--duo-bar-t) - var(--safe-b) - var(--order-foot) - 24px);
-      padding: 14px;
+      margin: 8px 6px 12px 12px;
+      width: calc(var(--order-left) - 18px);
+      max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 22px);
+      padding: 12px;
+      scrollbar-width: thin;
+    }
+    .mpo-summary :is(.mpo-summary__title, .mpo-summary__sub, .mpo-summary__route, .mpo-progress__label,
+                     .mpo-progress__date, .mpo-tile__value, .mpo-tile__sub, .mpo-tile__label) {
+      display: block; white-space: normal; overflow-wrap: anywhere; overflow: visible;
     }
     .mpo-summary__title { font-size: 19px; }
+    .mpo-summary .mpo-figures {
+      margin: 12px 0 0;
+      border-radius: 0;
+      border-top: 1px solid var(--line);
+      > div { grid-template-columns: minmax(0, 1fr); padding: 9px 6px; }
+      > div:first-child, .mpo-fillrow { padding-left: 0; }
+      > div:nth-child(2) { padding-right: 0; padding-left: 10px; }
+      strong, small { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+      strong { font-size: 17px; }
+      small { color: var(--ink-2); }
+      .mpo-fillrow { padding-bottom: 0; padding-right: 0; gap: 4px; }
+      .mpo-fillrow__line { flex-wrap: wrap; }
+      .mpo-fill__state { font-size: 12px; line-height: 1.35; }
+    }
     .mpo-progress { margin: 10px 0; }
+    .mpo-progress__label { font-size: 11px; }
     .mpo-tiles { margin-top: 10px; }
-    .mpo-tile { padding: 10px; }
+    .mpo-tile { padding: 9px; }
+    .mpo-tile__value { font-size: 17px; }
+    .mpo-tile__value--long { font-size: 15px; }
     .mpo-journal {
       margin: 14px 0 0;
       border-top: 1px solid var(--line);
@@ -241,12 +304,17 @@
       h2 { color: var(--ink-2); }
     }
     .mpo-diary { padding: 0; margin: 0; border-radius: 0; box-shadow: none; }
-    .mpo-dock.erp-workspace__mobile-actions {
-      position: fixed; margin: 0; left: var(--safe-l); right: auto;
-      width: var(--order-left); padding-inline: 12px;
-      background: var(--bg); border: none;
-    }
     .mpo-panes { padding-bottom: calc(var(--safe-b) + 10px); }
+    .mpo-pane .ios-figures > div { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+    .mpo-pane .ios-figures strong, .mpo-glance :is(.ios-cell__title, .ios-cell__sub, .ios-cell__value, .mpo-glance__value) {
+      white-space: normal; overflow: visible; overflow-wrap: anywhere;
+    }
+    .mpo-glance .ios-section__head { flex-wrap: wrap; gap: 5px; }
+    .mpo-glance .ios-cell__trail { min-width: 0; max-width: 59%; }
+    .mpo-next .mpo-step-action {
+      margin-top: 10px; min-height: 44px; height: auto; padding: 10px 15px;
+      font-size: 14px; white-space: normal;
+    }
     #purchase-files-section {
       --ios-inset: 8px;
       .ios-section__head { padding-inline: 14px; }

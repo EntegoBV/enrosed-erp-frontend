@@ -7,8 +7,9 @@ import type { CatalogPriceIssue, CatalogPriceOverride } from '../../core/api/cat
 import { CustomerPriceApi, priceBasisRefusal, type CustomerPrice } from '../../core/api/customer-price-api';
 import { messageOf } from '../../core/api/errors';
 import { SalesApi } from '../../core/api/sales-api';
-import type { Category, Product, ProductFamily } from '../../core/api/models';
+import type { Category, Customer, Product, ProductFamily } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { DateField } from '../../shared/date-field';
@@ -311,7 +312,7 @@ interface PriceMenu {
 @Component({
   selector: 'app-catalog-price-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AuthImage, ContextMenu, DateField, DecimalInput, EurPipe, FormsModule, Sheet],
+  imports: [CustomerPicker, AuthImage, ContextMenu, DateField, DecimalInput, EurPipe, FormsModule, Sheet],
   template: `
     <app-sheet title="Prijzen aanpassen" variant="ios" [wide]="desktop.active()" (closed)="requestClose()">
       <div body class="cps" [class.cps--own]="!!customer()" [attr.inert]="busy() ? '' : null">
@@ -342,13 +343,9 @@ interface PriceMenu {
               </button>
             </span>
             <!-- Another customer's active prices as typed prices here, looked over before Toepassen or Bewaren. -->
-            <label class="cps-copy">
-              <span class="sr-only">Prijzen overnemen van een andere klant</span>
-              <select class="select" [disabled]="copying() || !donors()?.length" (change)="copyFrom($any($event.target))">
-                <option value="" selected>{{ copying() ? 'Overnemen…' : donors() === null ? (donorsFailed() ? 'Klanten niet geladen' : 'Klanten laden…') : 'Prijzen van klant…' }}</option>
-                @for (donor of donors() ?? []; track donor.id) { <option [value]="donor.id">{{ donor.name }}</option> }
-              </select>
-            </label>
+            <app-customer-picker class="cps-copy" mode="compact" label="Prijzen overnemen van een andere klant"
+                                 [placeholder]="copying() ? 'Overnemen…' : donors() === null ? (donorsFailed() ? 'Klanten niet geladen' : 'Klanten laden…') : 'Prijzen van klant…'"
+                                 [customers]="donors() ?? []" [disabled]="copying() || !donors()?.length" (changed)="copyFrom($event)" />
             <button class="linklike cps-reset" type="button" [disabled]="!draft().size" (click)="resetAll()">Alles terug</button>
           </div>
         </div>
@@ -598,8 +595,7 @@ interface PriceMenu {
     .cps-pct .input { width: 58px; min-height: 36px; padding: 5px 9px; border-radius: 10px; text-align: right; }
     .cps-pct .btn { min-height: 36px; white-space: nowrap; }
     .cps-reset { min-height: 36px; margin-left: auto; font-size: 13px; }
-    .cps-copy { display: block; min-width: 0; }
-    .cps-copy .select { min-height: 36px; max-width: 220px; padding-top: 4px; padding-bottom: 4px; border-radius: 10px; font-size: 13px; }
+    .cps-copy { min-width: 0; max-width: 220px; }
     .cps-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
     .cps-row { display: grid; align-items: center; column-gap: 10px; row-gap: 1px; min-width: 0; padding: 9px 12px; }
     .cps-row + .cps-row { border-top: 1px solid var(--line); }
@@ -775,7 +771,7 @@ export class CatalogPriceSheet implements OnInit {
   readonly added = signal<ReadonlySet<number>>(new Set());
   readonly forCustomer = computed(() => this.mode() === 'customer');
   /** The other customers whose prices can be taken over; null while they load. */
-  readonly donors = signal<{ id: number; name: string }[] | null>(null);
+  readonly donors = signal<Customer[] | null>(null);
   readonly donorsFailed = signal(false);
   readonly copying = signal(false);
   /** The customer's Geldig tot for every price typed here (customer mode). */
@@ -1010,20 +1006,16 @@ export class CatalogPriceSheet implements OnInit {
     try {
       const own = this.customer()?.id ?? null;
       const customers = await this.sales.customers();
-      this.donors.set(customers
-        .flatMap((customer) => customer.id === null || customer.id === own ? [] : [{ id: customer.id, name: customer.company?.trim() || `Klant #${customer.id}` }])
-        .sort((left, right) => left.name.localeCompare(right.name, 'nl-BE')));
+      this.donors.set(customers.filter(c => c.id !== null && c.id !== own));
     } catch {
       this.donorsFailed.set(true);
     }
   }
 
-  /** The select's choice; it goes back to its prompt right away, so the same customer can be chosen again. */
-  copyFrom(select: HTMLSelectElement): void {
-    const id = Number(select.value);
-    select.value = '';
-    const donor = this.donors()?.find((candidate) => candidate.id === id);
-    if (donor) void this.copy(donor);
+  /** No stored selection, so the same customer can be chosen again. */
+  copyFrom(id: number): void {
+    const donor = this.donors()?.find(candidate => candidate.id === id);
+    if (donor) void this.copy({ id, name: donor.company?.trim() || 'Klant #' + id });
   }
 
   /**

@@ -94,15 +94,14 @@ export type { ReceivedContainer } from './received-containers';
     @if (product(); as product) {
       <!-- The phone product page on the kit's iOS bar, like the phone purchase order: the page root carries
            the bar and every sheet host as direct children (N3), so the shell's push/pop never moves them. -->
-      <div class="ios-page pd-phone" [class.pd-phone--hybrid]="canvas.hybrid()" [class.pd-phone--rail]="railMode() !== null"
-           [class.pd-phone--short]="railMode() === 'short'">
+      <div class="ios-page pd-phone" [class.pd-phone--hybrid]="canvas.hybrid()" [class.pd-phone--rail]="railMode() !== null">
         @if (canvas.closed()) {
           <span #commandSlot class="pph-command-slot" aria-hidden="true"></span>
         }
         <app-ios-nav [title]="product.name" [customLarge]="true" [backLabel]="sideActions() ? null : ''" [backAriaLabel]="'Terug naar ' + backName()" (back)="goBack()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
           @if (sideActions()) {
-            <app-hybrid-actions trail title="Product" [class.pph-pair]="editInMenu()"
+            <app-hybrid-actions trail title="Product"
                                 [items]="sideItems()" primary="edit" (pick)="pickSide($event, product)" />
           } @else {
             <span trail class="ios-glass-group pph-actions">
@@ -968,8 +967,8 @@ export class ProductView {
   readonly moreMenu = signal(false);
   readonly canvas = inject(DuoCanvas);
   private readonly commandSlot = viewChild<ElementRef<HTMLElement>>('commandSlot');
-  readonly railMode = signal<'full' | 'pair' | 'short' | null>(null);
-  readonly editInMenu = computed(() => this.railMode() === 'pair' || this.railMode() === 'short');
+  readonly railMode = signal<'full' | 'pair' | null>(null);
+  readonly editInMenu = computed(() => this.railMode() === 'pair');
   readonly sideActions = computed(() => this.canvas.hybrid() || this.railMode() !== null);
   private readonly editItem: ContextMenuItem = { id: 'edit', label: 'Bewerken', iconName: 'pencil' };
   readonly sideItems = computed<ContextMenuItem[]>(() => [
@@ -1391,11 +1390,10 @@ export class ProductView {
       }
       const fit = () => {
         const { width, height } = slot.getBoundingClientRect();
-        // 44px per target, 6px outer padding and 7px between the two groups.
-        // A wide strip fits two buttons side by side above the five main tabs.
-        if (height >= 145) this.railMode.set('full');
-        else if (width >= 88) this.railMode.set(height >= 50 ? 'pair' : 'short');
-        else this.railMode.set(height >= 101 ? 'pair' : null);
+        // Keep the five destinations in one column. Only the product controls
+        // adapt: 44px per button, 4px gap and 1px padding at each end.
+        const slots = width >= 44 ? Math.floor((height - 6) / 44) : 0;
+        this.railMode.set(slots >= 3 ? 'full' : slots === 2 ? 'pair' : null);
       };
       fit();
       const resize = new ResizeObserver(fit);

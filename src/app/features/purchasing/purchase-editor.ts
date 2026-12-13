@@ -212,7 +212,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <button class="ios-capsule ios-capsule--sm mpo-actions" type="button" aria-haspopup="dialog" [attr.aria-expanded]="actionsOpen()"
                       (click)="actionsOpen.set(true)"><app-icon class="mpo-more-icon" name="more" [size]="21" />Acties <app-icon class="mpo-menu-chevron" name="chevron-down" [size]="14" /></button>
             }
-            @if (hybrid()) { <app-hybrid-actions title="Acties" primary="save" [limit]="3" [items]="hybridItems()" [attention]="dirty() || saving()" (pick)="hostAction($event)" /> }
+            @if (hybrid()) { <app-hybrid-actions title="Acties" primary="save" [items]="hybridItems()" (pick)="hostAction($event)" /> }
           </ng-container>
           <!-- As the product editor: what is being edited, its status, and two figures that open their tab. -->
           <section hero class="mpo-summary mpo-summary--edit" id="purchase-overview" tabindex="-1" aria-labelledby="mpo-edit-title">

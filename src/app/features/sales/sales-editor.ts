@@ -63,9 +63,10 @@ import type { HostActionEvent, HostPageInput } from '../../core/platform/host-br
 import { HostStickyBand } from '../../shared/host-page';
 import type { HostAction, HostMenuItem } from '../../core/platform/host';
 import { PageHeader } from '../../shared/page-header';
+import { Icon } from '../../shared/icon';
 import type { ContextMenuItem } from '../../shared/context-menu';
 import { HybridActions } from '../../shared/hybrid-actions';
-import { SalesCustomerPicker } from './sales-customer-picker';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { ProductPicker } from '../../shared/product-picker';
 import { DateField } from '../../shared/date-field';
 import { WeekField } from '../../shared/week-field';
@@ -138,15 +139,15 @@ function layoutKey(order: SalesOrder): string {
  */
 @Component({
   selector: 'app-sales-editor',
-  host: { '[class.sales-wide]': 'landscapeEditor()' },
+  host: { '[class.sales-wide]': 'landscapeEditor()', '[class.sales-closed-quote]': 'closedQuote()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesCustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
-            EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions],
+            EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions, Icon],
   template: `
     @if (view(); as data) {
       <app-page-header #editorHeader [title]="salesNumber(data.order)" [subtitle]="customerName()"
-                       [showBack]="true" [hidePhoneBack]="hybrid()" [showBell]="false"
+                       [showBack]="true" [hidePhoneBack]="hybrid() || closedQuote()" [showBell]="false"
                        [titleEditable]="mobileCommercialEditable() && !!data.order.number"
                        (titleChange)="patch({ number: $event })"
                        [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -159,8 +160,7 @@ function layoutKey(order: SalesOrder): string {
           </div>
           }
           @if (hybrid()) {
-            <app-hybrid-actions [items]="hybridActions()" primary="save" [limit]="3" [title]="salesNumber(data.order)"
-                            [attention]="showDocumentSave() || !!saveError()"
+            <app-hybrid-actions [items]="hybridActions()" primary="save" [title]="salesNumber(data.order)"
                             (pick)="pickHybridAction($event, editorHeader)" />
           } @else {
             <!-- One primary at a time: with unsaved changes the only next
@@ -171,14 +171,18 @@ function layoutKey(order: SalesOrder): string {
                 {{ saving() ? 'Bezig…' : 'Opslaan' }}
               </button>
             }
-            <button class="btn btn--sm quote-header-button" type="button"
-                    (click)="openPdfSheet()">PDF</button>
+            @if (!closedQuote()) {
+              <button class="btn btn--sm quote-header-button" type="button"
+                      (click)="openPdfSheet()">PDF</button>
+            }
             @if (webOrderOpen()) {
               <button class="btn btn--primary btn--sm quote-header-button" type="button"
                       [disabled]="busy() || documentMutationBusy()" style="min-height:44px" (click)="openTake()">In verwerking nemen</button>
             } @else if (canReopen(data)) {
-              <button class="btn btn--primary btn--sm quote-header-button" type="button"
-                      [disabled]="busy() || dirty() || documentMutationBusy()" style="min-height:44px" (click)="reopen()">Heropen</button>
+              @if (!closedQuote()) {
+                <button class="btn btn--primary btn--sm quote-header-button" type="button"
+                        [disabled]="busy() || dirty() || documentMutationBusy()" style="min-height:44px" (click)="reopen()">Heropen</button>
+              }
             } @else if (showHeaderSend(data)) {
               <button class="btn btn--sm quote-header-button quote-header-button--send" type="button"
                       [class.quote-header-button--send-quiet]="dirty() || invoiceFirst(data)"
@@ -192,7 +196,7 @@ function layoutKey(order: SalesOrder): string {
                 <span>{{ sendChoice() ? (sendChoice()!.defaultMode === 'invoice' ? 'Factuur' : 'Ter goedkeuring') : sendForApproval() ? 'Ter goedkeuring' : data.order.sentAt ? 'Opnieuw' : 'Verstuur' }}</span>
               </button>
             }
-            @if (canCancel()) {
+            @if (canCancel() && !closedDuo()) {
               <button class="btn btn--sm quote-header-button quote-header-button--desktop" type="button"
                       [disabled]="busy()" (click)="openCancel()">{{ cancelLabel(data, 'Annuleren') }}</button>
             }
@@ -564,6 +568,22 @@ function layoutKey(order: SalesOrder): string {
         </div>
         <div class="workflow-layout erp-workspace__layout">
         <nav class="workflow-nav erp-workspace__section-nav" hostStickyBand aria-label="Onderdelen van de offerte">
+          @if (closedQuote()) {
+            <div class="sales-editor-tools" role="group" aria-label="Offerteacties">
+              <button type="button" (click)="editorHeader.back()">
+                <app-icon name="chevron-left" [size]="20" />Terug
+              </button>
+              <button type="button" aria-haspopup="dialog" (click)="openPdfSheet()">
+                <app-icon name="pdf" [size]="20" />PDF
+              </button>
+              @if (!webOrderOpen() && canReopen(data)) {
+                <button type="button" aria-haspopup="dialog" [disabled]="busy() || dirty() || documentMutationBusy()"
+                        (click)="reopen()">
+                  <app-icon name="restore" [size]="19" />Heropen
+                </button>
+              }
+            </div>
+          }
           @if (railSteps) {
             <button type="button" class="sales-step-arrow" [attr.aria-disabled]="phoneStepAt() === 0"
                     [attr.aria-label]="phoneStepAt() ? 'Terug naar ' + phoneStepLabels[phoneSteps()[phoneStepAt() - 1]] : 'Vorige stap'"
@@ -640,7 +660,7 @@ function layoutKey(order: SalesOrder): string {
             <div class="form-grid">
               <div class="field span-2">
                 <label class="req" for="so-customer">Klant</label>
-                <app-sales-customer-picker buttonId="so-customer" [customers]="customers()" [value]="data.order.customerId"
+                <app-customer-picker buttonId="so-customer" [customers]="customers()" [value]="data.order.customerId"
                     [disabled]="mobileFinanciallyLocked() || isCreditNoteDoc() || advanceLocked() || reportLocked()"
                     (changed)="setCustomer($event)" />
                 @if (isCreditNoteDoc() && data.creditedInvoiceNumber) { <span class="hint">Klant en land volgen factuur <a [routerLink]="['/sales', data.creditedInvoiceId]">{{ data.creditedInvoiceNumber }} ›</a></span> }
@@ -1496,6 +1516,11 @@ function layoutKey(order: SalesOrder): string {
             <!-- One quiet row: the destructive act far left, the way
                  forward far right, nothing shouting. -->
             <div class="status-actions">
+              @if (closedDuo() && canCancel()) {
+                <button #cancelQuote class="btn btn--danger" type="button" aria-haspopup="dialog"
+                        [disabled]="busy() || dirty() || saving() || sending() || documentMutationBusy() || invoiceConversionBusy() || deleting()"
+                        (click)="cancelQuote.focus({ preventScroll: true }); openCancel()">{{ cancelLabel(data) }}</button>
+              }
               @if (canDelete()) {
                 <button class="delete-draft" type="button" [disabled]="deleting()"
                         (click)="remove()">
@@ -1574,7 +1599,7 @@ function layoutKey(order: SalesOrder): string {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="busy() || documentMutationBusy()" (click)="openTake()">In verwerking nemen</button>
           } @else if (webOrderCancelled()) {
-            @if (!hybrid()) {
+            @if (!hybrid() && !closedQuote()) {
               <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                       (click)="openPdfSheet()">PDF bekijken</button>
             }
@@ -1591,8 +1616,10 @@ function layoutKey(order: SalesOrder): string {
             </button>
           } @else if (!dirty() && !isInvoiceDoc()
                      && canReopen(data)) {
-            <button class="btn btn--primary sales-mobile-dock__primary" type="button"
-                    [disabled]="busy() || dirty() || documentMutationBusy()" style="min-height:44px" (click)="reopen()">Heropenen</button>
+            @if (!hybrid() && !closedQuote()) {
+              <button class="btn btn--primary sales-mobile-dock__primary" type="button"
+                      [disabled]="busy() || dirty() || documentMutationBusy()" style="min-height:44px" (click)="reopen()">Heropenen</button>
+            }
           } @else if (!dirty() && invoiceFirst(data)) {
             <!-- An unchanged website order is invoiced without a second signature. -->
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
@@ -3044,6 +3071,8 @@ export class SalesEditor {
   readonly desktop = inject(DesktopViewport);
   private readonly canvas = inject(DuoCanvas);
   readonly closedDuo = this.canvas.closed;
+  readonly closedQuote = computed(() => this.closedDuo() && !this.desktop.active() && !this.isClaimDoc()
+    && !document.documentElement.hasAttribute('data-host'));
   // A browser with side chrome may report a smaller canvas than the installed app.
   private readonly wideTouch = window.matchMedia('(hover: none) and (min-width: 680px) and (max-width: 960px) and (min-height: 460px) and (orientation: landscape)');
   private readonly wideBrowser = signal(this.wideTouch.matches);
@@ -3083,7 +3112,7 @@ export class SalesEditor {
     if (this.webOrderOpen()) {
       if (finalAction !== 'openTake') items.push({ id: 'openTake', label: 'In verwerking nemen', iconName: 'inbox', disabled: this.busy() || this.documentMutationBusy() });
     } else if (this.canReopen(data)) {
-      if (finalAction !== 'reopen') items.push({ id: 'reopen', label: 'Heropenen', iconName: 'restore', disabled: this.busy() || this.dirty() || this.documentMutationBusy() });
+      items.push({ id: 'reopen', label: 'Heropenen', iconName: 'restore', disabled: this.busy() || this.dirty() || this.documentMutationBusy() });
     } else if (this.showHeaderSend(data) && finalAction !== 'openSend') {
       items.push({ id: 'openSend', label: this.sendLabel(data), iconName: 'send', disabled: this.sending() });
     }
@@ -5453,7 +5482,14 @@ export class SalesEditor {
 
   private sectionReadingTop(): number {
     const host = this.host.nativeElement;
-    const header = host.querySelector('.appbar')?.getBoundingClientRect().bottom ?? 0;
+    const bar = host.querySelector('.appbar');
+    // On the folded quotation the header leaves with the document. Even
+    // a tap from the top must align to the inset left after that scroll.
+    if (this.closedQuote()) {
+      const inset = bar ? parseFloat(getComputedStyle(bar).paddingTop) || 0 : 0;
+      return Math.max(inset, window.visualViewport?.offsetTop ?? 0);
+    }
+    const header = bar?.getBoundingClientRect().bottom ?? 0;
     // The side rail's bottom is near the bottom of the screen and cannot
     // serve as the reading line of a horizontal sticky navigation bar.
     if (this.closedDuo() || this.landscapeEditor()) return Math.max(header, window.visualViewport?.offsetTop ?? 0);

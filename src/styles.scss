@@ -3231,7 +3231,7 @@ a.desk-kpi{text-decoration:none}
 
 
 /* The section pill of a sales document on a phone: the editor and the read view share it. */
-.workflow-nav { position:sticky;top:calc(var(--appbar-h) + 8px);z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;margin:12px 0;padding:4px;overflow:visible;border:1px solid rgb(255 255 255/.7);border-radius:20px;background:color-mix(in srgb,var(--surface) 76%,transparent);box-shadow:0 10px 28px rgb(26 22 20/.08),inset 0 0 0 1px rgb(26 22 20/.05);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);mask-image:none;-webkit-mask-image:none }
+.workflow-nav { position:sticky;top:calc(var(--appbar-h) + 8px);z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;margin:12px 0;padding:4px;overflow:visible;border:1px solid var(--glass-edge);border-radius:20px;background:var(--glass-bg-strong);box-shadow:0 10px 28px rgb(26 22 20/.08),inset 0 0 0 1px rgb(26 22 20/.05);backdrop-filter:var(--glass-bar-filter);-webkit-backdrop-filter:var(--glass-bar-filter);mask-image:none;-webkit-mask-image:none }
 .workflow-nav button { position:static;min-width:0;min-height:58px;display:flex;flex:1 1 0;flex-direction:column;align-items:center;justify-content:center;gap:3px;margin:0;padding:6px 3px 5px;border:0;border-radius:16px;background:transparent;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.01em;line-height:1;white-space:nowrap;box-shadow:none;cursor:pointer;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease }
 .workflow-nav button:hover { border-color:transparent }
 .workflow-nav button:active { transform:scale(.97) }
@@ -3255,7 +3255,7 @@ a.desk-kpi{text-decoration:none}
 .workflow-nav .workflow-nav__item.workflow-nav__active { background:var(--surface);color:var(--rose-dark);box-shadow:0 2px 8px rgb(26 22 20/.14) }
 /* The product pages keep their `.subnav` shell for scroll anchoring; inside the
    pill that shell is only a scrolling grid, with the rail flattened away. */
-.subnav.erp-workspace__nav.workflow-nav { display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);padding:4px;overflow-x:auto;border:1px solid rgb(255 255 255/.7);border-radius:20px;background:color-mix(in srgb,var(--surface) 76%,transparent);box-shadow:0 10px 28px rgb(26 22 20/.08),inset 0 0 0 1px rgb(26 22 20/.05);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4) }
+.subnav.erp-workspace__nav.workflow-nav { display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);padding:4px;overflow-x:auto;border:1px solid var(--glass-edge);border-radius:20px;background:var(--glass-bg-strong);box-shadow:0 10px 28px rgb(26 22 20/.08),inset 0 0 0 1px rgb(26 22 20/.05);backdrop-filter:var(--glass-bar-filter);-webkit-backdrop-filter:var(--glass-bar-filter) }
 .subnav.erp-workspace__nav.workflow-nav .erp-workspace__nav-rail { display:contents }
 .workflow-nav .workflow-nav__item { overflow:hidden }
 .workflow-nav .workflow-nav__item .workflow-nav__copy { max-width:100% }

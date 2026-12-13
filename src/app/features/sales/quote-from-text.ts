@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { ErpAiApi, type ErpOrderLines } from '../../core/api/erp-ai-api';
 import type { Category, Customer, Product, ProductFamily, SalesOrderLine, SalesOrderView } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { ErpAiAvailability, erpAiMessage } from '../../shared/erp-ai-availability';
 import { Icon } from '../../shared/icon';
 import { ProductPicker } from '../../shared/product-picker';
@@ -33,7 +33,7 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
 @Component({
   selector: 'app-quote-from-text',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet, Icon, ProductPicker],
+  imports: [CustomerPicker, Sheet, Icon, ProductPicker],
   template: `
     <app-sheet title="Offerte uit tekst" variant="ios" (closed)="closed.emit()">
       <div body class="qt">
@@ -75,12 +75,9 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
 
           <div class="field">
             <label class="req" for="qt-customer">Klant</label>
-            <select class="select" id="qt-customer" [disabled]="!customers().length" [ngModel]="customerId()" (ngModelChange)="pickCustomer($event)">
-              <option [ngValue]="null" disabled>{{ customers().length ? 'Kies de klant' : 'Klanten laden…' }}</option>
-              @for (customer of customers(); track customer.id) {
-                <option [ngValue]="customer.id">{{ customer.company }}{{ customer.city ? ' — ' + customer.city : '' }} ({{ customer.countryCode }})</option>
-              }
-            </select>
+            <app-customer-picker buttonId="qt-customer" [customers]="customers()" [value]="customerId()" [selectedLabel]="selectedCustomerLabel()"
+                                 [placeholder]="customers().length ? 'Kies de klant' : 'Klanten laden…'"
+                                 [disabled]="!customers().length" (changed)="pickCustomer($event)" />
             @if (read.customerName) {
               @if (recognised()) { <span class="hint">Herkend uit “{{ read.customerName }}”.</span> }
               @else if (customerId() === null) { <span class="hint">In de tekst: “{{ read.customerName }}” · niet gevonden, kies zelf.</span> }
@@ -237,6 +234,10 @@ export class QuoteFromText {
   readonly readFile = signal<string | null>(null);
   readonly rows = signal<QuoteTextRow[]>([]);
   readonly customerId = signal<number | null>(null);
+  readonly selectedCustomerLabel = computed(() => {
+    const customer = this.customers().find(c => c.id !== null && c.id === this.customerId());
+    return customer ? [customer.company, customer.city, customer.countryCode].filter(Boolean).join(' · ') : '';
+  });
   /** The customer was chosen from the read name (not by hand). */
   readonly recognised = signal(false);
   private customerTouched = false;

@@ -5,14 +5,13 @@
 .dock-dim {
   position: fixed; inset: 0; z-index: 70; touch-action: none;
   background: color-mix(in srgb, var(--bg) 26%, transparent);
-  backdrop-filter: blur(9px) saturate(.95); -webkit-backdrop-filter: blur(9px) saturate(.95);
   animation: veil .19s ease-out;
 }
 .dock-popup {
   position: fixed; z-index: 76; width: min(248px, calc(100vw - 24px));
   padding: 6px; border-radius: 26px; border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
-  background: var(--glass-sheen), var(--glass-bg-strong);
+  background: var(--glass-sheen), var(--glass-menu);
   -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   overflow-y: auto; overscroll-behavior: contain;
   animation: bloom .29s cubic-bezier(.22,1.22,.34,1);

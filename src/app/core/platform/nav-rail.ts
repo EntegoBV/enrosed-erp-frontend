@@ -1,3 +1,4 @@
+import { effect, type Signal } from '@angular/core';
 import { PHONE_MEDIA } from './desktop-viewport';
 import { watchWindow } from './duo-canvas';
 
@@ -113,7 +114,7 @@ function setData(root: HTMLElement, key: 'navRail' | 'sideStrip' | 'hybridStrip'
  * the phone), and when either media query flips. The insets come from the hidden probe (readSafeInsets); iOS can
  * settle them a moment after the resize, so each change is read twice. Returns the uninstall.
  */
-export function installNavRail(doc: Document): () => void {
+export function installNavRail(doc: Document, dashboard?: Signal<boolean>): () => void {
   const view = doc.defaultView;
   if (!view || typeof view.matchMedia !== 'function' || !doc.body) return () => undefined;
   const root = doc.documentElement;
@@ -152,7 +153,10 @@ export function installNavRail(doc: Document): () => void {
        follow one pose. */
     const pose = root.dataset['duoOpen'];
     // A keyboard can temporarily make a portrait window wider than tall.
-    const rail = navRailFor(phone.matches, landscape.matches && pose !== 'up', readSafeInsets(doc), pose === 'side');
+    // Keep the dashboard tools and destinations on a single right axis even
+    // when the OS strip is outside WebKit. Other split views keep their lane.
+    const home = pose === 'side' && dashboard?.();
+    const rail = navRailFor(phone.matches, (landscape.matches || !!home) && pose !== 'up', readSafeInsets(doc), pose === 'side' && !home);
     setData(root, 'sideStrip', rail.strip);
     // Folded, some browsers keep the hardware strip outside the viewport.
     // Use a narrow icon rail inside the web canvas when that strip is unavailable.
@@ -165,6 +169,8 @@ export function installNavRail(doc: Document): () => void {
      each change is read next frame and again at 300 ms (watchWindow, the canvas's watcher: installed after it, the rail
      reads its fresh mark at the same moments), and the start is read again at 1 s and 3 s. */
   const unwatch = watchWindow(view, apply, [phone, landscape]);
+  // Changing destinations does not generate a resize event.
+  const route = dashboard && effect(() => { dashboard(); apply(); });
   // Standalone WebKit may update env() without another resize.
   const observer = new ResizeObserver(apply);
   observer.observe(probe, { box: 'border-box' });
@@ -175,6 +181,7 @@ export function installNavRail(doc: Document): () => void {
   const timers = [setTimeout(apply, 1000), setTimeout(apply, 3000)];
   return () => {
     unwatch();
+    route?.destroy();
     observer.disconnect();
     mode.disconnect();
     view.visualViewport?.removeEventListener('resize', hybridStrip);

@@ -79,7 +79,14 @@ app-home-desk > .content > app-home-desk-agenda:has(> [hidden]) { display: conte
   }
 }
 
-.home-desk .studio-home-day > .home-todo,
+.studio-home-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  gap: inherit;
+}
+.home-desk .studio-home-column > .home-todo,
 .studio-home-upcoming {
   border: 1px solid var(--line);
   border-radius: var(--r-lg, 18px);
@@ -133,6 +140,28 @@ app-home-desk > .content > app-home-desk-agenda:has(> [hidden]) { display: conte
   font-weight: 650;
 }
 
+.studio-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
+  a {
+    display: grid; justify-items: center; gap: 2px; padding: 5px 0;
+    color: var(--muted); font-size: 11px; text-decoration: none; border-radius: 10px;
+  }
+  b { color: var(--ink); font-size: 14px; }
+  a[aria-current] { background: var(--rose-soft); color: var(--rose-dark); b { color: inherit; } }
+  a:hover { background: var(--surface-2); }
+  a:focus-visible { outline: 2px solid var(--rose); outline-offset: -1px; }
+  &__dots { display: flex; height: 5px; gap: 2px; }
+  .home-ag__key { width: 5px; height: 5px; margin: 0; }
+  .is-afspraak { --c: var(--rose); }
+  .is-container { --c: var(--blue); }
+  .is-geld { --c: var(--warn); }
+  .is-taak { --c: var(--muted); }
+}
+
 .studio-home-figures__head {
   display: flex;
   align-items: center;
@@ -174,6 +203,10 @@ app-home-desk > .content > app-home-desk-agenda:has(> [hidden]) { display: conte
 }
 
 @media (min-width: 1024px) {
+  .content.home-desk { gap: 14px; padding-top: 16px; }
+  .home-desk .studio-home-column { gap: 14px; }
+  .home-desk .studio-home-upcoming { border-radius: 16px; box-shadow: var(--sh-1); }
+  .home-desk .studio-home-upcoming li { padding-block: 7px; }
   .home-desk .studio-home-intro {
     grid-template-columns: minmax(0, 1fr) clamp(340px, 29vw, 420px);
     gap: 8px 26px;

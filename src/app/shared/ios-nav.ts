@@ -83,11 +83,11 @@ function stickLine(sentinel: HTMLElement, bar: HTMLElement): number {
     <header #bar class="ios-nav" [class.ios-nav--large]="large && !compactTitle()" [class.ios-nav--condensed]="condensed() || inline()" [class.ios-nav--stuck]="stuck()">
       <div class="ios-nav__lead">
         @if (backLabel() === '') {
-          <button class="ios-circle" type="button" [attr.aria-label]="backAriaLabel()" (click)="goBack()">
+          <button data-rail-action="back" class="ios-circle" type="button" [attr.aria-label]="backAriaLabel()" (click)="goBack()">
             <app-icon name="chevron-left" [size]="22" />
           </button>
         } @else if (backLabel() !== null) {
-          <button class="ios-capsule ios-back" type="button" [attr.aria-label]="backAriaLabel()" (click)="goBack()">
+          <button data-rail-action="back" class="ios-capsule ios-back" type="button" [attr.aria-label]="backAriaLabel()" (click)="goBack()">
             <app-icon name="chevron-left" [size]="22" />{{ backLabel() }}
           </button>
         }

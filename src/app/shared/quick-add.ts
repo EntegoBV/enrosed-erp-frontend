@@ -66,7 +66,8 @@ export class QuickAdd {
   toggle(): void {
     if (this.anchor()) { this.close(); return; }
     const rect = this.trigger().nativeElement.getBoundingClientRect();
-    const side = document.documentElement.getAttribute('data-nav-rail');
+    const side = document.documentElement.getAttribute('data-nav-rail')
+      ?? document.documentElement.getAttribute('data-hybrid-strip');
     const leftRail = side === 'left';
     const left = Math.max(12, leftRail ? rect.right + 12 : (side ? rect.left - 12 : rect.right) - 248);
     const bottom = Math.max(12, innerHeight - (side ? rect.bottom : rect.top - 12));

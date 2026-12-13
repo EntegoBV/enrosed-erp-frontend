@@ -4,7 +4,7 @@ import { GridColumns, GridLayout } from '../../shared/grid-columns';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Location, NgStyle, NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
@@ -91,7 +91,7 @@ interface ProductSwipe {
     ProductExportSheet, LoadError, ContextMenu, Sheet, ProductListTable,
     ProductListStyles, IncomingPill],
   template: `
-    <app-page-header title="Producten" [large]="closedDuo() ? false : undefined" [subtitle]="listSubtitle()" [host]="hostPage" (hostAction)="hostAction($event)">
+    <app-page-header title="Producten" [large]="closedDuo() || duoSide() ? false : undefined" [subtitle]="listSubtitle()" [host]="hostPage" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <label class="wk-search pl-search">
           <app-icon name="search" [size]="15" />
@@ -202,7 +202,7 @@ interface ProductSwipe {
           </div>
         } @else if (wide()) {
           <div class="pl-ledger" [class.pl-ledger--open]="inspectTable()">
-          <div class="wk-card pl-card mo-fade" [class.pl-custom]="layout.customized()" [class.pl-dense]="layout.compact()"
+          <div #ledgerScroll class="wk-card pl-card mo-fade" [class.pl-custom]="layout.customized()" [class.pl-dense]="layout.compact()"
                [ngStyle]="columnStyles()">
             <app-product-list-table [host]="this" />
           </div>
@@ -279,6 +279,8 @@ interface ProductSwipe {
           }
           @if (hybrid()) { <span #chipEnd class="plp-chip-end" aria-hidden="true"></span> }
         </div>
+        <div #register class="pl-mobile-register" [attr.tabindex]="duoSide() ? 0 : null"
+             [attr.role]="duoSide() ? 'region' : null" [attr.aria-label]="duoSide() ? 'Productlijst' : null">
         @if (incomingFailed()) {
           <div class="family-load-warning plp-warning" role="status">
             <span>Onderweg is niet geladen.</span>
@@ -294,7 +296,6 @@ interface ProductSwipe {
           </div>
         }
 
-        <div class="pl-mobile-register">
         @if (photos() && groups().length && !loading() && !loadError()) {
           <ng-container *ngTemplateOutlet="gallery" />
         } @else {
@@ -409,7 +410,7 @@ interface ProductSwipe {
     <ng-template #inspector>
       @if (currentGroup(); as group) {
         @if (currentProduct(); as product) {
-          <aside class="pl-inspector" aria-label="Productdetails">
+          <aside #inspectorPane class="pl-inspector" aria-label="Productdetails" [attr.tabindex]="duoSide() ? 0 : null">
             <div class="pl-inspector__title">
               <h2>{{ group.name }}</h2>
               @if (desktop.active() && !photos()) {
@@ -626,12 +627,16 @@ export class ProductList implements ProductListTableHost {
   readonly preview = signal<ProductGroup | null>(null);
   private readonly duo = inject(DuoCanvas);
   readonly closedDuo = this.duo.closed;
+  protected readonly duoSide = computed(() => this.duo.pose() === 'side');
   protected readonly hybrid = this.duo.hybrid;
   private readonly chipEnd = viewChild<ElementRef<HTMLElement>>('chipEnd');
   private readonly selectedId = signal<number | null>(null);
   readonly inspectTable = signal(false);
+  private readonly ledgerScroll = viewChild<ElementRef<HTMLElement>>('ledgerScroll');
+  private readonly register = viewChild<ElementRef<HTMLElement>>('register');
+  private readonly inspectorPane = viewChild<ElementRef<HTMLElement>>('inspectorPane');
   marginFor(product: Product) { return productMargin(this.salesPrice(product), this.purchasePrice(product)); }
-  readonly split = computed(() => this.duo.pose() === 'side' || (this.desktop.active() && this.full() && this.photos()));
+  readonly split = computed(() => this.duoSide() || (this.desktop.active() && this.full() && this.photos()));
   readonly currentGroup = computed(() => {
     const id = this.selectedId();
     return this.groups().find(g => g.products.some(p => p.id === id)) ?? (this.photos() ? this.groups()[0] : this.sections()[0]?.groups[0]) ?? this.groups()[0] ?? null;
@@ -772,6 +777,7 @@ export class ProductList implements ProductListTableHost {
     void this.catalog.unitNames().catch(() => undefined);
     /* The list opens as the address says (back from a product restores it), then writes every change back. */
     this.openAs(readListQuery(this.route.snapshot.queryParams));
+    this.keepLedgerPosition();
     if (this.route.snapshot.queryParamMap.has('q')) this.releaseSearch();
     /* A query-only navigation reuses this list: the native host's open of /products?q=… onto it (a search hand-off;
        host-bridge-impl marks it nav 'replace') opens it as that address says again. */
@@ -788,6 +794,68 @@ export class ProductList implements ProductListTableHost {
     });
     this.destroyRef.onDestroy(() => { if (this.queryTimer !== null) clearTimeout(this.queryTimer); });
     void this.load();
+  }
+
+  /** Resume only this history entry. The Duo scrollports also temporarily
+   * disappear when the display folds. Keep their positions independently. */
+  private keepLedgerPosition(): void {
+    const navigation = this.router.currentNavigation();
+    const saved = navigation?.extras.state?.['productLedger'];
+    const sameList = navigation?.trigger === 'popstate' && saved && Number.isFinite(saved.top)
+      && saved.query === this.addressSearch();
+    const restoreTable = sameList && !saved.duo && this.desktop.active() && this.wide() && !this.photos();
+    const restoreDuo = sameList && saved.duo && this.duoSide() && this.photos() === saved.photos;
+    if (restoreTable || restoreDuo) {
+      this.inspectTable.set(restoreTable && saved.inspect === true);
+      this.selectedId.set(Number.isInteger(saved.product) ? saved.product : null);
+      this.demoOpen.set(saved.demo !== false);
+    }
+    if (restoreTable) {
+      let pending = true;
+      afterRenderEffect(() => {
+        const table = this.ledgerScroll()?.nativeElement;
+        if (!pending || !table) return;
+        pending = false;
+        table.scrollTop = saved.top;
+        table.scrollLeft = saved.left || 0;
+      });
+    }
+    // Changing a product only resets the preview. Neither tapping a colour
+    // nor unfolding a family should write to the list's scroll position.
+    const listKey = computed(() => listQueryString({
+      q: this.query(), category: this.categoryFilter(), status: this.statusFilter(), sort: this.sortKey(), open: [],
+    }) + (this.photos() ? '#photos' : ''));
+    const detailKey = computed(() => this.currentGroup()?.key ?? '');
+    this.keepDuoPane(this.register, listKey, restoreDuo ? saved.top : 0);
+    this.keepDuoPane(this.inspectorPane, detailKey, restoreDuo && Number.isFinite(saved.detail) ? saved.detail : 0);
+    this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (!(event instanceof NavigationStart) || event.navigationTrigger !== 'imperative') return;
+      const table = (this.duoSide() ? this.register() : this.ledgerScroll())?.nativeElement;
+      if (!table || this.location.path().split('?')[0] !== '/products') return;
+      const query = this.addressSearch();
+      const productLedger = {
+        top: table.scrollTop, left: table.scrollLeft, query, inspect: this.inspectTable(),
+        product: this.selectedId(), demo: this.demoOpen(),
+        ...(this.duoSide() ? { duo: true, photos: this.photos(), detail: this.inspectorPane()?.nativeElement.scrollTop } : {}),
+      };
+      this.location.replaceState('/products', query.slice(1), { ...this.location.getState() as object, productLedger });
+    });
+  }
+
+  private keepDuoPane(element: () => ElementRef<HTMLElement> | undefined, key: () => string, top: number): void {
+    let lastKey: string | undefined;
+    afterRenderEffect(cleanup => {
+      if (!this.duoSide() || this.loading()) return;
+      const pane = element()?.nativeElement;
+      if (!pane) return;
+      const current = key();
+      if (lastKey !== undefined && lastKey !== current) top = 0;
+      lastKey = current;
+      pane.scrollTop = top;
+      const remember = () => { if (this.duoSide()) top = Math.max(0, pane.scrollTop); };
+      pane.addEventListener('scroll', remember, { passive: true });
+      cleanup(() => pane.removeEventListener('scroll', remember));
+    });
   }
 
   /** The list as an address opens it; a typing timer still running cannot bring the earlier search back. */

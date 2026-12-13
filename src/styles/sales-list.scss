@@ -31,7 +31,7 @@ app-sales-list .appbar__lead{flex-shrink:0}
 /* Below 1440 px the toolbar's tools leave the subtitle no room; the counts stand on the tabs, so the line steps aside there. */
 @media (min-width: 1024px) and (max-width: 1439.98px), (min-width: 680px) and (max-width: 1439.98px) and (hover: hover) {app-sales-list .appbar__sub{display:none}}
 app-sales-list .sl-clear{flex:none;color:var(--rose-dark)}
-/* A chip over a transparent native picker (Klant, Filter): the phone filter technique of Inkoop. */
+/* Klant and the document filter share a toolbar slot size. */
 app-sales-list .sl-select{position:relative;flex:0 1 auto;min-width:56px;max-width:180px}
 /* Only a chosen customer gives way (ellipsis); 'Klant' and 'Filter' stay whole. */
 app-sales-list .sl-select:not(.is-on){flex-shrink:0}
@@ -42,6 +42,22 @@ app-sales-list .sl-select:has(>.sl-select__native:focus-visible){outline:2px sol
 @media (max-width:1100px){app-sales-list .sl-select{max-width:130px}}
 /* The tools shrink inside the bar (the search first, then a long customer name) instead of pushing it wider. */
 app-sales-list .appbar__actions{flex:0 1 auto;min-width:0}
+@media (max-width: 1180px) {
+  app-sales-list .sl-tabs .wk-seg__opt { padding-inline: 6px; }
+  app-sales-list .sl-search .wk-kbd { display: none; }
+  app-sales-list .sl-search input:placeholder-shown { padding-right: 6px; }
+}
+/* Keep the search, customer and document filters usable next to a wide
+   sidebar, including the extra filter on Facturen. */
+@media (max-width: 889px), (min-width: 1024px) and (max-width: 1119px) {
+  app-sales-list:has(.appbar .sl-tabs.wk-seg) {
+    --appbar-h: calc(91px + var(--safe-t));
+    .appbar { padding-bottom: 39px; }
+    .sl-tabs.wk-seg { position: absolute; bottom: 7px; inset-inline: 16px; }
+    .sl-tabs .wk-seg__opt { flex: 1; }
+    .sl-search { flex-basis: 230px; }
+  }
+}
 
 /* ---- summary tiles: what the tab holds; a tile with a filter is a toggle (aria-pressed) */
 app-sales-list .sl-tiles{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:0 0 12px}
@@ -100,6 +116,16 @@ app-sales-list .sl-inhoud-inline{display:none}
   app-sales-list .sl-table--quotes{--wk-cols:minmax(220px,2.6fr) minmax(170px,1.6fr) 124px 64px}
   app-sales-list .sl-inhoud-inline{display:inline}
 }
+@container wk-pane (max-width:659px) {
+  /* Always keep the amount and its two neighbouring actions in separate
+     columns. Client, status and payment text can use an extra line. */
+  app-sales-list .sl-table {
+    --wk-gap: 8px; --wk-pad-x: 12px;
+    --wk-cols: minmax(0, 1.6fr) minmax(0, 1.05fr) minmax(0, 1fr) 124px 64px;
+  }
+  app-sales-list .sl-table--quotes { --wk-cols: minmax(0, 2fr) minmax(0, 1.2fr) 124px 64px; }
+  app-sales-list .sl-table .sl-cell:not(.sl-total) { overflow-wrap: anywhere; }
+}
 /* In the fold the Inhoud cell's two lines read as one: main · sub. */
 app-sales-list .sl-inhoud-inline .sl-main,app-sales-list .sl-inhoud-inline .sl-sub{display:inline;color:inherit;font-size:inherit;font-weight:inherit}
 app-sales-list .sl-isep{display:none}
@@ -125,7 +151,7 @@ app-sales-list .sl-total small{font-size:11.5px;font-weight:600}
 app-sales-list .sl-swipe--nested .sl-row>.sl-cell:first-child{padding-left:22px}
 /* What waits on us: a second line across the columns, only when something does. */
 app-sales-list .sl-attn{display:flex;grid-column:1/-1;align-items:baseline;gap:6px;min-width:0;margin:-4px 0 9px;color:var(--warn);font-size:12px;font-weight:650}
-app-sales-list .sl-attn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:800}
+app-sales-list .sl-attn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:10px;font-weight:800}
 app-sales-list .sl-attn span{min-width:0}
 
 /* ---- partner container and split order: a row of its own on the table's columns, its toggle laid out on them (subgrid) */
@@ -162,6 +188,21 @@ app-sales-list .swipe:has(>.swipe__archive:focus-visible) .swipe__row{transform:
 
 /* ---- phone: segmented, then one search row with the filter circle, the chips that apply, then a section per customer */
 app-sales-list .sl--phone{--ios-inset:4px}
+/* On an uninterrupted display give the selected document most of the
+   workspace. A reported physical gap still separates the two panels. */
+@media screen {
+  :root[data-duo-open='side']:not([data-host]) app-sales-list .sl--phone:has(> .register-side) {
+    grid-template-columns: minmax(340px, 45fr) minmax(0, 55fr);
+    column-gap: 14px;
+    > :is(.sl-tabs, .sl-isearch, .sl-ichips, app-order-register-tools) { min-width: 0; }
+    .sl-tabs .ios-seg__opt { padding-inline: 2px; font-size: 12px; }
+    .sl-ptrail { min-width: 0; }
+    @media (horizontal-viewport-segments: 2) {
+      grid-template-columns: calc(env(viewport-segment-right 0 0) - var(--safe-l) - 19px) minmax(0, 1fr);
+      column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 14px);
+    }
+  }
+}
 app-sales-list .sl--phone>.sl-tabs{margin:0 var(--ios-inset) 10px}
 app-sales-list .sl-isearch{margin:0 var(--ios-inset) 14px}
 /* Four tabs with their counts: a little less side padding so 'Facturen 120' fits at 390 (375 drops the counts). */
@@ -177,7 +218,7 @@ app-sales-list .ios-chip[aria-pressed=false] .sl-filter-value{color:var(--ink-2)
 app-sales-list .sl-filter{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
 app-sales-list .sl-filter--on{background:var(--rose-soft);color:var(--rose-dark)}
 app-sales-list .sl-filter:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
-app-sales-list .sl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--rose);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
+app-sales-list .sl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--action);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
 app-sales-list .sl-loading{margin:0 var(--ios-inset)}
 app-sales-list .sl-section{margin-bottom:18px}
 /* The section head folds its group: the kit's uppercase head, a button inside the h2 with a small chevron. */

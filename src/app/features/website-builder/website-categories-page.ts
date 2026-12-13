@@ -247,7 +247,7 @@ interface CategoryRow {
           @if (rows().length > 1) {
             <button trail class="ios-capsule" type="button" (click)="reorderMode.set(!reorderMode())">{{ reorderMode() ? 'Klaar' : 'Volgorde' }}</button>
           }
-          <button trail class="ios-circle" type="button" aria-label="Categorie toevoegen" [disabled]="!store.categories()" (click)="addCategory()"><app-icon name="plus" [size]="20" /></button>
+          <button data-rail-action="add" trail class="ios-circle" type="button" aria-label="Categorie toevoegen" [disabled]="!store.categories()" (click)="addCategory()"><app-icon name="plus" [size]="20" /></button>
         </app-ios-nav>
         <app-website-sync-status variant="banner" />
         @if (dependencyWarning()) {

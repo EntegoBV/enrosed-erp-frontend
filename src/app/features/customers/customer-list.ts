@@ -1,5 +1,5 @@
 import { QuickAdd } from '../../shared/quick-add';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,7 @@ import { SalesApi } from '../../core/api/sales-api';
 import { Country, CrmStatus, Customer } from '../../core/api/models';
 import { countryFlag, countryName } from '../../core/api/geo';
 import { DesktopViewport, WIDE_PHONE_MEDIA } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
 import { Segmented, SegmentOption } from '../../shared/segmented';
@@ -32,13 +33,14 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [QuickAdd, Skeleton, FormsModule, PageHeader, Segmented, CustomerSheet, CustomerInspector, Sheet, LoadError],
   template: `
-    <app-page-header title="Klanten" [subtitle]="filtered().length === 1 ? '1 klant' : filtered().length + ' klanten'">
+    <app-page-header title="Klanten" [large]="side() ? false : undefined"
+                     [subtitle]="filtered().length === 1 ? '1 klant' : filtered().length + ' klanten'">
       <button class="btn btn--primary btn--sm hide-mobile" type="button" (click)="open(null)">
         + Nieuw
       </button>
     </app-page-header>
 
-    <div class="content">
+    <div class="content" [class.cl-side]="side()">
       <div class="search-bar">
         <input class="input" type="search" aria-label="Klanten zoeken" placeholder="Zoek op bedrijf, contact of stad…"
                [ngModel]="query()" (ngModelChange)="query.set($event)" />
@@ -52,6 +54,21 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
             <select class="select input--sm" [ngModel]="sort()" (ngModelChange)="setSort($event)">
               @for (option of sorts; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
             </select></label>
+        </div>
+      } @else if (side()) {
+        <div class="cl-filters">
+          <label class="cl-status"><span>Status</span>
+            <select class="select" [class.is-filtered]="status() !== 'ALLE'" [ngModel]="status()" (ngModelChange)="setStatus($event)">
+              @for (option of statusOptions(); track option.id) {
+                <option [value]="option.id">{{ option.label }} ({{ option.count }})</option>
+              }
+            </select>
+          </label>
+          <label class="cl-sort"><span>Sorteren</span>
+            <select class="select" [ngModel]="sort()" (ngModelChange)="setSort($event)">
+              @for (option of sorts; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+            </select>
+          </label>
         </div>
       } @else {
         <div class="chips" role="radiogroup" aria-label="Status">
@@ -72,7 +89,8 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
         <app-load-error [message]="error" [busy]="loading()" (retry)="retryLoad()" />
       } @else {
       <div class="cl-workspace">
-      <div class="card cl-customer-list"><div class="list">
+      <div #register class="card cl-customer-list" [attr.role]="side() ? 'region' : null"
+           [attr.aria-label]="side() ? 'Klantenlijst' : null" [attr.tabindex]="side() ? 0 : null"><div class="list">
         @for (customer of filtered(); track customer.id) {
           <div class="list-item" [class.cl-active]="selectedCustomer()?.id === customer.id">
             <button class="customer-open" type="button" (click)="inspect(customer)"
@@ -120,8 +138,9 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
         }
       </div></div>
       @if (selectedCustomer(); as customer) {
-        <aside class="cl-inspector" aria-label="Geselecteerde klant">
-          <app-customer-inspector [customer]="customer" (edit)="open(customer)" />
+        <aside #preview class="cl-inspector" aria-label="Geselecteerde klant" [attr.tabindex]="side() ? 0 : null">
+          <app-customer-inspector [customer]="customer" [choices]="side() ? filtered() : null"
+                                  (picked)="previewCustomer($event)" (edit)="open(customer)" />
         </aside>
       }
       </div>
@@ -178,6 +197,45 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
     }
     .cl-marks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
     .cl-marks .wk-pill { height: 18px; padding: 0 6px; font-size: 10px; }
+
+    /* One toolbar row on the open Duo. Match the hinge tracks supplied by
+       host-r5 to keep each control, list and preview within its own pane. */
+    .content.cl-side {
+      grid-template-rows: auto minmax(0, 1fr);
+      height: calc(100dvh - var(--appbar-h));
+      padding-block: 6px max(8px, var(--safe-b));
+      row-gap: 8px;
+    }
+    .content.cl-side > .search-bar { grid-area: 1 / 1; margin: 0; min-width: 0; }
+    .cl-side .search-bar .input { min-height: 44px; height: 44px; padding-block: 0; }
+    .content.cl-side > .cl-filters {
+      grid-area: 1 / 2; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+      gap: 8px; min-width: 0;
+    }
+    .cl-filters label { display: block; position: relative; margin: 0; min-width: 0; }
+    .cl-filters label > span {
+      position: absolute; top: 4px; left: 10px; color: var(--muted);
+      font-size: 11px; line-height: 13px; font-weight: 550; pointer-events: none;
+    }
+    .cl-filters label .select {
+      width: 100%; min-width: 0; min-height: 44px; padding: 15px 26px 0 9px;
+      font-size: 16px; color: var(--ink); background-position: right 9px center;
+    }
+    .cl-filters .select.is-filtered { border-color: var(--rose-mid); background-color: var(--rose-soft); }
+    .content.cl-side .cl-workspace {
+      min-height: 0; grid-row: 2; grid-template-rows: minmax(0, 1fr); align-self: stretch; align-items: stretch;
+    }
+    .cl-side .cl-customer-list, .cl-side .cl-inspector {
+      position: static; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: 4px;
+    }
+    .cl-side .cl-inspector { border-radius: var(--r-lg); }
+    .cl-side :is(.cl-customer-list, .cl-inspector):focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
+    .cl-side .list-item { padding: 0; }
+    .cl-side .customer-open { gap: 8px; padding: 8px 11px; }
+    .cl-side .cl-since--body { display: none; }
+    .cl-side .list-item__end { max-width: 43%; }
+    .cl-side .list-item__end .cl-since { display: block; font-size: 11px; }
+    .cl-side .cl-marks .wk-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   `,
 })
 export class CustomerList {
@@ -186,6 +244,10 @@ export class CustomerList {
   private readonly route = inject(ActivatedRoute);
   private readonly ui = inject(Ui);
   readonly desktop = inject(DesktopViewport);
+  private readonly canvas = inject(DuoCanvas);
+  protected readonly side = computed(() => this.canvas.pose() === 'side');
+  private readonly register = viewChild<ElementRef<HTMLElement>>('register');
+  private readonly preview = viewChild<ElementRef<HTMLElement>>('preview');
 
   readonly sorts = CUSTOMER_SORTS;
   readonly metaLine = metaLine;
@@ -204,6 +266,23 @@ export class CustomerList {
   readonly phoneCustomer = signal<Customer | null>(null);
 
   constructor() {
+    // Keep an inspected record in view after jumping by name or sorting,
+    // without scrolling the document or snapping the list on ordinary swipes.
+    let inspected: number | null = null;
+    afterRenderEffect(() => {
+      if (!this.side()) return;
+      const current = this.selectedCustomer()?.id ?? null;
+      const panel = this.preview()?.nativeElement;
+      if (panel && current !== inspected) panel.scrollTop = 0;
+      inspected = current;
+      const register = this.register()?.nativeElement;
+      if (!register || !this.filtered().length) return;
+      const row = register.querySelector('.cl-active')?.getBoundingClientRect();
+      if (!row) return;
+      const bounds = register.getBoundingClientRect();
+      if (row.top < bounds.top) register.scrollTop -= bounds.top - row.top;
+      else if (row.bottom > bounds.bottom) register.scrollTop += row.bottom - bounds.bottom;
+    });
     /* Deep links (the sales hero, the future CRM menu) filter the list straight to one customer or one status. */
     const query = this.route.snapshot.queryParamMap;
     const q = query.get('q');
@@ -281,6 +360,11 @@ export class CustomerList {
   inspect(customer: Customer): void {
     this.selectedId.set(customer.id);
     if (!this.desktop.active() && !window.matchMedia(WIDE_PHONE_MEDIA).matches) this.phoneCustomer.set(customer);
+  }
+
+  protected previewCustomer(id: number): void {
+    const customer = this.filtered().find(item => item.id === id);
+    if (customer) this.inspect(customer);
   }
 
   activateCustomer(event: Event, customer: Customer): void {

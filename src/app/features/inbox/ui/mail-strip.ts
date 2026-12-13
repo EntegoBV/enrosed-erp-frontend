@@ -18,7 +18,7 @@
  * - the status bar is translucent over the mail: the ERP's solid status paint (.safe-paint--top, a white or beige band
  *   as deep as the top inset) is off outside the native host, so the chat's glass head and the list's own head, which
  *   pad by the inset, run under the bar edge to edge, as iOS apps do;
- * - open landscape keeps the chat and its tools to the right of the fold.
+ * - open landscape puts ERP below the system cluster and the active reader's controls at the foot of the same rail.
  * - the open Duo upright is the stack (one pane); its tab bar keeps a phone's width, centred (440 at most).
  *
  * ux3 (2026-12-11, Emre on the folded Duo's home-screen app, which DOES give the page the strip as an inset: "in een chat
@@ -106,14 +106,28 @@ app-mail-app.is-kb:not([data-hosted])[data-nav=tabs] app-mail-nav{visibility:hid
 :root[data-side-strip] app-mail-app .mn__label{display:block}
 :root[data-side-strip] app-mail-app .mn__item::after{content:none}
 :root[data-side-strip] app-mail-app .mn__count{box-shadow:none}
-/* A keyboard shortens both panes. Keep the first destination below the same
-   system reserve as ERP, with independent scrolling down to Settings. */
-app-mail-app[data-layout=duo-side] .mn{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
-app-mail-app[data-layout=duo-side] :is(.mn__places,.mn__foot,.mn__brand){flex-shrink:0}
-:root[data-side-strip] app-mail-app[data-layout=duo-side]:not([data-hosted]) app-mail-nav{top:var(--rail-head,max(200px,30svh))}
-:root[data-side-strip] app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn{justify-content:flex-start;padding-top:4px}
-:root[data-side-strip] app-mail-app[data-layout=duo-side] .mn__places{margin-top:auto}
-:root[data-side-strip] app-mail-app[data-layout=duo-side].is-kb .mn__item{height:46px}
+/* A Safari window without the supplied strip uses one internal trailing lane.
+   The list ratio, full-width writer and overlays all use the same usable edge. */
+:root:not([data-side-strip]) app-mail-app[data-layout=duo-side]:not([data-hosted]){
+  --mf-rail-w:0px;--safe-r:calc(env(safe-area-inset-right,0px) + var(--em-sz-rail-narrow))}
+:root:not([data-side-strip]) app-mail-app[data-layout=duo-side]:not([data-hosted]) app-mail-nav{
+  position:absolute;z-index:6;grid-area:auto;right:env(safe-area-inset-right,0px);width:var(--em-sz-rail-narrow)}
+/* Keep ERP below the system cluster and the reply button at the bottom.
+   When the keyboard reduces the available height, only the destinations scroll. */
+:root app-mail-app[data-layout=duo-side]:not([data-hosted]) app-mail-nav{
+  top:var(--rail-head,calc(var(--safe-t) + 10px));bottom:var(--safe-b);overflow:hidden}
+:root app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn{
+  --mn-cell:clamp(46px,(var(--mf-vvh,100dvh) - var(--rail-head,0px) - var(--safe-b) - 138px) / 6,56px);
+  justify-content:flex-start;gap:6px;padding:4px 0 8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+:root app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn__places{
+  width:100%;min-height:var(--mn-cell);flex:1 1 auto;gap:3px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+:root app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn__item{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;flex:none;
+  width:min(68px,100% - 4px);height:var(--mn-cell);border-radius:15px;font:600 10px/12px var(--em-font)}
+:root app-mail-app[data-layout=duo-side]:not([data-hosted]) .mn__item:focus-visible{outline-offset:-2px}
+:root app-mail-app[data-layout=duo-side] .mn__label{display:block;letter-spacing:-.02em}
+:root app-mail-app[data-layout=duo-side] .mn__erp{color:var(--em-c-accent-deep);background:var(--em-c-accent-soft)}
+:root app-mail-app[data-layout=duo-side] .mn :is(.mc__launch,.mt-jump){flex:none}
 :root[data-side-strip] app-mail-app:not([data-hosted])[data-panes='1'] :is(.mt-head__tools,.mt-head__back,app-chat-reader .rd-close,app-chat-reader .rd-acts){display:none}
 :root[data-side-strip] app-mail-app:not([data-hosted])[data-status=ground]{background:var(--em-c-ground) var(--em-wallpaper) 0 0/var(--em-wallpaper-size)}
 :root[data-side-strip] app-mail-app:not([data-hosted]){--ml-st-top:24px}
@@ -122,15 +136,15 @@ app-mail-app[data-layout=duo-side] :is(.mn__places,.mn__foot,.mn__brand){flex-sh
   height:calc(var(--mf-vvh,100dvh) - var(--ml-st-top) - var(--safe-b) - 8px);right:0;width:var(--safe-r);flex-direction:column;align-items:center;justify-content:space-between;
   --ml-band:calc(var(--mt-head-h) + var(--ml-q,0px))}
 :root[data-side-strip=left] app-mail-app:not([data-hosted])[data-panes='1'] .ml-stripacts{right:auto;left:0;width:var(--safe-l)}
-:root[data-side-strip] app-mail-app .ml-si__foot{display:flex;flex-direction:column;align-items:center;gap:4px}
-:root[data-side-strip] app-mail-app .ml-si{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:68px;height:58px;margin:0;padding:0;border:0;
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si__foot{display:flex;flex-direction:column;align-items:center;gap:4px}
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:68px;height:58px;margin:0;padding:0;border:0;
   border-radius:16px;background:none;color:var(--em-c-ink2);cursor:pointer;-webkit-tap-highlight-color:transparent;font:600 var(--em-fs-micro)/var(--em-lh-micro) var(--em-font);
   transition:background-color var(--em-t-quick) var(--em-ease),transform var(--em-t-press) ease-out}
-:root[data-side-strip] app-mail-app .ml-si .mi{width:24px;height:24px}
-:root[data-side-strip] app-mail-app .ml-si:active{background:var(--em-c-pressed);transform:scale(var(--em-press-scale))}
-:root[data-side-strip] app-mail-app .ml-si:disabled{opacity:.4}
-:root[data-side-strip] app-mail-app .ml-si:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
-:root[data-side-strip] app-mail-app .ml-si--back{color:var(--em-c-accent-deep)}
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si .mi{width:24px;height:24px}
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si:active{background:var(--em-c-pressed);transform:scale(var(--em-press-scale))}
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si:disabled{opacity:.4}
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si:focus-visible{outline:2px solid var(--em-c-accent);outline-offset:2px}
+:root:is([data-side-strip],[data-duo-closed]) app-mail-app .ml-si--back{color:var(--em-c-accent-deep)}
 :root[data-side-strip] app-mail-frame.is-moving .ml-stripacts{visibility:hidden}
 :root[data-side-strip] app-mail-app .ml-stripacts::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:calc(-1 * var(--ml-st-top));height:var(--ml-band);box-sizing:border-box;
   pointer-events:none;background:var(--em-glass-fill);-webkit-backdrop-filter:var(--em-glass-filter);backdrop-filter:var(--em-glass-filter);border-bottom:var(--em-glass-bar-edge)}

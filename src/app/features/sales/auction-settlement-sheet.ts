@@ -4,6 +4,7 @@ import { messageOf } from '../../core/api/errors';
 import { Customer, PartnerFinancing, PartnerSettlementAvailability } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
+import { CustomerPicker } from '../../shared/customer-picker';
 import { EurPipe, NumPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
 import { auctionLineSplit, auctionTotals } from './partner-settlement';
@@ -30,7 +31,7 @@ export interface AuctionSheetLine {
 @Component({
   selector: 'app-auction-settlement-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, RouterLink, EurPipe, NumPipe],
+  imports: [CustomerPicker, Sheet, RouterLink, EurPipe, NumPipe],
   template: `
     <app-sheet [title]="finalBatch() ? 'Resterende container afrekenen' : 'Deelveiling afrekenen'" [variant]="variant()" (closed)="closed.emit()">
       <div body class="as">
@@ -39,12 +40,9 @@ export interface AuctionSheetLine {
         @if (customerId() === null) {
           <div class="field">
             <label class="req" for="as-customer">Partner</label>
-            <select class="select" id="as-customer" [value]="chosenCustomer() ?? ''" (change)="pickCustomer($any($event.target).value)">
-              <option value="" disabled>Kies de partner…</option>
-              @for (customer of partners(); track customer.id) {
-                <option [value]="customer.id">{{ customer.company }}</option>
-              }
-            </select>
+            <app-customer-picker buttonId="as-customer" label="Partner kiezen" [customers]="partners()" [value]="chosenCustomer()"
+                                 [placeholder]="loadingCustomers() ? 'Partners laden…' : 'Kies de partner…'"
+                                 [disabled]="loadingCustomers() || !partners().length" (changed)="pickCustomer($event)" />
             @if (!partners().length && !loadingCustomers()) { <span class="hint">Nog geen klant staat als partner ingesteld; zet dat eerst aan bij de klant.</span> }
           </div>
         }
@@ -263,8 +261,7 @@ export class AuctionSettlementSheet {
     }
   }
 
-  pickCustomer(value: string): void {
-    const id = Number(value);
+  pickCustomer(id: number): void {
     this.chosenCustomer.set(Number.isFinite(id) && id > 0 ? id : null);
     const customer = this.partners().find((row) => row.id === id);
     if (customer) {

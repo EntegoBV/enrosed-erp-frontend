@@ -137,10 +137,28 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         }
         @if (hybridReady) {
           <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
-                            [attention]="workspaceDirty() || !!saveError()" (pick)="pickHybrid($event)" />
+                            (pick)="pickHybrid($event)">
+            <ng-container *ngTemplateOutlet="mobileTabs" />
+          </app-hybrid-actions>
         }
       </header>
     }
+    <ng-template #mobileTabs>
+      <div class="product-mobile-tabs" role="group" aria-label="Bewerkonderdeel">
+        @for (tab of mobilePrimaryTabs; track tab.id) {
+          <button type="button" [attr.data-section]="tab.id" [class.is-active]="activeTab() === tab.id"
+                  [attr.aria-pressed]="activeTab() === tab.id" [attr.aria-controls]="tab.id" (click)="showTab(tab.id)">
+            <app-icon [name]="tabIcon(tab.id)" [size]="19" /><span>{{ tab.label }}</span>
+          </button>
+        }
+        <button type="button" [class.is-active]="mobileMoreActive()" [attr.aria-expanded]="mobileSectionsOpen()"
+                [attr.aria-current]="mobileMoreActive() ? 'location' : null"
+                [attr.aria-label]="moreLabel() + (mobileMoreActive() ? ', huidig onderdeel ' + mobileSectionLabel() : '')"
+                aria-haspopup="dialog" (click)="mobileSectionsOpen.set(true)">
+          <app-icon [name]="hybrid() ? 'more' : 'settings'" [size]="19" /><span>{{ mobileMoreActive() && !hybrid() ? mobileSectionLabel() : 'Meer' }}</span>
+        </button>
+      </div>
+    </ng-template>
     @if (desktop.active()) {
     <app-page-header
       [title]="id() && id() !== 'new' ? 'Product bewerken' : 'Nieuw product'"
@@ -217,8 +235,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     </header>
 
     @if (toolbarMenu(); as anchor) {
-      <app-context-menu title="Productacties" [items]="toolbarMenuItems()" [anchor]="anchor === 'sheet' ? null : anchor"
-                        [variant]="anchor === 'sheet' ? 'ios' : 'default'"
+      <app-context-menu title="Productacties" [items]="toolbarMenuItems()" [anchor]="anchor"
                         (pick)="pickToolbarAction($event)" (closed)="closeToolbarMenu()" />
     }
 
@@ -358,13 +375,8 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
 
     <div class="content product-editor-page erp-workspace erp-workspace--product erp-workspace--edit">
       <nav class="subnav erp-workspace__nav" hostStickyBand aria-label="Productonderdelen">
-        @if (!desktop.active()) {
-          <div class="product-mobile-tabs" role="group" aria-label="Bewerkonderdeel">
-            @for (tab of mobilePrimaryTabs; track tab.id) {
-              <button type="button" [attr.data-section]="tab.id" [class.is-active]="activeTab() === tab.id" [attr.aria-pressed]="activeTab() === tab.id" [attr.aria-controls]="tab.id" (click)="showTab(tab.id)"><app-icon [name]="tabIcon(tab.id)" [size]="19" /><span>{{ tab.label }}</span></button>
-            }
-            <button type="button" [class.is-active]="mobileMoreActive()" [attr.aria-expanded]="mobileSectionsOpen()" aria-haspopup="dialog" (click)="mobileSectionsOpen.set(true)"><app-icon name="settings" [size]="19" /><span>{{ mobileMoreActive() ? mobileSectionLabel() : 'Meer' }}</span></button>
-          </div>
+        @if (!desktop.active() && !hybrid()) {
+          <ng-container *ngTemplateOutlet="mobileTabs" />
         }
         <p class="editor-nav-label">Productgegevens</p>
         <label class="editor-section-picker" for="editor-section-select">
@@ -1490,8 +1502,33 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         </nav>
       }
       @if (mobileSectionsOpen()) {
-        <app-sheet title="Productonderdelen" (closed)="mobileSectionsOpen.set(false)">
-          <div body class="product-section-sheet"><p>Kies wat je wilt aanpassen.</p><div class="product-section-choices">
+        <app-sheet [title]="hybrid() ? moreLabel() : 'Productonderdelen'" (closed)="mobileSectionsOpen.set(false)">
+          <div body class="product-section-sheet">
+          @if (hybrid()) {
+            <div class="desk-actions" role="group" aria-label="Overige productonderdelen">
+              @for (tab of additionalTabs(); track tab.id) {
+                <button class="desk-action" type="button" [attr.data-section]="tab.id"
+                        [attr.aria-pressed]="activeTab() === tab.id" (click)="showTab(tab.id)">
+                  <app-icon [name]="tabIcon(tab.id)" [size]="19" />
+                  <span><b>{{ tab.label }}</b><small>{{ tabDescription(tab.id) }}</small></span>
+                  @if (activeTab() === tab.id) { <app-icon name="tick" [size]="18" /> }
+                </button>
+              }
+            </div>
+            @if (!isNew()) {
+              <h3>Acties</h3>
+              <div class="desk-actions" role="group" aria-label="Productacties">
+                @for (item of toolbarMenuItems(); track item.id) {
+                  <button class="desk-action" type="button" [class.desk-action--danger]="item.danger"
+                          [disabled]="item.disabled" (click)="pickToolbarAction(item)">
+                    <app-icon [name]="actionIcons[item.id]" [size]="19" />
+                    <span><b>{{ item.label }}</b><small>{{ item.hint }}</small></span>
+                  </button>
+                }
+              </div>
+            }
+          } @else {
+          <p>Kies wat je wilt aanpassen.</p><div class="product-section-choices">
             @for (tab of phoneTabs(); track tab.id) {
               <button type="button" [attr.data-section]="tab.id" [class.is-active]="activeTab() === tab.id"
                       [attr.aria-pressed]="activeTab() === tab.id" (click)="showTab(tab.id)">
@@ -1500,7 +1537,9 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
                 <span class="product-section-arrow" aria-hidden="true">{{ activeTab() === tab.id ? '✓' : '›' }}</span>
               </button>
             }
-          </div>@if (!isNew()) { <a class="product-section-translation" [routerLink]="['/products', draft().id, 'translations']"><app-icon name="countries" [size]="19" /> Namen &amp; vertalingen <span aria-hidden="true">↗</span></a> }</div>
+          </div>@if (!isNew()) { <a class="product-section-translation" [routerLink]="['/products', draft().id, 'translations']"><app-icon name="countries" [size]="19" /> Namen &amp; vertalingen <span aria-hidden="true">↗</span></a> }
+          }
+          </div>
         </app-sheet>
       }
     }
@@ -1773,6 +1812,8 @@ export class ProductEditor implements OnDestroy {
   /** Kostprijshistoriek, opened from the landed cost in the Inkoop section. */
   readonly costHistoryOpen = signal(false);
   readonly mobilePrimaryTabs = [{ id: 'identity', label: 'Basis' }, { id: 'media', label: 'Foto’s' }, { id: 'sales', label: 'Prijs' }];
+  readonly moreLabel = computed(() => this.hybrid() && !this.isNew() ? 'Meer onderdelen en acties' : 'Meer onderdelen');
+  readonly actionIcons: Record<string, string> = { shared: 'layers', variant: 'copy', translations: 'countries', delete: 'trash' };
   readonly mobileMoreActive = computed(() => !this.mobilePrimaryTabs.some(tab => tab.id === this.activeTab()));
   readonly mobileSectionLabel = computed(() => ({ packaging: 'Omdoos', purchasing: 'Inkoop', stock: 'Voorraad', agreements: 'Afspraken' } as Record<string, string>)[this.activeTab()] ?? 'Meer');
   private tabScrollFrame = 0;
@@ -1786,6 +1827,7 @@ export class ProductEditor implements OnDestroy {
 
   /** Phone flow: the tabs you can actually complete on a phone. */
   readonly phoneTabs = computed(() => this.tabs().filter((t) => t.id !== 'publication'));
+  readonly additionalTabs = computed(() => this.phoneTabs().filter(tab => !this.mobilePrimaryTabs.some(primary => primary.id === tab.id)));
   /* Website only exists on a desktop screen; below that the tab is just
      a dead end, so it is not offered. */
   readonly desktop = inject(DesktopViewport);
@@ -2076,20 +2118,14 @@ export class ProductEditor implements OnDestroy {
   readonly hybridItems = computed<ContextMenuItem[]>(() => [
     { id: 'back', label: this.isNew() ? 'Terug naar Producten' : 'Terug naar product', iconName: 'chevron-left' },
     this.mobileSave(),
-    ...(this.isNew() ? [] : [{ id: 'more', label: 'Acties', iconName: 'more', disabled: this.toolbarBusy() }]),
   ]);
   pickHybrid(item: ContextMenuItem): void {
     if (!this.hybrid() || !this.editorReady() || !this.hybridItems().some(row => row.id === item.id && !row.disabled)) return;
     if (item.id === 'back') void this.router.navigate(this.mobileBackRoute());
     else if (item.id === 'save') void this.save();
-    else if (item.id === 'more') {
-      this.toolbarMenuTrigger = null;
-      this.toolbarMenuDesktop = false;
-      this.toolbarMenu.set('sheet');
-    }
   }
 
-  readonly toolbarMenu = signal<MenuPoint | 'sheet' | null>(null);
+  readonly toolbarMenu = signal<MenuPoint | null>(null);
   private toolbarMenuTrigger: HTMLElement | null = null;
   private toolbarMenuDesktop: boolean | null = null;
   readonly toolbarMenuItems = computed<ContextMenuItem[]>(() => {
@@ -2145,6 +2181,7 @@ export class ProductEditor implements OnDestroy {
 
   pickToolbarAction(item: ContextMenuItem): void {
     if (!this.toolbarMenuItems().some(current => current.id === item.id && !current.disabled)) return;
+    this.mobileSectionsOpen.set(false);
     this.closeToolbarMenu();
     if (item.id === 'shared') this.openSharedFields(null);
     else if (item.id === 'variant') this.startCopy();

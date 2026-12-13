@@ -60,7 +60,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
               <button class="ios-capsule ios-capsule--tinted ios-capsule--sm" type="button" (click)="goToday()"
                       [attr.aria-label]="'Naar vandaag, ' + todayLabel()">Naar vandaag</button>
             }
-            <button class="ios-circle" type="button" aria-label="Toevoegen" aria-haspopup="dialog" (click)="adding.set(true)">
+            <button data-rail-action="add" class="ios-circle" type="button" aria-label="Toevoegen" aria-haspopup="dialog" (click)="adding.set(true)">
               <app-icon name="plus" [size]="22" />
             </button>
           </div>

@@ -6,6 +6,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { readSafeInsets } from '../../core/platform/nav-rail';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { NavHistory } from '../../core/platform/nav-history-service';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { HostPage } from '../../shared/host-page';
 import { ClosedDuoControl } from '../../shared/closed-duo-control';
 import { SettingsMailboxes } from '../settings/settings-mailboxes';
@@ -40,13 +41,15 @@ type HelpCard = 'app' | 'boxes' | 'ai';
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '[class.ms-t]': '!desktop.active()' },
-  imports: [HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates, ClosedDuoControl],
+  imports: [HybridActions, HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates, ClosedDuoControl],
   template: `
     @let back = pushed();
     <app-mail-frame [open]="'main'" [span]="'full'" [root]="!back" (back)="goBack()" [hostPage]="host()" (hostAction)="hostAction($event)">
       <header mfMain class="ms-head mf-head" #head>
-        <div class="ms-head__in" [class.has-back]="back">
-          @if (back) {
+        <div class="ms-head__in" [class.has-back]="back && !layout.hybridActions()">
+          @if (back && layout.hybridActions()) {
+            <app-hybrid-actions class="mf-actions" title="Instellingen" [items]="[{ id: 'back', label: 'Terug naar ' + backLabel() }]" (pick)="goBack()" />
+          } @else if (back) {
             <button class="mu-disc ms-back" type="button" [attr.aria-label]="'Terug naar ' + backLabel()" [attr.title]="backLabel()" (click)="goBack()">
               <app-mail-icon name="back" [size]="24" /></button>
           }
@@ -146,7 +149,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
 })
 export class MailSettings {
   readonly desktop = inject(DesktopViewport);
-  private readonly layout = inject(MailLayout);
+  readonly layout = inject(MailLayout);
   private readonly history = inject(NavHistory);
   private readonly head = viewChild.required<ElementRef<HTMLElement>>('head');
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');

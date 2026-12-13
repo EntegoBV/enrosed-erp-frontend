@@ -294,6 +294,7 @@ app-chat-composer .mc__from select {
 app-chat-composer .mc__from:has(select):hover,
 app-chat-composer .mc__writer-close:hover { background: var(--em-c-hover); }
 app-chat-composer :is(.mc__writer-close, .mc__launch):focus-visible,
+:is(app-mail-nav, .ml-stripacts.is-folded) :is(.mc__launch, .mt-jump):focus-visible,
 app-chat-composer .mc__from:focus-within { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
 
 /* Touch: launch at the safe edge, then float inside this chat pane. The existing folded-Duo sheet
@@ -301,6 +302,8 @@ app-chat-composer .mc__from:focus-within { outline: 2px solid var(--em-c-accent)
 app-mail-app:not(.mail--desk) app-chat-composer.mc:not(.is-writer) {
   justify-content: flex-end;
   > :is(.mc__writer-head, .mc__field, .mc__options, .mc__go) { display: none; }
+}
+app-mail-app:not(.mail--desk) :is(app-chat-composer.mc:not(.is-writer), app-mail-nav, .ml-stripacts.is-folded) {
   .mc__launch {
     position: relative; display: grid; place-items: center; width: 46px; height: 46px; padding: 0;
     border: 0; border-radius: 50%; pointer-events: auto; cursor: pointer; color: var(--em-c-on-accent);

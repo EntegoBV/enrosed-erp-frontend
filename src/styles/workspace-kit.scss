@@ -39,9 +39,7 @@
 :root{--wk-bg:var(--bg);--wk-bar-h:52px;--wk-head-h:32px;--wk-row-h:40px;--wk-status-h:30px;--wk-inspector-w:360px;--wk-gap:12px;--wk-pad-x:16px;--wk-radius:9px;--wk-focus:0 0 0 3px color-mix(in srgb,var(--rose) 22%,transparent);
  --wk-side-bg:var(--navigation);--wk-side-ink:var(--nav-text);--wk-side-muted:var(--nav-muted);--wk-side-line:rgb(255 255 255/10%);--wk-side-hover:rgb(255 255 255/7%);--wk-side-active-bg:color-mix(in srgb,var(--rose-mid) 26%,transparent);--wk-side-active-ink:color-mix(in srgb,var(--rose-mid) 40%,#fff);
  --ios-bg:var(--bg);--ios-sep:var(--line);--ios-radius:var(--r);--ios-inset:16px;--ios-row:52px;--ios-nav-h:44px;--ios-tabbar-h:60px;
- --ios-glass:color-mix(in srgb,var(--ios-bg) 72%,transparent);--ios-glass-filter:blur(26px) saturate(1.75);
- --glass-bg:color-mix(in srgb,var(--surface) 72%,transparent);--glass-bg-strong:color-mix(in srgb,var(--surface) 75%,transparent);--glass-filter:blur(28px) saturate(1.8);--glass-edge:rgb(255 255 255/60%);--glass-shadow:0 8px 28px rgb(26 22 20/14%),0 1px 2px rgb(26 22 20/6%);--glass-highlight:inset 0 1px 0 rgb(255 255 255/75%)}
-@media (prefers-reduced-transparency:reduce){:root{--glass-bg:var(--surface);--glass-bg-strong:var(--surface);--glass-filter:none;--ios-glass:var(--ios-bg);--ios-glass-filter:none}}
+ --glass-edge:rgb(255 255 255/60%);--glass-shadow:0 8px 28px rgb(26 22 20/14%),0 1px 2px rgb(26 22 20/6%);--glass-highlight:inset 0 1px 0 rgb(255 255 255/75%)}
 /* The wide phone (600-1023 px, hover: none): an unfolded iPhone Duo (669 upright, 951 sideways), a landscape iPhone,
    an upright iPad. Two numbers: the page column that .content, .ios-page and the phone purchase order centre on, and
    the width of every floating bar (the ERP tab bar, the kit bars, the '+' beside them, the docks, the toasts).
@@ -81,7 +79,7 @@ body:has(.ios-page){background:var(--ios-bg)}
 /* toolbar */
 .wk-toolbar{grid-area:bar;position:relative;z-index:30;container:wk-bar / inline-size;display:flex;align-items:center;gap:10px;height:var(--wk-bar-h);padding:0 20px;border-bottom:1px solid var(--line);background:var(--surface)}
 .wk-toolbar--sticky{position:sticky;top:var(--wk-sticky-top,0px);background:transparent}
-.wk-toolbar--sticky::before{content:'';position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5)}
+.wk-toolbar--sticky::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--material);backdrop-filter:var(--glass-bar-filter);-webkit-backdrop-filter:var(--glass-bar-filter)}
 .wk-toolbar__lead{display:flex;flex:1 1 auto;align-items:center;gap:12px;min-width:0}
 .wk-toolbar__title{margin:0;min-width:0;overflow:hidden;font-size:18px;font-weight:720;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
 .wk-toolbar__tools{display:flex;flex:none;align-items:center;gap:8px}
@@ -127,10 +125,14 @@ body:has(.ios-page){background:var(--ios-bg)}
 .wk-chips{display:flex;flex-wrap:wrap;gap:6px}
 .wk-chip{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}
 .wk-chip:hover{border-color:var(--line-strong)}.wk-chip[aria-pressed=true],.wk-chip.is-on{border-color:var(--rose-line);background:var(--rose-soft);color:var(--rose-dark)}
-.wk-chip[class*=tone-]{border-color:color-mix(in srgb,var(--tone) 30%,var(--surface));background:color-mix(in srgb,var(--tone) 10%,var(--surface));color:color-mix(in srgb,var(--tone) 85%,var(--ink))}
+.wk-chip[class*=tone-]{border-color:color-mix(in srgb,var(--tone) 30%,var(--surface));background:color-mix(in srgb,var(--tone) 10%,var(--surface));color:color-mix(in srgb,var(--tone) 68%,var(--ink))}
 .wk-chip__x{display:grid;place-items:center;width:16px;height:16px;margin-right:-5px;padding:0;border:0;border-radius:50%;background:rgb(26 22 20/8%);color:inherit;cursor:pointer}
-.wk-pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;background:#f1ede9;color:var(--ink-2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap;vertical-align:middle}
-.wk-pill[class*=tone-]{background:color-mix(in srgb,var(--tone) 13%,var(--surface));color:color-mix(in srgb,var(--tone) 85%,var(--ink))}
+.wk-pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap;vertical-align:middle}
+.wk-pill[class*=tone-]{background:color-mix(in srgb,var(--tone) 13%,var(--surface));color:color-mix(in srgb,var(--tone) 68%,var(--ink))}
+/* Ink for text badges is independent from the dot/fill colour. */
+:is(.wk-pill,.wk-chip):is(.tone-blue,.tone-teal,.tone-amber,.tone-green,.tone-plum,.tone-grey){
+  color:color-mix(in srgb,var(--tone) 49%,var(--ink))
+}
 .wk-pill--outline{border:1px solid var(--line);background:transparent;color:var(--muted)}.wk-pill__dot{width:6px;height:6px;border-radius:50%;background:currentColor}
 .wk-dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--tone,var(--muted-2))}
 /* data table: CSS grid; header, group rows and rows share --wk-cols */
@@ -182,8 +184,8 @@ body:has(.ios-page){background:var(--ios-bg)}
 /* notices, strip, status bar */
 .wk-banner{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 20px;border-bottom:1px solid #cfe2ee;background:var(--blue-soft);color:var(--ink-2);font-size:13px}
 .wk-banner>app-icon{flex:none;color:var(--blue)}.wk-banner__text{flex:1;min-width:0}.wk-banner__actions{display:flex;flex:none;gap:6px}
-.wk-banner--warn{border-color:#f0dcbc;background:var(--warn-soft);color:#7c450b}.wk-banner--warn>app-icon{color:var(--warn)}
-.wk-banner--danger{border-color:#efcdc9;background:var(--danger-soft);color:#83261e}.wk-banner--danger>app-icon{color:var(--danger)}
+.wk-banner--warn{border-color:color-mix(in srgb,var(--warn) 26%,var(--surface));background:var(--warn-soft);color:var(--warn)}.wk-banner--warn>app-icon{color:var(--warn)}
+.wk-banner--danger{border-color:color-mix(in srgb,var(--danger) 26%,var(--surface));background:var(--danger-soft);color:var(--danger)}.wk-banner--danger>app-icon{color:var(--danger)}
 .wk-banner--inset{margin:0 0 12px;padding:10px 14px;border-width:1px;border-style:solid;border-radius:12px}
 .wk-strip{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 28px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--surface)}
 .wk-strip__item{display:grid;gap:1px;min-width:0}.wk-strip__label{color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
@@ -312,8 +314,8 @@ body:has(.ios-page){background:var(--ios-bg)}
 /* horizontal chips */
 .ios-chips{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;padding:4px var(--ios-inset) 8px;scrollbar-width:none}.ios-chips::-webkit-scrollbar{display:none}
 .ios-chip{position:relative;display:inline-flex;flex:none;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--ios-sep);color:var(--ink);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
-.ios-chip::after{content:'';position:absolute;inset:-4px 0}.ios-chip[aria-pressed=true]{background:var(--rose);box-shadow:none;color:#fff}
-.ios-chip__badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rose);color:#fff;font-size:11px;font-weight:750}.ios-chip[aria-pressed=true] .ios-chip__badge{background:#fff;color:var(--rose)}
+.ios-chip::after{content:'';position:absolute;inset:-4px 0}.ios-chip[aria-pressed=true]{background:var(--action);box-shadow:none;color:#fff}
+.ios-chip__badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--action);color:#fff;font-size:11px;font-weight:750}.ios-chip[aria-pressed=true] .ios-chip__badge{background:#fff;color:var(--action)}
 /* inset grouped sections */
 .ios-section{margin:0 0 22px}
 .ios-section__head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 calc(var(--ios-inset) + 16px) 7px}
@@ -365,8 +367,8 @@ button.ios-hero{width:calc(100% - 2 * var(--ios-inset));cursor:pointer}
 .ios-widgets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 var(--ios-inset) 16px}
 .ios-widget{display:grid;align-content:start;gap:4px;min-width:0;min-height:92px;padding:14px;border:0;border-radius:20px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;text-decoration:none;cursor:pointer}.ios-widget--wide{grid-column:1/-1}
 .ios-widget__label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;font-weight:600}.ios-widget__value{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.ios-widget__sub{color:var(--muted);font-size:12px}
-.ios-banner{display:flex;align-items:center;gap:12px;margin:0 var(--ios-inset) 14px;padding:12px 14px;border-radius:16px;background:var(--warn-soft);color:#7c450b;font-size:14px;font-weight:500;line-height:1.35}.ios-banner>span{flex:1;min-width:0}
-.ios-banner--info{background:var(--blue-soft);color:var(--ink-2)}.ios-banner--danger{background:var(--danger-soft);color:#83261e}
+.ios-banner{display:flex;align-items:center;gap:12px;margin:0 var(--ios-inset) 14px;padding:12px 14px;border-radius:16px;background:var(--warn-soft);color:var(--warn);font-size:14px;font-weight:500;line-height:1.35}.ios-banner>span{flex:1;min-width:0}
+.ios-banner--info{background:var(--blue-soft);color:var(--ink-2)}.ios-banner--danger{background:var(--danger-soft);color:var(--danger)}
 .ios-title2{margin:0;font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1.2}.ios-caption{margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.35}
 .ios-empty{display:grid;justify-items:center;gap:6px;padding:40px 32px;text-align:center}
 .ios-empty__icon{display:grid;place-items:center;width:56px;height:56px;margin-bottom:6px;border-radius:50%;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted)}
@@ -451,7 +453,7 @@ button.ios-hero{width:calc(100% - 2 * var(--ios-inset));cursor:pointer}
 /* desk sticky filter row under the page toolbar (.appbar): chips, filters, a count on the right.
    Blur on ::before only (trap rule). Tables after it stick their head under it. */
 .wk-subbar{position:sticky;top:var(--appbar-h,0px);z-index:20;display:flex;flex-wrap:nowrap;align-items:center;gap:10px;min-width:0;min-height:var(--wk-subbar-h);margin:-6px 0 10px}
-.wk-subbar::before{content:'';position:absolute;inset:0 calc(-1 * var(--wk-subbar-bleed,26px));z-index:-1;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5)}
+.wk-subbar::before{content:'';position:absolute;inset:0 calc(-1 * var(--wk-subbar-bleed,26px));z-index:-1;background:var(--glass-bar);backdrop-filter:var(--glass-bar-filter);-webkit-backdrop-filter:var(--glass-bar-filter)}
 .wk-subbar__end{flex:none;margin-left:auto;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wk-subbar~*{--wk-sticky-top:calc(var(--appbar-h,0px) + var(--wk-subbar-h))}
 @media (max-width:1023.98px){.wk-subbar{--wk-subbar-bleed:20px}}

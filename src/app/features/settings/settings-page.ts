@@ -967,9 +967,12 @@ const normalizeCategoryCode = (value: string): string => value
     .set-view { display: block; }
     .set-view[hidden], app-settings-overview[hidden] { display: none !important; }
     .set-view > .card + .card { margin-top: 16px; }
-    .set-tabs { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    /* Keep the sticky surface inside the view edges, with room for a focus ring in the horizontal scroller. */
+    .set-subbar { padding-inline: 5px; background: var(--surface); border-radius: var(--r); border: 1px solid var(--line); }
+    .set-subbar::before { content: none; }
+    .set-tabs { display: flex; gap: 6px; min-width: 0; padding: 4px; scroll-padding-inline: 4px; overflow-x: auto; scrollbar-width: none; }
     .set-tabs::-webkit-scrollbar { display: none; }
-    .set-tabs .wk-chip { height: 30px; padding: 0 12px; font-size: 12.5px; text-decoration: none; }
+    .set-tabs .wk-chip { flex: none; height: 30px; padding: 0 12px; font-size: 12.5px; text-decoration: none; }
     .set-dot { display: inline-block; width: 6px; height: 6px; margin-left: 2px; border-radius: 50%; background: var(--warn); }
     /* The toolbar save group: "● 2 wijzigingen niet opgeslagen · Wijzigingen wissen · Opslaan". */
     .set-dirty { display: inline-flex; align-items: center; gap: 6px; margin-right: 2px; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -1002,7 +1005,7 @@ const normalizeCategoryCode = (value: string): string => value
     .set-ios .ios-banner { margin-inline: 0; }
     .set-ios__text { white-space: normal; overflow-wrap: anywhere; }
     .set-ios .ios-cell--action .ios-cell__title { color: inherit; }
-    .set-ios__step { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #dff5ec; color: #126645; font-size: 14px; font-weight: 750; }
+    .set-ios__step { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 14px; font-weight: 750; }
     .set-ios__swatch { display: block; width: 26px; height: 26px; border: 1px solid rgb(0 0 0 / 12%); border-radius: 50%; }
     .set-ios__themes { --ios-sep-inset: 54px; }
     .set-ios > .workbook-safety { margin: -8px 0 22px; }
@@ -1015,35 +1018,37 @@ const normalizeCategoryCode = (value: string): string => value
     .theme-picker__option:hover { background: var(--surface-2); }
     .theme-picker__option--active { border-color: var(--rose); background: var(--rose-soft); color: var(--rose-dark); box-shadow: inset 0 0 0 1px var(--rose); }
     .theme-picker__swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 12%); }
-    .workbook-card__head { background: linear-gradient(135deg, #effbf7, #fff); }
+    .workbook-card__head { background: var(--surface-2); color: var(--ink); }
     .workbook-card__head > div { display: flex; align-items: center; gap: 9px; }
-    .workbook-badge { padding: 4px 7px; border-radius: 5px; background: #16845b; color: #fff;
+    .workbook-badge, .workbook-file-icon { background: var(--done-fill); color: var(--done-ink); }
+    .workbook-badge { padding: 4px 7px; border-radius: 5px;
       font-size: 9px; font-weight: 800; letter-spacing: .08em; }
     .workbook-intro { margin-bottom: 14px; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
     .workbook-steps { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
     .workbook-steps li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px;
       border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+    .workbook-steps li > span, .set-ios__step { background: var(--ok-soft); color: var(--ok); }
     .workbook-steps li > span { display: grid; flex: 0 0 28px; width: 28px; height: 28px;
-      place-items: center; border-radius: 50%; background: #dff5ec; color: #126645; font-weight: 750; }
+      place-items: center; border-radius: 50%; font-weight: 750; }
     .workbook-steps li div { min-width: 0; }
     .workbook-steps b, .workbook-steps small { display: block; }
     .workbook-steps b { font-size: 12.5px; }
     .workbook-steps small { margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
     .workbook-safety { display: grid; gap: 2px; margin-bottom: 14px; padding: 11px 12px;
-      border-left: 3px solid #16845b; border-radius: 0 var(--r-sm) var(--r-sm) 0; background: #effbf7;
+      border-left: 3px solid var(--ok); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--ok-soft);
       color: var(--ink-2); font-size: 11.5px; line-height: 1.45; }
-    .workbook-safety b { color: #126645; font-size: 12px; }
+    .workbook-safety b { color: var(--ok); font-size: 12px; }
     .workbook-actions { display: grid; gap: 8px; }
     .workbook-actions .btn { width: 100%; }
     .workbook-selection { display: grid; gap: 12px; margin-top: 12px; padding: 12px;
-      border: 1px solid #9edbc5; border-radius: var(--r-sm); background: #f6fcfa; }
+      border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--surface)); border-radius: var(--r-sm); background: var(--ok-soft); }
     .workbook-selection__file { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .workbook-selection__file div { min-width: 0; }
     .workbook-selection__file b { display: block; overflow: hidden; font-size: 12.5px;
       text-overflow: ellipsis; white-space: nowrap; }
-    .workbook-selection__file small { display: block; margin-top: 2px; color: var(--muted); }
+    .workbook-selection__file small { display: block; margin-top: 2px; color: var(--ink-2); }
     .workbook-file-icon { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center;
-      border-radius: 8px; background: #16845b; color: #fff; font-weight: 800; }
+      border-radius: 8px; font-weight: 800; }
     .workbook-selection__actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; }
     .workbook-result { margin-top: 12px; }
     .photo-export-row { display: flex; align-items: center; gap: 11px; width: 100%; margin-top: 16px;
@@ -1051,8 +1056,8 @@ const normalizeCategoryCode = (value: string): string => value
       color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
     .photo-export-row:hover { background: var(--surface); border-color: var(--line-strong); }
     .photo-export-row:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
-    .photo-export-row__badge { flex: none; padding: 4px 7px; border-radius: 5px; background: var(--ink-2);
-      color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+    .photo-export-row__badge { flex: none; padding: 4px 7px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 10%, var(--surface));
+      color: var(--ink-2); font-size: 9px; font-weight: 800; letter-spacing: .08em; }
     .photo-export-row__copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
     .photo-export-row__copy b { font-size: 13px; }
     .photo-export-row__copy small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }

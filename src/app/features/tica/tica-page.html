@@ -27,7 +27,7 @@
     <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" aria-label="Meer: meldingen en handmatig toevoegen"
             (click)="openPageMenu($event)"><app-icon name="more" [size]="16" /></button>
   } @else {
-    <button class="btn btn--icon-mobile" type="button" aria-haspopup="dialog" aria-label="Meer: ophalen, creditnota en meldingen" (click)="openPageMenu($event)">
+    <button data-rail-action="more" class="btn btn--icon-mobile" type="button" aria-haspopup="dialog" aria-label="Meer: ophalen, creditnota en meldingen" (click)="openPageMenu($event)">
       <app-icon name="more" [size]="20" /></button>
   }
 </app-page-header>

@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
-import type { Signal } from '@angular/core';
+import type { Signal, TemplateRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -95,12 +95,20 @@ export class MailLayout {
   /** The home-screen app (no browser bar): the frame's own edge swipe goes back there (web-architecture 7.3). */
   readonly standalone: Signal<boolean> = computed(() => this.installed() || (this.doc.defaultView?.navigator as { standalone?: boolean } | undefined)?.standalone === true);
   /**
-   * The navigation's shape (the shell writes it as data-nav): a rail at the left (desk, laptop, the open Duo held
-   * sideways, compact), a floating tab bar (the stack, the open Duo upright), or none inside the native host.
+   * The navigation's shape (the shell writes it as data-nav): a rail (desk, laptop, the open Duo held sideways,
+   * compact), a floating tab bar (the stack, the open Duo upright), or none inside the native host.
    */
   readonly nav: Signal<'rail' | 'tabs' | 'none'> = computed(() => (this.hosted ? 'none' : this.state() === 'stack' || this.state() === 'duo-up' ? 'tabs' : 'rail'));
-  /** A rail at the left instead of a tab bar (data-nav 'rail'). */
+  /** A rail instead of a tab bar (data-nav 'rail'). */
   readonly rail: Signal<boolean> = computed(() => this.nav() === 'rail');
+  /** One active reader slot: in the navigation on the open Duo, in the chat's own strip when folded.
+   * Keep the composer in the pane in both cases. The native host supplies its own bars. */
+  readonly landscapeRail = computed(() => this.state() === 'duo-side' && !this.hosted && !this.desktop.active());
+  readonly foldedRail = computed(() => this.canvas.closed() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
+  readonly sideRail = computed(() => this.landscapeRail() || this.foldedRail());
+  /** Closed Hybrid in the web app. The native host already supplies its own header actions. */
+  readonly hybridActions = computed(() => this.canvas.hybrid() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
+  readonly readerActions = signal<TemplateRef<unknown> | null>(null);
 
   /** What the mail frame on screen reports; null while the routed place shows no frame (between two places). */
   private readonly report = signal<MailFrameReport | null>(null);

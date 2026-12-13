@@ -6,7 +6,7 @@
 <app-mail-frame [open]="open ? 'main' : 'list'" (back)="closeCard()" [hostPage]="host()" (hostAction)="hostAction($event)">
 
   <!-- ===================================================================== the list -->
-  <header mfList class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
+  <header mfList class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact() || layout.hybridActions()">
     @if (desk) {
       @let selectWord = layout.rail() ? 'Selectie en volgorde' : 'Meer';
       <div class="crm-head__row">
@@ -24,11 +24,24 @@
       </div>
     } @else {
       <div class="crm-head__row">
-        <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Selectie en volgorde' : 'Meer'" [class.is-on]="selecting()"
-                (click)="openSelect($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
-        <span class="crm-head__mid" aria-hidden="true"><b>Relaties</b>@if (compact()) { <small>{{ kindWord() }}</small> }</span>
+        <ng-template #leading>
+          <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Selectie en volgorde' : 'Meer'" [class.is-on]="selecting()"
+                  (click)="openSelect($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
+        </ng-template>
+        <ng-template #trailing>
+          <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Nieuwe relatie" (click)="openNew($event)"><app-mail-icon name="plus" /></button>
+        </ng-template>
+        @if (layout.hybridActions()) {
+          <app-hybrid-actions class="mf-actions" title="Relaties" [items]="[]">
+            <ng-container *ngTemplateOutlet="leading" />
+            <ng-container *ngTemplateOutlet="trailing" />
+          </app-hybrid-actions>
+        } @else {
+          <ng-container *ngTemplateOutlet="leading" />
+        }
+        <span class="crm-head__mid" [attr.aria-hidden]="layout.hybridActions() ? null : 'true'" [attr.role]="layout.hybridActions() ? 'heading' : null" [attr.aria-level]="layout.hybridActions() ? 1 : null"><b>Relaties</b>@if (compact()) { <small>{{ kindWord() }}</small> }</span>
         <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
-        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Nieuwe relatie" (click)="openNew($event)"><app-mail-icon name="plus" /></button>
+        @if (!layout.hybridActions()) { <ng-container *ngTemplateOutlet="trailing" /> }
       </div>
     }
   </header>
@@ -38,7 +51,7 @@
       <!-- Inside the native host the bars are native (9.2): the search field is the list's first row, with one pane and with
            two (whose web head shows its title only; Selectie and Nieuwe relatie are then in the native bar, splitHost). -->
       <div class="crm-hostsearch"><ng-container *ngTemplateOutlet="searchBox" /></div>
-    } @else if (!desk && !compact() && !searchOpen()) {
+    } @else if (!desk && !layout.hybridActions() && !compact() && !searchOpen()) {
       <h1 class="crm-title" #largetitle>Relaties</h1>
     }
     @if (!compact() || layout.hosted) {
@@ -95,7 +108,18 @@
   <!-- ===================================================================== the card -->
   <header mfMain class="crm-head crm-head--card mf-head" [class.is-collapsed]="cardCollapsed()">
     <div class="crm-head__row">
-      <button class="mu-disc" type="button" aria-label="Terug naar Relaties" (click)="closeCard()"><app-mail-icon name="back" /></button>
+      @if (layout.hybridActions()) {
+        <app-hybrid-actions class="mf-actions" title="Relatie" [items]="[{ id: 'back', label: 'Terug naar Relaties' }]" (pick)="closeCard()">
+          @if (cardRef(); as card) {
+            @if (!card.error()) {
+              <button class="mu-disc" type="button" aria-label="Meer" aria-haspopup="menu" [disabled]="!card.card()" (click)="card.openMore($event)">
+                <app-mail-icon name="more" /></button>
+            }
+          }
+        </app-hybrid-actions>
+      } @else {
+        <button class="mu-disc" type="button" aria-label="Terug naar Relaties" (click)="closeCard()"><app-mail-icon name="back" /></button>
+      }
       <span class="crm-head__mid" aria-hidden="true"><b>{{ openName() || 'Relatie' }}</b></span>
       <span class="crm-head__room" aria-hidden="true"></span>
     </div>

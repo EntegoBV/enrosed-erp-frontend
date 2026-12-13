@@ -1,3 +1,5 @@
+@use "hybrid-header";
+
 /* ==========================================================================
    The side rail (2026-10-29, the iPhone Duo follow-up; core/platform/nav-rail.ts decides, AI-CONTEXT "Side rail").
    iOS 27.1 apps on an iPhone Duo stand their tab bar in a strip on the side of the screen, under the status bar;
@@ -265,13 +267,14 @@
    where exposed, otherwise reserve only the actual button width. */
 :root[data-duo-hybrid] {
   --hybrid-width: 44px;
-  --hybrid-lane: var(--hybrid-width);
+  --hybrid-lane: 51px;
+  --hybrid-axis: calc(var(--safe-r) + 28px);
+  --hybrid-right: calc(var(--hybrid-axis) - var(--hybrid-width) / 2);
   &[data-hybrid-strip='right'] {
     --hybrid-lane: 0px;
     --hybrid-start: 52lvh;
     --hybrid-bottom: 14px;
     --hybrid-axis: calc(env(safe-area-inset-right, 0px) / 2);
-    --hybrid-right: calc(var(--hybrid-axis) - var(--hybrid-width) / 2);
     .shell--home > .tabbar { right: calc(var(--safe-r) + 10px); }
   }
 }
@@ -349,20 +352,69 @@
   .login__card { color-scheme: light dark; }
 }
 
-/* WebKit provides a top inset, not a cut-out for individual system icons.
-   Keep the interactive row immediately below it. The status background
-   continues to the top edge, including while the day scrolls. */
-:root[data-duo-open]:not([data-host]) .shell:not(.shell--bare) .home-phone {
-  .ios-nav {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    padding: var(--safe-t) 12px 0;
-    height: calc(var(--safe-t) + 48px);
-    border-bottom: 1px solid var(--line);
+/* Dashboard has no second title bar on an unfolded Duo. Portrait uses
+   the end of the greeting for the two controls. Landscape shares the
+   rail's measured exclusion, including when the page itself scrolls. */
+:root[data-duo-open]:not([data-host]) .shell--home .home-phone {
+  position: relative;
+  padding-top: calc(var(--safe-t) + 10px);
+  .home-phone__accessible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .home-date-actions {
+    display: flex; width: fit-content; align-items: center; gap: 5px;
+    min-height: 44px; margin-block: -10px -8px; padding: 0;
+    font: 580 13px var(--font); color: var(--muted); border: none; background: none;
+    &::first-letter { text-transform: uppercase; }
   }
-  .ios-nav__lead { justify-self: start; }
-  .ios-nav__trail { justify-self: end; }
-  .ios-large:empty { display: none; }
-  .studio-home-intro { padding-top: 12px; }
+  .home-phone__status { margin: 0 var(--ios-inset) 12px; }
+  .home-tools {
+    position: absolute; top: calc(var(--safe-t) + 12px); right: var(--ios-inset);
+    display: grid; padding: 3px; border-radius: 27px; border: 1px solid var(--glass-edge);
+    background: var(--glass-sheen), var(--glass-bg-strong); box-shadow: var(--glass-highlight), var(--sh-1);
+    button {
+      position: relative; display: grid; place-items: center; border: 0; border-radius: 50%;
+      width: 44px; height: 44px; padding: 0; background: transparent; color: var(--ink);
+      &:active { color: var(--rose); background: var(--rose-soft); }
+    }
+  }
+  :is(.home-date-actions, .home-tools button):focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+}
+:root[data-duo-open='up']:not([data-host]) {
+  .shell--home .studio-home-greeting { padding-inline-end: 62px; min-height: 96px; }
+  body:has(.shell--home) .safe-paint--top { background: var(--ios-bg); }
+}
+:root[data-duo-open='side']:not([data-host]) .shell--home {
+  --home-tools-room: 106px;
+  --home-col-1: calc(var(--hinge-x, 50%) - var(--safe-l) - 4px);
+  .studio-phone-metrics .ios-widgets {
+    --metric-first: calc((var(--home-col-1) - 42px) / 2);
+    grid-template-columns: repeat(2, minmax(0, var(--metric-first))) 20px repeat(2, minmax(0, 1fr));
+  }
+  .home-phone .home-tools {
+    position: fixed; top: var(--rail-head); right: calc(var(--rail-x) + (var(--rail-w) - 52px) / 2);
+    z-index: 41;
+  }
+  > .tabbar {
+    --rail-room: calc(100dvh - var(--rail-head) - var(--rail-bottom) - var(--rail-accessory) - var(--home-tools-room));
+  }
+}
+@media (max-width: 930px) {
+  :root[data-duo-open='side']:not([data-host]) .shell--home .studio-home-switch button > app-icon { display: none; }
+}
+@media (min-height: 640px) {
+  :root[data-duo-open='side'][data-side-strip]:not([data-host]) .shell--home > .tabbar {
+    --rail-cell: clamp(44px, calc((var(--rail-room) - 10px) / 5), 54px);
+  }
+}
+:root[data-duo-open='side'][data-nav-rail='left']:not([data-host]) .shell--home .home-tools {
+  left: calc(var(--rail-x) + (var(--rail-w) - 52px) / 2); right: auto;
+}
+@media (max-height: 479px) {
+  /* A keyboard can leave less than a row under the two controls. */
+  :root[data-duo-open='side'][data-side-strip]:not([data-host]) .shell--home {
+    --home-tools-room: 0px;
+    .home-phone .home-tools { position: absolute; inset: calc(var(--safe-t) + 12px) var(--ios-inset) auto auto; z-index: 1; }
+    .studio-home-intro { margin-right: 60px; min-height: 96px; }
+  }
 }
 
 /* The sales views use window scrolling and restore it on Back. Give the

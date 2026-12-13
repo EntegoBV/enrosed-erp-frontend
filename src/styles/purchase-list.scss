@@ -80,7 +80,7 @@ app-purchase-list .pl-cell .wk-pill{justify-self:start}
 app-purchase-list .pl-total{font-size:14px;font-weight:720}
 /* What waits on us: a second line across the columns, only when the server names something. */
 app-purchase-list .pl-attn{display:flex;grid-column:1/-1;align-items:baseline;gap:6px;min-width:0;margin:-4px 0 9px;color:var(--warn);font-size:12px;font-weight:650}
-app-purchase-list .pl-attn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:800}
+app-purchase-list .pl-attn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:10px;font-weight:800}
 app-purchase-list .pl-attn span{min-width:0}
 /* ⋯ sits over the row's last column, outside the link (no button inside a link); it follows a swipe. */
 app-purchase-list .pl-swipe{position:relative}
@@ -109,11 +109,11 @@ app-purchase-list .pl-isearch{margin:0 var(--ios-inset) 14px}
 app-purchase-list .pl-filter{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);font:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 app-purchase-list .pl-filter:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
 app-purchase-list .pl-filter--on{background:var(--rose-soft);color:var(--rose-dark)}
-app-purchase-list .pl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--rose);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
+app-purchase-list .pl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--action);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
 /* Under the search: what is due now (amber) and what waits on us, each a tap-to-filter chip. */
 app-purchase-list .pl-quick{display:flex;flex-wrap:wrap;gap:8px;margin:-4px var(--ios-inset) 14px}
 app-purchase-list .pl-qchip{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 13px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);font:inherit;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
-app-purchase-list .pl-qchip b{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px;font-weight:800}
+app-purchase-list .pl-qchip b{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:11px;font-weight:800}
 app-purchase-list .pl-qchip--warn{background:color-mix(in srgb,var(--warn) 13%,transparent);color:color-mix(in srgb,var(--warn) 82%,var(--ink))}
 app-purchase-list .pl-qchip[aria-pressed=true]{background:var(--rose-soft);color:var(--rose-dark);box-shadow:inset 0 0 0 1.5px var(--rose-line)}
 app-purchase-list .pl-qchip:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
@@ -132,7 +132,7 @@ app-purchase-list .pl-pwho__name{min-width:0;overflow:hidden;text-overflow:ellip
 app-purchase-list .pl-pwho__facts{flex:none}
 app-purchase-list .pl-pwho>.pl-tag{flex:none}
 app-purchase-list .pl-pattn{display:flex;align-items:baseline;gap:6px;margin-top:3px;color:var(--warn);font-size:12.5px;font-weight:650;line-height:1.35}
-app-purchase-list .pl-pattn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:800}
+app-purchase-list .pl-pattn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:10px;font-weight:800}
 /* The trail gives way before the name (fix round 2): the body sizes from its content and both shrink, so a long container name
    keeps its two lines and the status line breaks before its day ('verwacht' / '20/11/2026'). At 360 a one-line 'verwacht
    20/11/2026' (~127 px) had squeezed 'ORDER (3e) OOSTENRIJKER / STOLP FRANS- 40FTHQ' to four lines. */

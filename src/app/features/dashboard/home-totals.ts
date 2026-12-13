@@ -40,7 +40,9 @@ import { counted } from './widgets/home-w';
       height: 100%;
       padding: 12px 14px;
       border-radius: 14px;
-      background: var(--surface-2);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--sh-1);
       color: var(--ink);
       text-decoration: none;
     }

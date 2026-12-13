@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DesktopViewport } from '../core/platform/desktop-viewport';
+import { readSafeInsets } from '../core/platform/nav-rail';
 import { Sheet } from './ui';
 import { Icon } from './icon';
 import { clampMenuPosition } from './context-menu-position';
@@ -50,11 +51,11 @@ export interface ContextMenuItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Sheet, Icon],
   template: `
-    @if (desktop.active()) {
-      <div class="cm__backdrop" (click)="close()" (contextmenu)="$event.preventDefault(); close()"></div>
-      <div #menu class="cm" role="menu" [attr.aria-label]="heading() || 'Acties'"
+    @if (desktop.active() || trigger()) {
+      <div class="cm__backdrop" [class.cm__shade]="!!trigger()" (click)="close()" (contextmenu)="$event.preventDefault(); close()"></div>
+      <div #menu class="cm" [class.cm--touch]="!!trigger()" role="menu" [attr.aria-label]="heading() || 'Acties'"
            [style.left.px]="position().x" [style.top.px]="position().y">
-        @if (heading()) { <div class="cm__head">{{ heading() }}</div> }
+        @if (heading() && !trigger()) { <div class="cm__head">{{ heading() }}</div> }
         @if (items().length > 8) {
           <label class="cm__search"><app-icon name="search" [size]="15" />
             <input #filter type="search" placeholder="Zoek een actie" aria-label="Zoek een actie"
@@ -111,7 +112,7 @@ export interface ContextMenuItem {
     .cm {
       position: fixed; z-index: 61; min-width: 220px; max-width: min(320px, calc(100vw - 16px));
       padding: 6px; border: 1px solid var(--glass-edge); border-radius: 18px;
-      background: var(--glass-sheen), var(--glass-bg-strong);
+      background: var(--glass-sheen), var(--glass-menu);
       backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter);
       box-shadow: var(--glass-shadow), var(--glass-highlight);
       animation: mo-lift-in var(--dur-1, .12s) var(--ease-out, ease-out);
@@ -143,6 +144,15 @@ export interface ContextMenuItem {
     .cm__item[aria-checked=true] { color: var(--rose-dark); background: var(--rose-soft); }
     .cm__item:focus-visible { box-shadow: inset 0 0 0 1.5px var(--rose-mid); }
     .cm__item--danger b { color: var(--danger); }
+    .cm__shade { background: color-mix(in srgb, var(--bg) 26%, transparent); touch-action: none; }
+    .cm--touch { width: 264px; min-width: 0; border-radius: 25px; }
+    .cm--touch .cm__item { min-height: 50px; border-radius: 18px; padding: 6px 10px; gap: 12px; }
+    .cm--touch .cm__item b { font-size: 15px; font-weight: 580; overflow-wrap: anywhere; }
+    .cm--touch .cm__item .cm__icon {
+      display: grid; width: 34px; height: 34px; place-items: center;
+      border-radius: 11px; background: var(--rose-soft); color: var(--rose-dark);
+    }
+    .cm--touch .cm__item:active { background: var(--rose-soft); }
     .desk-actions .cm__search { margin: 0 0 6px; border-radius: 16px; }
     .desk-actions .cm__search input { min-height: 44px; font-size: 16px; }
     .desk-actions .desk-action { min-height: 50px; border: 0; gap: 12px; padding: 8px 10px; border-radius: 15px; }
@@ -174,6 +184,8 @@ export class ContextMenu {
   readonly heading = input('', { alias: 'title' });
   /** Where the pointer was; the popover opens there, clamped to the window. */
   readonly anchor = input<MenuPoint | null>(null);
+  /** Opt-in for short, non-destructive menus attached to a phone button. */
+  readonly trigger = input<HTMLElement | null>(null);
   /** 'ios' gives the phone sheet the workspace kit's iOS 26 look; the desk popover is unchanged. */
   readonly variant = input<'default' | 'ios'>('default');
   /** When set, the phone sheet ends with this button, e.g. 'Annuleren'. */
@@ -190,9 +202,9 @@ export class ContextMenu {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
-      const opener = this.opener;
+      const opener = this.trigger() ?? this.opener;
       /* The phone sheet restores focus itself. A choice that opened a dialog or moved focus elsewhere keeps it there. */
-      if (!opener || !this.desktop.active()) return;
+      if (!opener || (!this.trigger() && !this.desktop.active())) return;
       queueMicrotask(() => {
         const active = document.activeElement;
         if (opener.isConnected && (!active || active === document.body)) opener.focus({ preventScroll: true });
@@ -201,21 +213,54 @@ export class ContextMenu {
     afterRenderEffect(() => {
       const element = this.menu()?.nativeElement;
       const anchor = this.anchor();
-      if (!element || !anchor) return;
-      const rect = element.getBoundingClientRect();
-      const next = clampMenuPosition(anchor, { width: rect.width, height: rect.height },
-        { width: window.innerWidth, height: window.innerHeight });
-      untracked(() => this.position.set(next));
+      const trigger = this.trigger();
+      if (!element || (!anchor && !trigger)) return;
+      if (trigger) {
+        this.placeAtButton(element, trigger);
+      } else if (anchor) {
+        const next = clampMenuPosition(anchor, element.getBoundingClientRect(),
+          { width: window.innerWidth, height: window.innerHeight });
+        untracked(() => this.position.set(next));
+      }
       if (!this.focused) {
         this.focused = true;
-        element.querySelector<HTMLElement>('input,button:not(:disabled)')?.focus();
+        element.querySelector<HTMLElement>('input,button:not(:disabled)')?.focus({ preventScroll: true });
       }
     });
   }
 
+  /** Prefer the side of a rail, otherwise flip above/below a toolbar.
+   * A short viewport scrolls the menu itself inside the usable rectangle. */
+  private placeAtButton(menu: HTMLElement, button: HTMLElement): void {
+    const safe = readSafeInsets(document);
+    const rect = button.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const left = safe.left + 10;
+    const right = window.innerWidth - safe.right - 10;
+    const top = Math.max(safe.top, viewport?.offsetTop ?? 0) + 10;
+    const bottom = Math.min(window.innerHeight - safe.bottom,
+      viewport ? viewport.height + viewport.offsetTop : window.innerHeight) - 10;
+    menu.style.maxWidth = Math.max(0, right - left) + 'px';
+    menu.style.maxHeight = Math.max(0, bottom - top) + 'px';
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    const beside = rect.left - width - 10 >= left;
+    const x = beside ? rect.left - width - 10 : rect.right - width;
+    const y = beside ? rect.bottom - height
+      : rect.bottom + height + 10 <= bottom ? rect.bottom + 10 : rect.top - height - 10;
+    untracked(() => this.position.set({
+      x: Math.max(left, Math.min(x, right - width)),
+      y: Math.max(top, Math.min(y, bottom - height)),
+    }));
+  }
+
+  @HostListener('window:resize')
+  onResize(): void {
+    if (this.trigger()) this.close();
+  }
+
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
-    if (!this.desktop.active()) return;
+    if (!this.desktop.active() && !this.trigger()) return;
     if (event.key === 'Escape' && this.query()) {
       event.preventDefault();
       this.query.set('');
@@ -250,6 +295,7 @@ export class ContextMenu {
 
   choose(item: ContextMenuItem): void {
     if (item.disabled) return;
+    this.trigger()?.focus({ preventScroll: true });
     this.pick.emit(item);
   }
 

@@ -10,6 +10,7 @@ import { Category, ExpectedStock, Product, ProductFamily, StockLevel, StockLocat
 import { COLOUR_SWATCHES } from '../../core/api/geo';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
 import { Icon } from '../../shared/icon';
@@ -100,7 +101,7 @@ function mediaSignal(query: string) {
   imports: [NgTemplateOutlet, RouterLink, AuthImage, PageHeader, Skeleton, Icon, Segmented, ContextMenu, NumPipe, EurPipe, DateTimeNlPipe,
     Sheet, LoadError, StockBookingSheet, StockMovementSource, StockBatchStartSheet, IncomingPill],
   template: `
-    <app-page-header [showBack]="true" backTo="/products" title="Voorraad" [subtitle]="loading() || loadError() ? '' : (desktop.active() ? subtitle() : phoneCaption())">
+    <app-page-header [showBack]="true" backTo="/products" title="Voorraad" [large]="duoSide() ? false : undefined" [subtitle]="loading() || loadError() ? '' : (desktop.active() ? subtitle() : phoneCaption())">
       @if (desktop.active()) {
         <label class="wk-search sk-search">
           <app-icon name="search" [size]="15" />
@@ -246,7 +247,7 @@ function mediaSignal(query: string) {
         </div>
       </div>
     } @else {
-      <div class="content skp">
+      <div class="content skp" [class.skp--side]="duoSide()">
         @if (batchBanner(); as banner) {
           <div class="ios-banner skp-batches" [class.ios-banner--info]="!banner.warn" role="status"><span>{{ banner.text }}</span>
             <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="batchSheet.set(banner.mode)">{{ banner.link }}</button></div>
@@ -257,14 +258,42 @@ function mediaSignal(query: string) {
             <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" [disabled]="incomingState() === 'loading'"
                     (click)="retryIncoming()">{{ incomingState() === 'loading' ? 'laden…' : 'Opnieuw' }}</button></div>
         }
-        @if (activeLocations().length > 1 && activeLocations().length <= 3) {
+        @if (!duoSide() && activeLocations().length > 1 && activeLocations().length <= 3) {
           <div class="skp-seg"><app-segmented variant="ios" label="Locatie" [options]="phoneLocationOptions()" [value]="view() === null ? 'all' : '' + view()" (changed)="setView($event)" /></div>
-        } @else if (activeLocations().length > 3) {
+        } @else if (!duoSide() && activeLocations().length > 3) {
           <div class="skp-seg"><button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="openMenu($event, 'location')">{{ view() === null ? 'Alle locaties' : locationName(view()!) }} ▾</button></div>
         }
-        <div class="ios-search skp-search"><label class="ios-search__field"><app-icon name="search" [size]="16" />
-          <input type="search" placeholder="Zoek naam, SKU of kleur" aria-label="Voorraad zoeken" [value]="query()" (input)="setQuery($any($event.target).value)" />
+        <div class="ios-search skp-search">
+          @if (duoSide() && activeLocations().length) {
+            @let locationLabel = view() === null ? 'Alle locaties' : locationName(view()!);
+            <button type="button" class="skp-select" aria-haspopup="dialog" [attr.aria-expanded]="menu()?.kind === 'location'"
+                    [class.skp-select--active]="view() !== null" [attr.aria-label]="'Locatie, ' + locationLabel" (click)="openMenu($event, 'location')">
+              <span>{{ locationLabel }}</span><app-icon name="chevron-down" [size]="14" />
+            </button>
+          }
+          <label class="ios-search__field"><app-icon name="search" [size]="16" />
+          <input type="search" [placeholder]="duoSide() ? 'Naam, SKU, kleur' : 'Zoek naam, SKU of kleur'" aria-label="Voorraad zoeken"
+                 [value]="query()" (input)="setQuery($any($event.target).value)" (keydown.escape)="clearSearch($event)" />
           <button class="ios-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="14" /></button></label></div>
+        @if (duoSide()) {
+          <div class="skp-filters" role="group" aria-label="Categorie en filters">
+            <button type="button" class="skp-select" aria-haspopup="dialog" [attr.aria-expanded]="menu()?.kind === 'category'"
+                    [class.skp-select--active]="categoryFilter() !== null" [attr.aria-label]="'Categorie, ' + (categoryFilter() === null ? 'alle' : categoryLabel())"
+                    (click)="openMenu($event, null)">
+              <span>{{ categoryLabel() }}</span><app-icon name="chevron-down" [size]="14" />
+            </button>
+            <button type="button" class="skp-select" aria-haspopup="dialog" [attr.aria-expanded]="menu()?.kind === 'status'"
+                    [class.skp-select--active]="statusFilters().length > 0" [attr.aria-label]="'Status, ' + (statusFilters().join(', ') || 'alle')"
+                    (click)="openMenu($event, 'status')">
+              <span>{{ statusFilters().length === 1 ? statusFilters()[0] : 'Status' }}</span>
+              @if (statusFilters().length > 1) { <b>{{ statusFilters().length }}</b> }
+              <app-icon name="chevron-down" [size]="14" />
+            </button>
+            @if (categoryFilter() !== null || statusFilters().length) {
+              <button type="button" class="ios-circle" aria-label="Categorie en status wissen" (click)="showAll()"><app-icon name="close" [size]="16" /></button>
+            }
+          </div>
+        } @else {
         <!-- "Alle" is lit only while the list is not cut down by any chip of this row, and pressing it shows everything again. -->
         <div class="ios-chips" role="group" aria-label="Categorie en filters">
           <button class="ios-chip" type="button" [attr.aria-pressed]="categoryFilter() === null && !onwayShown() && !noCostOnly() && !exhaustedOnly()" (click)="showAll()">Alle</button>
@@ -279,6 +308,7 @@ function mediaSignal(query: string) {
             <button class="ios-chip skp-nocost" type="button" [attr.aria-pressed]="noCostOnly()" (click)="noCostOnly.set(!noCostOnly())">Zonder kostprijs · {{ missing }}</button>
           }
         </div>
+        }
         @if (editing()) {
           <div class="ios-banner skp-editbar" role="status">{{ editLocation() === null
             ? 'Kies hierboven een locatie en typ het getelde aantal; het boekt meteen als correctie.'
@@ -289,7 +319,7 @@ function mediaSignal(query: string) {
         } @else if (loading()) {
           <app-skeleton kind="group" [rows]="6" />
         } @else {
-          @for (section of sections(); track section.key) {
+          @for (section of phoneSections(); track section.key) {
             <section class="ios-section">
               @if (section.name !== null) {
                 <div class="ios-section__head"><h2>{{ section.name }}</h2><span class="ios-section__trail">{{ section.value === null ? '—' : (section.value | eur: 0) }}</span></div>
@@ -621,6 +651,8 @@ export class StockPage {
   private readonly location = inject(Location);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly desktop = inject(DesktopViewport);
+  private readonly duo = inject(DuoCanvas);
+  protected readonly duoSide = computed(() => this.duo.pose() === 'side');
   /** Below 1360 Onderweg folds under Totaal and three or more locations fold into the segment (B4). */
   readonly narrow = mediaSignal('(max-width: 1359.98px)');
   private readonly cramped = mediaSignal('(max-width: 1099.98px)');
@@ -667,7 +699,7 @@ export class StockPage {
   readonly sortKey = signal<StockSort>('STOCK_SMART');
   readonly demoOpen = signal(false);
   readonly editing = signal(false);
-  readonly menu = signal<{ title: string; at: MenuPoint; items: ContextMenuItem[]; row: StockRow | null; kind: 'row' | 'category' | 'location' } | null>(null);
+  readonly menu = signal<{ title: string; at: MenuPoint; items: ContextMenuItem[]; row: StockRow | null; kind: 'row' | 'category' | 'location' | 'status' } | null>(null);
 
   readonly activeLocations = computed(() => this.locations().filter((location) => location.active && location.id !== null)
     .sort((a, b) => a.position - b.position));
@@ -1022,6 +1054,17 @@ export class StockPage {
       }));
   });
 
+  /** A filtered list has no category headers. Fill both pages in reading
+   * order, never splitting a family header from its expanded variants. */
+  protected readonly phoneSections = computed(() => {
+    const sections = this.sections();
+    const single = sections[0];
+    if (!this.duoSide() || sections.length !== 1 || single.name !== null || single.groups.length < 2) return sections;
+    const middle = Math.ceil(single.groups.length / 2);
+    return [{ ...single, groups: single.groups.slice(0, middle) },
+            { ...single, key: 'continuation', groups: single.groups.slice(middle) }];
+  });
+
   /** The categories that hold products, for the chips and the menu. */
   readonly usedCategories = computed(() => {
     const used = new Set(this.rows().filter((row) => !row.product.demo).map((row) => row.product.categoryId ?? null));
@@ -1062,6 +1105,10 @@ export class StockPage {
   /** The phone's "Alle" clears the category and the other quick filters. */
   showAll(): void {
     this.categoryFilter.set(null);
+    this.clearStatus();
+  }
+
+  private clearStatus(): void {
     this.onwayOnly.set(false);
     this.noCostOnly.set(false);
     this.exhaustedOnly.set(false);
@@ -1101,10 +1148,24 @@ export class StockPage {
   }
 
   /* ---- menus ---- */
-  openMenu(event: MouseEvent, row: StockRow | null | 'location'): void {
+  protected readonly statusChoices = computed<ContextMenuItem[]>(() => [
+    { id: 'empty', label: `Uitverkocht · ${this.exhaustedCount()}`, checked: this.exhaustedOnly() },
+    ...(this.onwayProducts() || this.onwayShown()
+      ? [{ id: 'onway', label: `Onderweg · ${this.onwayProducts()}`, checked: this.onwayShown() }] : []),
+    ...(this.totalValue().withoutCost || this.noCostOnly()
+      ? [{ id: 'cost', label: `Zonder kostprijs · ${this.totalValue().withoutCost}`, checked: this.noCostOnly() }] : []),
+  ]);
+  protected readonly statusFilters = computed(() => this.statusChoices().filter(item => item.checked).map(item => item.label));
+
+  openMenu(event: MouseEvent, row: StockRow | null | 'location' | 'status'): void {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const at = { x: row === null ? box.left : box.right, y: box.bottom + 6 };
-    if (row === 'location') {
+    if (row === 'status') {
+      this.menu.set({ title: 'Status', at, row: null, kind: 'status', items: [
+        { id: 'all', label: 'Alle statussen', checked: this.statusFilters().length === 0 },
+        ...this.statusChoices(),
+      ] });
+    } else if (row === 'location') {
       this.menu.set({ title: 'Locatie', at, row: null, kind: 'location', items: [
         { id: 'all', label: 'Alle locaties', checked: this.view() === null },
         ...this.activeLocations().map((location) => ({ id: String(location.id), label: location.name, checked: this.view() === location.id })),
@@ -1129,6 +1190,12 @@ export class StockPage {
     if (!open) return;
     if (open.kind === 'category') this.categoryFilter.set(item.id === 'all' ? null : item.id === 'none' ? 'none' : Number(item.id));
     else if (open.kind === 'location') this.setView(item.id);
+    else if (open.kind === 'status') {
+      if (item.id === 'empty') this.toggleExhausted();
+      if (item.id === 'onway') this.onwayOnly.update(active => !active);
+      if (item.id === 'cost') this.noCostOnly.update(active => !active);
+      if (item.id === 'all') this.clearStatus();
+    }
     else if (open.row) {
       if (item.id === 'book') this.openBooking(open.row, 'RECOUNT', this.view());
       else if (item.id === 'history') this.openBook(open.row);

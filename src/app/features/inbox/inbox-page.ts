@@ -1,7 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, HostListener, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
@@ -16,6 +16,7 @@ import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core
 import { navPath } from '../../core/platform/nav-history';
 import { NavHistory } from '../../core/platform/nav-history-service';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
+import { HybridActions } from '../../shared/hybrid-actions';
 import { HostPage, menuRows } from '../../shared/host-page';
 import { keyContext } from '../../shared/key-context';
 import { Ui } from '../../shared/ui';
@@ -97,7 +98,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   selector: 'app-inbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
   providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',
@@ -152,6 +153,7 @@ export class InboxPage {
   private readonly searchApi = inject(MailSearchApi);
   /** The open chat (the one chat component of the place: a pose change re-uses it). */
   readonly chatView = viewChild<InboxChat>('chat');
+  readonly cardRef = viewChild<CrmCard>('relationCard');
   /** The list (one instance in every layout: its scroll, its search and its rows survive a turn). */
   readonly listView = viewChild(ChatList);
 

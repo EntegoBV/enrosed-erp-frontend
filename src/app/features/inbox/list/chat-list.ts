@@ -9,6 +9,7 @@ import { ChatApi, type ChatKey, type ChatRow } from '../../../core/api/chat-api'
 import { messageOf } from '../../../core/api/errors';
 import { DesktopViewport } from '../../../core/platform/desktop-viewport';
 import { HostBridge } from '../../../core/platform/host-bridge';
+import { HybridActions } from '../../../shared/hybrid-actions';
 import { LoadError } from '../../../shared/load-error';
 import { ChatCache } from '../data/chat-cache';
 import { ChatDrafts } from '../data/chat-drafts';
@@ -452,7 +453,7 @@ export class ChatRows {
     '[class.ml-reading]': 'duoChat() !== null',
     '[class.ml-even]': 'duoChat() !== null && equalPanes()',
   },
-  imports: [NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows, SearchPanel],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows, SearchPanel],
   templateUrl: './chat-list.html',
   styleUrl: './list.scss',
 })

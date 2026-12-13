@@ -45,6 +45,12 @@ const KIND_TONE: Partial<Record<string, string>> = { CUSTOMER: 'tone-ok', PARTNE
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AnHow, CashChart, CashDefaults, CashMonths, CashPoSheet, Icon, RouterLink, Segmented],
   host: { class: 'cf' },
+  styles: `
+    .cf-recon__warn { color: var(--danger); }
+    .wk-chip[aria-pressed=true] .cf-chip-count { color: inherit; }
+    .cf-strip__col:focus-visible, .cf-pill-link:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+    .wk-chip__x:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+  `,
   template: `
     <!-- The tool row (design §3.1): the old eyebrow, heading and paragraph went to "Hoe gerekend". -->
     <header class="cf-head an-bar">

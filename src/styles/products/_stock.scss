@@ -193,6 +193,47 @@ app-stock-page .skp-demo__head { width: 100%; border: 0; background: none; font:
   app-stock-page .skp-end { max-width: 116px; }
 }
 
+/* One toolbar spanning the two usable pages. Keep the search and location
+   together, and choose categories and combinable statuses on the right. */
+app-stock-page .skp.skp--side {
+  --ios-inset: 10px;
+  display: grid; align-items: start; padding-top: 4px; column-gap: 0;
+  grid-template-columns: calc(var(--hinge-x) - var(--safe-l)) minmax(0, 1fr);
+  > .skp-batches {
+    margin-bottom: 6px; padding: 2px 6px 2px 12px; font-size: 13px;
+    .ios-capsule { min-height: 44px; }
+  }
+  > .skp-search, > .skp-filters {
+    display: flex; align-items: center; gap: 7px; padding: 0 var(--ios-inset) 8px; min-width: 0;
+  }
+  > .skp-search {
+    grid-column: 1;
+    .skp-select { flex: 0 1 39%; }
+    input { height: 44px; padding-right: 44px; }
+    input:focus-visible { box-shadow: inset 0 0 0 2px var(--rose); }
+    .ios-search__clear { width: 44px; height: 44px; right: 0; }
+  }
+  > .skp-filters { grid-column: 2; }
+  .skp-select {
+    flex: 1; display: flex; align-items: center; gap: 6px; justify-content: space-between;
+    min-width: 0; min-height: 44px; padding-inline: 12px; font: inherit; font-size: 13px;
+    color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    text-align: left; font-weight: 600; cursor: pointer;
+    span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    app-icon { flex: none; }
+    &:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+    &--active { color: var(--rose-dark); background: var(--rose-soft); border-color: var(--rose-mid); }
+  }
+  > .ios-section { min-width: 0; margin-bottom: 12px; }
+  .ios-section__head { padding: 0 12px 5px; }
+  .skp-row { gap: 8px; min-height: 48px; padding: 5px 11px; }
+  .skp-row--nested { padding-left: 22px; }
+  .skp-body { gap: 1px; }
+  .skp-name { font-size: 14px; }
+  .skp-meta { font-size: 12px; }
+  .skp-move { width: 44px; height: 44px; }
+}
+
 /* Keep stock and product rows on the same baseline without cropping a batch or location. */
 app-stock-page {
   .skp-row { min-height: 52px; padding-block: 7px; align-items: center; }

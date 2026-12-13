@@ -1,6 +1,6 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender,
-  computed, inject, input, output, signal,
+  computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import { ContextMenu, type ContextMenuItem } from './context-menu';
 import { Icon } from './icon';
@@ -13,29 +13,32 @@ import { Icon } from './icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, ContextMenu],
   template: `
-    <div class="commands" role="group" [attr.aria-label]="title()">
+    <div class="commands" [class.captioned]="!!captions()" role="group" [attr.aria-label]="title()">
       @if (back(); as item) {
         <button type="button" class="back" [attr.aria-label]="item.label" [title]="item.label"
                 [disabled]="item.disabled" (click)="choose(item)">
           <app-icon [name]="item.iconName || 'chevron-left'" [size]="21" />
         </button>
       }
+      <ng-content />
       <div class="tools">
         @for (item of commands(); track item.id) {
           <button type="button" [attr.aria-label]="item.label" [title]="item.label" [disabled]="item.disabled"
+                  [class.with-caption]="!!captions()?.[item.id]"
                   [attr.aria-haspopup]="item.iconName === 'more' ? 'dialog' : null"
                   [class.primary]="item.id === primary() && !item.disabled" (click)="choose(item)">
             <app-icon [name]="item.iconName || 'more'" [size]="20" />
+            @if (captions()?.[item.id]; as caption) { <span aria-hidden="true">{{ caption }}</span> }
           </button>
         }
         @if (extra().length) {
-          <button type="button" aria-label="Meer acties" title="Meer acties" aria-haspopup="dialog"
+          <button #more type="button" aria-label="Meer acties" title="Meer acties" [attr.aria-haspopup]="anchoredMenu() ? 'menu' : 'dialog'"
                   [attr.aria-expanded]="menu()" (click)="menu.set(true)"><app-icon name="more" [size]="22" /></button>
         }
       </div>
     </div>
     @if (menu() && extra().length) {
-      <app-context-menu [title]="title()" [items]="extra()" variant="ios"
+      <app-context-menu [trigger]="anchoredMenu() ? moreButton()?.nativeElement ?? null : null" [title]="title()" [items]="extra()" variant="ios"
                         (pick)="choose($event)" (closed)="menu.set(false)" />
     }
   `,
@@ -58,6 +61,18 @@ import { Icon } from './icon';
       -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
     }
     .tools:empty { display: none; }
+    .commands.captioned {
+      scrollbar-width: thin; scroll-padding-block: 4px;
+      gap: var(--rail-gap, 7px); padding-block: var(--rail-inset, 3px);
+      .tools { width: 100%; padding-block: 0; border-radius: 22px; }
+      .tools button { width: 100%; min-height: 44px; height: auto; align-content: center; gap: 2px; }
+      .tools button.primary::before { width: 34px; margin-inline: auto; }
+      .tools button.with-caption { padding: 3px 1px; }
+      .tools button:not(.with-caption) + .with-caption::after {
+        content: ''; position: absolute; inset: 0 10px auto; height: 1px; background: var(--line);
+      }
+      span { font-size: 11px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; max-width: 100%; }
+    }
     button {
       position: relative; flex: none; isolation: isolate; display: grid; place-items: center; padding: 0; margin: 0;
       width: 44px; height: 44px; border: 0; border-radius: 22px; color: inherit;
@@ -67,12 +82,6 @@ import { Icon } from './icon';
     button.primary::before { content: ''; position: absolute; z-index: -1; inset: 5px; background: var(--action); border-radius: 50%; }
     button:disabled { opacity: .46; }
     button:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: -3px; }
-    button:enabled:active { transform: scale(.9); }
-    @media (prefers-reduced-motion: no-preference) {
-      button { transition: transform .15s; }
-      button app-icon { animation: reveal .18s ease-out; }
-      @keyframes reveal { from { opacity: 0; transform: scale(.85); } }
-    }
     @media print { :host { display: none; } }
   `,
 })
@@ -80,16 +89,17 @@ export class HybridActions {
   readonly items = input.required<readonly ContextMenuItem[]>();
   readonly title = input('Acties');
   readonly primary = input('');
-  readonly attention = input(false);
   readonly limit = input(4);
+  readonly captions = input<Readonly<Record<string, string>>>();
+  readonly anchoredMenu = input(false);
+  readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('more');
   readonly pick = output<ContextMenuItem>();
   readonly anchor = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly menu = signal(false);
-  private readonly compact = signal(false);
   readonly direct = computed(() => {
     const all = this.items();
     const commands = all.filter(a => !a.danger);
-    const slots = this.compact() && !this.attention() ? Math.min(3, this.limit()) : this.limit();
+    const slots = this.limit();
     return commands.slice(0, slots - Number(commands.length < all.length || all.length > slots));
   });
   // Keep the command budget inclusive of Back, including while scrolling.
@@ -114,16 +124,6 @@ export class HybridActions {
         viewport.addEventListener('resize', fit, { signal: stop.signal });
         viewport.addEventListener('scroll', fit, { signal: stop.signal });
       }
-      let from = 0;
-      doc.addEventListener('scroll', () => {
-        if (this.menu() || this.anchor.matches(':has(:focus-visible)')) return;
-        const y = Math.max(0, doc.scrollingElement?.scrollTop ?? 0);
-        from = Math.min(from, doc.documentElement.scrollHeight - doc.documentElement.clientHeight);
-        if (y <= 1 || y < from - 10) this.compact.set(false);
-        else if (y > from + 16) this.compact.set(true);
-        else return;
-        from = y;
-      }, { signal: stop.signal, passive: true });
       destroy.onDestroy(() => stop.abort());
     });
   }

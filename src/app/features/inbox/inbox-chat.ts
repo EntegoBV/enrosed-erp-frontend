@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
   signal, untracked, viewChild,
 } from '@angular/core';
+import type { TemplateRef } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
@@ -122,10 +124,10 @@ const OLDER_MARK_MS = 300;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
-    ChatGallery, HybridActions,
+    ChatGallery, HybridActions, NgTemplateOutlet,
   ],
   templateUrl: './inbox-chat.html',
-  styleUrls: ['./chat/thread.scss', './chat/bubble.scss'],
+  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss'],
 })
 export class InboxChat {
   readonly desktop = inject(DesktopViewport);
@@ -149,7 +151,8 @@ export class InboxChat {
   private readonly injector = inject(Injector);
   private readonly changes = inject(ChangeDetectorRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly composer = viewChild(ChatComposer);
+  protected readonly composer = viewChild(ChatComposer);
+  private readonly railActions = viewChild<TemplateRef<unknown>>('railActions');
   private readonly paneRef = viewChild.required<ElementRef<HTMLElement>>('pane');
   private readonly headRef = viewChild.required<ElementRef<HTMLElement>>('head');
   private readonly boxRef = viewChild.required<ElementRef<HTMLElement>>('box');
@@ -212,7 +215,7 @@ export class InboxChat {
   readonly expanded = signal<ReadonlySet<string>>(new Set<string>());
   /** Bubbles whose text is cut by the clamp (measured once when they come near), by item key. */
   readonly clamped = signal<ReadonlySet<string>>(new Set<string>());
-  /** Bubbles the clamp would cut only in their muted sign-off: drawn whole instead of "Lees meer" (review EYE-5), by item key. */
+  /** Bubbles the clamp would cut only in their sign-off: drawn whole instead of "Lees meer" (review EYE-5), by item key. */
   readonly whole = signal<ReadonlySet<string>>(new Set<string>());
   /** "Toon alleen dit onderwerp": one conversation of the chat; null shows all of them. */
   readonly onlyThread = signal<{ id: number; subject: string } | null>(null);
@@ -298,7 +301,7 @@ export class InboxChat {
       pictured: (file) => this.media.pictured(file), signatures: this.signatures(),
     });
   });
-  /** Our mailboxes' signatures, each on one line (as the list reads them): soft under our own words. */
+  /** Our mailboxes' signatures, each on one line (as the list reads them): used to recognise the closing. */
   private readonly signatures = computed(() => [...new Set((this.store.mailboxes() ?? [])
     .map((box) => (box.signature ?? '').replace(/\s+/g, ' ').trim()).filter((text) => text.length >= 8))], { equal: (a, b) => a.join('|') === b.join('|') });
   /** The language the chat has (the automatic reading, the rules, the relation; two letters); null while nobody knows. */
@@ -425,6 +428,15 @@ export class InboxChat {
   private gestureStop: (() => void) | null = null;
 
   constructor() {
+    // Project the existing controls, never the writer. Folding, changing the
+    // split or dismissing the keyboard must not re-create the draft or field.
+    effect(onCleanup => {
+      if (!this.layout.sideRail() || this.layout.front() !== 'main' || this.readerMail() || this.gallery()) return;
+      const actions = this.railActions();
+      if (!actions) return;
+      this.layout.readerActions.set(actions);
+      onCleanup(() => this.layout.readerActions.update(current => current === actions ? null : current));
+    });
     /* UX round, point 6.3: with the writer sheet open the conversation's foot is the sheet's ground (it stands over the
        whole screen; the conversation ends above it), and the bar again once it closed. The ground comes with the
        sheet's lazy part: looked for over a few frames. */
@@ -1404,23 +1416,19 @@ export class InboxChat {
     return String(Math.round(shape * 1000) / 1000);
   }
 
-  /* ------------------------------------------------------------ their mail in Dutch */
+  /* ------------------------------------------------------------ one mail in Dutch */
 
   private dutchState(mail: ChatMessage): DutchState {
-    if (mail.direction !== 'IN') return mail.translation ? 'ready' : 'none';
     const local = this.translations()[mail.id];
     if (local) return local.busy ? 'busy' : local.text ? 'ready' : 'none';
+    // A sent mail may already carry the writer's Dutch draft, even when its language is uncertain.
+    if (mail.direction === 'OUT' && mail.translation) return 'ready';
     if (this.foreignMail(mail) === false) return 'none';
     if (mail.translation) return 'ready';
     if (!this.aiAvailable() || !mail.bodyLoaded || !mail.bodyReady) return 'none';
     return 'ask';
   }
 
-  /**
-   * What a bubble shows of its Dutch reading (decision 15): while the chat shows their mail in Dutch, the Dutch text in
-   * place of the mail's own (also while it streams in), with "Vertaald · origineel"; turned back, "Origineel ·
-   * vertaling". Our own mail that was translated before sending carries its Dutch and flips the same way.
-   */
   /** Read just this message in parallel, independently of the chat-wide language setting. */
   readAlong(mail: ChatMessage): void {
     this.scroller?.hold(this.bubbleOf(mail.id));
@@ -1445,17 +1453,15 @@ export class InboxChat {
     this.flipped.set(flipped);
   }
 
+  /** Only incoming mail follows the chat preference. Sent mail always starts with the text as sent. */
   dutchView(mail: ChatMessage): DutchView {
     if (this.paired().has(mail.id)) return NO_DUTCH;
     const flipped = this.flipped().has(mail.id);
-    if (mail.direction === 'OUT') {
-      if (!mail.translation) return NO_DUTCH;
-      return flipped ? { text: mail.translation, caption: 'dutch' } : { text: null, caption: 'original' };
-    }
-    if (!this.showDutch() && !flipped) return NO_DUTCH;
+    const automatic = mail.direction === 'IN' && this.showDutch();
+    if (!automatic && !flipped && !(mail.direction === 'OUT' && mail.translation)) return NO_DUTCH;
     const state = this.dutchState(mail);
     if (state === 'none') return NO_DUTCH;
-    const wantDutch = this.showDutch() !== flipped;
+    const wantDutch = automatic !== flipped;
     if (!wantDutch) return state === 'ask' ? NO_DUTCH : { text: null, caption: 'original' };
     if (state === 'ask') return NO_DUTCH;
     const text = this.dutchText(mail);
@@ -1480,24 +1486,26 @@ export class InboxChat {
     if (this.paired().has(mail.id)) return this.showOriginal(mail);
     this.scroller?.hold(element ?? this.bubbleOf(mail.id));
     const flipped = new Set(this.flipped());
-    if (!flipped.delete(mail.id)) flipped.add(mail.id);
+    const request = this.dutchState(mail) === 'ask';
+    // A retry after a failed request should still reveal the translation.
+    if (request) {
+      if (mail.direction === 'IN' && this.showDutch()) flipped.delete(mail.id);
+      else flipped.add(mail.id);
+    } else if (!flipped.delete(mail.id)) flipped.add(mail.id);
     this.flipped.set(flipped);
-    if (mail.direction === 'IN' && this.dutchState(mail) === 'ask') void this.translate(mail, false);
+    if (request) void this.translate(mail, false);
   }
 
   /**
    * The globe by a bubble's tick (ux2, Emre 2026-12-10: "als een email buiten engels of nederlands is ... wereld icoon
    * om meteen naar nederlands te vertalen"): only for a mail whose own words clearly read as another language than
    * Dutch or English (chat-language's guess; no globe when it cannot tell). 'on' (tinted) when a Dutch reading is kept or
-   * was made here: a press then flips without a new call; 'off' when a press asks Claude (their mail, AI on). Our own
-   * mail only with a kept Dutch reading (it was translated before it went).
+   * was made here: a press then flips without a new call; 'off' when a press asks for just this mail (AI on).
    */
   globeOf(mail: ChatMessage): 'on' | 'off' | null {
     const guess = this.guess(mail);
     if (!guess || guess === 'nl' || guess === 'en') return null;
-    const kept = !!this.dutchText(mail);
-    if (mail.direction !== 'IN') return mail.translation ? 'on' : null;
-    if (kept) return 'on';
+    if (this.dutchText(mail)) return 'on';
     const state = this.dutchState(mail);
     return state === 'busy' ? 'on' : state === 'ask' ? 'off' : null;
   }
@@ -1591,7 +1599,7 @@ export class InboxChat {
     const flipped = this.flipped();
     for (let at = mails.length - 1; at >= 0 && this.translating < 2; at--) {
       const mail = mails[at];
-      if (this.nearNow.has(mail.id) && !flipped.has(mail.id) && this.dutchState(mail) === 'ask') void this.translate(mail, true);
+      if (mail.direction === 'IN' && this.nearNow.has(mail.id) && !flipped.has(mail.id) && this.dutchState(mail) === 'ask') void this.translate(mail, true);
     }
   }
 
@@ -2588,11 +2596,11 @@ const REMIND_DAYS: readonly { id: string; label: string; days: number }[] = [
 ];
 
 /**
- * Whether all that a bubble's clamp hides is its muted sign-off (review EYE-5): the writer's words end within the clamp.
+ * Whether all that a bubble's clamp hides is its sign-off (review EYE-5): the writer's words end within the clamp.
  * Then the bubble is drawn whole, so "Lees meer" never opens only "Groeten, Griet" nor cuts the last real line.
  */
 function onlySignOffBeyond(text: HTMLElement): boolean {
-  /* The sign-off: the muted parts that end the last paragraph (the time's space and a link of the sign-off aside). */
+  /* The sign-off: the marked parts that end the last paragraph (the time's space and a link of the sign-off aside). */
   let signOff: Element | null = null;
   for (let node = text.lastElementChild?.lastChild ?? null; node; node = node.previousSibling) {
     if (node instanceof Element && node.classList.contains('mb__soft')) signOff = node;

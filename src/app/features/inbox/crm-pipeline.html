@@ -4,7 +4,7 @@
 @let ready = pipeline() !== null;
 <!-- A full page of the frame (round 9): no list column; on one pane it is a place's root with the tab bar. -->
 <app-mail-frame open="main" span="full" [hostPage]="host()" (hostAction)="hostAction($event)">
-  <header mfMain class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact()">
+  <header mfMain class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact() || layout.hybridActions()">
     @if (desk) {
       <div class="crm-head__row crm-page crm-page--wide">
         <h1 class="crm-head__title">Offertes</h1>
@@ -12,15 +12,28 @@
       </div>
     } @else {
       <div class="crm-head__row">
-        <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openPageMenu($event)"><app-mail-icon name="more" /></button>
-        <span class="crm-head__mid" aria-hidden="true"><b>Offertes</b></span>
-        <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" [disabled]="!hasMailbox()" (click)="store.compose()"><app-mail-icon name="compose" /></button>
+        <ng-template #leading>
+          <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Meer" (click)="openPageMenu($event)"><app-mail-icon name="more" /></button>
+        </ng-template>
+        <ng-template #trailing>
+          <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" [disabled]="!hasMailbox()" (click)="store.compose()"><app-mail-icon name="compose" /></button>
+        </ng-template>
+        @if (layout.hybridActions()) {
+          <app-hybrid-actions class="mf-actions" title="Offertes" [items]="[]">
+            <ng-container *ngTemplateOutlet="leading" />
+            <ng-container *ngTemplateOutlet="trailing" />
+          </app-hybrid-actions>
+        } @else {
+          <ng-container *ngTemplateOutlet="leading" />
+        }
+        <span class="crm-head__mid" [attr.aria-hidden]="layout.hybridActions() ? null : 'true'" [attr.role]="layout.hybridActions() ? 'heading' : null" [attr.aria-level]="layout.hybridActions() ? 1 : null"><b>Offertes</b></span>
+        @if (!layout.hybridActions()) { <ng-container *ngTemplateOutlet="trailing" /> }
       </div>
     }
   </header>
 
   <div mfMain class="crm-scroll mf-scroll" #scroller [attr.aria-busy]="loading()">
-    @if (!desk && !compact() && !(layout.hosted && layout.panes() === 1)) { <h1 class="crm-title" #largetitle>Offertes</h1> }
+    @if (!desk && !layout.hybridActions() && !compact() && !(layout.hosted && layout.panes() === 1)) { <h1 class="crm-title" #largetitle>Offertes</h1> }
     @if (error(); as message) {
       <div class="mu-empty" role="alert"><b>De offertes konden niet worden geladen</b><span>{{ message }}</span>
         <button class="mu-btn" type="button" [disabled]="loading()" (click)="load()">Opnieuw</button></div>
