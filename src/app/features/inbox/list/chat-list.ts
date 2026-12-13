@@ -526,6 +526,7 @@ export class ChatList {
   private readonly undo = inject(MailUndo);
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
+  private readonly inboxTools = viewChild<TemplateRef<unknown>>('inboxTools');
   private readonly bulkSheet = viewChild.required<TemplateRef<unknown>>('bulkSheet');
   /** What the confirm sheet says (the dryRun's counts) and whether it can go. */
   readonly hideFuture = signal(false);
@@ -855,6 +856,14 @@ export class ChatList {
   private moreObserver: IntersectionObserver | null = null;
 
   constructor() {
+    // Let the outer navigation host the controls so the header keeps its full search width.
+    effect(onCleanup => {
+      const tools = this.inboxTools();
+      if (!tools || !this.layout.foldedRail() || this.layout.front() !== 'list' || this.layout.tabs() !== 'show'
+          || this.place().automatic() || this.select.on()) return;
+      this.layout.inboxActions.set(tools);
+      onCleanup(() => this.layout.inboxActions.update(value => value === tools ? null : value));
+    });
     const destroyRef = inject(DestroyRef);
 
     /* ux3 (point D): Esc ends the choosing (an open sheet or menu takes Esc first); so does opening the search on touch. */

@@ -1,3 +1,4 @@
+import { MailUpdateStatus } from './mail-update-status';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, computed, inject, signal, viewChild,
 } from '@angular/core';
@@ -41,7 +42,7 @@ type HelpCard = 'app' | 'boxes' | 'ai';
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '[class.ms-t]': '!desktop.active()' },
-  imports: [HybridActions, HostPage, MailFrame, MailIcon, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates, ClosedDuoControl],
+  imports: [HybridActions, HostPage, MailFrame, MailIcon, MailUpdateStatus, SettingsMailboxes, CrmAppSettings, CrmAiSettings, CrmTemplates, ClosedDuoControl],
   template: `
     @let back = pushed();
     <app-mail-frame [open]="'main'" [span]="'full'" [root]="!back" (back)="goBack()" [hostPage]="host()" (hostAction)="hostAction($event)">
@@ -66,7 +67,8 @@ type HelpCard = 'app' | 'boxes' | 'ai';
               <app-closed-duo-control />
               <app-crm-app-settings [help]="help() === 'app'" />
               <!-- One quiet fact (2026-12-10): a screenshot tells whether iOS gives this page the Duo's strip. -->
-              <p class="ms-screen">{{ screen() }}</p>
+              <app-mail-update-status />
+              @if (help() === 'app') { <p class="ms-screen">{{ screen() }}</p> }
             </section>
             <section class="ms-sec" aria-labelledby="ms-h-boxes">
               <div class="ms-sec__head"><h2 id="ms-h-boxes">Mailboxen</h2>

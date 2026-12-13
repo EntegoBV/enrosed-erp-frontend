@@ -21,7 +21,11 @@ export function categories(row: CategorizedRow): readonly Category[] {
   if (row.lastDirection !== 'OUT') {
     const excluded = /\b(?:credit[ -]*(?:nota|note|memo|factuur)|kredietnota|note de crédit|avoir|gutschrift|doorleverfactu(?:ur|ren)|douane|customs|invoice copy|copy of .*invoice|factuur(?:aanvraag|verzoek)|factuur (?:opsturen|ontvangen|bezorgen)|send (?:me |us )?(?:a |an |the )?invoice)\b/i.test(text);
     if (!excluded && (row.topic === 'INVOICE' || /\b(?:(?:transport|container|vracht|inkoop|eind|voorschot)?factuur|invoice|facture|rechnung|betaalverzoek|aanbetaling|payment|betaling|pro[ -]?forma|betalingsherinnering|aanmaning|openstaand saldo|deposit|balance due)\b/i.test(text))) tags.push('payments');
-    if (!tags.length && row.party?.type !== 'SUPPLIER' && (row.party?.type === 'PROSPECT' || row.topic === 'QUOTE' || row.topic === 'SAMPLE' ||
+    // Product announcements often include "wholesale" or "catalogue". Only
+    // an actual buying enquiry should override evidence of a supplier pitch.
+    const buying = /\b(?:offerteaanvraag|prijsaanvraag|request for (?:a )?(?:quote|quotation)|please (?:send|provide) (?:us )?(?:your |a )?(?:quote|quotation|catalogue|prices)|(?:wij|ik) (?:willen|wil) (?:graag )?(?:bestellen|inkopen)|demande de devis)\b/i.test(text);
+    const promotion = /\b(?:new arrivals?|our latest collection|we (?:are (?:a |an )?|specialize in )(?:manufacturer|factory|supplier)|leverancier .{0,55}(?:meldt|presenteert|biedt|introduceert|promoot)|nieuwsbrief|unsubscribe|uitschrijven|onze nieuwe collectie)\b/i.test(text);
+    if (!tags.length && row.party?.type !== 'SUPPLIER' && (!promotion || buying) && (buying || row.party?.type === 'PROSPECT' || row.topic === 'QUOTE' || row.topic === 'SAMPLE' ||
       /\b(?:offerte(?:aanvraag)?|prijs(?:aanvraag|lijst|opgave)?|interesse|reseller|wholesale|quote|quotation|catalog(?:ue|us)?|verdeler|revendeur|devis|wederverkoper|inkoopprijzen|dealer|tarifs?)\b/i.test(text))) tags.push('sales');
   }
   if (row.manual === 'other') tags.length = 0;
@@ -39,4 +43,15 @@ export function badge(row: ChatRow): {key: Category; label:string} | null {
   const tags = categories(row);
   const key = tags.find(tag => tag !== 'other');
   return key ? {key, label:CATEGORIES[key] + (key !== 'payments' && tags.includes('payments') ? ' · Betaling' : '')} : null;
+}
+
+/** One pass through loaded results. A newer message makes a visited conversation eligible again. */
+export function nextUnreadChat(rows: readonly CategorizedRow[], current: string | null, visited: ReadonlyMap<string,string>): CategorizedRow | null {
+  let fallback: CategorizedRow | null = null;
+  for (const row of rows) {
+    if (row.key === current || row.archived || !(row.unread > 0) || visited.get(row.key) === (row.lastMessageAt ?? '')) continue;
+    if (categories(row).includes('important')) return row;
+    fallback ??= row;
+  }
+  return fallback;
 }

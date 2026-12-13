@@ -5,7 +5,7 @@ export type MailIconName =
   | 'chats' | 'relations' | 'tasks' | 'quotes' | 'settings' | 'erp' | 'compose' | 'search' | 'filter' | 'more' | 'back' | 'forward'
   | 'up' | 'down' | 'close' | 'check' | 'restore' | 'tick' | 'clock' | 'alert' | 'warn' | 'plus' | 'send' | 'sparkle' | 'globe' | 'clip'
   | 'file' | 'pdf' | 'image' | 'download' | 'reply' | 'forward-mail' | 'copy' | 'star' | 'star-fill' | 'bell' | 'mail' | 'link'
-  | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin' | 'share';
+  | 'next-unread' | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin' | 'share';
 
 /**
  * The drawings: line glyphs on a 24 grid (tick on a 16 grid, for the 14 px marks of rows and bubbles), stroke 1.75,
@@ -24,6 +24,7 @@ const GLYPHS: Readonly<Record<MailIconName, { d: string; box?: number; fill?: bo
   filter: { d: 'M4 7h16M7 12h10M10 17h4' },
   more: { d: 'M7 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0ZM13.4 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0ZM19.8 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z', fill: true },
   back: { d: 'M15 5l-7 7 7 7' },
+  'next-unread': { d: 'M20 11V5H3v14h9M4 6l7.5 6L19 6m-4 11h7l-3.5-3.5M22 17l-3.5 3.5' },
   forward: { d: 'M9 5l7 7-7 7' },
   up: { d: 'M5 15l7-7 7 7' },
   down: { d: 'M5 9l7 7 7-7' },

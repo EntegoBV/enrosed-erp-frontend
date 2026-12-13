@@ -1,5 +1,5 @@
 import { ChatCategories } from './data/chat-categories';
-import { CATEGORIES, badge, categories, categoryKeys, type Category } from './list/mail-priority';
+import { CATEGORIES, badge, categories, categoryKeys, nextUnreadChat, type Category } from './list/mail-priority';
 import { chatTime } from './ui/mail-kit';
 import { HiddenSenders } from './data/hidden-senders';
 import {
@@ -108,7 +108,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
   providers: [MailSearch, ChatSelect, HiddenSenders, ChatCategories],
   templateUrl: './inbox-page.html',
-  styleUrl: './list/mail-start.scss',
+  styleUrls: ['./list/mail-start.scss','./list/duo-actions.scss'],
   /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
      what waits, on the wallpaper; the drawer's head: close (beside, over) or back (a level of its own). The type
      shorthands --ml-f-* are set on app-inbox-page by list.scss. */
@@ -214,6 +214,23 @@ export class InboxPage {
     this.order.update(current => ({key, reverse:current.key === key ? !current.reverse : key === 'date'}));
   }
 
+  private readonly visited = signal<ReadonlyMap<string,string>>(new Map());
+  readonly nextUnread = computed(() => {
+    if (this.select.on() || this.swapping() || this.find.filesOnly() || this.cardOpen() || this.opening()) return null;
+    return nextUnreadChat(this.results(),this.chatKey(),this.visited());
+  });
+
+  async advanceUnread(): Promise<void> {
+    const next = this.nextUnread();
+    const current = this.chatKey();
+    if (!next || this.chatView()?.busy() || this.chatView()?.readerActs() || this.router.currentNavigation()) return;
+    // Keep a single Back step to the filtered list, even after several messages.
+    const opened = await this.router.navigate(['/mail'], {
+      queryParams:{chat:next.key,m:null,kaart:null,nieuw:null},queryParamsHandling:'merge',replaceUrl:!!current,
+    });
+    if (opened && this.chatKey() === next.key) this.listView()?.bringIntoView(next.key,false);
+  }
+
   readonly highlights = computed(() => {
     const group = this.category();
     const priority = this.visible().filter(row => categories(row).includes(group ?? 'important'));
@@ -253,6 +270,7 @@ export class InboxPage {
   }
 
   setCategory(key: Category|null): void {
+    this.visited.set(new Map());
     this.select.done();
     this.category.set(this.category() === key ? null : key);
     this.listView()?.scrollToStart();
@@ -773,6 +791,11 @@ export class InboxPage {
 
   private setChat(key: ChatKey | null, message: number | null, arrived: boolean): void {
     const before = this.chatKey();
+    if (key === null || before === null) this.visited.set(new Map());
+    else if (before !== key) {
+      const current = this.openRow();
+      if (current) this.visited.update(seen => new Map(seen).set(before,current.lastMessageAt ?? ''));
+    }
     if (key !== null && before === null) this.backSteps = arrived;
     /* The row of the chat that was being read stayed where it stood; now that another opens (or none) it goes with what the list shows. */
     if (before !== null && before !== key) this.rows.update((rows) => rows.filter((row) => row.key !== before || this.fits(row)));
@@ -1667,7 +1690,10 @@ export class InboxPage {
     if (row && !keyed && /^[jkeu]$/.test(key)) row.blur();
     const focused = keyed ? row?.getAttribute('data-row') ?? null : null;
     const target = (focused !== null ? this.results().find((entry) => entry.key === focused) : null) ?? this.openRow();
-    if (key === 'j' || key === 'k') {
+    if (key === 'n' && !event.repeat && !event.shiftKey && this.nextUnread()) {
+      event.preventDefault();
+      void this.advanceUnread();
+    } else if (key === 'j' || key === 'k') {
       const rows = this.results();
       if (!rows.length) return;
       const at = rows.findIndex((entry) => entry.key === this.chatKey());

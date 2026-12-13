@@ -167,6 +167,8 @@ export class InboxChat {
   readonly preview = input<ChatRow | null>(null);
   readonly focusMessage = input<number | null>(null);
   readonly writing = input(false);
+  readonly nextName = input<string|null>(null);
+  readonly advance = output<void>();
   readonly changed = output<ChatRow>();
   readonly moved = output<ChatKey>();
   readonly closed = output<void>();
@@ -1351,6 +1353,9 @@ export class InboxChat {
       : { id: 'unread', label: 'Markeer als ongelezen', iconName: 'mail' });
     const sender = this.senderActions();
     if (sender.length) items.push({ ...sender[0], divider: true }, ...sender.slice(1));
+    if (this.nextName() && !this.desktop.active()) {
+      items.push({id:'next-unread',label:'Volgende ongelezen chat',iconName:'next-unread',disabled:this.busy()});
+    }
     items.push(this.categories.menu([chat.key]));
     items.push({ id: 'star', label: chat.starred ? 'Ster verwijderen' : 'Ster toevoegen', iconName: chat.starred ? 'star-fill' : 'star', divider: !!sender.length });
     if (detail.subjects.length) {
@@ -1413,6 +1418,7 @@ export class InboxChat {
     }
     if (id === 'archive') void this.archive();
     else if (id === 'spam' && this.store.can('bulk') && !this.busy()) this.spam.emit(detail.chat.key);
+    else if (id === 'next-unread' && this.nextName() && !this.busy()) this.advance.emit();
     else if (id.startsWith('category:')) void this.categories.assign([detail.chat.key],id);
     else if (id === 'hideSender' && detail.chat.counterpartEmail) this.hideSender.emit(detail.chat);
     else if (id === 'copyAddress') void this.copyValue(detail.chat.counterpartEmail, 'E-mailadres');
