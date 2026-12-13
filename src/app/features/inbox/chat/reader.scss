@@ -67,6 +67,10 @@ app-chat-reader.is-touch.is-one .rd-edge { position: absolute; z-index: 1; inset
 app-chat-reader .rd-subject { margin: 24px 0 16px; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); overflow-wrap: anywhere; }
 app-chat-reader .rd-subject:not(.is-open) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 app-chat-reader.is-touch .rd-subject { margin-top: 16px; }
+app-chat-reader .rd-topic { display: flex; align-items: flex-start; gap: 8px; }
+app-chat-reader .rd-topic .rd-subject { flex: 1; min-width: 0; }
+app-chat-reader .rd-topic .rd-unsubscribe { flex: none; margin-top: 8px; padding-inline: 8px; min-height: 44px; font-size: 14px; }
+.confirm-message .mail-unsubscribe-link { overflow-wrap: anywhere; white-space: normal; font-size: 13px; }
 app-chat-reader .rd-body { --ibx-body-size: var(--em-fs-body); --ibx-body-lh: 1.45; --ibx-link: var(--em-c-accent); }
 
 /* Van, Aan, Cc, Datum: rows 40 high, the label 72 wide in caption muted, the value in sub ink (reference 2.22) */
@@ -112,6 +116,25 @@ app-chat-reader.is-touch .rd-doc__get { display: none; }
 app-chat-reader .rd-acts { position: sticky; z-index: 2; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
   margin: 24px -24px -24px; padding: 12px 24px; border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
 app-chat-reader.is-touch .rd-acts { margin: 24px -16px calc(-16px - var(--safe-b)); padding: 8px 16px calc(var(--safe-b) + 8px); }
+
+@media (max-width: 539.98px) {
+  app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) app-chat-reader.is-touch {
+    .rd-bar { padding-inline: 12px 2px; gap: 4px; }
+    .rd-who { gap: 8px; }
+    .rd-task { margin-inline-end: 0; }
+    .rd-col { padding-inline: 12px; }
+    .rd-edge { width: 16px; }
+    .rd-subject { margin-block: 12px; }
+    .rd-files { margin-top: 16px; }
+    .rd-doc__row { gap: 6px; padding-inline: 8px; min-height: 48px; }
+    .rd-doc__row > :first-child { width: 30px; height: 30px; }
+    .rd-doc__get { display: inline-flex; opacity: .8; }
+    .rd-doc b { font-size: 14px; line-height: 18px; }
+    .is-two .rd-doc__row { min-height: 60px; }
+    .rd-acts { margin-inline: -12px; margin-top: 16px; padding-inline: 6px; gap: 4px; }
+    .rd-act { min-height: 44px; padding-inline: 10px; font-size: 14px; }
+  }
+}
 
 /* Reduced motion: nothing travels, everything fades (the token block already makes every duration 150 ms). */
 @media (prefers-reduced-motion: reduce) {

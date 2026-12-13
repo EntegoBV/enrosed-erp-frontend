@@ -242,25 +242,21 @@ app-chat-composer :is(.mc__acc, .mc__subject).mc-leave {
   height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
 }
 
-/* ---- ux3 (Emre 2026-12-11, point C): on touch "+" and Claude go inside the field, like iMessage. The row is one shape:
-   "+" at the field's leading edge on its last line, Claude's sparkle and Send at its trailing edge, all 36 px in a 44
-   reach. A desk keeps its three shapes. --mc-in-o: the field's distance from the bar's edges (the writer sheet's side
-   padding). The round button keeps its states (Send in the accent, Claude, stop); it leaves with a fade. */
+/* Touch uses the sender row for "+" and leaves the full leading edge free for text.
+   The writing assistant and Send have separate 44px targets at the trailing edge. */
 app-mail-app:not(.mail--desk) app-chat-composer.mc { --mc-in: 36px; --mc-in-o: 0px; --mc-in-b: calc(var(--mc-foot) + (var(--em-sz-composer) - var(--mc-in)) / 2); }
 app-mail-app:not(.mail--desk) app-chat-composer :is(.mc__plus, .mc__go) {
-  position: absolute; z-index: 2; bottom: var(--mc-in-b); width: var(--mc-in); height: var(--mc-in); border-color: transparent; background: transparent; box-shadow: none; }
-app-mail-app:not(.mail--desk) app-chat-composer .mc__plus { left: calc(var(--mc-in-o) + 4px); }
-app-mail-app:not(.mail--desk) app-chat-composer .mc__go { right: calc(var(--mc-in-o) + 4px); }
+  position: absolute; z-index: 2; border-color: transparent; background: transparent; box-shadow: none; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__plus { top: 4px; right: 56px; width: 44px; height: 44px; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__go { right: calc(var(--mc-in-o) + 4px); bottom: var(--mc-in-b); width: var(--mc-in); height: var(--mc-in); }
 app-mail-app:not(.mail--desk) app-chat-composer .mc__go[data-go='send'] { background: var(--em-c-accent); }
-app-mail-app:not(.mail--desk) app-chat-composer :is(.mc__plus, .mc__go)::after { content: ''; position: absolute; inset: calc((var(--mc-in) - var(--em-sz-hit)) / 2); }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__go::after { content: ''; position: absolute; inset: calc((var(--mc-in) - var(--em-sz-hit)) / 2); }
 app-mail-app:not(.mail--desk) app-chat-composer .mc__go.mc-leave { width: var(--mc-in); margin: 0; transform: scale(.6); }
-/* the text and its placeholder make room for them */
-app-mail-app:not(.mail--desk) app-chat-composer .mc__text,
-app-mail-app:not(.mail--desk) app-chat-composer .mc__ph { padding-left: calc(var(--mc-in) + 8px); }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__writer-head > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) :is(.mc__text, .mc__ph) { padding-right: calc(var(--mc-in) + 8px); }
-app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__text.has-globe { padding-right: calc(2 * var(--mc-in) + 8px); }
-app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__spark-in { right: calc(var(--mc-in) + 4px); }
-app-mail-app:not(.mail--desk) app-chat-composer .mc__spark-in { bottom: calc((var(--em-sz-composer) - 32px) / 2); }
+app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__text.has-globe { padding-right: 92px; }
+app-mail-app:not(.mail--desk) app-chat-composer:not([data-go='none']) .mc__spark-in { right: 44px; }
+app-mail-app:not(.mail--desk) app-chat-composer .mc__spark-in { width: 44px; height: 44px; right: 0; bottom: 0; }
 /* The subject as a line on touch (a field once pressed). */
 app-chat-composer .mc__subject--label { display: block; overflow: hidden; color: var(--em-c-ink); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 app-chat-composer .mc__subject--label.is-empty { color: var(--em-c-ink2); font-weight: var(--em-fw-regular); }
@@ -342,7 +338,7 @@ app-mail-app:not(.mail--desk) app-chat-composer.mc.is-writer:not(:has(> app-writ
   border: var(--em-glass-edge); -webkit-backdrop-filter: var(--em-glass-filter); backdrop-filter: var(--em-glass-filter);
   box-shadow: var(--em-sh-float); pointer-events: auto;
   .mc__writer-close {
-    width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0;
+    width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0; margin-left: 44px;
     border: 0; border-radius: 50%; color: var(--em-c-ink2); cursor: pointer; background: transparent;
   }
   .mc__field {

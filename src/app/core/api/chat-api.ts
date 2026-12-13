@@ -196,6 +196,8 @@ export interface ChatMessage {
   bodyText: string | null;
   quotedText: string | null;
   hasQuote: boolean;
+  /** Optional, unverified List-Unsubscribe link. Mail must ask before navigating to it. */
+  unsubscribeUrl?: string | null;
   hasAttachments: boolean;
   /** Filled together with the body. */
   attachments: InboxAttachment[];

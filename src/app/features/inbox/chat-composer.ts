@@ -1585,7 +1585,7 @@ export class ChatComposer implements ClaudeSheetHost {
       items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
       items.push({ id: 'task', label: 'Taak', iconName: 'task' });
     }
-    const id = await this.menuFrom({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: 'start' }, event);
+    const id = await this.menuFrom({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: this.desk() ? 'start' : 'end' }, event);
     if (!id) return;
     if (id === 'file') this.pickFiles();
     else if (id.startsWith('tpl:')) void this.pickTemplate(id.slice(4));

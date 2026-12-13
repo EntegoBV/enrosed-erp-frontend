@@ -40,10 +40,6 @@
       --mc-h: var(--mt-bottom-inset, var(--safe-b));
       --mt-edge: none;
     }
-    .mt-thread {
-      --em-sz-column-pad: 8px; --em-sz-bubble-pad-x: 10px;
-      --em-sz-bubble-side-room: 16px; --em-sz-bubble-max-pct: 88%;
-    }
     :is(.mb__name, .mb__subject, .mb__card-from, .mb__to[aria-expanded=true]) { white-space: normal; overflow-wrap: anywhere; }
     /* A teammate's name can precede the time on outgoing mail. Give that
        line its natural height instead of overlaying text, ticks or Lees meer. */
@@ -62,7 +58,7 @@
 
 /* No exposed strip: only the chat needs a slim lane inside the app. */
 :root[data-duo-closed]:not([data-side-strip]) app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) {
-  --ml-chat-lane: 52px;
+  --ml-chat-lane: 48px;
   .ml-stripacts.is-folded {
     display: flex; position: absolute; z-index: 6;
     inset: calc(var(--mt-head-h) + 8px) 0 calc(var(--safe-b) + 8px) auto;
@@ -73,4 +69,48 @@
   .mf-chat:has(.mt.has-quiet) .ml-stripacts.is-folded { top: calc(var(--mt-head-h) + 52px); }
   &[data-front=main] app-mail-undo { right: calc(var(--safe-r) + var(--ml-chat-lane) + 4px); }
   &.is-kb app-inbox-chat .mt { --ml-chat-lane: 0px; }
+}
+
+/* A narrow phone uses the trailing end of the header for its commands.
+   The avatar and both lines of the identity share the remaining space. */
+@media (max-width: 539.98px) {
+  app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) app-inbox-chat {
+    .mt-head { gap: 1px; padding-inline: 8px 2px; }
+    .mt-head__back { order: 1; margin: 0; }
+    .mt-head__tools { order: 2; gap: 1px; }
+    .mt-head__tools:empty { display: none; }
+    .mt-who { gap: 8px; }
+    .mt-who__text { grid-template-columns: minmax(0, 1fr); }
+    .mt-find, .mt-find .mu-field { min-width: 0; margin-right: 0; }
+    .mt-thread {
+      --em-sz-column-pad: 8px;
+      --em-sz-bubble-pad-x: 10px;
+      --em-sz-bubble-side-room: 14px;
+      --em-sz-bubble-max-pct: 100%;
+    }
+    /* A document keeps its middle-cut name, type, size and download target. */
+    .mb__files .mb__file {
+      --em-sz-doc-icon: 30px;
+      min-height: 46px; gap: 6px; padding: 5px 8px;
+      .mb__file-text b { font-size: 14px; line-height: 18px; }
+    }
+    .mb__file--doc .mb__doc-open { justify-content: flex-end; }
+    .mb__line:has(.mb__more, .mb__flip) { text-align: end; }
+    .mb__card-more { justify-self: end; }
+    .mt-cap__in { max-width: 100%; overflow-wrap: anywhere; }
+  }
+}
+
+/* The scroller already stops before the action column. Leave only enough
+   room for the 5px tails. The outgoing bubble keeps a small sender offset. */
+:root:is([data-duo-closed], [data-duo-hybrid]) app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) {
+  @media (max-width: 500px) {
+    app-inbox-chat .mt-thread {
+      --em-sz-column-pad: 6px;
+      --em-sz-bubble-side-room: 10px;
+      .mb--theirs { --em-sz-bubble-side-room: 0px; }
+      .mb--card > .mb__box { padding: 10px; }
+      .mb__subject { white-space: normal; overflow-wrap: anywhere; }
+    }
+  }
 }

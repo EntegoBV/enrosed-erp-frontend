@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { suggestMail, suggestedSale, openMailTask } from '../src/app/features/inbox/data/mail-suggestion.ts';
+import { unsubscribeLink } from '../src/app/features/inbox/chat/unsubscribe-link.ts';
 
 const source = {
   direction: 'IN', from: { name: 'Studio Dahlia', email: 'demo@example.invalid' }, sentAt: '2026-12-13T10:00:00Z',
@@ -8,6 +9,57 @@ const source = {
 };
 const message = fields => ({ ...source, ...fields });
 const cue = fields => suggestMail(message(fields), { chat: { kind: 'CONVERSATION' } });
+const carrier = { email: 'demo@esta-logistics.example.invalid' };
+const signOff = 'Met vriendelijke groet, / Kind regards, / Mit freundlichem Gruß,\nShipping and Transport Agencies\nLogistics';
+
+test('Unsubscribe only offers explicit HTTPS links and prefers the message header', () => {
+  const unsubscribeUrl = 'https://news.example.invalid/leave?list=demo&token=123';
+  const bodyText = 'Afmelden: https://news.example.invalid/afmelden';
+  assert.equal(unsubscribeLink(message({ unsubscribeUrl, bodyText })).href, unsubscribeUrl);
+  assert.equal(unsubscribeLink(message({ bodyText })).href, 'https://news.example.invalid/afmelden');
+  assert.equal(unsubscribeLink(message({ unsubscribeUrl, direction: 'OUT' })), null);
+  for (const url of ['http://news.example.invalid/leave', 'mailto:bye@example.invalid', '//news.example.invalid/leave',
+    'https://example.invalid@other.example.invalid/leave', 'https://127.0.0.1/leave', 'https://[::1]/',
+    'https://localhost/leave', 'https://private.local/leave', 'https://news.example.invalid:444/leave']) {
+    assert.equal(unsubscribeLink(message({ unsubscribeUrl: url })), null, url);
+  }
+});
+
+test('Unsubscribe never selects an ambiguous, unrelated or quoted text link', () => {
+  const bodyText = 'Unsubscribe: https://news.example.invalid/unsubscribe';
+  assert.equal(unsubscribeLink(message({ bodyText, subject: 'Re: Nieuws' })), null);
+  assert.equal(unsubscribeLink(message({ bodyText, hasQuote: true })), null);
+  assert.equal(unsubscribeLink(message({ bodyText: 'Meer informatie https://news.example.invalid/unsubscribe' })), null);
+  assert.equal(unsubscribeLink(message({ bodyText: bodyText + '\nAfmelden: https://other.example.invalid/leave' })), null);
+  assert.equal(unsubscribeLink(message({ bodyText: 'Dank.\n> ' + bodyText })), null);
+});
+
+test('Unsubscribe never falls back to body links after an invalid header', () => {
+  const bodyText = 'Afmelden: https://news.example.invalid/leave';
+  for (const unsubscribeUrl of [
+    'https://news.example.invalid:password@other.example.invalid/',
+    'https://news.example.invalid\\@other.example.invalid/',
+    'https://news.example.invalid/\u202eexample',
+    'https://news.example.invalid/leave\nhttps://other.example.invalid/leave',
+    'https://news.example.invalid/leave user', 'https://0x7f000001/', 'javascript:alert(1)',
+  ]) {
+    assert.equal(unsubscribeLink(message({ bodyText, unsubscribeUrl })), null, unsubscribeUrl);
+  }
+});
+
+test('Unsubscribe body fallback needs a complete current message, but a header belongs to the message itself', () => {
+  const unsubscribeUrl = 'https://news.example.invalid/leave?lang=fr&list=demo';
+  const bodyText = 'Se désabonner : ' + unsubscribeUrl;
+  assert.equal(unsubscribeLink(message({ bodyText })).href, unsubscribeUrl);
+  for (const fields of [
+    { bodyLoaded: false }, { bodyReady: false }, { ownSubject: 'Fwd: Nieuws' }, { inReplyToId: 101 },
+    { quotedText: 'Eerdere mail' }, { bodyText: 'Bedankt.\n-----Original Message-----\n' + bodyText },
+    { bodyText: 'Van: Studio Dahlia\n' + bodyText },
+  ]) {
+    assert.equal(unsubscribeLink(message({ bodyText, ...fields })), null);
+    assert.equal(unsubscribeLink(message({ bodyText, ...fields, unsubscribeUrl })).href, unsubscribeUrl);
+  }
+});
 
 test('TICA credit notes, including notifications and real PDF filenames, rank above invoice keywords', () => {
   const result = suggestMail(message({
@@ -23,6 +75,23 @@ test('TICA credit notes, including notifications and real PDF filenames, rank ab
   assert.equal(cue({ attachments: [{ fileName: 'TICA_Creditnota.pdf', inline: true }] }), null);
 });
 
+test('TICA Sales Credit Memo keeps the memo number and never initiates a payment check', () => {
+  const from = { name: 'Invoice', email: 'demo@tica.example.invalid' };
+  for (const fields of [
+    { subject: 'TICA Brussel - Sales Credit Memo 123456789' },
+    { subject: 'Document', attachments: [{ fileName: 'Sales Credit Memo 123456789.pdf' }] },
+    { subject: 'Sales Credit Memo 123456789', bodyText: 'Invoice INV-3401. Payment due.' },
+  ]) {
+    const result = cue({ from, bodyText: signOff, ...fields });
+    assert.equal(result.kind, 'tica');
+    assert.equal(result.reference, '123456789');
+    assert.equal(result.paymentReview, false);
+    assert.equal(result.invoiceReference, undefined);
+  }
+  assert.equal(cue({ from, subject: 'Sales Credit Memo 123456789', attachments: [{ fileName: 'Sales Credit Memo 987654321.pdf' }] }).reference, undefined);
+  assert.equal(cue({ from, subject: 'Nieuws', bodyText: signOff }), null);
+});
+
 test('ESTA freight documents distinguish quotes, payments and invoices', () => {
   const from = { name: 'ESTA Transport' };
   const proposal = cue({ from, subject: 'Transportofferte EST-261210', bodyText: 'Bedrag € 485,00' });
@@ -34,6 +103,65 @@ test('ESTA freight documents distinguish quotes, payments and invoices', () => {
   assert.equal(cue({ from: { email: 'demo@esta.example.invalid' }, subject: 'Betaling' }).kind, 'freightInvoice');
   assert.equal(cue({ subject: 'Esta factura' }).kind, 'invoice');
   assert.equal(cue({ subject: 'Fiesta', bodyText: 'Esta oferta' }), null);
+});
+
+test('ESTA shipment and invoice references remain separate', () => {
+  const result = cue({
+    from: carrier, subject: 'Invoice 12345678', bodyText: 'Our reference number 20261234.\n' + signOff,
+    attachments: [{ fileName: 'Invoice 12345678.pdf' }],
+  });
+  assert.equal(result.kind, 'freightInvoice');
+  assert.equal(result.reference, '20261234');
+  assert.equal(result.invoiceReference, '12345678');
+  assert.equal(result.paymentReview, true);
+  assert.equal(cue({ from: carrier, subject: 'Invoice 12345678', bodyText: 'ESTA REF: 20261234\nReference number 20261235' }).reference, undefined);
+});
+
+test('A dated ETA in a reply about a shipment suggests checking the arrival date', () => {
+  const result = cue({
+    from: carrier, subject: 'RE: ESTA REF: 20261234', bodyText: 'De verwachte ETA is: 23-01-2027.\n' + signOff,
+  });
+  assert.equal(result.kind, 'container');
+  assert.equal(result.reference, '20261234');
+  assert.equal(result.paymentReview, false);
+  assert.equal(result.invoiceReference, undefined);
+  assert.equal(result.taskTitle, 'Aankomstdatum controleren · 20261234');
+  assert.match(result.reason, /23-01-2027/);
+  assert.equal(cue({ bodyText: 'ETA is 23-01-2027' }), null);
+});
+
+test('Requests for customs paperwork, corrections or loading references are not bills', () => {
+  for (const bodyText of [
+    'Worden deze goederen doorverkocht? Graag de juiste doorleverfacturen bijvoegen.',
+    'Graag de doorleverfactuur bij de factuur voegen.',
+    'Kunt u de factuur aanleveren voor de douane?',
+    'Is de factuur voor de inklaring correct?',
+  ]) {
+    const result = cue({ from: carrier, subject: 'RE: ESTA REF: 20261234', bodyText });
+    assert.equal(result.kind, 'task');
+    assert.equal(result.label, 'Douanedocumenten');
+    assert.equal(result.reference, '20261234');
+    assert.equal(result.paymentReview, false);
+    assert.equal(result.invoiceReference, undefined);
+  }
+  for (const bodyText of ['Graag de laad en los referentie.', 'Kunnen jullie de laad- en losreferentie doorgeven?', 'Laad/losreferentie nodig.']) {
+    const result = cue({ from: carrier, subject: 'RE: Invoice 12345678', bodyText });
+    assert.equal(result.label, 'Laad- en losreferentie');
+    assert.equal(result.paymentReview, false);
+    assert.equal(result.invoiceReference, undefined);
+  }
+  assert.equal(cue({ from: carrier, subject: 'RE: Invoice 12345678', bodyText: 'Klopt deze factuur?' }).label, 'Factuurcontrole');
+});
+
+test('Signatures, image-only footers and short acknowledgements do not re-open old instructions', () => {
+  for (const closing of ['Met vriendelijke groeten,', 'Kind regards,', 'Mit freundlichem Gruß,', 'Mit freundlichen Grüßen,', 'Best regards,', signOff]) {
+    const bodyText = 'Bedankt!\n' + closing + '\nLogistics\nInvoice team · Payment EUR 10';
+    assert.equal(cue({ from: carrier, subject: 'RE: Transportfactuur INV-2409', bodyText, attachments: [{ fileName: 'logo.png' }] }), null);
+    assert.equal(cue({ from: carrier, subject: 'ESTA REF: 20261234', bodyText }), null);
+    assert.equal(cue({ subject: 'Factuur 12345678', bodyText: 'In bijlage.\n' + closing + '\nLogistics' }).kind, 'invoice');
+  }
+  assert.equal(cue({ subject: 'Invoice 12345678', bodyText: 'OK. ' + signOff }), null);
+  assert.equal(cue({ subject: 'Transportfactuur', inReplyToId: 55, bodyText: 'Prima, genoteerd!\n' + signOff }), null);
 });
 
 test('Container review uses explicit references, never pasted order ids, and preserves currencies', () => {

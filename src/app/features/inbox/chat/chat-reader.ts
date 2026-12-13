@@ -7,7 +7,7 @@ import { messageOf } from '../../../core/api/errors';
 import { InboxApi, type InboxAddress, type InboxAttachment } from '../../../core/api/inbox-api';
 import { HostBridge } from '../../../core/platform/host-bridge';
 import { fileTypeLabel, formatBytes } from '../../../shared/format-bytes';
-import { Ui } from '../../../shared/ui';
+import { Ui, escapeHtml } from '../../../shared/ui';
 import { InboxAvatar } from '../inbox-avatar';
 import { InboxBody } from '../inbox-body';
 import { clockTime, dayLabel, dayOf, middleCut } from '../inbox-model';
@@ -15,6 +15,7 @@ import { MailLayout } from '../mail-layout';
 import { MailIcon } from '../ui/mail-icon';
 import { ChatGallery } from './chat-gallery';
 import { MailMedia } from './mail-media';
+import { unsubscribeLink } from './unsubscribe-link';
 
 /** Movement before a drag picks its axis. */
 const AXIS_LOCK_PX = 10;
@@ -121,7 +122,12 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
             </dl>
           }
           <!-- At most three lines of the title size; a press shows the whole subject. -->
-          <h1 class="rd-subject" [class.is-open]="subjectOpen()" [attr.title]="subject()" (click)="subjectOpen.set(!subjectOpen())">{{ subject() }}</h1>
+          <div class="rd-topic">
+            <h1 class="rd-subject" [class.is-open]="subjectOpen()" [attr.title]="subject()" (click)="subjectOpen.set(!subjectOpen())">{{ subject() }}</h1>
+            @if (unsubscribe()) {
+              <button type="button" class="mu-btn mu-btn--quiet rd-unsubscribe" aria-haspopup="dialog" (click)="askUnsubscribe()">Afmelden</button>
+            }
+          </div>
           <app-inbox-body class="rd-body" [message]="shown()" />
           @if (failed()) {
             <p class="rd-failed"><span>De volledige mail kon niet gelezen worden.</span>
@@ -247,6 +253,23 @@ export class ChatReader {
     const mail = this.shown();
     return (mail.ownSubject ?? mail.subject ?? '').trim() || '(geen onderwerp)';
   });
+  readonly unsubscribe = computed(() => unsubscribeLink(this.shown(), this.host.ownerDocument));
+
+  askUnsubscribe(): void {
+    const url = this.unsubscribe();
+    const id = this.shown().id;
+    if (!url) return;
+    this.ui.confirm({
+      title: 'Afmeldlink openen?',
+      message: 'Controleer de link van de afzender naar <strong>' + escapeHtml(url.hostname) + '</strong>. '
+        + 'De website kan je al bij het openen afmelden.<br><br><code class="mail-unsubscribe-link">' + escapeHtml(url.href) + '</code>',
+      confirmLabel: 'Link openen',
+    }, () => {
+      if (!this.gone && !this.leaving() && this.shown().id === id && this.unsubscribe()?.href === url.href) {
+        window.open(url.href, '_blank', 'noopener,noreferrer');
+      }
+    });
+  }
   readonly factRows = computed(() => {
     const mail = this.shown();
     const list = (people: readonly InboxAddress[] | undefined): string => (people ?? []).map(person).join(', ');
@@ -353,7 +376,7 @@ export class ChatReader {
    * that took it already (a menu) leaves it alone.
    */
   escape(event: Event): void {
-    if (event.defaultPrevented || this.galleryAt() !== null) return;
+    if (event.defaultPrevented || this.galleryAt() !== null || this.ui.confirmRequest()) return;
     event.preventDefault();
     this.close();
   }
@@ -463,7 +486,7 @@ export class ChatReader {
       const answer = await this.chats.bodies([id]);
       const whole = answer.items.find((item) => item.id === id);
       if (this.gone || this.mail().id !== id) return;
-      if (whole) this.fetched.set(whole);
+      if (whole) this.fetched.set({ ...whole, unsubscribeUrl: whole.unsubscribeUrl ?? this.mail().unsubscribeUrl });
       else this.failed.set(true);
     } catch {
       if (!this.gone && this.mail().id === id) this.failed.set(true);

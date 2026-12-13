@@ -9,3 +9,16 @@ app-inbox-chat .mb-proposal {
   &:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 1px; }
 }
 app-mail-app.mail--desk app-inbox-chat .mb-proposal { min-height: 32px; }
+
+/* Keep a full 44px touch target around a compact label at the reading edge. */
+@media (max-width: 539.98px) {
+  app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) app-inbox-chat .mb-proposal {
+    position: relative; isolation: isolate; align-self: flex-end; gap: 5px;
+    margin: 0; padding: 6px 10px; border: 0; background: transparent;
+    &::before {
+      content: ''; position: absolute; z-index: -1; inset: 5px 0;
+      border: 1px solid var(--em-c-hairline); border-radius: inherit; background: var(--em-c-capsule-solid);
+    }
+    &:is(:active, :hover, :focus-visible)::before { border-color: var(--em-c-accent); background: var(--em-c-accent-soft); }
+  }
+}
