@@ -13,7 +13,7 @@
        holds a key: another key re-uses it. -->
   <div mfMain class="mf-chat" [attr.aria-label]="openKey ? 'Chat' : null">
     @if (openKey) {
-      <app-inbox-chat #chat [chatKey]="openKey" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
+      <app-inbox-chat #chat [chatKey]="openKey" [nextName]="nextUnread()?.name ?? null" (advance)="advanceUnread()" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
                       (spam)="spam($event)" (hideSender)="hideSender($event)" (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
       <!-- The closed Duo uses the chat's strip for the jump and reply launchers. An opened
            individual mail keeps its own reader actions instead. -->
@@ -21,7 +21,7 @@
       @let reader = chatView()?.readerActs();
       @let folded = layout.foldedRail() && !reader;
       <ng-template #more>
-        <button class="ml-si" type="button" aria-haspopup="menu" [disabled]="!chatRow" (click)="chatView()?.openMenu($any($event.currentTarget))">
+        <button class="ml-si ml-si--more" type="button" aria-haspopup="menu" [disabled]="!chatRow" (click)="chatView()?.openMenu($any($event.currentTarget))">
           <app-mail-icon name="more" [size]="24" /><span>Meer</span></button>
       </ng-template>
       <div class="ml-stripacts" [class.is-folded]="folded" [hidden]="!folded">
@@ -44,14 +44,14 @@
                     (click)="chatRow?.archived ? chatView()?.pickMore('restore') : chatView()?.archive()"><app-mail-icon [name]="chatRow?.archived ? 'restore' : 'check'" [size]="24" />
               <span>{{ chatRow?.archived ? 'Heropen' : 'Klaar' }}</span></button>
             @if (store.can('fast')) {
-              <button class="ml-si" type="button" (click)="chatView()?.openFind()"><app-mail-icon name="search" [size]="24" /><span>Zoeken</span></button>
+              <button class="ml-si ml-si--find" type="button" (click)="chatView()?.openFind()"><app-mail-icon name="search" [size]="24" /><span>Zoeken</span></button>
             }
             @if (folded && chatView()?.canBrowseFiles()) {
-              <button class="ml-si" type="button" aria-label="Bijlagen in chat" (click)="chatView()?.filesOpen.set(true)">
+              <button class="ml-si ml-si--files" type="button" aria-label="Bijlagen in chat" (click)="chatView()?.filesOpen.set(true)">
                 <app-mail-icon name="clip" [size]="22" /><span>Bijlagen</span></button>
             }
             @if (chatRow?.kind === 'CONVERSATION') {
-              <button class="ml-si" type="button" (click)="chatView()?.openCard()"><app-mail-icon name="card" [size]="24" /><span>Kaart</span></button>
+              <button class="ml-si ml-si--profile" type="button" (click)="chatView()?.openCard()"><app-mail-icon name="card" [size]="24" /><span>Kaart</span></button>
             }
             @if (!folded) { <ng-container [ngTemplateOutlet]="more" /> }
           }
@@ -66,6 +66,12 @@
           <section class="ml-deskwork">
             <div class="ml-deskwork__head">
               <h2>Postvak</h2>
+              @if (nextUnread(); as next) {
+                <button type="button" class="mu-btn mu-btn--quiet" aria-label="Volgende ongelezen chat"
+                        [attr.title]="'Volgende ongelezen chat · ' + next.name + ' (N)'" (click)="advanceUnread()">
+                  <app-mail-icon name="next-unread" [size]="17" />Ongelezen
+                </button>
+              }
               <button type="button" class="mu-btn mu-btn--quiet" (click)="quickMenu($event)" aria-haspopup="menu">Snel naar <kbd>⌘ K</kbd></button>
               <button type="button" class="mu-btn mu-btn--accent" [disabled]="!hasMailbox()" (click)="store.compose()">
                 <app-mail-icon name="compose" [size]="17" />Nieuwe mail
@@ -112,7 +118,7 @@
                 <button type="button" (click)="goView(view)" [attr.aria-pressed]="activeView(view)"><app-mail-icon [name]="view.icon" [size]="15" />{{ view.label }}</button>
               }
             </div>
-            <p class="ml-work__keys"><kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren <kbd>R</kbd> Antwoorden <kbd>E</kbd> Afhandelen</p>
+            <p class="ml-work__keys"><kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren <kbd>N</kbd> Volgende ongelezen <kbd>R</kbd> Antwoorden <kbd>E</kbd> Afhandelen</p>
           </section>
         } @else {
         <div class="ml-work">

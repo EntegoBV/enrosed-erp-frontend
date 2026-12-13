@@ -9,7 +9,7 @@ const hooks = registerHooks({
     return next(specifier === '../data/mail-closing' ? specifier + '.ts' : specifier, context);
   },
 });
-const { categories, badge } = await import('../src/app/features/inbox/list/mail-priority.ts');
+const { categories, badge, nextUnreadChat } = await import('../src/app/features/inbox/list/mail-priority.ts');
 hooks.deregister();
 
 const sample = {name:'Studio Dahlia',counterpartEmail:'orders@example.invalid',subject:'Levering',lastDirection:'IN'};
@@ -54,4 +54,25 @@ test('Long multilingual signatures collapse, postscripts and short sign-offs are
   assert.deepEqual(splitClosing([body,signature,after].join('\n')), {body:body+'\n\n'+after,signature});
   assert.deepEqual(splitClosing(signature),{body:'',signature});
   assert.deepEqual(splitClosing('Met vriendelijke groet, Julie'),{body:'Met vriendelijke groet, Julie'});
+});
+
+test('Unread navigation favours important mail and does not revisit the same messages', () => {
+  const ordinary = {...sample,key:'a',unread:2,lastMessageAt:'2026-12-10'};
+  const invoice = {...sample,key:'b',subject:'Invoice 2026001',unread:1,lastMessageAt:'2026-12-09'};
+  const rows = [ordinary,{...ordinary,key:'done',archived:true,urgent:true},{...ordinary,key:'read',unread:0,urgent:true},invoice];
+  assert.equal(nextUnreadChat(rows,null,new Map()),invoice);
+  assert.equal(nextUnreadChat(rows,'b',new Map()),ordinary);
+  assert.equal(nextUnreadChat(rows,'a',new Map([['b',invoice.lastMessageAt]])),null);
+  assert.equal(nextUnreadChat(rows,'a',new Map([['b','2026-12-08']])),invoice);
+  assert.equal(nextUnreadChat([],null,new Map()),null);
+});
+
+test('A supplier announcing a product does not crowd out buying enquiries', () => {
+  for (const fields of [
+    {subject:'Wholesale new arrivals',topic:'SAMPLE'},
+    {subject:'Productcatalogus',summary:'Leverancier presenteert een nieuwe reeks voor wholesale.'},
+    {subject:'Onze nieuwe collectie',preview:'Bekijk onze prijslijst',party:{type:'PROSPECT'}},
+  ]) assert.deepEqual(tags(fields), ['other']);
+  assert.deepEqual(tags({subject:'New arrivals',snippet:'Please send us a quotation.'}), ['sales','important']);
+  assert.deepEqual(tags({subject:'Wholesale new arrivals',manual:'sales'}), ['sales','important']);
 });

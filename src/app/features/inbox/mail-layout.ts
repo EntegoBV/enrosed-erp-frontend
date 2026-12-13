@@ -109,6 +109,7 @@ export class MailLayout {
   /** Closed Hybrid in the web app. The native host already supplies its own header actions. */
   readonly hybridActions = computed(() => this.canvas.hybrid() && !this.hosted && !this.desktop.active() && this.state() === 'stack');
   readonly readerActions = signal<TemplateRef<unknown> | null>(null);
+  readonly inboxActions = signal<TemplateRef<unknown> | null>(null);
 
   /** What the mail frame on screen reports; null while the routed place shows no frame (between two places). */
   private readonly report = signal<MailFrameReport | null>(null);

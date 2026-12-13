@@ -1,0 +1,98 @@
+/* One grid for the inbox and the conversation. Every slot has a fixed
+   purpose. The reply/new-mail button never covers a navigation action. */
+app-mail-nav .mn__inbox-tools { display:none; }
+
+:root[data-duo-closed] app-mail-app[data-layout='stack']:not([data-hosted], .mail--desk) {
+  --mail-cover-top:max(var(--safe-t),38lvh);
+  --mail-cover-bottom:max(12px,calc(var(--safe-b) + 6px));
+  --mail-cover-height:calc(var(--mf-vvh,100dvh) - var(--mail-cover-top) - var(--mail-cover-bottom));
+
+  &:not(.is-kb):not(:has(app-chat-composer.is-writer, app-chat-gallery)) .ml-stripacts.is-folded {
+    display:grid;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows:repeat(6,minmax(52px,60px)) minmax(52px,1fr);
+    justify-items:center; align-items:center;
+    overflow:hidden auto; overscroll-behavior:contain;
+    .ml-si__foot { display:contents; }
+    .ml-si { height:44px; margin:0; gap:2px; grid-column:1; }
+    .ml-si--back { grid-row:1; }
+    .ml-si--more { grid-row:2; }
+    .ml-si--archive { grid-row:3; }
+    .ml-si--find { grid-row:4; }
+    .ml-si--files { grid-row:5; }
+    .ml-si--profile { grid-row:6; }
+    &:has(.mt-jump) .ml-si--profile { display:none; }
+    .mt-jump { grid-area:6 / 1; position:relative; margin:0; inset:auto; }
+    .mc__launch { grid-area:7 / 1; align-self:end; margin:0; }
+  }
+}
+
+/* iOS exposes the trailing 84pt strip to some installations. In a narrower
+   Safari canvas the same actions stay at the right edge of the header. */
+:root[data-duo-closed][data-side-strip='right'] app-mail-app[data-layout='stack']:not([data-hosted],.mail--desk,.is-kb) {
+  &[data-front='list'][data-tabs='show']:has(.mn__inbox-tools) {
+    app-mail-chat-list :is(.ml-inline-action, .ml-start-pick) { display:none; }
+    .ml-head.ml-head--folded .ml-search { margin-right:9px; }
+    app-mail-nav::before { display:none; }
+    app-mail-nav {
+      top:var(--mail-cover-top); bottom:var(--mail-cover-bottom);
+      height:var(--mail-cover-height);
+    }
+    app-mail-nav .mn {
+      display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(7,minmax(52px,1fr));
+      justify-items:center; align-items:center; gap:0; padding:0;
+      overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:none;
+    }
+    .mn__inbox-tools,.mn__places { display:contents; }
+    .mn__item, .ml-si {
+      height:44px; width:min(100%,72px); gap:2px; grid-column:1;
+      font:600 10px/12px var(--em-font); letter-spacing:-.01em;
+    }
+    .mn__select { grid-row:1; }
+    .mn__more { grid-row:2; }
+    .mn__places .mn__item:nth-child(1) { grid-row:3; }
+    .mn__places .mn__item:nth-child(2) { grid-row:4; }
+    .mn__places .mn__item:nth-child(3) { grid-row:5; }
+    .mn__places .mn__item:nth-child(4) { grid-row:6; }
+    .mn__compose {
+      grid-area:7 / 1; width:46px; height:46px; display:grid; place-items:center;
+      border:0; border-radius:50%; padding:0; background:var(--em-c-accent); color:var(--em-c-on-accent);
+      box-shadow:var(--em-sh-float); cursor:pointer;
+      &:active { transform:scale(var(--em-press-scale)); }
+      &:disabled { opacity:.45; }
+    }
+    .mn__select, .mn__more { color:var(--em-c-accent-deep); }
+    .mn__item.is-on,.mn__more.is-on { background:var(--em-c-accent-soft); color:var(--em-c-accent-deep); }
+  }
+  &[data-front='main']:not(:has(app-chat-composer.is-writer, app-chat-gallery)) .ml-stripacts.is-folded {
+    --ml-st-top: var(--mail-cover-top);
+    height:var(--mail-cover-height);
+    grid-template-rows:repeat(7,minmax(52px,1fr));
+    .mc__launch { align-self:center; }
+  }
+}
+
+/* A shorter Safari viewport has room for six full controls. Selection
+   returns to the filter row and the contact stays available from its header. */
+@media (max-height: 651px) {
+  :root[data-duo-closed][data-side-strip='right'] app-mail-app[data-layout='stack']:not([data-hosted],.mail--desk,.is-kb) {
+    --mail-cover-bottom:max(10px,calc(var(--safe-b) + 4px));
+    &[data-front='list'][data-tabs='show']:has(.mn__inbox-tools) {
+      app-mail-chat-list .ml-start-pick { display:grid; }
+      app-mail-nav .mn { grid-template-rows:repeat(6,minmax(48px,1fr)); }
+      .mn__select { display:none; }
+      .mn__places .mn__item:nth-child(1) { grid-row:1; }
+      .mn__places .mn__item:nth-child(2) { grid-row:3; }
+      .mn__places .mn__item:nth-child(3) { grid-row:4; }
+      .mn__places .mn__item:nth-child(4) { grid-row:5; }
+      .mn__compose { grid-row:6; }
+    }
+    &[data-front='main']:not(:has(app-chat-composer.is-writer, app-chat-gallery)) .ml-stripacts.is-folded {
+      grid-template-rows:repeat(6,minmax(48px,1fr));
+      .ml-si--profile { display:none; }
+      .mc__launch { grid-row:6; }
+      &:has(.mt-jump) .ml-si--files { display:none; }
+      .mt-jump { grid-row:5; }
+    }
+  }
+}

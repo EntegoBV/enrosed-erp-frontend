@@ -42,6 +42,9 @@ import { MailIcon } from './mail-icon';
       } @else {
         <a class="mn__brand mu-press" routerLink="/mail" aria-label="Enrosed Mail, naar de chats"><app-mail-icon name="mail" [size]="22" /></a>
       }
+      @if (active() === 'inbox' && !side && layout.inboxActions(); as tools) {
+        <div class="mn__inbox-tools"><ng-container [ngTemplateOutlet]="tools" /></div>
+      }
       <div class="mn__places">
         @for (place of main(); track place.id) {
           <a class="mn__item" [routerLink]="place.link" [class.is-on]="place.id === active()" [attr.aria-current]="place.id === active() ? 'page' : null"

@@ -42,6 +42,12 @@
         </span>
       </button>
       <span class="mt-head__tools">
+        @if (desk && nextName(); as name) {
+          <button type="button" class="mu-disc mt-next-unread" aria-label="Volgende ongelezen chat" aria-keyshortcuts="N"
+                  [attr.title]="'Volgende ongelezen chat · ' + name + ' (N)'" [disabled]="!open || busy()" (click)="advance.emit()">
+            <app-mail-icon name="next-unread" [size]="20" />
+          </button>
+        }
         @if (desk && aiAvailable() && open?.subjects?.length) {
           <button class="mu-disc mt-head__ai" type="button" aria-haspopup="menu" aria-label="Claude" title="Claude"
                   (click)="openAssistant($any($event.currentTarget))"><app-mail-icon name="sparkle" /></button>
