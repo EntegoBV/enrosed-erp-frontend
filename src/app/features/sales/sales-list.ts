@@ -336,7 +336,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
         <div class="ios-search sl-isearch">
           <div class="ios-search__field">
             <app-icon name="search" [size]="17" />
-            <input id="sales-search" type="search" data-page-search [placeholder]="smallPhone() ? 'Zoek klant of nummer' : 'Zoek klant, factuur of container'"
+            <input id="sales-search" type="search" data-page-search [placeholder]="smallPhone() ? 'Zoek klant of nummer' : sideBySide() ? 'Klant, nummer of container' : 'Zoek klant, factuur of container'"
                    aria-label="Zoek klant, documentnummer of containerreferentie" autocomplete="off" enterkeyhint="search"
                    [value]="query()" (input)="query.set($any($event.target).value)" />
             @if (query()) {

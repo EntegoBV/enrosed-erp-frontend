@@ -174,11 +174,26 @@
       .gl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
       .gl-tile__pic { height: 125px; }
       .gl-tile__pic img { max-height: 113px; }
+      .gl-grid > li:only-child:not(.gl-tile--order) {
+        grid-column: 1 / -1;
+        .gl-tile__pic { height: 190px; }
+        .gl-tile__pic img { max-height: 178px; }
+      }
       .gl-tile__foot { padding: 7px; }
       .gl-dup, .sr-row { grid-template-columns: 44px minmax(0, 1fr); }
       .gl-dup .btn, .sr-row .btn { grid-column: 2; min-height: 44px; }
       .sr__rows { grid-template-columns: minmax(0, 1fr); }
       .sr-row > img, .sr-row__none { height: 44px; width: 44px; }
     }
+  }
+}
+
+/* When turning or folding the device, keep the scrolling identity out of
+   the title background. The photo panel already announces immediate saves. */
+@media screen {
+  :root[data-duo]:not([data-host], [data-duo-open='side']) #product-editor-workspace {
+    .product-mobile-header::before { background: var(--surface); }
+    .product-editor-dock:has(.product-editor-dock__photos) { display: none; }
+    &:has(.product-editor-dock__photos) .content.product-editor-page { padding-bottom: calc(var(--safe-b) + 18px); }
   }
 }
