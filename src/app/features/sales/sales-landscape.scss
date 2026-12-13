@@ -208,6 +208,8 @@ app-sales-view .sales-summary { display: contents; }
 @media screen {
   :root[data-duo-open='side']:not([data-host], [data-side-strip='right']) .shell:has(> .duo-navigation) app-sales-editor {
     .appbar { margin-right: var(--rail-lane); }
+    .hero-fact--total { padding-inline: 3px; }
+    .hero-fact__label { letter-spacing: .015em; }
     .appbar::before { right: 0; }
   }
 }
