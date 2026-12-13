@@ -330,6 +330,7 @@ export class PageHeader {
   });
 
   constructor() {
+    this.canvas.bindBack(() => !this.hidePhoneBack() && !!this.backControl(), () => this.back());
     const bridge = inject(HostBridge);
     if (bridge.present) {
       const element = inject<ElementRef<HTMLElement>>(ElementRef);

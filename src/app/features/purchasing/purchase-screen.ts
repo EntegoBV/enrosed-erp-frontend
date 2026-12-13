@@ -386,6 +386,11 @@ export class PurchaseScreen {
   }
 
   /** The open editor owns the unsaved-changes verdict; a plain view has none. */
+  canSuspend(): boolean {
+    const desk = this.desk();
+    return !!desk?.view() && !desk.dirty() && !desk.saving() && !desk.loadError();
+  }
+
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor();
     return open ? open.canDeactivate() : true;

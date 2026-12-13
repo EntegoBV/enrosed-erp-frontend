@@ -1812,7 +1812,7 @@ export class PurchaseDesk extends PurchaseEditor {
    */
   @HostListener('document:keydown.escape', ['$event'])
   onDrawerEscape(event: Event): void {
-    if (!this.drawerShown() || event.defaultPrevented || document.querySelector(OVERLAY)) return;
+    if (!this.host.nativeElement.isConnected || !this.drawerShown() || event.defaultPrevented || document.querySelector(OVERLAY)) return;
     if (keyContext(event as KeyboardEvent, this.host.nativeElement).typing) return;
     event.preventDefault();
     this.closeDrawer();
@@ -1820,7 +1820,7 @@ export class PurchaseDesk extends PurchaseEditor {
 
   @HostListener('document:pointerdown', ['$event'])
   onDrawerOutside(event: PointerEvent): void {
-    if (!this.drawerShown()) return;
+    if (!this.host.nativeElement.isConnected || !this.drawerShown()) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!target?.isConnected || target.closest('#pdk-drawer, [data-pdk-rail]') || target.closest(OVERLAY) || document.querySelector(OVERLAY)) return;
     this.closeDrawer(false);

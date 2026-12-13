@@ -271,7 +271,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
         @if (splitEditor()) {
           <app-purchase-edit-tools [section]="sectionTitle()" [dirty]="dirty()" [saving]="saving()" [invalid]="negativeExtra()"
-                                   [menu]="actionsOpen()" (back)="goBack()" (more)="actionsOpen.set(true)" (save)="save()" />
+                                   [menu]="actionsOpen()" (more)="actionsOpen.set(true)" (save)="save()" />
         }
         <ng-template #orderNotices>
             @if (isReceived()) {
@@ -4642,6 +4642,7 @@ export class PurchaseEditor {
   }
 
   constructor() {
+    this.canvas.bindBack(() => this.splitEditor() && !!this.view(), () => this.goBack());
     effect(() => {
       const routeId = this.id();
       if (routeId) untracked(() => { void this.load(+routeId); });
@@ -4883,6 +4884,7 @@ export class PurchaseEditor {
   /** Familiar desktop shortcut; the mobile dock keeps the same action within thumb reach. */
   @HostListener('window:keydown', ['$event'])
   saveShortcut(event: KeyboardEvent): void {
+    if (!this.phoneHost.nativeElement.isConnected) return;
     if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
     if (this.dirty() && !this.saving()) void this.save();

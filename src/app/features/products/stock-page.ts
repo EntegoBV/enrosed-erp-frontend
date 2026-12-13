@@ -1277,7 +1277,7 @@ export class StockPage {
   /* ---- keyboard ---- */
   /** '/' focuses the search (until the shell listens everywhere). */
   onDocumentKey(event: KeyboardEvent): void {
-    if (event.key !== '/' || !this.desktop.active()) return;
+    if (!this.element.nativeElement.isConnected || event.key !== '/' || !this.desktop.active()) return;
     const context = keyContext(event, null);
     if (context.typing || context.overlayOpen || context.mod) return;
     const field = document.querySelector<HTMLInputElement>('app-stock-page [data-page-search]');

@@ -53,6 +53,11 @@ export class SalesScreen {
   }
 
   /** Every screen owns its pending work, including a split started from the read view. */
+  canSuspend(): boolean {
+    const desk = this.desk();
+    return !!desk?.view() && !desk.dirty() && !desk.saving() && !desk.loadError();
+  }
+
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor() ?? this.readView();
     return open ? open.canDeactivate() : true;

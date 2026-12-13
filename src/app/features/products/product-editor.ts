@@ -8,6 +8,7 @@ import { ProductCostHistorySheet } from './product-cost-history-sheet';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnDestroy,
   HostListener,
   computed,
@@ -30,6 +31,7 @@ import { stockCellEdit, type BookingKind } from './stock-booking';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { HostPage, HostStickyBand, menuRows } from '../../shared/host-page';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
+import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { HybridActions } from '../../shared/hybrid-actions';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import type { MenuPoint } from '../../shared/context-menu-position';
@@ -107,41 +109,49 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
   imports: [KgPipe, 
     FormsModule, PageHeader, PhotoManager, ProductPhotosPanel, ProductPublicationEditor, ProductSupplierAgreementEditor,
     ProductVariantGroup, ProductFamilySharedFieldsSheet, Sheet, EurPipe, NumPipe, CbmPipe,
-    DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, HybridActions, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
+    DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, HybridActions, Segmented, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
     Skeleton, StockBookingSheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, ProductSupplierList, HostPage, HostStickyBand],
   template: `
     @if (!desktop.active()) {
-      @let hybridReady = hybrid() && editorReady();
-      <header class="product-mobile-header" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
-        @if (!hybridReady) {
-          <a class="product-mobile-back" [class.ios-capsule]="!phoneBackCompact()" [class.ios-circle]="phoneBackCompact()"
-             [routerLink]="mobileBackRoute()"
-             [attr.aria-label]="!isNew() && editorReady() ? 'Terug naar product' : 'Terug naar Producten'"><app-icon name="chevron-left" [size]="18" />@if (!phoneBackCompact()) {<span>{{ !isNew() && editorReady() ? 'Product' : 'Producten' }}</span>}</a>
+      @if (wideEditor()) {
+        @if (editorReady()) {
+          <app-hybrid-actions class="duo-product-actions" title="Productacties" primary="save"
+                              [limit]="dockPhotoNote() ? 1 : 2" [items]="wideActions()"
+                              [captions]="actionLabels()" (pick)="pickWideAction($event)" />
         }
-        <div class="product-mobile-title">
-          <h1 [title]="draft().name">{{ editorReady() ? (draft().name || 'Nieuw product') : 'Product laden…' }}</h1>
+      } @else {
+        @let hybridReady = hybrid() && editorReady();
+        <header class="product-mobile-header" [hostPage]="hostPage()" (hostAction)="hostAction($event)">
+          @if (!hybridReady) {
+            <a class="product-mobile-back" [class.ios-capsule]="!phoneBackCompact()" [class.ios-circle]="phoneBackCompact()"
+               [routerLink]="mobileBackRoute()"
+               [attr.aria-label]="!isNew() && editorReady() ? 'Terug naar product' : 'Terug naar Producten'"><app-icon name="chevron-left" [size]="18" />@if (!phoneBackCompact()) {<span>{{ !isNew() && editorReady() ? 'Product' : 'Producten' }}</span>}</a>
+          }
+          <div class="product-mobile-title">
+            <h1 [title]="draft().name">{{ editorReady() ? (draft().name || 'Nieuw product') : 'Product laden…' }}</h1>
+            @if (hybridReady) {
+              <span role="status">{{ isNew() ? (draft().name ? 'Nieuw product · ' : '') : 'Bewerken · ' }}{{ hybridStatus() }}</span>
+            } @else if (!isNew() || draft().name) {
+              <span>{{ isNew() ? 'Nieuw product' : 'Bewerken' }}</span>
+            }
+          </div>
+          @if (!hybridReady) {
+            @if (editorReady() && !isNew()) {
+              <button class="product-mobile-actions ios-capsule" type="button" aria-haspopup="dialog"
+                      [attr.aria-expanded]="!!toolbarMenu()" [disabled]="toolbarBusy()"
+                      (click)="openToolbarMenu($event)">Acties</button>
+            } @else {
+              <span class="product-mobile-actions" aria-hidden="true"></span>
+            }
+          }
           @if (hybridReady) {
-            <span role="status">{{ isNew() ? (draft().name ? 'Nieuw product · ' : '') : 'Bewerken · ' }}{{ hybridStatus() }}</span>
-          } @else if (!isNew() || draft().name) {
-            <span>{{ isNew() ? 'Nieuw product' : 'Bewerken' }}</span>
+            <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
+                              (pick)="pickHybrid($event)">
+              <ng-container *ngTemplateOutlet="mobileTabs" />
+            </app-hybrid-actions>
           }
-        </div>
-        @if (!hybridReady) {
-          @if (editorReady() && !isNew()) {
-            <button class="product-mobile-actions ios-capsule" type="button" aria-haspopup="dialog"
-                    [attr.aria-expanded]="!!toolbarMenu()" [disabled]="toolbarBusy()"
-                    (click)="openToolbarMenu($event)">Acties</button>
-          } @else {
-            <span class="product-mobile-actions" aria-hidden="true"></span>
-          }
-        }
-        @if (hybridReady) {
-          <app-hybrid-actions title="Productacties" [items]="hybridItems()" primary="save"
-                            (pick)="pickHybrid($event)">
-            <ng-container *ngTemplateOutlet="mobileTabs" />
-          </app-hybrid-actions>
-        }
-      </header>
+        </header>
+      }
     }
     <ng-template #mobileTabs>
       <div class="product-mobile-tabs" role="group" aria-label="Bewerkonderdeel">
@@ -254,11 +264,17 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
           @else { <app-icon name="media" [size]="24" /> }
           <span><app-icon name="media" [size]="12" /></span>
         </button>
+        @if (wideEditor()) {
+          <div class="product-mobile-title">
+            <h1>{{ draft().name || 'Nieuw product' }}</h1>
+            <span role="status">Stap {{ phoneTabIndex() + 1 }} van {{ phoneTabs().length }} · {{ hybridStatus() }}</span>
+          </div>
+        }
         <div class="product-mobile-variant">
           <strong>@if (draft().colourHex) { <i [style.background]="draft().colourHex"></i> }{{ draft().colour || 'Kleur nog kiezen' }}@if (draft().variantSize) { · {{ draft().variantSize }} }</strong>
           <span><span [class.mono]="!!draft().sku">{{ draft().sku || selectedCategoryName() || 'Nieuwe variant' }}</span>
             @if (!isNew() && variantNeighbours(); as around) {
-              @if (around.total > 1) {
+              @if (!wideEditor() && around.total > 1) {
                 <span class="product-mobile-colours" role="group" aria-label="Kleurvariant kiezen">
                   <a [routerLink]="around.previous ? ['/products', around.previous.productId, 'edit'] : null" [attr.aria-disabled]="!around.previous" [attr.aria-label]="around.previous ? 'Vorige kleur: ' + variantOptionLabel(around.previous) : 'Geen vorige kleur'"><app-icon name="chevron-left" [size]="15" /></a>
                   <small class="mono">{{ around.index + 1 }}/{{ around.total }}</small>
@@ -267,6 +283,15 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               }
             }
           </span>
+          @if (wideEditor() && variantNeighbours() && !isNew()) {
+            <app-icon name="chevron-down" [size]="16" />
+            <select class="product-variant-picker" aria-label="Kleurvariant kiezen" [disabled]="toolbarBusy()"
+                    (change)="changeWideVariant($event)">
+              @for (member of family()?.members; track member.productId) {
+                <option [value]="member.productId" [selected]="member.productId === draft().id">{{ variantOptionLabel(member) }}</option>
+              }
+            </select>
+          }
         </div>
         <div class="product-mobile-metrics">
           <button type="button" (click)="showTab('sales')" [attr.aria-label]="'Verkoopprijs per ' + salesUnit(draft()).singular + ': ' + (salesPrice() > 0 ? (salesPrice() | eur: 2) : 'instellen')"><small>per {{ salesUnit(draft()).singular }}</small><b>{{ salesPrice() > 0 ? (salesPrice() | eur: 2) : 'Instellen' }}</b></button>
@@ -375,7 +400,10 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
 
     <div class="content product-editor-page erp-workspace erp-workspace--product erp-workspace--edit">
       <nav class="subnav erp-workspace__nav" hostStickyBand aria-label="Productonderdelen">
-        @if (!desktop.active() && !hybrid()) {
+        @if (wideEditor()) {
+          <app-segmented variant="ios" class="ios-seg--stacked" semantics="tabs" label="Productonderdelen"
+                         [controls]="activeTab()" [options]="wideSteps()" [value]="activeTab()" (changed)="showTab($event)" />
+        } @else if (!desktop.active() && !hybrid()) {
           <ng-container *ngTemplateOutlet="mobileTabs" />
         }
         <p class="editor-nav-label">Productgegevens</p>
@@ -1074,7 +1102,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               <!-- The same smart shape as the stock page: type straight into
                    a tile and the correction books itself; the actions sit in
                    one iOS-style row below. -->
-              <p class="hint stock-hint">Tik een getal aan en het wordt meteen als correctie geboekt. Groeit vanzelf wanneer een inkooporder op Ontvangen gaat.</p>
+              <p class="hint stock-hint">@if (wideEditor()) { Een ontvangen inkooporder verhoogt de voorraad automatisch. } @else { Tik een getal aan en het wordt meteen als correctie geboekt. Groeit vanzelf wanneer een inkooporder op Ontvangen gaat. }</p>
               <div class="history-levels stock-tiles">
                 @for (level of levels; track level.locationId) {
                   <label class="history-levels__tile">
@@ -1487,7 +1515,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     </div>
 
     @if (!desktop.active()) {
-      @if (!hybrid()) {
+      @if (!hybrid() && !wideEditor()) {
         <nav class="erp-workspace__mobile-actions product-editor-dock" aria-label="Product opslaan">
           <span class="product-editor-dock__context" [class.product-editor-dock__photos]="dockPhotoNote()" role="status">
             <strong>{{ mobileSaveStatus() }}</strong>
@@ -2025,6 +2053,10 @@ export class ProductEditor implements OnDestroy {
     const next = visibleProductEditorTab(id, this.visibleTabs().map(tab => tab.id));
     this.activeTab.set(next);
     if (this.tabScrollFrame) cancelAnimationFrame(this.tabScrollFrame);
+    if (this.wideEditor()) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
     // Let Angular reveal the selected section before measuring its scroll position.
     this.tabScrollFrame = requestAnimationFrame(() => {
       this.tabScrollFrame = requestAnimationFrame(() => {
@@ -2104,7 +2136,17 @@ export class ProductEditor implements OnDestroy {
     if (item) this.pickToolbarAction(item);
   }
 
-  readonly hybrid = inject(DuoCanvas).hybrid;
+  private readonly canvas = inject(DuoCanvas);
+  readonly hybrid = this.canvas.hybrid;
+  readonly wideEditor = this.canvas.webSide;
+  readonly wideSteps = computed<SegmentOption[]>(() => {
+    const labels: Record<string, string> = { identity: 'Basis', media: 'Foto’s', purchasing: 'Inkoop', sales: 'Prijs', agreements: 'Afspraken' };
+    return this.phoneTabs().map(({ id, label }) => ({
+      id, label: labels[id] ?? label, icon: this.tabIcon(id),
+      ariaLabel: [label, this.tabHint(id)].filter(Boolean).join(', '),
+      dot: this.tabState(id) === 'warn' ? 'warn' : null,
+    }));
+  });
   readonly mobileBackRoute = computed(() => !this.isNew() && this.editorReady() ? ['/products', this.draft().id] : ['/products']);
   readonly mobileSaveStatus = computed(() => this.dockPhotoNote() ? 'Foto’s worden meteen bewaard'
     : this.saveBusy() ? this.saveActionLabel() : this.workspaceDirty() ? 'Wijzigingen klaar'
@@ -2119,6 +2161,25 @@ export class ProductEditor implements OnDestroy {
     { id: 'back', label: this.isNew() ? 'Terug naar Producten' : 'Terug naar product', iconName: 'chevron-left' },
     this.mobileSave(),
   ]);
+  changeWideVariant(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const id = Number(select.value);
+    // Keep the actual selection if the leave guard refuses the switch.
+    select.value = String(this.draft().id);
+    if (this.toolbarBusy() || !this.family()?.members.some(member => member.productId === id)) return;
+    void this.router.navigate(['/products', id, 'edit'], { queryParams: { tab: this.activeTab() }, replaceUrl: true });
+  }
+  readonly actionLabels = computed(() => ({ save: this.mobileSave().label }));
+  readonly wideActions = computed<ContextMenuItem[]>(() => [
+    ...(!this.dockPhotoNote() ? [this.mobileSave()] : []),
+    ...(!this.isNew() ? this.toolbarMenuItems().map(item => ({ ...item, iconName: this.actionIcons[item.id] })) : []),
+  ]);
+  pickWideAction(item: ContextMenuItem): void {
+    if (!this.wideEditor() || !this.wideActions().some(row => row.id === item.id && !row.disabled)) return;
+    if (item.id === 'save') void this.save();
+    else this.pickToolbarAction(item);
+  }
+
   pickHybrid(item: ContextMenuItem): void {
     if (!this.hybrid() || !this.editorReady() || !this.hybridItems().some(row => row.id === item.id && !row.disabled)) return;
     if (item.id === 'back') void this.router.navigate(this.mobileBackRoute());
@@ -4370,6 +4431,11 @@ export class ProductEditor implements OnDestroy {
     );
   }
 
+  private readonly editorElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  canSuspend(): boolean {
+    return this.editorReady() && !this.workspaceDirty() && !this.toolbarBusy() && !this.channelPrices()?.dirty();
+  }
+
   canDeactivate(): boolean | Promise<boolean> {
     if (this.openingCreatedProduct) return true;
     const channelPrices = this.channelPrices?.();
@@ -4410,6 +4476,7 @@ export class ProductEditor implements OnDestroy {
   /** Familiar desktop shortcut; it calls the exact same save path as every visible action. */
   @HostListener('window:keydown', ['$event'])
   saveShortcut(event: KeyboardEvent): void {
+    if (!this.editorElement.nativeElement.isConnected) return;
     if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
     const productWorkChanged = this.dirty() || this.familyDirty() || this.agreementDirty()

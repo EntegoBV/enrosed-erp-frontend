@@ -83,7 +83,8 @@ export function installShellLoading(router: Router, document: Document, desktop:
     else if (event instanceof NavigationCancel || event instanceof NavigationError) reset();
   });
 
-  return () => { subscription.unsubscribe(); reset(); };
+  const stopIntent = preloadOnIntent(router, document, desktop);
+  return () => { stopIntent(); subscription.unsubscribe(); reset(); };
 }
 
 /** Loads the tab roots and the workspace sides ahead once the browser is idle (see above). */
@@ -111,4 +112,44 @@ export function startIdlePreload(router: Router, document: Document): void {
     }
     else view.setTimeout(run, 1500);
   }
+}
+
+/** Start just the code for a likely next screen while the user moves to
+ * a link. Never run guards, load records or instantiate the target here. */
+function preloadOnIntent(router: Router, doc: Document, desktop: DesktopViewport): () => void {
+  const view = doc.defaultView;
+  const connection = (view?.navigator as Navigator & { connection?: ConnectionHint } | undefined)?.connection;
+  if (!view || !preloadAllowed(connection)) return () => {};
+  const warmed = new Set<string>();
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let previous: HTMLAnchorElement | null = null;
+  const intent = (event: Event) => {
+    if (!desktop.active() || !(event.target instanceof Element)) return;
+    const link = event.target.closest<HTMLAnchorElement>('.shell:not(.shell--bare) a[href]');
+    if (event.type === 'pointerover' && link === previous) return;
+    clearTimeout(timer);
+    previous = link;
+    if (!link || link.origin !== view.location.origin || link.target || link.hasAttribute('download')) return;
+    const path = link.pathname.slice(1).replace(/^(products|sales|purchasing|prospects)\/\d+(?=\/|$)/, '$1/:id')
+      .replace(/^analyses\/[^/]+$/, 'analyses/:section');
+    if (!/^(products|sales|purchasing|prospects|analyses|stock|customers|suppliers|categories|palletberekening)(\/|$)/.test(path)
+      || warmed.has(path) || !preloadAllowed(connection)) return;
+    const warm = () => {
+      if (!link.isConnected || warmed.has(path)) return;
+      const load = router.config.find(r => r.path === path)?.loadComponent;
+      if (!load) return;
+      const result = load();
+      if (result instanceof Promise) {
+        warmed.add(path);
+        result.catch(() => warmed.delete(path));
+      }
+    };
+    if (event.type === 'pointerover') timer = setTimeout(warm, 85);
+    else warm();
+  };
+  for (const type of ['pointerover', 'focusin', 'pointerdown']) {
+    doc.addEventListener(type, intent, { signal: stop.signal, passive: true });
+  }
+  return () => { stop.abort(); clearTimeout(timer); };
 }

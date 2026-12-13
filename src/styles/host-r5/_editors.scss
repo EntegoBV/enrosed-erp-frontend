@@ -1,4 +1,4 @@
-/* Round 8 (2026-12-09, P12/P13): the two editors on the open Duo held sideways, in the app and in the home-screen app.
+/* The original split editors: quotations and the product editor inside the native host.
    Until now they kept the wide phone's 760 px column centred on the page, so the hinge ran through the fields, the
    steps and the dock. Now two pages meet on the hinge, with the phone's own components and touch sizes (Emre: "niet per
    se dezelfde schermen als desktop, maar niet gelijk mobiel"):
@@ -81,6 +81,11 @@ $c1: calc(var(--hinge-x) - var(--safe-l, 0px));
       margin: 0;
     }
 
+  }
+
+  /* Only the legacy native host uses its two halves for the product editor.
+     The web app has a full-width stepper and a separate action strip. */
+  #{duo.$side}[data-host] {
     /* ---- the product editor: /products/:id/edit and /products/new (#product-editor-workspace) */
     #product-editor-workspace:has(> .product-editor-page) { --page-col: 100%; }
     /* The card: the photo, the colour and size, the SKU with the colour arrows, then the price and the stock as two

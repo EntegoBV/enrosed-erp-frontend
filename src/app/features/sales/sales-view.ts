@@ -268,7 +268,9 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         <section class="sales-hero erp-workspace__hero" [class.sales-hero--credit]="isCreditNote()" [class.sales-hero--folded]="closedQuote()" id="sales-overview" aria-labelledby="sales-overview-title">
           @if (!desktop.active() && !closedQuote() && !hybrid()) {
             <div class="shero-bar">
-              <button class="shero-back" type="button" aria-label="Terug" (click)="goBack()">‹</button>
+              @if (!canvas.webSide()) {
+                <button class="shero-back" type="button" aria-label="Terug" (click)="goBack()">‹</button>
+              }
               <span class="shero-spacer" [attr.data-document]="salesNumber(data.order)"></span>
               @if (canCancel()) {
                 <button class="shero-pdf" type="button" [disabled]="cancelling()" [attr.aria-label]="isWebOrder() ? cancelLabel() : null" (click)="openCancel()">Annuleren</button>
@@ -1596,7 +1598,7 @@ export class SalesView {
   readonly history = signal<QuoteEvent[]>([]);
   readonly desktop = inject(DesktopViewport);
   private readonly injector = inject(Injector);
-  private readonly canvas = inject(DuoCanvas);
+  readonly canvas = inject(DuoCanvas);
   readonly hybrid = this.canvas.hybrid;
   readonly hybridQuote = computed(() => this.hybrid() && !this.isInvoice() && !this.isCreditNote());
   readonly wideQuote = computed(() => !this.hostBridge.present && this.canvas.pose() === 'side' && !this.isInvoice() && !this.isCreditNote());
@@ -1733,7 +1735,14 @@ export class SalesView {
 
   scrollToSection(id: SalesDetailSectionId): void {
     this.activeDetailSection.set(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const target = document.getElementById(id);
+    const nav = this.detailNav()?.nativeElement;
+    if (this.canvas.webSide() && target && nav) {
+      // The window's phone header clearance is too tall for the landscape
+      // detail pane. Align the section with its actual navigation band.
+      const offset = (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 8;
+      window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top - offset, behavior: 'instant' });
+    } else target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   @HostListener('window:scroll')
@@ -2413,6 +2422,14 @@ export class SalesView {
       this.products.set(products);
       this.categories.set(categories);
       this.families.set(families);
+      // Open the part selected in the Duo preview once the actual document
+      // has rendered. Do not follow an arbitrary fragment into a form.
+      const section = this.routerNav.parseUrl(this.routerNav.url).fragment;
+      if (this.canvas.webSide() && (section === 'sales-products' || section === 'sales-delivery')) {
+        afterNextRender(() => {
+          if (this.view()?.order.id === orderId) this.scrollToSection(section);
+        }, { injector: this.injector });
+      }
     } catch (failure: unknown) {
       this.loadError.set(messageOf(failure, 'Het document kon niet worden geladen'));
     } finally {

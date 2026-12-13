@@ -163,7 +163,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         @let actionRail = hybrid() || splitView();
         @if (splitView()) {
           <nav class="mpo-dock mpo-view-tools" aria-label="Containeracties">
-            <app-hybrid-actions title="Container" primary="edit" [limit]="hybridItems().length" [captions]="railCaptions()" [items]="hybridItems()" (pick)="hostAction($event)" />
+            <app-hybrid-actions title="Container" primary="edit" [limit]="navigation.actionLimit()" [captions]="railCaptions()" [items]="hybridItems()" (pick)="hostAction($event)" />
           </nav>
         }
         <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="actionRail ? null : ''" backAriaLabel="Terug" (back)="goBack()"
@@ -1805,7 +1805,7 @@ export class PurchaseView {
   });
 
   readonly hybridItems = computed<ContextMenuItem[]>(() => [
-    { id: 'back', label: 'Terug', iconName: 'chevron-left' },
+    ...(this.splitView() ? [] : [{ id: 'back', label: 'Terug', iconName: 'chevron-left' }]),
     { id: 'edit', label: this.view()?.costing.lines.length ? 'Bewerken' : 'Producten toevoegen', iconName: 'pencil' },
     { id: 'pdf', label: 'PDF downloaden', iconName: 'pdf' },
     ...this.moreItems(),

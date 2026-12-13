@@ -33,12 +33,12 @@ import { installReducedMotionScroll } from './core/platform/reduced-motion';
 import type { ReducedMotionWindow } from './core/platform/reduced-motion';
 import { NavHistory } from './core/platform/nav-history-service';
 import { parentOf } from './core/platform/page-parent';
-import { phoneTabForUrl } from './core/platform/phone-tabs';
+import { phoneTabForUrl, phoneTabRootFor } from './core/platform/phone-tabs';
 import {
   TAB_MENU_HOLD_MS, TAB_MENU_PUSH, clickGuardAfter, isMenuKey, liesUnder, menuFocusIndex, pressWandered, startTabPress, tabMenuFor,
   tabMenuPlacement, tabMenuSidePlacement,
 } from './core/platform/tab-menu';
-import { installNavRail, readSafeInsets } from './core/platform/nav-rail';
+import { compactDuoRail, installNavRail, readSafeInsets } from './core/platform/nav-rail';
 import { installDuoStatusBar } from './core/platform/duo-status-bar';
 import { DuoCanvas, installDuoCanvas } from './core/platform/duo-canvas';
 import { ClosedDuoLayout } from './core/platform/closed-duo-layout';
@@ -234,7 +234,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
               <span class="workspace-strip__active" aria-current="page"><app-icon [name]="current.icon" [size]="16"/><span>{{ current.label }}</span></span>
               @for (page of space.previous(); track page.id) {
                 <div class="workspace-strip__link">
-                  <a [routerLink]="page.link" [queryParams]="page.query ?? null" [title]="page.label">
+                  <a [routerLink]="page.address" [title]="page.label">
                     <app-icon [name]="page.icon" [size]="15"/><span>{{ page.label }}</span>
                   </a>
                   <button type="button" [attr.aria-label]="page.label + ' uit recent verwijderen'" (click)="space.dismiss(page)">
@@ -248,17 +248,27 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
             </nav>
           }
         }
-        <router-outlet />
+        <router-outlet (activate)="space.tabs.enter($event)" (attach)="space.tabs.enter($event)" />
       </div>
 
       @if (!bare() && !websiteWorkspace()) {
         <!-- A long press on Verkoop, Inkoop or Producten opens that section's pages above the tab (tab-menu.ts), or
              beside it while the bar stands in the side rail (nav-rail.ts). -->
+        @if (duoNavigation()) {
+          <nav class="duo-navigation" aria-label="Paginanavigatie">
+            <button type="button" aria-label="Terug" (click)="duoBack()">
+              <app-icon name="chevron-left" [size]="21" /><span>Terug</span>
+            </button>
+            <a routerLink="/dashboard"><app-icon name="home" [size]="20" /><span>Home</span></a>
+          </nav>
+        }
         <nav appDockTabs class="tabbar" aria-label="Hoofdnavigatie" #tabbar>
-          <a class="tabbar__item" routerLink="/dashboard"
-             [class.active]="phoneTab() === 'home'" [attr.aria-current]="phoneTab() === 'home' ? 'page' : null">
-            <span class="tabbar__icon"><app-icon name="home" /></span><span class="tabbar__label">Home</span>
-          </a>
+          @if (!duoNavigation()) {
+            <a class="tabbar__item" routerLink="/dashboard"
+               [class.active]="phoneTab() === 'home'" [attr.aria-current]="phoneTab() === 'home' ? 'page' : null">
+              <span class="tabbar__icon"><app-icon name="home" /></span><span class="tabbar__label">Home</span>
+            </a>
+          }
           <a class="tabbar__item" routerLink="/sales" data-tab-menu="sales" aria-haspopup="menu" [attr.aria-expanded]="tabMenu()?.tab === 'sales'"
              [class.active]="phoneTab() === 'sales'" [attr.aria-current]="phoneTab() === 'sales' ? 'page' : null">
             <span class="tabbar__icon">
@@ -349,6 +359,7 @@ export class App {
     /* The native host (enrosed-erp-ios) first: it marks <html data-host> before anything paints, and the shell then
        leaves the tab bar, the rail, the Duo status bar and the phone motion to the native chrome (host-bridge.ts). */
     installHost(this.document);
+    this.space.tabs.connect(this.router);
     /* A partner (Verhoeven) gets no staff push: no worker, no listener. */
     if (!this.auth.isPartner()) void this.pushSetup.init();
     /* Smooth scrolls from code turn instant under prefers-reduced-motion. */
@@ -583,7 +594,19 @@ export class App {
    * back control's tab root ("‹ Verkoop", "‹ Meer").
    */
   private readonly canvas = inject(DuoCanvas);
+  readonly duoNavigation = computed(() => this.canvas.webSide() && !this.homeRoute() && !this.phoneWorkspace()
+    && !this.url().startsWith('/catalog-export'));
+  duoBack(): void {
+    this.canvas.goBack(() => {
+      const current = this.url().split(/[?#]/)[0];
+      const up = parentOf(current)?.url ?? phoneTabRootFor(current);
+      this.navHistory.back(up === current ? '/dashboard' : up);
+    });
+  }
+  // The product card shares the strip with Back, Edit and Actions. The
+  // extra destinations stay reachable through More, including its Mail badge.
   readonly railLinks = computed(() => this.canvas.pose() === 'side'
+    && !(this.duoNavigation() && (compactDuoRail() || /^\/products\/\d+(?:[?#]|$)/.test(this.url())))
     ? [...this.navGroups.flatMap(group => this.sidebarItems(group)).filter(item => item.id === 'customers' || item.id === 'stock'),
        this.navMail]
        .filter(item => navItemVisible(item, this.auth.user()?.username ?? null)) : []);

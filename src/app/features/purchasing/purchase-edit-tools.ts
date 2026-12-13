@@ -15,9 +15,6 @@ import { Icon } from '../../shared/icon';
       {{ saving() ? 'Opslaan…' : dirty() ? 'Niet opgeslagen' : 'Alles opgeslagen' }}
     </span>
     <div class="po-tools" role="group" aria-label="Containeracties">
-      <button type="button" aria-label="Terug naar de container" (click)="back.emit()">
-        <app-icon name="chevron-left" [size]="21" /><span>Terug</span>
-      </button>
       <button type="button" aria-label="Acties" aria-haspopup="dialog" [attr.aria-expanded]="menu()"
               (click)="more.emit()"><app-icon name="more" [size]="21" /><span>Acties</span></button>
       @if (dirty()) {
@@ -35,7 +32,6 @@ export class PurchaseEditTools {
   readonly saving = input(false);
   readonly invalid = input(false);
   readonly menu = input(false);
-  readonly back = output<void>();
   readonly more = output<void>();
   readonly save = output<void>();
 }

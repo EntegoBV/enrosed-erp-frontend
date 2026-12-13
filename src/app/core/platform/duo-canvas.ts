@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { HostBridge } from './host-bridge';
 import type { ClosedMode } from './closed-duo-layout';
@@ -168,6 +168,20 @@ export class DuoCanvas {
   private readonly bridge = inject(HostBridge);
   /** 'side', 'up' or null (not an open Duo). */
   readonly pose: Signal<DuoOpen | null> = pose;
+  /** The landscape web app owns the action strip. The native shell provides its own controls. */
+  readonly webSide = computed(() => this.pose() === 'side' && !this.bridge.present);
+  // Pages with a custom way back (e.g. a purchase step handoff) keep it.
+  // The shell owns the one fixed control, including while a page is loading.
+  private backAction: (() => void) | null = null;
+  bindBack(active: () => boolean, action: () => void): void {
+    effect(cleanup => {
+      if (!this.webSide() || !active()) return;
+      this.backAction = action;
+      cleanup(() => { if (this.backAction === action) this.backAction = null; });
+    });
+  }
+  goBack(fallback: () => void): void { (this.backAction ?? fallback)(); }
+
   /** The folded Duo held sideways. */
   readonly compact: Signal<boolean> = compact;
   /** Closed, upright web canvas using the enhanced Duo controls. */
