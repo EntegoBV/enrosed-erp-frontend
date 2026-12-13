@@ -368,7 +368,7 @@ export class App {
     if (duo) installHostStyles(this.document);
     destroyRef.onDestroy(installDuoCanvas(this.document, duo, duo ? inject(ClosedDuoLayout).activeMode : undefined));
     /* The tab bar's place (bottom, or the iPhone Duo's side rail) is on <html> before the shell's first frame. */
-    destroyRef.onDestroy(installNavRail(this.document, duo ? this.homeRoute : undefined));
+    destroyRef.onDestroy(installNavRail(this.document));
   }
 
   /** The native host's bridge; `present` is false in a browser and nothing of it runs. */

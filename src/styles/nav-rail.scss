@@ -11,10 +11,8 @@
      stands 10 px inside the right safe area, and on the pages that show it --safe-r grows by its lane
      (68 + 2 x 10 px), so the page, its header, the sheets, the toasts and the pills keep clear of it as they do of
      a notch; the home and Analyses keep one column until the page is wide enough for two (end of this file).
-   - :root[data-nav-rail='left'] without a strip: the open iPhone Duo held sideways (round 8, duo-canvas.ts). The
-     rail stands at the page's left edge and --safe-l grows by its lane, so the first page is 399.5 px and the second
-     391.5 px, meeting on the hinge (the canvas rules in host-r5.css measure the first column as the hinge less
-     --safe-l).
+   - The unfolded Duo also uses the right edge in Safari and in installed web apps.
+     Each pane reserves its own safe area and the content still divides at the hinge.
    The rail and its '+' end 8 px above the home indicator (P37: a tap there competed with the home swipe): 627 of
    669 px open sideways, 424 of 466 px folded sideways, 24 px from the edge without an indicator. In the strip the
    rail's top stays below the status cluster of the upright poses (about 124 pt unfolded, 170 pt folded); folded
@@ -67,14 +65,10 @@
     :root[data-nav-rail='left'] { --rail-x: calc(env(safe-area-inset-left, 0px) + 10px); }
     :root[data-side-strip='right'] { --rail-x: calc((env(safe-area-inset-right, 0px) - var(--rail-w)) / 2); }
     :root[data-side-strip='left'] { --rail-x: calc((env(safe-area-inset-left, 0px) - var(--rail-w)) / 2); }
-    /* An iPhone Duo (duo-status-bar.ts) whose strip iOS keeps outside the page: unfolded sideways (the 867 px page;
-       the strip stays on the right in both turns) the rail stands against the page's edge, with 8 px to the content:
-       at the left edge since round 8 (the two-page canvas), at the right one beside the strip before (Emre,
-       2026-10-29). Folded sideways (594 px) the strip is on the camera's side, left or right, which the page cannot
-       tell: the rail keeps its 10 px there. Folded upright the bottom bar stays (a rail there cost 60 of 382 px;
-       "fix zoals vroeger"). */
+    /* The open Duo's internal rail needs only the right edge and an 8px gap.
+       Leave room for any smaller safe inset that Safari still reports. */
     @media (min-width: 800px) {
-      :root[data-duo][data-nav-rail]:not([data-side-strip]) { --rail-x: 0px; --rail-lane: calc(var(--rail-w) + 8px); }
+      :root[data-duo][data-nav-rail]:not([data-side-strip]) { --rail-x: env(safe-area-inset-right, 0px); --rail-lane: calc(var(--rail-w) + 8px); }
     }
     @media (max-height: 379.98px) { :root[data-nav-rail] { --rail-cell: 44px; --rail-plus: 52px; } }
 
@@ -395,6 +389,30 @@
   }
   > .tabbar {
     --rail-room: calc(100dvh - var(--rail-head) - var(--rail-bottom) - var(--rail-accessory) - var(--home-tools-room));
+  }
+}
+/* Safari's two bars can leave only 540pt of height. Keep all eight
+   destinations and 44pt touch targets by tightening the space around them. */
+@media (max-height: 573px) {
+  :root[data-duo-open='side']:not([data-host], [data-side-strip]) {
+    --rail-head: max(6px, var(--safe-t));
+    --rail-bottom: max(12px, calc(var(--safe-b) + 4px));
+    --rail-plus: 52px;
+    --rail-gap: 7px;
+    .shell--home { --home-tools-room: 99px; }
+  }
+}
+/* With less height, put the two dashboard tools beside the greeting.
+   The main menu keeps the same edge and its own scrolling area. */
+@media (max-height: 537px) {
+  :root[data-duo-open='side']:not([data-host], [data-side-strip]) .shell--home {
+    --home-tools-room: 0px;
+    .home-phone .home-tools {
+      position: absolute;
+      right: calc(100% - var(--home-col-1) + var(--ios-inset));
+      grid-auto-flow: column;
+    }
+    .studio-home-greeting { padding-inline-end: 104px; }
   }
 }
 @media (max-width: 930px) {
