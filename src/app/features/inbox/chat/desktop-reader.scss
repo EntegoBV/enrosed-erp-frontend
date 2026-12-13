@@ -9,7 +9,6 @@ app-mail-app.mail--desk app-inbox-chat {
   }
   .mt-head { background:var(--em-c-surface); border-bottom:1px solid var(--em-c-hairline); }
   .mt-head .mu-disc { border-radius:6px; }
-  .mt-thread { min-height:100%; }
   .mt-daypill { justify-content:flex-start; top:0; margin:4px 0; }
   .mt-daypill .mu-pill { box-shadow:none; padding-left:1px; border:0; font-size:12px; background:var(--em-c-rail); color:var(--em-c-muted); }
   .mt-day .mb[data-mail] {

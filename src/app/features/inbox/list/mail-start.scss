@@ -132,3 +132,14 @@ app-mail-app.mail--desk app-mail-chat-list {
   .ml-checkbox input:focus-visible { outline:2px solid var(--em-c-accent); outline-offset:3px; }
   .ml-checkbox:has(input:checked) + a::before { background:var(--em-c-accent-soft); }
 }
+app-inbox-page .ml-deskwork__columns > button {
+  display:flex; gap:3px; align-items:center; min-width:0; justify-content:flex-start; padding:3px 0;
+  background:none; border:0; font:inherit; color:inherit;
+  &:first-child { padding-left:13px; }
+  &:last-child { justify-content:flex-end; }
+  &[aria-pressed=true] { color:var(--em-c-accent-deep); }
+  span { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+}
+@container (max-width:560px) {
+  app-inbox-page .ml-deskwork__columns > button:nth-child(3) { display:none; }
+}

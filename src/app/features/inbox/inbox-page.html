@@ -42,7 +42,7 @@
           } @else {
             <button class="ml-si ml-si--archive" type="button" [disabled]="!chatRow || chatView()?.busy()"
                     (click)="chatRow?.archived ? chatView()?.pickMore('restore') : chatView()?.archive()"><app-mail-icon [name]="chatRow?.archived ? 'restore' : 'check'" [size]="24" />
-              <span>{{ chatRow?.archived ? 'Terugzetten' : 'Afgehandeld' }}</span></button>
+              <span>{{ chatRow?.archived ? 'Heropen' : 'Klaar' }}</span></button>
             @if (store.can('fast')) {
               <button class="ml-si" type="button" (click)="chatView()?.openFind()"><app-mail-icon name="search" [size]="24" /><span>Zoeken</span></button>
             }
@@ -82,7 +82,16 @@
               <h3>{{ category() ? categoryNames[category()!] : (groups()[0].count ? 'Belangrijke mail' : 'Recente mail') }}</h3>
               <span>{{ visible().length }} geladen gesprekken</span>
             </div>
-            <div class="ml-deskwork__columns"><span>Afzender</span><span>Onderwerp en samenvatting</span><span>Categorie</span><span>Tijd</span></div>
+            <div class="ml-deskwork__columns" role="group" aria-label="Gesprekken sorteren">
+              @for (column of columns; track column.key) {
+                @let active = order().key === column.key;
+                <button type="button" [attr.aria-label]="'Sorteren op ' + column.label + (active ? (order().reverse ? ', nu aflopend' : ', nu oplopend') : '')"
+                        [attr.aria-pressed]="active" (click)="sortInbox(column.key)">
+                  <span>{{ column.label }}</span>
+                  @if (active) { <app-mail-icon [name]="order().reverse ? 'down' : 'up'" [size]="13" /> }
+                </button>
+              }
+            </div>
             @for (entry of highlights(); track entry.row.key) {
               @let row = entry.row;
               <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key)">

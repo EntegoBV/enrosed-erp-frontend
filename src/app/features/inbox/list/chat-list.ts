@@ -528,7 +528,7 @@ export class ChatList {
   private readonly router = inject(Router);
   private readonly bulkSheet = viewChild.required<TemplateRef<unknown>>('bulkSheet');
   /** What the confirm sheet says (the dryRun's counts) and whether it can go. */
-  readonly bulkAsk = signal<{ action: BulkAction; text: string; left: string | null; go: boolean; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
+  readonly bulkAsk = signal<{ action: BulkAction; text: string; left: string | null; go: boolean; mails:number; threads:number; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
   readonly bulkBusy = signal(false);
   bulkRef: MailSheetRef | null = null;
   /** "3 geselecteerd", "Selecteer chats" with none. */
@@ -570,6 +570,11 @@ export class ChatList {
     if (!this.store.can('bulk')) return;
     const keys = single ? [single] : [...this.select.keys()];
     if (!keys.length || this.bulkBusy()) return;
+    if (!single && keys.some(key => !this.shownRows().some(row => row.key === key))) {
+      this.select.done();
+      this.ui.toast('De lijst is veranderd. Selecteer de gesprekken opnieuw.');
+      return;
+    }
     this.bulkBusy.set(true);
     let dry: BulkAnswer;
     try {
@@ -588,7 +593,7 @@ export class ChatList {
     const text = !chats ? 'Hier kan nu niets mee.'
       : action === 'SPAM' ? `${what} naar spam in Gmail. Dit geldt voor de volledige mailwisselingen in de gedeelde mailbox.`
       : `${what} naar de prullenbak van Gmail. Je kan dit 30 dagen terughalen in Gmail.`;
-    this.bulkAsk.set({ action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0, keys: go, blocked: [...blocked] });
+    this.bulkAsk.set({ action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0 && chats === dry.chats && dry.mails > 0 && dry.threads > 0, mails:dry.mails, threads:dry.threads, keys: go, blocked: [...blocked] });
     const ref = this.mailOverlay.sheet(this.bulkSheet(), { mode: this.desktop.active() ? 'dialog' : 'half', title: action === 'SPAM' ? 'Als spam markeren' : 'Verwijderen', width: 400 });
     this.bulkRef = ref;
     void ref.closed.then(() => {
@@ -604,6 +609,13 @@ export class ChatList {
     this.bulkBusy.set(true);
     let answer: BulkAnswer;
     try {
+      // A shared mailbox can receive replies while the confirmation sheet is open.
+      const current = await this.bulkApi.run(ask.keys, ask.action, true);
+      if (current.failed.length || current.chats !== ask.keys.length || current.mails !== ask.mails || current.threads !== ask.threads) {
+        this.bulkBusy.set(false);
+        this.ui.toast('De inhoud is veranderd. Controleer de selectie opnieuw. Er is niets verplaatst.', 'err');
+        return;
+      }
       answer = await this.bulkApi.run(ask.keys, ask.action);
     } catch (failure: unknown) {
       this.bulkBusy.set(false);

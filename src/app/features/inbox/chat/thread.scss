@@ -99,7 +99,9 @@ app-mail-app .mx-spot.is-cut::after { content: ''; position: absolute; inset: au
 /* With a pointer the scroll bar keeps its whole height (a strip at the right the fade leaves alone). */
 app-mail-app.mail--desk app-inbox-chat .mt-scroll { -webkit-mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat;
   mask: var(--mt-edge), linear-gradient(#000 0 0) right / 16px 100% no-repeat; }
-app-inbox-chat .mt-thread { flex: none; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
+/* Let short mail begin at the top without making its observed height depend
+   on composer padding. Longer threads keep their reversed scroll anchor. */
+app-inbox-chat .mt-thread { flex: none; margin-bottom:auto; padding: 0 var(--em-sz-column-pad); isolation: isolate; }
 app-inbox-chat .mt-col { max-width: var(--em-sz-column-max); margin: 0 auto; }
 
 /* The frame has already removed WebKit's side insets. Only the transcript and its own controls

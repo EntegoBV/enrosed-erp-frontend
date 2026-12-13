@@ -158,7 +158,7 @@ interface TrLine {
     <ng-template #launch>
       <button class="mc__launch" type="button" aria-label="Bericht schrijven" title="Bericht schrijven"
               [attr.aria-expanded]="writerOpen()" [class.has-draft]="!!body() || !!subject() || !!files().length || !!reply() || !!forwarding()" (click)="focus()">
-        <app-mail-icon name="plus" [size]="22" />
+        <app-mail-icon [name]="forwarding() ? 'forward-mail' : targetSubject() ? 'reply' : 'compose'" [size]="22" />
       </button>
     </ng-template>
     @if (!layout.sideRail()) { <ng-container [ngTemplateOutlet]="launch" /> }

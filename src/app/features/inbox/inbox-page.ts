@@ -194,18 +194,39 @@ export class InboxPage {
     const row = this.peek();
     return row && !this.hidden.includes(row) ? row : null;
   });
-  readonly visibleHits = computed(() => {
-    const blocked = new Set([...this.rows(), ...this.notices()].filter(row => this.hidden.includes(row)).map(row => row.key));
-    return this.hits().filter(hit => !blocked.has(hit.chatKey) && !(hit.chatKey.startsWith('e-') && this.hidden.addresses().has(hit.chatKey.slice(2).toLowerCase())));
-  });
+  private readonly hiddenKeys = computed(() => new Set([...this.rows(), ...this.notices()]
+    .filter(row => this.hidden.includes(row)).map(row => row.key)));
+  isHiddenKey(key: ChatKey): boolean {
+    return this.hiddenKeys().has(key) || (key.startsWith('e-') && this.hidden.addresses().has(key.slice(2).toLowerCase()));
+  }
+  readonly visibleHits = computed(() => this.hits().filter(hit => !this.isHiddenKey(hit.chatKey)));
   readonly groups = computed(() => categoryKeys.map(key => ({
     key, label:CATEGORIES[key], count:this.visible().filter(row => categories(row).includes(key)).length,
   })));
+  readonly columns = [
+    {key:'name', label:'Afzender'}, {key:'subject', label:'Onderwerp en samenvatting'},
+    {key:'tag', label:'Categorie'}, {key:'date', label:'Datum'},
+  ] as const;
+  readonly order = signal<{key:string; reverse:boolean}>({key:'date',reverse:true});
+  private readonly collation = new Intl.Collator('nl-BE',{sensitivity:'base',numeric:true});
+
+  sortInbox(key:string): void {
+    this.order.update(current => ({key, reverse:current.key === key ? !current.reverse : key === 'date'}));
+  }
+
   readonly highlights = computed(() => {
     const group = this.category();
     const priority = this.visible().filter(row => categories(row).includes(group ?? 'important'));
     const selected = !group && !priority.length ? this.visible() : priority;
-    return selected.slice(0,40).map(row => ({row, tag:badge(row), time:chatTime(row.lastMessageAt,this.store.now())}));
+    const now = this.store.now();
+    const entries = selected.map(row => ({row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
+    const {key,reverse} = this.order();
+    return entries.sort((a,b) => {
+      const byTime = Date.parse(a.row.lastMessageAt) - Date.parse(b.row.lastMessageAt);
+      const delta = key === 'date' ? byTime : key === 'tag' ? this.collation.compare(a.tag?.label ?? '',b.tag?.label ?? '')
+        : key === 'name' ? this.collation.compare(a.row.name,b.row.name) : this.collation.compare(a.row.subject || '',b.row.subject || '');
+      return (reverse ? -delta : delta) || -byTime;
+    });
   });
 
   @HostListener('window:focus')
