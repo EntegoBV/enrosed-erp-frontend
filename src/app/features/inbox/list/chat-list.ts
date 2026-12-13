@@ -111,6 +111,8 @@ function refusal(failure: unknown): { status: number; code: string | null } {
           @if (v.subject) {
             <span class="ml-prev ml-prev--notice"><span class="ml-subj">{{ v.subject }}</span><span class="ml-words">{{ v.preview }}</span></span>
           } @else {
+            <span class="ml-copy">
+            @if (v.topic) { <span class="ml-topic">{{ v.topic }}</span> }
             <span class="ml-prev">@switch (v.lead) {
               @case ('tick') {<svg class="mi ml-lead" focusable="false"><use href="#mi-tick" /></svg>}
               @case ('clip') {<svg class="mi ml-lead" focusable="false"><use href="#mi-clip" /></svg>}
@@ -118,7 +120,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
               @case ('failed') {<svg class="mi ml-lead ml-lead--bad" focusable="false"><use href="#mi-alert" /></svg>}
               @case ('amber') {<svg class="mi ml-lead ml-lead--amber" focusable="false"><use href="#mi-warn" /></svg>}
               @case ('draft') {<b class="ml-draft">Concept:&#32;</b>}
-            }{{ v.preview }}</span>
+            }{{ v.preview }}</span></span>
           }
           @if (v.pinned) {
             <span class="ml-side ml-pin" title="Vastgemaakt"><svg class="mi" focusable="false"><use href="#mi-pin" /></svg></span>
@@ -241,7 +243,7 @@ export class ChatRows {
   /* ------------------------------------------------------------ the pointer's hover group (6.6) */
 
   private readonly onOver = (event: PointerEvent): void => {
-    if (event.pointerType !== 'mouse') return;
+    if (event.pointerType !== 'mouse' || !this.layout.pointer()) return;
     const target = event.target as Element;
     if (this.hover().nativeElement.contains(target)) return;
     const row = target.closest<HTMLElement>('a.ml-row[data-row]');
@@ -622,6 +624,11 @@ export class ChatList {
   readonly collapsed = signal(false);
   /** Touch: the search field takes the button row's place. */
   readonly searchOpen = signal(false);
+  readonly persistentSearch = computed(() => !this.layout.hosted && !this.desktop.active() && this.layout.state() !== 'compact');
+
+  scrollToStart(): void {
+    this.scroller()?.nativeElement.scrollTo({ top:0 });
+  }
   /** compact (the folded Duo held sideways, a phone held sideways): no large title, one preview line, chips behind "…". */
   readonly compact = computed(() => this.layout.state() === 'compact');
   /** Only a selected chat narrows the Duo list. Keep the same rows, filters and search field mounted. */
@@ -966,7 +973,7 @@ export class ChatList {
 
   /** The search field takes the cursor (/ on a desk; touch: the search takes the button row's place first). */
   focusSearch(): void {
-    if (!this.desktop.active() && !(this.layout.hosted && !this.place().beside())) this.searchOpen.set(true);
+    if (!this.desktop.active() && !this.persistentSearch() && !(this.layout.hosted && !this.place().beside())) this.searchOpen.set(true);
     afterNextRender(() => {
       const field = this.searchField()?.nativeElement;
       field?.focus();

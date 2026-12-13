@@ -35,6 +35,7 @@ app-chat-reader.is-dragging .rd-panel { transform: translate(var(--rd-dx, 0), va
 app-chat-reader .rd-bar { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--rd-bar);
   padding: 0 12px 0 16px; }
 app-chat-reader .rd-bar::before { border: 0; border-bottom: var(--em-glass-bar-edge); box-shadow: none; }
+app-chat-reader .rd-task { margin-inline-start: auto; margin-inline-end: -8px; }
 app-chat-reader.is-touch .rd-bar { padding-right: 8px; touch-action: none; }
 app-chat-reader.is-touch:not(.is-low) .rd-bar::after { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 3px; background: var(--em-c-faint); }
 app-chat-reader :is(.rd-who, .rd-doc) { border: 0; color: inherit; text-align: left; cursor: pointer; }

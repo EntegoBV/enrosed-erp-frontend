@@ -143,6 +143,9 @@ app-mail-chat-list :is(.ml-row.is-current, .ml-row.is-before)::after { opacity: 
 app-mail-chat-list :is(.ml-row:focus-visible, .ml-row.is-walked)::before { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
 app-mail-chat-list .ml-mark { grid-column: 1; grid-row: 1 / -1; align-self: center; justify-self: center; display: grid; place-items: center; width: var(--ml-m); height: var(--ml-m);
   border-radius: 50%; background: hsl(var(--em-hue, 162) 46% 90%); color: hsl(var(--em-hue, 162) 50% 26%); font: 600 var(--ml-mf)/1 var(--em-font); }
+app-mail-chat-list .ml-row.is-unread:not(.is-notice,.ml-row--pin) .ml-mark:not(.is-plain) {
+  background:var(--em-c-accent); color:var(--em-c-on-accent);
+}
 app-mail-chat-list .ml-mark.is-square { border-radius: 30%; }
 app-mail-chat-list .ml-mark.is-plain { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
 app-mail-chat-list .ml-mark .mi { width: 22px; height: 22px; }
@@ -284,3 +287,30 @@ app-mail-app .ml-bulk__go:disabled { opacity: .45; }
 app-mail-app .mx-sheet:has(.mx-sheet__body .ml-bulk) .mx-sheet__done { display: none; }
 /* the last rows stay above touch's action bar */
 app-mail-app[data-input] app-mail-chat-list:has(.ml-selbar) .ml-scroll.mf-scroll { --ml-foot: calc(80px + var(--safe-b, 0px)); }
+
+/* Keep search, shortcuts and the scrolling filters in the list pane across folds. */
+app-mail-chat-list {
+  .ml-head__title .ml-quick {
+    display:flex; align-items:center; gap:6px; cursor:pointer; padding:0; max-width:100%;
+    min-height:40px; border:0; border-radius:10px; background:none; color:inherit; font:inherit;
+    span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    app-mail-icon { flex:none; color:var(--em-c-muted); }
+    &:hover, &:focus-visible { color:var(--em-c-accent-deep); }
+  }
+  .ml-head.ml-head--fixed:not(.is-desk) {
+    position:relative; right:auto; background:var(--em-c-surface);
+    &::before { display:none; }
+    .ml-head__title { text-align:center; font:var(--ml-f-name); }
+    .ml-quick { margin-inline:auto; min-height:44px; }
+    .ml-search { margin:3px 12px 4px; }
+  }
+  .ml-copy { display:grid; min-width:0; flex:1; }
+  .ml-topic { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:var(--ml-f-sub); color:var(--em-c-ink2); font-weight:500; }
+  .ml-row.is-unread .ml-topic { color:var(--em-c-ink); font-weight:600; }
+  .ml-topic + .ml-prev { -webkit-line-clamp:clamp(1,calc(var(--ml-n) - 1),2); }
+  .is-found .ml-topic { display:none; }
+}
+app-mail-app:not(.mail--desk) app-mail-chat-list .ml-head.ml-head--fixed + .ml-scroll { padding-top:0; scroll-padding-top:var(--em-sz-chip-row); }
+app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head.ml-head--fixed:not(.is-desk) { right:auto; }
+app-mail-app[data-layout='compact'] app-mail-chat-list .ml-topic, app-mail-chat-list.ml-reading .ml-topic { display:none; }
+@media (max-height:479.98px) { app-mail-chat-list .ml-topic { display:none; } }

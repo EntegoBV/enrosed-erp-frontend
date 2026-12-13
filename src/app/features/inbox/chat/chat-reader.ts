@@ -106,6 +106,10 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
             <small>@if (address(); as from) {<span>{{ from }}</span>}<span>{{ address() ? '· ' : '' }}{{ when() }}</span><app-mail-icon [name]="facts() ? 'up' : 'down'" [size]="12" /></small>
           </span>
         </button>
+        @if (canTask()) {
+          <button class="mu-disc rd-task" type="button" aria-label="Opvolgtaak" title="Opvolgtaak" aria-haspopup="dialog"
+                  (click)="task.emit(shown())"><app-mail-icon name="task" /></button>
+        }
         <button class="mu-disc rd-close" type="button" aria-label="Sluiten" (click)="close()"><app-mail-icon name="close" /></button>
       </header>
       <div class="rd-scroll" tabindex="-1">
@@ -191,6 +195,8 @@ export class ChatReader {
   readonly canReply = input(false);
   /** "Doorsturen" in the foot (reference 2.24): the server's outbox carries forwards (capabilities `forward` and `outbox`). */
   readonly canForward = input(false);
+  readonly canTask = input(false);
+  readonly task = output<ChatMessage>();
   readonly notice = input(false);
   readonly closed = output<void>();
   readonly reply = output<ChatMessage>();

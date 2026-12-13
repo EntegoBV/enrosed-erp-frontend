@@ -1,12 +1,18 @@
 @let p = place();
 @let desk = desktop.active();
 @let meldingen = p.automatic();
+@let rightNoticeBack = meldingen && (layout.hybridActions() || layout.foldedRail());
+@let fixed = persistentSearch() && !select.on();
 @let searching = p.searching();
 @let browsing = browsingFiles();
 @let filesOnly = (searching || browsing) && find.filesOnly();
 <!-- The head: desk 56 px (title, Toon alleen, Nieuw bericht) and the search field under it; touch a 44 px button row over
      the list ("…", Zoek, Nieuw bericht), glass once the large title has scrolled under it; the search takes its place. -->
-<header class="ml-head mf-head" [class.is-collapsed]="collapsed() || compact() || layout.hybridActions()" [class.is-search]="searchOpen()" [class.is-desk]="desk">
+<header class="ml-head mf-head" [class.ml-head--fixed]="fixed" [class.is-collapsed]="collapsed() || compact() || fixed" [class.is-search]="searchOpen() && !fixed" [class.is-desk]="desk">
+  @if (rightNoticeBack && !select.on()) {
+    <app-hybrid-actions class="mf-notices-back" [title]="p.heading()"
+                        [items]="[{ id: 'back', label: 'Terug naar Chats' }]" (pick)="p.closeNotices()" />
+  }
   @if (select.on()) {
     <!-- ux3 (point D): choosing chats. The head says how many; Alles, Klaar (✕ on a desk). A desk keeps Verwijderen and
          Spam here, touch has them in the bar at the foot. -->
@@ -31,7 +37,7 @@
       @if (meldingen) {
         <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" title="Chats" (click)="p.closeNotices()"><app-mail-icon name="back" /></button>
       }
-      <h1 class="ml-head__title">{{ p.heading() }}</h1>
+      <ng-container *ngTemplateOutlet="quick" />
       @if (!meldingen) {
         <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" title="Toon alleen" [class.is-on]="p.narrowed().length > 0"
                 (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
@@ -40,7 +46,7 @@
       }
     </div>
     <ng-container *ngTemplateOutlet="searchBox" />
-  } @else if (searchOpen()) {
+  } @else if (searchOpen() && !fixed) {
     <div class="ml-head__row ml-head__row--search">
       <ng-container *ngTemplateOutlet="splitToggle" />
       <ng-container *ngTemplateOutlet="searchBox" />
@@ -49,9 +55,9 @@
   } @else {
     <div class="ml-head__row">
       <ng-template #leading>
-        @if (meldingen) {
+        @if (meldingen && !rightNoticeBack) {
           <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" (click)="p.closeNotices()"><app-mail-icon name="back" [size]="24" /></button>
-        } @else {
+        } @else if (!meldingen) {
           <button class="mu-disc" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Toon alleen' : 'Meer'" [class.is-on]="p.narrowed().length > 0"
                   (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
         }
@@ -65,7 +71,7 @@
           <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" (click)="p.openHeadMenu($event)"><app-mail-icon name="filter" /></button>
         }
       </ng-template>
-      @if (layout.hybridActions()) {
+      @if (layout.hybridActions() && !meldingen) {
         <app-hybrid-actions class="mf-actions" [title]="p.heading()" [items]="[]">
           <ng-container *ngTemplateOutlet="leading" />
           <ng-container *ngTemplateOutlet="trailing" />
@@ -74,12 +80,28 @@
         <ng-container *ngTemplateOutlet="leading" />
       }
       <ng-container *ngTemplateOutlet="splitToggle" />
-      <span class="ml-head__mid" [attr.aria-hidden]="layout.hybridActions() ? null : 'true'" [attr.role]="layout.hybridActions() ? 'heading' : null" [attr.aria-level]="layout.hybridActions() ? 1 : null"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
-      <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
+      @if (fixed) {
+        <ng-container *ngTemplateOutlet="quick" />
+      } @else {
+        <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
+        <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
+      }
       @if (!layout.hybridActions()) { <ng-container *ngTemplateOutlet="trailing" /> }
     </div>
+    @if (fixed) { <ng-container *ngTemplateOutlet="searchBox" /> }
   }
 </header>
+
+<ng-template #quick>
+  <h1 class="ml-head__title">
+    @if (meldingen) { {{ p.heading() }} }
+    @else {
+      <button class="ml-quick" type="button" aria-haspopup="menu" aria-label="Snel naar" title="Snel naar (⌘/Ctrl + K)" (click)="p.quickMenu($event)">
+        <span>{{ p.heading() }}</span><app-mail-icon name="down" [size]="16" />
+      </button>
+    }
+  </h1>
+</ng-template>
 
 <ng-template #splitToggle>
   @if (duoChat() !== null && !layout.hosted) {
@@ -97,7 +119,7 @@
   @if (layout.hosted && !p.beside()) {
     <!-- Inside the native host on one pane the bars are native: the search field is the list's first row (9.2). -->
     <div class="ml-hostsearch"><ng-container *ngTemplateOutlet="searchBox" /></div>
-  } @else if (!desk && !layout.hybridActions() && !compact() && !searchOpen()) {
+  } @else if (!desk && !persistentSearch() && !compact() && !searchOpen()) {
     <h1 class="ml-title" #largetitle>{{ p.heading() }}</h1>
   }
   @if (searching || browsing) {

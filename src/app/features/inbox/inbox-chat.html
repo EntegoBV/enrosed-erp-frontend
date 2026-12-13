@@ -38,6 +38,10 @@
         </span>
       </button>
       <span class="mt-head__tools">
+        @if (desk && canBrowseFiles()) {
+          <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Bijlagen in chat" title="Bijlagen in chat"
+                  (click)="filesOpen.set(true)"><app-mail-icon name="clip" /></button>
+        }
         @if (!hybridChat() && findable() && open?.subjects?.length) {
           <!-- ux5 (Emre 2026-12-11): touch too, where the header has room (thread.scss); the "…" keeps its row. -->
           <button class="mu-disc" [class.mt-head__find]="!desk" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
@@ -65,6 +69,14 @@
     </div>
   }
 
+  <ng-template #suggestionButton let-message>
+    @if (suggestions().get(message.id); as suggestion) {
+      <button type="button" class="mb-proposal" aria-haspopup="dialog" [attr.aria-label]="'ERP-voorstel bekijken · ' + suggestion.label"
+              (pointerdown)="$event.stopPropagation()" (click)="review.set({ mail: message, suggestion: suggestion })">
+        <app-mail-icon name="erp" [size]="16" /><span>{{ suggestion.label }}</span><app-mail-icon name="forward" [size]="14" />
+      </button>
+    }
+  </ng-template>
   <div class="mt-scroll" #box>
     <div class="mt-thread" #thread role="log" aria-label="Berichten" (contextmenu)="onContextMenu($event)" (dblclick)="onDoubleClick($event)">
       <div class="mt-col">
@@ -97,6 +109,7 @@
                     <span class="mb__card-line">{{ cardWords(item) }}</span>
                     @if (clamped().has(item.key)) { <span class="mb__card-more" aria-hidden="true">Lees meer</span> }
                   </button>
+                  <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: item.mail }" />
                 </article>
               } @else if (item.kind === 'mail' || item.kind === 'pending') {
                 @let mail = item.kind === 'mail' ? item : null;
@@ -233,6 +246,7 @@
                     }
                     @if (mail && !hover) { <span class="mb__swipe" aria-hidden="true"><app-mail-icon name="reply" [size]="18" /></span> }
                   </div>
+                  @if (mail && !ours) { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: mail.mail }" /> }
                   @if (pend; as sending) {
                     <!-- The state line under the sending bubble (decision 37, reference 2.15): the undo, a failure, a send that may have left. -->
                     @switch (sending.state) {
@@ -349,6 +363,7 @@
     @if (readerMail(); as mail) {
       @defer (on immediate) {
         <app-chat-reader [mail]="mail" [canReply]="!!open?.canSend && !reading()" [canForward]="canForward()" [notice]="reading()" (closed)="readerId.set(null)"
+                         [canTask]="canNote()" (task)="readerId.set(null); addTask($event)"
                          (reply)="replyFromReader($event)" (forward)="forwardFromReader($event)" (archive)="readerId.set(null); archive()" />
       }
     }
@@ -364,6 +379,18 @@
 
 <!-- The ERP's sheets beside the chat, never inside a pane's head or bar (the kit's trap rule); fetched when first asked for. -->
 @if (open) {
+  @if (review(); as row) {
+    @defer (on immediate) {
+      <app-chat-suggestion [mail]="row.mail" [suggestion]="row.suggestion" [sale]="reviewSale()" [existing]="reviewTask()"
+                           [downloading]="downloading()" (save)="download($event)" (prepare)="prepareReviewTask()" (closed)="review.set(null)" />
+    }
+  }
+  @if (filesOpen() && canBrowseFiles()) {
+    @defer (on immediate) {
+      <app-chat-files [chatKey]="open.chat.key" [name]="open.chat.name" [downloading]="downloading()"
+                      (save)="download($event)" (jump)="showFileMessage($event)" (closed)="filesOpen.set(false)" />
+    }
+  }
   @if (linkOpen()) {
     @defer (on immediate) {
       <app-inbox-link-sheet [chatKey]="open.chat.key" [emails]="linkEmails()" (linked)="linked($event)" (createContact)="newContact()" (createCustomer)="newCustomer()"
@@ -378,7 +405,7 @@
   }
   @if (taskSheet(); as sheet) {
     @defer (on immediate) {
-      <app-crm-task-sheet [task]="sheet.task" [party]="open.chat.party" [threadId]="sheet.task ? null : answerThread()" [startTitle]="sheet.task ? '' : taskTitle()"
+      <app-crm-task-sheet [task]="sheet.task" [party]="open.chat.party" [threadId]="sheet.threadId" [startTitle]="sheet.title" [startDetail]="sheet.detail"
                           [staff]="store.summary()?.staff ?? []" [me]="me()" (saved)="crmSaved()" (removed)="crmSaved()" (closed)="taskSheet.set(null)" />
     }
   }

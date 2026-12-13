@@ -57,22 +57,34 @@
     } @else if (opening()) {
       <div class="mu-skel ml-opening" role="status" aria-label="Chat openen"><i></i><i></i><i></i></div>
     } @else {
-      <!-- Nothing chosen (two panes): the app's mark, its name and what waits; never a chat opened by itself (that marks mail read). -->
-      @let unread = countOf('UNREAD');
-      @let answer = countOf('TO_ANSWER');
-      @let tasks = store.tasksDue();
       <div class="ml-idle">
-        <span class="ml-idle__mark" aria-hidden="true"><app-mail-icon name="mail" [size]="30" /></span>
-        <h2 class="ml-idle__title">Enrosed Mail</h2>
-        <p class="ml-idle__line">{{ ready() && rows().length ? 'Kies een chat om te lezen en te antwoorden.' : '' }}</p>
-        @if (!meldingen && (unread || answer || tasks)) {
-          <div class="ml-idle__waits">
-            @if (unread) { <a class="mu-btn" routerLink="/mail" [queryParams]="{ toon: 'ongelezen' }" queryParamsHandling="merge" [replaceUrl]="true">{{ unread }} ongelezen</a> }
-            @if (answer) { <a class="mu-btn" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden' }" queryParamsHandling="merge" [replaceUrl]="true">{{ answer }} te beantwoorden</a> }
-            @if (tasks) { <a class="mu-btn" routerLink="/mail/opvolgen">{{ tasks }} {{ tasks === 1 ? 'taak' : 'taken' }} vandaag</a> }
+        <div class="ml-work">
+          <div class="ml-work__head">
+            <h2><span>ENROSED Mail</span>Snel naar</h2>
+            <button type="button" class="mu-btn mu-btn--accent" [disabled]="!hasMailbox()" (click)="store.compose()">
+              <app-mail-icon name="compose" [size]="18" />Nieuwe mail
+            </button>
           </div>
-        }
-        @if (layout.pointer()) { <p class="ml-idle__keys">C nieuw bericht · / zoeken · J K door de chats</p> }
+          <div class="ml-work__views">
+            @for (view of priorities(); track view.id) {
+              <button type="button" class="ml-work__action" [attr.aria-pressed]="activeView(view)" (click)="goView(view)">
+                <app-mail-icon [name]="view.icon" [size]="20" /><span>{{ view.label }}</span>
+                <b>{{ view.count ?? '–' }}</b><app-mail-icon name="forward" [size]="16" />
+              </button>
+            }
+          </div>
+          <h3>Relaties en verkoop</h3>
+          <div class="ml-work__shortcuts">
+            @for (view of workViews; track view.id) {
+              <button type="button" class="ml-work__action" [attr.aria-pressed]="activeView(view)" (click)="goView(view)">
+                <app-mail-icon [name]="view.icon" [size]="20" /><span>{{ view.label }}</span><app-mail-icon name="forward" [size]="16" />
+              </button>
+            }
+          </div>
+          @if (layout.pointer()) {
+            <p class="ml-work__keys"><kbd>⌘ / Ctrl + K</kbd> Snel naar <kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren</p>
+          }
+        </div>
       </div>
     }
   </div>

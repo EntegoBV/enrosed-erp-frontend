@@ -23,6 +23,13 @@ app-mail-app .mx-menu { position: absolute; left: 0; top: 0; z-index: 2; min-wid
 app-mail-app .mx-menu.is-placed { opacity: 1; transform: none; }
 /* On touch at most seven rows before it scrolls (P17). */
 app-mail-app .mx-menu.is-touch { max-height: min(100% - 16px, 7 * var(--em-sz-menu-item) + 12px); }
+app-mail-app .mx-menu.mx-menu--nav {
+  background:var(--em-c-surface); max-height:calc(100% - 16px);
+  width:min(306px, 100% - 16px); max-width:none; border-radius:18px;
+  .mx-menu__item { gap:10px; }
+  .mx-menu__label { white-space:normal; line-height:1.28; text-align:left; }
+  .mx-menu__glyph { color:var(--em-c-accent-deep); }
+}
 app-mail-app .mx-menu--sub { z-index: 3; }
 app-mail-app .mx-menu__item { position: relative; display: flex; align-items: center; gap: var(--em-sp-12); width: 100%; min-height: var(--em-sz-menu-item);
   padding: 0 14px; border: 0; background: transparent; color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);

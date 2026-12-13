@@ -2,6 +2,8 @@ import { Location } from '@angular/common';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Auth } from '../../core/api/auth';
+import { MailInvoice } from './mail-invoice';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import { BankingApi, BankAccount, BankMovementRequest, BankPurchasePaymentPart, BankPurchaseSharePart, BankStatementLine } from '../../core/api/banking-api';
@@ -987,6 +989,9 @@ export class FinanceState {
 
     /* The phone home's '+' hands over a photo to book or a movement to note; the movement form waits for the accounts. */
     const request = this.intake.take();
+    const fromMail = this.router.currentNavigation()?.extras.info;
+    const mailFile = fromMail instanceof MailInvoice ? fromMail.take(inject(Auth).user()?.username) : null;
+    if (mailFile && !request) this.intakeFiles = [mailFile];
     /* A photo waits for InvoiceReadingState (provided beside this state), which reads it like a drop and opens the cost. */
     if (request?.kind === 'cost') this.intakeFiles = request.files;
     else if (request?.kind === 'movement') {

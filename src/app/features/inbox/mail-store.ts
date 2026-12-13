@@ -82,6 +82,8 @@ export interface MailForward {
   id: number;
   subject: string;
   words: string;
+  /** Number of original files the server includes, if the message listed them. */
+  attachmentCount?: number;
 }
 
 /** Old words of the address that an opened chat takes away with it (see inbox-page.ts, "old addresses"). */

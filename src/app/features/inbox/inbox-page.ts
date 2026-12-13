@@ -25,6 +25,7 @@ import { KIND_WORD } from './crm-model';
 import { CrmUnknownCard } from './crm/crm-unknown-card';
 import { InboxChat } from './inbox-chat';
 import { parseAddresses, reminderChoices, reminderDay, searchWords, shortName } from './inbox-model';
+import { WORK_VIEWS, type QuickView } from './list/quick-views';
 import { ChatList } from './list/chat-list';
 import { sameRow } from './list/list-model';
 import { MAIL_SYMBOLS, composeAction, mailRootBack, mailWorkspace } from './mail-host';
@@ -103,19 +104,12 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
   providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',
+  styleUrl: './list/mail-start.scss',
   /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
      what waits, on the wallpaper; the drawer's head: close (beside, over) or back (a level of its own). The type
      shorthands --ml-f-* are set on app-inbox-page by list.scss. */
   styles: `
-    app-inbox-page .ml-idle { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 32px 24px; text-align: center; }
-    app-inbox-page .ml-idle__mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 18px; background: var(--em-c-accent);
-      color: var(--em-c-on-accent); }
-    app-inbox-page .ml-idle__title { margin: 0; font: 700 var(--em-fs-title)/var(--em-lh-title) var(--em-font); }
-    app-mail-app:not(.mail--desk) app-inbox-page .ml-idle__title { font-size: var(--em-fs-name); line-height: var(--em-lh-name); }
-    app-inbox-page .ml-idle__line { min-height: var(--em-lh-sub); margin: 0; color: var(--em-c-ink2); font: var(--ml-f-sub); }
-    app-inbox-page .ml-idle__waits { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
-    app-inbox-page .ml-idle__waits .mu-btn { background: var(--em-c-capsule); box-shadow: 0 0 0 1px rgba(221, 213, 203, .6); color: var(--em-c-ink2); }
-    app-inbox-page .ml-idle__keys { margin: 16px 0 0; color: var(--em-c-ink2); font: var(--ml-f-cap); font-weight: 400; }
+
     app-inbox-page .ml-opening { padding: 24px; }
     app-inbox-page .ml-drawer { display: contents; }
     app-inbox-page .ml-drawer__head { display: flex; align-items: center; gap: 8px; height: calc(var(--em-sz-list-header) + var(--safe-t, 0px));
@@ -1375,6 +1369,54 @@ export class InboxPage {
    * a submenu, then Instellingen and Naar de ERP (the rail's foot has them otherwise). compact: the views first (the
    * chips are behind this menu there).
    */
+  readonly workViews = WORK_VIEWS;
+  readonly priorities = computed<QuickView[]>(() => {
+    const info = this.store.summary();
+    return [
+      { id:'answer', label:'Te beantwoorden', icon:'reply', filter:'beantwoorden', count:info?.counts?.people.toAnswer ?? info?.toAnswer },
+      { id:'unread', label:'Ongelezen', icon:'mail', filter:'ongelezen', count:info?.counts?.people.unread ?? info?.unreadChats },
+      { id:'tasks', label:'Opvolgen tot vandaag', icon:'tasks', route:'/mail/opvolgen', count:info?.tasksDue },
+    ];
+  });
+
+  activeView(view: QuickView): boolean | null {
+    if (view.route) return null;
+    return !this.query() && !this.mailboxId() && !this.find.narrowed()
+      && this.show() === showOf(view.filter) && this.kind() === kindOf(view.kind);
+  }
+
+  async quickMenu(event?: Event): Promise<void> {
+    if (this.select.on()) return;
+    const views: QuickView[] = [{ id:'all', label:'Alle chats', icon:'chats' }, ...this.priorities(), ...WORK_VIEWS];
+    const anchor = event?.currentTarget instanceof Element ? event.currentTarget
+      : document.querySelector('.ml-quick') ?? { x: 90, y: 48 };
+    const choice = await this.overlay.menu({
+      title:'Snel naar', anchor, align:'start', navigation:true,
+      items: views.map(v => ({ id:v.id, label:v.label, iconName:v.icon, checked:this.activeView(v) || undefined,
+        hint:v.count != null ? String(v.count) : undefined, divider:v.id === 'customers' || v.id === 'offers' })),
+    });
+    const view = views.find(v => v.id === choice);
+    if (view) this.goView(view);
+  }
+
+  goView(view: QuickView): void {
+    if (view.route) {
+      void this.router.navigate([view.route], { queryParams:view.id === 'settlements' ? {tab:'afrekeningen'} : {} });
+      return;
+    }
+    this.select.done();
+    const refreshing = !!this.query() || this.find.narrowed();
+    clearTimeout(this.searchTimer);
+    this.scopeWords.people = '';
+    this.query.set('');
+    this.find.reset();
+    this.listView()?.searchOpen.set(false);
+    const same = this.activeView(view);
+    void this.router.navigate(['/mail'], { queryParams:{ soort:view.kind, toon:view.filter }, replaceUrl:true });
+    if (refreshing && same) void this.reload();
+    this.listView()?.scrollToStart();
+  }
+
   async openHeadMenu(event: Event): Promise<void> {
     const anchor = event.currentTarget as Element;
     const items = this.headItems();
@@ -1450,7 +1492,14 @@ export class InboxPage {
   onKey(event: KeyboardEvent): void {
     if (!(this.desktop.active() || this.layout.pointer()) || event.defaultPrevented || event.altKey) return;
     const context = keyContext(event, null);
-    if (context.typing || context.overlayOpen || context.mod || this.overlay.anyOpen()) return;
+    if (context.typing || context.overlayOpen || this.overlay.anyOpen() || event.isComposing) return;
+    if (context.mod) {
+      if (event.key.toLowerCase() === 'k' && !event.shiftKey && !this.select.on()) {
+        event.preventDefault();
+        void this.quickMenu();
+      }
+      return;
+    }
     if (event.key === 'Escape') {
       if (this.cardOpen()) {
         event.preventDefault();

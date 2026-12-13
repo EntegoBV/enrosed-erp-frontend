@@ -32,6 +32,7 @@ export interface RowView {
   lead: RowLead;
   /** The words after the lead (one piece of text; the row clamps it to two lines, one in compact). */
   preview: string;
+  topic: string;
   /** A Meldingen row: the subject as line 1 (ink2), the first words as line 2. Empty for a chat with people. */
   subject: string;
   /** A chat of Meldingen on the Meldingen screen: its unread marks are grey, not the accent (automatic mail waits calmly). */
@@ -310,7 +311,11 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
     /* A send on its way reads as its mail will: with its greeting and closing (UX round, point 5), without our signature block. */
     preview = ownWords(extra.pending.text, { names: [env.me], signatures: env.signatures, ours: true }) || preview;
   }
+  const caption = (row.subject ?? '').replace(/^\s*((re|fw|fwd|aw|wg|tr|antw|rv|doorst\.?)\s*:\s*)+/i, '').replace(/\s+/g,' ').trim();
+  const topic = !base.notice && !extra.draft && !extra.pending && caption && !preview.includes(caption)
+    && !/^(?:\(?geen onderwerp\)?|no subject)$/i.test(caption) ? caption : '';
   const parts = [base.name];
+  if (topic) parts.push(topic);
   /* A pinned chat stands on top for a reason the label gives too (6.13). */
   if (row.pinned) parts.push('vastgemaakt');
   if (row.unread > 0) parts.push(row.unread === 1 ? '1 ongelezen' : `${row.unread} ongelezen`);
@@ -321,7 +326,7 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
   if (!base.countText && base.reminder) parts.push(`herinnering ${base.reminder}`);
   return {
     key: row.key, href, name: base.name, initials: base.initials, hue: base.hue, square: base.square, plain: base.plain, glyph: base.glyph,
-    time: base.time, timeTone: base.timeTone, lead, preview, subject: base.subject, notice: base.notice, unread: row.unread, countText: base.countText, pop,
+    time: base.time, timeTone: base.timeTone, lead, preview, topic, subject: base.subject, notice: base.notice, unread: row.unread, countText: base.countText, pop,
     reminder: base.reminder, pinned: !!row.pinned, current: extra.current, beforeCurrent: extra.beforeCurrent, archivedWord: base.archivedWord, label: parts.join(', '),
   };
 }

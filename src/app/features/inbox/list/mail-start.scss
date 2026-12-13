@@ -1,0 +1,33 @@
+/* One pane on the open Duo, wider breathing room on desktop. */
+app-inbox-page .ml-idle {
+  height:100%; overflow:auto; overscroll-behavior:contain;
+  display:flex; padding: max(24px, var(--safe-t)) 20px max(24px, var(--safe-b));
+  background:color-mix(in srgb,var(--em-c-rail) 86%,transparent);
+  .ml-work { width:min(100%, 590px); margin:auto; }
+  .ml-work__head { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:22px; }
+  h2 { margin:0 auto 0 0; font-size:clamp(22px,2.4vw,32px); line-height:1.2; letter-spacing:-.03em; }
+  .ml-work__head span { display:block; font:var(--ml-f-cap); color:var(--em-c-accent-deep); margin-bottom:5px; letter-spacing:.03em; }
+  h3 { margin:24px 0 10px; font:var(--ml-f-name); }
+  .ml-work__views, .ml-work__shortcuts { display:grid; overflow:hidden; border-radius:20px; background:var(--em-c-surface);
+    border:1px solid var(--em-c-hairline); box-shadow:0 3px 14px #2c0f1d05; }
+  .ml-work__action { display:flex; align-items:center; gap:12px; min-height:53px; width:100%; font:var(--ml-f-sub); font-weight:500;
+    padding:10px 18px; text-align:left; color:var(--em-c-ink); background:transparent; border:0; cursor:pointer;
+    transition:background var(--em-t-quick) var(--em-ease); }
+  .ml-work__action + .ml-work__action { border-top:1px solid var(--em-c-hairline); }
+  .ml-work__action app-mail-icon:first-child { color:var(--em-c-accent-deep); }
+  .ml-work__action app-mail-icon:last-child { color:var(--em-c-muted); }
+  .ml-work__action span { margin-right:auto; }
+  .ml-work__action b { font-size:var(--em-fs-name); font-variant-numeric:tabular-nums; }
+  .ml-work__action[aria-pressed=true] { background:var(--em-c-accent-soft); color:var(--em-c-accent-deep); }
+  .ml-work__action:hover { background:var(--em-c-hover); }
+  .ml-work__action:focus-visible { outline:2px solid var(--em-c-accent); outline-offset:-3px; border-radius:10px; }
+  .ml-work__keys { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin:20px 0 0;
+    color:var(--em-c-muted); font:400 var(--em-fs-caption)/1.4 var(--em-font); }
+  kbd { font:inherit; font-weight:600; padding:2px 6px; margin-left:6px; border-radius:5px;
+    background:var(--em-c-surface); border:1px solid var(--em-c-hairline-strong); }
+}
+app-mail-app:is([data-layout=desk],[data-layout=desk-wide],[data-layout=laptop]) .ml-idle {
+  .ml-work__shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ml-work__shortcuts .ml-work__action:nth-child(2) { border-top:0; }
+  .ml-work__shortcuts .ml-work__action:nth-child(even) { border-left:1px solid var(--em-c-hairline); }
+}

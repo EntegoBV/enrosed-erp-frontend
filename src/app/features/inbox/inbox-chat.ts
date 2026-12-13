@@ -30,8 +30,10 @@ import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { ChatComposer } from './chat-composer';
 import { guessLanguage, sameText } from './chat-language';
+import { ChatFiles } from './chat/chat-files';
 import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
+import { ChatSuggestion } from './chat/chat-suggestion';
 import { ChatScroller } from './chat/chat-scroller';
 import { MailMedia } from './chat/mail-media';
 import { bareSubject, buildThread, documentHint, itemsOf, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
@@ -40,6 +42,8 @@ import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
 import { ChatCache } from './data/chat-cache';
 import { ChatDrafts } from './data/chat-drafts';
 import { MailOutbox, type OutboxEntry } from './data/mail-outbox';
+import { openMailTask, suggestMail, suggestedSale, type MailSuggestion } from './data/mail-suggestion';
+import type { FoundFile } from './data/search-api';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxLinkSheet } from './inbox-link-sheet';
 import { dayWords, middleCut, parseAddresses, partyRoute, shiftDay, shortName, todayIso, workday } from './inbox-model';
@@ -124,10 +128,10 @@ const OLDER_MARK_MS = 300;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
-    ChatGallery, HybridActions, NgTemplateOutlet,
+    ChatFiles, ChatGallery, ChatSuggestion, HybridActions, NgTemplateOutlet,
   ],
   templateUrl: './inbox-chat.html',
-  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss'],
+  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss'],
 })
 export class InboxChat {
   readonly desktop = inject(DesktopViewport);
@@ -202,10 +206,38 @@ export class InboxChat {
   readonly readerId = signal<number | null>(null);
   /** The pictures in the gallery, over this pane. */
   readonly gallery = signal<{ photos: readonly InboxAttachment[]; start: number } | null>(null);
+  readonly filesOpen = signal(false);
+  readonly canBrowseFiles = computed(() => !!this.store.summary()?.capabilities?.includes('files') && !!this.detail()?.subjects.length);
   readonly linkOpen = signal(false);
   /** The note being written or changed, and the task; null when closed. */
   readonly noteSheet = signal<{ note: InboxNote | null } | null>(null);
-  readonly taskSheet = signal<{ task: InboxTask | null } | null>(null);
+  readonly taskSheet = signal<{ task: InboxTask | null; threadId: number | null; title: string; detail: string } | null>(null);
+  // Keep the reviewed file and message fixed while the inbox refreshes behind the sheet.
+  readonly review = signal<{ mail: ChatMessage; suggestion: MailSuggestion } | null>(null);
+  readonly reviewTask = computed(() => {
+    const row = this.review();
+    return row ? openMailTask(this.detail()?.tasks ?? [], row.mail, row.suggestion) : undefined;
+  });
+  readonly reviewSale = computed(() => {
+    const row = this.review();
+    return row && suggestedSale(row.mail, row.suggestion, this.mails(), this.moments());
+  });
+  // Loading an older page or a batch of bodies only changes some message objects.
+  private readonly suggestionCache = new WeakMap<ChatMessage, MailSuggestion | null>();
+  readonly suggestions = computed(() => {
+    const detail = this.detail();
+    const cues = new Map<number, MailSuggestion>();
+    if (!detail || detail.chat.kind === 'INTERNAL') return cues;
+    for (const mail of this.threadPage()?.mails ?? this.mails()) {
+      let cue = this.suggestionCache.get(mail);
+      if (cue === undefined) {
+        cue = suggestMail(mail, detail);
+        this.suggestionCache.set(mail, cue);
+      }
+      if (cue) cues.set(mail.id, cue);
+    }
+    return cues;
+  });
   /** The summary Claude wrote, in its sheet; null when closed. */
   readonly aiSheet = signal<{ threadId: number; loading: boolean; text: string; error: string | null; truncated: boolean; keeping: boolean } | null>(null);
   readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: CustomerPrefill | null } | null>(null);
@@ -585,6 +617,8 @@ export class InboxChat {
     this.readerId.set(null);
     if (untracked(() => this.finding())) this.closeFind();
     this.gallery.set(null);
+    this.filesOpen.set(false);
+    this.review.set(null);
     this.linkOpen.set(false);
     this.noteSheet.set(null);
     this.taskSheet.set(null);
@@ -1229,6 +1263,7 @@ export class InboxChat {
     const items: MailMenuItem[] = [
       /* Zoek in chat (4.15, `fast`): on a desk it is a header button of its own (reference 2.6), on touch the first row. */
       ...(this.findable() && !this.desktop.active() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
+      ...(this.canBrowseFiles() && !this.desktop.active() ? [{ id: 'files', label: 'Bijlagen in chat', iconName: 'clip' }] : []),
       chat.unread > 0 ? { id: 'read', label: 'Markeer gelezen', iconName: 'mail' } : { id: 'unread', label: 'Markeer ongelezen', iconName: 'mail' },
       { id: 'star', label: chat.starred ? 'Ster weghalen' : 'Ster geven', iconName: chat.starred ? 'star-fill' : 'star' },
     ];
@@ -1291,6 +1326,7 @@ export class InboxChat {
       return;
     }
     if (id === 'archive') void this.archive();
+    else if (id === 'files' && this.canBrowseFiles()) this.filesOpen.set(true);
     else if (id === 'restore') void this.unarchive(detail.chat.key);
     else if (id === 'unread' || id === 'read') void this.setRead(id === 'read');
     else if (id === 'star') void this.act((key) => this.api.setStarred(key, !detail.chat.starred), 'De ster kon niet worden gewijzigd.');
@@ -1393,15 +1429,6 @@ export class InboxChat {
   /** The conversation an answer goes into (the one chosen in the writing bar, else the chat's newest): Claude's summary, a note and a task hang on it. */
   answerThread(): number | null {
     return this.composer()?.targetSubject()?.threadId ?? this.detail()?.subjects[0]?.threadId ?? null;
-  }
-
-  /** What a task made in this chat starts as. */
-  taskTitle(): string {
-    const detail = this.detail();
-    if (!detail) return '';
-    const thread = this.answerThread();
-    const subject = detail.subjects.find((entry) => entry.threadId === thread)?.subject || detail.chat.name;
-    return `Opvolgen: ${subject}`.slice(0, 200);
   }
 
   /** Seconds left of a held send's undo window ("Ongedaan maken · 8 s"). */
@@ -1665,12 +1692,31 @@ export class InboxChat {
     if (note.mine) this.noteSheet.set({ note });
   }
 
-  addTask(): void {
-    if (this.canNote()) this.taskSheet.set({ task: null });
+  /** Freeze the chosen conversation before the editor opens. A newer mail or a draft on a different topic must not retarget a task. */
+  addTask(mail?: ChatMessage, suggestion?: MailSuggestion): void {
+    const detail = this.detail();
+    if (!detail || !this.canNote()) return;
+    const threadId = mail?.threadId ?? this.answerThread();
+    const subject = bareSubject(mail?.ownSubject) || bareSubject(mail?.subject)
+      || bareSubject(detail.subjects.find(entry => entry.threadId === threadId)?.subject) || detail.chat.name;
+    const title = suggestion?.taskTitle ?? `Opvolgen · ${subject}`.slice(0, 200);
+    const source = suggestion && mail
+      ? [suggestion.reason, suggestion.reference && 'Referentie in mail · ' + suggestion.reference,
+        suggestion.invoiceReference && suggestion.invoiceReference !== suggestion.reference && 'Factuurnummer in mail · ' + suggestion.invoiceReference,
+        suggestion.amount && 'Bedrag in tekst · ' + suggestion.amount].filter(Boolean).join('\n') : '';
+    this.taskSheet.set({ task: null, threadId, title, detail: source });
+  }
+
+  prepareReviewTask(): void {
+    const row = this.review();
+    const existing = this.reviewTask();
+    this.review.set(null);
+    if (existing) this.editTask(existing);
+    else if (row) this.addTask(row.mail, row.suggestion);
   }
 
   editTask(task: InboxTask): void {
-    this.taskSheet.set({ task });
+    this.taskSheet.set({ task, threadId: null, title: '', detail: '' });
   }
 
   /** The task capsule's round box: done (or open again), at once. */
@@ -1788,6 +1834,7 @@ export class InboxChat {
 
   /** The menu of a bubble: at the hover chevron or the pointer (a desk), at the lifted bubble with its tray (touch). */
   async openBubbleMenu(item: ThreadItem, anchor: Element | { x: number; y: number }, touch: boolean): Promise<void> {
+    const chat = this.chat;
     const bubble = this.threadRef().nativeElement.querySelector(`[data-k="${item.key}"]`);
     const { tray, items } = this.bubbleActions(item, touch);
     if (!items.length && !tray.length) return;
@@ -1805,7 +1852,7 @@ export class InboxChat {
     this.ownMenus.add(request);
     const id = await this.overlay.menu(request);
     back?.();
-    if (id) this.bubbleAction(item, id);
+    if (id && !this.destroyed && chat === this.chat) this.bubbleAction(item, id);
   }
 
   /**
@@ -1878,7 +1925,7 @@ export class InboxChat {
       ? { id: 'original', label: 'Origineel tonen', iconName: 'globe' }
       : this.dutchText(mail) || item.text.trim() ? { id: 'translate', label: 'Vertaal naar Nederlands', iconName: 'globe' } : null;
     const full: MailMenuItem = { id: 'full', label: 'Volledige mail', iconName: 'mail' };
-    const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Taak maken', iconName: 'task' } : null;
+    const task: MailMenuItem | null = this.canNote() ? { id: 'task', label: 'Opvolgtaak', iconName: 'task' } : null;
     const only: MailMenuItem | null = this.onlyThread() ? null : { id: 'only', label: 'Toon alleen dit onderwerp', iconName: 'filter' };
     if (!touch) return { tray: [], items: [reply, copy, translate, forward, full, task, only].filter((entry): entry is MailMenuItem => !!entry) };
     // Keep the full translation label visible even on touch.
@@ -1911,7 +1958,7 @@ export class InboxChat {
     else if (id === 'original') this.showOriginal(mail);
     else if (id === 'full') this.openReader(mail);
     else if (id === 'forward') this.forward(mail);
-    else if (id === 'task') this.addTask();
+    else if (id === 'task') this.addTask(mail);
     else if (id === 'only') void this.showOnly(mail);
   }
 
@@ -2007,7 +2054,11 @@ export class InboxChat {
   /** Doorsturen (4.15): "Nieuw bericht" chooses who gets it; that chat's writing row then shows the mail in its forward bar. */
   forward(mail: ChatMessage): void {
     const words = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
-    this.store.forward({ id: mail.id, subject: bareSubject(mail.subject) || '(geen onderwerp)', words });
+    const files = mail.attachments?.filter((file) => !file.inline).length ?? 0;
+    this.store.forward({
+      id: mail.id, subject: bareSubject(mail.subject) || '(geen onderwerp)', words,
+      attachmentCount: mail.hasAttachments && !files && !mail.bodyLoaded ? undefined : files,
+    });
   }
 
   /** "Toon alleen dit onderwerp": one conversation, with a chip under the header; with `fast` its own page. */
@@ -2030,8 +2081,8 @@ export class InboxChat {
     afterNextRender(() => this.scroller?.toNewest(), { injector: this.injector });
   }
 
-  /** A reply strip: the mail it answers, revealed and flashed; read in first when it is older than the page. */
-  async revealMail(id: number | null): Promise<void> {
+  /** Reveal a reply, search hit or attachment's original message, including older pages. */
+  async revealMail(id: number | null, fileThread?: number): Promise<void> {
     if (id === null) return;
     const bubble = this.bubbleOf(id);
     if (bubble) {
@@ -2041,22 +2092,40 @@ export class InboxChat {
     }
     const key = this.detail()?.chat.key;
     if (!key) return;
+    const chat = this.chat;
     try {
-      const page = tidy(await this.api.detail(key, { through: id }));
-      if (this.detail()?.chat.key !== key) return;
-      const known = new Set(this.mails().map((mail) => mail.id));
-      const older = page.messages.filter((mail) => !known.has(mail.id) && Date.parse(mail.sentAt) <= Date.parse(this.mails()[0]?.sentAt ?? ''));
-      if (older.length) this.mails.update((mails) => [...older, ...mails]);
-      this.olderCursor.set(page.olderCursor);
+      const fast = this.store.can('fast');
+      const options = fast ? { through: id, bodies: 40, html: false, files: true } : { through: id };
+      const page = tidy(await this.api.detail(key, options));
+      if (chat !== this.chat || this.detail()?.chat.key !== key) return;
+      if (page.messages.some(mail => mail.id === id)) {
+        const known = new Set(this.mails().map(mail => mail.id));
+        const missing = page.messages.filter(mail => !known.has(mail.id));
+        if (missing.length) {
+          this.mails.update(mails => [...missing, ...mails].sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt) || a.id - b.id));
+          this.moments.set(mergeMoments(this.moments(), page.moments));
+          if (this.mails()[0]?.id === page.messages[0]?.id) this.olderCursor.set(page.olderCursor);
+        }
+      } else if (fileThread && page.olderCursor && fast) {
+        // A chat page stops at 400 messages. An older attachment may still be reachable within its own topic.
+        const topic = await this.api.detail(key, { ...options, thread: fileThread });
+        if (chat !== this.chat || this.detail()?.chat.key !== key) return;
+        const target = topic.messages.find(mail => mail.id === id && mail.threadId === fileThread);
+        if (target) {
+          this.onlyThread.set({ id: fileThread, subject: bareSubject(target.subject) || '(geen onderwerp)' });
+          this.threadPage.set({ id: fileThread, mails: topic.messages });
+        }
+      }
       afterNextRender(() => {
+        if (chat !== this.chat || this.detail()?.chat.key !== key) return;
         const found = this.bubbleOf(id);
         if (found) {
           this.scroller?.reveal(found, 'center');
           this.flash(id);
-        }
+        } else if (fileThread) this.ui.toast('Dit bericht is niet beschikbaar in de chat.', 'err');
       }, { injector: this.injector });
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Die mail kon niet worden geladen.'), 'err');
+      if (chat === this.chat) this.ui.toast(messageOf(failure, 'Die mail kon niet worden geladen.'), 'err');
     }
   }
 
@@ -2490,7 +2559,20 @@ export class InboxChat {
 
   /* ------------------------------------------------------------ files */
 
-  async download(file: InboxAttachment): Promise<void> {
+  /** A file search covers the entire chat, even while the reader shows just one topic. */
+  showFileMessage(file: FoundFile): void {
+    this.filesOpen.set(false);
+    if (file.chatKey !== this.detail()?.chat.key) return;
+    if (this.onlyThread() && !this.bubbleOf(file.messageId)) {
+      this.onlyThread.set(null);
+      this.threadPage.set(null);
+    }
+    afterNextRender(() => {
+      if (file.chatKey === this.detail()?.chat.key) void this.revealMail(file.messageId, file.threadId);
+    }, { injector: this.injector });
+  }
+
+  async download(file: Pick<InboxAttachment, 'id' | 'fileName'>): Promise<void> {
     if (this.downloading() !== null) return;
     this.downloading.set(file.id);
     try {

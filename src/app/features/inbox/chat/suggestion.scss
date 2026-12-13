@@ -1,0 +1,11 @@
+/* Keep the action out of the message itself. The card above it is already a button. */
+app-inbox-chat .mb-proposal {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px;
+  padding: 5px 12px; margin-block: 4px 2px; border: 1px solid var(--em-c-hairline);
+  border-radius: var(--em-r-capsule); background: var(--em-c-capsule-solid); color: var(--em-c-accent-deep);
+  font: 600 var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); text-align: left; cursor: pointer;
+  span { min-width: 0; overflow-wrap: anywhere; }
+  &:is(:hover, :focus-visible) { border-color: var(--em-c-accent); background: var(--em-c-accent-soft); }
+  &:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 1px; }
+}
+app-mail-app.mail--desk app-inbox-chat .mb-proposal { min-height: 32px; }
