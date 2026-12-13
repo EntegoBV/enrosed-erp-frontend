@@ -46,7 +46,8 @@ export class MailBulkApi {
   }
 
   /** Takes a run back (410 once its time is over). */
-  async undo(undoToken: string): Promise<void> {
-    await firstValueFrom(this.http.post(api('/api/inbox/chats/bulk/undo'), { undoToken }));
+  async undo(undoToken: string): Promise<Pick<BulkAnswer,'done'|'failed'>> {
+    const answer = await firstValueFrom(this.http.post<Partial<BulkAnswer>>(api('/api/inbox/chats/bulk/undo'), { undoToken }));
+    return {done:answer?.done ?? 0,failed:Array.isArray(answer?.failed) ? answer.failed : []};
   }
 }

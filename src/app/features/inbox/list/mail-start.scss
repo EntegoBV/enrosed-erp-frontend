@@ -143,3 +143,9 @@ app-inbox-page .ml-deskwork__columns > button {
 @container (max-width:560px) {
   app-inbox-page .ml-deskwork__columns > button:nth-child(3) { display:none; }
 }
+app-mail-app .ml-hide-future {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; cursor:pointer;
+  font:500 14px/1.45 var(--em-font); color:var(--em-c-ink); border-top:1px solid var(--em-c-hairline);
+  small { display:block; font-size:13px; overflow-wrap:anywhere; color:var(--em-c-muted); }
+  input { flex:none; width:21px; height:21px; accent-color:var(--em-c-accent-deep); }
+}

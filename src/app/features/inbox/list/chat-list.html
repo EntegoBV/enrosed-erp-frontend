@@ -355,6 +355,12 @@
   @if (bulkAsk(); as ask) {
     <div class="ml-bulk">
       <p class="ml-bulk__text">{{ ask.text }}</p>
+      @if (ask.go && ask.sender) {
+        <label class="ml-hide-future">
+          <span>Ook nieuwe mail voor mij verbergen<small>{{ ask.sender }}</small></span>
+          <input type="checkbox" aria-label="Ook nieuwe mail voor mij verbergen" [checked]="hideFuture()" (change)="hideFuture.set($any($event.target).checked)" />
+        </label>
+      }
       @if (ask.left) { <p class="ml-bulk__left">{{ ask.left }}</p> }
       <div class="ml-bulk__acts">
         <button class="mu-btn" type="button" (click)="bulkRef?.close()">Annuleer</button>

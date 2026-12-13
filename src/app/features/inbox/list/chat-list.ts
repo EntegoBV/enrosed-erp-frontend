@@ -528,7 +528,8 @@ export class ChatList {
   private readonly router = inject(Router);
   private readonly bulkSheet = viewChild.required<TemplateRef<unknown>>('bulkSheet');
   /** What the confirm sheet says (the dryRun's counts) and whether it can go. */
-  readonly bulkAsk = signal<{ action: BulkAction; text: string; left: string | null; go: boolean; mails:number; threads:number; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
+  readonly hideFuture = signal(false);
+  readonly bulkAsk = signal<{ owner:string; sender:string|null; action: BulkAction; text: string; left: string | null; go: boolean; mails:number; threads:number; keys: ChatKey[]; blocked: ChatKey[] } | null>(null);
   readonly bulkBusy = signal(false);
   bulkRef: MailSheetRef | null = null;
   /** "3 geselecteerd", "Selecteer chats" with none. */
@@ -567,7 +568,8 @@ export class ChatList {
    * the server cannot do now (a mail of it still on its way) is named and stays chosen.
    */
   async bulk(action: BulkAction, single?: ChatKey): Promise<void> {
-    if (!this.store.can('bulk')) return;
+    const owner = this.auth.user()?.username;
+    if (!owner || !this.store.can('bulk')) return;
     const keys = single ? [single] : [...this.select.keys()];
     if (!keys.length || this.bulkBusy()) return;
     if (!single && keys.some(key => !this.shownRows().some(row => row.key === key))) {
@@ -585,6 +587,7 @@ export class ChatList {
       return;
     }
     this.bulkBusy.set(false);
+    if (owner !== this.auth.user()?.username) return;
     const blocked = new Set(dry.failed.map((entry) => entry.chatKey));
     const go = keys.filter((key) => !blocked.has(key));
     const chats = go.length;
@@ -593,7 +596,14 @@ export class ChatList {
     const text = !chats ? 'Hier kan nu niets mee.'
       : action === 'SPAM' ? `${what} naar spam in Gmail. Dit geldt voor de volledige mailwisselingen in de gedeelde mailbox.`
       : `${what} naar de prullenbak van Gmail. Je kan dit 30 dagen terughalen in Gmail.`;
-    this.bulkAsk.set({ action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0 && chats === dry.chats && dry.mails > 0 && dry.threads > 0, mails:dry.mails, threads:dry.threads, keys: go, blocked: [...blocked] });
+    // Hide is a personal preference, separate from a shared Gmail move. Always opt in per review.
+    const place = this.place();
+    const target = action === 'SPAM' && keys.length === 1 && go.length === 1 ? keys[0] : null;
+    const row = target ? (place.chatKey() === target ? place.chatView()?.row() ?? place.openRow() : place.rows().find(r => r.key === target)) : null;
+    const email = row?.key === target ? row?.counterpartEmail?.trim().toLowerCase() : null;
+    const sender = email?.includes('@') && !place.hidden.addresses().has(email) ? email : null;
+    this.hideFuture.set(false);
+    this.bulkAsk.set({ owner, sender, action, text, left: dry.failed.length ? failedWords(dry.failed) : null, go: chats > 0 && chats === dry.chats && dry.mails > 0 && dry.threads > 0, mails:dry.mails, threads:dry.threads, keys: go, blocked: [...blocked] });
     const ref = this.mailOverlay.sheet(this.bulkSheet(), { mode: this.desktop.active() ? 'dialog' : 'half', title: action === 'SPAM' ? 'Als spam markeren' : 'Verwijderen', width: 400 });
     this.bulkRef = ref;
     void ref.closed.then(() => {
@@ -605,13 +615,14 @@ export class ChatList {
   async bulkGo(): Promise<void> {
     const ask = this.bulkAsk();
     this.bulkRef?.close();
-    if (!ask?.go || this.bulkBusy()) return;
+    if (!ask?.go || this.bulkBusy() || ask.owner !== this.auth.user()?.username) return;
+    const sender = this.hideFuture() ? ask.sender : null;
     this.bulkBusy.set(true);
     let answer: BulkAnswer;
     try {
       // A shared mailbox can receive replies while the confirmation sheet is open.
       const current = await this.bulkApi.run(ask.keys, ask.action, true);
-      if (current.failed.length || current.chats !== ask.keys.length || current.mails !== ask.mails || current.threads !== ask.threads) {
+      if (ask.owner !== this.auth.user()?.username || current.failed.length || current.chats !== ask.keys.length || current.mails !== ask.mails || current.threads !== ask.threads) {
         this.bulkBusy.set(false);
         this.ui.toast('De inhoud is veranderd. Controleer de selectie opnieuw. Er is niets verplaatst.', 'err');
         return;
@@ -623,6 +634,7 @@ export class ChatList {
       return;
     }
     this.bulkBusy.set(false);
+    if (ask.owner !== this.auth.user()?.username) return;
     const failed = new Set(answer.failed.map((entry) => entry.chatKey));
     const gone = new Set(ask.keys.filter((key) => !failed.has(key)));
     const place = this.place();
@@ -635,14 +647,25 @@ export class ChatList {
     if (failed.size) this.ui.toast(failedWords(answer.failed), 'err');
     if (!gone.size) return;
     const n = gone.size;
+    let hiddenHere = false;
+    if (sender && answer.done === 1 && !failed.size && !place.hidden.addresses().has(sender)) {
+      hiddenHere = await place.hidden.change(sender,true);
+      if (ask.owner !== this.auth.user()?.username) return;
+      if (!hiddenHere) this.ui.toast('Naar spam verplaatst. De afzender kon niet worden verborgen.','err');
+    }
     const token = answer.undoToken;
     this.undo.show({
-      text: `${n} ${n === 1 ? 'chat' : 'chats'} ${ask.action === 'SPAM' ? 'naar spam' : 'verwijderd'}`,
+      text: hiddenHere ? 'Naar spam verplaatst en afzender verborgen' : `${n} ${n === 1 ? 'chat' : 'chats'} ${ask.action === 'SPAM' ? 'naar spam' : 'verwijderd'}`,
       ms: 8000,
       undo: async () => {
-        if (!token) return;
+        if (!token || ask.owner !== this.auth.user()?.username) return;
         try {
-          await this.bulkApi.undo(token);
+          const restored = await this.bulkApi.undo(token);
+          if (ask.owner !== this.auth.user()?.username) return;
+          if (restored.failed.length) this.ui.toast(failedWords(restored.failed),'err');
+          if (sender && hiddenHere && restored.done === 1 && !restored.failed.length && !await place.hidden.change(sender,false)) {
+            this.ui.toast('Mail teruggezet. Kies Tonen bij Verborgen afzenders in Categorieën.','err');
+          }
         } catch (failure: unknown) {
           const expired = refusal(failure).status === 410;
           this.ui.toast(expired ? 'Ongedaan maken kan niet meer. Terughalen kan nog in Gmail.' : messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
