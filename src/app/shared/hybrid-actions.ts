@@ -13,7 +13,7 @@ import { Icon } from './icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, ContextMenu],
   template: `
-    <div class="commands" role="group" [attr.aria-label]="title()">
+    <div class="commands" [class.captioned]="!!captions()" role="group" [attr.aria-label]="title()">
       @if (back(); as item) {
         <button type="button" class="back" [attr.aria-label]="item.label" [title]="item.label"
                 [disabled]="item.disabled" (click)="choose(item)">
@@ -24,9 +24,11 @@ import { Icon } from './icon';
       <div class="tools">
         @for (item of commands(); track item.id) {
           <button type="button" [attr.aria-label]="item.label" [title]="item.label" [disabled]="item.disabled"
+                  [class.with-caption]="!!captions()?.[item.id]"
                   [attr.aria-haspopup]="item.iconName === 'more' ? 'dialog' : null"
                   [class.primary]="item.id === primary() && !item.disabled" (click)="choose(item)">
             <app-icon [name]="item.iconName || 'more'" [size]="20" />
+            @if (captions()?.[item.id]; as caption) { <span aria-hidden="true">{{ caption }}</span> }
           </button>
         }
         @if (extra().length) {
@@ -59,6 +61,18 @@ import { Icon } from './icon';
       -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
     }
     .tools:empty { display: none; }
+    .commands.captioned {
+      scrollbar-width: thin; scroll-padding-block: 4px;
+      gap: var(--rail-gap, 7px); padding-block: var(--rail-inset, 3px);
+      .tools { width: 100%; padding-block: 0; border-radius: 22px; }
+      .tools button { width: 100%; min-height: 44px; height: auto; align-content: center; gap: 2px; }
+      .tools button.primary::before { width: 34px; margin-inline: auto; }
+      .tools button.with-caption { padding: 3px 1px; }
+      .tools button:not(.with-caption) + .with-caption::after {
+        content: ''; position: absolute; inset: 0 10px auto; height: 1px; background: var(--line);
+      }
+      span { font-size: 11px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; max-width: 100%; }
+    }
     button {
       position: relative; flex: none; isolation: isolate; display: grid; place-items: center; padding: 0; margin: 0;
       width: 44px; height: 44px; border: 0; border-radius: 22px; color: inherit;
@@ -76,6 +90,7 @@ export class HybridActions {
   readonly title = input('Acties');
   readonly primary = input('');
   readonly limit = input(4);
+  readonly captions = input<Readonly<Record<string, string>>>();
   readonly anchoredMenu = input(false);
   readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('more');
   readonly pick = output<ContextMenuItem>();

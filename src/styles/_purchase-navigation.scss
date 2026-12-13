@@ -220,7 +220,7 @@
     scroll-padding-block: calc(var(--safe-t) + 70px) calc(var(--safe-b) + 14px);
   }
   :root[data-duo-open='side']:not([data-host]) app-purchase-view .mpo-phone--view {
-    --order-rail-space: 54px;
+    --order-rail-space: 78px;
     --order-room: calc(100vw - var(--safe-l) - var(--safe-r) - var(--order-rail-space));
     --order-left: max(274px, min(392px, calc(var(--order-room) * .42), calc(var(--order-room) - 380px)));
     --po-col: var(--order-left);
@@ -237,6 +237,7 @@
     .ios-nav { display: none; }
     .mpo-view-tools { display: contents; }
     .mpo-view-tools app-hybrid-actions {
+      --hybrid-width: 68px;
       --hybrid-right: calc(var(--safe-r) + 5px);
       --hybrid-below: 10px;
       --hybrid-bottom: 14px;
@@ -247,7 +248,10 @@
       --order-rail-space: 0px;
       .mpo-view-tools app-hybrid-actions {
         --hybrid-start: max(var(--rail-head, 0px), 52lvh);
-        --hybrid-right: calc((var(--safe-r) - 44px) / 2);
+        --hybrid-right: calc((var(--safe-r) - var(--hybrid-width)) / 2);
+        --hybrid-bottom: 8px;
+        --rail-gap: 3px;
+        --rail-inset: 1px;
       }
     }
     .mpo-tabs {
@@ -272,6 +276,20 @@
       display: block; white-space: normal; overflow-wrap: anywhere; overflow: visible;
     }
     .mpo-summary__title { font-size: 19px; }
+    .mpo-summary .mpo-figures {
+      margin: 12px 0 0;
+      border-radius: 0;
+      border-top: 1px solid var(--line);
+      > div { grid-template-columns: minmax(0, 1fr); padding: 9px 6px; }
+      > div:first-child, .mpo-fillrow { padding-left: 0; }
+      > div:nth-child(2) { padding-right: 0; padding-left: 10px; }
+      strong, small { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+      strong { font-size: 17px; }
+      small { color: var(--ink-2); }
+      .mpo-fillrow { padding-bottom: 0; padding-right: 0; gap: 4px; }
+      .mpo-fillrow__line { flex-wrap: wrap; }
+      .mpo-fill__state { font-size: 12px; line-height: 1.35; }
+    }
     .mpo-progress { margin: 10px 0; }
     .mpo-progress__label { font-size: 11px; }
     .mpo-tiles { margin-top: 10px; }

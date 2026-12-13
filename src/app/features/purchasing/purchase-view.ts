@@ -105,6 +105,51 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation [purchaseWorkspace]="splitView()" #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
+        <ng-template #fillNote>
+          @if (data.costing.containerFill; as fill) {
+            @if (fill.fillPercent > 105) {
+              <span class="mpo-fill__state mpo-fill__state--danger"><span aria-hidden="true">!</span> {{ fill.overflowCbm | cbm }} te veel · minimaal {{ containerCountForFill(fill) }} containers nodig</span>
+            } @else if (fill.fillPercent > 100) {
+              <span class="mpo-fill__state mpo-fill__state--tight"><span aria-hidden="true">!</span> {{ fill.overflowCbm | cbm }} boven de container - past vaak nog net</span>
+            } @else {
+              <span class="mpo-fill__state mpo-fill__state--ok"><span aria-hidden="true">✓</span> {{ fill.freeCbm | cbm }} vrije ruimte</span>
+            }
+          }
+        </ng-template>
+        <ng-template #cargoSummary>
+          <div class="ios-figures mpo-figures" [attr.id]="splitView() ? 'purchase-capacity-section' : null"
+               [attr.tabindex]="splitView() ? -1 : null">
+            <div><small>Lading</small><strong>{{ data.costing.totals.pieces | num }}</strong><small>{{ ladingWord() }} · {{ data.costing.totals.cartons | num }} dozen</small></div>
+            <div><small>Volume</small><strong>{{ data.costing.totals.cbm | cbm }}</strong>
+              @if (isDdp()) { <small>geleverd DDP</small> } @else if (data.costing.containerFill; as fill) {
+                <small>@if (splitView() && fill.usedCbm !== data.costing.totals.cbm) { {{ fill.usedCbm | cbm }} } van {{ fill.capacityCbm }} m³</small>
+              }</div>
+            @if (!isDdp() && data.costing.containerFill; as fill) {
+              @let over = fill.fillPercent > 100 && fill.fillPercent <= 105;
+              @let danger = fill.fillPercent > 105;
+              <div class="mpo-fillrow"><small>@if (splitView()) { Containervulling · {{ fill.containerCode }} } @else { Vulling }</small>
+                <span class="mpo-fillrow__line">
+                  <strong [class.fill-pct--over]="over" [class.fill-pct--danger]="danger"
+                          [class.fill-pct--full]="fill.overflowCbm <= 0 && fill.fillPercent >= 97">{{ fill.fillPercent | pct: 0 }}</strong>
+                  @if (splitView()) {
+                    <i class="wk-meter mpo-fillrow__meter" role="meter" aria-label="Containervulling" aria-valuemin="0" aria-valuemax="100"
+                       [attr.aria-valuenow]="fillWidth(fill.fillPercent)" [attr.aria-valuetext]="fill.fillPercent | pct: 0">
+                      <i [class]="danger ? 'tone-danger' : over ? 'tone-warn' : 'tone-ok'" [style.width.%]="fillWidth(fill.fillPercent)"></i>
+                    </i>
+                  } @else {
+                    <i class="wk-meter mpo-fillrow__meter" [class]="danger ? 'tone-danger' : over ? 'tone-warn' : 'tone-ok'" aria-hidden="true"><i [style.width.%]="fill.fillPercent > 100 ? 100 : fill.fillPercent"></i></i>
+                    <small>@if (fill.fillPercent > 100) { {{ fill.overflowCbm | cbm }} te veel } @else { {{ fill.freeCbm | cbm }} vrij }</small>
+                  }
+                </span>
+                @if (splitView()) { <ng-container [ngTemplateOutlet]="fillNote" /> }
+              </div>
+            } @else if (isDdp()) {
+              <div class="mpo-fillrow"><small>Prijsbasis</small><span class="mpo-fillrow__line"><strong>DDP</strong><small>transport en rechten in de prijs</small></span></div>
+            } @else {
+              <div class="mpo-fillrow"><small>Productregels</small><span class="mpo-fillrow__line"><strong>{{ lineCount(data.costing.lines.length) }}</strong></span></div>
+            }
+          </div>
+        </ng-template>
         <ng-template #journal>
           @if (data.order.notes) {
             <section class="ios-section mpo-journal" aria-labelledby="mpo-diary-title">
@@ -118,7 +163,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         @let actionRail = hybrid() || splitView();
         @if (splitView()) {
           <nav class="mpo-dock mpo-view-tools" aria-label="Containeracties">
-            <app-hybrid-actions title="Container" primary="edit" [anchoredMenu]="true" [items]="hybridItems()" (pick)="hostAction($event)" />
+            <app-hybrid-actions title="Container" primary="edit" [limit]="hybridItems().length" [captions]="railCaptions()" [items]="hybridItems()" (pick)="hostAction($event)" />
           </nav>
         }
         <app-ios-nav #orderNav [title]="(navigation.closed() || hybrid()) && !orderNav.condensed() ? 'Container' : containerName(data.order)" [customLarge]="true" [backLabel]="actionRail ? null : ''" backAriaLabel="Terug" (back)="goBack()"
@@ -200,6 +245,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 <div class="mpo-next" id="mpo-step-info" [hidden]="!stepInfoOpen()"><h3>{{ card.title }}</h3><p>{{ card.text }}</p></div>
               </div>
             }
+            @if (splitView() && (activeTab() === 'overzicht' || activeTab() === 'producten')) {
+              <ng-container [ngTemplateOutlet]="cargoSummary" />
+            }
             @if (navigation.split() && activeTab() === 'dossier') {
               <ng-container [ngTemplateOutlet]="journal" />
             }
@@ -213,27 +261,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         <div id="mpo-panes" class="mpo-panes">
           <!-- ===== Overzicht ===== -->
           <section class="mpo-pane" id="mpo-pane-overzicht" role="tabpanel" aria-label="Overzicht" [hidden]="activeTab() !== 'overzicht'">
-            <!-- Lading in the container's own word (stuks / displays), Volume, and the third figure across the width (Inkoop redesign I5). -->
-            <div class="ios-figures mpo-figures">
-              <div><small>Lading</small><strong>{{ data.costing.totals.pieces | num }}</strong><small>{{ ladingWord() }} · {{ data.costing.totals.cartons | num }} dozen</small></div>
-              <div><small>Volume</small><strong>{{ data.costing.totals.cbm | cbm }}</strong>
-                @if (isDdp()) { <small>geleverd DDP</small> } @else if (data.costing.containerFill; as fill) { <small>van {{ fill.capacityCbm }} m³</small> }</div>
-              @if (!isDdp() && data.costing.containerFill; as fill) {
-                @let over = fill.fillPercent > 100 && fill.fillPercent <= 105;
-                @let danger = fill.fillPercent > 105;
-                <div class="mpo-fillrow"><small>Vulling</small>
-                  <span class="mpo-fillrow__line">
-                    <strong [class.fill-pct--over]="over" [class.fill-pct--danger]="danger"
-                            [class.fill-pct--full]="fill.overflowCbm <= 0 && fill.fillPercent >= 97">{{ fill.fillPercent | pct: 0 }}</strong>
-                    <i class="wk-meter mpo-fillrow__meter" [class]="danger ? 'tone-danger' : over ? 'tone-warn' : 'tone-ok'" aria-hidden="true"><i [style.width.%]="fill.fillPercent > 100 ? 100 : fill.fillPercent"></i></i>
-                    <small>@if (fill.fillPercent > 100) { {{ fill.overflowCbm | cbm }} te veel } @else { {{ fill.freeCbm | cbm }} vrij }</small>
-                  </span></div>
-              } @else if (isDdp()) {
-                <div class="mpo-fillrow"><small>Prijsbasis</small><span class="mpo-fillrow__line"><strong>DDP</strong><small>transport en rechten in de prijs</small></span></div>
-              } @else {
-                <div class="mpo-fillrow"><small>Productregels</small><span class="mpo-fillrow__line"><strong>{{ lineCount(data.costing.lines.length) }}</strong></span></div>
-              }
-            </div>
+            @if (!splitView()) { <ng-container [ngTemplateOutlet]="cargoSummary" /> }
 
             @if (data.attention?.length) {
               <div class="ios-banner mpo-attention" role="status">
@@ -394,7 +422,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
               <div class="mpo-head">
                 <span class="ios-tile ios-tile--lg ios-tile--soft tone-accent" aria-hidden="true"><app-icon name="products" [size]="19" /></span>
                 <div class="mpo-head__copy"><h2 id="mpo-products-title">Producten</h2>
-                  <p>{{ lineCount(data.costing.lines.length) }} · {{ data.costing.totals.pieces | num }} {{ countWords(data.reconciliation?.totals?.setBasis).short }} · {{ data.costing.totals.cartons | num }} dozen</p></div>
+                  <p>{{ lineCount(data.costing.lines.length) }}@if (!splitView()) { · {{ data.costing.totals.pieces | num }} {{ countWords(data.reconciliation?.totals?.setBasis).short }} · {{ data.costing.totals.cartons | num }} dozen }</p></div>
               </div>
               @if (costsStaleText(); as stale) {
                 <!-- The container changed after its costs were applied: some products carry an older cost of it (cost-fix Q2). -->
@@ -404,7 +432,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 </div>
               }
 
-              @if (isDdp()) {
+              @if (!splitView() && isDdp()) {
                 <!-- DDP: the supplier's container - its fill is their concern. -->
                 <section class="ios-card mpo-fill" id="purchase-capacity-section" tabindex="-1" aria-label="Lading">
                   <div class="mpo-fill__top">
@@ -413,7 +441,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                     <strong class="mpo-fill__pct">{{ data.costing.totals.pieces | num }} {{ countWords(data.reconciliation?.totals?.setBasis).short }}</strong>
                   </div>
                 </section>
-              } @else if (data.costing.containerFill; as fill) {
+              } @else if (!splitView() && data.costing.containerFill; as fill) {
                 <section class="ios-card mpo-fill" id="purchase-capacity-section" tabindex="-1" aria-labelledby="mpo-fill-title">
                   <div class="mpo-fill__top">
                     <div class="mpo-fill__copy"><h3 class="mpo-fill__title" id="mpo-fill-title">Containervulling</h3>
@@ -426,13 +454,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                        [style.width.%]="fillWidth(fill.fillPercent)"></i>
                   </div>
                   <div class="mpo-fill__foot">
-                    @if (fill.fillPercent > 105) {
-                      <span class="mpo-fill__state mpo-fill__state--danger"><span aria-hidden="true">!</span> {{ fill.overflowCbm | cbm }} te veel · minimaal {{ containerCountForFill(fill) }} containers nodig</span>
-                    } @else if (fill.fillPercent > 100) {
-                      <span class="mpo-fill__state mpo-fill__state--tight"><span aria-hidden="true">!</span> {{ fill.overflowCbm | cbm }} boven de container - past vaak nog net</span>
-                    } @else {
-                      <span class="mpo-fill__state mpo-fill__state--ok"><span aria-hidden="true">✓</span> {{ fill.freeCbm | cbm }} vrije ruimte</span>
-                    }
+                    <ng-container [ngTemplateOutlet]="fillNote" />
                     <span>{{ data.costing.totals.cartons | num }} dozen geladen</span>
                   </div>
                 </section>
@@ -1771,6 +1793,17 @@ export class PurchaseView {
   private readonly nativeHost = inject(HostBridge).present;
   readonly splitView = computed(() => !this.nativeHost && this.canvas.pose() === 'side');
   readonly hybrid = this.canvas.hybrid;
+  // Captions fit the Duo lane. The original, full action names stay on the buttons.
+  readonly railCaptions = computed(() => {
+    const step = this.readStep();
+    return {
+      step: step ? ({ BESTELLEN: 'Bestellen', VERTROKKEN: 'Vertrokken', ONTVANGEN: 'Ontvangen',
+        BIJBOEKEN: 'Bijboeken', KOSTPRIJZEN: 'Kostprijs' })[step] : '',
+      quote: this.view()?.order.partnerCustomerId != null ? 'Voorschot' : 'Offerte',
+      files: 'Bestanden', invoices: 'Facturen', analysis: 'Analyse',
+    };
+  });
+
   readonly hybridItems = computed<ContextMenuItem[]>(() => [
     { id: 'back', label: 'Terug', iconName: 'chevron-left' },
     { id: 'edit', label: this.view()?.costing.lines.length ? 'Bewerken' : 'Producten toevoegen', iconName: 'pencil' },
