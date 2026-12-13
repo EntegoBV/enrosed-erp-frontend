@@ -1,7 +1,8 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, throwError } from 'rxjs';
+import { catchError, tap, throwError } from 'rxjs';
 import { Auth } from './auth';
+import { WorkspaceTabs } from '../platform/workspace-tabs';
 import { API_BASE } from './api.config';
 
 /**
@@ -23,7 +24,13 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       ? request.clone({ setHeaders: { Authorization: header } })
       : request;
 
+  // A committed staff change can affect several lists and totals. Never
+  // reattach an earlier view after it, including in another browser tab.
+  const mutation = isOurApi && !isPortal && !!header && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+    && !/\/(?:preview|calculate|validate|render|search)(?:\?|$)/.test(request.url);
+  const tabs = mutation ? inject(WorkspaceTabs) : null;
   return next(outgoing).pipe(
+    tap(event => { if (tabs && event instanceof HttpResponse && event.ok) tabs.written(); }),
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401 && isOurApi && !isPortal && !request.url.includes('/api/auth/me')) {
         auth.endSession(outgoing.headers.get('Authorization'));

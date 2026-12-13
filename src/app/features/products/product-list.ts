@@ -694,6 +694,7 @@ export class ProductList implements ProductListTableHost {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(HostBridge);
+  private readonly listElement = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Desk widths: the table from 900, the full column set and the category chips from 1360. */
   readonly wide = this.media('(min-width: 900px)');
   readonly full = this.media('(min-width: 1360px)');
@@ -829,7 +830,7 @@ export class ProductList implements ProductListTableHost {
     this.keepDuoPane(this.register, listKey, restoreDuo ? saved.top : 0);
     this.keepDuoPane(this.inspectorPane, detailKey, restoreDuo && Number.isFinite(saved.detail) ? saved.detail : 0);
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
-      if (!(event instanceof NavigationStart) || event.navigationTrigger !== 'imperative') return;
+      if (!this.listElement.nativeElement.isConnected || !(event instanceof NavigationStart) || event.navigationTrigger !== 'imperative') return;
       const table = (this.duoSide() ? this.register() : this.ledgerScroll())?.nativeElement;
       if (!table || this.location.path().split('?')[0] !== '/products') return;
       const query = this.addressSearch();
@@ -983,7 +984,7 @@ export class ProductList implements ProductListTableHost {
 
   /** '/' focuses the search (until the shell listens for it everywhere). */
   onDocumentKey(event: KeyboardEvent): void {
-    if (event.key !== '/' || !this.desktop.active()) return;
+    if (!this.listElement.nativeElement.isConnected || event.key !== '/' || !this.desktop.active()) return;
     const context = keyContext(event, null);
     if (context.typing || context.overlayOpen || context.mod) return;
     const field = document.querySelector<HTMLInputElement>('app-product-list [data-page-search]');

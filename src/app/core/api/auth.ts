@@ -40,6 +40,14 @@ export class Auth {
   readonly username = computed(() => this.user()?.displayName ?? null);
 
   readonly isLoggedIn = computed(() => this.credentials() !== null);
+  // An opaque identity for in-memory views. Neither the session credential
+  // nor a route handle needs to be copied into preferences or storage.
+  private readonly permissions = computed(() => {
+    const user = this.user();
+    return user ? JSON.stringify([user.username, user.roles]) : null;
+  });
+  readonly workspaceSession = computed(() =>
+    this.credentials() && this.permissions() && !this.isPartner() ? Symbol() : null);
   /**
    * Signed in as a partner: the partner portal (/partner) instead of the staff
    * screens. False while only the credential is known and the identity is not

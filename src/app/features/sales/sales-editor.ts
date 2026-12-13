@@ -4496,6 +4496,7 @@ export class SalesEditor {
 
   @HostListener('document:keydown', ['$event'])
   saveShortcut(event: KeyboardEvent): void {
+    if (!this.host.nativeElement.isConnected) return;
     if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's'
         || !this.dirty() || this.saving()) return;
     event.preventDefault();

@@ -1,9 +1,10 @@
 import { ApplicationConfig, ErrorHandler, Injector, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
-  TitleStrategy, provideRouter, withComponentInputBinding, withInMemoryScrolling, withNavigationErrorHandler, withRouterConfig,
+  RouteReuseStrategy, TitleStrategy, provideRouter, withComponentInputBinding, withInMemoryScrolling, withNavigationErrorHandler, withRouterConfig,
 } from '@angular/router';
 
+import { WorkspaceTabs } from './core/platform/workspace-tabs';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/api/auth.interceptor';
 import { InFlight, inFlightInterceptor } from './core/api/in-flight';
@@ -46,6 +47,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(trackAppManifest),
     { provide: ErrorHandler, useClass: StaleBuildErrorHandler },
     provideHttpClient(withInterceptors([authInterceptor, inFlightInterceptor])),
+    { provide: RouteReuseStrategy, useExisting: WorkspaceTabs },
     provideRouter(
       routes,
       withComponentInputBinding(),

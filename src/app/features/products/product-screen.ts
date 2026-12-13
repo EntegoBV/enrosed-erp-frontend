@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, viewChild } from '@angular/core';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ProductDesk } from './product-desk';
 import { ProductView } from './product-view';
@@ -22,4 +22,9 @@ import { ProductView } from './product-view';
 })
 export class ProductScreen {
   readonly desktop = inject(DesktopViewport);
+  private readonly desk = viewChild(ProductDesk);
+  canSuspend(): boolean {
+    const desk = this.desk();
+    return !!desk?.product() && !desk.loadError() && desk.lightbox() < 0 && desk.agreementLightbox() < 0;
+  }
 }

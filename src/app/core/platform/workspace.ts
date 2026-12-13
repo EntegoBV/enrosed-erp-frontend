@@ -3,6 +3,7 @@ import { Router, NavigationEnd } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { FINANCE_NAV } from '../../features/finance/finance-sections';
+import { WorkspaceTabs } from './workspace-tabs';
 import { Auth } from '../api/auth';
 import { NAV_DEVICE, NAV_GROUPS, NAV_HOME, NAV_MORE, NAV_WORKSPACES, navItemVisible, navItemUrl, type NavItem } from './nav-items';
 
@@ -35,8 +36,9 @@ export class Workspace {
   readonly preferences = signal<Preferences>(defaults);
   readonly pins = computed(() => this.preferences().pins.map(id => this.targets().find(t => t.id === id)).filter((t): t is NavItem => !!t));
   readonly recent = signal<NavItem[]>([]);
-  readonly current = computed(() => {
-    const url = this.url();
+  readonly tabs = inject(WorkspaceTabs);
+  readonly current = computed(() => this.itemFor(this.url()));
+  private itemFor(url: string): NavItem | undefined {
     const path = url.split(/[?#]/)[0];
     const targets = this.targets();
     const match = /^\/(sales|purchasing|products|prospects)\/(\d+)(?:\/edit)?$/.exec(path);
@@ -48,9 +50,11 @@ export class Workspace {
       }
     }
     return targets.find(t => navItemUrl(t) === url) ?? targets.find(t => t.link === path && !t.query);
-  });
-  readonly previous = computed(() => this.recent().filter(item => item.id !== this.current()?.id).slice(0, 4));
+  }
+  readonly previous = computed(() => this.recent().filter(item => item.id !== this.current()?.id).slice(0, 4)
+    .map(item => ({ ...item, address: this.router.parseUrl(this.tabs.address(navItemUrl(item))) })));
   dismiss(item: NavItem): void {
+    this.tabs.dismiss(item.link);
     this.recent.update(items => items.filter(t => t.id !== item.id));
   }
   readonly open = signal(false);
@@ -63,13 +67,35 @@ export class Workspace {
       this.open.set(false);
       this.recent.set([]);
       this.preferences.set(defaults);
-      if (!user) return;
+      if (!user) {
+        try { sessionStorage.removeItem('erp.workspace.recent'); } catch { /* private window */ }
+        return;
+      }
+      try {
+        // Only known menu IDs and validated numeric record links survive a
+        // reload in this browser tab. Queries, names and forms stay in memory.
+        const recent = JSON.parse(sessionStorage.getItem('erp.workspace.recent') ?? 'null');
+        if (recent?.user === user && Array.isArray(recent.ids)) {
+          const targets = this.targets();
+          this.recent.set(recent.ids.slice(0, 8).flatMap((id: unknown) => {
+            if (typeof id !== 'string') return [];
+            const item = targets.find(t => t.id === id) ?? (id.startsWith('/') ? this.itemFor(id) : undefined);
+            return item && item.id === id ? [item] : [];
+          }));
+        }
+      } catch { /* private window */ }
       try {
         const saved = JSON.parse(localStorage.getItem('erp.workspace.' + user) ?? 'null');
         if (saved && Array.isArray(saved.pins)) this.preferences.set({
           compact: saved.compact === true, width: this.bound(saved.width), pins: saved.pins.filter((id: unknown) => typeof id === 'string').slice(0, 10),
         });
       } catch { /* private window */ }
+    });
+    effect(() => {
+      const user = this.user();
+      if (!user) return;
+      const ids = this.recent().map(t => t.id);
+      try { sessionStorage.setItem('erp.workspace.recent', JSON.stringify({ user, ids })); } catch { /* memory only */ }
     });
     effect(() => {
       const current = this.current();

@@ -4884,6 +4884,7 @@ export class PurchaseEditor {
   /** Familiar desktop shortcut; the mobile dock keeps the same action within thumb reach. */
   @HostListener('window:keydown', ['$event'])
   saveShortcut(event: KeyboardEvent): void {
+    if (!this.phoneHost.nativeElement.isConnected) return;
     if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
     if (this.dirty() && !this.saving()) void this.save();

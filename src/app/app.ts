@@ -234,7 +234,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
               <span class="workspace-strip__active" aria-current="page"><app-icon [name]="current.icon" [size]="16"/><span>{{ current.label }}</span></span>
               @for (page of space.previous(); track page.id) {
                 <div class="workspace-strip__link">
-                  <a [routerLink]="page.link" [queryParams]="page.query ?? null" [title]="page.label">
+                  <a [routerLink]="page.address" [title]="page.label">
                     <app-icon [name]="page.icon" [size]="15"/><span>{{ page.label }}</span>
                   </a>
                   <button type="button" [attr.aria-label]="page.label + ' uit recent verwijderen'" (click)="space.dismiss(page)">
@@ -248,7 +248,7 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
             </nav>
           }
         }
-        <router-outlet />
+        <router-outlet (activate)="space.tabs.enter($event)" (attach)="space.tabs.enter($event)" />
       </div>
 
       @if (!bare() && !websiteWorkspace()) {
@@ -359,6 +359,7 @@ export class App {
     /* The native host (enrosed-erp-ios) first: it marks <html data-host> before anything paints, and the shell then
        leaves the tab bar, the rail, the Duo status bar and the phone motion to the native chrome (host-bridge.ts). */
     installHost(this.document);
+    this.space.tabs.connect(this.router);
     /* A partner (Verhoeven) gets no staff push: no worker, no listener. */
     if (!this.auth.isPartner()) void this.pushSetup.init();
     /* Smooth scrolls from code turn instant under prefers-reduced-motion. */
