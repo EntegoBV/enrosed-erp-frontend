@@ -156,7 +156,7 @@ export class InboxPage {
   /** The list (one instance in every layout: its scroll, its search and its rows survive a turn). */
   readonly listView = viewChild(ChatList);
   private readonly folderTemplate = viewChild<TemplateRef<unknown>>('folderTemplate');
-  readonly focusReader = computed(() => this.layout.deskControls() && this.layout.readingMode() && !!this.chatKey() && !this.cardOpen());
+  readonly focusReader = computed(() => (this.layout.deskControls() || this.layout.landscapeRail()) && this.layout.readingMode() && !!this.chatKey() && !this.cardOpen());
   readonly folderViews = computed<QuickView[]>(() => {
     const info = this.store.summary();
     const counts = info?.counts?.people;

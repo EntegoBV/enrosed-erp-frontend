@@ -85,3 +85,20 @@ app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]) {
     }
   }
 }
+
+app-chat-composer.mc .mc-draft-tools {
+  display:flex; flex:none; gap:4px; justify-content:flex-end; align-items:center;
+  button {
+    display:inline-flex; align-items:center; gap:5px; background:transparent; color:var(--em-c-accent-deep);
+    font:600 13px/1.2 var(--em-font); border:0; border-radius:9px; min-height:36px; padding:4px 9px; cursor:pointer;
+    &:hover,&:focus-visible { background:var(--em-c-accent-soft); }
+    &:disabled { opacity:.5; }
+  }
+}
+app-mail-app:not(.mail--desk) app-chat-composer.mc .mc-draft-tools button { min-height:44px; }
+app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]) app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
+  box-shadow:0 12px 40px rgb(0 0 0/.24),0 0 0 180vmax rgb(20 9 15/.24);
+  --mc-room:clamp(100px,min(var(--mc-view) - var(--mc-foot) - 94px,var(--mc-view) * .75),440px);
+  .mc__text { --mc-open-h:min(max(105px,var(--mc-view) * .32),var(--mc-available)); }
+  .mc__field:has(.mc-draft-tools) { --mc-lines-h:calc(44px + var(--mc-labels-h, 0px)); }
+}

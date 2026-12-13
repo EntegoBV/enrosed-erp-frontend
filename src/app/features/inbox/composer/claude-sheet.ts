@@ -133,8 +133,8 @@ const TASKS: readonly { id: Action; label: string }[] = [
       @if (stale()) { <p class="mcs__rule" role="alert">Het gesprek of concept is gewijzigd. Maak een nieuw voorstel.</p> }
       <div class="mcs__foot mcs__foot--preview">
         <button class="mu-btn" type="button" (click)="reset()">Terug</button>
-        <button class="mu-btn mu-btn--accent" type="button" [disabled]="stale()" (click)="bar().claudeInsert(result)">
-          {{ result.original ? 'Voeg onderaan toe' : 'Invoegen' }}
+        <button class="mu-btn mu-btn--accent" type="button" [disabled]="stale() || (result.truncated && result.action !== 'REPLY' && result.action !== 'SUMMARY')" (click)="bar().claudeInsert(result)">
+          {{ result.action !== 'REPLY' && result.action !== 'SUMMARY' ? 'Mijn tekst vervangen' : result.original ? 'Voeg onderaan toe' : 'Invoegen' }}
         </button>
       </div>
     } @else {

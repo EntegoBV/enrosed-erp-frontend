@@ -342,6 +342,8 @@ export class ChatRows {
    * A click on a row while choosing toggles it (Shift: the range from the last one); with a pointer, a click on the
    * avatar's ring or a Shift-click starts the selection. Prevented here, the list's own click (open the chat) leaves it.
    */
+  private previousPress: { key:string; at:number } | null = null;
+
   private readonly onPick = (event: MouseEvent): void => {
     const row = (event.target as Element).closest<HTMLElement>('a.ml-row[data-row]');
     const key = this.rowOf(row)?.key;
@@ -354,7 +356,21 @@ export class ChatRows {
     const picking = this.select.on();
     const ring = this.layout.pointer() && !!(event.target as Element).closest('.ml-mark') && this.store.can('bulk');
     const shift = event.shiftKey && this.layout.pointer() && this.store.can('bulk');
-    if (!picking && !ring && !shift) return;
+    if (!picking && !ring && !shift) {
+      // A single press still opens immediately. Mobile Safari can report
+      // detail=1 on both taps, so use the row key and elapsed time as well.
+      if ((this.layout.landscapeRail() || this.layout.deskControls()) &&
+          event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && event.detail > 0) {
+        const now = performance.now();
+        if (this.previousPress?.key === key && now - this.previousPress.at <= 430 && this.place().chatKey() === key) {
+          this.previousPress = null;
+          event.preventDefault();
+          this.layout.readingMode.set(true);
+        } else this.previousPress = {key,at:now};
+      }
+      return;
+    }
+    this.previousPress = null;
     event.preventDefault();
     if (!picking) {
       this.select.start(shift && !ring ? this.place().chatKey() : null);
@@ -532,6 +548,7 @@ export class ChatList {
   private readonly ui = inject(Ui);
   private readonly router = inject(Router);
   private readonly inboxTools = viewChild<TemplateRef<unknown>>('inboxTools');
+  private readonly noticeTools = viewChild<TemplateRef<unknown>>('noticeTools');
   private readonly bulkSheet = viewChild.required<TemplateRef<unknown>>('bulkSheet');
   /** What the confirm sheet says (the dryRun's counts) and whether it can go. */
   readonly hideFuture = signal(false);
@@ -863,9 +880,10 @@ export class ChatList {
   constructor() {
     // Let the outer navigation host the controls so the header keeps its full search width.
     effect(onCleanup => {
-      const tools = this.inboxTools();
-      if (!tools || !this.layout.foldedRail() || this.layout.front() !== 'list' || this.layout.tabs() !== 'show'
-          || this.place().automatic() || this.select.on()) return;
+      const notices = this.place().automatic();
+      const tools = notices ? this.noticeTools() : this.inboxTools();
+      if (!tools || this.layout.front() !== 'list' || this.layout.tabs() !== 'show' || this.select.on()) return;
+      if (notices ? !this.layout.sideRail() : !this.layout.foldedRail()) return;
       this.layout.inboxActions.set(tools);
       onCleanup(() => this.layout.inboxActions.update(value => value === tools ? null : value));
     });

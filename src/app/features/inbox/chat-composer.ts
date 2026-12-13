@@ -18,6 +18,7 @@ import { mentionsAttachment } from './composer/attachment-reminder';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
 import { guessLanguage } from './chat-language';
+import { OwnTextSheet, type DraftEdit } from './composer/own-text-sheet';
 import type { ClaudePreview, ClaudeSheetHost } from './composer/claude-sheet';
 import { AiApi, type AiOptions } from './data/ai-api';
 import { ChatDrafts, type ChatDraft, type ComposerAside, type ComposerReply } from './data/chat-drafts';
@@ -135,7 +136,7 @@ interface TrLine {
   selector: 'app-chat-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet],
+  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet, OwnTextSheet],
   styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
   host: {
     class: 'mc',
@@ -309,6 +310,16 @@ interface TrLine {
                   (pointerdown)="keepTextFocus($event)" (click)="editSubject()">{{ subject().trim() || 'Onderwerp' }}</button>
         }
       }
+      @if (ai() && body().trim()) {
+        <div class="mc-draft-tools" role="group" aria-label="Mijn tekst">
+          <button type="button" aria-label="Mijn tekst vertalen" aria-haspopup="dialog" [disabled]="busy() !== null"
+                  (pointerdown)="keepTextFocus($event)" (click)="editDraft('translate',$event)">
+            <app-mail-icon name="globe" [size]="16" />Vertalen</button>
+          <button type="button" aria-label="Mijn tekst verbeteren" aria-haspopup="dialog" [disabled]="busy() !== null"
+                  (pointerdown)="keepTextFocus($event)" (click)="editDraft('improve',$event)">
+            <app-mail-icon name="sparkle" [size]="16" />Verbeteren</button>
+        </div>
+      }
       <div class="mc__write">
         <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-globe]="inField()" [class.has-big]="bigShown()"
                   [attr.aria-label]="placeholder()" [value]="body()" (input)="typedBody($any($event.target))"
@@ -343,6 +354,12 @@ interface TrLine {
     }
     <input #picker type="file" multiple hidden (change)="picked($any($event.target))" />
 
+    <ng-template #ownSheet>
+      @if (ownDraft(); as edit) {
+        <app-mail-own-text [draft]="edit" [languages]="writingLanguages" [current]="editCurrent()"
+                           (apply)="useEdit($event)" />
+      }
+    </ng-template>
     <ng-template #detailsSheet><app-composer-details [bar]="this" /></ng-template>
     <ng-template #dutchSheet><p class="mc-dutch">{{ aside()?.text }}</p></ng-template>
     <!-- Claude's sheet: its own lazy chunk, loaded before the sheet opens (MailOverlay places a popover by its drawn size). -->
@@ -656,6 +673,7 @@ export class ChatComposer implements ClaudeSheetHost {
     if (busy === 'template') return { busy: true, lead: 'Sjabloon klaarzetten…', actions: [] };
     const aside = this.aside();
     if (!aside) return null;
+    if (aside.revision) return { busy:false, lead:aside.revision, actions:[{id:'restore',label:'Ongedaan maken'}] };
     const kind = aside.kind ?? (aside.back === 'Terugzetten' ? 'translated' : 'concept');
     if (kind === 'translated') {
       const name = chatLanguageName(aside.language ?? this.chatLanguage() ?? this.lang());
@@ -1776,6 +1794,48 @@ export class ChatComposer implements ClaudeSheetHost {
     if (!this.lending) this.focused.set(false);
   }
 
+  readonly writingLanguages = CHAT_LANGUAGES;
+  private readonly ownSheet = viewChild.required<TemplateRef<unknown>>('ownSheet');
+  readonly ownDraft = signal<(DraftEdit & {key:ChatKey; thread:number|null; owner:string|null}) | null>(null);
+  readonly editCurrent = computed(() => {
+    const edit = this.ownDraft();
+    return !!edit && this.ai() && this.busy() === null && edit.original === this.body()
+      && edit.key === this.key() && edit.owner === this.claudeUser()
+      && edit.thread === (this.targetSubject()?.threadId ?? null);
+  });
+
+  editDraft(operation: DraftEdit['operation'], event: MouseEvent): void {
+    if (!this.ai() || !this.body().trim() || this.claudeRef || this.claudeOpen() || this.busy() !== null) return;
+    const code = this.chatLanguage();
+    this.ownDraft.set({ operation, original:this.body(), key:this.key(), owner:this.claudeUser(),
+      thread:this.targetSubject()?.threadId ?? null,
+      suggested:CHAT_LANGUAGES.find(item => item.id === code)?.id ?? 'en' });
+    this.claudeOpen.set(true);
+    this.field()?.nativeElement.blur();
+    const ref = this.overlay.sheet(this.ownSheet(), { mode:'dialog', anchor:event.currentTarget as Element,
+      title:operation === 'translate' ? 'Mijn tekst vertalen' : 'Mijn tekst verbeteren', width:510 });
+    this.claudeRef = ref;
+    void ref.closed.then(() => {
+      if (this.claudeRef !== ref) return;
+      this.ownDraft.set(null);
+      this.claudeRef = null;
+      this.claudeOpen.set(false);
+    });
+  }
+
+  useEdit(result: {text:string; language:string}): void {
+    const edit = this.ownDraft();
+    if (!this.claudeRef || !edit || !this.editCurrent() || !result.text.trim()) return;
+    this.claudeRef.close();
+    this.writerOpen.set(true);
+    this.body.set(result.text);
+    const verb = edit.operation === 'translate' ? 'Vertaald' : 'Verbeterd';
+    const name = result.language === 'SAME' ? '' : chatLanguageName(result.language);
+    this.aside.set({ kind:'concept', label:'Je tekst', text:'', restore:edit.original,
+      back:'Ongedaan maken', revision:name ? verb + ' · ' + name : verb });
+    this.settle();
+  }
+
   /**
    * Claude (point 3): a popover at the button on a desk, a half sheet on touch (folded sideways a popover, as the
    * details). On touch the text lets go of the focus: the sheet's chips are pressed, not typed.
@@ -1824,12 +1884,14 @@ export class ChatComposer implements ClaudeSheetHost {
    * conversation and draft after any async work, including a change on another tab. */
   claudeInsert(preview: ClaudePreview): void {
     if (!this.claudeRef || !this.ai() || this.busy() !== null || !preview.text.trim()
+      || (preview.truncated && preview.action !== 'REPLY' && preview.action !== 'SUMMARY')
       || preview.threadId !== this.targetSubject()?.threadId || preview.original !== this.body()
       || preview.owner !== this.claudeUser() || preview.key !== this.key()) return;
     this.claudeRef.close();
     const original = preview.original;
     this.writerOpen.set(true);
-    this.body.set(original ? `${original}\n\n${preview.text}` : preview.text);
+    const rewrite = preview.action !== 'REPLY' && preview.action !== 'SUMMARY';
+    this.body.set(original && !rewrite ? `${original}\n\n${preview.text}` : preview.text);
     // Appended text is a mixed draft. Do not send the original as its Dutch translation.
     this.aside.set({
       kind: 'concept', language: preview.language, back: 'Mijn tekst terug',

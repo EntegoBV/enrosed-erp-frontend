@@ -49,7 +49,12 @@ app-mail-nav .mn__inbox-tools { display:none; }
       font:600 10px/12px var(--em-font); letter-spacing:-.01em;
     }
     .mn__select { grid-row:1; }
-    .mn__more { grid-row:2; }
+    .mn__more,.mn__notice-back { grid-row:2; }
+    &:has(.mn__notice-back) {
+      .mf-notices-back { display:none; }
+      app-mail-chat-list .ml-start-pick { display:grid; }
+      .mn__notice-back { color:var(--em-c-accent-deep); }
+    }
     .mn__places .mn__item:nth-child(1) { grid-row:3; }
     .mn__places .mn__item:nth-child(2) { grid-row:4; }
     .mn__places .mn__item:nth-child(3) { grid-row:5; }
@@ -120,5 +125,35 @@ app-mail-app .mt-head .mt-duo-tools .mt-duo-exit { order:1; }
   app-mail-app .mt-duo-tools button {
     transition:background .15s,transform .15s;
     &:active { transform:scale(.94); }
+  }
+}
+
+/* Three lines by default. Keep the sender flush left and indent the
+   subject and preview; the check column only appears when selecting. */
+app-mail-app:not(.mail--desk, [data-layout=compact]) app-mail-chat-list {
+  .ml-rows:not(.is-picking) .ml-row:not(.ml-row--pin, .ml-row--hit) {
+    --ml-m:0px; --ml-gap:0px; --ml-h:74px; --ml-n:2;
+    grid-template-columns:0 minmax(0,1fr); column-gap:0;
+    grid-template-rows:0 var(--ml-l1) auto 0; align-content:center;
+    padding-block:8px;
+    .ml-mark { display:none; }
+    .ml-bot { margin-left:8px; }
+    .ml-topic,.ml-words { display:block; }
+    .ml-topic + .ml-prev { -webkit-line-clamp:1; }
+    .ml-tag { display:inline-block; }
+  }
+  .ml-rows.is-picking .ml-mark { color:transparent; background:transparent; }
+  .ml-head__row .ml-head__back { order:4; margin:0 0 0 auto; }
+}
+app-mail-app[data-layout=duo-side] {
+  .mn__inbox-tools:has(> .mn__notice-back) { display:flex; flex:none; order:-1; }
+  .mn__notice-back { width:52px; min-height:48px; color:var(--em-c-accent-deep); border:0;
+    display:flex; align-items:center; justify-content:center; flex-direction:column; gap:2px; border-radius:17px;
+    font:600 10px/12px var(--em-font); background:var(--em-c-accent-soft); }
+}
+app-mail-app .mt-inbox-return { color:var(--em-c-accent-deep); }
+@media (prefers-reduced-motion:no-preference) {
+  app-mail-app[data-layout=duo-side] app-mail-frame[data-span=split] {
+    transition:grid-template-columns .23s cubic-bezier(.2,.8,.2,1);
   }
 }

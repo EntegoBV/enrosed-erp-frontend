@@ -3,6 +3,7 @@
 @let meldingen = p.automatic();
 @let folded = layout.hybridActions() || layout.foldedRail();
 @let rightNoticeBack = meldingen && folded;
+@let railNotices = meldingen && layout.landscapeRail() && layout.front() === 'list' && layout.tabs() === 'show';
 @let fixed = persistentSearch() && !select.on();
 @let searching = p.searching();
 @let browsing = browsingFiles();
@@ -68,7 +69,7 @@
   } @else {
     <div class="ml-head__row">
       <ng-template #leading>
-        @if (meldingen && !rightNoticeBack) {
+        @if (meldingen && !rightNoticeBack && !railNotices) {
           <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" (click)="p.closeNotices()"><app-mail-icon name="back" [size]="24" /></button>
         } @else if (!meldingen) {
           <button class="mu-disc ml-inline-action" type="button" aria-haspopup="menu" [attr.aria-label]="layout.rail() ? 'Toon alleen' : 'Meer'" [class.is-on]="p.narrowed().length > 0"
@@ -107,6 +108,11 @@
   }
 </header>
 
+<ng-template #noticeTools>
+  <button class="ml-si mn__notice-back" type="button" aria-label="Terug naar Chats" (click)="p.closeNotices()">
+    <app-mail-icon name="back" [size]="20" /><span>Chats</span>
+  </button>
+</ng-template>
 <ng-template #inboxTools>
   @if (store.can('bulk') && p.results().length) {
     <button class="ml-si mn__select" type="button" aria-label="Chats selecteren" (click)="select.start()">

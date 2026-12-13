@@ -39,6 +39,9 @@ app-mail-app[data-layout='duo-side'] {
   &:has(app-mail-chat-list:where(.ml-even)) {
     --mf-list-w: calc((100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .5);
   }
+  &:has(app-mail-chat-list [data-page-search]:focus) {
+    --mf-list-w: min(720px, 63vw, 100vw - var(--safe-r) - var(--safe-l) - var(--mf-rail-w) - 320px);
+  }
   /* A reported physical division takes precedence in every state. Keep the gap empty. */
   @media (horizontal-viewport-segments: 2) {
     &:has(app-mail-chat-list) {
