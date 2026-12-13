@@ -2,7 +2,18 @@
 @let meldingen = automatic();
 <!-- One frame in every layout (round 9): the list, the chat in its seat, the relation card. CSS lays them out per state;
      nothing here depends on the layout around the frame, a slot, the list or the chat. -->
-<app-mail-frame [open]="openKey || opening() ? 'main' : 'list'" [drawer]="cardOpen() && !!openKey" (back)="frameBack()"
+<ng-template #folderTemplate>
+  <div class="mn-folders" role="group" aria-label="Postvakken">
+    @for (view of folderViews(); track view.id) {
+      <button type="button" class="mn-folder" [attr.aria-pressed]="activeView(view)" (click)="goView(view)">
+        <app-mail-icon [name]="view.icon" [size]="17" /><span>{{ view.label }}</span>
+        @if (view.count && view.id !== 'inbox') { <b>{{ view.count }}</b> }
+      </button>
+    }
+  </div>
+  <span class="mn-section">Werkruimte</span>
+</ng-template>
+<app-mail-frame [span]="focusReader() ? 'full' : 'split'" [open]="openKey || opening() ? 'main' : 'list'" [drawer]="cardOpen() && !!openKey" (back)="frameBack()"
                 [hostPage]="descriptor()" (hostAction)="hostAction($event)">
 
   <!-- ===================================================================== the list (I/list/chat-list.ts) -->
@@ -65,7 +76,7 @@
         @if (desktop.active() || layout.pointer()) {
           <section class="ml-deskwork">
             <div class="ml-deskwork__head">
-              <h2>Postvak</h2>
+              <h2>{{ layout.expandedNav() ? 'Overzicht' : 'Postvak' }}</h2>
               @if (nextUnread(); as next) {
                 <button type="button" class="mu-btn mu-btn--quiet" aria-label="Volgende ongelezen chat"
                         [attr.title]="'Volgende ongelezen chat · ' + next.name + ' (N)'" (click)="advanceUnread()">
@@ -73,9 +84,11 @@
                 </button>
               }
               <button type="button" class="mu-btn mu-btn--quiet" (click)="quickMenu($event)" aria-haspopup="menu">Snel naar <kbd>⌘ K</kbd></button>
-              <button type="button" class="mu-btn mu-btn--accent" [disabled]="!hasMailbox()" (click)="store.compose()">
-                <app-mail-icon name="compose" [size]="17" />Nieuwe mail
-              </button>
+              @if (!layout.expandedNav()) {
+                <button type="button" class="mu-btn mu-btn--accent" [disabled]="!hasMailbox()" (click)="store.compose()">
+                  <app-mail-icon name="compose" [size]="17" />Nieuwe mail
+                </button>
+              }
             </div>
             <div class="ml-deskwork__tabs" role="group" aria-label="Categorieën in geladen gesprekken">
               @for (group of groups(); track group.key) {
@@ -118,7 +131,7 @@
                 <button type="button" (click)="goView(view)" [attr.aria-pressed]="activeView(view)"><app-mail-icon [name]="view.icon" [size]="15" />{{ view.label }}</button>
               }
             </div>
-            <p class="ml-work__keys"><kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren <kbd>N</kbd> Volgende ongelezen <kbd>R</kbd> Antwoorden <kbd>E</kbd> Afhandelen</p>
+            <p class="ml-work__keys"><kbd>C</kbd> Nieuwe mail <kbd>/</kbd> Zoeken <kbd>J</kbd><kbd>K</kbd> Bladeren <kbd>N</kbd> Volgende ongelezen <kbd>F</kbd> Leesstand <kbd>R</kbd> Antwoorden <kbd>E</kbd> Afhandelen</p>
           </section>
         } @else {
         <div class="ml-work">

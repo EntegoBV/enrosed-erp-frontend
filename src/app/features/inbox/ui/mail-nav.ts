@@ -24,17 +24,36 @@ import { MailIcon } from './mail-icon';
   imports: [RouterLink, MailIcon, NgTemplateOutlet],
   template: `
     @let side = layout.landscapeRail();
+    @let expanded = layout.expandedNav();
     <ng-template #preferences>
       @if (settings(); as place) {
         <a class="mn__item" [routerLink]="place.link" [class.is-on]="active() === 'settings'" [attr.aria-current]="active() === 'settings' ? 'page' : null"
            [attr.data-tip]="place.label" [attr.aria-label]="place.warn ? place.label + ', een mailbox moet opnieuw gekoppeld worden' : place.label">
           <span class="mn__glyph"><app-mail-icon [name]="place.icon" [size]="24" />@if (place.warn) { <span class="mn__dot" aria-hidden="true"></span> }</span>
-          @if (side) { <span class="mn__label" aria-hidden="true">{{ place.label }}</span> }
+          @if (side || expanded) { <span class="mn__label" aria-hidden="true">{{ place.label }}</span> }
         </a>
       }
     </ng-template>
     <nav class="mn" aria-label="Enrosed Mail">
-      @if (side) {
+      @if (layout.canExpandNav()) {
+        <div class="mn-desk-top">
+          @if (expanded) {
+            <a class="mn-wordmark" routerLink="/mail" aria-label="ENROSED Mail">
+              <app-mail-icon name="mail" [size]="17" /><span>ENROSED <b>Mail</b></span>
+            </a>
+          }
+          <button type="button" class="mn-expand" [attr.aria-expanded]="expanded"
+                  [attr.title]="expanded ? 'Zijbalk inklappen' : 'Zijbalk uitklappen'"
+                  [attr.aria-label]="expanded ? 'Zijbalk inklappen' : 'Zijbalk uitklappen'" (click)="layout.toggleNav()">
+            <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+          </button>
+        </div>
+        @if (expanded) {
+          <button class="mn-new" aria-label="Nieuwe mail" title="Nieuwe mail (C)" type="button" [disabled]="!store.summary()?.mailboxes" (click)="store.compose()">
+            <app-mail-icon name="compose" [size]="18" />Nieuwe mail
+          </button>
+        }
+      } @else if (side) {
         <a class="mn__item mn__erp" routerLink="/dashboard" data-tip="Terug naar ERP" aria-label="Terug naar ERP">
           <span class="mn__glyph"><app-mail-icon name="erp" [size]="22" /></span>
           <span class="mn__label" aria-hidden="true">ERP</span>
@@ -47,12 +66,16 @@ import { MailIcon } from './mail-icon';
       }
       <div class="mn__places">
         @for (place of main(); track place.id) {
+          @if (place.id === 'inbox' && expanded && layout.desktopFolders(); as folders) {
+            <ng-container [ngTemplateOutlet]="folders" />
+          } @else {
           <a class="mn__item" [routerLink]="place.link" [class.is-on]="place.id === active()" [attr.aria-current]="place.id === active() ? 'page' : null"
              [attr.data-tip]="place.label" [attr.aria-label]="place.badge ? place.label + ', ' + place.badge : place.label">
             <span class="mn__glyph"><app-mail-icon [name]="place.icon" [size]="24" />
               @if (place.badge) { <span class="mn__count" aria-hidden="true">{{ place.badge > 99 ? '99+' : place.badge }}</span> }</span>
-            <span class="mn__label" aria-hidden="true">{{ place.label }}</span>
+            <span class="mn__label" aria-hidden="true">{{ expanded && place.id === 'inbox' ? 'Postvak' : place.label }}</span>
           </a>
+          }
         }
         @if (side) { <ng-container [ngTemplateOutlet]="preferences" /> }
       </div>
@@ -61,8 +84,9 @@ import { MailIcon } from './mail-icon';
       } @else {
         <div class="mn__foot">
           <ng-container [ngTemplateOutlet]="preferences" />
-          <a class="mn__item" routerLink="/dashboard" data-tip="Naar de ERP" aria-label="Naar de ERP">
+          <a class="mn__item" routerLink="/dashboard" data-tip="Naar ERP" aria-label="Naar ERP">
             <span class="mn__glyph"><app-mail-icon name="erp" [size]="24" /></span>
+            @if (expanded) { <span class="mn__label">Naar ERP</span> }
           </a>
         </div>
       }
@@ -71,7 +95,7 @@ import { MailIcon } from './mail-icon';
 })
 export class MailNav {
   protected readonly layout = inject(MailLayout);
-  private readonly store = inject(MailStore);
+  readonly store = inject(MailStore);
   /** The place the address stands in. */
   readonly active = input<MailPlace['id']>('inbox');
 

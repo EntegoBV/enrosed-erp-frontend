@@ -95,7 +95,7 @@ export function revealPressed(row: HTMLElement | null | undefined, chip = row?.q
   if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
   const box = row.getBoundingClientRect();
   const rect = chip.getBoundingClientRect();
-  const inset = 16;
+  const inset = row.parentElement?.classList.contains('ml-chipbar--desk') ? 32 : 16;
   if (rect.right > box.right - inset) row.scrollLeft += Math.ceil(rect.right - box.right + inset);
   else if (rect.left < box.left + inset) row.scrollLeft -= Math.ceil(box.left + inset - rect.left);
 }
