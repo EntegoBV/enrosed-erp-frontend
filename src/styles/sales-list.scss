@@ -291,3 +291,32 @@ app-sales-list .sl--phone .sl-acc__label .sl-acc__count { margin-left: 4px; colo
   > .sl-ichips + app-order-register-tools { grid-column: 2; margin-bottom: 6px; }
   .register-tools__view, .ios-chip { min-height: 44px; }
 }
+
+/* Give the selected document the full second column. The list and the
+   selected tab scroll independently without moving the actions. */
+@media screen {
+  :root[data-duo-open='side'] app-sales-list .content.sl--phone:has(> app-sales-list-preview.register-side) {
+    grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+    height: calc(100dvh - var(--appbar-h) - var(--safe-b));
+    min-height: 360px; padding-block: 9px;
+    > .sl-tabs { grid-area: 1 / 1; margin-block: 0 8px; }
+    > .sl-isearch { grid-area: 2 / 1; margin-bottom: 4px; }
+    > .sl-ichips { grid-area: 3 / 1; }
+    > app-order-register-tools { grid-area: 4 / 1; }
+    > #sales-document-results {
+      grid-area: 6 / 1; display: block; min-height: 0; height: 100%; overflow-y: auto;
+      scrollbar-width: thin; overscroll-behavior: contain; border-radius: 16px;
+    }
+    > app-sales-list-preview.register-side {
+      position: relative; top: auto; grid-area: 1 / 2 / -1; display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto; align-self: stretch;
+      min-height: 0; max-height: none; overflow: hidden;
+      .ios-seg { height: 50px; border-radius: 15px; background: var(--surface-2); }
+      .ios-seg::before { border-radius: 12px; background: var(--action); box-shadow: none; }
+      .ios-seg__opt { padding: 0 3px; border-radius: 12px; font-size: 13px; }
+      .ios-seg__opt[aria-selected=true] { color: white; }
+      .ios-seg__opt:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+    }
+    > .ios-banner[role=alert] { grid-area: 5 / 1; }
+  }
+}

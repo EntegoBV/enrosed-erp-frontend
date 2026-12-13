@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { PHONE_MEDIA } from './desktop-viewport';
 import { watchWindow } from './duo-canvas';
 import { navRailFor, stripSide, type RailSide, type SafeInsets } from './rail-position';
@@ -11,6 +12,10 @@ export { navRailFor, stripSide, STRIP_MIN, STRIP_OTHER_MAX, type NavRail, type R
  * the layout viewport is no sideways screen; a landscape iPhone (568 and up) and the folded Duo sideways (594) are.
  */
 export const RAIL_LANDSCAPE_MEDIA = '(hover: none) and (min-width: 540px) and (max-width: 1023.98px) and (orientation: landscape) and (min-height: 340px)';
+
+// Keep additional destinations behind More when the two fixed navigation
+// buttons and a list's create button would otherwise clip the main tabs.
+export const compactDuoRail = signal(false);
 
 const PROBE_ATTR = 'data-safe-area-probe';
 const NO_INSETS: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -85,7 +90,10 @@ export function installNavRail(doc: Document): () => void {
     // Keep portrait stable when the keyboard shrinks the viewport. The canvas
     // controls the open Duo pose even if the height drops below the media query.
     const pose = root.dataset['duoOpen'];
-    const rail = navRailFor(phone.matches, landscape.matches && pose !== 'up', readSafeInsets(doc), pose === 'side');
+    const safe = readSafeInsets(doc);
+    const rail = navRailFor(phone.matches, landscape.matches && pose !== 'up', safe, pose === 'side');
+    const start = rail.strip === 'right' ? Math.max(212, view.innerHeight * .32) : safe.top + 10;
+    compactDuoRail.set(pose === 'side' && view.innerHeight - start - Math.max(16, safe.bottom) < 510);
     setData(root, 'sideStrip', rail.strip);
     // Folded, some browsers keep the hardware strip outside the viewport.
     // Use a narrow icon rail inside the web canvas when that strip is unavailable.

@@ -1,0 +1,48 @@
+@use '../duo';
+
+/* Two fixed targets, independent of the length and scroll position of a
+   document's commands. The clock and connectivity cluster own the top of
+   the hardware strip. An in-page rail has no such exclusion. */
+@media screen {
+  #{duo.$side}:not([data-host]) {
+    --duo-nav-top: calc(var(--safe-t) + 10px);
+    &[data-side-strip='right'] { --duo-nav-top: max(212px, 32dvh, var(--safe-t)); }
+    &[data-nav-rail] .shell:has(> .duo-navigation) {
+      --duo-tools-top: calc(var(--duo-nav-top) + 112px);
+      .duo-navigation {
+        position: fixed; top: var(--duo-nav-top); right: var(--rail-x); z-index: 45;
+        width: var(--rail-w); display: grid; align-items: center; padding: 3px;
+        border: 1px solid var(--glass-edge); border-radius: 28px;
+        background: var(--glass-sheen), var(--surface); box-shadow: var(--glass-highlight), var(--sh-1);
+        button, a {
+          display: flex; flex-direction: column; justify-content: center; align-items: center;
+          gap: 3px; height: 48px; color: var(--ink); background: transparent;
+          padding: 0; border: 0; border-radius: 22px; cursor: pointer; touch-action: manipulation;
+          font: 610 10.5px/1.1 var(--font); text-decoration: none;
+          &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+          &:active { color: var(--rose-dark); background: var(--rose-soft); }
+        }
+      }
+      :is(.appbar, .ios-nav) [data-rail-action='back']:not(app-sheet *, .overlay *) { display: none; }
+      > .duo-navigation + .tabbar {
+        top: var(--duo-tools-top); bottom: auto; transition: none;
+        --rail-bottom: calc(max(16px, var(--safe-b)) + 8px);
+        --rail-room: calc(100dvh - var(--duo-tools-top) - var(--rail-bottom) - var(--rail-accessory) - var(--product-tools, 0px));
+        --rail-cell: clamp(44px, calc((var(--rail-room) - 10px) / var(--duo-destinations, 7)), 55px);
+        &:not(:has(.tabbar__extra)) { --duo-destinations: 4; }
+        max-height: max(54px, calc(10px + round(down, var(--rail-room) - 10px, var(--rail-cell))));
+      }
+      app-sales-editor.sales-wide { --step-top: var(--duo-tools-top); }
+    }
+
+    /* Editors without main tabs also need room for the pair. */
+    &:not([data-side-strip='right']) .shell:has(> .duo-navigation) {
+      .mpo-phone--edit.mpo-workspace { margin-right: var(--rail-lane); }
+    }
+    &[data-side-strip='left'] .shell:has(> .duo-navigation) {
+      .duo-navigation { right: 5px; }
+      > .tabbar { top: var(--rail-head); }
+      > .main { padding-right: var(--rail-lane); }
+    }
+  }
+}

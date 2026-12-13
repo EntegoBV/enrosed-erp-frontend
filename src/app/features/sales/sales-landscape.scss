@@ -44,7 +44,11 @@ app-sales-view .sales-summary { display: contents; }
       .agreement li { grid-template-columns: 22px minmax(0, 1fr); gap: 6px; }
       .agreement li strong { grid-column: 2; text-align: left; }
     }
-    .sales-section-nav { margin-top: 10px; }
+    .sales-section-nav {
+      margin-top: 10px; background: var(--surface-2);
+      &::before { background: var(--bg); }
+      .workflow-nav__active { color: white; background: var(--action); }
+    }
     .products-card .section-card__head { flex-wrap: wrap; gap: 8px; }
   }
 }
@@ -187,6 +191,23 @@ app-sales-view .sales-summary { display: contents; }
     --step-width: var(--rail-w, 68px);
     --step-right: var(--rail-x);
     --step-reserve: 0px;
-    --step-top: var(--rail-head, max(200px, 30svh, var(--safe-t)));
+    --step-top: var(--duo-tools-top, var(--rail-head));
+  }
+}
+
+@media screen {
+  :root[data-duo-open='side']:not([data-host]) app-sales-view .sales-view-page {
+    :is(#sales-products, #sales-delivery, #sales-control, #sales-status) {
+      scroll-margin-top: calc(var(--sales-nav-h, 68px) + var(--safe-t) + 8px);
+    }
+  }
+}
+
+/* When Safari keeps the physical strip outside its viewport, the editor
+   toolbar must leave the same lane as the steps and the fixed Back button. */
+@media screen {
+  :root[data-duo-open='side']:not([data-host], [data-side-strip='right']) .shell:has(> .duo-navigation) app-sales-editor {
+    .appbar { margin-right: var(--rail-lane); }
+    .appbar::before { right: 0; }
   }
 }
