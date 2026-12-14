@@ -38,7 +38,7 @@ export const MAIL_SYMBOLS = {
 const MAIL_TABS: readonly { id: MailSection; label: string; symbol: string; url: string }[] = [
   { id: 'inbox', label: 'Chats', symbol: MAIL_SYMBOLS.chats, url: '/mail' },
   { id: 'relations', label: 'Relaties', symbol: MAIL_SYMBOLS.relations, url: '/mail/relaties' },
-  { id: 'tasks', label: 'Opvolgen', symbol: MAIL_SYMBOLS.tasks, url: '/mail/opvolgen' },
+  { id: 'tasks', label: 'Agenda', symbol: 'calendar', url: '/mail/agenda' },
   { id: 'pipeline', label: 'Offertes', symbol: MAIL_SYMBOLS.quotes, url: '/mail/offertes' },
 ];
 

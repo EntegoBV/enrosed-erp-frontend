@@ -110,7 +110,7 @@ export class MailApp {
   /** Where in the app the address stands: the chats, the relations, Opvolgen, Offertes or the settings. */
   readonly section = computed<'inbox' | 'relations' | 'tasks' | 'pipeline' | 'settings'>(() => {
     const path = this.url().split(/[?#]/)[0];
-    return path.startsWith('/mail/instellingen') ? 'settings' : path.startsWith('/mail/relaties') ? 'relations' : path.startsWith('/mail/opvolgen') ? 'tasks'
+    return path.startsWith('/mail/instellingen') ? 'settings' : path.startsWith('/mail/relaties') ? 'relations' : (path.startsWith('/mail/opvolgen') || path.startsWith('/mail/agenda')) ? 'tasks'
       : path.startsWith('/mail/offertes') ? 'pipeline' : 'inbox';
   });
   /**

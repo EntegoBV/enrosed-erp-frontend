@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /** The mail app's glyphs (web-architecture 3.7). */
 export type MailIconName =
-  | 'chats' | 'relations' | 'tasks' | 'quotes' | 'settings' | 'erp' | 'compose' | 'search' | 'filter' | 'more' | 'back' | 'forward'
+  | 'calendar' | 'chats' | 'relations' | 'tasks' | 'quotes' | 'settings' | 'erp' | 'compose' | 'search' | 'filter' | 'more' | 'back' | 'forward'
   | 'up' | 'down' | 'close' | 'check' | 'restore' | 'tick' | 'clock' | 'alert' | 'warn' | 'plus' | 'send' | 'sparkle' | 'globe' | 'clip'
   | 'file' | 'pdf' | 'image' | 'download' | 'reply' | 'forward-mail' | 'copy' | 'star' | 'star-fill' | 'bell' | 'mail' | 'link'
   | 'next-unread' | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin' | 'share';
@@ -13,6 +13,7 @@ export type MailIconName =
  * `fill` marks the one glyph that is filled.
  */
 const GLYPHS: Readonly<Record<MailIconName, { d: string; box?: number; fill?: boolean }>> = {
+  calendar: { d: 'M6 4h12a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM8 2v4m8-4v4M3 9h18M8 13h1m3 0h1m3 0h.2M8 17h1m3 0h1' },
   chats: { d: 'M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-8l-4.5 3.5V17H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5Z' },
   relations: { d: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.7 3.5 5.6' },
   tasks: { d: 'M4 6.5l1.8 1.8L9 5M4 12.5l1.8 1.8L9 11M4 18.5l1.8 1.8L9 17M12.5 7h8M12.5 13h8M12.5 19h8' },

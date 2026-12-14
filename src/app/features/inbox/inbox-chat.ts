@@ -1390,6 +1390,7 @@ export class InboxChat {
       });
     }
     const work: MailMenuItem[] = [];
+    if (this.canNote() && this.detail()?.messages.length) work.push({id:'agenda',label:'In agenda plannen',iconName:'calendar'});
     if (this.canNote()) work.push({ id: 'note', label: 'Notitie toevoegen', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'task' });
     if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate || this.showDutch())) {
       work.push({
@@ -1455,6 +1456,7 @@ export class InboxChat {
     else if (id === 'translate:now') this.translateNow();
     else if (id === 'translate:auto' || id === 'auto') void this.setAutoTranslate(!detail.autoTranslate);
     else if (id === 'note') this.addNote();
+    else if (id === 'agenda') this.planMail();
     else if (id === 'task') this.addTask();
     else if (id === 'summary' || id.startsWith('ai:')) this.assistantAction(id);
     else if (id === 'card') this.openCard();
@@ -1836,6 +1838,15 @@ export class InboxChat {
     if (note.mine) this.noteSheet.set({ note });
   }
 
+  planMail(mail?:ChatMessage):void {
+    const source=mail ?? this.detail()?.messages.at(-1);
+    if(!source || !this.canNote())return;
+    const title=source.subject || '';
+    const words=source.ownText || source.bodyText || source.snippet || '';
+    // Navigation info is transient. Never put message text in a URL or browser history.
+    void this.router.navigate(['/mail/agenda'],{info:{mailPlan:{title,text:[title,words].join('\\n').trim().slice(0,3800)}}});
+  }
+
   /** Freeze the chosen conversation before the editor opens. A newer mail or a draft on a different topic must not retarget a task. */
   addTask(mail?: ChatMessage, suggestion?: MailSuggestion, context?: { threadId: number; summary: string }): void {
     const detail = this.detail();
@@ -2096,7 +2107,8 @@ export class InboxChat {
     const only: MailMenuItem | null = this.onlyThread() ? null : { id: 'only', label: 'Toon alleen dit onderwerp', iconName: 'filter' };
     const sender = mail.direction === 'IN' ? this.senderActions() : [];
     if (sender.length) sender[0].divider = true;
-    const entries = touch ? [copyMail, assistant, translate, full, only] : [reply, forward, copyMail, assistant, translate, full, task, only];
+    const agenda: MailMenuItem | null = this.canNote() ? {id:'agenda',label:'In agenda plannen',iconName:'calendar'} : null;
+    const entries = touch ? [copyMail, agenda, assistant, translate, full, only] : [reply, forward, copyMail, assistant, translate, full, task, agenda, only];
     return {
       tray: touch ? [reply, forward, task].filter((entry): entry is MailMenuItem => !!entry) : [],
       items: [...entries.filter((entry): entry is MailMenuItem => !!entry), ...sender],
@@ -2136,6 +2148,7 @@ export class InboxChat {
     else if (id === 'original') this.showOriginal(mail);
     else if (id === 'full') this.openReader(mail);
     else if (id === 'forward') this.forward(mail);
+    else if (id === 'agenda') this.planMail(mail);
     else if (id === 'task') this.addTask(mail);
     else if (id === 'only') void this.showOnly(mail);
   }

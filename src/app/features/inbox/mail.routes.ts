@@ -29,6 +29,7 @@ export const MAIL_ROUTES: Routes = [
     loadComponent: () => import('./mail-app').then(m => m.MailApp),
     children: [
       { path: 'instellingen', title: 'Instellingen', loadComponent: () => import('./mail-settings').then((m) => m.MailSettings) },
+      { path: 'agenda', title: 'Agenda', loadComponent: () => import('./agenda/mail-agenda').then((m) => m.MailAgenda) },
       { path: 'opvolgen', title: 'Opvolgen', loadComponent: () => import('./crm-tasks').then((m) => m.CrmTasks) },
       { path: 'offertes', title: 'Offertes', loadComponent: () => import('./crm-pipeline').then((m) => m.CrmPipelinePage) },
       /* The screen was called Pijplijn until round 7 (Emre: "een raar woord"); its old address still lands on it. */

@@ -229,7 +229,7 @@ export class MailStore {
   }
 
   /**
-   * The places of the app, in the navigation's order: Chats, Relaties, Opvolgen, Offertes, then Instellingen (the
+   * The places of the app, in the navigation's order: Chats, Relaties, Agenda, Offertes, then Instellingen (the
    * rail's foot; without a rail it is a row of the Chats header's menu).
    */
   places(): MailPlace[] {
@@ -238,7 +238,7 @@ export class MailStore {
     return [
       { id: 'inbox', label: 'Chats', icon: 'chats', link: '/mail', badge: count(info?.unreadChats), warn: false },
       { id: 'relations', label: 'Relaties', icon: 'relations', link: '/mail/relaties', badge: null, warn: false },
-      { id: 'tasks', label: 'Opvolgen', icon: 'tasks', link: '/mail/opvolgen', badge: count(info?.tasksDue), warn: false },
+      { id: 'tasks', label: 'Agenda', icon: 'calendar', link: '/mail/agenda', badge: count(info?.tasksDue), warn: false },
       { id: 'pipeline', label: 'Offertes', icon: 'quotes', link: '/mail/offertes', badge: null, warn: false },
       { id: 'settings', label: 'Instellingen', icon: 'settings', link: '/mail/instellingen', badge: null, warn: (info?.needsReconnect ?? 0) > 0 },
     ];
