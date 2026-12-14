@@ -1,5 +1,5 @@
 import { SplitHandle } from '../../../shared/split-handle';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, untracked, viewChild } from '@angular/core';
 import { MailLayout, type MailFront } from '../mail-layout';
 
 /** A drag from this close to the frame's left edge is the back gesture (one pane, the home-screen app). */
@@ -46,8 +46,10 @@ const MOVE_MS = 340;
     '[class.has-edge]': 'edge()',
   },
   template: `
-    @if (layout.panes() === 2 && span() === 'split' && layout.pointer() && !layout.hosted && !layout.state().startsWith('duo')) {
-      <app-split-handle side="left" [minimum]="312" [reserve]="drawer() && layout.drawer() === 'beside' ? 824 : 430" label="Breedte berichtenlijst" storage="mail" />
+    @if (layout.panes() === 2 && span() === 'split' && !layout.hosted && (layout.pointer() || layout.openDuo())) {
+      <app-split-handle side="left" [minimum]="layout.openDuo() ? 270 : 312"
+        [reserve]="layout.openDuo() ? 324 : drawer() && layout.drawer() === 'beside' ? 824 : 430"
+        label="Breedte berichtenlijst" measuredPane=".mf-list" [storage]="layout.openDuo() ? '' : 'mail'" />
     }
     <section class="mf-list" [attr.inert]="listHidden() ? '' : null" [attr.aria-hidden]="listHidden() ? 'true' : null"><ng-content select="[mfList]" /></section>
     <section class="mf-main" [attr.inert]="mainHidden() ? '' : null" [attr.aria-hidden]="mainHidden() ? 'true' : null"><ng-content select="[mfMain]" /></section>
@@ -57,6 +59,7 @@ const MOVE_MS = 340;
 export class MailFrame {
   readonly open = input.required<'list' | 'main'>();
   readonly drawer = input(false);
+  readonly separator = viewChild(SplitHandle);
   readonly span = input<'split' | 'full'>('split');
   readonly root = input(true);
   readonly back = output<void>();

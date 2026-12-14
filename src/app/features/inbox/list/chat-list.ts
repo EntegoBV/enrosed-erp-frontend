@@ -743,6 +743,7 @@ export class ChatList {
 
   toggleSplit(): void {
     this.equalPanes.update(even => !even);
+    afterNextRender(() => this.place().inboxFrame()?.separator()?.reset(),{injector:this.injector});
   }
 
   /* ------------------------------------------------------------ view-models (6.2) */

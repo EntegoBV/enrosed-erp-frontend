@@ -32,11 +32,11 @@ app-mail-app[data-layout='duo-side'] {
   --mf-rail-w: var(--em-sz-rail-narrow);
   --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l));
   --mf-list-guard: var(--em-sz-duo-hinge-guard);
-  &:has(app-mail-chat-list:where(.ml-reading)) {
+  &:has(app-mail-chat-list) {
     --mf-list-w: clamp(302px, (100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .35, 322px);
     --mf-list-guard: 0px;
   }
-  &:has(app-mail-chat-list:where(.ml-even)) {
+  &:has(app-mail-chat-list.ml-even) {
     --mf-list-w: calc((100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .5);
   }
   &:has(app-mail-chat-list:not(.ml-lookup) [data-page-search]:focus) {
@@ -44,7 +44,7 @@ app-mail-app[data-layout='duo-side'] {
   }
   /* A reported physical division takes precedence in every state. Keep the gap empty. */
   @media (horizontal-viewport-segments: 2) {
-    &:has(app-mail-chat-list) {
+    &:has(app-mail-chat-list), &:has(app-mail-chat-list.ml-even) {
       --mf-left-edge: env(viewport-segment-right 0 0, var(--hinge-x));
       --mf-right-edge: env(viewport-segment-left 1 0, var(--hinge-x));
       --mf-list-w: calc(var(--mf-left-edge) - var(--mf-rail-w) - var(--safe-l));
@@ -230,3 +230,19 @@ app-mail-app[data-hosted][data-panes='2'] :is(.ml-head, .mt-head) :is(button, a)
   app-mail-frame:is(.is-moving, .is-dragging, .is-releasing) .mf-actions { visibility: hidden; }
   &:has(app-mail-frame > :not([inert]) .mf-head .mf-actions) app-mail-overlays { left: var(--safe-l); right: var(--safe-r); }
 }
+
+
+/* A narrow default on continuous displays. The document columns remain
+   fixed on either side of a real gap between hardware screens. */
+app-mail-app:is([data-layout=desk-wide],[data-layout=desk],[data-layout=laptop]):has(app-mail-chat-list) {
+  --mf-list-w:clamp(318px,24vw,368px);
+}
+:root app-mail-app app-mail-frame[data-layout^=duo] > app-split-handle.leading,
+:root app-mail-app app-chat-composer > app-split-handle.leading {
+  width:20px;left:calc(var(--mf-list-w) - 10px);z-index:5;
+  &::before { width:4px;height:50px;left:8px;top:calc(50% - 25px);background:var(--em-c-muted);opacity:.62; }
+  &:is(.dragging,:focus-visible)::before { height:76px;top:calc(50% - 38px);background:var(--em-c-accent-deep);opacity:1; }
+  @media (horizontal-viewport-segments:2) {display:none;}
+}
+app-mail-app app-mail-frame:has(> app-split-handle.dragging) { transition:none;user-select:none;-webkit-user-select:none; }
+app-mail-app:has(.ml-lookup,.mc.is-writer) app-mail-frame > app-split-handle { visibility:hidden; }
