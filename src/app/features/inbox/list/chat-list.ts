@@ -15,6 +15,7 @@ import { ChatCache } from '../data/chat-cache';
 import { ChatDrafts } from '../data/chat-drafts';
 import { MailOutbox } from '../data/mail-outbox';
 import type { InboxPage } from '../inbox-page';
+import type { Category } from './mail-priority';
 import { MailLayout } from '../mail-layout';
 import { MailStore } from '../mail-store';
 import { MailIcon } from '../ui/mail-icon';
@@ -490,10 +491,15 @@ export class ChatRows {
   host: {
     '[class.ml-reading]': 'duoChat() !== null',
     '[class.ml-even]': 'duoChat() !== null && equalPanes()',
+    '[class.ml-lookup]': 'lookup()',
+    '[attr.role]': "lookup() ? 'dialog' : null",
+    '[attr.aria-modal]': "lookup() ? 'true' : null",
+    '[attr.aria-label]': "lookup() ? 'Zoeken in Mail' : null",
+    '(keydown)': 'lookupKey($event)',
   },
   imports: [HybridActions, NgTemplateOutlet, RouterLink, LoadError, MailIcon, ChatRows, SearchPanel],
   templateUrl: './chat-list.html',
-  styleUrl: './list.scss',
+  styleUrls: ['./list.scss', './lookup.scss'],
 })
 export class ChatList {
   readonly place = input.required<InboxPage>();
@@ -712,8 +718,15 @@ export class ChatList {
 
   /** The touch list's large title has scrolled under the button row: that row shows the title, on glass. */
   readonly collapsed = signal(false);
-  /** Touch: the search field takes the button row's place. */
+  /** Keep the existing scroller, previews, filters and active result across rotations. */
   readonly searchOpen = signal(false);
+  readonly lookup = computed(() => this.searchOpen() && !this.layout.hosted);
+  private readonly finderButton = viewChild<ElementRef<HTMLButtonElement>>('finderButton');
+  private readonly lookupRoot = inject<ElementRef<HTMLElement>>(ElementRef);
+  private previousLookup: { text:string; notices:boolean } | undefined;
+  private beforeSearch = 0;
+  private startingCategory: Category | null = null;
+  private restoreScroll: number | null = null;
   readonly persistentSearch = computed(() => !this.layout.hosted && !this.desktop.active() && this.layout.state() !== 'compact');
 
   scrollToStart(): void {
@@ -807,7 +820,17 @@ export class ChatList {
     const env = this.env();
     return this.noticeViews.map(this.place().visibleNotices(), { ...env, notices: true, stamp: `${env.stamp}|n` }, this.overlay());
   }, { equal: sameViews });
-  /** "Berichten" while searching: one row per chat, the newest hit's words marked. */
+  /** Contact matches and individual mail matches have distinct destinations. */
+  readonly lookupPeople = computed(() => {
+    const term = this.place().foundWords().trim().toLocaleLowerCase();
+    return this.place().results().filter(row => !term || [row.name, row.counterpartEmail, row.counterpartName]
+      .some(value => value?.toLocaleLowerCase().includes(term)));
+  });
+  lookupLink(key:ChatKey): string {
+    return this.hrefBase() + 'chat=' + encodeURIComponent(key);
+  }
+
+  /** One link per matching message in the finder. */
   readonly hitRows = computed(() => {
     const place = this.place();
     this.stamp();
@@ -815,7 +838,7 @@ export class ChatList {
     const direction = this.find.direction();
     const hits = direction ? place.visibleHits().filter((hit) => hit.direction === direction) : place.visibleHits();
     return hitViews(hits, place.foundWords(), untracked(() => this.store.now()), place.beside() ? place.chatKey() : null, this.hrefBase(), this.me(),
-      this.signatures());
+      this.signatures(),this.lookup());
   });
 
   /** The Meldingen row's line: the newest sender and subject, else what Meldingen holds. */
@@ -878,7 +901,15 @@ export class ChatList {
   private moreObserver: IntersectionObserver | null = null;
 
   constructor() {
-    // Let the outer navigation host the controls so the header keeps its full search width.
+    // A one-pane navigation or an outside shortcut must also release the modal.
+    effect(() => {
+      if (!this.lookup()) return;
+      const place = this.place();
+      if ((!place.beside() && place.chatKey()) || this.layout.readingMode() || this.select.on()) {
+        untracked(() => this.closeSearch(false));
+      }
+    });
+    // The outer navigation owns the trailing controls on a folded Duo.
     effect(onCleanup => {
       const notices = this.place().automatic();
       const tools = notices ? this.noticeTools() : this.inboxTools();
@@ -1036,6 +1067,7 @@ export class ChatList {
   /** The rows are in (a reload answered): a split that started with a chat open shows its row; the sentinel is looked at anew. */
   loaded(): void {
     afterNextRender(() => {
+      this.restorePosition();
       if (this.revealPending && this.revealOpenRow()) this.revealPending = false;
       const sentinel = this.more()?.nativeElement;
       if (!sentinel || !this.moreObserver) return;
@@ -1070,33 +1102,79 @@ export class ChatList {
     return row === this.keyRow;
   }
 
-  /** The search field takes the cursor (/ on a desk; touch: the search takes the button row's place first). */
+  /** WebKit needs the mounted input and focus in the same tap handler. */
   focusSearch(): void {
-    if (!this.desktop.active() && !this.persistentSearch() && !(this.layout.hosted && !this.place().beside())) this.searchOpen.set(true);
-    afterNextRender(() => {
-      const field = this.searchField()?.nativeElement;
-      field?.focus();
-      field?.select();
-    }, { injector: this.injector });
+    this.openSearch();
+    this.searchField()?.nativeElement.select();
   }
 
   openSearch(): void {
-    this.searchOpen.set(true);
-    // WebKit needs the mounted input and focus in the same tap handler.
+    if (this.lookup()) {
+      this.searchField()?.nativeElement.focus({preventScroll:true});
+      return;
+    }
+    const place = this.place();
+    this.beforeSearch = this.scroller()?.nativeElement.scrollTop ?? 0;
+    this.startingCategory = place.category();
+    this.restoreScroll = null;
+    if (!this.layout.hosted || place.beside()) this.searchOpen.set(true);
+    if (this.lookup() && !place.query() && !this.find.narrowed() &&
+        this.previousLookup?.notices === place.automatic() && this.previousLookup.text) {
+      place.search(this.previousLookup.text);
+    }
     this.changes.detectChanges();
-    this.searchField()?.nativeElement.focus({ preventScroll: true });
+    this.scrollToStart();
+    this.searchField()?.nativeElement.focus({preventScroll:true});
   }
 
-  closeSearch(): void {
+  private restorePosition(): void {
+    if (this.restoreScroll === null || this.lookup() || this.place().loading()) return;
+    const scroller = this.scroller()?.nativeElement;
+    if (!scroller) return;
+    scroller.scrollTop = this.restoreScroll;
+    this.restoreScroll = null;
+  }
+
+  closeSearch(returnFocus = true): void {
+    const place = this.place();
+    const modal = this.lookup();
+    if (modal) {
+      this.previousLookup = {text:place.query(),notices:place.automatic()};
+      this.restoreScroll = this.beforeSearch;
+    }
     this.searchOpen.set(false);
-    if (this.place().query()) this.place().search('');
-    else this.find.reset();
+    this.walk(null);
+    place.finishSearch();
+    if (!modal) return;
+    if (this.previousLookup?.notices === place.automatic()) place.category.set(this.startingCategory);
+    this.startingCategory = null;
+    afterNextRender(() => {
+      if (!place.loading() && !place.searching()) this.restorePosition();
+      if (returnFocus) this.finderButton()?.nativeElement.focus({preventScroll:true});
+    },{injector:this.injector});
+  }
+
+  lookupKey(event:KeyboardEvent): void {
+    if (!this.lookup() || event.defaultPrevented || event.isComposing || this.mailOverlay.anyOpen()) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeSearch();
+    } else if (event.key === 'Tab') {
+      const nodes = [...this.lookupRoot.nativeElement.querySelectorAll<HTMLElement>(
+        'input:not(:disabled),button:not(:disabled),a[href],[tabindex="0"]'
+      )].filter(element => element.tabIndex >= 0 && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
+      const first = nodes[0], last = nodes.at(-1);
+      if (first && last && (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({preventScroll:true});
+      }
+    }
   }
 
   /**
    * Keys in the search field: ↓ and ↑ walk every group of the results (rows, In Meldingen, Berichten) while the cursor
-   * stays in the field; Enter opens the walked row (a found mail at that mail), else puts the keyboard away; Esc clears
-   * the words, a second Esc leaves the field.
+   * stays in the field; Enter opens the selected result, Escape closes the search window.
    */
   searchKey(event: KeyboardEvent): void {
     if (event.isComposing) return;
@@ -1120,9 +1198,9 @@ export class ChatList {
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      if (this.place().query()) this.place().search('');
+      if (this.searchOpen()) this.closeSearch();
+      else if (this.place().query()) this.place().search('');
       else (event.target as HTMLElement).blur();
-      if (!this.desktop.active()) this.closeSearch();
     }
   }
 

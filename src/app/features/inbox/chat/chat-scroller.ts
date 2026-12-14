@@ -88,6 +88,8 @@ export class ChatScroller {
   private readonly widthListeners: (() => void)[] = [];
   private scrolling: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
+  private gestureStart: number | null = null;
+  private lastGesture = 0;
 
   constructor(parts: ScrollerParts) {
     this.parts = parts;
@@ -95,6 +97,8 @@ export class ChatScroller {
     this.box = parts.box;
     this.thread = parts.thread;
     this.box.addEventListener('scroll', this.onScroll, { passive: true });
+    this.box.addEventListener('touchstart', this.touchContact, { passive: true });
+    this.box.addEventListener('wheel', this.wheelContact, { passive: true });
     this.observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => this.resized(entries));
     /* Border boxes: a row whose padding changes (the bottom inset) is a change of the row. The pane stands for the box (the
        box fills it): a bottom padding taller than the box (the old --mc-h right after a keyboard came up over a short
@@ -140,6 +144,7 @@ export class ChatScroller {
    * longer way is jumped first.
    */
   toNewest(smooth = false): void {
+    this.showContact();
     if (this.destroyed) return;
     if (smooth) {
       const far = this.fromBottom() - this.box.clientHeight;
@@ -156,6 +161,7 @@ export class ChatScroller {
    * what is visible between header and row, 'third' one third down from the header's line.
    */
   reveal(element: Element, block: 'start' | 'center' | 'third'): void {
+    this.showContact();
     if (this.destroyed || !element.isConnected) return;
     const rect = element.getBoundingClientRect();
     const top = this.headLine() + HEAD_GAP;
@@ -210,6 +216,8 @@ export class ChatScroller {
   destroy(): void {
     this.destroyed = true;
     this.box.removeEventListener('scroll', this.onScroll);
+    this.box.removeEventListener('touchstart', this.touchContact);
+    this.box.removeEventListener('wheel', this.wheelContact);
     this.observer?.disconnect();
     clearTimeout(this.scrolling);
     cancelAnimationFrame(this.heldFrame);
@@ -218,6 +226,44 @@ export class ChatScroller {
   }
 
   /* ------------------------------------------------------------ inside */
+
+  /** Only deliberate vertical reading gestures can tuck away the contact.
+   * Keep the header box mounted so the transcript, reply and search do not jump. */
+  showContact(): void {
+    this.gestureStart = null;
+    this.pane.removeAttribute('data-contact-hidden');
+  }
+
+  private readonly touchContact = (): void => {
+    if (this.pane.closest('.mail--desk, [data-hosted]')) return;
+    this.lastGesture = performance.now();
+    this.gestureStart = this.thread.getBoundingClientRect().top;
+  };
+
+  private readonly wheelContact = (event: WheelEvent): void => {
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    if (this.gestureStart === null || performance.now() - this.lastGesture > 260) this.touchContact();
+    else this.lastGesture = performance.now();
+  };
+
+  private readingGesture(): void {
+    if (this.gestureStart === null) return;
+    const top = this.thread.getBoundingClientRect().top;
+    if (performance.now() - this.lastGesture > 1600 || this.pane.matches('.has-quiet, :has(.mt-find, .is-writer)')) {
+      this.gestureStart = null;
+      return;
+    }
+    this.lastGesture = performance.now();
+    const hidden = this.pane.hasAttribute('data-contact-hidden');
+    const delta = this.gestureStart - top;
+    const nearStart = top >= this.headLine() - 3;
+    if (nearStart || (hidden ? delta < -12 : delta > 30)) {
+      this.pane.toggleAttribute('data-contact-hidden', !nearStart && !hidden);
+      this.gestureStart = top;
+    } else {
+      this.gestureStart = hidden ? Math.min(top, this.gestureStart) : Math.max(top, this.gestureStart);
+    }
+  }
 
   private readonly onScroll = (): void => {
     if (this.destroyed) return;
@@ -228,6 +274,7 @@ export class ChatScroller {
        scroll of the round before): the records would then be taken from a place nobody put the reader in. The round
        that is due takes them, after it put the reader back. */
     if (this.pendingRound()) return;
+    this.readingGesture();
     this.mark();
   };
 
@@ -274,6 +321,8 @@ export class ChatScroller {
        first item in sight, through every round of the change. A new height alone (a keyboard, a browser bar, with the
        header that goes with a keyboard in compact) keeps the distance to the end, as WhatsApp does. */
     const now = performance.now();
+    if (turned || headed) this.showContact();
+    if (grew || taller || barred) this.gestureStart = null;
     if (turned || (headed && !taller)) this.turnUntil = now + TURN_MS;
     if (now < this.turnUntil) grew = true;
     const keep = this.held ?? (this.isPinned ? null : this.anchor);

@@ -1,0 +1,197 @@
+/* A single search surface at every width, with room for file names, senders
+   and highlighted matches. Keep the keyboard in the current visual viewport. */
+:root app-mail-app:not([data-hosted]) {
+  .ml-head .ml-find {
+    flex:none; margin-inline-start:auto; color:var(--em-c-ink);
+    &:focus-visible { outline:2px solid currentColor;outline-offset:-3px; }
+  }
+  .ml-head.ml-head--fixed.ml-head--folded .ml-head__row > .ml-find:last-child {
+    background:transparent;color:var(--em-c-ink);
+  }
+  .ml-head.ml-head--fixed.ml-head--folded .ml-head__title { flex:auto;max-width:none; }
+  .ml-head.ml-head--fixed.ml-head--folded .ml-head__row { min-height:44px; }
+  app-mail-frame:has(.ml-lookup) {
+    z-index:9;
+    > .mf-list:has(.ml-lookup) {
+      position:fixed;inset:var(--mf-vvt,0px) 0 auto;height:var(--mf-vvh,100dvh);
+      align-items:center;justify-content:center;z-index:10;
+      background:transparent;border:none;
+      padding:max(10px,var(--safe-t)) max(8px,var(--safe-r)) max(10px,var(--safe-b)) max(8px,var(--safe-l));
+    }
+  }
+  &:has(.ml-lookup) :is(.mf-main,app-mail-nav,.mf-drawer) { pointer-events:none;interactivity:inert; }
+  &:has(.ml-lookup) .ml-stripacts { visibility:hidden; }
+  &.is-kb .mf-list:has(.ml-lookup) { padding-block:6px; }
+  .ml-shade {
+    position:fixed;inset:0;z-index:0;background:rgb(0 0 0 / .34);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  }
+  app-mail-chat-list.ml-lookup {
+    --lookup-pane:color-mix(in srgb,var(--em-c-surface) 94%,transparent);
+    --ml-foot:8px;
+    min-height:0;width:min(740px,100%);height:min(740px,100%);
+    display:flex;flex-direction:column;isolation:isolate;
+    > .ml-head, > .ml-scroll {
+      z-index:1;position:relative;inset:auto;min-width:0;width:100%;margin:0;
+      background:var(--lookup-pane);border:1px solid var(--em-c-hairline);
+    }
+    > .ml-head {
+      padding:5px 8px 0; border-bottom:0;border-radius:26px 26px 0 0;
+      &::before { content:none; }
+      > .ml-lookup-row { display:flex;align-items:center;width:100%;height:auto;min-height:48px;gap:4px;padding:0; }
+      .ml-search {
+        flex:1;min-width:0;height:44px;margin:0;color:var(--em-c-ink);
+        background:transparent;border:0;outline:0;box-shadow:none;
+      }
+      .ml-search input { font:500 17px/1.3 var(--em-font);min-width:0; }
+      .ml-search__clear { width:42px;height:42px;margin:0;flex:none; }
+      .ml-search__clear::after { content:none; }
+      .ml-lookup-close {
+        flex:none;width:44px;height:44px;border-radius:50%;color:var(--em-c-ink);
+        background:radial-gradient(circle closest-side,color-mix(in srgb,var(--em-c-ink) 9%,transparent) 74%,transparent 77%);
+      }
+    }
+    > .ml-scroll {
+      border-top:0;border-radius:0 0 26px 26px;padding:0 0 8px;
+      scroll-padding-block:var(--em-sz-chip-row) 6px;
+      box-shadow:0 24px 36px #00000014;
+    }
+    .ml-chipbar { top:0; background:var(--em-c-surface);padding-bottom:5px; }
+    .ml-chips { -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+    .ml-chipbar .mu-chip { flex:none;min-height:34px; }
+    .ml-clear-search { order:10; }
+    .ml-row:not(.is-current),.sp-tile { background:transparent; }
+    .ml-group__head { font-size:14px;letter-spacing:0;text-transform:none; }
+    .ml-search-help { padding:38px 18px;font:500 15px/1.45 var(--em-font);color:var(--em-c-ink2);text-align:center; }
+    .ml-file-skeleton { height:104px; margin:14px 18px; }
+    .ml-row.is-walked { background:var(--em-c-accent-soft); }
+    @media (prefers-reduced-motion:no-preference) {
+      > .ml-head, > .ml-scroll { animation:mail-lookup-in .2s ease-out; }
+    }
+  }
+  &.mail--desk app-mail-chat-list.ml-lookup {
+    width:min(780px,100%);
+    > .ml-head {border-radius:16px 16px 0 0;}
+    > .ml-scroll {border-radius:0 0 16px 16px;}
+  }
+  @media (horizontal-viewport-segments:2) {
+    app-mail-frame > .mf-list:has(.ml-lookup) {
+      padding-inline-start:calc(env(viewport-segment-left 1 0,var(--hinge-x)) + 12px);
+    }
+  }
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+    app-mail-chat-list.ml-lookup { --lookup-pane:var(--em-c-surface); }
+    .ml-shade { -webkit-backdrop-filter:none;backdrop-filter:none; }
+  }
+}
+:root[data-appearance=dark] app-mail-app:not(.mail--desk) app-mail-chat-list.ml-lookup {
+  --lookup-pane:rgb(25 26 31 / .94);
+  .ml-chipbar { background:#191a1f; }
+}
+@keyframes mail-lookup-in { from { opacity:0; translate:0 7px; } }
+
+/* These counts have different scopes. The bell is unread mail. The other
+   two are loaded, visible chats matching a category. */
+app-mail-app .ml-places {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;
+  margin:4px 10px 8px;padding:3px;
+  background:color-mix(in srgb,var(--em-c-ink) 4%,var(--em-c-surface));
+  border:1px solid var(--em-c-hairline);border-radius:20px;
+  box-shadow:inset 0 1px 0 #fff1,0 2px 6px #00000005;
+  :is(a,button) {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    min-width:0;min-height:54px;padding:4px 0;border:0;border-radius:16px;cursor:pointer;
+    background:transparent;font:550 12px/1.2 var(--em-font);text-decoration:none;color:var(--em-c-ink);
+    > span { display:flex;align-items:center;gap:6px; }
+    b { font:600 14px/1.2 var(--em-font);font-variant-numeric:tabular-nums; }
+    .mi { width:19px;height:19px;flex:none; }
+    &:nth-child(2) .mi { color:light-dark(#5d59b0,#a7a7ff); }
+    &:last-child .mi { color:light-dark(#147970,#58ded0); }
+    &:hover,&[aria-pressed=true] { background:color-mix(in srgb,var(--em-c-ink) 9%,transparent); }
+    &:focus-visible { outline:2px solid currentColor;outline-offset:-2px; }
+    @media (prefers-reduced-motion:no-preference) {
+      transition:transform .14s,background-color .19s;
+      &:active { transform:scale(.965); }
+    }
+  }
+}
+app-mail-app.mail--desk .ml-places {
+  background:transparent;border-radius:9px;margin:4px 10px 6px;gap:0;box-shadow:none;
+  :is(a,button) { border-radius:7px;min-height:44px;font-size:12px;gap:3px; }
+  .mi { width:16px;height:16px; }
+  b { font-size:12px; }
+}
+app-mail-app .ml-quick-glyph { display:none; }
+:root app-mail-app:not(.mail--desk,[data-hosted]) app-mail-chat-list:not(.ml-lookup) {
+  .ml-head.ml-head--fixed {
+    container-type:inline-size;
+    .ml-head__row { gap:6px; padding:6px 10px; height:auto;min-height:56px; }
+    .ml-head__title { text-align:left;padding-left:0;min-width:0;flex:auto; }
+    .ml-head__title:has(.ml-quick) {padding:0;}
+    .ml-quick { gap:8px; margin:0; padding:0; }
+    .ml-quick-glyph { display:block;padding:10px;flex:none;stroke-width:1.75;color:var(--em-c-accent-deep); }
+    .ml-quick > app-mail-icon {display:none;}
+    .ml-head__row > .mu-disc, .ml-quick-glyph {
+      width:44px;height:44px;border-radius:50%;border:1px solid var(--em-c-hairline-strong);flex:none;
+      background:linear-gradient(150deg,#ffffff10,transparent),color-mix(in srgb,var(--em-c-ink) 5%,var(--em-c-surface));
+      box-shadow:inset 0 1px #ffffff18,0 3px 8px #00000007;
+    }
+    .ml-head__row > .mu-disc { color:var(--em-c-ink);padding:0; }
+    .ml-head__row > .ml-inline-action[aria-haspopup=dialog] { color:var(--em-c-accent-deep); }
+    .ml-split { order:4; }
+    .ml-split span { display:none; }
+    .ml-split .mi { width:22px;height:22px; }
+    @container (max-width:342px) {
+      .ml-head__row:has(.ml-split) {gap:3px;padding-inline:5px;}
+      .ml-head__row:has(.ml-split) .ml-quick-glyph { width:42px;height:42px;padding:9px; }
+      .ml-quick {gap:5px;}
+    }
+    @container (max-width:296px) {
+      .ml-quick-glyph { display:none; }
+      .ml-head__row {gap:2px;padding-inline:4px;}
+    }
+  }
+  &.ml-reading .ml-places :is(a,button) {font-size:11px;}
+}
+:root app-mail-app:not([data-hosted]):has(.ml-lookup) app-mail-nav { visibility:hidden; }
+:root app-mail-app:not([data-hosted]) app-mail-chat-list.ml-lookup {
+  .ml-lookup-item {
+    display:flex;align-items:flex-start;gap:13px;
+    margin-inline:16px;padding:13px 5px;
+    color:var(--em-c-ink);text-decoration:none;border-bottom:1px solid var(--em-c-hairline);
+    app-mail-icon { color:var(--em-c-ink2);margin-top:3px;flex:none; }
+    > span { display:grid;min-width:0;flex:1;gap:3px; }
+    strong,span,small { overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
+    strong { font:600 16px/1.3 var(--em-font); }
+    small,time { font:400 14px/1.4 var(--em-font);color:var(--em-c-ink2); }
+    time { float:right;margin-left:8px;font-size:13px; }
+    &:hover,&.is-walked {background:var(--em-c-pressed);}
+    &:focus-visible {outline:2px solid currentColor;}
+  }
+  .ml-lookup-row .ml-search:focus-within { outline:none; }
+  .ml-lookup-row .ml-search:has(:focus-visible) { outline:1.5px solid var(--em-c-ink2);outline-offset:-2px; }
+  .ml-search:has(input:focus-visible) { outline-color:var(--em-c-ink2); }
+  .ml-chipbar {display:flex;align-items:center;}
+}
+
+/* The cover's seven touch targets stay on the original grid. The two
+   tools and destinations share the same glass as the open chat rail. */
+:root[data-duo-closed][data-side-strip=right] app-mail-app[data-layout=stack][data-front=list][data-tabs=show]:not(.mail--desk,[data-hosted],.is-kb):has(.mn__inbox-tools) {
+  app-mail-nav .mn {
+    isolation:isolate;
+    &::before,&::after {
+      display:block;position:relative;content:'';inset:auto;z-index:-1;
+      grid-column:1;align-self:stretch;width:min(64px,100% - 4px);height:auto;margin-block:3px;
+      background:color-mix(in srgb,var(--em-c-ink) 7%,transparent);
+      border:1px solid var(--em-c-hairline-strong);border-radius:29px;pointer-events:none;
+      -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    }
+    &::before {grid-row:1 / 3;}
+    &::after {grid-row:3 / -2;}
+    @media (max-height:651px) {
+      &::before {grid-row:1 / 2;}
+      &::after {grid-row:2 / -2;}
+    }
+    .mn__item.is-on {background:color-mix(in srgb,var(--em-c-ink) 9%,transparent);border-radius:22px;width:58px;}
+  }
+}

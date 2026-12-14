@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
@@ -119,6 +119,14 @@ export class CrmPipelinePage {
    * until about half the quotes stand there, the rest on the right page.
    */
   readonly quoteQuery = signal('');
+  readonly findingQuote = signal(false);
+  private readonly changes = inject(ChangeDetectorRef);
+  toggleQuoteSearch(field:HTMLInputElement): void {
+    this.findingQuote.update(value => !value);
+    if (!this.findingQuote()) { this.quoteQuery.set(''); return; }
+    this.changes.detectChanges();
+    field.focus({preventScroll:true});
+  }
   readonly quoteStage = signal('');
   readonly quoteOrder = signal('default');
   readonly filled = computed(() => {

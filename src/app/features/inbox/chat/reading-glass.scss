@@ -1,0 +1,135 @@
+/* A single uninterrupted reading surface below the system clock. Only the
+   contact fades out. Back, search, options and reply keep their hit areas. */
+:root app-mail-app:not(.mail--desk,[data-hosted]) {
+  --mail-reading:#fff;
+  --mail-writing:rgb(255 255 255 / .82);
+  --mail-control:rgb(240 240 246 / .72);
+  --mail-hairline:rgb(28 29 38 / .10);
+}
+:root[data-appearance=dark] app-mail-app:not(.mail--desk,[data-hosted]) {
+  --mail-reading:#000;
+  --mail-writing:rgb(30 30 33 / .79);
+  --mail-control:rgb(77 77 84 / .44);
+  --mail-hairline:rgb(255 255 255 / .13);
+}
+:root app-mail-app:not(.mail--desk,[data-hosted]) {
+  &:is([data-status=ground],[data-layout=duo-side]):has(.mf-chat .mt) {
+    background:var(--mail-reading);
+    .mf-chat { background:var(--mail-reading); }
+    &::after { background:var(--mail-reading);border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none; }
+  }
+  app-inbox-chat .mt {
+    background:var(--mail-reading);
+    --em-c-bubble-ours:color-mix(in srgb,var(--mail-reading) 90%,var(--em-c-ink));
+    --em-c-bubble-theirs:var(--mail-reading);
+    --em-sh-bubble:none;
+    .mt-head::before { content:none; }
+    /* A sibling of the scroller can sample the messages directly in Safari.
+       A filter nested inside the header's stacking context can only sample
+       the transparent header itself. */
+    &::after {
+      content:'';position:absolute;inset:0 0 auto;z-index:2;
+      height:calc(var(--mt-head-h) + var(--mt-quiet-h,0px) + 18px); pointer-events:none;
+      background:color-mix(in srgb,var(--mail-reading) 86%,transparent);
+      -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+      -webkit-mask-image:linear-gradient(#000 46%,#000d 60%,transparent);
+      mask-image:linear-gradient(#000 46%,#000d 60%,transparent);
+      transition:opacity .21s ease;
+    }
+    .mt-day[data-stuck] .mt-daypill .mu-pill {
+      background:color-mix(in srgb,var(--mail-reading) 84%,var(--em-c-ink));color:var(--em-c-ink);
+      border-color:var(--mail-hairline);
+    }
+    .mt-who__mark { display:none; }
+    .mt-who { padding-inline-start:2px;transition:opacity .19s ease,transform .24s var(--em-ease); }
+    .mt-who__name { letter-spacing:-.02em; }
+    .mt-who__line { font-size:13px; }
+    &[data-contact-hidden]:not(.has-quiet,:has(.mt-find,.mt-who:focus-visible)) {
+      &::after { opacity:0; }
+      .mt-head {
+        pointer-events:none;
+        .mt-who { transform:translateY(-105%);opacity:0;pointer-events:none; }
+        .mt-head__back,.mt-head__tools,.mt-duo-tools { pointer-events:auto; }
+      }
+    }
+    .mt-head__tools:not(:empty),.mt-head__back,.mt-duo-tools {
+      background:var(--mail-control);box-shadow:inset 0 0 0 1px var(--mail-hairline);
+      -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:24px;
+    }
+  }
+  .ml-stripacts::before { content:none; }
+  &[data-layout=duo-side]:has(.mt) app-mail-nav .mn {
+    .mn__erp,.mn__item.is-on {background:var(--mail-control);color:var(--em-c-ink);}
+    .mn__places { flex:0 1 auto;padding-block:5px;border-radius:26px;
+      background:var(--mail-control);box-shadow:inset 0 0 0 1px var(--mail-hairline); }
+    .mn__erp { margin-top:auto; }
+  }
+  .ml-stripacts.is-folded .ml-si,.ml-stripacts.is-folded .mc__launch {
+    color:var(--em-c-ink);
+  }
+  .ml-stripacts.is-folded .ml-si.is-on { background:var(--mail-control); }
+  @media (prefers-reduced-motion:reduce) {
+    app-inbox-chat .mt .mt-who,app-inbox-chat .mt::after { transition:none; }
+  }
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+    --mail-writing:var(--em-c-surface);--mail-control:var(--em-c-surface);
+    app-inbox-chat .mt::after {
+      height:calc(var(--mt-head-h) + var(--mt-quiet-h,0px));background:var(--mail-reading);
+      mask-image:none;-webkit-mask-image:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+    }
+  }
+}
+
+/* The same frosted lens for tools in the rail, in the header and in the
+   writing sheet. Do not put a second opaque field inside the glass. */
+:root app-mail-app:not(.mail--desk,[data-hosted]) {
+  .mt-duo-tools {
+    &::before { background:var(--mail-control);box-shadow:inset 0 0 0 1px var(--mail-hairline);
+      -webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px); }
+    button { color:var(--em-c-ink); }
+  }
+  app-inbox-chat .mt .mt-head .mt-duo-tools::before { content:none; }
+  :is(app-mail-nav,.ml-stripacts.is-folded,app-chat-composer.mc:not(.is-writer)) .mc__launch {
+    background:var(--mail-control);color:var(--em-c-ink);border:1px solid var(--mail-hairline);
+    -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+    &:active { transform:scale(.94); }
+  }
+  app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)),
+  &[data-layout=duo-side] app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)),
+  app-chat-composer.mc.is-sheet:has(> app-writer-sheet) .ws__ground {
+    border:1px solid var(--mail-hairline);border-radius:27px;
+    background:var(--mail-writing);
+    -webkit-backdrop-filter:blur(26px) saturate(130%);backdrop-filter:blur(26px) saturate(130%);
+  }
+  app-chat-composer.mc.is-sheet:not(.is-low):has(> app-writer-sheet) {
+    --ws-pad:19px;
+    .ws__ground { margin:0 -10px -6px; }
+    .ws__scrim { background:rgb(0 0 0 / .31); }
+  }
+  app-chat-composer.mc.is-writer > .mc__field::before,
+  app-chat-composer.mc.is-sheet:has(> app-writer-sheet) > .mc__field::before {
+    background:color-mix(in srgb,var(--em-c-ink) 4%,transparent);
+    border-color:transparent;box-shadow:none;
+  }
+  app-chat-composer.mc:is(.is-writer,.is-sheet) .mc-draft-tools button { color:var(--em-c-ink); }
+  @media (prefers-reduced-motion:no-preference) {
+    app-chat-composer.mc.is-writer .mc__text { transition:height .17s var(--em-ease); }
+  }
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+    app-chat-composer.mc.is-writer > .mc__field::before { border-color:var(--em-c-hairline-strong); }
+  }
+}
+
+
+/* Reuse the same grid tracks for glass and hit targets, including the
+   shorter six-action window. Neither glass layer can intercept taps. */
+:root[data-duo-closed] app-mail-app[data-layout=stack]:not(.mail--desk,[data-hosted]) .ml-stripacts.is-folded {
+  &::before, &::after {
+    content:'';pointer-events:none;position:relative;z-index:-1;inset:auto;grid-column:1;
+    align-self:stretch;width:min(58px,100% - 2px);height:auto;margin-block:1px;
+    background:var(--mail-control);border-radius:27px;border:1px solid var(--mail-hairline);
+    -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  }
+  &::before { grid-row:1 / 3; }
+  &::after { grid-row:3 / -2; }
+}

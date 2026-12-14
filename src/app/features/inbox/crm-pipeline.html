@@ -43,11 +43,15 @@
       @if (!board && !empty()) {
         <div class="crm-quote-tools">
           <div class="crm-quote-search">
-            <label>
+            <label [hidden]="!findingQuote()">
               <app-mail-icon name="search" [size]="18" />
-              <input type="search" aria-label="Klant of offertenummer" placeholder="Klant of offertenummer" maxlength="180"
+              <input #quoteField type="search" aria-label="Klant of offertenummer" (keydown.escape)="toggleQuoteSearch(quoteField)" placeholder="Klant of offertenummer" maxlength="180"
                 [value]="quoteQuery()" (input)="quoteQuery.set($any($event.target).value)" autocomplete="off" />
             </label>
+            <button type="button" class="mu-disc crm-quote-find" [attr.aria-expanded]="findingQuote()"
+                    [attr.aria-label]="findingQuote() ? 'Zoeken sluiten' : 'Offertes zoeken'" (click)="toggleQuoteSearch(quoteField)">
+              <app-mail-icon [name]="findingQuote() ? 'close' : 'search'" [size]="20" />
+            </button>
             <select aria-label="Offertes sorteren" [value]="quoteOrder()" (change)="quoteOrder.set($any($event.target).value)">
               <option value="default">Standaard</option>
               <option value="date">Vervaldag</option>

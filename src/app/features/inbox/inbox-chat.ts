@@ -133,7 +133,7 @@ const OLDER_MARK_MS = 300;
     ChatFiles, ChatGallery, ChatSuggestion, HybridActions, NgTemplateOutlet,
   ],
   templateUrl: './inbox-chat.html',
-  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss','./chat/preview.scss'],
+  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss','./chat/preview.scss','./chat/reading-glass.scss'],
 })
 export class InboxChat {
   readonly desktop = inject(DesktopViewport);
@@ -605,6 +605,7 @@ export class InboxChat {
 
   /** Another chat: the header from the list's row at once and, from the cache, the mails it had; then its newest page. */
   private open(): void {
+    this.scroller?.showContact();
     const key = untracked(() => this.chatKey());
     const had = !!this.detail();
     this.detail.set(null);
