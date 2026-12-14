@@ -102,3 +102,56 @@ app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]) app-chat-compo
   .mc__text { --mc-open-h:min(108px,var(--mc-available)); }
   .mc__field:has(.mc-draft-tools) { --mc-lines-h:calc(44px + var(--mc-labels-h, 0px)); }
 }
+
+/* The interior screen can devote the whole canvas to the draft. Only the
+   controls near the clock need its safe inset. The original scrolls alone. */
+:root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]) {
+  &:has(.mc.is-writer) app-mail-nav { visibility:hidden; }
+  app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
+    --mf-list-w:clamp(194px,33%,450px);
+    --editor-safe: max(0px,var(--safe-r) - 8px);
+    right:7px;
+    .mc__writer-head { padding-right:var(--editor-safe); }
+    .mc__plus { right:calc(56px + var(--editor-safe)); }
+    .mc-size { display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:22px;cursor:pointer;background:transparent;color:inherit; }
+    &.mc-tall {
+      height:max(152px,calc(var(--mc-view) - var(--mc-foot) - max(14px,var(--safe-t))));
+      --mc-room:max(62px,calc(var(--mc-view) - var(--mc-foot) - max(14px,var(--safe-t)) - 62px));
+      .mc__field { flex:1 1 auto;min-height:0;max-height:none; }
+      .mc__write { flex:1 1 auto; }
+      .mc__text { flex:1 1 auto;min-height:44px;max-height:none; }
+    }
+    > app-split-handle.leading { top:58px;bottom:10px; }
+    .mc-original {
+      position:absolute;left:0;top:54px;bottom:8px;width:var(--mf-list-w);
+      padding:14px 18px 22px 20px;overflow:auto;overscroll-behavior:contain;
+      border-right:1px solid var(--mail-hairline);
+      color:var(--em-c-ink);text-align:left;overflow-wrap:anywhere;user-select:text;
+      small {display:flex;align-items:center;gap:7px;color:var(--em-c-ink2);font-weight:550;margin-bottom:12px;}
+      strong {display:block;font:650 18px/1.26 var(--em-font);margin-bottom:10px;}
+      b {font-weight:600;font-size:15px;}
+      p {white-space:pre-wrap;line-height:1.45;margin:12px 0 0;border-top:1px solid var(--mail-hairline);padding-top:12px;}
+    }
+    &:has(.mc-original) .mc__field { margin-left:calc(var(--mf-list-w) + 2px); }
+    @media (horizontal-viewport-segments:2) {
+      .mc-original {display:none;}
+      &:has(.mc-original) .mc__field {margin-left:0;}
+    }
+  }
+}
+
+/* WebKit can skip backdrop sampling through a composited split pane.
+   Dim the two underlying surfaces too, especially behind the original. */
+:root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]):has(.mc.is-writer) {
+  .mf-list,app-inbox-chat .mt > :is(.mt-head,.mt-scroll,.mt-quiet) {
+    opacity:.40;filter:blur(8px);pointer-events:none;
+  }
+  app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
+    background:color-mix(in srgb,var(--em-c-surface) 94%,transparent);
+    .mc-original {
+      left:10px;width:calc(var(--mf-list-w) - 13px);padding:14px 15px 20px;
+      background:color-mix(in srgb,var(--em-c-ink) 5%,var(--em-c-surface));border:1px solid var(--mail-hairline);
+      border-radius:17px;
+    }
+  }
+}

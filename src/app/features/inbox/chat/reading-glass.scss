@@ -1,13 +1,45 @@
+/* Mail inherits the ERP paper and ink in both appearances. Sent and
+   received messages stay distinguishable by position, corners and fill. */
+:root app-mail-app {
+  --mail-reading:var(--em-c-ground);
+  --mail-received:var(--em-c-surface);
+  --mail-sent:color-mix(in srgb,#9e7bc9 17%,var(--em-c-surface));
+}
+:root[data-appearance=dark] app-mail-app {
+  --mail-reading:var(--em-c-surface);
+  --mail-received:color-mix(in srgb,#afb8db 13%,var(--em-c-surface));
+  --mail-sent:color-mix(in srgb,#b193d5 24%,var(--em-c-surface));
+}
+:root app-mail-app app-inbox-chat .mt {
+  background:var(--mail-reading);
+  --em-c-bubble-ours:var(--mail-sent);
+  --em-c-bubble-theirs:var(--mail-received);
+  --em-c-tile-on-ours:color-mix(in srgb,var(--mail-reading) 65%,var(--mail-sent));
+  --em-c-tile-on-theirs:var(--mail-reading);
+  --em-sh-bubble:inset 0 0 0 1px var(--em-c-hairline),0 1px 3px #28183408;
+  .mb[data-mail] > .mb__box:not(.is-lifted) {box-shadow:var(--em-sh-bubble);}
+}
+:root app-mail-app:not(.mail--desk) app-inbox-chat .mt {
+  .mb[data-mail] {
+    --em-sz-bubble-side-room:24px;
+    --em-r-bubble:19px;
+    --em-r-bubble-join:7px;
+    &.mb--theirs > .mb__box {border-bottom-left-radius:7px;}
+    &.mb--ours > .mb__box {border-bottom-right-radius:7px;}
+  }
+  @media (max-width:350px) {
+    .mb[data-mail] {--em-sz-bubble-side-room:14px;}
+  }
+}
+
 /* A single uninterrupted reading surface below the system clock. Only the
    contact fades out. Back, search, options and reply keep their hit areas. */
 :root app-mail-app:not(.mail--desk,[data-hosted]) {
-  --mail-reading:#fff;
   --mail-writing:rgb(255 255 255 / .82);
   --mail-control:rgb(240 240 246 / .72);
   --mail-hairline:rgb(28 29 38 / .10);
 }
 :root[data-appearance=dark] app-mail-app:not(.mail--desk,[data-hosted]) {
-  --mail-reading:#000;
   --mail-writing:rgb(30 30 33 / .79);
   --mail-control:rgb(77 77 84 / .44);
   --mail-hairline:rgb(255 255 255 / .13);
@@ -20,9 +52,6 @@
   }
   app-inbox-chat .mt {
     background:var(--mail-reading);
-    --em-c-bubble-ours:color-mix(in srgb,var(--mail-reading) 90%,var(--em-c-ink));
-    --em-c-bubble-theirs:var(--mail-reading);
-    --em-sh-bubble:none;
     .mt-head::before { content:none; }
     /* A sibling of the scroller can sample the messages directly in Safari.
        A filter nested inside the header's stacking context can only sample

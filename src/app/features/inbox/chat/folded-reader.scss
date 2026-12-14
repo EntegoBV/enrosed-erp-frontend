@@ -108,7 +108,6 @@
     app-inbox-chat .mt-thread {
       --em-sz-column-pad: 6px;
       --em-sz-bubble-side-room: 10px;
-      .mb--theirs { --em-sz-bubble-side-room: 0px; }
       .mb--card > .mb__box { padding: 10px; }
       .mb__subject { white-space: normal; overflow-wrap: anywhere; }
     }

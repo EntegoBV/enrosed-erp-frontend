@@ -5,7 +5,7 @@ app-mail-app.mail--desk app-inbox-chat {
     --em-sz-column-max: 940px;
     --em-sz-column-pad: clamp(14px, 2vw, 28px);
     --em-r-composer: 8px;
-    background: var(--em-c-rail);
+    background: var(--mail-reading);
   }
   .mt-head { background:var(--em-c-surface); border-bottom:1px solid var(--em-c-hairline); }
   .mt-head .mu-disc { border-radius:6px; }
@@ -15,12 +15,12 @@ app-mail-app.mail--desk app-inbox-chat {
     container-type:inline-size;
     margin-top:12px; gap:0;
     > .mb__box {
-      width:100%; max-width:none; padding:15px 20px 21px; border-radius:9px;
+      width:calc(100% - clamp(12px,4%,38px)); max-width:none; padding:15px 20px 21px; border-radius:15px 15px 15px 5px;
       box-shadow:0 1px 2px #27001a06; border:1px solid var(--em-c-hairline);
-      background:var(--em-c-surface); color:var(--em-c-ink);
+      background:var(--mail-received); color:var(--em-c-ink);
       &::after { display:none; }
     }
-    &.mb--ours > .mb__box { border-inline-start:3px solid var(--em-c-accent-deep); }
+    &.mb--ours > .mb__box { border-radius:15px 15px 5px 15px;background:var(--mail-sent); }
     > .mb__card { padding:16px 20px; }
     > .mb__card:hover { border-color:var(--em-c-hairline-strong); }
     .mb__card-title { font-size:17px; line-height:1.35; }

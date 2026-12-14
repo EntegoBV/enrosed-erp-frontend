@@ -1,3 +1,4 @@
+import { SplitHandle } from '../../shared/split-handle';
 import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, Directive, ElementRef, Injector, TemplateRef, ViewContainerRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input,
   output, signal, untracked, viewChild,
@@ -136,7 +137,7 @@ interface TrLine {
   selector: 'app-chat-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet, OwnTextSheet],
+  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet, OwnTextSheet, SplitHandle],
   styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
   host: {
     class: 'mc',
@@ -146,6 +147,7 @@ interface TrLine {
     '[class.is-large]': 'large() && opened() && desk()',
     '[class.is-sheet]': 'sheet()',
     '[class.is-writer]': 'writerOpen()',
+    '[class.mc-tall]': 'wideWriter() && !smallWindow()',
     '[attr.data-go]': 'go()',
     /* ux5 (Aan/Cc on the Duo): the height the shown lines take; the writer sheet's text yields it (writer-sheet.scss). */
     '[style.--mc-lines-h.px]': 'fold().height',
@@ -163,6 +165,16 @@ interface TrLine {
       </button>
     </ng-template>
     @if (!layout.sideRail()) { <ng-container [ngTemplateOutlet]="launch" /> }
+    @if (wideWriter() && !smallWindow() && original(); as originalMail) {
+      <aside class="mc-original" aria-label="Oorspronkelijk bericht">
+        <small><app-mail-icon name="mail" [size]="15" /> Oorspronkelijk bericht</small>
+        <strong>{{ originalMail.subject }}</strong>
+        <b>{{ originalMail.from.name || originalMail.from.email }}</b>
+        <p>{{ originalMail.ownText || originalMail.bodyText || originalMail.snippet }}</p>
+      </aside>
+      <app-split-handle side="left" storage="" [minimum]="194" [reserve]="364"
+        measuredPane=".mc-original" [measuredOffset]="13" label="Breedte origineel" />
+    }
     <div class="mc__writer-head">
       @if (wideWriter()) {
         <span class="mc__conversation" [title]="sheetTitle()">{{ sheetTitle() }}</span>
@@ -208,6 +220,14 @@ interface TrLine {
           <button type="button" class="mc__file-count" [attr.aria-label]="filesWords() + ' bekijken'"
                   (click)="showFiles()"><app-mail-icon name="clip" [size]="17" />{{ files().length }}</button>
         }
+      }
+      @if (wideWriter()) {
+        <button class="mc-size" type="button" [attr.aria-label]="smallWindow() ? 'Schrijfvenster vergroten' : 'Automatische hoogte'"
+                (pointerdown)="keepTextFocus($event)" (click)="smallWindow.set(!smallWindow())">
+          <svg class="mi" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="smallWindow() ? 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7' : 'M4 14h6v6M3 21l7-7M20 10h-6V4M21 3l-7 7'"/>
+          </svg>
+        </button>
       }
       <button class="mc__writer-close" type="button" aria-label="Schrijven sluiten" title="Schrijven sluiten (Esc)"
               (click)="closeWriter()"><app-mail-icon name="close" [size]="18" /></button>
@@ -664,6 +684,18 @@ export class ChatComposer implements ClaudeSheetHost {
   /** The bar stands as a sheet over the whole width, from the keyboard up (folded Duo outside the app only). */
   readonly sheet = signal(false);
   readonly writerOpen = signal(false);
+  readonly smallWindow = signal(false);
+  readonly original = computed(() => {
+    const reply = this.reply();
+    if (reply) return this.detail().messages.find(message => message.id === reply.id);
+    const subject = this.targetSubject();
+    if (!subject || this.forwarding()) return undefined;
+    const messages = this.detail().messages;
+    for (let i=messages.length-1;i>=0;i--) {
+      if (messages[i].threadId === subject.threadId) return messages[i];
+    }
+    return undefined;
+  });
   readonly wideWriter = computed(() => this.writerOpen() && !this.layout.hosted && this.layout.state() === 'duo-side');
   /** The writer sheet's own parts, once its lazy chunk is in. */
   readonly writerType = signal<Type<unknown> | null>(null);
@@ -2006,6 +2038,7 @@ export class ChatComposer implements ClaudeSheetHost {
 
   /** Close either presentation while keeping the draft signals and file tray. */
   closeWriter(restoreFocus = true): void {
+    this.smallWindow.set(false);
     clearTimeout(this.sheetTimer);
     this.sheet.set(false);
     this.writerOpen.set(false);

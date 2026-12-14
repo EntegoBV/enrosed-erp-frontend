@@ -27,6 +27,9 @@ export class SplitHandle implements OnChanges, OnDestroy {
   readonly storage = input.required<string>();
   readonly minimum = input(340);
   readonly reserve = input(560);
+  /** Optional direct child whose measured width includes CSS clamp() and viewport insets. */
+  readonly measuredPane = input('');
+  readonly measuredOffset = input(0);
   private parent?: HTMLElement;
   readonly maximum = signal(600);
   readonly width = signal(360);
@@ -43,7 +46,7 @@ export class SplitHandle implements OnChanges, OnDestroy {
       if (!parent) return;
       this.parent = parent;
       try {
-        const saved = Number(localStorage.getItem('erp.split.' + this.storage()));
+        const saved = this.storage() ? Number(localStorage.getItem('erp.split.' + this.storage())) : 0;
         if (Number.isFinite(saved) && saved > 0) this.desired = saved;
       } catch { /* use grid default */ }
       this.observer = new ResizeObserver(() => this.apply());
@@ -58,7 +61,8 @@ export class SplitHandle implements OnChanges, OnDestroy {
     this.maximum.set(Math.max(this.minimum(), Math.min(660, parent.clientWidth - this.reserve())));
     if (this.desired === null) {
       parent.style.removeProperty(this.property);
-      const measured = parseFloat(getComputedStyle(parent).getPropertyValue(this.property));
+      const pane = this.measuredPane() ? parent.querySelector<HTMLElement>(':scope > ' + this.measuredPane()) : null;
+      const measured = pane ? pane.getBoundingClientRect().width + this.measuredOffset() : parseFloat(getComputedStyle(parent).getPropertyValue(this.property));
       if (Number.isFinite(measured)) this.width.set(Math.round(measured));
     } else {
       this.width.set(Math.max(this.minimum(), Math.min(this.maximum(), Math.round(this.desired))));
@@ -67,6 +71,7 @@ export class SplitHandle implements OnChanges, OnDestroy {
   }
   start(e: PointerEvent): void {
     if (!e.isPrimary || e.button !== 0) return;
+    if (this.desired === null) this.apply();
     this.node.setPointerCapture(e.pointerId);
     this.drag = { x: e.clientX, width: this.width(), id: e.pointerId };
     this.dragging.set(true);
@@ -80,11 +85,13 @@ export class SplitHandle implements OnChanges, OnDestroy {
     this.drag = undefined;
     this.dragging.set(false);
     this.desired = this.width();
+    if (!this.storage()) return;
     try { localStorage.setItem('erp.split.' + this.storage(), String(this.width())); } catch { /* session only */ }
   }
   reset(): void {
     this.desired = null;
     this.apply();
+    if (!this.storage()) return;
     try { localStorage.removeItem('erp.split.' + this.storage()); } catch { /* session only */ }
   }
   key(e: KeyboardEvent): void {
