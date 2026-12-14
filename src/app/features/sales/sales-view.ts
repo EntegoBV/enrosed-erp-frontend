@@ -1160,6 +1160,12 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 : 'De klant krijgt de PDF in bijlage en een link om online te tekenen of een wijziging voor te stellen.') }}
           </p>
           }
+          @if (!isInvoice() && !isCreditNote() && !data.priced.validation.meetsMinimum) {
+            <p class="alert alert--warn" role="status" style="margin-bottom:14px">
+              Je zit {{ data.priced.validation.shortfall | eur }} onder de minimumorder van {{ data.priced.validation.minOrderValue | eur }}.
+              Na klikken op versturen kun je dit eenmalig bevestigen met ‘Toch versturen’.
+            </p>
+          }
           <div class="field">
             <label for="view-send-message">Persoonlijk bericht</label>
             <textarea class="textarea" id="view-send-message" rows="3"
@@ -2070,7 +2076,9 @@ export class SalesView {
     if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
     this.sendingQuote.set(true);
     try {
-      const sent = await this.quoteAi.send(data.order.id!, choice.extraMessage, webOrderRevision(data));
+      const sent = await leaveInvoice(this.ui, 'mail',
+        accepted => this.quoteAi.send(data.order.id!, choice.extraMessage, webOrderRevision(data), accepted));
+      if (!sent) return;
       this.show(sent);
       this.aiSendOpen.set(false);
       void this.work.refresh(true);
@@ -2117,8 +2125,11 @@ export class SalesView {
     if (!webOrderInvoiceReady(choice, this.sendAgreedVia())) return;
     this.sendingQuote.set(true);
     try {
-      const invoice = await this.sales.invoiceWebOrder(data.order.id,
-        { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage().trim() }, webOrderRevision(data));
+      const agreedVia = choice!.needsAgreement ? this.sendAgreedVia() : null;
+      const message = this.sendMessage().trim();
+      const invoice = await leaveInvoice(this.ui, 'mail', belowMinimumAccepted =>
+        this.sales.invoiceWebOrder(data.order.id, { agreedVia, message, belowMinimumAccepted }, webOrderRevision(data)));
+      if (!invoice) return;
       this.sendSheetOpen.set(false);
       this.sendMessage.set('');
       void this.work.refresh(true);
@@ -2137,7 +2148,7 @@ export class SalesView {
     if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
     this.sendingQuote.set(true);
     try {
-      /* An invoice under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
+      /* A document under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
       const message = this.sendMessage().trim();
       const sent = await leaveInvoice(this.ui, 'mail',
         (belowMinimumAccepted) => this.sales.sendQuote(data.order.id!, message, webOrderRevision(data), belowMinimumAccepted));

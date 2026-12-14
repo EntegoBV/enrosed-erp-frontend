@@ -1501,7 +1501,7 @@ function layoutKey(order: SalesOrder): string {
                     ? 'Los onderstaande punten op; daarna kun je meteen versturen.'
                     : (data.awaitingResend
                         ? 'Voorstel van de klant overgenomen — verstuur de nieuwe versie.'
-                        : 'Klant, producten en minimumorder zijn gecontroleerd.') }}
+                        : 'Klant en producten zijn gecontroleerd.') }}
               </p>
             </div>
           </div>
@@ -1522,7 +1522,7 @@ function layoutKey(order: SalesOrder): string {
             } @else {
               <ul class="send-checklist">
                 <li class="send-checklist__ok"><i aria-hidden="true">✓</i>
-                  <span>{{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</span></li>
+                  <span>{{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : !data.priced.validation.meetsMinimum ? 'Onder de minimumorder. Je kunt bij verzending een uitzondering bevestigen.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</span></li>
               </ul>
             }
             <!-- One quiet row: the destructive act far left, the way
@@ -1859,6 +1859,12 @@ function layoutKey(order: SalesOrder): string {
             <p class="small muted" style="margin-bottom:14px">
               {{ sendCopy()?.body ?? (isCreditNoteDoc() ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.' : isInvoiceDoc() ? 'De klant krijgt de factuur-PDF in bijlage met de betaalgegevens.' : 'De klant krijgt de PDF in bijlage en een link om de offerte online te bekijken, te tekenen of een wijziging voor te stellen.') }}
             </p>
+            }
+            @if (!isClaimDoc() && !data.priced.validation.meetsMinimum) {
+              <p class="alert alert--warn" role="status" style="margin-bottom:14px">
+                Je zit {{ data.priced.validation.shortfall | eur }} onder de minimumorder van {{ data.priced.validation.minOrderValue | eur }}.
+                Na klikken op versturen kun je dit eenmalig bevestigen met ‘Toch versturen’.
+              </p>
             }
             <div class="field">
               <label for="send-message">Persoonlijk bericht</label>
@@ -3905,9 +3911,7 @@ export class SalesEditor {
         && data.order.validUntil < data.order.orderDate) {
       issues.push('Geldig-totdatum ligt vóór de offertedatum');
     }
-    if (!isPartnerDocument(data.order) && !isReportBacked(data) && !data.priced.validation.meetsMinimum) {
-      issues.push('De minimum orderwaarde is nog niet bereikt');
-    }
+    // A shortfall is confirmed once at dispatch. It does not block the send sheet.
     return issues;
   });
 
@@ -5115,7 +5119,9 @@ export class SalesEditor {
         this.ui.toast(this.sendIssues()[0], 'err');
         return;
       }
-      const sent = await this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data));
+      const sent = await leaveInvoice(this.ui, 'mail',
+        accepted => this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data), accepted));
+      if (!sent) return;
       this.adopt(sent);
       this.aiSendOpen.set(false);
       void this.work.refresh(true);
@@ -5163,8 +5169,11 @@ export class SalesEditor {
       }
       const choice = webOrderSendChoice(data);
       if (!webOrderInvoiceReady(choice, this.sendAgreedVia())) return;
-      const invoice = await this.sales.invoiceWebOrder(data.order.id,
-        { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage() }, webOrderRevision(data));
+      const agreedVia = choice!.needsAgreement ? this.sendAgreedVia() : null;
+      const message = this.sendMessage();
+      const invoice = await leaveInvoice(this.ui, 'mail', belowMinimumAccepted =>
+        this.sales.invoiceWebOrder(data.order.id, { agreedVia, message, belowMinimumAccepted }, webOrderRevision(data)));
+      if (!invoice) return;
       this.sendSheet.set(false);
       void this.work.refresh(true);
       this.ui.toast(`Factuur ${salesNumber(invoice.order)} verstuurd naar de klant`);
@@ -5190,7 +5199,7 @@ export class SalesEditor {
         this.ui.toast(this.sendIssues()[0], 'err');
         return;
       }
-      /* An invoice under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
+      /* A document under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
       const message = this.sendMessage();
       const sent = await leaveInvoice(this.ui, 'mail',
         (belowMinimumAccepted) => this.sales.sendQuote(data.order.id, message, webOrderRevision(data), belowMinimumAccepted));

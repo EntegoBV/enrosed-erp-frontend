@@ -1119,7 +1119,7 @@ interface JourneyStep {
                           }
                         </div>
                       } @else {
-                        <p class="desk-ok"><span aria-hidden="true">✓</span> {{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</p>
+                        <p class="desk-ok"><span aria-hidden="true">✓</span> {{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : !data.priced.validation.meetsMinimum ? 'Onder de minimumorder. Je kunt bij verzending een uitzondering bevestigen.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</p>
                       }
                     }
 
@@ -1423,6 +1423,12 @@ interface JourneyStep {
             <p class="small muted" style="margin-bottom:14px">
               {{ sendCopy()?.body ?? (isCreditNoteDoc() ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.' : isInvoiceDoc() ? 'De klant krijgt de factuur-PDF in bijlage met de betaalgegevens.' : 'De klant krijgt de PDF in bijlage en een link om de offerte online te bekijken, te tekenen of een wijziging voor te stellen.') }}
             </p>
+            }
+            @if (!isClaimDoc() && !data.priced.validation.meetsMinimum) {
+              <p class="alert alert--warn" role="status" style="margin-bottom:14px">
+                Je zit {{ data.priced.validation.shortfall | eur }} onder de minimumorder van {{ data.priced.validation.minOrderValue | eur }}.
+                Na klikken op versturen kun je dit eenmalig bevestigen met ‘Toch versturen’.
+              </p>
             }
             <div class="field">
               <label for="sd-send-message">Persoonlijk bericht</label>
