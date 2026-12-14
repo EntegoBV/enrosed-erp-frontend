@@ -725,6 +725,8 @@ export class ChatList {
   private readonly lookupRoot = inject<ElementRef<HTMLElement>>(ElementRef);
   private previousLookup: { text:string; notices:boolean } | undefined;
   private beforeSearch = 0;
+  private beforeAnchor: ListAnchor | null = null;
+  private restoreFrame = 0;
   private startingCategory: Category | null = null;
   private restoreScroll: number | null = null;
   readonly persistentSearch = computed(() => !this.layout.hosted && !this.desktop.active() && this.layout.state() !== 'compact');
@@ -961,9 +963,18 @@ export class ChatList {
       const note = (): void => {
         if (!frame) frame = requestAnimationFrame(() => { frame = 0; this.anchor = this.firstInView(list); });
       };
+      const cancel = (): void => {
+        cancelAnimationFrame(this.restoreFrame);
+        this.restoreFrame = 0;
+      };
       list.addEventListener('scroll', note, { passive: true });
+      list.addEventListener('wheel', cancel, { passive:true });
+      list.addEventListener('pointerdown', cancel, { passive:true });
       onCleanup(() => {
         list.removeEventListener('scroll', note);
+        list.removeEventListener('wheel', cancel);
+        list.removeEventListener('pointerdown', cancel);
+        cancel();
         cancelAnimationFrame(frame);
       });
     });
@@ -1114,7 +1125,10 @@ export class ChatList {
       return;
     }
     const place = this.place();
-    this.beforeSearch = this.scroller()?.nativeElement.scrollTop ?? 0;
+    cancelAnimationFrame(this.restoreFrame);
+    const list = this.scroller()?.nativeElement;
+    this.beforeSearch = list?.scrollTop ?? 0;
+    this.beforeAnchor = list ? this.firstInView(list) : null;
     this.startingCategory = place.category();
     this.restoreScroll = null;
     if (!this.layout.hosted || place.beside()) this.searchOpen.set(true);
@@ -1131,8 +1145,21 @@ export class ChatList {
     if (this.restoreScroll === null || this.lookup() || this.place().loading()) return;
     const scroller = this.scroller()?.nativeElement;
     if (!scroller) return;
+    const anchor = this.beforeAnchor;
     scroller.scrollTop = this.restoreScroll;
     this.restoreScroll = null;
+    this.beforeAnchor = null;
+    if (!anchor) return;
+    // Chromium estimates the heights of content-visibility:auto rows before
+    // laying them out. Preserve the actual conversation, including its offset
+    // beneath the sticky filters. A new gesture immediately cancels this pass.
+    const settle = (remaining: number): void => {
+      this.restoreFrame = 0;
+      if (!scroller.isConnected || this.lookup()) return;
+      this.keepAnchor(anchor);
+      if (remaining > 0) this.restoreFrame = requestAnimationFrame(() => settle(remaining - 1));
+    };
+    this.restoreFrame = requestAnimationFrame(() => settle(2));
   }
 
   closeSearch(returnFocus = true): void {
