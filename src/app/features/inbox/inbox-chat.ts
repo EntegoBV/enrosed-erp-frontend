@@ -40,6 +40,7 @@ import { MailMedia } from './chat/mail-media';
 import { bareSubject, buildThread, documentHint, itemsOf, ownWords, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
 import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
+import { openingPage } from './data/chat-opening';
 import { ChatCache, RECENT_MAIL } from './data/chat-cache';
 import { ChatPreview, type StoredExcerpt } from './data/chat-preview';
 import { ChatDrafts } from './data/chat-drafts';
@@ -194,6 +195,8 @@ export class InboxChat {
   /** Older mails are on their way for more than 300 ms: a small mark at the very top. */
   readonly olderSlow = signal(false);
   readonly loading = signal(true);
+  readonly slow = signal(false);
+  private slowTimer?: ReturnType<typeof setTimeout>;
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   /** The first incoming mail that was unread when the chat opened, and how many: the marker stands above it until the chat is left or we send. */
@@ -585,6 +588,7 @@ export class InboxChat {
     });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      clearTimeout(this.slowTimer);
       this.version++;
       this.chat++;
       clearTimeout(this.bodiesRetry);
@@ -606,6 +610,8 @@ export class InboxChat {
   /** Another chat: the header from the list's row at once and, from the cache, the mails it had; then its newest page. */
   private open(): void {
     this.scroller?.showContact();
+    clearTimeout(this.slowTimer);
+    this.slow.set(false);
     const key = untracked(() => this.chatKey());
     const had = !!this.detail();
     this.detail.set(null);
@@ -698,6 +704,14 @@ export class InboxChat {
     const version = ++this.version;
     const through = untracked(() => this.focusMessage());
     this.loading.set(true);
+    clearTimeout(this.slowTimer);
+    this.slow.set(false);
+    const current = () => !this.destroyed && version === this.version && this.chatKey() === key;
+    if (!this.detail()) {
+      this.slowTimer = setTimeout(() => {
+        if (current() && this.loading() && !this.detail()) this.slow.set(true);
+      }, 1250);
+    }
     if (!through && !this.detail()) {
       // Do not wait for storage before starting the HTTP request.
       void this.stored.read(key).then(rows => {
@@ -708,23 +722,11 @@ export class InboxChat {
     }
     this.error.set(null);
     try {
-      let detail: ChatDetail;
-      try {
-        const early = prefetched ? await prefetched : null;
-        if (version !== this.version || this.destroyed) return;
-        if (early) {
-          this.lightAsked = true;
-          this.stamp = early.stamp ?? null;
-        }
-        detail = early ?? await this.page(key, through);
-      } catch (failure: unknown) {
-        /* A mail that is not (or no longer) in this chat must not keep the chat itself shut: once more without it. */
-        const status = (failure as { status?: number } | null)?.status;
-        if (!through || !status || status < 400 || status >= 500) throw failure;
-        if (version !== this.version || this.destroyed) return;
-        detail = await this.page(key, null);
-      }
-      if (version !== this.version || this.destroyed) return;
+      const options = through ? { through, bodies:40, html:false, files:true } : RECENT_MAIL;
+      const detail = await openingPage(key,options,prefetched,params => this.api.detail(key,params),current);
+      if (!detail || !current()) return;
+      this.lightAsked = true;
+      this.stamp = detail.stamp ?? null;
       this.show(tidy(detail), through);
       /* Another mail was asked for while this page was on its way (the next search hit): there, or read in with it. */
       const asked = untracked(() => this.focusMessage());
@@ -733,7 +735,7 @@ export class InboxChat {
         else queueMicrotask(() => { if (!this.destroyed) void this.load(); });
       }
     } catch (failure: unknown) {
-      if (version !== this.version || this.destroyed) return;
+      if (!current()) return;
       const code = (failure as { status?: number } | null)?.status;
       if (code === 401 || code === 403 || code === 404) {
         this.excerpts.set([]);
@@ -743,19 +745,12 @@ export class InboxChat {
       if (this.detail()) this.ui.toast(messageOf(failure, 'Die mail kon niet worden geladen.'), 'err');
       else this.error.set(messageOf(failure, 'De chat kon niet worden geladen.'));
     } finally {
-      if (version === this.version) this.loading.set(false);
+      if (version === this.version) {
+        clearTimeout(this.slowTimer);
+        this.slow.set(false);
+        this.loading.set(false);
+      }
     }
-  }
-
-  /** Ask for the smaller page straight away, including on cold startup.
-   * Waiting for the capability summary used to fetch the same chat twice. */
-  private async page(key: ChatKey, through: number | null): Promise<ChatDetail> {
-    const options = { ...(through ? { bodies:40, html:false, files:true } : RECENT_MAIL), stamp: '' };
-    const detail = await this.api.detail(key, through ? { ...options, through } : options);
-    if (!detail) throw new Error('Geen antwoord.');
-    this.lightAsked = true;
-    this.stamp = detail.stamp ?? null;
-    return detail;
   }
 
   private show(detail: ChatDetail, focus: number | null, cached = false): void {
@@ -812,10 +807,8 @@ export class InboxChat {
           ? await this.api.detail(shown.chat.key, { ...RECENT_MAIL, stamp: this.stamp ?? '' })
           : await this.api.detail(shown.chat.key);
         if (answer === null) same = true;
-        else {
-          detail = tidy(answer);
-          if (fast) this.stamp = answer.stamp ?? null;
-        }
+        else if (answer.chat.key === shown.chat.key) detail = tidy(answer);
+        else return;
       } catch (failure: unknown) {
         /* A relation that is gone answers 404: its chat follows its mail below, or closes. */
         if ((failure as { status?: number } | null)?.status !== 404) throw failure;
@@ -833,6 +826,7 @@ export class InboxChat {
           return;
         }
       }
+      this.stamp = detail.stamp ?? null;
       this.merge(detail);
       for (const mail of this.mails()) if (!mail.bodyLoaded) this.attempts.delete(mail.id);
       this.bodiesFailed = 0;
@@ -1143,7 +1137,10 @@ export class InboxChat {
     if (!this.destroyed) this.pumpBodies();
   }
 
-  private readonly onOnline = (): void => this.bodiesAgain();
+  private readonly onOnline = (): void => {
+    if (!this.detail() && this.error() && !this.loading()) void this.load();
+    else this.bodiesAgain();
+  };
 
   /** The bodies arrived: each shell is replaced once by the whole mail (the scroller keeps the reader's place). */
   private bodiesRead(asked: number[], items: ChatMessage[]): void {

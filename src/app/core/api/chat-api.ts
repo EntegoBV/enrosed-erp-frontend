@@ -312,6 +312,8 @@ export interface ChatDetail {
 
 /** Round 9: what `ChatApi.detail` can ask besides the page (be-contract 5.1). */
 export interface ChatDetailOptions {
+  /** Bound the HTTP read itself so a stalled request releases its network slot. */
+  timeoutMs?: number;
   before?: string | null;
   through?: number | null;
   limit?: number;
@@ -577,7 +579,7 @@ export class ChatApi {
     if (options.files) params = params.set('files', '1');
     if (options.thread) params = params.set('thread', String(options.thread));
     if (options.stamp !== undefined && options.stamp !== null) params = params.set('stamp', options.stamp);
-    return firstValueFrom(this.http.get<ChatDetail | null>(api('/api/inbox/chat'), { params }));
+    return firstValueFrom(this.http.get<ChatDetail | null>(api('/api/inbox/chat'), { params, timeout: options.timeoutMs ?? 12000 }));
   }
 
   /**
