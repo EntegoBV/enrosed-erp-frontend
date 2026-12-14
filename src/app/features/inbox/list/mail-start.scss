@@ -126,6 +126,11 @@ app-mail-app app-mail-chat-list {
 app-mail-chat-list .ml-row-wrap { display:contents; }
 app-mail-app.mail--desk app-mail-chat-list {
   .ml-row-wrap { display:block; position:relative; }
+  .ml-rows.can-pick:not(.is-picking) .ml-row-wrap > .ml-row {
+    grid-template-columns:0 minmax(0,1fr);
+    column-gap:0;
+    .ml-mark { display:none; }
+  }
   .ml-checkbox { position:absolute; inset:0 auto 0 var(--ml-pad); z-index:1; cursor:pointer;
     width:var(--em-sz-mark-compact); display:grid; place-items:center; }
   .ml-checkbox input { cursor:pointer; width:17px; height:17px; accent-color:var(--em-c-accent-deep); margin:0; }

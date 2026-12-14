@@ -105,7 +105,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
     </div>
     @for (v of views(); track v.key) {
       <div class="ml-row-wrap">
-      @if (place().desktop.active() && store.can('bulk')) {
+      @if (place().desktop.active() && select.on() && store.can('bulk')) {
         <label class="ml-checkbox" [title]="'Selecteer ' + v.name">
           <input type="checkbox" [attr.aria-label]="v.name + ' selecteren'" [checked]="select.has(v.key)"
                  [disabled]="!select.has(v.key) && select.count() >= limit" (click)="check(v.key,$event)" />
