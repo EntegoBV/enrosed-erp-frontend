@@ -1,0 +1,221 @@
+<app-mail-frame open="main" span="full">
+  <div mfMain class="ag-page">
+    <header class="ag-top">
+      <h1>Agenda</h1>
+      <a routerLink="/mail/opvolgen" class="ag-top-follow"><app-mail-icon name="tasks" [size]="17" />Opvolgen</a>
+      <div class="ag-tools">
+        <button type="button" aria-label="Zoeken in agenda" [attr.aria-expanded]="showSearch()" (click)="searchToggle()"><app-mail-icon name="search" [size]="19" /></button>
+        <button type="button" aria-label="Agendameldingen" (click)="setPanel('reminders')"><app-mail-icon name="bell" [size]="19" /></button>
+        @if (inbox.summary()?.aiAvailable) {
+          <button type="button" aria-label="Plannen met AI" (click)="edit('TASK',true)"><app-mail-icon name="sparkle" [size]="19" /></button>
+        }
+      </div>
+      <button type="button" class="ag-add" aria-label="Agendapunt toevoegen" (click)="setPanel('create')"><app-mail-icon name="plus" [size]="22"/></button>
+    </header>
+    @if (showSearch()) {
+      <label class="ag-query">
+        <app-mail-icon name="search" [size]="18" />
+        <input type="search" placeholder="Zoek in agenda en taken" aria-label="Zoek in agenda en taken"
+          [ngModel]="query()" (ngModelChange)="query.set($event)" #search autocomplete="off" (keydown.escape)="searchToggle()" />
+        <button type="button" aria-label="Zoeken sluiten" (click)="searchToggle()"><app-mail-icon name="close"/></button>
+      </label>
+    }
+    <div class="ag-content" [class.ag-month-open]="monthOpen()">
+      <div class="ag-side">
+        <section class="ag-calendar" aria-label="Kalender">
+          <div class="ag-month">
+            <button type="button" class="ag-month-name" [attr.aria-expanded]="monthOpen()" (click)="monthOpen.set(!monthOpen())">
+              {{ month() }}<app-mail-icon [name]="monthOpen()?'up':'down'" [size]="14"/>
+            </button>
+            <button type="button" class="ag-now" (click)="choose(today())">Vandaag</button>
+            <button type="button" aria-label="Vorige periode" (click)="shift(-1)"><app-mail-icon name="back" [size]="18"/></button>
+            <button type="button" aria-label="Volgende periode" (click)="shift(1)"><app-mail-icon name="forward" [size]="18"/></button>
+          </div>
+          <div class="ag-dates">
+            @for (name of dayNames; track name) { <span aria-hidden="true">{{name}}</span> }
+            @for (cell of cells(); track cell.date) {
+              <button type="button" [attr.aria-pressed]="cell.date===day()" [class.ag-other]="!cell.inMonth" [class.ag-away]="!cell.week"
+                  [attr.data-date]="cell.date" [class.ag-today]="cell.date===today()" (click)="choose(cell.date)"
+                  [attr.aria-label]="cell.description + (cell.event?', afspraak':'') + (cell.task?', taak':'')">
+                <span>{{cell.label}}</span>
+                <span class="ag-marks">@if (cell.event) { <i></i> } @if (cell.task) { <i class="ag-task" [class.late]="cell.date<today()"></i> }</span>
+              </button>
+            }
+          </div>
+        </section>
+        <div class="ag-mini">
+          <button type="button" (click)="mode.set('tasks');query.set('')">
+            <span><app-mail-icon name="task" [size]="16"/>Open taken</span><strong>{{openTasks().length}}</strong>
+          </button>
+          <a routerLink="/mail/opvolgen">
+            <span><app-mail-icon name="mail" [size]="16"/>Opvolgen</span><strong>{{tasks().length}}<app-mail-icon name="external" [size]="16"/></strong>
+          </a>
+        </div>
+        <div class="ag-sync">
+          <span>{{ loadedAt() ? 'ERP · ' + loadedAt() : 'ERP-agenda' }}</span>
+          <button type="button" (click)="reload(true)" [disabled]="refreshing()">Vernieuw</button>
+          <a routerLink="/dashboard/agenda">Volledige ERP-agenda <app-mail-icon name="external" [size]="15"/></a>
+        </div>
+      </div>
+
+      <section class="ag-list" aria-label="Planning" [attr.aria-busy]="refreshing()">
+        <div class="ag-heading">
+          <div><h2>{{ query() ? 'Zoekresultaten' : mode()==='tasks' ? 'Open taken' : mode()==='finished' ? 'Afgerond' : dateLabel(day()) }}</h2>
+            @if (mode()==='day' && !query()) { <small>{{meetings()}} {{meetings()===1?'afspraak':'afspraken'}} · {{current().length-meetings()}} {{current().length-meetings()===1?'taak':'taken'}}</small> }
+          </div>
+          @if (inbox.summary()?.aiAvailable && current().length && !query()) {
+            <button class="ag-pill" type="button" (click)="brief()"><app-mail-icon name="sparkle" [size]="16"/>Dagplan</button>
+          }
+        </div>
+        @if (!query()) {
+          <div class="ag-modes" role="group" aria-label="Agendaperiode">
+            @for (entry of modes;track entry.key) {
+              <button type="button" [attr.aria-pressed]="mode()===entry.key" (click)="mode.set(entry.key)">{{entry.label}}</button>
+            }
+          </div>
+        }
+        @if (problem()) {
+          <div class="ag-problem" role="alert">{{problem()}} <button (click)="reload(true)" type="button">Opnieuw</button></div>
+        }
+        @if (notice()) { <button type="button" class="ag-notice" (click)="notice.set('')">{{notice()}} <app-mail-icon name="close" [size]="14" /></button> }
+        @if (!planner.loaded() && refreshing()) {
+          <div role="status" class="mu-skel" aria-label="Planning laden"><i></i><i></i><i></i><i></i></div>
+        } @else {
+          @for (group of groups();track group.key) {
+            @if (mode()!=='day'||query()) { <h3>{{group.label}}</h3> }
+            @for(line of group.rows;track line.key) {
+              <div class="ag-line" [attr.data-kind]="line.type" [class.is-late]="!line.done && line.type!=='EVENT' && line.day && line.day<today()" [class.is-finished]="line.done">
+                <button type="button" [attr.data-point]="line.key" (click)="openLine(line)">
+                  <span class="ag-hour">{{line.time || '—'}}<app-mail-icon [name]="line.type==='EVENT'?'calendar':line.type==='TASK'?'task':'mail'" [size]="16" /></span>
+                  <span class="ag-subject"><strong>{{line.title}}</strong>
+                    <small>{{line.type==='EVENT'?'Afspraak':line.type==='MAIL'?'Mail opvolgen':'ERP-taak'}}
+                      @if (line.pinned) { · Vastgezet }
+                      @if (!line.done && line.day && line.day<today() && line.type!=='EVENT') { · Te laat }
+                    </small>
+                  </span>
+                  <app-mail-icon name="forward" [size]="16"/>
+                </button>
+              </div>
+            }
+          } @empty {
+            @if (!problem()) {
+              <div class="ag-empty">
+                <app-mail-icon name="calendar" [size]="32" /><strong>{{query()?'Niets gevonden':'Geen open punten in deze selectie'}}</strong>
+                @if(!query()){<button type="button" class="ag-pill" (click)="edit('EVENT')">Afspraak toevoegen</button>}
+              </div>
+            }
+          }
+        }
+        @if (!query() && mode()==='day' && today()===day() && waiting().length) {
+          <button type="button" class="ag-late" (click)="mode.set('tasks')">
+            <app-mail-icon name="clock" [size]="18"/><span>Te laat of zonder datum</span><strong>{{waiting().length}}</strong><app-mail-icon name="forward" [size]="15"/>
+          </button>
+        }
+        <div class="ag-mobile-links">
+          <a routerLink="/mail/opvolgen" class="ag-pill">Opvolgen · {{tasks().length}}</a>
+          <button type="button" class="ag-pill" (click)="reload(true)" [disabled]="refreshing()">Vernieuw</button>
+          <a routerLink="/dashboard/agenda">ERP-agenda <app-mail-icon name="external" [size]="14"/></a>
+        </div>
+      </section>
+    </div>
+  </div>
+</app-mail-frame>
+@if(panel(); as which) {
+  <app-sheet [span]="true" [variant]="layout.pointer()?'default':'ios'"
+         [title]="confirming()?'Bewaren in de ERP-agenda?':which==='create'?'Toevoegen':which==='brief'?'AI-dagplan':which==='reminders'?'Agendameldingen':which==='task'?'Mailtaak':assist()&&!applied()?'Plannen met AI':point.id?'Agendapunt wijzigen':'Nieuw agendapunt'"
+         (closed)="setPanel(null)">
+    <div body class="ag-form">
+      @if (which==='create') {
+        <button class="ag-choice" type="button" (click)="edit('EVENT')"><app-mail-icon name="calendar"/>Nieuwe afspraak</button>
+        <button class="ag-choice" type="button" (click)="edit('TASK')"><app-mail-icon name="task"/>Nieuwe ERP-taak</button>
+        @if(inbox.summary()?.aiAvailable){
+          <button class="ag-choice" type="button" (click)="edit('TASK',true)"><app-mail-icon name="sparkle"/>Plannen met AI</button>
+        }
+        <a routerLink="/mail/opvolgen" class="ag-choice"><app-mail-icon name="mail"/>Mail opvolgen</a>
+      }
+      @if ((assist() && !applied() && !confirming() && inbox.summary()?.aiAvailable) || which==='brief') {
+        <label>{{which==='brief' ? 'Titels en uren voor het dagplan' : 'Tekst voor je voorstel'}}
+          <textarea [ngModel]="aiText()" (ngModelChange)="aiText.set($event);review.set(null);" [disabled]="advising()||confirming()"
+            placeholder="Morgen om 10.30 uur ESTA bellen over de levering" rows="4" maxlength="4000"></textarea>
+        </label>
+        <small>De AI krijgt alleen de tekst hierboven en de datum. Haal vertrouwelijke gegevens weg voordat je doorgaat.</small>
+        @if (advising()) {
+          <div role="status" aria-label="Voorstel voorbereiden" class="mu-skel"><i></i><i></i><i></i></div>
+        } @else if (review(); as result) {
+          <div class="ag-advice">
+            <strong>{{result.title}}</strong>
+            @if (which==='edit') { <span>{{pointDate(result.onDate,result.atTime)}}</span> }
+            <p>{{result.note}}</p>
+            @if(result.review){<small>{{result.review}}</small>}
+            @if (which==='edit') { <button class="ag-pill" type="button" (click)="useAdvice()">Voorstel invullen</button> }
+            @else { <small>Er is niets gewijzigd in je agenda.</small> }
+          </div>
+        } @else {
+          <button type="button" class="ag-choice" [disabled]="!aiText().trim()||aiText().length>4000" (click)="propose()">
+            <app-mail-icon name="sparkle" [size]="18"/>{{which==='brief'?'Maak dagplan':'Voorstel bekijken'}}
+          </button>
+        }
+      }
+      @if(which==='edit'){
+        @if (confirming()) {
+          <div class="ag-review" role="status">
+            <small>{{point.kind==='EVENT'?'Afspraak':'ERP-taak'}}{{point.done?' · Afgerond':''}}{{point.pinned?' · Vastgezet':''}}</small>
+            <strong>{{point.title}}</strong>
+            <span>{{pointDate(point.onDate,point.atTime)}}</span>
+            @if(point.note){<p>{{point.note}}</p>}
+          </div>
+        } @else {
+          <fieldset [disabled]="writing() || advising()">
+            <div class="ag-modes" role="group" aria-label="Soort">
+              <button type="button" [attr.aria-pressed]="point.kind==='EVENT'" (click)="point.kind='EVENT'">Afspraak</button>
+              <button type="button" [attr.aria-pressed]="point.kind==='TASK'" (click)="point.kind='TASK'">Taak</button>
+            </div>
+            <label>Titel<input [(ngModel)]="point.title" placeholder="Wat wil je plannen?" maxlength="255" autocomplete="off" /></label>
+            <div class="ag-fields">
+              <label>Dag<input type="date" [ngModel]="point.onDate" (ngModelChange)="point.onDate=$event || null; point.atTime=$event ? point.atTime : null" /></label>
+              <label>Uur<input type="time" [(ngModel)]="point.atTime" [disabled]="!point.onDate"/></label>
+            </div>
+            @if(point.kind==='EVENT' && !point.onDate){<small>Kies een datum voor deze afspraak.</small>}
+            <label>Notitie<textarea rows="2" [(ngModel)]="point.note" maxlength="2000"></textarea></label>
+            <label class="ag-check"><input type="checkbox" [(ngModel)]="point.pinned" />Vastzetten in ERP</label>
+            @if (point.id) { <label class="ag-check"><input type="checkbox" [(ngModel)]="point.done" />Afgerond</label> }
+          </fieldset>
+        }
+        @if(conflicts()[0];as conflict) { <p class="ag-problem">Op hetzelfde uur staat ook ‘{{conflict.title}}’ in je agenda.</p> }
+        @if(duplicate()){ <p class="ag-problem">Er staat al een vergelijkbaar punt in de ERP-agenda.</p> }
+        @if(caution()) { <p class="ag-problem">{{caution()}}</p> }
+        @if(point.attachments?.length) { <a routerLink="/dashboard/agenda">Bijlagen bekijken in ERP</a> }
+        <small>Dit punt is zichtbaar in de gedeelde ERP-agenda. Uren volgen Brussel.</small>
+      } @else if (which==='task') {
+        @if(selectedTask();as task){
+          <strong>{{task.title}}</strong>
+          <span>{{pointDate(task.dueOn,task.dueTime)}}</span>
+          @if(task.detail){<p>{{task.detail}}</p>}
+          @if(task.threadId){<a [routerLink]="['/mail',task.threadId]">Open gesprek</a>}
+          <a routerLink="/mail/opvolgen">Naar Opvolgen</a>
+        }
+      } @else if (which==='reminders') {
+        <strong>ERP-agenda</strong>
+        <p>Activeer ERP-meldingen op dit toestel voor het ochtendoverzicht en nieuwe agendapunten. Hiermee schakel je ook de andere ERP-meldingen in.</p>
+        <button class="ag-choice" type="button" (click)="enableReminders(false)" [disabled]="push.enabled()||writing()">
+          <app-mail-icon name="bell"/>{{push.enabled()?'ERP-meldingen staan aan':'ERP-meldingen aanzetten'}}
+        </button>
+        <strong>Mail en opvolgtaken</strong>
+        <button class="ag-choice" type="button" (click)="enableReminders(true)" [disabled]="mailPush.enabled()||writing()">
+          <app-mail-icon name="mail"/>{{mailPush.enabled()?'Mailmeldingen staan aan':'Mailmeldingen aanzetten'}}
+        </button>
+        <a routerLink="/mail/instellingen">Voorkeuren voor mailmeldingen</a>
+        <a routerLink="/settings">ERP-meldingen beheren</a>
+      }
+      @if (problemForm()) {<p class="ag-problem" role="alert">{{problemForm()}}</p>}
+    </div>
+    <div foot class="ag-actions">
+      <button class="ag-pill" type="button" (click)="confirming()?confirming.set(false):setPanel(null)" [disabled]="writing()">{{confirming()?'Terug':'Sluiten'}}</button>
+      @if(which==='edit'){
+        <button class="ag-pill is-primary" type="button" [disabled]="!valid() || writing() || advising() || blocked()" (click)="save()">{{confirming()?'In agenda bewaren':'Bewaar'}}</button>
+      } @else if(which==='task') {
+        <button class="ag-pill is-primary" type="button" [disabled]="writing()" (click)="completeTask()">Taak afronden</button>
+      }
+    </div>
+  </app-sheet>
+}
