@@ -4,7 +4,7 @@ import { messageOf } from '../../core/api/errors';
 import { Customer, PartnerAdvanceSchedule, PurchaseOrder, PurchaseReconciliation } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { QuoteAdvanceTerms } from './quote-advance-terms';
-import { AdvanceScheduleDraft, cents, scheduleDraft, schedulePreset, advanceInvoiceScheduleRequest, shouldRecalculateLegacySchedule, recreatedScheduleDraft } from './partner-advance-schedule-state';
+import { AdvanceScheduleDraft, schedulePercentageAmount, scheduleDraft, schedulePreset, advanceInvoiceScheduleRequest, shouldRecalculateLegacySchedule, recreatedScheduleDraft } from './partner-advance-schedule-state';
 import { SalesApi } from '../../core/api/sales-api';
 import { CustomerPicker } from '../../shared/customer-picker';
 import { EurPipe, NumPipe, EurUpPipe, WeekNlPipe } from '../../shared/pipes';
@@ -263,7 +263,7 @@ export class PurchaseQuoteSheet {
     const saved = this.savedTerms();
     return saved && saved.financingPct === this.costPct() && !this.recalculateLegacyTerms()
       ? saved.agreedAmountEur
-      : cents((this.advanceBasisEur() ?? 0) * this.costPct() / 100);
+      : schedulePercentageAmount(this.advanceBasisEur() ?? 0, this.costPct());
   });
   /** Financing share of the purchase total including separate costs, before splitting payment terms. */
   readonly costPct = signal(100);

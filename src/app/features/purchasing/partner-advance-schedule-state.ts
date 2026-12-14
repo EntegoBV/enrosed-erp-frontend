@@ -13,9 +13,30 @@ export interface AdvanceScheduleDraft {
   conceptNumber?: string | null;
   /** The concept was issued or sent before and reopened ('heropend'). */
   conceptReopened?: boolean;
+  /** A linked invoice keeps its original residual cent until its percentage changes. */
+  invoicedPercentage?: number;
+  invoicedAmountEur?: number;
 }
 
 export const cents = (value: number): number => Math.round(value * 100) / 100;
+
+/** The ERP rounds a positive contribution to the nearest cent, ties up.
+ * Divide whole cents before converting to euros. For example, 30% of
+ * €884.05 is exactly 26,521.5 cents, just below a tie in binary floats. */
+function partOfCents(totalEur: number, numerator: number, denominator: number): number {
+  const total = Math.round(totalEur * 100);
+  if (!Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(numerator) || numerator < 0
+      || !Number.isSafeInteger(denominator) || denominator <= 0) return cents(totalEur * numerator / denominator);
+  const divisor = BigInt(denominator);
+  return Number((2n * BigInt(total) * BigInt(numerator) + divisor) / (2n * divisor)) / 100;
+}
+
+/** Percentages in a schedule have up to four decimal places. */
+export function schedulePercentageAmount(totalEur: number, percentage: number): number {
+  const scaled = Math.round(percentage * 10_000);
+  if (Math.abs(scaled - percentage * 10_000) > .00001) return cents(totalEur * percentage / 100);
+  return partOfCents(totalEur, scaled, 1_000_000);
+}
 
 /**
  * A term is FIXED when its invoice is no longer a concept, has payment history
@@ -34,6 +55,8 @@ export function scheduleDraft(rows: readonly PartnerAdvanceScheduleRow[]): Advan
     return { id: row.id, label: row.label, mode: row.percentage == null ? 'AMOUNT' : 'PERCENT',
       value: row.percentage ?? row.amountEur, dueDate: row.dueDate ?? '', locked: fixed,
       ...(fixed ? { fixedAmountEur: row.amountEur } : {}),
+      ...(!fixed && row.invoiceId != null && row.percentage != null
+        ? { invoicedPercentage: row.percentage, invoicedAmountEur: row.amountEur } : {}),
       ...(!fixed && row.invoiceId != null ? { conceptNumber: row.invoiceNumber ?? '' } : {}),
       ...(!fixed && row.invoiceId != null && row.invoiceReopened === true ? { conceptReopened: true } : {}) };
   });
@@ -118,7 +141,9 @@ export function schedulePreset(preset: '30_70' | 'THIRDS' | 'FULL', agreedEur: n
 
 export function scheduleRowAmount(row: AdvanceScheduleDraft, agreedEur: number): number {
   if (row.locked && row.fixedAmountEur != null) return row.fixedAmountEur;
-  return cents(row.mode === 'PERCENT' ? agreedEur * row.value / 100 : row.value);
+  if (row.mode !== 'PERCENT') return cents(row.value);
+  if (row.invoicedAmountEur != null && row.value === row.invoicedPercentage) return row.invoicedAmountEur;
+  return schedulePercentageAmount(agreedEur, row.value);
 }
 
 /** A 100% percentage plan consumes the exact agreed cents; linked invoices stay fixed. */
@@ -190,7 +215,7 @@ export function resplitRemainder(rows: readonly AdvanceScheduleDraft[], agreedEu
   const count = Math.max(Math.floor(Number.isFinite(parts) ? parts : 0), withConcept, 1);
   const fixedEur = fixed.reduce((sum, row) => sum + scheduleRowAmount(row, agreedEur), 0);
   const rest = cents(agreedEur - (Number.isFinite(reservedOutsideEur) ? reservedOutsideEur : 0) - fixedEur);
-  const each = cents(rest / count);
+  const each = partOfCents(rest, 1, count);
   // Terms with a concept come first, then the others in their order, so a shorter plan drops only plain terms.
   const reusable = [...open.filter((row) => row.conceptNumber != null), ...open.filter((row) => row.conceptNumber == null)]
     .slice(0, count).sort((left, right) => open.indexOf(left) - open.indexOf(right));
