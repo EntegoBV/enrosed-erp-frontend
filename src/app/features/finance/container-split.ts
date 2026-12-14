@@ -123,7 +123,10 @@ export class ContainerSplit {
     for (const [id, name] of this.suppliers()) { const key = normal(name); if (key.length > 3 && (party.includes(key) || key.includes(party))) return id; }
     return null;
   });
-  readonly supplierName = computed(() => this.suppliers().get(this.supplierId() ?? -1) ?? 'de leverancier');
+  /** Without a reliable counterparty match, compare later orders to the first
+   * selected supplier. This is a notice only, never a filter or a booking. */
+  private readonly referenceSupplier = computed(() => this.supplierId() ?? this.chosen()[0]?.supplierId ?? null);
+  readonly supplierName = computed(() => this.suppliers().get(this.referenceSupplier() ?? -1) ?? 'de eerste leverancier');
   /** Same supplier first; others only through the search (and every chosen one stays). */
   readonly shown = computed(() => {
     const words = normal(this.query());
@@ -273,7 +276,7 @@ export class ContainerSplit {
     return this.lineEur() ? Math.min(100, (this.valueOf(row) ?? 0) * 100 / this.lineEur()) : 0;
   }
   rowsOf(orderId: number): Row[] { return this.rows().filter(row => row.orderId === orderId); }
-  otherSupplier(container: SplitContainer): boolean { return this.supplierId() !== null && container.supplierId !== this.supplierId(); }
+  otherSupplier(container: SplitContainer): boolean { return this.referenceSupplier() !== null && container.supplierId !== this.referenceSupplier(); }
   viaSupplier(container: SplitContainer): boolean { return !!this.orderViews().get(container.orderId)?.order.inspectionViaSupplier; }
   private choices(container: SplitContainer, row?: Row): SplitOption[] {
     const taken = new Set(this.rows().filter(item => item.id !== row?.id).map(item => item.key));

@@ -268,12 +268,12 @@ export class PurchaseDeskStyles {}
           <main class="pdk-main" [attr.data-switched]="viewSwitched() ? '' : null">
             <div class="pdk-bar">
               <app-segmented label="Weergave" semantics="tabs" [options]="viewOptions()" [value]="mainView()" (changed)="chooseView($event)" />
-              @if (!railDocked()) {
-                <!-- Below a 1140px host the panel is a drawer: its tabs as buttons here, a second click closes it. -->
+              @if (!railShown()) {
+                <!-- These destinations also stay available when another main view fills a wide desk. -->
                 <div class="pdk-bar__rail" role="group" aria-label="Paneel">
                   @for (tab of railOptions(); track tab.id) {
-                    <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" data-pdk-rail aria-controls="pdk-drawer"
-                            [attr.aria-expanded]="drawerOpen() && activeRailTab() === tab.id" (click)="railDocked() ? showRail($any(tab.id)) : toggleDrawer($any(tab.id), $event)">{{ tab.label }}</button>
+                    <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" data-pdk-rail [attr.aria-controls]="railDocked() ? null : 'pdk-drawer'"
+                            [attr.aria-expanded]="railDocked() ? null : drawerOpen() && activeRailTab() === tab.id" (click)="railDocked() ? showRail($any(tab.id)) : toggleDrawer($any(tab.id), $event)">{{ tab.label }}</button>
                   }
                 </div>
               }

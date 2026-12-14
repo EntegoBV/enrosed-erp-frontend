@@ -230,7 +230,7 @@ export class PurchasePartnerPayments {
   readonly sectionLabel = computed(() => this.sections().find(s => s.id === this.part())?.label);
   readonly canPrepare = computed(() => {
     const plan = this.plan()?.schedule();
-    return !!plan && !plan.invoicingBlocked && !plan.reservedOutsideScheduleEur && (!plan.rows.length || plan.rows.some(row => row.invoiceId == null));
+    return !!plan && !plan.invoicingBlocked && !plan.reservedOutsideScheduleEur && (!plan.rows.length || plan.rows.filter(row => row.invoiceId == null).length > 1);
   });
   readonly planning = computed(() => this.plan()?.editing() || this.plan()?.busy());
   documentName(doc: PartnerFinancingDocument): string {

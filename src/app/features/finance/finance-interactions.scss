@@ -72,6 +72,9 @@
       .fin-txd__foot { gap: 8px; justify-content: flex-end; }
     }
     .fin-txd__foot .wk-btn { font-size: 14px; }
+    .fin-txd__foot.fin-txd__foot--phone { width: 100%; }
+    .fin-txd__foot .distribution-actions .btn--primary { flex: 1 1 128px; }
+    .fin-txd__foot .distribution-actions .btn { min-width: 0; }
     .fin-txd__foot .wk-btn--primary { flex: 1; }
     .fin-txd__foot .fin-txd__reason { color: var(--ink-2); font-size: 13px; }
     .fin-txd--phone .tx-caption { min-height: 34px; padding-right: 36px; }
@@ -139,6 +142,7 @@
 @media screen {
   #finance-workspace .fin-txd {
     .fin-txd__position:has(> b) { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; color: var(--ink); font-size: 13px; }
+    .fin-txd__position:has(> b) + .fin-txd__spacer { flex: 0; }
     .fin-txd__position > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .fin-txd__position > b { margin-left: auto; font-size: 15px; flex: none; }
     .tx-split-hero :is(.tx-caption,.fin-txd__who,.fin-txd__saldo) { display:none; }

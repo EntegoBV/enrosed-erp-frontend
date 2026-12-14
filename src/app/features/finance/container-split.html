@@ -27,9 +27,7 @@
     } @else if (hasRecorded() && !review()) {
       <small>Verdeel het bankbedrag in euro. Een bestaande betaling behoudt haar oorspronkelijke munt.</small>
     }
-    @if (fxMessage(); as message) {
-      <p class="warning" role="status">{{ message }}</p>
-    } @else {
+    @if (!fxMessage()) {
     <div class="balance" [class.balanced]="matches()" [class.excess]="balance().left < -0.02">
       <div class="meter" aria-hidden="true">
         @for (row of rows(); track row.id) { <span [style.width.%]="fraction(row)" [attr.data-tone]="kindOf(row)"></span> }
@@ -190,12 +188,20 @@
     @if (review()) {
       <p class="explain">Elk nieuw deel wordt één betaling. Bestaande betalingen worden gekoppeld.</p>
     }
-    @if (!review() && !foreign() && !balance().valid) { <p class="warning" role="status">Vul voor elk deel een bedrag groter dan nul in.</p> }
+
     @if (error()) { <p class="warning" role="alert">{{ error() }}</p> }
   }
 </section>
 <ng-template #actions>
     <div class="distribution-actions">
+      @if (!review() && rows().length && !matches()) {
+        <div class="remaining" aria-live="polite">
+          @if (foreign()) { {{ fxMessage() }} }
+          @else if (balance().left < -0.02) { {{ -balance().left | eur }} te veel verdeeld }
+          @else if (!balance().valid) { Vul een positief bedrag in voor elk deel. }
+          @else if (balance().left > 0) { Nog {{ balance().left | eur }} te verdelen }
+        </div>
+      }
       @if (review()) {
         <button type="button" class="btn" [disabled]="state.linking() !== null" (click)="edit()">Wijzigen</button>
         <button class="btn btn--primary" type="button" [disabled]="!ready()" (click)="link()">{{ state.linking() === line().id ? 'Koppelen…' : 'Koppelen' }}</button>

@@ -170,6 +170,12 @@ $staff: '.shell:not(.shell--bare, .shell--website)';
     .sheet__foot .btn { min-height: 44px; }
     :is(.sheet__body,.fin-sheet) :where(input,textarea,select):not([type=checkbox],[type=radio],[readonly]) { font-size: max(16px, 1em); }
     .ios-sheet__head, .ios-sheet__foot { border-color: var(--line); }
+    app-purchase-screen .mpo-phone .ios-nav { background: var(--bg); }
+    #finance-workspace :is(app-cost-sheet, app-pay-sheet, app-transaction-detail, app-book-as-sheet) .overlay .sheet.sheet--ios,
+    app-purchase-screen .overlay .sheet.sheet--ios { background: var(--surface-2); }
+    app-purchase-screen .mpo-phone .po-fold.np-delta { padding: 0; }
+    app-purchase-screen .mpo-phone .np-delta .np-chain { padding: 0 12px; }
+
     .ios-chips { scrollbar-width: none; }
     .pl-quick .pl-qchip { min-height: 38px; }
     .register-side:is(.po-inspect, app-sales-list-preview) :is(.po-item, .fact)[href] { min-height: 44px; color: var(--rose-dark); font-weight: 610; text-decoration: none; }

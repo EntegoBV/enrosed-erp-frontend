@@ -71,7 +71,7 @@ import { Ui } from '../../shared/ui';
         } @else {
           @for (row of plan.rows; track row.id; let index = $index) {
             <article class="plan-row"><div><small class="plan-label">TERMIJN {{ index + 1 }}</small><b>{{ row.label }}</b><small>{{ row.percentage == null ? 'Vast bedrag' : (row.percentage | num) + '% van partnerbedrag' }} · {{ row.dueDate ? 'vervalt ' + (row.dueDate | dateNl) : 'geen vervaldatum' }}</small>
-              @if (row.invoiceId) { <a [routerLink]="['/sales', row.invoiceId]">{{ row.invoiceNumber || 'Conceptfactuur' }} · {{ row.invoiceStatus ? statusLabel[row.invoiceStatus] : 'status onbekend' }} ›</a>@if (conceptNote(row, false); as note) { <small>{{ note }}</small> } @else { <small>{{ row.receivedEur | eur }} netto ontvangen · {{ row.remainingEur | eur }} open (incl. btw)</small> } }
+              @if (row.invoiceId) { <a [routerLink]="['/sales', row.invoiceId]">{{ row.invoiceNumber || (row.invoiceStatus === 'CONCEPT' ? 'Conceptfactuur' : 'Factuur') }}@if (row.invoiceStatus !== 'CONCEPT') { · {{ row.invoiceStatus ? statusLabel[row.invoiceStatus] : 'status onbekend' }} } ›</a>@if (conceptNote(row, false); as note) { @if (row.invoiceNumber || note !== 'Concept') { <small>{{ row.invoiceNumber ? note : withoutConcept(note) }}</small> } } @else { <small>{{ row.receivedEur | eur }} netto ontvangen · {{ row.remainingEur | eur }} open (incl. btw)</small> } }
               @else { <small>{{ plan.invoicingBlocked ? 'Ongebruikte termijn · afrekening al begonnen' : 'Nog niet gefactureerd' }}</small> }
             </div><div class="plan-actions"><b>{{ row.amountEur | eur }}</b>@if (!row.invoiceId && !plan.invoicingBlocked) { <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || loading() || !canCreateInvoice()" (click)="makeInvoice(row.id)">Conceptfactuur maken</button> } @else if (row.invoiceId) { <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="openInvoice.emit(row.invoiceId)">{{ row.invoiceStatus === 'CONCEPT' ? 'Factuur bekijken & uitgeven' : 'Betalingen bekijken' }}</button> }</div></article>
           } @empty { <div class="plan-empty"><b>{{ plan.invoicingBlocked ? 'Voorschotplanning afgesloten' : plan.agreedAmountEur <= 0 ? 'Geen voorschot afgesproken' : 'Wanneer betaalt de partner?' }}</b><p>{{ plan.invoicingBlocked ? 'De veilingafrekening is begonnen. Bekijk de bestaande facturen bij Documenten of de betalingen bij Ontvangsten.' : plan.agreedAmountEur <= 0 ? 'Er is geen voorschotfactuur nodig. Bewaar de partnerafspraak op de container; de afrekening volgt na de veiling.' : 'Bijvoorbeeld 30% bij de start en 70% na productie. Je kunt ook zelf termijnen kiezen.' }}</p>@if (!plan.invoicingBlocked && plan.agreedAmountEur > 0) { <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="edit()">Termijnen instellen</button> }</div> }
@@ -105,6 +105,12 @@ import { Ui } from '../../shared/ui';
       .advance-plan .plan-editor { grid-template-columns: minmax(0, 1fr); }
       .plan-basis { gap: 7px; }
       .plan-basis > div:last-child { padding-top: 6px; border-top: 1px solid var(--line); width: 100%; }
+    }
+    @container advance-plan (min-width:560px) {
+      .advance-plan .plan-row { grid-template-columns: minmax(0,1fr) minmax(155px,auto); align-items: center; padding: 14px; }
+      .plan-row .plan-actions { border: 0; padding: 0; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; }
+      .plan-row .plan-actions .btn { min-height: 38px; font-size: 13px; }
+      .plan-row > div:first-child { gap: 4px; }
     }
     @media(max-width:420px){.advance-plan{padding:14px}}
   `,
@@ -140,6 +146,10 @@ export class PartnerAdvanceSchedule {
   readonly thirdsAvailable = computed(() => thirdsResplitAvailable(this.draft(), this.schedule()?.agreedAmountEur ?? 0, this.schedule()?.reservedOutsideScheduleEur ?? 0));
   readonly draftStatus = scheduleDraftStatus;
   readonly conceptNote = scheduleConceptNote;
+  withoutConcept(note: string): string {
+    const rest = note.replace(/^Concept · /, '');
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
   /** 'Termijn 1 is al gefactureerd (F-…) en blijft ongewijzigd.' */
   readonly fixedIntro = computed(() => {
     const rows = this.draft();

@@ -722,7 +722,11 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
     </ng-template>
 
     @if (docTab() === 'PARTNER') {
-      <button class="fab fab--text" type="button" (click)="startNew()">Container kiezen</button>
+      @if (sideBySide()) {
+        <button class="fab" type="button" aria-label="Container kiezen" title="Container kiezen" (click)="startNew()"><app-icon name="purchase" [size]="22" /></button>
+      } @else {
+        <button class="fab fab--text" type="button" (click)="startNew()">Container kiezen</button>
+      }
     } @else {
       <app-quick-add [place]="docTab() === 'FACTUUR' ? 'invoices' : 'sales'" (create)="startNew()" />
     }
