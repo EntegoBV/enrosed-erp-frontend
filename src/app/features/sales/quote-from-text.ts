@@ -1,3 +1,4 @@
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { SalesApi } from '../../core/api/sales-api';
@@ -138,7 +139,7 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
     </app-sheet>
 
     @if (pickingFor() !== null) {
-      <app-product-picker heading="Product kiezen" [products]="pickable()" [categories]="categories()" [families]="families()"
+      <app-product-picker [guide]="stockGuide" heading="Product kiezen" [products]="pickable()" [categories]="categories()" [families]="families()"
                           [groupByFamily]="true" [preserveSourceOrder]="true" [selectionOnly]="true"
                           (picked)="choose($event.product)" (cancelled)="pickingFor.set(null)" />
     }
@@ -204,6 +205,7 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
   `,
 })
 export class QuoteFromText {
+  readonly stockGuide = salesStockGuide();
   /** The host's customers (Verkoop has them loaded); empty while they load. */
   readonly customers = input<Customer[]>([]);
   readonly closed = output<void>();

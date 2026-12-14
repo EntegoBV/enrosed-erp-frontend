@@ -1,3 +1,4 @@
+import type { salesStockGuide } from '../core/api/sales-stock-guide';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, input, output, signal } from '@angular/core';
 import { CartonQuantity } from './carton-quantity';
 import { FormsModule } from '@angular/forms';
@@ -85,6 +86,8 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
             (ngModelChange)="searchAgain($event)"
           />
         </div>
+        @if (guide()?.failed()) { <p role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+        @else if (guide()?.snapshot()?.enabled) { <p class="small">Tijdelijke aantallen zijn gemarkeerd. Afboekingen volgen de gewone voorraad.</p> }
         <!-- What is coming could not be read: said once, here, so an empty colour is not taken for "nothing is coming". -->
         @if (stockAware() && incomingState() !== 'ready') {
           <button class="picker-coming-failed" type="button" [disabled]="incomingState() === 'loading'" (click)="incomingRetry.emit()">
@@ -262,7 +265,7 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
             <!-- Stock only matters when selling from it; a purchase is
                  what fills it, so there the warnings would be nonsense. -->
             @if (!stockAware()) {
-            } @else if (!product.inventoryKnown) {
+            } @else if (!confirmed(product)) {
               <div class="alert alert--warn mt-8">
                 <span class="alert__icon">?</span>
                 <div>
@@ -275,9 +278,8 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                 <span class="alert__icon">!</span>
                 <div>
                   <b>Onvoldoende voorraad.</b>
-                  Er ligt {{ product.stockQuantity | num }} van de {{ carton.value() | num }} {{ salesUnit(product).plural }}.
-                  Deze regel kan pas mee zodra er een container binnen is — spreek de
-                  levertermijn af met de klant.
+                  Beschikbaar {{ stock(product) | num }} van de {{ carton.value() | num }} {{ salesUnit(product).plural }}.
+                  Controleer de levertermijn voordat je deze toezegt.
                 </div>
               </div>
             }
@@ -332,8 +334,13 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                             <div class="carton-quantity-note" role="status">{{ cartonNote }}</div>
                           }
                           <!-- More asked than there is: what is coming answers the delivery term. -->
+                          @if (temporary(entry.product) != null) {
+                            <div class="small" [class.danger-text]="entry.quantity > stock(entry.product)">{{ stockLabel(entry.product) }}
+                              @if (entry.quantity > stock(entry.product)) { · {{ entry.quantity - stock(entry.product) | num }} tekort }
+                            </div>
+                          }
                           @if (comingShort(entry); as inc) {
-                            <div class="small picker-coming"><span class="muted">{{ stockShort(entry.product) }}</span> <app-incoming-pill variant="inline" [value]="inc" /></div>
+                            <div class="small picker-coming">@if (temporary(entry.product) == null) { <span class="muted">{{ stockShort(entry.product) }}</span> } <app-incoming-pill variant="inline" [value]="inc" /></div>
                           }
                         </div>
                         <div class="studio-qty studio-qty--batch">
@@ -895,6 +902,12 @@ export class ProductPicker implements OnDestroy {
   readonly mode = input<'single' | 'multi'>('single');
   /** Whether stock levels and shortfall warnings are shown - selling from stock cares, buying does not. */
   readonly stockAware = input(true);
+  readonly guide = input<ReturnType<typeof salesStockGuide>>();
+  temporary(product: Product) {
+    return product.id == null ? undefined : this.guide()?.active()[product.id];
+  }
+  stock(product: Product) { return this.temporary(product) ?? product.stockQuantity; }
+  confirmed(product: Product) { return this.temporary(product) != null || product.inventoryKnown; }
   /**
    * What is coming per product id (GET expected-stock?arrived=true), from a host that sells from stock. A product
    * that is empty or tight then says so in its stock line, summed on its folded series; empty for every other host.
@@ -1131,7 +1144,12 @@ export class ProductPicker implements OnDestroy {
   }
 
   groupSummary(group: ProductPickerFamilyGroup): string {
-    return productPickerGroupSummary(group);
+    const summary = productPickerGroupSummary(group);
+    if (!this.guide()?.snapshot()?.enabled) return summary;
+    const marked = group.products.filter(product => this.temporary(product) != null);
+    if (!marked.length) return summary;
+    if (group.products.length === 1) return this.stockLabel(marked[0]);
+    return summary + ' · ' + marked.length + ' tijdelijk';
   }
 
   supplierName(product: Product): string | null {
@@ -1170,15 +1188,15 @@ export class ProductPicker implements OnDestroy {
   /** Enough stock for what is being asked? */
   readonly hasEnoughStock = computed(() => {
     const product = this.chosen();
-    return product ? !product.inventoryKnown || product.stockQuantity >= this.carton.value() : true;
+    return product ? !this.confirmed(product) || this.stock(product) >= this.carton.value() : true;
   });
 
   /** Grof niveau voor de stip: leeg, krap of ruim. */
   stockLevel(product: Product): 'none' | 'low' | 'ok' | 'unknown' {
-    if (!product.inventoryKnown) return 'unknown';
-    if (product.stockQuantity <= 0) return 'none';
+    if (!this.confirmed(product)) return 'unknown';
+    if (this.stock(product) <= 0) return 'none';
     /* Under ten cartons we call tight; below that you run out fast. */
-    return product.stockQuantity < (product.carton.piecesPerCarton ?? 1) * 10 ? 'low' : 'ok';
+    return this.stock(product) < (product.carton.piecesPerCarton ?? 1) * 10 ? 'low' : 'ok';
   }
 
   private readonly today = brusselsToday();
@@ -1217,21 +1235,23 @@ export class ProductPicker implements OnDestroy {
   /** The quantity step: what is coming once more is asked than there is in stock (or the stock is not confirmed). */
   comingShort(entry: { product: Product; quantity: number }): Incoming | null {
     const product = entry.product;
-    if (product.id == null || (product.inventoryKnown && entry.quantity <= Math.max(0, product.stockQuantity))) return null;
+    if (product.id == null || (this.confirmed(product) && entry.quantity <= Math.max(0, this.stock(product)))) return null;
     return this.comingByProduct().get(product.id) ?? null;
   }
 
   /** "40 op voorraad" beside what is coming: stockLabel's words, without the unit (the quantity field beside it shows none either). */
   stockShort(product: Product): string {
-    if (!product.inventoryKnown) return 'voorraad nog niet bevestigd';
-    return product.stockQuantity > 0 ? `${product.stockQuantity.toLocaleString('nl-BE')} op voorraad` : 'geen voorraad';
+    if (this.temporary(product) != null) return this.stockLabel(product);
+    if (!this.confirmed(product)) return 'voorraad nog niet bevestigd';
+    return this.stock(product) > 0 ? `${this.stock(product).toLocaleString('nl-BE')} op voorraad` : 'geen voorraad';
   }
 
   stockLabel(product: Product): string {
-    if (!product.inventoryKnown) return 'voorraad nog niet bevestigd';
+    if (this.temporary(product) != null) return 'Tijdelijk ' + this.stock(product).toLocaleString('nl-BE') + ' ' + productSalesUnit(product).short;
+    if (!this.confirmed(product)) return 'voorraad nog niet bevestigd';
     /* What is coming says more than "op bestelling". */
-    if (product.stockQuantity <= 0) return this.coming(product) ? 'geen voorraad' : 'geen voorraad — op bestelling';
-    return `${product.stockQuantity.toLocaleString('nl-BE')} ${productSalesUnit(product).plural} op voorraad`;
+    if (this.stock(product) <= 0) return this.coming(product) ? 'geen voorraad' : 'geen voorraad — op bestelling';
+    return `${this.stock(product).toLocaleString('nl-BE')} ${productSalesUnit(product).plural} op voorraad`;
   }
 
   readonly cartons = computed(() => {

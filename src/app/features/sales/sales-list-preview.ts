@@ -1,3 +1,4 @@
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
@@ -106,7 +107,7 @@ import { isServiceTreatment } from './sales-vat-choice-state';
               <h3>Levertermijn per product</h3>
               @for (line of data.priced.lines; track line) {
                 <div class="fact"><span>{{ line.description }}</span>
-                  <b [class.attention]="unavailable(line) || (!line.deliveryWeek && !line.deliveryDate && (line.shortfall ?? 0) > 0)">{{ planning(line) }}</b></div>
+                  <b [class.attention]="guideLine(line) ? guideLine(line)!.short > 0 : unavailable(line) || (!line.deliveryWeek && !line.deliveryDate && (line.shortfall ?? 0) > 0)">{{ planning(line) }}</b></div>
               }
             }
           }
@@ -153,6 +154,7 @@ import { isServiceTreatment } from './sales-vat-choice-state';
   `,
 })
 export class SalesListPreview {
+  readonly stockGuide = salesStockGuide();
   readonly row = input.required<SalesOrderView>();
   readonly detail = input.required<RegisterPreview>();
   readonly customer = input.required<string>();
@@ -205,7 +207,13 @@ export class SalesListPreview {
     });
   }
   boxes(n: number): string { return new NumPipe().transform(n) + (n === 1 ? ' doos' : ' dozen'); }
+  guideLine(line: PricedLine) {
+    const order = this.row().order;
+    return order.goodsShippedAt || isCreditNote(order) ? null : this.stockGuide.line(line);
+  }
   planning(line: PricedLine): string {
+    const temp = this.guideLine(line);
+    if (temp) return temp.label;
     if (salesLineUnavailable(line)) return 'Niet beschikbaar';
     if (line.deliveryWeek) return new WeekNlPipe().transform(line.deliveryWeek, 'short');
     if (line.deliveryDate) return new DateNlPipe().transform(line.deliveryDate);

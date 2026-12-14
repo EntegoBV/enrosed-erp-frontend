@@ -1,3 +1,4 @@
+import { SalesStockSettings } from './sales-stock-settings';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -98,7 +99,7 @@ function mediaSignal(query: string) {
   selector: 'app-stock-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onDocumentKey($event)' },
-  imports: [NgTemplateOutlet, RouterLink, AuthImage, PageHeader, Skeleton, Icon, Segmented, ContextMenu, NumPipe, EurPipe, DateTimeNlPipe,
+  imports: [SalesStockSettings, NgTemplateOutlet, RouterLink, AuthImage, PageHeader, Skeleton, Icon, Segmented, ContextMenu, NumPipe, EurPipe, DateTimeNlPipe,
     Sheet, LoadError, StockBookingSheet, StockMovementSource, StockBatchStartSheet, IncomingPill],
   template: `
     <app-page-header [showBack]="true" backTo="/products" title="Voorraad" [large]="duoSide() ? false : undefined" [subtitle]="loading() || loadError() ? '' : (desktop.active() ? subtitle() : phoneCaption())">
@@ -121,6 +122,7 @@ function mediaSignal(query: string) {
 
     @if (desktop.active()) {
       <div class="content sk-content">
+        <app-sales-stock-settings [products]="products()" />
         <!-- Batches (2026-10-25): not started, paused or differing; nothing when they run clean. -->
         @if (batchBanner(); as banner) {
           <div class="wk-banner wk-banner--inset sk-batches" [class.wk-banner--warn]="banner.warn" role="status">
@@ -248,6 +250,7 @@ function mediaSignal(query: string) {
       </div>
     } @else {
       <div class="content skp" [class.skp--side]="duoSide()">
+        <app-sales-stock-settings [products]="products()" />
         @if (batchBanner(); as banner) {
           <div class="ios-banner skp-batches" [class.ios-banner--info]="!banner.warn" role="status"><span>{{ banner.text }}</span>
             <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="batchSheet.set(banner.mode)">{{ banner.link }}</button></div>

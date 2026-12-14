@@ -1,3 +1,4 @@
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { euroText, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
 import { rememberedPackingSlipDesign, rememberedPackingSlipLayout } from '../../core/api/sales-pdf-options';
 import { orderStepMultiple, orderStepNotice, orderStepOf, roundToOrderStep, unitsPerOrderStep } from '../products/product-order-step';
@@ -806,6 +807,12 @@ function layoutKey(order: SalesOrder): string {
               <span aria-hidden="true">›</span>
             </button>
           }
+            @if (!isCreditNoteDoc() && !reportLocked() && !data.order.goodsShippedAt) {
+              @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+              @else if (stockGuide.snapshot()?.enabled) {
+                <p class="small muted" style="padding:8px 16px;line-height:1.45">Tijdelijke verkoopvoorraad aan. Controleer de levertermijn op het klantdocument.</p>
+              }
+            }
           @if (allProductsUnavailable()) { <p class="line-availability-notice" role="status">Alle producten staan tijdelijk op 0. Je kunt dit concept bewaren; herstel minstens één product voordat je verstuurt of uitgeeft.</p> }
           <div class="product-lines">
             @if (data.priced.lines.length) {
@@ -983,13 +990,18 @@ function layoutKey(order: SalesOrder): string {
 
                 @if (!isCreditNoteDoc() && !reportLocked()) {
                 <div class="delivery order-line__delivery">
+                  @let temp = temporaryLine(line);
+                  @let needsWeek = temp ? !weekOf(line.productId) : !line.inStock && !line.deliveryWeek;
                   <div class="delivery-row">
                     <span class="stock-dot"
-                          [class.stock-dot--none]="line.inventoryKnown && !line.inStock && !line.deliveryWeek"
-                          [class.stock-dot--low]="!line.inventoryKnown && !line.deliveryWeek"
-                          [class.stock-dot--ok]="line.inStock || line.deliveryWeek"></span>
+                          [class.stock-dot--none]="temp ? temp.short > 0 : line.inventoryKnown && !line.inStock && !line.deliveryWeek"
+                          [class.stock-dot--low]="!temp && !line.inventoryKnown && !line.deliveryWeek"
+                          [class.stock-dot--ok]="temp ? !temp.short : line.inStock || line.deliveryWeek"></span>
                     <span class="delivery-row__copy">
-                      @if (!line.inventoryKnown) {
+                      @if (temp) {
+                        <b>Tijdelijk {{ temp.count | num }} {{ lineUnit(line.productId).short }}</b>
+                        <span [class.danger-text]="temp.short > 0">{{ temp.short ? (temp.short | num) + ' tekort' : 'Voldoende' }}@if (weekOf(line.productId)) { · {{ weekOf(line.productId) | weekNl: 'short' }} }</span>
+                      } @else if (!line.inventoryKnown) {
                         <b>Voorraad nog niet bevestigd</b>
                         <span>Vul de leverweek in zodra de beschikbaarheid is bevestigd.</span>
                       } @else if (line.inStock) {
@@ -1004,7 +1016,7 @@ function layoutKey(order: SalesOrder): string {
                       }
                       <!-- Not covered by stock, on a document that still delivers: what is coming, and when, answers
                            the delivery term. A load that failed says so instead of reading as "nothing is coming". -->
-                      @if (!line.inventoryKnown || !line.inStock) {
+                      @if (temp ? temp.short > 0 : !line.inventoryKnown || !line.inStock) {
                         @if (lineComing(line.productId); as inc) { <app-incoming-pill variant="inline" [value]="inc" /> }
                         @else if (incomingMissing()) {
                           <button class="coming-retry" type="button" [disabled]="incomingState() === 'loading'" (click)="retryIncoming()">{{ incomingState() === 'loading' ? 'Onderweg laden…' : 'Onderweg niet geladen · opnieuw' }}</button>
@@ -1014,7 +1026,7 @@ function layoutKey(order: SalesOrder): string {
                     <button class="delivery-edit" type="button" [disabled]="!canEditTerms() || reportLocked()"
                             [attr.aria-label]="editingDelivery() === line.productId
                               ? 'Leverweek sluiten voor ' + line.description
-                              : (!line.inStock && !line.deliveryWeek
+                              : (needsWeek
                                 ? 'Leverweek invullen voor ' + line.description
                                 : 'Leverweek wijzigen voor ' + line.description)"
                             [attr.aria-expanded]="editingDelivery() === line.productId"
@@ -1022,7 +1034,7 @@ function layoutKey(order: SalesOrder): string {
                             (click)="toggleDelivery(line.productId)">
                       {{ editingDelivery() === line.productId
                           ? 'Sluiten'
-                          : (!line.inStock && !line.deliveryWeek ? 'Invullen' : 'Wijzigen') }}
+                          : (needsWeek ? 'Invullen' : 'Wijzigen') }}
                     </button>
                   </div>
                   @if (editingDelivery() === line.productId) {
@@ -1306,7 +1318,7 @@ function layoutKey(order: SalesOrder): string {
                   <span class="check-lines__what">
                     <b>{{ line.description }}</b>
                     <small>{{ line.quantity | num }} {{ line.quantity === 1 ? lineUnit(line.productId).singular : lineUnit(line.productId).plural }} × {{ line.unitPrice | eur: 2 }} per {{ lineUnit(line.productId).singular }}@if (lineOtherPrice(line); as other) { · {{ other.sign }} {{ other.price | eur: 2 }} {{ other.per }}@if (lineDiscounted(line)) {, vóór korting}}@if (line.discountPct) { · −{{ line.discountPct | pct: 1 }}}
-                      @if (!isCreditNoteDoc() && !reportLocked()) { · {{ line.inStock ? 'op voorraad' : (line.deliveryWeek ? ('levering ' + (line.deliveryWeek | weekNl: 'short')) : 'levertijd onbekend') }}@if (line.deliveryDate) { · leverbaar vanaf {{ line.deliveryDate | dateNl }}} }</small>
+                      @if (!isCreditNoteDoc() && !reportLocked()) { · @if (temporaryLine(line); as temp) { {{ temp.label }} } @else { {{ line.inStock ? 'op voorraad' : (line.deliveryWeek ? ('levering ' + (line.deliveryWeek | weekNl: 'short')) : 'levertijd onbekend') }}@if (line.deliveryDate) { · leverbaar vanaf {{ line.deliveryDate | dateNl }}} } }</small>
                   </span>
                   <span class="num check-lines__amount">{{ line.net | eur }}</span>
                 </li>
@@ -1765,7 +1777,7 @@ function layoutKey(order: SalesOrder): string {
       @if (view(); as data) { <app-sales-advance-invoice-sheet [view]="data" (closed)="advanceSheetOpen.set(false)" (conflict)="reloadAfterConflict()" /> }
     }
     @if (picking()) {
-        <app-product-picker
+        <app-product-picker [guide]="stockGuide"
           heading="Producten toevoegen"
           [products]="available()"
           [categories]="categories()"
@@ -2388,6 +2400,7 @@ function layoutKey(order: SalesOrder): string {
   `],
 })
 export class SalesEditor {
+  readonly stockGuide = salesStockGuide();
   /** A concept invoice or credit note has no number until it leaves: the header reads "Conceptfactuur". */
   readonly salesNumber = salesNumber;
   readonly unavailableLineCount = salesUnavailableLineCount;
@@ -2864,6 +2877,10 @@ export class SalesEditor {
     this.discountModes.update((map) => new Map(map).set(productId, next));
   }
 
+  temporaryLine(line: PricedLine) {
+    return this.stillDelivers() ? this.stockGuide.line(line) : null;
+  }
+
   /** One sentence about when the goods can leave. */
   deliverySummary(data: SalesOrderView): string {
     const lines = data.priced.lines;
@@ -2871,6 +2888,11 @@ export class SalesEditor {
     const transitText = transit
       ? ` Transittijd ± ${transit} ${transit === 1 ? 'werkdag' : 'werkdagen'} naar ${this.orderCountryName()}.`
       : '';
+    if (lines.some(line => this.temporaryLine(line))) {
+      const shortages = lines.filter(line => !line.unavailable && (this.temporaryLine(line)?.short ?? !line.inStock));
+      return (shortages.length ? 'Controleer de beschikbaarheid van ' + shortages.length + ' regel(s).' : 'Voldoende volgens de verkoopvoorraad.')
+        + ' Tijdelijke aantallen wijzigen de levering op het document niet.';
+    }
     if (lines.every((line) => line.inStock)) {
       return 'Alles op voorraad - kan meteen geleverd worden.' + transitText;
     }
@@ -4879,6 +4901,7 @@ export class SalesEditor {
     this.loadAgreedPrices();
     /* What is coming, fresh for this pick; the last answer stands until the new one is in. */
     this.loadIncoming();
+    void this.stockGuide.refresh();
     this.picking.set(true);
   }
 
@@ -4906,7 +4929,7 @@ export class SalesEditor {
       && data.order.status !== 'AFGEWEZEN' && data.order.status !== 'GEANNULEERD';
   });
   /** A line that is not covered by stock: its status needs the answer before the picker was ever opened. */
-  private readonly incomingWanted = computed(() => this.stillDelivers() && !!this.view()?.priced.lines.some((line) => !line.inStock));
+  private readonly incomingWanted = computed(() => this.stillDelivers() && !!this.view()?.priced.lines.some((line) => this.temporaryLine(line)?.short ?? !line.inStock));
   private readonly incomingLoader = effect(() => {
     if (this.incomingWanted()) untracked(() => this.loadIncoming());
   });

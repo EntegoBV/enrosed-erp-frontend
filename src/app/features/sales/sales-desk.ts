@@ -473,6 +473,12 @@ interface JourneyStep {
                 <span aria-hidden="true">＋</span> {{ isCreditNoteDoc() ? 'Bedrag zonder product' : 'Andere regel' }}
               </button>
             </div>
+            @if (!isCreditNoteDoc() && !reportLocked() && !data.order.goodsShippedAt) {
+              @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+              @else if (stockGuide.snapshot()?.enabled) {
+                <p class="small muted" style="padding:8px 16px;line-height:1.45">Tijdelijke verkoopvoorraad aan. Controleer de levertermijn op het klantdocument.</p>
+              }
+            }
             @if (isCreditNoteDoc() && commercialEditable() && data.creditedInvoiceNumber) { <p class="desk-lines-locked"><span aria-hidden="true">↩</span>Alleen regels van {{ data.creditedInvoiceNumber }}, hoogstens de gefactureerde aantallen en prijzen.</p> }
             @if (advanceLocked() && data.order.status === 'CONCEPT') { <p class="adv-lock adv-lock--desk" role="note">{{ advanceLockNote }}</p> }
             @if (reportLocked() && data.order.status === 'CONCEPT') { <p class="adv-lock adv-lock--desk" role="note">{{ reportLockNote }} <a routerLink="/veilingverkopen" [queryParams]="reportMeldingQuery()">Veilingverkopen ›</a></p> }
@@ -679,16 +685,22 @@ interface JourneyStep {
                           @if (isCreditNoteDoc()) {
                             <span class="desk-delivery"><b class="muted">Geen levering</b><small>{{ data.order.goodsReturnedAt ? 'retour geboekt ' + (data.order.goodsReturnedAt | dateNl) : 'creditnota' }}</small></span>
                           } @else {
+                          @let temp = temporaryLine(line);
                           <span class="desk-delivery"
-                                [class.desk-delivery--ok]="line.inStock || line.deliveryWeek"
-                                [class.desk-delivery--bad]="line.inventoryKnown && !line.inStock && !line.deliveryWeek">
-                            @if (!line.inventoryKnown) { <b>Voorraad onbevestigd</b> }
+                                [class.desk-delivery--ok]="temp ? !temp.short : line.inStock || line.deliveryWeek"
+                                [class.desk-delivery--bad]="temp ? temp.short > 0 : line.inventoryKnown && !line.inStock && !line.deliveryWeek">
+                            @if (temp) {
+                              <b>Tijdelijk {{ temp.count | num }} {{ lineUnit(line.productId).short }}</b>
+                              <small>{{ temp.short ? (temp.short | num) + ' tekort' : 'Voldoende' }}</small>
+                              @if (weekOf(line.productId)) { <small>{{ weekOf(line.productId) | weekNl: 'short' }}</small> }
+                            }
+                            @else if (!line.inventoryKnown) { <b>Voorraad onbevestigd</b> }
                             @else if (line.inStock) { <b>Op voorraad</b><small>vanaf {{ line.deliveryDate | dateNl }}</small> }
                             @else if (line.deliveryWeek) { <b>{{ line.deliveryWeek | weekNl: 'short' }}</b><small>{{ line.shortfall ?? 0 | num }} {{ lineUnit(line.productId).short }} te leveren</small> }
                             @else { <b>Levertermijn nodig</b><small>{{ line.shortfall ?? 0 | num }} {{ lineUnit(line.productId).short }} niet op voorraad</small> }
                             <!-- Not covered by stock, on a document that still delivers: what is coming, and when,
                                  answers the delivery term. A load that failed says so. -->
-                            @if (!line.inStock) {
+                            @if (temp ? temp.short > 0 : !line.inStock) {
                               @if (lineComing(line.productId); as inc) { <app-incoming-pill variant="inline" [value]="inc" /> }
                               @else if (incomingMissing()) {
                                 <button class="coming-retry" type="button" [disabled]="incomingState() === 'loading'" (click)="retryIncoming()">{{ incomingState() === 'loading' ? 'Onderweg laden…' : 'Onderweg niet geladen · opnieuw' }}</button>
@@ -1343,7 +1355,7 @@ interface JourneyStep {
       }
 
       @if (picking()) {
-        <app-product-picker heading="Producten toevoegen" [products]="available()" [categories]="categories()"
+        <app-product-picker [guide]="stockGuide" heading="Producten toevoegen" [products]="available()" [categories]="categories()"
                             [families]="families()" [groupByFamily]="true" [preserveSourceOrder]="true"
                             [priceOf]="priceOf" [priceMarkOf]="priceMarkOf" [incoming]="incomingItems()" [incomingState]="incomingState()" (incomingRetry)="retryIncoming()" [perPieceOnLine]="perPieceOnLines()" mode="multi" (picked)="addLine($event)"
                             (pickedMany)="addLines($event)" (cancelled)="picking.set(false)" />

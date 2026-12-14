@@ -1,3 +1,4 @@
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
 import { canReopenSalesDocument } from './sales-reopen';
 import { canCreateCreditNote, creditNoteJourney, creditNoteNextStep, creditNoteSettlement, creditReasonLabel, isCreditNote, isDeadCreditNote } from './sales-credit-note';
@@ -588,6 +589,12 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 </div>
               </header>
 
+            @if (!isCreditNote() && !reportBacked(data) && !data.order.goodsShippedAt) {
+              @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+              @else if (stockGuide.snapshot()?.enabled) {
+                <p class="small muted" style="padding:8px 16px;line-height:1.45">Tijdelijke verkoopvoorraad aan. Controleer de levertermijn op het klantdocument.</p>
+              }
+            }
               <div class="product-lines purchase-model-list">
                 @for (section of lineSections(); track section.key) {
                   <section class="purchase-category" [attr.aria-labelledby]="salesCategoryHeadingId(section.key)">
@@ -755,7 +762,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                               [class.line-facts__ok]="!deliveryOpen(line, data)"
                               [class.line-facts__warn]="deliveryOpen(line, data)"
                               (click)="deliveryInfo.set(line)">
-                        <small>Levering</small>
+                        <small>{{ temporaryLine(line, data) ? 'Tijdelijk' : 'Levering' }}</small>
                         <strong>{{ deliveryShort(line, data) }}<i aria-hidden="true">›</i></strong>
                       </button>
                       }
@@ -1190,17 +1197,20 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               }
               <dl class="delivery-sheet__facts">
                 <div><dt>Besteld</dt><dd>{{ line.quantity | num }} {{ lineUnit(line.productId).short }}</dd></div>
-                @if (line.inventoryKnown) {
+                @if (temporaryLine(line, data); as temp) {
+                  <div><dt>Tijdelijk</dt><dd>{{ temp.count | num }} {{ lineUnit(line.productId).short }}</dd></div>
+                  <div><dt>Tekort</dt><dd>{{ temp.short | num }} {{ lineUnit(line.productId).short }}</dd></div>
+                } @else if (line.inventoryKnown) {
                   <div><dt>Op voorraad</dt><dd>{{ (line.stockQuantity ?? 0) | num }} {{ lineUnit(line.productId).short }}</dd></div>
                 }
-                @if (line.shortfall) {
+                @if (!temporaryLine(line, data) && line.shortfall) {
                   <div><dt>Tekort</dt><dd>{{ line.shortfall | num }} {{ lineUnit(line.productId).short }}</dd></div>
                 }
                 @if (line.deliveryWeek) {
                   <div><dt>Leverweek</dt><dd>{{ line.deliveryWeek | weekNl }}</dd></div>
                 }
                 @if (line.deliveryDate) {
-                  <div><dt>Leverbaar vanaf</dt><dd>{{ line.deliveryDate | dateNl }}</dd></div>
+                  <div><dt>{{ temporaryLine(line, data) ? 'Volgens document' : 'Leverbaar vanaf' }}</dt><dd>{{ line.deliveryDate | dateNl }}</dd></div>
                 }
               </dl>
             </div>
@@ -1440,6 +1450,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   `],
 })
 export class SalesView {
+  readonly stockGuide = salesStockGuide();
   /** A concept invoice or credit note has no number until it leaves: the header reads "Conceptfactuur". */
   readonly salesNumber = salesNumber;
   readonly splitOpen = signal(false);
@@ -2602,13 +2613,21 @@ export class SalesView {
     return 'per pallet';
   }
 
+  temporaryLine(line: PricedLine, data: SalesOrderView) {
+    return data.order.goodsShippedAt || isCreditNote(data.order) ? null : this.stockGuide.line(line);
+  }
+
   deliveryOpen(line: PricedLine, data: SalesOrderView): boolean {
+    const temp = this.temporaryLine(line, data);
+    if (temp) return temp.short > 0;
     if (salesLineUnavailable(line)) return false;
     return !line.deliveryWeek && (data.order.deliveryTerms === 'TE_BEPALEN'
       || !line.inventoryKnown || (line.shortfall ?? 0) > 0);
   }
 
   deliveryText(line: PricedLine, data: SalesOrderView): string {
+    const temp = this.temporaryLine(line, data);
+    if (temp) return temp.label;
     if (salesLineUnavailable(line)) return 'Tijdelijk niet beschikbaar';
     if (line.deliveryWeek) return new WeekNlPipe().transform(line.deliveryWeek, 'short');
     if (line.deliveryExplanation) return line.deliveryExplanation;
@@ -2621,6 +2640,8 @@ export class SalesView {
 
   /** Fact-cell version of deliveryText: always a couple of words. */
   deliveryShort(line: PricedLine, data: SalesOrderView): string {
+    const temp = this.temporaryLine(line, data);
+    if (temp) return temp.short ? temp.short + ' tekort' : temp.count + ' vrij';
     if (salesLineUnavailable(line)) return 'Niet beschikbaar';
     if (line.deliveryWeek) return new WeekNlPipe().transform(line.deliveryWeek, 'short');
     if ((line.shortfall ?? 0) > 0) return `${new NumPipe().transform(line.shortfall!)} tekort`;
