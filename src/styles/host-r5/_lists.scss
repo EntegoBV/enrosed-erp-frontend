@@ -114,3 +114,31 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
   /* The agenda's pinned task: two lines before a cut, as on the folded screen. */
   :root[data-host] .home-strip__pin > .home-strip__pin-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }
+
+/* On a continuous canvas the system strip takes room from the right
+   page. Divide the remaining space between the list and the detail.
+   With actual viewport segments the hardware boundary always wins. */
+@media screen and (hover:none) {
+  #{duo.$side}:not([data-host]) .shell:not(.shell--bare) {
+    app-product-list:has(.plp-split) .content.plp.plp-split,
+    app-purchase-list .pl.pl--phone:has(> .po-inspect),
+    app-customer-list > .content:has(.cl-inspector),
+    .sup--phone:has(.sup-browser--phone) {
+      grid-template-columns: minmax(310px, 43fr) minmax(0, 57fr);
+      @media (horizontal-viewport-segments: 2) {
+        grid-template-columns: calc(var(--c, calc(var(--hinge-x) - 24px)) - var(--safe-l, 0px)) minmax(0, 1fr);
+      }
+    }
+    app-purchase-list .pl.pl--phone:has(> .po-inspect) {
+      > app-order-register-tools { padding-inline: 5px; }
+      .register-tools__count { min-width: 0; white-space: normal; }
+      .register-tools { column-gap: 4px; }
+      .po-inspect nav button[aria-pressed=true] { color: white; background: var(--action); }
+    }
+    app-product-list .plp-split .plp-search > .ios-search__field { min-width: 0; }
+    app-stock-page .skp.skp--side {
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      @media (horizontal-viewport-segments: 2) { grid-template-columns: calc(var(--hinge-x) - var(--safe-l)) minmax(0, 1fr); }
+    }
+  }
+}

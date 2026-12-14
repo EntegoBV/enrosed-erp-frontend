@@ -277,3 +277,41 @@ export function splitRemainder(lineEur: number, parts: readonly (number | null)[
   const rest = splitBalance(lineEur, parts.filter((_, index) => index !== fill)).left;
   return rest > 0 ? rest : null;
 }
+
+/** In a new foreign transfer, the supplier's total is the actual amount on
+ * the invoice. Explicit bank charges remain in EUR. The remaining euro
+ * debit is spread in integer cents, using the existing allocation helper.
+ * No lookup, supplier rate or default FX value is involved. */
+export function foreignSplit(
+  debitEur: number,
+  supplierTotal: number | null,
+  parts: readonly { id: number; fee: boolean; existing: boolean; value: number | null }[],
+  spread: (totalEur: number, weights: readonly number[]) => number[] | null,
+): { euros: ReadonlyMap<number, number>; remaining: number | null; problem: 'existing' | 'total' | 'fee' | 'amount' | 'difference' | 'rounding' | null } {
+  const euros = new Map<number, number>();
+  const fees = parts.filter(row => row.fee);
+  const items = parts.filter(row => !row.fee);
+  const paid = Math.round(Math.abs(debitEur) * 100);
+  const charge = fees.reduce((sum, row) => sum + Math.round((row.value ?? 0) * 100), 0);
+  const valid = (value: number | null): value is number => value != null && Number.isFinite(value)
+    && value > 0 && Number.isSafeInteger(Math.round(value * 100));
+  if (parts.some(row => row.existing)) return { euros, remaining: null, problem: 'existing' };
+  if (!valid(supplierTotal)) return { euros, remaining: null, problem: 'total' };
+  const balance = splitBalance(supplierTotal, items.map(row => row.value));
+  const remaining = balance.left;
+  if (!items.length || !Number.isSafeInteger(paid) || charge >= paid || fees.some(row => !valid(row.value))) {
+    return { euros, remaining, problem: 'fee' };
+  }
+  if (!balance.valid || !items.every(row => valid(row.value))) return { euros, remaining, problem: 'amount' };
+  // Unlike the bank matching tolerance, the separately typed invoice total
+  // and its parts must add up exactly in their original currency.
+  if (remaining !== 0) return { euros, remaining, problem: 'difference' };
+  const allocated = spread((paid - charge) / 100, items.map(row => row.value!));
+  if (!allocated || allocated.length !== items.length || allocated.some(value => value < 0.01)
+    || allocated.reduce((sum, value) => sum + Math.round(value * 100), 0) !== paid - charge) {
+    return { euros, remaining, problem: 'rounding' };
+  }
+  items.forEach((row, i) => euros.set(row.id, allocated[i]));
+  fees.forEach(row => euros.set(row.id, row.value!));
+  return { euros, remaining, problem: null };
+}

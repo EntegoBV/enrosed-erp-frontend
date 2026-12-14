@@ -40,11 +40,17 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CustomerPicker, Sheet, NumPipe, EurPipe, EurUpPipe, WeekNlPipe, WeekField, QuoteAdvanceTerms],
   template: `
-    <app-sheet [title]="partner() ? 'Conceptvoorschotfacturen' : 'Reguliere verkoopofferte'" [variant]="variant()" (closed)="closed.emit()">
+    <app-sheet [title]="partner() ? 'Voorschotten voorbereiden' : 'Verkoopofferte'" [variant]="variant()" (closed)="closed.emit()">
       <div body class="pq">
-        <div class="per-toggle" role="group" aria-label="Soort verkoop"><button type="button" [class.on]="!partner()" (click)="setPurpose(false)">Reguliere verkoop</button><button type="button" [class.on]="partner()" (click)="setPurpose(true)">Partnercontainer</button></div>
-        <p class="pq__hint">{{ partner() ? 'Maak direct één conceptfactuur per voorschottermijn. Er wordt niets verstuurd of uitgegeven. Na de veiling volgt de slotfactuur met de afrekening en ons aandeel in het resultaat.' : 'Een gewone verkoop aan deze klant, ook als hij daarnaast partnercontainers heeft. Klantprijzen en normale verkoopvoorwaarden gelden.' }}</p>
-        <p class="pq__intro">@if (partner()) { De partnerbijdrage voor {{ order().number }} volgt de hieronder getoonde financieringsafspraak. Elke factuur bevat het bedrag van die termijn en de producten en aantallen ter informatie. Samen dekken de termijnen de partnerbijdrage. } @else { Alle {{ lines().length }} productregels van {{ order().number }} gaan mee met dezelfde aantallen. Prijzen en korting volgen de klant; de offerte opent meteen om bij te sturen. }</p>
+        <div class="per-toggle" role="group" aria-label="Soort verkoop"><button type="button" [class.on]="!partner()" [attr.aria-pressed]="!partner()" [disabled]="busy()" (click)="setPurpose(false)">Reguliere verkoop</button><button type="button" [class.on]="partner()" [attr.aria-pressed]="partner()" [disabled]="busy()" (click)="setPurpose(true)">Partnercontainer</button></div>
+        <p class="pq__intro">@if (partner()) { Eén conceptfactuur per termijn. Er wordt niets uitgegeven of verstuurd. } @else { {{ lines().length }} productregels uit {{ order().number }}. Je kunt de offerte nadien bewerken. }</p>
+        @if (partner() && chosenCustomer() && !changeCustomer()) {
+          <div class="pq-recipient">
+            <div><small>Facturen voor</small><b>{{ chosenCustomer()!.company }}</b>
+              <small>{{ chosenCustomer()!.incoterm || 'DAP' }} · {{ chosenCustomer()!.language || '—' }} · {{ order().number }}</small></div>
+            @if (!termsLocked()) { <button type="button" class="btn btn--sm" [disabled]="busy()" (click)="changeCustomer.set(true)">Wijzigen</button> }
+          </div>
+        } @else {
         <div class="pq__pick">
           @if (partnerCustomers().length) {
             <div class="pq__scope" role="group" aria-label="Welke klanten">
@@ -57,24 +63,31 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
           } @else {
             <app-customer-picker [label]="partnersOnly() ? 'Partner kiezen' : 'Klant kiezen'"
                                  [placeholder]="loading() ? 'Klanten laden…' : partnersOnly() ? 'Partner kiezen' : 'Klant kiezen'"
-                                 [disabled]="loading() || busy()" [customers]="partnersOnly() ? partnerCustomers() : customers()"
+                                 [disabled]="loading() || busy() || (partner() && termsLocked())" [customers]="partnersOnly() ? partnerCustomers() : customers()"
                                  [value]="chosen()" [selectedLabel]="chosenCustomer()?.company ?? ''" (changed)="chooseById($event)" />
           }
           @if (chosenCustomer(); as customer) {
-            <p class="pq__chosen">{{ partner() ? 'Facturen voor' : 'Offerte voor' }} <b>{{ customer.company }}</b> · {{ customer.incoterm || 'DAP' }}@if (customer.language) { · {{ customer.language }} }</p>
+            <p class="pq__chosen">{{ customer.incoterm || 'DAP' }}@if (customer.language) { · {{ customer.language }} }</p>
+            @if (partner()) { <button class="wk-link" type="button" (click)="changeCustomer.set(false)">Klaar</button> }
           }
         </div>
+        }
         @if (partner()) {
-          <div class="pq__partner">
-            <b>Basis van het voorschot</b>
-            <p class="pq__hint">Totaal incl. aparte kosten op de inkooporder: <strong>{{ advanceBasisEur() != null ? (advanceBasisEur() | eur) : 'Nog niet beschikbaar' }}</strong>. Het financieringspercentage wordt eerst op dit bedrag toegepast; daarna verdelen de termijnen de partnerbijdrage.
-              @if (recalculateLegacyTerms()) { Er zijn geen bestaande voorschotfacturen meer. Bij het maken van de nieuwe conceptfacturen wordt de oude betaalafspraak opnieuw berekend op dit inkooptotaal; hieronder zie je de nieuwe bedragen. }
-              @else if (savedTerms(); as saved) { @if (saved.financingPct === costPct()) { De opgeslagen bijdrage blijft {{ saved.agreedAmountEur | eur }} zolang de betaalafspraak niet opnieuw wordt berekend. @if (saved.financingBasis === 'EXTERNAL_FORECAST' || !saved.financingBasis) { Deze bestaande afspraak gebruikt nog de historische externe kostenbasis. } } }
-            </p>
-            <p class="pq__hint">Deze percentages bepalen de voorschotten en de latere afrekening. De conceptfacturen blijven intern totdat je ze zelf uitgeeft of verstuurt.</p>
-            <div class="pq__markup"><label for="pq-contribution">Aandeel in het inkooptotaal</label><span class="pq__markup-field"><input class="input num right" id="pq-contribution" type="number" min="0" max="100" step="0.5" [disabled]="termsLocked()" [value]="costPct()" (input)="setCost($any($event.target).value)" /><i>%</i></span></div>
-            <div class="pq__markup"><label for="pq-result-share">Aandeel ENROSED in het veilingresultaat</label><span class="pq__markup-field"><input class="input num right" id="pq-result-share" type="number" min="0" max="100" step="0.5" [disabled]="termsLocked()" [value]="sharePct()" (input)="setShare($any($event.target).value)" /><i>%</i></span></div>
-          </div>
+          <details class="pq-agreement" [open]="!order().partnerCustomerId || !!recalculateLegacyTerms() || chosen() !== order().partnerCustomerId">
+            <summary><span>Partnerbijdrage <b>{{ agreementEur() | eur }}</b></span>
+              <small>{{ costPct() }}% vooraf · {{ sharePct() }}% resultaat voor ENROSED</small>
+            </summary>
+            <div class="pq-edit">
+            <p class="pq__hint">Inkoop incl. aparte kosten <strong>{{ advanceBasisEur() != null ? (advanceBasisEur() | eur) : 'Nog niet beschikbaar' }}</strong>.</p>
+            @if (recalculateLegacyTerms()) { <p class="pq__hint">Bij nieuwe concepten wordt de oude afspraak opnieuw berekend met dit inkooptotaal.</p> }
+            @else if (savedTerms(); as saved) {
+              @if (saved.financingPct === costPct()) { <p class="pq__hint">De bewaarde bijdrage blijft {{ saved.agreedAmountEur | eur }} tot je die opnieuw berekent.
+                @if (saved.financingBasis === 'EXTERNAL_FORECAST' || !saved.financingBasis) { De historische externe kostenbasis geldt voor deze afspraak. }</p> }
+            }
+            <div class="pq__markup"><label for="pq-contribution">Partner financiert vooraf</label><span class="pq__markup-field"><input class="input num right" id="pq-contribution" type="number" min="0" max="100" step="0.5" [disabled]="termsLocked() || busy()" [value]="costPct()" (input)="setCost($any($event.target).value)" /><i>%</i></span></div>
+            <div class="pq__markup"><label for="pq-result-share">Aandeel ENROSED in het veilingresultaat</label><span class="pq__markup-field"><input class="input num right" id="pq-result-share" type="number" min="0" max="100" step="0.5" [disabled]="termsLocked() || busy()" [value]="sharePct()" (input)="setShare($any($event.target).value)" /><i>%</i></span></div>
+            </div>
+          </details>
           @if (termsLoading()) { <p class="pq__hint" role="status">Betaalafspraken laden…</p> }
           @else if (termsError()) { <p class="pq__error" role="alert">{{ termsError() }} <button class="linklike" type="button" (click)="loadTerms()">Opnieuw proberen</button></p> }
           @else if (agreementEur() > 0) { <app-quote-advance-terms [rows]="terms()" [agreedEur]="agreementEur()" [locked]="termsLocked()" [disabled]="busy()" (rowsChange)="terms.set($event)" /> }
@@ -107,31 +120,6 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
               <p class="pq__hint" id="pq-markup-help">{{ markupUnit() === 'PERCENT' ? 'Dit percentage komt bovenop de kostprijs van elk product.' : 'Dit eurobedrag komt bij elk product per stuk bovenop de kostprijs.' }} Aparte kosten blijven zonder opslag. Eventuele eigen kortingen kun je daarna op de offerte instellen.</p>
               @if (!markupValid()) { <p class="pq__error" role="alert">Vul een bedrag vanaf nul in{{ markupUnit() === 'EUR_PER_UNIT' ? ', met maximaal vier decimalen' : '' }}.</p> }
             </section>
-            <div class="pq__partner">
-              <label class="pq__partner-toggle">
-                <input type="checkbox" [checked]="partner()" (change)="setPurpose($any($event.target).checked)" />
-                <span><b>Partnercontainer</b><small>De klant bestelt de container mee en verkoopt de goederen door; na de veiling maken we een slotfactuur voor ons deel van de winst.</small></span>
-              </label>
-              @if (partner()) {
-                <div class="pq__markup">
-                  <label for="pq-share">Ons deel van het veilingresultaat na de veiling</label>
-                  <span class="pq__markup-field"><input class="input num right" id="pq-share" type="number" min="0" max="100" step="0.5" inputmode="decimal"
-                         [value]="sharePct()" (input)="setShare($any($event.target).value)" /><i>%</i></span>
-                </div>
-                <div class="pq__markup">
-                  <label for="pq-cost">Deel van de totale kost dat de partner financiert</label>
-                  <span class="pq__markup-field">
-                    <span class="pq__quick" role="group" aria-label="Snel kiezen">
-                      <button type="button" [class.on]="costPct() === 100" (click)="setCost('100')">100</button>
-                      <button type="button" [class.on]="costPct() === 50" (click)="setCost('50')">50</button>
-                      <button type="button" [class.on]="costPct() === 0" (click)="setCost('0')">0</button>
-                    </span>
-                    <input class="input num right" id="pq-cost" type="number" min="0" max="100" step="5" inputmode="decimal"
-                           [value]="costPct()" (input)="setCost($any($event.target).value)" /><i>%</i></span>
-                </div>
-                <p class="pq__hint">@if (costPct() === 0) { Wij financieren de container; de kost en onze winst rekenen we na de veiling af. } @else if (costPct() < 100) { De rest van de kost en onze winst volgen in de veilingafrekening. } @else { De partner betaalt de container vooraf; na de veiling volgt enkel onze winstdeling. }</p>
-              }
-            </div>
             @if (separateCostsEur() > 0 && !costs().length) {
               <p class="pq__hint">Inspectie en andere kosten ({{ separateCostsEur() | eur }}) zitten in de kostprijs per stuk verdeeld.</p>
             }
@@ -140,6 +128,8 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
           }
         </div>
         }
+        <details class="pq-lines" [open]="!partner()">
+          <summary>Producten en leverweek <small>{{ lines().length }} regels</small></summary>
         <ul class="pq__lines" aria-label="Regels die meegaan">
           @for (line of lines(); track line.productId) {
             <li>
@@ -158,6 +148,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
           <app-week-field fieldId="pq-week" [value]="deliveryWeek()" (valueChange)="deliveryWeek.set($event)" />
           <p class="pq__hint">@if (arrivalWeek(); as week) { Standaard de verwachte aankomst van de container: {{ week | weekNl }}. } @else { De container heeft nog geen verwachte aankomst; kies hier een week of laat het open. }</p>
         </div>
+        </details>
       </div>
       <div foot style="display:contents">
         @if (createError(); as error) { <p class="pq__error pq__error--foot" role="alert">{{ error }}</p> }
@@ -168,6 +159,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
       </div>
     </app-sheet>
   `,
+  styleUrl: './purchase-quote-sheet.scss',
   styles: `
     :host { display: contents; }
     .pq { display: grid; gap: 14px; }
@@ -276,6 +268,7 @@ export class PurchaseQuoteSheet {
   /** Financing share of the purchase total including separate costs, before splitting payment terms. */
   readonly costPct = signal(100);
   /** Whether the list shows every customer or only the partners. */
+  readonly changeCustomer = signal(false);
   readonly showAll = signal(true);
   readonly partnerCustomers = computed(() => this.customers().filter((customer) => customer.partner));
   readonly partnersOnly = computed(() => this.partnerCustomers().length > 0 && !this.showAll());
@@ -320,6 +313,7 @@ export class PurchaseQuoteSheet {
       this.createError.set('Er zijn al voorschotfacturen. De klant en de financieringsafspraak staan vast.');
       return;
     }
+    this.changeCustomer.set(false);
     this.chosen.set(customer.id);
     if (this.partner()) {
       this.useCustomerAgreement(customer);
@@ -431,9 +425,9 @@ export class PurchaseQuoteSheet {
       this.terms.set(this.recalculateLegacyTerms()
         ? recreatedScheduleDraft(plan, this.agreementEur())
         : plan.rows.length ? scheduleDraft(plan.rows) : schedulePreset('30_70', this.agreementEur()));
-      if (plan.reservedOutsideScheduleEur > 0) this.termsError.set('Er bestaan al voorschotfacturen buiten dit betaalplan. Beheer die documenten en de resterende termijnen bij Betalingen op de inkooporder; voor deze bestaande financiering kan geen nieuw volledig voorschot worden gefactureerd.');
-      else if (plan.invoicingBlocked) this.termsError.set('De veilingafrekening is al begonnen. Bekijk de bestaande documenten bij Betalingen op de inkooporder.');
-      else if (plan.financingBasis !== 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' && this.termsLocked() && plan.rows.some(row => row.invoiceId == null)) this.termsError.set('Er bestaat nog een voorschotfactuur op de oude kostenbasis. Verwijder of beoordeel eerst de overige oude conceptfacturen bij Betalingen op de inkooporder voordat je de volledige regeling opnieuw maakt.');
+      if (plan.reservedOutsideScheduleEur > 0) this.termsError.set('Er bestaan al voorschotfacturen buiten dit betaalplan. Beheer die documenten en de resterende termijnen bij Partner op de inkooporder; voor deze bestaande financiering kan geen nieuw volledig voorschot worden gefactureerd.');
+      else if (plan.invoicingBlocked) this.termsError.set('De veilingafrekening is al begonnen. Bekijk de bestaande documenten bij Partner op de inkooporder.');
+      else if (plan.financingBasis !== 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' && this.termsLocked() && plan.rows.some(row => row.invoiceId == null)) this.termsError.set('Er bestaat nog een voorschotfactuur op de oude kostenbasis. Verwijder of beoordeel eerst de overige oude conceptfacturen bij Partner op de inkooporder voordat je de volledige regeling opnieuw maakt.');
     } catch (failure) { this.termsError.set(messageOf(failure, 'Betaalafspraken laden mislukt')); }
     finally { this.termsLoading.set(false); }
   }

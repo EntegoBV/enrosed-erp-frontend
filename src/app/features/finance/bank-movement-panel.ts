@@ -323,7 +323,8 @@ export class BankMovementPanel {
   readonly allocationMode = signal<'expense' | 'sales' | 'received'>('sales');
   readonly allocationStep = signal<'documents' | 'payments' | 'new'>('documents');
   readonly localSearch = signal('');
-  readonly localSuppliers = signal<Map<number, string>>(new Map());
+  readonly localSuppliers = computed(() => new Map(this.state.suppliers()
+    .filter(supplier => supplier.id != null).map(supplier => [supplier.id!, supplier.name])));
   readonly localPurchaseFiles = signal<PurchaseDocument[]>([]);
   readonly localPurchaseFilesLoading = signal(false);
   readonly localPurchaseFilesError = signal('');
@@ -609,14 +610,11 @@ export class BankMovementPanel {
     if (this.busy()) return;
     this.purchaseCurrency.set(currency); this.purchaseAmountInput.set(currency === 'EUR' ? amountInputText(Math.abs(this.selected()?.amountEur ?? 0)) : '');
   }
-  async loadLocalDocuments(): Promise<void> {
+  async loadLocalDocuments(force = true): Promise<void> {
     const bank = this.selected(); if (!bank || this.localLoading() || this.busy()) return;
     const version = this.allocationVersion; this.localLoading.set(true); this.localError.set('');
     try {
-      const sources = ['costs', 'orders', 'payments', 'containers', 'incoming', 'statements'] as const;
-      const [, suppliers] = await Promise.all([this.state.reload(sources), this.sourcing.suppliers()]);
-      if (version === this.allocationVersion) this.localSuppliers.set(new Map(suppliers.filter(supplier => supplier.id != null).map(supplier => [supplier.id!, supplier.name])));
-      const failures = this.state.sourceErrors(sources);
+      const failures = await this.state.prepareAllocation(force);
       if (failures.length && version === this.allocationVersion) this.localError.set(failures.join(' · '));
     }
     catch (failure) { if (version === this.allocationVersion) this.localError.set(messageOf(failure, 'Facturen en uitgaven laden mislukt. Probeer opnieuw.')); }
@@ -1514,7 +1512,7 @@ export class BankMovementPanel {
     this.outgoingSearch.set(''); this.outgoingSelected.set([]); this.outgoingSurplus.set(null); this.outgoingForeignInput.set(''); this.outgoingFeeInput.set('');
     const version = ++this.allocationVersion;
     this.selected.set(row); this.choice.set(null); this.manualInvoice.set(0); this.matches.set([]); this.newBookingConfirmed.set(false); this.error.set(''); this.matchingLoading.set(true);
-    void this.loadLocalDocuments();
+    void this.loadLocalDocuments(false);
     try {
       const matches = await this.api.suggestions(row.id);
       if (version !== this.allocationVersion || this.selected()?.id !== row.id) return;

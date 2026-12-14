@@ -1,3 +1,4 @@
+import { SalesApi } from '../../core/api/sales-api';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { ActivatedRoute, type ParamMap } from '@angular/router';
@@ -68,13 +69,14 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
 
 /** The quick filters: everything, due now, on the water, or what waits on us. */
 type QuickFilter = 'ALL' | 'DUE' | 'ONDERWEG' | 'ATTENTION' | 'PARTNER';
-type PurchaseRegisterFilters = { query: string; supplier: number | null; status: QuickFilter };
+type PurchaseRegisterFilters = { query: string; supplier: number | null; status: QuickFilter; partnerId: number | null };
 
 function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null {
   if (!value || typeof value !== 'object') return null;
   const filters = value as Partial<PurchaseRegisterFilters>;
   return {
     query: typeof filters.query === 'string' ? filters.query : '',
+    partnerId: Number.isSafeInteger(filters.partnerId) && filters.partnerId! > 0 ? filters.partnerId! : null,
     supplier: Number.isSafeInteger(filters.supplier) ? filters.supplier as number : null,
     status: filters.status === 'DUE' || filters.status === 'ONDERWEG' || filters.status === 'ATTENTION' || filters.status === 'PARTNER' ? filters.status : 'ALL',
   };
@@ -160,7 +162,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
               <span class="pl-tile__value">{{ tile.onderweg }} <small>container{{ tile.onderweg === 1 ? '' : 's' }}</small></span>
               @if (tile.next) { <span class="pl-tile__sub">aankomst {{ tile.next }}</span> }
             </button>
-            @if (tile.partner || statusFilter() === 'PARTNER') {
+            @if (!partnerId() && (tile.partner || statusFilter() === 'PARTNER')) {
               <button class="pl-tile pl-tile--partner" type="button" [attr.aria-pressed]="statusFilter() === 'PARTNER'" (click)="toggleQuick('PARTNER')">
                 <span class="pl-tile__label">Partnercontainers</span>
                 <span class="pl-tile__value">{{ tile.partner }}</span>
@@ -330,7 +332,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
               @if (tile.nowEur > 0 || statusFilter() === 'DUE') {
                 <button class="pl-qchip pl-qchip--warn" type="button" [attr.aria-pressed]="statusFilter() === 'DUE'" (click)="toggleQuick('DUE')">{{ tile.nowEur | eur: 0 }} nu te betalen <span aria-hidden="true">›</span></button>
               }
-              @if (tile.partner || statusFilter() === 'PARTNER') {
+              @if (!partnerId() && (tile.partner || statusFilter() === 'PARTNER')) {
                 <button class="pl-qchip" type="button" [attr.aria-pressed]="statusFilter() === 'PARTNER'" (click)="toggleQuick('PARTNER')">Partner <b>{{ tile.partner }}</b></button>
               }
               @if (tile.attention > 0 || statusFilter() === 'ATTENTION') {
@@ -474,7 +476,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                         <span class="pl-ptitle">{{ containerName(row.order) }}</span>
                         <span class="pl-psub pl-pwho"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-pwho__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span><span class="pl-pwho__facts">&nbsp;· {{ phoneContainer(row.order.containerType) }}@if (fillOf(row); as fill) { · <span [class]="'pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
                         @if (row.attention?.length) {
-                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() && register.settings().compact ? keepEuro(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
+                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() && register.settings().compact ? shortAttention(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
                         }
                       </span>
                       <span class="ios-cell__trail pl-ptrail">
@@ -543,7 +545,12 @@ function euro0(value: number): string { return EURO_0.format(value); }
                                 (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
                                 (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)">
         <ng-container quick>
-          @if (sideBySide() && ready() && (quick().partner || statusFilter() === 'PARTNER')) {
+          @if (partnerId(); as customerId) {
+            <button type="button" class="register-tools__button pl-specific-partner" [title]="partnerName() || 'Partner ' + customerId"
+                    [attr.aria-label]="'Partnerfilter wissen voor ' + (partnerName() || 'partner ' + customerId)" (click)="selectPartner(null)">
+              <span>{{ partnerName() || 'Partner #' + customerId }}</span><app-icon name="close" [size]="14" />
+            </button>
+          } @else if (sideBySide() && ready() && (quick().partner || statusFilter() === 'PARTNER')) {
             <button type="button" class="register-tools__button pl-duo-partner" [attr.aria-pressed]="statusFilter() === 'PARTNER'" (click)="toggleQuick('PARTNER')">
               <app-icon name="customers" [size]="14" /> Partner {{ quick().partner }}
             </button>
@@ -710,11 +717,14 @@ function euro0(value: number): string { return EURO_0.format(value); }
   `],
 })
 export class PurchaseList {
+  shortAttention(message: string): string {
+    return keepEuro(message.replace(/^Betaling open:\s*/i, 'Open · '));
+  }
   readonly register = new OrderRegister('enrosed.studio.purchase', purchaseRegisterFilters);
   readonly preview = signal<RegisterPreview | null>(null);
 
   saveRegisterFilters(): void {
-    this.register.save({ query: this.query(), supplier: this.supplierFilter(), status: this.statusFilter() });
+    this.register.save({ query: this.query(), supplier: this.supplierFilter(), status: this.statusFilter(), partnerId: this.partnerId() });
     this.ui.toast('Filters bewaard');
   }
 
@@ -724,6 +734,7 @@ export class PurchaseList {
     this.query.set(saved.query);
     this.supplierFilter.set(saved.supplier);
     this.statusFilter.set(saved.status);
+    this.selectPartner(saved.partnerId);
   }
 
   private readonly canvas = inject(DuoCanvas);
@@ -820,6 +831,21 @@ export class PurchaseList {
   }
 
   private readonly sourcing = inject(SourcingApi);
+  private readonly sales = inject(SalesApi);
+  readonly partnerId = signal<number | null>(null);
+  readonly partnerName = signal('');
+  /** A direct jump from the customer has a transient display label. Saved
+   * filters keep only the id and resolve it when explicitly restored. */
+  selectPartner(id: number | null): void {
+    this.partnerId.set(id);
+    this.partnerName.set('');
+    if (id == null) return;
+    const info = this.router.currentNavigation()?.extras.info as { partnerId?: number; name?: string } | undefined;
+    if (info?.partnerId === id && typeof info.name === 'string') { this.partnerName.set(info.name); return; }
+    void this.sales.customers().then(rows => {
+      if (this.partnerId() === id) this.partnerName.set(rows.find(row => row.id === id)?.company ?? '');
+    }).catch(() => undefined);
+  }
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly ui = inject(Ui);
@@ -852,7 +878,8 @@ export class PurchaseList {
   private readonly scoped = computed(() => {
     const query = this.query();
     const supplier = this.supplierFilter();
-    return this.pile().filter((row) => (supplier === null || row.order.supplierId === supplier)
+    const partner = this.partnerId();
+    return this.pile().filter((row) => (partner === null || row.order.partnerCustomerId === partner) && (supplier === null || row.order.supplierId === supplier)
       && matchesQuery(row, this.supplierName(row.order.supplierId), query));
   });
   readonly filtered = computed(() => {
@@ -921,8 +948,9 @@ export class PurchaseList {
     return [...ids].map((id) => ({ id, name: this.supplierName(id) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'nl-BE'));
   });
-  readonly filterCount = computed(() => (this.statusFilter() !== 'ALL' ? 1 : 0) + (this.supplierFilter() !== null ? 1 : 0));
+  readonly filterCount = computed(() => (this.partnerId() === null ? 0 : 1) + (this.statusFilter() !== 'ALL' ? 1 : 0) + (this.supplierFilter() !== null ? 1 : 0));
   clearFilters(): void {
+    this.selectPartner(null);
     this.statusFilter.set('ALL');
     this.supplierFilter.set(null);
   }
@@ -1009,11 +1037,12 @@ export class PurchaseList {
     // Attach list state only to this browser history entry. Back from a dossier
     // restores its list, while a fresh navigation still starts unfiltered.
     const state = history.state?.purchaseList;
-    if (state && !this.route.snapshot.queryParamMap.has('partners') && !this.route.snapshot.queryParamMap.has('q') && state.owner === this.auth.username()) {
+    if (state && !this.route.snapshot.queryParamMap.has('partnerId') && !this.route.snapshot.queryParamMap.has('partners') && !this.route.snapshot.queryParamMap.has('q') && state.owner === this.auth.username()) {
       this.selectedOrderId.set(state.id);
       this.dossierTab.set(state.tab);
       this.query.set(state.search);
       this.statusFilter.set(state.status);
+      if (Number.isSafeInteger(state.partnerId) && state.partnerId > 0) this.selectPartner(state.partnerId);
       this.supplierFilter.set(state.supplier);
       this.archiveTab.set(state.archive);
     }
@@ -1021,17 +1050,20 @@ export class PurchaseList {
       const row = this.sideOrder();
       if (!row || !this.router.url.startsWith('/purchasing')) return;
       const purchaseList = { owner: this.auth.username(), id: row.order.id, tab: this.dossierTab(), search: this.query(),
-        status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab() };
+        status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab(), partnerId: this.partnerId() };
       history.replaceState({ ...history.state, purchaseList }, '');
     });
     // Initial requests wait for suppliers. Later shortcuts reuse the loaded list.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
       if (!this.loading() && params.get('nieuw') === '1') this.openRequestedCalculation();
-      if (params.get('partners') === '1') {
+      const id = Number(params.get('partnerId'));
+      const specific = Number.isSafeInteger(id) && id > 0;
+      if (params.get('partners') === '1' || specific) {
         this.showArchive(false);
         this.query.set(''); this.supplierFilter.set(null);
-        this.statusFilter.set('PARTNER');
-        void this.router.navigate([], { relativeTo: this.route, queryParams: { partners: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        this.selectPartner(specific ? id : null);
+        this.statusFilter.set(specific ? 'ALL' : 'PARTNER');
+        void this.router.navigate([], { relativeTo: this.route, queryParams: { partners: null, partnerId: null }, queryParamsHandling: 'merge', replaceUrl: true });
       }
     });
     /* A query-only navigation reuses this list. The native host's open of /purchasing?q=… onto it (a search hand-off;

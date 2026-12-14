@@ -37,17 +37,18 @@ import { creditNoteStatusLabel } from '../sales/sales-credit-note';
           <div id="partner-part" role="tabpanel" [attr.aria-label]="sectionLabel()">
           <div [hidden]="part() !== 'terms'" class="partner-stage">
             <app-partner-advance-schedule [purchaseOrderId]="order().id" [documents]="docs()" (saved)="refresh()" (invoiceCreated)="created($event)" (openInvoice)="open($event)" />
-            @if (!plan()?.editing() && !plan()?.schedule()?.invoicingBlocked && summary.committedAdvanceEur > 0) {
+            @if (!plan()?.editing() && canPrepare() && summary.committedAdvanceEur > 0) {
               <div class="fund-option">
                 <button type="button" class="btn btn--sm" [disabled]="!canQuote() || loading() || !!plan()?.busy()" (click)="quote.emit()">
                   <app-icon name="document" [size]="16" /> Conceptfacturen voorbereiden
                 </button>
-                <span>{{ canQuote() ? 'Controleer de verdeling en maak de concepten samen. Uitgeven doe je per factuur.' : 'Bereken eerst de kostprijzen van de producten.' }}</span>
+                <span>{{ canQuote() ? 'Maak meerdere concepten tegelijk. Er wordt niets verstuurd.' : 'Bereken eerst de kostprijzen van de producten.' }}</span>
               </div>
             }
           </div>
 
           <section class="money-section partner-stage" [hidden]="part() !== 'receipts'" aria-label="Ontvangsten van de partner">
+            @if (!selected()) {
             <h4>Ontvangsten van de partner</h4>
             <div class="partner-money__kpis">
               <div class="received"><small>Voorschotten ontvangen</small><b>{{ summary.receivedAdvanceEur | eur }}</b>@if ((summary.creditNotesEur ?? 0) > 0) { <span class="kpi-sub">Voorschotten gefinancierd {{ summary.invoicedAdvanceEur | eur }} excl. btw na creditnota</span> }</div>
@@ -55,7 +56,8 @@ import { creditNoteStatusLabel } from '../sales/sales-credit-note';
               <div><small>Veiling&shy;afrekeningen open</small><b>{{ summary.openSettlementEur | eur }}</b></div>
               <div><small>Eigen geld ingelegd</small><b>{{ summary.ownExposureEur | eur }}</b></div>
             </div>
-            <p class="partner-money__hint">Bedragen incl. btw. Eigen geld = betaalde containerkosten min netto partnerontvangsten.</p>
+            <p class="partner-money__hint">Bedragen incl. btw. Eigen inleg is het verschil tussen de betaalde kosten en de netto-ontvangsten.</p>
+            }
             @if (openCreditEur(summary) > 0) { <p class="partner-money__warning"><b>{{ openCreditEur(summary) | eur }} terug te betalen of te verrekenen.</b> @if (openCreditNote(summary); as note) { Open <a [routerLink]="['/sales', note.id]">{{ note.number }}</a> om te verrekenen of een terugbetaling te noteren › } @else { Open de betreffende factuur om een uitgevoerde terugbetaling te noteren. }</p> }
             @if (shortageCard(); as card) {
               <section class="partner-shortage" aria-label="Tekort na ontvangst">
@@ -75,12 +77,12 @@ import { creditNoteStatusLabel } from '../sales/sales-credit-note';
               </section>
             }
             @if (hasCreditNotes(summary)) { <p class="partner-money__hint">Creditnota's verlagen het gefinancierde voorschot; de slotfactuur verrekent alleen wat overblijft.</p> }
-            @if (invoices().length) {
-              <label class="invoice-picker"><span>Betaling bij een factuur noteren</span><select class="select" [disabled]="opening()" [value]="invoiceSelection() || ''" (change)="selectInvoice($any($event.target).value)"><option value="">Kies een factuur…</option>@for (doc of invoices(); track doc.id) { <option [value]="doc.id">{{ doc.number }} · {{ statusLabel[doc.status] }} · {{ doc.invoiceTotalEur | eur }}</option> }</select></label>
+            @if (!selected() && invoices().length) {
+              <label class="invoice-picker"><span>Betaling bij een factuur noteren</span><select class="select" [disabled]="opening()" [value]="invoiceSelection() || ''" (change)="selectInvoice($any($event.target).value)"><option value="">Kies een factuur…</option>@for (doc of invoices(); track doc.id) { <option [value]="doc.id">{{ documentName(doc) }} · {{ statusLabel[doc.status] }} · {{ doc.invoiceTotalEur | eur }}</option> }</select></label>
               <p class="partner-money__hint">Noteer het ontvangen bedrag met datum en tijdstip. De factuur moet daarvoor uitgegeven zijn.</p>
-            } @else { <p class="money-empty">Nog geen factuur voor een ontvangst. <button class="wk-link" type="button" (click)="part.set('terms')">Naar termijnen ›</button></p> }
+            } @else if (!selected()) { <p class="money-empty">Nog geen factuur voor een ontvangst. <button class="wk-link" type="button" (click)="part.set('terms')">Naar termijnen ›</button></p> }
             @if (opening()) { <p class="partner-money__hint" role="status">Factuurbetalingen laden…</p> }
-            @if (selected(); as selectedDoc) { <div class="partner-money__selected" #selectedInvoice tabindex="-1"><header><div><small>Betalingen bij factuur</small><b>{{ selectedDoc.order.number }}</b></div><button class="btn btn--sm" type="button" (click)="closeInvoice()">Sluiten</button></header><app-sales-receipts [view]="selectedDoc" (changed)="received($event)" /></div> }
+            @if (selected(); as selectedDoc) { <div class="partner-money__selected" #selectedInvoice tabindex="-1"><header><div><small>Geselecteerde factuur</small><a [routerLink]="['/sales', selectedDoc.order.id]">{{ selectedDoc.order.number || 'Conceptfactuur' }} ›</a></div><button class="btn btn--sm" type="button" (click)="closeInvoice()">Alle ontvangsten</button></header><app-sales-receipts [inContainer]="true" [view]="selectedDoc" (changed)="received($event)" /></div> }
             <div class="partner-money__details">
             @if (summary.payments.length) {
               <details><summary>Betaalhistorie <span>{{ summary.payments.length }}</span></summary><div class="partner-money__trail">@for (payment of summary.payments; track payment.id) { <a [routerLink]="['/sales', payment.salesOrderId]"><b>{{ (payment.amountEur < 0 ? -payment.amountEur : payment.amountEur) | eur }} {{ payment.offsetPaymentId != null ? 'verrekend' : payment.amountEur < 0 ? 'terugbetaald' : 'ontvangen' }}</b><span>{{ payment.orderNumber }} · {{ stamp(payment.receivedAt, payment.timeZone) }}</span><small>{{ payment.reference || 'Geen referentie' }}@if (payment.legacy) { · historische ontvangst }</small></a> }</div></details>
@@ -117,12 +119,14 @@ import { creditNoteStatusLabel } from '../sales/sales-credit-note';
             </header>
               <div class="partner-money__docs">@for (doc of summary.documents; track doc.id) {
                 @if (doc.docType === 'CREDITNOTA') {
-                  <article class="is-credit"><div><a [routerLink]="['/sales', doc.id]">{{ doc.number }}</a><small>Creditnota op {{ creditedNumber(doc, summary) }} · {{ creditStatus(doc) }}</small><b>− {{ absEur(doc.invoiceTotalEur) | eur }} <small>incl. btw</small></b>@if (doc.status !== 'CONCEPT') { <small>{{ offsetOf(doc) | eur }} verrekend · {{ doc.creditEur | eur }} tegoed</small> } @else { <small>Concept · nog niet uitgereikt</small> }</div><a class="btn btn--sm" [routerLink]="['/sales', doc.id]">Tegoed afhandelen</a></article>
+                  <article class="is-credit"><div><a [routerLink]="['/sales', doc.id]">{{ documentName(doc) }}</a><small>Creditnota op {{ creditedNumber(doc, summary) }} · {{ creditStatus(doc) }}</small><b>− {{ absEur(doc.invoiceTotalEur) | eur }} <small>incl. btw</small></b>@if (doc.status !== 'CONCEPT') { <small>{{ offsetOf(doc) | eur }} verrekend · {{ doc.creditEur | eur }} tegoed</small> } @else { <small>Concept · nog niet uitgereikt</small> }</div><a class="btn btn--sm" [routerLink]="['/sales', doc.id]">Tegoed afhandelen</a></article>
                 } @else {
-                <article><div><a [routerLink]="['/sales', doc.id]">{{ doc.number }}</a><small>{{ doc.purpose === 'PARTNER_SETTLEMENT' ? 'Veilingafrekening' : doc.docType === 'FACTUUR' ? 'Voorschotfactuur' : 'Voorschotofferte' }} · {{ statusLabel[doc.status] }}</small>@if (doc.docType === 'FACTUUR') { <b>{{ doc.invoiceTotalEur | eur }} <small>incl. btw</small></b> } @else { <small>Betaalafspraken · afrekening volgt later</small> }@if (doc.docType === 'FACTUUR') { @if (doc.status === 'CONCEPT') { <small>{{ conceptNote(doc) }}</small> } @else { <small>{{ doc.receivedEur | eur }} netto ontvangen · {{ doc.remainingEur | eur }} open</small> } }@if (doc.creditEur > 0) { <small>{{ doc.creditEur | eur }} credit</small> }</div>@if (doc.docType === 'FACTUUR') { <button class="btn btn--sm" type="button" [disabled]="opening()" (click)="open(doc.id)">Betalingen bekijken</button> }</article>
+                <article><div><a [routerLink]="['/sales', doc.id]">{{ documentName(doc) }}</a><small>{{ doc.purpose === 'PARTNER_SETTLEMENT' ? 'Veilingafrekening' : doc.docType === 'FACTUUR' ? 'Voorschotfactuur' : 'Voorschotofferte' }}@if (doc.status !== 'CONCEPT') { · {{ statusLabel[doc.status] }} }</small>@if (doc.docType === 'FACTUUR') { <b>{{ doc.invoiceTotalEur | eur }} <small>incl. btw</small></b> } @else { <small>Betaalafspraken · afrekening volgt later</small> }@if (doc.docType === 'FACTUUR') { @if (doc.status === 'CONCEPT') { <small>{{ conceptNote(doc) }}</small> } @else { <small>{{ doc.receivedEur | eur }} netto ontvangen · {{ doc.remainingEur | eur }} open</small> } }@if (doc.creditEur > 0) { <small>{{ doc.creditEur | eur }} credit</small> }</div>@if (doc.docType === 'FACTUUR') { <button class="btn btn--sm" type="button" [disabled]="opening()" (click)="open(doc.id)">{{ doc.status === 'CONCEPT' ? 'Concept controleren' : 'Betalingen bekijken' }}</button> }</article>
                 }
                 @if (documentFor(doc.id); as linked) {
-                  <button class="partner-unlink" type="button" [attr.aria-label]="'Koppeling met ' + doc.number + ' verwijderen'" (click)="unlink.emit(linked)">Koppeling verwijderen</button>
+                  <details class="fund-manage"><summary>Koppeling beheren</summary>
+                    <button class="partner-unlink" type="button" [attr.aria-label]="'Koppeling met ' + documentName(doc) + ' verwijderen'" (click)="unlink.emit(linked)">Koppeling verwijderen</button>
+                  </details>
                 }
               } @empty { <p class="partner-money__hint">Nog geen partnerdocumenten gekoppeld.</p> }</div>
             @for (doc of otherDocuments(); track doc.order.id) {
@@ -224,7 +228,17 @@ export class PurchasePartnerPayments {
     { id: 'documents', label: 'Documenten', icon: 'folder' },
   ]);
   readonly sectionLabel = computed(() => this.sections().find(s => s.id === this.part())?.label);
+  readonly canPrepare = computed(() => {
+    const plan = this.plan()?.schedule();
+    return !!plan && !plan.invoicingBlocked && !plan.reservedOutsideScheduleEur && (!plan.rows.length || plan.rows.some(row => row.invoiceId == null));
+  });
   readonly planning = computed(() => this.plan()?.editing() || this.plan()?.busy());
+  documentName(doc: PartnerFinancingDocument): string {
+    if (doc.number) return doc.number;
+    if (doc.docType === 'CREDITNOTA') return 'Conceptcreditnota';
+    const term = this.plan()?.schedule()?.rows.find(row => row.invoiceId === doc.id);
+    return term?.label || (doc.purpose === 'PARTNER_SETTLEMENT' ? 'Conceptafrekening' : doc.docType === 'FACTUUR' ? 'Conceptfactuur' : 'Conceptofferte');
+  }
   documentFor(id: number): SalesOrderView | undefined { return this.docs().find(d => d.order.id === id); }
   readonly otherDocuments = computed(() => {
     const ids = new Set(this.summary()?.documents.map(d => d.id));
@@ -291,7 +305,7 @@ export class PurchasePartnerPayments {
   }
   received(view: SalesOrderView): void { this.invoiceSelection.set(view.order.id); this.selected.set(view); this.changed.emit(); }
   created(view: SalesOrderView): void { this.part.set('receipts'); this.received(view); this.focusSelected(); }
-  private focusSelected(): void { requestAnimationFrame(() => { const target = this.selectedInvoice()?.nativeElement; target?.scrollIntoView({ behavior: 'smooth', block: 'start' }); target?.focus({ preventScroll: true }); }); }
+  private focusSelected(): void { requestAnimationFrame(() => { const target = this.selectedInvoice()?.nativeElement; target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' }); target?.focus({ preventScroll: true }); }); }
   refresh(): void { this.changed.emit(); }
   stamp(instant: string, timeZone: string): string { try { return new Intl.DateTimeFormat('nl-BE', { timeZone, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(instant)); } catch { return instant; } }
 }

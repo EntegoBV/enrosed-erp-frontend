@@ -93,7 +93,11 @@ interface InvoiceBlock {
       <div class="fin-txd fin-txd--drop" [class.fin-txd--duo]="inline()" (dragover)="detailDragOver($event)" (dragleave)="detailDragLeave($event)" (drop)="detailDrop($event)">
         @if (detailDropping()) { <div class="wk-drop">{{ dropText() }}</div> }
         <header class="wk-inspector__head fin-txd__head">
-          <span class="fin-txd__position">{{ positionText() }}</span>
+          <span class="fin-txd__position">
+            @if (view() === 'containers' && line(); as transaction) {
+              <span>{{ titleOf(transaction) }}</span><b>{{ abs(transaction.amountEur) | eur }}</b>
+            } @else { {{ positionText() }} }
+          </span>
           @if (!inline() && position(); as pos) {
             <button class="wk-kbd fin-txd__step" type="button" title="Vorige (K)" aria-label="Vorige transactie" [disabled]="pos.index === 0" (click)="step(-1)">K</button>
             <button class="wk-kbd fin-txd__step" type="button" title="Volgende (J)" aria-label="Volgende transactie" [disabled]="pos.index >= pos.total - 1" (click)="step(1)">J</button>
@@ -124,7 +128,7 @@ interface InvoiceBlock {
 
     <ng-template #body>
       @if (line(); as row) {
-        <section class="wk-section fin-txd__hero">
+        <section class="wk-section fin-txd__hero" [class.tx-split-hero]="view() === 'containers' && (inline() || state.desk())">
           <div class="tx-caption">
             <span class="fin-txd__dir">{{ row.amountEur > 0 ? 'Ontvangen van' : 'Betaald aan' }}</span>
             <span [class]="'wk-pill ' + statusTone(row)">{{ statusLabel(row) }}</span>
@@ -155,8 +159,8 @@ interface InvoiceBlock {
             }
             <button type="button" [attr.aria-expanded]="mailLine() === row.id" aria-label="Zoek in inkomende mail" (click)="mailLine.set(mailLine() === row.id ? null : row.id)"><app-icon name="mail" [size]="16"/>Mail</button>
             @if (open) {
-              @if (row.amountEur < 0 && !splitAsked()) {
-                <button type="button" [disabled]="busy() || !state.cashRound()" [attr.title]="state.cashRound() ? 'Goederen, transport of andere kosten verdelen' : serverPending" (click)="openSplit(null)">
+              @if (row.amountEur < 0) {
+                <button type="button" [disabled]="busy() || !state.cashRound()" [attr.title]="state.cashRound() ? 'Goederen, transport of andere kosten verdelen' : serverPending" (click)="openSplit(best() ?? engineTarget())">
                   <app-icon name="split" [size]="16" />Splitsen
                 </button>
               }
@@ -276,7 +280,13 @@ interface InvoiceBlock {
           @default {
             @if (view() === 'containers') {
               <section class="wk-section tx-distribution">
-                <app-container-split [line]="row" [hint]="supplierHint()" (cancel)="closeSplit()" (done)="view.set('auto')" />
+                @if (localLoading()) { <p class="fin-hint" role="status">Containers en betalingen laden…</p> }
+                @else if (localError() || localBankProblem()) {
+                  <p class="fin-error" role="alert">{{ localBankProblem() || localError() }}</p>
+                  @if (!localBankProblem()) { <button class="wk-link" type="button" (click)="loadLocalDocuments()">Opnieuw laden</button> }
+                } @else {
+                  <app-container-split [line]="row" [hint]="supplierHint()" (cancel)="closeSplit()" (done)="view.set('auto')" />
+                }
               </section>
             } @else if (best(); as match) {
               <section class="wk-section">
@@ -404,7 +414,8 @@ interface InvoiceBlock {
           }
           @default {
             @if (view() === 'containers') {
-              <ng-container [ngTemplateOutlet]="splitter()?.actions() ?? null" />
+              @if (splitter(); as split) { <ng-container [ngTemplateOutlet]="split.actions()" /> }
+              @else { <button type="button" class="btn wk-btn" (click)="closeSplit()">Annuleren</button> }
             } @else if (best(); as match) {
               <button class="wk-btn wk-btn--primary btn btn--primary" type="button" [disabled]="!canLinkBest()" (click)="linkBest(row, match)">{{ state.linking() === row.id ? 'Koppelen…' : primaryLabel() }}</button>
               <button class="wk-btn btn" type="button" [disabled]="busy() || state.linking() !== null" (click)="next()">Volgende <app-icon name="chevron-right" [size]="14"/></button>
@@ -462,7 +473,7 @@ export class TransactionDetail extends BankMovementPanel {
   /** A larger transaction on a purchase payment: nothing chosen beforehand (null), the link waits for the answer. */
   readonly surplus = signal<'ADJUST' | 'INSPECTION' | 'FEE' | null>(null);
   /** "Splitsen…" chosen as that answer: the split starts on this payment's container and payment. */
-  readonly splitFrom = signal<{ orderId: number; paymentId: number } | null>(null);
+  readonly splitFrom = signal<{ orderId: number; paymentId?: number; termKey?: string } | null>(null);
   readonly surplusQuestion = surplusQuestion;
   /** Another candidate picked under "Andere mogelijkheden"; the best match otherwise. */
   readonly chosen = signal<LinkTarget | null>(null);
@@ -941,22 +952,16 @@ export class TransactionDetail extends BankMovementPanel {
   readonly supplierHint = computed(() => {
     const counterparty = this.line()?.counterparty ?? '';
     const from = this.splitFrom();
-    if (from) return { orderId: from.orderId, paymentId: from.paymentId, counterparty };
+    if (from) return { ...from, counterparty };
     const target = this.suggestion()?.target;
     if (target?.kind === 'purchase-existing') return { orderId: target.orderId, paymentId: target.paymentId, counterparty };
     if (target?.kind === 'term-new') return { orderId: target.orderId, termKey: target.payable.key, counterparty };
     return { orderId: null, counterparty };
   });
-  /** The larger transaction's question shows (its 'Splitsen…' radio): the offer below steps aside, one way to the same view. */
-  readonly splitAsked = computed(() => {
-    const best = this.best(), target = best ?? this.engineTarget(), change = best ? this.preview() : this.enginePreview();
-    return this.state.cashRound() && !!target && !!change && change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow();
-  });
   /** A larger transaction on one euro purchase payment that follows the bank, and nothing chosen yet: the question waits for its answer. */
   surplusAsked(change: ChangePreview, target: LinkTarget): boolean {
     return change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow() && this.surplus() === null;
   }
-  /** "Splitsen…": from a larger transaction's choice (that payment ticked), or the offer below (the best match's container). */
   closeSplit(): void {
     if (this.state.linking() !== null) return;
     this.view.set(this.splitOrigin);
@@ -964,7 +969,10 @@ export class TransactionDetail extends BankMovementPanel {
   private splitOrigin: View = 'auto';
   openSplit(target: LinkTarget | null): void {
     if (this.view() !== 'containers') this.splitOrigin = this.view();
-    this.splitFrom.set(target?.kind === 'purchase-existing' ? { orderId: target.orderId, paymentId: target.paymentId } : null);
+    const local = this.allocationStep() === 'documents' ? this.localDocument() : null;
+    this.splitFrom.set(target?.kind === 'purchase-existing' ? { orderId: target.orderId, paymentId: target.paymentId }
+      : target?.kind === 'term-new' ? { orderId: target.orderId, termKey: target.payable.key }
+      : local?.kind === 'purchase' ? { orderId: local.id, termKey: local.key } : null);
     this.view.set('containers');
   }
   override containerSplitOffered(): boolean { return this.state.cashRound(); }

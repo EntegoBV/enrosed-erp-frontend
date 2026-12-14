@@ -21,8 +21,16 @@ import { Ui } from '../../shared/ui';
       </header>
       @if (error()) { <p class="plan-error" role="alert">{{ error() }} @if (!schedule()) { <button type="button" class="wk-link" (click)="load()">Opnieuw laden</button> }</p> }
       @if (schedule(); as plan) {
-        @if (plan.financingBasisEur != null) { <p class="plan-copy">Basis van deze afspraak: <b>{{ plan.financingBasisEur | eur }}</b> · {{ plan.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'inkoop totaal incl. aparte kosten' : 'opgeslagen historische externe kostenbasis' }}. De partner financiert {{ plan.financingPct | num }}% daarvan.</p> }
-        <p class="plan-copy">Verdeel de partnerbijdrage van <b>{{ plan.agreedAmountEur | eur }}</b> in termijnen. Elke termijn krijgt een eigen voorschotfactuur. Percentages gelden voor dit partnerbedrag; bedragen zijn excl. btw.</p>
+        <div class="plan-basis">
+          <div><small>Partnerbijdrage excl. btw</small><strong>{{ plan.agreedAmountEur | eur }}</strong></div>
+          @if (plan.financingBasisEur != null) {
+            <div><small>{{ plan.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'Inkoop incl. aparte kosten' : 'Historische externe kost' }}</small>
+              <b>{{ plan.financingPct | num }}% van {{ plan.financingBasisEur | eur }}</b></div>
+          }
+        </div>
+        @if (editing()) {
+          <p class="plan-copy">Verdeel de partnerbijdrage over de voorschotfacturen. De percentages gelden voor deze bijdrage.</p>
+        }
         @if (plan.invoicingBlocked) { <p class="plan-copy">De veilingafrekening is al begonnen. Nieuwe voorschotfacturen zijn daarom niet meer mogelijk. Eventuele ongebruikte termijnen kun je verwijderen via Termijnen aanpassen; bestaande facturen en betalingen blijven beschikbaar.</p> }
         @if (plan.reservedOutsideScheduleEur > 0) { <p class="plan-copy"><b>{{ plan.reservedOutsideScheduleEur | eur }}</b> is al gefactureerd of gepland buiten deze termijnen. Dit bedrag telt mee in het partnerbedrag; verdeel alleen het restant.</p> }
         @if (editing()) {
@@ -59,16 +67,16 @@ import { Ui } from '../../shared/ui';
             <p class="plan-total"><b>{{ allocated() | eur }} ingepland</b><span [class.plan-error]="unallocated() < 0">{{ unallocated() | eur }} nog te verdelen</span></p>
           }
           <div class="plan-presets"><button class="btn btn--primary btn--sm" type="button" [disabled]="busy()" (click)="save()">{{ busy() ? 'Bewaren…' : draftFixed().length ? 'Nieuwe verdeling bewaren' : 'Factuurtermijnen bewaren' }}</button><button class="btn btn--sm" type="button" [disabled]="busy()" (click)="editing.set(false)">Annuleren</button></div>
-          @if (!hasInvoices() && !plan.invoicingBlocked) { <p class="plan-copy">Is het inkooptotaal incl. aparte kosten of het financieringspercentage veranderd? <button class="linklike" type="button" [disabled]="busy()" (click)="recalculate()">Afgesproken bedrag opnieuw berekenen</button>. Bewaar eerst eventuele wijzigingen aan de container.</p> }
+          @if (!hasInvoices() && !plan.invoicingBlocked) { <details class="plan-copy plan-recalc"><summary>Inkooptotaal of percentage gewijzigd?</summary><p>Bewaar eerst de wijzigingen aan de container.</p><button class="linklike" type="button" [disabled]="busy()" (click)="recalculate()">Afgesproken bedrag opnieuw berekenen</button></details> }
         } @else {
           @for (row of plan.rows; track row.id; let index = $index) {
             <article class="plan-row"><div><small class="plan-label">TERMIJN {{ index + 1 }}</small><b>{{ row.label }}</b><small>{{ row.percentage == null ? 'Vast bedrag' : (row.percentage | num) + '% van partnerbedrag' }} · {{ row.dueDate ? 'vervalt ' + (row.dueDate | dateNl) : 'geen vervaldatum' }}</small>
               @if (row.invoiceId) { <a [routerLink]="['/sales', row.invoiceId]">{{ row.invoiceNumber || 'Conceptfactuur' }} · {{ row.invoiceStatus ? statusLabel[row.invoiceStatus] : 'status onbekend' }} ›</a>@if (conceptNote(row, false); as note) { <small>{{ note }}</small> } @else { <small>{{ row.receivedEur | eur }} netto ontvangen · {{ row.remainingEur | eur }} open (incl. btw)</small> } }
               @else { <small>{{ plan.invoicingBlocked ? 'Ongebruikte termijn · afrekening al begonnen' : 'Nog niet gefactureerd' }}</small> }
             </div><div class="plan-actions"><b>{{ row.amountEur | eur }}</b>@if (!row.invoiceId && !plan.invoicingBlocked) { <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || loading() || !canCreateInvoice()" (click)="makeInvoice(row.id)">Conceptfactuur maken</button> } @else if (row.invoiceId) { <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="openInvoice.emit(row.invoiceId)">{{ row.invoiceStatus === 'CONCEPT' ? 'Factuur bekijken & uitgeven' : 'Betalingen bekijken' }}</button> }</div></article>
-          } @empty { <div class="plan-empty"><b>{{ plan.invoicingBlocked ? 'Voorschotplanning afgesloten' : plan.agreedAmountEur <= 0 ? 'Geen voorschot afgesproken' : 'Hoe betaalt de partner zijn bijdrage?' }}</b><p>{{ plan.invoicingBlocked ? 'De veilingafrekening is begonnen. Bekijk de bestaande facturen bij Documenten of de betalingen bij Ontvangsten.' : plan.agreedAmountEur <= 0 ? 'Er is geen voorschotfactuur nodig. Bewaar de partnerafspraak op de container; de afrekening volgt na de veiling.' : 'Bijvoorbeeld 30% bij start productie en 70% na productie. Een eigen verdeling kan ook.' }}</p>@if (!plan.invoicingBlocked && plan.agreedAmountEur > 0) { <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="edit()">Voorschottermijnen instellen</button> }</div> }
+          } @empty { <div class="plan-empty"><b>{{ plan.invoicingBlocked ? 'Voorschotplanning afgesloten' : plan.agreedAmountEur <= 0 ? 'Geen voorschot afgesproken' : 'Wanneer betaalt de partner?' }}</b><p>{{ plan.invoicingBlocked ? 'De veilingafrekening is begonnen. Bekijk de bestaande facturen bij Documenten of de betalingen bij Ontvangsten.' : plan.agreedAmountEur <= 0 ? 'Er is geen voorschotfactuur nodig. Bewaar de partnerafspraak op de container; de afrekening volgt na de veiling.' : 'Bijvoorbeeld 30% bij de start en 70% na productie. Je kunt ook zelf termijnen kiezen.' }}</p>@if (!plan.invoicingBlocked && plan.agreedAmountEur > 0) { <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="edit()">Termijnen instellen</button> }</div> }
           @if (plan.unallocatedEur > 0 && plan.rows.length) { <p class="plan-copy">{{ plan.unallocatedEur | eur }} van de partnerfinanciering is nog niet aan een factuurtermijn toegewezen.</p> }
-          @if (plan.rows.length) { <p class="plan-copy">Na het maken controleer en geef je de factuur uit. De werkelijke ontvangst noteer je apart bij de factuur.</p> }
+          @if (plan.rows.length) { <p class="plan-copy">Controleer en geef elk concept apart uit. Registreer de betaling bij Ontvangsten.</p> }
           @if (fixedRows().length && openRowCount() && !plan.invoicingBlocked) { <p class="plan-copy">Termijnen zonder factuur of met een concept (ook een heropende factuur) kun je opnieuw verdelen, bijv. 1/3 · 1/3 · 1/3, via Termijnen aanpassen. Uitgegeven of betaalde termijnen blijven ongewijzigd.</p> }
         }
       } @else if (loading()) { <p class="plan-copy">Factuurtermijnen laden…</p> }
@@ -83,6 +91,21 @@ import { Ui } from '../../shared/ui';
     .plan-copy--lead{color:var(--ink-2)}.plan-editor--fixed{background:var(--surface-2)}.plan-error{color:var(--danger);font-size:13px;line-height:1.6}.plan-total{padding:13px;border-radius:10px;background:var(--rose-soft);line-height:1.5}.plan-total>span{color:var(--muted);font-size:12px}
     @container advance-plan (max-width:360px){.plan-editor{grid-template-columns:1fr;padding:12px;gap:12px}.input,.select{font-size:16px}.plan-presets>.btn{flex-basis:40%}.plan-actions .btn{width:100%}}
     @container advance-plan (min-width:600px){.plan-empty{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:24px;align-items:center}.plan-empty>b{grid-column:1}.plan-empty p{grid-column:1;margin-bottom:0}.plan-empty .btn{grid-column:2;grid-row:1/3;width:auto}}
+    .plan-basis { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 18px; margin-block: 14px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+    .plan-basis > div { display: grid; gap: 4px; }
+    .plan-basis small { font-size: 12px; color: var(--muted); line-height: 1.3; }
+    .plan-basis strong { font-size: 20px; letter-spacing: -.025em; color: var(--rose-dark); }
+    .plan-basis b { font-size: 14px; font-weight: 625; }
+    .advance-plan .plan-editor { align-items: start; gap: 10px; }
+    .plan-editor .field { margin-bottom: 0; min-width: 0; }
+    .plan-editor .field > span { font-size: 12.5px; }
+    .plan-recalc summary { color: var(--rose-dark); min-height: 38px; padding: 9px 0; cursor: pointer; font-weight: 600; }
+    .plan-recalc p { margin: 0 0 6px; }
+    @container advance-plan (max-width:360px) {
+      .advance-plan .plan-editor { grid-template-columns: minmax(0, 1fr); }
+      .plan-basis { gap: 7px; }
+      .plan-basis > div:last-child { padding-top: 6px; border-top: 1px solid var(--line); width: 100%; }
+    }
     @media(max-width:420px){.advance-plan{padding:14px}}
   `,
 })

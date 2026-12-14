@@ -1,3 +1,5 @@
+import { WorkspaceTabs } from '../../core/platform/workspace-tabs';
+import { ReconciliationReads } from './reconciliation-reads';
 import { Location } from '@angular/common';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -88,7 +90,8 @@ const SOURCE_NAMES: Readonly<Record<FinanceSource, string>> = {
   suppliers: 'Leveranciers', financing: 'Partnervoorschotten', forecasts: 'Prognosekeuzes', cashSettings: 'Kasbuffer', tica: 'TICA-afrekeningen', ticaSales: 'TICA-verkopen',
 };
 /** What the Kaslijn needs beyond the main load; fetched after it, like the containers. */
-const CASH_SOURCES: readonly FinanceSource[] = ['suppliers', 'financing', 'forecasts', 'cashSettings'];
+const CASH_SOURCES: readonly FinanceSource[] = ['financing', 'forecasts', 'cashSettings'];
+const ALLOCATION_SOURCES: readonly FinanceSource[] = ['costs', 'orders', 'payments', 'containers', 'incoming', 'statements', 'suppliers'];
 const MAIN_SOURCES: readonly FinanceSource[] = ['bankAccounts', 'costs', 'recurring', 'balances', 'orders', 'customers', 'payments', 'attachments', 'incoming', 'statements', 'parties', 'fairs', 'countries', 'company', 'tica', 'ticaSales'];
 const BANK_ZONE = 'Europe/Brussels';
 /** The pause between the files of one package, so each download starts on its own. */
@@ -315,8 +318,37 @@ export class FinanceState {
   private loadTicket = 0;
   private containerTicket = 0;
 
-  /** Reloads some sources; a newer request for a source wins, a failed one keeps its last good value. */
-  async reload(sources: readonly FinanceSource[]): Promise<void> {
+  private readonly tabs = inject(WorkspaceTabs);
+  private readonly allocationReads = new ReconciliationReads<FinanceSource>(8_000);
+
+  /** Every explicit reload fetches a new copy. A line inspector can join a
+   * running load, or use its successful result during the same interaction. */
+  reload(sources: readonly FinanceSource[]): Promise<void> {
+    const revision = this.tabs.revision;
+    const request = this.reloadSources(sources);
+    const needed = sources.filter(source => ALLOCATION_SOURCES.includes(source));
+    if (needed.length) this.allocationReads.track(needed, revision, request, source => !!this.errorMap()[source]);
+    return request;
+  }
+
+  async prepareAllocation(force = false): Promise<string[]> {
+    const revision = this.tabs.revision;
+    const { pending, missing } = this.allocationReads.plan(ALLOCATION_SOURCES, revision);
+    if (force) await this.reload(ALLOCATION_SOURCES);
+    else {
+      if (missing.length) pending.push(this.reload(missing));
+      await Promise.all(pending);
+    }
+    // A write or a newer refresh can finish while the panel opens. Wait
+    // for the freshest read before enabling the payment controls.
+    if (revision !== this.tabs.revision) await this.reload(ALLOCATION_SOURCES);
+    const newer = this.allocationReads.plan(ALLOCATION_SOURCES, this.tabs.revision).pending;
+    if (newer.length) await Promise.all(newer);
+    return this.sourceErrors(ALLOCATION_SOURCES);
+  }
+
+  /** A newer request for a source wins, a failed one keeps its last good value. */
+  private async reloadSources(sources: readonly FinanceSource[]): Promise<void> {
     const tickets = sources.map((source) => ++this.requests[source]);
     const results = await Promise.allSettled(sources.map((source) => this.fetch(source)));
     const errors: Partial<Record<FinanceSource, string>> = {};
@@ -343,6 +375,7 @@ export class FinanceState {
     const ticket = ++this.loadTicket;
     this.loading.set(true);
     void this.loadContainers();
+    void this.reload(['suppliers']);
     try {
       await this.reload(MAIN_SOURCES);
       void this.reload(CASH_SOURCES);

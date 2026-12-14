@@ -41,8 +41,6 @@ type AmountMode = 'excl' | 'incl';
 /** The regimes with an invoice behind them: the date field reads 'Factuurdatum'. */
 const INVOICE_REGIMES = new Set(['BE', 'EU_GOODS', 'EU_SERVICES', 'NON_EU_SERVICES', 'FOREIGN_VAT', 'EXEMPT']);
 /** Owner rule 2026-12-10: a new cost books only with its invoice, or as a receipt without one chosen by hand. */
-const NEEDS_DOCUMENT = 'Voeg de factuur toe of kies ‘Bonnetje zonder factuur’';
-const CONFIRM_NO_INVOICE = 'Voeg de factuur toe of tik Klopt bij ‘Bonnetje zonder factuur’';
 const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountInclEur as number) && (cost.amountInclEur as number) !== 0 ? cost.amountInclEur as number : 0);
 
 /** The cost form: book one, correct one, settle one. The amount comes first. */
@@ -329,7 +327,6 @@ export class CostSheet {
   private readonly needsDocument = computed(() => !this.draft().id && !this.state.costStatementDocument() && !this.bankCreatePending()
     && !this.pending().length && !this.attached().length && !this.state.costCarriedDocuments().length);
   readonly documentMissing = computed(() => this.needsDocument() && !(this.draft().vatRegime === 'NO_INVOICE' && this.noInvoiceHand()));
-  readonly documentNote = computed(() => (this.draft().vatRegime === 'NO_INVOICE' ? CONFIRM_NO_INVOICE : NEEDS_DOCUMENT));
   /** A "Bonnetje zonder factuur" that did not come from his hand reads unconfirmed, so its Klopt is his choice. */
   readonly regimeValue = computed(() => {
     const draft = this.draft();

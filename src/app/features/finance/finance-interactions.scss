@@ -96,7 +96,7 @@
   /* Both panes stay active on the open Duo. The list owns the document
      scroll and the inspector scrolls independently inside the safe area. */
   :root[data-duo-open='side']:not([data-host]) .shell #finance-workspace {
-    --bank-edge: calc(var(--safe-r) + var(--bank-nav, 78px));
+    --bank-edge: var(--safe-r);
     --bank-usable: calc(100vw - var(--bank-edge) - var(--safe-l));
     --bank-start: clamp(305px, calc(var(--bank-usable) * .425), calc(var(--bank-usable) - 370px));
     @media (horizontal-viewport-segments: 2) {
@@ -133,5 +133,15 @@
     }
     .ios-tabbar { max-height: calc(100dvh - var(--duo-tools-top) - max(var(--safe-b), 12px) - 10px); }
   }
-  :root[data-duo-open='side'][data-side-strip='right'] .shell #finance-workspace { --bank-nav: 0px; }
+  :root[data-duo-open='side'][data-side-strip='left'] .shell #finance-workspace { --bank-edge: calc(var(--safe-r) + var(--rail-w) + 10px); }
+}
+
+@media screen {
+  #finance-workspace .fin-txd {
+    .fin-txd__position:has(> b) { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; color: var(--ink); font-size: 13px; }
+    .fin-txd__position > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .fin-txd__position > b { margin-left: auto; font-size: 15px; flex: none; }
+    .tx-split-hero :is(.tx-caption,.fin-txd__who,.fin-txd__saldo) { display:none; }
+    .tx-split-hero { padding-block: 8px; }
+  }
 }

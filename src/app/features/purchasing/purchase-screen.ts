@@ -180,9 +180,10 @@ export class PurchaseScreen {
       if (!target) return;
       this.pendingPaymentsFocus = null;
       const control = pending.section === 'payment-result'
-        ? target.closest('.mpo-pane')?.querySelector<HTMLElement>('.po-cost-views [aria-selected=true]')
+        ? target.closest('.mpo-pane')?.querySelector<HTMLElement>('.po-cost-views :is([aria-selected=true],[aria-pressed=true])')
         : document.querySelector<HTMLElement>('.mpo-tabs [aria-selected=true]');
-      (pending.section === 'payment-result' ? control ?? target : target).scrollIntoView({ behavior: 'instant', block: 'start' });
+      const top = pending.section === 'payment-result' ? target.closest('.mpo-pane')?.querySelector<HTMLElement>('.po-cost-views') : null;
+      (top ?? target).scrollIntoView({ behavior: 'instant', block: 'start' });
       (control ?? target).focus({ preventScroll: true });
       return;
     }

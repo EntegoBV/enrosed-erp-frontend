@@ -1,20 +1,20 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, TemplateRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { BankPurchasePaymentPart, BankPurchaseSharePart, BankStatementLine } from '../../core/api/banking-api';
-import type { Payee, PurchaseOrderView, PurchasePaymentRow, Supplier } from '../../core/api/models';
+import type { Currency, Payee, PurchaseOrderView, PurchasePaymentRow, Supplier } from '../../core/api/models';
 import { Icon } from '../../shared/icon';
 import { parsePurchasePaymentAmount as parse, amountInputText as amountText } from '../purchasing/purchase-payment-amount';
-import { EurPipe } from '../../shared/pipes';
+import { EurPipe, NumPipe } from '../../shared/pipes';
 import { containerName } from '../purchasing/container-name';
 import { containerStanding } from '../purchasing/purchase-also-containers';
 import { shareEffect } from '../purchasing/purchase-payment-links';
 import { splitCents } from '../purchasing/purchase-payment-share';
 import {
-  SPLIT_FEE_KEY, SPLIT_KINDS, splitBalance, splitDefault, splitOptions, splitPair, splitRemainder, splitSpread,
+  SPLIT_FEE_KEY, SPLIT_KINDS, foreignSplit, splitBalance, splitDefault, splitOptions, splitPair, splitRemainder, splitSpread,
   splitStart, splitTarget, splitWeight, type SplitContainer, type SplitKind, type SplitOption,
 } from './container-split-rows';
 import { FinanceState } from './finance-state';
 import type { ContainerPayable } from './payables';
-import { FEE_LABEL, feePaymentPart, feeSharePart } from './transaction-fees';
+import { feePaymentPart, feeSharePart } from './transaction-fees';
 
 const cents = (value: number): number => Math.round(value * 100);
 const normal = (text: string | null | undefined): string => (text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -57,7 +57,7 @@ type Mode = 'AFSPRAAK' | 'EQUAL' | 'ORDER' | null;
 @Component({
   selector: 'app-container-split',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EurPipe, Icon],
+  imports: [EurPipe, NumPipe, Icon],
   templateUrl: './container-split.html',
   styleUrl: './container-split.scss',
 })
@@ -137,6 +137,37 @@ export class ContainerSplit {
   readonly chosen = computed(() => [...new Set(this.rows().map(row => row.orderId))]
     .map(id => this.containers().find(item => item.orderId === id)).filter((item): item is SplitContainer => !!item));
   readonly availableOrders = computed(() => this.shown().filter(order => !this.rows().some(row => row.orderId === order.orderId)));
+  // EUR inputs stay separate so switching currency cannot reinterpret a
+  // previous euro amount as dollars or yuan. Only new payments support FX
+  // amounts in the bank API. A linked payment keeps its stored currency.
+  readonly currency = signal<Currency>('EUR');
+  private readonly orderLimit = signal(20);
+  readonly visibleOrders = computed(() => this.availableOrders().slice(0, this.orderLimit()));
+  showMoreOrders(): void { this.orderLimit.update(n => n + 20); }
+  readonly foreign = computed(() => this.currency() !== 'EUR');
+  readonly supplierTotal = signal('');
+  readonly paidForeign = computed(() => parse(this.supplierTotal()));
+  private readonly supplierParts = signal<Record<number, string>>({});
+  readonly hasRecorded = computed(() => this.rows().some(row => !!this.selectedOption(row)?.payment));
+  readonly fx = computed(() => {
+    if (!this.foreign()) return null;
+    const entries = this.rows().map(row => ({
+      id: row.id, fee: row.key === SPLIT_FEE_KEY, existing: !!this.selectedOption(row)?.payment, value: parse(this.inputText(row)),
+    }));
+    return foreignSplit(this.lineEur(), this.paidForeign(), entries, splitCents);
+  });
+  readonly fxMessage = computed(() => {
+    const plan = this.fx();
+    switch (plan?.problem) {
+      case 'existing': return 'Een deel is al genoteerd. Kies EUR om die betaling te koppelen met behoud van haar oorspronkelijke munt.';
+      case 'total': return 'Vul het totaal in ' + this.currency() + ' in, zonder bankkosten.';
+      case 'fee': return 'Controleer de bankkosten in euro. Er moet een positief bedrag voor de leverancier overblijven.';
+      case 'amount': return 'Vul voor elk deel een positief bedrag in.';
+      case 'difference': return amountText(Math.abs(plan!.remaining!)) + ' ' + this.currency() + (plan!.remaining! < 0 ? ' te veel verdeeld' : ' nog te verdelen');
+      case 'rounding': return 'Een deel is kleiner dan één eurocent. Controleer de bedragen.';
+      default: return '';
+    }
+  });
   readonly balance = computed(() => splitBalance(this.lineEur(), this.rows().map(row => this.valueOf(row))));
   readonly matches = computed(() => this.balance().matches);
   private readonly options = computed(() => new Map(this.containers().map(container => {
@@ -155,6 +186,7 @@ export class ContainerSplit {
   })));
   readonly ready = computed(() => {
     const line = this.line();
+    if (this.fx()?.problem) return false;
     if (line.amountEur >= 0 || line.allocated || line.classification || line.salesPaymentId != null || line.ticaSettlementId != null) return false;
     const payments = this.rows().filter(row => row.key.startsWith('p:')).map(row => row.key);
     return this.matches() && this.rows().every(row => !!this.selectedOption(row)) && new Set(payments).size === payments.length && this.state.linking() === null;
@@ -162,7 +194,7 @@ export class ContainerSplit {
   // A changed target, price or transaction invalidates the review even if
   // refreshed in the background. The server verifies existing payments too.
   private readonly fingerprint = computed(() => JSON.stringify([this.line().id, this.line().amountEur, this.line().bookedAt,
-    this.rows().map(row => [row, this.selectedOption(row)])]));
+    this.currency(), this.supplierTotal(), this.supplierParts(), this.rows().map(row => [row, this.selectedOption(row)])]));
   readonly review = computed(() => !!this.checked() && this.checked() === this.fingerprint());
 
   constructor() {
@@ -173,6 +205,7 @@ export class ContainerSplit {
       const id = this.line().id;
       if (lineId === id) return;
       lineId = id;
+      this.currency.set('EUR'); this.supplierTotal.set(''); this.supplierParts.set({});
       this.rows.set([]); this.checked.set(''); this.adding.set(null);
       this.mode.set('ORDER'); this.query.set(''); this.error.set(''); this.picking.set(false);
     });
@@ -201,7 +234,41 @@ export class ContainerSplit {
     this.error.set(''); this.checked.set(this.fingerprint()); this.focusHeading();
   }
   edit(): void { this.checked.set(''); this.error.set(''); this.focusHeading(); }
-  valueOf(row: Row): number | null { return parse(row.amountInput); }
+  valueOf(row: Row): number | null {
+    if (this.foreign()) return this.fx()?.euros.get(row.id) ?? null;
+    return parse(row.amountInput);
+  }
+  inputText(row: Row): string {
+    if (this.foreign() && row.key !== SPLIT_FEE_KEY) return this.supplierParts()[row.id] ?? '';
+    return row.amountInput;
+  }
+  validInput(row: Row): boolean { return parse(this.inputText(row)) != null; }
+  foreignAmount(row: Row): number | null {
+    return this.foreign() && row.key !== SPLIT_FEE_KEY ? parse(this.inputText(row)) : null;
+  }
+  setCurrency(next: string): void {
+    if (this.state.linking() !== null || next === this.currency() || !['EUR', 'USD', 'CNY'].includes(next)) return;
+    if (this.hasRecorded() && next !== 'EUR') return;
+    this.currency.set(next as Currency);
+    this.supplierTotal.set(''); this.supplierParts.set({});
+    this.mode.set('ORDER'); this.error.set('');
+    if (this.foreign()) {
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.split-foreign input')?.focus(), { injector: this.injector });
+    }
+  }
+  setSupplierTotal(text: string): void {
+    this.supplierTotal.set(text);
+    this.fitSupplierParts();
+  }
+  private fitSupplierParts(changedId?: number): void {
+    if (!this.foreign() || this.mode() !== 'ORDER') return;
+    const rows = this.rows().filter(row => row.key !== SPLIT_FEE_KEY);
+    if (!rows.length || (rows.length === 1 && changedId != null)) return;
+    const total = parse(this.supplierTotal());
+    const fill = rows.length > 1 && rows.at(-1)?.id === changedId ? 0 : rows.length - 1;
+    const rest = total ? splitRemainder(total, rows.map(row => parse(this.inputText(row))), fill) : null;
+    this.supplierParts.update(amounts => ({ ...amounts, [rows[fill].id]: amountText(rest) }));
+  }
   fraction(row: Row): number {
     return this.lineEur() ? Math.min(100, (this.valueOf(row) ?? 0) * 100 / this.lineEur()) : 0;
   }
@@ -244,9 +311,9 @@ export class ContainerSplit {
    * 'nieuwe betaling · 30% bij bestelling · open € 3.070,20'.
    */
   effectOf(container: SplitContainer, row: Row): string {
-    if (row.key === SPLIT_FEE_KEY) return FEE_LABEL + ' bij Bijkomende kosten';
+    if (row.key === SPLIT_FEE_KEY) return 'Apart geboekt bij Bijkomende kosten';
     if (this.selectedOption(row)?.unplanned) return 'Nieuwe betaling zonder open termijn · ' + PAYEE_WORD[this.selectedOption(row)!.payee];
-    const part = parse(row.amountInput);
+    const part = this.valueOf(row);
     const view = this.orderViews().get(container.orderId);
     const payment = container.open.find((item) => 'p:' + item.id === row.key);
     if (payment) {
@@ -261,7 +328,7 @@ export class ContainerSplit {
     const effect = shareEffect({ paymentEur: null, partEur: part, standing: containerStanding(view, term.payee, term.due), day: this.lineDay(),
       label: term.termLabel || PAYEE_WORD[term.payee], openEur: term.remainingEur });
     if (!this.review() && !effect.includes(';')) return (term.payee === 'LOGISTICS' ? 'Douane & transport · ' : '') + 'Nog open ' + EURO.format(term.remainingEur);
-    return effect;
+    return effect.replace(/^nieuwe betaling/, 'Nieuwe betaling');
   }
 
   togglePicker(): void { this.picking.update(value => !value); this.query.set(''); }
@@ -276,7 +343,7 @@ export class ContainerSplit {
     const start = splitStart(container, first ? splitTarget(this.containers(), first.key) : null, prefer);
     if (!start) return;
     this.picking.set(false); this.query.set('');
-    const amount = first ? Math.max(this.balance().left, 0) : Math.min(start.amountEur, cents(this.lineEur()) / 100);
+    const amount = this.foreign() ? 0 : first ? Math.max(this.balance().left, 0) : Math.min(start.amountEur, cents(this.lineEur()) / 100);
     this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: start.key, amountInput: amountText(amount) }]);
   }
   addPair(container: SplitContainer): void {
@@ -299,7 +366,7 @@ export class ContainerSplit {
     const part = splitDefault(this.choices(container), type, this.rowsOf(container.orderId).map(item => item.key));
     if (!part) return;
     const rest = Math.max(0, this.balance().left);
-    const amount = this.rows().length ? rest : Math.min(rest, part.payment?.amountEur ?? part.term?.remainingEur ?? rest);
+    const amount = this.foreign() ? 0 : this.rows().length ? rest : Math.min(rest, part.payment?.amountEur ?? part.term?.remainingEur ?? rest);
     const id = this.nextId++;
     this.adding.set(null); this.picking.set(false); this.query.set('');
     if (this.mode() !== null) this.mode.set('ORDER');
@@ -314,8 +381,14 @@ export class ContainerSplit {
   }
   setTerm(container: SplitContainer, row: Row, key: string): void {
     if (!this.choices(container, row).some(item => item.key === key)) return;
-    // A changed target never overwrites a typed amount.
-    this.rows.update(rows => rows.map(item => item.id === row.id ? { id: row.id, orderId: row.orderId, key, amountInput: row.amountInput } : item));
+    // Crossing between a supplier currency and a euro fee must not carry a
+    // value over under a different currency symbol.
+    const currencyChanged = this.foreign() && (key === SPLIT_FEE_KEY || row.key === SPLIT_FEE_KEY);
+    this.rows.update(rows => rows.map(item => item.id === row.id ? { id: row.id, orderId: row.orderId, key, amountInput: currencyChanged ? '' : row.amountInput } : item));
+    if (currencyChanged) {
+      this.supplierParts.update(items => ({ ...items, [row.id]: '' }));
+      this.fitSupplierParts();
+    }
     if (this.mode() === 'AFSPRAAK' || this.mode() === 'EQUAL') this.mode.set(null);
   }
   changeNote(row: Row, note: string): void {
@@ -354,6 +427,15 @@ export class ContainerSplit {
    * keep what was typed; the other parts share the rest (splitSpread).
    */
   private withMode(rows: Row[]): void {
+    if (!rows.length) {
+      this.rows.set([]); this.supplierTotal.set(''); this.supplierParts.set({}); this.currency.set('EUR');
+      this.mode.set('ORDER'); this.picking.set(false); this.error.set(''); return;
+    }
+    if (this.foreign()) {
+      this.rows.set(rows);
+      this.fitSupplierParts();
+      return;
+    }
     const mode = this.mode();
     if (!mode || rows.length < 2) { this.rows.set(rows); return; }
     if (mode === 'ORDER') { this.rows.set(this.inOrder(rows, rows.length - 1)); return; }
@@ -385,6 +467,15 @@ export class ContainerSplit {
    * In order ('ORDER') the typed row stays and the last row takes the rest (the first row when the last one is typed).
    */
   setAmount(rowId: number, text: string): void {
+    if (this.foreign()) {
+      if (this.rows().find(row => row.id === rowId)?.key === SPLIT_FEE_KEY) {
+        this.rows.update(rows => rows.map(row => row.id === rowId ? { ...row, amountInput: text } : row));
+      } else {
+        this.supplierParts.update(parts => ({ ...parts, [rowId]: text }));
+        this.fitSupplierParts(rowId);
+      }
+      return;
+    }
     const rows = this.rows().map((row) => row.id === rowId ? { ...row, amountInput: text } : row);
     if (this.mode() === 'ORDER' && rows.length > 1) {
       // Only the filling row changes: the typed one is never rewritten under the cursor.
@@ -433,6 +524,10 @@ export class ContainerSplit {
         const base = target.term
           ? this.state.termPart(line, { kind: 'term-new', orderId: row.orderId, payable: target.term, title: target.term.orderNumber })
           : { paidOn: this.lineDay(), currency: 'EUR' as const, amountEur: null };
+        if (this.foreign()) {
+          return { ...base, ...this.newPart(row, target), currency: this.currency(),
+            amount: this.foreignAmount(row)!, amountEur: this.valueOf(row)! };
+        }
         return { ...base, ...this.newPart(row, target), amount: parse(row.amountInput)! };
       });
       failure = await this.state.linkContainers(line, parts, numbers);

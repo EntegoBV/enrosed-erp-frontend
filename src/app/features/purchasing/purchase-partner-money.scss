@@ -34,3 +34,10 @@
   :host ::ng-deep .partner-steps.ios-seg button[role=tab] { min-height: 44px; font-size: 12px; flex-direction: row; gap: 6px; }
   :host ::ng-deep .partner-steps.ios-seg button[aria-selected=true] { background: var(--action); }
 }
+
+.partner-money__selected header a { display: block; color: var(--rose-dark); font-weight: 645; text-decoration: none; }
+.fund-manage summary { cursor: pointer; min-height: 40px; padding-block: 9px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+@container funding (max-width: 425px) {
+  .partner-money__selected header, .partner-money .partner-money__docs article { flex-wrap: wrap; }
+  .partner-money__selected header .btn, .partner-money__docs .btn { white-space: normal; font-size: 13px; }
+}

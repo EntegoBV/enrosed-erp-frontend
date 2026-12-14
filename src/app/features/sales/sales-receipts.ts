@@ -61,7 +61,7 @@ import { salesNumber } from '../../shared/sales-number';
           }
         } @else { <p class="receipts__hint">De betalingsgegevens konden niet worden geladen. Vernieuw de creditnota.</p> }
         @if (dirty()) { <p class="receipts__hint">Sla eerst de wijzigingen op voordat je het tegoed afhandelt.</p> }
-        @if (containerId(); as id) { <a class="receipts__link" [routerLink]="['/purchasing', id]">Container, voorschotten &amp; slotafrekening ›</a> }
+        @if (!inContainer() && containerId(); as id) { <a class="receipts__link" [routerLink]="['/purchasing', id]" [queryParams]="partner() ? { tab: 'partner' } : null">{{ partner() ? 'Partnerafspraak en termijnen' : 'Inkooporder' }} ›</a> }
       </section>
     } @else if (view().order.docType === 'FACTUUR') {
       <section class="receipts" aria-label="Ontvangen betalingen">
@@ -79,7 +79,7 @@ import { salesNumber } from '../../shared/sales-number';
           @if (summary.overpaidEur > 0) { <p class="receipts__warning">{{ summary.overpaidEur | eur }} meer ontvangen dan de factuur. Controleer of dit moet worden terugbetaald of verrekend.</p> }
           @if (summary.creditEur > 0) { <p class="receipts__warning">{{ summary.creditEur | eur }} credit voor de klant. Dit is geen open inkomende betaling.</p> }
           @if (summary.legacyPaidMarker) { <p class="receipts__warning">De historische betaalmarkering is als ontvangst overgenomen. Corrigeer die bestaande ontvangst als het bedrag of tijdstip niet klopt. Een nieuwe ontvangst wordt erbij opgeteld.</p> }
-          @if (summary.instalments.length) {
+          @if (summary.instalments.length && (!inContainer() || summary.instalments.length > 1)) {
             <div class="receipts__plan"><b>Deelbetalingen binnen deze factuur</b>@for (step of summary.instalments; track step.key) {
               <div><span>{{ step.label }}<small>{{ step.paidEur | eur }} ontvangen van {{ step.expectedEur | eur }}</small></span><b>{{ step.remainingEur | eur }} open</b>@if (step.remainingEur > 0 && canRecord()) { <button class="btn btn--sm" type="button" [disabled]="busy() || dirty()" [attr.aria-label]="'Ontvangst registreren: ' + step.label" (click)="add(step.remainingEur)">Noteren</button> }</div>
             }</div>
@@ -94,7 +94,7 @@ import { salesNumber } from '../../shared/sales-number';
           @if (canRecord()) { <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || dirty()" (click)="add()">+ Ontvangst registreren</button> }
         } @else { <p class="receipts__hint">De betalingsgegevens konden niet worden geladen. Vernieuw de factuur.</p> }
         @if (dirty()) { <p class="receipts__hint">Sla eerst de factuurwijzigingen op voordat je een ontvangst registreert of corrigeert.</p> }
-        @if (containerId(); as id) { <a class="receipts__link" [routerLink]="['/purchasing', id]">Container, voorschotten &amp; slotafrekening ›</a> }
+        @if (!inContainer() && containerId(); as id) { <a class="receipts__link" [routerLink]="['/purchasing', id]" [queryParams]="partner() ? { tab: 'partner' } : null">{{ partner() ? 'Partnerafspraak en termijnen' : 'Inkooporder' }} ›</a> }
       </section>
     }
     @if ((credit() || view().order.docType === 'FACTUUR') && view().order.status !== 'CONCEPT' && !dead()) {
@@ -150,6 +150,7 @@ import { salesNumber } from '../../shared/sales-number';
 export class SalesReceipts implements OnDestroy {
   readonly allProductsUnavailable = salesAllProductsUnavailable;
   readonly view = input.required<SalesOrderView>();
+  readonly inContainer = input(false);
   readonly dirty = input(false);
   readonly openRequest = input(0);
   /** Bumped by a host to open the refund sheet (a credit note's 'Terugbetaling noteren'). */

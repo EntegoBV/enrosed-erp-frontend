@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { splitBalance, splitDefault, splitOptions, splitPair, splitRemainder, splitSpread, splitStart } from '../src/app/features/finance/container-split-rows.ts';
+import { foreignSplit, splitBalance, splitDefault, splitOptions, splitPair, splitRemainder, splitSpread, splitStart } from '../src/app/features/finance/container-split-rows.ts';
 import { parsePurchasePaymentAmount as parse } from '../src/app/features/purchasing/purchase-payment-amount.ts';
 import { splitCents } from '../src/app/features/purchasing/purchase-payment-share.ts';
 
@@ -61,4 +61,20 @@ test('Fixed fees stay out of automatic equal and weighted distributions', () => 
     assert.equal(parts.at(-1), 12.5);
     assert.equal(splitBalance(1900, parts).left, 0);
   }
+});
+
+test('A supplier total in USD or CNY excludes explicit euro fees, even after rounding', () => {
+  const part = (id, value, fee = false) => ({ id, value, fee, existing: false });
+  const result = foreignSplit(1900, 2000, [part(1, 1800), part(2, 200), part(3, 20, true)], splitCents);
+  assert.deepEqual([...result.euros], [[1, 1692], [2, 188], [3, 20]]);
+  assert.equal(result.problem, null);
+  const cny = foreignSplit(111.11, 999, [part(1, 333), part(2, 333), part(3, 333)], splitCents);
+  assert.equal([...cny.euros.values()].reduce((sum, eur) => sum + Math.round(eur * 100), 0), 11111);
+  assert.equal(foreignSplit(100, 50, [part(1, 50.01)], splitCents).problem, 'difference');
+  assert.equal(foreignSplit(100, null, [part(1, 50)], splitCents).problem, 'total');
+  assert.equal(foreignSplit(100, 50, [part(1, 50), part(2, 100, true)], splitCents).problem, 'fee');
+  assert.equal(foreignSplit(100, 50, [part(1, 50), part(2, 0, true)], splitCents).problem, 'fee');
+  assert.equal(foreignSplit(100, 50, [part(1, 50), part(2, null)], splitCents).problem, 'amount');
+  assert.equal(foreignSplit(100, 50, [{ ...part(1, 50), existing: true }], splitCents).problem, 'existing');
+  assert.equal(foreignSplit(0.01, 50, [part(1, 49), part(2, 1)], splitCents).problem, 'rounding');
 });

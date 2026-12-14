@@ -40,6 +40,9 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   private readonly desktop = inject(DesktopViewport);
   private readonly destroy = inject(DestroyRef);
   private readonly pages = new Map<string, Page>();
+  private writeVersion = 0;
+  /** A mutation in this user session or another ERP tab invalidates short-lived reads too. */
+  get revision(): number { return this.writeVersion; }
   private readonly filters = new Map<string, string>();
   private readonly changed = signal(0);
   private readonly scrolled = new Set<HTMLElement>();
@@ -71,7 +74,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
     });
     try {
       this.channel = new BroadcastChannel('enrosed.workspace.changed');
-      this.channel.onmessage = () => { this.opened = 0; this.clear(); };
+      this.channel.onmessage = () => { this.writeVersion++; this.opened = 0; this.clear(); };
     } catch { /* A private window can still reuse its own views. */ }
 
     // Remember just the panes that scrolled instead of measuring a large
@@ -229,6 +232,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
     this.drop(link + '/edit');
   }
   written(): void {
+    this.writeVersion++;
     this.clear();
     try { this.channel?.postMessage('changed'); } catch { /* closing window */ }
   }

@@ -115,6 +115,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
                   <span [class]="'badge badge--' + tone">{{ crmStatusLabel(customer.crmStatus) }}</span>
                 }
                 @if (customerSince(customer.createdAt); as since) { <span class="cl-since">{{ since }}</span> }
+                @if (customer.partner) { <span class="cl-marks"><span class="wk-pill tone-accent">Partner</span></span> }
                 @if (customer.partnerOrigin; as origin) {
                   <span class="cl-marks"><span class="wk-pill" [class.tone-amber]="!origin.reviewedAt" [class.tone-grey]="!!origin.reviewedAt"
                         [title]="'Aangemaakt door ' + (origin.createdByName || 'de partner') + ' via Partnerportaal' + (origin.reviewedAt ? '' : ' · nog na te kijken')">via {{ viaName(origin.partnerName) }}</span></span>
@@ -151,7 +152,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 
     @if (phoneCustomer(); as customer) {
       <app-sheet title="Klantgegevens" variant="ios" (closed)="phoneCustomer.set(null)">
-        <app-customer-inspector body [customer]="customer" [showEdit]="false" />
+        <app-customer-inspector body [customer]="customer" [showEdit]="false" (containers)="phoneCustomer.set(null)" />
         <button foot class="btn btn--primary" type="button" (click)="phoneCustomer.set(null); open(customer)">Bewerken</button>
       </app-sheet>
     }
@@ -231,6 +232,8 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
     .cl-side .cl-inspector { border-radius: var(--r-lg); }
     .cl-side :is(.cl-customer-list, .cl-inspector):focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; }
     .cl-side .list-item { padding: 0; }
+    .cl-side .customer-open .list-item__title { white-space: normal; overflow-wrap: anywhere; }
+    .cl-side .customer-open .list-item__end .cl-since { display: none; }
     .cl-side .customer-open { gap: 8px; padding: 8px 11px; }
     .cl-side .cl-since--body { display: none; }
     .cl-side .list-item__end { max-width: 43%; }
