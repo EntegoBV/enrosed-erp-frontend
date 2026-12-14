@@ -33,13 +33,13 @@ app-mail-app[data-layout='duo-side'] {
   --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l));
   --mf-list-guard: var(--em-sz-duo-hinge-guard);
   &:has(app-mail-chat-list:where(.ml-reading)) {
-    --mf-list-w: clamp(280px, (100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .35, 316px);
+    --mf-list-w: clamp(302px, (100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .35, 322px);
     --mf-list-guard: 0px;
   }
   &:has(app-mail-chat-list:where(.ml-even)) {
     --mf-list-w: calc((100vw - var(--safe-l) - var(--safe-r) - var(--mf-rail-w)) * .5);
   }
-  &:has(app-mail-chat-list [data-page-search]:focus) {
+  &:has(app-mail-chat-list:not(.ml-lookup) [data-page-search]:focus) {
     --mf-list-w: min(720px, 63vw, 100vw - var(--safe-r) - var(--safe-l) - var(--mf-rail-w) - 320px);
   }
   /* A reported physical division takes precedence in every state. Keep the gap empty. */

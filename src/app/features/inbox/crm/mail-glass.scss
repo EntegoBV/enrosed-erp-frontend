@@ -1,0 +1,149 @@
+/* Low-saturation glass for touch. Keep the desktop board dense. */
+app-mail-app .crm-caught-up { display:none; }
+app-mail-app:not(.mail--desk) {
+  --mail-haze:#ffffffa8;
+  --mail-veil:#f8f9fd;
+  --mail-edge:#211e3317;
+  --mail-light:radial-gradient(ellipse at 87% 2%,#cbd7ff40,transparent 58%),
+    linear-gradient(140deg,#fcfaf8,#f5f7fc 55%,#faf8fa);
+  --mail-primary:#252234;
+  --mail-primary-text:white;
+}
+:root[data-appearance=dark] app-mail-app:not(.mail--desk) {
+  --mail-light:radial-gradient(ellipse at 88% 0%,#506ab233,transparent 59%),
+    radial-gradient(ellipse at 0% 95%,#8d649916,transparent 65%),linear-gradient(145deg,#12131c,#0d0e16 60%,#090a11);
+  --mail-haze:#edf1ff0f;
+  --mail-veil:#1b1d27;
+  --mail-edge:#e9eeff21;
+  --mail-primary:#e8ebfa;
+  --mail-primary-text:#121621;
+}
+app-mail-app:not(.mail--desk) :is(app-crm-pipeline,app-crm-tasks) {
+  .mf-main { background:var(--mail-light); }
+  .crm-scroll,.crm-head:not(.is-collapsed),.crm-title,.crm-head:not(.is-collapsed)::before { background:transparent; }
+  .crm-head.is-collapsed::before { background:var(--mail-veil); }
+  .crm-title { padding-top:8px; }
+  .crm-head__row { padding-inline:11px; }
+  .crm-todo[data-cols='2']:has(.crm-todo__empty):not(:has(li)) {
+    display:block;
+    .crm-todo__props,.crm-todo__title { display:none; }
+    .crm-todo__tasks { padding:24px 12px 0;text-align:center; }
+    .crm-todo__done { margin-inline:0; }
+  }
+  .crm-head__row { justify-content:flex-end;gap:0;position:relative; }
+  .crm-head__row:has(> .mu-disc + .mu-disc)::after,
+  .crm-head__row:has(> .mu-disc:first-child):has(> .mu-disc:last-child)::after {
+    content:"";position:absolute;inset:4px 11px auto auto; width:88px;height:36px;border-radius:22px;
+    background:var(--mail-haze);border:1px solid var(--mail-edge);pointer-events:none;
+  }
+  .crm-head__row > .mu-disc { z-index:1;order:3; flex:none; width:44px;height:44px;
+    background:transparent; color:var(--em-c-ink); border-radius:50%; }
+  .crm-head__mid { margin-right:auto; }
+  .crm-head__row > .mu-disc:active { background:var(--mail-haze); }
+  .crm-rows,.crm-fig,.crm-quote-search label,.crm-quote-search select,.crm-quote-filters, .crm-caught-up app-mail-icon {
+    border:1px solid var(--mail-edge);background:var(--mail-haze);
+    -webkit-backdrop-filter:blur(19px) saturate(135%); backdrop-filter:blur(19px) saturate(135%);
+    box-shadow:inset 0 1px 0 #ffffff0f,0 6px 16px #2c091108;
+  }
+  .crm-sec { border:none; }
+  .crm-rows { padding-inline:13px;border-radius:20px; }
+  .crm-sec__title { text-transform:none; letter-spacing:0;font:650 16px/1.35 var(--em-font);padding:4px 3px 8px; }
+  .crm-sec__title span { margin-left:auto;font-size:13px; font-variant-numeric:tabular-nums; }
+  .crm-row { min-height:64px; }
+  .crm-deal__age { background:var(--mail-haze); }
+  .crm-fig { border-radius:17px;padding:13px 10px; }
+  .crm-fig dd { color:var(--em-c-ink);letter-spacing:-.025em; }
+  .crm-todo__empty { padding:30px 0 24px;gap:14px; }
+  .crm-todo__empty b { font-size:21px;letter-spacing:-.03em; }
+  .crm-todo__empty button { color:var(--mail-primary-text);background:var(--mail-primary);padding-inline:22px;border-radius:22px; }
+  .crm-caught-up { display:grid;place-items:center;position:relative;width:104px;height:104px; }
+  .crm-caught-up svg { width:100%;height:100%;position:absolute;inset:0;fill:none;stroke:var(--em-c-accent-deep);stroke-width:1;opacity:.32; }
+  .crm-caught-up app-mail-icon { width:58px;height:58px;position:relative;border-radius:50%;display:grid;place-items:center;color:var(--em-c-accent-deep); }
+  .crm-caught-up app-mail-icon svg { position:static;opacity:1;stroke-width:2;width:28px;height:28px; }
+  .crm-quote-tools { display:flex;flex-direction:column;gap:12px;padding:6px 16px 8px;max-width:1120px;margin:auto; }
+  .crm-quote-search { display:flex;align-items:center;gap:9px;min-width:0; }
+  .crm-quote-search label,.crm-quote-search select { display:flex;min-width:0;height:44px;
+    align-items:center;gap:9px;border-radius:22px;color:var(--em-c-ink);padding:0 12px; }
+  .crm-quote-search label { flex:1; }
+  .crm-quote-search select { max-width:37%;font:550 14px/1.3 var(--em-font); }
+  .crm-quote-search input { width:100%;min-width:0;background:transparent;border:none;
+    color:var(--em-c-ink);outline:none;font-size:16px; }
+  .crm-quote-search label:focus-within { outline:2px solid var(--em-c-accent); }
+  .crm-quote-filters { display:flex;gap:2px;max-width:100%;width:fit-content;overflow-x:auto;border-radius:24px;
+    padding:3px;scrollbar-width:none; }
+  .crm-quote-filters button { flex:none;min-height:38px;display:flex;align-items:center;gap:6px;border:0;
+    border-radius:21px;color:var(--em-c-ink);background:transparent;padding-inline:14px;font:550 14px/1 var(--em-font); }
+  .crm-quote-filters button[aria-pressed=true] { color:var(--em-c-on-accent);background:var(--em-c-accent); }
+}
+app-mail-app:not(.mail--desk) app-crm-task-sheet {
+  .overlay { background:#05071165;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px); }
+  .sheet.sheet--ios { background:var(--mail-veil);border:1px solid var(--mail-edge);
+    border-radius:26px;margin:0 auto 8px;max-width:min(620px,100% - 18px);overflow:hidden;
+    box-shadow:inset 0 1px 0 #ffffff0f,0 12px 48px #00000029; }
+  .sheet.sheet--ios :is(.sheet__head,.sheet__body,.sheet__foot,.msh) { background:transparent; }
+  .msh-input,.msh .msh-when input,.msh .mu-chip:not([aria-pressed=true]) {
+    border-color:var(--mail-edge);border-radius:13px;background:var(--mail-haze);
+  }
+  app-sheet > .overlay > .sheet.sheet--ios.sheet--span {
+    border-radius:26px;
+    > .sheet__foot, > .sheet__foot .msh-foot { background:transparent; }
+    > .sheet__foot::before { display:none; }
+  }
+  .sheet.sheet--ios .msh-foot .mu-btn:not(.mu-btn--accent,.mu-btn--danger) { background:transparent; color:var(--em-c-ink2); }
+  .sheet.sheet--ios .msh-foot .mu-btn--accent { background:var(--mail-primary);color:var(--mail-primary-text); }
+  .sheet.sheet--ios :is(.msh-input, .msh-when input,.msh-text) {
+    background:var(--mail-haze);border-color:var(--mail-edge);border-radius:14px;min-height:44px;
+  }
+  .msh-input:focus { outline:2px solid color-mix(in srgb,var(--em-c-ink) 32%, transparent);outline-offset:0; }
+  .msh-days { display:flex;flex-wrap:wrap;gap:6px; }
+  .msh-days .mu-chip { flex:none;white-space:nowrap;min-height:40px;padding-inline:11px; }
+  .sheet.sheet--ios .msh-days .mu-chip { border-radius:22px; }
+  .sheet.sheet--ios :is(.msh-when app-date-field,.msh-when app-time-field) { --surface:var(--mail-haze); }
+  .sheet__head h2 { font-size:20px;letter-spacing:-.03em; }
+}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+  app-mail-app:not(.mail--desk) app-crm-task-sheet .sheet.sheet--ios {
+    background:linear-gradient(145deg,#849dff0c,transparent 66%),color-mix(in srgb,var(--mail-veil) 89%,transparent);
+    backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
+  }
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+  app-mail-app:not(.mail--desk) { --mail-haze:var(--em-c-surface);--mail-veil:var(--em-c-surface); }
+  app-mail-app:not(.mail--desk) app-crm-task-sheet .sheet.sheet--ios {background:var(--em-c-surface);}
+}
+
+
+/* The modal owns the entire touch surface. Do not mix inactive page
+   controls or navigation links with the controls of this task. */
+app-mail-app:not(.mail--desk):has(app-crm-task-sheet .sheet--ios) {
+  app-mail-nav, .crm-head__row, .crm-title { visibility:hidden; pointer-events:none; }
+  .crm-scroll { filter:blur(5px); opacity:.52; }
+  .mf-main { background:var(--mail-light); }
+}
+:root[data-side-strip=right] body:has(app-crm-task-sheet .sheet--ios) .safe-paint--side { visibility:hidden; }
+:root app-mail-app[data-layout=duo-side]:not(.mail--desk) app-crm-task-sheet app-sheet > .overlay {
+  padding-inline:max(16px,var(--safe-l)) max(16px,var(--safe-r));
+  align-items:center;justify-content:center;
+  > .sheet.sheet--ios.sheet--span { width:min(580px,100%); max-width:580px; margin:auto; }
+}
+:root app-mail-app:not([data-hosted],.mail--desk):has(:is(app-crm-pipeline,app-crm-tasks)):not(:has(app-crm-task-sheet)) {
+  background:var(--mail-light);
+  &[data-layout=duo-side] app-mail-nav .mn__places {
+    flex:0 1 auto;height:fit-content;max-height:100%;margin-top:auto;gap:4px;border-radius:24px;padding:6px 0;
+    background:var(--mail-haze);box-shadow:inset 0 0 0 1px var(--mail-edge);
+  }
+  .mn__item.is-on { background:color-mix(in srgb,var(--em-c-ink) 9%,transparent); }
+  .mn__erp { background:var(--mail-haze);color:var(--em-c-ink);box-shadow:inset 0 0 0 1px var(--mail-edge); }
+}
+app-mail-app:not(.mail--desk) app-crm-pipeline .crm-quote-tools {
+  .crm-quote-search { justify-content:flex-end; }
+  .crm-quote-search label[hidden] {display:none;}
+  .crm-quote-find { background:var(--mail-haze);border:1px solid var(--mail-edge);color:var(--em-c-ink);border-radius:50%; }
+  .crm-quote-search:has(label:not([hidden])) select {display:none;}
+  &:has(label[hidden]) {
+    display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center;
+    .crm-quote-search { grid-column:2;grid-row:1; }
+    .crm-quote-search select {max-width:clamp(72px,18vw,158px);padding-inline:8px;}
+    .crm-quote-filters {grid-column:1;grid-row:1;}
+  }
+}

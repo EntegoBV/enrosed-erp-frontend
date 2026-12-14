@@ -64,7 +64,7 @@ app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]) {
      to the actual text field. Keep the unraised sheet compact at rest. */
   &.is-kb app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
     --mc-room: max(44px, var(--mc-view) - var(--mc-foot) - 62px - max(10px, var(--safe-t)));
-    .mc__text { --mc-open-h: var(--mc-available); }
+    .mc__text { --mc-open-h: min(94px,var(--mc-available)); }
   }
 
   &:has(app-chat-composer.mc.is-writer) {
@@ -99,6 +99,6 @@ app-mail-app:not(.mail--desk) app-chat-composer.mc .mc-draft-tools button { min-
 app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]) app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
   box-shadow:0 12px 40px rgb(0 0 0/.24),0 0 0 180vmax rgb(20 9 15/.24);
   --mc-room:clamp(100px,min(var(--mc-view) - var(--mc-foot) - 94px,var(--mc-view) * .75),440px);
-  .mc__text { --mc-open-h:min(max(105px,var(--mc-view) * .32),var(--mc-available)); }
+  .mc__text { --mc-open-h:min(108px,var(--mc-available)); }
   .mc__field:has(.mc-draft-tools) { --mc-lines-h:calc(44px + var(--mc-labels-h, 0px)); }
 }

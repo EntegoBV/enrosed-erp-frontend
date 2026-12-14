@@ -13,6 +13,6 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation } from '@angular/
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   template: '',
-  styleUrl: './crm-base.scss',
+  styleUrls: ['./crm-base.scss', './mail-glass.scss'],
 })
 export class MailCrmStyles {}

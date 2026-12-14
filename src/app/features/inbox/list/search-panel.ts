@@ -71,24 +71,36 @@ interface Tile {
           <button class="mu-chip" type="button" aria-pressed="true" [attr.aria-label]="period.label + ' niet meer als filter'" (click)="dropPeriod()">
             {{ period.label }}<app-mail-icon name="close" [size]="14" /></button>
         }
-        <button class="mu-chip" type="button" [attr.aria-pressed]="find.show() === 'ALL'" (click)="setShow('ALL')">Alles</button>
+        <button class="mu-chip" type="button" [attr.aria-pressed]="!find.filesOnly()" (click)="setShow('ALL')">Alles</button>
         @if (find.files()) {
-          <button class="mu-chip" type="button" [attr.aria-pressed]="find.show() === 'FILES'" (click)="setShow('FILES')">Bestanden@if (total(); as n) {<i>{{ n > 499 ? '500+' : n }}</i>}</button>
+          <button class="mu-chip" type="button" [attr.aria-pressed]="lookup() ? find.filesOnly() : find.show() === 'FILES'" (click)="setShow('FILES')">Bestanden@if (total(); as n) {<i>{{ n > 499 ? '500+' : n }}</i>}</button>
+        }
+        @if (find.files() && (!lookup() || find.filesOnly())) {
           <button class="mu-chip" type="button" [attr.aria-pressed]="find.show() === 'IMAGE'" (click)="setShow('IMAGE')">Foto's</button>
           <button class="mu-chip" type="button" [attr.aria-pressed]="find.show() === 'PDF'" (click)="setShow('PDF')">PDF</button>
+          @if (lookup()) {
+            <button type="button" class="mu-chip" [attr.aria-pressed]="find.show() === 'DOC'" (click)="setShow('DOC')">Documenten</button>
+            <button type="button" class="mu-chip" [attr.aria-pressed]="find.show() === 'SHEET'" (click)="setShow('SHEET')">Rekenbladen</button>
+          }
           @if (oddKind(); as kind) {
             <button class="mu-chip" type="button" aria-pressed="true" (click)="setShow('FILES')">{{ kindWord(kind) }}<app-mail-icon name="close" [size]="14" /></button>
           }
         }
-        <button class="mu-chip" type="button" [attr.aria-pressed]="find.direction() === 'OUT'" (click)="toggleDirection('OUT')">Van mij</button>
-        <button class="mu-chip" type="button" [attr.aria-pressed]="find.direction() === 'IN'" (click)="toggleDirection('IN')">Van hen</button>
-        @if (!place().automatic() && place().show() !== 'TO_ANSWER') {
-          <a class="mu-chip" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden' }" queryParamsHandling="merge" [replaceUrl]="true">Te beantwoorden</a>
+        @if (lookup()) {
+          <button class="mu-chip" type="button" [attr.aria-expanded]="extra()" [attr.aria-pressed]="extra() || !!find.direction()"
+                  (click)="extra.set(!extra())"><app-mail-icon name="filter" [size]="15" />Filters</button>
         }
-        @if (find.files() && !find.period()) {
-          <button class="mu-chip" type="button" aria-haspopup="true" [attr.aria-expanded]="find.choosing()" [attr.aria-pressed]="find.choosing()"
-                  (click)="find.choosing.set(!find.choosing())">
-            Datum<app-mail-icon name="down" [size]="14" /></button>
+        @if (!lookup() || extra()) {
+          <button class="mu-chip" type="button" [attr.aria-pressed]="find.direction() === 'OUT'" (click)="toggleDirection('OUT')">Van mij</button>
+          <button class="mu-chip" type="button" [attr.aria-pressed]="find.direction() === 'IN'" (click)="toggleDirection('IN')">Van hen</button>
+          @if (!place().automatic() && place().show() !== 'TO_ANSWER') {
+            <a class="mu-chip" routerLink="/mail" [queryParams]="{ toon: 'beantwoorden' }" queryParamsHandling="merge" [replaceUrl]="true">Te beantwoorden</a>
+          }
+          @if (find.files() && !find.period()) {
+            <button class="mu-chip" type="button" aria-haspopup="true" [attr.aria-expanded]="find.choosing()" [attr.aria-pressed]="find.choosing()"
+                    (click)="find.choosing.set(!find.choosing())">
+              Datum<app-mail-icon name="down" [size]="14" /></button>
+          }
         }
       }
       @case ('top') {
@@ -122,7 +134,7 @@ interface Tile {
       }
       @case ('files') {
         @if (find.files() && busy() && !answered()) {
-          <p class="sp-none" role="status">Bestanden zoeken…</p>
+          <div class="mu-skel ml-file-skeleton" role="status" aria-label="Bestanden zoeken"><i></i><i></i><i></i></div>
         }
         @if (find.files() && (tiles().length || ((find.filesOnly() || hasMore()) && answered()))) {
           <section class="ml-group sp-files" aria-labelledby="sp-files-title" [attr.aria-busy]="busy()">
@@ -139,7 +151,7 @@ interface Tile {
                     <span class="sp-tile__meta">{{ t.meta }}</span>
                   </span>
                 </button>
-                <button class="sp-tile__chat" type="button" [attr.aria-label]="'In chat tonen: ' + t.file.chatName" (click)="showInChat(t.file)">In chat tonen</button>
+                <button class="sp-tile__chat" type="button" [attr.aria-label]="'In chat tonen: ' + t.file.chatName" (click)="showInChat(t.file)">Open mail</button>
               </div>
             } @empty {
               <p class="sp-none">{{ hasMore() ? 'Nog geen overeenkomst op deze pagina.' : 'Geen bestanden gevonden.' }}
@@ -163,6 +175,8 @@ interface Tile {
   `,
 })
 export class SearchPanel {
+  readonly lookup = input(false);
+  readonly extra = signal(false);
   readonly part = input.required<'chips' | 'top' | 'files'>();
   readonly place = input.required<InboxPage>();
 
@@ -210,7 +224,7 @@ export class SearchPanel {
   /** Claude's kind that has no chip of its own (documents, sheets, others). */
   readonly oddKind = computed(() => {
     const show = this.find.show();
-    return show === 'DOC' || show === 'SHEET' || show === 'OTHER' ? show : null;
+    return show === 'OTHER' || (!this.lookup() && (show === 'DOC' || show === 'SHEET')) ? show : null;
   });
 
   /**

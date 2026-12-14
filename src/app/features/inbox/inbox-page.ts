@@ -214,8 +214,13 @@ export class InboxPage {
     return this.hiddenKeys().has(key) || (key.startsWith('e-') && this.hidden.addresses().has(key.slice(2).toLowerCase()));
   }
   readonly visibleHits = computed(() => this.hits().filter(hit => !this.isHiddenKey(hit.chatKey)));
+  readonly categoryCounts = computed(() => {
+    const counts = Object.fromEntries(categoryKeys.map(key => [key,0])) as Record<Category,number>;
+    for (const row of this.visible()) for (const key of categories(row)) counts[key]++;
+    return counts;
+  });
   readonly groups = computed(() => categoryKeys.map(key => ({
-    key, label:CATEGORIES[key], count:this.visible().filter(row => categories(row).includes(key)).length,
+    key, label:CATEGORIES[key], count:this.categoryCounts()[key],
   })));
   readonly columns = [
     {key:'name', label:'Afzender'}, {key:'subject', label:'Onderwerp en samenvatting'},
@@ -995,6 +1000,7 @@ export class InboxPage {
 
   /** A row, a found Meldingen chat or a found mail (at that mail): with two panes and a chat open it replaces, else it pushes. */
   openRowChat(key: ChatKey, message: number | null = null): void {
+    if (this.listView()?.lookup()) this.listView()?.closeSearch(false);
     void this.router.navigate(['/mail'], {
       queryParams: { chat: key, m: message, kaart: null }, queryParamsHandling: 'merge', replaceUrl: this.rowReplaces(),
     });
@@ -1073,6 +1079,15 @@ export class InboxPage {
     const words = searchWords(value);
     if (words === this.searched && !intent && this.shown?.kind === this.kind()) return;
     this.searchTimer = setTimeout(() => void this.reload(), words ? 260 : 0);
+  }
+
+  /** A closed window must never let a debounced or slow result replace
+   * the inbox. Start the restore before the list reapplies its position. */
+  finishSearch(): void {
+    clearTimeout(this.searchTimer);
+    this.query.set('');
+    this.find.reset();
+    if (this.loading() || this.searched || !sameList(this.listQuery(),this.shown)) void this.reload();
   }
 
   literalSearch(includeChats = false): void {

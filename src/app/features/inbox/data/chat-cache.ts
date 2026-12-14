@@ -1,7 +1,10 @@
 import { Injectable, effect, inject, untracked } from '@angular/core';
 import { Auth } from '../../../core/api/auth';
 import { ChatApi, type ChatDetail, type ChatKey, type ChatMessage } from '../../../core/api/chat-api';
-import { MailStore } from '../mail-store';
+
+/** One request shape for the prefetch, first load and change check. Older
+ * pages and explicit search jumps can still request a larger window. */
+export const RECENT_MAIL = {limit:12, bodies:12, html:false, files:true} as const;
 
 /** The chats kept: the twelve opened most recently. */
 const MOST = 12;
@@ -26,7 +29,6 @@ interface Cached {
 export class ChatCache {
   private readonly api = inject(ChatApi);
   private readonly auth = inject(Auth);
-  private readonly store = inject(MailStore);
   private readonly kept = new Map<ChatKey, Cached>();
   private readonly asking = new Map<ChatKey, Promise<ChatDetail | null>>();
 
@@ -66,9 +68,8 @@ export class ChatCache {
    */
   prefetch(key: ChatKey): void {
     if (this.kept.has(key) || this.asking.has(key)) return;
-    const fast = this.store.can('fast');
     const user = untracked(() => this.auth.user()?.username ?? null);
-    const asked = (fast ? this.api.detail(key, { bodies: 40, html: false, files: true, stamp: '' }) : this.api.detail(key))
+    const asked = this.api.detail(key, { ...RECENT_MAIL, stamp: '' })
       .then((detail) => {
         /* Someone else signed in meanwhile: their cache starts empty. */
         if (!detail || user !== untracked(() => this.auth.user()?.username ?? null)) return null;

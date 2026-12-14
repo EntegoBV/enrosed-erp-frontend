@@ -65,7 +65,16 @@
             </section>
           }
           @if (!tasks().length) {
-            <div class="mu-empty crm-todo__empty"><b>Niets op te volgen</b><button class="mu-btn" type="button" aria-haspopup="dialog" (click)="add()">Nieuwe taak</button></div>
+            <div class="mu-empty crm-todo__empty">
+              <div class="crm-caught-up" aria-hidden="true">
+                <svg viewBox="0 0 96 96">
+                  @for (angle of [0,30,60,90,120,150,180,210,240,270,300,330]; track angle) {
+                    <ellipse cx="48" cy="33" rx="14" ry="31" [attr.transform]="'rotate(' + angle + ' 48 48)'" />
+                  }
+                </svg>
+                <app-mail-icon name="check" [size]="28" />
+              </div>
+              <b>Alles opgevolgd</b><button class="mu-btn" type="button" aria-haspopup="dialog" (click)="add()">Nieuwe taak</button></div>
           }
           <button class="mu-btn mu-btn--quiet crm-todo__done" type="button" [attr.aria-expanded]="done() !== null" (click)="toggleDone()">
             {{ done() === null ? 'Afgewerkte taken tonen' : 'Afgewerkte taken verbergen' }}</button>

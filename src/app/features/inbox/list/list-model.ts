@@ -341,6 +341,7 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
 
 export interface HitView {
   key: ChatKey;
+  subject: string;
   messageId: number;
   href: string;
   name: string;
@@ -361,13 +362,14 @@ export interface HitView {
  * stands for, whether the chat is one of Meldingen. A tap opens the chat at that mail.
  */
 export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number, open: ChatKey | null, hrefBase: string, me = '',
-                         signatures: readonly string[] = []): HitView[] {
+                         signatures: readonly string[] = [], individual = false): HitView[] {
   const today = brusselsClock(nowMs).day;
-  const groups = new Map<ChatKey, ChatHit[]>();
+  const groups = new Map<ChatKey | number, ChatHit[]>();
   for (const hit of hits) {
-    const group = groups.get(hit.chatKey);
+    const key = individual ? hit.messageId : hit.chatKey;
+    const group = groups.get(key);
     if (group) group.push(hit);
-    else groups.set(hit.chatKey, [hit]);
+    else groups.set(key, [hit]);
   }
   return [...groups.values()].map((group) => {
     const hit = group.reduce((newest, next) => (Date.parse(next.sentAt) > Date.parse(newest.sentAt) ? next : newest));
@@ -376,10 +378,10 @@ export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number,
     const time = chatTime(hit.sentAt, nowMs, today);
     const more = group.length > 1 ? `${group.length} mails` : '';
     return {
-      key: hit.chatKey, messageId: hit.messageId, href: `${hrefBase}chat=${encodeURIComponent(hit.chatKey)}&m=${hit.messageId}`,
+      key: hit.chatKey, subject: hit.subject || 'Geen onderwerp', messageId: hit.messageId, href: `${hrefBase}chat=${encodeURIComponent(hit.chatKey)}&m=${hit.messageId}`,
       name: hit.chatName, initials: initials(hit.chatName), hue: hueOf(hit.chatName), notice: group.some((entry) => entry.scope === 'notifications'),
       more, time, out: hit.direction === 'OUT', parts: markWords(text, words), current: hit.chatKey === open,
-      label: [hit.chatName, more, time, text].filter(Boolean).join(', '),
+      label: [hit.chatName, more, time, individual ? hit.subject : null, text].filter(Boolean).join(', '),
     };
   });
 }

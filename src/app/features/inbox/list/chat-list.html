@@ -4,18 +4,27 @@
 @let folded = layout.hybridActions() || layout.foldedRail();
 @let rightNoticeBack = meldingen && folded;
 @let railNotices = meldingen && layout.landscapeRail() && layout.front() === 'list' && layout.tabs() === 'show';
-@let fixed = persistentSearch() && !select.on();
+@let fixed = persistentSearch() && !select.on() && !searchOpen();
 @let searching = p.searching();
 @let browsing = browsingFiles();
 @let filesOnly = (searching || browsing) && find.filesOnly();
-<!-- The head: desk 56 px (title, Toon alleen, Nieuw bericht) and the search field under it; touch a 44 px button row over
-     the list ("…", Zoek, Nieuw bericht), glass once the large title has scrolled under it; the search takes its place. -->
+@let lookup = this.lookup();
+<!-- The same scroller, file previews and keyboard navigation move into
+     the search window. The inbox needs only one toolbar at rest. -->
+@if (lookup) {
+  <div class="ml-shade" aria-hidden="true" (click)="closeSearch()"></div>
+}
 <header class="ml-head mf-head" [class.ml-head--fixed]="fixed" [class.ml-head--folded]="fixed && folded" [class.is-collapsed]="collapsed() || compact() || fixed" [class.is-search]="searchOpen() && !fixed" [class.is-desk]="desk">
-  @if (rightNoticeBack && !select.on()) {
+  @if (rightNoticeBack && !select.on() && !lookup) {
     <app-hybrid-actions class="mf-notices-back" [title]="p.heading()"
                         [items]="[{ id: 'back', label: 'Terug naar Chats' }]" (pick)="p.closeNotices()" />
   }
-  @if (select.on()) {
+  @if (lookup) {
+    <div class="ml-head__row ml-lookup-row">
+      <ng-container *ngTemplateOutlet="searchBox" />
+      <button class="mu-disc ml-lookup-close" type="button" aria-label="Zoeken sluiten" title="Zoeken sluiten (Esc)" (click)="closeSearch()"><app-mail-icon name="close" [size]="18" /></button>
+    </div>
+  } @else if (select.on()) {
     <!-- ux3 (point D): choosing chats. The head says how many; Alles, Klaar (✕ on a desk). A desk keeps Verwijderen and
          Spam here, touch has them in the bar at the foot. -->
     <div class="ml-head__row ml-head__row--pick">
@@ -35,13 +44,13 @@
         <button class="mu-btn mu-btn--quiet ml-pickdone" type="button" (click)="select.done()">Klaar</button>
       }
     </div>
-    @if (desk) { <ng-container *ngTemplateOutlet="searchBox" /> }
   } @else if (desk) {
     <div class="ml-head__row">
       @if (meldingen) {
         <button class="mu-disc ml-head__back" type="button" aria-label="Terug naar Chats" title="Chats" (click)="p.closeNotices()"><app-mail-icon name="back" /></button>
       }
       <ng-container *ngTemplateOutlet="quick" />
+      <ng-container *ngTemplateOutlet="openLookup" />
       @if (!meldingen) {
         <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" title="Toon alleen" [class.is-on]="p.narrowed().length > 0"
                 (click)="p.openHeadMenu($event)"><app-mail-icon [name]="layout.rail() ? 'filter' : 'more'" /></button>
@@ -59,7 +68,6 @@
         }
       }
     </div>
-    <ng-container *ngTemplateOutlet="searchBox" />
   } @else if (searchOpen() && !fixed) {
     <div class="ml-head__row ml-head__row--search">
       <ng-container *ngTemplateOutlet="splitToggle" />
@@ -96,21 +104,26 @@
       <ng-container *ngTemplateOutlet="splitToggle" />
       @if (fixed) {
         <ng-container *ngTemplateOutlet="quick" />
-        @if (folded) { <ng-container *ngTemplateOutlet="searchBox" /> }
+        <ng-container *ngTemplateOutlet="openLookup" />
         @if (!meldingen && !layout.hybridActions()) { <ng-container *ngTemplateOutlet="leading" /> }
       } @else {
         <span class="ml-head__mid" aria-hidden="true"><b class="ml-head__name">{{ p.heading() }}</b>@if (compact()) { <small>{{ p.viewWord() }}</small> }</span>
-        <button class="mu-disc" type="button" aria-label="Zoeken" (click)="openSearch()"><app-mail-icon name="search" /></button>
+        <ng-container *ngTemplateOutlet="openLookup" />
       }
       @if (!layout.hybridActions()) { <ng-container *ngTemplateOutlet="trailing" /> }
     </div>
-    @if (fixed && !folded) { <ng-container *ngTemplateOutlet="searchBox" /> }
   }
 </header>
 
+<ng-template #openLookup>
+  <button #finderButton class="mu-disc ml-find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/"
+          aria-label="Zoeken in Mail" title="Zoek gesprekken, berichten en bestanden (/)" (click)="openSearch()">
+    <app-mail-icon name="search" [size]="20" />
+  </button>
+</ng-template>
 <ng-template #noticeTools>
   <button class="ml-si mn__notice-back" type="button" aria-label="Terug naar Chats" (click)="p.closeNotices()">
-    <app-mail-icon name="back" [size]="20" /><span>Chats</span>
+    <app-mail-icon name="back" [size]="20" /><span>Terug</span>
   </button>
 </ng-template>
 <ng-template #inboxTools>
@@ -131,6 +144,9 @@
     @if (meldingen) { {{ p.heading() }} }
     @else {
       <button class="ml-quick" type="button" aria-haspopup="menu" aria-label="Snel naar" title="Snel naar (⌘/Ctrl + K)" (click)="p.quickMenu($event)">
+        @if (!desk) {
+          <svg class="mi ml-quick-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M7 9h10m-8 3h6m-4 3h2"/></svg>
+        }
         <span>{{ layout.expandedNav() ? (p.show() === 'ALL' ? 'Postvak' : p.viewWord()) : p.heading() }}</span><app-mail-icon name="down" [size]="16" />
       </button>
     }
@@ -156,14 +172,16 @@
   } @else if (!desk && !persistentSearch() && !compact() && !searchOpen()) {
     <h1 class="ml-title" #largetitle>{{ p.heading() }}</h1>
   }
-  @if (searching || browsing) {
+  @if (lookup || searching || browsing) {
     <!-- While searching (or looking through the files without words) the chip row is the search's (UX round, plan 4):
          type, who sent it, the period; the search panel is a lazy chunk, here and in two more places below (its parts).
          What still narrows the list (a kind of relation, one mailbox, a view) stands first and takes itself away (fix
          round: a filter that applies is never out of sight). -->
     <div class="ml-chipbar">
       <div class="ml-chips mu-chips" role="group" aria-label="Zoek in" #chips>
-        <button type="button" class="mu-chip" (click)="p.clearAll()" aria-label="Zoekopdracht en alle filters wissen">Wis alles</button>
+        @if ((!lookup && p.query()) || find.narrowed() || p.narrowed().length) {
+          <button type="button" class="mu-chip ml-clear-search" (click)="p.clearAll()" aria-label="Zoekopdracht en alle filters wissen">Wis alles</button>
+        }
         @for (chip of p.narrowed(); track chip.key) {
           <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="chip.clear" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="chip.label + ' niet meer als filter'">{{ chip.label }}<app-mail-icon name="close" [size]="14" /></a>
@@ -172,10 +190,10 @@
           <a class="mu-chip" aria-pressed="true" routerLink="/mail" [queryParams]="{ toon: null }" queryParamsHandling="merge" [replaceUrl]="true"
              [attr.aria-label]="p.viewWord() + ' niet meer als filter'">{{ p.viewWord() }}<app-mail-icon name="close" [size]="14" /></a>
         }
-        @defer (on immediate) { <app-mail-search-panel part="chips" [place]="p" /> }
+        @defer (on immediate) { <app-mail-search-panel part="chips" [place]="p" [lookup]="lookup" /> }
       </div>
     </div>
-    @if (searching || browsing) {
+    @if (searching || browsing || find.choosing()) {
       @defer (on immediate) { <app-mail-search-panel part="top" [place]="p" /> }
     }
   } @else if (!compact() && !select.on()) {
@@ -225,26 +243,51 @@
       }
     </div>
   }
-  @if (p.pinned() && !filesOnly && !p.category() && !select.on() && !layout.expandedNav()) {
-    <!-- Meldingen: automatic senders, newsletters, our own system mail. A screen of its own, pushed (back 'Chats'). -->
+  @if (!lookup && p.pinned() && !filesOnly && (!p.category() || p.category() === 'payments' || p.category() === 'sales') && !select.on()) {
     @let unread = store.unreadNotices();
-    <a class="ml-row ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }" queryParamsHandling="merge"
-       [attr.aria-label]="'Meldingen' + (unread ? ', ' + unread + ' ongelezen' : '') + ', ' + peekLine()">
-      <span class="ml-mark ml-mark--pin is-plain"><app-mail-icon name="bell" [size]="22" /></span>
-      <span class="ml-top"><span class="ml-name">Meldingen</span><span class="ml-time">{{ peekTime() }}</span></span>
-      <span class="ml-bot"><span class="ml-prev">{{ peekLine() }}</span>
-        @if (unread) {<span class="mu-count mu-count--grey ml-side" [class.is-pop]="noticePop()">{{ unread > 99 ? '99+' : unread }}</span>}</span>
-    </a>
+    <div class="ml-places" role="group" aria-label="Snelle toegang">
+      <a class="ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }"
+         queryParamsHandling="merge" [attr.title]="peekTime() + ' ' + peekLine()"
+         [attr.aria-label]="'Meldingen, ' + unread + ' ongelezen'">
+        <span><app-mail-icon name="bell" [size]="19"/><b [class.is-pop]="noticePop()">{{ unread > 99 ? '99+' : unread }}</b></span>
+        Meldingen
+      </a>
+      <button type="button" [attr.aria-pressed]="p.category() === 'payments'" (click)="p.setCategory('payments')"
+              [attr.title]="p.categoryCounts().payments + ' in geladen gesprekken'" aria-label="Betalingen">
+        <span><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg><b>{{ p.categoryCounts().payments }}</b></span>
+        Betalingen
+      </button>
+      <button type="button" [attr.aria-pressed]="p.category() === 'sales'" (click)="p.setCategory('sales')"
+              [attr.title]="p.categoryCounts().sales + ' in geladen gesprekken'" aria-label="Verkoopkansen">
+        <span><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="4"/><path d="M2 21v-1a8 7 0 0 1 11-6M18 13v8m-4-4h8"/></svg><b>{{ p.categoryCounts().sales }}</b></span>
+        Verkoopkansen
+      </button>
+    </div>
   }
-  <ng-container *ngTemplateOutlet="banners" />
+  @if (!lookup) { <ng-container *ngTemplateOutlet="banners" /> }
   <ng-container *ngTemplateOutlet="states" />
-  @if (!filesOnly && p.ready() && p.rows().length && !p.results().length) {
+  @if (!lookup && !filesOnly && p.ready() && p.rows().length && !p.results().length) {
     <div class="ml-zero" role="status">Geen zichtbare gesprekken in deze selectie.
       @if (p.category()) { <button class="mu-btn" type="button" (click)="p.setCategory(null)">Alle categorieën</button> }
       @if (p.hidden.addresses().size) { <button class="mu-btn" type="button" (click)="p.manageHidden($any($event.currentTarget))">Verborgen afzenders</button> }
     </div>
   }
-  @if ((p.rows().length || p.nextCursor()) && !filesOnly) {
+  @if (lookup && !filesOnly && lookupPeople().length) {
+    <h2 class="ml-group__head">{{ searching ? 'Personen en bedrijven' : 'Recent' }}</h2>
+    @for (person of lookupPeople().slice(0,chatsAll() ? lookupPeople().length : 4); track person.key) {
+      <a class="ml-lookup-item" [attr.href]="lookupLink(person.key)" [attr.data-open]="person.key" [attr.aria-label]="person.name">
+        <app-mail-icon name="relations" [size]="19" />
+        <span><strong>{{ person.name }}</strong>
+          @if (person.counterpartEmail && person.name !== person.counterpartEmail) { <small>{{ person.counterpartEmail }}</small> }
+        </span>
+        <app-mail-icon name="forward" [size]="15" />
+      </a>
+    }
+    @if (!chatsAll() && lookupPeople().length > 4) {
+      <button type="button" class="mu-btn mu-btn--quiet" (click)="chatsAll.set(true)">Toon alle</button>
+    }
+  }
+  @if (!lookup && (p.rows().length || p.nextCursor()) && !filesOnly) {
     @if (searching) { <h2 class="ml-group__head">Chats</h2> }
     <app-mail-chat-rows [views]="shownRows()" [place]="p" [class.is-found]="p.searching()" />
     @if (shownRows().length < rowViews().length) {
@@ -255,10 +298,6 @@
         @else { <button class="mu-btn" type="button" (click)="p.loadMore()">Meer laden</button> }
       </div>
     }
-  }
-  @if ((searching || browsing) && find.files()) {
-    <!-- Bestanden: after the chats, before In Meldingen (the search panel's 'files' part). -->
-    @defer (on immediate) { <app-mail-search-panel part="files" [place]="p" /> }
   }
   @if (noticeRows().length && !filesOnly) {
     <section class="ml-group" aria-labelledby="mail-notices-title">
@@ -278,25 +317,48 @@
   }
   @if (hitRows().length && !filesOnly) {
     <section class="ml-group" aria-labelledby="mail-hits-title">
-      <h2 class="ml-group__head" id="mail-hits-title">Berichten</h2>
-      @for (h of hitRows(); track h.key) {
+      <h2 class="ml-group__head" id="mail-hits-title">Mails</h2>
+      @for (h of hitRows(); track h.messageId) {
+        @if (lookup) {
+          <a class="ml-lookup-item" [attr.href]="h.href" [attr.data-open]="h.key" [attr.data-m]="h.messageId" [attr.aria-label]="h.label">
+            <app-mail-icon name="mail" [size]="19" />
+            <span>
+              <strong><time>{{ h.time }}</time>{{ h.name }}</strong>
+              <span>{{ h.subject }}</span>
+              <small>@for (part of h.parts; track $index) { @if (part.hit) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}} }</small>
+            </span>
+          </a>
+        } @else {
         <a class="ml-row ml-row--hit" [attr.href]="h.href" [attr.data-open]="h.key" [attr.data-m]="h.messageId" [class.is-current]="h.current" [attr.aria-label]="h.label">
           <span class="ml-mark" [class.is-plain]="h.notice" [style.--em-hue]="h.hue">@if (h.notice) {<app-mail-icon name="bell" [size]="20" />} @else {{{ h.initials }}}</span>
           <span class="ml-top"><span class="ml-name">{{ h.name }}@if (h.more) {<span class="ml-about"> · {{ h.more }}</span>}</span><span class="ml-time">{{ h.time }}</span></span>
           <!-- No white space between the pieces: a word found inside a word must stay one word. -->
           <span class="ml-bot"><span class="ml-prev">@if (h.out) {<svg class="mi ml-lead" focusable="false"><use href="#mi-tick" /></svg>}@for (part of h.parts; track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}</span></span>
         </a>
+        }
       }
     </section>
   }
+  @if ((searching || browsing) && find.files()) {
+    @defer (on immediate) { <app-mail-search-panel part="files" [place]="p" /> }
+  }
+  @if (lookup && !filesOnly && p.rows().length && !p.loading() && !lookupPeople().length && !hitRows().length && !noticeRows().length && !find.fileTotal() && !find.fileBusy()) {
+    <p class="ml-search-help">Geen mails of personen gevonden.</p>
+  }
+  @if (lookup && !filesOnly && p.nextCursor()) {
+    <div class="ml-more">
+      <button class="mu-btn" type="button" [disabled]="p.loadingMore()" (click)="p.loadMore()">Meer resultaten</button>
+    </div>
+  }
 </div>
 
-<!-- The search field: desk under the head, always; touch in the head's place while searching; the host's first row. -->
+<!-- One input for the search window or the embedded ERP host. -->
 <ng-template #searchBox>
   <div class="ml-search mu-field">
     <app-mail-icon name="search" [size]="16" />
     <!-- The list follows the words as they are typed (from 2 letters, 260 ms after the last key); ↓ ↑ walk the results. -->
-    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search" [placeholder]="folded || (duoChat() !== null && !equalPanes()) ? 'Zoeken' : p.searchHint()" aria-label="Zoek in de chats"
+    <input #searchinput type="search" data-page-search autocomplete="off" enterkeyhint="search"
+           [placeholder]="lookup ? (filesOnly ? 'Naam of bestand' : 'Naam, mail of bestand') : p.searchHint()" aria-label="Zoek in de chats"
            role="combobox" aria-controls="mail-rows" [attr.aria-expanded]="p.searching()" [value]="p.query()" (input)="p.search($any($event.target).value)"
            (keydown)="searchKey($event)" />
     @if (p.query()) {

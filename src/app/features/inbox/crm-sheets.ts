@@ -212,11 +212,11 @@ export class CrmNoteSheet {
   imports: [Sheet, MailIcon, DateField, TimeField, CrmSheetStyles],
   template: `
     <app-crm-sheet-styles />
-    <app-sheet [title]="task() ? 'Taak wijzigen' : 'Nieuwe taak'" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
+    <app-sheet [title]="task() ? 'Taak wijzigen' : 'Nieuwe taak'" [span]="!desktop.active()" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
       <div body class="msh">
         <label class="msh-field">
           <span class="msh-label">Wat</span>
-          <input #field class="msh-input" type="text" maxlength="300" autocomplete="off" placeholder="Bijvoorbeeld: terugbellen over de offerte" [value]="title()"
+          <input #field class="msh-input" type="text" maxlength="300" autocomplete="off" placeholder="Wat wil je opvolgen?" [value]="title()"
                  (input)="title.set($any($event.target).value)" (keydown.enter)="save()" />
         </label>
         <div class="msh-field">
@@ -244,8 +244,8 @@ export class CrmNoteSheet {
             @if (canPickParty()) { <button class="mu-btn mu-btn--quiet" type="button" (click)="about.set(null)">Wijzigen</button> }</p>
         } @else if (canPickParty()) {
           <div class="msh-field">
-            <span class="msh-label">Relatie (mag leeg blijven)</span>
-            <input class="msh-input" type="search" autocomplete="off" placeholder="Zoek klant, leverancier, prospect of contact" aria-label="Zoek een relatie" [value]="query()"
+            <span class="msh-label">Relatie (optioneel)</span>
+            <input class="msh-input" type="search" autocomplete="off" placeholder="Zoek een relatie" aria-label="Zoek een relatie" [value]="query()"
                    (input)="search($any($event.target).value)" />
             @if (matches().length) {
               <div class="msh-matches">
@@ -257,7 +257,7 @@ export class CrmNoteSheet {
           </div>
         }
         <label class="msh-field">
-          <span class="msh-label">Toelichting (mag leeg blijven)</span>
+          <span class="msh-label">Toelichting (optioneel)</span>
           <textarea class="msh-input msh-text msh-text--short" rows="2" maxlength="5000" [value]="detail()" (input)="detail.set($any($event.target).value)"></textarea>
         </label>
       </div>
