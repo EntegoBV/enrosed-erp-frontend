@@ -144,6 +144,7 @@
         @if (error(); as message) {
           <div class="mt-error"><span class="mu-pill">{{ message }}</span><button class="mu-btn" type="button" (click)="load()">Opnieuw</button></div>
         }
+        @let showPreview = !open && loading() && !excerpts().length && !focusMessage() && who && (who.subject || who.snippet || who.summary);
         @if (!open && excerpts().length) {
           <section class="mt-resuming" aria-label="Bewaarde berichten">
             <div role="status">@if (loading()) { <span class="mt-resuming__dot" aria-hidden="true"></span> }Bewaarde versie</div>
@@ -154,11 +155,27 @@
               </div>
             }
           </section>
-        } @else if (!open && loading()) {
-          <section class="mt-skeleton" role="status" aria-label="Gesprek laden">
-            <i aria-hidden="true"></i>
-            <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-            <div aria-hidden="true"><i></i><i></i><i></i></div>
+        } @else if (showPreview && who) {
+          <section class="mt-resuming mt-resuming--initial" aria-label="Voorvertoning van het gesprek">
+            <div class="mt-resuming__mail">
+              <small>Voorvertoning</small>
+              @if (who.subject) { <strong>{{ who.subject }}</strong> }
+              <p>{{ who.snippet || who.summary }}</p>
+            </div>
+          </section>
+        }
+        @if (!open && loading() && slow()) {
+          <div class="mt-resuming__retry">
+            <button type="button" class="mu-btn" (click)="load()"><app-mail-icon name="refresh" [size]="17" />Opnieuw proberen</button>
+          </div>
+        }
+        @if (!open && loading() && !excerpts().length) {
+          <section class="mt-skeleton" [class.mt-skeleton--short]="!!showPreview" role="status" aria-label="Gesprek laden">
+            @if (!showPreview) {
+              <i aria-hidden="true"></i>
+              <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <div aria-hidden="true"><i></i><i></i><i></i></div>
+            }
             <div aria-hidden="true"><i></i><i></i><i></i></div>
           </section>
         }

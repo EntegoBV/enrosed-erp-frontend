@@ -1,4 +1,5 @@
 import { Injectable, effect, inject, untracked } from '@angular/core';
+import { FIRST_READ_MS } from './chat-opening';
 import { Auth } from '../../../core/api/auth';
 import { ChatApi, type ChatDetail, type ChatKey, type ChatMessage } from '../../../core/api/chat-api';
 
@@ -69,15 +70,15 @@ export class ChatCache {
   prefetch(key: ChatKey): void {
     if (this.kept.has(key) || this.asking.has(key)) return;
     const user = untracked(() => this.auth.user()?.username ?? null);
-    const asked = this.api.detail(key, { ...RECENT_MAIL, stamp: '' })
+    const asked: Promise<ChatDetail | null> = this.api.detail(key, { ...RECENT_MAIL, stamp: '', timeoutMs: FIRST_READ_MS })
       .then((detail) => {
         /* Someone else signed in meanwhile: their cache starts empty. */
-        if (!detail || user !== untracked(() => this.auth.user()?.username ?? null)) return null;
+        if (this.asking.get(key) !== asked || detail?.chat.key !== key || user !== untracked(() => this.auth.user()?.username ?? null)) return null;
         if (!this.kept.has(key)) this.put(key, detail, detail.messages ?? [], Date.now());
         return detail;
       })
       .catch(() => null)
-      .finally(() => this.asking.delete(key));
+      .finally(() => { if (this.asking.get(key) === asked) this.asking.delete(key); });
     this.asking.set(key, asked);
   }
 
@@ -87,6 +88,7 @@ export class ChatCache {
   }
 
   drop(key: ChatKey): void {
+    this.asking.delete(key);
     this.kept.delete(key);
   }
 }

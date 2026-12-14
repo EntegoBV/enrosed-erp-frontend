@@ -32,3 +32,18 @@ app-inbox-chat .mt-skeleton {
   }
   @keyframes mail-skeleton-light { from { background-position:100% 0; } to { background-position:0 0; } }
 }
+
+app-inbox-chat .mt-resuming--initial {
+  padding-bottom:0;
+  small {display:block;margin-bottom:8px;color:var(--em-c-ink2);font:500 13px/1.35 var(--em-font);}
+}
+app-inbox-chat .mt-resuming__retry {
+  display:flex;justify-content:flex-end;max-width:680px;margin:6px auto 0;
+  .mu-btn {
+    display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:22px;
+    background:color-mix(in srgb,var(--em-c-ink) 6%,transparent);padding-inline:15px;
+  }
+  @media (prefers-reduced-motion:no-preference) { animation:mail-retry-in .16s ease-out; }
+  @keyframes mail-retry-in { from {opacity:0;} to {opacity:1;} }
+}
+app-inbox-chat .mt-skeleton--short {padding:8px 0;}
