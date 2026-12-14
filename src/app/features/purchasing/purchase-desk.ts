@@ -1083,7 +1083,7 @@ export class PurchaseDeskStyles {}
       }
       @if (auctionOpen()) {
         @if (view(); as data) {
-          <app-auction-settlement-sheet [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
+          <app-auction-settlement-sheet [inPurchase]="true" [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
                                         [purchaseOrderId]="data.order.id" [reference]="containerName(data.order)" [sourceId]="auctionSourceId()"
                                         [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
                                         (funding)="openPartner('terms')" (closed)="auctionOpen.set(false)" />

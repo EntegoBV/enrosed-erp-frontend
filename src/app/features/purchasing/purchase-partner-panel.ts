@@ -213,6 +213,10 @@ export class PurchasePartnerPanel {
     finally { this.customerLoading.set(false); }
   }
 
+  /** A settlement can return to this very same route. Select the live
+   * schedule directly as well, keeping its unsaved draft mounted. */
+  showTerms(): void { this.money()?.part.set('terms'); }
+
   start(): void {
     const order = this.order();
     this.draftCustomerId.set(order.partnerCustomerId ?? null);

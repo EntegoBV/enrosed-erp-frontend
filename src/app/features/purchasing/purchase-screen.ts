@@ -139,6 +139,7 @@ export class PurchaseScreen {
     this.openedPaymentsSection = section;
     this.pendingPaymentsFocus = { screen, id, section, fallback: null };
     untracked(() => {
+      if (section === 'payments') screen.partnerPanel()?.showTerms();
       if (desk) {
         if (section === 'payment-result') {
           // The nacalculatie is the desk's cost view; the rail stays as it was.

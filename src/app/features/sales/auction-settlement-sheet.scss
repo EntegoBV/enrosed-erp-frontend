@@ -41,3 +41,6 @@
   .as-missing ~ .btn:not(.btn--primary), .as-outcome ~ .btn:not(.btn--primary) { display:none; }
   .as-missing ~ .btn--primary, .as-outcome ~ .btn--primary { flex: 0 1 auto; max-width: 60%; line-height: 1.2; white-space: normal; }
 }
+
+.as .hint.is-bad > p { margin: 0 0 4px; }
+.as .as-funding { display: inline-flex; align-items: center; min-height: 42px; color: var(--rose-dark); font-size: 13px; font-weight: 640; }

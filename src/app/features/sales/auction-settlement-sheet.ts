@@ -91,7 +91,17 @@ export interface AuctionSheetLine {
         </details>
         @if (financingError()) { <p class="hint is-bad" role="alert">{{ financingError() }}</p> }
         @if (hasPendingFunding()) {
-          <p class="hint is-bad">@if (pendingCreditNote(); as note) { Reik conceptcreditnota <a [routerLink]="['/sales', note.id]" (click)="closed.emit()">{{ note.number }}</a> eerst uit of verwijder ze. } Rond eerst de voorschotten af: maak en geef de geplande facturen uit, of verwijder ongebruikte termijnen en concepten. Daarna kan de eerste veilingafrekening worden gemaakt. <a [routerLink]="['/purchasing', purchaseOrderId()]" [queryParams]="{ section: 'payments' }" (click)="funding.emit(); closed.emit()">Factuurtermijnen openen ›</a></p>
+          <div class="hint is-bad" role="status">
+            @if (pendingCreditNote(); as note) {
+              <p>Geef eerst <a [routerLink]="['/sales', note.id]" (click)="closed.emit()">{{ note.number || 'de conceptcreditnota' }}</a> uit of verwijder die.</p>
+            }
+            <p>Rond eerst de voorschotten af. Geef de geplande facturen uit of verwijder ongebruikte termijnen en concepten.</p>
+            @if (inPurchase()) {
+              <button type="button" class="wk-link as-funding" (click)="funding.emit(); closed.emit()">Factuurtermijnen openen ›</button>
+            } @else {
+              <a class="as-funding" [routerLink]="['/purchasing', purchaseOrderId()]" [queryParams]="{ section: 'payments' }" (click)="closed.emit()">Factuurtermijnen openen ›</a>
+            }
+          </div>
         }
         @if (financing(); as finance) { @if (!finance.costFinalized) { <p class="as-estimate">Voorlopige kost · dit concept gebruikt de verwachte containerkost.</p> } }
         @if (availability() && !remainingBefore()) { <p class="hint">{{ openReported() ? 'De resterende stuks staan in Veilingverkopen; factureer ze daar.' : 'Alle bruikbare stuks zijn al afgerekend of gereserveerd in een conceptafrekening. Open de bestaande facturen hierboven.' }}</p> }
@@ -220,6 +230,9 @@ export class AuctionSettlementSheet {
   /** Inspection and other costs the container keeps apart from the piece price, per piece; the backend counts them the same way. */
   readonly separateUnitEur = input(0);
   readonly closed = output<void>();
+  /** A purchase screen owns its tabs. Stay in that editor so unsaved
+   * quantities, agreement fields and open terms survive the hand-off. */
+  readonly inPurchase = input(false);
   readonly funding = output<void>();
 
   readonly costShare = signal(100);

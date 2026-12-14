@@ -864,10 +864,10 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         <app-purchase-partner-sheet variant="ios" [order]="data.order" [currentShare]="partnerDocs()[0]?.order?.partnerSharePct ?? null" (closed)="partnerSheetOpen.set(false)" (linked)="reloadPartnerDocs()" />
       }
       @if (auctionOpen()) {
-        <app-auction-settlement-sheet variant="ios" [lines]="auctionLines()" [customerId]="partnerDocs()[0]?.order?.customerId ?? data.order.partnerCustomerId ?? null" [customerName]="partnerCompany()"
+        <app-auction-settlement-sheet [inPurchase]="true" variant="ios" [lines]="auctionLines()" [customerId]="partnerDocs()[0]?.order?.customerId ?? data.order.partnerCustomerId ?? null" [customerName]="partnerCompany()"
                                       [purchaseOrderId]="data.order.id" [reference]="containerName(data.order)" [sourceId]="auctionSourceId()"
                                       [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
-                                      (funding)="scrollToCard('purchase-partner-section', 'purchase-partner-section')" (closed)="auctionOpen.set(false)" />
+                                      (funding)="partnerPanel()?.showTerms(); scrollToCard('purchase-advance-invoices', 'purchase-partner-section')" (closed)="auctionOpen.set(false)" />
       }
       @if (creditNoteOpen()) {
         <app-sales-credit-note-sheet [purchaseOrderId]="data.order.id" (closed)="creditNoteOpen.set(false)" />

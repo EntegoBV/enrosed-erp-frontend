@@ -576,7 +576,7 @@ export function replaceTabInUrl(location: TabLocation, tab: PhoneTab): void {
   const start = full.indexOf('?');
   const path = start < 0 ? full : full.slice(0, start);
   const params = new URLSearchParams(start < 0 ? '' : full.slice(start + 1));
-  for (const key of ['tab', 'section', 'payee', 'due']) params.delete(key);
+  for (const key of ['tab', 'section', 'payee', 'due', 'partnerView', 'terms']) params.delete(key);
   const value = tabParam(tab);
   if (value) params.set('tab', value);
   location.replaceState(path, params.toString(), location.getState?.());

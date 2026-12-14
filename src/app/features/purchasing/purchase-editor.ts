@@ -1146,10 +1146,10 @@ function storedQuantityUnit(): 'piece' | 'carton' {
         <app-purchase-partner-sheet variant="ios" [order]="data.order" [currentShare]="partnerShare()" (closed)="partnerSheetOpen.set(false)" (linked)="onPartnerLinked()" />
       }
       @if (auctionOpen()) {
-        <app-auction-settlement-sheet variant="ios" [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
+        <app-auction-settlement-sheet [inPurchase]="true" variant="ios" [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
                                       [purchaseOrderId]="data.order.id" [reference]="containerName(data.order)" [sourceId]="auctionSourceId()"
                                       [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
-                                      (funding)="jumpToSection('purchase-partner-section')" (closed)="auctionOpen.set(false)" />
+                                      (funding)="partnerPanel()?.showTerms(); jumpToSection('purchase-advance-invoices')" (closed)="auctionOpen.set(false)" />
       }
 
       @if (picking()) {
