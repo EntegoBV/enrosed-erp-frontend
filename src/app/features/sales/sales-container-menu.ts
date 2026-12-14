@@ -17,7 +17,9 @@ import { STATUS_LABEL } from './quote-status';
         @if (!reviewing()) {
           <p class="container-menu__who">{{ customerName() }} · {{ container().purchaseOrderName || 'Inkoop #' + container().purchaseOrderId }}@if (container().purchaseOrderNumber && container().purchaseOrderNumber !== container().purchaseOrderName) { · inkooporder {{ container().purchaseOrderNumber }} }@for (fact of facts(); track $index) { · {{ fact }} }</p>
           <div class="desk-actions">
-            <a class="desk-action" [routerLink]="['/purchasing', container().purchaseOrderId]" [queryParams]="{ section: 'payments' }" (click)="close()"><i aria-hidden="true">›</i><span><b>Container openen</b><small>Inkooporder en alle voorschotfacturen</small></span></a>
+            <a class="desk-action" [routerLink]="['/purchasing', container().purchaseOrderId]" [queryParams]="{ section: 'payments' }" (click)="close()"><i aria-hidden="true">›</i><span><b>Afspraak en termijnen</b><small>Partnerbijdrage en voorschotfacturen</small></span></a>
+            <a class="desk-action" [routerLink]="['/purchasing', container().purchaseOrderId]" [queryParams]="{ tab: 'partner', partnerView: 'receipts' }" (click)="close()"><i aria-hidden="true">›</i><span><b>Ontvangsten</b><small>Betaald en open per factuur</small></span></a>
+            <a class="desk-action" [routerLink]="['/purchasing', container().purchaseOrderId]" [queryParams]="{ tab: 'partner', partnerView: 'settlement' }" (click)="close()"><i aria-hidden="true">›</i><span><b>Veilingafrekening</b><small>Verkoopresultaat en tegoed</small></span></a>
             <button class="desk-action desk-action--danger" type="button" [disabled]="externalBusy()" (click)="check()"><i aria-hidden="true">×</i><span><b>Container verwijderen…</b><small>Controleer de inkooporder en gekoppelde voorschotfacturen</small></span></button>
           </div>
         } @else {

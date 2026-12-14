@@ -231,16 +231,19 @@ import { preloadWanted } from './core/platform/shell-loading-plan';
         @if (desktopViewport.active() && staffSignedIn() && !bare() && !deskWorkspace() && !websiteWorkspace()) {
           @if (space.current(); as current) {
             <nav class="workspace-strip" aria-label="Recent geopend">
-              <span class="workspace-strip__active" aria-current="page"><app-icon [name]="current.icon" [size]="16"/><span>{{ current.label }}</span></span>
-              @for (page of space.previous(); track page.id) {
-                <div class="workspace-strip__link">
-                  <a [routerLink]="page.address" [title]="page.label">
-                    <app-icon [name]="page.icon" [size]="15"/><span>{{ page.label }}</span>
-                  </a>
-                  <button type="button" [attr.aria-label]="page.label + ' uit recent verwijderen'" (click)="space.dismiss(page)">
-                    <app-icon name="close" [size]="12"/>
-                  </button>
-                </div>
+              @for (page of space.strip(); track page.id) {
+                @if (page.id === current.id) {
+                  <span class="workspace-strip__active" aria-current="page" [title]="page.label"><app-icon [name]="page.icon" [size]="16"/><span>{{ page.label }}</span></span>
+                } @else {
+                  <div class="workspace-strip__link">
+                    <a [routerLink]="page.address" [title]="page.label">
+                      <app-icon [name]="page.icon" [size]="15"/><span>{{ page.label }}</span>
+                    </a>
+                    <button type="button" [attr.aria-label]="page.label + ' sluiten'" (click)="space.dismiss(page)">
+                      <app-icon name="close" [size]="13"/>
+                    </button>
+                  </div>
+                }
               }
               <button class="workspace-strip__search" type="button" (click)="space.open.set(true)" title="Zoek overal (⌘ K of Ctrl K)">
                 <app-icon name="search" [size]="16"/><span>Zoek overal</span><kbd>⌘ K</kbd>
@@ -594,8 +597,7 @@ export class App {
    * back control's tab root ("‹ Verkoop", "‹ Meer").
    */
   private readonly canvas = inject(DuoCanvas);
-  readonly duoNavigation = computed(() => this.canvas.webSide() && !this.homeRoute() && !this.phoneWorkspace()
-    && !this.url().startsWith('/catalog-export'));
+  readonly duoNavigation = computed(() => this.canvas.webSide() && !this.homeRoute());
   duoBack(): void {
     this.canvas.goBack(() => {
       const current = this.url().split(/[?#]/)[0];

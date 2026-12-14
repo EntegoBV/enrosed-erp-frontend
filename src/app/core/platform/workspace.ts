@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { Router, NavigationEnd } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
@@ -37,7 +37,11 @@ export class Workspace {
   readonly pins = computed(() => this.preferences().pins.map(id => this.targets().find(t => t.id === id)).filter((t): t is NavItem => !!t));
   readonly recent = signal<NavItem[]>([]);
   readonly tabs = inject(WorkspaceTabs);
-  readonly current = computed(() => this.itemFor(this.url()));
+  readonly current = computed(() => {
+    const item = this.itemFor(this.url());
+    const record = this.tabs.record();
+    return item && record?.link === item.link && record.label ? { ...item, label: record.label } : item;
+  });
   private itemFor(url: string): NavItem | undefined {
     const path = url.split(/[?#]/)[0];
     const targets = this.targets();
@@ -53,6 +57,25 @@ export class Workspace {
   }
   readonly previous = computed(() => this.recent().filter(item => item.id !== this.current()?.id).slice(0, 4)
     .map(item => ({ ...item, address: this.router.parseUrl(this.tabs.address(navItemUrl(item))) })));
+  // The recent history is most-recent-first, while visible tabs keep their
+  // position across a click. A new destination fills the next free slot.
+  private readonly stripIds = linkedSignal<string[], string[]>({
+    source: () => {
+      const current = this.current();
+      return current ? [...this.previous().map(page => page.id), current.id] : [];
+    },
+    computation: (next, previous) => {
+      const keep = (previous?.value ?? []).filter(id => next.includes(id));
+      return [...keep, ...next.filter(id => !keep.includes(id))];
+    },
+  });
+  readonly strip = computed(() => {
+    const current = this.current();
+    if (!current) return [];
+    const items = [...this.previous(), { ...current, address: this.router.parseUrl(this.url()) }];
+    const ids = this.stripIds();
+    return items.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  });
   dismiss(item: NavItem): void {
     this.tabs.dismiss(item.link);
     this.recent.update(items => items.filter(t => t.id !== item.id));

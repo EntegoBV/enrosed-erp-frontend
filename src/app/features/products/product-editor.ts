@@ -132,7 +132,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
             @if (hybridReady) {
               <span role="status">{{ isNew() ? (draft().name ? 'Nieuw product · ' : '') : 'Bewerken · ' }}{{ hybridStatus() }}</span>
             } @else if (!isNew() || draft().name) {
-              <span>{{ isNew() ? 'Nieuw product' : 'Bewerken' }}</span>
+              <span role="status">{{ isNew() ? 'Nieuw product' : dockPhotoNote() ? 'Foto’s direct bewaard' : channelPrices()?.dirty() ? 'TICA-prijs apart opslaan' : workspaceDirty() ? 'Wijzigingen klaar' : 'Bewerken' }}</span>
             }
           </div>
           @if (!hybridReady) {
@@ -240,7 +240,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
             Acties <span aria-hidden="true">⌄</span>
           </button>
         }
-        <button class="btn btn--sm btn--primary" type="button" [disabled]="saveBusy()" (click)="save()">{{ saveActionLabel() }}</button>
+        <button class="btn btn--sm" [class.btn--primary]="workspaceDirty() || isNew()" type="button" [disabled]="saveBusy()" (click)="save()">{{ saveActionLabel() }}</button>
       </div>
     </header>
 
@@ -475,15 +475,15 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               <input class="input" id="p-name" [ngModel]="draft().name"
                      (ngModelChange)="patch({ name: $event })" />
             </div>
-            <div class="field span-2">
+            <div class="field identity-code">
               <label for="p-sku">Artikelcode (SKU)</label>
               <input class="input mono" id="p-sku" maxlength="255" spellcheck="false"
                      [ngModel]="draft().sku" placeholder="BOWL-M-RD"
                      (ngModelChange)="patch({ sku: emptyToNull($event) })"
                      aria-describedby="p-sku-hint" />
-              <span class="hint" id="p-sku-hint">Unieke code: model–maat–kleur, bijvoorbeeld DOM-12X25-RD of BOWL-M-RD.</span>
-              <details class="hint">
-                <summary>Kleur- en formaatcodes</summary>
+              <details class="hint code-guide">
+                <summary>Hulp bij de artikelcode</summary>
+                <p id="p-sku-hint">Gebruik een unieke code per variant, zoals DOM-12X25-RD of BOWL-M-RD.</p>
                 <p>RD rood · PK roze · CP kersenroze · WH wit · BL blauw · NV marineblauw · LB lichtblauw · MX gemengd · PD panda.</p>
                 <p>DOM stolp · BOWL bowl · M/XL maat · 12X25 afmeting in cm · NB zonder geschenkdoosje.</p>
               </details>
@@ -539,7 +539,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
                 }
               </select>
             </div>
-            <details class="identity-extra identity-extra--article span-2" [open]="desktop.active()">
+            <details class="identity-extra identity-extra--article span-2" [open]="desktop.active() && isNew()">
               <summary><span>Artikelgegevens<small>Leverancier en omschrijving</small></span><span aria-hidden="true">⌄</span></summary>
               <div class="identity-extra__body form-grid">
             @if (purchaseMode() === 'new' || purchaseMode() === 'legacy') {
@@ -574,7 +574,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
             </div>
               </div>
             </details>
-            <details class="identity-extra identity-extra--variants span-2" [open]="desktop.active()">
+            <details class="identity-extra identity-extra--variants span-2">
               <summary><span>Kleurvarianten<small>Reeks koppelen en beheren</small></span><span aria-hidden="true">⌄</span></summary>
               <div class="identity-extra__body">
             @if (isNew()) {
@@ -615,7 +615,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
             </details>
           </div>
 
-          <details class="identity-extra identity-extra--measurements" [open]="desktop.active()">
+          <details class="identity-extra identity-extra--measurements" [open]="desktop.active() && isNew()">
             <summary><span>Afmetingen &amp; verpakking<small>Product, geschenkdoosje of display en barcode</small></span><span aria-hidden="true">⌄</span></summary>
           <div class="identity-layout__measurements">
           <fieldset class="measure-group">
@@ -1515,11 +1515,11 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     </div>
 
     @if (!desktop.active()) {
-      @if (!hybrid() && !wideEditor()) {
+      @if (!hybrid() && !wideEditor() && (workspaceDirty() || saveBusy() || isNew())) {
         <nav class="erp-workspace__mobile-actions product-editor-dock" aria-label="Product opslaan">
-          <span class="product-editor-dock__context" [class.product-editor-dock__photos]="dockPhotoNote()" role="status">
+          <span class="product-editor-dock__context" role="status">
             <strong>{{ mobileSaveStatus() }}</strong>
-            <small>{{ dockPhotoNote() ? 'Hier hoef je niet op te slaan' : saveBusy() ? 'Even geduld' : workspaceDirty() ? 'Bewaar deze productvariant' : channelPrices()?.dirty() ? 'Gebruik de knop bij de TICA-prijs' : 'Je kunt verder bewerken' }}</small>
+            <small>{{ saveBusy() ? saveActionLabel() : isNew() ? 'Vul de productgegevens in' : 'Bewaar deze productvariant' }}</small>
           </span>
           <button class="btn product-editor-dock__save" type="button"
                   [class.btn--primary]="workspaceDirty()"
@@ -1582,6 +1582,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     }
 
   `,
+  styleUrl: './product-editor-layout.scss',
   styles: `
     :host#product-editor-workspace [data-section] { --section-tone: var(--rose-dark); }
     :host#product-editor-workspace [data-section='media'], :host#product-editor-workspace [data-section='agreements'] { --section-tone: color-mix(in srgb, #8859c5 85%, var(--ink)); }
@@ -4432,6 +4433,11 @@ export class ProductEditor implements OnDestroy {
   }
 
   private readonly editorElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  workspaceRecord() {
+    const product = this.savedDraft();
+    return product?.id ? { link: '/products/' + product.id, label: product.name + (product.sku ? ' · ' + product.sku : '') } : null;
+  }
+
   canSuspend(): boolean {
     return this.editorReady() && !this.workspaceDirty() && !this.toolbarBusy() && !this.channelPrices()?.dirty();
   }

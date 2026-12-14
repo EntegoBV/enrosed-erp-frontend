@@ -17,10 +17,8 @@ import { AuctionSettlementSheet } from '../sales/auction-settlement-sheet';
 import { SalesCreditNoteSheet } from '../sales/sales-credit-note-sheet';
 import { PurchaseExtraSplit } from './purchase-extra-split';
 import { PurchasePartnerPanel } from './purchase-partner-panel';
-import { PurchasePartnerPayments } from './purchase-partner-payments';
 import { PurchasePaymentWorkbench } from './purchase-payment-workbench';
 import { PurchaseNacalcWorkbench } from './purchase-nacalc-workbench';
-import { PurchaseNacalcSummaryCard } from './purchase-nacalc-summary';
 import { PurchasePaymentSheet } from './purchase-payment-sheet';
 import { PurchaseBankLinkSheet } from './purchase-bank-link-sheet';
 import { PurchaseInvoiceSheet } from './purchase-invoice-sheet';
@@ -62,7 +60,8 @@ import { containerNumberHint } from './container-name';
 import { PAYEE_LABEL } from './purchase-payment-ledger';
 import { calculationMadeOn, differenceCount, paymentTile, progressSteps, readNextStep, stepLabel, type PhoneStep } from './purchase-phone-model';
 
-type RailTab = 'order' | 'costs' | 'partner' | 'files' | 'done';
+type RailTab = 'order' | 'costs' | 'files' | 'done';
+type DeskView = 'products' | 'payments' | 'nacalc' | 'partner';
 
 /**
  * The panel docks beside the products from this host width (726 px table +
@@ -70,7 +69,7 @@ type RailTab = 'order' | 'costs' | 'partner' | 'files' | 'done';
  * (Inkoop redesign I3). 1440 docks; 1366, 1280 and 1100 get the drawer.
  */
 export const PDK_DOCK_MIN_PX = 1140;
-const RAIL_LABEL: Readonly<Record<RailTab, string>> = { order: 'Order', costs: 'Kosten', partner: 'Partner', files: 'Dossier', done: 'Afronden' };
+const RAIL_LABEL: Readonly<Record<RailTab, string>> = { order: 'Order', costs: 'Kostenplan', files: 'Dossier', done: 'Afronden' };
 /** A sheet, context menu or kit overlay is open: Esc and outside clicks belong to it, not to the drawer. */
 const OVERLAY = '.overlay, .cm, [data-kit-overlay]';
 
@@ -108,14 +107,14 @@ export class PurchaseDeskStyles {}
  * view. The main pane switches between the products, a real table you can
  * key through, the payments workbench and the nacalculatie (⌥1 / ⌥2 / ⌥3);
  * everything else -
- * order facts, cost mechanics, partner financing, the dossier, closing the
+ * order facts, cost mechanics, the dossier, closing the
  * container - lives in one tabbed rail beside the products. The logic is
  * the phone editor's: only the room it gets is different.
  */
 @Component({
   selector: 'app-purchase-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet, PurchaseBatchesCard,
             PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker],
   template: `
@@ -138,7 +137,7 @@ export class PurchaseDeskStyles {}
         }
       </app-page-header>
 
-      <div class="content pdk">
+      <div class="content pdk" [attr.data-work]="mainView()">
         <!-- ============================ the summary card: who, how far, the six figures (Inkoop redesign I2; was the dark hero) -->
         <section class="pdk-head" aria-label="Container in het kort">
           <div class="pdk-head__top">
@@ -146,6 +145,9 @@ export class PurchaseDeskStyles {}
               <div class="pdk-who__line">
                 <span class="wk-pill" [class]="statusTone(data.order.status)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ statusText(data.order.status) }}</span>
                 @if (!data.order.clearance) { <span class="wk-pill tone-warn">inklaring te bevestigen</span> }
+                @if (hasPartnerTab()) {
+                  <button type="button" class="pdk-partner-link" (click)="openPartner()"><app-icon name="customers" [size]="14" /> Partnercontainer</button>
+                }
                 <h2 class="pdk-who__supplier" [title]="supplierName()">{{ supplierName() }}</h2>
               </div>
               <p class="pdk-who__meta">{{ containerLabel(data.order.containerType) }} · @if (!editing() && data.order.trackingReference) { <button class="pdk-track-link" type="button" aria-haspopup="dialog" title="Track &amp; trace openen" (click)="showTracking()">{{ costLabels().loadingPort }} → {{ data.order.destinationPort || 'Rotterdam' }}</button> } @else { {{ costLabels().loadingPort }} → {{ data.order.destinationPort || 'Rotterdam' }} } · lossen op {{ receivingLocationName(data.order.receivingLocationId) }}@if (data.createdBy?.displayName; as maker) { · gemaakt door {{ maker }} }@if (data.order.trackingReference) { · T&amp;T {{ data.order.trackingReference }} }</p>
@@ -171,6 +173,7 @@ export class PurchaseDeskStyles {}
             </ol>
           </div>
 
+          @if (mainView() === 'products') {
           <div class="pdk-tiles" aria-label="Kerncijfers">
             <div class="pdk-tile">
               <span class="pdk-tile__label">Lading</span>
@@ -240,17 +243,20 @@ export class PurchaseDeskStyles {}
               </button>
             } @else {
               <div class="pdk-tile pdk-tile--done">
-                <span class="pdk-tile__label">Status</span>
-                <span class="pdk-tile__value">Afgerond ✓</span>
+                <span class="pdk-tile__label">Voorraad</span>
+                <span class="pdk-tile__value">Geboekt</span>
                 <span class="pdk-tile__sub">@if (data.order.receivedOn) { ontvangen {{ data.order.receivedOn | dateNl }} · bijgeboekt } @else { ontvangen en bijgeboekt }</span>
               </div>
             }
           </div>
 
+          }
           @if (attentionShown().length) {
             <div class="pdk-attn" role="status">
               <span class="pdk-attn__count">{{ attentionShown().length }}</span>
-              <span class="pdk-attn__text">@for (item of attentionShown(); track item; let last = $last) {{{ keepAmounts(item) }}@if (!last) { · }}</span>
+              <details class="pdk-attn__list"><summary>{{ paymentAttention() ? 'Openstaande betalingen en aandachtspunten' : 'Aandachtspunten bij de order' }}</summary>
+                <ul>@for (item of attentionShown(); track $index) { <li>{{ keepAmounts(item) }}</li> }</ul>
+              </details>
               @if (paymentAttention()) { <button class="wk-link" type="button" (click)="showPayments()">Betalingen ›</button> }
               <button class="wk-link" type="button" data-pdk-rail (click)="showRail('done')">Afronden ›</button>
             </div>
@@ -261,17 +267,23 @@ export class PurchaseDeskStyles {}
           <!-- ============================ the main pane: products, payments or the nacalculatie -->
           <main class="pdk-main" [attr.data-switched]="viewSwitched() ? '' : null">
             <div class="pdk-bar">
-              <app-segmented label="Weergave" semantics="tabs" [options]="viewOptions()" [value]="mainView()" (changed)="switchView($event === 'payments' ? 'payments' : $event === 'nacalc' ? 'nacalc' : 'products')" />
-              @if (barHints()) { <span class="pdk-bar__keys" aria-hidden="true" title="Wissel met Alt + 1, 2 of 3 tussen Producten, Betalingen en Nacalculatie"><kbd class="wk-kbd">⌥1</kbd> <kbd class="wk-kbd">⌥2</kbd> <kbd class="wk-kbd">⌥3</kbd></span> }
+              <app-segmented label="Weergave" semantics="tabs" [options]="viewOptions()" [value]="mainView()" (changed)="chooseView($event)" />
               @if (!railDocked()) {
                 <!-- Below a 1140px host the panel is a drawer: its tabs as buttons here, a second click closes it. -->
                 <div class="pdk-bar__rail" role="group" aria-label="Paneel">
                   @for (tab of railOptions(); track tab.id) {
                     <button class="wk-btn wk-btn--ghost wk-btn--sm" type="button" data-pdk-rail aria-controls="pdk-drawer"
-                            [attr.aria-expanded]="drawerOpen() && activeRailTab() === tab.id" (click)="toggleDrawer($any(tab.id), $event)">{{ tab.label }}</button>
+                            [attr.aria-expanded]="drawerOpen() && activeRailTab() === tab.id" (click)="railDocked() ? showRail($any(tab.id)) : toggleDrawer($any(tab.id), $event)">{{ tab.label }}</button>
                   }
                 </div>
               }
+            </div>
+            <div class="pdk-partner" [hidden]="mainView() !== 'partner'" id="purchase-partner-section" tabindex="-1">
+              <app-purchase-partner-panel [docsReady]="partnerDocsFor() === data.order.id" [active]="mainView() === 'partner'" [order]="data.order" [docs]="partnerDocs()" [funding]="partnerFinancing()"
+                [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0"
+                [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (changed)="onPartnerLinked()"
+                (creditNote)="creditNoteOpen.set(true)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)"
+                (auction)="auctionOpen.set(true)" (unlink)="unlinkPartnerDoc($event)" />
             </div>
             @if (mainView() === 'payments') {
               <div class="pdk-pane pdk-card">
@@ -279,13 +291,13 @@ export class PurchaseDeskStyles {}
                   [ledger]="paymentLedger()" [state]="paymentState()" [error]="paymentStateError()"
                   [busy]="payingBusy() || saving() || paymentStateLoading() || payments() === null" [dirty]="dirty()" [saving]="saving()"
                   [pdfBusy]="paymentsPdfBusy()" [orderId]="data.order.id" [planLabel]="planLabel(data.order)"
-                  [partnerLinked]="hasPartnerTab()" [nacalc]="nacalcSummary()" [roundOnServer]="roundOnServer()" [bankLineLabel]="bankLineLabel"
+                  [partnerLinked]="hasPartnerTab()" [roundOnServer]="roundOnServer()" [bankLineLabel]="bankLineLabel"
                   [notice]="paymentNoticeText()" (dismissNotice)="dismissPaymentNotice()"
                   (add)="requestPayment($event)" (edit)="requestEdit($event)" (addTransfer)="requestAddTransfer($event)" (download)="downloadDocument($event)"
                   (invoice)="requestInvoice($event)" (removeInvoice)="removeInvoice($event)" (invoiceFile)="openDocumentFile($event)" (inspectionVia)="setInspectionVia($event)" (assignInvoice)="assignInvoiceToAll($event)"
                   (settle)="requestSettle($event)" (undoSettle)="requestUndoSettle($event.payee, $event.due)" (planChange)="openPaymentPlan()"
                   (move)="requestMove($event.payment, $event.payee)" (remove)="requestRemove($event)" (refresh)="refreshPaymentState()"
-                  (save)="save()" (exportPdf)="downloadPaymentsPdf()" (openCosts)="$event === 'plan' ? showCosts() : showNacalculatie()" (openPartner)="openPartner()" (credit)="requestCredit($event)"
+                  (save)="save()" (exportPdf)="downloadPaymentsPdf()" (openCosts)="$event === 'plan' ? showCosts() : showNacalculatie()" (openPartner)="openPartner('receipts')" (credit)="requestCredit($event)"
                   [transactions]="orderTransactions()" (linkBank)="requestBankLink()" (unlinkTransaction)="unlinkOrderLine($event)" (openTransaction)="openBankLine($event)" />
               </div>
             } @else if (mainView() === 'nacalc') {
@@ -729,15 +741,12 @@ export class PurchaseDeskStyles {}
                   </div>
                   </section>
                   }
-                  <section class="pdk-sec pdk-sec--partner"><app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="openPartner()" (unlink)="unlinkPartnerDoc($event)" /></section>
                 }
 
                 @case ('costs') {
                   <section class="pdk-sec" aria-labelledby="pdk-sec-costs">
-                  <!-- The nacalculatie in four lines; 'Volledig ›' opens the third main view. -->
-                  <app-purchase-nacalc-summary [summary]="nacalcSummary()" [dirty]="dirty()" (open)="showNacalculatie()" />
                   @if (!editing()) {
-                    <h3 class="pdk-sec__title"><span id="pdk-sec-costs">Kosten &amp; koersen</span><button class="wk-link" type="button" (click)="startEdit()">Bewerken</button></h3>
+                    <h3 class="pdk-sec__title"><span id="pdk-sec-costs">Kostenplan &amp; koersen</span><button class="wk-link" type="button" (click)="startEdit()">Bewerken</button></h3>
                     <div class="pdk-rates">
                       <div><small>RMB → USD</small><b>{{ data.order.cnyToUsd != null ? (data.order.cnyToUsd | num: 4) : '—' }}</b>@if (marketReference(); as market) { <i>ECB {{ market.cnyToUsd | num: 4 }}</i> }</div>
                       <div><small>USD → EUR</small><b>{{ usdToEurRate() | num: 4 }}</b>@if (marketReference(); as market) { <i>ECB {{ market.usdToEur | num: 4 }}</i> }</div>
@@ -914,9 +923,6 @@ export class PurchaseDeskStyles {}
                   </section>
                 }
 
-                @case ('partner') {
-                  <section class="pdk-sec" aria-label="Partner"><app-purchase-partner-payments (quote)="quoteOpen.set(true)" (changed)="onPartnerLinked()" (creditNote)="creditNoteOpen.set(true)" [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" /></section>
-                }
 
                 @case ('files') {
                   <div class="desk-dossier pdk-sec">
@@ -1080,7 +1086,7 @@ export class PurchaseDeskStyles {}
           <app-auction-settlement-sheet [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
                                         [purchaseOrderId]="data.order.id" [reference]="containerName(data.order)" [sourceId]="auctionSourceId()"
                                         [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
-                                        (funding)="openPartner()" (closed)="auctionOpen.set(false)" />
+                                        (funding)="openPartner('terms')" (closed)="auctionOpen.set(false)" />
         }
       }
       @if (creditNoteOpen()) {
@@ -1394,7 +1400,7 @@ export class PurchaseDeskStyles {}
     } @else {
       @if (loadError(); as error) {
         <app-page-header title="Inkoop" [showBack]="true" [showBell]="false" />
-        <div class="content pdk">
+        <div class="content pdk" [attr.data-work]="mainView()">
           <app-load-error [message]="error" [busy]="loadRetrying()" (retry)="retryLoad()" />
         </div>
       } @else {
@@ -1610,21 +1616,21 @@ export class PurchaseDesk extends PurchaseEditor {
   /** Which drawer of the rail is open; the order facts first, as on paper. */
   readonly railTab = signal<RailTab>('order');
   /** The main pane: the products table, the payments workbench or the nacalculatie, each across the full width. */
-  readonly mainView = signal<'products' | 'payments' | 'nacalc'>('products');
+  readonly mainView = signal<DeskView>('products');
   readonly hasPartnerTab = computed(() => this.view()?.order.partnerCustomerId != null);
-  /** A partner that was unlinked takes its tab along; the rail falls back to the order. */
-  readonly activeRailTab = computed<RailTab>(() => this.railTab() === 'partner' && !this.hasPartnerTab() ? 'order' : this.railTab());
+  readonly activeRailTab = this.railTab.asReadonly();
   readonly viewOptions = computed<SegmentOption[]>(() => [
-    { id: 'products', label: 'Producten' },
-    { id: 'payments', label: 'Betalingen', dot: (this.paymentLedger()?.summary.dueNowEur ?? 0) > 0 ? 'warn' : null },
-    { id: 'nacalc', label: 'Nacalculatie', dot: this.nacalc()?.headline.kind === 'review' ? 'warn' : null },
+    { id: 'products', label: 'Producten', icon: 'products' },
+    { id: 'payments', label: 'Betalingen', icon: 'bank', dot: (this.paymentLedger()?.summary.dueNowEur ?? 0) > 0 ? 'warn' : null },
+    { id: 'partner', label: 'Partner', icon: 'customers' },
+    { id: 'nacalc', label: 'Nacalculatie', icon: 'analytics', dot: this.nacalc()?.headline.kind === 'review' ? 'warn' : null },
   ]);
   /** The server's attention list names a payment: offer the way there. */
   readonly paymentAttention = computed(() => (this.view()?.attention ?? []).some(PurchaseDesk.isPaymentAttention));
   /** In the payments view the strip already answers what is due; the banner keeps only the rest. */
   readonly attentionShown = computed(() => {
     const items = this.view()?.attention ?? [];
-    return this.mainView() === 'payments' ? items.filter(item => !PurchaseDesk.isPaymentAttention(item)) : items;
+    return this.mainView() !== 'products' ? items.filter(item => !PurchaseDesk.isPaymentAttention(item)) : items;
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly workbench = viewChild(PurchasePaymentWorkbench);
@@ -1645,12 +1651,9 @@ export class PurchaseDesk extends PurchaseEditor {
   readonly railShown = computed(() => this.railDocked() && this.mainView() === 'products');
   readonly drawerOpen = signal(false);
   readonly drawerShown = computed(() => !this.railDocked() && this.drawerOpen());
-  readonly railOptions = computed<SegmentOption[]>(() => (['order', 'costs', 'partner', 'files', 'done'] as const)
-    .filter(tab => tab !== 'partner' || this.hasPartnerTab())
+  readonly railOptions = computed<SegmentOption[]>(() => (['order', 'costs', 'files', 'done'] as const)
     .map(tab => ({ id: tab, label: RAIL_LABEL[tab] })));
   readonly railTabLabel = computed(() => RAIL_LABEL[this.activeRailTab()]);
-  /** The ⌥ hints only where the view bar has room (a card of 980px or more). */
-  readonly barHints = computed(() => this.hostWidth() - 48 >= 980);
   /** A pane fades in only after the user switched views, never when the order loads. */
   readonly viewSwitched = signal(false);
   private drawerOpener: HTMLElement | null = null;
@@ -1776,7 +1779,12 @@ export class PurchaseDesk extends PurchaseEditor {
     this.trackingPanel()?.showDetails();
   }
 
-  switchView(view: 'products' | 'payments' | 'nacalc'): void {
+  chooseView(view: string): void {
+    if (view === 'products' || view === 'payments' || view === 'partner' || view === 'nacalc') this.switchView(view);
+  }
+
+  switchView(view: DeskView): void {
+    if (this.drawerOpen()) this.closeDrawer(false);
     if (this.mainView() !== view) this.viewSwitched.set(true);
     this.mainView.set(view);
   }
@@ -1855,10 +1863,20 @@ export class PurchaseDesk extends PurchaseEditor {
     this.openDrawer(focusTab);
   }
 
-  /** Partner financing (money in) has its own drawer; without a partner the link means the payments. */
-  openPartner(): void {
-    if (this.hasPartnerTab()) this.showRail('partner');
-    else this.showPayments();
+  openPartner(part?: 'receipts' | 'terms'): void {
+    this.switchView('partner');
+    requestAnimationFrame(() => {
+      if (part) this.partnerPanel()?.money()?.part.set(part);
+      this.focusWorkTab();
+    });
+  }
+
+  focusWorkTab(): void {
+    const host = this.host.nativeElement;
+    if (!host.isConnected) return;
+    const active = host.querySelector<HTMLElement>('.pdk-bar [role=tab][aria-selected=true]');
+    active?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    active?.focus({ preventScroll: true });
   }
 
   /** The calculation in the rail's Kosten pane. */
@@ -1869,23 +1887,20 @@ export class PurchaseDesk extends PurchaseEditor {
   /** The nacalculatie across the main pane, scrolled into view below the app bar. */
   showNacalculatie(): void {
     this.switchView('nacalc');
-    requestAnimationFrame(() => {
-      const target = document.getElementById('purchase-payment-result');
-      target?.scrollIntoView({ block: 'start' });
-      target?.focus({ preventScroll: true });
-    });
+    requestAnimationFrame(() => this.focusWorkTab());
   }
 
   /** ⌥1 products, ⌥2 payments, ⌥3 nacalculatie; on a Mac ⌥1 types '¡', so the physical key counts. */
   @HostListener('document:keydown', ['$event'])
   onDeskKey(event: KeyboardEvent): void {
-    if (!event.altKey || event.metaKey || event.ctrlKey || !this.view()) return;
-    if (event.code !== 'Digit1' && event.code !== 'Digit2' && event.code !== 'Digit3') return;
+    if (!this.host.nativeElement.isConnected || !event.altKey || event.metaKey || event.ctrlKey || !this.view()) return;
+    if (event.code !== 'Digit1' && event.code !== 'Digit2' && event.code !== 'Digit3' && event.code !== 'Digit4') return;
     const context = keyContext(event, this.host.nativeElement);
     if (context.typing || context.overlayOpen || !context.inScope) return;
     event.preventDefault();
     if (event.code === 'Digit2') this.showPayments();
     else if (event.code === 'Digit3') this.showNacalculatie();
+    else if (event.code === 'Digit4') this.openPartner();
     else this.switchView('products');
   }
 

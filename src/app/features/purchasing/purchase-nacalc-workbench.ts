@@ -40,7 +40,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
       <div class="wk-toolbar wk-toolbar--sticky nc-bar">
         <div class="wk-toolbar__lead">
           <div class="nc-bar__copy">
-            <h2 class="wk-toolbar__title">Nacalculatie</h2>
+            <h2 class="wk-toolbar__title">Afspraak en eindkost</h2>
             <p class="nc-bar__sub">{{ nacalc()?.headline?.sentence ?? 'De nacalculatie is nog niet beschikbaar.' }}</p>
           </div>
         </div>
@@ -79,12 +79,12 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
             @if (n.mix.uniform) {
               <span class="wk-strip__label">{{ head.unitLabel }}</span>
               <span class="wk-strip__value">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur: 4 }} } @else { — }</span>
-              <small class="nc-strip__sub">{{ unitBasis(n) }}@if (head.stripPricingEur !== null) { <br />incl. Enrosed kost {{ head.stripPricingEur | eur: 4 }} }</small>
+              <small class="nc-strip__sub">{{ unitBasis(n) }}@if (head.stripPricingEur !== null && head.stripPricingEur !== head.stripUnitEur) { <br />incl. Enrosed kost {{ head.stripPricingEur | eur: 4 }} }</small>
             } @else {
               <!-- Several products: their range per {{ n.mix.unit }}, never an average over them. -->
               <span class="wk-strip__label">{{ n.mix.count }} producten · per {{ n.mix.unit }}</span>
               <span class="wk-strip__value">{{ range(n) }}</span>
-              <small class="nc-strip__sub">@if (quantity(n); as line) { {{ line }} }{{ mixBasis(n) }}@if (pricingRange(n); as pricing) { <br />incl. Enrosed kost {{ pricing }} }</small>
+              <small class="nc-strip__sub">@if (quantity(n); as line) { {{ line }} }{{ mixBasis(n) }}@if (head.markupEur !== 0 && pricingRange(n); as pricing) { <br />incl. Enrosed kost {{ pricing }} }</small>
             }
           </div>
         </div>
@@ -98,7 +98,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
           </div>
         }
 
-        <p class="nc-muted nc-sentence">{{ head.sentence }}</p>
+
         <div class="nc-body" [class.is-loading]="state() === 'refreshing'">
           <div class="nc-main">
             @if (concept) {
@@ -111,8 +111,10 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                 </div>
               </section>
             } @else {
-              <section class="wk-card" aria-labelledby="nc-payees-title">
-                <header class="wk-card__head"><h3 class="wk-card__title" id="nc-payees-title">Per ontvanger</h3></header>
+              <details class="wk-card po-fold" [open]="state() === 'error' || head.kind === 'review' || head.verschilEur !== 0">
+                <summary><span id="nc-payees-title">Verschillen per ontvanger</span>
+                  <span class="po-fold__hint">{{ state() === 'error' ? 'Opnieuw laden' : head.verschilEur === 0 ? 'Geen verschil in totaal' : 'Bekijk de opbouw' }}</span>
+                  <app-icon name="chevron-down" [size]="16" /></summary>
                 <div class="wk-card__body wk-card__body--flush">
                   @if (state() === 'error') {
                     <div class="wk-banner wk-banner--danger wk-banner--inset nc-note" role="alert">
@@ -201,7 +203,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                     </div>
                   }
                 </div>
-              </section>
+              </details>
 
               @if (n.receipt; as receipt) {
                 <section class="wk-card" aria-labelledby="nc-receipt-title">
@@ -266,13 +268,13 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
             }
 
             <section class="wk-card" aria-labelledby="nc-products-title">
-              <header class="wk-card__head"><h3 class="wk-card__title" id="nc-products-title">Per product</h3><span class="nc-card__count">{{ n.products.length }} {{ n.products.length === 1 ? 'product' : 'producten' }}</span></header>
+              <header class="wk-card__head"><h3 class="wk-card__title" id="nc-products-title">Kostprijs per product</h3><span class="nc-card__count">{{ n.products.length }} {{ n.products.length === 1 ? 'product' : 'producten' }}</span></header>
               <div class="wk-card__body wk-card__body--flush">
                 @if (!n.products.length) {
                   <p class="nc-muted nc-note">Geen productregels</p>
                 } @else {
                   @let received = !!n.receipt;
-                  <div class="wk-table nc-products" [class.nc-products--received]="received" role="grid" aria-labelledby="nc-products-title">
+                  <div class="wk-table nc-products" [class.nc-products--received]="received" [class.nc-products--same]="head.markupEur === 0" role="grid" aria-labelledby="nc-products-title">
                     <div class="wk-thead" role="row">
                       <span class="wk-th" role="columnheader">Product</span>
                       <span class="wk-th wk-th--num" role="columnheader">Besteld</span>
@@ -306,7 +308,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                         @let pricing = productPricing(row, head.setBasis);
                         <!-- The figure on its own line and its unit on a small line under it, as in the total row: '€ 30,9600 /display' is wider than the column. -->
                         <span class="wk-td wk-td--num wk-amount" role="gridcell">@if (unit) { {{ unit.amount }}@if (unit.per) { <span class="wk-td__sub">{{ unit.per }}</span> }@if (unit.sub) { <span class="wk-td__sub">{{ unit.sub }}</span> } } @else { — }
-                          @if (pricing) { <span class="wk-td__sub nc-when-mid">{{ pricing.main }} incl. Enrosed kost</span> }</span>
+                          @if (pricing && pricing.main !== unit?.main) { <span class="wk-td__sub nc-when-mid">{{ pricing.main }} incl. Enrosed kost</span> }</span>
                         <span class="wk-td wk-td--num wk-amount" role="gridcell" data-nc-hide="mid">@if (pricing) { {{ pricing.amount }}@if (pricing.per) { <span class="wk-td__sub">{{ pricing.per }}</span> }@if (pricing.sub) { <span class="wk-td__sub">{{ pricing.sub }}</span> } } @else { — }</span>
                       </div>
                     }
@@ -334,8 +336,8 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
 
           <aside class="nc-side" aria-label="Opbouw, kostbasis, partner en toelichting">
             @if (!concept) {
-              <section class="wk-card">
-                <header class="wk-card__head"><h3 class="wk-card__title">Zo komt de eindkost tot stand</h3><button class="wk-link wk-card__trail" type="button" (click)="openCosts.emit()">Kosten ›</button></header>
+              <details class="wk-card po-fold" [open]="!n.bridge.consistent || head.kind === 'review'">
+                <summary>Opbouw eindkost <app-icon name="chevron-down" [size]="16" /></summary>
                 <div class="wk-card__body">
                   <dl class="wk-equation nc-bridge">
                     @for (row of n.bridge.rows; track row.key) {
@@ -358,7 +360,8 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                   </dl>
                   <p class="nc-muted">{{ head.kind === 'final' ? 'Alle ontvangers zijn afgerekend.' : 'Minder betalen telt pas na afrekening; te veel betaald blijft voorlopig tot het is nagekeken.' }}</p>
                 </div>
-              </section>
+                <button class="wk-link po-fold__link" type="button" (click)="openCosts.emit()">Kostenplan bekijken ›</button>
+              </details>
             }
 
             <section class="wk-card">
@@ -366,6 +369,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                 @if (n.receipt) { <button class="wk-link wk-card__trail" type="button" (click)="applyCosts.emit()">Kostprijzen toepassen ›</button> }
                 @else { <button class="wk-link wk-card__trail" type="button" (click)="openCosts.emit()">Calculatie ›</button> }</header>
               <div class="wk-card__body">
+                @if (head.markupEur !== 0) {
                 <dl class="wk-equation">
                   <div><dt>{{ head.label }}</dt><dd>{{ head.eindkostEur | eur }}</dd></div>
                   <div><dt><span class="wk-equation__op" aria-hidden="true">+</span>Enrosed kost<span class="wk-td__sub">intern, geen betaling</span></dt><dd>{{ head.markupEur | eur }}</dd></div>
@@ -377,34 +381,26 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                     <div class="is-sub"><dt>Per {{ n.mix.unit }} incl. Enrosed kost<span class="wk-td__sub">{{ n.mix.count }} producten · elk in de tabel</span></dt><dd>{{ pricingRange(n) ?? '—' }}</dd></div>
                   }
                 </dl>
-                <p class="nc-muted">Gelijk aan “{{ head.separateApart ? 'Totaal incl. aparte kosten' : 'Totaal geland' }}” in Kosten zolang er niets anders betaald is. De Enrosed kost is geen betaling en past prijzen of offertes niet aan.</p>
+                <p class="nc-muted">De interne opslag telt mee in de kostbasis. De verkoopprijzen blijven ongewijzigd.</p>
+                } @else {
+                  <p class="nc-muted">De kostbasis is gelijk aan de eindkost. Er is geen interne opslag.</p>
+                }
               </div>
             </section>
 
             @if (n.partner; as partner) {
               <section class="wk-card nc-partner">
-                <header class="wk-card__head"><h3 class="wk-card__title">Partner</h3><button class="wk-link wk-card__trail" type="button" (click)="openPartner.emit()">Partner ›</button></header>
+                <header class="wk-card__head"><h3 class="wk-card__title">Partnerbijdrage</h3>
+                  <button type="button" class="wk-link wk-card__trail" (click)="openPartner.emit()">Partner openen ›</button>
+                </header>
                 <div class="wk-card__body">
-                  <dl class="wk-equation">
-                    <div><dt>Partner financiert {{ pctLabel(partner.costPct) }}<span class="wk-td__sub">@if (partner.advanceEur !== null) { voorschot op {{ partner.basisEur | eur }} incl. Enrosed kost en aparte kosten }@if (partner.financing) { @if (partner.advanceEur !== null) { · } afgesproken {{ partner.financing.committedAdvanceEur | eur }} }</span></dt><dd>@if (partner.advanceEur !== null) { {{ partner.advanceEur | eur }} }</dd></div>
-                    <div><dt>Resultaat voor ENROSED</dt><dd>{{ pctLabel(partner.sharePct) }}</dd></div>
-                    @if (partnerState() === 'loading') {
-                      <div><dt><app-skeleton kind="lines" [rows]="3" /></dt><dd></dd></div>
-                    } @else if (partnerState() === 'error') {
-                      <div><dt class="wk-amount--muted">Partnerfinanciering niet beschikbaar · <button class="wk-link" type="button" (click)="refreshPartner.emit()">Opnieuw laden</button></dt><dd></dd></div>
-                    } @else if (partner.financing; as fin) {
-                      <div><dt>Voorschot gefactureerd<span class="wk-td__sub">excl. btw</span></dt><dd>{{ fin.invoicedAdvanceEur | eur }}</dd></div>
-                      <div><dt>Voorschot ontvangen<span class="wk-td__sub">incl. btw · open {{ fin.openAdvanceEur | eur }}</span></dt><dd>{{ fin.receivedAdvanceEur | eur }}</dd></div>
-                      <div><dt>Eigen geld ingelegd</dt><dd>{{ fin.ownExposureEur | eur }}</dd></div>
-                      <div><dt>Afgerekend met de partner@if (fin.settlementNumber) { <span class="wk-td__sub">{{ fin.settlementComplete ? 'slotfactuur' : 'deelfactuur' }}</span> }</dt><dd>{{ fin.settlementNumber ?? 'nog niet' }}</dd></div>
-                      @if (fin.creditEur > 0) { <div><dt>Tegoed partner<span class="wk-td__sub">terug te betalen of te verrekenen</span></dt><dd class="wk-amount--warn">{{ fin.creditEur | eur }}</dd></div> }
-                      @if (fin.unbilledCount > 0) { <div><dt>{{ fin.unbilledCount }} {{ fin.unbilledCount === 1 ? 'voorschottermijn' : 'voorschottermijnen' }} nog te factureren</dt><dd></dd></div> }
-                    }
-                  </dl>
-                  <p class="nc-muted">{{ partnerLine(partner, head) }}</p>
-                  @if (partner.shortPieces > 0) {
-                    <p class="nc-muted nc-warn">{{ partnerShortage(partner, head) }}</p>
+                  @if (partnerState() === 'error') {
+                    <button class="wk-link" type="button" (click)="refreshPartner.emit()">Bedragen opnieuw laden</button>
+                  } @else if (partner.financing; as fin) {
+                    <dl class="wk-equation"><div><dt>Eigen geld ingelegd</dt><dd>{{ fin.ownExposureEur | eur }}</dd></div></dl>
                   }
+                  <p class="nc-muted">{{ partnerLine(partner, head) }}</p>
+                  @if (partner.shortPieces > 0) { <p class="nc-muted nc-warn">{{ partnerShortage(partner, head) }}</p> }
                 </div>
               </section>
             }

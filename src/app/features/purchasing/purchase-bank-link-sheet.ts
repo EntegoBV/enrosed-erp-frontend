@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { BankingApi, type BankPurchasePaymentPart, type BankPurchaseSharePart, type BankStatementLine } from '../../core/api/banking-api';
 import { BankAccountsStore } from '../../core/api/bank-accounts';
 import { messageOf } from '../../core/api/errors';
@@ -34,10 +35,10 @@ const normal = (text: string | null | undefined): string => (text ?? '').normali
 @Component({
   selector: 'app-purchase-bank-link-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, BankTransactionPicker, ContainerSplit, Icon, EurPipe, Skeleton],
+  imports: [NgTemplateOutlet, Sheet, BankTransactionPicker, ContainerSplit, Icon, EurPipe, Skeleton],
   template: `
-    <app-sheet title="Transactie koppelen" variant="ios" [wide]="true" (closed)="closed.emit()">
-      <div body class="pbl">
+    <app-sheet title="Koppelen of splitsen" variant="ios" [wide]="true" (closed)="closed.emit()">
+      <div body class="pbl" [class.pbl--split]="!!line()">
         @if (line(); as row) {
           <div class="pbl__line">
             <span class="pbl__icon" aria-hidden="true"><app-icon name="bank" [size]="16" /></span>
@@ -50,15 +51,17 @@ const normal = (text: string | null | undefined): string => (text ?? '').normali
             @case ('error') {
               <p class="pbl__error" role="alert">Containers laden mislukt. <button class="btn btn--sm" type="button" (click)="load()">Opnieuw</button></p>
             }
-            @default { <app-container-split [line]="row" [source]="source" [hint]="hint()" (done)="closed.emit()" /> }
+            @default { <app-container-split [line]="row" [source]="source" [hint]="hint()" (cancel)="line.set(null)" (done)="closed.emit()" /> }
           }
         } @else {
           <app-bank-transaction-picker direction="OUTGOING" heading="Welke transactie?" [fixed]="true" [exclude]="linkedLineIds()"
-                                       note="Daarna verdeel je ze over leverancier, transport en andere kosten." (selectedChange)="pick($event)" />
+                                       note="Kies één overschrijving. Daarna kun je goederen, transport en andere kosten apart verdelen." (selectedChange)="pick($event)" />
         }
       </div>
       <div foot style="display:contents">
-        <button class="btn" type="button" (click)="closed.emit()">Sluiten</button>
+        @if (splitter(); as split) {
+          <ng-container [ngTemplateOutlet]="split.actions()" />
+        } @else { <button class="btn" type="button" (click)="closed.emit()">Sluiten</button> }
       </div>
     </app-sheet>
   `,
@@ -85,6 +88,7 @@ export class PurchaseBankLinkSheet implements OnInit {
   readonly linked = output<void>();
 
   readonly line = signal<BankStatementLine | null>(null);
+  readonly splitter = viewChild(ContainerSplit);
   readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   readonly views = signal<PurchaseOrderView[]>([]);
   readonly rows = signal<PurchasePaymentRow[]>([]);
@@ -137,7 +141,12 @@ export class PurchaseBankLinkSheet implements OnInit {
     const view = this.views().find((item) => item.order.id === orderId);
     const supplier = normal(this.suppliers().find((item) => item.id === view?.order.supplierId)?.name);
     const toSupplier = supplier.length > 3 && normal(counterparty).includes(supplier.slice(0, Math.min(supplier.length, 8)));
-    const transport = toSupplier ? undefined : terms.find((item) => item.payee === 'LOGISTICS');
+    // An unmatched bank name is weak evidence on a CIF order. Its freight
+    // can go to the factory together with the goods. Do not silently route
+    // it to the forwarder when a supplier freight term is outstanding.
+    const factoryFreight = terms.some(item => item.due === 'FREIGHT')
+      || open.some(item => item.instalmentDue === 'FREIGHT');
+    const transport = toSupplier || factoryFreight ? undefined : terms.find(item => item.payee === 'LOGISTICS');
     return transport ? { orderId, counterparty, termKey: transport.key } : { orderId, counterparty };
   });
 

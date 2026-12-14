@@ -23,8 +23,6 @@ import {
   termPayment, todoCopy,
 } from './purchase-payment-menus';
 import { invoiceCoverage, invoiceFileText, invoiceLine, invoiceTermsLine, payeeInvoiceComparison } from './purchase-invoices';
-import { PurchaseNacalcSummaryCard } from './purchase-nacalc-summary';
-import type { PurchaseNacalcSummary } from './purchase-payment-result-metrics';
 import { paymentOriginLabel } from './purchase-payment-origin';
 import { transactionPartText, type OrderTransaction, type TransactionElsewhere } from './purchase-bank-transactions';
 import { bankTextOf } from '../finance/bank-text';
@@ -58,7 +56,7 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
 @Component({
   selector: 'app-purchase-payment-workbench',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, ContextMenu, Icon, MenuTrigger, Skeleton, PurchaseNacalcSummaryCard, EurPipe, CurPipe, DateNlPipe],
+  imports: [NgTemplateOutlet, ContextMenu, Icon, MenuTrigger, Skeleton, EurPipe, CurPipe, DateNlPipe],
   host: { '(keydown)': 'onKey($event)' },
   template: `
     <div class="pw">
@@ -66,7 +64,7 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
         <div class="wk-toolbar__lead">
           <div class="pw-bar__copy">
             <h2 class="wk-toolbar__title" id="purchase-payments-title">{{ state() === 'loading' ? 'Betalingen laden…' : state() === 'error' ? 'Betalingen niet actueel' : 'Betalingen' }}</h2>
-            <p class="pw-bar__sub">Per ontvanger: wat is afgesproken, wat is betaald en wat nog open staat.</p>
+            <p class="pw-bar__sub">Uitgaand · leverancier, transport en andere kosten.</p>
           </div>
         </div>
         <div class="wk-toolbar__tools">
@@ -74,7 +72,7 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
             <button class="wk-btn wk-btn--primary" type="button" [disabled]="!actionable()" (click)="addMain()"><app-icon name="plus" [size]="16" />Betaling</button>
             <button class="wk-btn wk-btn--primary" type="button" aria-label="Betaling aan…" [disabled]="!actionable()" (click)="openMenu('payees', $event)"><app-icon name="chevron-down" [size]="14" /></button>
           </div>
-          <button class="wk-btn" type="button" [disabled]="!actionable()" (click)="linkBank.emit()"><app-icon name="bank" [size]="15" />Transactie koppelen</button>
+          <button class="wk-btn" type="button" [disabled]="!actionable()" (click)="linkBank.emit()"><app-icon name="split" [size]="15" />Koppelen of splitsen</button>
           <button class="wk-btn" type="button" [disabled]="!actionable() || !settleTarget()" [title]="settleHint()" (click)="settleMain()">Afrekenen…</button>
           @if (settleHintVisible()) { <span class="pw-bar__hint">{{ settleHint() }}</span> }
           <button class="wk-btn" type="button" [disabled]="busy()" (click)="planChange.emit()">Betaalplan…</button>
@@ -147,7 +145,7 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
                 }
               </div>
             </div>
-            <div class="pw-content" [class.is-loading]="state() === 'refreshing'" [attr.inert]="state() === 'refreshing' ? '' : null" [attr.aria-busy]="state() === 'refreshing'">
+            <div class="pw-content" [class.pw-content--clear]="!reviewTodos().length && !sum.fxEur" [class.is-loading]="state() === 'refreshing'" [attr.inert]="state() === 'refreshing' ? '' : null" [attr.aria-busy]="state() === 'refreshing'">
               <div class="pw-main">
                 <div class="pw-summary">
                   <p class="pw-formula">Afspraak {{ sum.agreedEur | eur }} − betaald {{ sum.paidOnAgreementEur | eur }}@for (line of differenceLines(sum); track line.label) { {{ line.op }} {{ line.eur | eur }} {{ line.op === '−' ? 'minder' : 'meer' }} betaald} = open {{ sum.openEur | eur }}@if (sum.additionalEur > 0) { · bijkomende kosten {{ sum.additionalEur | eur }} }</p>
@@ -166,7 +164,10 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
                 </div>
 
                 <section class="pw-section" aria-labelledby="pw-payees-title">
-                  <h3 class="pw-section__title" id="pw-payees-title">Per ontvanger</h3>
+                  <div class="pw-section__head">
+                    <h3 class="pw-section__title" id="pw-payees-title">Per ontvanger</h3>
+                    @if (partnerLinked()) { <button type="button" class="wk-link" (click)="openPartner.emit()">Ontvangsten van de partner ›</button> }
+                  </div>
                   <div class="wk-table pw-payees" [class.pw-payees--diff]="showDifference()" role="treegrid" aria-labelledby="pw-payees-title">
                     <div class="wk-thead" role="row">
                       <span class="wk-th" role="columnheader"><span class="sr-only">Openklappen</span></span>
@@ -379,7 +380,7 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
                     <h3 class="pw-section__title" id="pw-bank-title">Op de bank@if (transactions().length) { · {{ transactions().length }} }</h3>
                   </div>
                   @if (!transactions().length) {
-                    <p class="pw-muted pw-bank-empty">Nog geen banktransactie bij deze container. <button class="wk-link" type="button" [disabled]="!actionable()" (click)="linkBank.emit()">Transactie koppelen</button></p>
+                    <p class="pw-muted pw-bank-empty">Nog geen gekoppelde banktransacties.</p>
                   } @else {
                     <div class="wk-table pw-banktx" role="grid" aria-labelledby="pw-bank-title">
                       <div class="wk-thead" role="row">
@@ -498,35 +499,33 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
                 </section>
               </div>
 
-              <aside class="pw-side" aria-label="Te doen, opbouw en nacalculatie">
+              <aside class="pw-side" aria-label="Controle en volgende acties">
+                @if (reviewTodos().length || sum.fxEur > 0) {
                 <div>
                   <section class="wk-card">
-                    <header class="wk-card__head"><h3 class="wk-card__title">Te doen</h3></header>
+                    <header class="wk-card__head"><h3 class="wk-card__title">Nog te controleren</h3></header>
                     <div class="wk-card__body">
-                      @if (book.todos.length) {
+                      @if (reviewTodos().length) {
                         <div class="desk-actions">
-                          @for (todo of book.todos; track todo.key) {
+                          @for (todo of reviewTodos(); track todo.key) {
                             <button class="desk-action" type="button" [disabled]="busy() && todo.kind !== 'proof' && todo.kind !== 'incomplete'" (click)="runTodo(todo)">
                               <span><b>{{ todoTitle(todo) }}</b><small>{{ todoDetail(todo) }}</small></span><em class="pw-todo__go">{{ todoAction(todo) }} ›</em>
                             </button>
                           }
                         </div>
-                      } @else {
-                        <p class="pw-muted">Niets te doen · alles is bij</p>
                       }
                       @if (sum.fxEur > 0) {
                         <!-- The bank's exchange rate on a foreign amount paid as agreed: said here, never a 'nakijken' to-do. -->
                         <p class="pw-fx-note" role="note"><b>Koersverschil {{ sum.fxEur | eur }} (bank)</b><small>Bankkoers t.o.v. de orderkoers · in vreemde munt betaald zoals afgesproken</small></p>
                       }
-                      @if (partnerLinked()) {
-                        <p class="pw-muted pw-card__foot"><button class="wk-link" type="button" (click)="openPartner.emit()">Verkoopdocumenten van deze container ›</button></p>
-                      }
+
                     </div>
                   </section>
                 </div>
+                }
                 <div>
-                  <section class="wk-card">
-                    <header class="wk-card__head"><h3 class="wk-card__title">Zo is het totaal opgebouwd</h3><button class="wk-link wk-card__trail" type="button" (click)="openCosts.emit('plan')">Kosten ›</button></header>
+                  <details class="wk-card po-fold" [open]="!book.bridge.consistent">
+                    <summary>Opbouw van de afspraak <app-icon name="chevron-down" [size]="16" /></summary>
                     <div class="wk-card__body">
                       <dl class="wk-equation">
                         @for (row of book.bridge.rows; track row.key) {
@@ -544,16 +543,14 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
                       </dl>
                       @if (!book.bridge.consistent) { <p class="pw-muted wk-amount--warn">De onderdelen sluiten niet exact aan op het totaal; controleer de kosten.</p> }
                     </div>
-                  </section>
+                    <button class="wk-link po-fold__link" type="button" (click)="openCosts.emit('plan')">Kostenplan bekijken ›</button>
+                  </details>
                 </div>
-                @if (nacalc()) {
-                  <div><app-purchase-nacalc-summary [summary]="nacalc()" [dirty]="dirty()" (open)="openCosts.emit('actual')" /></div>
-                }
               </aside>
             </div>
             <footer class="wk-statusbar pw-status">
               <span>{{ sum.paymentCount }} {{ sum.paymentCount === 1 ? 'betaling' : 'betalingen' }}@if (sum.missingProofCount) { · {{ sum.missingProofCount }} zonder betaalbewijs } · in euro zoals geboekt</span>
-              <span class="wk-statusbar__end pw-keys"><kbd class="wk-kbd">N</kbd> nieuw · <kbd class="wk-kbd">A</kbd> afrekenen · <kbd class="wk-kbd">↩</kbd> aanpassen · <kbd class="wk-kbd">⌥1</kbd> <kbd class="wk-kbd">⌥2</kbd> <kbd class="wk-kbd">⌥3</kbd> weergave</span>
+              <span class="wk-statusbar__end pw-keys"><kbd class="wk-kbd">N</kbd> nieuw · <kbd class="wk-kbd">A</kbd> afrekenen · <kbd class="wk-kbd">↩</kbd> aanpassen · <kbd class="wk-kbd">⌥1</kbd> <kbd class="wk-kbd">⌥2</kbd> <kbd class="wk-kbd">⌥3</kbd> <kbd class="wk-kbd">⌥4</kbd> weergave</span>
             </footer>
           }
         }
@@ -583,8 +580,9 @@ export class PurchasePaymentWorkbench {
   readonly planLabel = input('');
   /** A partner co-finances the container: the Te doen card links to its documents. */
   readonly partnerLinked = input(false);
-  /** The Nacalculatie in one glance; null hides the card. */
-  readonly nacalc = input<PurchaseNacalcSummary | null>(null);
+  // Payment actions are already on their term rows. Only exceptions need
+  // a second entry point alongside the ledger.
+  readonly reviewTodos = computed(() => this.ledger()?.todos.filter(todo => todo.kind !== 'pay') ?? []);
   /** The server knows invoices and payments in parts (paymentRoundOnServer); false hides every new action. */
   readonly roundOnServer = input(false);
   /** '{account label} · {dd/MM}' of a bank line the host has loaded; null shows plain 'op de bank'. */

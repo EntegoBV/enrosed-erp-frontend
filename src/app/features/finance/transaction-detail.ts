@@ -1,5 +1,8 @@
+import { MailInvoiceCard } from './mail-invoice-cards';
+import { MailInvoiceState } from './mail-invoice-state';
+
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { BankPurchasePaymentPart, BankStatementLine, ReceivedOdooInvoice } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
 import type { MediaAssetSummary } from '../../core/api/media-models';
@@ -82,20 +85,23 @@ interface InvoiceBlock {
 @Component({
   selector: 'app-transaction-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain, BankMailReview],
+  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain, BankMailReview, MailInvoiceCard],
   styleUrl: './bank-movement-panel.scss',
   host: { style: 'display: contents' },
   template: `
-    @if (state.desk()) {
-      <div class="fin-txd fin-txd--drop" (dragover)="detailDragOver($event)" (dragleave)="detailDragLeave($event)" (drop)="detailDrop($event)">
+    @if (state.desk() || inline()) {
+      <div class="fin-txd fin-txd--drop" [class.fin-txd--duo]="inline()" (dragover)="detailDragOver($event)" (dragleave)="detailDragLeave($event)" (drop)="detailDrop($event)">
         @if (detailDropping()) { <div class="wk-drop">{{ dropText() }}</div> }
         <header class="wk-inspector__head fin-txd__head">
           <span class="fin-txd__position">{{ positionText() }}</span>
-          @if (position(); as pos) {
+          @if (!inline() && position(); as pos) {
             <button class="wk-kbd fin-txd__step" type="button" title="Vorige (K)" aria-label="Vorige transactie" [disabled]="pos.index === 0" (click)="step(-1)">K</button>
             <button class="wk-kbd fin-txd__step" type="button" title="Volgende (J)" aria-label="Volgende transactie" [disabled]="pos.index >= pos.total - 1" (click)="step(1)">J</button>
           }
           <span class="fin-txd__spacer"></span>
+          @if (inline() && line(); as row) {
+            <button type="button" class="ios-circle" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="18" /></button>
+          }
           <button class="wk-btn wk-btn--ghost wk-btn--icon wk-btn--sm" type="button" aria-label="Sluiten" (click)="state.closeInspector()"><app-icon name="close" [size]="16" /></button>
         </header>
         <ng-container *ngTemplateOutlet="body" />
@@ -119,35 +125,59 @@ interface InvoiceBlock {
     <ng-template #body>
       @if (line(); as row) {
         <section class="wk-section fin-txd__hero">
-          <span class="fin-txd__dir">{{ row.amountEur > 0 ? 'Ontvangen van' : 'Betaald aan' }}</span>
+          <div class="tx-caption">
+            <span class="fin-txd__dir">{{ row.amountEur > 0 ? 'Ontvangen van' : 'Betaald aan' }}</span>
+            <span [class]="'wk-pill ' + statusTone(row)">{{ statusLabel(row) }}</span>
+          </div>
           <div class="fin-txd__who"><h2 class="fin-txd__party">{{ titleOf(row) }}</h2>
             <strong class="fin-txd__amount" [class.wk-amount--in]="row.amountEur > 0">{{ row.amountEur > 0 ? '+' : '−' }} {{ abs(row.amountEur) | eur }}</strong></div>
           @if (cleanSub(row); as clean) { <span class="fin-txd__meta fin-txd__clean">{{ clean }}</span> }
           <span class="fin-txd__meta">{{ meta(row) }}</span>
           @if (row.reference) { <code class="fin-txd__ref">{{ row.reference }}</code> }
-          <span class="fin-txd__pills"><span [class]="'wk-pill ' + statusTone(row)">{{ statusLabel(row) }}</span>
-            @if (row.sourceReconciled) { <span class="wk-pill tone-ok">Afgepunt in Odoo ✓</span> }
-            @if (!state.officialBankLine(row)) { <span class="wk-pill tone-grey">Historische registratie</span> }</span>
+          @if (row.sourceReconciled || !state.officialBankLine(row)) {
+            <span class="fin-txd__pills">
+              @if (row.sourceReconciled) { <span class="wk-pill tone-ok">Afgepunt in Odoo ✓</span> }
+              @if (!state.officialBankLine(row)) { <span class="wk-pill tone-grey">Historische registratie</span> }
+            </span>
+          }
           <span class="fin-txd__saldo">{{ saldoAfter(row) }}</span>
           <!-- Wat is dit? (2026-12-10): what Claude makes of the bank text, on request; never a booking. -->
           <app-bank-line-explain [line]="row" [offer]="explainOffered()" />
           <!-- The phone row has no ⋯ any more: every line action (Intrekken too) is here, the sheet's own ⋯ at the top right (critique B6). -->
-          @if (!state.desk()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
+          @if (!state.desk() && !inline()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
         </section>
 
-        <section class="wk-section" aria-label="Inkomende mail bij deze transactie">
-          <button type="button" class="wk-link" style="display:flex;align-items:center;gap:8px;min-height:44px"
-                  [attr.aria-expanded]="mailLine() === row.id" (click)="mailLine.set(mailLine() === row.id ? null : row.id)">
-            <app-icon name="mail" [size]="17" />
-            {{ mailLine() === row.id ? 'Inkomende mail sluiten' : 'Zoek in inkomende mail' }}
-          </button>
+        @let open = status() === 'OPEN' || status() === 'SUGGESTED';
+        @if (!open || view() !== 'containers') {
+          <section class="tx-tools" aria-label="Andere manieren om deze transactie te verwerken">
+            @if (open && row.amountEur < 0) {
+              <button type="button" [disabled]="!selected() || busy() || ownReading()" aria-label="Factuur of bon uploaden" (click)="uploadOwnInvoice()"><app-icon name="upload" [size]="16"/>{{ ownReading() ? 'Lezen…' : 'Uploaden' }}</button>
+            }
+            <button type="button" [attr.aria-expanded]="mailLine() === row.id" aria-label="Zoek in inkomende mail" (click)="mailLine.set(mailLine() === row.id ? null : row.id)"><app-icon name="mail" [size]="16"/>Mail</button>
+            @if (open) {
+              @if (row.amountEur < 0 && !splitAsked()) {
+                <button type="button" [disabled]="busy() || !state.cashRound()" [attr.title]="state.cashRound() ? 'Goederen, transport of andere kosten verdelen' : serverPending" (click)="openSplit(null)">
+                  <app-icon name="split" [size]="16" />Splitsen
+                </button>
+              }
+              <button type="button" [disabled]="busy()" title="Btw, bankkosten, overboeking of andere boeking" (click)="state.bookAsLine.set(row)"><app-icon name="tag" [size]="16"/>Boeken als</button>
+            }
+          </section>
           @if (mailLine() === row.id) {
-            @defer (on immediate) {
-              <app-bank-mail-review [context]="mailContext()" />
-            } @loading { <p class="fin-hint">Zoeken voorbereiden…</p> }
-              @error { <p class="fin-hint">De mailzoeker kon niet laden. Probeer opnieuw.</p> }
+            <section class="wk-section tx-mail" aria-label="Inkomende mail">
+              @if (open && mailWords().length) {
+                <button class="btn btn--sm" type="button" [disabled]="busy() || mailSearching()" (click)="searchMail(row)">
+                  <app-icon name="search" [size]="15" />{{ mailSearching() ? 'Bijlagen zoeken…' : 'Zoek de factuur in bijlagen' }}
+                </button>
+                <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="busy() || ownReading()" (upload)="uploadOwnInvoice()" />
+              }
+              @defer (on immediate) {
+                <app-bank-mail-review [context]="mailContext()" />
+              } @loading { <p class="fin-hint">Zoeken voorbereiden…</p> }
+                @error { <p class="fin-hint">De mailzoeker kon niet laden. Probeer opnieuw.</p> }
+            </section>
           }
-        </section>
+        }
 
         @if (advice(); as tip) {
           <!-- A read invoice of this transaction that is a container's or already a cost (2026-12-10): a recommendation, never a link by itself. -->
@@ -245,9 +275,8 @@ interface InvoiceBlock {
           }
           @default {
             @if (view() === 'containers') {
-              <section class="wk-section">
-                <h3 class="wk-section__title">Splitsen <button class="wk-link" type="button" (click)="view.set('auto')">Terug</button></h3>
-                <app-container-split [line]="row" [hint]="supplierHint()" (done)="view.set('auto')" />
+              <section class="wk-section tx-distribution">
+                <app-container-split [line]="row" [hint]="supplierHint()" (cancel)="closeSplit()" (done)="view.set('auto')" />
               </section>
             } @else if (best(); as match) {
               <section class="wk-section">
@@ -279,6 +308,10 @@ interface InvoiceBlock {
               }
             } @else {
               <section class="wk-section fin-txd__steps">
+                <div class="tx-step" aria-live="polite">
+                  <span>{{ reviewing() ? '2' : '1' }} / 2</span>
+                  <h3>{{ reviewing() ? 'Controleer de koppeling' : 'Waar hoort dit bedrag bij?' }}</h3>
+                </div>
                 @if (pattern(); as hint) {
                   <p class="fin-hint fin-txd__pattern"><span>{{ hint }}</span><button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" (click)="bookPattern(row)">Boeken</button></p>
                 }
@@ -294,19 +327,6 @@ interface InvoiceBlock {
                 @if (engineTarget(); as target) {
                   @if (enginePreview(); as change) { <ng-container *ngTemplateOutlet="whatChanges; context: { $implicit: change, target: target, row: row }" /> }
                 }
-              </section>
-            }
-            @if (view() !== 'containers') {
-              @if (row.amountEur < 0 && !splitAsked()) {
-                <!-- Outgoing only: an incoming line has its invoice (Emre, 2026-10-19). An older server books every part on the first container: the split waits for the 2026-10-16 round (cashRound). The larger transaction's question offers it itself. -->
-                <section class="wk-section fin-txd__offer">
-                  <div><b>Splitsen</b><small>Over containers, termijnen of transactiekosten</small></div>
-                  <button class="wk-btn wk-btn--sm" type="button" [disabled]="!state.cashRound()" [attr.title]="state.cashRound() ? null : serverPending" (click)="openSplit(null)">Splitsen…</button>
-                </section>
-              }
-              <section class="wk-section fin-txd__offer">
-                <div><b>Anders boeken of ontvangen document kiezen</b><small>Annulatie, aankoopfactuur of creditnota, overboeking, bankkosten, btw</small></div>
-                <button class="wk-btn wk-btn--sm" type="button" (click)="state.bookAsLine.set(row)">Boeken als…</button>
               </section>
             }
           }
@@ -375,7 +395,7 @@ interface InvoiceBlock {
           @case ('BOOKED') {
             @if (row.ticaSettlementId) { <button class="wk-btn btn" type="button" (click)="state.openTicaSettlement(row.ticaSettlementId)">TICA-afrekening ›</button> }
             @else { <button class="wk-btn btn" type="button" [disabled]="state.linking() !== null" (click)="state.unclassifyLine(row)">{{ row.classification === 'CANCELLATION' ? 'Annulatie van beide ongedaan maken' : 'Boeking ongedaan maken' }}</button> }
-            <button class="wk-btn btn" type="button" (click)="next()">Volgende</button>
+            <button class="wk-btn btn" type="button" [disabled]="busy() || state.linking() !== null" (click)="next()">Volgende <app-icon name="chevron-right" [size]="14"/></button>
           }
           @case ('LINKED') {
             @if (linkedPurchases().length >= 2) { <button class="wk-btn btn" type="button" [disabled]="state.linking() !== null" (click)="adjustSplit(row)">Splitsing aanpassen</button> }
@@ -384,14 +404,14 @@ interface InvoiceBlock {
           }
           @default {
             @if (view() === 'containers') {
-              <button class="wk-btn btn" type="button" (click)="view.set('auto')">Terug</button>
+              <ng-container [ngTemplateOutlet]="splitter()?.actions() ?? null" />
             } @else if (best(); as match) {
               <button class="wk-btn wk-btn--primary btn btn--primary" type="button" [disabled]="!canLinkBest()" (click)="linkBest(row, match)">{{ state.linking() === row.id ? 'Koppelen…' : primaryLabel() }}</button>
-              <button class="wk-btn btn" type="button" (click)="next()">Volgende</button>
+              <button class="wk-btn btn" type="button" [disabled]="busy() || state.linking() !== null" (click)="next()">Volgende <app-icon name="chevron-right" [size]="14"/></button>
             } @else {
-              @if (!engineTarget() && allocationBlockedReason(); as reason) { <p class="fin-txd__reason" role="status">{{ reason }}</p> }
+              @if (!engineTarget() && (reviewing() || localBankProblem() || localError() || receivedError()) && allocationBlockedReason(); as reason) { <p class="fin-txd__reason" role="status">{{ reason }}</p> }
               <button class="wk-btn wk-btn--primary btn btn--primary" type="button" [disabled]="engineTarget() ? !canLinkEngine() : !allocationReady()" (click)="submitEngine(row)">{{ engineTarget() ? (state.linking() === row.id ? 'Koppelen…' : enginePreview()?.primaryLabel ?? 'Koppelen') : allocationActionLabel() }}</button>
-              <button class="wk-btn btn" type="button" (click)="next()">Volgende</button>
+              <button class="wk-btn btn" type="button" [disabled]="busy() || state.linking() !== null" (click)="next()">Volgende <app-icon name="chevron-right" [size]="14"/></button>
             }
           }
         }
@@ -409,6 +429,29 @@ export class TransactionDetail extends BankMovementPanel {
   private readonly purchases = inject(SourcingApi);
   private readonly matching = inject(BankMatchState);
   readonly lineId = input.required<number>();
+  readonly inline = input(false);
+  readonly splitter = viewChild(ContainerSplit);
+  private readonly detail = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly reviewing = computed(() => {
+    switch (this.allocationStep()) {
+      case 'documents': return !!this.localSelectedKey();
+      case 'new': return !!this.receivedSelectedId() || !!this.receivedPreview();
+      case 'payments': return this.allocationMode() === 'expense' ? !!this.outgoingSelected().length : !!this.choice();
+    }
+  });
+  /** Zoek in mail (provided by CostsPage; absent elsewhere). */
+  readonly mail = inject(MailInvoiceState, { optional: true });
+  /** The words for the open outgoing transaction; none (and no button) without a mailbox or a name. */
+  readonly mailWords = computed(() => {
+    const row = this.selected();
+    return row && row.amountEur < 0 && this.mail?.available() ? this.mail.lineWords(row) : [];
+  });
+  readonly mailSearching = computed(() => { const row = this.selected(); return !!row && this.mail?.entry(`line:${row.id}`)?.status === 'searching'; });
+  searchMail(row: { id: number }): void {
+    const line = this.selected();
+    if (line && line.id === row.id) void this.mail?.searchLine(line);
+  }
+
   /** The list the detail was opened from, for "Transactie {i} van {n} te koppelen" and J / K. */
   readonly order = input<readonly number[]>([]);
 
@@ -914,19 +957,34 @@ export class TransactionDetail extends BankMovementPanel {
     return change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow() && this.surplus() === null;
   }
   /** "Splitsen…": from a larger transaction's choice (that payment ticked), or the offer below (the best match's container). */
+  closeSplit(): void {
+    if (this.state.linking() !== null) return;
+    this.view.set(this.splitOrigin);
+  }
+  private splitOrigin: View = 'auto';
   openSplit(target: LinkTarget | null): void {
+    if (this.view() !== 'containers') this.splitOrigin = this.view();
     this.splitFrom.set(target?.kind === 'purchase-existing' ? { orderId: target.orderId, paymentId: target.paymentId } : null);
     this.view.set('containers');
   }
   override containerSplitOffered(): boolean { return this.state.cashRound(); }
   override openContainerSplit(payment: { id: number; ownerId: number }): void {
+    this.splitOrigin = this.view();
     this.splitFrom.set({ orderId: payment.ownerId, paymentId: payment.id });
     this.view.set('containers');
   }
 
   constructor() {
     super();
-    effect(() => { this.lineId(); this.mailLine.set(null); });
+    effect(() => {
+      this.lineId();
+      this.mailLine.set(null);
+      afterNextRender(() => {
+        const panel = this.detail.nativeElement.querySelector('.fin-txd');
+        const container = panel?.closest<HTMLElement>('.fin-bank-aside, .wk-inspector, .sheet__body');
+        if (container) container.scrollTop = 0;
+      }, { injector: this.injector });
+    });
     /*
      * The detail runs the old sheet's state machine on its own line: opened on arrival, closed when the line is linked or
      * gone. "Splitsen…" from the list (its ⋯, key S) opens the line in the split (FinanceState.splitOnOpen).

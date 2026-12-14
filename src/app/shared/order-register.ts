@@ -74,6 +74,7 @@ export class OrderRegister<F extends object> {
   template: `
     <div class="register-tools" role="group" aria-label="Lijstweergave">
       <span class="register-tools__count" aria-live="polite">{{ count() }}</span>
+      <ng-content select="[quick]" />
       @if (desktop.active()) {
         <label class="register-tools__sort">
           <span class="sr-only">Sorteren</span>
@@ -84,9 +85,9 @@ export class OrderRegister<F extends object> {
           </select>
         </label>
         <button type="button" class="register-tools__button" [attr.aria-pressed]="settings().grouped"
-                (click)="settingsChange.emit({ grouped: !settings().grouped })">Groepen</button>
+                (click)="settingsChange.emit({ grouped: !settings().grouped })"><app-icon name="layers" [size]="14" /> Groepen</button>
         <button type="button" class="register-tools__button" [attr.aria-pressed]="settings().compact"
-                (click)="settingsChange.emit({ compact: !settings().compact })">Compact</button>
+                (click)="settingsChange.emit({ compact: !settings().compact })"><app-icon name="list" [size]="14" /> Compact</button>
         <details class="register-tools__saved" #savedMenu (keydown.escape)="savedMenu.open = false; savedToggle.focus()">
           <summary #savedToggle><app-icon name="filter" [size]="14" /> Bewaarde filters <app-icon name="chevron-down" [size]="12" /></summary>
           <div class="register-tools__saved-actions">
@@ -168,6 +169,7 @@ export type RegisterPreview = {
   facts: Array<{ label: string; value: string }>;
   attention?: readonly string[];
   route: [string, number];
+  shortcuts?: { label: string; query: { tab?: string; section?: string }; path?: [string, number] }[];
 };
 
 @Component({
@@ -183,6 +185,15 @@ export type RegisterPreview = {
             <div><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
           }
         </dl>
+        @if (data().shortcuts?.length) {
+          <nav class="order-shortcuts" aria-label="Meteen openen">
+            @for (link of data().shortcuts; track link.label) {
+              <a [routerLink]="link.path ?? data().route" [queryParams]="link.query" (click)="closed.emit()">
+                {{ link.label }} <app-icon name="chevron-right" [size]="14"/>
+              </a>
+            }
+          </nav>
+        }
         @if (data().attention?.length) {
           <ul class="register-preview__attention">
             @for (notice of data().attention; track $index) { <li>{{ notice }}</li> }

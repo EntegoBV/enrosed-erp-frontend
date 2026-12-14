@@ -1,13 +1,16 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, TemplateRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { BankPurchasePaymentPart, BankPurchaseSharePart, BankStatementLine } from '../../core/api/banking-api';
-import type { PurchaseOrderView, PurchasePaymentRow, Supplier } from '../../core/api/models';
+import type { Payee, PurchaseOrderView, PurchasePaymentRow, Supplier } from '../../core/api/models';
+import { Icon } from '../../shared/icon';
+import { parsePurchasePaymentAmount as parse, amountInputText as amountText } from '../purchasing/purchase-payment-amount';
 import { EurPipe } from '../../shared/pipes';
 import { containerName } from '../purchasing/container-name';
 import { containerStanding } from '../purchasing/purchase-also-containers';
 import { shareEffect } from '../purchasing/purchase-payment-links';
 import { splitCents } from '../purchasing/purchase-payment-share';
 import {
-  SPLIT_FEE_KEY, splitChoiceText, splitChoices, splitNextPart, splitRowPayee, splitSpread, splitStart, splitTarget, splitWeight, type SplitChoice, type SplitContainer,
+  SPLIT_FEE_KEY, SPLIT_KINDS, splitBalance, splitDefault, splitOptions, splitPair, splitRemainder, splitSpread,
+  splitStart, splitTarget, splitWeight, type SplitContainer, type SplitKind, type SplitOption,
 } from './container-split-rows';
 import { FinanceState } from './finance-state';
 import type { ContainerPayable } from './payables';
@@ -15,12 +18,6 @@ import { FEE_LABEL, feePaymentPart, feeSharePart } from './transaction-fees';
 
 const cents = (value: number): number => Math.round(value * 100);
 const normal = (text: string | null | undefined): string => (text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const parse = (text: string): number | null => {
-  const clean = text.trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-  const value = Number(clean);
-  return clean && Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
-};
-const amountText = (value: number): string => value.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const PAYEE_WORD: Record<ContainerPayable['payee'], string> = { SUPPLIER: 'Leverancier', LOGISTICS: 'Douane & transport', SEPARATE: 'Inspectie & andere kosten', OTHER: 'Bijkomende kosten' };
 
@@ -44,7 +41,7 @@ export interface SplitSource {
 }
 
 /** One part of the transaction, by its own id (a container holds several); key: a term's key, 'p:{id}' for an open payment, 'fee' for Transactiekosten. */
-interface Row { id: number; orderId: number; key: string; amountInput: string; }
+interface Row { id: number; orderId: number; key: string; amountInput: string; note?: string; viaSupplier?: boolean; }
 /**
  * How the amounts were set: by Afspraak, equally (1/n), typed (null), or in
  * order ('ORDER', Emre 2026-12-10: "eerst de eerste regel vullen met het
@@ -54,62 +51,15 @@ interface Row { id: number; orderId: number; key: string; amountInput: string; }
  */
 type Mode = 'AFSPRAAK' | 'EQUAL' | 'ORDER' | null;
 
-/**
- * "Splitsen" of an outgoing transaction (owner addition 2026-10-15, real
- * split 2026-10-19): one transfer that paid several containers, several
- * terms or payees of one container, or the goods with their Transactiekosten.
- * The containers of the same supplier come first (others through the
- * search); each ticked one starts on what the transfer paid there
- * (container-split-rows: an open payment of the transfer's payee on its
- * term, else that open term), '+ Deel' adds a part to it (another term,
- * Douane & transport, Transactiekosten), the amounts follow 'Volgens
- * afspraak' (or 'Gelijk verdelen') and stay editable, and one "Koppelen"
- * books every part, all on this transaction (one atomic call).
- * Transactiekosten is a new Bijkomende kosten payment (transaction-fees.ts):
- * it keeps its typed amount and the modes share the rest. Emre, 2026-10-16: a
- * container whose instalment is already noted (not on the bank) starts on
- * that payment ('Bestaand') and it is linked with its part through POST
- * …/purchase-share, never a second one (nor twice); under each row what the
- * part does to it.
- */
+/** One allocation editor for Inkoop and Bank. Each row points to an
+ * existing payment, an instalment, a named cost or a separate bank fee.
+ * Nothing is written before the reviewed distribution is confirmed. */
 @Component({
   selector: 'app-container-split',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EurPipe],
-  template: `
-    <p class="fin-hint">Elk deel wordt een betaling op zijn container, op deze transactie.</p>
-    <div class="fin-split">
-      @for (container of shown(); track container.orderId) {
-        @let parts = rowsOf(container.orderId);
-        <div class="fin-split__row" [class.is-on]="parts.length > 0">
-          <label class="fin-split__pick"><input type="checkbox" [checked]="parts.length > 0" [disabled]="state.linking() !== null" (change)="toggle(container)" />
-            <span><b>{{ container.number }}{{ container.alias ? ' · ' + container.alias : '' }}</b><small>{{ container.supplier || 'Leverancier onbekend' }}
-              @if (parts.length && otherSupplier(container)) { <span class="fin-split__warn"> · andere leverancier dan {{ supplierName() }}</span> }</small></span></label>
-          @for (row of parts; track row.id; let first = $first, i = $index) {
-            <!-- The shown choice follows the row's key per option: a select's [value] set before its options exist shows the first one. Several parts are named by number. -->
-            @let part = parts.length > 1 ? ' deel ' + (i + 1) : '';
-            <select class="select fin-split__term" [attr.aria-label]="'Betaling' + part + ' voor ' + container.number" [disabled]="state.linking() !== null" (change)="setTerm(container, row.id, $any($event.target).value)">
-              @for (choice of choicesOf(container, row); track choice.key) {
-                <option [value]="choice.key" [selected]="choice.key === row.key">{{ choiceText(container, choice, row.key) }}</option>
-              }
-            </select>
-            <input class="input fin-split__amount" inputmode="decimal" [attr.aria-label]="'Bedrag' + part + ' voor ' + container.number" [disabled]="state.linking() !== null" [value]="row.amountInput" (input)="setAmount(row.id, $any($event.target).value)" />
-            <small class="fin-split__effect">{{ effectOf(container, row) }}@if (!first) { · <button class="wk-link" type="button" [attr.aria-label]="'Deel ' + (i + 1) + ' van ' + container.number + ' weghalen'" [disabled]="state.linking() !== null" (click)="dropPart(row.id)">weghalen</button> }</small>
-          }
-          @if (parts.length) { <button class="wk-link fin-split__add" type="button" [attr.aria-label]="'Deel toevoegen aan ' + container.number" [disabled]="state.linking() !== null" (click)="addPart(container)">+ Deel</button> }
-        </div>
-      } @empty { <p class="fin-hint">Geen container met een open termijn{{ query() ? ' gevonden' : ' van deze leverancier' }}.</p> }
-    </div>
-    <label class="bank-alloc-search fin-split__search"><span>Andere containers zoeken</span>
-      <input class="input" type="search" placeholder="PO-nummer, alias of leverancier" [value]="query()" (input)="query.set($any($event.target).value)" /></label>
-    <div class="fin-split__modes" role="group" aria-label="Verdelen">
-      <button class="wk-btn wk-btn--sm btn" type="button" [attr.aria-pressed]="mode() === 'AFSPRAAK'" [disabled]="rows().length < 2 || state.linking() !== null" (click)="setMode('AFSPRAAK')">Volgens afspraak</button>
-      <button class="wk-btn wk-btn--sm btn" type="button" [attr.aria-pressed]="mode() === 'EQUAL'" [disabled]="rows().length < 2 || state.linking() !== null" (click)="setMode('EQUAL')">Gelijk verdelen</button>
-    </div>
-    <p class="fin-split__total" [class.is-ok]="matches()" role="status">Samen {{ total() | eur }} van {{ lineEur() | eur }}@if (matches()) { <span> ✓</span> } @else if (rows().length) { <span> · verschil {{ lineEur() - total() | eur }}</span> }</p>
-    @if (error()) { <p class="fin-error" role="alert">{{ error() }}</p> }
-    <button class="wk-btn wk-btn--primary btn btn--primary" type="button" [disabled]="!ready()" (click)="link()">{{ state.linking() === line().id ? 'Koppelen…' : 'Koppelen' }}</button>
-  `,
+  imports: [EurPipe, Icon],
+  templateUrl: './container-split.html',
+  styleUrl: './container-split.scss',
 })
 export class ContainerSplit {
   private readonly finance = inject(FinanceState, { optional: true });
@@ -121,20 +71,33 @@ export class ContainerSplit {
   /** Where the split starts: the container of the best match, else the counterparty's name. */
   readonly hint = input<{ orderId: number | null; counterparty: string; paymentId?: number | null; termKey?: string | null; inOrder?: boolean }>({ orderId: null, counterparty: '' });
   readonly done = output<void>();
+  readonly cancel = output<void>();
+  readonly actions = viewChild.required<TemplateRef<unknown>>('actions');
 
   readonly query = signal('');
   readonly rows = signal<Row[]>([]);
   private nextId = 1;
   readonly error = signal('');
-  /** 'Volgens afspraak' from the second container on; a typed amount makes it null (the amounts then stay as typed). */
-  readonly mode = signal<Mode>('AFSPRAAK');
+  /** A new pair fills the remainder. The user can also choose a manual or proportional split. */
+  readonly mode = signal<Mode>('ORDER');
+  readonly kinds = SPLIT_KINDS;
+  readonly shortLabel: Record<SplitKind, string> = {
+    goods: 'Goederen', freight: 'Zeevracht CIF', logistics: 'Transport', inspection: 'Inspectie', extra: 'Extra kosten', fee: 'Bankkosten',
+  };
+  readonly picking = signal(false);
+  readonly adding = signal<number | null>(null);
+  private readonly checked = signal('');
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly orderViews = computed(() => new Map(this.state.purchaseViews().map(view => [view.order.id, view])));
 
   private readonly suppliers = computed(() => new Map(this.state.suppliers().filter((row) => row.id != null).map((row) => [row.id!, row.name])));
   /** Every container with an open term or stream, as the bank targets know them, or with a payment noted but not on the bank yet. */
   readonly containers = computed<SplitContainer[]>(() => {
     const byOrder = new Map<number, SplitContainer>();
     const of = (orderId: number, number: string, alias: string | null): SplitContainer => {
-      const view = this.state.purchaseViews().find((row) => row.order.id === orderId);
+      const view = this.orderViews().get(orderId);
       const supplierId = view?.order.supplierId ?? null;
       const container = byOrder.get(orderId) ?? { orderId, number, alias, supplierId, supplier: this.suppliers().get(supplierId ?? -1) ?? '', terms: [], open: [] };
       byOrder.set(orderId, container);
@@ -142,7 +105,7 @@ export class ContainerSplit {
     };
     for (const term of this.state.containerPayables()) if (!term.archived) of(term.orderId, term.orderNumber, term.alias).terms.push(term);
     for (const row of this.state.payments()) {
-      const view = this.state.purchaseViews().find((item) => item.order.id === row.orderId);
+      const view = this.orderViews().get(row.orderId);
       if (row.bankStatementLineId != null || row.creditOffset || !(cents(row.amountEur) > 0) || !view || view.order.archivedAt) continue;
       of(row.orderId, row.orderNumber ?? view.order.number, row.orderAlias ?? view.order.alias ?? null).open.push({ id: row.id,
         due: (row.payee ?? 'SUPPLIER') === 'SUPPLIER' ? row.instalmentDue ?? null : null, label: row.label, amountEur: cents(row.amountEur) / 100,
@@ -171,47 +134,120 @@ export class ContainerSplit {
   });
   readonly lineEur = computed(() => Math.abs(this.line().amountEur));
   private readonly lineDay = computed(() => this.state.lineDay(this.line()));
-  readonly total = computed(() => this.rows().reduce((sum, row) => sum + cents(parse(row.amountInput) ?? 0), 0) / 100);
-  readonly matches = computed(() => this.rows().length > 0 && Math.abs(cents(this.total()) - cents(this.lineEur())) <= 2);
-  /** Every part filled, together the transaction, and no open payment chosen twice. */
+  readonly chosen = computed(() => [...new Set(this.rows().map(row => row.orderId))]
+    .map(id => this.containers().find(item => item.orderId === id)).filter((item): item is SplitContainer => !!item));
+  readonly availableOrders = computed(() => this.shown().filter(order => !this.rows().some(row => row.orderId === order.orderId)));
+  readonly balance = computed(() => splitBalance(this.lineEur(), this.rows().map(row => this.valueOf(row))));
+  readonly matches = computed(() => this.balance().matches);
+  private readonly options = computed(() => new Map(this.containers().map(container => {
+    const view = this.orderViews().get(container.orderId);
+    const extra: Payee[] = [];
+    if (view && !view.order.archivedAt && view.order.status !== 'CONCEPT') {
+      const streams = view.reconciliation?.streams ?? [];
+      for (const payee of ['LOGISTICS', 'SEPARATE', 'OTHER'] as const) {
+        const stream = streams.find(item => item.payee === payee);
+        if (payee === 'LOGISTICS' && (view.payable?.ddp || !stream || stream.finalized)) continue;
+        if (stream?.explicitlySettled || (stream?.finalized && stream.plannedEur > 0)) continue;
+        extra.push(payee);
+      }
+    }
+    return [container.orderId, splitOptions(container, extra)] as const;
+  })));
   readonly ready = computed(() => {
-    const payments = this.rows().filter((row) => row.key.startsWith('p:')).map((row) => row.key);
-    return this.matches() && this.rows().every((row) => parse(row.amountInput) !== null) && new Set(payments).size === payments.length && this.state.linking() === null;
+    const line = this.line();
+    if (line.amountEur >= 0 || line.allocated || line.classification || line.salesPaymentId != null || line.ticaSettlementId != null) return false;
+    const payments = this.rows().filter(row => row.key.startsWith('p:')).map(row => row.key);
+    return this.matches() && this.rows().every(row => !!this.selectedOption(row)) && new Set(payments).size === payments.length && this.state.linking() === null;
   });
+  // A changed target, price or transaction invalidates the review even if
+  // refreshed in the background. The server verifies existing payments too.
+  private readonly fingerprint = computed(() => JSON.stringify([this.line().id, this.line().amountEur, this.line().bookedAt,
+    this.rows().map(row => [row, this.selectedOption(row)])]));
+  readonly review = computed(() => !!this.checked() && this.checked() === this.fingerprint());
 
   constructor() {
-    /* The best match's container starts ticked, on the payment (or term) the transaction was matched to. */
+    // When browsing the bank list on a wide screen the detail can be reused.
+    // Never carry a draft from one bank line to the next.
+    let lineId: number | null = null;
     effect(() => {
+      const id = this.line().id;
+      if (lineId === id) return;
+      lineId = id;
+      this.rows.set([]); this.checked.set(''); this.adding.set(null);
+      this.mode.set('ORDER'); this.query.set(''); this.error.set(''); this.picking.set(false);
+    });
+    let started: number | null = null;
+    effect(() => {
+      const id = this.line().id;
       const hint = this.hint();
-      const container = this.containers().find((row) => row.orderId === hint.orderId);
+      const container = this.containers().find(row => row.orderId === hint.orderId);
       untracked(() => {
-        if (!container || this.rows().length) return;
-        // From a payment's 'Splitsen' (purchase payment sheet): that payment keeps its amount, the next parts take the rest.
-        if (hint.inOrder) this.mode.set('ORDER');
+        if (!container || started === id || this.rows().length) return;
+        started = id;
         this.toggle(container, { paymentId: hint.paymentId ?? null, termKey: hint.termKey ?? null });
       });
     });
   }
 
-  rowsOf(orderId: number): Row[] { return this.rows().filter((row) => row.orderId === orderId); }
-  otherSupplier(container: SplitContainer): boolean { return this.supplierId() !== null && container.supplierId !== this.supplierId(); }
-  /** The open payments the other rows stand on: never a second time. */
-  private taken(rowId: number | null): string[] { return this.rows().filter((row) => row.id !== rowId && row.key.startsWith('p:')).map((row) => row.key); }
-
-  /** The row's select in order: its payee's open payments, the open terms, other payees' open payments, Transactiekosten. */
-  choicesOf(container: SplitContainer, row: Row): SplitChoice[] { return splitChoices(container, row.key, this.taken(row.id)); }
-  choiceText(container: SplitContainer, choice: SplitChoice, key: string): string {
-    return splitChoiceText(choice, splitChoices(container, key), splitRowPayee(container, key));
+  private focusHeading(): void {
+    afterNextRender(() => {
+      const heading = this.heading().nativeElement;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }, { injector: this.injector });
   }
+  check(): void {
+    if (!this.ready()) return;
+    this.error.set(''); this.checked.set(this.fingerprint()); this.focusHeading();
+  }
+  edit(): void { this.checked.set(''); this.error.set(''); this.focusHeading(); }
+  valueOf(row: Row): number | null { return parse(row.amountInput); }
+  fraction(row: Row): number {
+    return this.lineEur() ? Math.min(100, (this.valueOf(row) ?? 0) * 100 / this.lineEur()) : 0;
+  }
+  rowsOf(orderId: number): Row[] { return this.rows().filter(row => row.orderId === orderId); }
+  otherSupplier(container: SplitContainer): boolean { return this.supplierId() !== null && container.supplierId !== this.supplierId(); }
+  viaSupplier(container: SplitContainer): boolean { return !!this.orderViews().get(container.orderId)?.order.inspectionViaSupplier; }
+  private choices(container: SplitContainer, row?: Row): SplitOption[] {
+    const taken = new Set(this.rows().filter(item => item.id !== row?.id).map(item => item.key));
+    return (this.options().get(container.orderId) ?? []).filter(item => !item.payment || !taken.has(item.key));
+  }
+  selectedOption(row: Row): SplitOption | undefined { return this.options().get(row.orderId)?.find(item => item.key === row.key); }
+  kindOf(row: Row): SplitKind | undefined { return this.selectedOption(row)?.kind; }
+  labelFor(row: Row): string {
+    const item = this.selectedOption(row);
+    if (!item) return 'Kies opnieuw';
+    return row.note?.trim() || this.kinds[item.kind].label;
+  }
+  typesFor(container: SplitContainer, row?: Row): SplitKind[] {
+    const options = this.choices(container, row);
+    const used = this.rowsOf(container.orderId).filter(item => item.id !== row?.id).map(item => item.key);
+    return (Object.keys(this.kinds) as SplitKind[]).filter(kind => !!splitDefault(options, kind, used) || (row && this.kindOf(row) === kind));
+  }
+  targetsFor(container: SplitContainer, row: Row): SplitOption[] {
+    const used = this.rowsOf(container.orderId).filter(item => item.id !== row.id).map(item => item.key);
+    return this.choices(container, row).filter(item => item.kind === this.kindOf(row) && !(item.term?.due && used.includes(item.key)));
+  }
+  pairFor(container: SplitContainer): SplitKind[] {
+    const parts = this.rowsOf(container.orderId);
+    return parts.length <= 1 ? splitPair(this.choices(container), parts[0] && this.kindOf(parts[0])) : [];
+  }
+  transportText(container: SplitContainer): string {
+    const existing = this.rowsOf(container.orderId)[0];
+    return this.pairFor(container).includes('freight') || (existing && this.kindOf(existing) === 'freight')
+      ? 'Zeevracht op de leverancierstermijn (CIF)' : 'Transport bij Douane & transport';
+  }
+
   /**
    * Under the row, what it stands on and what the part does to it (the sheet's words):
    * 'bestaande betaling · 30% bij bestelling · € 3.070,20 · nog niet op de bank · betaling wordt € 3.801,13 (was € 3.070,20); de termijn komt € 789,48 boven de afspraak',
    * 'nieuwe betaling · 30% bij bestelling · open € 3.070,20'.
    */
   effectOf(container: SplitContainer, row: Row): string {
-    if (row.key === SPLIT_FEE_KEY) return `nieuwe betaling · ${FEE_LABEL} bij Bijkomende kosten`;
+    if (row.key === SPLIT_FEE_KEY) return FEE_LABEL + ' bij Bijkomende kosten';
+    if (this.selectedOption(row)?.unplanned) return 'Nieuwe betaling zonder open termijn · ' + PAYEE_WORD[this.selectedOption(row)!.payee];
     const part = parse(row.amountInput);
-    const view = this.state.purchaseViews().find((item) => item.order.id === container.orderId);
+    const view = this.orderViews().get(container.orderId);
     const payment = container.open.find((item) => 'p:' + item.id === row.key);
     if (payment) {
       const booked = payment.currency === 'EUR' ? EURO.format(payment.amountEur)
@@ -222,63 +258,94 @@ export class ContainerSplit {
     }
     const term = container.terms.find((item) => item.key === row.key);
     if (!term) return '';
-    return shareEffect({ paymentEur: null, partEur: part, standing: containerStanding(view, term.payee, term.due), day: this.lineDay(),
+    const effect = shareEffect({ paymentEur: null, partEur: part, standing: containerStanding(view, term.payee, term.due), day: this.lineDay(),
       label: term.termLabel || PAYEE_WORD[term.payee], openEur: term.remainingEur });
+    if (!this.review() && !effect.includes(';')) return (term.payee === 'LOGISTICS' ? 'Douane & transport · ' : '') + 'Nog open ' + EURO.format(term.remainingEur);
+    return effect;
   }
 
-  /**
-   * A container ticked: it starts on what the transfer paid there (the first
-   * row's payee and term; the matched payment or term for the best match's
-   * container); from the second row on the amounts follow the mode. Unticked:
-   * every part of it goes.
-   */
+  togglePicker(): void { this.picking.update(value => !value); this.query.set(''); }
+  toggleOptions(orderId: number): void { this.adding.update(current => current === orderId ? null : orderId); }
+  removeOrder(orderId: number): void {
+    this.adding.set(null);
+    this.withMode(this.rows().filter(row => row.orderId !== orderId));
+  }
   toggle(container: SplitContainer, prefer?: { paymentId?: number | null; termKey?: string | null }): void {
-    if (this.rowsOf(container.orderId).length) { this.withMode(this.rows().filter((row) => row.orderId !== container.orderId)); return; }
+    if (this.rowsOf(container.orderId).length || this.rows().length >= 10) return;
     const first = this.rows()[0];
     const start = splitStart(container, first ? splitTarget(this.containers(), first.key) : null, prefer);
-    if (!start || this.taken(null).includes(start.key)) return;
-    // The first part never starts above the transaction: a smaller transfer paid that much of it.
-    const amountEur = first ? start.amountEur : Math.min(start.amountEur, cents(this.lineEur()) / 100);
-    this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: start.key, amountInput: amountText(amountEur) }]);
+    if (!start) return;
+    this.picking.set(false); this.query.set('');
+    const amount = first ? Math.max(this.balance().left, 0) : Math.min(start.amountEur, cents(this.lineEur()) / 100);
+    this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: start.key, amountInput: amountText(amount) }]);
   }
-  /**
-   * '+ Deel': the next part of this container (splitNextPart), on what is
-   * left of the transaction; the amounts then go in order (mode 'ORDER'). A small rest (up to € 100) with no
-   * Transactiekosten yet is the bank's fee: that part starts as
-   * Transactiekosten of the rest (the other parts keep the remainder).
-   */
-  addPart(container: SplitContainer): void {
-    const own = this.rowsOf(container.orderId);
-    if (!own.length) return;
-    // The parts fill in order from here: the rows before keep their amounts, the new part takes what is left.
+  addPair(container: SplitContainer): void {
+    const pair = this.pairFor(container);
+    if (!pair.length || this.rows().length + pair.length > 10) return;
     this.mode.set('ORDER');
-    const rest = cents(this.lineEur()) - this.rows().reduce((sum, row) => sum + cents(parse(row.amountInput) ?? 0), 0);
-    if (rest > 0 && rest <= 10000 && !this.rows().some((row) => row.key === SPLIT_FEE_KEY)) {
-      this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key: SPLIT_FEE_KEY, amountInput: amountText(rest / 100) }]);
-      return;
-    }
-    const key = splitNextPart(container, own.map((row) => row.key), this.rows().map((row) => row.key));
-    this.withMode([...this.rows(), { id: this.nextId++, orderId: container.orderId, key, amountInput: this.startAmount(container, key, null) }]);
+    for (const kind of pair) this.addType(container, kind, false);
+    this.focusAmount(this.rows().at(-1)?.id);
   }
-  dropPart(rowId: number): void { this.withMode(this.rows().filter((row) => row.id !== rowId)); }
-  setTerm(container: SplitContainer, rowId: number, key: string): void {
-    if (key !== SPLIT_FEE_KEY && splitWeight(container, key) === null) return;
-    this.withMode(this.rows().map((row) => row.id === rowId ? { ...row, key, amountInput: this.startAmount(container, key, rowId) } : row));
+  private focusAmount(id?: number): void {
+    if (!id) return;
+    afterNextRender(() => {
+      const field = this.host.nativeElement.querySelector<HTMLInputElement>('[data-part="' + id + '"]');
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }, { injector: this.injector });
   }
-  /**
-   * A part's amount on its new choice: Transactiekosten take what is left of
-   * the transaction (else empty); another part its open payment or term, or
-   * when added with the amounts typed (no mode) what is left.
-   */
-  private startAmount(container: SplitContainer, key: string, rowId: number | null): string {
-    const others = this.rows().filter((row) => row.id !== rowId).reduce((sum, row) => sum + cents(parse(row.amountInput) ?? 0), 0);
-    const rest = cents(this.lineEur()) - others;
-    if (key === SPLIT_FEE_KEY) return rest > 0 ? amountText(rest / 100) : '';
-    return amountText(rowId === null && this.mode() === null && rest > 0 ? rest / 100 : splitWeight(container, key) ?? 0);
+  addType(container: SplitContainer, type: SplitKind, focus = true): void {
+    if (this.rows().length >= 10) return;
+    const part = splitDefault(this.choices(container), type, this.rowsOf(container.orderId).map(item => item.key));
+    if (!part) return;
+    const rest = Math.max(0, this.balance().left);
+    const amount = this.rows().length ? rest : Math.min(rest, part.payment?.amountEur ?? part.term?.remainingEur ?? rest);
+    const id = this.nextId++;
+    this.adding.set(null); this.picking.set(false); this.query.set('');
+    if (this.mode() !== null) this.mode.set('ORDER');
+    this.withMode([...this.rows(), { id, orderId: container.orderId, key: part.key, amountInput: amountText(amount) }]);
+    if (focus) this.focusAmount(id);
   }
-  /** 'Volgens afspraak' (each part by its open payment or open term) or 'Gelijk verdelen' (1/n), to the cent, together the transaction. */
-  setMode(mode: Exclude<Mode, null>): void {
-    this.mode.set(mode);
+  dropPart(rowId: number): void { this.withMode(this.rows().filter(row => row.id !== rowId)); }
+  changeKind(container: SplitContainer, row: Row, type: SplitKind): void {
+    const used = this.rowsOf(container.orderId).filter(item => item.id !== row.id).map(item => item.key);
+    const next = splitDefault(this.choices(container, row), type, used);
+    if (next) this.setTerm(container, row, next.key);
+  }
+  setTerm(container: SplitContainer, row: Row, key: string): void {
+    if (!this.choices(container, row).some(item => item.key === key)) return;
+    // A changed target never overwrites a typed amount.
+    this.rows.update(rows => rows.map(item => item.id === row.id ? { id: row.id, orderId: row.orderId, key, amountInput: row.amountInput } : item));
+    if (this.mode() === 'AFSPRAAK' || this.mode() === 'EQUAL') this.mode.set(null);
+  }
+  changeNote(row: Row, note: string): void {
+    this.rows.update(rows => rows.map(item => item.id === row.id ? { ...item, note } : item));
+  }
+  changeVia(row: Row, viaSupplier: boolean): void {
+    this.rows.update(rows => rows.map(item => item.id === row.id ? { ...item, viaSupplier } : item));
+  }
+  remainingFor(id: number): number | null {
+    return splitRemainder(this.lineEur(), this.rows().map(row => this.valueOf(row)), this.rows().findIndex(row => row.id === id));
+  }
+  canFill(row: Row): boolean {
+    const value = this.remainingFor(row.id);
+    return value !== null && this.valueOf(row) !== value && this.rows().every(other => other.id === row.id || !!this.valueOf(other));
+  }
+  fillRow(id: number): void {
+    const rest = this.remainingFor(id);
+    if (rest !== null) this.setAmount(id, amountText(rest));
+  }
+  canSpread(mode: 'AFSPRAAK' | 'EQUAL'): boolean {
+    const parts = this.rows().filter(row => row.key !== SPLIT_FEE_KEY);
+    if (parts.length < 2 || !this.rows().every(row => row.key !== SPLIT_FEE_KEY || this.valueOf(row))) return false;
+    if (this.rows().reduce((sum, row) => sum + (row.key === SPLIT_FEE_KEY ? cents(this.valueOf(row) ?? 0) : 0), 0) >= cents(this.lineEur())) return false;
+    return mode === 'EQUAL' || parts.every(row => {
+      const item = this.selectedOption(row);
+      return !!item?.payment || !!item?.term;
+    });
+  }
+  setMode(mode: Exclude<Mode, null> | 'MANUAL'): void {
+    this.mode.set(mode === 'MANUAL' ? null : mode);
     this.withMode(this.rows());
   }
   /**
@@ -332,23 +399,29 @@ export class ContainerSplit {
     this.rows.set(rows);
   }
 
+  private newPart(row: Row, target: SplitOption) {
+    return {
+      purchaseOrderId: row.orderId,
+      payee: target.payee,
+      instalmentDue: target.due,
+      label: row.note?.trim() || target.term?.termLabel || this.kinds[target.kind].label,
+      settles: false,
+      ...(target.kind === 'inspection' && row.viaSupplier ? { inspectionViaSupplier: true } : {}),
+    };
+  }
   async link(): Promise<void> {
-    if (!this.ready()) return;
+    if (!this.ready() || !this.review()) return;
     const line = this.line();
-    const terms = this.containers().flatMap((container) => container.terms);
-    const numbers = [...new Set(this.rows().map((row) => this.containers().find((container) => container.orderId === row.orderId)?.number ?? '#' + row.orderId))];
+    const numbers = this.chosen().map(container => container.number);
     this.error.set('');
     let failure: string;
-    if (this.rows().some((row) => row.key.startsWith('p:'))) {
-      // An open payment is linked with its part (it follows the line), the others are new: one purchase-share call.
-      const open = this.containers().flatMap((container) => container.open);
-      const parts: BankPurchaseSharePart[] = this.rows().map((row) => {
+    if (this.rows().some(row => row.key.startsWith('p:'))) {
+      const parts: BankPurchaseSharePart[] = this.rows().map(row => {
         const amountEur = parse(row.amountInput)!;
         if (row.key === SPLIT_FEE_KEY) return feeSharePart(row.orderId, amountEur);
-        const payment = open.find((item) => 'p:' + item.id === row.key);
-        if (payment) return { paymentId: payment.id, amountEur, expectedAmountEur: payment.amountEur };
-        const term = terms.find((item) => item.key === row.key)!;
-        return { purchaseOrderId: term.orderId, amountEur, payee: term.payee, instalmentDue: term.due, label: term.termLabel || 'Bankbetaling', settles: false };
+        const target = this.selectedOption(row)!;
+        if (target.payment) return { paymentId: target.payment.id, amountEur, expectedAmountEur: target.payment.amountEur };
+        return { ...this.newPart(row, target), amountEur };
       });
       const names = this.rows().map((row) => { const container = this.containers().find((item) => item.orderId === row.orderId);
         return containerName({ id: row.orderId, number: container?.number, alias: container?.alias }); });
@@ -356,8 +429,11 @@ export class ContainerSplit {
     } else {
       const parts: BankPurchasePaymentPart[] = this.rows().map((row) => {
         if (row.key === SPLIT_FEE_KEY) return feePaymentPart(this.lineDay(), parse(row.amountInput)!, row.orderId);
-        const term = terms.find((item) => item.key === row.key)!;
-        return { ...this.state.termPart(line, { kind: 'term-new', orderId: term.orderId, payable: term, title: term.orderNumber }), amount: parse(row.amountInput)!, purchaseOrderId: term.orderId };
+        const target = this.selectedOption(row)!;
+        const base = target.term
+          ? this.state.termPart(line, { kind: 'term-new', orderId: row.orderId, payable: target.term, title: target.term.orderNumber })
+          : { paidOn: this.lineDay(), currency: 'EUR' as const, amountEur: null };
+        return { ...base, ...this.newPart(row, target), amount: parse(row.amountInput)! };
       });
       failure = await this.state.linkContainers(line, parts, numbers);
     }

@@ -23,7 +23,10 @@ type Position = { windowY: number; panes: [HTMLElement, number, number][] };
 type Page = Position & {
   handle: DetachedRouteHandle; title: string; url: string; expires: number; timer: ReturnType<typeof setTimeout>;
 };
-type View = { canSuspend?: () => boolean };
+type View = {
+  canSuspend?: () => boolean;
+  workspaceRecord?: () => { link: string; label: string } | null;
+};
 const routePath = (route: ActivatedRouteSnapshot) => '/' + route.url.map(s => s.path).join('/');
 
 /** A detached view lives in this window only. Angular still runs the normal
@@ -46,7 +49,8 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
     return this.injector.get(Auth).workspaceSession();
   });
   private owner: symbol | null = null;
-  private active: View | null = null;
+  private readonly active = signal<View | null>(null);
+  readonly record = computed(() => this.session() ? this.active()?.workspaceRecord?.() ?? null : null);
   private opened = 0;
   private leaving = '';
   private position: Position | null = null;
@@ -111,8 +115,8 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   }
 
   enter(component: unknown): void {
-    this.active = component && typeof component === 'object' && 'canSuspend' in component
-      && typeof component.canSuspend === 'function' ? component as View : null;
+    this.active.set(component && typeof component === 'object' && 'canSuspend' in component
+      && typeof component.canSuspend === 'function' ? component as View : null);
     this.scrolled.clear();
     this.opened = this.returning ? this.returning.expires - LIFETIME : Date.now();
     const session = this.session();
@@ -125,8 +129,13 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
 
   private eligible(route: ActivatedRouteSnapshot): boolean {
     return !route.parent?.parent && !!this.owner && this.owner === this.session() && READABLE.has(route.routeConfig?.path ?? '')
-      && !route.fragment && !route.queryParamMap.keys.some(k =>
-        /^(new|nieuw|create|action|tracking|apply|payee|due|section|kies|token|focus|returnTo)$/i.test(k));
+      && !route.fragment && !route.queryParamMap.keys.some(key => {
+        // The supplier ledger and actual costs are read-only destinations.
+        // Quick pay, link, schedule editing and all other commands stay fresh.
+        if (key === 'section' && route.routeConfig?.path === 'purchasing/:id'
+            && ['ledger', 'payment-result'].includes(route.queryParamMap.get(key) ?? '')) return false;
+        return /^(new|nieuw|create|action|tracking|apply|payee|due|section|terms|kies|token|focus|returnTo)$/i.test(key);
+      });
   }
 
   override shouldReuseRoute(next: ActivatedRouteSnapshot, current: ActivatedRouteSnapshot): boolean {
@@ -137,7 +146,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   override shouldDetach(route: ActivatedRouteSnapshot): boolean {
     this.position = null;
     if (!this.eligible(route) || this.opened + LIFETIME <= Date.now() || this.injector.get(InFlight).writes
-      || this.active?.canSuspend?.() === false
+      || this.active()?.canSuspend?.() === false
       || this.doc.querySelector('#inhoud :is(.overlay, .cm, .wk-popover, [data-kit-overlay], dialog[open], .load-error, app-load-error, app-order-pallets-3d)')) return false;
     this.position = {
       windowY: window.scrollY,

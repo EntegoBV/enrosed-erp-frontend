@@ -23,6 +23,11 @@ import { ProductView } from './product-view';
 export class ProductScreen {
   readonly desktop = inject(DesktopViewport);
   private readonly desk = viewChild(ProductDesk);
+  workspaceRecord() {
+    const product = this.desk()?.product();
+    return product?.id ? { link: '/products/' + product.id, label: product.name + (product.sku ? ' · ' + product.sku : '') } : null;
+  }
+
   canSuspend(): boolean {
     const desk = this.desk();
     return !!desk?.product() && !desk.loadError() && desk.lightbox() < 0 && desk.agreementLightbox() < 0;

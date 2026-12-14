@@ -1,31 +1,29 @@
 /*
- * The phone purchase order (read view and editor, below 680px): its five
+ * The phone purchase order (read view and editor, below 680px): its six
  * tabs and their URL, the summary card's figures, the confirmed next step and
  * the editor's save bar and Acties menu. Pure and node-tested: type-only
  * imports; the euro formatting is its own, the same as the payment menus.
  */
 import type { Currency, Payee, Product, PurchaseOrder, PurchaseOrderView } from '../../core/api/models';
 import type { LedgerSummary } from './purchase-payment-ledger';
-import type { NacalcHeadline } from './purchase-nacalc-metrics';
 import type { ContextMenuItem } from '../../shared/context-menu';
 import type { SegmentOption } from '../../shared/segmented';
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
-const ONE_DECIMAL = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-function eur(value: number): string {
-  return EURO.format(Number.isFinite(value) ? value : 0);
-}
-
 /* ---- tabs ------------------------------------------------------------- */
 
-export type PhoneTab = 'overzicht' | 'producten' | 'kosten' | 'betalingen' | 'dossier';
+export const PURCHASE_COST_VIEWS: SegmentOption[] = [
+  { id: 'plan', label: 'Kostenplan', icon: 'tag' },
+  { id: 'actual', label: 'Nacalculatie', icon: 'analytics' },
+];
+
+export type PhoneTab = 'overzicht' | 'producten' | 'kosten' | 'betalingen' | 'partner' | 'dossier';
 
 export const PHONE_TABS: readonly { id: PhoneTab; label: string; icon: string }[] = [
   { id: 'overzicht', label: 'Overzicht', icon: 'order' },
   { id: 'producten', label: 'Producten', icon: 'products' },
   { id: 'kosten', label: 'Kosten', icon: 'tag' },
   { id: 'betalingen', label: 'Betalingen', icon: 'bank' },
+  { id: 'partner', label: 'Partner', icon: 'customers' },
   { id: 'dossier', label: 'Dossier', icon: 'folder' },
 ];
 
@@ -52,9 +50,9 @@ const SECTION_TAB: Readonly<Record<string, PhoneTab>> = {
   'purchase-result-section': 'kosten',
   'purchase-payment-result': 'kosten',
   'purchase-payments-section': 'betalingen',
-  'purchase-partner-section': 'betalingen',
-  'purchase-partner-payments': 'betalingen',
-  'purchase-advance-invoices': 'betalingen',
+  'purchase-partner-section': 'partner',
+  'purchase-partner-payments': 'partner',
+  'purchase-advance-invoices': 'partner',
   'purchase-files-section': 'dossier',
   'purchase-notes-section': 'dossier',
   'purchase-reports-section': 'dossier',
@@ -65,6 +63,7 @@ const ROOT_SECTION: Readonly<Record<PhoneTab, string>> = {
   producten: 'purchase-products-section',
   kosten: 'purchase-costs-section',
   betalingen: 'purchase-payments-section',
+  partner: 'purchase-partner-section',
   dossier: 'purchase-files-section',
 };
 
@@ -84,7 +83,7 @@ const DOT_WORDS: Readonly<Partial<Record<PhoneTab, string>>> = {
   betalingen: 'er is nu iets te betalen',
 };
 
-/** The five segments, with a warn dot where something waits: never a count. */
+/** The order sections, with a warn dot where something waits: never a count. */
 export function tabSegments(dots: { producten: boolean; betalingen: boolean }): SegmentOption[] {
   return PHONE_TABS.map((tab) => {
     const dot = (tab.id === 'producten' && dots.producten) || (tab.id === 'betalingen' && dots.betalingen);
@@ -238,54 +237,6 @@ export function linePriceText(own: { price: number | null | undefined; currency:
   const plus = (currency: Currency) => (extra != null && extra > 0 ? ` + ${CURRENCY_SIGN[currency]} ${format(extra)} extra` : '');
   if (own.price != null) return `${CURRENCY_SIGN[own.currency]} ${format(own.price)} afgesproken${plus(own.currency)}`;
   return card ? `${CURRENCY_SIGN[card.currency]} ${format(card.amount)} kaartprijs${plus(card.currency)}` : null;
-}
-
-export interface NacalcGlance {
-  concept: boolean; label: string; pill: string; pillTone: string; eindkostEur: number; afspraakEur: number;
-  /** 'Verschil · 5,0 %', or 'Verschil' without a percentage: of the part outside a review. */
-  verschilTitle: string;
-  /** '€ 3.271,34 minder' | '€ 120,00 meer' | 'geen verschil': the phone's one wording, never a sign; the part outside a review. */
-  verschilText: string;
-  /** False when only a review is left: the Nakijken row says it then, never 'geen verschil' above it. */
-  verschilShown: boolean;
-  /** The Nakijken row's figure, '€ 30,00 meer', while an overpayment waits for a review; '' otherwise. */
-  reviewText: string;
-  verschilTone: 'in' | 'warn' | 'none'; sub: string; foot: string;
-}
-
-/**
- * The Nacalculatie's headline for Overzicht: eindkost, Afspraak and the difference, never a new figure.
- * The Verschil reads as on the phone's Nacalculatie (purchase-phone-money's verschilText): '€ x minder'.
- */
-export function nacalcGlance(head: NacalcHeadline): NacalcGlance {
-  const concept = head.kind === 'concept';
-  // As on Kosten and Betalingen (2026-10-26): what waits for a review is its own Nakijken row, never folded into the Verschil.
-  const review = Math.max(0, Math.round(head.reviewEur * 100));
-  const restCents = Math.round(head.verschilEur * 100) - review;
-  const verschil = restCents / 100;
-  const begroot = Math.round(head.begrootEur * 100);
-  const pctValue = review > 0 ? (begroot > 0 ? Math.round(restCents / begroot * 1000) / 10 : null) : head.verschilPct;
-  const pct = pctValue === null || !restCents ? '' : `${ONE_DECIMAL.format(Math.abs(pctValue))} %`;
-  const tone = head.pill.tone;
-  return {
-    concept,
-    label: head.label,
-    pill: head.pill.label,
-    pillTone: tone === 'ok' ? 'tone-ok' : tone === 'warn' ? 'tone-warn' : tone === 'outline' ? 'wk-pill--outline' : '',
-    eindkostEur: head.eindkostEur,
-    afspraakEur: head.begrootEur,
-    // One line at 375 px: the percentage beside the title, the amount with its word in the trail.
-    verschilTitle: pct ? `Verschil · ${pct}` : 'Verschil',
-    verschilText: restCents ? `${eur(Math.abs(verschil))} ${verschil < 0 ? 'minder' : 'meer'}` : 'geen verschil',
-    verschilShown: !(review > 0 && restCents === 0),
-    reviewText: review > 0 ? `${eur(review / 100)} meer` : '',
-    // Minder is green, a settled meer plain; the Nakijken row carries the warn tone.
-    verschilTone: verschil < 0 ? 'in' : 'none',
-    sub: concept ? 'volgens de calculatie · nog niets betaald' : '',
-    foot: concept
-      ? 'De nacalculatie begint bij de bestelling: zodra betalingen genoteerd zijn, zie je hier wat de container echt kost.'
-      : head.sentence,
-  };
 }
 
 /* ---- the next step, always confirmed ------------------------------------ */

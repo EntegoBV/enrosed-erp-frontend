@@ -1,0 +1,137 @@
+/* The detail, split and booking sheets share one set of finance surfaces. */
+@media screen {
+  #finance-workspace {
+    .fin-bank-modal { display: contents; }
+    .fin-acct__tools { display: contents; }
+    .fin-acct:has(.fin-acct__fill) {
+      display: grid; grid-template-columns: minmax(0, 1fr);
+      .fin-acct__open { height: auto; min-width: 0; }
+      .fin-acct__tools { display: flex; padding: 6px 12px; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid var(--line); }
+      .fin-acct__head { padding-right: 0; }
+      .fin-acct__fill, .fin-acct__more { position: static; padding: 5px 2px; min-height: 34px; }
+      .fin-acct__fill { text-align: left; }
+    }
+    app-bank-account-card .fin-acct.fin-acct--wide:has(.fin-acct__fill) { height: auto; padding-right: 0; }
+    @container fin-acct-wide (min-width: 630px) {
+      .fin-acct--wide:has(.fin-acct__fill) .fin-acct__tools {
+        grid-area: 1/1; align-self: center; justify-self: end; flex-direction: column-reverse; gap: 2px; border: 0; padding: 6px 16px;
+      }
+      .fin-acct--wide:has(.fin-acct__fill) .fin-acct__open { grid-area: 1/1; padding-right: 184px; }
+    }
+    .wk-body.wk-body--split.fin-body--line { --wk-inspector-w: clamp(424px, 33vw, 604px); }
+    .wk-inspector.fin-insp-line.wk-inspector--drawer { width: min(516px, calc(100vw - 120px)); }
+    .fin-txd {
+      .fin-txd__hero { gap: 5px; background: linear-gradient(132deg, color-mix(in srgb, var(--rose-soft) 39%, transparent), transparent 80%); padding-block: 12px; }
+      .tx-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+      .fin-txd__dir { font-weight: 580; min-height: 0; padding: 0; color: var(--ink-2); }
+      .fin-txd__who { flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+      .fin-txd__party { flex: 1 1 135px; }
+      .fin-txd__amount { font-size: 22px; font-weight: 740; }
+      .fin-txd__ref { margin: 0; padding: 4px 8px; font-size: 12px; }
+      .fin-txd__clean:empty, .fin-txd__saldo:empty { display: none; }
+      .tx-tools { display: flex; background: var(--surface); gap: 5px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+      .tx-tools button {
+        display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; flex: 1;
+        font: 635 12px/1.2 var(--font); color: var(--rose-dark); background: var(--surface-2);
+        border: 1px solid transparent; border-radius: 11px; cursor: pointer; padding: 5px 3px; touch-action: manipulation;
+        &:disabled { opacity: .58; cursor: default; }
+        &:active, &[aria-expanded=true] { border-color: var(--rose-line); background: var(--rose-soft); }
+      }
+      .tx-mail { display: grid; gap: 10px; }
+      .tx-step { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; }
+      .tx-step span { background: var(--rose-soft); color: var(--rose-dark); border-radius: 10px; padding: 4px 9px; font-size: 12px; font-weight: 690; flex: none; }
+      .tx-step h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 680; letter-spacing: -.025em; }
+      .fin-txd__steps, .tx-distribution { padding: 14px; }
+      .fin-sheet.fin-alloc { padding: 0; gap: 10px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+      .bank-alloc-tabs { background: var(--surface-2); border: 0; border-radius: 13px; padding: 4px; gap: 3px; margin: 0; }
+      .bank-alloc-tabs button { font-size: 12.5px; font-weight: 595; min-height: 36px; padding: 4px 3px; line-height: 1.25; color: var(--ink-2); border-radius: 10px; }
+      .bank-alloc-tabs button[aria-pressed=true] { background: var(--surface); box-shadow: var(--sh-1); color: var(--rose-dark); font-weight: 730; }
+      .bank-alloc-tabs button span { font-size: 11px; padding-inline: 3px; }
+      .bank-alloc-search { margin: 0; }
+      .bank-alloc-search--first { position: relative; }
+      .bank-alloc-search--first app-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+      .bank-alloc-search--first input.input { padding-left: 37px; border-radius: 12px; min-height: 42px; }
+      .fin-alloc .fin-choice { gap: 4px; margin: 0; }
+      .fin-alloc .fin-choice__chip { flex: auto; padding-inline: 6px; font-size: 12px; line-height: 1.25; }
+      .fin-alloc .fin-choice__chip[aria-pressed=true] { background: var(--rose-soft); color: var(--rose-dark); border-color: var(--rose-line); }
+      .bank-alloc-results { display: flex; justify-content: space-between; align-items: baseline; color: var(--ink-2); font-size: 12.5px; }
+      .bank-alloc-results strong { font-weight: 640; }
+      .bank-alloc-list { margin: 0; scrollbar-width: thin; }
+      .bank-alloc-document { padding: 11px 12px; gap: 10px; }
+      .bank-alloc-document__identity, .bank-alloc-document__amount { gap: 2px; }
+      .bank-alloc-document__identity b { font-size: 14px; }
+      .bank-alloc-document__amount b { font-size: 15px; }
+      .bank-alloc-document small { font-size: 12px; }
+      .bank-alloc-preview { margin-top: 0; padding: 12px; background: var(--surface); }
+      .bank-alloc-preview__title h3 { overflow-wrap: anywhere; }
+      .bank-alloc-preview__title > button { flex: none; }
+      .bank-alloc-preview .bank-alloc-amounts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr)); gap: 8px 14px; }
+      .bank-alloc-amounts > div { align-items: baseline; gap: 6px; flex-wrap: wrap; }
+      .bank-alloc-preview p, .fin-hint { line-height: 1.4; }
+      .bank-alloc-create { margin: 0; }
+      .fin-txd__foot { gap: 8px; justify-content: flex-end; }
+    }
+    .fin-txd__foot .wk-btn { font-size: 14px; }
+    .fin-txd__foot .wk-btn--primary { flex: 1; }
+    .fin-txd__foot .fin-txd__reason { color: var(--ink-2); font-size: 13px; }
+    .fin-txd--phone .tx-caption { min-height: 34px; padding-right: 36px; }
+    .fin-txd--phone .bank-alloc-list, .fin-txd--duo .bank-alloc-list { max-height: none; overflow: visible; }
+    @media (hover: hover) {
+      .tx-tools button:enabled:hover, .fin-txd .bank-alloc-document:enabled:hover { background: var(--rose-soft); }
+    }
+    @media (hover: none), (max-width: 680px) {
+      .fin-txd .tx-tools button { flex-direction: column; min-height: 48px; gap: 4px; font-size: 11.5px; }
+      .fin-txd .bank-alloc-tabs button { min-height: 42px; }
+      .fin-txd .fin-alloc .fin-choice__chip { min-height: 38px; }
+      .fin-txd__foot .wk-btn { min-height: 44px; }
+      .fin-acct:has(.fin-acct__fill) .fin-acct__tools > button { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      .fin-txd .tx-tools button, .fin-txd .bank-alloc-tabs button, .fin-txd .bank-alloc-document, .fin-txrow__open { transition: background-color .15s, color .15s, box-shadow .15s; }
+      .fin-txd .bank-alloc-preview, .tx-mail, .fin-txd .bank-alloc-results, .fin-bank-aside { animation: tx-reveal .18s ease-out; }
+      @keyframes tx-reveal { from { opacity: .4; } }
+    }
+  }
+
+  /* Both panes stay active on the open Duo. The list owns the document
+     scroll and the inspector scrolls independently inside the safe area. */
+  :root[data-duo-open='side']:not([data-host]) .shell #finance-workspace {
+    --bank-edge: calc(var(--safe-r) + var(--bank-nav, 78px));
+    --bank-usable: calc(100vw - var(--bank-edge) - var(--safe-l));
+    --bank-start: clamp(305px, calc(var(--bank-usable) * .425), calc(var(--bank-usable) - 370px));
+    @media (horizontal-viewport-segments: 2) {
+      --bank-start: calc(env(viewport-segment-right 0 0) - var(--safe-l));
+    }
+    .fin-ios.fin-bank-list {
+      width: var(--bank-start); min-width: 0; max-width: var(--bank-start); margin-left: 0; margin-right: auto;
+      --ios-inset: 10px;
+      .ios-nav { grid-template-columns: auto minmax(0, 1fr) auto; }
+      .ios-nav > :first-child { min-width: 0; }
+      .fin-ios-banner { width: calc(100% - 20px); margin-inline: 10px; }
+      app-bank-movement-panel, .fin-tx-filters { display: block; min-width: 0; }
+      .ios-chips { flex-wrap: wrap; gap: 5px; }
+      .ios-chip { padding-inline: 9px; }
+      .fin-txrow__open[aria-current=true] { background: var(--rose-soft); box-shadow: inset 4px 0 var(--rose-dark); }
+      .fin-txrow__title { font-size: 14px; }
+      .fin-txrow__amount { font-size: 14px; }
+      .fin-txrow__sub { font-size: 12px; }
+      .ios-section { min-width: 0; }
+    }
+    .fin-bank-aside {
+      position: fixed; z-index: 20; left: calc(var(--safe-l) + var(--bank-start) + 4px); top: calc(var(--safe-t) + 8px);
+      right: calc(var(--bank-edge) + 8px); bottom: max(10px, var(--safe-b)); border-radius: 19px; border: 1px solid var(--line);
+      background: var(--surface); overflow: auto; overscroll-behavior: contain; scroll-padding-block: 60px 110px; scrollbar-width: thin;
+      .fin-txd__head, .fin-txd__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; position: sticky; z-index: 4; background: var(--surface); }
+      .fin-txd__head { top: 0; border-bottom: 1px solid var(--line); padding: 2px 12px; }
+      .fin-txd__head button { min-width: 44px; min-height: 44px; }
+      .fin-txd__foot { bottom: 0; padding: 10px 12px; border-top: 1px solid var(--line); margin-top: auto; }
+      .fin-txd .wk-section { padding: 13px; }
+      .fin-txd .fin-txd__hero { padding: 10px 14px; }
+      .tx-tools { padding-block: 6px; }
+      .tx-tools button { flex-direction: row; font-size: 12px; min-height: 42px; }
+      .fin-txd .fin-choice { flex-wrap: wrap; }
+    }
+    .ios-tabbar { max-height: calc(100dvh - var(--duo-tools-top) - max(var(--safe-b), 12px) - 10px); }
+  }
+  :root[data-duo-open='side'][data-side-strip='right'] .shell #finance-workspace { --bank-nav: 0px; }
+}

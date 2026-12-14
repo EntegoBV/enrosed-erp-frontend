@@ -16,11 +16,11 @@ import type { PhoneTab } from './purchase-phone-model';
  *
  * Deep links: ?section=payments is partner financing (money in),
  * ?section=ledger the payments to suppliers and forwarders (money out),
- * ?section=payment-result the Nacalculatie (the desk's third main view, the
+ * ?section=payment-result the Nacalculatie (the desk's cost view, the
  * phone's Kosten tab; both roots carry id purchase-payment-result), and
  * ?section=pay&payee=…&due=… opens the payment sheet once the payments have
  * loaded, and ?section=credit the Tegoed noteren sheet. On the phone ?tab=
- * opens one of the view's and the editor's five tabs. ?apply=1 (the product
+ * opens one of the view's and the editor's six tabs. ?apply=1 (the product
  * page's 'Opnieuw toepassen ›') opens the Kostprijzen toepassen sheet once the
  * order is in; the phone's read view leaves that to the editor.
  *
@@ -33,7 +33,8 @@ import type { PhoneTab } from './purchase-phone-model';
   selector: 'app-purchase-screen',
   // Both phone routes share these rules, including the surrounding shell's dock.
   encapsulation: ViewEncapsulation.None,
-  styleUrls: ['../../../styles/_purchase-navigation.scss', '../../../styles/_purchase-closed.scss'],
+  styleUrls: ['../../../styles/purchase-nacalc.scss', '../../../styles/purchase-phone.scss',
+    '../../../styles/_purchase-navigation.scss', '../../../styles/_purchase-closed.scss', './purchase-dossier.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PurchaseDesk, PurchaseEditor, PurchaseView],
   template: `
@@ -57,7 +58,7 @@ export class PurchaseScreen {
   /** Quick pay: who gets paid and, for the supplier, which term. */
   readonly payee = input<string>();
   readonly due = input<string>();
-  /** The phone's open tab: overzicht (absent), producten, kosten, betalingen or dossier. */
+  /** The phone's open tab: overzicht (absent), producten, kosten, betalingen, partner or dossier. */
   readonly tab = input<string>();
   /** '1': open the Kostprijzen toepassen sheet once, then drop the param. */
   readonly apply = input<string>();
@@ -120,13 +121,13 @@ export class PurchaseScreen {
   }
 
   private openRequestedSection(): void {
-    const section = this.section();
-    const id = this.id();
     const desk = this.desk();
+    const section = this.section() || (desk && this.tab() === 'partner' ? 'partner' : undefined);
+    const id = this.id();
     const editor = this.editor();
     const viewer = this.viewer();
     const screen = desk ?? editor ?? viewer;
-    if (section !== 'payments' && section !== 'payment-result' && section !== 'ledger') {
+    if (section !== 'partner' && section !== 'payments' && section !== 'payment-result' && section !== 'ledger') {
       this.openedPaymentsFor = null;
       this.pendingPaymentsFocus = null;
       return;
@@ -140,19 +141,20 @@ export class PurchaseScreen {
     untracked(() => {
       if (desk) {
         if (section === 'payment-result') {
-          // The nacalculatie is the desk's third main view; the rail stays as it was.
+          // The nacalculatie is the desk's cost view; the rail stays as it was.
           desk.mainView.set('nacalc');
-        } else if (section === 'payments' && desk.hasPartnerTab()) {
-          // Every financing link means the partner's money coming in: the Partner panel, a drawer below a 1140px host (B3).
-          desk.showRail('partner', false);
+        } else if (section === 'payments' || section === 'partner') {
+          desk.switchView('partner');
         } else {
           desk.mainView.set('payments');
         }
       } else if (editor) {
-        if (section === 'payment-result') editor.jumpToSection('purchase-costs-section', 'costs', false);
-        else editor.jumpToSection('purchase-payments-section', undefined, false);
-      } else {
-        viewer?.workspaceSection.set(section === 'payment-result' ? 'purchase-costs-section' : 'purchase-payments-section');
+        editor.jumpToSection(section === 'payment-result' ? 'purchase-result-section'
+          : section === 'payments' || section === 'partner' ? 'purchase-partner-section' : 'purchase-payments-section', undefined, false);
+      } else if (viewer) {
+        if (section === 'payment-result') viewer.costMode.set('actual');
+        viewer.workspaceSection.set(section === 'payment-result' ? 'purchase-result-section'
+          : section === 'payments' || section === 'partner' ? 'purchase-partner-section' : 'purchase-payments-section');
       }
     });
   }
@@ -168,17 +170,26 @@ export class PurchaseScreen {
       return;
     }
     if (pending.section === 'payment-result' || pending.section === 'ledger') {
+      const desk = this.desk();
+      if (desk) {
+        this.pendingPaymentsFocus = null;
+        desk.focusWorkTab();
+        return;
+      }
       const target = document.getElementById(pending.section === 'ledger' ? 'purchase-payments-section' : 'purchase-payment-result');
       if (!target) return;
       this.pendingPaymentsFocus = null;
-      target.scrollIntoView({ behavior: 'instant', block: 'start' });
-      target.focus({ preventScroll: true });
+      const control = pending.section === 'payment-result'
+        ? target.closest('.mpo-pane')?.querySelector<HTMLElement>('.po-cost-views [aria-selected=true]')
+        : document.querySelector<HTMLElement>('.mpo-tabs [aria-selected=true]');
+      (pending.section === 'payment-result' ? control ?? target : target).scrollIntoView({ behavior: 'instant', block: 'start' });
+      (control ?? target).focus({ preventScroll: true });
       return;
     }
     const terms = document.getElementById('purchase-advance-invoices');
     const target = terms ?? document.getElementById('purchase-partner-payments')
-      ?? document.getElementById('purchase-payments-section');
-    if (!target) return;
+      ?? document.getElementById('purchase-partner-section');
+    if (!target || !target.getClientRects().length) return;
     if (terms) this.pendingPaymentsFocus = null;
     else if (pending.fallback) return;
     else pending.fallback = target;
@@ -386,13 +397,26 @@ export class PurchaseScreen {
   }
 
   /** The open editor owns the unsaved-changes verdict; a plain view has none. */
+  workspaceRecord() {
+    const order = this.desk()?.view()?.order;
+    return order?.id ? { link: '/purchasing/' + order.id, label: order.alias?.trim() || order.number } : null;
+  }
+
   canSuspend(): boolean {
     const desk = this.desk();
-    return !!desk?.view() && !desk.dirty() && !desk.saving() && !desk.loadError();
+    return !!desk?.view() && !desk.dirty() && !desk.partnerPanel()?.hasDraft() && !desk.saving() && !desk.loadError();
   }
 
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor();
-    return open ? open.canDeactivate() : true;
+    const partner = (open ?? this.viewer())?.partnerPanel();
+    if (partner?.saving()) return false;
+    const leave = () => open ? open.canDeactivate() : true;
+    if (!partner?.hasDraft()) return leave();
+    return new Promise<boolean>((resolve) => this.ui.confirm({
+      title: 'Partnerwijzigingen verlaten?',
+      message: 'De open partnerafspraak of termijnverdeling is nog niet bewaard.',
+      confirmLabel: 'Wijzigingen wegdoen', danger: true,
+    }, () => resolve(leave()), undefined, () => resolve(false)));
   }
 }

@@ -16,7 +16,6 @@ import { quoteLinesOf } from './purchase-editor';
 import { PurchaseQuoteSheet } from './purchase-quote-sheet';
 import { PurchasePartnerSheet } from './purchase-partner-sheet';
 import { PurchasePartnerPanel } from './purchase-partner-panel';
-import { PurchasePartnerPayments } from './purchase-partner-payments';
 import { PurchasePaymentOverview } from './purchase-payment-overview';
 import { orderTransactions } from './purchase-bank-transactions';
 import { PurchaseNacalcFooter } from './purchase-nacalc-footer';
@@ -68,7 +67,6 @@ import { HybridActions } from '../../shared/hybrid-actions';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import type { HostAction } from '../../core/platform/host';
 import { menuRows } from '../../shared/host-page';
-import { PurchaseNacalcGlance } from './purchase-nacalc-glance';
 import { PurchaseStepConfirmSheet } from './purchase-step-confirm-sheet';
 import { PurchaseStepHandoff } from './purchase-step-handoff';
 import { costsStale, staleNotice } from './purchase-apply-costs';
@@ -80,7 +78,7 @@ import { PurchaseBatchesCard } from './purchase-batches-card';
 import { lineVersionText } from './purchase-supplier-version';
 import {
   STEP_SYMBOL, costsAppliedFor, costsSupersededCount, countWords, landedTile, lineCount, nextStepCard, parseTab, paymentTile, paymentsDot, productsDot, progressSteps, readNextStep, stepLabel,
-  replaceTabInUrl, rootSectionOf, statusTone, stepConfirm, tabOfSection, tabParam, tabSegments, type AskedStep, type PhoneStep, type PhoneTab,
+  replaceTabInUrl, rootSectionOf, statusTone, stepConfirm, tabOfSection, tabParam, tabSegments, PURCHASE_COST_VIEWS, type AskedStep, type PhoneStep, type PhoneTab,
 } from './purchase-phone-model';
 import { PurchaseNavigation } from './purchase-navigation';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
@@ -99,9 +97,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
 @Component({
   selector: 'app-purchase-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
+  imports: [PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
             EurPipe, EurUpPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
-            IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, HybridActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
+            IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, HybridActions, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation [purchaseWorkspace]="splitView()" #navigation="purchaseNavigation" class="mpo-phone mpo-phone--view">
@@ -248,6 +246,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             @if (splitView() && (activeTab() === 'overzicht' || activeTab() === 'producten')) {
               <ng-container [ngTemplateOutlet]="cargoSummary" />
             }
+            @if (activeTab() === 'partner' && partnerPanel()?.inSummary()) {
+              <div class="mpo-agreement"><ng-container [ngTemplateOutlet]="partnerPanel()?.agreement() ?? null" /></div>
+            }
             @if (navigation.split() && activeTab() === 'dossier') {
               <ng-container [ngTemplateOutlet]="journal" />
             }
@@ -266,7 +267,14 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             @if (data.attention?.length) {
               <div class="ios-banner mpo-attention" role="status">
                 <span class="mpo-attention__count" aria-hidden="true">{{ data.attention!.length }}</span>
-                <span class="mpo-attention__body"><b>Actie vereist</b>@for (item of data.attention; track item) { <span>{{ item }}</span> }</span>
+                <div class="mpo-attention__body">
+                  <b>Actie vereist</b><span>{{ data.attention![0] }}</span>
+                  @if (data.attention!.length > 1) {
+                    <details><summary>Alle aandachtspunten ({{ data.attention!.length }})</summary>
+                      @for (item of data.attention!.slice(1); track $index) { <span>{{ item }}</span> }
+                    </details>
+                  }
+                </div>
               </div>
             }
 
@@ -309,7 +317,9 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
               }
             }
 
-            <app-purchase-nacalc-glance [nacalc]="nacalc()" [state]="paymentState()" (open)="scrollToCard('purchase-result-section', 'purchase-costs-section')" />
+            <button type="button" class="po-jump" (click)="scrollToCard('purchase-result-section', 'purchase-costs-section')">
+              <app-icon name="analytics" [size]="17" /> Nacalculatie <span>Afspraak en eindkost</span><app-icon name="chevron-right" [size]="15" />
+            </button>
 
             <section class="ios-section" id="purchase-actions-section" tabindex="-1" aria-labelledby="mpo-actions-title">
               <div class="ios-section__head"><h2 id="mpo-actions-title">{{ inlineStep ? 'Orderacties' : 'Volgende stap' }}</h2></div>
@@ -411,9 +421,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
               </div>
             </section>
 
-            <div class="mpo-partner">
-              <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLinesOf(data).length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="scrollToCard('purchase-partner-section', 'purchase-payments-section')" (unlink)="unlinkPartnerDoc($event)" />
-            </div>
+
           </section>
 
           <!-- ===== Producten ===== -->
@@ -544,21 +552,22 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
 
           <!-- ===== Kosten ===== -->
           <section class="mpo-pane" id="mpo-pane-kosten" role="tabpanel" aria-label="Kosten" [hidden]="activeTab() !== 'kosten'">
-            <!-- Once ordered, the Nacalculatie opens the tab and the calculation follows it; a concept keeps the calculation first. -->
+            <app-segmented class="po-cost-views" label="Kosten bekijken" variant="ios"
+                           [options]="costViews" [value]="costMode()" (changed)="costMode.set($event)" />
             <div id="purchase-costs-section" class="mpo-costs" tabindex="-1" aria-label="Kosten">
-              @if (data.order.status === 'CONCEPT') { <ng-container [ngTemplateOutlet]="calcBlock" /> }
-              <!-- Nacalculatie: what the container really cost, complete and never collapsed. Recording and settling happen in the editor. -->
-              <section class="mpo-result mpo-host" id="purchase-result-section" tabindex="-1" aria-label="Nacalculatie">
+              @if (costMode() === 'plan') { <ng-container [ngTemplateOutlet]="calcBlock" /> }
+              <!-- Nacalculatie: the selected cost view. Recording and settling happen in the editor. -->
+              <section [hidden]="costMode() !== 'actual'" class="mpo-result mpo-host" id="purchase-result-section" tabindex="-1" aria-label="Nacalculatie">
                 <app-purchase-nacalc-overview mode="read" [footer]="false" [view]="data" [ledger]="paymentLedger()" [nacalc]="nacalc()" [partner]="partnerFinancing()"
                   [state]="paymentState()" [error]="paymentsError()" [orderId]="data.order.id"
                   (openPayee)="kostenPayee.set($event)" (pay)="recordPayment($event)" (settle)="settleInEditor()"
                   (openPayments)="scrollToCard('purchase-payments-section', 'purchase-payments-section')"
-                  (openPartner)="scrollToCard('purchase-partner-section', 'purchase-payments-section')"
+                  (openPartner)="scrollToCard('purchase-partner-section', 'purchase-partner-section')"
                   (openReports)="scrollToCard('purchase-reports-section', 'purchase-files-section')"
                   (applyCosts)="openStep('KOSTPRIJZEN')"
                   (refresh)="reloadPayments()" (refreshPartner)="loadPartnerFinancing()" (credit)="noteCreditInEditor()" />
               </section>
-              @if (data.order.status !== 'CONCEPT') { <ng-container [ngTemplateOutlet]="calcBlock" /> }
+
               <ng-template #calcBlock>
                 <div id="purchase-calc-section" tabindex="-1" aria-labelledby="mpo-costs-title">
                   @if (data.order.status === 'CONCEPT') {
@@ -640,7 +649,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 </div>
               </ng-template>
               <!-- The Nacalculatie's ways out close the tab, after the calculation, so they never split it in two. -->
-              @if (nacalc()) {
+              @if (costMode() === 'actual' && nacalc()) {
                 <app-purchase-nacalc-footer class="mpo-costs__foot" [orderId]="data.order.id" [orderNumber]="data.order.number"
                   (openPayments)="scrollToCard('purchase-payments-section', 'purchase-payments-section')" />
               }
@@ -653,17 +662,21 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                  and the bijkomende kosten of paying. Recording opens the editor. -->
             <section class="mpo-host purchase-payments-plain" id="purchase-payments-section" tabindex="-1" aria-label="Betalingen">
               <app-purchase-payment-overview mode="read" [ledger]="paymentLedger()" [state]="paymentState()" [error]="paymentsError()"
-                [planLabel]="planLabel()" [supplierName]="supplierName()" [nacalc]="nacalcSummary()" [bankLineLabel]="bankLineLabel"
+                [planLabel]="planLabel()" [supplierName]="supplierName()" [bankLineLabel]="bankLineLabel"
                 (add)="recordPayment($event)" (download)="downloadDocument($event)" (invoiceFile)="openDocumentFile($event)" (refresh)="reloadPayments()" (openEditor)="editPayments()"
-                (openCosts)="scrollToCard('purchase-result-section', 'purchase-costs-section')"
+
                 [transactions]="orderTransactions()" (linkBank)="linkTransaction()" (openTransaction)="openBankLine($event)" />
             </section>
-            <!-- Money in: a partner who co-finances the container. -->
-            @if (data.order.partnerCustomerId != null) {
-              <section class="mpo-host" id="purchase-partner-section" tabindex="-1" aria-label="Partnerfinanciering">
-                <app-purchase-partner-payments (quote)="quoteOpen.set(true)" (changed)="reloadPartnerDocs()" (creditNote)="creditNoteOpen.set(true)" [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" />
-              </section>
-            }
+          </section>
+
+          <section class="mpo-pane" id="mpo-pane-partner" role="tabpanel" aria-label="Partner" [hidden]="activeTab() !== 'partner'">
+            <section id="purchase-partner-section" class="mpo-host" tabindex="-1" aria-label="Partnerafspraak en ontvangsten">
+              <app-purchase-partner-panel [side]="splitView()" [docsReady]="partnerDocsFor() === data.order.id" [active]="activeTab() === 'partner'" [order]="data.order" [docs]="partnerDocs()" [funding]="partnerFinancing()"
+                [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLinesOf(data).length > 0"
+                [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (changed)="reloadPartnerDocs()"
+                (creditNote)="creditNoteOpen.set(true)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)"
+                (auction)="auctionOpen.set(true)" (unlink)="unlinkPartnerDoc($event)" />
+            </section>
           </section>
 
           <!-- ===== Dossier ===== -->
@@ -854,7 +867,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
         <app-auction-settlement-sheet variant="ios" [lines]="auctionLines()" [customerId]="partnerDocs()[0]?.order?.customerId ?? data.order.partnerCustomerId ?? null" [customerName]="partnerCompany()"
                                       [purchaseOrderId]="data.order.id" [reference]="containerName(data.order)" [sourceId]="auctionSourceId()"
                                       [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
-                                      (funding)="scrollToCard('purchase-partner-section', 'purchase-payments-section')" (closed)="auctionOpen.set(false)" />
+                                      (funding)="scrollToCard('purchase-partner-section', 'purchase-partner-section')" (closed)="auctionOpen.set(false)" />
       }
       @if (creditNoteOpen()) {
         <app-sales-credit-note-sheet [purchaseOrderId]="data.order.id" (closed)="creditNoteOpen.set(false)" />
@@ -971,10 +984,12 @@ export class PurchaseView {
     this.location.back();
   }
 
-  /* ---- the five tabs ------------------------------------------------- */
+  /* ---- the six tabs ------------------------------------------------- */
 
   /** ?tab= from the route; Overzicht when absent. */
   readonly tab = input<string>();
+  readonly costViews = PURCHASE_COST_VIEWS;
+  readonly costMode = signal('plan');
   /** ?section= from the route (PurchaseScreen acts on it): a deep link's card wins over ?tab=. */
   readonly section = input<string>();
   readonly activeTab = computed<PhoneTab>(() => tabOfSection(this.workspaceSection()));
@@ -1099,6 +1114,9 @@ export class PurchaseView {
   /** The document request failed: proof coverage is unknown, not missing. */
   readonly documentsFailed = signal(false);
   /** Sales documents of a partner who co-orders this container at our landed cost. */
+  readonly partnerPanel = viewChild(PurchasePartnerPanel);
+  readonly partnerDocsFor = signal<number | null>(null);
+  private partnerDocsVersion = 0;
   readonly partnerDocs = signal<SalesOrderView[]>([]);
   readonly relatedSalesDocs = signal<SalesOrderView[]>([]);
   /** The partner behind those documents, by company name. */
@@ -1125,18 +1143,26 @@ export class PurchaseView {
   readonly auctionProfitShare = computed(() => this.partnerDocs()[0]?.order.partnerSharePct ?? this.view()?.order.partnerSharePct ?? this.partnerCustomer()?.partnerSharePct ?? 50);
 
   private async loadPartnerDocs(id: number): Promise<void> {
+    const version = ++this.partnerDocsVersion;
+    this.partnerDocsFor.set(null);
+    const stale = () => version !== this.partnerDocsVersion || Number(this.id()) !== id;
     try {
       const all = await this.sales.orders();
+      if (stale()) return;
+      this.partnerDocsFor.set(id);
       this.relatedSalesDocs.set(all.filter((view) => view.order.partnerPurchaseOrderId === id || view.order.sourcePurchaseOrderId === id));
       const deals = all.filter((view) => view.order.partnerPurchaseOrderId === id && view.order.purpose !== 'STANDARD');
       this.partnerDocs.set(deals);
       const customerId = deals[0]?.order.customerId;
       if (!customerId) { this.partnerCompany.set(''); this.partnerCustomer.set(null); return; }
       const customers = await this.sales.customers().catch(() => [] as Customer[]);
+      if (stale()) return;
       const customer = customers.find((row) => row.id === customerId) ?? null;
       this.partnerCustomer.set(customer);
       this.partnerCompany.set(customer?.company ?? '');
     } catch {
+      if (stale()) return;
+      this.partnerDocsFor.set(null);
       this.partnerDocs.set([]);
     }
   }
@@ -1147,6 +1173,7 @@ export class PurchaseView {
     void this.loadPartnerDocs(id);
     /* A linked document may have given the container its partner. */
     void this.sourcing.purchaseOrder(id).then((fresh) => {
+      if (id !== this.view()?.order.id) return;
       this.view.update((current) => current ? { ...current, order: { ...current.order,
         partnerCustomerId: fresh.order.partnerCustomerId ?? null, partnerCostPct: fresh.order.partnerCostPct ?? null, partnerSharePct: fresh.order.partnerSharePct ?? null } } : current);
       this.loadPartnerFinancing();
@@ -1444,6 +1471,7 @@ export class PurchaseView {
   /** Opens the tab a card lives on, then scrolls to it: a tab's root lands at the top under the stuck bar. */
   scrollToCard(elementId: string, nav: string): void {
     const tab = tabOfSection(nav);
+    if (tab === 'kosten') this.costMode.set(elementId === 'purchase-result-section' ? 'actual' : 'plan');
     this.selectTab(tab, { scroll: false });
     requestAnimationFrame(() => {
       const target = document.getElementById(elementId);
@@ -1568,6 +1596,7 @@ export class PurchaseView {
     this.stockBatches.set(null);
     this.loadError.set(null);
     this.workspaceSection.set(rootSectionOf(parseTab(this.tab())));
+    this.costMode.set(this.section() === 'payment-result' ? 'actual' : 'plan');
     this.lineSheet.set(null);
     this.stepOpen.set(null);
     this.openProductGroups.set(new Set());

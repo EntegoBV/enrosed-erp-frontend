@@ -48,7 +48,6 @@
     .mpo-summary__title { font-size: 22px; margin-top: 6px; }
     .mpo-more-icon, .mpo-more-label { display: none; }
     .mpo-attention__body { color: var(--ink); }
-    .mpo-glance .wk-pill:not([class*="tone-"]) { background: var(--surface-2); color: var(--ink-2); }
     .mpo-progress__label { font-size: clamp(10px, 2.8vw, 12px); letter-spacing: -.015em; }
     .mpo-progress__date { font-size: clamp(10px, 2.75vw, 11px); }
     .mpo-tile { padding: 12px; }
@@ -191,7 +190,6 @@
       .mpo-input:disabled { opacity: 1; color: var(--ink-2); -webkit-text-fill-color: currentColor; background: transparent; }
       .mpo-field-row:focus-within { background: color-mix(in srgb, var(--rose) 5%, var(--surface)); }
     }
-    .mpo-glance .wk-pill:not([class*="tone-"]) { background: var(--surface-2); color: var(--ink); }
     .mpo-savebar {
       padding-block: 6px calc(6px + var(--safe-b));
       &:has(.dock-fill) { padding-top: 25px; }
@@ -306,11 +304,9 @@
     .mpo-diary { padding: 0; margin: 0; border-radius: 0; box-shadow: none; }
     .mpo-panes { padding-bottom: calc(var(--safe-b) + 10px); }
     .mpo-pane .ios-figures > div { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
-    .mpo-pane .ios-figures strong, .mpo-glance :is(.ios-cell__title, .ios-cell__sub, .ios-cell__value, .mpo-glance__value) {
+    .mpo-pane .ios-figures strong {
       white-space: normal; overflow: visible; overflow-wrap: anywhere;
     }
-    .mpo-glance .ios-section__head { flex-wrap: wrap; gap: 5px; }
-    .mpo-glance .ios-cell__trail { min-width: 0; max-width: 59%; }
     .mpo-next .mpo-step-action {
       margin-top: 10px; min-height: 44px; height: auto; padding: 10px 15px;
       font-size: 14px; white-space: normal;

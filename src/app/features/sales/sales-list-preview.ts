@@ -115,6 +115,9 @@ import { isServiceTreatment } from './sales-vat-choice-state';
           @for (fact of detail().facts; track fact.label) {
             <div class="fact"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
           }
+          @if (order.partnerPurchaseOrderId) {
+            <a class="fact" [routerLink]="['/purchasing', order.partnerPurchaseOrderId]" [queryParams]="{ tab: 'partner' }">Partnerafspraak <app-icon name="chevron-right" [size]="15" /></a>
+          }
           @for (notice of detail().attention; track $index) { <p class="attention">{{ notice }}</p> }
         }
       }

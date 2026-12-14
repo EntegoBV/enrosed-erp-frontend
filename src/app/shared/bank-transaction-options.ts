@@ -29,11 +29,20 @@ export function bankAmountsMatch(bankAmount: number, recordedAmount: number): bo
 
 export type BankDirection = 'INCOMING' | 'OUTGOING' | 'ANY';
 export function bankTransactionAllocated(row: BankStatementLine): boolean {
-  return !!row.allocated || row.salesPaymentId != null;
+  return !!row.allocated || row.salesPaymentId != null || !!row.classification || row.ticaSettlementId != null;
 }
+// Keep formatters, never the counterparty or the original description.
+const bankDays = new Map<string, Intl.DateTimeFormat>();
+const searchAmount = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 2 });
 export function bankTransactionDay(row: BankStatementLine): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: row.timeZone || 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(row.bookedAt));
+    const zone = row.timeZone || 'Europe/Brussels';
+    let format = bankDays.get(zone);
+    if (!format) {
+      format = new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+      bankDays.set(zone, format);
+    }
+    const parts = format.formatToParts(new Date(row.bookedAt));
     const value = (key: string) => parts.find(part => part.type === key)?.value ?? '';
     return `${value('year')}-${value('month')}-${value('day')}`;
   } catch { return row.bookedAt.slice(0, 10); }
@@ -44,8 +53,9 @@ export function bankTransactionOptions(rows: readonly BankStatementLine[], direc
   return rows.filter(row => {
     if ((direction === 'INCOMING' && row.amountEur <= 0) || (direction === 'OUTGOING' && row.amountEur >= 0)) return false;
     if (exact && cents !== null && Math.abs(Math.round(Math.abs(row.amountEur) * 100) - cents) > BANK_MATCH_TOLERANCE_CENTS) return false;
+    if (!words.length) return true;
     const day = bankTransactionDay(row);
-    const text = [row.reference, row.counterparty, row.account, row.amountEur.toFixed(2), Math.abs(row.amountEur).toLocaleString('nl-BE', { minimumFractionDigits: 2 }), day, day.split('-').reverse().join('/'), row.source === 'ODOO' ? 'Odoo' : 'Handmatig', row.allocationLabel].join(' ').toLocaleLowerCase('nl-BE');
+    const text = [row.reference, row.counterparty, row.account, row.amountEur.toFixed(2), searchAmount.format(Math.abs(row.amountEur)), day, day.split('-').reverse().join('/'), row.source === 'ODOO' ? 'Odoo' : 'Handmatig', row.allocationLabel].join(' ').toLocaleLowerCase('nl-BE');
     return words.every(word => text.includes(word));
   }).sort((left, right) => Number(bankTransactionAllocated(left)) - Number(bankTransactionAllocated(right))
     || (cents === null ? 0 : Number(Math.round(Math.abs(right.amountEur) * 100) === cents) - Number(Math.round(Math.abs(left.amountEur) * 100) === cents))

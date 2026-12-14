@@ -1,0 +1,98 @@
+/* One overview per order. The main tabs own the outgoing ledger, partner
+   funding and actual costs. A secondary rail holds order settings. */
+@media screen {
+  app-purchase-screen {
+    .mpo-result[hidden], #purchase-costs-section[hidden], #purchase-summary-section[hidden], .pdk-partner[hidden] { display: none; }
+    .pbl--split { padding: 10px 14px 18px; }
+    .pbl--split .pbl__line { background: var(--surface-2); border-color: transparent; }
+    .po-fold { display: block; min-width: 0; overflow: clip; }
+    .po-fold > summary {
+      display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 12px 16px;
+      cursor: pointer; list-style: none; font-size: 13px; font-weight: 660; color: var(--ink);
+      &::-webkit-details-marker { display: none; }
+      &:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: -3px; border-radius: 12px; }
+      app-icon { flex: none; margin-left: auto; color: var(--rose-dark); }
+    }
+    .po-fold[open] > summary { border-bottom: 1px solid var(--line); }
+    .po-fold[open] > summary app-icon { transform: rotate(180deg); }
+    .po-fold__hint { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .po-fold__link { margin: 0 16px 12px; min-height: 36px; }
+    .pdk-partner-link {
+      display: inline-flex; gap: 5px; align-items: center; min-height: 28px;
+      border: 0; border-radius: 9px; padding: 3px 8px; background: var(--rose-soft); color: var(--rose-dark);
+      font-size: 12px; font-weight: 660; cursor: pointer;
+    }
+    .pdk-attn__list { flex: 1; min-width: 0; }
+    .pdk-attn__list summary { cursor: pointer; font-weight: 600; }
+    .pdk-attn__list ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.65; }
+    .pdk:not([data-work=products]) .pdk-head__top { padding-bottom: 13px; }
+    .pdk .pdk-bar__rail { background: var(--surface); padding: 3px; border-radius: 13px; border: 1px solid var(--line); }
+    .pdk .pdk-bar__rail button { padding-inline: 10px; }
+    .pdk .pdk-bar > app-segmented { max-width: 100%; }
+    .pdk .pdk-bar > app-segmented .wk-seg__opt { min-height: 34px; padding-inline: 13px; }
+    .pdk .pdk-bar > app-segmented, .pdk .pdk-rail__bar > app-segmented { height: auto; min-height: 40px; }
+    .pdk .pdk-rail__bar { min-height: 40px; }
+    .pdk .pdk-rail__bar .wk-seg__opt { padding-inline: 6px; font-size: 12px; }
+    .pdk .pdk-bar .wk-seg__opt, .pdk .pdk-rail__bar .wk-seg__opt { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+    .pdk .pdk-bar app-segmented::before { background: var(--action); box-shadow: none; }
+    .pdk .pdk-bar .wk-seg__opt[aria-selected=true] { color: #fff; }
+    .pdk .pdk-bar .wk-seg__opt[aria-selected=true] app-icon { color: inherit; }
+    .pdk .pdk-pane:has(.nc, .pw) { border-radius: 16px; }
+    .pdk .nc-strip, .pdk .pw-strip { background: color-mix(in srgb, var(--rose-soft) 26%, var(--surface)); }
+    .pdk .nc .nc-cell--grand .wk-strip__value { font-size: 24px; color: var(--rose-dark); }
+    .pdk .pw-content--clear { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .pdk .pw-content--clear .pw-side { position: static; grid-template-columns: minmax(0, 1fr); overflow: visible; max-height: none; }
+    .pdk .pw-section__head { flex-wrap: wrap; }
+    .mpo-phone .np-delta .np-chain { margin: 0; border-radius: 0; box-shadow: none; }
+    .mpo-phone .np-delta summary { font-size: 15px; }
+    .pdk .nc-meter { margin-top: 0; }
+    .pdk .pw-meter { margin-top: 0; }
+    .pdk .nc .wk-toolbar, .pdk .pw .wk-toolbar { border-radius: 16px 16px 0 0; }
+    .pdk .nc .wk-card__title, .pdk .pw .wk-card__title { letter-spacing: -.015em; }
+    .pdk .nc-side .wk-equation dd { overflow-wrap: anywhere; min-width: 0; }
+    .pdk .pdk-head:has(.pdk-attn__list[open]) .pdk-attn { align-items: flex-start; }
+    .mpo-phone .po-jump {
+      display: flex; align-items: center; gap: 8px; min-height: 48px; text-align: left;
+      margin: 0 var(--ios-inset, 16px) 16px; padding: 11px 12px; background: var(--surface);
+      color: var(--rose-dark); border: 1px solid var(--line); border-radius: 15px; font-size: 14px; font-weight: 660;
+      width: calc(100% - var(--ios-inset, 16px) * 2);
+      app-icon { flex: none; }
+      span { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 510; text-align: right; }
+    }
+    .mpo-phone .po-cost-views { margin: 0 var(--ios-inset, 16px) 14px; height: 50px; border-radius: 15px; background: var(--surface-2); }
+    .mpo-phone .po-cost-views::before { border-radius: 12px; }
+    .mpo-phone .po-cost-views button { min-height: 44px; gap: 7px; padding-inline: 4px; font-size: 13px; }
+    .mpo-phone #purchase-partner-section { padding-inline: var(--ios-inset, 14px); margin-bottom: 18px; }
+    .mpo-phone .mpo-agreement { container: agreement / inline-size; }
+    .mpo-phone .mpo-attention__body details summary { color: var(--warn); font-weight: 630; cursor: pointer; padding: 10px 0; }
+    .mpo-phone .mpo-attention__body details span { display: block; padding-block: 4px; }
+    .mpo-phone .mpo-pane-kosten { padding-top: 8px; }
+    .mpo-phone.mpo-side-tabs .mpo-tabs .ios-seg { height: min(320px, calc(48dvh - var(--order-rail-bottom) - var(--order-actions-space))); }
+    .mpo-phone .mpo-tabs [role=tab] { padding-inline: 1px; }
+    .mpo-phone .mpo-tabs .ios-seg__opt[aria-selected=true] { font-weight: 710; }
+  }
+  @media (max-width: 939px) {
+    app-purchase-screen .pdk .pdk-bar .wk-seg__opt { padding-inline: 9px; font-size: 12px; }
+    app-purchase-screen .pdk .pdk-bar__rail { margin-left: 0; }
+  }
+  @media (max-width: 830px) {
+    app-purchase-screen .pdk .pdk-bar .wk-seg__opt app-icon { display: none; }
+  }
+  @media (max-width: 475px) {
+    app-purchase-screen .mpo-phone:not(.mpo-side-tabs) .mpo-tabs {
+      padding-inline: 5px;
+      .ios-seg__opt { font-size: 10px; letter-spacing: -.03em; }
+    }
+  }
+  @media (max-width: 375px) {
+    app-purchase-screen .mpo-phone:not(.mpo-side-tabs) .mpo-tabs .ios-seg__opt { font-size: 9.5px; }
+    app-purchase-screen .mpo-phone .po-cost-views button { gap: 3px; font-size: 12px; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    app-purchase-screen {
+      .po-fold > summary app-icon { transition: transform .18s ease-out; }
+      .po-fold[open] > .wk-card__body, .mpo-pane:not([hidden]), .pdk-partner:not([hidden]) { animation: dossier-in .17s ease-out; }
+      @keyframes dossier-in { from { opacity: .48; } to { opacity: 1; } }
+    }
+  }
+}

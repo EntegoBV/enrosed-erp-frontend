@@ -220,7 +220,7 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
                 <div class="ios-swipe__row">
                   <!-- Two lines; no saldo (the day head and the detail have it) and no ⋯: the tap opens the detail, which holds every action. -->
                   <div class="fin-txrow" [class.is-flash]="state.flashLine() === row.id">
-                    <button class="fin-txrow__open" type="button" (click)="openLine(row)" [attr.aria-label]="titleOf(row) + ', ' + statusLabel(row) + ': openen'">
+                    <button class="fin-txrow__open" type="button" [attr.aria-current]="openLineId() === row.id ? 'true' : null" [disabled]="state.linking() !== null" (click)="openLine(row)" [attr.aria-label]="titleOf(row) + ', ' + statusLabel(row) + ': openen'">
                       <span class="fin-txrow__title">{{ titleOf(row) }}</span>
                       <strong class="fin-txrow__amount" [class.wk-amount--in]="row.amountEur > 0">{{ row.amountEur > 0 ? '+' : '−' }} {{ abs(row.amountEur) | eur }}</strong>
                       <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + phoneTone(row)">{{ statusLabel(row) }}</b> · {{ phoneSub(row) }}</span>
@@ -1187,6 +1187,10 @@ export class BankMovementPanel {
     return documents.length > 1 ? `${documents.length} gekoppelde documenten` : documents[0]?.label || 'Gekoppeld document bekijken';
   }
   /** A row opens its transaction (detail on the desk, sheet on the phone); it never jumps away. */
+  readonly openLineId = computed(() => {
+    const target = this.state.inspect();
+    return target?.kind === 'line' ? target.id : null;
+  });
   openLine(row: BankStatementLine): void {
     this.focusId.set(row.id);
     const anchor = this.compact() ? this.rowTop(row.id) : null;

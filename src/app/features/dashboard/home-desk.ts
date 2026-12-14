@@ -101,7 +101,7 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
         <div class="studio-home-column">
           <section class="wk-card home-todo" aria-labelledby="home-todo-title" [attr.aria-busy]="!data.tasksReady() || null">
             <header class="home-todo__head">
-              <h2 id="home-todo-title" class="home-desk__card-title">Te doen</h2>
+              <h2 id="home-todo-title" class="home-desk__card-title">Vandaag te doen</h2>
               @if (data.tasksReady()) { <span class="wk-pill home-todo__count" [attr.aria-label]="t.count + ' te doen'">{{ t.count }}</span> }
               <span #whyAnchor class="wk-popover-anchor home-todo__why">
                 <button class="wk-link" type="button" aria-haspopup="dialog" [attr.aria-expanded]="whyOpen()" (click)="whyOpen.set(!whyOpen())">
@@ -159,10 +159,12 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
             <!-- From 1280 px, on a short day: the first Ook nog rows fill the room beside Kas and Verkoop (critique B5).
                  The same rows as in Alle; never counted in the pill, never part of the cap of seven. -->
             @if (preview().length) {
-              <h3 class="home-todo__group"><b class="is-ooknog">Ook nog</b></h3>
-              <ul class="home-tasks">
-                @for (task of preview(); track task.key) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task, sheet: false }" /> }
-              </ul>
+              <details class="home-followup" [open]="t.count === 0">
+                <summary><app-icon name="chevron-down" [size]="15" />Later oppakken <b>{{ preview().length }}</b></summary>
+                <ul class="home-tasks">
+                  @for (task of preview(); track task.key) { <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task, sheet: false }" /> }
+                </ul>
+              </details>
             }
 
             @if (data.tasksReady() && t.total > t.top.length) {

@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Segmented, type SegmentOption } from '../../shared/segmented';
+import { Icon } from '../../shared/icon';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PartnerCreditProposal, PartnerFinancing, PartnerFinancingDocument, PurchaseOrder, SalesOrderView } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { SalesApi } from '../../core/api/sales-api';
@@ -9,34 +12,43 @@ import { SalesReceipts } from '../sales/sales-receipts';
 import { PartnerAdvanceSchedule } from './partner-advance-schedule';
 import { scheduleConceptNote } from './partner-advance-schedule-state';
 import { STATUS_LABEL } from '../sales/quote-status';
-import { creditNoteStatusLabel } from '../sales/sales-credit-note';
 import { pctLabel } from './purchase-nacalc-metrics';
+import { creditNoteStatusLabel } from '../sales/sales-credit-note';
 
 /** One receipt ledger, shown from the partner invoice and the container alike. */
 @Component({
   selector: 'app-purchase-partner-payments',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { id: 'purchase-partner-payments', tabindex: '-1' },
-  imports: [RouterLink, EurPipe, NumPipe, SalesReceipts, PartnerAdvanceSchedule],
+  imports: [Segmented, Icon, RouterLink, EurPipe, NumPipe, SalesReceipts, PartnerAdvanceSchedule],
   template: `
     @if (order().partnerCustomerId != null) {
       <section class="partner-money" aria-label="Partnerfinanciering en ontvangsten">
-        <header class="partner-money__head"><div><span class="eyebrow">Partnerfinanciering · inkomend</span><h3>{{ summary()?.partnerName || 'Samen inkopen' }}</h3></div><button class="btn btn--sm" type="button" [disabled]="loading()" (click)="load()">Vernieuwen</button></header>
         @if (error()) { <p class="partner-money__error" role="alert">{{ error() }}</p> }
+        @if (funding() === 'error') {
+          <div class="partner-money__error" role="alert">Partnerbedragen konden niet worden geladen.
+            <button type="button" class="wk-link" (click)="refresh()">Opnieuw laden</button>
+          </div>
+        }
         @if (summary(); as summary) {
-          <section class="money-section" aria-label="Financieringsafspraak">
-            <h4><span class="step">1</span> Financieringsafspraak</h4>
-            <div class="agreement-grid">
-              <div><small>Partner financiert</small><strong>{{ pctLabel(summary.costPct) }}</strong><b>{{ summary.committedAdvanceEur | eur }}</b><span>{{ summary.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'van het inkooptotaal incl. aparte kosten, excl. btw' : summary.financingBasis === 'EXTERNAL_FORECAST' ? 'volgens de opgeslagen historische externe kostenbasis, excl. btw' : 'volgens de opgeslagen financieringsafspraak, excl. btw' }}</span></div>
-              <div><small>Veilingresultaat voor ENROSED</small><strong>{{ pctLabel(summary.profitSharePct) }}</strong><b>{{ pctLabel(100 - summary.profitSharePct) }} voor de partner</b><span>Verdeling van winst of verlies na de veiling</span></div>
-            </div>
-            <p class="partner-money__hint">De partner stort aan ENROSED. Zijn financieringsaandeel en de verdeling van het veilingresultaat zijn twee afzonderlijke afspraken.</p>
-          </section>
+          <app-segmented variant="ios" class="partner-steps ios-seg--stacked" semantics="tabs"
+                         label="Partnerdossier" [options]="sections()" [value]="part()" controls="partner-part"
+                         (changed)="part.set($event)" />
+          <div id="partner-part" role="tabpanel" [attr.aria-label]="sectionLabel()">
+          <div [hidden]="part() !== 'terms'" class="partner-stage">
+            <app-partner-advance-schedule [purchaseOrderId]="order().id" [documents]="docs()" (saved)="refresh()" (invoiceCreated)="created($event)" (openInvoice)="open($event)" />
+            @if (!plan()?.editing() && !plan()?.schedule()?.invoicingBlocked && summary.committedAdvanceEur > 0) {
+              <div class="fund-option">
+                <button type="button" class="btn btn--sm" [disabled]="!canQuote() || loading() || !!plan()?.busy()" (click)="quote.emit()">
+                  <app-icon name="document" [size]="16" /> Conceptfacturen voorbereiden
+                </button>
+                <span>{{ canQuote() ? 'Controleer de verdeling en maak de concepten samen. Uitgeven doe je per factuur.' : 'Bereken eerst de kostprijzen van de producten.' }}</span>
+              </div>
+            }
+          </div>
 
-          <app-partner-advance-schedule [purchaseOrderId]="order().id" [documents]="docs()" (saved)="refresh()" (invoiceCreated)="created($event)" (openInvoice)="open($event)" (quote)="quote.emit()" />
-
-          <section class="money-section" aria-label="Ontvangsten van de partner">
-            <h4><span class="step">3</span> Ontvangsten &amp; afrekening</h4>
+          <section class="money-section partner-stage" [hidden]="part() !== 'receipts'" aria-label="Ontvangsten van de partner">
+            <h4>Ontvangsten van de partner</h4>
             <div class="partner-money__kpis">
               <div class="received"><small>Voorschotten ontvangen</small><b>{{ summary.receivedAdvanceEur | eur }}</b>@if ((summary.creditNotesEur ?? 0) > 0) { <span class="kpi-sub">Voorschotten gefinancierd {{ summary.invoicedAdvanceEur | eur }} excl. btw na creditnota</span> }</div>
               <div><small>Voorschotten nog open</small><b>{{ summary.openAdvanceEur | eur }}</b></div>
@@ -66,30 +78,65 @@ import { pctLabel } from './purchase-nacalc-metrics';
             @if (invoices().length) {
               <label class="invoice-picker"><span>Betaling bij een factuur noteren</span><select class="select" [disabled]="opening()" [value]="invoiceSelection() || ''" (change)="selectInvoice($any($event.target).value)"><option value="">Kies een factuur…</option>@for (doc of invoices(); track doc.id) { <option [value]="doc.id">{{ doc.number }} · {{ statusLabel[doc.status] }} · {{ doc.invoiceTotalEur | eur }}</option> }</select></label>
               <p class="partner-money__hint">Noteer het ontvangen bedrag met datum en tijdstip. De factuur moet daarvoor uitgegeven zijn.</p>
-            } @else { <p class="money-empty">Er zijn nog geen facturen om betalingen bij te noteren. Maak eerst een voorschotfactuur bij een termijn hierboven.</p> }
+            } @else { <p class="money-empty">Nog geen factuur voor een ontvangst. <button class="wk-link" type="button" (click)="part.set('terms')">Naar termijnen ›</button></p> }
             @if (opening()) { <p class="partner-money__hint" role="status">Factuurbetalingen laden…</p> }
             @if (selected(); as selectedDoc) { <div class="partner-money__selected" #selectedInvoice tabindex="-1"><header><div><small>Betalingen bij factuur</small><b>{{ selectedDoc.order.number }}</b></div><button class="btn btn--sm" type="button" (click)="closeInvoice()">Sluiten</button></header><app-sales-receipts [view]="selectedDoc" (changed)="received($event)" /></div> }
+            <div class="partner-money__details">
+            @if (summary.payments.length) {
+              <details><summary>Betaalhistorie <span>{{ summary.payments.length }}</span></summary><div class="partner-money__trail">@for (payment of summary.payments; track payment.id) { <a [routerLink]="['/sales', payment.salesOrderId]"><b>{{ (payment.amountEur < 0 ? -payment.amountEur : payment.amountEur) | eur }} {{ payment.offsetPaymentId != null ? 'verrekend' : payment.amountEur < 0 ? 'terugbetaald' : 'ontvangen' }}</b><span>{{ payment.orderNumber }} · {{ stamp(payment.receivedAt, payment.timeZone) }}</span><small>{{ payment.reference || 'Geen referentie' }}@if (payment.legacy) { · historische ontvangst }</small></a> }</div></details>
+            }
+            </div>
           </section>
-
-          <div class="partner-money__details">
-            <details><summary>Alle offertes &amp; facturen <span>{{ summary.documents.length }}</span></summary>
+          <section [hidden]="part() !== 'settlement'" class="money-section partner-stage">
+            <h4>Veilingafrekening</h4>
+            @if (summary.settlementComplete) {
+              <p>De slotafrekening is gemaakt.</p>
+            } @else {
+              <p class="partner-money__hint">Na de veiling verreken je de voorschotten en de werkelijke kosten met de opbrengst. Kies een deelafrekening of sluit de container af.</p>
+            }
+            <dl class="fund-balance">
+              <div><dt>Ontvangen op afrekeningen</dt><dd>{{ summary.receivedSettlementEur | eur }}</dd></div>
+              <div><dt>Nog te ontvangen</dt><dd>{{ summary.openSettlementEur | eur }}</dd></div>
+              <div><dt>Resultaat ENROSED <small>excl. btw</small></dt><dd>{{ summary.recognizedProfitEur | eur }}</dd></div>
+            </dl>
+            @if (summary.settlementInvoiceId; as settlement) {
+              <a class="wk-link" [routerLink]="['/sales', settlement]">{{ summary.settlementInvoiceNumber || 'Afrekening bekijken' }} ›</a>
+            }
+            @if (canAuction() && !summary.settlementComplete) {
+              <button type="button" class="btn btn--primary" (click)="auction.emit()">Afrekening voorbereiden</button>
+            } @else if (!summary.settlementComplete) {
+              <p class="partner-money__hint">Er zijn nog geen berekende productregels voor de afrekening.</p>
+            }
+            <div class="partner-money__details">
+            <details class="partner-money__costs"><summary>Kostprijs &amp; gerealiseerd resultaat</summary><dl><div><dt>{{ summary.costFinalized ? 'Externe containerkost' : 'Verwachte externe containerkost' }}</dt><dd>{{ summary.forecastExternalEur | eur }}</dd></div>@if (advanceBasisEur() != null) { <div><dt>Actueel inkooptotaal incl. aparte kosten</dt><dd>{{ advanceBasisEur() | eur }}</dd></div> }@if (summary.financingBasisEur != null) { <div><dt>{{ summary.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'Opgeslagen inkoopbasis incl. aparte kosten' : 'Opgeslagen financieringsbasis' }}</dt><dd>{{ summary.financingBasisEur | eur }}</dd></div> }<div><dt>Afgesproken financiering</dt><dd>{{ summary.committedAdvanceEur | eur }}</dd></div><div><dt>Uitgereikte voorschotfacturen</dt><dd>{{ summary.invoicedAdvanceEur | eur }}</dd></div><div><dt>Afrekeningen na voorschotten</dt><dd>{{ summary.settlementEur | eur }}</dd></div></dl><p class="partner-money__hint">Deze bedragen zijn excl. btw. Voorschotten zijn financiering; resultaat wordt vastgelegd bij elke uitgegeven veilingafrekening.</p></details>
+            </div>
+          </section>
+          <section [hidden]="part() !== 'documents'" class="money-section partner-stage">
+            <header><h4>Documenten van deze partner</h4>
+              <button type="button" class="btn btn--sm" (click)="link.emit()"><app-icon name="link" [size]="15" /> Factuur koppelen</button>
+            </header>
               <div class="partner-money__docs">@for (doc of summary.documents; track doc.id) {
                 @if (doc.docType === 'CREDITNOTA') {
                   <article class="is-credit"><div><a [routerLink]="['/sales', doc.id]">{{ doc.number }}</a><small>Creditnota op {{ creditedNumber(doc, summary) }} · {{ creditStatus(doc) }}</small><b>− {{ absEur(doc.invoiceTotalEur) | eur }} <small>incl. btw</small></b>@if (doc.status !== 'CONCEPT') { <small>{{ offsetOf(doc) | eur }} verrekend · {{ doc.creditEur | eur }} tegoed</small> } @else { <small>Concept · nog niet uitgereikt</small> }</div><a class="btn btn--sm" [routerLink]="['/sales', doc.id]">Tegoed afhandelen</a></article>
                 } @else {
                 <article><div><a [routerLink]="['/sales', doc.id]">{{ doc.number }}</a><small>{{ doc.purpose === 'PARTNER_SETTLEMENT' ? 'Veilingafrekening' : doc.docType === 'FACTUUR' ? 'Voorschotfactuur' : 'Voorschotofferte' }} · {{ statusLabel[doc.status] }}</small>@if (doc.docType === 'FACTUUR') { <b>{{ doc.invoiceTotalEur | eur }} <small>incl. btw</small></b> } @else { <small>Betaalafspraken · afrekening volgt later</small> }@if (doc.docType === 'FACTUUR') { @if (doc.status === 'CONCEPT') { <small>{{ conceptNote(doc) }}</small> } @else { <small>{{ doc.receivedEur | eur }} netto ontvangen · {{ doc.remainingEur | eur }} open</small> } }@if (doc.creditEur > 0) { <small>{{ doc.creditEur | eur }} credit</small> }</div>@if (doc.docType === 'FACTUUR') { <button class="btn btn--sm" type="button" [disabled]="opening()" (click)="open(doc.id)">Betalingen bekijken</button> }</article>
                 }
+                @if (documentFor(doc.id); as linked) {
+                  <button class="partner-unlink" type="button" [attr.aria-label]="'Koppeling met ' + doc.number + ' verwijderen'" (click)="unlink.emit(linked)">Koppeling verwijderen</button>
+                }
               } @empty { <p class="partner-money__hint">Nog geen partnerdocumenten gekoppeld.</p> }</div>
-            </details>
-            @if (summary.payments.length) {
-              <details><summary>Betaalhistorie <span>{{ summary.payments.length }}</span></summary><div class="partner-money__trail">@for (payment of summary.payments; track payment.id) { <a [routerLink]="['/sales', payment.salesOrderId]"><b>{{ (payment.amountEur < 0 ? -payment.amountEur : payment.amountEur) | eur }} {{ payment.offsetPaymentId != null ? 'verrekend' : payment.amountEur < 0 ? 'terugbetaald' : 'ontvangen' }}</b><span>{{ payment.orderNumber }} · {{ stamp(payment.receivedAt, payment.timeZone) }}</span><small>{{ payment.reference || 'Geen referentie' }}@if (payment.legacy) { · historische ontvangst }</small></a> }</div></details>
+            @for (doc of otherDocuments(); track doc.order.id) {
+              <div class="fund-option"><a [routerLink]="['/sales', doc.order.id]">{{ doc.order.number || 'Concept' }} · {{ statusLabel[doc.order.status] }}</a>
+                <button type="button" class="partner-unlink" (click)="unlink.emit(doc)">Koppeling verwijderen</button>
+              </div>
             }
-            <details class="partner-money__costs"><summary>Kostprijs &amp; gerealiseerd resultaat</summary><dl><div><dt>{{ summary.costFinalized ? 'Externe containerkost' : 'Verwachte externe containerkost' }}</dt><dd>{{ summary.forecastExternalEur | eur }}</dd></div>@if (advanceBasisEur() != null) { <div><dt>Actueel inkooptotaal incl. aparte kosten</dt><dd>{{ advanceBasisEur() | eur }}</dd></div> }@if (summary.financingBasisEur != null) { <div><dt>{{ summary.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'Opgeslagen inkoopbasis incl. aparte kosten' : 'Opgeslagen financieringsbasis' }}</dt><dd>{{ summary.financingBasisEur | eur }}</dd></div> }<div><dt>Afgesproken financiering</dt><dd>{{ summary.committedAdvanceEur | eur }}</dd></div><div><dt>Uitgereikte voorschotfacturen</dt><dd>{{ summary.invoicedAdvanceEur | eur }}</dd></div><div><dt>Afrekeningen na voorschotten</dt><dd>{{ summary.settlementEur | eur }}</dd></div><div><dt>Gerealiseerd resultaat ENROSED</dt><dd>{{ summary.recognizedProfitEur | eur }}</dd></div></dl><p class="partner-money__hint">Deze bedragen zijn excl. btw. Voorschotten zijn financiering; resultaat wordt vastgelegd bij elke uitgegeven veilingafrekening.</p></details>
+          </section>
           </div>
         } @else if (loading()) { <p class="partner-money__hint">Partnerfinanciering laden…</p> }
       </section>
     }
   `,
+  styleUrl: './purchase-partner-money.scss',
   styles: `
     :host{display:block;min-width:0;scroll-margin-top:calc(var(--appbar-h) + 90px)}.partner-money{margin:16px 0;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
     .partner-money__head{padding:18px;background:var(--rose-soft);border-bottom:1px solid var(--rose-line)}header{display:flex;align-items:center;justify-content:space-between;gap:12px}header>div{min-width:0}.eyebrow{font-size:11px;color:var(--rose-dark);font-weight:700;letter-spacing:.04em}h3{margin:5px 0 0;font-size:19px;overflow-wrap:anywhere}
@@ -108,10 +155,9 @@ import { pctLabel } from './purchase-nacalc-metrics';
 })
 export class PurchasePartnerPayments {
   readonly order = input.required<PurchaseOrder>();
+  readonly pctLabel = pctLabel;
   readonly docs = input<SalesOrderView[]>([]);
   readonly advanceBasisEur = input<number | null>(null);
-  /** '51,02 %', '50 %' (F14). */
-  readonly pctLabel = pctLabel;
   readonly changed = output<void>();
   readonly quote = output<void>();
   /** Lead seam: the host mounts app-sales-credit-note-sheet in partner mode on this. */
@@ -156,42 +202,96 @@ export class PurchasePartnerPayments {
   readonly statusLabel = STATUS_LABEL;
   readonly selected = signal<SalesOrderView | null>(null);
   readonly invoiceSelection = signal<number | null>(null);
-  readonly loading = signal(false);
+  readonly funding = input.required<PartnerFinancing | null | 'loading' | 'error'>();
+  readonly canQuote = input(true);
+  readonly canAuction = input(false);
+  readonly auction = output<void>();
+  readonly link = output<void>();
+  readonly unlink = output<SalesOrderView>();
+  readonly loading = computed(() => this.funding() === 'loading');
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly startPart = computed(() => {
+    const params = this.params();
+    const part = params.get('tab') === 'partner' ? params.get('partnerView') : null;
+    return part === 'settlement' || part === 'receipts' || part === 'documents' ? part : 'terms';
+  });
+  readonly part = signal('terms');
+  readonly sections = computed<SegmentOption[]>(() => [
+    { id: 'terms', label: 'Termijnen', icon: 'calendar', dot: this.plan()?.editing() ? 'warn' : null },
+    { id: 'receipts', label: 'Ontvangsten', icon: 'arrow-in', dot: (this.summary()?.totalOpenEur ?? 0) > 0 || this.shortageCard()?.kind === 'credit' ? 'warn' : null },
+    { id: 'settlement', label: 'Afrekening', icon: 'exchange' },
+    { id: 'documents', label: 'Documenten', icon: 'folder' },
+  ]);
+  readonly sectionLabel = computed(() => this.sections().find(s => s.id === this.part())?.label);
+  readonly planning = computed(() => this.plan()?.editing() || this.plan()?.busy());
+  documentFor(id: number): SalesOrderView | undefined { return this.docs().find(d => d.order.id === id); }
+  readonly otherDocuments = computed(() => {
+    const ids = new Set(this.summary()?.documents.map(d => d.id));
+    return this.docs().filter(d => !ids.has(d.order.id));
+  });
   readonly opening = signal(false);
   readonly error = signal('');
   private readonly sourcing = inject(SourcingApi);
   private readonly sales = inject(SalesApi);
   private readonly selectedInvoice = viewChild<ElementRef<HTMLElement>>('selectedInvoice');
-  private readonly plan = viewChild(PartnerAdvanceSchedule);
+  readonly plan = viewChild(PartnerAdvanceSchedule);
   /** What the plan says about each term's concept: reopened or never issued only when the server says so. */
   private readonly conceptNotes = computed(() => new Map((this.plan()?.schedule()?.rows ?? []).flatMap((row) =>
     row.invoiceId == null ? [] : [[row.invoiceId, scheduleConceptNote({ ...row, invoiceStatus: 'CONCEPT' }, false)] as const])));
   /** A concept in the document list: the plan's note for a term, else just 'Concept' (it may have been issued and reopened). */
   conceptNote(doc: PartnerFinancingDocument): string { return this.conceptNotes().get(doc.id) ?? 'Concept'; }
   private version = 0;
-  constructor() { effect(() => { const order = this.order(); this.docs(); if (order.partnerCustomerId != null) void this.load(order.id); }); }
-  async load(id = this.order().id): Promise<void> {
-    const version = ++this.version; this.loading.set(true); this.error.set('');
-    try {
-      const [summary, proposal] = await Promise.all([this.sourcing.partnerFinancing(id), this.sourcing.partnerCreditProposal(id).catch(() => null)]);
-      if (version === this.version) { this.summary.set(summary); this.proposal.set(proposal); }
-    }
-    catch (failure: unknown) { if (version === this.version) this.error.set(messageOf(failure, 'Partnerfinanciering laden mislukt')); }
-    finally { if (version === this.version) this.loading.set(false); }
+  private invoiceVersion = 0;
+  private readonly partnerKey = computed(() => this.order().id + '/' + this.order().partnerCustomerId);
+  constructor() {
+    effect(() => {
+      this.partnerKey();
+      this.closeInvoice();
+      this.summary.set(null);
+      this.proposal.set(null);
+      this.error.set('');
+    });
+    effect(() => { this.partnerKey(); this.part.set(this.startPart()); });
+    // The parent already owns the figures used by the nacalculatie. Use
+    // that same response for receipts, including after a credit or a save.
+    effect(() => {
+      const summary = this.funding();
+      const id = this.order().id;
+      if (summary === 'error' || summary === null) this.summary.set(null);
+      if (!summary || typeof summary === 'string' || summary.purchaseOrderId !== id ||
+          summary.partnerCustomerId !== this.order().partnerCustomerId) return;
+      this.summary.set(summary);
+    });
+    effect(() => {
+      const summary = this.summary();
+      const version = ++this.version;
+      if (!summary) return;
+      void this.sourcing.partnerCreditProposal(summary.purchaseOrderId).then(proposal => {
+        if (version === this.version) this.proposal.set(proposal);
+      }).catch(() => { if (version === this.version) this.proposal.set(null); });
+    });
   }
   selectInvoice(value: string): void { if (value) void this.open(Number(value)); else this.closeInvoice(); }
-  closeInvoice(): void { this.selected.set(null); this.invoiceSelection.set(null); }
+  closeInvoice(): void { this.invoiceVersion++; this.opening.set(false); this.selected.set(null); this.invoiceSelection.set(null); }
   async open(id: number): Promise<void> {
     if (this.opening()) return;
+    const version = ++this.invoiceVersion;
+    this.part.set('receipts');
     this.invoiceSelection.set(id); this.selected.set(null);
     this.opening.set(true); this.error.set('');
-    try { this.selected.set(await this.sales.order(id)); this.focusSelected(); }
-    catch (failure: unknown) { this.invoiceSelection.set(null); this.error.set(messageOf(failure, 'Factuurbetalingen laden mislukt')); }
-    finally { this.opening.set(false); }
+    try {
+      const document = await this.sales.order(id);
+      if (version !== this.invoiceVersion) return;
+      this.selected.set(document);
+      if (this.part() === 'receipts') this.focusSelected();
+    }
+    catch (failure: unknown) { if (version !== this.invoiceVersion) return; this.invoiceSelection.set(null); this.error.set(messageOf(failure, 'Factuurbetalingen laden mislukt')); }
+    finally { if (version === this.invoiceVersion) this.opening.set(false); }
   }
-  received(view: SalesOrderView): void { this.invoiceSelection.set(view.order.id); this.selected.set(view); void this.load(); this.changed.emit(); }
-  created(view: SalesOrderView): void { this.received(view); this.focusSelected(); }
+  received(view: SalesOrderView): void { this.invoiceSelection.set(view.order.id); this.selected.set(view); this.changed.emit(); }
+  created(view: SalesOrderView): void { this.part.set('receipts'); this.received(view); this.focusSelected(); }
   private focusSelected(): void { requestAnimationFrame(() => { const target = this.selectedInvoice()?.nativeElement; target?.scrollIntoView({ behavior: 'smooth', block: 'start' }); target?.focus({ preventScroll: true }); }); }
-  refresh(): void { void this.load(); this.changed.emit(); }
+  refresh(): void { this.changed.emit(); }
   stamp(instant: string, timeZone: string): string { try { return new Intl.DateTimeFormat('nl-BE', { timeZone, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(instant)); } catch { return instant; } }
 }

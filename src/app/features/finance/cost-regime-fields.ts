@@ -84,7 +84,8 @@ export function countryChips(regime: VatRegime | null, inUse: readonly string[],
 /** What the form refuses before the server would: the message for the foot, or null. */
 export function regimeProblem(draft: RegimeDraft): string | null {
   const regime = draft.vatRegime;
-  if (!regime) return 'Kies eerst de btw-regeling';
+  if (!regime) return 'Kies de btw-regeling';
+  if (draft.vatPct != null && !(draft.vatPct >= 0 && draft.vatPct <= 100)) return 'Het btw-percentage ligt tussen 0 en 100';
   const country = countryProblem(regime, draft.supplierCountry, kindOf(draft) === 'GOODS');
   if (country) return country;
   if (REVERSE_CHARGE.has(regime) && !(finite(draft.vatPct) > 0)) return 'Bij btw verlegd geef je het btw-percentage op';
@@ -162,7 +163,13 @@ export function regimePrefill(known: PartyRegime | null, category: string | null
   template: `
     <summary><span>Btw-regeling</span><small>{{ summary() }}</small><app-icon name="chevron-right" [size]="16" /></summary>
     <div class="fin-disclosure__body">
-      <div class="fin-field"><span>Regeling</span>
+      @if (bankEntry() && !regime()) {
+        <div class="regime-shortcuts" role="group" aria-label="Veelgebruikte regelingen">
+          <button type="button" class="fin-choice__chip" (click)="pickRegime('BE')">Belgische factuur</button>
+          <button type="button" class="fin-choice__chip" (click)="pickRegime('NO_INVOICE')">Bonnetje zonder factuur</button>
+        </div>
+      }
+      <div class="fin-field"><span>{{ regime() ? 'Regeling' : 'Alle regelingen' }}</span>
         <select class="select" aria-label="Btw-regeling" [ngModel]="value().vatRegime ?? ''" (ngModelChange)="pickRegime($event)">
           @if (!value().vatRegime) { <option value="">Kies de btw-regeling</option> }
           @for (group of groups(); track group.label) {
@@ -176,7 +183,7 @@ export function regimePrefill(known: PartyRegime | null, category: string | null
         }
       </div>
       @if (countryRow()) {
-        <div class="fin-field"><span>Land</span>
+        <div class="fin-field" data-cost="country"><span>Land</span>
           <div class="fin-choice" role="group" aria-label="Land">
             @for (code of chips(); track code) {
               <button class="fin-choice__chip" type="button" [attr.aria-pressed]="!otherCountry() && country() === code" (click)="pickCountry(code)">{{ name(code) }}</button>
@@ -193,6 +200,8 @@ export function regimePrefill(known: PartyRegime | null, category: string | null
         </div>
       }
       @if (kindRow()) {
+        <details class="vat-options" [open]="investment() || expenseType() !== 'STANDARD' || !bankEntry()">
+          <summary><span>Soort en aftrek</span><small>{{ kindSummary() }}</small><app-icon name="chevron-down" [size]="15" /></summary>
         <div class="fin-field"><span>Soort</span>
           <app-segmented [variant]="state.desk() ? 'desk' : 'ios'" label="Soort" [options]="kinds()" [value]="kind()" (changed)="pickKind($event)" />
         </div>
@@ -214,6 +223,7 @@ export function regimePrefill(known: PartyRegime | null, category: string | null
               <input class="input" type="number" min="0" max="100" step="1" inputmode="decimal" [ngModel]="value().taxDeductiblePct" (ngModelChange)="changed.emit({ taxDeductiblePct: pct($event) })" /></label>
           </div>
         }
+        </details>
       }
       @if (investment()) {
         <div class="fin-field-row">
@@ -242,6 +252,12 @@ export class CostRegimeFields {
   readonly date = input('');
   /** A line under the select after a party prefill, e.g. 'Afgeleid van het land · controleer' or the question a fair invoice raises. */
   readonly note = input('');
+  readonly bankEntry = input(false);
+  readonly kindSummary = computed(() => {
+    const kind = this.kinds().find(item => item.id === this.kind())?.label;
+    const type = this.presets.find(item => item.code === this.expenseType())?.label;
+    return [kind, type].filter(Boolean).join(' · ');
+  });
   /** Open or folded; the sheet decides at first paint, the user from then on. */
   readonly open = model(false);
   readonly changed = output<Partial<RegimeFields>>();

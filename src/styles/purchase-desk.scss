@@ -107,7 +107,6 @@ app-purchase-desk .pdk-sec{padding:14px 16px;border-top:1px solid var(--line)}
 app-purchase-desk .pdk-sec:first-child{border-top:0}
 app-purchase-desk .pdk-sec__title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;color:var(--muted);font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
 app-purchase-desk .pdk-sec__title .wk-link{color:var(--rose-dark);font-size:12.5px;font-weight:650;letter-spacing:0;text-transform:none;text-decoration:none}
-app-purchase-desk .pdk-sec>app-purchase-nacalc-summary>.nc-summary{margin-bottom:14px}
 app-purchase-desk .pdk-sec .desk-facts>div:last-child{border-bottom:0}
 app-purchase-desk .pdk-warn{color:var(--warn);font-weight:700}
 app-purchase-desk .pdk-supplier{display:flex;align-items:flex-start;gap:10px}
@@ -118,7 +117,6 @@ app-purchase-desk .pdk-supplier__copy small,app-purchase-desk .pdk-supplier__cop
 app-purchase-desk .pdk-supplier .wk-pill{flex:none}
 /* In the 340px panel the address and the partner's document lines wrap instead of being cut. */
 app-purchase-desk .pdk-supplier .supplier-address.supplier-address--inline{overflow:visible;font-size:11px;line-height:1.35;text-overflow:clip;white-space:normal}
-app-purchase-desk .pdk-sec .po-partner__doc small{overflow:visible;text-overflow:clip;white-space:normal}
 app-purchase-desk .pdk-supplier .supplier-address.supplier-address--inline span{white-space:normal}
 /* Dossier: file and report names wrap in the panel's width instead of an ellipsis (moved here from the component, N1). */
 app-purchase-desk .desk-docs__copy b{font-size:12.5px;overflow-wrap:anywhere}

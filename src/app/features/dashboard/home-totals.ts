@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/icon';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { salesAnalysis } from '../analyses/analysis-metrics';
@@ -9,13 +10,13 @@ import { counted } from './widgets/home-w';
 @Component({
   selector: 'app-home-totals',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, Icon],
   template: `
     <ul aria-label="Financieel overzicht">
       @for (metric of metrics(); track metric.label) {
         <li>
           <a [routerLink]="metric.link" [queryParams]="metric.query">
-            <span class="label">{{ metric.label }}</span>
+            <span class="label"><i [class]="metric.tone"><app-icon [name]="metric.icon" [size]="15" /></i>{{ metric.label }}<app-icon class="follow" name="chevron-right" [size]="14" /></span>
             <strong>{{ amount(metric.value) }}</strong>
             <span class="caption">{{ metric.caption }}</span>
           </a>
@@ -48,7 +49,19 @@ import { counted } from './widgets/home-w';
     }
     a:hover { background: color-mix(in srgb, var(--rose-soft) 55%, var(--surface-2)); }
     a:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
-    .label { font-size: 13px; font-weight: 580; }
+    .label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 620; }
+    .label .follow { margin-left: auto; opacity: .7; }
+    .label i { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 9px; color: var(--rose-dark); background: var(--rose-soft); }
+    .label .balance { background: var(--blue-soft); color: var(--blue); }
+    .label .incoming { background: var(--ok-soft); color: var(--ok); }
+    .label .outgoing { background: var(--warn-soft); color: var(--warn); }
+    strong { margin-top: 5px; }
+    @media (max-width: 430px) {
+      .label { gap: 6px; font-size: 12px; }
+      .label .follow { display: none; }
+      .label i { width: 23px; height: 23px; }
+      a { padding: 10px 11px; }
+    }
     .caption { font-size: 12px; }
     .label, .caption { color: var(--muted); line-height: 1.3; }
     strong {
@@ -79,28 +92,28 @@ export class HomeTotals {
     const receivables = this.data.combined('verkoop') === 'ready' ? this.data.receivables() : null;
     return [
       {
-        label: 'Op de bank',
+        label: 'Op de bank', icon: 'bank', tone: 'balance',
         value: cash.startEur,
         caption: cash.state === 'no-reading' ? 'Saldo invullen' : ages.length ? 'Bijgewerkt ' + ageText(Math.max(...ages)) : 'Banksaldo',
         link: cash.state === 'no-reading' ? '/costs' : '/analyses/cash',
         query: cash.state === 'no-reading' ? { view: 'bank' } : null,
       },
       {
-        label: 'Te ontvangen',
+        label: 'Te ontvangen', icon: 'arrow-in', tone: 'incoming',
         value: receivables?.totalEur ?? null,
         caption: receivables ? counted(receivables.count, 'open factuur', 'open facturen') : 'Openstaande facturen',
         link: '/sales',
         query: { scope: 'ALL', tab: 'FACTUUR', payment: 'open' },
       },
       {
-        label: 'Nu te betalen',
+        label: 'Nu te betalen', icon: 'arrow-out', tone: 'outgoing',
         value: this.data.payNowEur(),
         caption: 'Vervallen kosten en containertermijnen',
         link: '/costs',
         query: { view: 'open', tab: 'all' },
       },
       {
-        label: 'Gefactureerd',
+        label: 'Gefactureerd', icon: 'receipt', tone: 'issued',
         value: this.invoiced(),
         caption: 'Deze maand · incl. btw',
         link: '/analyses/sales',

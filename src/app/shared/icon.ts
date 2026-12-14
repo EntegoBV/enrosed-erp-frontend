@@ -29,6 +29,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         @case ('plus') { <path d="M12 5v14M5 12h14" /> }
         @case ('check') { <circle cx="12" cy="12" r="8.5" /><path d="m8 12 2.5 2.5L16 9" /> }
         @case ('download') { <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4" /> }
+        @case ('split') { <path d="M12 21v-8a5 5 0 0 0-5-5H3m4 4L3 8l4-4m5 10v-1a5 5 0 0 1 5-5h4m-4 4 4-4-4-4"/> }
         @case ('move') { <path d="M3 7V5h7l2 3h9v12H3v-8m4 2h10m-3-3 3 3-3 3" /> }
         @case ('close') { <path d="m6 6 12 12M6 18 18 6" /> }
         @case ('home') {

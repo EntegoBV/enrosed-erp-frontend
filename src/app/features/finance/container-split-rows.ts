@@ -188,3 +188,92 @@ export function splitRowPayee(container: SplitContainer, key: string): Payee {
   if (key === SPLIT_FEE_KEY) return 'OTHER';
   return targetIn(container, key)?.payee ?? 'SUPPLIER';
 }
+
+/** These are display groups. Freight billed on a CIF order is its own
+ * supplier term. A forwarder's transport charge belongs to LOGISTICS. */
+export type SplitKind = 'goods' | 'freight' | 'logistics' | 'inspection' | 'extra' | 'fee';
+export const SPLIT_KINDS: Readonly<Record<SplitKind, { label: string; icon: string }>> = {
+  goods: { label: 'Goederen', icon: 'products' },
+  freight: { label: 'Zeevracht (CIF)', icon: 'truck' },
+  logistics: { label: 'Douane & transport', icon: 'truck' },
+  inspection: { label: 'Inspectie', icon: 'search' },
+  extra: { label: 'Bijkomende kosten', icon: 'plus' },
+  fee: { label: 'Transactiekosten', icon: 'bank' },
+};
+
+export interface SplitOption {
+  key: string;
+  kind: SplitKind;
+  payee: Payee;
+  due: TermDue | null;
+  label: string;
+  payment?: SplitOpenPayment;
+  term?: ContainerPayable;
+  unplanned?: boolean;
+}
+
+export function splitKind(payee: Payee, due: TermDue | null): SplitKind {
+  switch (payee) {
+    case 'SUPPLIER': return due === 'FREIGHT' ? 'freight' : 'goods';
+    case 'LOGISTICS': return 'logistics';
+    case 'SEPARATE': return 'inspection';
+    case 'OTHER': return 'extra';
+  }
+}
+
+export function splitOptions(container: SplitContainer, extra: readonly Payee[], taken: readonly string[] = []): SplitOption[] {
+  const options: SplitOption[] = [];
+  for (const payment of byDue(container.open)) {
+    const key = splitPaymentKey(payment.id);
+    if (taken.includes(key)) continue;
+    const { payee, due } = payment;
+    const stamp = payment.paidOn.slice(8, 10) + '/' + payment.paidOn.slice(5, 7);
+    options.push({ key, kind: splitKind(payee, due), payee, due, payment,
+      label: 'Genoteerd · ' + stamp + ' · ' + EURO.format(payment.amountEur) });
+  }
+  for (const term of container.terms) {
+    const { payee, due } = term;
+    const kind = splitKind(payee, due);
+    options.push({ key: term.key, kind, payee, due, term, label: term.termLabel || SPLIT_KINDS[kind].label });
+  }
+  for (const payee of extra) {
+    // No implicit goods term, nor a duplicate of an open cost stream.
+    if (payee === 'SUPPLIER' || container.terms.some(term => term.payee === payee)) continue;
+    const kind = splitKind(payee, null);
+    options.push({ key: 'extra:' + payee, kind, payee, due: null, label: SPLIT_KINDS[kind].label, unplanned: true });
+  }
+  options.push({ key: SPLIT_FEE_KEY, kind: 'fee', payee: 'OTHER', due: null, label: SPLIT_KINDS.fee.label });
+  return options;
+}
+
+/** Prefer a payment already entered, then an unused instalment. Never
+ * silently invent a freight term or interpret a small balance as a fee. */
+export function splitDefault(options: readonly SplitOption[], kind: SplitKind, used: readonly string[]): SplitOption | undefined {
+  const candidates = options.filter(option => option.kind === kind && !used.includes(option.key));
+  return candidates.find(option => !!option.payment) ?? candidates[0]
+    ?? options.find(option => option.kind === kind && !option.payment && !option.term?.due);
+}
+
+export function splitPair(options: readonly SplitOption[], current?: SplitKind): SplitKind[] {
+  const has = (kind: SplitKind) => options.some(option => option.kind === kind);
+  if (!current && !has('goods')) return [];
+  if (current === 'freight' || current === 'logistics') return has('goods') ? ['goods'] : [];
+  if (current && current !== 'goods') return [];
+  const transport = has('freight') ? 'freight' : has('logistics') ? 'logistics' : null;
+  return transport ? current ? [transport] : ['goods', transport] : [];
+}
+
+export function splitBalance(lineEur: number, parts: readonly (number | null)[]): {
+  total: number; left: number; matches: boolean; valid: boolean;
+} {
+  const total = parts.reduce<number>((sum, value) => sum + Math.round((value ?? 0) * 100), 0);
+  const left = Math.round(Math.abs(lineEur) * 100) - total;
+  const valid = parts.length >= 1 && parts.length <= 10 && parts.every(value => value != null && Number.isFinite(value) && value > 0);
+  return { total: total / 100, left: left / 100, matches: valid && Math.abs(left) <= 2, valid };
+}
+
+/** Keep all the user's other entries unchanged, calculate one field to the cent. */
+export function splitRemainder(lineEur: number, parts: readonly (number | null)[], fill: number): number | null {
+  const rest = splitBalance(lineEur, parts.filter((_, index) => index !== fill)).left;
+  return rest > 0 ? rest : null;
+}
