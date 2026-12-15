@@ -146,11 +146,7 @@ export class MailStore {
   readonly figures = computed<Record<string, number> | null>(() => {
     const summary = this.summary();
     if (summary) return summary.capabilities?.includes('categories') ? summary.counts?.categories ?? null : null;
-    const user = this.auth.user()?.username;
-    try {
-      const kept = user ? JSON.parse(localStorage.getItem(FIGURES + user) ?? 'null') : null;
-      return kept && typeof kept === 'object' ? kept as Record<string, number> : null;
-    } catch { return null; }
+    return this.kept();
   });
 
   constructor() {
@@ -232,7 +228,10 @@ export class MailStore {
       this.summary.set(summary);
       const figures = summary.counts?.categories;
       const user = this.auth.user()?.username;
-      if (figures && user) try { localStorage.setItem(FIGURES + user, JSON.stringify(figures)); } catch { /* private mode */ }
+      try {
+        if (user && figures && summary.capabilities?.includes('categories')) localStorage.setItem(FIGURES + user, JSON.stringify(figures));
+        else if (user) localStorage.removeItem(FIGURES + user);
+      } catch { /* private mode */ }
       /* The one mail number (decision 6): chats with people that hold unread mail, in the menu, on Meer and Vandaag as on
          the Chats tab; a server from before the chats knows what waits on us, an older one its open conversations. */
       this.work.inboxOpen.set(summary.unreadChats ?? summary.toAnswer ?? summary.open);
@@ -262,8 +261,20 @@ export class MailStore {
 
   /** Whether the server has a round-9 feature: its word in the last summary's `capabilities` (read inside a computed to follow it). */
   can(word: MailCapability): boolean {
-    return this.summary()?.capabilities?.includes(word) ?? false;
+    const summary = this.summary();
+    /* Before the first summary a list asks as it did last time: Betalingen is the server's list from the first frame. */
+    if (!summary && word === 'categories') return !!this.kept();
+    return summary?.capabilities?.includes(word) ?? false;
   }
+
+  /** The last category figures this user saw (localStorage, numbers only); null without. */
+  private readonly kept = computed<Record<string, number> | null>(() => {
+    const user = this.auth.user()?.username;
+    try {
+      const kept = user ? JSON.parse(localStorage.getItem(FIGURES + user) ?? 'null') : null;
+      return kept && typeof kept === 'object' ? kept as Record<string, number> : null;
+    } catch { return null; }
+  });
 
   /**
    * The places of the app, in the navigation's order: Chats, Relaties, Agenda, Offertes, then Instellingen (the

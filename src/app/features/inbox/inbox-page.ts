@@ -226,8 +226,10 @@ export class InboxPage {
   readonly billCursor = signal<string | null>(null);
   /** Open bills in all, as the bills list last said. */
   readonly billOpen = signal<number | null>(null);
-  /** The bills drawn come from a copy or the memory: they do not act until the server answered. */
+  /** The rows drawn come from the encrypted copy: they do not act until the server answered. */
   readonly fromCopy = signal(false);
+  /** The copy is being read (a few ms): no skeleton flashes before it. */
+  readonly copyLooking = signal(false);
   /** Afgehandeld (toon=afgehandeld) shows the ticked bills. */
   readonly billState = computed(() => (this.show() === 'ARCHIVED' ? 'done' : 'open') as 'open' | 'done');
   /** Which bill list the bills in view answer ('open' | 'done'), null before the first. */
@@ -468,7 +470,13 @@ export class InboxPage {
   /** compact (the folded Duo or a phone held sideways): no large title, the chosen view is the head's second line. */
   readonly compact = computed(() => this.layout.state() === 'compact');
   /** The chosen view, for the compact head's second line. */
-  readonly viewWord = computed(() => this.shows.find((entry) => entry.id === this.show())?.chip ?? 'Alle');
+  readonly viewWord = computed(() => {
+    const view = this.shows.find((entry) => entry.id === this.show())?.chip ?? 'Alle';
+    const key = this.category();
+    if (!key) return view;
+    const name = key === 'payments' ? 'Betalingen' : key === 'sales' ? 'Verkoopkansen' : CATEGORIES[key];
+    return this.show() === 'ALL' ? name : `${name} · ${view}`;
+  });
   readonly searchHint = computed(() => (this.automatic() ? 'Zoek in de meldingen' : 'Zoek in chats en mails'));
   readonly emptyTitle = computed(() => {
     if (this.billMode()) return this.billState() === 'done' ? 'Nog niets afgehandeld' : 'Geen open betalingen';
@@ -979,7 +987,9 @@ export class InboxPage {
       stamp = kept.rows.length <= PAGE ? kept.stamp : null;
       fresh = false;
     } else if (fresh && place) {
+      if (!this.ready()) this.copyLooking.set(true);
       void this.listCopy.read(place).then((copy) => {
+        this.copyLooking.set(false);
         if (!copy?.rows || version !== this.listVersion || this.destroyed || !this.loading()) return;
         this.billsShown = null;
         this.rows.set(copy.pinned?.length ? this.pinnedFirst({ items: copy.rows, pinned: copy.pinned, nextCursor: null, hits: [] }) : copy.rows);
@@ -1105,7 +1115,9 @@ export class InboxPage {
         stamp = kept.bills.length <= PAGE ? kept.stamp : null;
         fresh = false;
       } else {
+        if (!this.ready()) this.copyLooking.set(true);
         void this.listCopy.read(place).then((copy) => {
+          this.copyLooking.set(false);
           if (!copy?.bills || version !== this.listVersion || this.destroyed || !this.loading()) return;
           this.bills.set(copy.bills);
           this.billCursor.set(copy.nextCursor);
@@ -1269,6 +1281,7 @@ export class InboxPage {
       });
     } catch (failure: unknown) {
       this.putBillBack(bill, index);
+      this.billOpen.update((open) => (open === null ? open : open + (done ? 1 : -1)));
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
     }
   }

@@ -418,6 +418,7 @@
       <div class="mu-banner mu-banner--danger" role="alert"><span>{{ message }}</span>
         <button class="mu-btn mu-btn--quiet" type="button" (click)="p.reload(true)">Opnieuw</button></div>
     }
+  } @else if (!p.ready() && p.copyLooking()) {
   } @else if (!p.ready()) {
     <div class="mu-skel ml-skel" role="status" aria-label="Chats laden"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   } @else if (p.billMode() ? !p.bills().length && !p.loading() : !p.rows().length && !hitRows().length && !noticeRows().length && !find.filesOnly()
