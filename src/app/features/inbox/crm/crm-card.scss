@@ -41,7 +41,7 @@ app-mail-app app-crm-card .crm-auto__btn::after { content: ''; position: absolut
 
 /* ---- the actions: 44 px discs, 12 apart, the word under each (micro) */
 app-mail-app app-crm-card .crm-acts { display: flex; justify-content: center; gap: var(--em-sp-12); }
-app-mail-app app-crm-card .crm-act { display: grid; justify-items: center; gap: var(--em-sp-4); width: 44px; padding: 0; border: 0; background: none; color: var(--em-c-ink2);
+app-mail-app app-crm-card .crm-act { display: grid; justify-items: center; gap: var(--em-sp-4); min-width: 44px; padding: 0; border: 0; background: none; color: var(--em-c-ink2);
   font: var(--em-fw-regular) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font); text-decoration: none; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 app-mail-app app-crm-card .crm-act__disc { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--em-c-tile-on-theirs);
   transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out; }

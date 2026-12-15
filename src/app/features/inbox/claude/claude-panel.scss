@@ -55,6 +55,12 @@ app-claude-panel.cp[data-place='lower'] {
   left: 0; right: 0; bottom: 0; top: calc(var(--fold-y) + var(--em-sz-duo-hinge-guard));
   border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0;
 }
+/* A keyboard takes the open Duo's lower page: the panel goes to the upper page. On a phone the sheet takes what is visible. */
+app-mail-app.is-kb app-claude-panel.cp[data-place='lower'] {
+  top: var(--safe-t, 0px); bottom: auto; height: calc(var(--fold-y) - var(--em-sz-duo-hinge-guard) - var(--safe-t, 0px));
+  border-radius: 0 0 var(--em-r-sheet) var(--em-r-sheet);
+}
+app-mail-app.is-kb app-claude-panel.cp[data-place='sheet'] { height: calc(var(--mf-vvh, 100dvh) - var(--safe-t, 0px) - 8px); }
 app-claude-panel.cp[data-place='side'] {
   top: 0; right: 0; bottom: 0; width: calc(320px + var(--safe-r, 0px)); padding-right: var(--safe-r, 0px);
   border-left: 1px solid var(--em-c-hairline); animation-name: cp-side;
