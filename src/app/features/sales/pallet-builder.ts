@@ -251,7 +251,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
                       <!-- As in the product list: the series head folds its colours open in place. -->
                       <button class="plp-row plp-head" type="button" [class.plp-head--open]="isOpen(group)" [attr.aria-expanded]="isOpen(group)"
                               (click)="toggle(group)" (pointerenter)="lean($event, group.keys)" (pointerleave)="lean($event, null)">
-                        @if (group.photo) { <img class="ios-thumb" [appAuthSrc]="group.photo" alt="" draggable="false" (load)="photoLoaded(group.keys, $event, false)" /> }
+                        @if (group.photo) { <img class="ios-thumb" [appAuthSrc]="group.photo" appAuthEager alt="" draggable="false" (load)="photoLoaded(group.keys, $event, false)" /> }
                         @else { <span class="ios-thumb plp-thumb--empty" aria-hidden="true">◈</span> }
                         <span class="plp-body">
                           <span class="plp-name">{{ group.title }}</span>
@@ -295,7 +295,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
            (pointerdown)="trayDown($event, item)" (pointerenter)="lean($event, [item.key])" (pointerleave)="lean($event, null)"
            (contextmenu)="$event.preventDefault()">
         @if (item.photo) {
-          <img class="ios-thumb" [class.ios-thumb--sm]="nested" [appAuthSrc]="item.photo" alt="" draggable="false"
+          <img class="ios-thumb" [class.ios-thumb--sm]="nested" [appAuthSrc]="item.photo" appAuthEager alt="" draggable="false"
                (load)="photoLoaded(nested ? [item.key] : group.keys, $event, nested)" />
         } @else {
           <span class="ios-thumb plp-thumb--empty" [class.ios-thumb--sm]="nested" aria-hidden="true">◈</span>
@@ -366,7 +366,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
 
     <ng-template #facts let-card>
       <span class="pb3-card">
-        @if (card.item.photo) { <img class="pb3-card__img" [appAuthSrc]="card.item.photo" alt="" /> }
+        @if (card.item.photo) { <img class="pb3-card__img" [appAuthSrc]="card.item.photo" appAuthEager alt="" /> }
         @else { <span class="pb3-card__img pb3-kraft"></span> }
         <span class="pb3-card__text">
           <b><i [style.background]="card.item.colour"></i>{{ card.item.groupTitle }}</b>

@@ -75,7 +75,7 @@ import { FilesController } from './files-controller';
       <div class="files-screen__preview">
         @if (asset.kind === 'IMAGE') {
           <button type="button" class="files-screen__image" aria-label="Snel bekijken" (click)="c.openQuickLook(asset.id)">
-            <img [appAuthSrc]="c.media.fileUrl(asset.id, asset.web ? 'web' : 'original')" appAuthSize="medium" [alt]="asset.name" />
+            <img [appAuthSrc]="c.media.fileUrl(asset.id, asset.web ? 'web' : 'original')" appAuthSize="medium" appAuthFirst [alt]="asset.name" />
           </button>
         } @else {
           <div class="files-screen__doc">
@@ -287,7 +287,7 @@ import { FilesController } from './files-controller';
       <div class="files-insp__preview">
         @if (asset.kind === 'IMAGE') {
           <button type="button" class="files-insp__image" aria-label="Snel bekijken" (click)="c.openQuickLook(asset.id)">
-            <img [appAuthSrc]="c.media.fileUrl(asset.id, asset.web ? 'web' : 'original')" appAuthSize="medium" [alt]="asset.name" />
+            <img [appAuthSrc]="c.media.fileUrl(asset.id, asset.web ? 'web' : 'original')" appAuthSize="medium" appAuthFirst [alt]="asset.name" />
           </button>
         } @else if (isPdf(asset)) {
           @if (pdfUrl(); as url) {

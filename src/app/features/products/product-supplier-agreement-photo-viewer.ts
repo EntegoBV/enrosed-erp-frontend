@@ -50,7 +50,7 @@ import { Ui } from '../../shared/ui';
               ‹
             </button>
           }
-          <img [appAuthSrc]="photo.viewUrl" [alt]="photo.caption || photo.originalFilename" />
+          <img [appAuthSrc]="photo.viewUrl" appAuthFirst [alt]="photo.caption || photo.originalFilename" />
           @if (photos().length > 1) {
             <button
               class="nav nav--next"

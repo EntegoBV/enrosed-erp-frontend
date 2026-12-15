@@ -37,7 +37,7 @@ import { fileTypeLabel, formatBytes } from './format-bytes';
             <button class="lightbox__nav lightbox__nav--prev" type="button"
                     (click)="step(-1)" aria-label="Vorige">‹</button>
           }
-          <img class="lightbox__img" [appAuthSrc]="showOriginal() ? photo.url : (photo.mediumUrl || photo.url)" [appAuthSize]="showOriginal() ? 'original' : 'medium'" [alt]="photo.originalFilename" />
+          <img class="lightbox__img" appAuthFirst [appAuthSrc]="showOriginal() ? photo.url : (photo.mediumUrl || photo.url)" [appAuthSize]="showOriginal() ? 'original' : 'medium'" [alt]="photo.originalFilename" />
           @if (photos().length > 1) {
             <button class="lightbox__nav lightbox__nav--next" type="button"
                     (click)="step(1)" aria-label="Volgende">›</button>

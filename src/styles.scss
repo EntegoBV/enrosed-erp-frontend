@@ -3357,3 +3357,9 @@ a.desk-kpi{text-decoration:none}
 @include meta.load-css('styles/nav-rail');
 /* The native host (enrosed-erp-ios): last of all, every selector under :root[data-host]; nothing without a host. */
 @include meta.load-css('styles/host');
+
+/* Photos behind the login (core/api/auth-image.ts): a calm fill in the place until the photo fades in; the alt text never flashes. */
+img.auth-img--wait { background-color: var(--surface-2); color: transparent; }
+img.auth-img--in { animation: auth-img-in .24s ease-out both; }
+@keyframes auth-img-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { img.auth-img--in { animation: none; } }

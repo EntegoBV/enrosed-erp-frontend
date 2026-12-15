@@ -1,24 +1,30 @@
 import {
-  Directive, ElementRef, OnDestroy, afterNextRender, booleanAttribute, effect, inject, input, signal,
+  Directive, ElementRef, OnDestroy, afterNextRender, booleanAttribute, effect, inject, input, untracked,
 } from '@angular/core';
-import { CatalogApi } from './catalog-api';
 import { DesktopViewport } from '../platform/desktop-viewport';
+import { PhotoCache } from './photo-cache';
+import type { PhotoRank, PhotoTicket } from './photo-cache';
 
 /**
  * Shows a photo that sits behind the login.
  *
- * A plain src on an img tag cannot send an Authorization header, so we
- * fetch the bytes with the HttpClient and make a blob URL. It is released
- * when the element disappears, or memory leaks while paging through a
- * long list.
+ * A plain src on an img tag cannot send an Authorization header, so the
+ * bytes come through the shared photo queue and cache (photo-cache.ts):
+ * the screen's text first, then what is on screen, at most a few at a time,
+ * and a photo seen before at once. The place keeps a calm fill until the
+ * photo fades in (not with reduced motion); its size comes from the place's
+ * own CSS.
  *
- * Long libraries add `appAuthLazy`: the bytes are then fetched only once
- * the image comes within 200px of the viewport.
+ * Every image waits until it is on screen or near it. `appAuthEager` asks
+ * without that (an image that never enters the viewport: hidden sources for
+ * the 3D view, print copies); `appAuthFirst` - and every view that keeps its
+ * size or asks the original - is one he opened himself and skips the queue.
+ * `appAuthLazy` is the default now and kept for older templates.
  */
-@Directive({ selector: 'img[appAuthSrc]' })
+@Directive({ selector: 'img[appAuthSrc]', host: { class: 'auth-img auth-img--wait' } })
 export class AuthImage implements OnDestroy {
   private readonly element = inject<ElementRef<HTMLImageElement>>(ElementRef);
-  private readonly catalog = inject(CatalogApi);
+  private readonly cache = inject(PhotoCache);
   private readonly desktop = inject(DesktopViewport);
 
   readonly source = input.required<string | null>({ alias: 'appAuthSrc' });
@@ -30,66 +36,125 @@ export class AuthImage implements OnDestroy {
    * sheet's stage) opts out and gets the asked rendition on every device.
    */
   readonly keepSize = input(false, { alias: 'appAuthKeepSize', transform: booleanAttribute });
-  /** Wait with the fetch until the image is (nearly) on screen. */
+  /** The default now: kept so older templates still compile. */
   readonly lazy = input(false, { alias: 'appAuthLazy', transform: booleanAttribute });
+  /** Ask without waiting for the viewport (still after the screen's data). */
+  readonly eager = input(false, { alias: 'appAuthEager', transform: booleanAttribute });
+  /** He opened this photo himself: no queue, no waiting. */
+  readonly first = input(false, { alias: 'appAuthFirst', transform: booleanAttribute });
 
-  private objectUrl: string | null = null;
-  private requestVersion = 0;
-  /** Without IntersectionObserver every image counts as visible at once. */
-  private readonly visible = signal(typeof IntersectionObserver === 'undefined');
-  private observer: IntersectionObserver | null = null;
+  private url: string | null = null;
+  private ticket: PhotoTicket | null = null;
+  /** Object URLs this image holds in the cache: the photo, and a smaller one shown meanwhile. */
+  private shown: string | null = null;
+  private stand: string | null = null;
+  private visible = false;
+  private near = false;
+  private watched = false;
+  /** The last photo that failed: asked again when the place is shown again. */
+  private failed: [string, string | null] | null = null;
 
   constructor() {
     afterNextRender(() => {
-      if (!this.lazy() || this.visible()) return;
-      this.observer = new IntersectionObserver((entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        this.visible.set(true);
-        this.disconnect();
-      }, { rootMargin: '200px' });
-      this.observer.observe(this.element.nativeElement);
+      this.watched = true;
+      this.cache.watch(this.element.nativeElement, (visible, near) => {
+        this.visible = visible;
+        this.near = near;
+        if (this.ticket) this.cache.rerank(this.ticket, this.rank());
+        else if (this.failed && (visible || near)) { const [url, small] = this.failed; this.failed = null; this.show(url, small); }
+      });
     });
 
     effect(() => {
-      if (this.lazy() && !this.visible()) return;
-      const requestedSize = this.rendition();
-      const size = renditionFor(requestedSize, this.desktop.active(), this.keepSize());
+      const requested = this.rendition();
+      const keep = this.keepSize();
+      const size = renditionFor(requested, this.desktop.active(), keep);
       const url = screenPhotoUrl(this.source(), size);
-      const version = ++this.requestVersion;
-      this.release();
-      if (!url) {
-        this.element.nativeElement.removeAttribute('src');
-        return;
-      }
-      this.catalog
-        .photoBlob(url)
-        .then((blob) => {
-          if (version !== this.requestVersion) return;
-          this.objectUrl = URL.createObjectURL(blob);
-          this.element.nativeElement.src = this.objectUrl;
-        })
-        .catch(() => {
-          if (version === this.requestVersion) this.element.nativeElement.removeAttribute('src');
-        });
+      const small = size === 'medium' ? screenPhotoUrl(this.source(), 'small') : null;
+      this.eager(); this.first();
+      untracked(() => this.show(url, small));
     });
   }
 
   ngOnDestroy(): void {
-    this.disconnect();
-    this.requestVersion++;
-    this.release();
+    if (this.watched) this.cache.unwatch(this.element.nativeElement);
+    this.drop();
   }
 
-  private disconnect(): void {
-    this.observer?.disconnect();
-    this.observer = null;
+  private rank(): PhotoRank {
+    if (this.first() || this.keepSize() || this.rendition() === 'original') return 0;
+    if (this.visible) return 1;
+    return this.near || this.eager() ? 2 : 3;
   }
 
-  private release(): void {
-    if (this.objectUrl) {
-      URL.revokeObjectURL(this.objectUrl);
-      this.objectUrl = null;
+  private show(url: string | null, small: string | null): void {
+    if (url === this.url) {
+      if (this.ticket) this.cache.rerank(this.ticket, this.rank());
+      return;
     }
+    this.drop();
+    this.failed = null;
+    this.url = url;
+    const image = this.element.nativeElement;
+    if (!url) {
+      image.removeAttribute('src');
+      image.classList.remove('auth-img--wait', 'auth-img--in');
+      return;
+    }
+    const known = this.cache.hold(url);
+    if (known) {
+      this.shown = known;
+      this.put(known, false);
+      return;
+    }
+    image.classList.add('auth-img--wait');
+    /* A smaller copy already here stands in while the larger one comes. */
+    const stand = small && small !== url ? this.cache.hold(small) : null;
+    if (stand) { this.stand = stand; this.put(stand, false); } else image.removeAttribute('src');
+    const ticket = this.cache.ask(url, this.rank());
+    this.ticket = ticket;
+    ticket.done.then(
+      (objectUrl) => {
+        if (this.ticket !== ticket) { this.cache.release(objectUrl); return; }
+        this.ticket = null;
+        this.shown = objectUrl;
+        this.put(objectUrl, !this.stand);
+        this.let(this.stand);
+        this.stand = null;
+      },
+      () => {
+        /* Not kept: the same place asks again when it is shown again. */
+        if (this.ticket !== ticket) return;
+        this.ticket = null;
+        this.url = null;
+        this.failed = [url, small];
+      },
+    );
+  }
+
+  private put(objectUrl: string, fade: boolean): void {
+    const image = this.element.nativeElement;
+    image.src = objectUrl;
+    if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      image.classList.remove('auth-img--wait', 'auth-img--in');
+      return;
+    }
+    /* The fill stays under the photo until it has faded in. */
+    image.classList.add('auth-img--in');
+    image.addEventListener('animationend', () => image.classList.remove('auth-img--wait', 'auth-img--in'), { once: true });
+  }
+
+  private let(objectUrl: string | null): void {
+    if (objectUrl) this.cache.release(objectUrl);
+  }
+
+  private drop(): void {
+    if (this.ticket) this.cache.cancel(this.ticket);
+    this.ticket = null;
+    this.let(this.shown);
+    this.let(this.stand);
+    this.shown = this.stand = null;
+    this.url = null;
   }
 }
 
