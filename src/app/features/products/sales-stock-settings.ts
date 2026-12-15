@@ -1,15 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { salesStockGuide, StockSnapshot } from '../../core/api/sales-stock-guide';
-import { Product } from '../../core/api/models';
+import type { Category, Product, ProductFamily } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
 import { Sheet, Ui } from '../../shared/ui';
 import { matchesWords } from '../../shared/search-words';
+import { AuthImage } from '../../core/api/auth-image';
+import { Segmented } from '../../shared/segmented';
+import { productPickerFamilySections, productPickerVariantLabel } from '../../shared/product-picker-family-groups';
+import { QUANTITY_UNITS, SalesQuantityEntry, cartonUnits, inCartons } from '../../shared/sales-quantity-entry';
+import { salesPhotoUrl } from '../../shared/sales-photo';
 import { productSalesUnit } from './product-sales-unit';
 
 @Component({
   selector: 'app-sales-stock-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [AuthImage, Segmented, Sheet],
   template: `
     <button class="launch" type="button" (click)="open()" [disabled]="!products().length">
       <strong>Tijdelijke verkoopvoorraad</strong>
@@ -31,14 +36,23 @@ import { productSalesUnit } from './product-sales-unit';
             <input class="input" type="search" placeholder="Naam, SKU of kleur" aria-label="Artikel zoeken" [value]="query()" (input)="query.set($any($event.target).value)" />
             <button type="button" class="btn btn--sm" [attr.aria-pressed]="filled()" (click)="toggleFilter()">{{ filled() ? 'Alle tonen' : 'Ingevuld' }} ({{ count() }})</button>
           </div>
-          @for (p of filtered(); track p.id) {
-            <label class="row">
-              <span><b>{{ p.name }}</b><small>{{ p.sku }} {{ p.colour }} {{ p.variantSize }}</small>
-                <small>Gewoon {{ p.inventoryKnown ? p.stockQuantity : 'onbekend' }} · {{ unit(p).plural }}</small>
-              </span>
-              <input class="input" inputmode="numeric" placeholder="Gewoon" [attr.aria-label]="'Tijdelijk aantal ' + p.name + ' ' + p.sku"
-                [value]="draft()[p.id!] ?? ''" [attr.aria-invalid]="invalid(draft()[p.id!])" (input)="edit(p.id!, $any($event.target).value)" />
-            </label>
+          <app-segmented variant="ios" label="Aantal invoeren in" [options]="units" [value]="entry.unit()" (changed)="entry.set($event)" />
+          <!-- Per series as in the product picker: a colour is found by its photo and dot, not by reading names. -->
+          @for (group of groups(); track group.key) {
+            <section class="group" [attr.aria-label]="group.name">
+              <h4>{{ group.name }}</h4>
+              @for (p of group.products; track p.id) {
+                <label class="row">
+                  @if (photo(p); as url) { <img class="photo" [appAuthSrc]="url" alt="" /> } @else { <span class="photo photo--empty" aria-hidden="true">◈</span> }
+                  <span class="copy"><b>@if (p.colourHex) { <i class="dot" [style.background]="p.colourHex" aria-hidden="true"></i> }{{ variant(p) }}</b>
+                    <small>{{ p.sku }} · gewoon {{ p.inventoryKnown ? p.stockQuantity.toLocaleString('nl-BE') : 'onbekend' }}</small>
+                    @if (other(p); as text) { <small class="other">{{ text }}</small> }
+                  </span>
+                  <input class="input" inputmode="numeric" placeholder="Gewoon" [attr.aria-label]="(entry.byCarton() ? 'Tijdelijke omdozen ' : 'Tijdelijk aantal ') + p.name + ' ' + p.sku"
+                    [value]="shown(p)" [attr.aria-invalid]="invalid(draft()[p.id!])" (input)="type(p, $any($event.target).value)" />
+                </label>
+              }
+            </section>
           } @empty { <p>Geen artikelen gevonden.</p> }
         </div>
         <div foot class="actions">
@@ -58,8 +72,11 @@ import { productSalesUnit } from './product-sales-unit';
     .bulk { display:flex; gap:6px; flex-wrap:wrap; }
     .tools { position:sticky; top:0; background:var(--surface); padding:8px 0; z-index:1; }
     .tools input { min-width:0; flex:1; }
-    .row { padding:10px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
-    small { display:block; margin:2px 0; }
+    .group { margin-top:14px; } .group h4 { margin:0 0 2px; font-size:13px; font-weight:700; }
+    .row { padding:8px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+    .copy { flex:1; min-width:0; } .dot { display:inline-block; width:10px; height:10px; margin-right:6px; border:1px solid rgb(0 0 0 / 16%); border-radius:50%; }
+    .photo { width:40px; height:40px; flex:none; border-radius:10px; object-fit:cover; background:#fff; } .photo--empty { display:grid; place-items:center; background:var(--surface-2); color:var(--muted); }
+    small { display:block; margin:1px 0; font-size:12px; } .other { color:var(--ink-2); font-variant-numeric:tabular-nums; }
     .row input { flex:0 0 96px; min-width:0; text-align:right; font-size:16px; }
     [aria-invalid=true] { border-color:var(--danger); }
     .actions { display:grid; gap:6px; width:100%; } .actions small { color:var(--danger); }
@@ -68,8 +85,13 @@ import { productSalesUnit } from './product-sales-unit';
 })
 export class SalesStockSettings {
   readonly products = input.required<Product[]>();
+  readonly families = input<readonly ProductFamily[]>([]);
+  readonly categories = input<readonly Category[]>([]);
   readonly guide = salesStockGuide();
-  readonly unit = productSalesUnit;
+  readonly entry = inject(SalesQuantityEntry);
+  readonly units = QUANTITY_UNITS;
+  readonly photo = salesPhotoUrl;
+  readonly variant = productPickerVariantLabel;
   readonly activeCount = computed(() => Object.keys(this.guide.active()).length);
   readonly base = signal<StockSnapshot | null>(null);
   readonly draft = signal<Record<string, string>>({});
@@ -89,6 +111,29 @@ export class SalesStockSettings {
     return this.products().filter(p => p.id != null && (!this.filled() || this.selectedIds()?.has(String(p.id)))
       && matchesWords([p.name, p.sku, p.colour, p.variantSize].join(' ').toLowerCase(), q));
   });
+
+  readonly groups = computed(() => productPickerFamilySections(this.filtered(), this.families(), this.categories(),
+    { query: '', category: null, limit: Number.MAX_SAFE_INTEGER }).flatMap((section) => section.groups));
+
+  /** The list keeps sales units; per omdoos only what is typed and shown changes, and what is no number stays as typed. */
+  shown(product: Product): string {
+    const value = this.draft()[product.id!] ?? '';
+    return value && this.entry.byCarton() && !this.invalid(value)
+      ? inCartons(Number(value), cartonUnits(product)).toLocaleString('nl-BE', { useGrouping: false }) : value;
+  }
+
+  type(product: Product, value: string) {
+    this.edit(product.id!, this.entry.byCarton() && /^\d+$/.test(value) ? String(Number(value) * cartonUnits(product)) : value);
+  }
+
+  /** The typed number in the other unit: "= 400 stuks", "= 10 omdozen". */
+  other(product: Product): string | null {
+    const value = this.draft()[product.id!], per = cartonUnits(product);
+    if (!value || this.invalid(value) || value === '0' || per === 1) return null;
+    if (this.entry.byCarton()) return `= ${Number(value).toLocaleString('nl-BE')} ${productSalesUnit(product).plural}`;
+    const cartons = inCartons(Number(value), per);
+    return `= ${cartons.toLocaleString('nl-BE')} ${cartons === 1 ? 'omdoos' : 'omdozen'}`;
+  }
 
   async open() {
     await this.guide.refresh();

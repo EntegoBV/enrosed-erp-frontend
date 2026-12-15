@@ -69,6 +69,7 @@ import type { ContextMenuItem } from '../../shared/context-menu';
 import { HybridActions } from '../../shared/hybrid-actions';
 import { CustomerPicker } from '../../shared/customer-picker';
 import { ProductPicker } from '../../shared/product-picker';
+import { QUANTITY_UNITS, SalesQuantityEntry, cartonUnits, inCartons } from '../../shared/sales-quantity-entry';
 import { DateField } from '../../shared/date-field';
 import { WeekField } from '../../shared/week-field';
 import { messageOf } from '../../core/api/errors';
@@ -806,6 +807,9 @@ function layoutKey(order: SalesOrder): string {
               <strong>{{ data.priced.totals.goodsTotal | eur }}</strong>
               <span aria-hidden="true">›</span>
             </button>
+            @if (mobileCommercialEditable() && !isCreditNoteDoc()) {
+              <app-segmented class="line-entry" variant="ios" label="Aantal invoeren in" [options]="quantityUnits" [value]="quantityEntry.unit()" (changed)="setQuantityEntry($event)" />
+            }
           }
             @if (!isCreditNoteDoc() && !reportLocked() && !data.order.goodsShippedAt) {
               @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
@@ -899,13 +903,14 @@ function layoutKey(order: SalesOrder): string {
                 <!-- Three fields in one calm row: nothing folds, nothing jumps. -->
                 <div class="line-fields">
                   <div class="field">
-                    <label [attr.for]="'q-' + line.productId">Aantal {{ lineUnit(line.productId).plural }}</label>
+                    <label [attr.for]="'q-' + line.productId">Aantal {{ entryUnit(line.productId) }}</label>
                     <!-- A line that counts per piece tints its number (a state on the figure, not a glyph) and shows its switch. -->
                     <input class="input num" [class.input--per-piece]="perPieceOn(line.productId)" [id]="'q-' + line.productId" type="number"
                            min="0" step="1" inputmode="numeric" [disabled]="!mobileCommercialEditable()"
-                           [attr.data-quantity-line]="line.productId" [ngModel]="line.quantity"
-                           (ngModelChange)="setLineQuantity(line.productId, $event)"
+                           [attr.data-quantity-line]="line.productId" [ngModel]="entryQuantity(line)"
+                           (ngModelChange)="typeLineQuantity(line.productId, $event)"
                            (blur)="flushPreview()" (keydown.enter)="flushPreview()" />
+                    @if (entryByCarton()) { <span class="hint">= {{ currentQuantity(line.productId) | num }} {{ lineUnit(line.productId).plural }}</span> }
                     @if (perPieceSwitch(line.productId)) {
                       <app-segmented class="line-per" label="Aantal per" variant="ios" [options]="perPieceOptions(line.productId)"
                                      [attr.data-per-piece-line]="line.productId"
@@ -1790,6 +1795,7 @@ function layoutKey(order: SalesOrder): string {
           [incomingState]="incomingState()"
           (incomingRetry)="retryIncoming()"
           [perPieceOnLine]="perPieceOnLines()"
+          [cartonEntry]="true"
           mode="multi"
           (picked)="addLine($event)"
           (pickedMany)="addLines($event)"
@@ -4361,7 +4367,7 @@ export class SalesEditor {
 
   /**
    * Once the answer is on screen, every quantity field shows the server's
-   * quantity of its line - [ngModel] skips a value that did not change, so a
+   * quantity of its line (per omdoos: in omdozen) - [ngModel] skips a value that did not change, so a
    * typed 13 that the server rounds back to the 24 already bound stayed 13.
    * The field being typed in is left alone and catches up when it is left,
    * unless a newer number in it is still waiting for its price.
@@ -4373,7 +4379,9 @@ export class SalesEditor {
   private showServerQuantities(): void {
     const host = this.host.nativeElement;
     const focused = showServerQuantities(host.querySelectorAll<HTMLInputElement>(QUANTITY_FIELD_SELECTOR),
-      this.view()?.priced.lines ?? [], host.ownerDocument.activeElement);
+      /* In the unit the boxes count: per omdoos the server's 800 pieces read 20. */
+      (this.view()?.priced.lines ?? []).map((line) => ({ productId: line.productId, quantity: this.entryQuantity(line) })),
+      host.ownerDocument.activeElement);
     focused?.addEventListener('blur', () => { if (!this.figuresWaiting()) this.showServerQuantities(); }, { once: true });
   }
 
@@ -4605,6 +4613,42 @@ export class SalesEditor {
     });
     this.typedLine.set(productId);
     this.setLine(productId, { quantity: wanted }, true);
+  }
+
+  /* ---- typed per omdoos (2026-12-15) ------------------------------- */
+
+  readonly quantityEntry = inject(SalesQuantityEntry);
+  readonly quantityUnits = QUANTITY_UNITS;
+
+  /** The boxes count omdozen: the choice, where quantities can be typed. A credit note gives back pieces. */
+  entryByCarton(): boolean {
+    return this.quantityEntry.byCarton() && this.mobileCommercialEditable() && !this.isCreditNoteDoc();
+  }
+
+  /** A number still being typed is priced first, so every box shows it in the unit just chosen. */
+  setQuantityEntry(unit: string): void {
+    this.flushPreview();
+    this.quantityEntry.set(unit);
+  }
+
+  /** Sales units behind one typed unit of this line's box. */
+  private entryUnits(productId: number): number {
+    return this.entryByCarton() ? cartonUnits(this.products().find((product) => product.id === productId)) : 1;
+  }
+
+  /** "omdozen", else the line's own unit. */
+  entryUnit(productId: number): string {
+    return this.entryByCarton() ? 'omdozen' : this.lineUnit(productId).plural;
+  }
+
+  /** What the line's box shows: its quantity as the figures beside it have it, in the chosen unit. */
+  entryQuantity(line: PricedLine): number {
+    return inCartons(line.quantity, this.entryUnits(line.productId));
+  }
+
+  typeLineQuantity(productId: number, raw: number | null | ''): void {
+    const units = this.entryUnits(productId);
+    this.setLineQuantity(productId, typeof raw === 'number' && units > 1 ? Math.round(raw * units) : raw);
   }
 
   /** Saves the draft before an action reads the order on the server. */

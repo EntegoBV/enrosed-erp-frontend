@@ -1,5 +1,5 @@
 import type { salesStockGuide } from '../core/api/sales-stock-guide';
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
 import { CartonQuantity } from './carton-quantity';
 import { FormsModule } from '@angular/forms';
 import { AuthImage } from '../core/api/auth-image';
@@ -31,6 +31,9 @@ import { salesPhotoUrl } from './sales-photo';
 import { PickerPriceHold } from './picker-price-hold';
 import { IncomingPill } from './incoming-pill';
 import { brusselsToday, incomingOf, incomingSum, type Incoming } from './product-incoming';
+import { Segmented, type SegmentOption } from './segmented';
+import { DesktopViewport } from '../core/platform/desktop-viewport';
+import { QUANTITY_UNITS, SalesQuantityEntry, cartonUnits, inCartons } from './sales-quantity-entry';
 
 /**
  * Picking a product with a search field instead of a dropdown.
@@ -66,10 +69,17 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
   return [groups.slice(0, splitAt), groups.slice(splitAt)];
 }
 
+/** The list the picker opened on last, where there is temporary stock; that stock when nothing is remembered. */
+const SCOPE_KEY = 'enrosed.sales.pickerScope';
+
+function storedScope(): 'temporary' | 'all' {
+  try { return localStorage.getItem(SCOPE_KEY) === 'all' ? 'all' : 'temporary'; } catch { return 'temporary'; }
+}
+
 @Component({
   selector: 'app-product-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AuthImage, Sheet, CurPipe, NumPipe, PickerPriceHold, IncomingPill],
+  imports: [FormsModule, AuthImage, Sheet, CurPipe, NumPipe, PickerPriceHold, IncomingPill, Segmented],
   template: `
     <app-sheet class="studio-product-dialog" [class.studio-order-dialog]="groupByFamily()" [title]="heading()" [wide]="groupByFamily()" [variant]="variant()" (closed)="cancelled.emit()">
       <div body>
@@ -87,7 +97,10 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
           />
         </div>
         @if (guide()?.failed()) { <p role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
-        @else if (guide()?.snapshot()?.enabled) { <p class="small">Tijdelijke aantallen zijn gemarkeerd. Afboekingen volgen de gewone voorraad.</p> }
+        @else if (stockChoice() && !chosen() && !quantityStep()) {
+          <!-- The temporary stock is the short list people sell from: it opens first, with its colours already in view. -->
+          <app-segmented class="picker-scope" label="Welke producten" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="scopeOptions()" [value]="scope()" (changed)="setScope($event)" />
+        }
         <!-- What is coming could not be read: said once, here, so an empty colour is not taken for "nothing is coming". -->
         @if (stockAware() && incomingState() !== 'ready') {
           <button class="picker-coming-failed" type="button" [disabled]="incomingState() === 'loading'" (click)="incomingRetry.emit()">
@@ -103,7 +116,7 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                         [class.picker-chip--active]="categoryFilter() === null"
                         [attr.aria-pressed]="categoryFilter() === null"
                         (click)="setCategoryFilter(null)">
-                  Alle <small>{{ products().length }}</small>
+                  Alle <small>{{ inScope().length }}</small>
                 </button>
                 @for (category of categoryOptions(); track category.key) {
                   <button class="picker-chip" type="button"
@@ -288,6 +301,9 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
         } @else if (quantityStep()) {
           <!-- Several products at once: every chosen product gets its
                number here, then the whole batch lands on the order. -->
+          @if (cartonEntry()) {
+            <app-segmented class="picker-entry" label="Aantal invoeren in" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="quantityUnits" [value]="quantityEntry.unit()" (changed)="setQuantityEntry($event)" />
+          }
           @if (groupByFamily()) {
           <div class="picker-grouped picker-grouped--batch">
             @for (section of batchFamilySections(); track section.key) {
@@ -322,7 +338,8 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                           </div>
                           <div class="small muted">
                             {{ entry.product.sku }} · {{ entry.product.carton.piecesPerCarton }}/doos
-                            @if (entry.quantity > 0 && (entry.product.carton.piecesPerCarton ?? 0) > 0) {
+                            @if (byCarton()) { · {{ entry.quantity | num }} {{ salesUnit(entry.product).plural }} }
+                            @else if (entry.quantity > 0 && (entry.product.carton.piecesPerCarton ?? 0) > 0) {
                               · {{ entry.quantity / (entry.product.carton.piecesPerCarton ?? 1) | num: 1 }} doos(en)
                             }
                           </div>
@@ -345,11 +362,11 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                         </div>
                         <div class="studio-qty studio-qty--batch">
                           <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
-                                  [disabled]="entry.quantity <= defaultQuantity(entry.product)"
+                                  [disabled]="entry.quantity <= startQuantity(entry.product)"
                                   (click)="stepBatchQuantity(entry, -1)">−</button>
                           <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
-                                 [attr.aria-label]="'Aantal ' + salesUnit(entry.product).plural + ' ' + variantLabel(entry.product) + ' van ' + group.name"
-                                 [ngModel]="entry.quantity" (ngModelChange)="setBatchQuantity(entry.product.id!, +$event)" />
+                                 [attr.aria-label]="'Aantal ' + (byCarton() ? 'omdozen' : salesUnit(entry.product).plural) + ' ' + variantLabel(entry.product) + ' van ' + group.name"
+                                 [ngModel]="entryQuantity(entry)" (ngModelChange)="typeBatchQuantity(entry, +$event)" />
                           <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
                                   (click)="stepBatchQuantity(entry, 1)">+</button>
                         </div>
@@ -388,11 +405,11 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                 </div>
                 <div class="studio-qty studio-qty--batch">
                   <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
-                          [disabled]="entry.quantity <= defaultQuantity(entry.product)"
+                          [disabled]="entry.quantity <= startQuantity(entry.product)"
                           (click)="stepBatchQuantity(entry, -1)">−</button>
                   <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
-                       [attr.aria-label]="'Aantal ' + salesUnit(entry.product).plural + ' ' + entry.product.name"
-                       [ngModel]="entry.quantity" (ngModelChange)="setBatchQuantity(entry.product.id!, +$event)" />
+                       [attr.aria-label]="'Aantal ' + (byCarton() ? 'omdozen' : salesUnit(entry.product).plural) + ' ' + entry.product.name"
+                       [ngModel]="entryQuantity(entry)" (ngModelChange)="typeBatchQuantity(entry, +$event)" />
                   <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
                           (click)="stepBatchQuantity(entry, 1)">+</button>
                 </div>
@@ -500,7 +517,7 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                               @if (stockAware()) {
                                 <span class="picker-item__meta row wrap" style="gap:3px 5px">
                                   <span class="stock-dot" [class]="'stock-dot--' + stockLevel(product)"></span>
-                                  <span>{{ stockLabel(product) }}</span>
+                                  <span [class.picker-temporary]="temporary(product) != null">{{ stockLabel(product) }}</span>
                                   @if (coming(product); as inc) { <app-incoming-pill variant="inline" [value]="inc" /> }
                                 </span>
                               }
@@ -532,7 +549,12 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
             } @empty {
               <div class="empty">
                 <div class="empty__title">Niets gevonden</div>
+                @if (scope() === 'temporary') {
+                  <div class="empty__text">Niet bij de tijdelijke voorraad.</div>
+                  <button class="btn btn--sm mt-8" type="button" (click)="setScope('all', false)">Zoek in alle producten</button>
+                } @else {
                 <div class="empty__text">Probeer een deel van de reeksnaam, leverancier, kleur, maat, SKU of barcode.</div>
+                }
                 @if (allowCreate() && query().trim().length >= 2) {
                   <button class="btn btn--primary mt-8" type="button" (click)="startCreate()">
                     + „{{ query().trim() }}” aanmaken en toevoegen
@@ -568,7 +590,7 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
                   @if (stockAware()) {
                     <div class="picker-item__meta row" style="gap:5px">
                       <span class="stock-dot" [class]="'stock-dot--' + stockLevel(product)"></span>
-                      <span>{{ stockLabel(product) }}</span>
+                      <span [class.picker-temporary]="temporary(product) != null">{{ stockLabel(product) }}</span>
                     </div>
                   }
                 </div>
@@ -589,7 +611,12 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
             } @empty {
               <div class="empty">
                 <div class="empty__title">Niets gevonden</div>
+                @if (scope() === 'temporary') {
+                  <div class="empty__text">Niet bij de tijdelijke voorraad.</div>
+                  <button class="btn btn--sm mt-8" type="button" (click)="setScope('all', false)">Zoek in alle producten</button>
+                } @else {
                 <div class="empty__text">Probeer een deel van de naam, leverancier, kleur, maat, SKU of barcode.</div>
+                }
                 @if (allowCreate() && query().trim().length >= 2) {
                   <!-- Straight from the gap to a new product: at a fair the
                        article in your hand often is not in the system yet. -->
@@ -660,6 +687,9 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
   `,
   styles: `
     .dims-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .picker-scope, .picker-entry { margin: 10px 0 0; }
+    .picker-entry { margin-bottom: 10px; max-width: 260px; }
+    .picker-temporary { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
     .picker-filters { display: grid; gap: 10px; margin: 12px 0 14px; }
     .picker-filter { min-width: 0; }
     .picker-filter__label { display: block; margin-bottom: 5px; color: var(--muted); font-size: 10px;
@@ -810,7 +840,7 @@ function productPickerFamilyLanes(groups: readonly ProductPickerFamilyGroup[]): 
       /* Everything is small on the phone (Emre): an agreed price stands out as a pill with its K. */
       .picker-price--agreed { padding: 2px 8px 2px 3px; border-radius: 999px; background: var(--rose-soft); color: var(--rose-dark); }
       .picker-price--agreed .picker-price__mark { width: 17px; height: 17px; background: var(--surface); }
-      .picker-batch__row--nested { display: grid; grid-template-columns: 36px minmax(0,1fr) 64px 44px;
+      .picker-batch__row--nested { display: grid; grid-template-columns: 36px minmax(0,1fr) 44px;
         gap: 6px; padding: 8px 9px; }
       .picker-batch__row--nested .thumb--variant { width: 36px; height: 36px; }
       .picker-batch__qty { width: 64px; min-width: 0; padding-inline: 6px; }
@@ -907,6 +937,63 @@ export class ProductPicker implements OnDestroy {
     return product.id == null ? undefined : this.guide()?.active()[product.id];
   }
   stock(product: Product) { return this.temporary(product) ?? product.stockQuantity; }
+
+  /* ---- the temporary stock as a list of its own (2026-12-15) ---- */
+
+  /** Products with temporary stock left to sell; a count of 0 means sold out, so it stays under all products. */
+  private readonly temporaryProducts = computed(() => this.guide()
+    ? this.products().filter((product) => (this.temporary(product) ?? 0) > 0) : []);
+  /** The choice is offered where there is something to choose, never in a picker that only names one product. */
+  readonly stockChoice = computed(() => !this.selectionOnly() && this.temporaryProducts().length > 0);
+  private readonly scopeChoice = signal<'temporary' | 'all'>(storedScope());
+  readonly scope = computed(() => (this.stockChoice() ? this.scopeChoice() : 'all'));
+  /** What the list, its filters and its counts are about. */
+  readonly inScope = computed(() => (this.scope() === 'temporary' ? this.temporaryProducts() : this.products()));
+  readonly scopeOptions = computed<SegmentOption[]>(() => [
+    { id: 'temporary', label: 'Tijdelijke voorraad', count: this.temporaryProducts().length },
+    { id: 'all', label: 'Alle producten', count: this.products().length },
+  ]);
+
+  /** Remembered for the next time, except when a search without a hit looks further just this once. */
+  setScope(scope: string, remember = true): void {
+    const next = scope === 'all' ? 'all' : 'temporary';
+    this.scopeChoice.set(next);
+    if (remember) try { localStorage.setItem(SCOPE_KEY, next); } catch { /* private mode: the choice lasts this visit */ }
+    /* A category without any of these products would leave an empty list. */
+    if (!this.categoryOptions().some((option) => option.key === this.categoryFilter())) this.setCategoryFilter(null);
+  }
+
+  /* ---- numbers typed per omdoos (2026-12-15) ---- */
+
+  /** The sales screens let the numbers be typed in omdozen; purchasing has its own choice on the order. */
+  readonly cartonEntry = input(false);
+  readonly quantityEntry = inject(SalesQuantityEntry);
+  readonly desktop = inject(DesktopViewport);
+  readonly quantityUnits = QUANTITY_UNITS;
+  readonly byCarton = computed(() => this.cartonEntry() && this.quantityEntry.byCarton());
+
+  /** Where a number starts and how far − and + go: the product's own step, per omdoos a full one. */
+  startQuantity(product: Product): number {
+    return this.byCarton() ? Math.max(cartonUnits(product), this.defaultQuantity(product)) : this.defaultQuantity(product);
+  }
+
+  entryQuantity(entry: { product: Product; quantity: number }): number {
+    return this.byCarton() ? inCartons(entry.quantity, cartonUnits(entry.product)) : entry.quantity;
+  }
+
+  typeBatchQuantity(entry: { product: Product; quantity: number }, raw: number): void {
+    this.setBatchQuantity(entry.product.id!, this.byCarton() ? raw * cartonUnits(entry.product) : raw);
+  }
+
+  /** To omdozen: what does not fill its last omdoos goes up to a full one, so every box shows a whole number. */
+  setQuantityEntry(unit: string): void {
+    this.quantityEntry.set(unit);
+    if (!this.byCarton()) return;
+    this.selected.update((map) => new Map([...map].map(([id, entry]) => {
+      const units = cartonUnits(entry.product);
+      return [id, { ...entry, quantity: Math.ceil(entry.quantity / units) * units }] as const;
+    })));
+  }
   confirmed(product: Product) { return this.temporary(product) != null || product.inventoryKnown; }
   /**
    * What is coming per product id (GET expected-stock?arrived=true), from a host that sells from stock. A product
@@ -968,7 +1055,7 @@ export class ProductPicker implements OnDestroy {
    * loose pieces are a choice on the sales line itself (a number off the step gets "houden" there) - said only
    * where that line offers it: perPieceOnLine, and a picked product that rounds.
    */
-  readonly batchHint = computed(() => !this.enforceCartons()
+  readonly batchHint = computed(() => this.byCarton() ? 'Aantal omdozen per product.' : !this.enforceCartons()
     ? 'Aantal stuks per product; start op één doos. Een halve doos mag bij inkoop.'
     : this.batch().every((entry) => orderStepOf(entry.product) === 'CARTON')
       ? this.perPieceOnLine() && this.batch().some((entry) => unitsPerOrderStep(entry.product) > 1)
@@ -984,7 +1071,7 @@ export class ProductPicker implements OnDestroy {
     this.selected.update((map) => {
       const next = new Map(map);
       if (next.has(product.id!)) next.delete(product.id!);
-      else next.set(product.id!, { product, quantity: this.defaultQuantity(product) });
+      else next.set(product.id!, { product, quantity: this.startQuantity(product) });
       return next;
     });
     if (this.quantityStep() && !this.selected().size) this.quantityStep.set(false);
@@ -1011,12 +1098,13 @@ export class ProductPicker implements OnDestroy {
   /** One explicit family action, while preserving every variant's own default (order step or carton). */
   toggleGroupSelection(group: ProductPickerFamilyGroup): void {
     this.selected.update((current) => toggleProductPickerFamilySelection(group, current,
-      (product) => this.defaultQuantity(product)));
+      (product) => this.startQuantity(product)));
     if (this.quantityStep() && !this.selected().size) this.quantityStep.set(false);
   }
 
   isGroupOpen(group: ProductPickerFamilyGroup): boolean {
-    return productPickerGroupOpen(this.query(), this.groupOpenOverrides().get(group.key));
+    return this.groupOpenOverrides().get(group.key)
+      ?? (this.scope() === 'temporary' || productPickerGroupOpen(this.query(), undefined));
   }
 
   toggleGroupOpen(group: ProductPickerFamilyGroup): void {
@@ -1042,7 +1130,7 @@ export class ProductPicker implements OnDestroy {
   }
 
   private steppedQuantity(product: Product, quantity: number, direction: -1 | 1): number {
-    const step = this.defaultQuantity(product) || 1;
+    const step = this.startQuantity(product) || 1;
     return Math.max(step, quantity + step * direction);
   }
 
@@ -1109,12 +1197,12 @@ export class ProductPicker implements OnDestroy {
     () => this.enforceCartons());
 
   readonly categoryOptions = computed(() =>
-    productPickerCategories(this.products(), this.categories()));
+    productPickerCategories(this.inScope(), this.categories()));
   readonly colourOptions = computed(() =>
     productPickerColours(
-      this.products(), this.categories(), this.categoryFilter(), STANDARD_COLOURS, COLOUR_SWATCHES));
+      this.inScope(), this.categories(), this.categoryFilter(), STANDARD_COLOURS, COLOUR_SWATCHES));
   readonly familySections = computed(() => productPickerFamilySections(
-    orderPickerProducts(this.products(), this.preserveSourceOrder()),
+    orderPickerProducts(this.inScope(), this.preserveSourceOrder()),
     this.families(),
     this.categories(),
     {
@@ -1124,7 +1212,7 @@ export class ProductPicker implements OnDestroy {
     },
   ).map((section) => ({ ...section, lanes: productPickerFamilyLanes(section.groups) })));
   readonly matches = computed(() => filterProductPicker(
-    orderPickerProducts(this.products(), this.preserveSourceOrder()), this.categories(), {
+    orderPickerProducts(this.inScope(), this.preserveSourceOrder()), this.categories(), {
     query: this.query(),
     category: this.categoryFilter(),
     colour: this.colourFilter(),
@@ -1145,7 +1233,7 @@ export class ProductPicker implements OnDestroy {
 
   groupSummary(group: ProductPickerFamilyGroup): string {
     const summary = productPickerGroupSummary(group);
-    if (!this.guide()?.snapshot()?.enabled) return summary;
+    if (!this.guide()?.snapshot()?.enabled || this.scope() === 'temporary') return summary;
     const marked = group.products.filter(product => this.temporary(product) != null);
     if (!marked.length) return summary;
     if (group.products.length === 1) return this.stockLabel(marked[0]);
@@ -1247,7 +1335,11 @@ export class ProductPicker implements OnDestroy {
   }
 
   stockLabel(product: Product): string {
-    if (this.temporary(product) != null) return 'Tijdelijk ' + this.stock(product).toLocaleString('nl-BE') + ' ' + productSalesUnit(product).short;
+    if (this.temporary(product) != null) {
+      const full = Math.floor(this.stock(product) / cartonUnits(product));
+      return 'Tijdelijk ' + this.stock(product).toLocaleString('nl-BE') + ' ' + productSalesUnit(product).short
+        + (cartonUnits(product) > 1 && full > 0 ? ` · ${full.toLocaleString('nl-BE')} ${full === 1 ? 'omdoos' : 'omdozen'}` : '');
+    }
     if (!this.confirmed(product)) return 'voorraad nog niet bevestigd';
     /* What is coming says more than "op bestelling". */
     if (this.stock(product) <= 0) return this.coming(product) ? 'geen voorraad' : 'geen voorraad — op bestelling';

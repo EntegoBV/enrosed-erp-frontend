@@ -122,7 +122,7 @@ function mediaSignal(query: string) {
 
     @if (desktop.active()) {
       <div class="content sk-content">
-        <app-sales-stock-settings [products]="products()" />
+        <app-sales-stock-settings [products]="products()" [families]="families()" [categories]="categories()" />
         <!-- Batches (2026-10-25): not started, paused or differing; nothing when they run clean. -->
         @if (batchBanner(); as banner) {
           <div class="wk-banner wk-banner--inset sk-batches" [class.wk-banner--warn]="banner.warn" role="status">
@@ -250,7 +250,7 @@ function mediaSignal(query: string) {
       </div>
     } @else {
       <div class="content skp" [class.skp--side]="duoSide()">
-        <app-sales-stock-settings [products]="products()" />
+        <app-sales-stock-settings [products]="products()" [families]="families()" [categories]="categories()" />
         @if (batchBanner(); as banner) {
           <div class="ios-banner skp-batches" [class.ios-banner--info]="!banner.warn" role="status"><span>{{ banner.text }}</span>
             <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="batchSheet.set(banner.mode)">{{ banner.link }}</button></div>

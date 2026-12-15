@@ -34,3 +34,6 @@ app-sales-desk .desk-per .wk-seg::before { border-radius: 5px; }
 app-sales-desk .desk-per .wk-seg__opt { padding: 0 1px; border-radius: 5px; font-size: 10.5px; overflow: hidden; }
 app-sales-desk .desk-per .wk-seg__opt > span { overflow: hidden; text-overflow: ellipsis; }
 app-sales-desk .desk-keep { margin-left: 6px; white-space: nowrap; }
+
+/* "Stuks | Omdozen" above the phone's lines (2026-12-15): what the quantity boxes count. */
+app-sales-editor .line-entry { margin: 10px 16px 4px; }

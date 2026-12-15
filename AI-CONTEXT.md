@@ -7995,3 +7995,22 @@ Emre: "Ik moet ook zonder pallet kunnen 1 pagina" and "Creditnota moet ook op tr
   then the amount excl. btw, prefilled with everything left (`creditFreightLeft` = freightEur − freightCreditedEur). More than
   that is capped while typing and written back on blur. `creditRequestFrom` sends `creditFreight` + `freightEur`.
 - `.cn-sheet--ios` has the side inset of the other phone sheets (its content stood against the screen's edge).
+
+## Verkoop per omdoos invoeren + kiezen uit de tijdelijke voorraad (2026-12-15)
+
+Emre: "Factuur / offerte invoeren ook mogelijkheid om per omdoos in te voeren. Die tijdelijke voorraad producten selecteren kan ook beter".
+
+- **`shared/sales-quantity-entry.ts`** (`SalesQuantityEntry`, root): what the quantity boxes of a sale count, "Stuks | Omdozen",
+  one choice for the lines, the picker and the temporary stock list, remembered as `enrosed.sales.quantityUnit` (purchasing
+  keeps its own `enrosed.purchase.quantityUnit`). Only typing and showing change: the draft, the server, the order step and
+  the prices keep sales units. `cartonUnits` is 1 when the omdoos content is unknown.
+- **Lines** (`sales-editor.ts`, used by the desk): `entryByCarton()` (editable, never a credit note), `entryQuantity(line)`,
+  `typeLineQuantity`. `showServerQuantities` gets the quantities in that unit: it writes the fields by hand after every
+  answer, so it must never be handed plain pieces while the boxes count omdozen. Per omdoos the desk column, the series rows
+  and the total count omdozen too, with "= 600 stuks" under each box.
+- **Picker** (`shared/product-picker.ts`): with temporary stock on, "Tijdelijke voorraad | Alle producten" is the first choice
+  and the temporary list opens first (remembered as `enrosed.sales.pickerScope`), its series unfolded, only what is left
+  (> 0). No hit offers "Zoek in alle producten", for that time only. `[cartonEntry]` (sales only) puts "Stuks | Omdozen"
+  above the numbers; switching to omdozen rounds the chosen numbers up to full ones.
+- **Tijdelijke verkoopvoorraad** (`sales-stock-settings.ts`): per series with photo and colour, typed in pieces or omdozen.
+- The sales table fits a 1070 px window again (900-1199 px: narrower figures, the product's copy wraps in its own column).

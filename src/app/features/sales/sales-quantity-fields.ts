@@ -8,7 +8,8 @@
  * someone's fingers.
  *
  * Both templates mark their quantity input with this attribute, holding the
- * line's product id. No runtime imports: node-tested.
+ * line's product id. The caller hands in the quantities in the unit its
+ * fields count (pieces, or omdozen). No runtime imports: node-tested.
  */
 export const QUANTITY_FIELD_ATTRIBUTE = 'data-quantity-line';
 export const QUANTITY_FIELD_SELECTOR = `input[${QUANTITY_FIELD_ATTRIBUTE}]`;
