@@ -190,7 +190,7 @@ export class InboxPage {
   readonly cardOpen = signal(false);
   readonly claude = inject(ClaudeDesk);
   /** Claude stands beside the mail on a desk, in the relation card's seat. */
-  readonly claudeBeside = computed(() => this.claude.open() && this.claude.ai() && this.claude.place() === 'beside' && this.chatKey() !== null);
+  readonly claudeBeside = computed(() => this.claude.open() && this.claude.usable() && this.claude.place() === 'beside' && this.chatKey() !== null);
   /** On a level of its own the drawer's head names the chat once the card's own name has scrolled under it. */
   readonly cardNameGone = signal(false);
   /** The card was pushed from the chat on one pane: its back is a step back in history. */
