@@ -340,7 +340,7 @@ export class FinanceState {
       if (tickets[index] !== this.requests[source]) return;
       if (result.status === 'fulfilled') {
         this.apply(source, result.value);
-        if (!LISTED[source]) this.lists.keep('finance.' + source, result.value);
+        if (!LISTED[source] && MAIN_SOURCES.includes(source)) this.lists.keep('finance.' + source, result.value);
         cleared.push(source);
       } else {
         errors[source] = `${SOURCE_NAMES[source]}: ${messageOf(result.reason, 'laden mislukt')}`;
@@ -379,11 +379,9 @@ export class FinanceState {
     };
     const copies = MAIN_SOURCES.map((source) => [source, copyOf(source)] as const);
     if (copies.some(([, value]) => value === null)) return;
+    /* Only the main sources: the containers and the Kaslijn's sources answer after the gate opens, so they stay
+       empty ("laden") until their own answer instead of showing an old Nog te betalen or Kaslijn at full strength. */
     for (const [source, value] of copies) this.apply(source, value);
-    for (const source of ['containers', ...CASH_SOURCES] as const) {
-      const value = copyOf(source);
-      if (value !== null) this.apply(source, value);
-    }
     this.confirming.set(true);
   }
 
