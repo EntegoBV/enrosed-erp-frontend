@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, isSignal, signal, untracked } from '@angular/core';
 import { Auth } from '../../core/api/auth';
 import { InFlight } from '../../core/api/in-flight';
 import { BankingApi } from '../../core/api/banking-api';
@@ -167,6 +167,8 @@ export class CashData {
     this.settingsAnswered.set(false);
     this.bankLoaded.set(false);
     this.failed.set({});
+    /* A computed keeps its last value until read: read each once, so none still holds the last session's rows. */
+    for (const value of Object.values(this)) if (isSignal(value) && !('set' in value)) { try { value(); } catch { /* empty now */ } }
   }
   /** The last round's TICA sales (the analytics days) failed: the home's TICA card reads "— · Opnieuw". */
   readonly ticaSalesFailed = computed(() => !!this.failed()['TICA-verkopen']);

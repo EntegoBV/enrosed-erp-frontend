@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, isSignal, signal, untracked } from '@angular/core';
 import { AnalyticsApi } from '../../core/api/analytics-api';
 import type { WebsiteAnalyticsReport } from '../../core/api/analytics-api';
 import { Auth } from '../../core/api/auth';
@@ -600,6 +600,8 @@ export class HomeData {
     this.forecast.set(null);
     this.forecastVat.set([]);
     this.forecastMs.set(null);
+    /* A computed keeps its last value until read: read each once, so none still holds the last session's rows. */
+    for (const value of Object.values(this)) if (isSignal(value) && !('set' in value)) { try { value(); } catch { /* empty now */ } }
   }
 
   private setState(source: HomeSource, state: SourceState): void {
