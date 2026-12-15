@@ -12,10 +12,9 @@ import type {
 import { TicaApi, TicaAnalyticsDay, TicaSettlement } from '../../core/api/tica-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
-import { bankAccountKey, bankCheckpoint, canonicalBankAccount } from '../finance/bank-reconciliation';
 import type { CashForecastSources } from '../finance/cash-forecast-input';
-import { paymentLocalDay } from '../finance/incoming-money';
-import { financingsWithSchedule, threeMonthsBack } from './cash-view';
+import { statementsFromOf } from './cash-statements-from';
+import { financingsWithSchedule } from './cash-view';
 
 /** What Analyses already loads for its other tabs; the Kasprognose reuses it and never fetches it again (spec §4.1). */
 export interface CashPageData {
@@ -23,28 +22,8 @@ export interface CashPageData {
   customers: Customer[]; costs: CompanyCost[]; incomingPayments: IncomingPaymentRow[];
 }
 
-/**
- * The statements' `from`: the first day of the month three months back, or
- * earlier when an active account's latest reading is older (so its balance
- * can be walked forward from that reading), counted or not.
- */
-export function statementsFromOf(today: string, accounts: readonly BankAccount[], balances: readonly BankBalance[]): string {
-  let from = threeMonthsBack(today);
-  const archived = new Set(accounts.filter((account) => account.archived).map((account) => bankAccountKey(account.key)));
-  const latest = new Map<string, BankBalance>();
-  for (const row of balances) {
-    const key = canonicalBankAccount(row.account, accounts);
-    const known = latest.get(key);
-    if (!known || bankCheckpoint(row) > bankCheckpoint(known)) latest.set(key, row);
-  }
-  for (const [key, row] of latest) {
-    if (archived.has(bankAccountKey(key))) continue;
-    const at = bankCheckpoint(row);
-    const day = Number.isFinite(at) ? paymentLocalDay({ receivedAt: new Date(at).toISOString(), timeZone: row.timeZone || 'Europe/Brussels' }) : row.date;
-    if (day && day < from) from = day;
-  }
-  return from;
-}
+/* statementsFromOf lives in cash-statements-from.ts (pure, also in the agenda engine for iOS); re-exported here. */
+export { statementsFromOf } from './cash-statements-from';
 
 /** How old a round may be before ensure() fetches again (spec-home amendment B). */
 export const CASH_DATA_MAX_AGE_MS = 120_000;

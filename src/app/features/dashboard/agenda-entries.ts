@@ -32,6 +32,9 @@ export interface AgendaEntry {
   milestoneKind: PlannerMilestone['kind'] | null;
 }
 
+/** A mail follow-up of the signed-in user (GET /api/inbox/tasks?owner=ME&view=OPEN), as the agenda reads it. */
+export interface AgendaMailTask { id: number; title: string; dueOn: string | null; dueTime: string | null; threadId: number | null; doneAt?: string | null }
+
 export interface AgendaInput {
   today: string;
   /** 'HH:mm' now; timed entries before it are past. */
@@ -46,6 +49,12 @@ export interface AgendaInput {
   /** The VAT filing deadline in reach; it links to its quarter's return unless `link` says otherwise. */
   vatDeadline: { date: string; label: string; eur: number | null; link?: AgendaLink } | null;
   tight: { from: string; to: string } | null;
+  /**
+   * The open mail follow-ups (contract 2026-12-15 §3): a 'taak' on its day, key `mail:<id>`, plannerId null,
+   * sub "Mail opvolgen", late before today, linked to its conversation. Missing or failed = none. They never
+   * count in openTaskCount and never pin.
+   */
+  mail?: readonly AgendaMailTask[];
 }
 
 export interface DayMarkers {
@@ -70,6 +79,8 @@ export interface AgendaModel {
   krapDays: Set<string>;
   /** The advances without a due day, as handed in: the desk's "zonder datum" and the Agenda page's last Komend row. */
   undated: AgendaUndated | null;
+  /** Where the money moments come from, as handed in (AgendaInput.moneySource). */
+  moneySource: AgendaInput['moneySource'];
 }
 
 /** The sum of the advance rows without a due day (signed cash incl. btw, as the forecast holds them). */
@@ -161,6 +172,15 @@ export function agendaModel(input: AgendaInput): AgendaModel {
       milestoneKind: stone.kind,
     });
   }
+  for (const task of input.mail ?? []) {
+    if (!task.dueOn || task.doneAt) continue;
+    const date = task.dueOn.slice(0, 10);
+    entries.push({
+      ...blank, key: `mail:${task.id}`, date, atTime: task.dueTime ? task.dueTime.slice(0, 5) : null, type: 'taak', title: task.title,
+      sub: 'Mail opvolgen', late: date < today,
+      link: task.threadId !== null && task.threadId !== undefined ? { path: ['/mail', task.threadId] } : { path: ['/mail/opvolgen'] },
+    });
+  }
   input.money.forEach((money, index) => {
     entries.push({
       ...blank, key: `geld:${money.date}:${index}`, date: money.date, type: 'geld', title: money.title, term: money.term ?? null, sub: money.party,
@@ -205,7 +225,7 @@ export function agendaModel(input: AgendaInput): AgendaModel {
   /* The card shows four rows: appointments (all-day, then by time) before tasks, containers and money, so an
      appointment never hides behind invoices; small money stays in Agenda › Dag, as in Komend and the markers. */
   const restOfToday = (byDay.get(today) ?? [])
-    .filter((entry) => !entry.done && (!entry.atTime || entry.atTime.slice(0, 5) >= nowTime) && (entry.type !== 'geld' || big(entry)));
+    .filter((entry) => !entry.done && (entry.type === 'taak' || !entry.atTime || entry.atTime.slice(0, 5) >= nowTime) && (entry.type !== 'geld' || big(entry)));
 
   /* Komend: open things from a day on; small money stays in the day lists, history never comes back. */
   const komend = (from = addDays(today, 1), limit = 3, to?: string): AgendaEntry[] => entries
@@ -235,5 +255,6 @@ export function agendaModel(input: AgendaInput): AgendaModel {
 
   const openTaskCount = input.items.filter((item) => item.kind === 'TASK' && !item.done).length;
 
-  return { byDay, markers, restOfToday, komend, pin, pinCount: pins.length, after, openTaskCount, krapDays, undated: input.undated ?? null };
+  return { byDay, markers, restOfToday, komend, pin, pinCount: pins.length, after, openTaskCount, krapDays, undated: input.undated ?? null,
+    moneySource: input.moneySource };
 }

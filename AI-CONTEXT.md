@@ -8272,3 +8272,10 @@ snel-mail's: the number only from the server's `olderThan30`).
 ### "Eerder bericht" without "onbekend" (2026-12-15)
 `earlierCaption` (chat/thread-model.ts) leaves out what the mail does not say: "Eerder bericht", never "· onbekend". The cause was
 on the server (MailChain VERSION 8: Dutch Gmail's attribution line has no colon).
+
+## One agenda for ERP and Mail: the shared engine (2026-12-15, `work/mail-snel`, CONTRACT-AGENDA.md)
+
+- `features/dashboard/agenda-engine.ts` is the ERP home's agenda as one pure function of plain data (`computeAgenda`, `agendaModelOf`): the same steps as `HomeData.agenda()` (purchasePlannerMilestones, cashForecastInput + buildCashForecast with cashOptionsOf(DEFAULT_CASH_LOCATION), cashHeadline, vatOf, agendaInputOf, agendaModel). No Angular, no DOM, no storage (no Kasprognose "Niet deze" list).
+- `npm run agenda-engine` bundles it with esbuild to one IIFE, `dist-engine/agenda-engine.js` (git-ignored; the iOS repo commits its copy with the web commit it came from). JavaScriptCore finds `globalThis.EnrosedAgenda`: `statementsFrom(json)`, `scheduleIds(json)`, `compute(json)` (contract §4). Every `data` field is optional: missing = not loaded or failed, with HomeData's warnings (bank missing -> invoices and recurring costs on their due day; a missing forecast source -> partial -> the same fallback).
+- `AgendaInput.mail`: open mail follow-ups become 'taak' entries, key `mail:<id>`, plannerId null, sub "Mail opvolgen", late before today, link `/mail/<threadId>` else `/mail/opvolgen`; a task with an hour keeps it in `atTime` (tasks stay in the rest of today whatever their hour). They never count in `openTaskCount`, Te doen or pins.
+- `AgendaModel.moneySource` hands the input's source through. `statementsFromOf` moved to `analyses/cash-statements-from.ts` (pure), re-exported from cash-sources.ts.

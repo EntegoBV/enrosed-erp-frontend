@@ -17,7 +17,7 @@ import { openInvoiceRows, receivableTotals } from '../finance/incoming-money';
 import { containerPayables } from '../finance/payables';
 import { containerName } from '../purchasing/container-name';
 import { agendaForecastMoney, agendaUndated } from './agenda-entries';
-import type { AgendaInput, AgendaLink, PlannerItemLite } from './agenda-entries';
+import type { AgendaInput, AgendaLink, AgendaMailTask, PlannerItemLite } from './agenda-entries';
 import type { CashHeadline } from './home-cash';
 import { shortCompany } from './home-figures';
 import { filingDeadlineOf, homeMarkersOf, vatCashByDeadline } from './home-priority';
@@ -347,6 +347,8 @@ export interface HomeAgendaSources {
   customers: readonly Customer[];
   cash: HomeCashSources;
   vat: HomeTaskInput['vat'];
+  /** The open mail follow-ups (AgendaInput.mail); absent without a mailbox or when the call failed. */
+  mail?: readonly AgendaMailTask[];
 }
 
 /**
@@ -405,6 +407,8 @@ export function agendaInputOf(s: HomeAgendaSources): AgendaInput {
       pinned: !!item.pinned, parentId: item.parentId ?? null,
     })),
     milestones: s.milestones, money, moneySource, vatDeadline, undated,
+    mail: (s.mail ?? []).map((task) => ({ id: task.id, title: task.title, dueOn: task.dueOn, dueTime: task.dueTime, threadId: task.threadId ?? null,
+      doneAt: task.doneAt ?? null })),
     tight: s.headline.state === 'ready' && first ? { from: first.from, to: first.to } : null,
   };
 }
