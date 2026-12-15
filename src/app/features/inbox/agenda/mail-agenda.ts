@@ -8,6 +8,8 @@ import { CrmApi } from '../../../core/api/crm-api';
 import type { InboxTask } from '../../../core/api/inbox-api';
 import { PlannerApi, PlannerStore, type PlannerItem, type PlannerKind } from '../../../core/api/planner-api';
 import { PushSetup } from '../../../core/platform/push';
+import { DateField } from '../../../shared/date-field';
+import { TimeField } from '../../../shared/time-field';
 import { Sheet } from '../../../shared/ui';
 import { addDaysIso, monthCells, shiftMonthIso, weekdayMon0 } from '../../dashboard/agenda-days';
 import { MailFrame } from '../ui/mail-frame';
@@ -27,7 +29,7 @@ const blank = (kind:PlannerKind,day:string):PlannerItem => ({
 });
 
 @Component({
-  selector:'app-mail-agenda',standalone:true,imports:[FormsModule,RouterLink,MailFrame,MailIcon,Sheet],
+  selector:'app-mail-agenda',standalone:true,imports:[FormsModule,RouterLink,MailFrame,MailIcon,Sheet,DateField,TimeField],
   templateUrl:'./mail-agenda.html',styleUrl:'./mail-agenda.scss',
   changeDetection:ChangeDetectionStrategy.OnPush,encapsulation:ViewEncapsulation.None,
 })

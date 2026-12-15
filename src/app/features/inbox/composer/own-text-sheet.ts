@@ -11,6 +11,8 @@ export interface DraftEdit {
   selector: 'app-mail-own-text',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (!current()) { <p role="alert">Het concept is gewijzigd. Open de schrijfhulp opnieuw.</p> }
+    @if (!validLength()) { <p role="alert">Gebruik 1 tot 6.000 tekens per bewerking.</p> }
     @if (proposal(); as result) {
       <div class="copy" aria-live="polite">
         <b>Voorstel · {{ languageLabel() }}</b>
@@ -50,8 +52,6 @@ export interface DraftEdit {
         </button>
       </div>
     }
-    @if (!current()) { <p role="alert">Het concept is gewijzigd. Open de schrijfhulp opnieuw.</p> }
-    @if (!validLength()) { <p role="alert">Gebruik 1 tot 6.000 tekens per bewerking.</p> }
   `,
   styles: [`
     :host { display:grid;gap:14px;min-width:0;color:var(--em-c-ink);padding:4px 16px 16px;font:14px/1.45 var(--em-font) }
@@ -59,7 +59,9 @@ export interface DraftEdit {
     select { font:inherit;font-weight:500;max-width:70%;color:var(--em-c-accent-deep);background:var(--em-c-surface);border:1px solid var(--em-c-hairline);
       padding:5px 9px;min-height:42px;border-radius:10px }
     small { color:var(--em-c-muted);font-size:13px }
-    .buttons { display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap }
+    /* A fixed foot: the button stays in sight on a low screen (ai-ontwerp F8, the folded Duo sideways). */
+    .buttons { position:sticky;z-index:1;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;
+      margin:0 -16px -16px;padding:12px 16px 16px;background:var(--em-c-surface);border-top:1px solid var(--em-c-hairline) }
     .buttons button { min-height:42px;white-space:normal;height:auto;padding:8px 14px }
     .copy { background:var(--em-c-ground);padding:14px;border-radius:13px;overflow:auto;max-height:34dvh }
     p { margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text }

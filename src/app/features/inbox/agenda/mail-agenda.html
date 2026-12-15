@@ -172,8 +172,8 @@
             </div>
             <label>Titel<input [(ngModel)]="point.title" placeholder="Wat wil je plannen?" maxlength="255" autocomplete="off" /></label>
             <div class="ag-fields">
-              <label>Dag<input type="date" [ngModel]="point.onDate" (ngModelChange)="point.onDate=$event || null; point.atTime=$event ? point.atTime : null" /></label>
-              <label>Uur<input type="time" [(ngModel)]="point.atTime" [disabled]="!point.onDate"/></label>
+              <label>Dag<app-date-field [value]="point.onDate ?? ''" (valueChange)="point.onDate=$event || null; point.atTime=$event ? point.atTime : null" /></label>
+              <label>Uur<app-time-field [value]="point.atTime ?? ''" [disabled]="!point.onDate || writing() || advising()" (valueChange)="point.atTime=$event || null" /></label>
             </div>
             @if(point.kind==='EVENT' && !point.onDate){<small>Kies een datum voor deze afspraak.</small>}
             <label>Notitie<textarea rows="2" [(ngModel)]="point.note" maxlength="2000"></textarea></label>

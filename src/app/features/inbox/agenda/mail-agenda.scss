@@ -87,7 +87,7 @@ app-mail-agenda {
   app-sheet .sheet--ios .ag-form { padding:8px 16px 16px; }
   .ag-form label {gap:5px;font-weight:550;font-size:14px;}
   .ag-form .ag-fields {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;}
-  .ag-form :is(input:not([type=checkbox]),textarea) {width:100%;min-width:0;box-sizing:border-box;min-height:44px;
+  .ag-form :is(input:not([type=checkbox],[type=date]),textarea) {width:100%;min-width:0;box-sizing:border-box;min-height:44px;
     border:1px solid var(--ag-border);background:var(--ag-control);padding:10px 12px;border-radius:13px;color:inherit;font:400 16px/1.35 var(--em-font);}
   .ag-check {display:flex!important;align-items:center;min-height:36px;}
   .ag-check input {width:19px;height:19px;accent-color:var(--em-c-accent);}
