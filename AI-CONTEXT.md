@@ -8268,3 +8268,7 @@ snel-mail's: the number only from the server's `olderThan30`).
   `sentAt`; "Ouder dan 30 dagen" uses the server's `olderThan30` (`billOld`), no own count; an empty `/bills/done` answer
   changes nothing on screen; chat rows from the copy do not act (swipe, menu, hover, E, selection); Betalingen with `?box=`
   is chat rows (`/bills` has no mailbox).
+
+### "Eerder bericht" without "onbekend" (2026-12-15)
+`earlierCaption` (chat/thread-model.ts) leaves out what the mail does not say: "Eerder bericht", never "· onbekend". The cause was
+on the server (MailChain VERSION 8: Dutch Gmail's attribution line has no colon).

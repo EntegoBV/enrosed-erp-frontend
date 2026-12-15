@@ -560,11 +560,11 @@ function opensWith(subject: string, text: string): boolean {
   return at >= 0 && at <= 40;
 }
 
-/** "Eerder bericht · Tom Verhoeven, 4 dec" / "Doorgestuurd · van Lily Chen, 3 dec" (the name alone when the day is unknown). */
+/** "Eerder bericht · Tom Verhoeven, 4 dec" / "Doorgestuurd · van Lily Chen, 3 dec"; what the mail does not say is left out. */
 function earlierCaption(part: ChainPart, nowMs: number): string {
-  const who = part.from?.name || part.from?.email || 'onbekend';
-  const when = partDay(part, nowMs);
-  return part.kind === 'FORWARD' ? `Doorgestuurd · van ${who}${when ? `, ${when}` : ''}` : `Eerder bericht · ${who}${when ? `, ${when}` : ''}`;
+  const who = part.from?.name || part.from?.email || '';
+  const said = [part.kind === 'FORWARD' && who ? `van ${who}` : who, partDay(part, nowMs)].filter(Boolean).join(', ');
+  return `${part.kind === 'FORWARD' ? 'Doorgestuurd' : 'Eerder bericht'}${said ? ` · ${said}` : ''}`;
 }
 
 /* ------------------------------------------------------------------ the thread */
@@ -757,7 +757,7 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
           if (part.chatKey === chatKey || !part.chatKey || part.index !== 0) continue;
           const ourPart = !!part.from?.email && input.ours.has(part.from.email.toLowerCase());
           const other = input.nameOf(part.chatKey);
-          const whom = ourPart ? `aan ${other || part.chatKey.replace(/^e-/, '')}` : `van ${part.from?.name || part.from?.email || other || 'onbekend'}`;
+          const whom = ourPart ? `aan ${other || part.chatKey.replace(/^e-/, '')}` : `van ${part.from?.name || part.from?.email || other || part.chatKey.replace(/^e-/, '')}`;
           const when = partDay(part, now);
           target.items.push({ kind: 'jump', key: `j${mail.id}`, side, text: `Antwoord op bericht ${whom}${when ? ` · ${when}` : ''}`, chatKey: part.chatKey, messageId: part.messageId });
           above = null;
