@@ -8068,3 +8068,18 @@ Emre: "Product fotos achteraf laden ... zodat je scherm al ziet maar fotos achte
   `auth-img--wait` (calm `--surface-2` fill, alt text hidden) and fades in (`auth-img--in`, none with reduced motion).
 - `Auth.recheckSession` also forgets the mail previews when another tab signed out.
 - Initial bundle 996.71 → about 997.1 kB (limit 1 MB): only `in-flight.ts`, `auth.interceptor.ts`, `auth.ts` grew.
+
+### Review fixes (2026-12-15, stream fe-erp)
+- `ErpLists.gen()/current()` read `InFlight.wrote` and `Auth.workspaceSession` **untracked**: a caller inside an effect
+  (the phone sales document's load) was rerun by every staff write and reloaded the whole document twice. `SalesView.load`
+  also runs untracked and carries a `loadSeq`, so a late older load draws nothing.
+- Phone sales document: each lookup is applied when it answers (no `Promise.all` behind the slowest). The customer sheet
+  saves the whole record, so `openCustomer()` opens it only from `lists.fresh('customers')`, never from the drawn copy.
+- `ErpLists.ask`: a refused preflight (status 0) with `If-None-Match` sent (an older server after a rollback) forgets the
+  tag and asks once more plainly. Error bodies (fetched as text) are parsed back to JSON so `messageOf` shows the sentence.
+- Kosten & bank draws only the 16 main sources from copies; containers and the Kaslijn sources stay empty until their own
+  answer, as before the shared lists (no old Nog te betalen or Kaslijn at full strength).
+- Photo cache: keyed on `Auth.identity` (moves at every sign-in/out, partners included; `workspaceSession` is null for
+  partners) with an epoch, so a photo still loading at logout is never stored. `/api/media-assets/{id}/…` keeps one URL
+  across versions: such photos are kept only while shown, and a write to `media-assets/{id}` drops them.
+- Verkoop: row actions use `rowsLocked` (loading or the last refresh not confirmed), so a refused refresh keeps them off.
