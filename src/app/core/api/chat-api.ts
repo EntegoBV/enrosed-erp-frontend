@@ -531,6 +531,8 @@ export interface AiTranslated {
   /** Two letters, lower case: the language the text was written in (a mail) or is now in (own text). */
   language: string | null;
   truncated: boolean;
+  /** A streamed answer (C5): its Dutch reading, null when it is Dutch itself. */
+  dutch?: string | null;
 }
 
 export interface RenderedTemplate {
@@ -779,15 +781,15 @@ export class ChatApi {
   /**
    * One streamed answer: lines of JSON, {"t":"delta","text":"..."} for each piece, then {"t":"done","text":<all>,
    * "language":..,"truncated":..} or {"t":"error","message":".."}. A refusal before the first byte is an ordinary
-   * error answer (409 with a Dutch message), thrown in the shape messageOf reads.
+   * error answer (409 with a Dutch message), thrown in the shape messageOf reads. `signal` stops it (Claude's Stop).
    */
-  private async stream(path: string, body: unknown, onText: (soFar: string) => void): Promise<AiTranslated> {
+  async stream(path: string, body: unknown, onText: (soFar: string) => void, signal?: AbortSignal): Promise<AiTranslated> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' };
     const login = this.auth.header();
     if (login) headers['Authorization'] = login;
     let response: Response;
     try {
-      response = await fetch(api(path), { method: 'POST', headers, body: JSON.stringify(body ?? {}) });
+      response = await fetch(api(path), { method: 'POST', headers, body: JSON.stringify(body ?? {}), signal });
     } catch {
       throw new HttpErrorResponse({ status: 0, error: new Error('offline') });
     }
@@ -808,13 +810,14 @@ export class ChatApi {
     const take = (line: string): void => {
       const text = line.trim();
       if (!text) return;
-      let event: { t?: string; text?: string; language?: string | null; truncated?: boolean; message?: string };
+      let event: { t?: string; text?: string; language?: string | null; truncated?: boolean; message?: string; dutch?: string | null };
       try { event = JSON.parse(text) as typeof event; } catch { return; }
       if (event.t === 'delta' && typeof event.text === 'string') {
         soFar += event.text;
         onText(soFar);
       } else if (event.t === 'done') {
-        done = { text: typeof event.text === 'string' ? event.text : soFar, language: event.language ?? null, truncated: event.truncated === true };
+        done = { text: typeof event.text === 'string' ? event.text : soFar, language: event.language ?? null, truncated: event.truncated === true,
+          dutch: typeof event.dutch === 'string' ? event.dutch : null };
       } else if (event.t === 'error') {
         throw new HttpErrorResponse({ status: 409, error: { message: event.message ?? '' } });
       }

@@ -1,0 +1,228 @@
+/* ==========================================================================
+   Claude's panel (ai-ontwerp 5.5, 5.6, 5.12). Carried by ClaudePanel (encapsulation off, its own lazy chunk); every
+   selector starts with app-claude-panel or names its seat. Prefix cp- (the panel), cq- (the seat). Colours only through
+   the mail tokens, so dark mode follows. One filled button at a time.
+   ========================================================================== */
+
+/* ---- the seats */
+app-claude-seat.cq--drawer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+app-claude-seat.cq--list { position: absolute; z-index: 5; inset: 0 var(--mf-list-guard, 0px) 0 0; display: flex; flex-direction: column; }
+app-claude-seat.cq--float { position: absolute; z-index: 40; inset: 0; pointer-events: none; }
+app-claude-seat .cq__scrim { position: absolute; inset: 0; background: var(--em-c-scrim); pointer-events: auto; animation: cp-fade var(--em-t-settle) var(--em-ease); }
+/* The relation card gives its seat to Claude; the list stays alive under it (hidden, not destroyed). */
+app-mail-app .mf-drawer:has(> * > app-claude-seat app-claude-panel) .ml-drawer > :not(app-claude-seat),
+app-mail-app .mf-list:has(> app-claude-seat app-claude-panel) > :not(app-claude-seat) { visibility: hidden; }
+app-mail-app .ml-drawer:has(> app-claude-seat app-claude-panel) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+app-mail-app .ml-drawer:has(> app-claude-seat app-claude-panel) > :not(app-claude-seat) { display: none; }
+/* Beside the mail on a desk: 360, 400 from 1680. */
+@media (min-width: 1680px) { app-mail-frame[data-drawer-as='beside']:has(app-claude-panel[data-place='beside']) { --mf-drawer-w: 400px; } }
+/* The open Duo held sideways: the left page is Claude's (up to the hinge, 12 px clear), the mail the right page. */
+app-mail-app[data-layout='duo-side']:has(app-claude-panel[data-place='page']) {
+  --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)); --mf-list-guard: var(--em-sz-duo-hinge-guard);
+}
+/* The mail it is about stays in sight above a sheet: the conversation's foot room grows by the sheet. */
+app-mail-app:has(app-claude-panel[data-place='sheet']:not(.is-tall)) app-inbox-chat .mt-scroll { --mc-h: calc(var(--mf-vvh, 100dvh) * .54 + 8px); }
+app-mail-app:has(app-claude-panel[data-place='lower']) app-inbox-chat .mt-scroll { --mc-h: calc(var(--mf-vvh, 100dvh) - var(--fold-y) + 8px); }
+
+/* ---- the panel */
+app-claude-panel.cp {
+  --cp-pad: var(--em-sp-16);
+  --cp-row: 48px;
+  position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
+  background: var(--em-c-surface); color: var(--em-c-ink); pointer-events: auto;
+  font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
+}
+app-mail-app.mail--desk app-claude-panel.cp { --cp-row: 40px; }
+app-claude-panel.cp:focus-visible { outline: none; }
+/* A column: beside (the drawer's own slide), in the list's seat (a cross-fade). */
+app-claude-panel.cp:is([data-place='list'], [data-place='page']) { animation: cp-fade var(--em-t-move) var(--em-ease); }
+app-claude-panel.cp[data-place='page'] { border-right: 1px solid var(--em-c-hairline); }
+/* The sheets. */
+app-claude-panel.cp:is([data-place='sheet'], [data-place='lower'], [data-place='side']) {
+  position: absolute; box-shadow: var(--em-sh-menu); animation: cp-up var(--em-t-settle) var(--em-ease-settle);
+}
+app-claude-panel.cp[data-place='sheet'] {
+  left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; height: calc(var(--mf-vvh, 100dvh) * .54);
+  border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0; transform: translateY(var(--cp-drag, 0px));
+  transition: height var(--em-t-settle) var(--em-ease-settle);
+}
+app-claude-panel.cp[data-place='sheet'].is-tall { height: calc(var(--mf-vvh, 100dvh) - var(--safe-t, 0px) - 8px); }
+/* Opened with the sparkle the sheet sizes to its actions (at most 54 %). */
+app-claude-panel.cp[data-place='sheet'][data-view='home']:not(.is-tall) { height: auto; max-height: calc(var(--mf-vvh, 100dvh) * .54); }
+app-claude-panel.cp[data-place='lower'] {
+  left: 0; right: 0; bottom: 0; top: calc(var(--fold-y) + var(--em-sz-duo-hinge-guard));
+  border-radius: var(--em-r-sheet) var(--em-r-sheet) 0 0;
+}
+app-claude-panel.cp[data-place='side'] {
+  top: 0; right: 0; bottom: 0; width: calc(320px + var(--safe-r, 0px)); padding-right: var(--safe-r, 0px);
+  border-left: 1px solid var(--em-c-hairline); animation-name: cp-side;
+}
+@keyframes cp-fade { from { opacity: 0; } }
+@keyframes cp-up { from { transform: translateY(24px); opacity: 0; } }
+@keyframes cp-side { from { transform: translateX(24px); opacity: 0; } }
+
+/* the grip: drag up for the whole height, down for 54 % or to close */
+app-claude-panel .cp__grip { flex: none; display: grid; place-items: center; height: 20px; margin-bottom: -8px; touch-action: none; cursor: grab; }
+app-claude-panel .cp__grip i { width: 36px; height: 5px; border-radius: 3px; background: var(--em-c-hairline-strong); }
+
+/* ---- the head: sparkle and title, (i), (x) */
+app-claude-panel .cp__head { flex: none; display: flex; align-items: center; gap: var(--em-sp-4); min-height: 52px; padding: var(--em-sp-4) var(--em-sp-8) var(--em-sp-4) var(--cp-pad); }
+app-claude-panel .cp__head:has(.cp__back) { padding-left: var(--em-sp-4); }
+app-claude-panel .cp__title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--em-sp-8); margin: 0; outline: none;
+  font: var(--em-fw-semibold) var(--em-fs-name)/var(--em-lh-name) var(--em-font); }
+app-claude-panel .cp__title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+app-claude-panel .cp__spark { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--em-c-accent-deep); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+app-claude-panel .cp__spark.is-busy { animation: cp-breathe 1.2s var(--em-ease) infinite alternate; }
+@keyframes cp-breathe { from { opacity: .4; } to { opacity: 1; } }
+app-claude-panel .cp__home { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 -6px; padding: 0; border: 0;
+  border-radius: 50%; background: transparent; cursor: pointer; }
+app-claude-panel .cp__home::after { content: ''; position: absolute; inset: calc((32px - var(--em-sz-hit)) / 2); }
+app-claude-panel .cp__home:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-claude-panel :is(.cp__icon, .cp__back) {
+  position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--em-c-ink2); cursor: pointer;
+}
+app-claude-panel :is(.cp__icon, .cp__back)::after { content: ''; position: absolute; inset: calc((36px - var(--em-sz-hit)) / 2); }
+app-claude-panel .cp__icon[aria-expanded='true'] { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-claude-panel .cp__info { flex: none; margin: 0 var(--cp-pad) var(--em-sp-8); padding: var(--em-sp-8) var(--em-sp-12); border-radius: var(--em-r-tint);
+  background: var(--em-c-tile-on-theirs); color: var(--em-c-ink2); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__context { flex: none; margin: 0; padding: 0 var(--cp-pad) var(--em-sp-12); border-bottom: 1px solid var(--em-c-hairline);
+  overflow: hidden; color: var(--em-c-muted); white-space: nowrap; text-overflow: ellipsis; font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel.cp:is([data-place='sheet'], [data-place='lower'], [data-place='side']) .cp__head { border-bottom: 1px solid var(--em-c-hairline); }
+
+/* ---- the body: the only part that scrolls */
+app-claude-panel .cp__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--em-sp-12); padding: var(--em-sp-12) var(--cp-pad) var(--cp-pad);
+  overflow-y: auto; overscroll-behavior: contain; }
+app-claude-panel.cp[data-view='home'] .cp__body { padding-top: var(--em-sp-8); }
+
+/* the actions: rows of 48 (40 with a mouse), a glyph and a word */
+app-claude-panel .cp__rows { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--em-sp-8)); }
+app-claude-panel .cp__row {
+  display: flex; align-items: center; gap: var(--em-sp-12); min-height: var(--cp-row); padding: 0 var(--em-sp-8); border: 0; border-radius: var(--em-r-inner);
+  background: transparent; color: var(--em-c-ink); text-align: left; cursor: pointer; font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
+}
+app-mail-app.mail--desk app-claude-panel .cp__row { font-size: var(--em-fs-sub); line-height: var(--em-lh-sub); }
+app-claude-panel .cp__row .mi, app-claude-panel .cp__row svg.mi { width: 20px; height: 20px; flex: none; color: var(--em-c-accent-deep); }
+app-claude-panel .cp__row svg.mi { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+app-claude-panel .cp__row:active { background: var(--em-c-pressed); }
+
+/* "Wat moet erin?" / "Wat moet anders?": one field with its own arrow */
+app-claude-panel .cp__ask { position: relative; display: flex; align-items: flex-end; }
+app-claude-panel .cp__field {
+  flex: 1; min-width: 0; min-height: 44px; max-height: 132px; margin: 0; padding: 11px 48px 11px var(--em-sp-12); border: 1px solid var(--em-c-hairline-strong);
+  border-radius: var(--em-r-tint); background: var(--em-c-surface); color: var(--em-c-ink); outline: 0; resize: none; field-sizing: content;
+  font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font);
+}
+app-mail-app.mail--desk app-claude-panel .cp__field { min-height: 40px; padding-block: 9px; font-size: var(--em-fs-sub); line-height: var(--em-lh-sub); }
+app-claude-panel .cp__field:focus { border-color: var(--em-c-accent); box-shadow: 0 0 0 3px var(--em-c-accent-soft); }
+app-claude-panel .cp__field::placeholder { color: var(--em-c-muted); opacity: 1; }
+app-claude-panel .cp__ask-go { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0;
+  border-radius: 9px; background: transparent; color: var(--em-c-accent-deep); cursor: pointer; }
+app-mail-app.mail--desk app-claude-panel .cp__ask-go { width: 32px; height: 32px; }
+app-claude-panel .cp__ask-go:disabled { color: var(--em-c-faint); cursor: default; }
+
+/* the choice line "Engels · u · mails, ERP v", folding open */
+app-claude-panel .cp__choices { display: flex; flex-direction: column; gap: var(--em-sp-8); }
+app-claude-panel .cp__choice-line { display: flex; align-items: center; gap: var(--em-sp-4); min-height: 32px; width: fit-content; max-width: 100%; margin: 0 calc(-1 * var(--em-sp-4));
+  padding: 0 var(--em-sp-4); border: 0; border-radius: 8px; background: transparent; color: var(--em-c-muted); cursor: pointer;
+  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__choice-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-claude-panel .cp__choice-line .mi-host { transition: transform var(--em-t-quick) var(--em-ease); }
+app-claude-panel .cp__choices.is-open .cp__choice-line .mi-host { transform: rotate(180deg); }
+app-claude-panel .cp__grid { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--em-sp-12) var(--em-sp-12);
+  padding: var(--em-sp-12); border-radius: var(--em-r-tint); background: var(--em-c-tile-on-theirs); animation: cp-fade var(--em-t-quick) var(--em-ease); }
+app-claude-panel .cp__key { align-self: start; padding-top: 6px; color: var(--em-c-muted); font: var(--em-fw-semibold) var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); }
+app-claude-panel .cp__chips { display: flex; flex-wrap: wrap; gap: var(--em-sp-6); min-width: 0; }
+app-claude-panel .cp__chip { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 var(--em-sp-12); border: 1px solid var(--em-c-hairline-strong);
+  border-radius: var(--em-r-capsule); background: var(--em-c-surface); color: var(--em-c-ink2); cursor: pointer; white-space: nowrap;
+  font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__chip[aria-checked='true'] { border-color: var(--em-c-accent); background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); }
+app-claude-panel .cp__chip--other select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+app-claude-panel .cp__chip--other:has(select:focus-visible) { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+app-claude-panel .cp__switches { display: flex; flex-direction: column; min-width: 0; }
+app-claude-panel .cp__switch { display: flex; align-items: center; gap: var(--em-sp-12); min-height: 36px; cursor: pointer; color: var(--em-c-ink);
+  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__switch > span { flex: 1; min-width: 0; }
+app-claude-panel .cp__switch input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 12px;
+  background: var(--em-c-hairline-strong); cursor: pointer; transition: background-color var(--em-t-quick) var(--em-ease); }
+app-claude-panel .cp__switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--em-c-surface);
+  box-shadow: 0 1px 2px rgba(26, 22, 20, .2); transition: transform var(--em-t-quick) var(--em-ease); }
+app-claude-panel .cp__switch input:checked { background: var(--em-c-accent); }
+app-claude-panel .cp__switch input:checked::after { transform: translateX(16px); }
+
+/* two choices in one capsule: Engels | Nederlands, Onderwerp | Relatie, u | je */
+app-claude-panel .cp__seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--em-r-capsule); background: var(--em-c-tile-on-theirs); }
+app-claude-panel .cp__seg button { height: 28px; min-width: 40px; padding: 0 var(--em-sp-12); border: 0; border-radius: var(--em-r-capsule); background: transparent;
+  color: var(--em-c-ink2); cursor: pointer; white-space: nowrap; font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__seg button[aria-pressed='true'] { background: var(--em-c-surface); color: var(--em-c-ink); box-shadow: 0 1px 2px rgba(26, 22, 20, .14); }
+app-claude-panel .cp__head .cp__seg { margin-right: var(--em-sp-4); }
+app-claude-panel .cp__grid .cp__seg { justify-self: start; background: var(--em-c-surface); }
+app-claude-panel .cp__grid .cp__seg button[aria-pressed='true'] { background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); box-shadow: none; }
+
+/* ---- a result */
+app-claude-panel .cp__section { display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-8); min-height: 32px; }
+app-claude-panel .cp__label { margin: 0; outline: none; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+
+app-claude-panel .cp__prev { align-self: flex-start; margin: -4px 0 -4px -2px; padding: 4px 2px; border: 0; background: transparent; color: var(--em-c-accent-deep); cursor: pointer;
+  font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; color: var(--em-c-ink);
+  font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); animation: cp-fade var(--em-t-quick) var(--em-ease); outline: none; }
+app-mail-app.mail--desk app-claude-panel .cp__text { font-size: var(--em-fs-sub); line-height: var(--em-lh-sub); }
+app-claude-panel .cp__text:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 4px; border-radius: 4px; }
+app-claude-panel .cp__text--grow { animation: none; }
+app-claude-panel .cp__gap { padding: 0 2px; border-radius: 4px; background: var(--em-c-amber-soft); color: var(--em-c-amber); font-weight: var(--em-fw-semibold); }
+app-claude-panel .cp__note { margin: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__note--gap { color: var(--em-c-amber); }
+app-claude-panel .cp__note--warn { color: var(--em-c-ink2); font-weight: var(--em-fw-semibold); }
+/* Korter · Formeler · Vriendelijker · Zelf zeggen: words, a dot between, 44 px to press on touch */
+app-claude-panel .cp__tweaks { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; padding-top: var(--em-sp-8); border-top: 1px solid var(--em-c-hairline); }
+app-claude-panel .cp__tweaks button { position: relative; height: 28px; margin: 0; padding: 0 2px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--em-c-accent-deep); cursor: pointer; white-space: nowrap; font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__tweaks button::after { content: ''; position: absolute; inset: calc((28px - var(--em-sz-hit)) / 2) -5px; }
+app-claude-panel .cp__tweaks button + button::before { content: '·'; position: absolute; left: -11px; width: 10px; color: var(--em-c-faint); text-align: center; pointer-events: none; }
+app-claude-panel .cp__tweaks button + button { margin-left: 12px; }
+/* busy: three soft lines */
+app-claude-panel .cp__busy { margin: 0; color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__lines { display: grid; gap: 10px; }
+app-claude-panel .cp__lines i { height: 12px; border-radius: 6px; background: var(--em-c-neutral-soft); animation: cp-breathe 1.2s var(--em-ease) infinite alternate; }
+app-claude-panel .cp__lines i:nth-child(2) { width: 86%; animation-delay: .15s; }
+app-claude-panel .cp__lines i:nth-child(3) { width: 58%; animation-delay: .3s; }
+/* a summary's time and Opnieuw */
+app-claude-panel .cp__stamp { display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-8); margin: 0; color: var(--em-c-muted);
+  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); font-variant-numeric: tabular-nums; }
+/* a fault: alert in danger, the words in ink, Opnieuw */
+app-claude-panel .cp__fault { display: flex; align-items: center; gap: var(--em-sp-8); margin: 0; padding: var(--em-sp-8) var(--em-sp-8) var(--em-sp-8) var(--em-sp-12);
+  border-radius: var(--em-r-tint); background: var(--em-c-tile-on-theirs); color: var(--em-c-ink); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__fault > .mi-host { flex: none; color: var(--em-c-danger); }
+app-claude-panel .cp__fault > span { flex: 1; min-width: 0; }
+app-claude-panel .cp__fault .mu-btn { min-height: 32px; padding: 0 var(--em-sp-12); background: var(--em-c-surface); font-size: var(--em-fs-meta); }
+
+/* ---- the foot: always in sight, above the safe area */
+app-claude-panel .cp__foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-8);
+  padding: var(--em-sp-12) var(--cp-pad) calc(var(--em-sp-12) + var(--cp-safe-b, 0px)); border-top: 1px solid var(--em-c-hairline); background: var(--em-c-surface); }
+app-claude-panel.cp:is([data-place='sheet'], [data-place='lower'], [data-place='side']) { --cp-safe-b: var(--safe-b, 0px); }
+app-mail-app.is-kb app-claude-panel.cp { --cp-safe-b: 0px; }
+app-claude-panel .cp__foot[data-foot='summary'] { justify-content: flex-start; }
+app-claude-panel .cp__foot-words { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__foot[data-foot='busy'] .mu-btn { margin-left: auto; }
+app-mail-app.mail--desk app-claude-panel :is(.cp__foot, .cp__stamp) .mu-btn { min-height: 36px; }
+app-claude-panel .cp__foot[data-foot='result'] .mu-btn:last-child { min-width: 132px; }
+
+/* focus and hover */
+app-claude-panel :is(.cp__icon, .cp__back, .cp__row, .cp__ask-go, .cp__choice-line, .cp__chip, .cp__seg button, .cp__tweaks button, .cp__prev, .cp__switch input):focus-visible {
+  outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  app-claude-panel :is(.cp__icon, .cp__back):hover { background: var(--em-c-hover); color: var(--em-c-ink); }
+  app-claude-panel :is(.cp__row, .cp__choice-line):hover { background: var(--em-c-hover); }
+  app-claude-panel .cp__choice-line:hover { color: var(--em-c-ink2); }
+  app-claude-panel .cp__tweaks button:hover { text-decoration: underline; }
+  app-claude-panel .cp__seg button:not([aria-pressed='true']):hover { color: var(--em-c-ink); }
+  app-claude-panel .cp__prev:hover { text-decoration: underline; }
+}
+/* Verminderde beweging: fades only, the sparkle stands still. */
+@media (prefers-reduced-motion: reduce) {
+  app-claude-panel.cp, app-claude-panel.cp[data-place] { animation-name: cp-fade; }
+  app-claude-panel :is(.cp__spark.is-busy, .cp__lines i) { animation: none; }
+  app-claude-panel.cp[data-place='sheet'] { transition: none; }
+}

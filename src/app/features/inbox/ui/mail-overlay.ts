@@ -681,18 +681,8 @@ export class MailOverlays {
       const room = Math.floor(Math.max(at.top - top - 6, box.height - 8 - at.bottom - 6, 0));
       menu.style.maxHeight = `min(${room}px, 7 * var(--em-sz-menu-item) + 12px)`;
       if (fresh) menu.scrollTop = 0;
-      // Keep the existing AI shortcut independently tappable if available.
-      // The rest of the scrim (especially over Send) still eats outside taps.
-      const scrim = root.querySelector<HTMLElement>('.mx-scrim');
-      const shortcut = writer.querySelector('.mc__spark-in:enabled, .mc__go[data-go="claude"]');
-      if (scrim && shortcut) {
-        const { left, right, top, bottom } = this.anchorRect(shortcut, box);
-        scrim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
-          ${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`;
-      } else scrim?.style.removeProperty('clip-path');
     } else {
       menu.style.removeProperty('max-height');
-      root.querySelector<HTMLElement>('.mx-scrim')?.style.removeProperty('clip-path');
     }
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;

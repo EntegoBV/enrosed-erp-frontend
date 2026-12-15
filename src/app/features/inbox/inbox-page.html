@@ -13,11 +13,13 @@
   </div>
   <span class="mn-section">Werkruimte</span>
 </ng-template>
-<app-mail-frame [span]="focusReader() ? 'full' : 'split'" [open]="openKey || opening() ? 'main' : 'list'" [drawer]="cardOpen() && !!openKey" (back)="frameBack()"
+<app-mail-frame [span]="focusReader() ? 'full' : 'split'" [open]="openKey || opening() ? 'main' : 'list'" [drawer]="(cardOpen() && !!openKey) || claudeBeside()" (back)="frameBack()"
                 [hostPage]="descriptor()" (hostAction)="hostAction($event)">
 
   <!-- ===================================================================== the list (I/list/chat-list.ts) -->
   <app-mail-chat-list mfList [place]="this" />
+  <!-- Claude in the list's seat (a narrow desk, the open Duo's left page): the list stays alive under it. -->
+  <app-claude-seat mfList where="list" />
 
   <!-- ===================================================================== the chat, in its seat -->
   <!-- The chat fills its seat and scrolls itself (one bottom-anchored scroller, 4.5). One instance for as long as ?chat=
@@ -187,7 +189,9 @@
 
   <!-- ===================================================================== the relation card (&kaart=1) -->
   <div mfDrawer class="ml-drawer">
-    @if (cardOpen() && openKey) {
+    <!-- Claude beside the mail on a desk takes the relation card's seat (ai-ontwerp 5.5). -->
+    <app-claude-seat where="drawer" />
+    @if (cardOpen() && openKey && !claudeBeside()) {
       @let who = chatView()?.row() ?? openRow();
       <!-- The head: close (beside, over) or back (a level of its own). On a level of its own the chat's name shows only
            once the card's own name has scrolled under the head (it would stand twice on the first screen). -->
@@ -225,3 +229,5 @@
     }
   </div>
 </app-mail-frame>
+<!-- Claude as a sheet: the open Duo's lower page, a phone's 54 % or whole height, the folded Duo's side. -->
+<app-claude-seat where="float" />

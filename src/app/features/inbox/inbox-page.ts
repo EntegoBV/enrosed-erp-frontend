@@ -29,6 +29,8 @@ import { HostPage, menuRows } from '../../shared/host-page';
 import { keyContext } from '../../shared/key-context';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { CrmCard } from './crm-card';
+import { ClaudeDesk } from './claude/claude-desk';
+import { ClaudeSeat } from './claude/claude-seat';
 import { KIND_WORD } from './crm-model';
 import { CrmUnknownCard } from './crm/crm-unknown-card';
 import { InboxChat } from './inbox-chat';
@@ -111,7 +113,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   selector: 'app-inbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList, ClaudeSeat],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
   providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',
@@ -186,6 +188,9 @@ export class InboxPage {
   readonly beside = computed(() => this.layout.panes() === 2);
   /** The relation card beside the open chat (?kaart=1). */
   readonly cardOpen = signal(false);
+  readonly claude = inject(ClaudeDesk);
+  /** Claude stands beside the mail on a desk, in the relation card's seat. */
+  readonly claudeBeside = computed(() => this.claude.open() && this.claude.ai() && this.claude.place() === 'beside' && this.chatKey() !== null);
   /** On a level of its own the drawer's head names the chat once the card's own name has scrolled under it. */
   readonly cardNameGone = signal(false);
   /** The card was pushed from the chat on one pane: its back is a step back in history. */
@@ -1736,6 +1741,7 @@ export class InboxPage {
    * (Back returns to the chat), replaced with two (web-architecture 2.5).
    */
   openCard(): void {
+    if (this.claudeBeside()) this.claude.close(false);
     if (this.chatKey() === null || this.cardOpen()) return;
     const push = !this.beside();
     void this.router.navigate(['/mail'], { queryParams: { kaart: 1 }, queryParamsHandling: 'merge', replaceUrl: !push });
@@ -2208,7 +2214,10 @@ export class InboxPage {
       return;
     }
     if (event.key === 'Escape') {
-      if (this.cardOpen()) {
+      if (this.claude.open()) {
+        event.preventDefault();
+        this.claude.escape();
+      } else if (this.cardOpen()) {
         event.preventDefault();
         this.closeCard();
       } else if (this.focusReader()) {
@@ -2251,6 +2260,10 @@ export class InboxPage {
       this.openRowChat(rows[next].key);
       /* The keyboard's focus goes along: the opened row and the focused one stay the same row. */
       this.listView()?.bringIntoView(rows[next].key, true);
+    } else if (key === 'a' && !event.repeat && this.chatView() && this.claude.ai()) {
+      /* Claude on the open chat (ai-ontwerp 5.12), beside J K R E U C F N. */
+      event.preventDefault();
+      this.claude.toggle(document.querySelector('.mt-head__ai'));
     } else if (key === 'r' && this.chatView()) {
       event.preventDefault();
       this.chatView()?.focusComposer();

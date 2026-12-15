@@ -39,7 +39,9 @@ import { ChatScroller } from './chat/chat-scroller';
 import { MailMedia } from './chat/mail-media';
 import { bareSubject, buildThread, documentHint, itemsOf, ownWords, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
-import { CrmAiSheet, CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
+import { CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
+import { ClaudeDesk, type ClaudeHost } from './claude/claude-desk';
+import { ClaudeRow, type ClaudePill } from './claude/claude-row';
 import { openingPage } from './data/chat-opening';
 import { ChatCache, RECENT_MAIL } from './data/chat-cache';
 import { ChatPreview, type StoredExcerpt } from './data/chat-preview';
@@ -130,8 +132,8 @@ const OLDER_MARK_MS = 300;
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, CrmAiSheet, ChatReader,
-    ChatFiles, ChatGallery, ChatSuggestion, HybridActions, NgTemplateOutlet,
+    RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, ChatReader,
+    ChatFiles, ChatGallery, ChatSuggestion, HybridActions, NgTemplateOutlet, ClaudeRow,
   ],
   templateUrl: './inbox-chat.html',
   styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss','./chat/preview.scss','./chat/reading-glass.scss'],
@@ -151,6 +153,7 @@ export class InboxChat {
   private readonly router = inject(Router);
   private readonly drafts = inject(ChatDrafts);
   private readonly overlay = inject(MailOverlay);
+  readonly claude = inject(ClaudeDesk);
   private readonly undoBar = inject(MailUndo);
   private readonly media = inject(MailMedia);
   private readonly cache = inject(ChatCache);
@@ -223,7 +226,7 @@ export class InboxChat {
   readonly canBrowseFiles = computed(() => !!this.store.summary()?.capabilities?.includes('files') && !!this.detail()?.subjects.length);
   readonly linkOpen = signal(false);
   /** The note being written or changed, and the task; null when closed. */
-  readonly noteSheet = signal<{ note: InboxNote | null } | null>(null);
+  readonly noteSheet = signal<{ note: InboxNote | null; body?: string } | null>(null);
   readonly taskSheet = signal<{ task: InboxTask | null; threadId: number | null; title: string; detail: string } | null>(null);
   // Keep the reviewed file and message fixed while the inbox refreshes behind the sheet.
   readonly review = signal<{ mail: ChatMessage; suggestion: MailSuggestion } | null>(null);
@@ -251,8 +254,6 @@ export class InboxChat {
     }
     return cues;
   });
-  /** The summary Claude wrote, in its sheet; null when closed. */
-  readonly aiSheet = signal<{ threadId: number; loading: boolean; text: string; error: string | null; truncated: boolean; keeping: boolean } | null>(null);
   readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: CustomerPrefill | null } | null>(null);
   readonly contactSheet = signal<{ contact: Contact | null; prefill: Partial<ContactInput> | null } | null>(null);
   readonly now = signal(Date.now());
@@ -600,7 +601,17 @@ export class InboxChat {
       this.dropZone(this.paneRef().nativeElement);
       this.rendered();
     });
+    /* Claude's panel is about the chat on screen (ClaudeDesk); another key is another host, leaving takes it along. */
+    let claudeHost: ClaudeHost | null = null;
+    effect(() => {
+      const key = this.chatKey();
+      untracked(() => {
+        claudeHost = this.claudeHostOf(key);
+        this.claude.attach(claudeHost);
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
+      if (claudeHost) this.claude.detach(claudeHost);
       this.destroyed = true;
       clearTimeout(this.slowTimer);
       this.version++;
@@ -660,7 +671,6 @@ export class InboxChat {
     this.linkOpen.set(false);
     this.noteSheet.set(null);
     this.taskSheet.set(null);
-    this.aiSheet.set(null);
     this.customerSheet.set(null);
     this.contactSheet.set(null);
     this.busy.set(false);
@@ -1278,14 +1288,9 @@ export class InboxChat {
 
   private async chooseMore(request: MailMenuRequest): Promise<void> {
     const chat = this.chat;
-    const threadId = this.activeTopic();
     this.ownMenus.add(request);
     const id = await this.overlay.menu(request);
     if (!id || this.destroyed || chat !== this.chat) return;
-    if ((id === 'summary' || id.startsWith('ai:')) && threadId !== this.activeTopic()) {
-      this.ui.toast('Het onderwerp is gewijzigd. Kies de actie opnieuw.');
-      return;
-    }
     this.pickMore(id);
   }
 
@@ -1294,52 +1299,70 @@ export class InboxChat {
     return this.onlyThread()?.id ?? this.answerThread();
   }
 
-  private canAssistReply(threadId: number, mail?: ChatMessage): boolean {
+  /** "Claude" in the chat's "…" and a mail's: the panel, no submenu (ai-ontwerp 5.4). */
+  private claudeItem(): MailMenuItem | null {
+    return this.aiAvailable() && this.detail()?.chat.kind === 'CONVERSATION' ? { id: 'claude', label: 'Claude', iconName: 'sparkle' } : null;
+  }
+
+  /** The sparkle in the header (desk): opens or closes the panel. */
+  openAssistant(anchor: Element): void {
+    this.claude.toggle(anchor);
+  }
+
+  /** Claude about one mail: its conversation becomes the writer's (unless the writer holds text for another). */
+  private claudeOn(mail: ChatMessage, opener: Element | null): void {
     const bar = this.composer();
-    if (!bar || !bar.ai() || bar.forwarding() || bar.busy() || bar.targetSubject()?.threadId !== threadId) return false;
-    // The existing draft endpoint answers the newest incoming mail of a topic, never an arbitrary older mail.
-    if (mail && (mail.direction !== 'IN' || this.mails().some(other => other.threadId === threadId &&
-        other.direction === 'IN' && Date.parse(other.sentAt) > Date.parse(mail.sentAt)))) return false;
-    return bar.canAnswer() || !!bar.body().trim();
-  }
-
-  private assistantItems(mail?: ChatMessage): MailMenuItem[] {
-    const threadId = mail?.threadId ?? this.activeTopic();
-    if (!this.aiAvailable() || !threadId) return [];
-    const items: MailMenuItem[] = [{ id: 'summary', label: 'Onderwerp samenvatten', iconName: 'sparkle' }];
-    if (this.canAssistReply(threadId, mail)) {
-      items.push({ id: 'ai:reply', label: this.composer()?.body().trim() ? 'Concept verbeteren' : 'Antwoord voorstellen', iconName: 'reply' });
+    if (bar && bar.targetSubject()?.threadId !== mail.threadId && !bar.body().trim() && bar.subjects().some((entry) => entry.threadId === mail.threadId)) {
+      bar.pickTarget(String(mail.threadId));
     }
-    if (this.canNote()) {
-      const existing = this.taskForTopic(threadId, mail);
-      items.push({ id: 'ai:task', label: existing ? 'Openstaande taak bekijken' : 'Taak met samenvatting', iconName: 'task' });
-    }
-    return items;
+    this.claude.show(opener);
   }
 
-  private assistantMenu(mail?: ChatMessage): MailMenuItem | null {
-    const children = this.assistantItems(mail);
-    return children.length ? { id: 'ai', label: 'Claude', iconName: 'sparkle', children } : null;
+  /** The row under the newest mail from them (ai-ontwerp 5.4): a step (the ERP's proposal) first, at most two pills, the sparkle. */
+  readonly claudeRow = computed<{ id: number; pills: ClaudePill[] } | null>(() => {
+    if (!this.aiAvailable() || !this.detail()?.canSend) return null;
+    const last = itemsOf(this.days()).at(-1);
+    if (!last || last.kind !== 'mail' || last.side !== 'theirs' || last.card === 'notice') return null;
+    const mail = last.mail;
+    const pills: ClaudePill[] = [];
+    if (this.globeOf(mail) === 'off') pills.push({ id: 'TRANSLATE', label: 'Vertalen', icon: 'globe' });
+    pills.push({ id: 'REPLY', label: 'Antwoord', icon: 'reply' });
+    return { id: mail.id, pills: pills.slice(0, this.suggestions().has(mail.id) ? 1 : 2) };
+  });
+
+  /** A press in the row under a mail: Antwoord in the panel at once, Vertalen in the bubble, the sparkle opens the panel. */
+  claudePicked(id: string, from: HTMLElement, mail: ChatMessage): void {
+    if (id === 'TRANSLATE') this.flipDutch(mail, from.closest('.mb') ?? null);
+    else if (id === 'REPLY') {
+      const bar = this.composer();
+      if (bar && bar.targetSubject()?.threadId !== mail.threadId && !bar.body().trim()) bar.pickTarget(String(mail.threadId));
+      this.claude.act('REPLY', from);
+    } else this.claude.toggle(from);
   }
 
-  async openAssistant(anchor: Element): Promise<void> {
-    const items = this.assistantItems();
-    if (items.length) await this.chooseMore({ items, anchor, title: 'Claude', align: 'end' });
-  }
-
-  private assistantAction(id: string, mail?: ChatMessage): void {
-    const threadId = mail?.threadId ?? this.activeTopic();
-    if (!this.aiAvailable() || !threadId) return;
-    if (id === 'summary' || id === 'ai:task') void this.summarize(mail, id === 'ai:task');
-    else if (id === 'ai:reply') {
-      if (!this.canAssistReply(threadId, mail)) {
-        this.ui.toast('Open eerst het juiste onderwerp in de schrijfbalk.');
-        return;
-      }
-      // Reuse the editor's prompt, privacy choices and preview without changing recipients or draft content.
-      const anchor = this.host.nativeElement.querySelector('.mt-head__ai') ?? this.headRef().nativeElement;
-      void this.composer()?.openClaude(anchor);
-    }
+  /** What the panel reads of this chat (ClaudeDesk's host); one per chat key. */
+  private claudeHostOf(key: ChatKey): ClaudeHost {
+    const party = computed(() => this.detail()?.chat.party ?? null);
+    return {
+      id: key, chatKey: key, ai: this.aiAvailable,
+      context: computed(() => {
+        const detail = this.detail();
+        const threadId = this.activeTopic();
+        const subject = detail?.subjects.find((entry) => entry.threadId === threadId)?.subject ?? detail?.subjects[0]?.subject ?? '';
+        const theirs = [...this.mails()].reverse().find((mail) => mail.direction === 'IN' && (threadId === null || mail.threadId === threadId));
+        const who = theirs?.from.name?.trim() || detail?.chat.name || '';
+        return [who, bareSubject(subject)].filter(Boolean).join(' · ');
+      }),
+      threadId: computed(() => this.activeTopic()),
+      relation: computed(() => { const owner = party(); return owner ? { type: owner.type, id: owner.id } : null; }),
+      newest: computed(() => this.mails().at(-1)?.id ?? null),
+      writer: computed(() => this.composer() ?? null),
+      canNote: this.canNote,
+      canPlan: computed(() => this.canNote() && !!this.detail()?.messages.length),
+      note: (text) => { if (this.canNote()) this.noteSheet.set({ note: null, body: text }); },
+      task: (text) => { const threadId = this.activeTopic(); if (threadId !== null) this.addTask(undefined, undefined, { threadId, summary: text }); },
+      plan: () => this.planMail(),
+    };
   }
 
   /**
@@ -1383,7 +1406,7 @@ export class InboxChat {
     // Both shortcuts already have buttons on the closed Duo's rail. Keep them in the menu below the sender actions.
     const folded = this.layout.foldedRail();
     const items: MailMenuItem[] = folded ? [] : [...shortcuts];
-    const assistant = this.assistantMenu();
+    const assistant = this.claudeItem();
     if (assistant) items.push(assistant);
     if (!this.layout.hosted) items.push(chat.archived
       ? { id: 'restore', label: 'Terug naar inbox', iconName: 'restore', disabled: this.busy(), divider: !!items.length }
@@ -1472,7 +1495,7 @@ export class InboxChat {
     else if (id === 'note') this.addNote();
     else if (id === 'agenda') this.planMail();
     else if (id === 'task') this.addTask();
-    else if (id === 'summary' || id.startsWith('ai:')) this.assistantAction(id);
+    else if (id === 'claude') this.claude.show(this.host.nativeElement.querySelector('.mt-head__more'));
     else if (id === 'card') this.openCard();
     else if (id === 'party') void this.editParty();
     else if (id === 'link') this.linkOpen.set(true);
@@ -1788,60 +1811,6 @@ export class InboxChat {
     }
   }
 
-  /* ------------------------------------------------------------ Claude: the summary */
-
-  private taskForTopic(threadId: number, mail?: ChatMessage): InboxTask | undefined {
-    const tasks = this.detail()?.tasks ?? [];
-    const suggestion = mail && this.suggestions().get(mail.id);
-    return mail && suggestion ? openMailTask(tasks, mail, suggestion) : tasks.find(task => !task.doneAt && task.threadId === threadId);
-  }
-
-  /** A summary can prefill an editable task. Nothing is saved until the user submits the task form. */
-  async summarize(mail?: ChatMessage, forTask = false): Promise<void> {
-    const threadId = mail?.threadId ?? this.activeTopic();
-    if (!this.aiAvailable() || !threadId || (forTask && !this.canNote())) return;
-    const source = mail ?? [...(this.threadPage()?.mails ?? this.mails())].reverse().find(item => item.threadId === threadId);
-    const existing = forTask && this.taskForTopic(threadId, source);
-    if (existing) { this.editTask(existing); return; }
-    const chat = this.chat;
-    const user = this.me();
-    const pending = { threadId, loading: true, text: '', error: null, truncated: false, keeping: false };
-    const current = () => !this.destroyed && chat === this.chat && user === this.me() && this.aiSheet() === pending;
-    this.aiSheet.set(pending);
-    try {
-      const summary = await this.crm.aiSummary(threadId);
-      if (!current()) return;
-      if (!summary?.text?.trim()) throw new Error('Geen samenvatting beschikbaar voor dit onderwerp.');
-      if (forTask) {
-        this.aiSheet.set(null);
-        const already = this.taskForTopic(threadId, source);
-        if (already) { this.editTask(already); return; }
-        const label = summary.truncated ? 'Claude · samenvatting van het laatste deel' : 'Claude · samenvatting';
-        this.addTask(source, source && this.suggestions().get(source.id), { threadId, summary: label + '\n' + summary.text.trim() });
-      } else {
-        this.aiSheet.set({ ...pending, loading: false, text: summary.text, truncated: summary.truncated });
-      }
-    } catch (failure: unknown) {
-      if (!current()) return;
-      this.aiSheet.set({ threadId, loading: false, text: '', error: messageOf(failure, 'Samenvatten is niet gelukt. Probeer het opnieuw.'), truncated: false, keeping: false });
-    }
-  }
-
-  async keepSummary(text: string): Promise<void> {
-    const sheet = this.aiSheet();
-    const party = this.detail()?.chat.party ?? null;
-    if (!sheet || sheet.keeping) return;
-    this.aiSheet.set({ ...sheet, keeping: true });
-    try {
-      await this.crm.addNote({ threadId: sheet.threadId, partyType: party?.type ?? null, partyId: party?.id ?? null, kind: 'NOTE', body: `Samenvatting (Claude):\n${text}` });
-      this.aiSheet.set(null);
-      this.noted(true);
-    } catch (failure: unknown) {
-      this.aiSheet.set({ ...sheet, keeping: false });
-      this.ui.toast(messageOf(failure, 'De notitie kon niet worden bewaard.'), 'err');
-    }
-  }
-
   /* ------------------------------------------------------------ notes and tasks */
 
   addNote(): void {
@@ -2107,7 +2076,7 @@ export class InboxChat {
     const copyMail: MailMenuItem | null = fields.length ? {
       id: 'copyMail', label: 'Kopiëren', iconName: 'copy', children: fields.map(({ id, label, iconName }) => ({ id, label, iconName })),
     } : null;
-    const assistant = this.assistantMenu(mail);
+    const assistant = this.claudeItem();
     const canSend = !!this.detail()?.canSend;
     const view = this.dutchView(mail);
     const reply: MailMenuItem | null = canSend && !item.card ? { id: 'reply', label: 'Beantwoorden', iconName: 'reply' } : null;
@@ -2152,7 +2121,7 @@ export class InboxChat {
       const field = this.copyFields(mail).find(field => field.id === id);
       if (field) void this.copyValue(field.value, field.label);
     }
-    else if (id === 'summary' || id.startsWith('ai:')) this.assistantAction(id, mail);
+    else if (id === 'claude') this.claudeOn(mail, this.bubbleOf(mail.id));
     else if (id === 'spam' && mail.direction === 'IN') this.pickMore(id);
     else if (id === 'hideSender' && mail.direction === 'IN') {
       const row = this.detail()?.chat;

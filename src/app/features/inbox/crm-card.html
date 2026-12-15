@@ -42,6 +42,11 @@
       }
       <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addNote('NOTE')"><span class="crm-act__disc"><app-mail-icon name="note" [size]="22" /></span>Notitie</button>
       <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="addTask()"><span class="crm-act__disc"><app-mail-icon name="task" [size]="22" /></span>Taak</button>
+      @if (aiAvailable()) {
+        <!-- Samenvatten (ai-ontwerp 5.7): Claude's panel with Relatie chosen; it replaced "Briefing van Claude" in Meer. -->
+        <button class="crm-act" type="button" aria-haspopup="dialog" [disabled]="!data" (click)="summarize($any($event.currentTarget))"><span class="crm-act__disc">
+          <svg class="mi" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M5 12h14M5 17.5h9" /></svg></span>Samenvatten</button>
+      }
       @if (!layout.hybridActions()) {
         <button class="crm-act" type="button" aria-haspopup="menu" [disabled]="!data" (click)="openMore($event)"><span class="crm-act__disc"><app-mail-icon name="more" [size]="22" /></span>Meer</button>
       }
@@ -232,23 +237,18 @@
      the first press ("on immediate", the app's own trigger): the card's chunk stays small. -->
 @if (noteSheet(); as open) {
   @defer (on immediate) {
-    <app-crm-note-sheet [party]="partyOf()" [note]="open.note" [startKind]="open.kind" (saved)="noteSaved()" (removed)="noteSaved()" (closed)="noteSheet.set(null)" />
+    <app-crm-note-sheet [party]="partyOf()" [note]="open.note" [startKind]="open.kind" [startBody]="open.body ?? ''" (saved)="noteSaved()" (removed)="noteSaved()" (closed)="noteSheet.set(null)" />
   }
 }
 @if (taskSheet(); as open) {
   @defer (on immediate) {
-    <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
+    <app-crm-task-sheet [task]="open.task" [party]="partyOf()" [startDetail]="open.detail ?? ''" [staff]="store.summary()?.staff ?? []" [me]="auth.user()?.username ?? null" (saved)="taskSaved()" (removed)="taskSaved()"
                         (closed)="taskSheet.set(null)" />
   }
 }
 @if (tagSheet()) {
   @if (partyOf(); as party) {
     @defer (on immediate) { <app-crm-tag-sheet [party]="party" [tags]="card()?.tags ?? []" (saved)="tagsSaved($event)" (closed)="tagSheet.set(false)" /> }
-  }
-}
-@if (aiSheet(); as open) {
-  @defer (on immediate) {
-    <app-crm-ai-sheet heading="Briefing" [loading]="open.loading" [text]="open.text" [error]="open.error" [keeping]="open.keeping" (keep)="keepBrief($event)" (closed)="aiSheet.set(null)" />
   }
 }
 @if (customerSheet(); as open) {

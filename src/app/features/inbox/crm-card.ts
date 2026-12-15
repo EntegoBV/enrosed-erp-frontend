@@ -22,7 +22,8 @@ import { crmGlyph } from './crm/crm-kit';
 import { chatTime, markCut, watchCut } from './ui/mail-kit';
 import { MailCrmStyles } from './crm/crm-styles';
 import { NOTE_ICON, NOTE_LABEL, TO_ANSWER, languageName, relationLink, statusLabel, statusTone, taskTone, taskWhen, telHref, waitsOnUs } from './crm-model';
-import { CrmAiSheet, CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
+import { CrmNoteSheet, CrmTagSheet, CrmTaskSheet } from './crm-sheets';
+import { ClaudeDesk, type ClaudeHost } from './claude/claude-desk';
 import { InboxAvatar } from './inbox-avatar';
 import { PARTY_LABEL, euroWords, momentFacts, momentIcon, momentRoute, momentTitle, momentTone, partyRoute, todayIso } from './inbox-model';
 import { MailLayout } from './mail-layout';
@@ -82,7 +83,7 @@ const TIMELINE_SHORT = 3;
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '[attr.data-mode]': 'mode()' },
-  imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailIcon, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CrmAiSheet, CustomerSheet, ContactSheet],
+  imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailIcon, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CustomerSheet, ContactSheet],
   templateUrl: './crm-card.html',
   styleUrl: './crm/crm-card.scss',
 })
@@ -131,8 +132,8 @@ export class CrmCard {
   readonly loadingMore = signal(false);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
-  readonly noteSheet = signal<{ note: InboxNote | null; kind: InboxNote['kind'] } | null>(null);
-  readonly taskSheet = signal<{ task: InboxTask | null } | null>(null);
+  readonly noteSheet = signal<{ note: InboxNote | null; kind: InboxNote['kind']; body?: string } | null>(null);
+  readonly taskSheet = signal<{ task: InboxTask | null; detail?: string } | null>(null);
   /** The customer's sheet: an existing customer to change, or a new one made from this prospect (prefill, then the CRM's data moves over). */
   readonly customerSheet = signal<{ customer: Customer | null; countries: Country[]; prefill: Partial<Customer> | null } | null>(null);
   /** The contact's own form ("Gegevens bewerken" on a contact's card), with the contact as the ERP has it. */
@@ -145,8 +146,9 @@ export class CrmCard {
   /** The whole timeline is shown ("Alles tonen"), with its filters. */
   readonly timelineOpen = signal(false);
   readonly downloading = signal<number | null>(null);
-  /** The briefing Claude wrote, in its sheet; null when closed. */
-  readonly aiSheet = signal<{ loading: boolean; text: string; error: string | null; keeping: boolean } | null>(null);
+  private readonly claude = inject(ClaudeDesk);
+  /** The relation as Claude's host on its own page (beside a chat the chat is the host). */
+  private claudeHost: ClaudeHost | null = null;
   readonly aiAvailable = computed(() => this.store.summary()?.aiAvailable === true);
   /** When "Bellen" was tapped: coming back to the app within a quarter of an hour offers to note the call. */
   private calledAt = 0;
@@ -237,7 +239,6 @@ export class CrmCard {
         this.files.set(null);
         this.filesOpen.set(false);
         this.timelineOpen.set(false);
-        this.aiSheet.set(null);
         this.contactSheet.set(null);
         void this.load();
       });
@@ -265,6 +266,7 @@ export class CrmCard {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       document.removeEventListener('visibilitychange', onVisible);
+      if (this.claudeHost) this.claude.detach(this.claudeHost);
     });
   }
 
@@ -565,7 +567,6 @@ export class CrmCard {
     const card = this.card();
     if (!card) return [];
     const items: MailMenuItem[] = [];
-    if (this.aiAvailable()) items.push({ id: 'brief', label: 'Briefing van Claude', hint: 'Voor je belt', iconName: 'auto' });
     if (card.phone) items.push({ id: 'whatsapp', label: 'WhatsApp', hint: card.phone, iconName: 'send' });
     items.push({ id: 'call', label: 'Gebeld noteren', iconName: 'phone' });
     items.push({ id: 'meeting', label: 'Gesproken noteren', iconName: 'customers' });
@@ -590,7 +591,6 @@ export class CrmCard {
     if (!card) return;
     if (id === 'call') this.addNote('CALL');
     else if (id === 'meeting') this.addNote('MEETING');
-    else if (id === 'brief') void this.brief();
     else if (id === 'whatsapp' && card.phone) window.open(this.whatsapp(card.phone), '_blank', 'noopener');
     else if (id === 'tags') this.tagSheet.set(true);
     else if (id === 'status') void this.openStatus(null, host);
@@ -664,32 +664,29 @@ export class CrmCard {
     this.changed.emit();
   }
 
-  /** What to know before calling: Claude reads the card and the newest of the timeline, and writes a few Dutch lines. */
-  async brief(): Promise<void> {
-    const type = this.type();
-    const id = this.id();
-    this.aiSheet.set({ loading: true, text: '', error: null, keeping: false });
-    try {
-      const brief = await this.crm.aiBrief(type, id);
-      if (this.aiSheet() && this.id() === id) this.aiSheet.set({ loading: false, text: brief.text, error: null, keeping: false });
-    } catch (failure: unknown) {
-      if (this.aiSheet()) this.aiSheet.set({ loading: false, text: '', error: messageOf(failure, 'De briefing is niet gelukt. Probeer het opnieuw.'), keeping: false });
+  /**
+   * Samenvatten (ai-ontwerp 5.7, the briefing before a call): Claude's panel with "Relatie" chosen. Beside a chat the
+   * chat is the panel's host; on the relation's own page the card is.
+   */
+  summarize(opener: Element): void {
+    const card = this.card();
+    if (!card || !this.aiAvailable()) return;
+    if (!this.drawer()) {
+      const host = this.claudeHost?.id === `rel:${card.type}:${card.id}` ? this.claudeHost : this.relationHost(card);
+      this.claudeHost = host;
+      this.claude.attach(host);
     }
+    this.claude.summarize('relation', opener);
   }
 
-  async keepBrief(text: string): Promise<void> {
-    const sheet = this.aiSheet();
-    const party = this.partyOf();
-    if (!sheet || !party || sheet.keeping) return;
-    this.aiSheet.set({ ...sheet, keeping: true });
-    try {
-      await this.crm.addNote({ partyType: party.type, partyId: party.id, kind: 'NOTE', body: `Briefing (Claude):\n${text}` });
-      this.aiSheet.set(null);
-      this.noteSaved();
-    } catch (failure: unknown) {
-      this.aiSheet.set({ ...sheet, keeping: false });
-      this.ui.toast(messageOf(failure, 'De notitie kon niet worden bewaard.'), 'err');
-    }
+  private relationHost(card: CrmCardData): ClaudeHost {
+    return {
+      id: `rel:${card.type}:${card.id}`, chatKey: null, ai: this.aiAvailable, context: signal(card.name), threadId: signal(null),
+      relation: signal({ type: card.type, id: card.id }), newest: signal(null), writer: signal(null), canNote: signal(true), canPlan: signal(false),
+      note: (text) => this.noteSheet.set({ note: null, kind: 'NOTE', body: text }),
+      task: (text) => this.taskSheet.set({ task: null, detail: text }),
+      plan: () => undefined,
+    };
   }
 
   /** A prospect becomes a customer: the ERP's own new-customer form, filled from the prospect; once saved, the CRM's data moves over. */

@@ -6,7 +6,6 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { DateField } from '../../shared/date-field';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { TimeField } from '../../shared/time-field';
-import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { NOTE_LABEL, taskDays } from './crm-model';
 import { PARTY_LABEL } from './inbox-model';
@@ -67,9 +66,6 @@ const SHEET_STYLES = `
   app-mail-app .msh-foot__remove{margin-right:auto}
   app-mail-app:not(.mail--desk) .msh-foot .mu-btn{flex:1}
   app-mail-app:not(.mail--desk) .msh-foot .msh-foot__remove{flex:0 1 auto}
-  app-mail-app .msh-wait{display:flex;align-items:center;gap:8px;margin:0;color:var(--em-c-ink2);font-size:var(--em-fs-sub)}
-  app-mail-app .msh-wait .mi{color:var(--em-c-accent-deep)}
-  app-mail-app .msh-ai{margin:0;white-space:pre-line;overflow-wrap:anywhere}
   app-mail-app .msh-error{margin:0;color:var(--em-c-danger);font-size:var(--em-fs-sub)}
   app-mail-app .msh-tags{display:flex;flex-wrap:wrap;gap:8px;min-height:28px}
   app-mail-app .msh-tag{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px 0 12px;border:0;border-radius:var(--em-r-capsule);background:var(--em-c-accent-soft);color:var(--em-c-accent-deep);font:600 var(--em-fs-caption)/28px var(--em-font);cursor:pointer}
@@ -136,6 +132,8 @@ export class CrmNoteSheet {
   readonly note = input<InboxNote | null>(null);
   /** The kind a new note starts as (Gebeld from a call button). */
   readonly startKind = input<InboxNote['kind']>('NOTE');
+  /** A new note's text to start from (Claude's summary, Notitie); he saves it. */
+  readonly startBody = input('');
   readonly saved = output<InboxNote>();
   readonly removed = output<number>();
   readonly closed = output<void>();
@@ -149,7 +147,7 @@ export class CrmNoteSheet {
   constructor() {
     afterNextRender(() => {
       this.kind.set(this.note()?.kind ?? this.startKind());
-      this.body.set(this.note()?.body ?? '');
+      this.body.set(this.note()?.body ?? this.startBody());
       /* After the kit sheet's own first focus (a microtask of its first render, which would take the card or its ×) and
          after the text is drawn: the cursor in the field, at its end. */
       setTimeout(() => {
@@ -383,52 +381,6 @@ export class CrmTaskSheet {
       this.saving.set(false);
     }
   }
-}
-
-/**
- * A text Claude wrote on a click (a conversation summed up, a briefing before a call): shown to read, and kept as an
- * internal note when the reader says so. The host asks the question and hands in what came back; nothing here is sent.
- */
-@Component({
-  selector: 'app-crm-ai-sheet',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'msh-host' },
-  imports: [Sheet, MailIcon, Skeleton, CrmSheetStyles],
-  template: `
-    <app-crm-sheet-styles />
-    <app-sheet [title]="heading()" [variant]="desktop.active() ? 'default' : 'ios'" (closed)="closed.emit()">
-      <div body class="msh">
-        @if (loading()) {
-          <p class="msh-wait" role="status"><app-mail-icon name="sparkle" [size]="16" />Claude leest het na</p>
-          <app-skeleton kind="lines" [rows]="4" />
-        } @else if (error(); as message) {
-          <p class="msh-error" role="alert">{{ message }}</p>
-        } @else {
-          <p class="msh-ai">{{ text() }}</p>
-          @if (truncated()) { <p class="msh-about">Alleen het nieuwste deel is meegelezen.</p> }
-        }
-      </div>
-      <div foot class="msh-foot">
-        <button class="mu-btn" type="button" (click)="closed.emit()">Sluiten</button>
-        @if (text() && !loading() && canKeep()) {
-          <button class="mu-btn mu-btn--accent" type="button" [disabled]="keeping()" (click)="keep.emit(text())">Als notitie bewaren</button>
-        }
-      </div>
-    </app-sheet>
-  `,
-})
-export class CrmAiSheet {
-  readonly desktop = inject(DesktopViewport);
-  readonly heading = input.required<string>();
-  readonly loading = input(false);
-  readonly error = input<string | null>(null);
-  readonly text = input('');
-  readonly truncated = input(false);
-  /** Whether "Als notitie bewaren" is offered, and whether that is running. */
-  readonly canKeep = input(true);
-  readonly keeping = input(false);
-  readonly keep = output<string>();
-  readonly closed = output<void>();
 }
 
 /**

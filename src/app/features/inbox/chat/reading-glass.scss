@@ -140,7 +140,6 @@
     background:color-mix(in srgb,var(--em-c-ink) 4%,transparent);
     border-color:transparent;box-shadow:none;
   }
-  app-chat-composer.mc:is(.is-writer,.is-sheet) .mc-draft-tools button { color:var(--em-c-ink); }
   @media (prefers-reduced-motion:no-preference) {
     app-chat-composer.mc.is-writer .mc__text { transition:height .17s var(--em-ease); }
   }

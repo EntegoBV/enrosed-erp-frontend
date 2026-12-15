@@ -12,15 +12,17 @@ export interface ComposerAside {
   /** The words on the button that puts it back. */
   back: string;
   /**
-   * Round 9: what made it, for the one-line accessory of the writing row: `translated` ("Vertaald naar Frans · je
-   * tekst"; `text` is the own Dutch text, sent along as `dutch`) or `concept` ("Concept van Claude · in het
-   * Nederlands"; `text` is the concept's Dutch reading, or the own notes). Absent on a round-8 draft: read from `label`.
+   * What made it, for the one-line accessory of the writing row: `translated` ("Vertaald naar Frans · vorige tekst";
+   * `text` is the own Dutch text, sent along as `dutch`), `concept` ("Concept van Claude · vorige tekst") or `improved`
+   * ("Verbeterd · vorige tekst"). Absent on a round-8 draft: read from `label`.
    */
-  kind?: 'translated' | 'concept';
-  /** A concept: the text Claude put in the field. Its Dutch reading (`text`) holds only while the field still says this. */
+  kind?: 'translated' | 'concept' | 'improved';
+  /** The text Claude put in the field. */
   given?: string;
   /** The language the text was put in (two letters), when known. */
   language?: string | null;
+  /** The gaps Claude left (`[laadreferentie]`): Versturen asks while one still stands in the text (ai-ontwerp 5.6). */
+  gaps?: string[];
 }
 
 /** Round 9: the mail one answer is written to (a bubble's "Beantwoorden"): what its reply bar shows. */

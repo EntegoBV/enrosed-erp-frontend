@@ -62,8 +62,8 @@
           </button>
         }
         @if (desk && aiAvailable() && open?.subjects?.length) {
-          <button class="mu-disc mt-head__ai" type="button" aria-haspopup="menu" aria-label="Claude" title="Claude"
-                  (click)="openAssistant($any($event.currentTarget))"><app-mail-icon name="sparkle" /></button>
+          <button class="mu-disc mt-head__ai" type="button" aria-label="Claude" title="Claude (A)" aria-keyshortcuts="A" [class.is-on]="claude.open()"
+                  [attr.aria-expanded]="claude.open()" (click)="openAssistant($any($event.currentTarget))"><app-mail-icon name="sparkle" /></button>
         }
         @if (desk && canBrowseFiles()) {
           <button class="mu-disc" type="button" aria-haspopup="dialog" aria-label="Bijlagen in chat" title="Bijlagen in chat"
@@ -123,6 +123,16 @@
     </div>
   </ng-template>
 
+  <!-- Under a mail of theirs: the ERP's proposal; under the newest one Claude's row holds it as its step (ai-ontwerp 5.4). -->
+  <ng-template #afterMail let-message>
+    @if (claudeRow(); as row) {
+      @if (row.id === message.id) {
+        <app-claude-row class="mb-claude" [pills]="row.pills" (picked)="claudePicked($event.id, $event.from, message)">
+          <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: message }" />
+        </app-claude-row>
+      } @else { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: message }" /> }
+    } @else { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: message }" /> }
+  </ng-template>
   <ng-template #suggestionButton let-message>
     @if (suggestions().get(message.id); as suggestion) {
       <button type="button" class="mb-proposal" aria-haspopup="dialog" [attr.aria-label]="'ERP-voorstel bekijken · ' + suggestion.label"
@@ -204,7 +214,7 @@
                     @if (clamped().has(item.key)) { <span class="mb__card-more" aria-hidden="true">Lees meer</span> }
                   </button>
                   @if (desk) { <ng-container *ngTemplateOutlet="deskTools; context: { $implicit: item }" /> }
-                  <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: item.mail }" />
+                  <ng-container *ngTemplateOutlet="afterMail; context: { $implicit: item.mail }" />
                 </article>
               } @else if (item.kind === 'mail' || item.kind === 'pending') {
                 @let mail = item.kind === 'mail' ? item : null;
@@ -357,7 +367,7 @@
                     }
                     @if (mail && !hover) { <span class="mb__swipe" aria-hidden="true"><app-mail-icon name="reply" [size]="18" /></span> }
                   </div>
-                  @if (mail && !ours) { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: mail.mail }" /> }
+                  @if (mail && !ours) { <ng-container *ngTemplateOutlet="afterMail; context: { $implicit: mail.mail }" /> }
                   @if (pend; as sending) {
                     <!-- The state line under the sending bubble (decision 37, reference 2.15): the undo, a failure, a send that may have left. -->
                     @switch (sending.state) {
@@ -531,7 +541,7 @@
   }
   @if (noteSheet(); as sheet) {
     @defer (on immediate) {
-      <app-crm-note-sheet [party]="open.chat.party" [threadId]="sheet.note ? null : answerThread()" [note]="sheet.note" (saved)="crmSaved()" (removed)="crmSaved()"
+      <app-crm-note-sheet [party]="open.chat.party" [threadId]="sheet.note ? null : answerThread()" [note]="sheet.note" [startBody]="sheet.body ?? ''" (saved)="crmSaved()" (removed)="crmSaved()"
                           (closed)="noteSheet.set(null)" />
     }
   }
@@ -540,12 +550,6 @@
       <app-crm-task-sheet [task]="sheet.task" [party]="open.chat.party" [threadId]="sheet.threadId" [startTitle]="sheet.title" [startDetail]="sheet.detail"
                           [staff]="store.summary()?.staff ?? []" [me]="me()" (saved)="crmSaved()" (removed)="crmSaved()" (closed)="taskSheet.set(null)" />
     }
-  }
-}
-@if (aiSheet(); as sheet) {
-  @defer (on immediate) {
-    <app-crm-ai-sheet heading="Samenvatting" [loading]="sheet.loading" [text]="sheet.text" [error]="sheet.error" [truncated]="sheet.truncated" [keeping]="sheet.keeping"
-                      (keep)="keepSummary($event)" (closed)="aiSheet.set(null)" />
   }
 }
 @if (customerSheet(); as sheet) {

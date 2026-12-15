@@ -6,6 +6,8 @@
 <app-mail-frame [open]="open ? 'main' : 'list'" (back)="closeCard()" [hostPage]="host()" (hostAction)="hostAction($event)">
 
   <!-- ===================================================================== the list -->
+  <!-- Claude (the card's Samenvatten) in the list's seat on a desk and the open Duo; a sheet elsewhere. -->
+  <app-claude-seat mfList where="list" [beside]="false" />
   <header mfList class="crm-head mf-head" [class.is-desk]="desk" [class.is-collapsed]="collapsed() || compact() || layout.hybridActions()">
     @if (desk) {
       @let selectWord = layout.rail() ? 'Selectie en volgorde' : 'Meer';
@@ -136,6 +138,7 @@
     }
   </div>
 </app-mail-frame>
+<app-claude-seat where="float" [beside]="false" />
 
 <!-- The search field: a desk under the head, always; touch in the head's place while searching. -->
 <ng-template #searchBox>

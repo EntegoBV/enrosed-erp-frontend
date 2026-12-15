@@ -23,6 +23,7 @@ import { keyContext } from '../../shared/key-context';
 import { Ui } from '../../shared/ui';
 import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
+import { ClaudeSeat } from './claude/claude-seat';
 import { CrmCard } from './crm-card';
 import { chatTime, markCut, watchCut, watchLargeTitle } from './ui/mail-kit';
 import { MailCrmStyles } from './crm/crm-styles';
@@ -90,7 +91,7 @@ const JOINED = [{ path: '/mail/relaties', below: true }] as const;
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'rememberList($event)', '(window:keydown)': 'onKey($event)' },
-  imports: [HybridActions, NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, InboxAvatar, CrmCard, CustomerSheet, ContactSheet, HostPage],
+  imports: [HybridActions, NgTemplateOutlet, RouterLink, MailCrmStyles, MailFrame, MailIcon, InboxAvatar, CrmCard, CustomerSheet, ContactSheet, HostPage, ClaudeSeat],
   templateUrl: './crm-relations.html',
   styleUrl: './crm/crm-relations.scss',
 })
