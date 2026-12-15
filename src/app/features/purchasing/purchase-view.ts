@@ -10,6 +10,7 @@ import { Router, RouterLink } from '@angular/router';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { CatalogApi } from '../../core/api/catalog-api';
+import { ErpLists } from '../../core/api/erp-lists';
 import { AuthImage } from '../../core/api/auth-image';
 import { PurchasePdfSheet } from './purchase-pdf-sheet';
 import { quoteLinesOf } from './purchase-editor';
@@ -1009,6 +1010,7 @@ export class PurchaseView {
   private readonly sourcing = inject(SourcingApi);
   private readonly sales = inject(SalesApi);
   private readonly catalog = inject(CatalogApi);
+  private readonly lists = inject(ErpLists);
   private readonly ui = inject(Ui);
 
   readonly id = input<string>('');
@@ -1126,13 +1128,13 @@ export class PurchaseView {
 
   private async loadPartnerDocs(id: number): Promise<void> {
     try {
-      const all = await this.sales.orders();
+      const all = await this.lists.fresh('salesOrders');
       this.relatedSalesDocs.set(all.filter((view) => view.order.partnerPurchaseOrderId === id || view.order.sourcePurchaseOrderId === id));
       const deals = all.filter((view) => view.order.partnerPurchaseOrderId === id && view.order.purpose !== 'STANDARD');
       this.partnerDocs.set(deals);
       const customerId = deals[0]?.order.customerId;
       if (!customerId) { this.partnerCompany.set(''); this.partnerCustomer.set(null); return; }
-      const customers = await this.sales.customers().catch(() => [] as Customer[]);
+      const customers = await this.lists.fresh('customers').catch(() => [] as Customer[]);
       const customer = customers.find((row) => row.id === customerId) ?? null;
       this.partnerCustomer.set(customer);
       this.partnerCompany.set(customer?.company ?? '');
@@ -1587,26 +1589,46 @@ export class PurchaseView {
     /* The families decide how the product list groups and sorts, so they arrive
        with the order: the list must not paint and then jump into its groups. A
        failing catalogue endpoint still never blocks the screen. */
-    let loaded: [PurchaseOrderView, Product[], Category[], Supplier[], ProductFamily[]];
+    /* A copy of the lookups from earlier in this session (erp-lists.ts) lets only the order hold the first paint:
+       it already groups as the answer will, and the server's answers follow quietly. */
+    const read = {
+      products: this.lists.read('products'), categories: this.lists.read('categories'),
+      suppliers: this.lists.read('suppliers'), families: this.lists.read('families'),
+    };
+    const drawn = Object.values(read).every((entry) => entry.stale !== null);
+    const lookups = Promise.all([
+      read.products.answer, read.categories.answer.catch(() => null), read.suppliers.answer, read.families.answer.catch(() => null),
+    ]);
+    if (drawn) lookups.catch(() => undefined);
+    let view: PurchaseOrderView;
+    let answered: Awaited<typeof lookups> | null;
     try {
-      loaded = await Promise.all([
-        this.sourcing.purchaseOrder(id),
-        this.catalog.products(),
-        this.catalog.categories().catch(() => [] as Category[]),
-        this.sourcing.suppliers(),
-        this.catalog.productFamilies().catch(() => [] as ProductFamily[]),
-      ]);
+      [view, answered] = await Promise.all([this.sourcing.purchaseOrder(id), drawn ? null : lookups]);
     } catch (failure: unknown) {
       if (Number(this.id()) === id) this.loadError.set(messageOf(failure, LOAD_ERROR_FALLBACK));
       return;
     }
     if (Number(this.id()) !== id) return;
-    const [view, products, categories, suppliers, families] = loaded;
     this.catalog.stockLocations().then((locations) => this.stockLocations.set(locations)).catch(() => undefined);
-    this.families.set(families);
-    this.products.set(products);
-    this.categories.set(categories);
-    this.suppliers.set(suppliers);
+    if (answered) {
+      const [products, categories, suppliers, families] = answered;
+      this.families.set(families?.value ?? []);
+      this.products.set(products.value);
+      this.categories.set(categories?.value ?? []);
+      this.suppliers.set(suppliers.value);
+    } else {
+      this.families.set(read.families.stale!);
+      this.products.set(read.products.stale!);
+      this.categories.set(read.categories.stale!);
+      this.suppliers.set(read.suppliers.stale!);
+      void lookups.then(([products, categories, suppliers, families]) => {
+        if (Number(this.id()) !== id) return;
+        if (families?.changed) this.families.set(families.value);
+        if (products.changed) this.products.set(products.value);
+        if (categories?.changed) this.categories.set(categories.value);
+        if (suppliers.changed) this.suppliers.set(suppliers.value);
+      }, () => undefined);
+    }
     this.view.set(view);
     this.loadPartnerFinancing();
     void this.loadStockBatches(view);

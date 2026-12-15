@@ -50,6 +50,7 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { SalesApi } from '../../core/api/sales-api';
 import { CatalogApi } from '../../core/api/catalog-api';
+import { ErpLists } from '../../core/api/erp-lists';
 import { AuthImage } from '../../core/api/auth-image';
 import { messageOf } from '../../core/api/errors';
 import { SalesOrder,
@@ -1597,6 +1598,7 @@ export class SalesView {
 
   private readonly sales = inject(SalesApi);
   private readonly catalog = inject(CatalogApi);
+  private readonly lists = inject(ErpLists);
   private readonly ui = inject(Ui);
   private readonly work = inject(WorkQueue);
 
@@ -2424,26 +2426,54 @@ export class SalesView {
     this.openLine.set(null);
     this.openProductGroups.set(new Set());
     try {
-      const [view, customers, countries, revisions, history, portalLink, products, categories, families] = await Promise.all([
+      /*
+       * The lookups name and group; they never price (erp-lists.ts). A copy from earlier in this session lets
+       * only the document hold the first paint; the server's answers follow quietly. A cold start waits for all,
+       * so nothing regroups after the first paint.
+       */
+      const read = {
+        customers: this.lists.read('customers'), countries: this.lists.read('countries'), products: this.lists.read('products'),
+        categories: this.lists.read('categories'), families: this.lists.read('families'),
+      };
+      const drawn = Object.values(read).every((entry) => entry.stale !== null);
+      const lookups = Promise.all([
+        read.customers.answer, read.countries.answer,
+        read.products.answer.catch(() => null), read.categories.answer.catch(() => null), read.families.answer.catch(() => null),
+      ]);
+      const documentParts = Promise.all([
         this.sales.order(orderId),
-        this.sales.customers(),
-        this.sales.countries(),
         this.sales.revisionsFor(orderId).catch(() => [] as QuoteRevision[]),
         this.sales.history(orderId).catch(() => [] as QuoteEvent[]),
         this.sales.portalLink(orderId).catch(() => null),
-        this.catalog.products().catch(() => [] as Product[]),
-        this.catalog.categories().catch(() => [] as Category[]),
-        this.catalog.productFamilies().catch(() => [] as ProductFamily[]),
       ]);
+      if (drawn) lookups.catch(() => undefined);
+      const [[view, revisions, history, portalLink], answered] = await Promise.all([documentParts, drawn ? null : lookups]);
       this.view.set(view);
-      this.customers.set(customers);
-      this.countries.set(countries);
       this.revisions.set(revisions);
       this.history.set(history);
       this.portalLink.set(portalLink);
-      this.products.set(products);
-      this.categories.set(categories);
-      this.families.set(families);
+      if (answered) {
+        const [customers, countries, products, categories, families] = answered;
+        this.customers.set(customers.value);
+        this.countries.set(countries.value);
+        this.products.set(products?.value ?? []);
+        this.categories.set(categories?.value ?? []);
+        this.families.set(families?.value ?? []);
+      } else {
+        this.customers.set(read.customers.stale!);
+        this.countries.set(read.countries.stale!);
+        this.products.set(read.products.stale!);
+        this.categories.set(read.categories.stale!);
+        this.families.set(read.families.stale!);
+        void lookups.then(([customers, countries, products, categories, families]) => {
+          if (this.view()?.order.id !== orderId) return;
+          if (customers.changed) this.customers.set(customers.value);
+          if (countries.changed) this.countries.set(countries.value);
+          if (products?.changed) this.products.set(products.value);
+          if (categories?.changed) this.categories.set(categories.value);
+          if (families?.changed) this.families.set(families.value);
+        }, () => undefined);
+      }
       // Open the part selected in the Duo preview once the actual document
       // has rendered. Do not follow an arbitrary fragment into a form.
       const section = this.routerNav.parseUrl(this.routerNav.url).fragment;
