@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
+import { ErpLists } from './erp-lists';
 import { imageAsPdf } from '../../shared/image-to-pdf';
 import {
   BillApplyRequest, BillOverview,
@@ -29,9 +30,11 @@ export const PROFORMA_PENDING = 'Proforma (PI) kan zodra de server bijgewerkt is
 @Injectable({ providedIn: 'root' })
 export class SourcingApi {
   private readonly http = inject(HttpClient);
+  /** The shared lists: a request in flight is shared, a 304 keeps the copy (erp-lists.ts). */
+  private readonly lists = inject(ErpLists);
 
   suppliers(): Promise<Supplier[]> {
-    return firstValueFrom(this.http.get<Supplier[]>(api('/api/suppliers')));
+    return this.lists.fresh('suppliers');
   }
 
   createSupplier(supplier: Supplier): Promise<Supplier> {
@@ -52,11 +55,11 @@ export class SourcingApi {
   }
 
   purchaseOrders(): Promise<PurchaseOrderView[]> {
-    return firstValueFrom(this.http.get<PurchaseOrderView[]>(api('/api/purchase-orders')));
+    return this.lists.fresh('purchaseOrders');
   }
 
   partnerFinancings(): Promise<PartnerFinancing[]> {
-    return firstValueFrom(this.http.get<PartnerFinancing[]>(api('/api/partner-financing')));
+    return this.lists.fresh('partnerFinancing');
   }
 
   partnerFinancing(id: number): Promise<PartnerFinancing> {
@@ -350,6 +353,7 @@ export class SourcingApi {
   }
 
   purchasePayments(from?: string | null): Promise<PurchasePaymentRow[]> {
+    if (!from) return this.lists.fresh('purchasePayments');
     let params = new HttpParams();
     if (from) params = params.set('from', from);
     return firstValueFrom(this.http.get<PurchasePaymentRow[]>(api('/api/purchase-payments'), { params }));

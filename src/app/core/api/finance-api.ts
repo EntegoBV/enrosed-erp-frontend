@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
+import { ErpLists } from './erp-lists';
 import type { OdooDocument } from './odoo-api';
 import type { BankStatementLine } from './banking-api';
 import { BankBalance, CompanyCost, CostParty, CostPayment, Fair, RecurringCost } from './models';
@@ -23,8 +24,11 @@ export interface CostOdooSource {
 @Injectable({ providedIn: 'root' })
 export class FinanceApi {
   private readonly http = inject(HttpClient);
+  /** The shared lists: a request in flight is shared, a 304 keeps the copy (erp-lists.ts). */
+  private readonly lists = inject(ErpLists);
 
   costs(from?: string | null, to?: string | null): Promise<CompanyCost[]> {
+    if (!from && !to) return this.lists.fresh('costs');
     let params = new HttpParams();
     if (from) params = params.set('from', from);
     if (to) params = params.set('to', to);
@@ -81,7 +85,7 @@ export class FinanceApi {
   }
 
   recurringCosts(): Promise<RecurringCost[]> {
-    return firstValueFrom(this.http.get<RecurringCost[]>(api('/api/recurring-costs')));
+    return this.lists.fresh('recurringCosts');
   }
 
   createRecurringCost(definition: RecurringCost): Promise<RecurringCost> {
@@ -102,7 +106,7 @@ export class FinanceApi {
   }
 
   bankBalances(): Promise<BankBalance[]> {
-    return firstValueFrom(this.http.get<BankBalance[]>(api('/api/bank-balances')));
+    return this.lists.fresh('bankBalances');
   }
 
   createBankBalance(balance: BankBalance): Promise<BankBalance> {

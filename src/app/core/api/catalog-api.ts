@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { finalize, firstValueFrom, type Observable } from 'rxjs';
-import { cachedOnce } from './request-cache';
+import { firstValueFrom } from 'rxjs';
+import { ErpLists } from './erp-lists';
 import { api } from './api.config';
 import {
   CatalogChannel, CatalogImportResult, Category, ContentTranslationCreate, ContentTranslationGroup, ContentTranslationOverview, ContentTranslationScope, ContentTranslationWrite, HsCode, LanguageCode, Product, ProductFamily, ProductFamilyIdentityFinalization, ProductPublicTranslationsSnapshot, ProductPublicTranslationsWrite, ProductSharedFieldsApplyRequest, ProductSharedFieldsApplyResult, ProductSupplierAgreementPhoto, PublicWebsiteLayout, WebsiteBuilderHomepage, WebsiteBuilderSection, WebsiteRebuildStatus, StockMovement, StockLocation, StockLevel, ProductStock,
@@ -141,37 +141,11 @@ function supplierQuery(supplierId: number | null | undefined): string {
   return supplierId === null || supplierId === undefined ? '' : `?supplierId=${supplierId}`;
 }
 
-/**
- * The HttpClient this API writes through: every POST, PUT, PATCH or DELETE
- * calls `clear` before it is sent and again once it is answered, so a cached
- * read can never outlive a write made through CatalogApi.
- */
-function clearingOnWrite(http: HttpClient, clear: () => void): HttpClient {
-  return new Proxy(http, {
-    get(target, property, receiver) {
-      const value: unknown = Reflect.get(target, property, receiver);
-      if (typeof value !== 'function') return value;
-      if (property === 'post' || property === 'put' || property === 'patch' || property === 'delete') {
-        return (...args: unknown[]) => {
-          clear();
-          return (value as (...input: unknown[]) => Observable<unknown>).apply(target, args).pipe(finalize(clear));
-        };
-      }
-      return (value as (...input: unknown[]) => unknown).bind(target);
-    },
-  });
-}
-
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
-  private readonly http = clearingOnWrite(inject(HttpClient), () => this.familiesCache.clear());
-  /**
-   * GET /api/product-families, shared while in flight; the product screens
-   * opt into reusing an answer up to 20 s old (productFamilies({ maxAgeMs })).
-   * Any write through this API forgets it.
-   */
-  private readonly familiesCache = cachedOnce(
-    () => firstValueFrom(this.http.get<ProductFamily[]>(api('/api/product-families'))), 20_000);
+  private readonly http = inject(HttpClient);
+  /** The shared lists (erp-lists.ts): a write anywhere makes their copies unconfirmed. */
+  private readonly lists = inject(ErpLists);
   /**
    * Share only identical photo requests that are currently in flight. The
    * completed response is intentionally not cached, so replacing a photo on
@@ -202,7 +176,8 @@ export class CatalogApi {
   }
 
   products(supplierId?: number): Promise<Product[]> {
-    const query = supplierId ? `?supplierId=${supplierId}` : '';
+    if (!supplierId) return this.lists.fresh('products');
+    const query = `?supplierId=${supplierId}`;
     return firstValueFrom(this.http.get<Product[]>(api('/api/products' + query)));
   }
 
@@ -332,13 +307,13 @@ export class CatalogApi {
   /* --------------------------------------------------- productfamilies */
 
   /**
-   * Every series with its publication state. Without options one request per
-   * call, as always (only a request already in flight is shared); the
-   * product screens pass { maxAgeMs: 20000 } to reuse a young answer. Each
-   * caller gets its own copy, so changing one in place changes nobody else's.
+   * Every series with its publication state. Without options the server is
+   * asked (a request in flight is shared, a 304 keeps the copy); the product
+   * screens pass { maxAgeMs: 20000 } to reuse a young answer no write has
+   * touched. Each caller gets its own copy.
    */
   productFamilies(options?: { maxAgeMs?: number }): Promise<ProductFamily[]> {
-    return this.familiesCache.get(options?.maxAgeMs ?? 0).then((families) => structuredClone(families));
+    return this.lists.fresh('families', Math.min(options?.maxAgeMs ?? 0, 20_000));
   }
 
   productFamily(id: number): Promise<ProductFamily> {
@@ -724,7 +699,7 @@ export class CatalogApi {
   /* --------------------------------------------------- categorieen / HS */
 
   categories(): Promise<Category[]> {
-    return firstValueFrom(this.http.get<Category[]>(api('/api/categories')));
+    return this.lists.fresh('categories');
   }
 
   reorderCategories(ids: number[]): Promise<Category[]> {

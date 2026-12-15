@@ -1,9 +1,10 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, tap, throwError } from 'rxjs';
+import { catchError, finalize, tap, throwError } from 'rxjs';
 import { Auth } from './auth';
 import { WorkspaceTabs } from '../platform/workspace-tabs';
 import { API_BASE } from './api.config';
+import { InFlight } from './in-flight';
 
 /**
  * Attaches the login key to every call to our own API and returns to the
@@ -29,7 +30,12 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const mutation = isOurApi && !isPortal && !!header && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
     && !/\/(?:preview|calculate|validate|render|search)(?:\?|$)/.test(request.url);
   const tabs = mutation ? inject(WorkspaceTabs) : null;
+  // Shared lists and photos forget at the start and at the end: a read that
+  // ran across the change is never kept (erp-lists.ts, photo-cache.ts).
+  const flight = mutation ? inject(InFlight) : null;
+  flight?.bump(request.url);
   return next(outgoing).pipe(
+    finalize(() => flight?.bump(request.url)),
     tap(event => { if (tabs && event instanceof HttpResponse && event.ok) tabs.written(); }),
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401 && isOurApi && !isPortal && !request.url.includes('/api/auth/me')) {

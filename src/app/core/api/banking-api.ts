@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
+import { ErpLists } from './erp-lists';
 import type { Instalment, Payee, PurchasePayment, PurchasePaymentWrite } from './models';
 import type { OdooDocument } from './odoo-api';
 
@@ -112,12 +113,15 @@ export interface BankStatementLine {
 @Injectable({ providedIn: 'root' })
 export class BankingApi {
   private readonly http = inject(HttpClient);
-  accounts(): Promise<BankAccount[]> { return firstValueFrom(this.http.get<BankAccount[]>(api('/api/bank-accounts'))); }
+  /** The shared lists: a request in flight is shared, a 304 keeps the copy (erp-lists.ts). */
+  private readonly lists = inject(ErpLists);
+  accounts(): Promise<BankAccount[]> { return this.lists.fresh('bankAccounts'); }
   updateAccount(key: string, body: BankAccountWrite): Promise<BankAccount> { return firstValueFrom(this.http.put<BankAccount>(api(`/api/bank-accounts/${encodeURIComponent(key)}`), body)); }
   archiveAccount(key: string): Promise<void> { return firstValueFrom(this.http.delete<void>(api(`/api/bank-accounts/${encodeURIComponent(key)}`))); }
   restoreAccount(key: string): Promise<BankAccount> { return firstValueFrom(this.http.post<BankAccount>(api(`/api/bank-accounts/${encodeURIComponent(key)}/restore`), {})); }
   /** Every line, or with `from` (YYYY-MM-DD) the lines booked from that day plus every line still to link; an older server ignores it. */
   list(from?: string | null): Promise<BankStatementLine[]> {
+    if (!from) return this.lists.fresh('bankStatements');
     const params = from ? new HttpParams().set('from', from) : undefined;
     return firstValueFrom(this.http.get<BankStatementLine[]>(api('/api/bank-statements'), params ? { params } : {}));
   }
