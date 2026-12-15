@@ -8,7 +8,7 @@ import { messageOf } from '../../core/api/errors';
 import { DateField } from '../../shared/date-field';
 import { TimeField } from '../../shared/time-field';
 import { plannedBusinessDay } from '../../shared/business-days';
-import { Sheet, Ui } from '../../shared/ui';
+import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import { addDaysIso, firstOfMonth, monthCells, shiftMonthIso } from './agenda-days';
 import { homeMarkersOf, stripHomeMarkers } from './home-priority';
 
@@ -443,7 +443,7 @@ interface CompactAgendaEntry {
         </div>
         <div foot style="display:contents">
           @if (draft.id !== null) {
-            <button class="btn btn--danger" type="button" (click)="removeItem(draft); editing.set(null)">Verwijderen</button>
+            <button class="btn btn--danger" type="button" (click)="removeItem(draft)">Verwijderen</button>
           }
           <span class="spacer"></span>
           <button class="btn" type="button" (click)="editing.set(null)">Annuleren</button>
@@ -1070,10 +1070,20 @@ export class PlannerCards {
     }
   }
 
-  async removeItem(item: PlannerItem): Promise<void> {
+  /** Deletes after a question (CONTRACT-AGENDA §7): the ERP and Mail agendas both lose it. */
+  removeItem(item: PlannerItem): Promise<void> {
+    if (item.id === null) return Promise.resolve();
+    return new Promise((done) => this.ui.confirm(
+      { title: item.kind === 'EVENT' ? 'Afspraak verwijderen?' : 'Taak verwijderen?', message: escapeHtml(item.title), confirmLabel: 'Verwijderen', danger: true },
+      () => void this.removeNow(item).finally(done), undefined, () => done()));
+  }
+
+  private async removeNow(item: PlannerItem): Promise<void> {
     if (item.id === null) return;
     try {
       await this.api.remove(item.id);
+      if (this.editing()?.id === item.id) this.editing.set(null);
+      if (this.viewing() === item.id) this.viewing.set(null);
       await this.reload();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Verwijderen mislukt'), 'err');

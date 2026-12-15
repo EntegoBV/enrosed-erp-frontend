@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, ElementRef, Injectable, Injector, afterNextRender, computed, inject, input, model, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, Injectable, Injector, afterNextRender, computed, inject, input, model, signal, viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { messageOf } from '../../core/api/errors';
@@ -13,6 +13,7 @@ import { PIN_MIN_EUR } from './agenda-entries';
 import type { AgendaEntry, AgendaType, DayMarkers } from './agenda-entries';
 import { HomeData } from './home-data';
 import { agendaDay, longDate } from './home-figures';
+import { MonthPicker } from './month-picker';
 import { PlannerCards } from './planner-cards';
 import { amount } from './widgets/home-w';
 
@@ -211,7 +212,8 @@ export class AgendaRows {
   /** On a dated list the day; on one day an appointment's time or "dag", nothing for the rest (no repeated "dag", P2). */
   whenOf(entry: AgendaEntry): string {
     if (this.dated()) return agendaDay(entry.date, null).day;
-    if (entry.type !== 'afspraak') return '';
+    /* A mail follow-up with an hour shows it (it has no tick to stand in its place). */
+    if (entry.type !== 'afspraak') return entry.type === 'taak' && entry.atTime ? entry.atTime.slice(0, 5) : '';
     return entry.atTime ? entry.atTime.slice(0, 5) : 'dag';
   }
 
@@ -259,11 +261,17 @@ interface MonthCell { key: string; date: string; label: number; inMonth: boolean
 @Component({
   selector: 'app-agenda-month',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AgendaRows, PlannerCards],
+  imports: [AgendaRows, PlannerCards, MonthPicker],
   template: `
     <div class="home-month" [class.home-month--desk]="desk()" [class.home-month--phone]="!desk()">
       <div class="home-month__cal">
-        @if (desk()) { <h3 class="home-month__name">{{ monthLabel() }}</h3> }
+        @if (desk()) {
+          <h3 class="home-month__title">
+            <button class="home-month__name" type="button" data-month-title aria-haspopup="dialog" [attr.aria-expanded]="picking()"
+                    (click)="picking.set(!picking())">{{ monthLabel() }}<span class="home-month__caret" aria-hidden="true">▾</span></button>
+            @if (picking()) { <app-month-picker [value]="day()" [today]="data.today()" (picked)="pick($event)" (closed)="closePicker()" /> }
+          </h3>
+        }
         <div class="home-month__grid" role="group" [attr.aria-label]="monthLabel()" [attr.aria-busy]="loading() || null" (keydown)="onKey($event)">
           <div class="home-month__row home-month__row--head" aria-hidden="true">
             @if (desk()) { <span class="home-month__wk">wk</span> }
@@ -345,7 +353,10 @@ export class AgendaMonth {
   private readonly own = viewChild(PlannerCards);
   readonly sheets = computed<AgendaSheets | null>(() => this.cards() ?? this.own() ?? null);
 
-  readonly monthLabel = computed(() => `${monthName(this.day())} ${this.day().slice(0, 4)}`);
+  readonly monthLabel = computed(() => {
+    const name = monthName(this.day());
+    return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${this.day().slice(0, 4)}`;
+  });
   readonly dayLabel = computed(() => {
     const text = longDate(this.day());
     return text.charAt(0).toUpperCase() + text.slice(1);
@@ -366,15 +377,8 @@ export class AgendaMonth {
     });
   });
 
-  /**
-   * Where the money moments come from: the forecast's BASE items once it is ready, else the open invoices
-   * (the same rule as home-sources.ts agendaInputOf, which the agenda model does not hand back).
-   */
-  readonly moneySource = computed<'prognose' | 'facturen' | null>(() => {
-    const state = this.data.cash().state;
-    if (this.data.forecast() && (state === 'ready' || state === 'no-reading')) return 'prognose';
-    return this.data.stateOf('verkoop') === 'ready' ? 'facturen' : null;
-  });
+  /** Where the money moments come from (agendaInputOf's rule, handed back by the model). */
+  readonly moneySource = computed(() => this.data.agenda().moneySource);
   readonly krapInView = computed(() => this.weeks().some((week) => week.cells.some((cell) => cell.krap)));
   readonly dayEntries = computed(() => this.data.agenda().byDay.get(this.day()) ?? []);
   /** Komend under the day list: from the day after the selected one (or tomorrow), so it never repeats the list above. */
@@ -386,6 +390,14 @@ export class AgendaMonth {
 
   tone(type: AgendaType, markers: DayMarkers): string {
     return dotTone(type, markers);
+  }
+
+  /** The year and month picker under the desk title (month-picker.ts). */
+  readonly picking = signal(false);
+
+  closePicker(): void {
+    this.picking.set(false);
+    this.host.nativeElement.querySelector<HTMLElement>('.home-month__name')?.focus({ preventScroll: true });
   }
 
   pick(date: string): void {

@@ -1,4 +1,7 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, effect, inject, isSignal, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { api } from '../../core/api/api.config';
 import { AnalyticsApi } from '../../core/api/analytics-api';
 import type { WebsiteAnalyticsReport } from '../../core/api/analytics-api';
 import { Auth } from '../../core/api/auth';
@@ -7,6 +10,7 @@ import { ErpLists } from '../../core/api/erp-lists';
 import { InFlight } from '../../core/api/in-flight';
 import { messageOf } from '../../core/api/errors';
 import { FinanceApi } from '../../core/api/finance-api';
+import type { InboxTask } from '../../core/api/inbox-api';
 import type {
   CompanyCost, Customer, IncomingPaymentRow, PartnerFinancing, Product, PurchaseOrderView, SalesOrderView, StockLevel, Supplier,
 } from '../../core/api/models';
@@ -104,6 +108,7 @@ export class HomeData {
   private readonly tica = inject(TicaApi);
   private readonly plannerApi = inject(PlannerApi);
   private readonly ui = inject(Ui);
+  private readonly http = inject(HttpClient);
   readonly planner = inject(PlannerStore);
   readonly work = inject(WorkQueue);
   readonly cashData = inject(CashData);
@@ -380,7 +385,77 @@ export class HomeData {
     today: this.today(), nowTime: this.nowTime(), planner: this.planner.items(), milestones: this.milestones(),
     forecast: this.forecast(), headline: this.cash(), purchases: this.purchases(), sales: this.salesOrders(), salesOk: this.states().verkoop === 'ready',
     customers: this.customers(), cash: this.homeCash(), vat: vatOf(this.homeCash(), this.forecast(), this.forecastVat(), this.today()),
+    mail: this.mailTasks(),
   })));
+
+  /* ------------------------------------------------------- mail follow-ups */
+
+  /**
+   * The signed-in user's open mail follow-ups (GET /api/inbox/tasks?owner=ME&view=OPEN), for the agenda only
+   * (CONTRACT-AGENDA §3): never in Te doen or the open task count. Quiet: a failed call keeps the last list and
+   * says nothing on the home; a server or user without the mailbox (403/404) is not asked again this session.
+   */
+  readonly mailTasks = signal<InboxTask[]>([]);
+  /** The follow-ups answered at least once (the Mail agenda's Opvolgen count waits for it). */
+  readonly mailTasksLoaded = signal(false);
+  private mailTasksOff = false;
+  private mailTasksPending: Promise<void> | null = null;
+
+  loadMailTasks(): Promise<void> {
+    if (this.mailTasksOff) return Promise.resolve();
+    if (this.mailTasksPending) return this.mailTasksPending;
+    const epoch = this.epoch;
+    const params = new HttpParams().set('owner', 'ME').set('view', 'OPEN');
+    const request = firstValueFrom(this.http.get<{ items: InboxTask[] }>(api('/api/inbox/tasks'), { params })).then(
+      (page) => {
+        if (epoch !== this.epoch) return;
+        this.mailTasks.set((page?.items ?? []).filter((task) => !task.doneAt));
+        this.mailTasksLoaded.set(true);
+      },
+      (failure: unknown) => {
+        const status = (failure as { status?: number } | null)?.status;
+        if (epoch === this.epoch && (status === 403 || status === 404)) { this.mailTasksOff = true; this.mailTasks.set([]); this.mailTasksLoaded.set(true); }
+      },
+    ).finally(() => { this.mailTasksPending = null; });
+    this.mailTasksPending = request;
+    return request;
+  }
+
+  /* ------------------------------------------------------- agenda in sync */
+
+  /** Agenda surfaces on screen (watchAgenda); while one is, the planner and the follow-ups are read every 30 s. */
+  private agendaWatchers = 0;
+  private agendaTimer: number | null = null;
+  private readonly agendaWake = (): void => { if (document.visibilityState === 'visible') this.refreshAgenda(); };
+
+  /**
+   * The planner and the mail follow-ups again (CONTRACT-AGENDA §5): every 30 s while an agenda is visible, on
+   * focus and when the page comes back to the front; never while a sheet is open (someone may be editing).
+   */
+  refreshAgenda(): void {
+    if (document.visibilityState !== 'visible' || document.querySelector('app-sheet')) return;
+    if (!this.planner.loading()) void this.planner.reload();
+    void this.loadMailTasks();
+  }
+
+  /** An agenda surface came on screen; returns its leave function. One timer for all of them. */
+  watchAgenda(): () => void {
+    if (this.agendaWatchers++ === 0) {
+      this.agendaTimer = window.setInterval(() => this.refreshAgenda(), 30_000);
+      window.addEventListener('focus', this.agendaWake);
+      document.addEventListener('visibilitychange', this.agendaWake);
+    }
+    let left = false;
+    return () => {
+      if (left) return;
+      left = true;
+      if (--this.agendaWatchers > 0) return;
+      if (this.agendaTimer !== null) window.clearInterval(this.agendaTimer);
+      this.agendaTimer = null;
+      window.removeEventListener('focus', this.agendaWake);
+      document.removeEventListener('visibilitychange', this.agendaWake);
+    };
+  }
 
   constructor() {
     /* Logout or another user: nothing of the last one stays in memory. */
@@ -548,6 +623,8 @@ export class HomeData {
         }) : Promise.resolve()).finally(() => { if (first) this.catalogAnswered.set(true); }),
         want('planner') ? this.planner.reload().then(() => { if (!this.planner.error()) stamp('planner'); }, () => undefined)
           .finally(() => answered('planner')) : Promise.resolve(),
+        /* The mail follow-ups ride with the planner, quietly: nothing waits for them. */
+        want('planner') ? (void this.loadMailTasks(), Promise.resolve()) : Promise.resolve(),
         want('bell') ? this.work.refresh().then(() => { this.bellAnswered.set(true); if (!this.work.error()) stamp('bell'); }, () => undefined)
           .finally(() => answered('bell')) : Promise.resolve(),
       ]);
@@ -600,6 +677,10 @@ export class HomeData {
     this.forecast.set(null);
     this.forecastVat.set([]);
     this.forecastMs.set(null);
+    this.mailTasks.set([]);
+    this.mailTasksLoaded.set(false);
+    this.mailTasksOff = false;
+    this.mailTasksPending = null;
     /* A computed keeps its last value until read: read each once, so none still holds the last session's rows. */
     for (const value of Object.values(this)) if (isSignal(value) && !('set' in value)) { try { value(); } catch { /* empty now */ } }
   }
@@ -685,4 +766,10 @@ export function enterHome(): HomeData {
     leave();
   });
   return data;
+}
+
+/** For an agenda surface's constructor: the planner and the mail follow-ups stay in sync while it is on screen (HomeData.watchAgenda). */
+export function keepAgendaFresh(data: HomeData = inject(HomeData)): void {
+  const leave = data.watchAgenda();
+  inject(DestroyRef).onDestroy(leave);
 }

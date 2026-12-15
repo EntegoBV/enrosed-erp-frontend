@@ -24,9 +24,10 @@
       <div class="ag-side">
         <section class="ag-calendar" aria-label="Kalender">
           <div class="ag-month">
-            <button type="button" class="ag-month-name" [attr.aria-expanded]="monthOpen()" (click)="monthOpen.set(!monthOpen())">
-              {{ month() }}<app-mail-icon [name]="monthOpen()?'up':'down'" [size]="14"/>
+            <button type="button" class="ag-month-name" data-month-title aria-haspopup="dialog" [attr.aria-expanded]="picking()" (click)="picking.set(!picking())">
+              {{ month() }}<app-mail-icon name="down" [size]="14"/>
             </button>
+            @if (picking()) { <app-month-picker [value]="day()" [today]="today()" (picked)="pickDay($event)" (closed)="closePicker()" /> }
             <button type="button" class="ag-now" (click)="choose(today())">Vandaag</button>
             <button type="button" aria-label="Vorige periode" (click)="shift(-1)"><app-mail-icon name="back" [size]="18"/></button>
             <button type="button" aria-label="Volgende periode" (click)="shift(1)"><app-mail-icon name="forward" [size]="18"/></button>
@@ -35,13 +36,17 @@
             @for (name of dayNames; track name) { <span aria-hidden="true">{{name}}</span> }
             @for (cell of cells(); track cell.date) {
               <button type="button" [attr.aria-pressed]="cell.date===day()" [class.ag-other]="!cell.inMonth" [class.ag-away]="!cell.week"
-                  [attr.data-date]="cell.date" [class.ag-today]="cell.date===today()" (click)="choose(cell.date)"
-                  [attr.aria-label]="cell.description + (cell.event?', afspraak':'') + (cell.task?', taak':'')">
+                  [attr.data-date]="cell.date" [class.ag-today]="cell.date===today()" [class.ag-krap]="cell.krap" (click)="choose(cell.date)"
+                  [attr.aria-label]="cell.description">
                 <span>{{cell.label}}</span>
-                <span class="ag-marks">@if (cell.event) { <i></i> } @if (cell.task) { <i class="ag-task" [class.late]="cell.date<today()"></i> }</span>
+                <span class="ag-marks">@for (type of cell.markers.types; track type) { <i [class]="'ag-mark-'+type" [class.late]="type==='taak' && cell.markers.lateTask"></i> }@if (cell.markers.more) {<b>+</b>}</span>
               </button>
             }
           </div>
+          <button type="button" class="ag-month-fold" [attr.aria-label]="monthOpen()?'Alleen deze week':'Hele maand'" [attr.aria-expanded]="monthOpen()"
+              (click)="monthOpen.set(!monthOpen())"><app-mail-icon [name]="monthOpen()?'up':'down'" [size]="18"/></button>
+          <p class="ag-legend" aria-hidden="true"><span><i class="ag-mark-afspraak"></i>Afspraak</span><span><i class="ag-mark-taak"></i>Taak</span>
+            <span><i class="ag-mark-container"></i>Container</span><span><i class="ag-mark-geld"></i>Geld</span>@if (krapInMonth()) {<span><i class="ag-krap-key"></i>Krap</span>}</p>
         </section>
         <div class="ag-mini">
           <button type="button" (click)="mode.set('tasks');query.set('')">
@@ -61,9 +66,9 @@
       <section class="ag-list" aria-label="Planning" [attr.aria-busy]="refreshing()">
         <div class="ag-heading">
           <div><h2>{{ query() ? 'Zoekresultaten' : mode()==='tasks' ? 'Open taken' : mode()==='finished' ? 'Afgerond' : dateLabel(day()) }}</h2>
-            @if (mode()==='day' && !query()) { <small>{{meetings()}} {{meetings()===1?'afspraak':'afspraken'}} · {{current().length-meetings()}} {{current().length-meetings()===1?'taak':'taken'}}</small> }
+            @if (mode()==='day' && !query()) { <small>{{meetings()}} {{meetings()===1?'afspraak':'afspraken'}} · {{dayTasks()}} {{dayTasks()===1?'taak':'taken'}}</small> }
           </div>
-          @if (inbox.summary()?.aiAvailable && current().length && !query()) {
+          @if (inbox.summary()?.aiAvailable && plannable() && !query()) {
             <button class="ag-pill" type="button" (click)="brief()"><app-mail-icon name="sparkle" [size]="16"/>Dagplan</button>
           }
         </div>
@@ -78,21 +83,19 @@
           <div class="ag-problem" role="alert">{{problem()}} <button (click)="reload(true)" type="button">Opnieuw</button></div>
         }
         @if (notice()) { <button type="button" class="ag-notice" (click)="notice.set('')">{{notice()}} <app-mail-icon name="close" [size]="14" /></button> }
-        @if (!planner.loaded() && refreshing()) {
+        @if (!planner.loaded() && !planner.error()) {
           <div role="status" class="mu-skel" aria-label="Planning laden"><i></i><i></i><i></i><i></i></div>
         } @else {
           @for (group of groups();track group.key) {
             @if (mode()!=='day'||query()) { <h3>{{group.label}}</h3> }
             @for(line of group.rows;track line.key) {
-              <div class="ag-line" [attr.data-kind]="line.type" [class.is-late]="!line.done && line.type!=='EVENT' && line.day && line.day<today()" [class.is-finished]="line.done">
+              <div class="ag-line" [attr.data-kind]="line.type" [class.is-late]="line.late" [class.is-finished]="line.done" [class.is-past]="line.past">
                 <button type="button" [attr.data-point]="line.key" (click)="openLine(line)">
-                  <span class="ag-hour">{{line.time || '—'}}<app-mail-icon [name]="line.type==='EVENT'?'calendar':line.type==='TASK'?'task':'mail'" [size]="16" /></span>
+                  <span class="ag-hour">{{line.time || '—'}}<app-mail-icon [name]="iconOf(line.type)" [size]="16" /></span>
                   <span class="ag-subject"><strong>{{line.title}}</strong>
-                    <small>{{line.type==='EVENT'?'Afspraak':line.type==='MAIL'?'Mail opvolgen':'ERP-taak'}}
-                      @if (line.pinned) { · Vastgezet }
-                      @if (!line.done && line.day && line.day<today() && line.type!=='EVENT') { · Te laat }
-                    </small>
+                    <small>{{kindOf(line)}}@if (line.sub && line.type!=='MAIL') { · {{line.sub}} }@if (line.pinned) { · Vastgezet }@if (line.late) { · Te laat }</small>
                   </span>
+                  @if (line.eur!==null) { <span class="ag-eur" [class.is-in]="line.eur>0">{{money(line.eur)}}</span> }
                   <app-mail-icon name="forward" [size]="16"/>
                 </button>
               </div>
@@ -120,6 +123,8 @@
     </div>
   </div>
 </app-mail-frame>
+<!-- The ERP's own view and edit sheets for existing points (notes, sub-tasks, attachments, delete). -->
+<app-planner-cards section="none" />
 @if(panel(); as which) {
   <app-sheet [span]="true" [variant]="layout.pointer()?'default':'ios'"
          [title]="confirming()?'Bewaren in de ERP-agenda?':which==='create'?'Toevoegen':which==='brief'?'Dagplan':which==='reminders'?'Agendameldingen':which==='task'?'Mailtaak':point.id?'Agendapunt wijzigen':'Nieuw agendapunt'"

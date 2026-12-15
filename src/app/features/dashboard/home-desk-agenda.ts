@@ -10,7 +10,7 @@ import { eurWhole, weekdayDayMonth } from '../finance/cash-format';
 import { addDaysIso, dayRuns, daysInMonth, shiftMonthIso, weekdayMon0 } from './agenda-days';
 import type { AgendaEntry, AgendaUndated } from './agenda-entries';
 import { AgendaMonth } from './agenda-month';
-import { HomeData } from './home-data';
+import { HomeData, keepAgendaFresh } from './home-data';
 import { HomeWide } from './home-wide';
 import { PlannerCards } from './planner-cards';
 
@@ -200,6 +200,7 @@ function inDaysText(days: number): string {
 })
 export class HomeDeskAgenda {
   readonly data = inject(HomeData);
+  private readonly fresh = keepAgendaFresh(this.data);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });

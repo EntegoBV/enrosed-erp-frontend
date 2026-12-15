@@ -5,7 +5,7 @@ export type MailIconName =
   | 'refresh' | 'calendar' | 'chats' | 'relations' | 'tasks' | 'quotes' | 'settings' | 'erp' | 'compose' | 'search' | 'filter' | 'more' | 'back' | 'forward'
   | 'up' | 'down' | 'close' | 'check' | 'restore' | 'tick' | 'clock' | 'alert' | 'warn' | 'plus' | 'send' | 'sparkle' | 'globe' | 'clip'
   | 'file' | 'pdf' | 'image' | 'download' | 'reply' | 'forward-mail' | 'copy' | 'star' | 'star-fill' | 'bell' | 'mail' | 'link'
-  | 'next-unread' | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin' | 'share';
+  | 'next-unread' | 'unlink' | 'note' | 'task' | 'phone' | 'external' | 'info' | 'jump' | 'card' | 'person' | 'pin' | 'share' | 'container' | 'money';
 
 /**
  * The drawings: line glyphs on a 24 grid (tick on a 16 grid, for the 14 px marks of rows and bubbles), stroke 1.75,
@@ -66,6 +66,9 @@ const GLYPHS: Readonly<Record<MailIconName, { d: string; box?: number; fill?: bo
   card: { d: 'M4 5.5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM9 12a2.2 2.2 0 1 0 0-4.4A2.2 2.2 0 0 0 9 12ZM5.5 16.2c.6-1.8 1.9-2.7 3.5-2.7s2.9.9 3.5 2.7M14.5 9.5h4M14.5 13h3' },
   person: { d: 'M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5' },
   pin: { d: 'M9 4h6l-1 5 3.5 3.5h-11L10 9 9 4ZM12 12.5V20' },
+  /* The agenda's container and money moments (CONTRACT-AGENDA): a shipping box, a euro sign. */
+  container: { d: 'M3.5 8 12 4l8.5 4v8L12 20l-8.5-4V8ZM3.5 8 12 12l8.5-4M12 12v8' },
+  money: { d: 'M17.5 6.5A6.5 6.5 0 1 0 17.5 17.5M4.5 10.5h9M4.5 13.5h9' },
 };
 
 const SYMBOLS = (Object.keys(GLYPHS) as MailIconName[]).map((name) => ({

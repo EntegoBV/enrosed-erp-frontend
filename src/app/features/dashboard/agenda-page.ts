@@ -13,10 +13,11 @@ import { Skeleton } from '../../shared/skeleton';
 import { addDaysIso, firstOfMonth, isoOf, isoWeek, shiftMonthIso, weekdayMon0 } from './agenda-days';
 import type { AgendaEntry } from './agenda-entries';
 import { AgendaMonth, AgendaRows, WEEKDAYS_SHORT, dayAria, dotTone, monthName } from './agenda-month';
-import { enterHome } from './home-data';
+import { enterHome, keepAgendaFresh } from './home-data';
 import { longDate, shortDate } from './home-figures';
 import { PlannerCards } from './planner-cards';
 import { HomeStyles } from './home-styles';
+import { MonthPicker } from './month-picker';
 
 type Seg = 'dag' | 'komend' | 'taken';
 
@@ -48,7 +49,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 @Component({
   selector: 'app-agenda-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IosNav, Icon, Segmented, Skeleton, ContextMenu, AgendaMonth, AgendaRows, PlannerCards, HomeStyles],
+  imports: [IosNav, Icon, Segmented, Skeleton, ContextMenu, AgendaMonth, AgendaRows, PlannerCards, HomeStyles, MonthPicker],
   template: `
     <app-home-styles hidden />
     @if (!desk()) {
@@ -94,8 +95,12 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
         <section class="ios-card home-agenda__card" aria-label="Maand">
           <div class="home-agenda__months">
-            <!-- The large title names the month already: this heading is for a screen reader only (P8). -->
-            <h2 class="home-agenda__month sr-only">{{ monthLabel() }}</h2>
+            <!-- The month title opens the year and month picker (CONTRACT-AGENDA §6). -->
+            <h2 class="home-agenda__month">
+              <button class="home-agenda__month-btn" type="button" data-month-title aria-haspopup="dialog" [attr.aria-expanded]="picking()"
+                      (click)="picking.set(!picking())">{{ monthLabel() }}<span class="home-month__caret" aria-hidden="true">▾</span></button>
+              @if (picking()) { <app-month-picker [value]="selected()" [today]="data.today()" (picked)="pick($event)" (closed)="closePicker()" /> }
+            </h2>
             <button class="ios-circle" type="button" aria-label="Vorige maand" (click)="shiftMonth(-1)"><app-icon name="chevron-left" [size]="20" /></button>
             <button class="ios-circle" type="button" aria-label="Volgende maand" (click)="shiftMonth(1)"><app-icon name="chevron-right" [size]="20" /></button>
           </div>
@@ -176,6 +181,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 })
 export class AgendaPage {
   readonly data = enterHome();
+  private readonly fresh = keepAgendaFresh(this.data);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -194,6 +200,13 @@ export class AgendaPage {
   /** The grid has scrolled under the nav: the week subbar shows. */
   readonly folded = signal(false);
   readonly adding = signal(false);
+  /** The year and month picker under the month title (month-picker.ts). */
+  readonly picking = signal(false);
+
+  closePicker(): void {
+    this.picking.set(false);
+    this.host.nativeElement.querySelector<HTMLElement>('.home-agenda__month-btn')?.focus({ preventScroll: true });
+  }
   readonly capital = capital;
 
   readonly loading = computed(() => !this.data.planner.loaded() && !this.data.planner.error());

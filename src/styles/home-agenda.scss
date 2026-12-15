@@ -47,8 +47,15 @@ app-agenda-page, app-agenda-month, app-agenda-strip, app-agenda-rows { display: 
 .home-month--desk .home-month__row { grid-template-columns: 24px repeat(7, minmax(0, 1fr)); }
 .home-month--desk .home-day { gap: 3px; min-height: 40px; border-radius: 9px; }
 .home-month--desk .home-day__num { width: 25px; height: 25px; font-size: 13px; }
-.home-month__name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+.home-month__title { position: relative; margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+/* The month title opens the year and month picker (month-picker.ts, CONTRACT-AGENDA §6). */
+.home-month__name, .home-agenda__month-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin: 0 0 0 -6px; padding: 0 6px;
+  border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .home-month__name::first-letter { text-transform: uppercase; }
+.home-month__caret { color: var(--muted); font-size: .8em; }
+@media (hover: hover) { :is(.home-month__name, .home-agenda__month-btn):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
+:is(.home-month__name, .home-agenda__month-btn):focus-visible { outline: 3px solid color-mix(in srgb, var(--rose) 45%, transparent); outline-offset: -2px; }
+.home-month__name[aria-expanded='true'], .home-agenda__month-btn[aria-expanded='true'] { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .home-month__side { min-width: 0; }
 .home-month__day-head { display: flex; align-items: center; gap: 8px; min-height: 26px; margin-bottom: 4px; }
 .home-month__day-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
@@ -136,7 +143,8 @@ button.home-arow__main:active { background: color-mix(in srgb, var(--ink) 5%, tr
 .home-agenda__week .home-day__num { width: 28px; height: 28px; font-size: 16px; }
 .home-agenda__card { padding: 6px 10px 14px; }
 .home-agenda__months { display: flex; align-items: center; padding-left: 8px; }
-.home-agenda__month { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; }
+.home-agenda__month { position: relative; flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; }
+.home-agenda__month-btn { min-height: 44px; }
 .home-agenda__month.sr-only + .ios-circle { margin-left: auto; }
 .home-agenda__sentinel { height: 1px; margin-top: -1px; }
 .home-agenda__seg { margin: 0 var(--ios-inset) 18px; }

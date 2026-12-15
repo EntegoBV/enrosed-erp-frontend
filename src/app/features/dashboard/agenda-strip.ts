@@ -4,7 +4,7 @@ import { Icon } from '../../shared/icon';
 import { addDaysIso, isoWeek, weekdayMon0 } from './agenda-days';
 import { AgendaRows, WEEKDAYS_SHORT, countdown, dayAria, dotTone } from './agenda-month';
 import type { AgendaSheets } from './agenda-month';
-import { HomeData } from './home-data';
+import { HomeData, keepAgendaFresh } from './home-data';
 import { shortDate } from './home-figures';
 
 /** Rows of the rest of today the card shows; the others read "Nog n vandaag". */
@@ -91,6 +91,7 @@ const TODAY_ROWS = 4;
 })
 export class AgendaStrip {
   readonly data = inject(HomeData);
+  private readonly fresh = keepAgendaFresh(this.data);
   /** 'phone' is the home card; 'desk' renders the same in a wk-card (the desk draws its own 7 columns today). */
   readonly variant = input<'phone' | 'desk'>('phone');
   /** The page's planner sheets (its app-planner-cards): an appointment or task row opens there. */

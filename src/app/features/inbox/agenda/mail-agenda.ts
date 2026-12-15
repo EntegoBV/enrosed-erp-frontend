@@ -7,37 +7,51 @@ import { api } from '../../../core/api/api.config';
 import { CrmApi } from '../../../core/api/crm-api';
 import { messageOf } from '../../../core/api/errors';
 import type { InboxTask } from '../../../core/api/inbox-api';
-import { PlannerApi, PlannerStore, type PlannerItem, type PlannerKind } from '../../../core/api/planner-api';
+import { PlannerApi, type PlannerItem, type PlannerKind } from '../../../core/api/planner-api';
 import { PushSetup } from '../../../core/platform/push';
 import { DateField } from '../../../shared/date-field';
 import { TimeField } from '../../../shared/time-field';
 import { Sheet } from '../../../shared/ui';
 import { addDaysIso, monthCells, shiftMonthIso, weekdayMon0 } from '../../dashboard/agenda-days';
+import { enterHome, keepAgendaFresh } from '../../dashboard/home-data';
+import { MonthPicker } from '../../dashboard/month-picker';
+import { PlannerCards } from '../../dashboard/planner-cards';
+import { amount } from '../../dashboard/widgets/home-w';
 import { MailFrame } from '../ui/mail-frame';
 import { MailIcon } from '../ui/mail-icon';
 import { brusselsClock } from '../ui/mail-kit';
 import { MailStore } from '../mail-store';
 import { MailPush } from '../mail-push';
 import { MailLayout } from '../mail-layout';
-import { briefText, calendarLines, collisions, samePoint, type Advice, type DayLine } from './agenda-model';
+import { agendaLines, briefText, collisions, isPlanned, samePoint, type Advice, type DayLine } from './agenda-model';
 
 type Mode = 'day'|'week'|'tasks'|'finished';
 type Panel = 'edit'|'brief'|'reminders'|'task'|'create';
 const dayFormat = new Intl.DateTimeFormat('nl-BE',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
 const monthFormat = new Intl.DateTimeFormat('nl-BE',{month:'long',year:'numeric',timeZone:'UTC'});
+const MARK_WORD:Record<string,string> = {afspraak:'afspraak',taak:'taak',container:'container',geld:'geld'};
 const blank = (kind:PlannerKind,day:string):PlannerItem => ({
   id:null,kind,title:'',onDate:day,atTime:null,note:null,done:false,pinned:false,parentId:null,
 });
 
 @Component({
-  selector:'app-mail-agenda',standalone:true,imports:[FormsModule,RouterLink,MailFrame,MailIcon,Sheet,DateField,TimeField],
+  selector:'app-mail-agenda',standalone:true,imports:[FormsModule,RouterLink,MailFrame,MailIcon,Sheet,DateField,TimeField,PlannerCards,MonthPicker],
   templateUrl:'./mail-agenda.html',styleUrl:'./mail-agenda.scss',
   changeDetection:ChangeDetectionStrategy.OnPush,encapsulation:ViewEncapsulation.None,
 })
 export class MailAgenda implements OnInit {
   readonly layout = inject(MailLayout);
   readonly inbox = inject(MailStore);
-  readonly planner = inject(PlannerStore);
+  /**
+   * The ERP's own agenda (CONTRACT-AGENDA §2): HomeData.agenda() - the same entries, markers and muted/late rules
+   * as the ERP home, the mail follow-ups among them. Appointments and tasks show as soon as the planner answered;
+   * containers and money fill in after them (they sort after them within a day); a failed source keeps its last data.
+   */
+  readonly home = enterHome();
+  private readonly fresh = keepAgendaFresh(this.home);
+  readonly planner = this.home.planner;
+  /** The ERP's view and edit sheets (notes, sub-tasks, attachments, delete) for existing points. */
+  private readonly sheets = viewChild(PlannerCards);
   readonly push = inject(PushSetup);
   readonly mailPush = inject(MailPush);
   private readonly plannerApi = inject(PlannerApi);
@@ -47,13 +61,15 @@ export class MailAgenda implements OnInit {
   private readonly source = this.router.currentNavigation()?.extras.info as {mailPlan?:{text:string;title:string}} | undefined;
   private readonly destroy = inject(DestroyRef);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('search');
-  readonly tasks = signal<InboxTask[]>([]);
+  readonly tasks = this.home.mailTasks;
   readonly problem = signal('');
   readonly loadedAt = signal('');
   readonly refreshing = signal(false);
-  readonly today = computed(()=>brusselsClock(this.inbox.now()).day);
+  readonly today = this.home.today;
   readonly day = signal(this.today());
   readonly monthOpen = signal(false);
+  /** The year and month picker under the month title (month-picker.ts). */
+  readonly picking = signal(false);
   readonly showSearch = signal(false);
   readonly query = signal('');
   readonly mode = signal<Mode>('day');
@@ -76,20 +92,28 @@ export class MailAgenda implements OnInit {
   readonly notice = signal('');
   readonly dayNames = ['ma','di','wo','do','vr','za','zo'];
   readonly modes = [{key:'day',label:'Dag'},{key:'week',label:'7 dagen'},{key:'tasks',label:'Taken'},{key:'finished',label:'Afgerond'}] as const;
-  readonly all = computed(()=>calendarLines(this.planner.items(),this.tasks()));
+  readonly all = computed(()=>{
+    const model=this.home.agenda();
+    const entries=[...model.byDay.keys()].sort().flatMap(day=>model.byDay.get(day) ?? []);
+    return agendaLines(entries,this.planner.items(),this.tasks());
+  });
   readonly active = computed(()=>this.all().filter(row=>!row.done));
-  readonly current = computed(()=>this.active().filter(row=>row.day===this.day()));
+  /** The chosen day as the ERP shows it: every entry, done tasks struck through, history muted. */
+  readonly current = computed(()=>this.all().filter(row=>row.day===this.day()));
   readonly meetings = computed(()=>this.current().filter(row=>row.type==='EVENT').length);
-  readonly openTasks = computed(()=>this.active().filter(row=>row.type!=='EVENT'));
+  readonly dayTasks = computed(()=>this.current().filter(row=>(row.type==='TASK'||row.type==='MAIL')&&!row.done).length);
+  readonly openTasks = computed(()=>this.active().filter(row=>row.type==='TASK'||row.type==='MAIL'));
+  /** Dagplan only when the day holds an open appointment, task or follow-up (never for money alone). */
+  readonly plannable = computed(()=>this.current().some(row=>isPlanned(row)&&!row.done));
   readonly waiting = computed(()=>this.openTasks().filter(row=>!row.day || row.day<this.today()));
   readonly results = computed(()=>{
     const word = this.query().trim().toLowerCase();
     if(word) return this.all().filter(row=>row.title.toLowerCase().includes(word));
     switch(this.mode()){
-      case 'finished':return this.all().filter(row=>row.done).reverse();
+      case 'finished':return this.all().filter(row=>row.done && isPlanned(row)).reverse();
       case 'week':{
         const end=addDaysIso(this.day(),6);
-        return this.active().filter(row=>row.day && row.day>=this.day() && row.day<=end);
+        return this.all().filter(row=>row.day && row.day>=this.day() && row.day<=end);
       }
       case 'tasks':return this.openTasks();
       default:return this.current();
@@ -105,17 +129,19 @@ export class MailAgenda implements OnInit {
     return [...groups].map(([key,rows])=>({key,label:key?this.dateLabel(key):'Zonder datum',rows}));
   });
   readonly month = computed(()=>monthFormat.format(new Date(this.day()+'T12:00Z')));
+  /** The month with the ERP's markers per day (afspraak, taak, container, geld from EUR 5,000; a late task; krap). */
   readonly cells = computed(()=>{
     const d = this.day(), from=addDaysIso(d,-weekdayMon0(d)), to=addDaysIso(from,6);
-    const marks = new Map<string,Set<string>>();
-    for(const line of this.active())if(line.day){
-      if(!marks.has(line.day))marks.set(line.day,new Set());
-      marks.get(line.day)!.add(line.type==='EVENT'?'event':'task');
-    }
-    return monthCells(+d.slice(0,4),+d.slice(5,7),'fit').map(cell=>({...cell,
-      week:cell.date>=from&&cell.date<=to,task:marks.get(cell.date)?.has('task'),event:marks.get(cell.date)?.has('event'),
-      description:this.dateLabel(cell.date)}));
+    const model=this.home.agenda();
+    return monthCells(+d.slice(0,4),+d.slice(5,7),'fit').map(cell=>{
+      const markers=model.markers(cell.date);
+      const krap=model.krapDays.has(cell.date);
+      const names=markers.types.map(type=>MARK_WORD[type]);
+      return {...cell,week:cell.date>=from&&cell.date<=to,markers,krap,
+        description:this.dateLabel(cell.date)+(names.length?', '+names.join(', '):'')+(markers.lateTask?', te laat':'')+(krap?', krap op de bank':'')};
+    });
   });
+  readonly krapInMonth = computed(()=>this.cells().some(cell=>cell.inMonth&&cell.krap));
   point:PlannerItem = blank('EVENT',this.today());
   private previous:PlannerItem|null = null;
   private request = 0;
@@ -130,16 +156,8 @@ export class MailAgenda implements OnInit {
         untracked(()=>void this.reload());
       }
     });
-    const resume=()=>{ if(document.visibilityState==='visible')void this.reload(); };
-    const timer=setInterval(resume,90000);
-    window.addEventListener('focus',resume);
-    document.addEventListener('visibilitychange',resume);
-    this.destroy.onDestroy(()=>{
-      this.request++;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange',resume);
-      window.removeEventListener('focus',resume);
-    });
+    /* Every 30 s, on focus and when the page comes back: HomeData.watchAgenda (keepAgendaFresh above). */
+    this.destroy.onDestroy(()=>{ this.request++; });
   }
 
   ngOnInit():void {
@@ -160,16 +178,33 @@ export class MailAgenda implements OnInit {
     if(this.refreshing()&&!force)return;
     const generation=++this.request;
     this.refreshing.set(true);
-    const [plan,tasks]=await Promise.allSettled([this.planner.reload(force),this.crm.tasks({owner:'ME',view:'OPEN'})]);
+    const [plan]=await Promise.allSettled([this.planner.reload(force),this.home.loadMailTasks()]);
     if(this.destroy.destroyed||generation!==this.request)return;
     this.refreshing.set(false);
-    if(tasks.status==='fulfilled')this.tasks.set(tasks.value.items.filter(item=>!item.doneAt));
-    this.problem.set(plan.status==='rejected'||this.planner.error()?'De ERP-agenda is niet bijgewerkt.':tasks.status==='rejected'?'Mailtaken zijn niet bijgewerkt.':'');
+    this.problem.set(plan.status==='rejected'||this.planner.error()?'De ERP-agenda is niet bijgewerkt.':'');
     if(!this.problem())this.loadedAt.set(brusselsClock(Date.now()).time);
   }
 
   dateLabel(day:string):string {const value=dayFormat.format(new Date(day+'T12:00Z'));return value.charAt(0).toUpperCase()+value.slice(1);}
   choose(day:string):void {this.day.set(day);this.mode.set('day');this.query.set('');this.showSearch.set(false);}
+  /** A day from the year and month picker; on a phone a picked month shows the whole month. */
+  pickDay(day:string):void {this.choose(day);if(!matchMedia('(min-width:720px)').matches)this.monthOpen.set(true);}
+  iconOf(type:DayLine['type']):'calendar'|'task'|'mail'|'container'|'money' {
+    return type==='EVENT'?'calendar':type==='TASK'?'task':type==='MAIL'?'mail':type==='CONTAINER'?'container':'money';
+  }
+  kindOf(line:DayLine):string {
+    switch(line.type){
+      case 'EVENT':return 'Afspraak';
+      case 'TASK':return 'ERP-taak';
+      case 'MAIL':return 'Mail opvolgen';
+      case 'CONTAINER':return 'Container';
+      default:return line.entry?.deadline?'Btw':'Geld';
+    }
+  }
+  closePicker(focus=true):void {
+    this.picking.set(false);
+    if(focus)document.querySelector<HTMLElement>('app-mail-agenda .ag-month-name')?.focus({preventScroll:true});
+  }
   shift(offset:number):void {
     const wide = matchMedia('(min-width:720px)').matches || this.monthOpen();
     this.choose(wide?shiftMonthIso(this.day(),offset)+'-01':addDaysIso(this.day(),offset*7));
@@ -192,10 +227,27 @@ export class MailAgenda implements OnInit {
     this.given={title:null,note:null};
     this.assist.set(assist);
   }
+  /**
+   * A follow-up opens its own sheet; an ERP point the ERP's own sheets (an appointment its view with notes,
+   * sub-tasks and attachments, a task its edit sheet, both with delete); a container or money moment its ERP page.
+   */
   openLine(line:DayLine):void {
-    if(line.task){ this.selectedTask.set(line.task);this.setPanel('task'); }
-    else if(line.point)this.edit(line.point.kind,false,line.point);
+    if(line.type==='MAIL'){
+      if(line.task){ this.selectedTask.set(line.task);this.setPanel('task'); }
+      else void this.router.navigateByUrl('/mail/opvolgen');
+      return;
+    }
+    if(line.point){
+      const sheets=this.sheets();
+      if(!sheets)return;
+      if(line.point.kind==='EVENT')sheets.openView(line.point);else sheets.openEdit(line.point);
+      return;
+    }
+    const link=line.entry?.link ?? (line.entry?.orderId!=null?{path:['/purchasing',line.entry.orderId]}:null);
+    if(link)void this.router.navigate(link.path,link.query?{queryParams:link.query}:{});
   }
+  /** "− € 21.350" for a money line. */
+  money(eur:number):string {return Math.round(eur)>0?'+ '+amount(eur):amount(eur);}
   /** Dagplan: one tap, the result at once (no list of titles to edit first). */
   brief():void {
     this.setPanel('brief');
@@ -295,6 +347,7 @@ export class MailAgenda implements OnInit {
     this.writing.set(true);
     try {
       await this.crm.changeTask(task.id,{done:true});
+      this.home.mailTasks.update(list=>list.filter(item=>item.id!==task.id));
       this.writing.set(false);this.setPanel(null);await this.reload(true);
     } catch { this.problemForm.set('De taak kon niet worden afgerond. Vernieuw de lijst.'); }
     finally { this.writing.set(false); }
