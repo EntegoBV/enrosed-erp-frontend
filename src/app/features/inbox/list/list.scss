@@ -124,7 +124,7 @@ app-mail-chat-list .ml-rows:not(.is-found) > .ml-row-wrap > .ml-row { height: au
 /* On desktop the two flexible spacers can stretch a three-line preview to
    118px. Centre the text tracks as a unit. Keep the existing 72px minimum
    and let enlarged text and notification previews grow naturally. */
-app-mail-app.mail--desk app-mail-chat-list .ml-rows:not(.is-found) > .ml-row-wrap > .ml-row:not(.ml-row--pin, .ml-row--hit) {
+app-mail-app.mail--desk app-mail-chat-list .ml-rows:not(.is-found) > .ml-row-wrap > .ml-row:not(.ml-row--pin, .ml-row--hit, .ml-bill) {
   --ml-n: 2; --ml-m: var(--em-sz-mark-compact);
   grid-template-rows: 0 var(--ml-l1) auto 0;
   align-content: center;

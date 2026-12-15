@@ -90,7 +90,7 @@
                 </button>
               }
             </div>
-            <div class="ml-deskwork__tabs" role="group" aria-label="Categorieën in geladen gesprekken">
+            <div class="ml-deskwork__tabs" role="group" aria-label="Categorieën">
               @for (group of groups(); track group.key) {
                 <button type="button" [attr.aria-pressed]="category() === group.key" (click)="setCategory(group.key)">
                   {{ group.label }} <b>{{ group.count }}</b>
@@ -99,7 +99,6 @@
             </div>
             <div class="ml-deskwork__title">
               <h3>{{ category() ? categoryNames[category()!] : (groups()[0].count ? 'Belangrijke mail' : 'Recente mail') }}</h3>
-              <span>{{ visible().length }} geladen gesprekken</span>
             </div>
             <div class="ml-deskwork__columns" role="group" aria-label="Gesprekken sorteren">
               @for (column of columns; track column.key) {
@@ -111,9 +110,9 @@
                 </button>
               }
             </div>
-            @for (entry of highlights(); track entry.row.key) {
+            @for (entry of highlights(); track entry.id) {
               @let row = entry.row;
-              <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key)">
+              <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key, entry.m)">
                 <span>{{ row.name }}</span>
                 <span><b>@if (row.hasAttachments) { <app-mail-icon name="clip" [size]="13" /> } {{ row.subject || '(geen onderwerp)' }}</b>
                   @if (row.summary) { <small>{{ row.summary }}</small> }
@@ -124,7 +123,7 @@
             } @empty {
               <p class="ml-deskwork__empty">{{ ready() ? 'Geen gesprekken in deze selectie.' : 'Mail ophalen…' }}</p>
             }
-            @if (nextCursor()) { <button type="button" class="mu-btn" [disabled]="loadingMore()" (click)="loadMore()">Meer laden</button> }
+            @if (nextCursor() && !billMode()) { <button type="button" class="mu-btn" [disabled]="loadingMore()" (click)="loadMore()">Meer laden</button> }
             <h3>Snel naar</h3>
             <div class="ml-deskwork__tools">
               @for (view of workViews; track view.id) {

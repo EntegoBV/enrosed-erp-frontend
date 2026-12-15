@@ -1,5 +1,8 @@
 import { ChatCategories } from './data/chat-categories';
-import { CATEGORIES, badge, categories, categoryKeys, nextUnreadChat, type Category } from './list/mail-priority';
+import { CATEGORIES, CATEGORY_WORDS, badge, categories, categoryKeys, categoryOf, nextUnreadChat, type Category } from './list/mail-priority';
+import { BillsApi, billId, type Bill, type BillPage } from './data/bills-api';
+import { ChatListCopy } from './data/chat-list-copy';
+import { MailListMemory } from './data/mail-list-memory';
 import { chatTime } from './ui/mail-kit';
 import { HiddenSenders } from './data/hidden-senders';
 import {
@@ -51,9 +54,12 @@ const NOTICES_MOST = 10;
 /** The longest search an address may bring (?q=, the native search's hand-off). */
 const QUERY_MOST = 200;
 /** The list's own action ids in a descriptor (the split routes the rest to the chat). */
-const LIST_ACTIONS = new Set(['compose', 'filter', 'settings', 'back']);
+const LIST_ACTIONS = new Set(['compose', 'filter', 'settings', 'back', 'old-bills']);
+/** The list's own words in the address: what the Chats tab brings back from the last visit. */
+const LIST_WORDS = ['cat', 'toon', 'soort', 'box'] as const;
 /** The settings row of the lists' native '…'. */
 const SETTINGS_ROW = { id: 'settings', label: 'Instellingen', symbol: MAIL_SYMBOLS.settings };
+const OLD_BILLS_ROW = { id: 'old-bills', label: 'Ouder dan 30 dagen afhandelen', symbol: MAIL_SYMBOLS.archive };
 
 /** How long "Ongedaan maken" stands on the undo bar (decision 14: 5 s), and a moment more before the read that goes with Afgehandeld. */
 const UNDO_MS = 5_500;
@@ -106,7 +112,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   encapsulation: ViewEncapsulation.None,
   imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
-  providers: [MailSearch, ChatSelect, HiddenSenders, ChatCategories],
+  providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',
   styleUrls: ['./list/mail-start.scss','./list/duo-actions.scss'],
   /* The place's own markup (the list's look is list.scss): the main without a chat (6.12): the app's mark, its name and
@@ -197,13 +203,39 @@ export class InboxPage {
   readonly rows = signal<ChatRow[]>([]);
   readonly hidden = inject(HiddenSenders);
   readonly labels = inject(ChatCategories);
-  readonly category = signal<Category|null>(null);
+  /** The category the address names (?cat=); `category` is the one in force (a search looks through everything). */
+  readonly chosen = signal<Category|null>(null);
+  readonly category = computed(() => (this.searching() || this.find.filesOnly() ? null : this.chosen()));
+  /** Capability `categories`: the server answers the category's list from all mail (CONTRACT-MAIL 3, 4). */
+  readonly serverCategory = computed(() => (this.store.can('categories') ? this.category() : null));
+  /** Betalingen with people: one row per bill (/bills); in Meldingen it stays chats. */
+  readonly billMode = computed(() => this.serverCategory() === 'payments' && !this.automatic());
   readonly categoryNames = CATEGORIES;
   readonly visible = computed(() => this.rows().filter(row => !this.hidden.includes(row)).map(row => this.labels.decorate(row)));
   readonly results = computed(() => {
     const key = this.category();
-    return key ? this.visible().filter(row => categories(row).includes(key)) : this.visible();
+    return key && !this.serverCategory() ? this.visible().filter(row => categories(row).includes(key)) : this.visible();
   });
+
+  /* ------------------------------------------------------------ Betalingen (capability `categories`) */
+
+  private readonly billsApi = inject(BillsApi);
+  private readonly listCopy = inject(ChatListCopy);
+  private readonly memory = inject(MailListMemory);
+  readonly bills = signal<Bill[]>([]);
+  readonly billCursor = signal<string | null>(null);
+  /** Open bills in all, as the bills list last said. */
+  readonly billOpen = signal<number | null>(null);
+  /** The rows drawn come from the encrypted copy: they do not act until the server answered. */
+  readonly fromCopy = signal(false);
+  /** The copy is being read (a few ms): no skeleton flashes before it. */
+  readonly copyLooking = signal(false);
+  /** Afgehandeld (toon=afgehandeld) shows the ticked bills. */
+  readonly billState = computed(() => (this.show() === 'ARCHIVED' ? 'done' : 'open') as 'open' | 'done');
+  /** Which bill list the bills in view answer ('open' | 'done'), null before the first. */
+  private billsShown: string | null = null;
+  private billStamp: string | null = null;
+  private billPrefetched = false;
   readonly visibleNotices = computed(() => this.notices().filter(row => !this.hidden.includes(row)).map(row => this.labels.decorate(row)));
   readonly visiblePeek = computed(() => {
     const row = this.peek();
@@ -215,11 +247,16 @@ export class InboxPage {
     return this.hiddenKeys().has(key) || (key.startsWith('e-') && this.hidden.addresses().has(key.slice(2).toLowerCase()));
   }
   readonly visibleHits = computed(() => this.hits().filter(hit => !this.isHiddenKey(hit.chatKey)));
+  /** The figures on the category buttons: the server's over all mail (BESLUITEN-MAIL 7), else the loaded chats. */
   readonly categoryCounts = computed(() => {
-    const counts = Object.fromEntries(categoryKeys.map(key => [key,0])) as Record<Category,number>;
+    const figures = this.store.figures();
+    const counts = Object.fromEntries(categoryKeys.map(key => [key,figures?.[key] ?? 0])) as Record<Category,number>;
+    if (figures) return counts;
     for (const row of this.visible()) for (const key of categories(row)) counts[key]++;
     return counts;
   });
+  /** Whether the figures count all mail (else the loaded chats: no figures in a menu that cannot say so). */
+  readonly allFigures = computed(() => !!this.store.figures());
   readonly groups = computed(() => categoryKeys.map(key => ({
     key, label:CATEGORIES[key], count:this.categoryCounts()[key],
   })));
@@ -252,11 +289,18 @@ export class InboxPage {
   }
 
   readonly highlights = computed(() => {
+    if (this.billMode()) {
+      const now = this.store.now();
+      return this.bills().slice(0, 40).map(bill => ({
+        id: billId(bill), m: bill.messageId as number | null, row: { ...billRow(bill)!, subject: bill.reference ? `Factuur ${bill.reference}` : bill.subject },
+        tag: { key: 'payments' as Category, label: CATEGORIES.payments }, time: chatTime(bill.sentAt, now),
+      }));
+    }
     const group = this.category();
     const priority = this.visible().filter(row => categories(row).includes(group ?? 'important'));
     const selected = !group && !priority.length ? this.visible() : priority;
     const now = this.store.now();
-    const entries = selected.map(row => ({row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
+    const entries = selected.map(row => ({id:row.key,m:null as number | null,row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
     const {key,reverse} = this.order();
     return entries.sort((a,b) => {
       const byTime = Date.parse(a.row.lastMessageAt) - Date.parse(b.row.lastMessageAt);
@@ -266,8 +310,15 @@ export class InboxPage {
     });
   });
 
+  /** The sender and category choices again on focus, at most once a minute (another device may have changed them). */
+  private sendersAt = Date.now();
   @HostListener('window:focus')
-  refreshSenders(): void { void this.hidden.reload(); void this.labels.reload(); }
+  refreshSenders(): void {
+    if (Date.now() - this.sendersAt < 60_000) return;
+    this.sendersAt = Date.now();
+    void this.hidden.reload();
+    void this.labels.reload();
+  }
 
   async assignSelection(event: Event): Promise<void> {
     const keys = this.results().filter(row => this.select.has(row.key)).map(row => row.key);
@@ -278,10 +329,12 @@ export class InboxPage {
   }
 
   async categoryMenu(event: Event): Promise<void> {
+    /* Meldingen: the categories narrow its chats too, without figures (those count the chats with people). */
+    const figures = !this.automatic() && this.allFigures();
     const id = await this.overlay.menu({
-      title:'Categorie in geladen gesprekken', anchor:event.currentTarget as Element, align:'start',
+      title:'Categorie', anchor:event.currentTarget as Element, align:'start',
       items:[{id:'all',label:'Alle categorieën',checked:!this.category()},
-        ...this.groups().map(group => ({id:group.key,label:group.label,checked:this.category() === group.key,hint:String(group.count)})),
+        ...this.groups().map(group => ({id:group.key,label:group.label,checked:this.category() === group.key,hint:figures ? String(group.count) : undefined})),
         ...(this.hidden.addresses().size ? [{id:'hidden',label:'Verborgen afzenders',divider:true}] : [])],
     });
     if (id === 'hidden') void this.manageHidden(event.target as Element);
@@ -289,11 +342,14 @@ export class InboxPage {
     else if (id && categoryKeys.includes(id as Category)) this.setCategory(id as Category);
   }
 
+  /** A category is a place in the address (?cat=): Back, a refresh, a turn and Agenda keep it (BESLUITEN-MAIL 5). */
   setCategory(key: Category|null): void {
     this.visited.set(new Map());
     this.select.done();
-    this.category.set(this.category() === key ? null : key);
-    this.listView()?.scrollToStart();
+    const next = this.chosen() === key ? null : key;
+    /* Leaving Betalingen's Afgehandeld for another category starts at its open list. */
+    const toon = this.show() === 'ARCHIVED' && this.billMode() ? { toon: null } : {};
+    void this.router.navigate(['/mail'], { queryParams: { cat: next ? CATEGORY_WORDS[next] : null, ...toon }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   spam(key: ChatKey): void {
@@ -344,6 +400,8 @@ export class InboxPage {
   /** Another list is on its way (a chip, a kind, a search): the rows in view are still the ones before it. */
   readonly swapping = signal(false);
   readonly loadingMore = signal(false);
+  /** The last next page failed: "Meer laden" stands as the way to try again (else scrolling reads on by itself). */
+  readonly moreFailed = signal(false);
   readonly listError = signal<string | null>(null);
   /** The old address of one conversation is being turned into its chat. */
   readonly opening = signal(false);
@@ -392,7 +450,8 @@ export class InboxPage {
     const key = this.chatKey();
     if (key === null) return null;
     const fallback = this.openFallback();
-    return this.rows().find((row) => row.key === key) ?? this.notices().find((row) => row.key === key) ?? (fallback?.key === key ? fallback : null);
+    return this.rows().find((row) => row.key === key) ?? this.notices().find((row) => row.key === key) ?? (fallback?.key === key ? fallback : null)
+      ?? billRow(this.bills().find((bill) => bill.chatKey === key && bill.messageId === this.focusMessage()) ?? this.bills().find((bill) => bill.chatKey === key));
   });
   /** The name of the open chat for the phone's bar: its row, else what the app last called it, else its address. */
   readonly title = computed(() => {
@@ -402,7 +461,9 @@ export class InboxPage {
   /** The open chat's name once the chat itself knows it (a deep link names nobody before it is read). */
   readonly chatTitle = computed(() => this.chatView()?.row()?.name ?? this.title());
   /** The views as chips: the four of the chats, Alle and Ongelezen in Meldingen. */
-  readonly chipShows = computed(() => (this.automatic() ? this.noticeShows : this.shows));
+  readonly chipShows = computed(() => (this.automatic() ? this.noticeShows : this.billMode() ? this.billShows : this.shows));
+  /** Betalingen: open, or the ones handled (the other views are about chats). */
+  private readonly billShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'ARCHIVED');
   /**
    * The Meldingen row at the top of Chats (decision 3, every layout): only on the whole list, Alle, nothing searched or
    * narrowed; never in Meldingen itself.
@@ -416,9 +477,16 @@ export class InboxPage {
   /** compact (the folded Duo or a phone held sideways): no large title, the chosen view is the head's second line. */
   readonly compact = computed(() => this.layout.state() === 'compact');
   /** The chosen view, for the compact head's second line. */
-  readonly viewWord = computed(() => this.shows.find((entry) => entry.id === this.show())?.chip ?? 'Alle');
+  readonly viewWord = computed(() => {
+    const view = this.shows.find((entry) => entry.id === this.show())?.chip ?? 'Alle';
+    const key = this.category();
+    if (!key) return view;
+    const name = key === 'payments' ? 'Betalingen' : key === 'sales' ? 'Verkoopkansen' : CATEGORIES[key];
+    return this.show() === 'ALL' ? name : `${name} · ${view}`;
+  });
   readonly searchHint = computed(() => (this.automatic() ? 'Zoek in de meldingen' : 'Zoek in chats en mails'));
   readonly emptyTitle = computed(() => {
+    if (this.billMode()) return this.billState() === 'done' ? 'Nog niets afgehandeld' : 'Geen open betalingen';
     switch (this.show()) {
       case 'UNREAD': return 'Niets ongelezen';
       case 'TO_ANSWER': return 'Niets te beantwoorden';
@@ -463,7 +531,7 @@ export class InboxPage {
     }
     return {
       title: 'Chats', largeTitle: false, back: mailRootBack(this.bridge, this.returns), accessory: composeAction(this.hasMailbox()),
-      actions: [this.filterAction()], menu: [SETTINGS_ROW], ...workspace,
+      actions: [this.filterAction()], menu: this.oldBillsWanted() ? [OLD_BILLS_ROW, SETTINGS_ROW] : [SETTINGS_ROW], ...workspace,
     };
   });
 
@@ -553,6 +621,7 @@ export class InboxPage {
     else if (id === 'settings') void this.router.navigate(['/mail/instellingen']);
     else if (id === 'refresh') event.finish(Promise.all([this.store.poll(), this.reload(true)]));
     else if (id === 'back') this.closeNotices();
+    else if (id === 'old-bills') void this.tickOldBills();
   }
 
   /** A chat's native actions: Afgehandeld, a pull to refresh, every row of its '…' and title menu (Terugzetten, the children). */
@@ -596,9 +665,23 @@ export class InboxPage {
       onCleanup(() => this.layout.desktopFolders.update(current => current === folders ? null : current));
     });
     inject(DestroyRef).onDestroy(() => this.layout.readingMode.set(false));
+    /* The server learnt to sort (capability `categories`) while a category is on view: its own list replaces the filter. */
+    let sorted = this.store.can('categories');
     effect(() => {
-      if (this.searching() || this.find.filesOnly() || this.compact()) this.category.set(null);
+      const now = this.store.can('categories');
+      untracked(() => {
+        if (now === sorted) return;
+        sorted = now;
+        if (this.chosen()) void this.reload();
+      });
     });
+    /* Betalingen's first press is instant: its first page is read in once the list stands (web-cache 2.5). */
+    effect(() => {
+      const waiting = (this.store.figures()?.['payments'] ?? 0) > 0 && this.store.can('categories') && this.ready();
+      untracked(() => { if (waiting && !this.billPrefetched) this.prefetchBills(); });
+    });
+    /* The list as it was left, for the next visit of the place (Agenda and back, Meldingen and back). */
+    inject(DestroyRef).onDestroy(() => this.keepPlace(true));
     const destroyRef = inject(DestroyRef);
     /* "Nieuw bericht" and "Volledige mail" are chunks of their own: read in once the list stands, so their first press
        does not wait for the network (on a phone 0.3 to 0.4 s). Plain imports of the same files: no new chunk, nothing
@@ -724,6 +807,10 @@ export class InboxPage {
    * Round 8: ?q= (the native search's hand-off, 'Meer in Meldingen') is searched for when it is new in the address;
    * typing never writes it there. Chats and Meldingen each keep their own search.
    */
+  private firstAddress = true;
+  /** The chats' category while Meldingen is open (its back 'Chats' brings it again). */
+  private peopleCategory: Category | null = null;
+
   private readAddress(): void {
     const snapshot = this.route.snapshot;
     if (snapshot === this.addressRead) return;
@@ -765,9 +852,21 @@ export class InboxPage {
       return;
     }
 
+    /* The first address of a new visit that is bare /mail (the Chats tab): the list's words as it was left, once. */
+    if (this.firstAddress) {
+      this.firstAddress = false;
+      const kept = this.memory.takeAddress();
+      if (kept && !LIST_WORDS.some((word) => params.has(word)) && !params.has('chat') && !params.has('q') && Object.values(kept).some((value) => value !== null)) {
+        void this.router.navigate(['/mail'], { queryParams: kept, queryParamsHandling: 'merge', replaceUrl: true });
+        return;
+      }
+    }
     const key = params.get('chat');
     const message = Number(params.get('m'));
     const kind = kindOf(params.get('soort'));
+    /* Meldingen has its own category; the chats' one comes back with Back 'Chats'. */
+    if (kind === 'NOTIFICATIONS' && !this.automatic()) this.peopleCategory = this.chosen();
+    this.chosen.set(categoryOf(params.get('cat')));
     /* Meldingen entered by a step of the app's own (the Chats list's row): its back 'Chats' is a step back. */
     if (kind === 'NOTIFICATIONS' && !this.automatic()) this.noticesPushed = pushed;
     this.show.set(showOf(params.get('toon')));
@@ -783,7 +882,7 @@ export class InboxPage {
     if (card !== this.cardOpen()) this.cardNameGone.set(false);
     this.cardOpen.set(card);
     /* Only a change of what is shown reads the list again (or words the address brought); opening a chat keeps it. */
-    const what = [this.show(), this.kind(), this.mailboxId()].join('|');
+    const what = [this.show(), this.kind(), this.mailboxId(), this.chosen()].join('|');
     if (what !== this.what || searched) {
       this.what = what;
       clearTimeout(this.searchTimer);
@@ -865,21 +964,75 @@ export class InboxPage {
    * as many rows as were shown and the open chat's row where it stands.
    */
   async reload(quiet = false): Promise<void> {
+    if (this.billMode()) return this.reloadBills(quiet);
     const version = ++this.listVersion;
     const query = this.listQuery();
     /* A refresh keeps rows only of the question they answered: with another one on its way (words typed, a chip) it becomes
        that list. The pinned chats on top are no other list: a refresh takes them in quietly (`fast` can be learnt after
        the first list went out). */
-    const fresh = !quiet || !sameList(query, this.shown);
+    let fresh = !quiet || !sameList(query, this.shown);
+    const searched = !!(query.q || query.after || query.before || query.direction);
+    const place = searched ? null : placeOf(query);
+    /* Another place: the one in view is kept for its next visit; this one comes from memory (rows, pages, scroll) or
+       from its encrypted copy, so it never starts with a skeleton (web-cache 2.3, 2.4). */
+    let stamp: string | null = null;
+    if (fresh && (this.billsShown || (this.shown && !sameList(query, this.shown)))) {
+      this.keepPlace();
+      this.billsShown = null;
+    }
+    const kept = fresh && place ? this.memory.get(place) : null;
+    if (kept?.rows) {
+      this.billsShown = null;
+      this.rows.set(kept.rows);
+      this.notices.set(kept.notices ?? []);
+      this.hits.set([]);
+      this.nextCursor.set(kept.nextCursor);
+      this.shown = query;
+      this.ready.set(true);
+      this.listError.set(null);
+      this.listView()?.toTop(kept.scrollTop);
+      stamp = kept.rows.length <= PAGE ? kept.stamp : null;
+      fresh = false;
+    } else if (fresh && place) {
+      if (!this.ready()) this.copyLooking.set(true);
+      void this.listCopy.read(place).then((copy) => {
+        this.copyLooking.set(false);
+        if (!copy?.rows || version !== this.listVersion || this.destroyed || !this.loading()) return;
+        this.billsShown = null;
+        this.rows.set(copy.pinned?.length ? this.pinnedFirst({ items: copy.rows, pinned: copy.pinned, nextCursor: null, hits: [] }) : copy.rows);
+        this.notices.set([]);
+        this.hits.set([]);
+        this.nextCursor.set(copy.nextCursor);
+        this.fromCopy.set(true);
+        this.ready.set(true);
+        this.swapping.set(false);
+        this.listView()?.toTop();
+      });
+    }
     const limit = fresh ? PAGE : Math.min(MOST, Math.max(PAGE, this.rows().length));
     this.searched = query.q ?? '';
     this.loading.set(true);
     if (fresh) this.swapping.set(true);
     try {
       /* A period (the date chip, Claude) limits the mails found: the server's `files` /chats takes after/before. */
-      const page = query.after || query.before || query.direction ? await this.searchApi.chats({ ...query, limit }) : await this.chats.list({ ...query, limit });
+      const asked = !searched && this.store.can('fast') ? { stamp: limit === PAGE ? stamp ?? '' : '' } : {};
+      const answer = searched ? await this.searchApi.chats({ ...query, limit }) : await this.chats.list({ ...query, limit, ...asked });
       if (version !== this.listVersion || this.destroyed) return;
-      if (fresh) {
+      /* 204: the rows in view are current. */
+      if (!answer) {
+        this.listError.set(null);
+        this.ready.set(true);
+        return;
+      }
+      const page = answer;
+      if (place && limit === PAGE) void this.listCopy.save(place, { stamp: page.stamp ?? null, nextCursor: page.nextCursor, rows: page.items, pinned: page.pinned });
+      if (place) this.placeStamp = page.stamp ?? null;
+      const wasCopy = this.fromCopy();
+      this.fromCopy.set(false);
+      if (fresh && wasCopy) {
+        this.takeQuiet(page, limit);
+        this.listView()?.loaded();
+      } else if (fresh) {
         this.rows.set(this.pinnedFirst(page));
         this.nextCursor.set(page.nextCursor);
         this.listView()?.toTop();
@@ -903,8 +1056,9 @@ export class InboxPage {
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
       this.listError.set(messageOf(failure, 'De chats konden niet worden geladen.'));
-      /* Under the error the rows of another view or search would say the wrong thing; a refresh keeps its own. */
-      if (fresh) {
+      /* Under the error the rows of another view or search would say the wrong thing; a refresh keeps its own, and so
+         does a place drawn from its copy (it is that place's, only older). */
+      if (fresh && !this.fromCopy()) {
         this.rows.set([]);
         this.notices.set([]);
         this.hits.set([]);
@@ -917,6 +1071,278 @@ export class InboxPage {
         this.loading.set(false);
         this.swapping.set(false);
       }
+    }
+  }
+
+  /** The stamp of the place's last first page (sent back to get a 204 when nothing changed). */
+  private placeStamp: string | null = null;
+
+  /** The list in view, kept for the next visit of its place (memory only; the copy holds the first page). */
+  private keepPlace(leaving = false): void {
+    const top = this.listView()?.scrollTop() ?? 0;
+    if (this.billsShown) {
+      this.memory.keep(`bills|${this.billsShown}`, { bills: this.bills(), open: this.billOpen() ?? undefined, nextCursor: this.billCursor(), stamp: this.billStamp, scrollTop: top });
+    } else if (this.shown && this.rows().length) {
+      const searched = !!(this.shown.q || (this.shown as { after?: string }).after);
+      if (!searched) {
+        this.memory.keep(placeOf(this.shown), {
+          rows: this.rows(), notices: this.notices(), shown: this.shown, nextCursor: this.nextCursor(), stamp: this.placeStamp, scrollTop: top,
+        });
+      }
+    }
+    if (leaving) {
+      const show = this.shows.find((entry) => entry.id === this.show())?.param ?? null;
+      const cat = this.chosen();
+      this.memory.keepAddress({ cat: cat ? CATEGORY_WORDS[cat] : null, toon: show, soort: this.kindParam(), box: this.mailboxId() });
+    }
+  }
+
+  /**
+   * Betalingen: one row per bill (CONTRACT-MAIL 4). Drawn at once from memory or the encrypted copy; the server's
+   * answer follows (a 204 with the stamp when nothing changed). A quiet refresh keeps the pages loaded.
+   */
+  private async reloadBills(quiet: boolean): Promise<void> {
+    const version = ++this.listVersion;
+    const state = this.billState();
+    const place = `bills|${state}`;
+    let fresh = !quiet || this.billsShown !== state;
+    let stamp: string | null = null;
+    if (fresh) {
+      this.keepPlace();
+      this.shown = null;
+      const kept = this.memory.get(place);
+      if (kept?.bills) {
+        this.bills.set(kept.bills);
+        this.billCursor.set(kept.nextCursor);
+        this.billOpen.set(kept.open ?? null);
+        this.billsShown = state;
+        this.ready.set(true);
+        this.listError.set(null);
+        this.listView()?.toTop(kept.scrollTop);
+        stamp = kept.bills.length <= PAGE ? kept.stamp : null;
+        fresh = false;
+      } else {
+        if (!this.ready()) this.copyLooking.set(true);
+        void this.listCopy.read(place).then((copy) => {
+          this.copyLooking.set(false);
+          if (!copy?.bills || version !== this.listVersion || this.destroyed || !this.loading()) return;
+          this.bills.set(copy.bills);
+          this.billCursor.set(copy.nextCursor);
+          this.billOpen.set(copy.open ?? null);
+          this.billsShown = state;
+          this.fromCopy.set(true);
+          this.ready.set(true);
+          this.swapping.set(false);
+          this.listView()?.toTop();
+        });
+      }
+    } else {
+      stamp = this.bills().length <= PAGE ? this.billStamp : null;
+    }
+    const limit = fresh ? PAGE : Math.min(MOST, Math.max(PAGE, this.bills().length));
+    this.loading.set(true);
+    if (fresh) this.swapping.set(true);
+    try {
+      const page = await this.billsApi.list(state, null, limit, limit === PAGE ? stamp ?? '' : '');
+      if (version !== this.listVersion || this.destroyed) return;
+      this.fromCopy.set(false);
+      this.listError.set(null);
+      this.ready.set(true);
+      if (!page) return;
+      this.billStamp = page.stamp ?? null;
+      if (limit === PAGE) void this.listCopy.save(place, { stamp: page.stamp ?? null, nextCursor: page.nextCursor, bills: page.items, open: page.open });
+      this.takeBills(page, limit, fresh);
+      this.billsShown = state;
+      this.billOpen.set(page.open);
+      this.listView()?.loaded();
+    } catch (failure: unknown) {
+      if (version !== this.listVersion || this.destroyed) return;
+      this.listError.set(messageOf(failure, 'De betalingen konden niet worden geladen.'));
+      if (fresh && !this.fromCopy()) {
+        this.bills.set([]);
+        this.billCursor.set(null);
+        this.billsShown = null;
+      }
+      this.ready.set(true);
+    } finally {
+      if (version === this.listVersion) {
+        this.loading.set(false);
+        this.swapping.set(false);
+      }
+    }
+  }
+
+  /** A bills answer into the list: unchanged bills keep their objects, a list scrolled further keeps its older bills. */
+  private takeBills(page: BillPage, limit: number, fresh: boolean): void {
+    const shown = this.bills();
+    const before = new Map(shown.map((bill) => [bill.messageId, bill]));
+    let items = page.items.map((bill) => {
+      const was = before.get(bill.messageId);
+      return was && JSON.stringify(was) === JSON.stringify(bill) ? was : bill;
+    });
+    let cursor = page.nextCursor;
+    const last = items[items.length - 1];
+    if (!fresh && shown.length > limit && cursor && last) {
+      const known = new Set(items.map((bill) => bill.messageId));
+      const until = Date.parse(last.sentAt);
+      const older = shown.filter((bill) => !known.has(bill.messageId) && Date.parse(bill.sentAt) <= until);
+      if (older.length) {
+        items = [...items, ...older];
+        cursor = this.billCursor();
+      }
+    }
+    if (items.length === shown.length && items.every((bill, index) => bill === shown[index])) {
+      this.billCursor.set(cursor);
+      return;
+    }
+    const apply = (): void => {
+      this.bills.set(items);
+      this.billCursor.set(cursor);
+    };
+    if (fresh) {
+      apply();
+      this.listView()?.toTop();
+    } else this.reorder(apply);
+  }
+
+  private async loadMoreBills(): Promise<number> {
+    const cursor = this.billCursor();
+    const state = this.billsShown;
+    if (!cursor || !state || this.loadingMore() || this.loading()) return 0;
+    const version = this.listVersion;
+    this.loadingMore.set(true);
+    let added = 0;
+    try {
+      const page = await this.billsApi.list(state as 'open' | 'done', cursor, PAGE);
+      if (version !== this.listVersion || this.destroyed || !page) return 0;
+      const known = new Set(this.bills().map((bill) => bill.messageId));
+      const next = page.items.filter((bill) => !known.has(bill.messageId));
+      added = next.length;
+      this.bills.update((bills) => [...bills, ...next]);
+      this.billCursor.set(page.nextCursor);
+      this.moreFailed.set(false);
+      this.billOpen.set(page.open);
+    } catch (failure: unknown) {
+      if (version === this.listVersion) {
+        this.moreFailed.set(true);
+        this.ui.toast(messageOf(failure, 'Meer betalingen laden is niet gelukt.'), 'err');
+      }
+    } finally {
+      this.loadingMore.set(false);
+      if (added > 0) this.listView()?.loaded();
+    }
+    return added;
+  }
+
+  /** Betalingen's first page, read in quietly once (idle time), so the first press shows it at once. */
+  private prefetchBills(): void {
+    this.billPrefetched = true;
+    if (this.memory.get('bills|open')) return;
+    const idle = (globalThis as { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+    const run = async (): Promise<void> => {
+      if (this.destroyed || this.billsShown === 'open') return;
+      try {
+        const page = await this.billsApi.list('open', null, PAGE, '');
+        if (!page || this.destroyed || this.billsShown === 'open' || this.memory.get('bills|open')) return;
+        this.memory.keep('bills|open', { bills: page.items, open: page.open, nextCursor: page.nextCursor, stamp: page.stamp ?? null, scrollTop: 0 });
+        void this.listCopy.save('bills|open', { stamp: page.stamp ?? null, nextCursor: page.nextCursor, bills: page.items, open: page.open });
+      } catch { /* the press asks itself */ }
+    };
+    if (idle) idle(() => void run(), { timeout: 3000 });
+    else setTimeout(() => void run(), 300);
+  }
+
+  /** The bill a row stands for, by its mail. */
+  billOf(messageId: number): Bill | null {
+    return this.bills().find((bill) => bill.messageId === messageId) ?? null;
+  }
+
+  /**
+   * Afgehandeld on a bill (its tick, for the whole team), or back to open from Afgehandeld. The row leaves at once; the
+   * undo bar sends exactly the mails the server changed back (CONTRACT-MAIL 4).
+   */
+  async tickBill(bill: Bill): Promise<void> {
+    if (this.fromCopy()) return;
+    const done = this.billState() === 'open';
+    const index = this.bills().findIndex((entry) => entry.messageId === bill.messageId);
+    this.reorder(() => this.bills.update((bills) => bills.filter((entry) => entry.messageId !== bill.messageId)));
+    this.billOpen.update((open) => (open === null ? open : Math.max(0, open + (done ? -1 : 1))));
+    try {
+      const answer = await this.billsApi.done({ messageIds: [bill.messageId], done });
+      this.billOpen.set(answer.open);
+      this.memory.forget(`bills|${done ? 'done' : 'open'}`);
+      void this.store.poll();
+      const ids = answer.messageIds.length ? answer.messageIds : [bill.messageId];
+      this.undo.show({
+        text: `${done ? 'Afgehandeld' : 'Terug open'} · ${shortName(bill.name)}`,
+        undo: async () => {
+          this.putBillBack(bill, index);
+          try {
+            await this.billsApi.done({ messageIds: ids, done: !done });
+            void this.store.poll();
+          } catch (failure: unknown) {
+            this.ui.toast(messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
+            void this.reload(true);
+          }
+        },
+      });
+    } catch (failure: unknown) {
+      this.putBillBack(bill, index);
+      this.billOpen.update((open) => (open === null ? open : open + (done ? 1 : -1)));
+      this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
+    }
+  }
+
+  private putBillBack(bill: Bill, index: number): void {
+    if (index < 0 || this.bills().some((entry) => entry.messageId === bill.messageId)) return;
+    this.reorder(() => this.bills.update((bills) => [...bills.slice(0, index), bill, ...bills.slice(index)]));
+  }
+
+  /** "Ouder dan 30 dagen afhandelen" (BESLUITEN-MAIL 1): asks once with how many, ticks them in one go, undo in the bar. */
+  async tickOldBills(): Promise<void> {
+    if (!this.billMode() || this.billState() !== 'open' || this.fromCopy()) return;
+    /* Every page first: the figure must be the real one. */
+    for (let pages = 0; this.billCursor() && pages < 20; pages++) if (!(await this.loadMoreBills())) break;
+    const until = Date.now() - 30 * 86400_000;
+    const old = this.bills().filter((bill) => Date.parse(bill.sentAt) < until);
+    if (!old.length) {
+      this.ui.toast('Geen betalingen ouder dan 30 dagen');
+      return;
+    }
+    this.ui.confirm({
+      title: `${old.length} ${old.length === 1 ? 'betaling' : 'betalingen'} afhandelen?`, confirmLabel: 'Afhandelen',
+      message: 'Alles ouder dan 30 dagen.',
+    }, () => void this.sendOldBills(old));
+  }
+
+  private async sendOldBills(old: Bill[]): Promise<void> {
+    const before = this.bills();
+    const gone = new Set(old.map((bill) => bill.messageId));
+    this.reorder(() => this.bills.update((bills) => bills.filter((bill) => !gone.has(bill.messageId))));
+    try {
+      const answer = await this.billsApi.done({ olderThanDays: 30, done: true });
+      this.billOpen.set(answer.open);
+      this.memory.forget('bills|done');
+      void this.store.poll();
+      const ids = answer.messageIds;
+      this.undo.show({
+        text: `${ids.length} afgehandeld`, ms: 8000,
+        undo: async () => {
+          this.reorder(() => this.bills.set(before));
+          try {
+            for (let at = 0; at < ids.length; at += 100) await this.billsApi.done({ messageIds: ids.slice(at, at + 100), done: false });
+            void this.store.poll();
+            void this.reload(true);
+          } catch (failure: unknown) {
+            this.ui.toast(messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
+            void this.reload(true);
+          }
+        },
+      });
+      void this.reload(true);
+    } catch (failure: unknown) {
+      this.reorder(() => this.bills.set(before));
+      this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
     }
   }
 
@@ -966,6 +1392,10 @@ export class InboxPage {
   }
 
   async loadMore(): Promise<void> {
+    if (this.billMode()) {
+      await this.loadMoreBills();
+      return;
+    }
     const cursor = this.nextCursor();
     const query = this.shown;
     if (!cursor || !query || this.loadingMore() || this.loading()) return;
@@ -981,8 +1411,12 @@ export class InboxPage {
       added = next.length;
       this.rows.update((rows) => [...rows, ...next]);
       this.nextCursor.set(page.nextCursor);
+      this.moreFailed.set(false);
     } catch (failure: unknown) {
-      if (version === this.listVersion) this.ui.toast(messageOf(failure, 'Meer chats laden is niet gelukt.'), 'err');
+      if (version === this.listVersion) {
+        this.moreFailed.set(true);
+        this.ui.toast(messageOf(failure, 'Meer chats laden is niet gelukt.'), 'err');
+      }
     } finally {
       this.loadingMore.set(false);
       /* A short page can leave the sentinel in view, and the observer only tells when that changes: look again. */
@@ -1016,11 +1450,13 @@ export class InboxPage {
     const q = searchWords(this.find.smart()?.words ?? this.query()) || undefined;
     const people = kind !== 'NOTIFICATIONS';
     /* Round 9 (`fast`, 6.13): the whole list of people, nothing narrowed, starts with the chats pinned for the team. */
-    const pins = people && !q && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null && this.store.can('fast');
+    const category = q ? null : this.serverCategory();
+    const pins = people && !q && !category && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null && this.store.can('fast');
     const period = q && this.find.files() ? this.find.period() : null;
     return {
       scope: people ? 'people' : 'notifications', filter: this.show(), kind: people ? kind : 'ALL',
       mailboxId: this.mailboxId() ?? undefined, q, withNotices: people && !!q ? true : undefined, withPinned: pins ? true : undefined,
+      category: category ?? undefined,
       after: period?.after, before: period?.before,
       /* Van mij / Van hen narrow the mails found on the server (fix round): not only among the newest twenty. */
       direction: (q && this.find.files() ? this.find.direction() : null) ?? undefined,
@@ -1099,16 +1535,15 @@ export class InboxPage {
   }
 
   clearAll(): void {
-    this.category.set(null);
     this.find.reset();
     this.query.set('');
     clearTimeout(this.searchTimer);
-    if (this.show() === 'ALL' && !this.narrowed().length) {
+    if (this.show() === 'ALL' && !this.narrowed().length && !this.chosen()) {
       void this.reload();
       return;
     }
     void this.router.navigate(['/mail'], {
-      queryParams: { toon: null, box: null, soort: this.automatic() ? 'meldingen' : null, q: null },
+      queryParams: { toon: null, box: null, soort: this.automatic() ? 'meldingen' : null, q: null, cat: null },
       queryParamsHandling: 'merge', replaceUrl: true,
     });
   }
@@ -1167,7 +1602,8 @@ export class InboxPage {
     if (this.noticesPushed && below !== null && navPath(below) === '/mail' && kindOf(this.router.parseUrl(below).queryParamMap.get('soort')) !== 'NOTIFICATIONS') {
       this.history.back('/mail');
     } else {
-      void this.router.navigate(['/mail'], { queryParams: { soort: null, toon: null, chat: null, m: null, q: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      const cat = this.peopleCategory;
+      void this.router.navigate(['/mail'], { queryParams: { soort: null, toon: null, chat: null, m: null, q: null, cat: cat ? CATEGORY_WORDS[cat] : null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
   }
 
@@ -1607,7 +2043,6 @@ export class InboxPage {
   }
 
   goView(view: QuickView): void {
-    this.category.set(null);
     if (view.route) {
       void this.router.navigate([view.route], { queryParams:view.id === 'settlements' ? {tab:'afrekeningen'} : {} });
       return;
@@ -1631,22 +2066,27 @@ export class InboxPage {
     const id = await this.overlay.menu({ items, anchor, title: 'Toon alleen', align: 'start' });
     if (!id) return;
     if (id === 'select') this.select.start();
+    else if (id === 'old-bills') void this.tickOldBills();
     else if (id === 'settings') void this.router.navigate(['/mail/instellingen']);
     else if (id === 'erp') void this.router.navigate(['/dashboard']);
     else if (id.startsWith('view:')) void this.router.navigate(['/mail'], { queryParams: { toon: id.slice('view:'.length) || null }, queryParamsHandling: 'merge', replaceUrl: true });
     else this.pickFilter(id);
   }
 
+  /** Betalingen's open list: the '…' offers to handle what is older than 30 days. */
+  readonly oldBillsWanted = computed(() => this.billMode() && this.billState() === 'open' && this.bills().length > 0);
+
   headItems(): MailMenuItem[] {
     const rail = this.layout.rail();
     const kinds = this.filterItems();
     const items: MailMenuItem[] = [];
+    if (this.oldBillsWanted()) items.push({ id: 'old-bills', label: 'Ouder dan 30 dagen afhandelen', iconName: 'check' });
     /* ux3 (point D): choose chats to delete or mark as spam (capability bulk). */
-    if (this.store.can('bulk') && this.results().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
+    else if (this.store.can('bulk') && this.results().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
     if (this.compact()) {
-      for (const show of this.chipShows()) {
+      for (const [index, show] of this.chipShows().entries()) {
         const count = this.countOf(show.id);
-        items.push({ id: `view:${show.param ?? ''}`, label: show.chip, hint: count ? String(count) : undefined, checked: this.show() === show.id, divider: items.length === 1 && items[0].id === 'select' });
+        items.push({ id: `view:${show.param ?? ''}`, label: show.chip, hint: count ? String(count) : undefined, checked: this.show() === show.id, divider: items.length === 1 && index === 0 });
       }
       /* Meldingen narrows by its two views only (a kind or a mailbox is a choice among the chats with people). */
       if (this.automatic()) return items;
@@ -1684,6 +2124,25 @@ export class InboxPage {
     const queryParams: Params = box !== null ? { box: this.mailboxId() === box ? null : box }
       : id === 'ster' ? { toon: this.show() === 'STARRED' ? null : 'ster' } : { soort: this.kind() === kindOf(id) ? null : id };
     void this.router.navigate(['/mail'], { queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** Betalingen's keys: J and K walk the bills (each opens at its mail), E handles the focused or the open bill. */
+  private billKey(event: KeyboardEvent, key: string, focused: string | null): void {
+    const bills = this.bills();
+    const at = bills.findIndex((bill) => bill.chatKey === this.chatKey() && bill.messageId === this.focusMessage());
+    if (key === 'e') {
+      const bill = (focused ? bills.find((entry) => billId(entry) === focused) : null) ?? bills[at];
+      if (!bill) return;
+      event.preventDefault();
+      void this.tickBill(bill);
+      return;
+    }
+    if (!bills.length) return;
+    const next = Math.min(bills.length - 1, Math.max(0, at >= 0 ? at + (key === 'j' ? 1 : -1) : 0));
+    if (next === at) return;
+    event.preventDefault();
+    this.openRowChat(bills[next].chatKey, bills[next].messageId);
+    this.listView()?.bringIntoView(billId(bills[next]), true);
   }
 
   /* ------------------------------------------------------------ keys (a pointer, web-architecture 6.9) */
@@ -1730,6 +2189,10 @@ export class InboxPage {
     const keyed = !!row && !!this.listView()?.keyed(row);
     if (row && !keyed && /^[jkeu]$/.test(key)) row.blur();
     const focused = keyed ? row?.getAttribute('data-row') ?? null : null;
+    if (this.billMode() && /^[jke]$/.test(key) && !event.metaKey) {
+      this.billKey(event, key, focused);
+      return;
+    }
     const target = (focused !== null ? this.results().find((entry) => entry.key === focused) : null) ?? this.openRow();
     if (key === 'f' && !event.repeat && this.layout.deskControls() && this.chatKey() && !this.cardOpen() && !this.chatView()?.readerActs()) {
       event.preventDefault();
@@ -1787,6 +2250,22 @@ export class InboxPage {
  */
 function sameList(a: ChatListQuery, b: ChatListQuery | null): boolean {
   return !!b && JSON.stringify({ ...a, withPinned: undefined }) === JSON.stringify({ ...b, withPinned: undefined });
+}
+
+/** A bill as the chat's row while its chat opens (its header at once: BESLUITEN-MAIL 4). */
+function billRow(bill: Bill | undefined): ChatRow | null {
+  if (!bill) return null;
+  return {
+    key: bill.chatKey, name: bill.name, party: bill.party, counterpartName: bill.from.name ?? bill.from.email, counterpartEmail: bill.from.email,
+    kind: bill.notice ? 'NOTIFICATION' : 'CONVERSATION', lastMessageAt: bill.sentAt, lastDirection: 'IN', subject: bill.subject, snippet: bill.excerpt,
+    summary: null, unread: bill.unread ? 1 : 0, threads: 1, toAnswer: false, archived: false, starred: false, hasAttachments: bill.hasFiles,
+    reminderOn: null, assignee: null, assigneeName: null, language: null, urgent: false, topic: null, initials: bill.initials, hue: bill.hue,
+  };
+}
+
+/** A list's place for its memory and copy (web-cache 2.1): the question without words, cursor or limit. */
+function placeOf(query: ChatListQuery): string {
+  return [query.scope ?? 'people', query.filter ?? 'ALL', query.kind ?? 'ALL', query.mailboxId ?? '', query.category ?? ''].join('|');
 }
 
 /** The conversation of an old /mail/<id> address; null for today's /mail. */

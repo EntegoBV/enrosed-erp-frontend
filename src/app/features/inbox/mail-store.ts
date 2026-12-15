@@ -1,5 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
+import { Auth } from '../../core/api/auth';
 import { ChatApi, chatKeyOfAddress, chatKeyOfParty, type ChatFilter, type ChatKey, type ChatKind } from '../../core/api/chat-api';
 import { InboxApi, type InboxMailbox, type InboxMailboxes, type InboxParty, type InboxSummary } from '../../core/api/inbox-api';
 import { CrmApi, type CrmTemplate } from '../../core/api/crm-api';
@@ -53,7 +54,7 @@ export interface MailPlace {
 }
 
 /** What a round-9 server can do (design/be-contract.md 2): a feature is offered only when its word is in the summary. */
-export type MailCapability = 'clean' | 'outbox' | 'forward' | 'fast' | 'thumbs' | 'legs' | 'bulk';
+export type MailCapability = 'clean' | 'outbox' | 'forward' | 'fast' | 'thumbs' | 'legs' | 'bulk' | 'categories';
 
 export function showOf(param: string | null | undefined): ChatFilter {
   return SHOWS.find((show) => show.param === param)?.id ?? 'ALL';
@@ -91,6 +92,8 @@ const OLD_WORDS = { nieuw: null, aan: null, klant: null, leverancier: null, pros
 
 /** How often the open mail app asks whether anything changed (one cheap call); with `fast` the server answers 204 when nothing did. */
 const POLL_MS = 20_000;
+/** The last category figures per user (numbers only). */
+const FIGURES = 'enrosed.mail.figures.';
 const FAST_POLL_MS = 10_000;
 
 /**
@@ -134,6 +137,33 @@ export class MailStore {
   readonly tasksDue = computed(() => this.summary()?.tasksDue ?? 0);
   /** Meldingen chats with unread mail: the figure on the Chats list's Meldingen row (0 on a server from before round 8). */
   readonly unreadNotices = computed(() => this.summary()?.unreadNotices ?? 0);
+
+  private readonly auth = inject(Auth);
+  /**
+   * The category figures (capability `categories`): the summary's, else the last ones this user saw (localStorage,
+   * numbers only), so the buttons never start at 0 (BESLUITEN-MAIL 7).
+   */
+  readonly figures = computed<Record<string, number> | null>(() => {
+    const summary = this.summary();
+    if (summary) return summary.capabilities?.includes('categories') ? summary.counts?.categories ?? null : null;
+    return this.kept();
+  });
+
+  constructor() {
+    /* Another user (or none): nothing of the one before stays (the counts, the token, the names). */
+    let user: string | null | undefined;
+    effect(() => {
+      const now = this.auth.user()?.username ?? null;
+      untracked(() => {
+        if (user !== undefined && now !== user) {
+          this.summary.set(null);
+          this.lastToken = null;
+          this.names.clear();
+        }
+        user = now;
+      });
+    });
+  }
 
   /** What a chat is called where no list row says it: the phone's bar over a chat opened from the picker or a relation's card. */
   private readonly names = new Map<ChatKey, string>();
@@ -196,6 +226,12 @@ export class MailStore {
       this.now.set(Date.now());
       if (!summary) return;
       this.summary.set(summary);
+      const figures = summary.counts?.categories;
+      const user = this.auth.user()?.username;
+      try {
+        if (user && figures && summary.capabilities?.includes('categories')) localStorage.setItem(FIGURES + user, JSON.stringify(figures));
+        else if (user) localStorage.removeItem(FIGURES + user);
+      } catch { /* private mode */ }
       /* The one mail number (decision 6): chats with people that hold unread mail, in the menu, on Meer and Vandaag as on
          the Chats tab; a server from before the chats knows what waits on us, an older one its open conversations. */
       this.work.inboxOpen.set(summary.unreadChats ?? summary.toAnswer ?? summary.open);
@@ -225,8 +261,20 @@ export class MailStore {
 
   /** Whether the server has a round-9 feature: its word in the last summary's `capabilities` (read inside a computed to follow it). */
   can(word: MailCapability): boolean {
-    return this.summary()?.capabilities?.includes(word) ?? false;
+    const summary = this.summary();
+    /* Before the first summary a list asks as it did last time: Betalingen is the server's list from the first frame. */
+    if (!summary && word === 'categories') return !!this.kept();
+    return summary?.capabilities?.includes(word) ?? false;
   }
+
+  /** The last category figures this user saw (localStorage, numbers only); null without. */
+  private readonly kept = computed<Record<string, number> | null>(() => {
+    const user = this.auth.user()?.username;
+    try {
+      const kept = user ? JSON.parse(localStorage.getItem(FIGURES + user) ?? 'null') : null;
+      return kept && typeof kept === 'object' ? kept as Record<string, number> : null;
+    } catch { return null; }
+  });
 
   /**
    * The places of the app, in the navigation's order: Chats, Relaties, Agenda, Offertes, then Instellingen (the

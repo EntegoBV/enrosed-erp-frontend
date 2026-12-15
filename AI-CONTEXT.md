@@ -8068,3 +8068,33 @@ Emre: "Product fotos achteraf laden ... zodat je scherm al ziet maar fotos achte
   `auth-img--wait` (calm `--surface-2` fill, alt text hidden) and fades in (`auth-img--in`, none with reduced motion).
 - `Auth.recheckSession` also forgets the mail previews when another tab signed out.
 - Initial bundle 996.71 → about 997.1 kB (limit 1 MB): only `in-flight.ts`, `auth.interceptor.ts`, `auth.ts` grew.
+
+## Mail: Betalingen and Verkoopkansen from the server, lists kept (2026-12-15)
+
+Base: `work/mail-snel/notes/BESLUITEN-MAIL.md`, `mail-categorieen.md` 8, `web-cache.md` 2, contract `notes/CONTRACT-MAIL.md`.
+Everything new waits for the capability word `categories`; without it the old client rules over loaded chats stay.
+
+- **Category in the address**: `?cat=betalingen|verkoopkansen|belangrijk|tica|esta|containers|overig`
+  (`CATEGORY_WORDS`, `categoryOf` in `list/mail-priority.ts`). `InboxPage.chosen` is the address, `category` the one in force
+  (null while searching). Turns, folds and the compact head no longer drop it. Meldingen has its own; Back 'Chats' brings the
+  chats' one again.
+- **Betalingen** (`billMode`): one row per bill from `GET /api/inbox/bills` (`data/bills-api.ts`, `list/bill-list.ts`
+  `app-mail-bill-rows`): name and day; "Factuur <nr>" and the amount right-aligned (`money()` prints "EUR 1,234.50" as
+  "€ 1.234,50", else as written); the file with its name cut before the extension, "+2"; one word (Herinnering, Op de bank
+  12 dec, Geboekt). Opens `?chat=&m=` at that mail; current row = chat and mail. Afgehandeld by swipe or hover button, undo
+  sends back exactly the ids the server answered. Chips: Alle and Afgehandeld (`toon=afgehandeld` = `state=done`);
+  "Afgehandelde tonen" under the last row; "Ouder dan 30 dagen afhandelen" in the head menu and the host's '…'. Its first
+  page is read in idle time once the list stands, so the first press is instant. Bill styles live in the component (list.scss
+  is at its 24 kB budget).
+- **Other categories**: `/chats?category=` (also in Meldingen with `scope=notifications`); server `tags` win in
+  `categories()`; a sales `hit` makes the row open at the asking mail.
+- **Figures**: `MailStore.figures` = `summary.counts.categories`, else the last ones per user in localStorage
+  (`enrosed.mail.figures.<user>`, numbers only), which also lets `can('categories')` answer before the first summary.
+- **Lists kept**: `data/mail-list-memory.ts` (MailApp provider, with `HiddenSenders` and `ChatCategories`): per place the rows
+  or bills, pages loaded, stamp and scroll, plus the list's address words for the Chats tab. `data/chat-list-copy.ts`: the
+  encrypted first page per place in IndexedDB `enrosed-mail-lists-v1` (same gate and key scheme as the excerpts; 8 records,
+  3 days, 256 kB), deleted with the excerpts by `forgetMailPreviews()`. No skeleton while the copy is read; rows from a copy
+  do not act until the server answered. First pages ask with `stamp` (204 = current).
+- Scroll paging everywhere; "Meer laden" only after a failed page (`moreFailed`). `inbox-chat.ts` opens from the cache also
+  with `m` when the kept page holds that mail.
+- Not done here (other stream's file): `Auth.recheckSession` should also call `forgetMailPreviews()` (web-cache 2.6).
