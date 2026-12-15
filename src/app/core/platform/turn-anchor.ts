@@ -1,11 +1,11 @@
-import { signal } from '@angular/core';
+import { turned } from './duo-canvas';
 
 /**
  * Turns and folds (2026-12-15, duo-web D1-D4): the window's width changes in the resize event, but the marks that change
  * the layout (DuoCanvas's pose, compact and closed, the rail) come a frame later and again 300 ms later (watchWindow).
  * Work done in the event itself sees the old marks. This one place waits for them for every screen:
  *
- * - `turned` ticks after a width change, once the marks stand (the second frame, and at 320 ms): what places itself
+ * - `turned` (duo-canvas.ts, so mail code reads it without this chunk) ticks after a width change, once the marks stand (the second frame, and at 320 ms): what places itself
  *   against the window (MailOverlay's sheets, the writing bar's sheet) reads it instead of a resize listener.
  * - The row first in view of each list (an element with `data-turn-anchor`, its value the row's key; under a sticky bar
  *   marked `data-turn-top`) is noted while the
@@ -15,7 +15,6 @@ import { signal } from '@angular/core';
  *   row that is still moving, and several quick turns keep the row from before the first.
  * A keyboard (a change of height at the same width) is no turn.
  */
-export const turned = signal(0);
 
 /** A row and its offset; `above` the row before it and `step` the distance between their tops (the part of it in sight). */
 interface Anchor { key: string; offset: number; above: string | null; step: number }

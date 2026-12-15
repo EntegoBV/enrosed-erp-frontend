@@ -58,10 +58,10 @@ export class MailViewport {
       const seen = heights.get(view.innerWidth);
       /* A width first seen while writing in the home-screen app (a turn with the keyboard up): the screen's side for that
          orientation is the window at rest there (no browser bars); else the first height seen. */
-      const short = Math.min(view.screen?.width || 0, view.screen?.height || 0);
-      const guess = seen === undefined && editing && standalone && short > 0
-        ? Math.max(inner, view.innerWidth > short + 1 ? short : Math.max(view.screen.width, view.screen.height)) : inner;
-      if (seen === undefined || (!editing && (!typing() || inner > seen))) heights.set(view.innerWidth, seen === undefined ? guess : inner);
+      const { width: sw, height: sh } = view.screen;
+      const short = Math.min(sw, sh);
+      if (seen === undefined) heights.set(view.innerWidth, editing && standalone ? Math.max(inner, view.innerWidth > short + 1 ? short : Math.max(sw, sh)) : inner);
+      else if (!editing && (!typing() || inner > seen)) heights.set(view.innerWidth, inner);
       const resting = heights.get(view.innerWidth) ?? inner;
       // A detached editor may leave both visualViewport readings frozen at the
       // keyboard bounds. Return both panes to CSS at rest: fixed in the PWA,

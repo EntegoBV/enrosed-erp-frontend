@@ -66,6 +66,8 @@ const pose = signal<DuoOpen | null>(null);
 export const typing = signal(false);
 /* What takes a keyboard (the app has no contenteditable editor); a switch, a box or a button brings none (fix round). */
 const FIELD = 'textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit],[type=file],[type=color])';
+/** Ticks once a turn's marks stand (written by turn-anchor.ts, a chunk of its own; read by what places itself). */
+export const turned = signal(0);
 const compact = signal(false);
 const closed = signal(false);
 const hybrid = signal(false);

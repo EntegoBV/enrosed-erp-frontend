@@ -13,7 +13,7 @@ import { Auth } from '../../core/api/auth';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
-import { turned } from '../../core/platform/turn-anchor';
+import { turned } from '../../core/platform/duo-canvas';
 import { formatBytes } from '../../shared/format-bytes';
 import { Ui } from '../../shared/ui';
 import { mentionsAttachment } from './composer/attachment-reminder';

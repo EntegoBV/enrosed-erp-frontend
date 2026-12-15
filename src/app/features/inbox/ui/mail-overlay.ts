@@ -1,15 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, TemplateRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, TemplateRef, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject,
   signal, untracked,
 } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { DuoCanvas } from '../../../core/platform/duo-canvas';
-import { turned } from '../../../core/platform/turn-anchor';
+import { DuoCanvas, turned } from '../../../core/platform/duo-canvas';
 import { HostBridge } from '../../../core/platform/host-bridge';
 import { MailLayout } from '../mail-layout';
 import { MailIcon, mailIconOf, type MailIconName } from './mail-icon';
+import type { SheetPlacer } from './mail-sheet-place';
 
 /** One row of a menu: the shape of shared/context-menu's ContextMenuItem (its old glyph names are mapped). */
 export interface MailMenuItem {
@@ -86,7 +86,7 @@ interface OpenMenu {
   told: boolean;
 }
 
-interface OpenSheet {
+export interface OpenSheet {
   id: number;
   template: TemplateRef<unknown>;
   options: MailSheetOptions;
@@ -252,30 +252,14 @@ function giveBack(opener: HTMLElement | null): void {
   const active = document.activeElement;
   if (active && active !== document.body && !active.closest('app-mail-overlays')) return;
   if (opener.isConnected) queueMicrotask(() => opener.focus({ preventScroll: true }));
-  const name = nameOf(opener);
-  if (!name) return;
-  const again = (): void => {
-    const now = document.activeElement;
-    if ((opener.isConnected && opener.getClientRects().length > 0) || (now && now !== document.body)) return;
-    const popup = opener.getAttribute('aria-haspopup');
-    const twins = Array.from(document.querySelectorAll<HTMLElement>('button, [role=button], a[href]'))
-      .filter((el) => !el.closest('app-mail-overlays, [inert]') && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && nameOf(el) === name)
-      .sort((a, b) => Number(b.getAttribute('aria-haspopup') === popup) - Number(a.getAttribute('aria-haspopup') === popup));
-    /* The first that takes the focus (one in a pane out of sight does not). */
-    for (const twin of twins) {
-      twin.focus({ preventScroll: true });
-      if (document.activeElement === twin) return;
-    }
-  };
   /* The marks of a turn come a frame later and again at 300 ms (watchWindow). */
+  const again = (): void => twin?.(opener);
   requestAnimationFrame(() => requestAnimationFrame(again));
   for (const ms of [360, 700]) setTimeout(again, ms);
 }
 
-/** A control's name: its label, else its words. */
-function nameOf(el: Element): string {
-  return (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
-}
+/** mail-sheet-place.ts's focusTwin, once that chunk is in. */
+let twin: ((opener: HTMLElement) => void) | null = null;
 
 /** A row as the layer draws it. */
 interface MenuRow {
@@ -417,33 +401,26 @@ export class MailOverlays {
       turned();
       untracked(() => this.overlay.reshape());
     });
-    let frame = 0;
-    const grown = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        for (const sheet of untracked(() => this.overlay.openSheets())) {
-          const element = this.sheetElement(sheet);
-          if (element && !sheet.leaving && Math.abs(element.offsetHeight - Number(element.dataset['placedH'] ?? 0)) >= 1) this.placeSheet(sheet, true);
-        }
-      });
-    });
     let seen = untracked(turned);
+    let loading = false;
     afterRenderEffect({
       write: () => {
         const sheets = this.overlay.openSheets();
         const turn = turned();
+        const placer = this.placer();
         const again = turn !== seen;
         seen = turn;
-        for (const sheet of sheets) {
-          const element = this.sheetElement(sheet);
-          if (!sheet.leaving && element && !element.dataset['placedH']) grown.observe(element);
-          if (!sheet.leaving) this.placeSheet(sheet, again);
+        if (placer) placer.placeAll(sheets, again);
+        else if (sheets.length && !loading) {
+          loading = true;
+          void this.loadPlacer().finally(() => { loading = false; });
         }
       },
     });
+    /* The placer is read in once the layer stands, so the first sheet does not wait for it. */
+    afterNextRender(() => setTimeout(() => void this.loadPlacer(), 1500));
     inject(DestroyRef).onDestroy(() => {
-      grown.disconnect();
-      cancelAnimationFrame(frame);
+      this.placer()?.stop();
       this.overlay.closeMenu(null);
       for (const sheet of untracked(() => this.overlay.openSheets())) this.overlay.closeSheet(sheet.id);
     });
@@ -784,44 +761,23 @@ export class MailOverlays {
     }
   }
 
-  private sheetElement(sheet: OpenSheet): HTMLElement | null {
-    return this.host.nativeElement.querySelector<HTMLElement>(`.mx-sheet[data-sheet="${sheet.id}"]`);
-  }
+  private readonly placer = signal<SheetPlacer | null>(null);
 
-  /** A sheet in its place; `again` after a turn, a fold or a change of its height (the focus stays where it is). */
-  private placeSheet(sheet: OpenSheet, again = false): void {
-    const element = this.sheetElement(sheet);
-    if (!element || (!again && element.classList.contains('is-placed'))) return;
-    const first = !element.dataset['placedH'];
-    for (const name of ['width', 'left', 'top', 'transform-origin']) element.style.removeProperty(name);
-    element.classList.remove('is-tall');
-    const anchor = sheet.options.anchor ?? null;
-    const { box, left: minX, right: maxX, edgeLeft, edgeRight } = this.bounds(anchor ?? sheet.opener);
-    if (sheet.mode === 'popover') {
-      element.style.width = `${Math.min(sheet.width ?? 360, maxX - minX)}px`;
-      const at = anchor ? this.anchorRect(anchor, box) : { left: minX, top: box.height / 2, right: minX, bottom: box.height / 2 };
-      const width = element.offsetWidth;
-      const height = element.offsetHeight;
-      const x = Math.min(Math.max(at.left, minX), Math.max(minX, maxX - width));
-      const above = at.top - 8 - height;
-      const y = above >= 8 ? above : Math.max(8, Math.min(at.bottom + 8, box.height - 8 - height));
-      element.style.left = `${Math.round(x)}px`;
-      element.style.top = `${Math.round(y)}px`;
-      element.style.transformOrigin = `left ${above >= 8 ? 'bottom' : 'top'}`;
-    } else if (sheet.mode === 'dialog') {
-      const width = Math.min(sheet.width ?? 480, maxX - minX);
-      element.style.width = `${width}px`;
-      element.style.left = `${Math.round(minX + (maxX - minX - width) / 2)}px`;
-    } else {
-      const width = Math.min(edgeRight - edgeLeft, 640);
-      element.style.width = `${width}px`;
-      element.style.left = `${Math.round((edgeLeft + (edgeRight - edgeLeft - width) / 2) * 2) / 2}px`;
-      /* The open Duo upright: a sheet ends below the crease (45 %) or takes the whole height. */
-      if (this.layout.state() === 'duo-up') element.classList.toggle('is-tall', element.offsetHeight > box.height * 0.45);
-    }
-    element.classList.add('is-placed');
-    element.dataset['placedH'] = String(element.offsetHeight);
-    if (first) element.focus({ preventScroll: true });
+  private async loadPlacer(): Promise<void> {
+    if (untracked(this.placer)) return;
+    try {
+      const { SheetPlacer, focusTwin } = await import('./mail-sheet-place');
+      if (untracked(this.placer)) return;
+      twin = focusTwin;
+      const root = this.host.nativeElement;
+      this.placer.set(new SheetPlacer({
+        bounds: (anchor) => this.bounds(anchor),
+        anchorRect: (anchor, box) => this.anchorRect(anchor, box),
+        upright: () => this.layout.state() === 'duo-up',
+        element: (sheet) => root.querySelector<HTMLElement>(`.mx-sheet[data-sheet="${sheet.id}"]`),
+        sheets: () => untracked(() => this.overlay.openSheets()),
+      }));
+    } catch { /* the next sheet asks again */ }
   }
 }
 
