@@ -8198,3 +8198,7 @@ search) are part 2: the ERP's proposal chip stays and stands first in the row as
   partners) with an epoch, so a photo still loading at logout is never stored. `/api/media-assets/{id}/…` keeps one URL
   across versions: such photos are kept only while shown, and a write to `media-assets/{id}` drops them.
 - Verkoop: row actions use `rowsLocked` (loading or the last refresh not confirmed), so a refused refresh keeps them off.
+- Review fixes (2026-12-15): a quiet bill refresh keeps rows past the first hundred by position (`takeBills`), never by
+  `sentAt`; "Ouder dan 30 dagen" uses the server's `olderThan30` (`billOld`), no own count; an empty `/bills/done` answer
+  changes nothing on screen; chat rows from the copy do not act (swipe, menu, hover, E, selection); Betalingen with `?box=`
+  is chat rows (`/bills` has no mailbox).
