@@ -2,12 +2,14 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../../core/api/auth';
 import { messageOf } from '../../../core/api/errors';
+import { ChatApi } from '../../../core/api/chat-api';
 import { InboxApi, type InboxAttachment } from '../../../core/api/inbox-api';
 import { InvoiceFinderApi } from '../../../core/api/invoice-finder-api';
 import type { DocumentKind, PurchaseOrder } from '../../../core/api/models';
 import { SourcingApi } from '../../../core/api/sourcing-api';
 import { Ui } from '../../../shared/ui';
 import { BillsApi } from '../data/bills-api';
+import { money } from '../list/bill-list';
 import { MailStore } from '../mail-store';
 import { MailIcon } from '../ui/mail-icon';
 import { ClaudeDesk, type ClaudeCard } from './claude-desk';
@@ -17,9 +19,9 @@ const MAX_PDF = 20 * 1024 * 1024;
 const same = (a?: string | null, b?: string | null): boolean => !!a && !!b && a.trim().toUpperCase() === b.trim().toUpperCase();
 
 /** The PDFs of a mail, the one named like the invoice first (5.8). */
-export function pdfsOf(card: ClaudeCard): InboxAttachment[] {
+export function pdfsOf(card: ClaudeCard, files?: InboxAttachment[] | null): InboxAttachment[] {
   const reference = card.step.bill?.reference ?? card.step.reference ?? '';
-  const pdfs = (card.mail.attachments ?? []).filter((file) => !file.inline && file.id > 0 && /\.pdf$/i.test(file.fileName) && (file.sizeBytes ?? 0) <= MAX_PDF);
+  const pdfs = (files ?? card.mail.attachments ?? []).filter((file) => !file.inline && file.id > 0 && /\.pdf$/i.test(file.fileName) && (file.sizeBytes ?? 0) <= MAX_PDF);
   const named = (file: InboxAttachment): number => (reference && file.fileName.toUpperCase().includes(reference.toUpperCase()) ? 0
     : /factu|invoice|rechnung|facture/i.test(file.fileName) ? 1 : 2);
   return [...pdfs].sort((a, b) => named(a) - named(b));
@@ -105,13 +107,17 @@ export class ClaudeBill {
   private readonly store = inject(MailStore);
   private readonly router = inject(Router);
   private readonly ui = inject(Ui);
+  private readonly chats = inject(ChatApi);
 
-  readonly pdfs = computed(() => pdfsOf(this.card()));
+  /** The invoice's own mail's files when that mail is not among the loaded ones (a reminder opened the card). */
+  private readonly fetched = signal<InboxAttachment[] | null>(null);
+  readonly pdfs = computed(() => { const own = pdfsOf(this.card()); return own.length ? own : pdfsOf(this.card(), this.fetched()); });
   readonly pick = signal<number | null>(null);
   readonly chosen = computed(() => this.pdfs().find((file) => file.id === this.pick()) ?? this.pdfs()[0] ?? null);
   readonly bill = computed(() => this.card().step.bill);
   readonly reference = computed(() => this.bill()?.reference ?? this.card().step.reference);
-  readonly amount = computed(() => this.bill()?.amount ?? this.card().step.amount);
+  /** As the list writes it ("€ 907,07"). */
+  readonly amount = computed(() => money(this.bill()?.amount ?? this.card().step.amount) || null);
   readonly who = computed(() => {
     const mail = this.card().mail;
     return [mail.from?.name?.trim() || mail.from?.email || '', shortDay(mail.sentAt)].filter(Boolean).join(' · ');
@@ -150,6 +156,8 @@ export class ClaudeBill {
         this.failed.set(false);
         this.ticked.set(null);
         this.pick.set(null);
+        this.fetched.set(null);
+        this.fetchOwn(card);
         const reference = card.step.reference;
         if (card.step.bill || !reference) return;
         this.checking.set(true);
@@ -160,6 +168,24 @@ export class ClaudeBill {
         }, () => { if (this.card() === card) this.failed.set(true); }).finally(() => { if (this.card() === card) this.checking.set(false); });
       });
     });
+  }
+
+  /**
+   * The invoice's own mail is older than the loaded page (a reminder opened the card): its files from the chat's file
+   * list, newest first; the bill's mail, else the newest mail with a PDF named like the invoice.
+   */
+  private fetchOwn(card: ClaudeCard): void {
+    const bill = card.step.bill;
+    const reference = (bill?.reference ?? card.step.reference ?? '').toUpperCase();
+    const key = this.desk.host()?.chatKey;
+    if ((!bill && !reference) || bill?.messageId === card.mail.id || pdfsOf(card).length || !key || !this.store.can('fast')) return;
+    void this.chats.chatFiles(key, { limit: 100 }).then((page) => {
+      if (this.card() !== card) return;
+      const own = bill?.messageId ?? page.items.find((file) => /\.pdf$/i.test(file.fileName) && file.fileName.toUpperCase().includes(reference))?.messageId;
+      const files = page.items.filter((file) => file.messageId === own)
+        .map((file): InboxAttachment => ({ id: file.id, fileName: file.fileName, mimeType: file.mimeType, sizeBytes: file.sizeBytes, inline: false }));
+      if (files.length) this.fetched.set(files);
+    }, () => undefined);
   }
 
   /** Kosten & bank with the PDF (by its id, B6): the reader fills the form there; he saves. Back returns to this mail. */
@@ -176,7 +202,7 @@ export class ClaudeBill {
 
   toDossier(): void {
     const card = this.card();
-    this.desk.card({ ...card, kind: 'dossier' }, null);
+    this.desk.card({ ...card, kind: 'dossier', mail: { ...card.mail, attachments: this.pdfs() } }, null);
   }
 
   async tick(): Promise<void> {
