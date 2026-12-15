@@ -298,6 +298,8 @@ export interface InboxSummary {
 export interface InboxSummaryCounts {
   people: { all: number; unread: number; toAnswer: number; starred: number; archived: number };
   notifications: { all: number; unread: number };
+  /** Capability `categories`: rows per category list (payments: open bills); null while the mail is not sorted. */
+  categories?: Record<string, number> | null;
 }
 
 /** Round 9: the caller's own open sends; failed + maybeSent > 0 says a mail did not leave (be-contract 4.6). */

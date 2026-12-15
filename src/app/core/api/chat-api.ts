@@ -111,6 +111,12 @@ export interface ChatRow {
   changedAt?: string;
   pinned?: boolean;
   scopeRule?: ChatScope | null;
+  /*
+   * Capability `categories` (CONTRACT-MAIL 2): the categories the server counts this chat in, the badge's first; null
+   * while the mail is not sorted. `hit`: in a sales list, the mail that asked.
+   */
+  tags?: string[] | null;
+  hit?: { messageId: number; subject: string; from: string; sentAt: string } | null;
 }
 
 /** Round 9: what a row's `preview` holds (be-contract 3.7). Unknown: TEXT. */
@@ -170,6 +176,8 @@ export interface ChatListQuery {
   limit?: number;
   /** Round 9 (capability `fast`): the pinned chats come along as `ChatPage.pinned` (first page of people, ALL, no q/kind/mailbox). */
   withPinned?: boolean;
+  /** Capability `categories`: one category's chats, from all mail (CONTRACT-MAIL 3). */
+  category?: string;
 }
 
 /** One mail in a chat. The body fields are null until `bodyLoaded`; ask `ChatApi.bodies` for mails that come into view. */
@@ -557,6 +565,7 @@ export class ChatApi {
     set('cursor', query.cursor);
     set('limit', query.limit);
     if (query.withPinned) set('withPinned', 'true');
+    set('category', query.category);
     if (query.stamp !== undefined && query.stamp !== null) params = params.set('stamp', query.stamp);
     return firstValueFrom(this.http.get<ChatPage | null>(api('/api/inbox/chats'), { params }));
   }

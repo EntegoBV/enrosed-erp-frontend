@@ -3,6 +3,11 @@ import { splitClosing } from '../data/mail-closing';
 
 export const CATEGORIES = { important:'Belangrijk', sales:'Verkoopkans', payments:'Betaling', tica:'TICA', esta:'ESTA', containers:'Container', other:'Overig' } as const;
 export type Category = keyof typeof CATEGORIES;
+/** A category's word in the address (?cat=). */
+export const CATEGORY_WORDS: Record<Category, string> = { important:'belangrijk', sales:'verkoopkansen', payments:'betalingen', tica:'tica', esta:'esta', containers:'containers', other:'overig' };
+export function categoryOf(word: string | null): Category | null {
+  return (Object.keys(CATEGORY_WORDS) as Category[]).find(key => CATEGORY_WORDS[key] === word) ?? null;
+}
 export const categoryKeys = Object.keys(CATEGORIES) as Category[];
 export type CategorizedRow = ChatRow & {manual?: Exclude<Category,'important'>};
 const cache = new WeakMap<ChatRow, readonly Category[]>();
@@ -11,6 +16,14 @@ const cache = new WeakMap<ChatRow, readonly Category[]>();
 export function categories(row: CategorizedRow): readonly Category[] {
   const cached = cache.get(row);
   if (cached) return cached;
+  /* Capability `categories`: the server sorted every mail (CONTRACT-MAIL 2); its tags stand, the rules below are for an older server. */
+  if (row.tags?.length) {
+    const tags = row.tags.filter((tag): tag is Category => tag in CATEGORIES);
+    const own = row.manual && row.manual !== 'other' && !tags.includes(row.manual) ? [row.manual, ...tags.filter(tag => tag !== 'other')] : tags;
+    const result = own.length ? own : ['other' as Category];
+    cache.set(row, result);
+    return result;
+  }
   const tags: Category[] = [];
   const from = [row.name, row.counterpartEmail].join(' ');
   const sender = from + ' ' + (row.subject || '');

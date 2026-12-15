@@ -676,19 +676,22 @@ export class InboxChat {
     /* A chat seen before is drawn from the cache in the first frame (4.13); its refresh follows. A page a prefetch read
        in moments ago (a row hovered or pressed) is shown as read in, without a second read; one still on its way is
        waited for instead of asked again. */
-    const direct = untracked(() => this.focusMessage()) === null;
+    const through = untracked(() => this.focusMessage());
+    const direct = through === null;
     this.excerpts.set([]);
-    const cached = direct ? this.cache.get(key) : null;
+    /* Opened at a mail (a bill, a sales hit): the cache too, when its page holds that mail (mail-categorieen 8.8). */
+    const kept = this.cache.peek(key);
+    const cached = direct || kept?.mails.some((mail) => mail.id === through) ? this.cache.get(key) : null;
     if (cached) {
       this.version++;
       this.loading.set(false);
       if (cached.fresh) {
         this.lightAsked = true;
         this.stamp = cached.detail.stamp ?? null;
-        this.show(tidy({ ...cached.detail, messages: cached.mails }), null);
+        this.show(tidy({ ...cached.detail, messages: cached.mails }), through);
         return;
       }
-      this.show({ ...cached.detail, messages: cached.mails }, null, true);
+      this.show({ ...cached.detail, messages: cached.mails }, through, true);
       void this.refresh();
       return;
     }

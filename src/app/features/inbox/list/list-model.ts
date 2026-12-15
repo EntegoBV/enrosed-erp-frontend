@@ -283,7 +283,8 @@ export class RowViews {
       }
       const extra = overlay(row, rows[index + 1]);
       const sign = `${extra.current ? 1 : 0}${extra.beforeCurrent ? 1 : 0}|${extra.draft ?? ''}|${extra.pending ? `${extra.pending.state}:${extra.pending.text}` : ''}`;
-      const href = `${env.hrefBase}chat=${encodeURIComponent(row.key)}`;
+      /* A sales chance opens at the mail that asked (CONTRACT-MAIL 2: hit). */
+      const href = `${env.hrefBase}chat=${encodeURIComponent(row.key)}${row.hit ? `&m=${row.hit.messageId}` : ''}`;
       const kept = this.views.get(row.key);
       seen.add(row.key);
       if (kept && kept.base === base && kept.overlay === sign && kept.href === href) {

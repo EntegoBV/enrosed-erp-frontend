@@ -10,7 +10,10 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { Ui } from '../../shared/ui';
 import { ChatPicker, type PickedChat } from './chat-picker';
+import { ChatCategories } from './data/chat-categories';
 import { ChatDrafts } from './data/chat-drafts';
+import { HiddenSenders } from './data/hidden-senders';
+import { MailListMemory } from './data/mail-list-memory';
 import { mailWorkspace } from './mail-host';
 import { MailLayout } from './mail-layout';
 import { MailPrefs } from './mail-prefs';
@@ -69,6 +72,8 @@ const THEME_PAGE = '#f9f7f8';
     '[attr.data-status]': 'status()',
   },
   imports: [RouterOutlet, ChatPicker, MailIconSprite, MailNav, MailOverlays, MailUndoBar],
+  /* The chat list's memory and the user's sender and category choices live as long as any /mail route (web-cache 2.4). */
+  providers: [MailListMemory, HiddenSenders, ChatCategories],
   template: `
     <app-mail-icon-sprite />
     <app-mail-nav [active]="place()" />

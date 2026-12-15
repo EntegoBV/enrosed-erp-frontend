@@ -53,6 +53,11 @@ export class ChatCache {
     return { detail: cached.detail, mails: cached.mails, fresh: cached.read > 0 && Date.now() - cached.read < FRESH_MS };
   }
 
+  /** A chat's kept mails without counting as a use. */
+  peek(key: ChatKey): { mails: ChatMessage[] } | null {
+    return this.kept.get(key) ?? null;
+  }
+
   put(key: ChatKey, detail: ChatDetail, mails: ChatMessage[], read = 0): void {
     this.kept.delete(key);
     this.kept.set(key, { detail, mails, read });

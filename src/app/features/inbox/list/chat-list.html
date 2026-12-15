@@ -127,7 +127,7 @@
   </button>
 </ng-template>
 <ng-template #inboxTools>
-  @if (store.can('bulk') && p.results().length) {
+  @if (store.can('bulk') && p.results().length && !p.billMode()) {
     <button class="ml-si mn__select" type="button" aria-label="Chats selecteren" (click)="select.start()">
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/></svg>
       <span>Selecteer</span>
@@ -228,12 +228,12 @@
                [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
           }
         }
-        @if (find.files() && !meldingen) {
+        @if (find.files() && !meldingen && !p.billMode()) {
           <!-- Fix round (F8): straight into the files, without typing first: the newest files of every chat. -->
           <button class="mu-chip" type="button" aria-pressed="false" (click)="find.show.set('FILES')">Bestanden</button>
         }
       </div>
-      @if (store.can('bulk') && !select.on() && p.results().length) {
+      @if (store.can('bulk') && !select.on() && p.results().length && !p.billMode()) {
         <button class="ml-start-pick" type="button" title="Chats selecteren" aria-label="Chats selecteren" (click)="select.start()"><app-mail-icon name="check" [size]="17" /></button>
       }
       @if (desk) {
@@ -243,30 +243,31 @@
       }
     </div>
   }
-  @if (!lookup && p.pinned() && !filesOnly && (!p.category() || p.category() === 'payments' || p.category() === 'sales') && !select.on()) {
+  @if (!lookup && (p.pinned() || p.billMode()) && !filesOnly && (!p.category() || p.category() === 'payments' || p.category() === 'sales') && !select.on()) {
     @let unread = store.unreadNotices();
+    @let counts = p.categoryCounts();
     <div class="ml-places" role="group" aria-label="Snelle toegang">
-      <a class="ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null }"
+      <a class="ml-row--pin" routerLink="/mail" [queryParams]="{ soort: 'meldingen', toon: null, chat: null, m: null, q: null, kaart: null, cat: null }"
          queryParamsHandling="merge" [attr.title]="peekTime() + ' ' + peekLine()"
          [attr.aria-label]="'Meldingen, ' + unread + ' ongelezen'">
         <span><app-mail-icon name="bell" [size]="19"/><b [class.is-pop]="noticePop()">{{ unread > 99 ? '99+' : unread }}</b></span>
         Meldingen
       </a>
       <button type="button" [attr.aria-pressed]="p.category() === 'payments'" (click)="p.setCategory('payments')"
-              [attr.title]="p.categoryCounts().payments + ' in geladen gesprekken'" aria-label="Betalingen">
-        <span><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg><b>{{ p.categoryCounts().payments }}</b></span>
+              [attr.title]="counts.payments + ' open betalingen'" [attr.aria-label]="'Betalingen, ' + counts.payments + ' open'">
+        <span><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg><b>{{ counts.payments }}</b></span>
         Betalingen
       </button>
       <button type="button" [attr.aria-pressed]="p.category() === 'sales'" (click)="p.setCategory('sales')"
-              [attr.title]="p.categoryCounts().sales + ' in geladen gesprekken'" aria-label="Verkoopkansen">
-        <span><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="4"/><path d="M2 21v-1a8 7 0 0 1 11-6M18 13v8m-4-4h8"/></svg><b>{{ p.categoryCounts().sales }}</b></span>
+              [attr.title]="counts.sales + ' onbeantwoord'" [attr.aria-label]="'Verkoopkansen, ' + counts.sales + ' onbeantwoord'">
+        <span><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="4"/><path d="M2 21v-1a8 7 0 0 1 11-6M18 13v8m-4-4h8"/></svg><b>{{ counts.sales }}</b></span>
         Verkoopkansen
       </button>
     </div>
   }
   @if (!lookup) { <ng-container *ngTemplateOutlet="banners" /> }
   <ng-container *ngTemplateOutlet="states" />
-  @if (!lookup && !filesOnly && p.ready() && p.rows().length && !p.results().length) {
+  @if (!lookup && !filesOnly && !p.billMode() && p.ready() && p.rows().length && !p.results().length) {
     <div class="ml-zero" role="status">Geen zichtbare gesprekken in deze selectie.
       @if (p.category()) { <button class="mu-btn" type="button" (click)="p.setCategory(null)">Alle categorieën</button> }
       @if (p.hidden.addresses().size) { <button class="mu-btn" type="button" (click)="p.manageHidden($any($event.currentTarget))">Verborgen afzenders</button> }
@@ -287,15 +288,28 @@
       <button type="button" class="mu-btn mu-btn--quiet" (click)="chatsAll.set(true)">Toon alle</button>
     }
   }
-  @if (!lookup && (p.rows().length || p.nextCursor()) && !filesOnly) {
+  @if (!lookup && !filesOnly && p.billMode()) {
+    @if (p.bills().length) {
+      <app-mail-bill-rows [bills]="p.bills()" [place]="p" [hrefBase]="hrefBase()" [class.is-stale]="p.swapping()" />
+    }
+    @if (p.billCursor()) {
+      <div #more class="ml-more">
+        @if (p.moreFailed()) { <button class="mu-btn" type="button" (click)="p.loadMore()">Meer laden</button> }
+        @else { <span class="ml-more__busy" role="status" aria-label="Meer betalingen laden"></span> }
+      </div>
+    } @else if (p.ready() && p.billState() === 'open' && !p.listError()) {
+      <div class="ml-more"><a class="mu-btn mu-btn--quiet" routerLink="/mail" [queryParams]="{ toon: 'afgehandeld', chat: null, m: null }" queryParamsHandling="merge"
+                              [replaceUrl]="true">Afgehandelde tonen</a></div>
+    }
+  } @else if (!lookup && (p.rows().length || p.nextCursor()) && !filesOnly) {
     @if (searching) { <h2 class="ml-group__head">Chats</h2> }
     <app-mail-chat-rows [views]="shownRows()" [place]="p" [class.is-found]="p.searching()" />
     @if (shownRows().length < rowViews().length) {
       <div class="ml-more"><button class="mu-btn" type="button" (click)="chatsAll.set(true)">Alle chats</button></div>
     } @else if (p.nextCursor()) {
       <div #more class="ml-more">
-        @if (p.loadingMore()) { <span class="ml-more__busy" role="status" aria-label="Meer chats laden"></span> }
-        @else { <button class="mu-btn" type="button" (click)="p.loadMore()">Meer laden</button> }
+        @if (p.moreFailed()) { <button class="mu-btn" type="button" (click)="p.loadMore()">Meer laden</button> }
+        @else { <span class="ml-more__busy" role="status" aria-label="Meer chats laden"></span> }
       </div>
     }
   }
@@ -398,15 +412,15 @@
 <ng-template #states>
   @let info = store.summary();
   @if (p.listError(); as message) {
-    @if (!p.rows().length) {
-      <app-load-error title="De chats konden niet worden geladen" [message]="message" [busy]="p.loading()" (retry)="p.reload()" />
+    @if (p.billMode() ? !p.bills().length : !p.rows().length) {
+      <app-load-error [title]="p.billMode() ? 'De betalingen konden niet worden geladen' : 'De chats konden niet worden geladen'" [message]="message" [busy]="p.loading()" (retry)="p.reload()" />
     } @else {
       <div class="mu-banner mu-banner--danger" role="alert"><span>{{ message }}</span>
         <button class="mu-btn mu-btn--quiet" type="button" (click)="p.reload(true)">Opnieuw</button></div>
     }
   } @else if (!p.ready()) {
     <div class="mu-skel ml-skel" role="status" aria-label="Chats laden"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  } @else if (!p.rows().length && !hitRows().length && !noticeRows().length && !find.filesOnly()
+  } @else if (p.billMode() ? !p.bills().length && !p.loading() : !p.rows().length && !hitRows().length && !noticeRows().length && !find.filesOnly()
               && !(p.searching() && (find.fileTotal() || find.fileBusy()))) {
     <div class="mu-empty">
       @if (info && info.mailboxes === 0) {
