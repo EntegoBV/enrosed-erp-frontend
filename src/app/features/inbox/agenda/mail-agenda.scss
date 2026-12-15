@@ -57,7 +57,7 @@ app-mail-agenda {
   :is(.ag-marks,.ag-legend) .ag-mark-container {background:var(--ag-container);}
   :is(.ag-marks,.ag-legend) .ag-mark-geld {background:var(--ag-geld);}
   .ag-marks .late {background:var(--ag-late);}
-  .ag-dates button.ag-krap::after {content:'';position:absolute;left:28%;right:28%;bottom:0;height:2px;border-radius:1px;background:var(--ag-geld);}
+  .ag-dates button.ag-krap::after {content:'';position:absolute;left:28%;right:28%;bottom:-3px;height:2px;border-radius:1px;background:var(--ag-geld);}
   .ag-legend {display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 4px 0;color:var(--em-c-muted);font-size:12px;}
   .ag-legend span {display:inline-flex;align-items:center;gap:5px;}
   .ag-legend .ag-krap-key {width:12px;height:2px;border-radius:1px;background:var(--ag-geld);}
