@@ -82,10 +82,10 @@ export class QuoteSendAiApi {
    * `extraMessage`; no personal message, so the mail keeps its opening sentence. Kept here, out of SalesApi, so the
    * first bundle and the plain send stay byte for byte as they were.
    */
-  send(orderId: number, extraMessage: string, webOrderRevision?: number | null): Promise<SalesOrderView> {
+  send(orderId: number, extraMessage: string, webOrderRevision?: number | null, belowMinimumAccepted = false): Promise<SalesOrderView> {
     const query = typeof webOrderRevision === 'number' ? `?webOrderRevision=${webOrderRevision}` : '';
     return firstValueFrom(this.http.post<SalesOrderView>(api(`/api/sales-orders/${orderId}/send${query}`),
-      { message: '', extraMessage: extraMessage.trim() }));
+      { message: '', extraMessage: extraMessage.trim(), belowMinimumAccepted }));
   }
 }
 

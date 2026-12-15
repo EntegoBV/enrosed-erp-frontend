@@ -49,7 +49,7 @@ export interface PurchasePaymentDraft {
   /** 'Afgeschreven in euro': the bank's debit of a USD/CNY payment, as typed and as parsed; empty means the order rate. */
   amountEurInput?: string;
   amountEur?: number | null;
-  /** '{{ freightPart() ? 'Goederen, zeevracht en inspectie' : 'Goederen en inspectie' }}': the CIF sea freight and the inspection the supplier billed, in the payment's currency (a new supplier payment only). */
+  /** 'Dekt meer dan de goederen': the CIF sea freight and the inspection the supplier billed, in the payment's currency (a new supplier payment only). */
   freightAmount?: number | null;
   freightAmountInput?: string;
   separateAmount?: number | null;
@@ -297,7 +297,7 @@ let nextSheetId = 0;
                             }
                             @if (splitOffered()) {
                               <button class="pay-sheet__option" type="button" [attr.aria-pressed]="false" [disabled]="busy()" (click)="splitSaved()">
-                                Splitsen…<small>Goederen, transport, kosten of andere containers</small></button>
+                                Splitsen…<small>Over containers, termijnen of transactiekosten</small></button>
                             }
                             @if (foreignPayment()) {
                               <button class="pay-sheet__option" type="button" [attr.aria-pressed]="false" [disabled]="busy()" (click)="chooseSurplus(null)">
@@ -491,7 +491,7 @@ let nextSheetId = 0;
           }
           @if (showParts()) {
             <details class="pay-sheet__scope span-2" [open]="partsOpen()" (toggle)="partsOpen.set($any($event.target).open)">
-              <summary><span>{{ freightPart() ? 'Goederen, zeevracht en inspectie' : 'Goederen en inspectie' }}</span><small>{{ partsSummary() }}</small><app-icon name="chevron-right" [size]="16" /></summary>
+              <summary><span>Dekt meer dan de goederen</span><small>{{ partsSummary() }}</small><app-icon name="chevron-right" [size]="16" /></summary>
               <div class="pay-sheet__parts">
                 @if (freightPart()) {
                   <div class="field">
@@ -520,7 +520,7 @@ let nextSheetId = 0;
                              (change)="patch.emit({ inspectionViaSupplier: $any($event.target).checked })" /></label>
                   }
                 </div>
-                <p class="pay-sheet__total">Totaal van de delen <b>{{ transferEur() | eur }}</b></p>
+                <p class="pay-sheet__total">Totaal overschrijving: <b>{{ transferEur() | eur }}</b></p>
               </div>
             </details>
           }
@@ -866,7 +866,7 @@ export class PurchasePaymentSheet {
       : `Deze betaling telt voortaan bij ${PAYEE_LABEL[to]}.`;
   });
 
-  /* ---- '{{ freightPart() ? 'Goederen, zeevracht en inspectie' : 'Goederen en inspectie' }}': a new supplier transfer may pay the freight and the inspection too */
+  /* ---- 'Dekt meer dan de goederen': a new supplier transfer may pay the freight and the inspection too */
   readonly freightTerm = FREIGHT_TERM_LABEL;
   private readonly partsFilled = computed(() => { const pay = this.draft(); return (pay.freightAmount ?? 0) > 0 || (pay.separateAmount ?? 0) > 0; });
   /** Offered for a new supplier payment; a saved goods payment keeps showing parts a failed attempt left behind. */
@@ -880,7 +880,7 @@ export class PurchasePaymentSheet {
     const pay = this.draft();
     const money = (value: number) => value.toLocaleString('nl-BE', { style: 'currency', currency: pay.currency });
     const parts = [...(pay.freightAmount ? ['Zeevracht ' + money(pay.freightAmount)] : []), ...(pay.separateAmount ? ['Inspectie ' + money(pay.separateAmount)] : [])];
-    return parts.length ? parts.join(' · ') : this.freightPart() ? 'Splits de overschrijving' : 'Inspectie toevoegen';
+    return parts.length ? parts.join(' · ') : 'Alleen goederen';
   });
   readonly partsInvalid = computed(() => {
     const pay = this.draft();

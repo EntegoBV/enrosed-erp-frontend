@@ -1,3 +1,4 @@
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { euroText, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
 import { rememberedPackingSlipDesign, rememberedPackingSlipLayout } from '../../core/api/sales-pdf-options';
 import { orderStepMultiple, orderStepNotice, orderStepOf, roundToOrderStep, unitsPerOrderStep } from '../products/product-order-step';
@@ -68,6 +69,7 @@ import type { ContextMenuItem } from '../../shared/context-menu';
 import { HybridActions } from '../../shared/hybrid-actions';
 import { CustomerPicker } from '../../shared/customer-picker';
 import { ProductPicker } from '../../shared/product-picker';
+import { QUANTITY_UNITS, SalesQuantityEntry, cartonUnits, inCartons } from '../../shared/sales-quantity-entry';
 import { DateField } from '../../shared/date-field';
 import { WeekField } from '../../shared/week-field';
 import { messageOf } from '../../core/api/errors';
@@ -805,7 +807,16 @@ function layoutKey(order: SalesOrder): string {
               <strong>{{ data.priced.totals.goodsTotal | eur }}</strong>
               <span aria-hidden="true">›</span>
             </button>
+            @if (mobileCommercialEditable() && !isCreditNoteDoc()) {
+              <app-segmented class="line-entry" variant="ios" label="Aantal invoeren in" [options]="quantityUnits" [value]="quantityEntry.unit()" (changed)="setQuantityEntry($event)" />
+            }
           }
+            @if (!isCreditNoteDoc() && !reportLocked() && !data.order.goodsShippedAt) {
+              @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+              @else if (stockGuide.snapshot()?.enabled) {
+                <p class="small muted" style="padding:8px 16px;line-height:1.45">Tijdelijke verkoopvoorraad aan. Controleer de levertermijn op het klantdocument.</p>
+              }
+            }
           @if (allProductsUnavailable()) { <p class="line-availability-notice" role="status">Alle producten staan tijdelijk op 0. Je kunt dit concept bewaren; herstel minstens één product voordat je verstuurt of uitgeeft.</p> }
           <div class="product-lines">
             @if (data.priced.lines.length) {
@@ -892,13 +903,14 @@ function layoutKey(order: SalesOrder): string {
                 <!-- Three fields in one calm row: nothing folds, nothing jumps. -->
                 <div class="line-fields">
                   <div class="field">
-                    <label [attr.for]="'q-' + line.productId">Aantal {{ lineUnit(line.productId).plural }}</label>
+                    <label [attr.for]="'q-' + line.productId">Aantal {{ entryUnit(line.productId) }}</label>
                     <!-- A line that counts per piece tints its number (a state on the figure, not a glyph) and shows its switch. -->
                     <input class="input num" [class.input--per-piece]="perPieceOn(line.productId)" [id]="'q-' + line.productId" type="number"
                            min="0" step="1" inputmode="numeric" [disabled]="!mobileCommercialEditable()"
-                           [attr.data-quantity-line]="line.productId" [ngModel]="line.quantity"
-                           (ngModelChange)="setLineQuantity(line.productId, $event)"
+                           [attr.data-quantity-line]="line.productId" [ngModel]="entryQuantity(line)"
+                           (ngModelChange)="typeLineQuantity(line.productId, $event)"
                            (blur)="flushPreview()" (keydown.enter)="flushPreview()" />
+                    @if (entryByCarton()) { <span class="hint">= {{ currentQuantity(line.productId) | num }} {{ lineUnit(line.productId).plural }}</span> }
                     @if (perPieceSwitch(line.productId)) {
                       <app-segmented class="line-per" label="Aantal per" variant="ios" [options]="perPieceOptions(line.productId)"
                                      [attr.data-per-piece-line]="line.productId"
@@ -983,13 +995,18 @@ function layoutKey(order: SalesOrder): string {
 
                 @if (!isCreditNoteDoc() && !reportLocked()) {
                 <div class="delivery order-line__delivery">
+                  @let temp = temporaryLine(line);
+                  @let needsWeek = temp ? !weekOf(line.productId) : !line.inStock && !line.deliveryWeek;
                   <div class="delivery-row">
                     <span class="stock-dot"
-                          [class.stock-dot--none]="line.inventoryKnown && !line.inStock && !line.deliveryWeek"
-                          [class.stock-dot--low]="!line.inventoryKnown && !line.deliveryWeek"
-                          [class.stock-dot--ok]="line.inStock || line.deliveryWeek"></span>
+                          [class.stock-dot--none]="temp ? temp.short > 0 : line.inventoryKnown && !line.inStock && !line.deliveryWeek"
+                          [class.stock-dot--low]="!temp && !line.inventoryKnown && !line.deliveryWeek"
+                          [class.stock-dot--ok]="temp ? !temp.short : line.inStock || line.deliveryWeek"></span>
                     <span class="delivery-row__copy">
-                      @if (!line.inventoryKnown) {
+                      @if (temp) {
+                        <b>Tijdelijk {{ temp.count | num }} {{ lineUnit(line.productId).short }}</b>
+                        <span [class.danger-text]="temp.short > 0">{{ temp.short ? (temp.short | num) + ' tekort' : 'Voldoende' }}@if (weekOf(line.productId)) { · {{ weekOf(line.productId) | weekNl: 'short' }} }</span>
+                      } @else if (!line.inventoryKnown) {
                         <b>Voorraad nog niet bevestigd</b>
                         <span>Vul de leverweek in zodra de beschikbaarheid is bevestigd.</span>
                       } @else if (line.inStock) {
@@ -1004,7 +1021,7 @@ function layoutKey(order: SalesOrder): string {
                       }
                       <!-- Not covered by stock, on a document that still delivers: what is coming, and when, answers
                            the delivery term. A load that failed says so instead of reading as "nothing is coming". -->
-                      @if (!line.inventoryKnown || !line.inStock) {
+                      @if (temp ? temp.short > 0 : !line.inventoryKnown || !line.inStock) {
                         @if (lineComing(line.productId); as inc) { <app-incoming-pill variant="inline" [value]="inc" /> }
                         @else if (incomingMissing()) {
                           <button class="coming-retry" type="button" [disabled]="incomingState() === 'loading'" (click)="retryIncoming()">{{ incomingState() === 'loading' ? 'Onderweg laden…' : 'Onderweg niet geladen · opnieuw' }}</button>
@@ -1014,7 +1031,7 @@ function layoutKey(order: SalesOrder): string {
                     <button class="delivery-edit" type="button" [disabled]="!canEditTerms() || reportLocked()"
                             [attr.aria-label]="editingDelivery() === line.productId
                               ? 'Leverweek sluiten voor ' + line.description
-                              : (!line.inStock && !line.deliveryWeek
+                              : (needsWeek
                                 ? 'Leverweek invullen voor ' + line.description
                                 : 'Leverweek wijzigen voor ' + line.description)"
                             [attr.aria-expanded]="editingDelivery() === line.productId"
@@ -1022,7 +1039,7 @@ function layoutKey(order: SalesOrder): string {
                             (click)="toggleDelivery(line.productId)">
                       {{ editingDelivery() === line.productId
                           ? 'Sluiten'
-                          : (!line.inStock && !line.deliveryWeek ? 'Invullen' : 'Wijzigen') }}
+                          : (needsWeek ? 'Invullen' : 'Wijzigen') }}
                     </button>
                   </div>
                   @if (editingDelivery() === line.productId) {
@@ -1306,7 +1323,7 @@ function layoutKey(order: SalesOrder): string {
                   <span class="check-lines__what">
                     <b>{{ line.description }}</b>
                     <small>{{ line.quantity | num }} {{ line.quantity === 1 ? lineUnit(line.productId).singular : lineUnit(line.productId).plural }} × {{ line.unitPrice | eur: 2 }} per {{ lineUnit(line.productId).singular }}@if (lineOtherPrice(line); as other) { · {{ other.sign }} {{ other.price | eur: 2 }} {{ other.per }}@if (lineDiscounted(line)) {, vóór korting}}@if (line.discountPct) { · −{{ line.discountPct | pct: 1 }}}
-                      @if (!isCreditNoteDoc() && !reportLocked()) { · {{ line.inStock ? 'op voorraad' : (line.deliveryWeek ? ('levering ' + (line.deliveryWeek | weekNl: 'short')) : 'levertijd onbekend') }}@if (line.deliveryDate) { · leverbaar vanaf {{ line.deliveryDate | dateNl }}} }</small>
+                      @if (!isCreditNoteDoc() && !reportLocked()) { · @if (temporaryLine(line); as temp) { {{ temp.label }} } @else { {{ line.inStock ? 'op voorraad' : (line.deliveryWeek ? ('levering ' + (line.deliveryWeek | weekNl: 'short')) : 'levertijd onbekend') }}@if (line.deliveryDate) { · leverbaar vanaf {{ line.deliveryDate | dateNl }}} } }</small>
                   </span>
                   <span class="num check-lines__amount">{{ line.net | eur }}</span>
                 </li>
@@ -1489,7 +1506,7 @@ function layoutKey(order: SalesOrder): string {
                     ? 'Los onderstaande punten op; daarna kun je meteen versturen.'
                     : (data.awaitingResend
                         ? 'Voorstel van de klant overgenomen — verstuur de nieuwe versie.'
-                        : 'Klant, producten en minimumorder zijn gecontroleerd.') }}
+                        : 'Klant en producten zijn gecontroleerd.') }}
               </p>
             </div>
           </div>
@@ -1510,7 +1527,7 @@ function layoutKey(order: SalesOrder): string {
             } @else {
               <ul class="send-checklist">
                 <li class="send-checklist__ok"><i aria-hidden="true">✓</i>
-                  <span>{{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</span></li>
+                  <span>{{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : !data.priced.validation.meetsMinimum ? 'Onder de minimumorder. Je kunt bij verzending een uitzondering bevestigen.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</span></li>
               </ul>
             }
             <!-- One quiet row: the destructive act far left, the way
@@ -1765,7 +1782,7 @@ function layoutKey(order: SalesOrder): string {
       @if (view(); as data) { <app-sales-advance-invoice-sheet [view]="data" (closed)="advanceSheetOpen.set(false)" (conflict)="reloadAfterConflict()" /> }
     }
     @if (picking()) {
-        <app-product-picker
+        <app-product-picker [guide]="stockGuide"
           heading="Producten toevoegen"
           [products]="available()"
           [categories]="categories()"
@@ -1778,6 +1795,7 @@ function layoutKey(order: SalesOrder): string {
           [incomingState]="incomingState()"
           (incomingRetry)="retryIncoming()"
           [perPieceOnLine]="perPieceOnLines()"
+          [cartonEntry]="true"
           mode="multi"
           (picked)="addLine($event)"
           (pickedMany)="addLines($event)"
@@ -1847,6 +1865,12 @@ function layoutKey(order: SalesOrder): string {
             <p class="small muted" style="margin-bottom:14px">
               {{ sendCopy()?.body ?? (isCreditNoteDoc() ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.' : isInvoiceDoc() ? 'De klant krijgt de factuur-PDF in bijlage met de betaalgegevens.' : 'De klant krijgt de PDF in bijlage en een link om de offerte online te bekijken, te tekenen of een wijziging voor te stellen.') }}
             </p>
+            }
+            @if (!isClaimDoc() && !data.priced.validation.meetsMinimum) {
+              <p class="alert alert--warn" role="status" style="margin-bottom:14px">
+                Je zit {{ data.priced.validation.shortfall | eur }} onder de minimumorder van {{ data.priced.validation.minOrderValue | eur }}.
+                Na klikken op versturen kun je dit eenmalig bevestigen met ‘Toch versturen’.
+              </p>
             }
             <div class="field">
               <label for="send-message">Persoonlijk bericht</label>
@@ -2388,6 +2412,7 @@ function layoutKey(order: SalesOrder): string {
   `],
 })
 export class SalesEditor {
+  readonly stockGuide = salesStockGuide();
   /** A concept invoice or credit note has no number until it leaves: the header reads "Conceptfactuur". */
   readonly salesNumber = salesNumber;
   readonly unavailableLineCount = salesUnavailableLineCount;
@@ -2864,6 +2889,10 @@ export class SalesEditor {
     this.discountModes.update((map) => new Map(map).set(productId, next));
   }
 
+  temporaryLine(line: PricedLine) {
+    return this.stillDelivers() ? this.stockGuide.line(line) : null;
+  }
+
   /** One sentence about when the goods can leave. */
   deliverySummary(data: SalesOrderView): string {
     const lines = data.priced.lines;
@@ -2871,6 +2900,11 @@ export class SalesEditor {
     const transitText = transit
       ? ` Transittijd ± ${transit} ${transit === 1 ? 'werkdag' : 'werkdagen'} naar ${this.orderCountryName()}.`
       : '';
+    if (lines.some(line => this.temporaryLine(line))) {
+      const shortages = lines.filter(line => !line.unavailable && (this.temporaryLine(line)?.short ?? !line.inStock));
+      return (shortages.length ? 'Controleer de beschikbaarheid van ' + shortages.length + ' regel(s).' : 'Voldoende volgens de verkoopvoorraad.')
+        + ' Tijdelijke aantallen wijzigen de levering op het document niet.';
+    }
     if (lines.every((line) => line.inStock)) {
       return 'Alles op voorraad - kan meteen geleverd worden.' + transitText;
     }
@@ -3883,9 +3917,7 @@ export class SalesEditor {
         && data.order.validUntil < data.order.orderDate) {
       issues.push('Geldig-totdatum ligt vóór de offertedatum');
     }
-    if (!isPartnerDocument(data.order) && !isReportBacked(data) && !data.priced.validation.meetsMinimum) {
-      issues.push('De minimum orderwaarde is nog niet bereikt');
-    }
+    // A shortfall is confirmed once at dispatch. It does not block the send sheet.
     return issues;
   });
 
@@ -4335,7 +4367,7 @@ export class SalesEditor {
 
   /**
    * Once the answer is on screen, every quantity field shows the server's
-   * quantity of its line - [ngModel] skips a value that did not change, so a
+   * quantity of its line (per omdoos: in omdozen) - [ngModel] skips a value that did not change, so a
    * typed 13 that the server rounds back to the 24 already bound stayed 13.
    * The field being typed in is left alone and catches up when it is left,
    * unless a newer number in it is still waiting for its price.
@@ -4347,7 +4379,9 @@ export class SalesEditor {
   private showServerQuantities(): void {
     const host = this.host.nativeElement;
     const focused = showServerQuantities(host.querySelectorAll<HTMLInputElement>(QUANTITY_FIELD_SELECTOR),
-      this.view()?.priced.lines ?? [], host.ownerDocument.activeElement);
+      /* In the unit the boxes count: per omdoos the server's 800 pieces read 20. */
+      (this.view()?.priced.lines ?? []).map((line) => ({ productId: line.productId, quantity: this.entryQuantity(line) })),
+      host.ownerDocument.activeElement);
     focused?.addEventListener('blur', () => { if (!this.figuresWaiting()) this.showServerQuantities(); }, { once: true });
   }
 
@@ -4579,6 +4613,42 @@ export class SalesEditor {
     });
     this.typedLine.set(productId);
     this.setLine(productId, { quantity: wanted }, true);
+  }
+
+  /* ---- typed per omdoos (2026-12-15) ------------------------------- */
+
+  readonly quantityEntry = inject(SalesQuantityEntry);
+  readonly quantityUnits = QUANTITY_UNITS;
+
+  /** The boxes count omdozen: the choice, where quantities can be typed. A credit note gives back pieces. */
+  entryByCarton(): boolean {
+    return this.quantityEntry.byCarton() && this.mobileCommercialEditable() && !this.isCreditNoteDoc();
+  }
+
+  /** A number still being typed is priced first, so every box shows it in the unit just chosen. */
+  setQuantityEntry(unit: string): void {
+    this.flushPreview();
+    this.quantityEntry.set(unit);
+  }
+
+  /** Sales units behind one typed unit of this line's box. */
+  private entryUnits(productId: number): number {
+    return this.entryByCarton() ? cartonUnits(this.products().find((product) => product.id === productId)) : 1;
+  }
+
+  /** "omdozen", else the line's own unit. */
+  entryUnit(productId: number): string {
+    return this.entryByCarton() ? 'omdozen' : this.lineUnit(productId).plural;
+  }
+
+  /** What the line's box shows: its quantity as the figures beside it have it, in the chosen unit. */
+  entryQuantity(line: PricedLine): number {
+    return inCartons(line.quantity, this.entryUnits(line.productId));
+  }
+
+  typeLineQuantity(productId: number, raw: number | null | ''): void {
+    const units = this.entryUnits(productId);
+    this.setLineQuantity(productId, typeof raw === 'number' && units > 1 ? Math.round(raw * units) : raw);
   }
 
   /** Saves the draft before an action reads the order on the server. */
@@ -4879,6 +4949,7 @@ export class SalesEditor {
     this.loadAgreedPrices();
     /* What is coming, fresh for this pick; the last answer stands until the new one is in. */
     this.loadIncoming();
+    void this.stockGuide.refresh();
     this.picking.set(true);
   }
 
@@ -4906,7 +4977,7 @@ export class SalesEditor {
       && data.order.status !== 'AFGEWEZEN' && data.order.status !== 'GEANNULEERD';
   });
   /** A line that is not covered by stock: its status needs the answer before the picker was ever opened. */
-  private readonly incomingWanted = computed(() => this.stillDelivers() && !!this.view()?.priced.lines.some((line) => !line.inStock));
+  private readonly incomingWanted = computed(() => this.stillDelivers() && !!this.view()?.priced.lines.some((line) => this.temporaryLine(line)?.short ?? !line.inStock));
   private readonly incomingLoader = effect(() => {
     if (this.incomingWanted()) untracked(() => this.loadIncoming());
   });
@@ -5092,7 +5163,9 @@ export class SalesEditor {
         this.ui.toast(this.sendIssues()[0], 'err');
         return;
       }
-      const sent = await this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data));
+      const sent = await leaveInvoice(this.ui, 'mail',
+        accepted => this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data), accepted));
+      if (!sent) return;
       this.adopt(sent);
       this.aiSendOpen.set(false);
       void this.work.refresh(true);
@@ -5140,8 +5213,11 @@ export class SalesEditor {
       }
       const choice = webOrderSendChoice(data);
       if (!webOrderInvoiceReady(choice, this.sendAgreedVia())) return;
-      const invoice = await this.sales.invoiceWebOrder(data.order.id,
-        { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage() }, webOrderRevision(data));
+      const agreedVia = choice!.needsAgreement ? this.sendAgreedVia() : null;
+      const message = this.sendMessage();
+      const invoice = await leaveInvoice(this.ui, 'mail', belowMinimumAccepted =>
+        this.sales.invoiceWebOrder(data.order.id, { agreedVia, message, belowMinimumAccepted }, webOrderRevision(data)));
+      if (!invoice) return;
       this.sendSheet.set(false);
       void this.work.refresh(true);
       this.ui.toast(`Factuur ${salesNumber(invoice.order)} verstuurd naar de klant`);
@@ -5167,7 +5243,7 @@ export class SalesEditor {
         this.ui.toast(this.sendIssues()[0], 'err');
         return;
       }
-      /* An invoice under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
+      /* A document under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
       const message = this.sendMessage();
       const sent = await leaveInvoice(this.ui, 'mail',
         (belowMinimumAccepted) => this.sales.sendQuote(data.order.id, message, webOrderRevision(data), belowMinimumAccepted));

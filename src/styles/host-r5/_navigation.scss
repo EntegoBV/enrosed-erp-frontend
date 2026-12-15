@@ -38,7 +38,6 @@
     /* Editors without main tabs also need room for the pair. */
     &:not([data-side-strip='right']) .shell:has(> .duo-navigation) {
       .mpo-phone--edit.mpo-workspace { margin-right: var(--rail-lane); }
-      app-catalog-export { display: block; margin-right: var(--rail-lane); }
     }
     &[data-side-strip='left'] .shell:has(> .duo-navigation) {
       .duo-navigation { right: 5px; }

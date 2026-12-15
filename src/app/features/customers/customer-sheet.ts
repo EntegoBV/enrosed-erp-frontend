@@ -153,18 +153,18 @@ import {
           <div class="field span-2 partner-field">
             <label class="partner-toggle">
               <input type="checkbox" [checked]="draft().partner ?? false" (change)="patch({ partner: $any($event.target).checked })" />
-              <span><b>Partnercontainers</b><small>Deze percentages zijn de standaard voor nieuwe containers. Bekijk en wijzig de afspraak per order bij Inkoop → Partner.</small></span>
+              <span><b>Partnercontainers</b><small>Bestelt containers met ons mee aan onze gelande kost en verkoopt de goederen op de veiling. Vanuit de inkooporder maak je direct conceptvoorschotfacturen per betaaltermijn. De slotfactuur volgt na de veiling.</small></span>
             </label>
             @if (draft().partner) {
               <div class="partner-grid">
-                <div class="field"><label for="c-partner-cost">Partner financiert vooraf</label>
-                  <span class="partner-pct"><input class="input num right" id="c-partner-cost" type="number" min="0" max="100" step="5" inputmode="decimal"
-                         [ngModel]="draft().partnerCostPct ?? 100" (ngModelChange)="patch({ partnerCostPct: $event === '' || $event === null ? null : +$event })" /><i>%</i></span>
-                  <span class="hint">Bij 100% betaalt de partner vooraf alles. Bij 0% volgt de afrekening na de veiling.</span></div>
-                <div class="field"><label for="c-partner-share">Resultaat voor ENROSED</label>
+                <div class="field"><label for="c-partner-share">Ons deel van de winst</label>
                   <span class="partner-pct"><input class="input num right" id="c-partner-share" type="number" min="0" max="100" step="0.5" inputmode="decimal"
                          [ngModel]="draft().partnerSharePct ?? 50" (ngModelChange)="patch({ partnerSharePct: $event === '' || $event === null ? null : +$event })" /><i>%</i></span>
                   <span class="hint">Na de veiling, op de winst boven onze gelande kost.</span></div>
+                <div class="field"><label for="c-partner-cost">Kost die de partner vooraf betaalt</label>
+                  <span class="partner-pct"><input class="input num right" id="c-partner-cost" type="number" min="0" max="100" step="5" inputmode="decimal"
+                         [ngModel]="draft().partnerCostPct ?? 100" (ngModelChange)="patch({ partnerCostPct: $event === '' || $event === null ? null : +$event })" /><i>%</i></span>
+                  <span class="hint">100 % = de partner betaalt de container vooraf; 0 % = wij financieren alles en rekenen af na de veiling.</span></div>
               </div>
               @if (draft().id; as partnerId) { <app-customer-partner-portal-row [customerId]="partnerId" /> }
             }

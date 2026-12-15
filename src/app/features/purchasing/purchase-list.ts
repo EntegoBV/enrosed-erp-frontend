@@ -1,4 +1,3 @@
-import { SalesApi } from '../../core/api/sales-api';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { ActivatedRoute, type ParamMap } from '@angular/router';
@@ -68,17 +67,16 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
 };
 
 /** The quick filters: everything, due now, on the water, or what waits on us. */
-type QuickFilter = 'ALL' | 'DUE' | 'ONDERWEG' | 'ATTENTION' | 'PARTNER';
-type PurchaseRegisterFilters = { query: string; supplier: number | null; status: QuickFilter; partnerId: number | null };
+type QuickFilter = 'ALL' | 'DUE' | 'ONDERWEG' | 'ATTENTION';
+type PurchaseRegisterFilters = { query: string; supplier: number | null; status: QuickFilter };
 
 function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null {
   if (!value || typeof value !== 'object') return null;
   const filters = value as Partial<PurchaseRegisterFilters>;
   return {
     query: typeof filters.query === 'string' ? filters.query : '',
-    partnerId: Number.isSafeInteger(filters.partnerId) && filters.partnerId! > 0 ? filters.partnerId! : null,
     supplier: Number.isSafeInteger(filters.supplier) ? filters.supplier as number : null,
-    status: filters.status === 'DUE' || filters.status === 'ONDERWEG' || filters.status === 'ATTENTION' || filters.status === 'PARTNER' ? filters.status : 'ALL',
+    status: filters.status === 'DUE' || filters.status === 'ONDERWEG' || filters.status === 'ATTENTION' ? filters.status : 'ALL',
   };
 }
 
@@ -146,7 +144,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
 
     @if (desktop.active()) {
       <div class="content pl register-workspace" [class.register-workspace--compact]="register.settings().compact">
-        <!-- Quick filters for the list; only once the list is known (no false '€ 0'). -->
+        <!-- Up to three tiles that filter the list; only once the list is known (no false '€ 0'). -->
         @if (ready() && pile().length) {
           @let tile = quick();
           <div class="pl-tiles" role="group" aria-label="Snelfilters">
@@ -162,12 +160,6 @@ function euro0(value: number): string { return EURO_0.format(value); }
               <span class="pl-tile__value">{{ tile.onderweg }} <small>container{{ tile.onderweg === 1 ? '' : 's' }}</small></span>
               @if (tile.next) { <span class="pl-tile__sub">aankomst {{ tile.next }}</span> }
             </button>
-            @if (!partnerId() && (tile.partner || statusFilter() === 'PARTNER')) {
-              <button class="pl-tile pl-tile--partner" type="button" [attr.aria-pressed]="statusFilter() === 'PARTNER'" (click)="toggleQuick('PARTNER')">
-                <span class="pl-tile__label">Partnercontainers</span>
-                <span class="pl-tile__value">{{ tile.partner }}</span>
-              </button>
-            }
             @if (tile.attention > 0 || statusFilter() === 'ATTENTION') {
               <button class="pl-tile pl-tile--warn" type="button" [attr.aria-pressed]="statusFilter() === 'ATTENTION'" (click)="toggleQuick('ATTENTION')">
                 <span class="pl-tile__label">Actie vereist</span>
@@ -327,13 +319,10 @@ function euro0(value: number): string { return EURO_0.format(value); }
         </div>
         @if (ready() && !sideBySide()) {
           @let tile = quick();
-          @if (tile.nowEur > 0 || tile.attention > 0 || tile.partner || statusFilter() === 'PARTNER' || statusFilter() === 'DUE' || statusFilter() === 'ATTENTION') {
+          @if (tile.nowEur > 0 || tile.attention > 0 || statusFilter() === 'DUE' || statusFilter() === 'ATTENTION') {
             <div class="pl-quick" role="group" aria-label="Snelfilters">
               @if (tile.nowEur > 0 || statusFilter() === 'DUE') {
                 <button class="pl-qchip pl-qchip--warn" type="button" [attr.aria-pressed]="statusFilter() === 'DUE'" (click)="toggleQuick('DUE')">{{ tile.nowEur | eur: 0 }} nu te betalen <span aria-hidden="true">›</span></button>
-              }
-              @if (!partnerId() && (tile.partner || statusFilter() === 'PARTNER')) {
-                <button class="pl-qchip" type="button" [attr.aria-pressed]="statusFilter() === 'PARTNER'" (click)="toggleQuick('PARTNER')">Partner <b>{{ tile.partner }}</b></button>
               }
               @if (tile.attention > 0 || statusFilter() === 'ATTENTION') {
                 <button class="pl-qchip" type="button" [attr.aria-pressed]="statusFilter() === 'ATTENTION'" (click)="toggleQuick('ATTENTION')">Actie vereist <b>{{ tile.attention }}</b></button>
@@ -370,17 +359,8 @@ function euro0(value: number): string { return EURO_0.format(value); }
                     <div class="po-item">Nu te betalen<b>{{ pay.nowEur | eur }}</b></div>
                     <div class="po-item">Later<b>{{ pay.laterEur | eur }}</b></div>
                   }
-                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{ section: 'link' }">Koppelen of splitsen <app-icon name="split" [size]="16" /></a>
-                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{ section: 'payment-result' }">Nacalculatie <app-icon name="chevron-right" [size]="16" /></a>
-                  @if (order.partnerCustomerId != null) {
-                    <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{ tab: 'partner', partnerView: 'receipts' }">Ontvangsten partner <app-icon name="chevron-right" [size]="16" /></a>
-                  }
-                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'kosten'}">Kostenplan <app-icon name="chevron-right" [size]="16"/></a>
-                  @if (row.attention?.length) {
-                    <details class="register-attention"><summary>{{ row.attention!.length }} aandachtspunten</summary>
-                      @for (message of row.attention; track $index) { <p class="po-attention">{{ message }}</p> }
-                    </details>
-                  }
+                  @for (message of row.attention; track $index) { <p class="po-attention">{{ message }}</p> }
+                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'kosten'}">Kosten bekijken <app-icon name="chevron-right" [size]="16"/></a>
                 }
                 @default {
                   @for (fact of detail.facts; track fact.label) {
@@ -389,9 +369,6 @@ function euro0(value: number): string { return EURO_0.format(value); }
                     } @else {
                       <div class="po-item"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
                     }
-                  }
-                  @if (order.partnerCustomerId != null) {
-                    <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{ tab: 'partner' }">Partnerafspraak <app-icon name="chevron-right" [size]="16"/></a>
                   }
                   <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'dossier'}">Dossier en documenten <app-icon name="chevron-right" [size]="16" /></a>
                 }
@@ -476,7 +453,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                         <span class="pl-ptitle">{{ containerName(row.order) }}</span>
                         <span class="pl-psub pl-pwho"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-pwho__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span><span class="pl-pwho__facts">&nbsp;· {{ phoneContainer(row.order.containerType) }}@if (fillOf(row); as fill) { · <span [class]="'pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
                         @if (row.attention?.length) {
-                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() && register.settings().compact ? shortAttention(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
+                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() && register.settings().compact ? keepEuro(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
                         }
                       </span>
                       <span class="ios-cell__trail pl-ptrail">
@@ -543,20 +520,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
       <app-order-register-tools [count]="resultCaption()"
                                 [settings]="register.settings()" [saved]="register.saved() !== null"
                                 (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
-                                (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)">
-        <ng-container quick>
-          @if (partnerId(); as customerId) {
-            <button type="button" class="register-tools__button pl-specific-partner" [title]="partnerName() || 'Partner ' + customerId"
-                    [attr.aria-label]="'Partnerfilter wissen voor ' + (partnerName() || 'partner ' + customerId)" (click)="selectPartner(null)">
-              <span>{{ partnerName() || 'Partner #' + customerId }}</span><app-icon name="close" [size]="14" />
-            </button>
-          } @else if (sideBySide() && ready() && (quick().partner || statusFilter() === 'PARTNER')) {
-            <button type="button" class="register-tools__button pl-duo-partner" [attr.aria-pressed]="statusFilter() === 'PARTNER'" (click)="toggleQuick('PARTNER')">
-              <app-icon name="customers" [size]="14" /> Partner {{ quick().partner }}
-            </button>
-          }
-        </ng-container>
-      </app-order-register-tools>
+                                (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)" />
     </ng-template>
 
     @if (preview(); as details) {
@@ -717,14 +681,11 @@ function euro0(value: number): string { return EURO_0.format(value); }
   `],
 })
 export class PurchaseList {
-  shortAttention(message: string): string {
-    return keepEuro(message.replace(/^Betaling open:\s*/i, 'Open · '));
-  }
   readonly register = new OrderRegister('enrosed.studio.purchase', purchaseRegisterFilters);
   readonly preview = signal<RegisterPreview | null>(null);
 
   saveRegisterFilters(): void {
-    this.register.save({ query: this.query(), supplier: this.supplierFilter(), status: this.statusFilter(), partnerId: this.partnerId() });
+    this.register.save({ query: this.query(), supplier: this.supplierFilter(), status: this.statusFilter() });
     this.ui.toast('Filters bewaard');
   }
 
@@ -734,7 +695,6 @@ export class PurchaseList {
     this.query.set(saved.query);
     this.supplierFilter.set(saved.supplier);
     this.statusFilter.set(saved.status);
-    this.selectPartner(saved.partnerId);
   }
 
   private readonly canvas = inject(DuoCanvas);
@@ -790,11 +750,6 @@ export class PurchaseList {
         { label: 'Totaal geland', value: currency.transform(totals.totalEur) },
         ...(payment ? [{ label: 'Betaling', value: payment }] : []),
       ],
-      shortcuts: [
-        ...(order.partnerCustomerId != null ? [{ label: 'Partnerafspraak', query: { tab: 'partner' } }] : []),
-        { label: 'Betalingen', query: { section: 'ledger' } },
-        { label: 'Nacalculatie', query: { section: 'payment-result' } },
-      ],
       attention: row.attention,
     };
   }
@@ -831,21 +786,6 @@ export class PurchaseList {
   }
 
   private readonly sourcing = inject(SourcingApi);
-  private readonly sales = inject(SalesApi);
-  readonly partnerId = signal<number | null>(null);
-  readonly partnerName = signal('');
-  /** A direct jump from the customer has a transient display label. Saved
-   * filters keep only the id and resolve it when explicitly restored. */
-  selectPartner(id: number | null): void {
-    this.partnerId.set(id);
-    this.partnerName.set('');
-    if (id == null) return;
-    const info = this.router.currentNavigation()?.extras.info as { partnerId?: number; name?: string } | undefined;
-    if (info?.partnerId === id && typeof info.name === 'string') { this.partnerName.set(info.name); return; }
-    void this.sales.customers().then(rows => {
-      if (this.partnerId() === id) this.partnerName.set(rows.find(row => row.id === id)?.company ?? '');
-    }).catch(() => undefined);
-  }
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly ui = inject(Ui);
@@ -878,15 +818,13 @@ export class PurchaseList {
   private readonly scoped = computed(() => {
     const query = this.query();
     const supplier = this.supplierFilter();
-    const partner = this.partnerId();
-    return this.pile().filter((row) => (partner === null || row.order.partnerCustomerId === partner) && (supplier === null || row.order.supplierId === supplier)
+    return this.pile().filter((row) => (supplier === null || row.order.supplierId === supplier)
       && matchesQuery(row, this.supplierName(row.order.supplierId), query));
   });
   readonly filtered = computed(() => {
     const key = this.statusFilter();
     const rows = this.scoped();
     if (key === 'ALL') return rows;
-    if (key === 'PARTNER') return rows.filter(row => row.order.partnerCustomerId != null);
     if (key === 'ATTENTION') return rows.filter((row) => row.attention?.length);
     if (key === 'DUE') return rows.filter((row) => this.paymentOf(row)?.state === 'due');
     return rows.filter((row) => row.order.status === key);
@@ -923,7 +861,6 @@ export class PurchaseList {
       due: rows.filter((row) => this.paymentOf(row)?.state === 'due').length,
       onderweg: onderweg.length, next: nextArrival(onderweg.map((row) => row.order)),
       attention: rows.filter((row) => row.attention?.length).length,
-      partner: rows.filter(row => row.order.partnerCustomerId != null).length,
     };
   });
   /** Pressing a pressed tile shows everything again. */
@@ -938,7 +875,6 @@ export class PurchaseList {
       { key: 'ALL' as const, label: 'Alles', value: String(tile.all), warn: false },
       { key: 'DUE' as const, label: 'Nu te betalen', value: euro, warn: tile.nowEur > 0 },
       { key: 'ONDERWEG' as const, label: 'Onderweg', value: String(tile.onderweg), warn: false },
-      { key: 'PARTNER' as const, label: 'Partnercontainers', value: String(tile.partner), warn: false },
       { key: 'ATTENTION' as const, label: 'Actie vereist', value: String(tile.attention), warn: false },
     ];
   });
@@ -948,9 +884,8 @@ export class PurchaseList {
     return [...ids].map((id) => ({ id, name: this.supplierName(id) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'nl-BE'));
   });
-  readonly filterCount = computed(() => (this.partnerId() === null ? 0 : 1) + (this.statusFilter() !== 'ALL' ? 1 : 0) + (this.supplierFilter() !== null ? 1 : 0));
+  readonly filterCount = computed(() => (this.statusFilter() !== 'ALL' ? 1 : 0) + (this.supplierFilter() !== null ? 1 : 0));
   clearFilters(): void {
-    this.selectPartner(null);
     this.statusFilter.set('ALL');
     this.supplierFilter.set(null);
   }
@@ -968,7 +903,7 @@ export class PurchaseList {
     const parts = [count];
     const active = this.quickOptions().find(option => option.key === this.statusFilter());
     if (active && active.key !== 'ALL') parts.push(`${active.label} ${active.value}`);
-    else if (!this.quick().partner && this.quick().nowEur > 0) parts.push(`${euro0(this.quick().nowEur)} nu te betalen`);
+    else if (this.quick().nowEur > 0) parts.push(`${euro0(this.quick().nowEur)} nu te betalen`);
     const supplier = this.supplierFilter();
     if (supplier !== null) parts.push(shortSupplier(this.supplierName(supplier)));
     const term = this.query().trim();
@@ -1037,12 +972,11 @@ export class PurchaseList {
     // Attach list state only to this browser history entry. Back from a dossier
     // restores its list, while a fresh navigation still starts unfiltered.
     const state = history.state?.purchaseList;
-    if (state && !this.route.snapshot.queryParamMap.has('partnerId') && !this.route.snapshot.queryParamMap.has('partners') && !this.route.snapshot.queryParamMap.has('q') && state.owner === this.auth.username()) {
+    if (state && !this.route.snapshot.queryParamMap.has('q') && state.owner === this.auth.username()) {
       this.selectedOrderId.set(state.id);
       this.dossierTab.set(state.tab);
       this.query.set(state.search);
       this.statusFilter.set(state.status);
-      if (Number.isSafeInteger(state.partnerId) && state.partnerId > 0) this.selectPartner(state.partnerId);
       this.supplierFilter.set(state.supplier);
       this.archiveTab.set(state.archive);
     }
@@ -1050,21 +984,12 @@ export class PurchaseList {
       const row = this.sideOrder();
       if (!row || !this.router.url.startsWith('/purchasing')) return;
       const purchaseList = { owner: this.auth.username(), id: row.order.id, tab: this.dossierTab(), search: this.query(),
-        status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab(), partnerId: this.partnerId() };
+        status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab() };
       history.replaceState({ ...history.state, purchaseList }, '');
     });
     // Initial requests wait for suppliers. Later shortcuts reuse the loaded list.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
       if (!this.loading() && params.get('nieuw') === '1') this.openRequestedCalculation();
-      const id = Number(params.get('partnerId'));
-      const specific = Number.isSafeInteger(id) && id > 0;
-      if (params.get('partners') === '1' || specific) {
-        this.showArchive(false);
-        this.query.set(''); this.supplierFilter.set(null);
-        this.selectPartner(specific ? id : null);
-        this.statusFilter.set(specific ? 'ALL' : 'PARTNER');
-        void this.router.navigate([], { relativeTo: this.route, queryParams: { partners: null, partnerId: null }, queryParamsHandling: 'merge', replaceUrl: true });
-      }
     });
     /* A query-only navigation reuses this list. The native host's open of /purchasing?q=… onto it (a search hand-off;
        host-bridge-impl marks it nav 'replace') reads the address again, on the working list with every status. */
@@ -1315,9 +1240,6 @@ export class PurchaseList {
     const items: ContextMenuItem[] = [
       { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: `${this.supplierName(order.supplierId)}${po}${maker} · besteld ${new DateNlPipe().transform(order.orderDate)} · ${this.statusLabel(order.status)} · ${total}${received}` },
       { id: 'preview', label: 'Voorvertoning', iconName: 'eye' },
-      { id: 'partner', label: order.partnerCustomerId != null ? 'Partnerafspraak' : 'Partner kiezen', iconName: 'customers' },
-      { id: 'ledger', label: 'Betalingen', iconName: 'bank' },
-      { id: 'payment-result', label: 'Nacalculatie', iconName: 'analytics' },
       { id: 'archive', label: order.archivedAt ? 'Terugzetten uit archief' : 'Archiveren', iconName: order.archivedAt ? 'restore' : 'archive',
         hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief', disabled: this.archivingOrderId() !== null },
     ];
@@ -1332,8 +1254,6 @@ export class PurchaseList {
     this.rowMenu.set(null);
     if (item.id === 'open') void this.router.navigate(['/purchasing', row.order.id]);
     else if (item.id === 'preview') this.showPreview(row);
-    else if (item.id === 'partner') void this.router.navigate(['/purchasing', row.order.id], { queryParams: { tab: 'partner' } });
-    else if (item.id === 'ledger' || item.id === 'payment-result') void this.router.navigate(['/purchasing', row.order.id], { queryParams: { section: item.id } });
     else if (item.id === 'archive') void this.toggleArchive(row);
     else if (item.id === 'delete') this.remove(row.order.id, row.order.number);
   }

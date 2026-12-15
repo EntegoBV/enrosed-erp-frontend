@@ -26,7 +26,7 @@ const isoDaysBack = (today: string, back: number): string => new Date(Date.parse
     <article class="fin-acct" [class.fin-acct--wide]="wide()" [class.fin-acct--phone]="!state.desk()">
       <button class="fin-acct__open" type="button" (click)="open()" [attr.aria-label]="wide() ? null : a.label + ': transacties openen'" [class.is-static]="wide()" [attr.tabindex]="wide() ? -1 : null">
         <span class="fin-acct__head"><span class="fin-acct__icon"><app-icon name="bank" [size]="18" /></span>
-          <span class="fin-acct__name"><b>{{ a.label }}</b>@if (iban(a.account) !== a.label) { <small>{{ iban(a.account) }}</small> }</span></span>
+          <span class="fin-acct__name"><b>{{ a.label }}</b><small>{{ iban(a.account) }}</small></span></span>
         @if (a.currentEur !== null) {
           <strong class="fin-acct__balance">{{ a.currentEur | eur }}</strong>
         } @else { <strong class="fin-acct__balance fin-acct__balance--none">Nog geen saldo</strong> }
@@ -40,13 +40,11 @@ const isoDaysBack = (today: string, back: number): string => new Date(Date.parse
           <small>{{ count() }} {{ count() === 1 ? 'transactie' : 'transacties' }}</small>
         </span>
       </button>
-      <div class="fin-acct__tools">
       @if (a.currentEur === null) {
         <button class="wk-link fin-acct__fill" type="button" (click)="state.checkOrFill(a.account)">Beginsaldo invullen</button>
       }
       <button class="wk-btn wk-btn--ghost wk-btn--sm fin-acct__more" [class.wk-btn--icon]="!wide()" type="button" [attr.aria-label]="a.label + ' beheren'" aria-haspopup="menu" (click)="menu($event)">
         <app-icon name="more" [size]="16" />@if (wide()) { <span>Beheer</span> }</button>
-      </div>
     </article>
   `,
 })

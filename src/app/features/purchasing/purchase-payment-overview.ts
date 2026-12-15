@@ -65,9 +65,6 @@ export type { PurchasePaymentAction } from './purchase-payment-ledger';
                 <button class="ios-capsule ios-capsule--tinted" type="button" (click)="save.emit()">Opslaan</button></div>
             }
 
-            <button type="button" class="po-jump" [disabled]="busy() || !ready()" (click)="linkBank.emit()">
-              <app-icon name="split" [size]="17" />Koppelen of splitsen<span>Banktransactie</span><app-icon name="chevron-right" [size]="14" />
-            </button>
             @let sum = book.summary;
             <section class="ios-card pp-summary" aria-label="Samenvatting">
               @if (sum.headline.kind === 'done') {
@@ -211,7 +208,9 @@ export type { PurchasePaymentAction } from './purchase-payment-ledger';
                   @if (transactions().length > 4 && !showAllTx()) {
                     <button class="ios-cell ios-cell--action" type="button" (click)="showAllTx.set(true)">Toon alle {{ transactions().length }} transacties</button>
                   }
-
+                  @if (mode() === 'edit') {
+                    <button class="ios-cell ios-cell--action" type="button" [disabled]="busy()" (click)="linkBank.emit()">Transactie koppelen…</button>
+                  }
                 </div>
               </section>
             }
@@ -253,7 +252,14 @@ export type { PurchasePaymentAction } from './purchase-payment-ledger';
               }
             </section>
 
-
+            <div class="ios-group pp-costs">
+              <!-- What the container cost, in two lines; its Verschil and where it sits are on Kosten, where the Nacalculatie opens. -->
+              <button class="ios-cell" type="button" (click)="openCosts.emit()">
+                <span class="ios-cell__body"><span class="ios-cell__title">Nacalculatie</span>@if (nacalc(); as n) { <span class="ios-cell__sub">{{ n.label }} {{ n.forecastEur | eur }}</span> }</span>
+                @if (nacalc(); as n) { <span class="ios-cell__trail"><span class="ios-cell__meta" [class]="pillTone(n.pill.tone)">{{ n.pill.label }}</span></span> }
+                <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+              </button>
+            </div>
           </div>
         }
       }
@@ -398,6 +404,8 @@ export class PurchasePaymentOverview {
   readonly dirty = input(false);
   readonly planLabel = input('');
   readonly supplierName = input('');
+  /** The Nacalculatie in four lines, for the live sub of the closing cell. */
+  readonly nacalc = input<PurchaseNacalcSummary | null>(null);
   /** The server knows invoices and payments in parts (paymentRoundOnServer); false hides every new action. */
   readonly roundOnServer = input(false);
   /** '{account label} · {dd/MM}' of a bank line the host has loaded; null shows plain 'op de bank'. */
@@ -424,6 +432,7 @@ export class PurchasePaymentOverview {
   readonly remove = output<PurchasePayment>();
   readonly save = output<void>();
   readonly refresh = output<void>();
+  readonly openCosts = output<void>();
   /** Read view: 'Bewerken' on a payment's detail opens the editor on Betalingen. */
   readonly openEditor = output<void>();
   /** Tegoed leverancier (editor): note one, or act on an existing one. */
@@ -440,7 +449,7 @@ export class PurchasePaymentOverview {
   readonly showAllTx = signal(false);
   readonly shownTransactions = computed(() => this.showAllTx() ? this.transactions() : this.transactions().slice(0, 4));
   /** The '+' menu: 'Transactie koppelen…' first, then a payment to each payee. */
-  readonly menuItems = computed<ContextMenuItem[]>(() => [{ id: 'BANK', label: 'Koppelen of splitsen', iconName: 'split' }, ...this.payeeItems()]);
+  readonly menuItems = computed<ContextMenuItem[]>(() => [{ id: 'BANK', label: 'Transactie koppelen…', iconName: 'bank' }, ...this.payeeItems()]);
   readonly formatEur = formatEur;
 
   readonly openPayee = signal<PayeeLedger['payee'] | null>(null);

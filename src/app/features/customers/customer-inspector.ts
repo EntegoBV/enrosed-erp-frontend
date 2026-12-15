@@ -1,5 +1,3 @@
-import { RouterLink } from '@angular/router';
-import { NumPipe } from '../../shared/pipes';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { countryName } from '../../core/api/geo';
 import { Customer } from '../../core/api/models';
@@ -10,7 +8,7 @@ import { crmStatusLabel, customerSince } from './customer-form';
 @Component({
   selector: 'app-customer-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CustomerPicker, RouterLink, NumPipe],
+  imports: [Icon, CustomerPicker],
   styleUrl: './customer-inspector.scss',
   template: `
     @let account = customer();
@@ -36,15 +34,6 @@ import { crmStatusLabel, customerSince } from './customer-form';
         </div>
       }
 
-      @if (account.partner && account.id) {
-        <section class="cl-agreement" aria-label="Standaard partnerafspraak">
-          <h3>Partner · nieuwe containers</h3>
-          <div><span>Partner financiert vooraf</span><b>{{ (account.partnerCostPct ?? 100) | num }}%</b></div>
-          <div><span>Resultaat voor ENROSED</span><b>{{ (account.partnerSharePct ?? 50) | num }}%</b></div>
-          <a routerLink="/purchasing" [queryParams]="{ partnerId: account.id }" [info]="{ partnerId: account.id, name: account.company }"
-             (click)="containers.emit()">Containers van deze partner <app-icon name="chevron-right" [size]="15" /></a>
-        </section>
-      }
       <dl>
         <div><dt>E-mail</dt><dd>
           @if (account.email) { <a [href]="'mailto:' + account.email">{{ account.email }}</a> }
@@ -80,7 +69,6 @@ export class CustomerInspector {
   readonly picked = output<number>();
   readonly showEdit = input(true);
   readonly edit = output<void>();
-  readonly containers = output<void>();
   readonly crmStatusLabel = crmStatusLabel;
   readonly since = computed(() => customerSince(this.customer().createdAt));
   readonly country = computed(() => countryName(this.customer().countryCode));

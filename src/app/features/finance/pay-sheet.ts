@@ -30,30 +30,8 @@ type PaidChoice = 'today' | 'yesterday' | 'cost' | 'other';
       <div body class="fin-sheet">
         @if (!single()) { <p class="fin-hint">Bestaande banktransacties koppel je per kost. Open daarvoor de betaling bij die kost.</p> }
         @if (single()) {
-          <div class="pay-overview">
-            <b>{{ single()!.description }}</b>
-            @if (existingPayment(); as payment) {
-              <span>Genoteerd op {{ dayMonthYear(payment.paidOn) }}</span><strong>{{ payment.amountEur | eur }}</strong>
-            } @else {
-              <span>{{ partial() ? 'Nog open' : 'Totaal incl. btw' }}</span><strong>{{ open() | eur }}</strong>
-            }
-          </div>
+          @if (existingPayment(); as payment) { <p class="fin-sheet__lead">{{ single()!.description }} · {{ payment.amountEur | eur }} betaald op {{ dayMonthYear(payment.paidOn) }}</p> }
           <app-bank-transaction-picker [direction]="total() < 0 ? 'INCOMING' : 'OUTGOING'" [amount]="abs(existingPayment()?.amountEur ?? amount())" [selected]="selectedBank()" [disabled]="state.saving() || !!state.bankCostLinkPending()" (selectedChange)="selectedBank.set($event)" />
-        }
-        @if (selectedBank(); as line) {
-          <div class="cost-comparison" [class.mismatch]="!!existingPayment() && !exactBank() || !existingPayment() && remainder() < 0">
-            <span>Bank <b>{{ -line.amountEur | eur }}</b></span>
-            @if (existingPayment()) {
-              <span>Verschil <b>{{ difference() | eur }}</b></span>
-            } @else {
-              <span>{{ remainder() < 0 ? 'Te veel betaald' : 'Nog open na koppeling' }} <b>{{ abs(remainder()) | eur }}</b></span>
-            }
-          </div>
-          @if (existingPayment()) {
-            <p class="fin-hint" [class.fin-hint--warn]="!exactBank()">
-              {{ exactBank() ? 'De bestaande betaling wordt gekoppeld. Er komt geen nieuwe betaling bij.' : 'Kies een transactie die maximaal € 0,02 verschilt van de genoteerde betaling.' }}
-            </p>
-          }
         }
         @if (state.bankCostLinkError()) { <p class="fin-hint fin-hint--warn" role="alert">{{ state.bankCostLinkError() }}</p> }
         @if (state.bankCostLinkPending()) {
@@ -62,10 +40,10 @@ type PaidChoice = 'today' | 'yesterday' | 'cost' | 'other';
         }
         @if (!selectedBank() && !existingPayment()) {
         @if (single(); as cost) {
-          <p class="pay-day-title">Of noteer de betaling handmatig</p>
+          <p class="fin-sheet__lead">{{ cost.description }} · @if (partial()) { nog {{ open() | eur }} open van {{ total() | eur }} } @else { {{ total() | eur }} incl. btw }</p>
           <label class="fin-amount fin-field--wide">
             <span class="fin-sr">Bedrag</span><i aria-hidden="true">€</i>
-            <input type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" aria-label="Bedrag" [value]="typedAmount()" (input)="typed($any($event.target).value)" />
+            <input type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" aria-label="Bedrag" [value]="initialAmount" (input)="typed($any($event.target).value)" />
           </label>
           @if (amountHint(); as hint) { <p class="fin-hint" style="text-align:center">{{ hint }}</p> }
         } @else {
@@ -99,10 +77,7 @@ export class PaySheet {
   readonly choice = signal<PaidChoice>('today');
   readonly otherDay = signal(this.state.today());
   /** The field starts on the remainder and is not rebound while typing. */
-  readonly typedAmount = signal(String(Math.abs(this.open())));
-  readonly exactBank = computed(() => !this.existingPayment() || !!this.selectedBank() && bankAmountsMatch(this.existingPayment()!.amountEur, -this.selectedBank()!.amountEur));
-  readonly difference = computed(() => (Math.round(-(this.selectedBank()?.amountEur ?? 0) * 100) - Math.round((this.existingPayment()?.amountEur ?? 0) * 100)) / 100);
-  readonly remainder = computed(() => (Math.abs(Math.round(this.open() * 100)) - Math.abs(Math.round((this.selectedBank()?.amountEur ?? 0) * 100))) / 100);
+  readonly initialAmount = Math.abs(this.open());
   readonly amount = signal(this.open());
   /** A link still pending for this one cost starts on its transaction; a selection (no single cost) or nothing pending starts empty. */
   readonly selectedBank = signal<BankStatementLine | null>(this.pendingLine());
@@ -158,12 +133,11 @@ export class PaySheet {
       default: return '';
     }
   });
-  readonly canSave = computed(() => this.selectedBank() ? !this.state.busy() && !this.state.saving() && this.exactBank() : !this.existingPayment() && !!this.paidOn() && !this.state.busy() && !this.state.saving() && this.amountState() !== 'none');
+  readonly canSave = computed(() => this.selectedBank() ? !this.state.busy() && !this.state.saving() && (!this.existingPayment() || bankAmountsMatch(this.existingPayment()!.amountEur, -this.selectedBank()!.amountEur)) : !this.existingPayment() && !!this.paidOn() && !this.state.busy() && !this.state.saving() && this.amountState() !== 'none');
 
   readonly abs = Math.abs;
 
   typed(value: string): void {
-    this.typedAmount.set(value);
     const amount = Number(value);
     this.amount.set(Number.isFinite(amount) && amount > 0 ? Math.sign(this.total()) * Math.round(amount * 100) / 100 : 0);
   }

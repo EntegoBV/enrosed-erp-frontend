@@ -281,12 +281,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                       </div>
                       <div class="sl-members" role="rowgroup" [id]="entry.key + '-invoices'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
                         @if (groupOpen(entry.key)) {
-                          <div class="order-shortcuts" role="row"><div role="cell">
-                          <a [routerLink]="['/purchasing', entry.purchaseOrderId]" [queryParams]="{tab: 'partner'}">Afspraak en termijnen <app-icon name="chevron-right" [size]="14" /></a>
-                          <a [routerLink]="['/purchasing', entry.purchaseOrderId]" [queryParams]="{tab: 'partner', partnerView: 'receipts'}">Ontvangsten <app-icon name="chevron-right" [size]="14" /></a>
-                          <a [routerLink]="['/purchasing', entry.purchaseOrderId]" [queryParams]="{tab: 'partner', partnerView: 'settlement'}">Afrekening <app-icon name="chevron-right" [size]="14" /></a>
-                        </div></div>
-                        @for (row of entry.rows; track row.order.id) {
+                          @for (row of entry.rows; track row.order.id) {
                             <ng-container *ngTemplateOutlet="deskRow; context: { $implicit: row, nested: true }" />
                           }
                         }
@@ -445,12 +440,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                         </button>
                         <div class="sl-pmembers" role="group" [id]="entry.key + '-invoices'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
                           @if (groupOpen(entry.key)) {
-                            <div class="order-shortcuts">
-                          <a [routerLink]="['/purchasing', entry.purchaseOrderId]" [queryParams]="{tab: 'partner'}">Afspraak en termijnen <app-icon name="chevron-right" [size]="14" /></a>
-                          <a [routerLink]="['/purchasing', entry.purchaseOrderId]" [queryParams]="{tab: 'partner', partnerView: 'receipts'}">Ontvangsten <app-icon name="chevron-right" [size]="14" /></a>
-                          <a [routerLink]="['/purchasing', entry.purchaseOrderId]" [queryParams]="{tab: 'partner', partnerView: 'settlement'}">Afrekening <app-icon name="chevron-right" [size]="14" /></a>
-                        </div>
-                        @for (row of entry.rows; track row.order.id) {
+                            @for (row of entry.rows; track row.order.id) {
                               <ng-container *ngTemplateOutlet="phoneRow; context: { $implicit: row, nested: true }" />
                             }
                           }
@@ -524,10 +514,9 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
         </div>
       } @else if (docTab() === 'PARTNER') {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
-          <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">Nog geen partnerdocumenten</h2>
-          <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">Hier verschijnen de facturen en afrekeningen. Je beheert de afspraak bij de inkooporder.</p>
-          <a [class]="desktop.active() ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--tinted'" routerLink="/purchasing" [queryParams]="{ partners: 1 }">Partnercontainers bekijken</a>
-          <a class="wk-link" routerLink="/purchasing">Alle inkooporders</a>
+          <h2 [class]="desktop.active() ? 'wk-empty__title' : 'ios-empty__title'">Nog geen partnercontainers</h2>
+          <p [class]="desktop.active() ? 'wk-empty__text' : 'ios-empty__text'">Partnerdocumenten maak je vanuit de betreffende inkoopcontainer.</p>
+          <a [class]="desktop.active() ? 'wk-btn wk-btn--primary' : 'ios-capsule ios-capsule--tinted'" routerLink="/purchasing">Naar de inkoopcontainers</a>
         </div>
       } @else {
         <div [class]="desktop.active() ? 'wk-empty' : 'ios-empty'">
@@ -722,11 +711,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
     </ng-template>
 
     @if (docTab() === 'PARTNER') {
-      @if (sideBySide()) {
-        <button class="fab" type="button" aria-label="Container kiezen" title="Container kiezen" (click)="startNew()"><app-icon name="purchase" [size]="22" /></button>
-      } @else {
-        <button class="fab fab--text" type="button" (click)="startNew()">Container kiezen</button>
-      }
+      <button class="fab fab--text" type="button" (click)="startNew()">Container kiezen</button>
     } @else {
       <app-quick-add [place]="docTab() === 'FACTUUR' ? 'invoices' : 'sales'" (create)="startNew()" />
     }
@@ -1004,7 +989,6 @@ export class SalesList {
         { label: 'Totaal excl. btw', value: (this.creditNoteRow(row) ? '− ' : '') + total },
         ...(paymentDetails.length ? [{ label: 'Betaling', value: paymentDetails.join(' · ') }] : []),
       ],
-      shortcuts: row.order.partnerPurchaseOrderId ? [{ label: 'Partnerafspraak', path: ['/purchasing', row.order.partnerPurchaseOrderId], query: { tab: 'partner' } }] : [],
       attention: this.rowAttention(row),
     };
   }

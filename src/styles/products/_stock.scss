@@ -48,6 +48,7 @@ app-stock-page .skp-onway-failed .ios-capsule::after { content: ''; position: ab
 app-stock-page .skp-batches-link { margin: 4px var(--ios-inset, 16px) 18px; text-align: center; }
 app-stock-page .skp-batches-link .linklike { font-size: 13px; }
 
+app-stock-page .sk-kind { margin-bottom: 12px; }
 app-stock-page .sk-subbar { gap: 8px; }
 app-stock-page .sk-subbar .wk-chip { flex: none; }
 app-stock-page .sk-subbar__end { display: flex; align-items: center; gap: 12px; }
@@ -142,7 +143,7 @@ app-stock-page .sheet--ios .sk-book { padding: 0 16px; }
 /* ---- phone ---- */
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   app-stock-page .content.skp { padding-left: 0; padding-right: 0; }
-  app-stock-page .skp-seg { padding: 0 var(--ios-inset) 10px; }
+  app-stock-page .skp-seg, app-stock-page .sk-kind { margin: 0; padding: 0 var(--ios-inset) 10px; }
   app-stock-page .skp-search { padding: 0 var(--ios-inset) 6px; }
   app-stock-page .skp-editbar { margin: 0 var(--ios-inset) 14px; }
 }

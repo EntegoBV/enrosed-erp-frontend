@@ -7,7 +7,7 @@ import { CompanyCost, VatRegime } from '../../core/api/models';
 import { AiFillNoteBanner, type AiFillNote } from '../../shared/ai-fill-note';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
-import { bankAmountsMatch, bankTransactionDay } from '../../shared/bank-transaction-options';
+import { bankTransactionDay } from '../../shared/bank-transaction-options';
 import { DateField } from '../../shared/date-field';
 import { formatBytes } from '../../shared/format-bytes';
 import { Icon } from '../../shared/icon';
@@ -20,9 +20,9 @@ import type { AmountKind } from './cost-amount';
 import { categoryChoices } from './cost-categories';
 import { FAIR_REGIME_QUESTION, isFairCategory } from './cost-countries';
 import { paymentTotals } from './cost-payments';
-import { CostRegimeFields, NO_VAT_REGIMES, countryProblem, depreciationYearsFor, partyRegimeOf, regimePrefill, regimeProblem } from './cost-regime-fields';
+import { CostRegimeFields, NO_VAT_REGIMES, depreciationYearsFor, partyRegimeOf, regimePrefill, regimeProblem } from './cost-regime-fields';
 import type { RegimeFields } from './cost-regime-fields';
-import { REVERSE_CHARGE, cashTotalOf, kindOf as costKindOf, suggestInvestment, vatOf } from './finance-metrics';
+import { REVERSE_CHARGE, cashTotalOf, suggestInvestment, vatOf } from './finance-metrics';
 import { blankCost } from './finance-sections';
 import { FinanceState, PartyPrefill, formatEuro } from './finance-state';
 import { PartyField } from './party-field';
@@ -41,6 +41,8 @@ type AmountMode = 'excl' | 'incl';
 /** The regimes with an invoice behind them: the date field reads 'Factuurdatum'. */
 const INVOICE_REGIMES = new Set(['BE', 'EU_GOODS', 'EU_SERVICES', 'NON_EU_SERVICES', 'FOREIGN_VAT', 'EXEMPT']);
 /** Owner rule 2026-12-10: a new cost books only with its invoice, or as a receipt without one chosen by hand. */
+const NEEDS_DOCUMENT = 'Voeg de factuur toe of kies ‘Bonnetje zonder factuur’';
+const CONFIRM_NO_INVOICE = 'Voeg de factuur toe of tik Klopt bij ‘Bonnetje zonder factuur’';
 const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountInclEur as number) && (cost.amountInclEur as number) !== 0 ? cost.amountInclEur as number : 0);
 
 /** The cost form: book one, correct one, settle one. The amount comes first. */
@@ -50,7 +52,7 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
   imports: [FormsModule, RouterLink, Sheet, DateField, EurPipe, DateNlPipe, Icon, VatChoice, Segmented, PartyField, CostRegimeFields, BankTransactionPicker, AiFillNoteBanner, MailInvoiceCard],
   template: `
     <app-sheet variant="ios" [title]="draft().id ? 'Kost bewerken' : 'Kost boeken'" [wide]="true" (closed)="close()">
-      <div body class="fin-sheet fin-form guided-cost">
+      <div body class="fin-sheet fin-form">
         @if (sheetReading() || aiNote() || aiFailed()) { <app-ai-fill-note class="fin-field--wide" [note]="aiNote()" [reading]="sheetReading()" [failed]="aiFailed()" /> }
         @if (bankCreatePending()) {
           @if (state.costBankCreateConflict(); as conflict) {
@@ -59,33 +61,23 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
         }
         <fieldset [disabled]="bankCreatePending()" style="display:contents" aria-label="Kostgegevens">
         @if (bankOrigin(); as bank) {
-          <section class="cost-origin fin-field--wide" aria-label="Banktransactie">
-            <div class="cost-bank-line"><app-icon name="bank" [size]="18" /><b>{{ state.accountLabel(bank.account) }}</b><strong>{{ bank.amountEur | eur }}</strong></div>
-            <p>Controleer de factuurdatum, het nummer en de btw op je factuur of bon.</p>
-            <div class="cost-nav" role="group" aria-label="Onderdelen van deze kost">
-              <button type="button" [class.done]="!!amount() && !regimeProblem() && !bankMismatch()" (click)="jumpTo('tax')">
-                <span>@if (amount() && !regimeProblem() && !bankMismatch()) { <app-icon name="tick" [size]="14" /> } @else { 1 }</span>Bedrag en btw
-              </button>
-              <button type="button" [class.done]="basics() && !dueProblem()" (click)="jumpTo('description')">
-                <span>@if (basics() && !dueProblem()) { <app-icon name="tick" [size]="14" /> } @else { 2 }</span>Gegevens
-              </button>
-              <button type="button" [class.done]="!documentMissing()" (click)="jumpTo('doc')">
-                <span>@if (!documentMissing()) { <app-icon name="tick" [size]="14" /> } @else { 3 }</span>Bewijsstuk
-              </button>
-            </div>
-          </section>
+          @if (aiNote()) {
+            <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}.</p>
+          } @else {
+            <p class="fin-hint fin-field--wide">Nieuwe kost bij {{ bank.amountEur | eur }} op {{ state.accountLabel(bank.account) }}. Datum en mededeling zijn overgenomen van de bank: controleer de factuurdatum en het factuurnummer. Kies de btw-regeling en het percentage volgens je factuur of bon.</p>
+          }
         }
         @if (pendingNote(); as note) { <p class="fin-hint fin-field--wide">{{ note }}</p> }
         @if (draft().recurringCostId) {
           <p class="fin-hint fin-field--wide">Automatisch geboekt als vaste kost. Deze boeking mag je hier corrigeren; pas de vaste kost zelf aan om de volgende periodes te veranderen.</p>
         }
         @if (sourceLoading()) { <p class="fin-hint fin-field--wide" role="status">Bron van deze factuur controleren…</p> }
-        @if (sourceError()) { <p data-cost="source" class="fin-error fin-field--wide" role="alert">{{ sourceError() }} <button class="fin-inline-btn" type="button" (click)="loadSource()">Opnieuw proberen</button></p> }
+        @if (sourceError()) { <p class="fin-error fin-field--wide" role="alert">{{ sourceError() }} <button class="fin-inline-btn" type="button" (click)="loadSource()">Opnieuw proberen</button></p> }
         @if (source(); as original) { <p class="fin-hint fin-field--wide">Overgenomen uit Odoo · {{ original.snapshot.document.moveType === 'in_refund' ? 'Creditnota leverancier' : 'Leveranciersfactuur' }}. De oorspronkelijke factuurgegevens en bedragen blijven behouden. Btw op document: {{ original.snapshot.vatEur | eur }}; totaal: {{ original.snapshot.totalEur | eur }}.</p> }
         @if (!sourceLocked()) { <div class="fin-amount-mode fin-field--wide">
           <app-segmented [variant]="state.desk() ? 'desk' : 'ios'" label="Bedrag" [options]="modes()" [value]="mode()" (changed)="setMode($any($event))" />
         </div> }
-        <label class="fin-amount fin-field--wide" data-cost="amount">
+        <label class="fin-amount fin-field--wide">
           <span class="fin-sr">{{ amountLabel() }}</span><i aria-hidden="true">€</i>
           <input type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" [attr.data-initial-focus]="draft().id ? null : ''" [class.is-ai]="ai('amountExclEur') || ai('amountInclEur')"
                  [readOnly]="sourceLocked()" [ngModel]="amount() || null" (ngModelChange)="setAmount(+($event || 0))" />
@@ -95,32 +87,34 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
           <div class="fin-amount-mode fin-field--wide"><button class="fin-choice__chip" type="button" (click)="bookAsInvestment()">Boven € 250 excl.: als investering boeken?</button></div>
         }
         <div class="fin-group" [class.ios-group]="!state.desk()">
-          <details app-cost-regime-fields data-cost="regime" class="fin-disclosure fin-field--wide" [bankEntry]="!!bankOrigin()" [class.is-ai]="ai('vatRegime')" [(open)]="regimeOpen" [value]="regimeValue()" [category]="draft().category" [amountExclEur]="draft().amountExclEur"
-                   [countries]="state.countryChoices()" [date]="draft().date" [note]="derivedHint()" (changed)="applyRegime($event)"></details>
-          @if (vatShown() && (regime() || !bankOrigin()) && (!sourceLocked() || reverseCharge())) {
-            <div class="fin-field fin-field--wide fin-field--stack vat-rates" data-cost="rate"><span>Btw-percentage</span>
-              <app-vat-choice [class.is-ai]="ai('vatPct')" [value]="draft().vatPct" (changed)="setVat($event)" />
+          @if (vatShown() && (!sourceLocked() || reverseCharge())) {
+            <div class="fin-field fin-field--wide fin-field--stack"><span>Btw</span>
+              @if (bankOrigin()) {
+                <input class="input" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="Kies het percentage" aria-label="Btw-percentage volgens factuur" [class.is-ai]="ai('vatPct')"
+                  [ngModel]="draft().vatPct" (ngModelChange)="setVat($event === null || $event === '' ? null : +$event)" />
+              } @else { <app-vat-choice [class.is-ai]="ai('vatPct')" [value]="draft().vatPct" (changed)="setVat($event)" /> }
               <span class="fin-hint">
-                @if (bankOrigin() && draft().vatPct == null) { Kies het percentage op je factuur. Ook 0% kies je zelf. }
+                @if (bankOrigin() && draft().vatPct == null) { Het bankbedrag bevat geen btw-informatie. Neem het percentage over van je factuur. }
                 @else if (reverseCharge()) { btw verlegd {{ draft().vatPct ?? 0 }} % · <b>{{ vatOf(draft()) | eur }}</b> · niet aan de leverancier, wel in de aangifte }
                 @else if (foreignVat()) { Buitenlandse btw <b>{{ vatOf(draft()) | eur }}</b> · niet aftrekbaar · telt als kost }
-                @else if (mode() === 'incl') { Excl. btw <b>{{ draft().amountExclEur | eur }}</b> · btw <b>{{ vatOf(draft()) | eur }}</b> }
-                @else { Incl. btw <b>{{ cashTotalOf(draft()) | eur }}</b> }
+                @else if (mode() === 'incl') { Excl. btw: <b>{{ draft().amountExclEur | eur }}</b> · btw <b>{{ vatOf(draft()) | eur }}</b> }
+                @else { Incl. btw: <b>{{ cashTotalOf(draft()) | eur }}</b> }
               </span></div>
           }
-
+          <details app-cost-regime-fields class="fin-disclosure fin-field--wide" [class.is-ai]="ai('vatRegime')" [(open)]="regimeOpen" [value]="regimeValue()" [category]="draft().category" [amountExclEur]="draft().amountExclEur"
+                   [countries]="state.countryChoices()" [date]="draft().date" [note]="derivedHint()" (changed)="applyRegime($event)"></details>
         </div>
         <div class="fin-group" [class.ios-group]="!state.desk()">
-          <label data-cost="description" class="fin-field fin-field--wide"><span class="req">Omschrijving</span>
+          <label class="fin-field fin-field--wide"><span class="req">Omschrijving</span>
             <input class="input" placeholder="bijv. Standhuur TICA oktober" [class.is-ai]="ai('description')" [ngModel]="draft().description" (ngModelChange)="patch({ description: $event })" /></label>
-          <div data-cost="date" class="fin-field"><span class="req">{{ dateLabel() }}</span>
+          <div class="fin-field"><span class="req">{{ dateLabel() }}</span>
             @if (sourceLocked()) { <span>{{ draft().date | dateNl }}</span> } @else { <app-date-field fieldId="k-date" [class.is-ai]="ai('date')" [value]="draft().date" (valueChange)="patch({ date: $event })" /> }</div>
           @if (state.cashRound()) {
-            <div data-cost="due" class="fin-field"><span>Vervalt op</span><app-date-field fieldId="k-due" [class.is-ai]="ai('dueDate')" [value]="draft().dueDate ?? ''" (valueChange)="patch({ dueDate: $event || null }); state.costDueError.set('')" />
+            <div class="fin-field"><span>Vervalt op</span><app-date-field fieldId="k-due" [class.is-ai]="ai('dueDate')" [value]="draft().dueDate ?? ''" (valueChange)="patch({ dueDate: $event || null }); state.costDueError.set('')" />
               <small class="fin-hint">Leeg = de kostdatum telt in de kaslijn</small>
               @if (dueProblem() || state.costDueError(); as problem) { <small class="fin-error" role="alert">{{ problem }}</small> }</div>
           }
-          <label data-cost="category" class="fin-field"><span class="req">Categorie</span>
+          <label class="fin-field"><span class="req">Categorie</span>
             <select class="select" [class.is-ai]="ai('category')" [ngModel]="categoryChoice()" (ngModelChange)="pickCategory($event)">
               @for (category of categories(); track category.code) { <option [value]="category.code">{{ category.label }}</option> }
               <option value="__other__">Eigen categorie…</option>
@@ -183,14 +177,8 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
             }
           }
           @if (becomingPaid()) {
-            <div data-cost="bank" class="fin-field fin-field--wide"><app-bank-transaction-picker [direction]="cashTotalOf(draft()) < 0 ? 'INCOMING' : 'OUTGOING'" [amount]="abs(cashTotalOf(draft()))" [selected]="selectedBank()" [disabled]="state.saving()" (selectedChange)="chooseBank($event)" /></div>
-            @if (selectedBank(); as line) {
-              <div class="cost-comparison fin-field--wide" [class.mismatch]="bankMismatch()">
-                <span>Bank <b>{{ -line.amountEur | eur }}</b></span><span>Factuurtotaal <b>{{ cashTotalOf(draft()) | eur }}</b></span>
-                <span>Verschil <b>{{ -line.amountEur - cashTotalOf(draft()) | eur }}</b></span>
-              </div>
-              @if (bankMismatch()) { <p class="fin-hint fin-hint--warn fin-field--wide">Maximaal € 0,02 verschil. Voor een deelbetaling gebruik je Betaling noteren.</p> }
-            }
+            <div class="fin-field fin-field--wide"><app-bank-transaction-picker [direction]="cashTotalOf(draft()) < 0 ? 'INCOMING' : 'OUTGOING'" [amount]="abs(cashTotalOf(draft()))" [selected]="selectedBank()" [disabled]="state.saving()" (selectedChange)="chooseBank($event)" /></div>
+            @if (selectedBank()) { <p class="fin-hint fin-field--wide">Datum en rekening komen van de bank. Het totaal inclusief btw mag maximaal € 0,02 afwijken. Het factuurbedrag blijft behouden.</p> }
           }
         </div>
         <div class="fin-group" [class.ios-group]="!state.desk()">
@@ -199,7 +187,7 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
         </div>
 
         <div class="fin-group" [class.ios-group]="!state.desk()">
-          <div data-cost="doc" tabindex="-1" class="fin-field fin-field--wide fin-field--stack fin-docs" (dragover)="dragOver($event)" (dragleave)="dropping.set(false)" (drop)="drop($event)">
+          <div class="fin-field fin-field--wide fin-field--stack fin-docs" (dragover)="dragOver($event)" (dragleave)="dropping.set(false)" (drop)="drop($event)">
             <span class="fin-docs__head">Factuur of bon
               @if (draft().id) { <a class="wk-link" routerLink="/files" [queryParams]="{ view: 'cost', doel: draft().id }" (click)="close()">In Documenten &amp; media ›</a> }</span>
             @for (asset of attached(); track asset.id) {
@@ -241,14 +229,11 @@ const storedIncl = (cost: CompanyCost): number => (Number.isFinite(cost.amountIn
       </div>
       <div foot style="display:contents">
         @if (draft().id && state.desk()) { <button class="btn btn--danger" type="button" [disabled]="state.saving()" (click)="state.deleteCost(draft())">Verwijderen</button> }
-        @if (!bankCreatePending() && nextCheck(); as check) {
-          <div class="cost-suggestion">
-            <button type="button" class="cost-next" (click)="jumpTo(check.field)"><span>{{ check.message }}</span><app-icon name="chevron-right" [size]="15" /></button>
-            @if (check.field === 'doc' && mailWords().length) { <button class="wk-link" type="button" (click)="searchMail()">Zoek in mail</button> }
-          </div>
-        }
+        @if (documentMissing()) {
+          <span class="fin-foot-note">{{ documentNote() }}@if (mailWords().length) { · <button class="wk-link" type="button" (click)="searchMail()">Zoek in mail</button> }</span>
+        } @else if (regimeProblem(); as problem) { <span class="fin-foot-note">{{ problem }}</span> }
         <span class="spacer"></span>
-        <button class="btn btn--primary" type="button" [disabled]="state.saving() || !canSave() || (bankCreatePending() && !!state.costBankCreateConflict())" (click)="save()">{{ state.saving() ? 'Bezig…' : bankCreatePending() ? 'Registratie bevestigen' : draft().id ? 'Bewaar' : becomingPaid() && selectedBank() ? 'Boeken en koppelen' : 'Boeken' }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="state.saving() || !basics() || !!regimeProblem() || !!dueProblem() || documentMissing() || (bankCreatePending() && !!state.costBankCreateConflict())" (click)="save()">{{ state.saving() ? 'Bezig…' : bankCreatePending() ? 'Registratie bevestigen' : draft().id ? 'Bewaar' : 'Boeken' }}</button>
       </div>
     </app-sheet>
   `,
@@ -327,6 +312,7 @@ export class CostSheet {
   private readonly needsDocument = computed(() => !this.draft().id && !this.state.costStatementDocument() && !this.bankCreatePending()
     && !this.pending().length && !this.attached().length && !this.state.costCarriedDocuments().length);
   readonly documentMissing = computed(() => this.needsDocument() && !(this.draft().vatRegime === 'NO_INVOICE' && this.noInvoiceHand()));
+  readonly documentNote = computed(() => (this.draft().vatRegime === 'NO_INVOICE' ? CONFIRM_NO_INVOICE : NEEDS_DOCUMENT));
   /** A "Bonnetje zonder factuur" that did not come from his hand reads unconfirmed, so its Klopt is his choice. */
   readonly regimeValue = computed(() => {
     const draft = this.draft();
@@ -426,45 +412,7 @@ export class CostSheet {
     const draft = this.draft();
     return this.state.cashRound() && draft.dueDate && draft.date && draft.dueDate < draft.date ? 'De vervaldag ligt vóór de kostdatum' : null;
   });
-  readonly bankMismatch = computed(() => {
-    const bank = this.becomingPaid() ? this.selectedBank() : null;
-    return !!bank && !bankAmountsMatch(-bank.amountEur, cashTotalOf(this.draft()));
-  });
-
-  // One actionable explanation, in the order the fields appear. The rules
-  // themselves are shared with save and with the bank amount check.
-  readonly nextCheck = computed(() => {
-    const draft = this.draft();
-    if (this.sourceError()) return { field: 'source', message: 'Controleer de factuurbron' };
-    if (this.amount() <= 0 && !(this.source() && this.amount() < 0)) return { field: 'amount', message: 'Vul het bedrag in' };
-    const problem = this.regimeProblem();
-    if (problem) {
-      const rate = !!draft.vatRegime && this.vatShown() && (draft.vatPct == null || draft.vatPct < 0 || draft.vatPct > 100 || (this.reverseCharge() && !draft.vatPct));
-      const country = countryProblem(draft.vatRegime, draft.supplierCountry, costKindOf(draft) === 'GOODS');
-      return { field: country ? 'country' : rate && draft.vatRegimeConfirmed ? 'rate' : 'regime', message: problem };
-    }
-    if (!draft.description?.trim()) return { field: 'description', message: 'Vul de omschrijving in' };
-    if (!draft.date) return { field: 'date', message: 'Kies een datum' };
-    if (this.dueProblem()) return { field: 'due', message: this.dueProblem()! };
-    if (!draft.category?.trim()) return { field: 'category', message: 'Kies een categorie' };
-    if (this.bankMismatch()) return { field: 'bank', message: 'Controleer het verschil met de bank' };
-    if (this.documentMissing()) return { field: draft.vatRegime === 'NO_INVOICE' ? 'regime' : 'doc', message: draft.vatRegime === 'NO_INVOICE' ? 'Bevestig het bonnetje' : 'Factuur of bon toevoegen' };
-    return null;
-  });
-
-  jumpTo(field: string): void {
-    if (field === 'tax') field = this.nextCheck()?.field === 'rate' ? 'rate' : 'regime';
-    if (field === 'regime' || field === 'country') this.regimeOpen.set(true);
-    afterNextRender(() => {
-      const box = this.host.nativeElement.querySelector<HTMLElement>('[data-cost="' + field + '"]');
-      if (!box) return;
-      const focus = field === 'doc' ? box : box.querySelector<HTMLElement>('input:not([type=file],[readonly]), select, button:enabled, [tabindex="0"]') ?? box;
-      focus.focus({ preventScroll: true });
-      box.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    }, { injector: this.injector });
-  }
-
-  readonly canSave = computed(() => !this.bankMismatch() && this.basics() && (this.amount() > 0 || (!!this.source() && this.amount() < 0)) && !this.sourceLoading() && !this.sourceError() && !this.regimeProblem()
+  readonly canSave = computed(() => this.basics() && (this.amount() > 0 || (!!this.source() && this.amount() < 0)) && !this.sourceLoading() && !this.sourceError() && !this.regimeProblem()
     && !this.dueProblem() && !this.documentMissing());
   readonly showError = computed(() => this.tried() && !(this.amount() > 0 || (!!this.source() && this.amount() < 0)));
 

@@ -220,7 +220,7 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
                 <div class="ios-swipe__row">
                   <!-- Two lines; no saldo (the day head and the detail have it) and no ⋯: the tap opens the detail, which holds every action. -->
                   <div class="fin-txrow" [class.is-flash]="state.flashLine() === row.id">
-                    <button class="fin-txrow__open" type="button" [attr.aria-current]="openLineId() === row.id ? 'true' : null" [disabled]="state.linking() !== null" (click)="openLine(row)" [attr.aria-label]="titleOf(row) + ', ' + statusLabel(row) + ': openen'">
+                    <button class="fin-txrow__open" type="button" (click)="openLine(row)" [attr.aria-label]="titleOf(row) + ', ' + statusLabel(row) + ': openen'">
                       <span class="fin-txrow__title">{{ titleOf(row) }}</span>
                       <strong class="fin-txrow__amount" [class.wk-amount--in]="row.amountEur > 0">{{ row.amountEur > 0 ? '+' : '−' }} {{ abs(row.amountEur) | eur }}</strong>
                       <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + phoneTone(row)">{{ statusLabel(row) }}</b> · {{ phoneSub(row) }}</span>
@@ -323,8 +323,7 @@ export class BankMovementPanel {
   readonly allocationMode = signal<'expense' | 'sales' | 'received'>('sales');
   readonly allocationStep = signal<'documents' | 'payments' | 'new'>('documents');
   readonly localSearch = signal('');
-  readonly localSuppliers = computed(() => new Map(this.state.suppliers()
-    .filter(supplier => supplier.id != null).map(supplier => [supplier.id!, supplier.name])));
+  readonly localSuppliers = signal<Map<number, string>>(new Map());
   readonly localPurchaseFiles = signal<PurchaseDocument[]>([]);
   readonly localPurchaseFilesLoading = signal(false);
   readonly localPurchaseFilesError = signal('');
@@ -610,11 +609,14 @@ export class BankMovementPanel {
     if (this.busy()) return;
     this.purchaseCurrency.set(currency); this.purchaseAmountInput.set(currency === 'EUR' ? amountInputText(Math.abs(this.selected()?.amountEur ?? 0)) : '');
   }
-  async loadLocalDocuments(force = true): Promise<void> {
+  async loadLocalDocuments(): Promise<void> {
     const bank = this.selected(); if (!bank || this.localLoading() || this.busy()) return;
     const version = this.allocationVersion; this.localLoading.set(true); this.localError.set('');
     try {
-      const failures = await this.state.prepareAllocation(force);
+      const sources = ['costs', 'orders', 'payments', 'containers', 'incoming', 'statements'] as const;
+      const [, suppliers] = await Promise.all([this.state.reload(sources), this.sourcing.suppliers()]);
+      if (version === this.allocationVersion) this.localSuppliers.set(new Map(suppliers.filter(supplier => supplier.id != null).map(supplier => [supplier.id!, supplier.name])));
+      const failures = this.state.sourceErrors(sources);
       if (failures.length && version === this.allocationVersion) this.localError.set(failures.join(' · '));
     }
     catch (failure) { if (version === this.allocationVersion) this.localError.set(messageOf(failure, 'Facturen en uitgaven laden mislukt. Probeer opnieuw.')); }
@@ -1185,10 +1187,6 @@ export class BankMovementPanel {
     return documents.length > 1 ? `${documents.length} gekoppelde documenten` : documents[0]?.label || 'Gekoppeld document bekijken';
   }
   /** A row opens its transaction (detail on the desk, sheet on the phone); it never jumps away. */
-  readonly openLineId = computed(() => {
-    const target = this.state.inspect();
-    return target?.kind === 'line' ? target.id : null;
-  });
   openLine(row: BankStatementLine): void {
     this.focusId.set(row.id);
     const anchor = this.compact() ? this.rowTop(row.id) : null;
@@ -1512,7 +1510,7 @@ export class BankMovementPanel {
     this.outgoingSearch.set(''); this.outgoingSelected.set([]); this.outgoingSurplus.set(null); this.outgoingForeignInput.set(''); this.outgoingFeeInput.set('');
     const version = ++this.allocationVersion;
     this.selected.set(row); this.choice.set(null); this.manualInvoice.set(0); this.matches.set([]); this.newBookingConfirmed.set(false); this.error.set(''); this.matchingLoading.set(true);
-    void this.loadLocalDocuments(false);
+    void this.loadLocalDocuments();
     try {
       const matches = await this.api.suggestions(row.id);
       if (version !== this.allocationVersion || this.selected()?.id !== row.id) return;

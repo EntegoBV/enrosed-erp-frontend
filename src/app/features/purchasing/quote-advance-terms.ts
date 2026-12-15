@@ -9,8 +9,10 @@ import { AdvanceScheduleDraft, cents, schedulePreset, scheduleRowAmounts } from 
   imports: [DateField, EurPipe],
   template: `
     <section class="quote-terms" aria-labelledby="quote-terms-title">
-      <header><h3 id="quote-terms-title">Voorschottermijnen</h3></header>
-      @if (locked()) { <p class="terms-note">Deze termijnen zijn al in gebruik. De bewaarde facturen worden opnieuw geopend; er komen geen dubbele facturen bij. Bekijk ze bij Partner op de inkooporder. Het nog niet gefactureerde deel kun je opnieuw verdelen bij Betalingen op de inkooporder › Voorschotfacturen › Termijnen aanpassen.</p> }
+      <header><span class="eyebrow">Per conceptfactuur</span><h3 id="quote-terms-title">Betaalafspraken</h3>
+        <p>Elke termijn is een voorschot. De slotfactuur volgt na de veiling, met verrekening van de voorschotten, de werkelijke kosten en het afgesproken aandeel in het resultaat.</p>
+      </header>
+      @if (locked()) { <p class="terms-note">Deze termijnen zijn al in gebruik. De bewaarde facturen worden opnieuw geopend; er komen geen dubbele facturen bij. Bekijk ze bij Betalingen op de inkooporder. Het nog niet gefactureerde deel kun je opnieuw verdelen bij Betalingen op de inkooporder › Voorschotfacturen › Termijnen aanpassen.</p> }
       @else {
         <div class="presets" role="group" aria-label="Betaalregeling kiezen">
           <button class="btn btn--sm" type="button" [disabled]="disabled()" (click)="preset('30_70')">30% / 70%</button>
@@ -31,12 +33,12 @@ import { AdvanceScheduleDraft, cents, schedulePreset, scheduleRowAmounts } from 
       }
       @if (unallocated() > 0) { <p class="terms-note">{{ unallocated() | eur }} van de bijdrage heeft nog geen betaalafspraak. Voeg hiervoor een termijn toe.</p> }
       @if (unallocated() < 0) { <p class="terms-error" role="alert">De voorschotten overschrijden de afgesproken bijdrage met {{ -unallocated() | eur }}.</p> }
-      <p class="terms-note">Percentages gelden voor de partnerbijdrage. De afrekening volgt na de veiling.</p>
+      <p class="terms-note">Percentages gelden voor de afgesproken bijdrage van de klant. Elke termijn krijgt direct een eigen conceptfactuur. Er komt geen extra factuur voor het volledige partnerbedrag bij. Uitgeven en versturen doe je later.</p>
     </section>
   `,
   styles: `
-    :host{display:block;min-width:0;container:quote-terms / inline-size}.quote-terms{display:grid;gap:14px;padding:18px;border:1px solid var(--rose-line);border-radius:14px;background:var(--rose-soft)}header h3{font-size:17px;margin:5px 0 8px}header p,.terms-note{font-size:13px;line-height:1.6;color:var(--ink-2);margin:0}.eyebrow{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--rose-dark)}.presets{display:flex;flex-wrap:wrap;gap:8px}.btn{min-height:44px}.term{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}.term-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}.term-head strong{font-size:16px}.term-head small{font-weight:400;font-size:11px;color:var(--muted)}label,.term-date{display:grid;gap:6px;font-size:12px;min-width:0}.term-name{grid-column:1/-1}.input,.select{min-width:0;min-height:44px;font-size:14px}.remove{align-self:end;justify-self:end;min-height:44px;font-size:12px}.terms-error{font-size:13px;color:var(--danger);margin:0}
-    @container quote-terms (max-width:490px){.quote-terms{padding:13px}.term{grid-template-columns:1fr}.term-name,.term-head{grid-column:auto}.input,.select{font-size:16px}.presets>.btn{flex:1 1 40%}.remove{justify-self:start}}
+    :host{display:block;min-width:0}.quote-terms{display:grid;gap:14px;padding:18px;border:1px solid var(--rose-line);border-radius:14px;background:var(--rose-soft)}header h3{font-size:17px;margin:5px 0 8px}header p,.terms-note{font-size:13px;line-height:1.6;color:var(--ink-2);margin:0}.eyebrow{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--rose-dark)}.presets{display:flex;flex-wrap:wrap;gap:8px}.btn{min-height:44px}.term{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}.term-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}.term-head strong{font-size:16px}.term-head small{font-weight:400;font-size:11px;color:var(--muted)}label,.term-date{display:grid;gap:6px;font-size:12px;min-width:0}.term-name{grid-column:1/-1}.input,.select{min-width:0;min-height:44px;font-size:14px}.remove{align-self:end;justify-self:end;min-height:44px;font-size:12px}.terms-error{font-size:13px;color:var(--danger);margin:0}
+    @media(max-width:520px){.quote-terms{padding:13px}.term{grid-template-columns:1fr}.term-name,.term-head{grid-column:auto}.input,.select{font-size:16px}.presets>.btn{flex:1 1 40%}.remove{justify-self:start}}
   `,
 })
 export class QuoteAdvanceTerms {

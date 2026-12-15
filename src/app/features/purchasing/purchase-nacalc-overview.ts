@@ -38,7 +38,7 @@ import {
   template: `
     <div class="np" id="purchase-payment-result" tabindex="-1" aria-label="Nacalculatie">
       <div class="ios-section__head ios-section__head--prominent np-head">
-        <h2>Afspraak en eindkost</h2>
+        <h2>Nacalculatie</h2>
         @if (nacalc(); as n) { <span class="wk-pill np-pill" [class]="pillClass(n.headline.pill.tone)">{{ n.headline.pill.label }}</span> }
       </div>
 
@@ -75,14 +75,14 @@ import {
         </section>
 
         @if (!concept) {
-          <section class="ios-section" aria-label="Verschillen per ontvanger">
+          <section class="ios-section" aria-label="Waar het verschil zit">
+            <div class="ios-section__head"><h2>Waar het verschil zit</h2><span class="ios-section__trail">afspraak → eindkost</span></div>
             @if (state() === 'error') {
               <p class="ios-caption np-caption">Betalingen niet actueel <button class="ios-capsule" type="button" (click)="refresh.emit()">Opnieuw laden</button></p>
             } @else if (!n.payees || state() === 'loading') {
               <div class="ios-group np-skeleton"><app-skeleton kind="list" [rows]="3" /></div>
             } @else {
-              <details class="po-fold np-delta ios-card" [open]="head.kind === 'review' || head.verschilEur !== 0 || !!grossLine()">
-                <summary>Verschillen per ontvanger<app-icon name="chevron-down" [size]="16" /></summary>
+              <!-- A card, not an icon list: name and Verschil fit on line 1 at 375 px, afspraak → eindkost and one word on line 2. -->
               <div class="ios-card np-chain">
                 @for (row of chain(); track row.key) {
                   <button class="np-chain__row" type="button" [class.np-chain__row--term]="row.kind === 'term'" [class.np-chain__row--warn]="row.warn"
@@ -94,7 +94,6 @@ import {
                   </button>
                 }
               </div>
-              </details>
               @if (todo(); as todo) {
                 <div class="ios-group np-chain__todo">
                   <button class="ios-cell ios-cell--action np-action" type="button" [disabled]="busy() || (dirty() && todo.kind !== 'incomplete')" (click)="runTodo(todo)">{{ todoLabel(todo) }}</button>
@@ -167,23 +166,19 @@ import {
             @if (n.mix.uniform) {
               <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">{{ head.unitLabel }}</span><span class="ios-cell__sub">{{ unitBasis(n) }}</span></span>
                 <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur: 4 }} } @else { — }</span></span></div>
-              @if (head.markupEur !== 0) {
               <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">Incl. Enrosed kost</span><span class="ios-cell__sub">per {{ head.setBasis === 'DISPLAY' ? 'display' : 'stuk' }}@if (head.setBasis === 'DISPLAY' && head.pricingPieceEur !== null) { · {{ head.pricingPieceEur | eur: 4 }} per stuk }</span></span>
                 <span class="ios-cell__trail"><span class="ios-cell__value">@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur: 4 }} } @else { — }</span></span></div>
-              }
             } @else {
               <!-- Several products: their range, never an average over them. -->
               <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">Per {{ n.mix.unit }}</span><span class="ios-cell__sub">@if (quantity(n); as line) { {{ line }} }{{ mixBasis(n) }}</span></span>
                 <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ range(n) }}</span></span></div>
-              @if (head.markupEur !== 0) {
               <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">Incl. Enrosed kost</span><span class="ios-cell__sub">per {{ n.mix.unit }}</span></span>
                 <span class="ios-cell__trail"><span class="ios-cell__value">{{ pricingRange(n) ?? '—' }}</span></span></div>
-              }
             }
             @for (line of productLines(); track line.row.productId ?? line.row.name) {
               <button class="ios-cell np-product" type="button" (click)="productOpen.set(line.row)">
                 <span class="ios-cell__body"><span class="ios-cell__title">{{ line.row.name }}</span>
-                  <span class="np-product__line"><span class="ios-cell__sub"><b>{{ line.unitText }}</b>@if (line.inclText && line.row.pricingUnitEur !== line.row.unitEur) { · {{ line.inclText }} }</span>
+                  <span class="np-product__line"><span class="ios-cell__sub"><b>{{ line.unitText }}</b>@if (line.inclText) { · {{ line.inclText }} }</span>
                     <span class="ios-cell__meta" [class]="amountTone(line.verschil.tone)">{{ line.verschil.text }}</span></span></span>
                 <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
               </button>
@@ -199,12 +194,8 @@ import {
         <section class="ios-section" aria-label="Kostbasis">
           <div class="ios-section__head"><h2>Kostbasis</h2></div>
           <div class="ios-group">
-            @if (head.markupEur !== 0) {
             <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Enrosed kost</span><span class="ios-cell__sub">intern, geen betaling</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ head.markupEur | eur }}</span></span></div>
             <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Kostbasis voor prijzen</span><span class="ios-cell__sub">{{ concept ? 'verwachte eindkost' : 'eindkost' }} + Enrosed kost</span></span><span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ head.pricingEur | eur }}</span></span></div>
-            } @else {
-              <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Gelijk aan eindkost</span><span class="ios-cell__sub">Geen interne opslag</span></span></div>
-            }
             <details class="ios-disclosure np-disclosure">
               <summary>Van calculatie naar afspraak<app-icon class="ios-cell__chev" name="chevron-right" [size]="16" /></summary>
               <!-- Up to the Afspraak only: paid, open, the eindkost and the Verschil stand in the card at the top. -->
@@ -226,18 +217,33 @@ import {
         </section>
 
         @if (n.partner; as partner) {
-          <section class="ios-section" aria-label="Partnerbijdrage">
+          <section class="ios-section" aria-label="Partner">
+            <div class="ios-section__head"><h2>Partner</h2></div>
             <div class="ios-group">
-              <button type="button" class="ios-cell" (click)="openPartner.emit()">
-                <span class="ios-cell__body"><span class="ios-cell__title">Partnerbijdrage</span>
-                  <span class="ios-cell__sub np-wrap">{{ partnerLine(partner, head) }}</span>
-                </span><app-icon name="chevron-right" [size]="16" />
-              </button>
-              @if (partnerState() === 'error') {
-                <button type="button" class="ios-cell ios-cell--action" (click)="refreshPartner.emit()">Bedragen opnieuw laden</button>
+              <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Partner financiert</span>@if (partner.basisEur !== null) { <span class="ios-cell__sub np-wrap">op {{ partner.basisEur | eur }} incl. Enrosed kost en aparte kosten</span> }</span>
+                <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ pctLabel(partner.costPct) }}@if (partner.advanceEur !== null) { · {{ partner.advanceEur | eur }} }</span></span></div>
+              <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Resultaat voor ENROSED</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ pctLabel(partner.sharePct) }}</span></span></div>
+              @if (partnerState() === 'loading') {
+                <div class="ios-cell np-skeleton"><app-skeleton kind="lines" [rows]="2" /></div>
+              } @else if (partnerState() === 'error') {
+                <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub">Partnerfinanciering niet beschikbaar</span></span><button class="ios-capsule" type="button" (click)="refreshPartner.emit()">Opnieuw laden</button></div>
+              } @else if (partner.financing; as fin) {
+                <!-- The money-in figures live on the Partner tab; here they fold away so the Kosten stop stays short. -->
+                <details class="ios-disclosure np-disclosure">
+                  <summary>Voorschot en afrekening <span class="np-disclosure__count">{{ fin.settlementNumber ? (fin.settlementComplete ? 'afgerekend' : 'deels afgerekend') : 'ontvangen ' + eur(fin.receivedAdvanceEur) }}</span><app-icon class="ios-cell__chev" name="chevron-right" [size]="16" /></summary>
+                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Voorschot ontvangen</span><span class="ios-cell__sub np-wrap">incl. btw · open {{ fin.openAdvanceEur | eur }} · gefactureerd {{ fin.invoicedAdvanceEur | eur }} excl. btw@if (fin.committedAdvanceEur) { · afgesproken {{ fin.committedAdvanceEur | eur }} }</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ fin.receivedAdvanceEur | eur }}</span></span></div>
+                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Eigen geld ingelegd</span></span><span class="ios-cell__trail"><span class="ios-cell__value">{{ fin.ownExposureEur | eur }}</span></span></div>
+                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Afgerekend met de partner</span>@if (fin.settlementNumber) { <span class="ios-cell__sub">{{ fin.settlementComplete ? 'slotfactuur' : 'deelfactuur' }}</span> }</span><span class="ios-cell__trail"><span class="ios-cell__value">{{ fin.settlementNumber ?? 'nog niet' }}</span></span></div>
+                  @if (fin.creditEur > 0) { <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Tegoed partner</span><span class="ios-cell__sub">terug te betalen of te verrekenen</span></span><span class="ios-cell__trail"><span class="ios-cell__value wk-amount--warn">{{ fin.creditEur | eur }}</span></span></div> }
+                  @if (fin.unbilledCount > 0) { <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub">{{ fin.unbilledCount }} {{ fin.unbilledCount === 1 ? 'voorschottermijn' : 'voorschottermijnen' }} nog te factureren</span></span></div> }
+                </details>
               }
+              <div class="ios-cell ios-cell--tall"><span class="ios-cell__body"><span class="ios-cell__title">Bij de afrekening</span><span class="ios-cell__sub np-wrap">{{ partnerLine(partner, head) }}</span></span></div>
+              <button class="ios-cell ios-cell--action" type="button" (click)="openPartner.emit()">Partnerfinanciering ›</button>
             </div>
-            @if (partner.shortPieces > 0) { <p class="ios-section__foot wk-amount--warn">{{ partnerShortage(partner, head) }}</p> }
+            @if (partner.shortPieces > 0) {
+              <p class="ios-section__foot wk-amount--warn">{{ partnerShortage(partner, head) }}</p>
+            }
           </section>
         }
 

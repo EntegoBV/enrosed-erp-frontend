@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { messageOf } from '../../core/api/errors';
 import { Customer, PartnerFinancing, PartnerSettlementAvailability } from '../../core/api/models';
@@ -33,12 +33,10 @@ export interface AuctionSheetLine {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CustomerPicker, Sheet, RouterLink, EurPipe, NumPipe],
   template: `
-    <app-sheet [title]="finalBatch() ? 'Resterende container afrekenen' : 'Deelveiling afrekenen'" [variant]="variant()" [wide]="true" (closed)="closed.emit()">
+    <app-sheet [title]="finalBatch() ? 'Resterende container afrekenen' : 'Deelveiling afrekenen'" [variant]="variant()" (closed)="closed.emit()">
       <div body class="as">
-        <div class="as-title">
-          <div><small>{{ reference() ? phrase(reference()) : 'Veiling' }}</small><b>{{ customerName() || financing()?.partnerName || 'Partner' }}</b></div>
-          @if (purchaseOrderId()) { <div><small>Resultaat ENROSED</small><b>{{ profitShare() | num }}%</b></div> }
-        </div>
+        <p class="as__intro">Vul per product in wat het netto op de veiling opbracht, na veilingkosten, uit het overzicht van {{ customerName() || 'de partner' }}@if (reference()) { voor {{ phrase(reference()) }} }.
+          Elke afrekening bevat alleen de stuks van deze veiling, hun externe kost en ons winst- of verliesaandeel. Het bijbehorende voorschot wordt evenredig verrekend; de laatste afrekening neemt het resterende saldo mee.</p>
         @if (customerId() === null) {
           <div class="field">
             <label class="req" for="as-customer">Partner</label>
@@ -48,14 +46,13 @@ export interface AuctionSheetLine {
             @if (!partners().length && !loadingCustomers()) { <span class="hint">Nog geen klant staat als partner ingesteld; zet dat eerst aan bij de klant.</span> }
           </div>
         }
-        @if (!purchaseOrderId()) {
         <div class="desk-form__duo">
-          <div class="field">
+          @if (!purchaseOrderId()) { <div class="field">
             <label for="as-cost">Deel van de kost dat wij terugvragen</label>
             <span class="as__pct"><input class="input num right" id="as-cost" type="number" min="0" max="100" step="5" inputmode="decimal"
                    [value]="costShare()" (input)="setCostShare($any($event.target).value)" /><i>%</i></span>
             <span class="hint">Aandeel van de kost voor deze afrekening.</span>
-          </div>
+          </div> }
           <div class="field">
             <label for="as-profit">{{ purchaseOrderId() ? 'Afgesproken aandeel ENROSED' : 'Ons deel van de winst' }}</label>
             <span class="as__pct"><input class="input num right" id="as-profit" type="number" min="0" max="100" step="0.5" inputmode="decimal"
@@ -63,20 +60,14 @@ export interface AuctionSheetLine {
             <span class="hint">Op de winst boven de volledige gelande kost.</span>
           </div>
         </div>
-        }
         @if (separateUnitEur() > 0) {
           <p class="hint">Inspectie en andere kosten staan apart op de container: {{ separateUnitEur() | eur: 4 }} per stuk telt mee in de kost.</p>
         }
         @if (purchaseOrderId()) {
-          <div class="per-toggle" role="group" aria-label="Omvang afrekening"><button type="button" [class.on]="!finalBatch()" [attr.aria-pressed]="!finalBatch()" [disabled]="busy()" (click)="setFinal(false)">Deelveiling</button><button type="button" [class.on]="finalBatch()" [attr.aria-pressed]="finalBatch()" [disabled]="busy()" (click)="setFinal(true)">Alles wat resteert</button></div>
-          @if (finalBatch()) {
-            <p class="hint">{{ openReported() ? 'Factureer eerst de stuks in Veilingverkopen om de rest te kunnen afsluiten.' : 'Deze factuur sluit alle resterende stuks af.' }}</p>
-          }
+          <div class="per-toggle" role="group" aria-label="Omvang afrekening"><button type="button" [class.on]="!finalBatch()" (click)="setFinal(false)">Deelveiling</button><button type="button" [class.on]="finalBatch()" (click)="setFinal(true)">Alles wat resteert</button></div>
+          <p class="hint">{{ finalBatch() ? (openReported() ? 'Factureer eerst de stuks in Veilingverkopen; daarna sluit deze factuur de rest van de container af.' : 'Deze factuur sluit alle resterende stuks af.') : 'Vul alleen de aantallen en netto-opbrengsten van deze veiling in. Andere producten blijven op 0.' }} Voer 0 opbrengst in voor verkochte of afgeboekte stuks zonder opbrengst.</p>
           @if (availability(); as available) {
-            <div class="as-facts">
-              <div><small>Beschikbaar</small><b>{{ remainingBefore() | num }} stuks</b></div>
-              <div><small>Voorschot te verrekenen</small><b>{{ available.remainingAdvanceEur | eur }}</b></div>
-            </div>
+            <p class="hint">{{ remainingBefore() | num }} stuks beschikbaar · {{ available.remainingAdvanceEur | eur }} voorschot nog te verrekenen. Conceptafrekeningen reserveren hun aantallen en voorschot al.</p>
             @if (openReported()) {
               <p class="hint as__reported">{{ openReported() | num }} {{ openReported() === 1 ? 'stuk staat' : 'stuks staan' }} al in Veilingverkopen: die factureer je daar.
                 <a routerLink="/veilingverkopen" (click)="closed.emit()">Veilingverkopen ›</a></p>
@@ -84,28 +75,12 @@ export interface AuctionSheetLine {
             @if (available.settlements.length) { <details><summary>Eerdere afrekeningen · {{ available.settlements.length }}</summary><div class="as__history">@for (previous of available.settlements; track previous.invoiceId) { <a [routerLink]="['/sales', previous.invoiceId]"><b>{{ previous.number || 'Conceptfactuur' }} · {{ previous.finalSettlement ? 'slot' : 'deelveiling' }}</b><span>{{ previous.quantity | num }} stuks · {{ previous.invoiceTotalEur | eur }} excl. btw · {{ previous.status === 'CONCEPT' ? 'concept / gereserveerd' : 'uitgereikt' }}</span></a> }</div></details> }
           }
         }
-        <details class="as-help">
-          <summary>Hoe wordt de afrekening berekend?</summary>
-          <p>De externe kost en het afgesproken winst- of verliesaandeel tellen mee voor de verkochte stuks. Het voorschot wordt evenredig verrekend. Bij de slotafrekening wordt het resterende saldo meegenomen.</p>
-          <p>Conceptafrekeningen reserveren hun aantallen en voorschot al.</p>
-        </details>
         @if (financingError()) { <p class="hint is-bad" role="alert">{{ financingError() }}</p> }
         @if (hasPendingFunding()) {
-          <div class="hint is-bad" role="status">
-            @if (pendingCreditNote(); as note) {
-              <p>Geef eerst <a [routerLink]="['/sales', note.id]" (click)="closed.emit()">{{ note.number || 'de conceptcreditnota' }}</a> uit of verwijder die.</p>
-            }
-            <p>Rond eerst de voorschotten af. Geef de geplande facturen uit of verwijder ongebruikte termijnen en concepten.</p>
-            @if (inPurchase()) {
-              <button type="button" class="wk-link as-funding" (click)="funding.emit(); closed.emit()">Factuurtermijnen openen ›</button>
-            } @else {
-              <a class="as-funding" [routerLink]="['/purchasing', purchaseOrderId()]" [queryParams]="{ section: 'payments' }" (click)="closed.emit()">Factuurtermijnen openen ›</a>
-            }
-          </div>
+          <p class="hint is-bad">@if (pendingCreditNote(); as note) { Reik conceptcreditnota <a [routerLink]="['/sales', note.id]" (click)="closed.emit()">{{ note.number }}</a> eerst uit of verwijder ze. } Rond eerst de voorschotten af: maak en geef de geplande facturen uit, of verwijder ongebruikte termijnen en concepten. Daarna kan de eerste veilingafrekening worden gemaakt. <a [routerLink]="['/purchasing', purchaseOrderId()]" [queryParams]="{ section: 'payments' }" (click)="funding.emit(); closed.emit()">Factuurtermijnen openen ›</a></p>
         }
-        @if (financing(); as finance) { @if (!finance.costFinalized) { <p class="as-estimate">Voorlopige kost · dit concept gebruikt de verwachte containerkost.</p> } }
+        @if (financing(); as finance) { @if (!finance.costFinalized) { <p class="hint is-bad">De externe containerkost is nog voorlopig. Deze conceptafrekening gebruikt de huidige verwachte kost.</p> } }
         @if (availability() && !remainingBefore()) { <p class="hint">{{ openReported() ? 'De resterende stuks staan in Veilingverkopen; factureer ze daar.' : 'Alle bruikbare stuks zijn al afgerekend of gereserveerd in een conceptafrekening. Open de bestaande facturen hierboven.' }}</p> }
-        <p class="as-entry">{{ finalBatch() ? 'Vul de opbrengst na veilingkosten per product in.' : 'Vul verkochte stuks en opbrengst na veilingkosten in.' }} Gebruik 0 bij verkoop of afboeking zonder opbrengst.</p>
         <div class="as__table-wrap">
           <table class="as__table">
             <thead><tr><th>Product</th><th class="num">Verkocht</th><th class="num">Netto opbrengst</th><th class="num">Kost</th><th class="num">Winst</th><th class="num">Ons deel</th></tr></thead>
@@ -116,7 +91,7 @@ export interface AuctionSheetLine {
                   <td class="as__product"><b>{{ line.name }}</b><small>{{ line.quantity | num }} stuks resterend · {{ unitCostOf(line) | eur: 4 }} / st kost</small></td>
                   <td class="num" data-label="Verkocht"><input class="input num right" type="number" min="0" step="1" inputmode="numeric" [attr.aria-label]="'Verkocht ' + line.name"
                                          [value]="soldOf(line)" [max]="line.quantity" [readOnly]="finalBatch()" (input)="setSold(line.productId, $any($event.target).value)" /></td>
-                  <td class="num" data-label="Netto-opbrengst"><span class="as__money"><i>€</i><input class="input num right" type="number" min="0" step="0.01" inputmode="decimal" [attr.data-result]="line.productId" [attr.aria-label]="'Netto opbrengst ' + line.name"
+                  <td class="num" data-label="Opbrengst"><span class="as__money"><i>€</i><input class="input num right" type="number" min="0" step="0.01" inputmode="decimal" [attr.aria-label]="'Netto opbrengst ' + line.name"
                                          [value]="proceedsEntered(line.productId) ? proceedsOf(line.productId) : ''" (input)="setProceeds(line.productId, $any($event.target).value)" /></span></td>
                   <td class="num" data-label="Kost">{{ split.cost | eur }}</td>
                   <td class="num" data-label="Winst" [class.is-bad]="split.profit < 0">{{ proceedsEntered(line.productId) ? (split.profit | eur) : '—' }}</td>
@@ -149,18 +124,12 @@ export interface AuctionSheetLine {
         </div>
       </div>
       <div foot style="display:contents">
-        @if (missingResult(); as line) {
-          <button type="button" class="as-missing" (click)="focusResult(line.productId)">Opbrengst invullen · {{ line.name }} ›</button>
-        } @else if (allProceedsEntered()) {
-          <span class="as-outcome" aria-live="polite">{{ soldTotal() | num }} st. · {{ finalAmount() | eur }} excl. btw</span>
-        }
         <span class="spacer"></span>
         <button class="btn" type="button" [disabled]="busy()" (click)="closed.emit()">Annuleren</button>
         <button class="btn btn--primary" type="button" [disabled]="busy() || !canCreate()" (click)="create()">{{ busy() ? 'Bezig…' : 'Veilingafrekening maken' }}</button>
       </div>
     </app-sheet>
   `,
-  styleUrl: './auction-settlement-sheet.scss',
   styles: `
     :host { display: contents; }
     .as { display: grid; gap: 12px; }
@@ -180,7 +149,7 @@ export interface AuctionSheetLine {
     .as__table tfoot th { border-bottom: 0; background: var(--surface-2); font-weight: 700; }
     .as__ours { color: var(--rose-dark); font-weight: 750; }
     .is-bad { color: var(--danger); }
-    @container auction (max-width: 728px) {
+    @media (max-width: 719px) {
       .as__table thead, .as__table tfoot { display: none; }
       .as__table, .as__table tbody { display: block; }
       .as__table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -230,9 +199,6 @@ export class AuctionSettlementSheet {
   /** Inspection and other costs the container keeps apart from the piece price, per piece; the backend counts them the same way. */
   readonly separateUnitEur = input(0);
   readonly closed = output<void>();
-  /** A purchase screen owns its tabs. Stay in that editor so unsaved
-   * quantities, agreement fields and open terms survive the hand-off. */
-  readonly inPurchase = input(false);
   readonly funding = output<void>();
 
   readonly costShare = signal(100);
@@ -242,12 +208,7 @@ export class AuctionSettlementSheet {
   readonly chosenCustomer = signal<number | null>(null);
   readonly partners = signal<Customer[]>([]);
   readonly loadingCustomers = signal(false);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  // Partial proceeds and closing proceeds describe different quantities.
-  // Keep the two drafts independent for as long as this sheet is open.
-  private readonly partialProceeds = signal<Record<number, number>>({});
-  private readonly closingProceeds = signal<Record<number, number>>({});
-  private readonly proceeds = computed(() => this.finalBatch() ? this.closingProceeds() : this.partialProceeds());
+  private readonly proceeds = signal<Record<number, number>>({});
   private readonly sold = signal<Record<number, number>>({});
 
   /**
@@ -313,14 +274,7 @@ export class AuctionSettlementSheet {
     return this.finalBatch() ? line.quantity : this.sold()[line.productId] ?? (this.purchaseOrderId() ? 0 : line.quantity);
   }
 
-  setFinal(value: boolean): void { if (!this.busy()) this.finalBatch.set(value); }
-
-  readonly missingResult = computed(() => this.availableLines().find(line => this.soldOf(line) > 0 && !this.proceedsEntered(line.productId)));
-  focusResult(productId: number): void {
-    const field = this.host.nativeElement.querySelector<HTMLInputElement>('[data-result="' + productId + '"]');
-    field?.focus({ preventScroll: true });
-    field?.scrollIntoView({ block: 'center', behavior: 'instant' });
-  }
+  setFinal(value: boolean): void { this.finalBatch.set(value); if (!value) this.sold.set({}); }
 
   async loadFinancing(): Promise<void> {
     try { const [financing, availability] = await Promise.all([this.sourcing.partnerFinancing(this.purchaseOrderId()!), this.sourcing.partnerSettlementAvailability(this.purchaseOrderId()!)]); this.financing.set(financing); this.profitShare.set(financing.profitSharePct); this.availability.set(availability); }
@@ -351,7 +305,7 @@ export class AuctionSettlementSheet {
 
   setProceeds(productId: number, raw: string): void {
     const value = Number(String(raw).replace(',', '.'));
-    (this.finalBatch() ? this.closingProceeds : this.partialProceeds).update((current) => {
+    this.proceeds.update((current) => {
       const next = { ...current };
       if (!String(raw).trim() || !Number.isFinite(value) || value < 0) delete next[productId];
       else next[productId] = Math.round(value * 100) / 100;

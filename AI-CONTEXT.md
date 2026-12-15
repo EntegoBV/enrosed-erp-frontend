@@ -7982,3 +7982,49 @@ indeling ... moet dit ook veranderen naar 4 en ook meteen manueel ingedeeld word
   changed after it, or Automatisch again, wins ("past niet meer: andere indeling dan de order"); other statuses keep the
   totals rule. Aanduiden's completeness guard is `recordComplete` (totals). Backend `QuoteService.recordFits` the same.
 
+
+## Pakbon zonder pallets + transportkosten deels crediteren (2026-12-15)
+
+Emre: "Ik moet ook zonder pallet kunnen 1 pagina" and "Creditnota moet ook op transportkost kunnen gedeeltelijk terug geven".
+
+- **Pakbon instellen → Vorm** has a third form, "Zonder pallets" ("karren" on a kar): `PackingSlipLayout` `'plain'`, sent as
+  `layout=plain`, remembered like the others (`enrosed.packingSlip.layout`). While it is chosen "Pallets op de pakbon" is
+  hidden and "Altijd zichtbaar" leaves out palletindeling. On an order without pallets a remembered `plain` is sent too
+  (the server fits its list on one page); `per-pallet` still falls back to `combined` there.
+- **Creditnota maken → Transportkosten** (own block, also for an invoice without product lines, never on an advance): tick,
+  then the amount excl. btw, prefilled with everything left (`creditFreightLeft` = freightEur − freightCreditedEur). More than
+  that is capped while typing and written back on blur. `creditRequestFrom` sends `creditFreight` + `freightEur`.
+- `.cn-sheet--ios` has the side inset of the other phone sheets (its content stood against the screen's edge).
+
+## Verkoop per omdoos invoeren + kiezen uit de tijdelijke voorraad (2026-12-15)
+
+Emre: "Factuur / offerte invoeren ook mogelijkheid om per omdoos in te voeren. Die tijdelijke voorraad producten selecteren kan ook beter".
+
+- **`shared/sales-quantity-entry.ts`** (`SalesQuantityEntry`, root): what the quantity boxes of a sale count, "Stuks | Omdozen",
+  one choice for the lines, the picker and the temporary stock list, remembered as `enrosed.sales.quantityUnit` (purchasing
+  keeps its own `enrosed.purchase.quantityUnit`). Only typing and showing change: the draft, the server, the order step and
+  the prices keep sales units. `cartonUnits` is 1 when the omdoos content is unknown.
+- **Lines** (`sales-editor.ts`, used by the desk): `entryByCarton()` (editable, never a credit note), `entryQuantity(line)`,
+  `typeLineQuantity`. `showServerQuantities` gets the quantities in that unit: it writes the fields by hand after every
+  answer, so it must never be handed plain pieces while the boxes count omdozen. Per omdoos the desk column, the series rows
+  and the total count omdozen too, with "= 600 stuks" under each box.
+- **Picker** (`shared/product-picker.ts`): with temporary stock on, "Tijdelijke voorraad | Alle producten" is the first choice
+  and the temporary list opens first (remembered as `enrosed.sales.pickerScope`), its series unfolded, only what is left
+  (> 0). No hit offers "Zoek in alle producten", for that time only. `[cartonEntry]` (sales only) puts "Stuks | Omdozen"
+  above the numbers; switching to omdozen rounds the chosen numbers up to full ones.
+- **Tijdelijke verkoopvoorraad** (`sales-stock-settings.ts`): per series with photo and colour, typed in pieces or omdozen.
+- The sales table fits a 1070 px window again (900-1199 px: narrower figures, the product's copy wraps in its own column).
+
+## Tijdelijke voorraad: eigen overzicht, aan/uit in Instellingen (2026-12-15)
+
+Emre: "Ook voorraad overzicht van de tijdelijke voorraad, die tijdelijke voorraad knop moet ik wel op instellingen aan uit zetten
+niet zo groot van boven als het uit staat dan hoeft het daar geen plek te nemen".
+
+- **Instellingen › Tijdelijke voorraad** (`settings-temporary-stock.ts`, `?sectie=temporary-stock`, tab "Voorraad"): the only
+  switch. It saves by itself, for every colleague (PUT `/api/sales-stock-guide` with the list as it stands); the list can be
+  filled here too, also while it is off. The settings overview has a row with "Aan · 11 ingevuld" / "Uit".
+- **Voorraad** (`stock-page.ts`): off, nothing about it. On, a small "Voorraad | Tijdelijk" above the list; "Tijdelijk" shows
+  `temporary-stock.ts` (per series: temporary count, omdozen, ordinary stock, uitverkocht) and the header button becomes
+  "Aantallen wijzigen". In the address as `?soort=tijdelijk`.
+- `sales-stock-settings.ts` became **`sales-stock-sheet.ts`**: only the list to type in, opened by its host (`open()`), with the
+  host's own `salesStockGuide()`. It keeps `enabled` as saved.

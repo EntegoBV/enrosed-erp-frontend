@@ -45,6 +45,7 @@ import { DateNlPipe, DateTimeNlPipe } from '../../shared/pipes';
 import { CompanyStore } from './company-store';
 import { SettingsDiscounts } from './settings-discounts';
 import { SettingsPartnerPortal } from './settings-partner-portal';
+import { SettingsTemporaryStock } from './settings-temporary-stock';
 import { SettingsOverview } from './settings-overview';
 import { SettingsCompany } from './settings-company';
 import { LEGAL_LANGUAGES, SettingsLegal } from './settings-legal';
@@ -65,7 +66,7 @@ const OVERVIEW_URL = '/settings/overzicht';
 
 /** The settings views of this build (the legal view arrives with its own package). */
 const AVAILABLE_VIEWS: readonly SettingsView[] = [
-  'overview', 'company', 'legal', 'website', 'duties', 'discounts', 'partner-portal', 'catalog-data', 'device',
+  'overview', 'company', 'legal', 'website', 'duties', 'discounts', 'temporary-stock', 'partner-portal', 'catalog-data', 'device',
 ];
 
 interface CategoryFeaturedOption {
@@ -113,6 +114,7 @@ const normalizeCategoryCode = (value: string): string => value
     Segmented,
     SettingsDiscounts,
     SettingsPartnerPortal,
+    SettingsTemporaryStock,
     CategoryTranslationEditor,
     FormsModule,
     PageHeader,
@@ -245,6 +247,10 @@ const normalizeCategoryCode = (value: string): string => value
 
       @if (visited().has('discounts')) {
         <app-settings-discounts class="mo-fade" [hidden]="view() !== 'discounts'" />
+      }
+
+      @if (visited().has('temporary-stock')) {
+        <app-settings-temporary-stock class="mo-fade" [hidden]="view() !== 'temporary-stock'" />
       }
 
       @if (visited().has('partner-portal')) {

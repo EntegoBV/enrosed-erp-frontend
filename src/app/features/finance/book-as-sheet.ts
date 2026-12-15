@@ -1,8 +1,7 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { BankClassification, BankStatementLine } from '../../core/api/banking-api';
 import { BankingApi } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
-import { Icon } from '../../shared/icon';
 import { Sheet, Ui } from '../../shared/ui';
 import { allocatedLine, cancellationCandidates, feeContainers, filterFeeContainers, legDistance, transferCandidates, vatPeriods } from './bank-suggestions';
 import type { RankedFeeContainer } from './bank-suggestions';
@@ -10,7 +9,7 @@ import { bankTextOf } from './bank-text';
 import { CLASSIFICATION_LABEL } from './cash-forecast';
 import { FinanceState, formatEuro } from './finance-state';
 
-type Choice = 'COST' | 'BANKKOSTEN' | 'RENTE' | 'RECEIVED_DOCUMENT' | BankClassification;
+type Choice = 'BANKKOSTEN' | 'RENTE' | 'RECEIVED_DOCUMENT' | BankClassification;
 const NONE = 'none';
 /** The containers the picker shows at once; the search finds the others. */
 const FEE_ROWS = 8;
@@ -31,38 +30,18 @@ const FEE_ROWS = 8;
 @Component({
   selector: 'app-book-as-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, Icon],
-  styleUrl: './book-as-sheet.scss',
+  imports: [Sheet],
   template: `
     @if (line(); as row) {
-      <app-sheet variant="ios" title="Boeken als" (closed)="close()">
+      <app-sheet variant="ios" title="Boeken als…" (closed)="close()">
         <div body class="fin-sheet fin-bookas">
-          <div class="booking-summary" #start tabindex="-1">
-            <div><b>{{ title(row) }}</b><small>{{ state.accountLabel(row.account) }} · {{ day(row) }}</small></div>
-            <strong>{{ signed(row.amountEur) }}</strong>
+          <p class="fin-bookas__line"><b>{{ title(row) }}</b><span>{{ signed(row.amountEur) }} · {{ state.accountLabel(row.account) }} · {{ day(row) }}</span></p>
+          <div class="fin-bookas__options" role="radiogroup" aria-label="Boeken als">
+            @for (option of options(); track option.id) {
+              <label class="fin-bookas__option" [class.is-on]="choice() === option.id"><input type="radio" name="book-as" [checked]="choice() === option.id" (change)="choice.set(option.id)" />
+                <span><b>{{ option.label }}</b><small>{{ option.sub }}</small></span></label>
+            }
           </div>
-          @if (chosen(); as current) {
-            <button type="button" class="booking-current" [disabled]="busy()" (click)="select(null)">
-              <app-icon [name]="icons[current.id]" [size]="18" /><span><b>{{ current.label }}</b><small>{{ current.sub }}</small></span>Wijzigen
-            </button>
-          } @else {
-            <div class="booking-types">
-              @for (group of groups(); track group.label) {
-                @if (group.items.length) {
-                  <div class="booking-group" role="group" [attr.aria-label]="group.label">
-                    <h3>{{ group.label }}</h3>
-                    @for (option of group.items; track option.id) {
-                      <button type="button" class="booking-option" [disabled]="busy()" (click)="select(option.id)">
-                        <app-icon [name]="icons[option.id]" [size]="18" />
-                        <span><b>{{ option.label }}</b><small>{{ option.sub }}</small></span>
-                        <app-icon name="chevron-right" [size]="14"/>
-                      </button>
-                    }
-                  </div>
-                }
-              }
-            </div>
-          }
           @switch (choice()) {
             @case ('BANKKOSTEN') {
               <fieldset class="fin-bookas__field"><legend>Bankkosten</legend>
@@ -104,18 +83,13 @@ const FEE_ROWS = 8;
               </fieldset>
             }
             @case ('VAT') {
-              <fieldset class="booking-quarter">
-                <legend>Voor welk kwartaal?</legend>
-                <div>
-                  @for (option of periods().options; track option) {
-                    <button type="button" [attr.aria-pressed]="period() === option" [disabled]="busy()" (click)="period.set(option)">{{ periodText(option) }}</button>
-                  }
-                </div>
-                <p>{{ row.amountEur < 0 ? 'Btw-betaling' : 'Btw-terugbetaling' }} · <b>{{ periodText(period()) }}</b> · {{ signed(row.amountEur) }}</p>
-              </fieldset>
+              <label class="fin-field fin-bookas__field"><span>Kwartaal</span>
+                <select class="select" [value]="period()" (change)="period.set($any($event.target).value)">
+                  @for (option of periods().options; track option) { <option [value]="option">{{ periodText(option) }}</option> }
+                </select></label>
             }
           }
-          @if (choice() && choice() !== 'COST' && choice() !== 'BANKKOSTEN' && choice() !== 'RENTE' && choice() !== 'RECEIVED_DOCUMENT') {
+          @if (choice() && choice() !== 'BANKKOSTEN' && choice() !== 'RENTE' && choice() !== 'RECEIVED_DOCUMENT') {
             <label class="fin-field fin-bookas__field"><span>Notitie{{ choice() === 'OTHER' ? '' : ' (optioneel)' }}</span>
               <input class="input" maxlength="300" [placeholder]="choice() === 'OTHER' ? 'Bijv. borg terug van verhuurder' : ''" [value]="note()" (input)="note.set($any($event.target).value)" /></label>
           }
@@ -124,9 +98,7 @@ const FEE_ROWS = 8;
         </div>
         <div foot class="fin-sheet__foot">
           <button class="btn" type="button" (click)="close()">Annuleren</button>
-          @if (choice()) {
-            <button class="btn btn--primary" type="button" [disabled]="!ready()" (click)="book(row)">{{ busy() ? 'Boeken…' : actionLabel() }}</button>
-          }
+          <button class="btn btn--primary" type="button" [disabled]="!ready()" (click)="book(row)">{{ busy() ? 'Boeken…' : choice() === 'RECEIVED_DOCUMENT' ? 'Document kiezen' : choice() === 'CANCELLATION' ? 'Beide als annulatie boeken' : 'Boeken' }}</button>
         </div>
       </app-sheet>
     }
@@ -172,13 +144,12 @@ export class BookAsSheet {
     if (!row) return [];
     const outgoing = row.amountEur < 0;
     const all: { id: Choice; label: string; sub: string; round: boolean }[] = [
-      ...(outgoing && !this.state.archivedBankLine(row) ? [{ id: 'COST' as const, label: 'Nieuwe kost of bon', sub: 'Bedrag en datum overnemen van de bank', round: false }] : []),
-      { id: 'CANCELLATION', label: 'Annulatie', sub: 'Afschrijving en terugbetaling koppelen', round: true },
-      { id: 'RECEIVED_DOCUMENT', label: 'Ontvangen document', sub: 'Factuur of creditnota uit Odoo', round: false },
-      ...(outgoing ? [{ id: 'BANKKOSTEN' as const, label: 'Bankkosten', sub: 'Algemeen of bij een container', round: false },
+      { id: 'CANCELLATION', label: 'Annulatie', sub: 'Afschrijving en terugbetaling aan elkaar koppelen, zonder factuur', round: true },
+      { id: 'RECEIVED_DOCUMENT', label: 'Aankoopfactuur of creditnota', sub: 'Een ontvangen document uit Odoo kiezen en controleren', round: false },
+      ...(outgoing ? [{ id: 'BANKKOSTEN' as const, label: 'Bankkosten', sub: 'Een kost, of de transactiekosten van een container', round: false },
         { id: 'RENTE' as const, label: 'Rente', sub: 'Wordt een kost (vrijgesteld van btw)', round: false }] : []),
       { id: 'INTERNAL_TRANSFER', label: 'Interne overboeking', sub: 'Naar of van een andere eigen rekening', round: true },
-      { id: 'VAT', label: outgoing ? 'Btw-betaling' : 'Btw-terugbetaling', sub: 'Kwartaal kiezen', round: true },
+      { id: 'VAT', label: 'Btw-betaling of -terugbetaling', sub: 'Van een kwartaal', round: true },
       { id: 'LOAN', label: 'Lening', sub: 'Opgenomen of terugbetaald', round: true },
       { id: 'CAPITAL', label: 'Kapitaal', sub: 'Inbreng of uitkering', round: true },
       { id: 'PRIVATE', label: 'Privé', sub: 'Geen bedrijfsgeld', round: true },
@@ -186,41 +157,6 @@ export class BookAsSheet {
     ];
     return all.filter((option) => !option.round || this.state.cashRound());
   });
-  readonly icons: Record<Choice, string> = {
-    TICA_SETTLEMENT: 'receipt', COST: 'plus', RECEIVED_DOCUMENT: 'document', CANCELLATION: 'close', BANKKOSTEN: 'bank', RENTE: 'bank',
-    INTERNAL_TRANSFER: 'order', VAT: 'receipt', LOAN: 'bank', CAPITAL: 'analytics', PRIVATE: 'customers', OTHER: 'more',
-  };
-  readonly groups = computed(() => {
-    const group = (label: string, ids: Choice[]) => ({ label, items: ids.flatMap(id => this.options().filter(item => item.id === id)) });
-    return [
-      group('Facturen en kosten', ['COST', 'RECEIVED_DOCUMENT', 'BANKKOSTEN', 'RENTE']),
-      group('Betalingen en btw', ['VAT', 'INTERNAL_TRANSFER', 'CANCELLATION']),
-      group('Overige', ['LOAN', 'CAPITAL', 'PRIVATE', 'OTHER']),
-    ];
-  });
-  readonly chosen = computed(() => this.options().find(item => item.id === this.choice()));
-  readonly actionLabel = computed(() => {
-    switch (this.choice()) {
-      case 'COST': case 'RENTE': return 'Kost invullen';
-      case 'BANKKOSTEN': return this.feeWhere() === 'COMPANY' ? 'Kost controleren' : 'Bankkost boeken';
-      case 'RECEIVED_DOCUMENT': return 'Document kiezen';
-      case 'CANCELLATION': return 'Beide als annulatie boeken';
-      case 'VAT': return 'Boeken voor ' + this.periodText(this.period());
-      default: return 'Boeken';
-    }
-  });
-  private readonly injector = inject(Injector);
-  private readonly start = viewChild<ElementRef<HTMLElement>>('start');
-  select(choice: Choice | null): void {
-    this.choice.set(choice);
-    this.error.set('');
-    afterNextRender(() => {
-      const first = this.start()?.nativeElement;
-      first?.focus({ preventScroll: true });
-      first?.scrollIntoView({ block: 'start', behavior: 'instant' });
-    }, { injector: this.injector });
-  }
-
   readonly legs = computed(() => {
     const row = this.line();
     if (!row) return [];
@@ -237,7 +173,7 @@ export class BookAsSheet {
   readonly ready = computed(() => {
     const choice = this.choice();
     const row = this.line();
-    if (!choice || !this.chosen() || this.busy() || !row || allocatedLine(row)) return false;
+    if (!choice || this.busy() || !row || allocatedLine(row)) return false;
     if (choice === 'CANCELLATION') return !!this.selectedCancellation();
     if (choice === 'OTHER') return !!this.note().trim();
     if (choice === 'BANKKOSTEN' && this.feeWhere() === 'CONTAINER') return this.feeOrder() !== null;
@@ -291,11 +227,6 @@ export class BookAsSheet {
       } finally {
         this.busy.set(false);
       }
-      return;
-    }
-    if (choice === 'COST') {
-      this.state.bookAsLine.set(null);
-      this.state.openCostFromBank(row);
       return;
     }
     if (choice === 'RECEIVED_DOCUMENT') {

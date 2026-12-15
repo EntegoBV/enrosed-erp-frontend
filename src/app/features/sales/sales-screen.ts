@@ -1,4 +1,3 @@
-import { salesNumber } from '../../shared/sales-number';
 import { ChangeDetectionStrategy, Component, effect, inject, input, viewChild, ViewEncapsulation } from '@angular/core';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { NavHistory } from '../../core/platform/nav-history-service';
@@ -54,11 +53,6 @@ export class SalesScreen {
   }
 
   /** Every screen owns its pending work, including a split started from the read view. */
-  workspaceRecord() {
-    const order = this.desk()?.view()?.order;
-    return order?.id ? { link: '/sales/' + order.id, label: order.number || salesNumber(order) + ' #' + order.id } : null;
-  }
-
   canSuspend(): boolean {
     const desk = this.desk();
     return !!desk?.view() && !desk.dirty() && !desk.saving() && !desk.loadError();

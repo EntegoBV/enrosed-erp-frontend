@@ -1,17 +1,29 @@
 import type { PaymentNode } from './container-payment-tree';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, input, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
 import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import type { BankMovementPanel } from './bank-movement-panel';
 import type { BankAllocationTarget } from './bank-allocation-targets';
 import { dayMonthYear, signedEur } from './finance-format';
-/** Local documents, already recorded payments or Peppol/Odoo. Upload and mail
- * are shared by all three sources in TransactionDetail. A best match can
- * reuse only the selected document's preview. */
+import { MailInvoiceCard } from './mail-invoice-cards';
+import { MailInvoiceState } from './mail-invoice-state';
+
+/**
+ * Today's ways to link a transaction, as sections of the transaction detail
+ * (spec-bank-forecast §3.5): "Factuur of uitgave" (documents and container
+ * terms in ENROSED, with the full preview of the old allocation sheet), "Al
+ * genoteerd" (payments noted in Inkoop or Kosten without a bank line; shown
+ * only with something in it, 2026-10-19) and "Peppol / Odoo" (received
+ * invoices). An own invoice or receipt outside Peppol is "Factuur of bon zelf
+ * opladen" on the first tab (2026-10-19), under the detail's Transactiekosten
+ * card on a charge (2026-10-20). The state machine is the detail's own (it is a
+ * BankMovementPanel); `only="preview"` shows just the chosen document's
+ * preview (the "Details" of a best match).
+ */
 @Component({
   selector: 'app-bank-allocation-steps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EurPipe, Icon],
+  imports: [EurPipe, Icon, MailInvoiceCard],
   styleUrl: './bank-allocation-steps.scss',
   template: `
     @let p = panel();
@@ -20,8 +32,8 @@ import { dayMonthYear, signedEur } from './finance-format';
           @if (p.localBankProblem()) { <p class="fin-error" role="alert">{{ p.localBankProblem() }}</p> }
           @if (only() !== 'preview') {
           <div class="bank-alloc-tabs" role="group" aria-label="Wat koppel je aan deze banktransactie?">
-            <button type="button" [disabled]="p.busy()" [attr.aria-pressed]="p.allocationStep() === 'documents'" (click)="p.setAllocationStep('documents')">ENROSED</button>
-            @if (p.existingCount(); as count) { <button type="button" [disabled]="p.busy()" [attr.aria-pressed]="p.allocationStep() === 'payments'" (click)="p.setAllocationStep('payments')">Betalingen <span>{{ count }}</span></button> }
+            <button type="button" [disabled]="p.busy()" [attr.aria-pressed]="p.allocationStep() === 'documents'" (click)="p.setAllocationStep('documents')">Factuur of uitgave</button>
+            @if (p.existingCount(); as count) { <button type="button" [disabled]="p.busy()" [attr.aria-pressed]="p.allocationStep() === 'payments'" (click)="p.setAllocationStep('payments')">Al genoteerd {{ count }}</button> }
             <button type="button" [disabled]="p.busy()" [attr.aria-pressed]="p.allocationStep() === 'new'" (click)="p.setAllocationStep('new')">Peppol / Odoo</button>
           </div>
           }
@@ -41,19 +53,23 @@ import { dayMonthYear, signedEur } from './finance-format';
                     <button class="wk-link" type="button" [disabled]="p.busy()" (click)="p.openFeeBooking('COMPANY', null)">Algemene bankkost</button>
                   </span></div>
               }
+              <!-- Peppol is Belgian only: an own invoice or a receipt goes up here, as a new cost with this transaction (Emre, 2026-10-19). -->
+              <!-- Zoek in mail (2026-12-10): a plain Gmail search on the merchant around the bank day; a found file goes where a dropped one goes. -->
+              <div class="bank-alloc-create"><div><b>Factuur of bon zelf opladen</b><p>Buiten Peppol, als pdf of foto</p></div>
+                <span class="bank-alloc-create__actions">
+                  @if (mailWords().length) { <button class="btn" type="button" [disabled]="p.busy() || mailSearching()" (click)="searchMail(row)"><app-icon name="mail" [size]="15" />Zoek in mail</button> }
+                  <button class="btn" type="button" [disabled]="p.busy() || p.ownReading()" (click)="p.uploadOwnInvoice()">{{ p.ownReading() ? 'Lezen…' : 'Opladen…' }}</button>
+                </span></div>
+              @if (mail) { <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="p.busy() || p.ownReading()" (upload)="p.uploadOwnInvoice()" /> }
             }
-            <label class="bank-alloc-search bank-alloc-search--first">
-              <app-icon name="search" [size]="17" />
-              <input #searchField class="input" type="search" aria-label="Zoek in ENROSED" placeholder="Naam, factuur, datum of bedrag"
-                     [value]="p.localSearch()" (input)="p.localSearch.set($any($event.target).value)" />
-            </label>
+            <p class="fin-hint">Kies een factuur, uitgave of inkooptermijn die al in ENROSED staat. De bankbetaling wordt daarop afgepunt.</p>
+            <label class="bank-alloc-search"><span>Zoek in ENROSED</span><input class="input" type="search" placeholder="Naam, factuur, datum of bedrag" [value]="p.localSearch()" (input)="p.localSearch.set($any($event.target).value)" /></label>
             <div class="fin-choice" role="group" aria-label="Documentsoort">
               <button class="fin-choice__chip" type="button" [attr.aria-pressed]="p.localKind() === 'all'" (click)="p.localKind.set('all')">Alles</button>
               <button class="fin-choice__chip" type="button" [attr.aria-pressed]="p.localKind() === 'cost'" (click)="p.localKind.set('cost')">{{ row.amountEur < 0 ? 'Factuur of kost' : 'Creditnota leverancier' }}</button>
-              <button class="fin-choice__chip" type="button" [attr.aria-pressed]="p.localKind() === 'sales'" (click)="p.localKind.set('sales')">{{ row.amountEur < 0 ? 'Retour klant' : 'Verkoopfacturen' }}</button>
+              <button class="fin-choice__chip" type="button" [attr.aria-pressed]="p.localKind() === 'sales'" (click)="p.localKind.set('sales')">{{ row.amountEur < 0 ? 'Terugbetaling klant' : 'Verkoopfacturen' }}</button>
               @if (row.amountEur < 0) { <button class="fin-choice__chip" type="button" [attr.aria-pressed]="p.localKind() === 'purchase'" (click)="p.localKind.set('purchase')">Inkoop</button> }
             </div>
-            <div class="bank-alloc-results"><strong>Facturen, kosten en inkoop</strong><span>{{ p.localMatches().length }}</span></div>
             <div class="bank-alloc-list" role="group" aria-label="Facturen en uitgaven in ENROSED">
               @for (document of p.visibleLocalDocuments(); track document.key) {
                 <button class="bank-alloc-document" type="button" [class.is-paid]="!document.openBankEur" [disabled]="p.busy()" [attr.aria-pressed]="p.localSelectedKey() === document.key" (click)="selectDocument(document)">
@@ -65,10 +81,16 @@ import { dayMonthYear, signedEur } from './finance-format';
             @if (p.visibleLocalDocuments().length < p.localMatches().length) { <button class="btn btn--sm" type="button" (click)="p.localShown.set(p.localShown() + 60)">Meer tonen · nog {{ p.localMatches().length - p.visibleLocalDocuments().length }}</button> }
             }
             @if (p.localDocument(); as document) {
+              <!-- A chosen (or suggested) document hides the list above, not the mail: its invoice may still be only in the mail (2026-12-10). -->
+              @if (row.amountEur < 0 && only() !== 'preview' && mailWords().length) {
+                <div class="bank-alloc-create"><div><b>Factuur in je mail</b><p>Zoek de factuur van deze betaling</p></div>
+                  <span class="bank-alloc-create__actions"><button class="btn" type="button" [disabled]="p.busy() || mailSearching()" (click)="searchMail(row)"><app-icon name="mail" [size]="15" />Zoek in mail</button></span></div>
+                @if (mail) { <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="p.busy() || p.ownReading()" (upload)="p.uploadOwnInvoice()" /> }
+              }
               @if (p.localPreview(); as preview) {
                 <section class="bank-alloc-preview" aria-label="Gekozen document controleren">
                   @if (only() !== 'preview') {
-                    <div class="bank-alloc-preview__title"><div><small>{{ document.label }}</small><h3 #selectionHeading tabindex="-1">{{ document.title }}</h3><p>{{ document.party }} · {{ document.reference }}</p></div><button class="fin-inline-btn" type="button" [disabled]="p.busy()" (click)="chooseAnother()">Andere kiezen</button></div>
+                    <div class="bank-alloc-preview__title"><div><small>{{ document.label }}</small><h3 #selectionHeading tabindex="-1">{{ document.title }}</h3><p>{{ document.party }} · {{ document.reference }}</p></div><button class="fin-inline-btn" type="button" [disabled]="p.busy()" (click)="p.localSelectedKey.set(null)">Andere kiezen</button></div>
                   }
                   @if (document.kind === 'purchase') {
                     @if (p.localPurchaseInvoices(); as invoices) {
@@ -150,7 +172,8 @@ import { dayMonthYear, signedEur } from './finance-format';
               }
             }
           } @else if (p.allocationStep() === 'new') {
-            <p class="fin-hint">Kies een ontvangen {{ row.amountEur < 0 ? 'factuur' : 'creditnota' }}. Het document blijft bij de kost.</p>
+            <!-- Received documents only: an own upload is 'Factuur of bon zelf opladen' on the first tab, never a second box here. -->
+            <p class="fin-hint">Kies een ontvangen {{ row.amountEur < 0 ? 'factuur' : 'creditnota' }}; het document blijft bij de kost.</p>
             <input class="input" type="search" placeholder="Factuurnummer, leverancier of bedrag" aria-label="Zoek ontvangen documenten" [value]="p.receivedSearch()" (input)="p.receivedSearch.set($any($event.target).value)" />
             @if (p.receivedError()) { <p class="fin-error" role="alert">{{ p.receivedError() }} <button class="fin-inline-btn" type="button" [disabled]="p.busy() || p.receivedLoading()" (click)="p.loadReceivedInvoices()">Opnieuw laden</button></p> }
             <div class="fin-alloc__cards fin-received-list" role="group" aria-label="Ontvangen documenten">
@@ -199,7 +222,7 @@ import { dayMonthYear, signedEur } from './finance-format';
               </section>
             }
           } @else {
-            <p class="fin-hint">Deze betalingen zijn al geregistreerd. Koppel er een zonder een nieuwe betaling te maken.</p>
+            <p class="fin-hint">Al genoteerd in Inkoop of Kosten, nog zonder banktransactie.</p>
             <label class="bank-alloc-search"><span>Zoek bestaande betalingen</span><input class="input" type="search" placeholder="Naam, factuur, container of bedrag" [value]="p.outgoingSearch()" (input)="p.outgoingSearch.set($any($event.target).value)" /></label>
             <div class="bank-alloc-list" role="group" aria-label="Bestaande betalingen">
               @for (payment of p.visibleExistingSales(); track payment.existingPaymentId) {
@@ -279,6 +302,18 @@ export class BankAllocationSteps {
   readonly only = input<'all' | 'preview'>('all');
   private readonly injector = inject(Injector);
   private readonly selectionHeading = viewChild<ElementRef<HTMLElement>>('selectionHeading');
+  /** Zoek in mail (provided by CostsPage; absent elsewhere). */
+  readonly mail = inject(MailInvoiceState, { optional: true });
+  /** The words for the open outgoing transaction; none (and no button) without a mailbox or a name. */
+  readonly mailWords = computed(() => {
+    const row = this.panel().selected();
+    return row && row.amountEur < 0 && this.mail?.available() ? this.mail.lineWords(row) : [];
+  });
+  readonly mailSearching = computed(() => { const row = this.panel().selected(); return !!row && this.mail?.entry(`line:${row.id}`)?.status === 'searching'; });
+  searchMail(row: { id: number }): void {
+    const line = this.panel().selected();
+    if (line && line.id === row.id) void this.mail?.searchLine(line);
+  }
   /** '03/09 · Aanbetaling 30% · € 10.000,00 · op de bank · KBC'. */
   paymentLine(payment: PaymentNode): string {
     return [payment.paidOn.slice(8, 10) + '/' + payment.paidOn.slice(5, 7), payment.label,
@@ -292,11 +327,6 @@ export class BankAllocationSteps {
   day(iso: string | null | undefined): string { return dayMonthYear(iso); }
   /** '− € 95,58', '+ € 0,01'; '—' without a figure. */
   signed(value: number | null | undefined): string { return value === null || value === undefined || !Number.isFinite(value) ? '—' : signedEur(value); }
-  private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
-  chooseAnother(): void {
-    this.panel().localSelectedKey.set(null);
-    afterNextRender(() => this.searchField()?.nativeElement.focus(), { injector: this.injector });
-  }
   selectDocument(document: BankAllocationTarget): void {
     this.panel().chooseLocalDocument(document);
     afterNextRender(() => this.selectionHeading()?.nativeElement.focus(), { injector: this.injector });

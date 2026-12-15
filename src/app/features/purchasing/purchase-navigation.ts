@@ -51,10 +51,10 @@ export class PurchaseNavigation {
         this.actions.set(false);
         return;
       }
-      // Below the system cluster: 6 × 44 pt + 10 pt of tab insets. On
+      // Below the system cluster: 5 × 44 pt + 10 pt of tab insets. On
       // a closed Duo reserve a separate Back (44 + 8) before fitting More.
       const room = height * .48 - Math.max(16, safe.bottom) - 8;
-      const required = 274 + (folded ? 52 : 0);
+      const required = 230 + (folded ? 52 : 0);
       const content = width - safe.left - safe.right - (strip ? 0 : 76);
       const vertical = touch.matches && (folded || landscape) && room >= required
         && content >= (landscape ? 778 : 300);

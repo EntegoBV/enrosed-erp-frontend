@@ -125,6 +125,15 @@
         }
         .ios-cell__sub { font-size: 12.5px; }
         .ios-cell__trail { max-width: 60%; }
+        .mpo-glance {
+          .wk-pill { color: var(--ink); }
+          .ios-cell--tall .ios-cell__body { display: flex; gap: 2px 8px; flex-wrap: wrap; align-items: baseline; }
+          .ios-cell--tall .ios-cell__sub { color: var(--ink-2); }
+          .mpo-glance__value { margin-left: auto; font-size: 17px; white-space: normal; overflow-wrap: anywhere; }
+          .ios-cell__value { font-variant-numeric: tabular-nums; }
+          button .ios-cell__title { color: var(--rose-dark); font-weight: 600; }
+          .ios-section__foot { color: var(--ink-2); margin-inline: 18px; }
+        }
       }
       #purchase-order-section {
         .ios-section__head:has(.mpo-disclose) { padding-block: 0; }

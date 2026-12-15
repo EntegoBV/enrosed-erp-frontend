@@ -2,7 +2,7 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
 import { MediaAssetSummary, MediaFolder } from '../../core/api/media-models';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
@@ -371,8 +371,7 @@ import { FilesInspector } from './files-inspector';
 export class FilesPhone {
   readonly c = inject(FilesController);
   readonly ret = inject(WorkspaceReturn);
-  private readonly canvas = inject(DuoCanvas);
-  readonly hybrid = this.canvas.hybrid;
+  readonly hybrid = inject(DuoCanvas).hybrid;
   readonly fileActions = computed<ContextMenuItem[]>(() => [
     { id: 'back', label: 'Terug naar ' + this.c.heading(), iconName: 'chevron-left' },
     { id: 'more', label: 'Meer acties', iconName: 'more', disabled: !this.c.detail() },
@@ -521,12 +520,6 @@ export class FilesPhone {
   });
 
   constructor() {
-    const router = inject(Router);
-    this.canvas.bindBack(() => true, () => {
-      if (this.c.picking()) this.c.togglePicking(false);
-      else if (this.c.loc().fileId !== null || !this.isRoot()) this.c.goBack();
-      else void router.navigateByUrl(this.ret.phoneUrl());
-    });
     const injector = inject(Injector);
     /* The hub's shelf also loads when the page was opened on a desk and then narrowed to a phone. */
     effect(() => {

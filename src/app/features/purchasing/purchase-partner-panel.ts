@@ -1,119 +1,125 @@
-import { ChangeDetectionStrategy, Component, TemplateRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { messageOf } from '../../core/api/errors';
-import { Customer, PartnerFinancing, PurchaseOrder, PurchaseOrderView, SalesOrderView } from '../../core/api/models';
+import { Customer, PurchaseOrder, PurchaseOrderView, SalesOrderView } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { CustomerPicker } from '../../shared/customer-picker';
-import { EurPipe, NumPipe } from '../../shared/pipes';
+import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
 import { Ui } from '../../shared/ui';
-import { PurchasePartnerPayments } from './purchase-partner-payments';
-import { Icon } from '../../shared/icon';
+import { partnerDocumentKind } from '../sales/partner-settlement';
+import { STATUS_LABEL } from '../sales/quote-status';
 import { pctLabel } from './purchase-nacalc-metrics';
 
-/** One partner workspace shared by the purchase desk, reader and editor.
- * Terms and receipts stay mounted when changing sections, so an unfinished
- * schedule survives a return to the product or payment list. */
+/**
+ * The partner question, asked where the container is described: off by
+ * default, and once on it shows who, what he pays up front and our share of
+ * the profit, saved straight onto the container. From here the partner's
+ * draft invoices are made without searching, an existing document is linked, and the
+ * auction settlement follows.
+ */
 @Component({
   selector: 'app-purchase-partner-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, PurchasePartnerPayments, Icon, CustomerPicker, FormsModule, RouterLink, EurPipe, NumPipe],
+  imports: [CustomerPicker, FormsModule, RouterLink, EurPipe, DateNlPipe, NumPipe],
   template: `
-    @if (visited()) {
-      <section class="co-order" [class.co-order--linked]="on() && !editing()" aria-label="Partnercontainer">
-        @if (!inSummary()) { <ng-container [ngTemplateOutlet]="agreement" /> }
-        @if (on()) {
-          <app-purchase-partner-payments [hidden]="editing()" [order]="order()" [docs]="docs()" [advanceBasisEur]="advanceBasisEur()"
-            [funding]="funding()" [canQuote]="canQuote()" [canAuction]="canAuction()"
-            (changed)="changed.emit()" (quote)="quote.emit()" (creditNote)="creditNote.emit()" (link)="link.emit()"
-            (unlink)="unlink.emit($event)" (auction)="auction.emit()" />
+    <section class="po-partner" [class.po-partner--on]="on()" aria-labelledby="po-partner-title">
+      <header class="po-partner__head">
+        <label class="po-partner__switch">
+          <input type="checkbox" role="switch" [checked]="on() || editing()" [disabled]="busy() || (on() && docs().length > 0)" (change)="toggle($any($event.target).checked)" />
+          <span><b id="po-partner-title">Partnercontainer</b><small>{{ on() ? (partnerName() || 'partner') + ' bestelt mee' : editing() ? 'Wie bestelt mee, en wat is de afspraak?' : 'Standaard uit: we betalen de container zelf' }}</small></span>
+        </label>
+        @if (on() && !editing()) {
+          <button class="linklike" type="button" (click)="editing.set(true)">Afspraak wijzigen</button>
         }
-      </section>
-    }
-    <ng-template #agreement>
-        <article class="co-agreement" [class.co-agreement--summary]="inSummary()" [class.co-agreement--edit]="editing()">
-          <header>
-            <span class="co-mark"><app-icon name="customers" [size]="20" /></span>
-            <div>
-              <small>{{ on() ? 'Partnerafspraak' : 'Eigen inkoop' }}</small>
-              <h2>{{ on() ? (partnerName() || 'Partner van deze container') : 'Geen partner gekoppeld' }}</h2>
-            </div>
-            @if (on() && !editing()) {
-              <button type="button" class="btn btn--sm" (click)="start()" [disabled]="busy() || !!money()?.planning()">
-                <app-icon name="pencil" [size]="15" /> Wijzigen
-              </button>
-            }
-          </header>
-          @if (money()?.planning()) { <p class="co-copy" role="status">Bewaar of annuleer de termijnen om de afspraak te wijzigen.</p> }
-          @if (editing()) {
-            <p class="co-copy">Leg vast hoeveel de partner vooraf betaalt en hoe jullie het resultaat verdelen.</p>
+      </header>
+
+      @if (editing()) {
           <div class="po-partner__form">
             <div class="field">
               <label for="po-partner-customer">Partner</label>
-              @if (customerLoading()) { <p class="hint" role="status">Partners laden…</p> } @else if (partners().length) {
+              @if (partners().length) {
                 <app-customer-picker buttonId="po-partner-customer" label="Partner kiezen" placeholder="Kies de partner…"
                                      [customers]="partners()" [value]="draftCustomerId()" (changed)="pickCustomer($event)" />
-              } @else if (!customerError()) {
-                <p class="hint">Zet ‘Partner’ aan bij de klant om die hier te kunnen kiezen.</p>
+              } @else {
+                <p class="hint">Nog geen partnerklant. Zet bij de klant "Partner" aan; dan staat hij hier.</p>
               }
             </div>
             <div class="field">
-              <span class="label">Deel dat de partner vooraf betaalt</span>
+              <span class="label">Partner betaalt vooraf</span>
               <div class="po-partner__chips" role="group" aria-label="Totaal gefinancierd deel">
-                <button type="button" class="fin-chip" [class.on]="draftCostPct() === 100" [attr.aria-pressed]="draftCostPct() === 100" (click)="draftCostPct.set(100)">100 %</button>
-                <button type="button" class="fin-chip" [class.on]="draftCostPct() === 50" [attr.aria-pressed]="draftCostPct() === 50" (click)="draftCostPct.set(50)">50 %</button>
-                <button type="button" class="fin-chip" [class.on]="draftCostPct() === 0" [attr.aria-pressed]="draftCostPct() === 0" (click)="draftCostPct.set(0)">0 %</button>
+                <button type="button" class="fin-chip" [class.on]="draftCostPct() === 100" (click)="draftCostPct.set(100)">100 %</button>
+                <button type="button" class="fin-chip" [class.on]="draftCostPct() === 50" (click)="draftCostPct.set(50)">50 %</button>
+                <button type="button" class="fin-chip" [class.on]="draftCostPct() === 0" (click)="draftCostPct.set(0)">0 %</button>
                 <span class="po-partner__pct"><input class="input num right" type="number" min="0" max="100" step="0.5" inputmode="decimal" aria-label="Eigen percentage"
                        [ngModel]="draftCostPct()" (ngModelChange)="draftCostPct.set(clamp($event))" /><i>%</i></span>
               </div>
-              <span class="hint">Van het inkooptotaal inclusief aparte kosten.@if (advanceBasisEur() != null) { De partner financiert nu <b>{{ advanceBasisEur()! * draftCostPct() / 100 | eur }}</b>. }</span>
+              <span class="hint">Van het inkooptotaal incl. aparte kosten{{ (advanceBasisEur() ?? 0) ? ': ' + ((advanceBasisEur() ?? 0) * draftCostPct() / 100 | eur) + ' vooraf, ' + ((advanceBasisEur() ?? 0) * (100 - draftCostPct()) / 100 | eur) + ' resterend deel tot de veiling' : '' }}.</span>
             </div>
             <div class="field">
-              <label for="po-partner-share">Deel van het veilingresultaat voor ENROSED</label>
+              <label for="po-partner-share">Ons deel van het veilingresultaat na de veiling</label>
               <span class="po-partner__pct"><input class="input num right" id="po-partner-share" type="number" min="0" max="100" step="0.5" inputmode="decimal"
                      [ngModel]="draftSharePct()" (ngModelChange)="draftSharePct.set(clamp($event))" /><i>%</i></span>
-              <span class="hint">{{ pctLabel(100 - draftSharePct()) }} voor de partner. Deze verdeling geldt voor het resultaat na de veiling.</span>
             </div>
             <div class="po-partner__actions">
               <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="cancel()">Annuleren</button>
-              <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || customerLoading() || !!customerError() || draftCustomerId() === null" (click)="save()">{{ busy() ? 'Bewaren…' : 'Afspraak bewaren' }}</button>
+              <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || draftCustomerId() === null" (click)="save()">{{ busy() ? 'Bezig…' : 'Bewaren' }}</button>
             </div>
           </div>
-          } @else if (!on()) {
-            <p class="co-copy">ENROSED betaalt deze container zelf. Als een partner meefinanciert, leg je hier de bijdrage en de verdeling van het veilingresultaat vast.</p>
-            <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="start()"><app-icon name="plus" [size]="16" /> Partner kiezen</button>
-          } @else {
-            <div class="co-figures">
-              <div><small>Partner financiert vooraf</small>
-                <strong>{{ pctLabel(order().partnerCostPct ?? 100) }}</strong>
-                @if (advanceBasisEur() != null) { <span>{{ advanceBasisEur()! * (order().partnerCostPct ?? 100) / 100 | eur }} op de huidige inkoop</span> }
-              </div>
-              <div><small>Resultaat voor ENROSED</small><strong>{{ pctLabel(order().partnerSharePct ?? 50) }}</strong>
-                <span>{{ pctLabel(100 - (order().partnerSharePct ?? 50)) }} voor de partner</span></div>
-            </div>
-            @if (reported(); as open) {
-              <a class="co-report" routerLink="/veilingverkopen">Nog te factureren op de veiling
-                <b>{{ open.quantity | num }} {{ open.quantity === 1 ? 'stuk' : 'stuks' }} · {{ open.netEur | eur }} netto ›</b>
-              </a>
+      } @else if (!on()) {
+        <p class="po-partner__lead">Deze container betalen we volledig zelf. Bestelt een partner mee en verkoopt hij de goederen op de veiling? Zet de schakelaar aan; de voorschotfacturen, de koppeling en de veilingafrekening volgen dan hier.</p>
+      } @else {
+          <dl class="po-partner__facts">
+            <div><dt>Partner</dt><dd>{{ partnerName() || '—' }}</dd></div>
+            <div><dt>Bijdrage volgens actueel inkooptotaal</dt><dd>{{ pctLabel(order().partnerCostPct ?? 100) }} van het inkooptotaal incl. aparte kosten{{ (advanceBasisEur() ?? 0) ? ' · ' + ((advanceBasisEur() ?? 0) * (order().partnerCostPct ?? 100) / 100 | eur) : '' }}</dd></div>
+            <div><dt>Ons deel van het veilingresultaat</dt><dd>{{ pctLabel(order().partnerSharePct ?? 50) }}</dd></div>
+          </dl>
+          <p class="po-partner__lead">Maak direct conceptvoorschotfacturen, bijvoorbeeld 30% bij productiestart en 70% na productie. Elke termijn krijgt een eigen factuur; er wordt nog niets uitgegeven of verstuurd. De slotfactuur verrekent de voorschotten, de werkelijke kosten en ons aandeel in het resultaat.</p>
+
+        @if (docs().length) {
+          <ul class="po-partner__docs">
+            @for (deal of docs(); track deal.order.id) {
+              <li>
+                <a class="po-partner__doc" [routerLink]="['/sales', deal.order.id]">
+                  <b>{{ deal.order.number }}</b>
+                  <small>{{ kind(deal.order, deal.settlement?.finalSettlement) }} · {{ statusLabel[deal.order.status] }} · {{ deal.order.orderDate | dateNl }}{{ paidSuffix(deal) }}</small>
+                </a>
+                <span class="po-partner__amount">@if (deal.advanceAgreement) { Betaalafspraken } @else { {{ deal.priced.totals.total | eur }} }</span>
+                <button class="po-partner__unlink" type="button" [attr.aria-label]="'Koppeling van ' + deal.order.number + ' verwijderen'" title="Koppeling verwijderen" (click)="unlink.emit(deal)">×</button>
+              </li>
             }
-            <details class="co-manage">
-              <summary>Partner beheren</summary>
-              @if (!docsReady()) {
-                <p>Controleer eerst de gekoppelde documenten.</p>
-              } @else if (docs().length) {
-                <p>Bij deze afspraak horen nog documenten. Bekijk ze onder Documenten voordat je een koppeling verwijdert.</p>
-              } @else {
-                <button type="button" class="btn btn--danger" [disabled]="busy() || !!money()?.planning()" (click)="disconnect()">Partner losmaken</button>
-              }
-            </details>
-          }
-          @if (customerError()) { <p class="co-error" role="alert">{{ customerError() }} <button type="button" class="wk-link" (click)="loadCustomers()">Opnieuw</button></p> }
-        </article>
-    </ng-template>
+          </ul>
+        }
+
+        @if (reported(); as open) {
+          <!-- Veilingverkopen: what the partner reported from this container and nobody invoiced yet (Factureren there). -->
+          <a class="po-partner__reported" routerLink="/veilingverkopen">
+            <span>Veilingverkopen nog te factureren</span>
+            <b>{{ open.quantity | num }} {{ open.quantity === 1 ? 'stuk' : 'stuks' }} · netto {{ open.netEur | eur }}</b>
+            <i aria-hidden="true">›</i>
+          </a>
+        }
+
+        <div class="po-partner__buttons">
+          <button class="btn btn--sm" [class.btn--primary]="!costDocument()" type="button" [disabled]="!canQuote()" (click)="quote.emit()">Conceptvoorschotfacturen maken</button>
+          <button class="btn btn--sm" [class.btn--primary]="!!costDocument()" type="button" (click)="schedule.emit()">{{ costDocument() ? 'Voorschotfacturen per termijn' : 'Betaalafspraken bekijken' }}</button>
+          @if (canAuction()) { <button class="btn btn--sm" type="button" (click)="auction.emit()">Deelveiling / slot afrekenen</button> }
+          <button class="btn btn--sm" type="button" (click)="link.emit()">Bestaande factuur koppelen</button>
+        </div>
+        @if (!costDocument() && !canQuote()) { <p class="hint">Reken de container eerst door; de voorschotfacturen volgen de afgesproken bijdrage in het inkooptotaal incl. aparte kosten.</p> }
+      }
+    </section>
   `,
-  styleUrl: './purchase-partner-panel.scss',
+  styles: `
+    .po-partner__reported { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; margin: 10px 0 0; padding: 8px 12px;
+      border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+      color: inherit; font-size: 13px; text-decoration: none; }
+    .po-partner__reported span { flex: 1 1 auto; color: var(--ink-2); }
+    .po-partner__reported b { color: var(--warn); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .po-partner__reported i { color: var(--muted); font-style: normal; }
+    .po-partner__reported:hover { border-color: var(--warn); }
+  `,
 })
 export class PurchasePartnerPanel {
   private readonly sales = inject(SalesApi);
@@ -133,23 +139,19 @@ export class PurchasePartnerPanel {
   readonly quote = output<void>();
   readonly link = output<void>();
   readonly auction = output<void>();
-  readonly changed = output<void>();
-  readonly creditNote = output<void>();
-  readonly active = input(true);
-  readonly docsReady = input.required<boolean>();
-  readonly side = input(false);
-  readonly agreement = viewChild<TemplateRef<unknown>>('agreement');
-  readonly inSummary = computed(() => this.side() && this.on() && !this.editing());
-  readonly hasDraft = computed(() => this.editing() || !!this.money()?.planning());
-  readonly saving = computed(() => this.busy() || !!this.money()?.plan()?.busy());
-  readonly visited = signal(false);
-  readonly funding = input<PartnerFinancing | null | 'loading' | 'error'>(null);
-  readonly money = viewChild(PurchasePartnerPayments);
-  readonly customerError = signal('');
-  readonly customerLoading = signal(false);
+  readonly schedule = output<void>();
   readonly unlink = output<SalesOrderView>();
 
+  readonly statusLabel = STATUS_LABEL;
   readonly pctLabel = pctLabel;
+  /** ' · betaald' / ' · nog niet betaald' on an invoice, never after a status that already says Betaald (F24). */
+  paidSuffix(deal: SalesOrderView): string {
+    const order = deal.order;
+    if (order.docType !== 'FACTUUR' || order.status === 'CONCEPT') return '';
+    if (order.paidAt) return /^betaald$/i.test(this.statusLabel[order.status] ?? '') ? '' : ' · betaald';
+    return ' · nog niet betaald';
+  }
+  readonly kind = partnerDocumentKind;
   readonly customers = signal<Customer[]>([]);
   readonly busy = signal(false);
   readonly editing = signal(false);
@@ -167,32 +169,26 @@ export class PurchasePartnerPanel {
   readonly partners = computed(() => this.customers().filter((customer) => customer.partner));
   readonly partnerName = computed(() => {
     const id = this.order().partnerCustomerId;
-    const fund = this.funding();
-    if (fund && typeof fund !== 'string' && fund.purchaseOrderId === this.order().id && fund.partnerCustomerId === id && fund.partnerName) return fund.partnerName;
     return id == null ? '' : this.customers().find((customer) => customer.id === id)?.company ?? '';
   });
-  private readonly partnerKey = computed(() => this.order().id + '/' + (this.order().partnerCustomerId ?? ''));
+  /** The quote or invoice the partner paid, as opposed to the settlement. */
+  readonly costDocument = computed(() => this.docs().find((deal) => !deal.order.partnerSettlement) ?? null);
 
   constructor() {
+    void this.loadCustomers();
+    /* An outside change (the container adopted a partner through a link) closes the form. */
+    effect(() => { this.order().partnerCustomerId; this.editing.set(false); });
+    /* The reported line: asked again when the container or its documents change (a new settlement takes pieces). */
     effect(() => {
-      this.partnerKey();
-      this.editing.set(false);
-      this.visited.set(untracked(this.active));
-    });
-    effect(() => { if (this.active()) this.visited.set(true); });
-    effect(() => {
-      if (!this.visited()) return;
-      const id = this.order().id;
-      const shouldLoad = this.on() && this.canAuction();
-      this.docs();
-      untracked(() => void this.loadReported(shouldLoad ? id : null));
+      const id = this.order().id, partner = this.on() && this.canAuction();
+      this.docs().length;
+      void this.loadReported(partner ? id : null);
     });
   }
 
   private async loadReported(orderId: number | null): Promise<void> {
     const round = ++this.availabilityRound;
-    this.reported.set(null);
-    if (orderId === null) return;
+    if (orderId === null) { this.reported.set(null); return; }
     try {
       const available = await this.sourcing.partnerSettlementAvailability(orderId);
       if (round !== this.availabilityRound) return;
@@ -205,47 +201,29 @@ export class PurchasePartnerPanel {
     }
   }
 
-  async loadCustomers(): Promise<void> {
-    this.customerLoading.set(true);
-    this.customerError.set('');
-    try { this.customers.set(await this.sales.customers()); }
-    catch (error) { this.customerError.set(messageOf(error, 'Partners konden niet worden geladen.')); }
-    finally { this.customerLoading.set(false); }
+  private async loadCustomers(): Promise<void> {
+    try { this.customers.set(await this.sales.customers()); } catch { this.customers.set([]); }
   }
 
-  /** A settlement can return to this very same route. Select the live
-   * schedule directly as well, keeping its unsaved draft mounted. */
-  showTerms(): void { this.money()?.part.set('terms'); }
-
-  start(): void {
-    const order = this.order();
-    this.draftCustomerId.set(order.partnerCustomerId ?? null);
-    this.draftCostPct.set(order.partnerCostPct ?? 100);
-    this.draftSharePct.set(order.partnerSharePct ?? 50);
-    this.editing.set(true);
-    if (!this.customers().length) void this.loadCustomers();
-  }
-
-  disconnect(): void {
-    if (!this.on() || !this.docsReady() || this.docs().length || this.busy() || this.money()?.planning()) return;
-    const key = this.partnerKey();
-    this.ui.confirm({
-      title: 'Partner losmaken?',
-      message: 'Je verwijdert de partnerafspraak voor deze container. De inkooporder blijft bestaan.',
-      confirmLabel: 'Partner losmaken', danger: true,
-    }, () => {
-      if (key === this.partnerKey() && this.docsReady() && !this.docs().length && !this.money()?.planning()) void this.persist(null, null, null, 'Partner losgemaakt');
-    });
+  /** The switch: on opens the form with the first partner customer; off ends the deal. */
+  toggle(checked: boolean): void {
+    if (checked) {
+      const first = this.partners()[0];
+      this.draftCustomerId.set(first?.id ?? null);
+      this.draftCostPct.set(first?.partnerCostPct ?? 100);
+      this.draftSharePct.set(first?.partnerSharePct ?? 50);
+      this.editing.set(true);
+      return;
+    }
+    if (this.docs().length) {
+      this.ui.toast('Ontkoppel eerst de documenten van de partner', 'err');
+      return;
+    }
+    void this.persist(null, null, null, 'Geen partnercontainer meer');
   }
 
   pickCustomer(id: number): void {
-    if (id === this.draftCustomerId()) return;
     this.draftCustomerId.set(Number.isFinite(id) ? id : null);
-    if (id === this.order().partnerCustomerId) {
-      this.draftCostPct.set(this.order().partnerCostPct ?? 100);
-      this.draftSharePct.set(this.order().partnerSharePct ?? 50);
-      return;
-    }
     const customer = this.partners().find((row) => row.id === id);
     if (customer) {
       this.draftCostPct.set(customer.partnerCostPct ?? 100);
@@ -258,10 +236,13 @@ export class PurchasePartnerPanel {
     return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
   }
 
-  cancel(): void { this.editing.set(false); }
+  cancel(): void {
+    this.editing.set(false);
+    /* Switched on but never saved: the switch falls back. */
+  }
 
   save(): void {
-    if (this.draftCustomerId() === null || this.customerLoading() || this.customerError()) return;
+    if (this.draftCustomerId() === null) return;
     void this.persist(this.draftCustomerId(), this.draftCostPct(), this.draftSharePct(), 'Partnercontainer bewaard');
   }
 
@@ -270,7 +251,6 @@ export class PurchasePartnerPanel {
     this.busy.set(true);
     try {
       const view = await this.sourcing.setPartner(this.order().id, { customerId, costPct, sharePct });
-      if (view.order.id !== this.order().id) return;
       this.editing.set(false);
       this.ui.toast(message, 'ok');
       this.saved.emit(view);

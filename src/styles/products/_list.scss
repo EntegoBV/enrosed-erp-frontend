@@ -231,8 +231,3 @@ app-product-list-table {
   .wk-th[aria-sort] .wk-th__btn { color: var(--rose-dark); letter-spacing: 0; }
   .pl-sub, .pl-cell__sub { overflow-wrap: anywhere; }
 }
-
-@media (min-width: 680px) and (max-width: 789.98px) and (hover:hover) {
-  app-product-list .appbar .pl-search, app-product-list .appbar .pl-search:focus-within { width: clamp(148px, calc(100vw - 502px), 232px); }
-  app-product-list .appbar .pl-search .wk-kbd { display: none; }
-}

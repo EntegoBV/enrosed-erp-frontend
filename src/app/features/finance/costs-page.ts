@@ -1,4 +1,3 @@
-import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { SplitHandle } from '../../shared/split-handle';
 import { NgTemplateOutlet } from '@angular/common';
 import { ViewEncapsulation, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
@@ -91,7 +90,6 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
   styleUrls: [
     '../../../styles/finance-bank.scss', '../../../styles/finance-phone.scss',
     '../../../styles/bank-cockpit.scss', '../../../styles/bank-ledger.scss',
-    './finance-interactions.scss', './cost-guidance.scss',
     '../../../styles/bank-detail.scss', '../../../styles/bank-phone.scss',
     '../../../styles/finance-invoices.scss', '../../../styles/finance-files-navigation.scss',
   ],
@@ -171,7 +169,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
         <aside class="wk-inspector wk-inspector--drawer fin-drawer fin-insp-invoice" aria-label="Factuur"><app-invoice-preview layout="pane" /></aside>
       }
     } @else {
-      <div class="ios-page fin-ios" [class.fin-bank-list]="sideBank()">
+      <div class="ios-page fin-ios">
         <app-ios-nav [title]="pageTitle()" [subtitle]="phoneSubtitle()" [backLabel]="subScreen() ? 'Terug' : backCapsule()" [backUrl]="subScreen() ? null : ret.phoneUrl()"
                      [backAriaLabel]="subScreen() ? 'Terug naar vorige onderdeel' : 'Terug naar ' + backText()" (back)="backFromSection()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
@@ -242,9 +240,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     @if (mail.batch() && !mail.batchHidden()) { <app-mail-invoice-batch-sheet /> }
     @if (mail.preview()) { <app-mail-file-preview /> }
     @if (phoneLine(); as target) {
-      <div [class.fin-bank-aside]="sideBank()" [class.fin-bank-modal]="!sideBank()" [attr.role]="sideBank() ? 'region' : null" [attr.aria-label]="sideBank() ? 'Transactie' : null">
-        <app-transaction-detail [inline]="sideBank()" [lineId]="target.id" [order]="lineOrder()" />
-      </div>
+      <app-transaction-detail [lineId]="target.id" [order]="lineOrder()" />
     } @else if (phoneInspector(); as target) {
       <app-sheet class="fin-inspector-sheet" variant="ios" title="Details" closeLabel="Details sluiten" (closed)="state.closeInspector()">
         <div body>
@@ -350,9 +346,6 @@ export class CostsPage {
    * Its own ⋯ menu stacks above it instead of hiding it: the action then runs on the sheet it came from (an Intrekken
    * that fails says so), and a choice in progress survives Annuleren.
    */
-  readonly canvas = inject(DuoCanvas);
-  readonly sideBank = computed(() => this.canvas.webSide() && this.state.location().view === 'bank'
-    && this.state.location().tab === 'movements' && this.state.inspect()?.kind === 'line');
   readonly phoneLine = computed(() => {
     const target = this.state.inspect();
     return !this.state.desk() && target?.kind === 'line' && !this.state.costDraft() && !this.state.paySheet() && !this.state.recurringDraft() ? target : null;
@@ -384,14 +377,6 @@ export class CostsPage {
   });
 
   constructor() {
-    this.canvas.bindBack(() => !this.state.desk(), () => {
-      const splitter = this.lineDetail()?.splitter();
-      if (splitter?.review()) splitter.edit();
-      else if (splitter) this.lineDetail()?.closeSplit();
-      else if (this.state.inspect()) this.state.closeInspector();
-      else if (this.subScreen()) this.backFromSection();
-      else void this.router.navigateByUrl(this.ret.phoneUrl());
-    });
     void this.state.load();
     const destroyRef = inject(DestroyRef);
 

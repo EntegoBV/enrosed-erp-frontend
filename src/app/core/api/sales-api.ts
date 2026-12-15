@@ -386,7 +386,7 @@ export class SalesApi {
    * customer agreed (only for other figures than the ordered ones), makes the
    * invoice and mails it, all or nothing. Answers the invoice.
    */
-  invoiceWebOrder(id: number, body: { agreedVia: WebOrderAgreement | null; message: string },
+  invoiceWebOrder(id: number, body: { agreedVia: WebOrderAgreement | null; message: string; belowMinimumAccepted?: boolean },
                   webOrderRevision?: number | null): Promise<SalesOrderView> {
     return firstValueFrom(
       this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/web-order/invoice${revisionQuery(webOrderRevision)}`), body));

@@ -60,7 +60,7 @@ app-purchase-list .pl-table{--wk-cols:minmax(194px,2.6fr) minmax(138px,1fr) minm
 @container wk-pane (max-width:859.98px){app-purchase-list .pl-po{display:none}}
 /* The folded Lading part is hidden by default, BEFORE the container query: the same specificity later in the file would always win. */
 app-purchase-list .pl-lading-inline{display:none}
-@container wk-pane (max-width:829.98px){
+@container wk-pane (max-width:699.98px){
   app-purchase-list .pl-table{--wk-cols:minmax(200px,2.4fr) minmax(0,1fr) minmax(0,1.25fr) 100px 64px}
   app-purchase-list .wk-th.pl-col-lading,app-purchase-list .wk-td.pl-col-lading{display:none}
   app-purchase-list .pl-lading-inline{display:inline}
@@ -201,25 +201,4 @@ app-purchase-list .pl-group__hint.pl-warn{color:var(--warn)}
   }
   .pl--phone .register-tools__count { font-size: 12.5px; }
   .register-tools__view { flex: none; min-height: 44px; font-size: 13px; }
-}
-
-/* One toolbar line needs room for the filters and title. Give the
-   segmented control its own line on narrow desktop windows. */
-@media (max-width: 947px), (min-width: 1024px) and (max-width: 1229px) {
-  app-purchase-list:has(.appbar .pl-tabs.wk-seg) {
-    --appbar-h: calc(91px + var(--safe-t));
-    .appbar { padding-bottom: 39px; }
-    .pl-tabs.wk-seg { position: absolute; bottom: 7px; inset-inline: 16px; }
-    .pl-tabs .wk-seg__opt { flex: 1; }
-    .pl-search { width: clamp(135px, 22vw, 239px); }
-  }
-}
-@media (min-width: 680px) and (max-width: 799px) and (hover:hover) {
-  app-purchase-list .appbar .pl-select { max-width: 115px; padding-inline: 8px; }
-  app-purchase-list .appbar .pl-search { width: 166px; }
-  app-purchase-list .pl-tiles .pl-tile { flex-basis: calc(50% - 6px); }
-}
-@container wk-pane (max-width: 595px) {
-  app-purchase-list .pl-table { --wk-cols:minmax(0,1.4fr) minmax(0,1fr) minmax(80px,1fr) 91px 64px; --wk-gap: 6px; }
-  app-purchase-list .pl-table .pl-plan { white-space: normal; }
 }

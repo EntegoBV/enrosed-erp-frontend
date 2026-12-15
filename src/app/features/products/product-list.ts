@@ -242,7 +242,7 @@ interface ProductSwipe {
       <div class="content plp" [class.pl-dense]="layout.compact()" [class.plp-split]="split()">
         <div class="ios-search plp-search">
           <label class="ios-search__field"><app-icon name="search" [size]="16" />
-            <input type="search" [placeholder]="closedDuo() || split() ? 'Zoeken' : 'Zoek product…'" aria-label="Zoek product op naam, SKU, kleur of barcode"
+            <input type="search" [placeholder]="closedDuo() ? 'Zoeken' : 'Zoek product…'" aria-label="Zoek product op naam, SKU, kleur of barcode"
                    [value]="query()" (input)="setQuery($any($event.target).value)" (keydown.escape)="closedDuo() ? clearSearch($event) : null" />
             <button class="ios-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="14" /></button>
           </label>

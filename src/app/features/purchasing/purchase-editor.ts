@@ -24,8 +24,8 @@ import { isSettlementInvoice, partnerDocumentKind, separateCostPerPiece } from '
 import { AuctionSettlementSheet, AuctionSheetLine } from '../sales/auction-settlement-sheet';
 import { Fx } from '../../core/api/fx';
 import { PurchaseExtraSplit } from './purchase-extra-split';
-import { SalesCreditNoteSheet } from '../sales/sales-credit-note-sheet';
 import { PurchasePartnerPanel } from './purchase-partner-panel';
+import { PurchasePartnerPayments } from './purchase-partner-payments';
 import { PurchasePaymentOverview } from './purchase-payment-overview';
 import { PurchaseNacalcOverview } from './purchase-nacalc-overview';
 import { purchaseNacalc } from './purchase-nacalc-metrics';
@@ -122,7 +122,7 @@ import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { containerName } from './container-name';
 import {
   STEP_BUTTON, actionsMenu, costsSupersededCount, countWords, editNextStep, lineCount, linePriceText, orderNumberLocked, parseTab, paymentsDot, productsDot, replaceTabInUrl, rootSectionOf, statusLabel, statusTone, stepConfirm,
-  STEP_SYMBOL, stepTarget, stepToward, tabOfSection, tabParam, tabSegments, PURCHASE_COST_VIEWS, unsavedSummary, type AskedStep, type PhoneStep, type PhoneTab,
+  STEP_SYMBOL, stepTarget, stepToward, tabOfSection, tabParam, tabSegments, unsavedSummary, type AskedStep, type PhoneStep, type PhoneTab,
 } from './purchase-phone-model';
 import { PurchaseNavigation } from './purchase-navigation';
 import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTabsStuck, scrollPhoneTabsTop, tappedSelectedTab } from './purchase-phone-scroll';
@@ -132,6 +132,7 @@ import type { HostAction } from '../../core/platform/host';
 import { menuRows } from '../../shared/host-page';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
+import { PurchaseNacalcGlance } from './purchase-nacalc-glance';
 import { PurchaseStepConfirmSheet } from './purchase-step-confirm-sheet';
 import { TrackingReferenceHint } from './tracking-reference-hint';
 import { imageAsPdf, isInvoiceKind } from '../../shared/image-to-pdf';
@@ -184,10 +185,10 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 @Component({
   selector: 'app-purchase-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesCreditNoteSheet, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
-            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseStepConfirmSheet, TrackingReferenceHint],
+            IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
       <div appPurchaseNavigation #navigation="purchaseNavigation" class="mpo-phone mpo-phone--edit"
@@ -286,14 +287,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             @if (data.attention?.length) {
               <div class="ios-banner mpo-attention" role="status">
                 <span class="mpo-attention__count" aria-hidden="true">{{ data.attention!.length }}</span>
-                <div class="mpo-attention__body">
-                  <b>Actie vereist</b><span>{{ data.attention![0] }}</span>
-                  @if (data.attention!.length > 1) {
-                    <details><summary>Alle aandachtspunten ({{ data.attention!.length }})</summary>
-                      @for (item of data.attention!.slice(1); track $index) { <span>{{ item }}</span> }
-                    </details>
-                  }
-                </div>
+                <span class="mpo-attention__body"><b>Actie vereist</b>@for (item of data.attention; track item) { <span>{{ item }}</span> }</span>
               </div>
             }
         </ng-template>
@@ -305,9 +299,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <!-- Web puts fields before reference information, in keyboard and visual order.
                  The native shell retains its original overview. Neither order depends on pose. -->
             <ng-template #costSummary>
-              <button class="po-jump" type="button" (click)="jumpToSection('purchase-result-section')">
-                <app-icon name="analytics" [size]="17" /> Nacalculatie <span>Afspraak en eindkost</span><app-icon name="chevron-right" [size]="15" />
-              </button>
+              <app-purchase-nacalc-glance [nacalc]="nacalc()" [state]="paymentState()" (open)="jumpToSection('purchase-result-section')" />
             </ng-template>
             @if (nativeHost) { <ng-container [ngTemplateOutlet]="costSummary" /> }
 
@@ -474,7 +466,9 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                         [disabled]="saving()" (click)="runEditStep('ONTVANGEN')">{{ editStepLabel('ONTVANGEN') }}</button>
               </section>
             }
-
+            <div class="mpo-partner">
+              <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="jumpToSection('purchase-partner-section')" (unlink)="unlinkPartnerDoc($event)" />
+            </div>
           </section>
 
           <!-- ===== Producten ===== -->
@@ -629,9 +623,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
           <!-- ===== Kosten ===== -->
           <section class="mpo-pane" id="mpo-pane-kosten" role="tabpanel" aria-label="Kosten" [hidden]="phoneTab() !== 'kosten'">
-            <app-segmented class="po-cost-views" label="Kosten bekijken" variant="ios"
-                           [options]="costViews" [value]="costMode()" (changed)="costMode.set($event)" />
-            <div id="purchase-costs-section" [hidden]="costMode() !== 'plan'" tabindex="-1" aria-labelledby="mpo-edit-costs-title">
+            <div id="purchase-costs-section" tabindex="-1" aria-labelledby="mpo-edit-costs-title">
               <div class="mpo-head">
                 <span class="ios-tile ios-tile--lg ios-tile--soft tone-teal" aria-hidden="true"><app-icon name="tag" [size]="19" /></span>
                 <div class="mpo-head__copy"><h2 id="mpo-edit-costs-title">Kosten</h2><p>{{ isDdp() ? 'DDP & koers' : 'Transport, invoer & koers' }}</p></div>
@@ -748,7 +740,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               </section>
             </div>
 
-            <section class="ios-section" [hidden]="costMode() !== 'plan'" id="purchase-summary-section" tabindex="-1" aria-labelledby="mpo-summary-title">
+            <section class="ios-section" id="purchase-summary-section" tabindex="-1" aria-labelledby="mpo-summary-title">
               <div class="ios-section__head"><h2 id="mpo-summary-title">Totale kostprijs</h2>
                 <span class="ios-section__trail">{{ data.costing.totals.pieces | num }} {{ countWords(data.reconciliation?.totals?.setBasis).short }} · {{ data.costing.totals.cartons | num }} dozen</span></div>
               @if (isDdp()) {
@@ -851,8 +843,8 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               </div>
             </section>
             </section>
-            <!-- Nacalculatie: the selected cost view. Every action goes through the editor's sheets. -->
-            <section [hidden]="costMode() !== 'actual'" class="mpo-result mpo-host" id="purchase-result-section" tabindex="-1" aria-label="Nacalculatie">
+            <!-- Nacalculatie: what the container really cost, complete and never collapsed. Every action goes through the editor's sheets. -->
+            <section class="mpo-result mpo-host" id="purchase-result-section" tabindex="-1" aria-label="Nacalculatie">
               <app-purchase-nacalc-overview mode="edit" [view]="data" [ledger]="paymentLedger()" [nacalc]="nacalc()" [partner]="partnerFinancing()"
                 [state]="paymentState()" [error]="paymentStateError()" [dirty]="dirty()" [busy]="payingBusy() || saving() || paymentStateLoading() || payments() === null"
                 [orderId]="data.order.id"
@@ -871,27 +863,23 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                  ours and nobody's invoice. -->
             <section class="mpo-host purchase-payments-plain" id="purchase-payments-section" tabindex="-1" aria-label="Betalingen">
               <app-purchase-payment-overview mode="edit" [ledger]="paymentLedger()" [state]="paymentState()" [error]="paymentStateError()"
-                [busy]="payingBusy() || saving() || paymentStateLoading() || payments() === null" [dirty]="dirty()"
+                [busy]="payingBusy() || saving() || paymentStateLoading() || payments() === null" [dirty]="dirty()" [nacalc]="nacalcSummary()"
                 [planLabel]="planLabel(data.order)" [supplierName]="supplierName()" [roundOnServer]="roundOnServer()" [bankLineLabel]="bankLineLabel"
                 [notice]="paymentNoticeText()" (dismissNotice)="dismissPaymentNotice()"
                 (add)="requestPayment($event)" (edit)="requestEdit($event)" (addTransfer)="requestAddTransfer($event)" (download)="downloadDocument($event)"
                 (settle)="requestSettle($event)" (undoSettle)="requestUndoSettle($event.payee, $event.due)" (planChange)="openPaymentPlan()"
-                (remove)="requestRemove($event)" (save)="save()" (refresh)="refreshPaymentState()"
+                (remove)="requestRemove($event)" (save)="save()" (refresh)="refreshPaymentState()" (openCosts)="jumpToSection('purchase-result-section')"
                 (credit)="requestCredit($event)" (invoice)="requestInvoice($event)" (invoiceFile)="openDocumentFile($event)" (assignInvoice)="assignInvoiceToAll($event)"
                 (inspectionVia)="setInspectionVia($event)" (linkBank)="requestBankLink()" [transactions]="orderTransactions()"
                 (unlinkTransaction)="unlinkOrderLine($event)" (openTransaction)="openBankLine($event)" />
             </section>
 
-          </section>
-
-          <section class="mpo-pane" id="mpo-pane-partner" role="tabpanel" aria-label="Partner" [hidden]="phoneTab() !== 'partner'">
-            <section id="purchase-partner-section" class="mpo-host" tabindex="-1" aria-label="Partnerafspraak en ontvangsten">
-              <app-purchase-partner-panel [docsReady]="partnerDocsFor() === data.order.id" [active]="phoneTab() === 'partner'" [order]="data.order" [docs]="partnerDocs()" [funding]="partnerFinancing()"
-                [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0"
-                [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (changed)="onPartnerLinked()"
-                (creditNote)="creditNoteOpen.set(true)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)"
-                (auction)="auctionOpen.set(true)" (unlink)="unlinkPartnerDoc($event)" />
-            </section>
+            <!-- Money in: a partner who co-finances the container. -->
+            @if (data.order.partnerCustomerId != null) {
+              <section class="mpo-host" id="purchase-partner-section" tabindex="-1" aria-label="Partnerfinanciering">
+                <app-purchase-partner-payments (quote)="quoteOpen.set(true)" (changed)="onPartnerLinked()" [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" />
+              </section>
+            }
           </section>
 
           <!-- ===== Dossier ===== -->
@@ -1139,17 +1127,14 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                                   (fill)="fillExtraSplit($event)" (rest)="extraSplitRestToLast()"
                                   (automatic)="endManualSplit(); extraSplitOpen.set(false)" (closed)="closeExtraSplit()" />
       }
-      @if (creditNoteOpen()) {
-        <app-sales-credit-note-sheet [purchaseOrderId]="data.order.id" (closed)="creditNoteOpen.set(false)" />
-      }
       @if (partnerSheetOpen()) {
         <app-purchase-partner-sheet variant="ios" [order]="data.order" [currentShare]="partnerShare()" (closed)="partnerSheetOpen.set(false)" (linked)="onPartnerLinked()" />
       }
       @if (auctionOpen()) {
-        <app-auction-settlement-sheet [inPurchase]="true" variant="ios" [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
+        <app-auction-settlement-sheet variant="ios" [lines]="auctionLines()" [customerId]="auctionCustomerId()" [customerName]="partnerCompany()"
                                       [purchaseOrderId]="data.order.id" [reference]="containerName(data.order)" [sourceId]="auctionSourceId()"
                                       [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
-                                      (funding)="partnerPanel()?.showTerms(); jumpToSection('purchase-advance-invoices')" (closed)="auctionOpen.set(false)" />
+                                      (funding)="jumpToSection('purchase-partner-section')" (closed)="auctionOpen.set(false)" />
       }
 
       @if (picking()) {
@@ -1573,8 +1558,6 @@ export class PurchaseEditor {
 
   /** ?tab= from the route; Overzicht when absent. A field, not load(): the order may reload under it. */
   readonly tab = input<string>();
-  readonly costViews = PURCHASE_COST_VIEWS;
-  readonly costMode = signal('plan');
   readonly phoneTab = linkedSignal<PhoneTab>(() => parseTab(this.tab()));
   readonly tabOptions = computed<SegmentOption[]>(() => {
     const data = this.view();
@@ -1803,7 +1786,6 @@ export class PurchaseEditor {
   jumpToSection(sectionId: string, disclosure?: 'order' | 'costs', scroll = true): void {
     if (!this.desktop.active()) {
       const tab = tabOfSection(sectionId);
-      if (tab === 'kosten') this.costMode.set(sectionId === 'purchase-result-section' ? 'actual' : 'plan');
       this.setPhoneTab(tab, { scroll: false });
       if (!scroll) return;
       requestAnimationFrame(() => {
@@ -3886,9 +3868,6 @@ export class PurchaseEditor {
 
   /* ---- partner container --------------------------------------------- */
   /** Sales documents of a partner who co-orders this container at our landed cost: quote, invoice, settlement. */
-  readonly partnerPanel = viewChild(PurchasePartnerPanel);
-  readonly partnerDocsFor = signal<number | null>(null);
-  private partnerDocsVersion = 0;
   readonly partnerDocs = signal<SalesOrderView[]>([]);
   readonly relatedSalesDocs = signal<SalesOrderView[]>([]);
   readonly partnerCompany = signal('');
@@ -3966,18 +3945,11 @@ export class PurchaseEditor {
   protected afterArrivalSaved(_fresh: PurchaseOrderView): void { /* nothing by default */ }
 
   private carryPartner(fresh: PurchaseOrderView): void {
-    const current = this.view();
-    if (!current || fresh.order.id !== current.order.id) return;
-    const agreement = {
+    this.view.update((current) => current ? { ...current, order: { ...current.order,
       partnerCustomerId: fresh.order.partnerCustomerId ?? null,
       partnerCostPct: fresh.order.partnerCostPct ?? null,
-      partnerSharePct: fresh.order.partnerSharePct ?? null,
-    };
-    this.view.set({ ...current, order: { ...current.order, ...agreement } });
-    // The agreement is saved independently. Preserve any other unsaved edits.
-    const baseline = this.savedOrder();
-    if (baseline) this.savedOrder.set(JSON.stringify({ ...JSON.parse(baseline), ...agreement }));
-    if (current.order.partnerCustomerId === agreement.partnerCustomerId) this.reloadPartnerFinancing();
+      partnerSharePct: fresh.order.partnerSharePct ?? null } } : current);
+    this.reloadPartnerFinancing();
   }
 
   /* ---- the nacalculatie -------------------------------------------------- */
@@ -4054,26 +4026,20 @@ export class PurchaseEditor {
   }
 
   protected async loadPartnerDocs(orderId: number): Promise<void> {
-    const version = ++this.partnerDocsVersion;
-    this.partnerDocsFor.set(null);
-    const stale = () => version !== this.partnerDocsVersion || Number(this.id()) !== orderId;
     try {
       const all = await this.sales.orders();
-      if (stale()) return;
-      this.partnerDocsFor.set(orderId);
+      if (Number(this.id()) !== orderId) return;
       this.relatedSalesDocs.set(all.filter((view) => view.order.partnerPurchaseOrderId === orderId || view.order.sourcePurchaseOrderId === orderId));
       const deals = all.filter((view) => view.order.partnerPurchaseOrderId === orderId && view.order.purpose !== 'STANDARD');
       this.partnerDocs.set(deals);
       const customerId = deals[0]?.order.customerId;
       if (!customerId) { this.partnerCompany.set(''); this.partnerCustomer.set(null); return; }
       const customers = await this.sales.customers().catch(() => [] as Customer[]);
-      if (stale()) return;
+      if (Number(this.id()) !== orderId) return;
       const customer = customers.find((row) => row.id === customerId) ?? null;
       this.partnerCustomer.set(customer);
       this.partnerCompany.set(customer?.company ?? '');
     } catch {
-      if (stale()) return;
-      this.partnerDocsFor.set(null);
       this.partnerDocs.set([]);
     }
   }

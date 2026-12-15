@@ -335,18 +335,18 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
           <app-sheet [title]="partnerName(row)" variant="ios" (closed)="sheet.set(null)">
             <div body class="an-sheet-body">
               <div class="ios-group">
-                <a class="ios-cell" [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ tab: 'partner' }" (click)="sheet.set(null)"><span class="ios-cell__body"><span class="ios-cell__title">Partnerafspraak</span></span><span class="ios-cell__value">{{ row.partnerName }}@if (row.sharePct !== null) { · {{ row.sharePct | num }} % voor ENROSED }</span><app-icon class="ios-cell__chev" name="chevron-right" [size]="16" /></a>
+                <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Partner</span></span><span class="ios-cell__value">{{ row.partnerName }}@if (row.sharePct !== null) { · {{ row.sharePct | num }} % }</span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Externe kost</span><span class="ios-cell__sub">{{ row.costFinalized ? 'definitief' : 'verwacht' }}</span></span><span class="ios-cell__value">{{ whole(row.landedEur) }}</span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Ontvangen</span><span class="ios-cell__sub">incl. btw</span></span><span class="ios-cell__value">{{ whole(row.receivedEur) }}</span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Voorschot gefactureerd</span><span class="ios-cell__sub">excl. btw</span></span><span class="ios-cell__value">{{ whole(row.invoicedEur) }}</span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Gecrediteerd</span></span><span class="ios-cell__value">{{ whole(row.creditedEur) }}</span></div>
                 <a class="ios-cell" [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ section: 'payments' }" (click)="sheet.set(null)">
                   <span class="ios-cell__body"><span class="ios-cell__title">Te factureren</span>
-                    <span class="ios-cell__sub">{{ row.unbilledAdvanceCount ? plural(row.unbilledAdvanceCount, 'termijn', 'termijnen') : 'geen termijnen' }}@if (row.nextAdvanceDueDate) { · volgende {{ dayText(row.nextAdvanceDueDate) }} } · naar termijnen</span></span>
+                    <span class="ios-cell__sub">{{ row.unbilledAdvanceCount ? plural(row.unbilledAdvanceCount, 'termijn', 'termijnen') : 'geen termijnen' }}@if (row.nextAdvanceDueDate) { · volgende {{ dayText(row.nextAdvanceDueDate) }} } · naar betalingen</span></span>
                   <span class="ios-cell__value" [class.is-danger]="row.overdueUnbilledAdvanceEur > 0">{{ whole(row.unbilledAdvanceEur) }}</span><app-icon class="ios-cell__chev" name="chevron-right" [size]="16" /></a>
-                <a class="ios-cell" [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ tab: 'partner', partnerView: 'receipts' }" (click)="sheet.set(null)"><span class="ios-cell__body"><span class="ios-cell__title">Nog te ontvangen</span><span class="ios-cell__sub">incl. btw</span></span><span class="ios-cell__value" [class.is-warn]="row.openEur > 0">{{ whole(row.openEur) }}</span><app-icon class="ios-cell__chev" name="chevron-right" [size]="16" /></a>
+                <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Open</span><span class="ios-cell__sub">incl. btw</span></span><span class="ios-cell__value" [class.is-warn]="row.openEur > 0">{{ whole(row.openEur) }}</span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Eigen kasinleg</span></span><span class="ios-cell__value">{{ whole(row.ownExposureEur) }}</span></div>
-                <a class="ios-cell" [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ tab: 'partner', partnerView: 'settlement' }" (click)="sheet.set(null)"><span class="ios-cell__body"><span class="ios-cell__title">Afrekening</span><span class="ios-cell__sub">{{ partnerState(row) }}</span></span><span class="ios-cell__value" [class.is-danger]="row.resultEur < 0">{{ whole(row.resultEur) }}</span><app-icon class="ios-cell__chev" name="chevron-right" [size]="16" /></a>
+                <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Resultaat</span><span class="ios-cell__sub">{{ partnerState(row) }}</span></span><span class="ios-cell__value" [class.is-danger]="row.resultEur < 0">{{ whole(row.resultEur) }}</span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Credit</span></span><span class="ios-cell__value">{{ whole(row.creditEur) }}</span></div>
               </div>
               <div class="ios-section">
@@ -441,7 +441,7 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
             <app-segmented label="Deel" semantics="tabs" [options]="partOptions()" [value]="part()" (changed)="setPart($any($event))" />
             <div class="an-bar__end"><app-an-how [lines]="howLines()" />
               @if (part() === 'kosten') { <a class="wk-btn" routerLink="/costs">Kosten &amp; bank ›</a> }
-              @if (part() === 'partners') { <a class="wk-btn" routerLink="/purchasing" [queryParams]="{ partners: 1 }">Partnercontainers ›</a> }
+              @if (part() === 'partners') { <a class="wk-btn" routerLink="/sales">Verkooporders ›</a> }
             </div>
           </div>
         }
@@ -1132,8 +1132,8 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
                       <tbody>
                         @for (row of f.rows; track row.purchaseOrderId) {
                           <tr>
-                            <td><a [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ tab: 'partner' }">{{ partnerName(row) }}</a>
-                              <small>@if (row.alias) { {{ row.number }} · }{{ row.partnerName }}@if (row.sharePct !== null) { · {{ row.sharePct | num }}&nbsp;% voor ENROSED }</small>
+                            <td><a [routerLink]="['/purchasing', row.purchaseOrderId]">{{ partnerName(row) }}</a>
+                              <small>@if (row.alias) { {{ row.number }} · }{{ row.partnerName }}@if (row.sharePct !== null) { · {{ row.sharePct | num }}&nbsp;% }</small>
                               <span class="an-docs an-docs--inline"><ng-container *ngTemplateOutlet="partnerDocs; context: { $implicit: row }" /></span></td>
                             <td>{{ whole(row.landedEur) }}<small>{{ row.costFinalized ? 'definitief' : 'verwacht' }}</small></td>
                             <td>{{ whole(row.receivedEur) }}<small>gefactureerd {{ whole(row.invoicedEur) }}</small>@if (row.creditedEur) { <small>{{ whole(row.creditedEur) }} gecrediteerd</small> }</td>
@@ -1141,9 +1141,9 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
                                 <a [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ section: 'payments' }" [class.is-danger]="row.overdueUnbilledAdvanceEur > 0">{{ whole(row.unbilledAdvanceEur) }} ›</a>
                                 <small>{{ plural(row.unbilledAdvanceCount, 'termijn', 'termijnen') }}@if (row.nextAdvanceDueDate) { · volgende {{ dayText(row.nextAdvanceDueDate) }} }</small>
                               } @else { — }</td>
-                            <td [class.is-warn]="row.openEur > 0"><a [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ tab: 'partner', partnerView: 'receipts' }">{{ whole(row.openEur) }}</a></td>
+                            <td [class.is-warn]="row.openEur > 0">{{ whole(row.openEur) }}</td>
                             <td>{{ whole(row.ownExposureEur) }}</td>
-                            <td [class.is-danger]="row.resultEur < 0">{{ whole(row.resultEur) }}<small><a [routerLink]="['/purchasing', row.purchaseOrderId]" [queryParams]="{ tab: 'partner', partnerView: 'settlement' }">{{ partnerState(row) }} ›</a></small>@if (row.creditEur) { <small>{{ whole(row.creditEur) }} credit</small> }</td>
+                            <td [class.is-danger]="row.resultEur < 0">{{ whole(row.resultEur) }}<small>{{ partnerState(row) }}</small>@if (row.creditEur) { <small>{{ whole(row.creditEur) }} credit</small> }</td>
                             <td class="an-col-docs"><span class="an-docs"><ng-container *ngTemplateOutlet="partnerDocs; context: { $implicit: row }" /></span></td>
                           </tr>
                         }
@@ -1155,7 +1155,7 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
                     @for (row of f.rows; track row.purchaseOrderId) {
                       <button class="an-row an-row--nolead an-row--chev" type="button" data-detail (click)="partnerSheetId.set(row.purchaseOrderId); sheet.set('partner')">
                         <span class="an-row__body"><span class="an-row__title ios-cell__title--2">{{ partnerName(row) }}</span>
-                          <span class="an-row__sub">{{ row.partnerName }}@if (row.sharePct !== null) { · {{ row.sharePct | num }} % voor ENROSED } · {{ whole(row.landedEur) }} {{ row.costFinalized ? 'definitief' : 'verwacht' }}</span></span>
+                          <span class="an-row__sub">{{ row.partnerName }}@if (row.sharePct !== null) { · {{ row.sharePct | num }} % } · {{ whole(row.landedEur) }} {{ row.costFinalized ? 'definitief' : 'verwacht' }}</span></span>
                         <span class="an-row__end">
                           @if (row.unbilledAdvanceEur > 0) {
                             <span class="an-row__value" [attr.data-tone]="row.overdueUnbilledAdvanceEur > 0 ? 'danger' : 'warn'">{{ whole(row.unbilledAdvanceEur) }}</span><span class="an-row__meta" data-tone="warn">te factureren</span>

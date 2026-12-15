@@ -1,3 +1,4 @@
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
 import { canReopenSalesDocument } from './sales-reopen';
 import { canCreateCreditNote, creditNoteJourney, creditNoteNextStep, creditNoteSettlement, creditReasonLabel, isCreditNote, isDeadCreditNote } from './sales-credit-note';
@@ -588,6 +589,12 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 </div>
               </header>
 
+            @if (!isCreditNote() && !reportBacked(data) && !data.order.goodsShippedAt) {
+              @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+              @else if (stockGuide.snapshot()?.enabled) {
+                <p class="small muted" style="padding:8px 16px;line-height:1.45">Tijdelijke verkoopvoorraad aan. Controleer de levertermijn op het klantdocument.</p>
+              }
+            }
               <div class="product-lines purchase-model-list">
                 @for (section of lineSections(); track section.key) {
                   <section class="purchase-category" [attr.aria-labelledby]="salesCategoryHeadingId(section.key)">
@@ -755,7 +762,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                               [class.line-facts__ok]="!deliveryOpen(line, data)"
                               [class.line-facts__warn]="deliveryOpen(line, data)"
                               (click)="deliveryInfo.set(line)">
-                        <small>Levering</small>
+                        <small>{{ temporaryLine(line, data) ? 'Tijdelijk' : 'Levering' }}</small>
                         <strong>{{ deliveryShort(line, data) }}<i aria-hidden="true">›</i></strong>
                       </button>
                       }
@@ -1153,6 +1160,12 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 : 'De klant krijgt de PDF in bijlage en een link om online te tekenen of een wijziging voor te stellen.') }}
           </p>
           }
+          @if (!isInvoice() && !isCreditNote() && !data.priced.validation.meetsMinimum) {
+            <p class="alert alert--warn" role="status" style="margin-bottom:14px">
+              Je zit {{ data.priced.validation.shortfall | eur }} onder de minimumorder van {{ data.priced.validation.minOrderValue | eur }}.
+              Na klikken op versturen kun je dit eenmalig bevestigen met ‘Toch versturen’.
+            </p>
+          }
           <div class="field">
             <label for="view-send-message">Persoonlijk bericht</label>
             <textarea class="textarea" id="view-send-message" rows="3"
@@ -1190,17 +1203,20 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
               }
               <dl class="delivery-sheet__facts">
                 <div><dt>Besteld</dt><dd>{{ line.quantity | num }} {{ lineUnit(line.productId).short }}</dd></div>
-                @if (line.inventoryKnown) {
+                @if (temporaryLine(line, data); as temp) {
+                  <div><dt>Tijdelijk</dt><dd>{{ temp.count | num }} {{ lineUnit(line.productId).short }}</dd></div>
+                  <div><dt>Tekort</dt><dd>{{ temp.short | num }} {{ lineUnit(line.productId).short }}</dd></div>
+                } @else if (line.inventoryKnown) {
                   <div><dt>Op voorraad</dt><dd>{{ (line.stockQuantity ?? 0) | num }} {{ lineUnit(line.productId).short }}</dd></div>
                 }
-                @if (line.shortfall) {
+                @if (!temporaryLine(line, data) && line.shortfall) {
                   <div><dt>Tekort</dt><dd>{{ line.shortfall | num }} {{ lineUnit(line.productId).short }}</dd></div>
                 }
                 @if (line.deliveryWeek) {
                   <div><dt>Leverweek</dt><dd>{{ line.deliveryWeek | weekNl }}</dd></div>
                 }
                 @if (line.deliveryDate) {
-                  <div><dt>Leverbaar vanaf</dt><dd>{{ line.deliveryDate | dateNl }}</dd></div>
+                  <div><dt>{{ temporaryLine(line, data) ? 'Volgens document' : 'Leverbaar vanaf' }}</dt><dd>{{ line.deliveryDate | dateNl }}</dd></div>
                 }
               </dl>
             </div>
@@ -1440,6 +1456,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   `],
 })
 export class SalesView {
+  readonly stockGuide = salesStockGuide();
   /** A concept invoice or credit note has no number until it leaves: the header reads "Conceptfactuur". */
   readonly salesNumber = salesNumber;
   readonly splitOpen = signal(false);
@@ -2059,7 +2076,9 @@ export class SalesView {
     if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
     this.sendingQuote.set(true);
     try {
-      const sent = await this.quoteAi.send(data.order.id!, choice.extraMessage, webOrderRevision(data));
+      const sent = await leaveInvoice(this.ui, 'mail',
+        accepted => this.quoteAi.send(data.order.id!, choice.extraMessage, webOrderRevision(data), accepted));
+      if (!sent) return;
       this.show(sent);
       this.aiSendOpen.set(false);
       void this.work.refresh(true);
@@ -2106,8 +2125,11 @@ export class SalesView {
     if (!webOrderInvoiceReady(choice, this.sendAgreedVia())) return;
     this.sendingQuote.set(true);
     try {
-      const invoice = await this.sales.invoiceWebOrder(data.order.id,
-        { agreedVia: choice!.needsAgreement ? this.sendAgreedVia() : null, message: this.sendMessage().trim() }, webOrderRevision(data));
+      const agreedVia = choice!.needsAgreement ? this.sendAgreedVia() : null;
+      const message = this.sendMessage().trim();
+      const invoice = await leaveInvoice(this.ui, 'mail', belowMinimumAccepted =>
+        this.sales.invoiceWebOrder(data.order.id, { agreedVia, message, belowMinimumAccepted }, webOrderRevision(data)));
+      if (!invoice) return;
       this.sendSheetOpen.set(false);
       this.sendMessage.set('');
       void this.work.refresh(true);
@@ -2126,7 +2148,7 @@ export class SalesView {
     if (!data || this.sendingQuote() || this.allProductsUnavailable() || customerCanStillChange(data)) return;
     this.sendingQuote.set(true);
     try {
-      /* An invoice under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
+      /* A document under the minimum order asks "Toch versturen?" first; a no keeps the sheet open. */
       const message = this.sendMessage().trim();
       const sent = await leaveInvoice(this.ui, 'mail',
         (belowMinimumAccepted) => this.sales.sendQuote(data.order.id!, message, webOrderRevision(data), belowMinimumAccepted));
@@ -2602,13 +2624,21 @@ export class SalesView {
     return 'per pallet';
   }
 
+  temporaryLine(line: PricedLine, data: SalesOrderView) {
+    return data.order.goodsShippedAt || isCreditNote(data.order) ? null : this.stockGuide.line(line);
+  }
+
   deliveryOpen(line: PricedLine, data: SalesOrderView): boolean {
+    const temp = this.temporaryLine(line, data);
+    if (temp) return temp.short > 0;
     if (salesLineUnavailable(line)) return false;
     return !line.deliveryWeek && (data.order.deliveryTerms === 'TE_BEPALEN'
       || !line.inventoryKnown || (line.shortfall ?? 0) > 0);
   }
 
   deliveryText(line: PricedLine, data: SalesOrderView): string {
+    const temp = this.temporaryLine(line, data);
+    if (temp) return temp.label;
     if (salesLineUnavailable(line)) return 'Tijdelijk niet beschikbaar';
     if (line.deliveryWeek) return new WeekNlPipe().transform(line.deliveryWeek, 'short');
     if (line.deliveryExplanation) return line.deliveryExplanation;
@@ -2621,6 +2651,8 @@ export class SalesView {
 
   /** Fact-cell version of deliveryText: always a couple of words. */
   deliveryShort(line: PricedLine, data: SalesOrderView): string {
+    const temp = this.temporaryLine(line, data);
+    if (temp) return temp.short ? temp.short + ' tekort' : temp.count + ' vrij';
     if (salesLineUnavailable(line)) return 'Niet beschikbaar';
     if (line.deliveryWeek) return new WeekNlPipe().transform(line.deliveryWeek, 'short');
     if ((line.shortfall ?? 0) > 0) return `${new NumPipe().transform(line.shortfall!)} tekort`;

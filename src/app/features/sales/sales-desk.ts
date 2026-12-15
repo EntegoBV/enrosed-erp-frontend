@@ -459,6 +459,13 @@ interface JourneyStep {
                 <button type="button" [class.on]="!profitPerPiece()" [attr.aria-pressed]="!profitPerPiece()" (click)="profitPerPiece.set(false)">Per regel</button>
               </span>
               }
+              @if (data.priced.lines.length && commercialEditable() && !isCreditNoteDoc()) {
+              <span class="per-toggle" role="group" aria-label="Aantal invoeren in">
+                @for (unit of quantityUnits; track unit.id) {
+                  <button type="button" [class.on]="quantityEntry.unit() === unit.id" [attr.aria-pressed]="quantityEntry.unit() === unit.id" (click)="setQuantityEntry(unit.id)">{{ unit.label }}</button>
+                }
+              </span>
+              }
               <!-- Typed prices that are not the customer's own: one press makes them the customer's (klantprijzen). -->
               @if (customerPriceCandidates().length; as count) {
                 <app-customer-price-save-trigger [count]="count" (pressed)="openCustomerPriceSave()" />
@@ -473,6 +480,12 @@ interface JourneyStep {
                 <span aria-hidden="true">＋</span> {{ isCreditNoteDoc() ? 'Bedrag zonder product' : 'Andere regel' }}
               </button>
             </div>
+            @if (!isCreditNoteDoc() && !reportLocked() && !data.order.goodsShippedAt) {
+              @if (stockGuide.failed()) { <p class="alert alert--warn" role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+              @else if (stockGuide.snapshot()?.enabled) {
+                <p class="small muted" style="padding:8px 16px;line-height:1.45">Tijdelijke verkoopvoorraad aan. Controleer de levertermijn op het klantdocument.</p>
+              }
+            }
             @if (isCreditNoteDoc() && commercialEditable() && data.creditedInvoiceNumber) { <p class="desk-lines-locked"><span aria-hidden="true">↩</span>Alleen regels van {{ data.creditedInvoiceNumber }}, hoogstens de gefactureerde aantallen en prijzen.</p> }
             @if (advanceLocked() && data.order.status === 'CONCEPT') { <p class="adv-lock adv-lock--desk" role="note">{{ advanceLockNote }}</p> }
             @if (reportLocked() && data.order.status === 'CONCEPT') { <p class="adv-lock adv-lock--desk" role="note">{{ reportLockNote }} <a routerLink="/veilingverkopen" [queryParams]="reportMeldingQuery()">Veilingverkopen ›</a></p> }
@@ -480,11 +493,11 @@ interface JourneyStep {
             @if (data.priced.lines.length || (data.order.extraLines ?? []).length) {
               <div class="desk-table-wrap">
               <!-- A credit note has no margin column: the grid drops it whole (head, cells, foot). -->
-              <table class="desk-table" [class.desk-table--editing]="commercialEditable()" [class.desk-table--no-margin]="!showsMargin()" [class.desk-table--no-delivery]="reportBacked(data)" [class.desk-table--waiting]="figuresWaiting()">
+              <table class="desk-table" [class.desk-table--editing]="commercialEditable()" [class.desk-table--no-margin]="!showsMargin()" [class.desk-table--no-delivery]="reportBacked(data)" [class.desk-table--waiting]="figuresWaiting()" [class.desk-table--cartons]="entryByCarton()">
                 <thead>
                   <tr>
                     <th class="c-product">Product</th>
-                    <th class="c-qty">Aantal</th>
+                    <th class="c-qty">{{ entryByCarton() ? 'Omdozen' : 'Aantal' }}</th>
                     <th class="c-price">Eenheidsprijs</th>
                     <th class="c-disc">Korting</th>
                     <th class="c-money">Netto</th>
@@ -515,7 +528,7 @@ interface JourneyStep {
                             </span>
                           </div>
                         </td>
-                        <td class="c-qty num"><b>{{ row.pieces | num }}</b></td>
+                        <td class="c-qty num"><b>{{ (entryByCarton() ? row.cartons : row.pieces) | num }}</b></td>
                         <td class="c-price"></td>
                         <td class="c-disc"></td>
                         <td class="c-money num c-money--total">@if (unavailableLineCount(row.lines) === row.lines.length) { — } @else { {{ row.net | eur }} }</td>
@@ -595,13 +608,13 @@ interface JourneyStep {
                         <td class="c-qty num">
                           @if (commercialEditable()) {
                             <input class="input num right desk-cell" type="number" min="0" step="1" inputmode="numeric"
-                                   [attr.aria-label]="'Aantal ' + line.description" [attr.data-quantity-line]="line.productId"
-                                   [ngModel]="line.quantity" (ngModelChange)="setLineQuantity(line.productId, $event)"
+                                   [attr.aria-label]="'Aantal ' + (entryByCarton() ? 'omdozen ' : '') + line.description" [attr.data-quantity-line]="line.productId"
+                                   [ngModel]="entryQuantity(line)" (ngModelChange)="typeLineQuantity(line.productId, $event)"
                                    (blur)="flushPreview()" (keydown.enter)="flushPreview()" />
                           } @else {
                             <b>{{ line.quantity | num }}</b>
                           }
-                          <small>{{ lineUnit(line.productId).plural }}</small>
+                          <small>@if (entryByCarton()) { = {{ currentQuantity(line.productId) | num }} {{ lineUnit(line.productId).plural }} } @else { {{ lineUnit(line.productId).plural }} }</small>
                         </td>
                         <td class="c-price num">
                           @if (commercialEditable()) {
@@ -679,16 +692,22 @@ interface JourneyStep {
                           @if (isCreditNoteDoc()) {
                             <span class="desk-delivery"><b class="muted">Geen levering</b><small>{{ data.order.goodsReturnedAt ? 'retour geboekt ' + (data.order.goodsReturnedAt | dateNl) : 'creditnota' }}</small></span>
                           } @else {
+                          @let temp = temporaryLine(line);
                           <span class="desk-delivery"
-                                [class.desk-delivery--ok]="line.inStock || line.deliveryWeek"
-                                [class.desk-delivery--bad]="line.inventoryKnown && !line.inStock && !line.deliveryWeek">
-                            @if (!line.inventoryKnown) { <b>Voorraad onbevestigd</b> }
+                                [class.desk-delivery--ok]="temp ? !temp.short : line.inStock || line.deliveryWeek"
+                                [class.desk-delivery--bad]="temp ? temp.short > 0 : line.inventoryKnown && !line.inStock && !line.deliveryWeek">
+                            @if (temp) {
+                              <b>Tijdelijk {{ temp.count | num }} {{ lineUnit(line.productId).short }}</b>
+                              <small>{{ temp.short ? (temp.short | num) + ' tekort' : 'Voldoende' }}</small>
+                              @if (weekOf(line.productId)) { <small>{{ weekOf(line.productId) | weekNl: 'short' }}</small> }
+                            }
+                            @else if (!line.inventoryKnown) { <b>Voorraad onbevestigd</b> }
                             @else if (line.inStock) { <b>Op voorraad</b><small>vanaf {{ line.deliveryDate | dateNl }}</small> }
                             @else if (line.deliveryWeek) { <b>{{ line.deliveryWeek | weekNl: 'short' }}</b><small>{{ line.shortfall ?? 0 | num }} {{ lineUnit(line.productId).short }} te leveren</small> }
                             @else { <b>Levertermijn nodig</b><small>{{ line.shortfall ?? 0 | num }} {{ lineUnit(line.productId).short }} niet op voorraad</small> }
                             <!-- Not covered by stock, on a document that still delivers: what is coming, and when,
                                  answers the delivery term. A load that failed says so. -->
-                            @if (!line.inStock) {
+                            @if (temp ? temp.short > 0 : !line.inStock) {
                               @if (lineComing(line.productId); as inc) { <app-incoming-pill variant="inline" [value]="inc" /> }
                               @else if (incomingMissing()) {
                                 <button class="coming-retry" type="button" [disabled]="incomingState() === 'loading'" (click)="retryIncoming()">{{ incomingState() === 'loading' ? 'Onderweg laden…' : 'Onderweg niet geladen · opnieuw' }}</button>
@@ -774,7 +793,7 @@ interface JourneyStep {
                 <tfoot>
                   <tr>
                     <th class="c-product">Totaal</th>
-                    <th class="c-qty">{{ data.priced.totals.pieces | num }}</th>
+                    <th class="c-qty">{{ (entryByCarton() ? data.priced.totals.cartons : data.priced.totals.pieces) | num }}</th>
                     <th class="c-price"></th>
                     <th class="c-disc">@if (data.priced.totals.lineDiscountTotal) { −{{ data.priced.totals.lineDiscountTotal | eur: 0 }} }</th>
                     <th class="c-money">{{ data.priced.totals.subtotal + (data.priced.totals.extraLinesTotal ?? 0) | eur }}@if (data.priced.totals.extraLinesTotal) { <small>goederen {{ data.priced.totals.subtotal | eur }} + andere regels</small> }</th>
@@ -1107,7 +1126,7 @@ interface JourneyStep {
                           }
                         </div>
                       } @else {
-                        <p class="desk-ok"><span aria-hidden="true">✓</span> {{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</p>
+                        <p class="desk-ok"><span aria-hidden="true">✓</span> {{ isAdvanceInvoice(data) ? 'Klant en voorschotbedrag zijn gecontroleerd. De containerinhoud staat bij Producten.' : !data.priced.validation.meetsMinimum ? 'Onder de minimumorder. Je kunt bij verzending een uitzondering bevestigen.' : 'Klant, producten, ' + loadWords(data).other + ' en minimumorder zijn in orde.' }}</p>
                       }
                     }
 
@@ -1343,9 +1362,9 @@ interface JourneyStep {
       }
 
       @if (picking()) {
-        <app-product-picker heading="Producten toevoegen" [products]="available()" [categories]="categories()"
+        <app-product-picker [guide]="stockGuide" heading="Producten toevoegen" [products]="available()" [categories]="categories()"
                             [families]="families()" [groupByFamily]="true" [preserveSourceOrder]="true"
-                            [priceOf]="priceOf" [priceMarkOf]="priceMarkOf" [incoming]="incomingItems()" [incomingState]="incomingState()" (incomingRetry)="retryIncoming()" [perPieceOnLine]="perPieceOnLines()" mode="multi" (picked)="addLine($event)"
+                            [priceOf]="priceOf" [priceMarkOf]="priceMarkOf" [incoming]="incomingItems()" [incomingState]="incomingState()" (incomingRetry)="retryIncoming()" [perPieceOnLine]="perPieceOnLines()" [cartonEntry]="true" mode="multi" (picked)="addLine($event)"
                             (pickedMany)="addLines($event)" (cancelled)="picking.set(false)" />
       }
 
@@ -1411,6 +1430,12 @@ interface JourneyStep {
             <p class="small muted" style="margin-bottom:14px">
               {{ sendCopy()?.body ?? (isCreditNoteDoc() ? 'De klant krijgt de creditnota-PDF in bijlage, met de factuur waarop ze slaat en de stand van het tegoed.' : isInvoiceDoc() ? 'De klant krijgt de factuur-PDF in bijlage met de betaalgegevens.' : 'De klant krijgt de PDF in bijlage en een link om de offerte online te bekijken, te tekenen of een wijziging voor te stellen.') }}
             </p>
+            }
+            @if (!isClaimDoc() && !data.priced.validation.meetsMinimum) {
+              <p class="alert alert--warn" role="status" style="margin-bottom:14px">
+                Je zit {{ data.priced.validation.shortfall | eur }} onder de minimumorder van {{ data.priced.validation.minOrderValue | eur }}.
+                Na klikken op versturen kun je dit eenmalig bevestigen met ‘Toch versturen’.
+              </p>
             }
             <div class="field">
               <label for="sd-send-message">Persoonlijk bericht</label>
@@ -1553,6 +1578,17 @@ interface JourneyStep {
     .desk-table--waiting .desk-group td.c-money,.desk-table--waiting tfoot th:not(.c-product){color:color-mix(in srgb,currentColor 45%,transparent)}
     .desk-table tfoot th.c-money small{display:block;margin-top:2px;color:var(--muted);font-size:10px;font-weight:500;letter-spacing:0;text-transform:none}
     .desk-table tfoot th.c-product{text-align:left;padding-left:16px;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}.desk-table tfoot th.is-bad{color:var(--danger)}
+    /* A small window beside the menu (about 1070 px): the figures give some width to the product, whose name and meta
+       wrap inside their own column instead of running under the quantity box. */
+    @media(min-width:900px) and (max-width:1199px){
+      .desk-table--editing{min-width:0}
+      .desk-table--editing .c-qty{width:82px}.desk-table--editing .c-price{width:104px}.desk-table--editing .c-disc{width:66px}
+      .desk-table--editing .c-money{width:92px}.desk-table--editing .c-delivery{width:108px}.desk-table--editing .c-act{width:32px}
+      .desk-table--editing thead th.c-price{letter-spacing:.02em}.desk-table--editing .c-qty .desk-cell{padding-inline:6px}
+      .desk-table--editing .desk-product{gap:8px}.desk-table--editing .desk-product__copy{flex:1;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+      .desk-table--editing .desk-row--variant td.c-product{padding-left:20px}
+      .desk-table--editing .desk-product__meta{min-width:0}.desk-table--editing .desk-product__meta>*{min-width:0;white-space:normal}
+    }
     /* A narrow desk (an unfolded Fold, a small tablet): the table gives up
        its columns and every line becomes a card, product on top, the numbers
        in a labelled grid under it, nothing pushed off the edge. */
@@ -1589,7 +1625,7 @@ interface JourneyStep {
       .desk-table td.c-money--total{grid-area:net}.desk-table td.c-money:not(.c-money--total){grid-area:profit}.desk-table td.c-delivery{grid-area:delivery}
       .desk-table td.c-act{position:absolute;top:8px;right:8px;display:block;width:auto}
       .desk-table td.c-qty::before,.desk-table td.c-price::before,.desk-table td.c-disc::before,.desk-table td.c-money::before,.desk-table td.c-delivery::before{display:block;margin-bottom:3px;color:var(--muted);font-size:9.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
-      .desk-table td.c-qty::before{content:'Aantal'}.desk-table td.c-price::before{content:'Eenheidsprijs'}.desk-table td.c-disc::before{content:'Korting'}
+      .desk-table td.c-qty::before{content:'Aantal'}.desk-table--cartons td.c-qty::before{content:'Omdozen'}.desk-table td.c-price::before{content:'Eenheidsprijs'}.desk-table td.c-disc::before{content:'Korting'}
       .desk-table td.c-money--total::before{content:'Netto'}.desk-table td.c-money:not(.c-money--total)::before{content:'Winst'}.desk-table td.c-delivery::before{content:'Levering'}
       .desk-group td.c-money--total::before{content:'Netto reeks'}
       .desk-row--extra td.c-disc,.desk-row--extra td.c-money:not(.c-money--total){display:none}
@@ -1600,7 +1636,7 @@ interface JourneyStep {
       .desk-table tfoot th{display:block;padding:0;border:0;text-align:left;white-space:normal}
       .desk-table tfoot th:empty{display:none}
       .desk-table tfoot th.c-product{grid-column:1/-1}
-      .desk-table tfoot th.c-qty::before{content:'Eenheden · '}.desk-table tfoot th.c-disc::before{content:'Korting · '}
+      .desk-table tfoot th.c-qty::before{content:'Eenheden · '}.desk-table--cartons tfoot th.c-qty::before{content:'Omdozen · '}.desk-table tfoot th.c-disc::before{content:'Korting · '}
       .desk-table tfoot th.c-money:nth-of-type(5)::before{content:'Subtotaal · '}.desk-table tfoot th.c-money:nth-of-type(6)::before{content:'Winst · '}
       .desk-table tfoot th::before{color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
     }
