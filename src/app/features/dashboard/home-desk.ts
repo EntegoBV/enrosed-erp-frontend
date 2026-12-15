@@ -94,7 +94,7 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
               [attr.aria-expanded]="!!addAnchor()" (click)="openAdd()">
         <app-icon name="plus" [size]="15" /> Nieuw <app-icon name="chevron-down" [size]="14" /></button>
     </app-page-header>
-    <main class="content home-desk" [attr.aria-busy]="data.loading() || data.refreshing() || null">
+    <main class="content home-desk" [class.home-unconfirmed]="data.unconfirmed()" [attr.aria-busy]="data.loading() || data.refreshing() || null">
       <app-home-workspace />
       @if (workspace.view() === 'werkdag') { <app-home-totals /> }
       <div class="studio-home-day" [hidden]="workspace.view() !== 'werkdag'">

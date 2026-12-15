@@ -221,3 +221,9 @@ app-home-website, app-home-markt, app-home-tica { display: contents; }
   .home-phone .home-kas-hero > .home-kas-hero__figs { grid-template-columns: repeat(2, minmax(0, 240px)); column-gap: 28px; }
   .home-phone .home-kas-hero__spark { height: 72px; }
 }
+
+/* After a saved change the figures are not final until the server answered again (HomeData.unconfirmed). */
+.home-unconfirmed :is(app-home-totals, app-home-kas, app-home-verkoop, app-home-tica, app-home-inkoop, app-home-resultaat, app-home-ontvangen, app-home-voorraad, app-home-partners, app-home-partner-sales) {
+  opacity: .55; transition: opacity .2s ease;
+}
+@media (prefers-reduced-motion: reduce) { .home-unconfirmed * { transition: none; } }

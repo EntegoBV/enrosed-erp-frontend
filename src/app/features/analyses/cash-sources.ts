@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Auth } from '../../core/api/auth';
+import { InFlight } from '../../core/api/in-flight';
 import { BankingApi } from '../../core/api/banking-api';
 import type { BankAccount, BankStatementLine } from '../../core/api/banking-api';
 import { CashForecastApi } from '../../core/api/cash-forecast-api';
@@ -126,6 +127,9 @@ export class CashData {
   private readonly failed = signal<Record<string, true>>({});
   /** Moves on logout and on another user: a round from before lands nowhere. */
   private epoch = 0;
+  private readonly flight = inject(InFlight);
+  /** InFlight.wrote when the last round started. */
+  private wroteAt = -1;
 
   constructor() {
     /* Logout or another user: the bank figures of the last one leave memory. */
@@ -175,6 +179,8 @@ export class CashData {
    */
   ensure(today: string, maxAgeMs = CASH_DATA_MAX_AGE_MS): void {
     if (this.refreshing()) return;
+    /* A change since the last round: its figures are not final any more. */
+    if (this.flight.wrote() !== this.wroteAt) { void this.reload(today); return; }
     if (cashDataStale({ state: this.state(), loadedAt: this.loadedAt(), loadedFor: this.loadedFor(), warnings: this.warnings(),
       bankMissing: this.bankMissing() }, today, Date.now(), maxAgeMs)) void this.reload(today);
   }
@@ -186,6 +192,7 @@ export class CashData {
     this.generation.update((value) => value + 1);
     const failed: Record<string, true> = {};
     const epoch = this.epoch;
+    this.wroteAt = this.flight.wrote();
     try {
       const [accounts, balances, recurring, payments, company, forecasts, settings, tica, ticaSales] = await Promise.allSettled([
         this.banking.accounts(), this.finance.bankBalances(), this.finance.recurringCosts(), this.sourcing.purchasePayments(),

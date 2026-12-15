@@ -72,7 +72,7 @@ const MENU: ContextMenuItem[] = [
   template: `
     @let t = data.tasks();
     @let bellCount = data.work.actionCount();
-    <div class="ios-page home-phone">
+    <div class="ios-page home-phone" [class.home-unconfirmed]="data.unconfirmed()">
       <ng-template #status>
         @if (data.loading() || data.refreshing()) {
           <p class="ios-large__sub home-phone__status" role="status">Bijwerken…</p>

@@ -4,6 +4,7 @@ import type { WebsiteAnalyticsReport } from '../../core/api/analytics-api';
 import { Auth } from '../../core/api/auth';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { ErpLists } from '../../core/api/erp-lists';
+import { InFlight } from '../../core/api/in-flight';
 import { messageOf } from '../../core/api/errors';
 import { FinanceApi } from '../../core/api/finance-api';
 import type {
@@ -93,6 +94,9 @@ function whenIdle(run: () => void): () => void {
 @Injectable({ providedIn: 'root' })
 export class HomeData {
   private readonly lists = inject(ErpLists);
+  private readonly flight = inject(InFlight);
+  /** InFlight.wrote when the last load started: after a change nothing is younger than it. */
+  private wroteAt = -1;
   private readonly finance = inject(FinanceApi);
   private readonly sourcing = inject(SourcingApi);
   private readonly catalog = inject(CatalogApi);
@@ -152,6 +156,8 @@ export class HomeData {
   readonly loading = signal(true);
   /** A load is under way: the first one until every source answered, a later one with the last data on screen. */
   readonly refreshing = signal(false);
+  /** A change was saved since these figures came: they show dimmed until the server answered again. */
+  readonly unconfirmed = signal(false);
   /** When the last load finished, every source answered (epoch ms): "Alles bijgewerkt om 08:12". */
   readonly loadedAt = signal<number | null>(null);
   private readonly loadedOnce = signal(false);
@@ -447,6 +453,7 @@ export class HomeData {
     const round = this.cashData.generation();
     this.cashData.ensure(this.today());
     if (!this.loadedOnce()) void this.fetchPage();
+    else if (this.flight.wrote() !== this.wroteAt) { this.unconfirmed.set(true); void this.fetchPage(); }
     else {
       const stale = new Set(staleSources(this.fetchedAt, Date.now()));
       if (this.cashData.generation() !== round) stale.add('partnerfinanciering');
@@ -481,6 +488,7 @@ export class HomeData {
     if (this.busy) return;
     this.busy = true;
     const epoch = this.epoch;
+    this.wroteAt = this.flight.wrote();
     const first = !this.loadedOnce();
     const want = (key: HomeFetchKey): boolean => first || !only || only.has(key);
     /* A good answer is stamped; a failed one loses its stamp, so the next return fetches it again (never fresh). */
@@ -558,6 +566,9 @@ export class HomeData {
       this.loadedOnce.set(true);
       this.refreshing.set(false);
       this.busy = false;
+      /* A change during this load: its answers may be from before it, so once more while Home is on screen. */
+      if (this.flight.wrote() !== this.wroteAt && this.active() > 0) { this.unconfirmed.set(true); void this.fetchPage(); }
+      else this.unconfirmed.set(false);
     }
   }
 
@@ -576,6 +587,7 @@ export class HomeData {
     this.states.set(Object.fromEntries(PAGE_SOURCES.map((source) => [source, 'loading'])) as Record<HomeSource, SourceState>);
     this.loading.set(true);
     this.refreshing.set(false);
+    this.unconfirmed.set(false);
     this.loadedAt.set(null);
     this.loadedOnce.set(false);
     this.inputsAnswered.set(false);
