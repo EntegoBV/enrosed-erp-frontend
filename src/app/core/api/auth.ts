@@ -47,6 +47,8 @@ export class Auth {
     const user = this.user();
     return user ? JSON.stringify([user.username, user.roles]) : null;
   });
+  /** Moves with every sign-in, sign-out and user change, partners included (workspaceSession stays null for them). */
+  readonly identity = computed(() => this.credentials() && this.permissions() ? Symbol() : null);
   readonly workspaceSession = computed(() =>
     this.credentials() && this.permissions() && !this.isPartner() ? Symbol() : null);
   /**

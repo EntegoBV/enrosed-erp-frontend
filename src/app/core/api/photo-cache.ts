@@ -15,7 +15,9 @@ import { DesktopViewport } from '../platform/desktop-viewport';
  * - A photo he opens himself (rank 0) skips the queue and waits for nothing.
  * - One object URL per photo, shared by every <img> showing it; a byte cap
  *   drops the least used photos nobody shows. Memory only; emptied on logout
- *   or another user, and per product or family after a change to it.
+ *   or another user (partners too; a photo still loading then is not kept),
+ *   and per product, family or file after a change to it. Files (media-assets)
+ *   keep one URL across versions, so they are kept only while shown.
  */
 
 /** 0 = he opened it, 1 = on screen, 2 = near or eager, 3 = out of reach (waits). */
@@ -50,6 +52,8 @@ export class PhotoCache {
   private running = 0;
   private seq = 0;
   private painted = false;
+  /** Moved by every sign-in or sign-out: a photo asked before it is never kept. */
+  private epoch = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private frame = false;
   private readonly watchers = new Map<Element, (visible: boolean, near: boolean) => void>();
@@ -64,10 +68,10 @@ export class PhotoCache {
     requestAnimationFrame(() => setTimeout(() => { this.painted = true; this.pump(); }));
     this.flight.quiet = () => this.soon();
     const auth = inject(Auth);
-    let session = auth.workspaceSession();
+    let identity = auth.identity();
     effect(() => {
-      const now = auth.workspaceSession();
-      if (now !== session) { session = now; this.forget(() => true); }
+      const now = auth.identity();
+      if (now !== identity) { identity = now; this.epoch++; this.loading.clear(); this.forget(() => true); }
     });
     let wrote = this.flight.wrote();
     effect(() => {
@@ -75,7 +79,7 @@ export class PhotoCache {
       if (now === wrote) return;
       wrote = now;
       /* A change to a product, family or file may replace its photos: drop that owner's copies. */
-      const owner = this.flight.wroteUrl.match(/\/api\/(products|product-families|media)\/(\d+)(?=[/?]|$)/);
+      const owner = this.flight.wroteUrl.match(/\/api\/(products|product-families|media|media-assets)\/(\d+)(?=[/?]|$)/);
       if (owner) this.forget((url) => url.includes(`/api/${owner[1]}/${owner[2]}/`));
     });
   }
@@ -123,6 +127,8 @@ export class PhotoCache {
     const held = this.owners.get(objectUrl);
     if (!held) return;
     held.refs = Math.max(0, held.refs - 1);
+    /* A file's URL stays the same across its versions: keep it only while shown, so a return asks again. */
+    if (!held.orphan && held.refs === 0 && held.url.includes('/api/media-assets/')) { this.forget((url) => url === held.url); return; }
     if (!held.orphan) { this.trim(); return; }
     if (held.refs === 0) {
       URL.revokeObjectURL(objectUrl);
@@ -202,7 +208,10 @@ export class PhotoCache {
       request = this.catalog.photoBlob(ticket.url);
       this.loading.set(ticket.url, request);
       const url = ticket.url;
-      void request.then((blob) => this.store(url, blob), () => undefined).finally(() => this.loading.delete(url));
+      const epoch = this.epoch;
+      const own = request;
+      void request.then((blob) => { if (epoch === this.epoch) this.store(url, blob); }, () => undefined)
+        .finally(() => { if (this.loading.get(url) === own) this.loading.delete(url); });
     }
     request.then(
       () => {
