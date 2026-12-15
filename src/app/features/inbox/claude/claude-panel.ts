@@ -45,6 +45,7 @@ const DRAG_PX = 56;
     '[attr.aria-modal]': "column() ? null : place() === 'sheet' && desk.tall() ? 'true' : 'false'",
     'aria-labelledby': 'cp-title',
     '(keydown)': 'key($event)',
+    '(focusin)': 'focused($event)',
   },
   template: `
     @if (place() === 'sheet') {
@@ -77,7 +78,7 @@ const DRAG_PX = 56;
       <button type="button" class="cp__icon" aria-label="Sluiten" title="Sluiten (Esc)" (click)="desk.close()"><app-mail-icon name="close" [size]="18" /></button>
     </header>
     @if (desk.infoOpen()) {
-      <p id="cp-info" class="cp__info">Dit onderwerp en wat hieronder aan staat. Geen bijlagen. Er wordt niets vanzelf verstuurd of geboekt.</p>
+      <p id="cp-info" class="cp__info">{{ aboutRelation() ? 'De relatie: kaart, cijfers, taken, recente onderwerpen en interne notities.' : 'Dit onderwerp en wat hieronder aan staat.' }} Geen bijlagen. Er wordt niets vanzelf verstuurd of geboekt.</p>
     }
     @if (!compact() && context() && view() !== 'card') { <p class="cp__context" [title]="context()">{{ context() }}</p> }
 
@@ -134,7 +135,8 @@ const DRAG_PX = 56;
             @if (version.truncated) { <p class="cp__note">Alleen het nieuwste deel is meegelezen.</p> }
             @if (version.gaps.length && !desk.dutch()) { <p class="cp__note cp__note--gap">Nog in te vullen: {{ version.gaps.join(' ') }}</p> }
             @if (desk.changed()) { <p class="cp__note cp__note--warn">Je tekst is gewijzigd.</p> }
-            @if (desk.newer()) { <p class="cp__note cp__note--warn">Er is nieuwere mail.</p> }
+            @if (desk.elsewhere()) { <p class="cp__note cp__note--warn">Dit antwoord hoort bij een ander onderwerp.</p> }
+            @else if (desk.newer()) { <p class="cp__note cp__note--warn">Er is nieuwere mail.</p> }
             @if (desk.wishOpen()) {
               <form class="cp__ask cp__ask--wish" (submit)="$event.preventDefault(); wish()">
                 <input #wishField class="cp__field" type="text" maxlength="300" placeholder="Wat moet anders?" aria-label="Wat moet anders?" enterkeyhint="send"
@@ -194,8 +196,10 @@ const DRAG_PX = 56;
           }
           @case ('result') {
             <button type="button" class="mu-btn" [class.mu-btn--accent]="againFirst()" (click)="desk.again()">Opnieuw</button>
-            <button type="button" class="mu-btn" [class.mu-btn--accent]="!againFirst()" [attr.aria-keyshortcuts]="againFirst() ? null : 'Meta+Enter'"
-                    (click)="desk.use()">Gebruiken</button>
+            @if (!desk.blocked()) {
+              <button type="button" class="mu-btn" [class.mu-btn--accent]="!againFirst()" [attr.aria-keyshortcuts]="againFirst() ? null : 'Meta+Enter'"
+                      (click)="desk.use()">Gebruiken</button>
+            }
           }
           @case ('summary') {
             <button type="button" class="mu-btn" (click)="copy()">{{ copied() ? 'Gekopieerd' : 'Kopiëren' }}</button>
@@ -307,10 +311,12 @@ export class ClaudePanel {
   readonly latest = computed(() => { const result = this.desk.result(); return !!result && result.shown === result.versions.length - 1; });
   /** Wat moet erin?: an answer can be written and the field is empty. */
   readonly asks = computed(() => this.desk.actions().includes('REPLY') && !this.desk.writer()?.body().trim());
-  /** The choice line: only where Claude writes. */
-  readonly writes = computed(() => this.desk.actions().some((action) => action === 'REPLY' || action === 'TRANSLATE'));
+  /** The choice line: only where Claude writes; with his text it is where Vertalen gets a language to go to. */
+  readonly writes = computed(() => this.desk.actions().some((action) => action === 'REPLY' || action === 'IMPROVE' || action === 'TRANSLATE'));
   /** Opnieuw is the filled button: his text changed, the choices changed, or newer mail came in. */
-  readonly againFirst = computed(() => this.desk.changed() || this.desk.rechoose() || this.desk.newer());
+  readonly againFirst = computed(() => this.desk.changed() || this.desk.rechoose() || this.desk.newer() || this.desk.elsewhere());
+  /** (i) with the relation's summary: what the briefing reads. */
+  readonly aboutRelation = computed(() => this.view() === 'summary' && this.desk.scope() === 'relation');
   readonly foot = computed<'busy' | 'result' | 'summary' | null>(() => {
     if (this.run()) return 'busy';
     if (this.view() === 'result' && this.shown()) return 'result';
@@ -399,6 +405,13 @@ export class ClaudePanel {
     }, { injector: this.injector });
   }
 
+  /** A field he tapped stays in sight once the keyboard is up (the sheet shrinks with the visible height). */
+  focused(event: FocusEvent): void {
+    const field = event.target as HTMLElement | null;
+    if (this.layout.pointer() || !field?.classList.contains('cp__field')) return;
+    for (const delay of [120, 420]) setTimeout(() => { if (field.isConnected && this.host.contains(document.activeElement)) field.scrollIntoView({ block: 'nearest' }); }, delay);
+  }
+
   /** Enter in "Wat moet erin?" writes; Shift+Enter is a new line. */
   enter(event: KeyboardEvent): void {
     if (event.shiftKey || event.isComposing) return;
@@ -425,11 +438,7 @@ export class ClaudePanel {
   }
 
   retry(): void {
-    const view = this.desk.view();
-    const result = this.desk.result();
-    this.desk.fault.set(null);
-    if (view === 'summary' || (view === 'result' && result)) this.desk.again();
-    else if (view === 'result') { const asked = this.desk.asked(); this.desk.act(asked && asked !== 'SUMMARY' && asked !== 'PLAN' ? asked : 'REPLY'); }
+    this.desk.retry();
   }
 
   async copy(): Promise<void> {
@@ -441,8 +450,11 @@ export class ClaudePanel {
     }
   }
 
+  /** "19:24" today, "12 dec. 19:24" on another day. */
   time(at: number): string {
-    return new Date(at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const when = new Date(at);
+    const clock = when.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return when.toDateString() === new Date().toDateString() ? clock : `${when.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' })} ${clock}`;
   }
 
   /** Cmd/Ctrl+Enter: the filled button; Esc: a running question, the choices, then the panel; Cmd/Ctrl+J closes. */
@@ -453,6 +465,8 @@ export class ClaudePanel {
       event.stopPropagation();
       this.desk.escape();
     } else if (mod && event.key === 'Enter' && !event.isComposing) {
+      /* A held key never presses twice: the repeat would reach the writing field as Versturen. */
+      if (event.repeat) { event.preventDefault(); return; }
       const kind = this.foot();
       if (kind !== 'result') return;
       event.preventDefault();

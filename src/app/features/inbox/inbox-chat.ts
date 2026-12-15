@@ -1346,7 +1346,8 @@ export class InboxChat {
     else if (id === 'REPLY') {
       const bar = this.composer();
       if (bar && bar.targetSubject()?.threadId !== mail.threadId && !bar.body().trim()) bar.pickTarget(String(mail.threadId));
-      this.claude.act('REPLY', from);
+      /* The answer is to this mail, also while the field holds text for another subject. */
+      this.claude.act('REPLY', from, mail.threadId);
     } else this.claude.toggle(from);
   }
 
@@ -1365,6 +1366,14 @@ export class InboxChat {
     const kin = bill ? this.mails().filter((entry) => entry.bill?.messageId === bill.messageId).reverse() : [];
     const own = [mail, ...kin].find(pdf) ?? kin[0] ?? mail;
     this.claude.card({ kind: step.kind, mail: own, step }, from);
+  }
+
+  /** The newest mail of the subject the panel names (theirs first): what Inplannen reads. */
+  private topicMail(): ChatMessage | undefined {
+    const threadId = this.activeTopic();
+    if (threadId === null) return undefined;
+    const mails = this.mails().filter((mail) => mail.threadId === threadId);
+    return [...mails].reverse().find((mail) => mail.direction === 'IN') ?? mails.at(-1);
   }
 
   /** What the panel reads of this chat (ClaudeDesk's host); one per chat key. */
@@ -1388,7 +1397,7 @@ export class InboxChat {
       canPlan: computed(() => this.canNote() && !!this.detail()?.messages.length),
       note: (text) => { if (this.canNote()) this.noteSheet.set({ note: null, body: text }); },
       task: (text) => { const threadId = this.activeTopic(); if (threadId !== null) this.addTask(undefined, { threadId, summary: text }); },
-      plan: () => this.planMail(),
+      plan: () => this.planMail(this.topicMail()),
       openFile: (file) => void this.download(file),
     };
   }
@@ -1855,7 +1864,7 @@ export class InboxChat {
     const title=source.subject || '';
     const words=source.ownText || source.bodyText || source.snippet || '';
     // Navigation info is transient. Never put message text in a URL or browser history.
-    void this.router.navigate(['/mail/agenda'],{info:{mailPlan:{title,text:[title,words].join('\\n').trim().slice(0,3800)}}});
+    void this.router.navigate(['/mail/agenda'],{info:{mailPlan:{title,text:[title,words].join('\n').trim().slice(0,3800)}}});
   }
 
   /** Freeze the chosen conversation before the editor opens. A newer mail or a draft on a different topic must not retarget a task. */

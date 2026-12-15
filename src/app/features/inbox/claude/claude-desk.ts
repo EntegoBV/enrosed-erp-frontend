@@ -38,6 +38,8 @@ export interface ClaudeWriter {
   readonly canAnswer: Signal<boolean>;
   /** The other side's language when it is not Dutch; null when nobody can tell. */
   readonly chatLanguage: Signal<string | null>;
+  /** The gaps an earlier Gebruiken left that still stand in the field: Claude's, not his own square brackets. */
+  givenGaps(): string[];
   /** Puts Claude's text in the field (Gebruiken); the field's line tells what it is and gives the earlier text back. */
   useClaude(given: ClaudeGiven): void;
 }
@@ -50,6 +52,8 @@ export interface ClaudeGiven {
   language: string | null;
   /** The gaps Claude left (`[laadreferentie]`): the cursor goes to the first, Versturen asks about them. */
   gaps: string[];
+  /** An answer's conversation: an empty field goes there first. */
+  threadId: number | null;
 }
 
 /** The chat or relation the panel is about (InboxChat, a relation card on its own page). */
@@ -213,6 +217,9 @@ export class ClaudeDesk {
   /** What opened the panel: the focus goes back there on closing. */
   private opener: HTMLElement | null = null;
   private generation = 0;
+  /** The last question, for the fault's Opnieuw. */
+  private lastAsk: (() => void) | null = null;
+  private readonly asking = new Map<number, Promise<void>>();
   private abort: AbortController | null = null;
   private slowTimer: ReturnType<typeof setTimeout> | undefined;
   private user: string | null = null;
@@ -255,16 +262,25 @@ export class ClaudeDesk {
   /** "Er is nieuwere mail.": what is shown read an older state of the chat. */
   readonly newer = computed(() => {
     const newest = this.host()?.newest() ?? null;
-    if (this.view() === 'summary') { const summary = this.summary(); return !!summary && this.scope() === 'topic' && summary.newest !== newest; }
+    if (this.view() === 'summary') { const summary = this.summary(); return !!summary && summary.newest !== newest; }
     const result = this.result();
     return !!result && result.action === 'REPLY' && result.newest !== newest;
   });
-  /** "Je tekst is gewijzigd.": the field no longer holds what the result was made from. */
+  /** "Je tekst is gewijzigd.": the field holds neither what the result was made from nor one of its versions (Gebruiken). */
   readonly changed = computed(() => {
     const result = this.result();
     const writer = this.writer();
-    return !!result && !!writer && writer.body() !== result.base;
+    const body = writer?.body();
+    return !!result && body !== undefined && body !== result.base && !result.versions.some((version) => version.text === body.trim());
   });
+  /** The answer is for another conversation than the one the writer is on: Opnieuw answers this one. */
+  readonly elsewhere = computed(() => {
+    const result = this.result();
+    if (!result || result.action !== 'REPLY' || result.threadId === null) return false;
+    return (this.writer()?.targetSubject()?.threadId ?? null) !== result.threadId;
+  });
+  /** Gebruiken would put the answer over his text for another conversation: not offered. */
+  readonly blocked = computed(() => this.elsewhere() && !!this.writer()?.body().trim());
   /** The choices differ from the ones the shown result was made with: Opnieuw is the filled button. */
   readonly rechoose = computed(() => { const result = this.result(); return !!result && result.stamp !== this.stamp(); });
 
@@ -315,9 +331,7 @@ export class ClaudeDesk {
     effect(() => {
       const id = this.threadId();
       if (!this.open() || id === null || !this.full() || this.optionsOf().has(id)) return;
-      untracked(() => void this.api.options(id).then((options) => {
-        this.optionsOf.update((known) => new Map(known).set(id, options));
-      }, () => undefined));
+      untracked(() => void this.optionsFor(id));
     });
   }
 
@@ -415,7 +429,7 @@ export class ClaudeDesk {
   /* ------------------------------------------------------------ the actions */
 
   /** A press on an action (a pill, a row): the work starts at once (5.1 rule 3). */
-  act(action: ClaudeAction, opener?: Element | null): void {
+  act(action: ClaudeAction, opener?: Element | null, threadId?: number): void {
     const host = this.host();
     if (!host || !this.ai()) return;
     if (action === 'PLAN') {
@@ -425,7 +439,7 @@ export class ClaudeDesk {
     }
     this.show(opener ?? null);
     if (action === 'SUMMARY') void this.sum(false);
-    else void this.write(action);
+    else void this.write(action, undefined, false, threadId);
   }
 
   /** Samenvatten of the subject or the relation (the card's own button: Relatie). */
@@ -436,11 +450,17 @@ export class ClaudeDesk {
     void this.sum(false);
   }
 
-  /** Opnieuw: the same question again (a new version; the earlier one stays). */
+  /** Opnieuw: the same question again with his text and the mail as they are now (a new version; the earlier one stays). An answer for another conversation: this one. */
   again(): void {
     if (this.view() === 'summary') { void this.sum(true); return; }
     const result = this.result();
-    if (result) void this.write(result.action, undefined, true);
+    if (result) void this.write(result.action, undefined, !this.elsewhere());
+  }
+
+  /** The fault's Opnieuw: the question that failed, once more. */
+  retry(): void {
+    this.fault.set(null);
+    this.lastAsk?.();
   }
 
   /** Korter, Formeler, Vriendelijker, or his own wish, on the text on screen. */
@@ -476,9 +496,9 @@ export class ClaudeDesk {
     const result = this.result();
     const shown = this.shown();
     const writer = this.writer();
-    if (!result || !shown || !writer || this.run()) return;
+    if (!result || !shown || !writer || this.run() || this.blocked()) return;
     writer.useClaude({
-      text: shown.text, language: shown.language, gaps: shown.gaps,
+      text: shown.text, language: shown.language, gaps: shown.gaps, threadId: result.action === 'REPLY' ? result.threadId : null,
       kind: result.action === 'REPLY' ? 'concept' : result.action === 'IMPROVE' ? 'improved' : 'translated',
     });
     this.close(false);
@@ -525,10 +545,11 @@ export class ClaudeDesk {
     this.version.update((value) => value + 1);
   }
 
-  private begin(action: ClaudeAction): { generation: number; host: ClaudeHost; signal: AbortSignal } | null {
+  private begin(action: ClaudeAction, ask: () => void): { generation: number; host: ClaudeHost; signal: AbortSignal } | null {
     const host = this.host();
     if (!host) return null;
     this.stop();
+    this.lastAsk = ask;
     this.fault.set(null);
     this.wishOpen.set(false);
     const generation = ++this.generation;
@@ -566,58 +587,86 @@ export class ClaudeDesk {
 
   /**
    * Antwoord, Verbeteren, Vertalen and the adjustments (ai-ontwerp 6, "Which call for what"). `again` asks the same
-   * once more; a tweak reworks the text on screen.
+   * once more with his text and notes as they are now; a tweak reworks the text on screen, in the result's own
+   * conversation. `asked`: the conversation of the mail an Antwoord was pressed under (else the writer's).
    */
-  private async write(action: 'REPLY' | 'IMPROVE' | 'TRANSLATE', tweak?: { tweak: ClaudeTweak; wish: string; text: string; language: string | null }, again = false): Promise<void> {
+  private async write(action: 'REPLY' | 'IMPROVE' | 'TRANSLATE', tweak?: { tweak: ClaudeTweak; wish: string; text: string; language: string | null }, again = false, asked?: number): Promise<void> {
     const writer = this.writer();
-    const started = this.begin(action);
-    if (!started || !writer) { if (started) this.end(started.generation); return; }
-    const { generation, host, signal } = started;
+    if (!writer) return;
     const previous = this.result();
-    const keepVersions = !!previous && previous.action === action && (again || !!tweak);
-    const base = keepVersions ? previous!.base : writer.body();
-    const notes = keepVersions ? previous!.notes : this.notes().trim();
-    const subject = writer.targetSubject();
-    const threadId = subject?.threadId ?? null;
-    const stamp = this.stamp();
-    if (!keepVersions) this.update((kept) => { kept.result = null; kept.dutch = false; });
+    const same = !!previous && previous.action === action;
+    const keepVersions = same && (again || !!tweak);
+    const target = writer.targetSubject()?.threadId ?? null;
+    const threadId = keepVersions ? previous!.threadId : asked ?? target;
+    const body = writer.body();
+    const base = tweak && previous ? previous.base : body;
+    /* His text counts only for the conversation it is written in; "Wat moet erin?" only while the field is empty. */
+    const field = action !== 'REPLY' || threadId === target ? base.trim() : '';
+    const typed = field ? '' : this.notes().trim();
+    const notes = typed || (keepVersions && !field ? previous!.notes : '');
+    const started = this.begin(action, () => void this.write(action, tweak, again, asked));
+    if (!started) return;
+    const { generation, host, signal } = started;
     this.setView('result');
     try {
+      if (threadId !== null) await this.optionsFor(threadId);
+      if (!this.current(generation, host)) return;
+      const stamp = this.stamp();
+      /* His own words: square brackets he wrote himself never count as Claude's gaps; those Claude left earlier do. */
+      let mine = field;
+      for (const gap of writer.givenGaps()) mine = mine.split(gap).join('');
+      const own = `${notes}\n${mine}`;
       let version: ClaudeVersion;
-      const field = base.trim();
-      /* His own words: square brackets he wrote himself never count as Claude's gaps. */
-      const own = `${notes}\n${field}`;
       if (tweak) {
         version = await this.rework(tweak, threadId, own, generation, signal);
       } else if (action === 'REPLY') {
         if (threadId === null) return;
-        const request = this.request('REPLY', { hint: notes || field });
+        const request = this.request('REPLY', threadId, { hint: notes || field });
         const answer = this.streams()
           ? await this.api.draftStream(threadId, request, this.grow(generation), signal)
           : await this.api.draft(threadId, request);
         version = this.version$(answer.text, answer.dutch ?? null, answer.language, answer.truncated, own);
       } else if (action === 'IMPROVE') {
         const answer = await this.api.rewrite(field, 'IMPROVE');
-        version = this.version$(answer.text, null, guessLanguage(answer.text) ?? guessLanguage(field), answer.truncated, field);
+        version = this.version$(answer.text, null, guessLanguage(answer.text) ?? guessLanguage(field), answer.truncated, mine);
       } else {
         const to = this.translateTo();
         if (!to) return;
         const answer = await this.api.translate(field, to, host.chatKey, this.grow(generation), signal);
-        version = this.version$(answer.text, null, to, answer.truncated, field);
+        version = this.version$(answer.text, null, to, answer.truncated, mine);
       }
       if (!this.current(generation, host)) return;
       if (!version.text.trim()) throw new Error('empty');
+      /* The notes went into this answer (Opnieuw takes them from the result): the next question starts empty. */
+      if (typed && this.notes().trim() === typed) this.notes.set('');
       this.update((kept) => {
         const versions = keepVersions && kept.result ? [...kept.result.versions, version] : [version];
-        kept.result = { action, threadId, base, notes, versions, shown: versions.length - 1, stamp, newest: keepVersions && kept.result ? kept.result.newest : host.newest() };
+        kept.result = { action, threadId, base, notes, versions, shown: versions.length - 1, stamp, newest: tweak && kept.result ? kept.result.newest : host.newest() };
         kept.view = 'result';
         kept.dutch = false;
       });
     } catch (failure) {
-      if (this.current(generation, host)) this.failed(failure);
+      if (this.current(generation, host)) {
+        this.failed(failure);
+        /* A wish that failed stays typed in its line. */
+        if (tweak?.tweak === 'WISH') this.wishOpen.set(true);
+      }
     } finally {
       this.end(generation);
     }
+  }
+
+  /** The server's choices for one conversation, asked once (a question waits for them: ERP and language go along). */
+  private optionsFor(id: number): Promise<void> {
+    if (!this.full() || this.optionsOf().has(id)) return Promise.resolve();
+    let asking = this.asking.get(id);
+    if (!asking) {
+      asking = this.api.options(id).then((options) => {
+        this.optionsOf.update((known) => new Map(known).set(id, options));
+      }, () => undefined).finally(() => this.asking.delete(id));
+      this.asking.set(id, asking);
+    }
+    return asking;
   }
 
   /** An adjustment: in Dutch (or without a conversation) his own text's call; in another language the draft's, which also gives the Dutch reading. */
@@ -628,7 +677,7 @@ export class ClaudeDesk {
       const answer = await this.api.rewrite(tweak.text, style ?? 'IMPROVE', tweak.tweak === 'WISH' ? tweak.wish : undefined);
       return this.version$(answer.text, null, tweak.language, answer.truncated, own);
     }
-    const request = this.request(style ?? 'IMPROVE', { text: tweak.text, languageCode: tweak.language ?? undefined, hint: tweak.tweak === 'WISH' ? tweak.wish : undefined });
+    const request = this.request(style ?? 'IMPROVE', threadId, { text: tweak.text, languageCode: tweak.language ?? undefined, hint: tweak.tweak === 'WISH' ? tweak.wish : undefined });
     const answer = this.streams()
       ? await this.api.draftStream(threadId, request, this.grow(generation), signal)
       : await this.api.draft(threadId, request);
@@ -636,20 +685,23 @@ export class ClaudeDesk {
   }
 
   /** The draft's question with the choice line (only what the server knows: capability `ai-options`). */
-  private request(task: AiTask, fields: Partial<AiDraftRequest>): AiDraftRequest {
+  private request(task: AiTask, threadId: number, fields: Partial<AiDraftRequest>): AiDraftRequest {
     const request: AiDraftRequest = {};
     for (const [name, value] of Object.entries(fields)) if (value !== undefined && value !== '') (request as Record<string, unknown>)[name] = value;
     if (!this.full()) return request;
     const choices = this.choices();
-    const code = fields.languageCode ?? this.language();
-    const mail = this.options()?.mailLanguage?.toLowerCase() ?? null;
+    const options = this.optionsOf().get(threadId) ?? null;
+    const mail = options?.mailLanguage?.toLowerCase() ?? null;
+    const code = fields.languageCode ?? choices.language ?? mail ?? this.writer()?.chatLanguage() ?? 'nl';
+    const shared = options?.erpShared;
+    const erpHas = shared ? shared.length > 0 : options?.hasErpFacts === true;
     request.task = task;
     request.language = code === mail ? 'MAIL' : 'OTHER';
     request.languageCode = code;
     request.formal = choices.formal;
     request.useHistory = choices.history;
-    request.useErp = choices.erp && this.erpHas();
-    request.useNotes = choices.notes && this.notesHas();
+    request.useErp = choices.erp && erpHas;
+    request.useNotes = choices.notes && options?.hasNotes === true;
     return request;
   }
 
@@ -665,7 +717,7 @@ export class ClaudeDesk {
     const scope = this.scope();
     this.setView('summary');
     if (this.summary() && !again && !this.newer()) return;
-    const started = this.begin('SUMMARY');
+    const started = this.begin('SUMMARY', () => void this.sum(true));
     if (!started) return;
     const { generation } = started;
     const relation = host.relation();
@@ -693,6 +745,8 @@ export class ClaudeDesk {
     this.kept.clear();
     this.version.update((value) => value + 1);
     this.optionsOf.set(new Map());
+    this.asking.clear();
+    this.lastAsk = null;
     this.open.set(false);
     this.fault.set(null);
     this.notes.set('');

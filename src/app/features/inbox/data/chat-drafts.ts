@@ -23,6 +23,8 @@ export interface ComposerAside {
   language?: string | null;
   /** The gaps Claude left (`[laadreferentie]`): Versturen asks while one still stands in the text (ai-ontwerp 5.6). */
   gaps?: string[];
+  /** "vorige tekst" was pressed: his own words stand in the field, `restore` holds Claude's ("nieuwste tekst"). */
+  swapped?: boolean;
 }
 
 /** Round 9: the mail one answer is written to (a bubble's "Beantwoorden"): what its reply bar shows. */

@@ -84,6 +84,8 @@ interface TrLine {
   busy: boolean;
   lead: string;
   restore: boolean;
+  /** "vorige tekst", or "nieuwste tekst" once his own words are back. */
+  back: string;
 }
 
 /**
@@ -298,7 +300,7 @@ interface TrLine {
             <span class="mc__tr-lead">{{ tr.lead }}</span>
             @if (tr.restore) {
               <span class="mc__dot" aria-hidden="true">·</span>
-              <button class="mc__act" type="button" (pointerdown)="keepTextFocus($event)" (click)="restore()">vorige tekst</button>
+              <button class="mc__act" type="button" (pointerdown)="keepTextFocus($event)" (click)="restore()">{{ tr.back }}</button>
             }
           </div>
         }
@@ -636,16 +638,18 @@ export class ChatComposer implements ClaudeWriter {
   /** The translation or Claude line: "Concept van Claude · vorige tekst", "Vertaald naar Engels · vorige tekst". */
   readonly trLine = computed<TrLine | null>(() => {
     const busy = this.busy();
-    if (busy === 'template') return { busy: true, lead: 'Sjabloon klaarzetten…', restore: false };
+    if (busy === 'template') return { busy: true, lead: 'Sjabloon klaarzetten…', restore: false, back: '' };
     const aside = this.aside();
     if (!aside) return null;
     const restore = aside.restore !== null;
+    if (aside.swapped) return { busy: false, lead: 'Je tekst', restore, back: 'nieuwste tekst' };
+    const back = 'vorige tekst';
     const kind = aside.kind ?? (aside.revision ? 'improved' : aside.back === 'Terugzetten' ? 'translated' : 'concept');
     if (kind === 'translated') {
       const name = languageWord(aside.language ?? this.chatLanguage() ?? this.lang());
-      return { busy: false, lead: name ? `Vertaald naar ${name}` : 'Vertaald', restore };
+      return { busy: false, lead: name ? `Vertaald naar ${name}` : 'Vertaald', restore, back };
     }
-    return { busy: false, lead: kind === 'improved' ? 'Verbeterd' : 'Concept van Claude', restore };
+    return { busy: false, lead: kind === 'improved' ? 'Verbeterd' : 'Concept van Claude', restore, back };
   });
   /** A mail to answer with an incoming mail in it: Claude can write a concept (D9). */
   readonly canAnswer = computed(() => {
@@ -1458,6 +1462,8 @@ export class ChatComposer implements ClaudeWriter {
       const sends = mod || (this.layout.pointer() && this.prefs.enterSends() && !event.shiftKey && !event.altKey);
       if (!sends) return;
       event.preventDefault();
+      /* Only a fresh press sends: a held key (Gebruiken's Cmd+Enter that moved the focus here) never does. */
+      if (event.repeat) return;
       this.sendNow();
     } else if (event.key === 'Escape') {
       if (this.overlay.anyOpen()) return;
@@ -1644,12 +1650,13 @@ export class ChatComposer implements ClaudeWriter {
 
   /* ------------------------------------------------------------ Claude: his text and Claude's (ClaudeDesk) */
 
-  /** The own text back in the field, in place of what Claude wrote. */
+  /** "vorige tekst": his own words back in the field; "nieuwste tekst" puts Claude's text (with his edits) back again. */
   restore(): void {
     const kept = this.aside();
     if (!kept || kept.restore === null || this.busy() !== null) return;
+    const now = this.body();
     this.body.set(kept.restore);
-    this.aside.set(null);
+    this.aside.set({ ...kept, restore: now, swapped: !kept.swapped });
     this.settle();
   }
 
@@ -1676,7 +1683,7 @@ export class ChatComposer implements ClaudeWriter {
   private sendNow(): void {
     for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
     if (this.canSend()) {
-      const gap = this.aside()?.gaps?.find((entry) => this.body().includes(entry));
+      const gap = this.aside()?.swapped ? undefined : this.aside()?.gaps?.find((entry) => this.body().includes(entry));
       if (!gap) {
         void this.send();
         return;
@@ -1731,7 +1738,7 @@ export class ChatComposer implements ClaudeWriter {
     if (this.bcc().length && this.canBcc()) draft.bcc = [...this.bcc()];
     if (sender) draft.from = sender.email;
     const aside = this.aside();
-    if (aside?.kind === 'translated' && aside.restore) draft.dutch = aside.restore;
+    if (aside?.kind === 'translated' && !aside.swapped && (aside.text || aside.restore)) draft.dutch = aside.text || aside.restore!;
     this.sentWith.set(draft.clientId, { reply, held: subject, forward });
     this.outbox.enqueue(draft, this.files());
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
@@ -1794,12 +1801,21 @@ export class ChatComposer implements ClaudeWriter {
    * translation keeps his Dutch, sent along as `dutch` (F4).
    */
   useClaude(given: ClaudeGiven): void {
+    /* An answer for another conversation, on an empty field: the writer goes there first. */
+    if (given.threadId !== null && !this.body().trim() && this.targetSubject()?.threadId !== given.threadId
+      && this.subjects().some((entry) => entry.threadId === given.threadId)) this.pickTarget(String(given.threadId));
     const before = this.body();
+    /* What stands in the field may be Claude's own earlier text: his own words stay the ones kept, his Dutch the one
+       a translation sends along (F4). */
+    const earlier = this.aside();
+    const claudes = !!earlier && !earlier.swapped;
+    const restore = claudes ? earlier.restore : before.trim() ? before : null;
+    const dutch = claudes && earlier.kind === 'translated' ? earlier.text || earlier.restore || '' : before;
     this.writerOpen.set(true);
     this.body.set(given.text);
     this.aside.set({
-      kind: given.kind, label: 'Je tekst', text: given.kind === 'translated' ? before : '', back: 'vorige tekst', given: given.text,
-      restore: before.trim() ? before : null, language: given.language, gaps: given.gaps,
+      kind: given.kind, label: 'Je tekst', text: given.kind === 'translated' ? dutch : '', back: 'vorige tekst', given: given.text,
+      restore, language: given.language, gaps: given.gaps,
     });
     clearTimeout(this.givenTimer);
     this.given.set(true);
@@ -1813,6 +1829,14 @@ export class ChatComposer implements ClaudeWriter {
   }
 
   private givenTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The gaps Claude left that still stand in the field (ClaudeWriter). */
+  givenGaps(): string[] {
+    const aside = this.aside();
+    if (!aside || aside.swapped) return [];
+    const body = this.body();
+    return (aside.gaps ?? []).filter((gap) => body.includes(gap));
+  }
 
   /** Invullen: the gap selected in the text, so typing replaces it. */
   private selectGap(gap: string): void {
