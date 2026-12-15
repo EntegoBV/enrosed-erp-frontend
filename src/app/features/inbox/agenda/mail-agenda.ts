@@ -149,6 +149,7 @@ export class MailAgenda implements OnInit {
     if(source && typeof source.text==='string' && typeof source.title==='string'){
       this.edit('TASK');
       this.point.title=source.title.slice(0,180);
+      this.given={title:this.point.title,note:null};
       this.point.onDate=null;
       delete this.source?.mailPlan;
       if(this.inbox.summary()?.aiAvailable)void this.fill(source.text.slice(0,3800));
@@ -188,6 +189,7 @@ export class MailAgenda implements OnInit {
     this.setPanel('edit');
     this.previous=point ? {...point} : null;
     this.point=point ? {...point,atTime:point.atTime?.slice(0,5)||null} : blank(kind,this.day());
+    this.given={title:null,note:null};
     this.assist.set(assist);
   }
   openLine(line:DayLine):void {
@@ -212,6 +214,8 @@ export class MailAgenda implements OnInit {
     return !!p.title.trim()&&p.title.length<=255&&(p.note||'').length<=2000&&(!p.atTime||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.atTime))
       && (!!p.onDate || (p.kind==='TASK'&&!p.atTime));
   }
+  /** The title and note last put in the form for him (not typed by him). */
+  private given:{title:string|null;note:string|null}={title:null,note:null};
   /** Claude reads a text into the form below (PLAN): title, kind, day, hour, note. Nothing is saved. */
   async fill(text:string):Promise<void>{
     text=text.trim();
@@ -223,7 +227,12 @@ export class MailAgenda implements OnInit {
       const value=await firstValueFrom(this.http.post<Advice>(api('/api/inbox/ai/agenda'),{mode:'PLAN',text,day:this.day()}));
       if(version!==this.adviceVersion || this.panel()!==panel || this.destroy.destroyed)return;
       if(!['TASK','EVENT'].includes(value.kind))throw new Error('Invalid preview');
-      this.point={...this.point,title:value.title,kind:value.kind as PlannerKind,onDate:value.onDate,atTime:value.onDate?value.atTime:null,note:value.note};
+      /* A title or note he typed himself stays; what Claude (or the mail) put there is replaced. */
+      const own=(now:string|null|undefined,given:string|null):boolean=>!!now?.trim()&&now!==given;
+      const title=own(this.point.title,this.given.title)?this.point.title:value.title;
+      const note=own(this.point.note,this.given.note)?this.point.note:value.note;
+      this.given={title,note};
+      this.point={...this.point,title,kind:value.kind as PlannerKind,onDate:value.onDate,atTime:value.onDate?value.atTime:null,note};
       this.caution.set(value.review);this.filled.set(true);this.assist.set(false);
     } catch (failure:unknown) {if(version===this.adviceVersion)this.problemForm.set(messageOf(failure,'Claude kon nu niets invullen.'));}
     finally {if(version===this.adviceVersion)this.advising.set(false);}
