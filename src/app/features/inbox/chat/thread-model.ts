@@ -5,7 +5,7 @@ import { STATUS_LABEL } from '../../sales/quote-status';
 import type { OutboxEntry, OutboxState } from '../data/mail-outbox';
 import { NOTE_LABEL, firstName, taskWhen } from '../crm-model';
 import { clockTime, dayOf, documentWord, euroWords, momentRoute, momentTitle, shiftDay, splitSignature, todayIso } from '../inbox-model';
-import { closingOf, greetingEnd, joinedSignOff, mailParts } from '../mail-words';
+import { greetingEnd, mailParts } from '../mail-words';
 
 /*
  * The thread of a chat as the view draws it (round 9, web-architecture 4.3; be-contract 3.2). Pure: no Angular, no DOM.
@@ -14,11 +14,8 @@ import { closingOf, greetingEnd, joinedSignOff, mailParts } from '../mail-words'
  * entry has one, so the optimistic bubble and the stored mail are the same DOM node.
  */
 
-/**
- * A stretch of text or a link. The clamp uses `soft` to identify a sign-off. The name following a short closing
- * stays together (`keep`) when there is room. All plain text uses the same ink.
- */
-export interface TextPart { text: string; url: string | null; soft?: boolean; keep?: boolean }
+/** A stretch of text or a link. The clamp uses `soft` to identify a sign-off. All plain text uses the same ink. */
+export interface TextPart { text: string; url: string | null; soft?: boolean }
 /** One paragraph of a bubble (paragraphs stand 6 px apart; a single line break stays a line break). */
 export type Paragraph = readonly TextPart[];
 
@@ -188,8 +185,8 @@ export interface ThreadInput {
   /** Our mailboxes' signatures, each on one line (the list's): recognised under our own words, left out of a mail that only carries files. */
   signatures?: readonly string[];
   /**
-   * UX round (point 5): the signature an open send will carry (its mailbox's, signature FULL), as written: its closing
-   * ends the waiting bubble as it will end the stored one. Null: none known.
+   * The signature an open send will carry (its mailbox's, signature FULL), as written: the waiting bubble ends with it
+   * as the stored one will. Null: none known.
    */
   signatureOf?: (entry: OutboxEntry) => string | null;
 }
@@ -238,88 +235,82 @@ export function paragraphsOf(text: string): Paragraph[] {
   return text ? text.split(/\n\n/).map((block) => linkify(block)) : [];
 }
 
-/** A bubble's drawn paragraphs, by the writer's names, our signature's place and the text (a translation that streams in is a new text each time). */
+/** A bubble's drawn paragraphs, by the writer's names, the signature under it and the text (a translation that streams in is a new text each time). */
 const SHAPED = new Map<string, Paragraph[]>();
 
 /**
- * A bubble's paragraphs (the review's EE-7, so a mail reads like a message): the greeting that is the whole first line,
- * the sign-off at the end and our own mailbox signature under it (`own`: where it starts) are marked for the clamp.
- * The greeting sits tight above the words (no paragraph gap). A closing with a short name stands on one line
- * ("Groeten, Griet") and the name is kept whole (`keep`: CSS, the text keeps its plain spaces for copy and search).
- * mail-words.ts reads them with the list's own detectors; a text without them, or of nothing else, is drawn as it is.
- * Copy and labels keep the text as written.
- * UX round (point 5): for OUR mail (`closing` given, null included) the mailbox signature under the words is not drawn;
- * only its closing (closingOf: "Met vriendelijke groet, Emre", at most three lines, never the company block) ends the
- * bubble, when the words do not end with a sign-off of their own. The clamp's whole() rule still reads the markers.
+ * A bubble's paragraphs: the text exactly as it left or arrived, line for line (enters-round 2026-12-15: nothing joined,
+ * no comma added, nothing left out). `signature`: the signature OUR mail carried, drawn whole under the words after
+ * `gap` (as the server sent it: body, blank line, signature). The sign-off at the end of the words (mail-words.ts
+ * `mailParts`, the list's detectors) and that signature are marked `soft`: only the clamp reads the mark
+ * (onlySignOffBeyond: a mail whose words fit is drawn whole, never clamped for its sign-off). Copy and labels keep the
+ * text as written.
  */
-export function bubbleParagraphs(text: string, names: readonly (string | null | undefined)[], own = -1, closing?: string | null): Paragraph[] {
-  const key = `${own}\u0002${closing === undefined ? '\u0004' : closing ?? ''}\u0003${names.join('\u0001')}\u0000${text}`;
+export function bubbleParagraphs(text: string, names: readonly (string | null | undefined)[], signature: string | null = null, gap = '\n\n'): Paragraph[] {
+  const key = `${signature ?? ''}\u0002${gap}\u0003${names.join('\u0001')}\u0000${text}`;
   const known = SHAPED.get(key);
   if (known) return known;
-  const body = own > 0 ? text.slice(0, own).trimEnd() : text;
-  const parts = mailParts(body, names);
-  let shaped: Paragraph[];
-  if (!parts && (closing === undefined ? own <= 0 : !closing && own <= 0)) shaped = paragraphsOf(text);
-  else {
-    let drawn = parts ? `${parts.greeting ? `${parts.greeting}\n` : ''}${parts.words}` : body;
-    /* Soft: what lies before `softTo` and from `softFrom` on; `keep`: the joined name. */
-    const softTo = parts?.greeting.length ?? 0;
-    let softFrom = Number.POSITIVE_INFINITY;
-    let keep: readonly [number, number] | null = null;
-    const signOff = parts?.signOff ? joinedSignOff(parts.signOff) : null;
-    if (parts && signOff) {
-      drawn += parts.gap;
-      softFrom = drawn.length;
-      keep = signOff.name ? [softFrom + signOff.name[0], softFrom + signOff.name[1]] : null;
-      drawn += signOff.text;
-    }
-    if (closing !== undefined) {
-      if (closing && !signOff) {
-        const joined = joinedSignOff(closing);
-        drawn += '\n\n';
-        softFrom = Math.min(softFrom, drawn.length);
-        if (joined.name) keep = [drawn.length + joined.name[0], drawn.length + joined.name[1]];
-        drawn += joined.text;
-      }
-    } else if (own > 0) {
-      drawn += /\n[ \t]*\n/.test(text.slice(body.length, own)) ? '\n\n' : '\n';
-      softFrom = Math.min(softFrom, drawn.length);
-      drawn += text.slice(own).trim().split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
-    }
-    shaped = [];
-    let at = 0;
-    for (const block of drawn.split('\n\n')) {
-      shaped.push(softened(linkify(block), at, softTo, softFrom, keep));
-      at += block.length + 2;
-    }
+  const parts = mailParts(text, names);
+  const words = text.trimEnd();
+  let softFrom = parts?.signOff ? words.length - parts.signOff.length : Number.POSITIVE_INFINITY;
+  let drawn = text;
+  if (signature) {
+    drawn = words ? words + gap : '';
+    softFrom = Math.min(softFrom, drawn.length);
+    drawn += signature;
+  }
+  const shaped: Paragraph[] = [];
+  let at = 0;
+  for (const block of drawn.split('\n\n')) {
+    shaped.push(softened(linkify(block), at, softFrom));
+    at += block.length + 2;
   }
   if (SHAPED.size >= 600) SHAPED.clear();
   SHAPED.set(key, shaped);
   return shaped;
 }
 
-/**
- * The parts of a paragraph that starts at `start`: what lies before `softTo` and from `softFrom` on is soft, what lies in
- * `keep` is kept whole; links stay links.
- */
-function softened(parts: readonly TextPart[], start: number, softTo: number, softFrom: number, keep: readonly [number, number] | null): TextPart[] {
+/** The parts of a paragraph that starts at `start`: what lies from `softFrom` on is soft (a link there too). */
+function softened(parts: readonly TextPart[], start: number, softFrom: number): TextPart[] {
   const out: TextPart[] = [];
   let at = start;
   for (const part of parts) {
     const end = at + part.text.length;
-    if (part.url) out.push(part);
+    if (end <= softFrom) out.push(part);
+    else if (at >= softFrom || part.url) out.push({ ...part, soft: at >= softFrom || undefined });
     else {
-      const cuts = [...new Set([at, ...[softTo, softFrom, ...(keep ?? [])].filter((cut) => cut > at && cut < end), end])].sort((a, b) => a - b);
-      for (let index = 0; index < cuts.length - 1; index++) {
-        const from = cuts[index];
-        const text = part.text.slice(from - at, cuts[index + 1] - at);
-        if (from >= softTo && from < softFrom) out.push({ text, url: null });
-        else out.push(keep && from >= keep[0] && from < keep[1] ? { text, url: null, soft: true, keep: true } : { text, url: null, soft: true });
-      }
+      out.push({ text: part.text.slice(0, softFrom - at), url: null });
+      out.push({ text: part.text.slice(softFrom - at), url: null, soft: true });
     }
     at = end;
   }
   return out;
+}
+
+/**
+ * A typed text as the server will store it once sent (MailHtml.paragraphs, then its own reading of that html): blank
+ * lines as one, spaces at a line's ends gone, runs of spaces as one. A waiting bubble is drawn as the sent one.
+ */
+export function asSent(text: string): string {
+  return calm(text).split('\n').map((line) => line.replace(/[ \t]+/g, ' ').trim()).join('\n');
+}
+
+/**
+ * The signature our stored mail carried and what stood between it and the words: the server's `signatureText` under
+ * `ownText`, else one of our mailboxes' signatures found at the end of the words (`own`). The gap is read from the
+ * sent text when it holds both (one line break or a blank line), else a blank line, as the server composes it.
+ */
+function sentSignature(mail: ChatMessage, text: string, own: number): { words: string; signature: string; gap: string } | null {
+  if (own > 0) {
+    const words = text.slice(0, own).trimEnd();
+    return { words, signature: text.slice(own).trim(), gap: /\n[ \t]*\n/.test(text.slice(words.length, own)) ? '\n\n' : '\n' };
+  }
+  const signature = calm(mail.signatureText);
+  if (!signature || text.endsWith(signature)) return null;
+  const body = calm(mail.bodyText);
+  const at = body.lastIndexOf(signature);
+  const space = at > 0 ? body.slice(0, at).match(/\s*$/)?.[0] ?? '' : '';
+  return { words: text, signature, gap: space && !/\n[ \t]*\n/.test(space) && space.includes('\n') ? '\n' : '\n\n' };
 }
 
 /** Our mailboxes' signatures as patterns (each on one line in the list's way: any line breaks between its words). */
@@ -715,9 +706,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
         ? { subject: bareSubject(answered.subject) || '(geen onderwerp)', words: quoted(ownWords(answered).text, signersOf(answered, input.me)), target: answered.id } : null;
       const item: PendingItem = {
         kind: 'pending', key: 'c' + pend.clientId, side: 'ours', first: true, last: true, carried: false, entry: pend, state: pend.state,
-        /* Drawn as the stored mail will be (the same node, `c<clientId>`): greeting, words, and the closing of the
-           signature it will carry (UX round, point 5: our own words in the normal ink). */
-        paragraphs: bubbleParagraphs(text, [input.me], -1, closingOf(input.signatureOf?.(pend))), text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
+        /* Drawn as the stored mail will be (the same node, `c<clientId>`): the words as they will leave, a blank line
+           and the whole signature it will carry. */
+        paragraphs: text ? bubbleParagraphs(asSent(text), [input.me], calm(input.signatureOf?.(pend)) || null) : [], text, fileNames: pend.fileNames, time: clockTime(new Date(pend.createdAt).toISOString()),
         /* A forward on its way (4.15) names what it passes on; the server's stored mail then shows it as its chain. */
         subjectLine: pend.input.forwardOfMessageId ? `Doorgestuurd · ${pend.input.forwardSubject || 'bericht'}` : thread === null && pend.subject ? pend.subject : null,
         reply, label: '',
@@ -744,12 +735,12 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const own = side === 'ours' && dutch === null ? signatureAt(words.text, input.signatures ?? []) : -1;
     const filesOnly = own === 0 && (files.length > 0 || photos.length > 0 || !!doc);
     /* The greeting and sign-off markers also apply to translations. Copy and the label keep the text whole. */
-    /* Ours (UX round, point 5): the closing of the signature it carried (the server's signatureText, else the one found
-       under the words) ends the bubble; the company block does not. */
-    const closing = side === 'ours' ? closingOf(typeof mail.signatureText === 'string' ? mail.signatureText : own > 0 ? words.text.slice(own) : null) : undefined;
-    const trimmed = side !== 'ours' && dutch === null ? splitClosing(words.text) : {body:words.text};
+    /* Ours: drawn exactly as it left, the whole signature it carried included (the server's signatureText, else the
+       one found under the words). Theirs: their own lines; a separated signature block folds away (splitClosing). */
+    const signed = side === 'ours' && dutch === null ? sentSignature(mail, words.text, own) : null;
+    const trimmed = side !== 'ours' && dutch === null ? splitClosing(words.text) : { body: signed ? signed.words : words.text };
     const shown = dutch !== null ? { text: dutch, paragraphs: bubbleParagraphs(calm(dutch), signers) }
-      : { text: words.text, paragraphs: filesOnly || !trimmed.body ? [] : bubbleParagraphs(trimmed.body, signers, own, closing) };
+      : { text: words.text, paragraphs: filesOnly || !trimmed.body ? [] : bubbleParagraphs(trimmed.body, signers, signed?.signature ?? null, signed?.gap) };
     const card = input.notice ? 'notice' : !doc && richOf(mail, false) ? 'rich' : null;
     const chain = mail.chainState === 'SPLIT' ? (mail.chain ?? []) : [];
     const client = mail.clientId ?? input.sentKeys.get(mail.id) ?? null;
