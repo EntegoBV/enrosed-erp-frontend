@@ -89,9 +89,9 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
                   aria-label="Vernieuwen" [title]="refreshTitle()" (click)="state.load()"><app-icon name="refresh" [size]="18" /></button>
           <span class="wk-split">
             <button class="wk-btn wk-btn--primary" type="button" [attr.aria-label]="compact() ? primary().label : null" [attr.title]="noteBlocked() || (compact() ? primary().label : null)"
-                    [disabled]="!!noteBlocked() || (primary().kind === 'sync' && (sync.busy() || !sync.ready()))"
+                    [disabled]="state.confirming() || !!noteBlocked() || (primary().kind === 'sync' && (sync.busy() || !sync.ready()))"
                     (click)="create(primary().kind)"><app-icon [name]="primary().kind === 'sync' ? 'download' : 'plus'" [size]="16" />@if (!compact()) { {{ primary().kind === 'sync' && sync.syncing() ? 'Ophalen…' : primary().label }} }</button>
-            <button class="wk-btn wk-btn--primary" type="button" aria-label="Iets anders toevoegen" title="Nieuw" (click)="newMenu($event)"><app-icon name="chevron-down" [size]="16" /></button>
+            <button class="wk-btn wk-btn--primary" type="button" aria-label="Iets anders toevoegen" title="Nieuw" [disabled]="state.confirming()" (click)="newMenu($event)"><app-icon name="chevron-down" [size]="16" /></button>
           </span>
           <input #picker class="fin-hidden" type="file" multiple accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" tabindex="-1" aria-hidden="true"
                  (change)="picked($event)" />

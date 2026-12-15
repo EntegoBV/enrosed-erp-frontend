@@ -17,6 +17,8 @@ import {
 } from '../../core/api/models';
 import { TicaApi, TicaAnalyticsDay, TicaSettlement } from '../../core/api/tica-api';
 import { SalesApi } from '../../core/api/sales-api';
+import { ErpLists } from '../../core/api/erp-lists';
+import type { ListName } from '../../core/api/erp-lists';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { receiptLocalParts, receiptRequest } from '../../shared/received-at';
@@ -90,6 +92,12 @@ const SOURCE_NAMES: Readonly<Record<FinanceSource, string>> = {
 /** What the Kaslijn needs beyond the main load; fetched after it, like the containers. */
 const CASH_SOURCES: readonly FinanceSource[] = ['suppliers', 'financing', 'forecasts', 'cashSettings'];
 const MAIN_SOURCES: readonly FinanceSource[] = ['bankAccounts', 'costs', 'recurring', 'balances', 'orders', 'customers', 'payments', 'attachments', 'incoming', 'statements', 'parties', 'fairs', 'countries', 'company', 'tica', 'ticaSales'];
+/** The sources the shared lists hold (erp-lists.ts); the others are kept there for drawing only. */
+const LISTED: Partial<Record<FinanceSource, ListName>> = {
+  bankAccounts: 'bankAccounts', costs: 'costs', recurring: 'recurringCosts', balances: 'bankBalances', orders: 'salesOrders',
+  customers: 'customers', payments: 'purchasePayments', incoming: 'incomingPayments', statements: 'bankStatements',
+  containers: 'purchaseOrders', countries: 'countries', suppliers: 'suppliers',
+};
 const BANK_ZONE = 'Europe/Brussels';
 /** The pause between the files of one package, so each download starts on its own. */
 const DOWNLOAD_GAP_MS = 1200;
@@ -214,6 +222,7 @@ export class FinanceState {
   private readonly cash = inject(CashForecastApi);
   private readonly sales = inject(SalesApi);
   private readonly sourcing = inject(SourcingApi);
+  private readonly lists = inject(ErpLists);
   private readonly media = inject(MediaApi);
   private readonly ui = inject(Ui);
   private readonly intake = inject(FinanceIntake);
@@ -290,6 +299,11 @@ export class FinanceState {
   readonly cashSettings = signal<CashForecastSettings | null>(null);
 
   readonly loading = signal(true);
+  /**
+   * Drawn from this session's earlier answers while the server is asked: the page shows them dimmed and
+   * inert, so no figure is final and nothing can be saved from them (loadedAt stays null meanwhile).
+   */
+  readonly confirming = signal(false);
   readonly containersLoading = signal(true);
   readonly uploading = signal(false);
   readonly saving = signal(false);
@@ -326,6 +340,7 @@ export class FinanceState {
       if (tickets[index] !== this.requests[source]) return;
       if (result.status === 'fulfilled') {
         this.apply(source, result.value);
+        if (!LISTED[source]) this.lists.keep('finance.' + source, result.value);
         cleared.push(source);
       } else {
         errors[source] = `${SOURCE_NAMES[source]}: ${messageOf(result.reason, 'laden mislukt')}`;
@@ -342,6 +357,7 @@ export class FinanceState {
   async load(): Promise<void> {
     const ticket = ++this.loadTicket;
     this.loading.set(true);
+    if (!this.loadedAt()) this.drawCopies();
     void this.loadContainers();
     try {
       await this.reload(MAIN_SOURCES);
@@ -350,8 +366,25 @@ export class FinanceState {
       if (ticket === this.loadTicket) {
         this.loading.set(false);
         this.loadedAt.set(new Date());
+        this.confirming.set(false);
       }
     }
+  }
+
+  /** The last answers of this session, when every main source has one: the page draws at once, dimmed (confirming). */
+  private drawCopies(): void {
+    const copyOf = (source: FinanceSource): unknown => {
+      const listed = LISTED[source];
+      return listed ? this.lists.peek(listed) : this.lists.kept('finance.' + source);
+    };
+    const copies = MAIN_SOURCES.map((source) => [source, copyOf(source)] as const);
+    if (copies.some(([, value]) => value === null)) return;
+    for (const [source, value] of copies) this.apply(source, value);
+    for (const source of ['containers', ...CASH_SOURCES] as const) {
+      const value = copyOf(source);
+      if (value !== null) this.apply(source, value);
+    }
+    this.confirming.set(true);
   }
 
   private async loadContainers(): Promise<void> {
@@ -381,17 +414,17 @@ export class FinanceState {
       case 'recurring': return this.finance.recurringCosts();
       case 'bankAccounts': return this.banking.accounts();
       case 'balances': return this.finance.bankBalances();
-      case 'orders': return this.sales.orders();
-      case 'customers': return this.sales.customers();
+      case 'orders': return this.lists.fresh('salesOrders');
+      case 'customers': return this.lists.fresh('customers');
       case 'payments': return this.sourcing.purchasePayments();
       /* The server pages at 200; archived files stay on their cost with a tag. */
       case 'attachments': return this.media.allAssets({ targetType: 'COMPANY_COST', includeArchived: true }, 5000).then((page) => page.items);
-      case 'incoming': return this.sales.incomingPayments();
+      case 'incoming': return this.lists.fresh('incomingPayments');
       case 'statements': return this.banking.list();
       case 'containers': return this.sourcing.purchaseOrders();
       case 'parties': return this.finance.costParties();
       case 'fairs': return this.finance.fairs();
-      case 'countries': return this.sales.countries();
+      case 'countries': return this.lists.fresh('countries');
       case 'company': return this.sales.company();
       case 'suppliers': return this.sourcing.suppliers();
       case 'financing': return this.fetchFinancing();

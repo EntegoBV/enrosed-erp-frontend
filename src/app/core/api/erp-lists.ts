@@ -89,6 +89,8 @@ export class ErpLists {
   private readonly auth = inject(Auth);
   private readonly flight = inject(InFlight);
   private readonly entries = new Map<ListName, Entry>();
+  /** Other answers a screen keeps only to draw its next visit at once (keep/kept); never confirmed. */
+  private readonly drawings = new Map<string, string>();
   /** Moved by another tab's change and by a new session; added to InFlight.wrote. */
   private local = 0;
   private session: symbol | null = null;
@@ -150,9 +152,25 @@ export class ErpLists {
     return { stale, answer };
   }
 
+  /** Keep another answer for drawing the next visit (same rules: memory only, gone on logout or another user). */
+  keep(key: string, value: unknown): void {
+    this.current();
+    const text = JSON.stringify(value);
+    if (text === undefined || text.length > CAP_CHARS / 4) this.drawings.delete(key);
+    else this.drawings.set(key, text);
+  }
+
+  /** What keep() stored, as a fresh parse; null when there is none. Only for drawing. */
+  kept<T>(key: string): T | null {
+    this.current();
+    const text = this.drawings.get(key);
+    return text === undefined ? null : JSON.parse(text) as T;
+  }
+
   /** Drop every copy (also done for logout and a user change). */
   clear(): void {
     this.entries.clear();
+    this.drawings.clear();
     this.local++;
   }
 

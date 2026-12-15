@@ -21,3 +21,11 @@
     .fin-bank-pending__row > button { min-height: 38px; }
   }
 }
+
+/* Drawn from this session's earlier answers until the server confirms (FinanceState.confirming): dimmed, never final. */
+.fin-gate { display: contents; }
+.fin-gate > *, .fin-desk > .wk-notices, .fin-desk > app-finance-status-bar { transition: opacity .2s ease; }
+.fin-gate--wait > *, .fin-gate--dim { opacity: .55; }
+@media (prefers-reduced-motion: reduce) {
+  .fin-gate > *, .fin-desk > .wk-notices, .fin-desk > app-finance-status-bar { transition: none; }
+}

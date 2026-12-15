@@ -111,7 +111,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     @if (state.desk()) {
       <div class="wk-page fin-desk">
         <app-finance-toolbar [section]="section() ?? null" />
-        <div class="wk-notices">
+        <div class="wk-notices" [class.fin-gate--dim]="state.confirming()" [attr.inert]="state.confirming() ? '' : null">
           @if (state.loadErrors().length) {
             <div class="wk-banner wk-banner--warn" id="fin-banner" role="alert">
               <app-icon name="alert" [size]="18" />
@@ -157,7 +157,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
           }
           @if (dropping()) { <div class="wk-drop">{{ reading.available() ? 'Laat los: AI leest de factuur en vult alles in' : 'Laat los om een kost met dit document te boeken' }}</div> }
         </div>
-        <app-finance-status-bar [text]="section()?.status() ?? ''" [selected]="selectedCount()" />
+        <app-finance-status-bar [class.fin-gate--dim]="state.confirming()" [text]="section()?.status() ?? ''" [selected]="selectedCount()" />
       </div>
       @if (!docked() && state.inspect(); as target) {
         @if (target.kind === 'line') {
@@ -173,7 +173,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
         <app-ios-nav [title]="pageTitle()" [subtitle]="phoneSubtitle()" [backLabel]="subScreen() ? 'Terug' : backCapsule()" [backUrl]="subScreen() ? null : ret.phoneUrl()"
                      [backAriaLabel]="subScreen() ? 'Terug naar vorige onderdeel' : 'Terug naar ' + backText()" (back)="backFromSection()"
                      [host]="hostPage()" (hostAction)="hostAction($event)">
-          <button data-rail-action="add" trail class="ios-circle fin-phone-add" type="button" aria-label="Factuur, kost of andere registratie toevoegen" (click)="createMenu()?.open()"><app-icon name="plus" [size]="22" /></button>
+          <button data-rail-action="add" trail class="ios-circle fin-phone-add" type="button" aria-label="Factuur, kost of andere registratie toevoegen" [disabled]="state.confirming()" (click)="createMenu()?.open()"><app-icon name="plus" [size]="22" /></button>
           <button data-rail-action="more" trail class="ios-circle" type="button" aria-label="Meer opties voor Kosten en bank" (click)="phoneMore()"><app-icon name="more" [size]="22" /></button>
           <!-- The kit's segmented control on every place with segments (it replaced a native 'Toon' select for three or four). -->
           <div below class="ios-subbar fin-phone-seg" [hidden]="!phoneSegments().length">
@@ -202,7 +202,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
       <!-- Facturen loads on its own: its first page never waits for the sixteen finance sources. -->
       @if (state.location().view === 'invoices') {
         <app-invoices-panel />
-      } @else if (!state.loadedAt()) {
+      } @else if (!state.loadedAt() && !state.confirming()) {
         <!-- A skeleton per place: Bank its figures and list, Rapportage its figures and lines, the lists only rows. -->
         <div class="fin-loading" aria-busy="true">
           @switch (skeletonPlace()) {
@@ -212,6 +212,9 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
           }
         </div>
       } @else {
+        <!-- Drawn from this session's earlier answers until the server confirms: dimmed, inert, never final. -->
+        <div class="fin-gate" [class.fin-gate--wait]="state.confirming()" [attr.inert]="state.confirming() ? '' : null"
+             [attr.aria-busy]="state.confirming() ? 'true' : null">
         @switch (state.location().view) {
           @case ('open') { <app-payables-panel /> }
           @case ('incoming') { <app-receivables-panel /> }
@@ -231,6 +234,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
           }
           @default { <app-bank-panel /> }
         }
+        </div>
       }
     </ng-template>
 
@@ -577,7 +581,8 @@ export class CostsPage {
   /* ------------------------------------------------------------ keyboard */
 
   onKey(event: KeyboardEvent): void {
-    if (!this.state.desk()) return;
+    /* Nothing acts on figures the server has not confirmed yet. */
+    if (!this.state.desk() || this.state.confirming()) return;
     /* Enter and Space on a button, link or tab belong to that control. */
     const target = event.target instanceof Element ? event.target : null;
     if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a[href], summary, select, [role="tab"], [role="radio"], [role="menuitem"]')) return;
