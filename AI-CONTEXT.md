@@ -8014,3 +8014,17 @@ Emre: "Factuur / offerte invoeren ook mogelijkheid om per omdoos in te voeren. D
   above the numbers; switching to omdozen rounds the chosen numbers up to full ones.
 - **Tijdelijke verkoopvoorraad** (`sales-stock-settings.ts`): per series with photo and colour, typed in pieces or omdozen.
 - The sales table fits a 1070 px window again (900-1199 px: narrower figures, the product's copy wraps in its own column).
+
+## Tijdelijke voorraad: eigen overzicht, aan/uit in Instellingen (2026-12-15)
+
+Emre: "Ook voorraad overzicht van de tijdelijke voorraad, die tijdelijke voorraad knop moet ik wel op instellingen aan uit zetten
+niet zo groot van boven als het uit staat dan hoeft het daar geen plek te nemen".
+
+- **Instellingen › Tijdelijke voorraad** (`settings-temporary-stock.ts`, `?sectie=temporary-stock`, tab "Voorraad"): the only
+  switch. It saves by itself, for every colleague (PUT `/api/sales-stock-guide` with the list as it stands); the list can be
+  filled here too, also while it is off. The settings overview has a row with "Aan · 11 ingevuld" / "Uit".
+- **Voorraad** (`stock-page.ts`): off, nothing about it. On, a small "Voorraad | Tijdelijk" above the list; "Tijdelijk" shows
+  `temporary-stock.ts` (per series: temporary count, omdozen, ordinary stock, uitverkocht) and the header button becomes
+  "Aantallen wijzigen". In the address as `?soort=tijdelijk`.
+- `sales-stock-settings.ts` became **`sales-stock-sheet.ts`**: only the list to type in, opened by its host (`open()`), with the
+  host's own `salesStockGuide()`. It keeps `enabled` as saved.

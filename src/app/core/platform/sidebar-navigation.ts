@@ -55,7 +55,7 @@ export function sidebarGroupForUrl(url: string): SidebarGroup | null {
     || section === 'company'
     /* The settings tab strip stays inside Bedrijf: legal, website and this device's view. */
     || (path === '/settings' && (section === 'legal' || section === 'website' || section === 'appearance' || section === 'device'
-      || section === 'partner-portal'))
+      || section === 'partner-portal' || section === 'temporary-stock'))
   ) return 'bedrijf';
 
   return null;

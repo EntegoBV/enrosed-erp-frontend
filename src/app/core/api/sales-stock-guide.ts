@@ -10,6 +10,11 @@ export interface StockSnapshot {
   quantities: Record<string, number>;
 }
 
+/** The list as it stands, once: for a screen that only names it (the settings overview). */
+export function readStockGuide(http: HttpClient): Promise<StockSnapshot> {
+  return firstValueFrom(http.get<StockSnapshot>(api('/api/sales-stock-guide')));
+}
+
 /** Screen-local, staff-only advisory data. Never patch a product, order or priced line. */
 export function salesStockGuide() {
   const http = inject(HttpClient);

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked,
 } from '@angular/core';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { ActivityApi } from '../../core/api/activity-api';
 import { Auth } from '../../core/api/auth';
@@ -11,6 +12,7 @@ import { DeletedItemsApi } from '../../core/api/deleted-items-api';
 import { messageOf } from '../../core/api/errors';
 import { ActivityEvent, Category, DiscountTier, HsCode } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
+import { readStockGuide, type StockSnapshot } from '../../core/api/sales-stock-guide';
 import { PartnerPortalAdminRow, PartnerSalesApi, isMissingEndpoint } from '../../core/api/partner-sales-api';
 import { StaffContact, StaffContactsApi } from '../../core/api/staff-contacts-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -128,6 +130,9 @@ type Link = { path: string; query: Record<string, string> | null };
             <app-icon name="chevron-right" [size]="14" /></a>
           <a class="set-row" routerLink="/settings" [queryParams]="{ sectie: 'discounts' }"><span>Lijnkorting</span>
             <span class="set-row__val">@if (lineTiers.value(); as tiers) { <span class="mo-fade">{{ lineText(tiers) }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: lineTiers.error(), retry: 'tiers' }" /> }</span>
+            <app-icon name="chevron-right" [size]="14" /></a>
+          <a class="set-row" routerLink="/settings" [queryParams]="{ sectie: 'temporary-stock' }"><span>Tijdelijke voorraad</span>
+            <span class="set-row__val">@if (temporary.value(); as guide) { <span class="mo-fade">{{ temporaryText(guide) }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: temporary.error(), retry: 'temporary' }" /> }</span>
             <app-icon name="chevron-right" [size]="14" /></a>
           @if (!portalMissing()) {
             <a class="set-row" routerLink="/settings" [queryParams]="{ sectie: 'partner-portal' }"><span>Partnerportaal</span>
@@ -260,6 +265,12 @@ type Link = { path: string; query: Record<string, string> | null };
               <span class="ios-cell__lead"><span class="ios-tile tone-amber" aria-hidden="true"><app-icon name="tag" [size]="17" /></span></span>
               <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">Kortingen</span></span>
               <span class="ios-cell__trail"><span class="ios-cell__value">@if (orderTiers.value(); as tiers) { <span class="mo-fade">{{ countText(tiers.length, 'staffel', 'staffels') }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: orderTiers.error(), retry: 'tiers' }" /> }</span></span>
+              <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+            </a>
+            <a class="ios-cell" routerLink="/settings" [queryParams]="{ sectie: 'temporary-stock' }" [info]="push">
+              <span class="ios-cell__lead"><span class="ios-tile tone-amber" aria-hidden="true"><app-icon name="layers" [size]="17" /></span></span>
+              <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">Tijdelijke voorraad</span></span>
+              <span class="ios-cell__trail"><span class="ios-cell__value">@if (temporary.value(); as guide) { <span class="mo-fade">{{ guide.enabled ? 'Aan' : 'Uit' }}</span> } @else { <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ error: temporary.error(), retry: 'temporary' }" /> }</span></span>
               <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
             </a>
             @if (!portalMissing()) {
@@ -428,6 +439,9 @@ export class SettingsOverview {
     : { path: '/settings', query: { sectie: 'duties' } });
   readonly legalLink = computed<Link>(() => ({ path: '/settings', query: { sectie: this.legalView() ? 'legal' : 'company' } }));
 
+  /** Read once like the rest; the stock screens keep their own live copy. */
+  private readonly http = inject(HttpClient);
+  readonly temporary = new Source<StockSnapshot>();
   readonly orderTiers = new Source<DiscountTier[]>();
   readonly lineTiers = new Source<DiscountTier[]>();
   readonly duties = new Source<HsCode[]>();
@@ -495,9 +509,14 @@ export class SettingsOverview {
 
   /** All sources in parallel; none waits for another, the shown values stay until the new ones land. */
   refresh(): void {
-    for (const key of ['company', 'tiers', 'duties', 'prices', 'sync', 'categories', 'trash', 'devices', 'activity', 'staff', 'contacts', 'portal']) {
+    for (const key of ['company', 'temporary', 'tiers', 'duties', 'prices', 'sync', 'categories', 'trash', 'devices', 'activity', 'staff', 'contacts', 'portal']) {
       this.retryOne(key);
     }
+  }
+
+  temporaryText(guide: StockSnapshot): string {
+    const count = Object.keys(guide.quantities).length;
+    return guide.enabled ? `Aan · ${count} ingevuld` : 'Uit';
   }
 
   retryOne(key: string): void {
@@ -507,6 +526,7 @@ export class SettingsOverview {
         void this.orderTiers.load(() => this.sales.tiers('ORDER'));
         void this.lineTiers.load(() => this.sales.tiers('LINE'));
         break;
+      case 'temporary': void this.temporary.load(() => readStockGuide(this.http)); break;
       case 'duties': void this.duties.load(() => this.catalog.hsCodes()); break;
       case 'prices': void this.prices.load(); break;
       case 'sync': this.sync.refresh(); break;

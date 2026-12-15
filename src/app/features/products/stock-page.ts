@@ -1,5 +1,7 @@
-import { SalesStockSettings } from './sales-stock-settings';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
+import { SalesStockSheet } from './sales-stock-sheet';
+import { TemporaryStock } from './temporary-stock';
+import { salesStockGuide } from '../../core/api/sales-stock-guide';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CatalogApi } from '../../core/api/catalog-api';
@@ -99,7 +101,7 @@ function mediaSignal(query: string) {
   selector: 'app-stock-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onDocumentKey($event)' },
-  imports: [SalesStockSettings, NgTemplateOutlet, RouterLink, AuthImage, PageHeader, Skeleton, Icon, Segmented, ContextMenu, NumPipe, EurPipe, DateTimeNlPipe,
+  imports: [SalesStockSheet, TemporaryStock, NgTemplateOutlet, RouterLink, AuthImage, PageHeader, Skeleton, Icon, Segmented, ContextMenu, NumPipe, EurPipe, DateTimeNlPipe,
     Sheet, LoadError, StockBookingSheet, StockMovementSource, StockBatchStartSheet, IncomingPill],
   template: `
     <app-page-header [showBack]="true" backTo="/products" title="Voorraad" [large]="duoSide() ? false : undefined" [subtitle]="loading() || loadError() ? '' : (desktop.active() ? subtitle() : phoneCaption())">
@@ -113,7 +115,9 @@ function mediaSignal(query: string) {
         </label>
         <a class="btn btn--sm" routerLink="/stock/inventaris" title="Jaarinventaris"><app-icon name="list" [size]="16" /><span class="sk-tool__label">Jaarinventaris</span></a>
       }
-      @if (editing()) {
+      @if (stockKind() === 'temporary') {
+        <button class="btn btn--sm" type="button" [disabled]="loading() || !!loadError() || !stockGuide.snapshot()" (click)="temporarySheet()?.open()">{{ desktop.active() ? 'Aantallen wijzigen' : 'Wijzigen' }}</button>
+      } @else if (editing()) {
         <button class="btn btn--primary btn--sm" type="button" (click)="editing.set(false)">Klaar</button>
       } @else {
         <button class="btn btn--sm" type="button" [disabled]="loading() || !!loadError()" (click)="editing.set(true)">{{ desktop.active() ? 'Aantallen bewerken' : 'Bewerken' }}</button>
@@ -122,7 +126,8 @@ function mediaSignal(query: string) {
 
     @if (desktop.active()) {
       <div class="content sk-content">
-        <app-sales-stock-settings [products]="products()" [families]="families()" [categories]="categories()" />
+        <ng-container [ngTemplateOutlet]="kindSwitch" />
+        @if (stockKind() === 'temporary') { <ng-container [ngTemplateOutlet]="temporaryStock" /> } @else {
         <!-- Batches (2026-10-25): not started, paused or differing; nothing when they run clean. -->
         @if (batchBanner(); as banner) {
           <div class="wk-banner wk-banner--inset sk-batches" [class.wk-banner--warn]="banner.warn" role="status">
@@ -247,10 +252,12 @@ function mediaSignal(query: string) {
             </div>
           }
         </div>
+        }
       </div>
     } @else {
       <div class="content skp" [class.skp--side]="duoSide()">
-        <app-sales-stock-settings [products]="products()" [families]="families()" [categories]="categories()" />
+        <ng-container [ngTemplateOutlet]="kindSwitch" />
+        @if (stockKind() === 'temporary') { <ng-container [ngTemplateOutlet]="temporaryStock" /> } @else {
         @if (batchBanner(); as banner) {
           <div class="ios-banner skp-batches" [class.ios-banner--info]="!banner.warn" role="status"><span>{{ banner.text }}</span>
             <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="batchSheet.set(banner.mode)">{{ banner.link }}</button></div>
@@ -360,8 +367,22 @@ function mediaSignal(query: string) {
             <p class="skp-batches-link"><button class="linklike" type="button" (click)="batchSheet.set('check')">Batches controleren</button></p>
           }
         }
+        }
       </div>
     }
+
+    <!-- The temporary stock (2026-12-15): a small choice above the list, only while Instellingen has it on. -->
+    <ng-template #kindSwitch>
+      @if (temporaryOn()) {
+        <div class="sk-kind"><app-segmented label="Welke voorraad" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="kindOptions()" [value]="stockKind()" (changed)="setStockKind($event)" /></div>
+      }
+    </ng-template>
+    <ng-template #temporaryStock>
+      @if (loadError(); as error) { <app-load-error [message]="error" [busy]="loading()" (retry)="reload()" /> }
+      @else if (loading()) { <app-skeleton [kind]="desktop.active() ? 'table' : 'group'" [rows]="6" /> }
+      @else { <app-temporary-stock [guide]="stockGuide" [products]="products()" [families]="families()" [categories]="categories()" [query]="desktop.active() ? query() : ''" (edit)="temporarySheet()?.open()" /> }
+    </ng-template>
+    <app-sales-stock-sheet [guide]="stockGuide" [products]="products()" [families]="families()" [categories]="categories()" />
 
     <!-- ===== desk rows ===== -->
     <ng-template #deskGroup let-group>
@@ -699,6 +720,26 @@ export class StockPage {
    * load failed). The page then shows everything under its "niet geladen" notice, and the filter is back after the retry.
    */
   readonly onwayShown = computed(() => this.onwayOnly() && (this.incomingState() === 'ready' || this.expected().size > 0));
+  /* ---- the temporary stock as a list of its own (2026-12-15) ---- */
+  readonly stockGuide = salesStockGuide();
+  protected readonly temporarySheet = viewChild(SalesStockSheet);
+  /** "Tijdelijk" chosen; kept in the address (?soort=tijdelijk), so Instellingen can link to it. */
+  private readonly kindChoice = signal<'ordinary' | 'temporary'>('ordinary');
+  /** Off in Instellingen: nothing about it here. A failed poll keeps an open temporary list, which then says so. */
+  readonly temporaryOn = computed(() => this.stockGuide.snapshot()?.enabled === true
+    || (this.kindChoice() === 'temporary' && this.stockGuide.failed()));
+  readonly stockKind = computed(() => (this.temporaryOn() ? this.kindChoice() : 'ordinary'));
+  readonly kindOptions = computed<SegmentOption[]>(() => [
+    { id: 'ordinary', label: 'Voorraad' },
+    { id: 'temporary', label: 'Tijdelijk', count: Object.keys(this.stockGuide.active()).length },
+  ]);
+
+  setStockKind(kind: string): void {
+    /* Counting writes the ordinary stock: it never stays open behind the temporary list. */
+    this.editing.set(false);
+    this.kindChoice.set(kind === 'temporary' ? 'temporary' : 'ordinary');
+  }
+
   readonly sortKey = signal<StockSort>('STOCK_SMART');
   readonly demoOpen = signal(false);
   readonly editing = signal(false);
@@ -718,6 +759,7 @@ export class StockPage {
     const category = params.get('categorie');
     this.categoryFilter.set(category === 'geen' ? 'none' : category && /^\d+$/.test(category) ? Number(category) : null);
     this.onwayOnly.set(params.get('onderweg') === '1');
+    if (params.get('soort') === 'tijdelijk') this.kindChoice.set('temporary');
     effect(() => {
       const parts: string[] = [];
       if (this.query().trim()) parts.push(`q=${encodeURIComponent(this.query().trim())}`);
@@ -725,6 +767,8 @@ export class StockPage {
       const cat = this.categoryFilter();
       if (cat !== null) parts.push(`categorie=${cat === 'none' ? 'geen' : cat}`);
       if (this.onwayOnly()) parts.push('onderweg=1');
+      /* Turned off in the meantime: the address no longer promises a list that is not there. */
+      if (this.kindChoice() === 'temporary' && this.stockGuide.snapshot()?.enabled !== false) parts.push('soort=tijdelijk');
       const search = parts.join('&');
       untracked(() => {
         const [path, current = ''] = this.location.path().split('?');

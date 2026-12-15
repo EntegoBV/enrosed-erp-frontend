@@ -70,6 +70,7 @@ const SETTINGS_VIEW_LABELS: Readonly<Record<string, string>> = {
   discounts: 'Kortingen',
   'order-discounts': 'Kortingen',
   'catalog-data': 'Catalogusdata',
+  'temporary-stock': 'Tijdelijke voorraad',
   'partner-portal': 'Partnerportaal',
   device: 'Dit toestel',
   appearance: 'Dit toestel',
