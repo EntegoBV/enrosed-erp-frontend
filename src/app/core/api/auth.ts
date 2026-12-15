@@ -97,8 +97,11 @@ export class Auth {
   recheckSession(): void {
     const wasLoggedIn = this.isLoggedIn();
     const wasPartner = this.isPartner();
+    const was = this.user()?.username;
     this.credentials.set(this.restore(STORAGE_KEY));
     this.user.set(this.restoreUser());
+    /* Another user signed in elsewhere: the excerpts and list copies of the one before go too (web-cache 2.6). */
+    if (was && this.user() && this.user()?.username !== was) void forgetMailPreviews();
     /* Signed out in another tab: this one goes to the login page too,
        instead of sitting on a screen whose next call would fail. */
     if (wasLoggedIn && !this.isLoggedIn()) { void forgetMailPreviews(); this.showLogin(); return; }
