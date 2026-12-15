@@ -8141,5 +8141,6 @@ Base: `notes/duo-web.md` D1-D7, `notes/ai-ontwerp.md` F3, F4, F5, F8, F9, `notes
   server's rows as they are; paging by scrolling (`#deskEnd`), "Meer laden" only after a failed page.
 - **"Ouder dan 30 dagen afhandelen"** (EIGEN-BLIK 6): the figure is `olderThan30` of the open bills page when the server
   sends it (`InboxPage.billOld`, CONTRACT-MAIL "Claude"); an older server: every page, counted here as before.
-- EIGEN-BLIK 4 and 5: see the report (logout and another user on the same page loaded the list in 6 of 6 runs here;
-  `forgetMailPreviews` already deletes `enrosed-mail-lists-v1`, `MailListMemory` empties on another user).
+- EIGEN-BLIK 4 and 5: logout and another user on the same page loaded his list in every run here (report);
+  `forgetMailPreviews` deletes `enrosed-mail-lists-v1` too, `MailListMemory` empties on another user, and
+  `Auth.recheckSession` now also forgets when another user signed in elsewhere (not only on a sign-out).
