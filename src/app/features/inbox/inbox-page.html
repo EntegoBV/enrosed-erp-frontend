@@ -110,9 +110,9 @@
                 </button>
               }
             </div>
-            @for (entry of highlights(); track entry.row.key) {
+            @for (entry of highlights(); track entry.id) {
               @let row = entry.row;
-              <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key)">
+              <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key, entry.m)">
                 <span>{{ row.name }}</span>
                 <span><b>@if (row.hasAttachments) { <app-mail-icon name="clip" [size]="13" /> } {{ row.subject || '(geen onderwerp)' }}</b>
                   @if (row.summary) { <small>{{ row.summary }}</small> }

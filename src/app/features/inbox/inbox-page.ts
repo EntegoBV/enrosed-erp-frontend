@@ -289,11 +289,18 @@ export class InboxPage {
   }
 
   readonly highlights = computed(() => {
+    if (this.billMode()) {
+      const now = this.store.now();
+      return this.bills().slice(0, 40).map(bill => ({
+        id: billId(bill), m: bill.messageId as number | null, row: { ...billRow(bill)!, subject: bill.reference ? `Factuur ${bill.reference}` : bill.subject },
+        tag: { key: 'payments' as Category, label: CATEGORIES.payments }, time: chatTime(bill.sentAt, now),
+      }));
+    }
     const group = this.category();
     const priority = this.visible().filter(row => categories(row).includes(group ?? 'important'));
     const selected = !group && !priority.length ? this.visible() : priority;
     const now = this.store.now();
-    const entries = selected.map(row => ({row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
+    const entries = selected.map(row => ({id:row.key,m:null as number | null,row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
     const {key,reverse} = this.order();
     return entries.sort((a,b) => {
       const byTime = Date.parse(a.row.lastMessageAt) - Date.parse(b.row.lastMessageAt);
@@ -1242,7 +1249,7 @@ export class InboxPage {
       } catch { /* the press asks itself */ }
     };
     if (idle) idle(() => void run(), { timeout: 3000 });
-    else setTimeout(() => void run(), 1500);
+    else setTimeout(() => void run(), 300);
   }
 
   /** The bill a row stands for, by its mail. */

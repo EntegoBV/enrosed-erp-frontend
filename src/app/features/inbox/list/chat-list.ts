@@ -1078,7 +1078,18 @@ export class ChatList {
   /** A fresh list: back to its top; a list from memory: back where it was left, once drawn. */
   toTop(top = 0): void {
     this.scroller()?.nativeElement.scrollTo({ top: 0 });
-    if (top > 0) afterNextRender(() => this.scroller()?.nativeElement.scrollTo({ top }), { injector: this.injector });
+    /* WebKit lays the long list out a frame later: the place is put back once more then. */
+    if (top > 0) afterNextRender(() => {
+      const list = this.scroller()?.nativeElement;
+      if (!list) return;
+      let frames = 30;
+      const put = (): void => {
+        list.scrollTo({ top });
+        if (Math.abs(list.scrollTop - top) <= 2 || --frames <= 0) return;
+        this.restoreFrame = requestAnimationFrame(put);
+      };
+      put();
+    }, { injector: this.injector });
   }
 
   /** Where the list was last scrolled to (noted while it scrolls: it is read when the list goes). */

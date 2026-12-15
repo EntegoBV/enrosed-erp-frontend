@@ -334,27 +334,3 @@ app-mail-chat-list .ml-head.ml-head--fixed:not(.is-desk) {
 @media (max-width:355px) {
   app-mail-chat-list .ml-head--folded .ml-search > app-mail-icon { display:none; }
 }
-
-/* ---- Betalingen (mail-categorieen 8.5): one bill a row, three short lines. Who and when; the invoice and its amount
-   (right, tabular, one column to run down); the file (its name cut before the extension) and at most one quiet word.
-   The folded and the reading list show the first two lines. */
-/* The layouts' own row tracks (two lines of preview, one in compact) are the chats'; a bill has its three lines. */
-app-mail-chat-list .ml-rows.ml-bills > .ml-row-wrap > a.ml-row.ml-bill { height: auto; min-height: var(--ml-h); padding-block: 8px;
-  grid-template-rows: 1fr auto auto auto 1fr !important; align-content: normal; row-gap: 1px; }
-app-mail-app.mail--desk app-mail-chat-list .ml-rows.ml-bills > .ml-row-wrap > a.ml-row.ml-bill { --ml-m: var(--em-sz-mark-compact); padding-block: 6px; }
-app-mail-chat-list .ml-bill__mid, app-mail-chat-list .ml-bill__foot { grid-column: 2; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-app-mail-chat-list .ml-bill__mid { grid-row: 3; font: var(--ml-f-sub); color: var(--em-c-ink2); }
-app-mail-chat-list .ml-bill__foot { grid-row: 4; font: 400 var(--em-fs-caption)/var(--em-lh-caption) var(--em-font); color: var(--em-c-muted); }
-app-mail-chat-list .ml-bill__what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-app-mail-chat-list .ml-bill__sum { flex: none; margin-left: auto; color: var(--em-c-ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-app-mail-chat-list .ml-bill__file { display: flex; flex: 1; align-items: center; min-width: 0; white-space: nowrap; }
-app-mail-chat-list .ml-bill__file .mi { flex: none; width: 13px; height: 13px; margin-right: 4px; }
-app-mail-chat-list .ml-bill__stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-app-mail-chat-list .ml-bill__more { flex: none; margin-left: 6px; font-weight: 600; }
-app-mail-chat-list .ml-bill__word { flex: none; margin-left: auto; color: var(--em-c-ink2); font-weight: 600; white-space: nowrap; }
-app-mail-chat-list .ml-bill.is-unread .ml-time { color: var(--em-c-accent); font-weight: 600; }
-app-mail-chat-list .ml-bill.is-hover .ml-time { visibility: hidden; }
-app-mail-chat-list .ml-bills.is-stale { opacity: .6; transition: opacity var(--em-t-quick) var(--em-ease); }
-app-mail-app[data-layout='compact'] app-mail-chat-list .ml-bill__foot, app-mail-chat-list.ml-reading .ml-bill__foot { display: none; }
-@media (max-height: 479.98px) { app-mail-chat-list .ml-bill__foot { display: none; } }
-app-mail-chat-list .ml-bills .ml-hover__btn { margin-top: 0; }
