@@ -73,7 +73,7 @@ export class BillsApi {
   }
 
   /** Ticks or unticks bills; answers the open count and the rows that changed (what an undo sends back). */
-  done(body: { messageIds: number[]; done: boolean } | { olderThanDays: number; done: true }): Promise<{ open: number; messageIds: number[] }> {
-    return firstValueFrom(this.http.post<{ open: number; messageIds: number[] }>(api('/api/inbox/bills/done'), body));
+  done(body: { messageIds: number[]; done: boolean } | { olderThanDays: number; done: true }): Promise<{ open: number; messageIds: number[]; olderThan30?: number }> {
+    return firstValueFrom(this.http.post<{ open: number; messageIds: number[]; olderThan30?: number }>(api('/api/inbox/bills/done'), body));
   }
 }

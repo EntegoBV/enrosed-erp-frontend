@@ -1304,6 +1304,7 @@ export class InboxPage {
     try {
       const answer = await this.billsApi.done({ messageIds: [bill.messageId], done });
       this.billOpen.set(answer.open);
+      if (answer.olderThan30 !== undefined) this.billOld.set(answer.olderThan30);
       this.memory.forget(`bills|${done ? 'done' : 'open'}`);
       void this.store.poll();
       const ids = answer.messageIds.length ? answer.messageIds : [bill.messageId];
@@ -1359,6 +1360,7 @@ export class InboxPage {
     try {
       const answer = await this.billsApi.done({ olderThanDays: 30, done: true });
       this.billOpen.set(answer.open);
+      if (answer.olderThan30 !== undefined) this.billOld.set(answer.olderThan30);
       this.memory.forget('bills|done');
       void this.store.poll();
       const ids = answer.messageIds;
