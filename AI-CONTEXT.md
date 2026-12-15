@@ -8141,7 +8141,7 @@ Base: `notes/duo-web.md` D1-D7, `notes/ai-ontwerp.md` F3, F4, F5, F8, F9, `notes
   holds as many rows as the tab counts. Afgehandeld: newest first with the date. Other categories with `categories`: the
   server's rows as they are; paging by scrolling (`#deskEnd`), "Meer laden" only after a failed page.
 - **"Ouder dan 30 dagen afhandelen"** (EIGEN-BLIK 6): the figure is `olderThan30` of the open bills page when the server
-  sends it (`InboxPage.billOld`, CONTRACT-MAIL "Claude"); an older server: every page, counted here as before.
+  sends it (`InboxPage.billOld`, CONTRACT-MAIL "Claude"); an older server: the question goes without a number, the web never counts itself.
 - EIGEN-BLIK 4 and 5: logout and another user on the same page loaded his list in every run here (report);
   `forgetMailPreviews` deletes `enrosed-mail-lists-v1` too, `MailListMemory` empties on another user, and
   `Auth.recheckSession` now also forgets when another user signed in elsewhere (not only on a sign-out).
@@ -8246,6 +8246,7 @@ snel-mail's: the number only from the server's `olderThan30`).
 - Keyboard: open Duo upright with `is-kb`: the panel stands on the upper page; a phone sheet takes the visible height;
   a tapped panel field scrolls into sight. Relation card: `.crm-act` `min-width: 44px` (Samenvatten fits).
 - Budgets (production, not served): initial 997.77 kB unchanged; Claude panel chunk 69.5 kB raw.
+
 ### Review fixes (2026-12-15, stream fe-erp)
 - `ErpLists.gen()/current()` read `InFlight.wrote` and `Auth.workspaceSession` **untracked**: a caller inside an effect
   (the phone sales document's load) was rerun by every staff write and reloaded the whole document twice. `SalesView.load`
@@ -8260,6 +8261,9 @@ snel-mail's: the number only from the server's `olderThan30`).
   partners) with an epoch, so a photo still loading at logout is never stored. `/api/media-assets/{id}/…` keeps one URL
   across versions: such photos are kept only while shown, and a write to `media-assets/{id}` drops them.
 - Verkoop: row actions use `rowsLocked` (loading or the last refresh not confirmed), so a refused refresh keeps them off.
+
+
+
 - Review fixes (2026-12-15): a quiet bill refresh keeps rows past the first hundred by position (`takeBills`), never by
   `sentAt`; "Ouder dan 30 dagen" uses the server's `olderThan30` (`billOld`), no own count; an empty `/bills/done` answer
   changes nothing on screen; chat rows from the copy do not act (swipe, menu, hover, E, selection); Betalingen with `?box=`

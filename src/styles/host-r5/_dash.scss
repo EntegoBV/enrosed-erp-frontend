@@ -27,8 +27,9 @@
      Bezoekers' cards pair on the hinge, its wide chart one card of the pair. */
 @use '../duo';
 
-$c2: 'app-ios-nav, .ios-banner, app-finance-tabbar, app-finance-create-menu, app-bank-panel, .fin-loading';
-$kid: ':is(.fin-ios > :not(app-bank-panel), app-bank-cockpit, app-incoming-payment-list)';
+// .fin-gate (costs-page.ts) is display: contents around the panel: its child is the place, never the gate itself.
+$c2: 'app-ios-nav, .ios-banner, app-finance-tabbar, app-finance-create-menu, app-bank-panel, .fin-loading, .fin-gate';
+$kid: ':is(:is(.fin-ios, .fin-gate) > :not(app-bank-panel, .fin-gate), app-bank-cockpit, app-incoming-payment-list)';
 
 @media screen {
   #{duo.$side} body {
@@ -46,7 +47,7 @@ $kid: ':is(.fin-ios > :not(app-bank-panel), app-bank-cockpit, app-incoming-payme
 
     /* ---- Kosten & bank */
     :is(.fin-ios > .ios-banner, .fin-phone-seg > app-segmented) { max-width: var(--r5-w); }
-    #finance-workspace :is(.fin-ios > :not(#{$c2}), app-bank-cockpit) { display: flow-root; padding-left: var(--r5-c1); }
+    #finance-workspace :is(:is(.fin-ios, .fin-gate) > :not(#{$c2}), app-bank-cockpit) { display: flow-root; padding-left: var(--r5-c1); }
     #finance-workspace :is(#{$kid} > :is(.ios-headline, .ios-chips, .ios-search, .fin-cost-list-summary, .fin-carousel, app-kaslijn-card), app-cost-analysis > .ios-section, app-cost-lists-panel > .ios-section:first-child) {
       float: left; clear: left; width: var(--r5-c1); margin-left: calc(-1 * var(--r5-c1)); }
     #finance-workspace :is(#{$kid} > :is(.ios-banner, .fin-hero, .fin-widgets, .ios-figures, .fin-inv-entry, .fin-cost-list-totals, .fin-foot-link, .fin-ios-note), app-cost-analysis > .ios-card) {
