@@ -386,11 +386,12 @@ export class ClaudeSheet {
     this.focus('.mcs__chips button[aria-pressed="true"]');
   }
 
-  private focus(selector: string): void {
+  /** The focus on `selector`, the sheet scrolled to its top; `end`: to its foot (the error stands just above it, F3). */
+  private focus(selector: string, end = false): void {
     afterNextRender(() => {
       const element = this.host.nativeElement;
       const body = element.closest('.mx-sheet__body');
-      if (body) body.scrollTop = 0;
+      if (body) body.scrollTop = end ? body.scrollHeight : 0;
       element.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
@@ -460,7 +461,7 @@ export class ClaudeSheet {
     } finally {
       if (generation === this.generation && !this.destroy.destroyed) {
         this.loading.set(false);
-        if (this.error()) this.focus('.mcs__error');
+        if (this.error()) this.focus('.mcs__error', true);
       }
     }
   }

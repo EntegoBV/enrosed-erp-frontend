@@ -17,6 +17,8 @@ export interface ComposerAside {
    * Nederlands"; `text` is the concept's Dutch reading, or the own notes). Absent on a round-8 draft: read from `label`.
    */
   kind?: 'translated' | 'concept';
+  /** A concept: the text Claude put in the field. Its Dutch reading (`text`) holds only while the field still says this. */
+  given?: string;
   /** The language the text was put in (two letters), when known. */
   language?: string | null;
 }

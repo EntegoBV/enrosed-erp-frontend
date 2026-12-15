@@ -13,6 +13,7 @@ import { Auth } from '../../core/api/auth';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { HostBridge } from '../../core/platform/host-bridge';
+import { turned } from '../../core/platform/turn-anchor';
 import { formatBytes } from '../../shared/format-bytes';
 import { Ui } from '../../shared/ui';
 import { mentionsAttachment } from './composer/attachment-reminder';
@@ -712,8 +713,9 @@ export class ChatComposer implements ClaudeSheetHost {
       return { busy: false, lead: name ? `Vertaald naar ${name}` : 'Vertaald', actions: aside.restore !== null ? [{ id: 'restore', label: 'je tekst' }] : [] };
     }
     const actions: TrLine['actions'] = [];
-    /* Claude's Dutch reading is one press away only when there is one (a concept in another language). */
-    if (aside.label !== 'Je tekst' && aside.text.trim()) actions.push({ id: 'dutch', label: 'in het Nederlands' });
+    /* Claude's Dutch reading is one press away only when there is one (a concept in another language), and only while
+       the text is still what Claude gave (ai-ontwerp F5: a text he replaced has no Dutch reading). */
+    if (aside.label !== 'Je tekst' && aside.text.trim() && (aside.given === undefined || aside.given === this.body())) actions.push({ id: 'dutch', label: 'in het Nederlands' });
     if (aside.restore !== null) actions.push({ id: 'restore', label: 'je tekst' });
     return { busy: false, lead: 'Concept van Claude', actions };
   });
@@ -880,6 +882,20 @@ export class ChatComposer implements ClaudeSheetHost {
         this.large.set(false);
         this.detailsRef?.close();
         this.claudeRef?.close();
+      });
+    });
+    /*
+     * The folded Duo's writer sheet follows the pose once its marks stand (`turned`, duo-web D2 and D5): a turn between
+     * folded poses keeps it; an unfold or a pose with room makes the bar inline again with the field, its focus and its
+     * selection kept; a fold while the field has the focus (the keyboard up) makes it the sheet.
+     */
+    effect(() => {
+      this.layout.state();
+      turned();
+      untracked(() => {
+        const field = this.field()?.nativeElement;
+        if (this.sheet() && !this.sheetable()) this.unsheet();
+        else if (!this.sheet() && this.sheetable() && !!field && document.activeElement === field) this.openSheet();
       });
     });
     /* Fix round (F12): an emptied field takes Claude's line along ("Concept van Claude" over nothing says nothing). */
@@ -1309,7 +1325,7 @@ export class ChatComposer implements ClaudeSheetHost {
     const field = this.field()?.nativeElement;
     const typing = !!field && document.activeElement === field;
     this.anchorEl = anchor ?? this.shape()?.nativeElement ?? null;
-    const ref = this.overlay.sheet(this.detailsSheet(), { mode: this.sheetMode(), anchor: this.anchorEl, title: 'Details', width: 360 });
+    const ref = this.overlay.sheet(this.detailsSheet(), { mode: this.sheetMode(), pick: () => ({ mode: this.sheetMode() }), anchor: this.anchorEl, title: 'Details', width: 360 });
     this.detailsRef = ref;
     if (typing && !this.layout.pointer()) requestAnimationFrame(() => requestAnimationFrame(() => field?.focus({ preventScroll: true })));
     void ref.closed.then(() => {
@@ -1692,7 +1708,7 @@ export class ChatComposer implements ClaudeSheetHost {
   /** A press on the translation line's action: the own text back, or Claude's Dutch reading in a popover. */
   trAction(id: 'restore' | 'dutch', anchor: Element): void {
     if (id === 'restore') this.restore();
-    else this.overlay.sheet(this.dutchSheet(), { mode: this.sheetMode(), anchor, title: 'In het Nederlands', width: 360 });
+    else this.overlay.sheet(this.dutchSheet(), { mode: this.sheetMode(), pick: () => ({ mode: this.sheetMode() }), anchor, title: 'In het Nederlands', width: 360 });
   }
 
   /** The own text back in the field, in place of what Claude wrote. */
@@ -1861,10 +1877,12 @@ export class ChatComposer implements ClaudeSheetHost {
     this.claudeRef.close();
     this.writerOpen.set(true);
     this.body.set(result.text);
-    const verb = edit.operation === 'translate' ? 'Vertaald' : 'Verbeterd';
     const name = result.language === 'SAME' ? '' : chatLanguageName(result.language);
-    this.aside.set({ kind:'concept', label:'Je tekst', text:'', restore:edit.original,
-      back:'Ongedaan maken', revision:name ? verb + ' · ' + name : verb });
+    /* A translation keeps his own Dutch: it goes along as `dutch` when the mail is sent (ai-ontwerp F4). */
+    if (edit.operation === 'translate') this.aside.set({ kind:'translated', label:'Je tekst', text:edit.original, restore:edit.original,
+      back:'Terugzetten', language:result.language === 'SAME' ? undefined : result.language });
+    else this.aside.set({ kind:'concept', label:'Je tekst', text:'', restore:edit.original,
+      back:'Ongedaan maken', revision:name ? 'Verbeterd · ' + name : 'Verbeterd' });
     this.settle();
   }
 
@@ -1901,9 +1919,12 @@ export class ChatComposer implements ClaudeSheetHost {
     }
     this.claudeOpen.set(true);
     /* The open Duo (ux2, Emre: "hangt rechts, tekstvak te klein"): one card in the middle over both pages, full height
-       (claude-sheet.scss), not a half sheet on the page of the button. */
-    const open = !this.layout.pointer() && document.documentElement.hasAttribute('data-duo-open');
-    const ref = this.overlay.sheet(this.claudeSheet(), { mode: open ? 'dialog' : this.sheetMode(), anchor: anchor ?? this.shape()?.nativeElement ?? null, title: 'Claude', width: open ? 600 : 380 });
+       (claude-sheet.scss), not a half sheet on the page of the button. Asked again after every turn or fold (D1). */
+    const pick = (): { mode: 'dialog' | 'auto' | 'popover'; width: number } => {
+      const open = !this.layout.pointer() && document.documentElement.hasAttribute('data-duo-open');
+      return { mode: open ? 'dialog' : this.sheetMode(), width: open ? 600 : 380 };
+    };
+    const ref = this.overlay.sheet(this.claudeSheet(), { ...pick(), pick, anchor: anchor ?? this.shape()?.nativeElement ?? null, title: 'Claude' });
     this.claudeRef = ref;
     void ref.closed.then(() => {
       if (this.claudeRef !== ref) return;
@@ -1923,10 +1944,11 @@ export class ChatComposer implements ClaudeSheetHost {
     const original = preview.original;
     this.writerOpen.set(true);
     const rewrite = preview.action !== 'REPLY' && preview.action !== 'SUMMARY';
-    this.body.set(original && !rewrite ? `${original}\n\n${preview.text}` : preview.text);
+    const given = original && !rewrite ? `${original}\n\n${preview.text}` : preview.text;
+    this.body.set(given);
     // Appended text is a mixed draft. Do not send the original as its Dutch translation.
     this.aside.set({
-      kind: 'concept', language: preview.language, back: 'Mijn tekst terug',
+      kind: 'concept', language: preview.language, back: 'Mijn tekst terug', given,
       restore: original || null, label: preview.dutch ? 'Zo leest het in het Nederlands' : 'Je tekst',
       text: preview.dutch || '',
     });
@@ -2053,10 +2075,24 @@ export class ChatComposer implements ClaudeSheetHost {
     }, { injector: this.injector });
   }
 
+  /** His own close of the writer sheet (the dimmed chat, the chevron, a pull down): the writer closes, the draft stays. */
   closeSheet(): void {
-    // Unfolding changes presentation only. Keep the same field and selection.
-    if (!this.sheetable()) this.sheet.set(false);
+    if (!this.sheetable()) this.unsheet();
     else this.closeWriter();
+  }
+
+  /** Unfolding changes presentation only: the bar is inline again with the same field, focus and selection. */
+  private unsheet(): void {
+    clearTimeout(this.sheetTimer);
+    const field = this.field()?.nativeElement;
+    const kept = field && document.activeElement === field ? [field.selectionStart, field.selectionEnd] as const : null;
+    this.sheet.set(false);
+    if (kept) afterNextRender(() => {
+      const again = this.field()?.nativeElement;
+      if (!again || document.activeElement === again || this.overlay.anyOpen()) return;
+      again.focus({ preventScroll: true });
+      again.setSelectionRange(kept[0], kept[1]);
+    }, { injector: this.injector });
   }
 
   /**

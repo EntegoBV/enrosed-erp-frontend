@@ -35,8 +35,10 @@ export class MailViewport {
     /* The window at the last look while no field had the focus: a keyboard that shrinks the layout viewport itself (the
        visual viewport shrinks with it, so the first test never fires) shows as the window's height dropping at the same
        width while a field is in use (duo-canvas.ts `typing`). ux4: the last look BEFORE the focus, not the first after
-       it (a keyboard already up when a field took the focus was missed: no is-kb, the writing row under iOS's bar). */
-    let at: number[] | null = null;
+       it (a keyboard already up when a field took the focus was missed: no is-kb, the writing row under iOS's bar).
+       Per width (duo-web D5): a fold while writing brings a width whose resting height was taken at another; a width first
+       seen while writing takes its first height (the fold comes before the keyboard). */
+    const heights = new Map<number, number>();
     const write = (): void => {
       frame = 0;
       const inner = view.innerHeight;
@@ -53,13 +55,20 @@ export class MailViewport {
       const openDuo = !hosted && touch.matches && (box.dataset['layout'] === 'duo-side'
         || (box.dataset['layout'] === 'stack' && view.document.documentElement.dataset['duoOpen'] === 'up'));
       const height = viewport && viewport.height > 0 ? Math.min(viewport.height, inner) : inner;
-      if (!editing && (!typing() || at?.[0] !== view.innerWidth || inner > at[1])) at = [view.innerWidth, inner];
+      const seen = heights.get(view.innerWidth);
+      /* A width first seen while writing in the home-screen app (a turn with the keyboard up): the screen's side for that
+         orientation is the window at rest there (no browser bars); else the first height seen. */
+      const short = Math.min(view.screen?.width || 0, view.screen?.height || 0);
+      const guess = seen === undefined && editing && standalone && short > 0
+        ? Math.max(inner, view.innerWidth > short + 1 ? short : Math.max(view.screen.width, view.screen.height)) : inner;
+      if (seen === undefined || (!editing && (!typing() || inner > seen))) heights.set(view.innerWidth, seen === undefined ? guess : inner);
+      const resting = heights.get(view.innerWidth) ?? inner;
       // A detached editor may leave both visualViewport readings frozen at the
       // keyboard bounds. Return both panes to CSS at rest: fixed in the PWA,
       // dynamic viewport units in Safari so the browser bars still take space.
       const rest = !zoomed && !editing && (standalone || openDuo);
       const keyboard = touch.matches && !zoomed && !rest &&
-        (inner - height >= KEYBOARD_PX || ((editing || typing()) && !!at && at[0] === view.innerWidth && at[1] - inner >= KEYBOARD_PX));
+        (inner - height >= KEYBOARD_PX || ((editing || typing()) && resting - inner >= KEYBOARD_PX));
       // WebKit can restore height before offsetTop. A full-height, unzoomed
       // viewport cannot still be panned down by the keyboard's old offset.
       const offset = viewport ? Math.max(0, viewport.offsetTop) : 0;

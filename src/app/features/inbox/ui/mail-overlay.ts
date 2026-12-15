@@ -1,11 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, TemplateRef, ViewEncapsulation, afterRenderEffect, computed, inject, signal,
-  untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, TemplateRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject,
+  signal, untracked,
 } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
 import { DuoCanvas } from '../../../core/platform/duo-canvas';
+import { turned } from '../../../core/platform/turn-anchor';
 import { HostBridge } from '../../../core/platform/host-bridge';
 import { MailLayout } from '../mail-layout';
 import { MailIcon, mailIconOf, type MailIconName } from './mail-icon';
@@ -50,12 +51,19 @@ export interface MailMenuRequest {
   host?: boolean;
 }
 
+export type MailSheetMode = 'auto' | 'popover' | 'half' | 'dialog';
+
 export interface MailSheetOptions {
   /** auto: a popover with a pointer, a half sheet on touch. */
-  mode: 'auto' | 'popover' | 'half' | 'dialog';
+  mode: MailSheetMode;
   anchor?: Element | null;
   title?: string;
   width?: number;
+  /**
+   * The mode and width for the pose of the moment, when they depend on it: asked again after every turn or fold (the
+   * open Duo's centred Claude card, the folded Duo's popover). Without it `mode` and `width` hold in every pose.
+   */
+  pick?: () => { mode: MailSheetMode; width?: number };
 }
 
 export interface MailSheetRef {
@@ -69,6 +77,8 @@ interface OpenMenu {
   resolve: (id: string | null) => void;
   /** What had the focus: it gets it back. */
   opener: HTMLElement | null;
+  /** The button the menu belongs to (WebKit gives a tapped button no focus, so it may not be the opener). */
+  button: HTMLElement | null;
   touch: boolean;
   /** Opened from the keyboard (Enter or Space on its button, "/", the context-menu key): its first row takes the focus. */
   keys: boolean;
@@ -81,6 +91,7 @@ interface OpenSheet {
   template: TemplateRef<unknown>;
   options: MailSheetOptions;
   mode: 'popover' | 'half' | 'dialog';
+  width: number | undefined;
   ref: MailSheetRef;
   leaving: boolean;
   told: boolean;
@@ -147,20 +158,35 @@ export class MailOverlay {
       request.lift?.classList.add('is-lifted');
       const told = this.bridge.present && !!request.host;
       if (told) this.bridge.overlay(true);
-      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), touch: !this.layout.pointer(), keys: this.lastWasKey, told });
+      this.openMenu.set({ id: ++serial, request, resolve, opener: focusedElement(), button: request.anchor instanceof HTMLElement ? request.anchor : null, touch: !this.layout.pointer(), keys: this.lastWasKey, told });
     });
   }
 
   sheet(template: TemplateRef<unknown>, options: MailSheetOptions): MailSheetRef {
-    const mode = options.mode === 'auto' ? (this.layout.pointer() ? 'popover' : 'half') : options.mode;
+    const { mode, width } = this.shape(options);
     let done: () => void = () => undefined;
     const closed = new Promise<void>((resolve) => { done = resolve; });
     const id = ++serial;
     const ref: MailSheetRef = { close: () => this.closeSheet(id), closed };
     const told = mode !== 'popover' && !this.layout.pointer();
     if (told) this.bridge.overlay(true);
-    this.openSheets.update((list) => [...list, { id, template, options, mode, ref, leaving: false, told, done, opener: focusedElement() }]);
+    this.openSheets.update((list) => [...list, { id, template, options, mode, width, ref, leaving: false, told, done, opener: focusedElement() }]);
     return ref;
+  }
+
+  /** The sheet's mode and width in the pose of the moment. */
+  shape(options: MailSheetOptions): { mode: 'popover' | 'half' | 'dialog'; width: number | undefined } {
+    const want = options.pick?.() ?? options;
+    return { mode: want.mode === 'auto' ? (this.layout.pointer() ? 'popover' : 'half') : want.mode, width: want.width ?? options.width };
+  }
+
+  /** The layer's, after a turn or a fold: each open sheet takes the mode and width of the new pose. */
+  reshape(): void {
+    this.openSheets.update((list) => list.map((sheet) => {
+      if (sheet.leaving) return sheet;
+      const { mode, width } = this.shape(sheet.options);
+      return mode === sheet.mode && width === sheet.width ? sheet : { ...sheet, mode, width };
+    }));
   }
 
   /** The layer's and the menu's own: the menu is done (an id, or null when dismissed). */
@@ -170,7 +196,8 @@ export class MailOverlay {
     this.openMenu.set(null);
     if (open.told) this.bridge.overlay(false);
     open.request.lift?.classList.remove('is-lifted');
-    giveBack(open.opener);
+    /* Back to its button also when the tap gave that no focus (WebKit), as Chromium does (duo-web D6). */
+    giveBack(open.opener ?? open.button);
     open.resolve(value);
   }
 
@@ -215,12 +242,39 @@ function focusedElement(): HTMLElement | null {
   return active instanceof HTMLElement && active !== document.body ? active : null;
 }
 
-/** The focus back where it was, when it is now nowhere in particular (on the body, or in the layer that closes). */
+/**
+ * The focus back where it was, when it is now nowhere in particular (on the body, or in the layer that closes). A turn
+ * or a fold can remove or hide the opener (the folded Duo's side rail goes with the stack, duo-web D6): once the new
+ * layout stands, the visible control with the same name takes the focus instead.
+ */
 function giveBack(opener: HTMLElement | null): void {
-  if (!opener?.isConnected) return;
+  if (!opener) return;
   const active = document.activeElement;
   if (active && active !== document.body && !active.closest('app-mail-overlays')) return;
-  queueMicrotask(() => opener.focus({ preventScroll: true }));
+  if (opener.isConnected) queueMicrotask(() => opener.focus({ preventScroll: true }));
+  const name = nameOf(opener);
+  if (!name) return;
+  const again = (): void => {
+    const now = document.activeElement;
+    if ((opener.isConnected && opener.getClientRects().length > 0) || (now && now !== document.body)) return;
+    const popup = opener.getAttribute('aria-haspopup');
+    const twins = Array.from(document.querySelectorAll<HTMLElement>('button, [role=button], a[href]'))
+      .filter((el) => !el.closest('app-mail-overlays, [inert]') && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && nameOf(el) === name)
+      .sort((a, b) => Number(b.getAttribute('aria-haspopup') === popup) - Number(a.getAttribute('aria-haspopup') === popup));
+    /* The first that takes the focus (one in a pane out of sight does not). */
+    for (const twin of twins) {
+      twin.focus({ preventScroll: true });
+      if (document.activeElement === twin) return;
+    }
+  };
+  /* The marks of a turn come a frame later and again at 300 ms (watchWindow). */
+  requestAnimationFrame(() => requestAnimationFrame(again));
+  for (const ms of [360, 700]) setTimeout(again, ms);
+}
+
+/** A control's name: its label, else its words. */
+function nameOf(el: Element): string {
+  return (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
 /** A row as the layer draws it. */
@@ -354,13 +408,42 @@ export class MailOverlays {
         onCleanup(() => observer.disconnect());
       },
     });
+    /*
+     * Sheets stand in their place once drawn. After a turn or a fold (`turned`: the new pose's marks stand) each takes the
+     * mode and width of the new pose and is placed again (duo-web D1); one that grows or shrinks is placed again too (a
+     * popover above its anchor, ai-ontwerp F3). The focus moves only at the first placing.
+     */
+    effect(() => {
+      turned();
+      untracked(() => this.overlay.reshape());
+    });
+    let frame = 0;
+    const grown = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        for (const sheet of untracked(() => this.overlay.openSheets())) {
+          const element = this.sheetElement(sheet);
+          if (element && !sheet.leaving && Math.abs(element.offsetHeight - Number(element.dataset['placedH'] ?? 0)) >= 1) this.placeSheet(sheet, true);
+        }
+      });
+    });
+    let seen = untracked(turned);
     afterRenderEffect({
       write: () => {
         const sheets = this.overlay.openSheets();
-        for (const sheet of sheets) if (!sheet.leaving) this.placeSheet(sheet);
+        const turn = turned();
+        const again = turn !== seen;
+        seen = turn;
+        for (const sheet of sheets) {
+          const element = this.sheetElement(sheet);
+          if (!sheet.leaving && element && !element.dataset['placedH']) grown.observe(element);
+          if (!sheet.leaving) this.placeSheet(sheet, again);
+        }
       },
     });
     inject(DestroyRef).onDestroy(() => {
+      grown.disconnect();
+      cancelAnimationFrame(frame);
       this.overlay.closeMenu(null);
       for (const sheet of untracked(() => this.overlay.openSheets())) this.overlay.closeSheet(sheet.id);
     });
@@ -701,13 +784,21 @@ export class MailOverlays {
     }
   }
 
-  private placeSheet(sheet: OpenSheet): void {
-    const element = this.host.nativeElement.querySelector<HTMLElement>(`.mx-sheet[data-sheet="${sheet.id}"]`);
-    if (!element || element.classList.contains('is-placed')) return;
+  private sheetElement(sheet: OpenSheet): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(`.mx-sheet[data-sheet="${sheet.id}"]`);
+  }
+
+  /** A sheet in its place; `again` after a turn, a fold or a change of its height (the focus stays where it is). */
+  private placeSheet(sheet: OpenSheet, again = false): void {
+    const element = this.sheetElement(sheet);
+    if (!element || (!again && element.classList.contains('is-placed'))) return;
+    const first = !element.dataset['placedH'];
+    for (const name of ['width', 'left', 'top', 'transform-origin']) element.style.removeProperty(name);
+    element.classList.remove('is-tall');
     const anchor = sheet.options.anchor ?? null;
     const { box, left: minX, right: maxX, edgeLeft, edgeRight } = this.bounds(anchor ?? sheet.opener);
     if (sheet.mode === 'popover') {
-      element.style.width = `${Math.min(sheet.options.width ?? 360, maxX - minX)}px`;
+      element.style.width = `${Math.min(sheet.width ?? 360, maxX - minX)}px`;
       const at = anchor ? this.anchorRect(anchor, box) : { left: minX, top: box.height / 2, right: minX, bottom: box.height / 2 };
       const width = element.offsetWidth;
       const height = element.offsetHeight;
@@ -718,7 +809,7 @@ export class MailOverlays {
       element.style.top = `${Math.round(y)}px`;
       element.style.transformOrigin = `left ${above >= 8 ? 'bottom' : 'top'}`;
     } else if (sheet.mode === 'dialog') {
-      const width = Math.min(sheet.options.width ?? 480, maxX - minX);
+      const width = Math.min(sheet.width ?? 480, maxX - minX);
       element.style.width = `${width}px`;
       element.style.left = `${Math.round(minX + (maxX - minX - width) / 2)}px`;
     } else {
@@ -729,7 +820,8 @@ export class MailOverlays {
       if (this.layout.state() === 'duo-up') element.classList.toggle('is-tall', element.offsetHeight > box.height * 0.45);
     }
     element.classList.add('is-placed');
-    element.focus({ preventScroll: true });
+    element.dataset['placedH'] = String(element.offsetHeight);
+    if (first) element.focus({ preventScroll: true });
   }
 }
 

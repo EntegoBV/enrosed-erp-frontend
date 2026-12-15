@@ -1,6 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, effect, inject, input, untracked } from '@angular/core';
-import { DuoCanvas } from '../../../core/platform/duo-canvas';
-import { MailLayout } from '../mail-layout';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, inject, input } from '@angular/core';
 
 /** What the writer sheet reads on the writing bar (ChatComposer is this; a type, so the two files make no cycle). */
 export interface WriterSheetHost {
@@ -74,34 +72,14 @@ export class WriterSheet {
     const low = (): void => {
       this.sheet()?.classList.toggle('is-low', (view?.height ?? window.innerHeight) < LOW_PX);
     };
-    /*
-     * ux2 (2026-12-10): the fix round's F1 lever (html and body took the sheet's near-white ground while it was open) is
-     * gone. On his Duo the bar beside the page turned white while writing, and with the sheet left open on the open Duo
-     * (below) the whole screen read as white. The page's ground stays the chat's.
-     * The sheet belongs to the folded Duo: an unfold or a turn (another window width, or an open pose) closes it, also
-     * when a keyboard that is still up makes the open Duo's window short.
-     */
-    const width = window.innerWidth;
-    const resized = (): void => {
-      low();
-      if (window.innerWidth !== width || document.documentElement.hasAttribute('data-duo-open')) this.bar().closeSheet();
-    };
+    /* The sheet follows the pose in the bar (chat-composer, after the marks stand): no resize listener here (duo-web D2). */
     afterNextRender(() => {
       low();
       view?.addEventListener('resize', low);
-      window.addEventListener('resize', resized);
     });
     inject(DestroyRef).onDestroy(() => {
       view?.removeEventListener('resize', low);
-      window.removeEventListener('resize', resized);
       this.sheet()?.classList.remove('is-low');
-    });
-    /* Unfolded or turned into a pose with room (the open Duo, a desk window): the sheet goes, the bar is inline again. */
-    const layout = inject(MailLayout);
-    const canvas = inject(DuoCanvas);
-    effect(() => {
-      const state = layout.state();
-      if ((state !== 'stack' && state !== 'compact') || canvas.pose()) untracked(() => this.bar().closeSheet());
     });
   }
 
