@@ -551,7 +551,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
           </button>
         }
-        <a class="wk-tr wk-tr--link swipe__row sl-row" role="row" [routerLink]="['/sales', row.order.id]" [attr.title]="rowTitleOf(row)"
+        <a class="wk-tr wk-tr--link swipe__row sl-row" role="row" [routerLink]="['/sales', row.order.id]" [attr.data-turn-anchor]="'/sales/' + row.order.id" [attr.title]="rowTitleOf(row)"
            appSalesMenu [appSalesMenuDisabled]="loading() || deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
            (salesMenu)="openRowMenu(null, row)" aria-haspopup="menu" aria-describedby="sales-menu-help"
            (pointerdown)="startSwipe($event, row)"
@@ -640,7 +640,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
           </button>
         }
-        <a class="ios-cell swipe__row sl-prow" [routerLink]="sideBySide() ? null : ['/sales', row.order.id]"
+        <a class="ios-cell swipe__row sl-prow" [routerLink]="sideBySide() ? null : ['/sales', row.order.id]" [attr.data-turn-anchor]="'/sales/' + row.order.id"
            [class.register-selected]="sideBySide() && sideDetails()?.route?.[1] === row.order.id"
            [attr.aria-pressed]="sideBySide() ? sideDetails()?.route?.[1] === row.order.id : null"
            [attr.tabindex]="sideBySide() ? 0 : null" [attr.role]="sideBySide() ? 'button' : null"

@@ -444,7 +444,7 @@ interface ProductSwipe {
       } @else {
         <!-- The series head folds its colours open in place; the whole row is the toggle. -->
         @let onway = groupIncoming(group);
-        <button class="plp-row plp-head" type="button" [class.plp-head--open]="isOpen(group)"
+        <button class="plp-row plp-head" type="button" [class.plp-head--open]="isOpen(group)" [attr.data-turn-anchor]="'/products/series/' + group.key"
                 [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
           @if (group.photo) {
             <img class="ios-thumb" [appAuthSrc]="group.photo" [alt]="group.name" draggable="false" />
@@ -502,7 +502,7 @@ interface ProductSwipe {
            [style.--swipe-offset]="draggingProductId() === product.id ? swipeOffset() + 'px' : null"
            [animate.enter]="nested ? 'mo-enter' : ''" [animate.leave]="removingId() === product.id ? 'mo-leave' : ''">
         <a class="swipe__row plp-row" [class.plp-row--nested]="nested" [class.plp-row--inactive]="!product.active"
-           [routerLink]="split() ? null : ['/products', product.id]"
+           [routerLink]="split() ? null : ['/products', product.id]" [attr.data-turn-anchor]="'/products/' + product.id"
            [class.pl-chosen]="split() && currentProduct()?.id === product.id"
            [attr.role]="split() ? 'button' : null" [attr.tabindex]="split() ? 0 : null"
            [attr.aria-pressed]="split() ? currentProduct()?.id === product.id : null"

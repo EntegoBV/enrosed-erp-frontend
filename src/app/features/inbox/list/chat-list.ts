@@ -112,7 +112,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
                  [disabled]="!select.has(v.key) && select.count() >= limit" (click)="check(v.key,$event)" />
         </label>
       }
-      <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-open]="v.key" [attr.data-m]="v.href.split('&m=')[1] || null" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
+      <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-turn-anchor]="v.key" [attr.data-open]="v.key" [attr.data-m]="v.href.split('&m=')[1] || null" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
          [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="select.on() ? (select.has(v.key) ? 'Geselecteerd, ' : 'Niet geselecteerd, ') + v.label : v.label">
         <span class="ml-mark" [attr.title]="store.can('bulk') ? 'Selecteer ' + v.name : null" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
         <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.badge; as tag) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
@@ -982,9 +982,9 @@ export class ChatList {
         cancelAnimationFrame(frame);
       });
     });
-    /* A turn or a change of preview density changes the heights of all preceding rows.
-       Keep the reader's place. At the end of the list a shorter list may clamp scrollTop,
-       so remember the original anchor until the user scrolls or chooses another chat. */
+    /* Opening or closing a chat in place changes the rows before it: keep the reader's place. At the end of the list a
+       shorter list may clamp scrollTop, so remember the original anchor until the user scrolls or chooses another chat.
+       A turn or a fold is core/platform/turn-anchor.ts's (data-turn-anchor on the rows): it waits for the marks. */
     let shown: { layout: string; chat: ChatKey | null } | null = null;
     let opened: { anchor: ListAnchor | null; top: number } | null = null;
     effect(() => {
@@ -1001,7 +1001,7 @@ export class ChatList {
         if (closing && opened && Math.abs(list.scrollTop - opened.top) < 1) {
           if (opened.anchor) this.keepAnchor(opened.anchor);
           else list.scrollTop = 0;
-        } else if (anchor && (layout !== before.layout || !chat || !before.chat)) {
+        } else if (anchor && layout === before.layout && (!chat || !before.chat)) {
           this.keepAnchor(anchor);
         }
         if (chat) this.revealOpenRow();

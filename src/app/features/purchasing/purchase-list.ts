@@ -226,7 +226,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                         </svg>
                         <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
                       </button>
-                      <a class="wk-tr wk-tr--link swipe__row pl-row" role="row" [routerLink]="['/purchasing', row.order.id]" [attr.title]="rowTitle(row)"
+                      <a class="wk-tr wk-tr--link swipe__row pl-row" role="row" [routerLink]="['/purchasing', row.order.id]" [attr.data-turn-anchor]="'/purchasing/' + row.order.id" [attr.title]="rowTitle(row)"
                          (pointerdown)="startSwipe($event, row)"
                          (pointermove)="moveSwipe($event, row)"
                          (pointerup)="finishSwipe($event, row)"
@@ -437,7 +437,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                       </svg>
                       <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
                     </button>
-                    <a class="ios-cell swipe__row pl-prow" [routerLink]="sideBySide() ? null : ['/purchasing', row.order.id]"
+                    <a class="ios-cell swipe__row pl-prow" [routerLink]="sideBySide() ? null : ['/purchasing', row.order.id]" [attr.data-turn-anchor]="'/purchasing/' + row.order.id"
                        [class.register-selected]="sideBySide() && sideDetails()?.route?.[1] === row.order.id"
                        [attr.aria-pressed]="sideBySide() ? sideDetails()?.route?.[1] === row.order.id : null"
                        [attr.tabindex]="sideBySide() ? 0 : null" [attr.role]="sideBySide() ? 'button' : null"

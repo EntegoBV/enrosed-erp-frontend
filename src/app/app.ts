@@ -41,6 +41,7 @@ import {
 import { compactDuoRail, installNavRail, readSafeInsets } from './core/platform/nav-rail';
 import { installDuoStatusBar } from './core/platform/duo-status-bar';
 import { DuoCanvas, installDuoCanvas } from './core/platform/duo-canvas';
+import { installTurnAnchor } from './core/platform/turn-anchor';
 import { ClosedDuoLayout } from './core/platform/closed-duo-layout';
 import { installHost, installHostStyles } from './core/platform/host';
 import { HostBridge } from './core/platform/host-bridge';
@@ -368,6 +369,7 @@ export class App {
     if (this.host.present) {
       /* The Duo's canvas (duo-canvas.ts): the hinge and the pose on <html>, before the first page publishes. */
       destroyRef.onDestroy(installDuoCanvas(this.document, this.host.device === 'duo'));
+      destroyRef.onDestroy(installTurnAnchor(this.document));
       this.host.start();
       return;
     }
@@ -380,6 +382,8 @@ export class App {
     destroyRef.onDestroy(installDuoCanvas(this.document, duo, duo ? inject(ClosedDuoLayout).activeMode : undefined));
     /* The tab bar's place (bottom, or the iPhone Duo's side rail) is on <html> before the shell's first frame. */
     destroyRef.onDestroy(installNavRail(this.document));
+    /* After the canvas and the rail: a turn keeps each list's row and tells the sheets once the marks stand. */
+    destroyRef.onDestroy(installTurnAnchor(this.document));
   }
 
   /** The native host's bridge; `present` is false in a browser and nothing of it runs. */
