@@ -2399,7 +2399,8 @@ export class SalesView {
     });
     effect(() => {
       const orderId = Number(this.id());
-      if (Number.isInteger(orderId) && orderId > 0) void this.load(orderId);
+      /* Untracked: the lists' reads must not tie this effect to every staff write. */
+      if (Number.isInteger(orderId) && orderId > 0) untracked(() => void this.load(orderId));
       else {
         this.loading.set(false);
         this.loadError.set('Het ordernummer in de link is ongeldig.');
@@ -2416,7 +2417,11 @@ export class SalesView {
     });
   }
 
+  /** Moved by each load: an older load that answers late draws nothing. */
+  private loadSeq = 0;
+
   private async load(orderId: number): Promise<void> {
+    const seq = ++this.loadSeq;
     this.loading.set(true);
     this.loadError.set('');
     this.view.set(null);
@@ -2448,6 +2453,7 @@ export class SalesView {
       ]);
       if (drawn) lookups.catch(() => undefined);
       const [[view, revisions, history, portalLink], answered] = await Promise.all([documentParts, drawn ? null : lookups]);
+      if (seq !== this.loadSeq) return;
       this.view.set(view);
       this.revisions.set(revisions);
       this.history.set(history);
@@ -2465,14 +2471,14 @@ export class SalesView {
         this.products.set(read.products.stale!);
         this.categories.set(read.categories.stale!);
         this.families.set(read.families.stale!);
-        void lookups.then(([customers, countries, products, categories, families]) => {
-          if (this.view()?.order.id !== orderId) return;
-          if (customers.changed) this.customers.set(customers.value);
-          if (countries.changed) this.countries.set(countries.value);
-          if (products?.changed) this.products.set(products.value);
-          if (categories?.changed) this.categories.set(categories.value);
-          if (families?.changed) this.families.set(families.value);
-        }, () => undefined);
+        /* Each answer as it comes: a slow list never keeps another one old. */
+        const apply = <T>(answer: Promise<{ readonly value: T; changed: boolean }>, target: { set(value: T): void }) =>
+          void answer.then((fresh) => { if (seq === this.loadSeq && fresh.changed) target.set(fresh.value); }, () => undefined);
+        apply(read.customers.answer, this.customers);
+        apply(read.countries.answer, this.countries);
+        apply(read.products.answer, this.products);
+        apply(read.categories.answer, this.categories);
+        apply(read.families.answer, this.families);
       }
       // Open the part selected in the Duo preview once the actual document
       // has rendered. Do not follow an arbitrary fragment into a form.
@@ -2483,9 +2489,9 @@ export class SalesView {
         }, { injector: this.injector });
       }
     } catch (failure: unknown) {
-      this.loadError.set(messageOf(failure, 'Het document kon niet worden geladen'));
+      if (seq === this.loadSeq) this.loadError.set(messageOf(failure, 'Het document kon niet worden geladen'));
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSeq) this.loading.set(false);
     }
   }
 
@@ -2592,9 +2598,25 @@ export class SalesView {
    */
   readonly customerSheet = signal<Customer | null>(null);
 
-  openCustomer(): void {
-    const customer = this.customer();
-    if (customer) this.customerSheet.set(customer);
+  /** True while the sheet waits for the server's customer record. */
+  readonly openingCustomer = signal(false);
+
+  /** The sheet saves the whole record, so it opens only from the server's list, never from an older copy. */
+  async openCustomer(): Promise<void> {
+    const customerId = this.view()?.order.customerId;
+    if (customerId == null || this.openingCustomer()) return;
+    this.openingCustomer.set(true);
+    try {
+      const customers = await this.lists.fresh('customers');
+      if (this.view()?.order.customerId !== customerId) return;
+      this.customers.set(customers);
+      const customer = customers.find((item) => item.id === customerId);
+      if (customer) this.customerSheet.set(customer);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Klant kon niet worden geladen'), 'err');
+    } finally {
+      this.openingCustomer.set(false);
+    }
   }
 
   /** The sheet stored the customer: the cached list and the document are read again (the server prices it with the record). */

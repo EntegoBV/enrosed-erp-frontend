@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { DestroyRef, Injectable, effect, inject } from '@angular/core';
+import { DestroyRef, Injectable, effect, inject, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
 import { Auth } from './auth';
@@ -174,13 +174,14 @@ export class ErpLists {
     this.local++;
   }
 
+  /* Read untracked: a caller inside an effect must not rerun on every write. */
   private gen(): number {
-    return this.flight.wrote() + this.local;
+    return untracked(() => this.flight.wrote()) + this.local;
   }
 
   /** A new or ended session drops every copy before anything is handed out. */
   private current(): void {
-    const session = this.auth.workspaceSession();
+    const session = untracked(() => this.auth.workspaceSession());
     if (session !== this.session) {
       this.session = session;
       this.clear();
@@ -210,7 +211,12 @@ export class ErpLists {
         (response) => ({ text: response.body ?? '', etag: response.headers.get('ETag') }),
         (failure: unknown) => {
           if (tag && failure instanceof HttpErrorResponse && failure.status === 304) return { text: null, etag: tag };
-          throw failure;
+          /* An older server refuses If-None-Match at the CORS preflight (status 0): forget the tag, ask plainly once. */
+          if (tag && failure instanceof HttpErrorResponse && failure.status === 0) {
+            if (entry.tag === tag) entry.tag = hashTag(entry.text ?? '');
+            return get(null);
+          }
+          throw readable(failure);
         },
       );
     const flying = get(sentTag)
@@ -247,6 +253,16 @@ export class ErpLists {
       entry.text = null; entry.tag = null; entry.confirmed = -1;
     }
   }
+}
+
+/** A text error body back into its JSON object, so messageOf finds the server's sentence. */
+function readable(failure: unknown): unknown {
+  if (!(failure instanceof HttpErrorResponse) || typeof failure.error !== 'string') return failure;
+  let error: unknown;
+  try { error = JSON.parse(failure.error); } catch { return failure; }
+  return new HttpErrorResponse({
+    error, headers: failure.headers, status: failure.status, statusText: failure.statusText, url: failure.url ?? undefined,
+  });
 }
 
 /** Length plus two 32-bit FNV-1a hashes: cheap, and a different list never collides in practice. */
