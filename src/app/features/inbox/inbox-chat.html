@@ -123,22 +123,10 @@
     </div>
   </ng-template>
 
-  <!-- Under a mail of theirs: the ERP's proposal; under the newest one Claude's row holds it as its step (ai-ontwerp 5.4). -->
+  <!-- Under a mail of theirs: what it asks for (ai-ontwerp 5.3), and under the newest one Claude's row (5.4). -->
   <ng-template #afterMail let-message>
-    @if (claudeRow(); as row) {
-      @if (row.id === message.id) {
-        <app-claude-row class="mb-claude" [pills]="row.pills" (picked)="claudePicked($event.id, $event.from, message)">
-          <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: message }" />
-        </app-claude-row>
-      } @else { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: message }" /> }
-    } @else { <ng-container *ngTemplateOutlet="suggestionButton; context: { $implicit: message }" /> }
-  </ng-template>
-  <ng-template #suggestionButton let-message>
-    @if (suggestions().get(message.id); as suggestion) {
-      <button type="button" class="mb-proposal" aria-haspopup="dialog" [attr.aria-label]="'ERP-voorstel bekijken · ' + suggestion.label"
-              (pointerdown)="$event.stopPropagation()" (click)="review.set({ mail: message, suggestion: suggestion })">
-        <app-mail-icon name="erp" [size]="16" /><span>{{ suggestion.label }}</span><app-mail-icon name="forward" [size]="14" />
-      </button>
+    @if (claudeRows().get(message.id); as row) {
+      <app-claude-row class="mb-claude" [step]="row.pill" [pills]="row.pills" [sparkle]="row.sparkle" (picked)="claudePicked($event.id, $event.from, message)" />
     }
   </ng-template>
   <div class="mt-scroll" #box>
@@ -521,12 +509,6 @@
 
 <!-- The ERP's sheets beside the chat, never inside a pane's head or bar (the kit's trap rule); fetched when first asked for. -->
 @if (open) {
-  @if (review(); as row) {
-    @defer (on immediate) {
-      <app-chat-suggestion [mail]="row.mail" [suggestion]="row.suggestion" [sale]="reviewSale()" [existing]="reviewTask()"
-                           [downloading]="downloading()" (save)="download($event)" (prepare)="prepareReviewTask()" (closed)="review.set(null)" />
-    }
-  }
   @if (filesOpen() && canBrowseFiles()) {
     @defer (on immediate) {
       <app-chat-files [chatKey]="open.chat.key" [name]="open.chat.name" [downloading]="downloading()"

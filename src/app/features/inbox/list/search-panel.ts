@@ -40,11 +40,12 @@ interface Tile {
  * - 'chips': under the field, in the chip bar's one sideways row: what Claude understood (a person, removable), then
  *   Alles · Bestanden · Foto's · PDF · Van mij · Van hen · the date chip (Deze maand, Vorige maand, Kies… with two
  *   dd/mm/jjjj fields). Without the server's `files`: Alles · Van mij · Van hen only;
- * - 'top': above the chats: the date choices while open, Claude's one line, and the row "Vraag Claude: «…»" once the
- *   words are 3 or more (capability `ai-search`);
+ * - 'top': above the chats: the date choices while open and Claude's one line;
  * - 'files': after the chats, before In Meldingen: "Bestanden", up to 6 tiles (a thumb or the type's mark, the name with
  *   the found words marked, 'naam · 3 nov'); a tile opens the file as the chat does (GET /attachments/{id}), "In chat
- *   tonen" opens its chat at that mail; "Alle bestanden" (or a type chip) shows the whole list with paging.
+ *   tonen" opens its chat at that mail; "Alle bestanden" (or a type chip) shows the whole list with paging;
+ * - 'ask': the last row, "Zoek met Claude", once the words are 3 or more (capabilities `ai-search` and
+ *   `ai-search-query-only`, B4: only the question goes to Claude). Nothing found: the empty list's filled button instead.
  * The state is the place's (MailSearch, provided by InboxPage); the words stay the field's. File tiles and the ask row
  * carry data-walk: the list's ↑ ↓ walk and Enter reach them. Measures of its own (search-panel.scss).
  */
@@ -125,12 +126,6 @@ interface Tile {
           }
         }
         @if (find.note()) { <p class="sp-note">{{ find.note() }}</p> }
-        @if (askable(); as question) {
-          <button class="sp-ask" type="button" data-walk [disabled]="find.asking()" (click)="place().askClaude()">
-            <span class="sp-ask__mark" aria-hidden="true"><app-mail-icon name="sparkle" [size]="18" /></span>
-            <span class="sp-ask__text">@if (find.asking()) {Claude leest de vraag…} @else {Vraag Claude: <b>«{{ question }}»</b>}</span>
-          </button>
-        }
       }
       @case ('files') {
         @if (find.files() && busy() && !answered()) {
@@ -171,13 +166,21 @@ interface Tile {
           </section>
         }
       }
+      @case ('ask') {
+        @if (askable()) {
+          <button class="sp-ask" type="button" data-walk [disabled]="find.asking()" (click)="place().askClaude()">
+            <span class="sp-ask__mark" aria-hidden="true"><app-mail-icon name="sparkle" [size]="18" /></span>
+            <span class="sp-ask__text">{{ find.asking() ? 'Claude leest mee…' : 'Zoek met Claude' }}</span>
+          </button>
+        }
+      }
     }
   `,
 })
 export class SearchPanel {
   readonly lookup = input(false);
   readonly extra = signal(false);
-  readonly part = input.required<'chips' | 'top' | 'files'>();
+  readonly part = input.required<'chips' | 'top' | 'files' | 'ask'>();
   readonly place = input.required<InboxPage>();
 
   readonly find = inject(MailSearch);

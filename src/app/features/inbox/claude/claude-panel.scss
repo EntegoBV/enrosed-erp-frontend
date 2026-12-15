@@ -237,3 +237,4 @@ app-claude-panel :is(.cp__icon, .cp__back, .cp__row, .cp__ask-go, .cp__choice-li
   app-chat-composer.mc.is-writer .mc__conversation { display: none; }
   app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)):has(.mc-original) .mc__field { margin-left: 0; }
 }
+app-claude-panel .cp__tica { padding: 0; }

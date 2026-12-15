@@ -356,6 +356,10 @@
   @if ((searching || browsing) && find.files()) {
     @defer (on immediate) { <app-mail-search-panel part="files" [place]="p" /> }
   }
+  @if (searching && find.ai()) {
+    <!-- Zoek met Claude (ai-ontwerp 5.9, B4): the last row once the words are 3 or more; nothing found: the empty list's button. -->
+    @defer (on immediate) { <app-mail-search-panel part="ask" [place]="p" /> }
+  }
   @if (lookup && !filesOnly && p.rows().length && !p.loading() && !lookupPeople().length && !hitRows().length && !noticeRows().length && !find.fileTotal() && !find.fileBusy()) {
     <p class="ml-search-help">Geen mails of personen gevonden.</p>
   }
@@ -380,12 +384,6 @@
         <app-mail-icon name="close" [size]="16" /></button>
     } @else if (desk) {
       <kbd aria-hidden="true">/</kbd>
-    }
-    @if (find.ai()) {
-      <!-- Vraag Claude (capability ai-search): the words as a question in plain words ("de offerte van Anna vorige maand"). -->
-      <button class="ml-search__clear" type="button" aria-label="Vraag Claude" title="Vraag Claude" [style.color]="'var(--em-c-accent-deep)'"
-              [disabled]="!p.query().trim() || find.asking()" (pointerdown)="$event.preventDefault()" (click)="p.askClaude()">
-        <app-mail-icon name="sparkle" [size]="16" /></button>
     }
   </div>
 </ng-template>
@@ -433,9 +431,9 @@
       } @else if (p.searching()) {
         <span>Niets gevonden voor ‘{{ p.query().trim() }}’.</span>
         @if (askHere()) {
-          <!-- Fix round (F9): a question in plain words that finds nothing is asked to Claude from here. -->
+          <!-- Fix round (F9): a question in plain words that finds nothing: Zoek met Claude is the filled button. -->
           <button class="mu-btn mu-btn--accent" type="button" [disabled]="find.asking()" (click)="p.askClaude()">
-            <app-mail-icon name="sparkle" [size]="16" />{{ find.asking() ? 'Claude leest de vraag…' : 'Vraag Claude' }}</button>
+            <app-mail-icon name="sparkle" [size]="16" />{{ find.asking() ? 'Claude leest mee…' : 'Zoek met Claude' }}</button>
         }
       } @else if (p.narrowed().length) {
         <span>Niets gevonden.</span>

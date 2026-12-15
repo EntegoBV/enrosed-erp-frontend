@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { api } from '../../../core/api/api.config';
 import { CrmApi } from '../../../core/api/crm-api';
+import { messageOf } from '../../../core/api/errors';
 import type { InboxTask } from '../../../core/api/inbox-api';
 import { PlannerApi, PlannerStore, type PlannerItem, type PlannerKind } from '../../../core/api/planner-api';
 import { PushSetup } from '../../../core/platform/push';
@@ -61,10 +62,14 @@ export class MailAgenda implements OnInit {
   readonly writing = signal(false);
   readonly advising = signal(false);
   readonly problemForm = signal('');
-  readonly review = signal<Advice|null>(null);
-  readonly aiText = signal('');
+  /** "Wat wil je inplannen?" (the sparkle's one field above the form). */
+  readonly ask = signal('');
   readonly assist = signal(false);
-  readonly applied = signal(false);
+  /** The form holds what Claude read: "Ingevuld door Claude". */
+  readonly filled = signal(false);
+  /** Dagplan: Claude's text, one line per item. */
+  readonly plan = signal('');
+  readonly copied = signal(false);
   readonly caution = signal('');
   readonly blocked = signal(false);
   readonly confirming = signal(false);
@@ -139,13 +144,14 @@ export class MailAgenda implements OnInit {
 
   ngOnInit():void {
     void this.reload();
+    /* Inplannen from a mail (ai-ontwerp 5.9): the normal form, filled in by Claude at once; he saves. */
     const source=this.source?.mailPlan;
     if(source && typeof source.text==='string' && typeof source.title==='string'){
-      this.edit('TASK',true);
+      this.edit('TASK');
       this.point.title=source.title.slice(0,180);
       this.point.onDate=null;
-      this.aiText.set(source.text.slice(0,3800));
       delete this.source?.mailPlan;
+      if(this.inbox.summary()?.aiAvailable)void this.fill(source.text.slice(0,3800));
     }
   }
 
@@ -174,8 +180,8 @@ export class MailAgenda implements OnInit {
   setPanel(panel:Panel|null):void {
     if(this.writing())return;
     this.adviceVersion++;
-    this.panel.set(panel);this.problemForm.set('');this.review.set(null);this.advising.set(false);
-    this.aiText.set('');this.caution.set('');this.assist.set(false);this.applied.set(false);
+    this.panel.set(panel);this.problemForm.set('');this.advising.set(false);
+    this.ask.set('');this.plan.set('');this.caution.set('');this.assist.set(false);this.filled.set(false);
     this.blocked.set(false);this.confirming.set(false);
   }
   edit(kind:PlannerKind,assist=false,point?:PlannerItem):void {
@@ -188,9 +194,10 @@ export class MailAgenda implements OnInit {
     if(line.task){ this.selectedTask.set(line.task);this.setPanel('task'); }
     else if(line.point)this.edit(line.point.kind,false,line.point);
   }
+  /** Dagplan: one tap, the result at once (no list of titles to edit first). */
   brief():void {
     this.setPanel('brief');
-    this.aiText.set(briefText(this.active(),this.day()));
+    void this.dayPlan();
   }
   conflicts():DayLine[]{return collisions(this.point,this.all());}
   duplicate():boolean {
@@ -205,26 +212,41 @@ export class MailAgenda implements OnInit {
     return !!p.title.trim()&&p.title.length<=255&&(p.note||'').length<=2000&&(!p.atTime||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.atTime))
       && (!!p.onDate || (p.kind==='TASK'&&!p.atTime));
   }
-  async propose():Promise<void>{
-    const text=this.aiText().trim();
+  /** Claude reads a text into the form below (PLAN): title, kind, day, hour, note. Nothing is saved. */
+  async fill(text:string):Promise<void>{
+    text=text.trim();
     if(this.advising()||!text||text.length>4000)return;
-    const mode=this.panel()==='brief'?'BRIEF':'PLAN';
     const panel=this.panel();
     const version=++this.adviceVersion;
     this.problemForm.set('');this.advising.set(true);
     try {
-      const result=await firstValueFrom(this.http.post<Advice>(api('/api/inbox/ai/agenda'),{mode,text,day:this.day()}));
-      if(version!==this.adviceVersion || this.panel()!==panel || this.aiText().trim()!==text||this.destroy.destroyed)return;
-      if(mode==='BRIEF'?result.kind!=='BRIEF':!['TASK','EVENT'].includes(result.kind))throw new Error('Invalid preview');
-      this.review.set(result);
-    } catch {if(version===this.adviceVersion)this.problemForm.set('Geen voorstel ontvangen. Probeer het opnieuw of vul zelf de gegevens in.');}
+      const value=await firstValueFrom(this.http.post<Advice>(api('/api/inbox/ai/agenda'),{mode:'PLAN',text,day:this.day()}));
+      if(version!==this.adviceVersion || this.panel()!==panel || this.destroy.destroyed)return;
+      if(!['TASK','EVENT'].includes(value.kind))throw new Error('Invalid preview');
+      this.point={...this.point,title:value.title,kind:value.kind as PlannerKind,onDate:value.onDate,atTime:value.onDate?value.atTime:null,note:value.note};
+      this.caution.set(value.review);this.filled.set(true);this.assist.set(false);
+    } catch (failure:unknown) {if(version===this.adviceVersion)this.problemForm.set(messageOf(failure,'Claude kon nu niets invullen.'));}
     finally {if(version===this.adviceVersion)this.advising.set(false);}
   }
-  useAdvice():void {
-    const value=this.review();
-    if(!value||value.kind==='BRIEF')return;
-    this.point={...this.point,title:value.title,kind:value.kind,onDate:value.onDate,atTime:value.onDate?value.atTime:null,note:value.note};
-    this.caution.set(value.review);this.applied.set(true);
+
+  /** Dagplan (BRIEF) of the chosen day: only the titles and hours of its open points go along. */
+  async dayPlan():Promise<void>{
+    const text=briefText(this.active(),this.day());
+    if(this.advising()||!text)return;
+    const version=++this.adviceVersion;
+    this.problemForm.set('');this.advising.set(true);
+    try {
+      const value=await firstValueFrom(this.http.post<Advice>(api('/api/inbox/ai/agenda'),{mode:'BRIEF',text,day:this.day()}));
+      if(version!==this.adviceVersion || this.panel()!=='brief' || this.destroy.destroyed)return;
+      if(value.kind!=='BRIEF')throw new Error('Invalid preview');
+      this.plan.set(value.note.trim());
+    } catch (failure:unknown) {if(version===this.adviceVersion)this.problemForm.set(messageOf(failure,'Claude kon nu niets maken.'));}
+    finally {if(version===this.adviceVersion)this.advising.set(false);}
+  }
+
+  async copyPlan():Promise<void>{
+    try { await navigator.clipboard.writeText(this.plan()); this.copied.set(true); setTimeout(()=>this.copied.set(false),1600); }
+    catch { this.problemForm.set('Kopiëren lukte niet.'); }
   }
 
   async save():Promise<void>{

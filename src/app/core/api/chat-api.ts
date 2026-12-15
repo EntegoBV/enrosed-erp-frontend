@@ -240,6 +240,27 @@ export interface ChatMessage {
   bcc?: InboxAddress[];
   /** Mails of the same Gmail conversation stand in another chat (capability `legs`): offer "Toon hele gesprek". */
   spansChats?: boolean;
+  /**
+   * Claude C2 (CONTRACT-MAIL): the bill this mail belongs to in the caller's Betalingen, and whether it asks for a price.
+   * Both null while the server's `categories` is off; absent on an older server: then the local rules decide.
+   */
+  bill?: MessageBill | null;
+  asksPrice?: boolean | null;
+}
+
+/** C2: a mail's bill, as its row in Betalingen. */
+export interface MessageBill {
+  /** The bill row's mail: open the invoice there. */
+  messageId: number;
+  reference: string | null;
+  amount: string | null;
+  reminder: boolean;
+  mails: number;
+  open: boolean;
+  closedBy: 'DONE' | 'ERP' | null;
+  doneAt: string | null;
+  doneByName: string | null;
+  erp: { state: 'PAID' | 'BOOKED' | 'BANK'; key: string; label: string; on: string | null } | null;
 }
 
 /** Round 9: whether earlier mails were taken out of a mail (be-contract 3.1). Unknown: WHOLE. */

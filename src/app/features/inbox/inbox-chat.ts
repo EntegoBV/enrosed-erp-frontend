@@ -34,7 +34,6 @@ import { guessLanguage, sameText } from './chat-language';
 import { ChatFiles } from './chat/chat-files';
 import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
-import { ChatSuggestion } from './chat/chat-suggestion';
 import { ChatScroller } from './chat/chat-scroller';
 import { MailMedia } from './chat/mail-media';
 import { bareSubject, buildThread, documentHint, itemsOf, ownWords, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
@@ -47,7 +46,8 @@ import { ChatCache, RECENT_MAIL } from './data/chat-cache';
 import { ChatPreview, type StoredExcerpt } from './data/chat-preview';
 import { ChatDrafts } from './data/chat-drafts';
 import { MailOutbox, type OutboxEntry } from './data/mail-outbox';
-import { openMailTask, suggestMail, suggestedSale, type MailSuggestion } from './data/mail-suggestion';
+import { suggestMail, type MailSuggestion } from './data/mail-suggestion';
+import { stepOf, type MailStep } from './claude/mail-step';
 import type { FoundFile } from './data/search-api';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxLinkSheet } from './inbox-link-sheet';
@@ -133,7 +133,7 @@ const OLDER_MARK_MS = 300;
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink, MailIcon, InboxAvatar, ChatComposer, InboxLinkSheet, CustomerSheet, ContactSheet, CrmNoteSheet, CrmTaskSheet, ChatReader,
-    ChatFiles, ChatGallery, ChatSuggestion, HybridActions, NgTemplateOutlet, ClaudeRow,
+    ChatFiles, ChatGallery, HybridActions, NgTemplateOutlet, ClaudeRow,
   ],
   templateUrl: './inbox-chat.html',
   styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss','./chat/preview.scss','./chat/reading-glass.scss'],
@@ -228,18 +228,9 @@ export class InboxChat {
   /** The note being written or changed, and the task; null when closed. */
   readonly noteSheet = signal<{ note: InboxNote | null; body?: string } | null>(null);
   readonly taskSheet = signal<{ task: InboxTask | null; threadId: number | null; title: string; detail: string } | null>(null);
-  // Keep the reviewed file and message fixed while the inbox refreshes behind the sheet.
-  readonly review = signal<{ mail: ChatMessage; suggestion: MailSuggestion } | null>(null);
-  readonly reviewTask = computed(() => {
-    const row = this.review();
-    return row ? openMailTask(this.detail()?.tasks ?? [], row.mail, row.suggestion) : undefined;
-  });
-  readonly reviewSale = computed(() => {
-    const row = this.review();
-    return row && suggestedSale(row.mail, row.suggestion, this.mails(), this.moments());
-  });
   // Loading an older page or a batch of bodies only changes some message objects.
   private readonly suggestionCache = new WeakMap<ChatMessage, MailSuggestion | null>();
+  /** The local rules' reading of each mail of theirs (number, amount, kind): the steps' fallback without the server's C2. */
   readonly suggestions = computed(() => {
     const detail = this.detail();
     const cues = new Map<number, MailSuggestion>();
@@ -667,7 +658,6 @@ export class InboxChat {
     if (untracked(() => this.finding())) this.closeFind();
     this.gallery.set(null);
     this.filesOpen.set(false);
-    this.review.set(null);
     this.linkOpen.set(false);
     this.noteSheet.set(null);
     this.taskSheet.set(null);
@@ -1318,26 +1308,63 @@ export class InboxChat {
     this.claude.show(opener);
   }
 
-  /** The row under the newest mail from them (ai-ontwerp 5.4): a step (the ERP's proposal) first, at most two pills, the sparkle. */
-  readonly claudeRow = computed<{ id: number; pills: ClaudePill[] } | null>(() => {
-    if (!this.aiAvailable() || !this.detail()?.canSend) return null;
+  /**
+   * The rows under the mails of theirs (ai-ontwerp 5.3, 5.4). Under the newest one, when we have not answered it: the
+   * step, then the pills (at most two together) and the sparkle. Under older ones only a step for a bill, TICA or a price.
+   * Steps need no AI: without it they stand alone.
+   */
+  readonly claudeRows = computed(() => {
+    const rows = new Map<number, { step: MailStep | null; pill: ClaudePill | null; pills: ClaudePill[]; sparkle: boolean }>();
+    const detail = this.detail();
+    if (!detail || detail.chat.kind === 'INTERNAL') return rows;
+    const cues = this.suggestions();
+    const ai = this.aiAvailable() && detail.canSend;
     const last = itemsOf(this.days()).at(-1);
-    if (!last || last.kind !== 'mail' || last.side !== 'theirs' || last.card === 'notice') return null;
-    const mail = last.mail;
-    const pills: ClaudePill[] = [];
-    if (this.globeOf(mail) === 'off') pills.push({ id: 'TRANSLATE', label: 'Vertalen', icon: 'globe' });
-    pills.push({ id: 'REPLY', label: 'Antwoord', icon: 'reply' });
-    return { id: mail.id, pills: pills.slice(0, this.suggestions().has(mail.id) ? 1 : 2) };
+    const newest = last && last.kind === 'mail' && last.side === 'theirs' && last.card !== 'notice' ? last.mail : null;
+    for (const mail of this.threadPage()?.mails ?? this.mails()) {
+      if (mail.direction !== 'IN') continue;
+      const step = stepOf(mail, cues.get(mail.id) ?? null, mail === newest);
+      const pill = step && { id: step.kind, label: step.label, icon: step.icon };
+      if (mail !== newest || !ai) {
+        if (step) rows.set(mail.id, { step, pill, pills: [], sparkle: false });
+        continue;
+      }
+      const pills: ClaudePill[] = [];
+      if (this.globeOf(mail) === 'off') pills.push({ id: 'TRANSLATE', label: 'Vertalen', icon: 'globe' });
+      pills.push({ id: 'REPLY', label: 'Antwoord', icon: 'reply' });
+      rows.set(mail.id, { step, pill, pills: pills.slice(0, step ? 1 : 2), sparkle: true });
+    }
+    return rows;
   });
 
-  /** A press in the row under a mail: Antwoord in the panel at once, Vertalen in the bubble, the sparkle opens the panel. */
+  /** A press in the row under a mail: the step, Antwoord in the panel at once, Vertalen in the bubble, the sparkle opens the panel. */
   claudePicked(id: string, from: HTMLElement, mail: ChatMessage): void {
-    if (id === 'TRANSLATE') this.flipDutch(mail, from.closest('.mb') ?? null);
+    if (id === 'step') {
+      const step = this.claudeRows().get(mail.id)?.step;
+      if (step) this.takeStep(step, mail, from);
+    } else if (id === 'TRANSLATE') this.flipDutch(mail, from.closest('.mb') ?? null);
     else if (id === 'REPLY') {
       const bar = this.composer();
       if (bar && bar.targetSubject()?.threadId !== mail.threadId && !bar.body().trim()) bar.pickTarget(String(mail.threadId));
       this.claude.act('REPLY', from);
     } else this.claude.toggle(from);
+  }
+
+  /**
+   * A step (5.3): Offerte maken opens the ERP's "Offerte uit tekst" with this mail (B6: its id only, the ERP reads the
+   * text and the customer with his own rights); the others open their card in the panel. A bill's card shows the mail
+   * of that bill with the PDF (a reminder without one opens the invoice's own mail).
+   */
+  private takeStep(step: MailStep, mail: ChatMessage, from: HTMLElement): void {
+    if (step.kind === 'quote') {
+      void this.router.navigate(['/sales'], { queryParams: { nieuw: 'tekst', mail: mail.id } });
+      return;
+    }
+    const pdf = (entry: ChatMessage): boolean => (entry.attachments ?? []).some((file) => !file.inline && /\.pdf$/i.test(file.fileName));
+    const bill = step.bill;
+    const kin = bill ? this.mails().filter((entry) => entry.bill?.messageId === bill.messageId).reverse() : [];
+    const own = [mail, ...kin].find(pdf) ?? kin[0] ?? mail;
+    this.claude.card({ kind: step.kind, mail: own, step }, from);
   }
 
   /** What the panel reads of this chat (ClaudeDesk's host); one per chat key. */
@@ -1360,8 +1387,9 @@ export class InboxChat {
       canNote: this.canNote,
       canPlan: computed(() => this.canNote() && !!this.detail()?.messages.length),
       note: (text) => { if (this.canNote()) this.noteSheet.set({ note: null, body: text }); },
-      task: (text) => { const threadId = this.activeTopic(); if (threadId !== null) this.addTask(undefined, undefined, { threadId, summary: text }); },
+      task: (text) => { const threadId = this.activeTopic(); if (threadId !== null) this.addTask(undefined, { threadId, summary: text }); },
       plan: () => this.planMail(),
+      openFile: (file) => void this.download(file),
     };
   }
 
@@ -1831,27 +1859,15 @@ export class InboxChat {
   }
 
   /** Freeze the chosen conversation before the editor opens. A newer mail or a draft on a different topic must not retarget a task. */
-  addTask(mail?: ChatMessage, suggestion?: MailSuggestion, context?: { threadId: number; summary: string }): void {
+  addTask(mail?: ChatMessage, context?: { threadId: number; summary: string }): void {
     const detail = this.detail();
     if (!detail || !this.canNote()) return;
     const threadId = mail?.threadId ?? context?.threadId ?? this.activeTopic();
     const subject = bareSubject(mail?.ownSubject) || bareSubject(mail?.subject)
       || bareSubject(detail.subjects.find(entry => entry.threadId === threadId)?.subject) || detail.chat.name;
-    const title = suggestion?.taskTitle ?? `Opvolgen · ${subject}`.slice(0, 200);
-    const source = suggestion && mail
-      ? [suggestion.reason, suggestion.reference && 'Referentie in mail · ' + suggestion.reference,
-        suggestion.invoiceReference && suggestion.invoiceReference !== suggestion.reference && 'Factuurnummer in mail · ' + suggestion.invoiceReference,
-        suggestion.amount && 'Bedrag in tekst · ' + suggestion.amount].filter(Boolean).join('\n') : '';
-    const description = [source, context?.summary].filter(Boolean).join('\n\n');
+    const title = `Opvolgen · ${subject}`.slice(0, 200);
+    const description = context?.summary ?? '';
     this.taskSheet.set({ task: null, threadId, title, detail: description.length > 5000 ? description.slice(0, 4999) + '…' : description });
-  }
-
-  prepareReviewTask(): void {
-    const row = this.review();
-    const existing = this.reviewTask();
-    this.review.set(null);
-    if (existing) this.editTask(existing);
-    else if (row) this.addTask(row.mail, row.suggestion);
   }
 
   editTask(task: InboxTask): void {

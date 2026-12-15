@@ -5,6 +5,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Ui } from '../../../shared/ui';
 import { MailLayout } from '../mail-layout';
 import { MailIcon, type MailIconName } from '../ui/mail-icon';
+import { MailTicaReview } from '../data/mail-tica-review';
+import { ClaudeBill, ClaudeDossier } from './claude-cards';
 import { ClaudeDesk, languageWord, type ClaudeAction, type ClaudePlace, type ClaudeTweak } from './claude-desk';
 
 const ROWS: Readonly<Record<ClaudeAction, { label: string; icon: MailIconName | 'lines' }>> = {
@@ -31,7 +33,7 @@ const DRAG_PX = 56;
   selector: 'app-claude-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, NgTemplateOutlet],
+  imports: [MailIcon, NgTemplateOutlet, ClaudeBill, ClaudeDossier, MailTicaReview],
   styleUrl: './claude-panel.scss',
   host: {
     class: 'cp',
@@ -50,15 +52,17 @@ const DRAG_PX = 56;
            (pointercancel)="drag = null"><i></i></div>
     }
     <header class="cp__head">
-      @if (view() !== 'home' && !compact()) {
+      @if (view() !== 'home' && !compact() && desk.ai()) {
         <button type="button" class="cp__back" aria-label="Terug naar Claude" title="Terug naar Claude" (click)="desk.home()">
           <app-mail-icon name="back" [size]="18" /></button>
       }
       <h2 id="cp-title" class="cp__title" tabindex="-1">
-        @if (compact() && view() !== 'home') {
+        @if (compact() && view() !== 'home' && desk.ai()) {
           <!-- A sheet carries the result's head (the phone's wireframe): the sparkle goes back to the actions. -->
           <button type="button" class="cp__home" aria-label="Terug naar Claude" title="Terug naar Claude" (click)="desk.home()">
             <svg class="cp__spark" [class.is-busy]="!!run()" viewBox="0 0 24 24" aria-hidden="true"><use href="#mi-sparkle" /></svg></button>
+          <span>{{ heading() }}</span>
+        } @else if (compact() && view() === 'card') {
           <span>{{ heading() }}</span>
         } @else {
           <svg class="cp__spark" [class.is-busy]="!!run()" viewBox="0 0 24 24" aria-hidden="true"><use href="#mi-sparkle" /></svg>
@@ -75,7 +79,7 @@ const DRAG_PX = 56;
     @if (desk.infoOpen()) {
       <p id="cp-info" class="cp__info">Dit onderwerp en wat hieronder aan staat. Geen bijlagen. Er wordt niets vanzelf verstuurd of geboekt.</p>
     }
-    @if (!compact() && context()) { <p class="cp__context" [title]="context()">{{ context() }}</p> }
+    @if (!compact() && context() && view() !== 'card') { <p class="cp__context" [title]="context()">{{ context() }}</p> }
 
     <ng-template #toggle>
       @if (view() === 'result' && shown()?.dutch && !run()) {
@@ -145,6 +149,16 @@ const DRAG_PX = 56;
               </div>
             }
             @if (desk.result()?.action === 'REPLY') { <ng-container [ngTemplateOutlet]="choices" /> }
+          }
+        }
+        @case ('card') {
+          @if (desk.cardOf(); as card) {
+            @if (!compact()) { <div class="cp__section"><h3 class="cp__label" tabindex="-1">{{ heading() }}</h3></div> }
+            @switch (card.kind) {
+              @case ('bill') { <app-claude-bill [card]="card" /> }
+              @case ('dossier') { <app-claude-dossier [card]="card" /> }
+              @case ('tica') { <app-mail-tica-review class="cp__tica" [mail]="card.mail" /> }
+            }
           }
         }
         @case ('summary') {
@@ -271,6 +285,7 @@ export class ClaudePanel {
     const view = this.desk.view();
     if (view === 'result' && !this.desk.result() && !this.run() && !this.desk.fault()) return 'home';
     if (view === 'summary' && !this.desk.summary() && !this.run() && !this.desk.fault()) return 'home';
+    if (view === 'card' && !this.desk.cardOf()) return 'home';
     return view;
   });
   readonly context = computed(() => this.desk.host()?.context() ?? '');
@@ -278,6 +293,13 @@ export class ClaudePanel {
   readonly canNote = computed(() => this.desk.host()?.canNote() === true);
   readonly heading = computed(() => {
     if (this.view() === 'summary') return 'Samenvatting';
+    const card = this.view() === 'card' ? this.desk.cardOf() : null;
+    if (card) {
+      if (card.kind === 'tica') return 'TICA afrekening';
+      if (card.kind === 'dossier') return 'Bij dossier bewaren';
+      const reference = card.step.bill?.reference ?? card.step.reference;
+      return reference ? `Factuur ${reference}` : 'Factuur';
+    }
     const action = this.run()?.action ?? this.desk.result()?.action ?? this.desk.asked();
     return action && action in TITLES ? TITLES[action as keyof typeof TITLES] : 'Claude';
   });
@@ -360,7 +382,8 @@ export class ClaudePanel {
   private focusFirst(): void {
     afterNextRender(() => {
       const pointer = this.layout.pointer();
-      const target = pointer && this.asks() ? this.host.querySelector<HTMLElement>('.cp__field')
+      const target = this.view() === 'card' ? this.host.querySelector<HTMLElement>(this.compact() ? '.cp__title' : '.cp__label')
+        : pointer && this.asks() ? this.host.querySelector<HTMLElement>('.cp__field')
         : pointer && this.desk.actions().includes('IMPROVE') ? this.host.querySelector<HTMLElement>('.cp__row[data-action="IMPROVE"]')
           : this.host.querySelector<HTMLElement>('.cp__title');
       target?.focus({ preventScroll: true });

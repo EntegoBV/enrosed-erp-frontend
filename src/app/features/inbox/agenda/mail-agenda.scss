@@ -140,3 +140,13 @@ app-mail-agenda {
 }
 :root app-mail-app:has(app-mail-agenda .sheet) app-mail-nav {visibility:hidden;}
 @keyframes ag-enter {from{opacity:0;transform:translateY(4px);}}
+/* Claude in the agenda (ai-ontwerp 5.9): one field above the form, one quiet line once it is filled. */
+app-mail-agenda {
+  .ag-claude { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--em-c-accent-deep); font: 600 var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+  .ag-ask { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px 0 14px; border-radius: 16px; background: var(--ag-control);
+    color: var(--em-c-accent-deep); }
+  .ag-ask input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--em-c-ink); font: var(--em-fs-sub)/1.3 var(--em-font); outline: none; }
+  .ag-ask button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+  .ag-ask button:disabled { color: var(--em-c-muted); cursor: default; }
+  .ag-ask:focus-within { box-shadow: inset 0 0 0 2px var(--em-c-accent); }
+}

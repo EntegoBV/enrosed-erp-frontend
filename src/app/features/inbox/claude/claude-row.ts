@@ -9,8 +9,9 @@ export interface ClaudePill {
 
 /**
  * The suggestion row (ai-ontwerp 5.4): at most two pills and the sparkle, always last, which opens the panel with
- * everything. Under the newest mail from them and at the foot of the writing field; a step (the ERP's proposal) comes
- * first as projected content. A tap does the work at once. Pill: 32 high with a mouse, 36 on touch with a 44 press area.
+ * everything. Under the newest mail from them and at the foot of the writing field; a step (5.3: what the mail asks
+ * for) comes first on the accent's soft ground, also without AI. A tap does the work at once. Pill: 32 high with a
+ * mouse, 36 on touch with a 44 press area.
  */
 @Component({
   selector: 'app-claude-row',
@@ -19,7 +20,11 @@ export interface ClaudePill {
   imports: [MailIcon],
   host: { class: 'cr', role: 'group', '[attr.aria-label]': "'Claude'" },
   template: `
-    <ng-content />
+    @if (step(); as pill) {
+      <button type="button" class="cr__pill cr__pill--step" [attr.data-step]="pill.id" (pointerdown)="hold($event)"
+              (click)="picked.emit({ id: 'step', from: $any($event.currentTarget) })">
+        <app-mail-icon [name]="pill.icon" [size]="16" /><span>{{ pill.label }}</span></button>
+    }
     @for (pill of pills(); track pill.id) {
       <button type="button" class="cr__pill" (pointerdown)="hold($event)" (click)="picked.emit({ id: pill.id, from: $any($event.currentTarget) })">
         <app-mail-icon [name]="pill.icon" [size]="16" /><span>{{ pill.label }}</span></button>
@@ -40,6 +45,8 @@ export interface ClaudePill {
       transition: background-color var(--em-t-quick) var(--em-ease), transform var(--em-t-press) ease-out;
     }
     app-claude-row .cr__spark { width: 36px; padding: 0; }
+    app-claude-row .cr__pill--step { flex: 0 1 auto; min-width: 0; background: var(--em-c-accent-soft); }
+    app-claude-row .cr__pill--step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     app-claude-row :is(.cr__pill, .cr__spark)::after { content: ''; position: absolute; inset: calc((100% - var(--em-sz-hit)) / 2) -3px; }
     app-claude-row :is(.cr__pill, .cr__spark):active { transform: scale(var(--em-press-scale)); background: var(--em-c-accent-soft); }
     app-claude-row :is(.cr__pill, .cr__spark):focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
@@ -50,8 +57,10 @@ export interface ClaudePill {
 })
 export class ClaudeRow {
   readonly pills = input<readonly ClaudePill[]>([]);
+  /** The step (5.3), first; 'step' is its id in `picked`. */
+  readonly step = input<ClaudePill | null>(null);
   readonly sparkle = input(true);
-  /** A pill's id, or 'claude' for the sparkle; `from` is the button (the focus goes back there). */
+  /** A pill's id, 'step' for the step, or 'claude' for the sparkle; `from` is the button (the focus goes back there). */
   readonly picked = output<{ id: string; from: HTMLElement }>();
 
   /** A mouse press keeps the focus where it is (the writing field keeps its cursor). */

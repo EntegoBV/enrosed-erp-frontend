@@ -109,9 +109,9 @@
       --em-sz-column-pad: 6px;
       --em-sz-bubble-side-room: 10px;
       .mb--card > .mb__box { padding: 10px; }
-      /* A document with an ERP action already ends before the right rail.
+      /* A document with a step already ends before the right rail.
          Align its file and the review button without taxing the text twice. */
-      .mb--theirs[data-mail]:has(.mb__files):has(> .mb-proposal) {
+      .mb--theirs[data-mail]:has(.mb__files):has(> .mb-claude) {
         --em-sz-bubble-side-room: 0px;
         > .mb__box { width: 100%; }
       }

@@ -26,7 +26,7 @@ export class ClaudeSeat {
 
   /** The place drawn here, or null. */
   readonly here = computed<ClaudePlace | null>(() => {
-    if (!this.desk.open() || !this.desk.ai()) return null;
+    if (!this.desk.open() || !this.desk.usable()) return null;
     const place = this.desk.place() === 'beside' && !this.beside() ? 'list' : this.desk.place();
     /* The open Duo's left page floats too: it stays above the wide writer and its dimmed panes. */
     const seat = place === 'beside' ? 'drawer' : place === 'list' ? 'list' : 'float';

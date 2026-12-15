@@ -686,6 +686,7 @@ export class CrmCard {
       note: (text) => this.noteSheet.set({ note: null, kind: 'NOTE', body: text }),
       task: (text) => this.taskSheet.set({ task: null, detail: text }),
       plan: () => undefined,
+      openFile: () => undefined,
     };
   }
 

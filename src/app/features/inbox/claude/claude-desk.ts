@@ -1,7 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { Signal } from '@angular/core';
-import type { ChatKey, ChatSubject } from '../../../core/api/chat-api';
+import type { ChatKey, ChatMessage, ChatSubject } from '../../../core/api/chat-api';
+import type { InboxAttachment } from '../../../core/api/inbox-api';
 import { CrmApi } from '../../../core/api/crm-api';
 import type { InboxPartyType } from '../../../core/api/inbox-api';
 import { Auth } from '../../../core/api/auth';
@@ -11,6 +12,7 @@ import { guessLanguage } from '../chat-language';
 import { AiApi, type AiDraftRequest, type AiOptions, type AiTask } from '../data/ai-api';
 import { MailLayout } from '../mail-layout';
 import { MailStore } from '../mail-store';
+import type { MailStep } from './mail-step';
 
 /** The five actions (ai-ontwerp 5.2), in their fixed order. */
 export type ClaudeAction = 'REPLY' | 'IMPROVE' | 'TRANSLATE' | 'SUMMARY' | 'PLAN';
@@ -18,7 +20,14 @@ export type ClaudeAction = 'REPLY' | 'IMPROVE' | 'TRANSLATE' | 'SUMMARY' | 'PLAN
 export type ClaudeTweak = 'SHORTER' | 'FORMAL' | 'FRIENDLY' | 'WISH';
 /** Where the panel stands (5.5): a third column, the list's seat, the open Duo's left or lower page, a sheet, a side sheet. */
 export type ClaudePlace = 'beside' | 'list' | 'page' | 'lower' | 'sheet' | 'side';
-export type ClaudeView = 'home' | 'result' | 'summary';
+export type ClaudeView = 'home' | 'result' | 'summary' | 'card';
+
+/** A step's card in the panel (ai-ontwerp 5.3, 5.8): the invoice, TICA, or a dossier. Works without AI. */
+export interface ClaudeCard {
+  kind: 'bill' | 'tica' | 'dossier';
+  mail: ChatMessage;
+  step: MailStep;
+}
 export type ClaudeScope = 'topic' | 'relation';
 
 /** What the writing bar of the open chat gives the panel (ChatComposer is this). */
@@ -64,6 +73,8 @@ export interface ClaudeHost {
   task(text: string): void;
   /** Inplannen: the agenda form filled in from this chat. */
   plan(): void;
+  /** A file of a mail, as the chat opens it. */
+  openFile(file: InboxAttachment): void;
 }
 
 /** One text Claude gave. */
@@ -217,6 +228,10 @@ export class ClaudeDesk {
   });
 
   readonly ai = computed(() => this.host()?.ai() === true);
+  /** The step's card on screen (null: none). */
+  readonly cardOf = signal<ClaudeCard | null>(null);
+  /** The panel can stand: with AI, or for a step's card (steps stay without a key, 5.11). */
+  readonly usable = computed(() => this.ai() || (this.view() === 'card' && !!this.cardOf()));
   readonly full = computed(() => this.store.summary()?.capabilities?.includes('ai-options') ?? false);
   private readonly streams = computed(() => this.store.summary()?.capabilities?.includes('ai-draft-stream') ?? false);
   readonly writer = computed(() => this.host()?.writer() ?? null);
@@ -294,7 +309,7 @@ export class ClaudeDesk {
     });
     /* No AI (no key, or it went away): nothing of Claude is on screen (5.11). */
     effect(() => {
-      if (this.open() && !this.ai()) untracked(() => this.close(false));
+      if (this.open() && !this.usable()) untracked(() => this.close(false));
     });
     /* The server's choices for the conversation it reads, once per conversation. */
     effect(() => {
@@ -316,6 +331,7 @@ export class ClaudeDesk {
       this.fault.set(null);
       this.notes.set('');
       this.wishOpen.set(false);
+      this.cardOf.set(null);
       if (this.open()) this.close(false);
     }
     this.host.set(host);
@@ -335,7 +351,7 @@ export class ClaudeDesk {
   }
 
   show(opener: Element | null, view?: ClaudeView): void {
-    if (!this.ai()) return;
+    if (!this.ai() && view !== 'card') return;
     if (!this.open()) this.opener = opener instanceof HTMLElement ? opener : (this.doc.activeElement as HTMLElement | null);
     if (view) this.setView(view);
     this.infoOpen.set(false);
@@ -348,10 +364,20 @@ export class ClaudeDesk {
     if (!this.open()) return;
     this.open.set(false);
     this.wishOpen.set(false);
+    /* A card is for that one press: the sparkle opens the actions next time. */
+    if (this.view() === 'card') { this.setView('home'); this.cardOf.set(null); }
     this.choicesOpen.set(false);
     const opener = this.opener;
     this.opener = null;
     if (back && opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+
+  /** A step's card (Factuur, TICA, Dossier): drawn by the panel, also without AI. */
+  card(card: ClaudeCard, opener: Element | null): void {
+    if (!this.host()) return;
+    this.cardOf.set(card);
+    this.fault.set(null);
+    this.show(opener, 'card');
   }
 
   /** Back to the actions (the head's "Claude"). */

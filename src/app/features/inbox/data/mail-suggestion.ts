@@ -1,12 +1,9 @@
 import type { ChatDetail, ChatMessage } from '../../../core/api/chat-api';
-import type { InboxMoment, InboxTask } from '../../../core/api/inbox-api';
 
 /** Local cues for a reviewer. Nothing here authorises a payment or identifies an ERP record. */
 export interface MailSuggestion {
   kind: 'tica' | 'freightQuote' | 'freightInvoice' | 'container' | 'invoice' | 'quote' | 'task';
   label: string;
-  reason: string;
-  taskTitle: string;
   paymentReview: boolean;
   amount?: string;
   reference?: string;
@@ -105,7 +102,7 @@ function amountOf(body: string): string | undefined {
   return one(hits.map(hit => hit.trim().replace(/ +/g, ' ')));
 }
 
-function classify(mail: ChatMessage, subject: string, body: string, names: string, inherited: boolean): Pick<MailSuggestion, 'kind' | 'label' | 'reason' | 'taskTitle' | 'paymentReview'> | null {
+function classify(mail: ChatMessage, subject: string, body: string, names: string, inherited: boolean): Pick<MailSuggestion, 'kind' | 'label' | 'paymentReview'> | null {
   const sender = [mail.from?.name, mail.from?.email?.split('@').at(-1)].join(' ');
   // On replies, the old subject can identify the shipment but is not itself a new document.
   const primary = [inherited ? '' : subject, names].join('\n').replace(/_/g, ' ');
@@ -121,59 +118,47 @@ function classify(mail: ChatMessage, subject: string, body: string, names: strin
   const asksQuote = requestQuote.test(text) && !quote.test(names);
 
   if (isCredit && (/\btica\b/i.test(context) || /\btica(?:trendstrade)?\b/i.test(sender))) {
-    return { kind: 'tica', paymentReview: false, label: 'TICA-creditnota', reason: 'De mail noemt TICA en een creditnota. Vergelijk het nummer en het bedrag met de afrekening.', taskTitle: 'TICA-creditnota controleren' };
+    return { kind: 'tica', paymentReview: false, label: 'TICA-creditnota' };
   }
   const message = (inherited ? body : subject + ' ' + body).replace(/\s+/g, ' ');
   const checks = checkDocument.test(message) && (message.includes('?') || action.test(message));
   const asksForDocs = requestDocument.test(message) && /\b(?:factu(?:ur|ren)|document(?:en|s)?|invoices?)\b/i.test(message);
   if (resaleInvoice.test(message) || (customs.test(context) && (asksForDocs || checks))) {
-    return { kind: 'task', paymentReview: false, label: 'Douanedocumenten',
-      reason: 'Controleer de doorverkoop en welke documenten de douane nodig heeft.', taskTitle: 'Douanedocumenten controleren' };
+    return { kind: 'task', paymentReview: false, label: 'Douanedocumenten' };
   }
   if (loadingReference.test(message)) {
-    return { kind: 'task', paymentReview: false, label: 'Laad- en losreferentie',
-      reason: 'Controleer de gevraagde referentie bij de zending voordat je antwoordt.', taskTitle: 'Laad- en losreferentie doorgeven' };
+    return { kind: 'task', paymentReview: false, label: 'Laad- en losreferentie' };
   }
   if (checks && (invoice.test(context) || /\bfacturen\b/i.test(context))) {
-    return { kind: 'task', paymentReview: false, label: 'Factuurcontrole',
-      reason: 'De afzender vraagt of de factuur klopt. Vergelijk het document met de bestelling.', taskTitle: 'Factuurgegevens controleren' };
+    return { kind: 'task', paymentReview: false, label: 'Factuurcontrole' };
   }
   const eta = arrival.exec(message);
   if (eta && (esta || shipment || container.test(context)) && !pays && !isInvoice) {
-    return { kind: 'container', paymentReview: false, label: 'Aankomst zending',
-      reason: 'De mail noemt ' + eta[1] + ' als verwachte aankomstdatum. Controleer de planning in het inkoopdossier.', taskTitle: 'Aankomstdatum controleren' };
+    return { kind: 'container', paymentReview: false, label: 'Aankomst zending' };
   }
   if (requestInvoice.test(text) && !invoice.test(names)) {
-    return { kind: 'task', paymentReview: false, label: 'Factuurverzoek', reason: 'De afzender vraagt om een factuur. Controleer welk document bedoeld is.', taskTitle: 'Factuurverzoek opvolgen' };
+    return { kind: 'task', paymentReview: false, label: 'Factuurverzoek' };
   }
   if (esta || shipment) {
     if (hasQuote && (!isInvoice || (quote.test(primary) && !invoice.test(primary)))) {
-      return { kind: 'freightQuote', paymentReview: false, label: asksQuote ? 'Transportaanvraag' : 'Transportofferte',
-        reason: asksQuote ? 'Er wordt een prijs voor transport gevraagd. Controleer de route en het volume.' : 'De mail noemt een transporttarief of offerte. Vergelijk de route, het tarief en eventuele toeslagen.',
-        taskTitle: asksQuote ? 'Transportofferte aanvragen' : 'Transportofferte vergelijken' };
+      return { kind: 'freightQuote', paymentReview: false, label: asksQuote ? 'Transportaanvraag' : 'Transportofferte' };
     }
     if ((isInvoice || pays) && (esta || !isContainer || /\b(?:transportfactuur|vrachtfactuur|freight invoice)\b/i.test(primary))) {
-      return { kind: 'freightInvoice', paymentReview: true, label: isInvoice ? 'Transportfactuur' : 'Transportbetaling',
-        reason: 'Controleer de vervoerder, de zending en het bedrag aan de hand van de originele documenten.',
-        taskTitle: isInvoice ? 'Transportfactuur controleren' : 'Transportbetaling controleren' };
+      return { kind: 'freightInvoice', paymentReview: true, label: isInvoice ? 'Transportfactuur' : 'Transportbetaling' };
     }
   }
   if (isContainer) {
-    return { kind: 'container', paymentReview: pays || isInvoice, label: pays ? 'Containerbetaling' : 'Containerdocumenten',
-      reason: 'Vergelijk de vermelde container of zending met de inkooporder en de bijlagen.',
-      taskTitle: pays ? 'Containerbetaling controleren' : 'Containerdocumenten controleren' };
+    return { kind: 'container', paymentReview: pays || isInvoice, label: pays ? 'Containerbetaling' : 'Containerdocumenten' };
   }
   if (isCredit || (isInvoice && (!asksQuote || invoice.test(primary)))) {
     const label = isCredit ? 'Creditnota' : 'Factuur';
-    return { kind: 'invoice', paymentReview: true, label, reason: 'Controleer het documentnummer, de afzender en het bedrag in het ERP.', taskTitle: label + ' controleren' };
+    return { kind: 'invoice', paymentReview: true, label };
   }
   if (hasQuote) {
-    return { kind: 'quote', paymentReview: false, label: asksQuote ? 'Offerteaanvraag' : 'Offerte',
-      reason: asksQuote ? 'De afzender vraagt om een prijs. Controleer de artikelen, aantallen en levertermijn.' : 'De mail verwijst naar een offerte. Kijk na of er een reactie nodig is.',
-      taskTitle: asksQuote ? 'Offerte voorbereiden' : 'Offerte controleren' };
+    return { kind: 'quote', paymentReview: false, label: asksQuote ? 'Offerteaanvraag' : 'Offerte' };
   }
-  if (pays) return { kind: 'task', paymentReview: true, label: 'Betaling', reason: 'De tekst gaat over een betaling. Controleer de documenten en de betalingsstatus.', taskTitle: 'Betalingsstatus controleren' };
-  if (action.test(body)) return { kind: 'task', paymentReview: false, label: 'Opvolgtaak', reason: 'De afzender vraagt om een concrete actie of bevestiging.', taskTitle: 'Verzoek opvolgen' };
+  if (pays) return { kind: 'task', paymentReview: true, label: 'Betaling' };
+  if (action.test(body)) return { kind: 'task', paymentReview: false, label: 'Opvolgtaak' };
   return null;
 }
 
@@ -197,35 +182,6 @@ export function suggestMail(mail: ChatMessage, detail?: Pick<ChatDetail, 'chat'>
   const source = [subject, names, body].join('\n');
   const invoiceReference = complete && cue.paymentReview ? invoiceReferenceOf(source) : undefined;
   const reference = complete ? referenceOf(source, cue.kind) : undefined;
-  const titleSubject = /(?:\w+:\/\/|www\.|mailto:)/i.test(subject) ? '' : subject.replace(/\s+/g, ' ').slice(0, 100);
-  const suffix = reference || titleSubject;
   const amount = complete ? amountOf(body) : undefined;
-  return { ...cue, taskTitle: [cue.taskTitle, suffix].filter(Boolean).join(' · ').slice(0, 200), amount, reference, invoiceReference };
-}
-
-/** Reuse the open follow-up for this conversation, or an exact match for this proposal in the current relationship. */
-export function openMailTask(tasks: readonly InboxTask[], mail: ChatMessage, suggestion: MailSuggestion): InboxTask | undefined {
-  return tasks.find(task => !task.doneAt && (task.threadId === mail.threadId || (!!suggestion.reference && task.title === suggestion.taskTitle)));
-}
-
-/** Only explicit ERP ids in the participant's activity or a previous outgoing mail. Never derive a route from a filename or a number in text. */
-export function suggestedSale(mail: ChatMessage, suggestion: MailSuggestion, sent: readonly ChatMessage[], events: readonly InboxMoment[]) {
-  if (!['invoice', 'quote', 'task'].includes(suggestion.kind)) return null;
-  const matches = new Map<number, string>();
-  const ref = suggestion.reference?.toUpperCase();
-  function remember(id: number | null, number: string | null): void {
-    if (id == null || !Number.isSafeInteger(id) || id < 1 || !number?.trim()) return;
-    if (!ref || ref === number.trim().toUpperCase()) matches.set(id, number.trim());
-  }
-  for (const previous of sent) {
-    if (previous.direction === 'OUT' && previous.threadId === mail.threadId && Date.parse(previous.sentAt) <= Date.parse(mail.sentAt)) {
-      remember(previous.erpDocumentId, previous.erpDocumentNumber);
-    }
-  }
-  if (ref && /^(?:ENR|VF|CN)-\d{4}-\d+$/.test(ref)) {
-    for (const event of events) remember(event.documentId, event.documentNumber);
-  }
-  if (matches.size !== 1) return null;
-  const [id, number] = [...matches][0];
-  return { id, number };
+  return { ...cue, amount, reference, invoiceReference };
 }
