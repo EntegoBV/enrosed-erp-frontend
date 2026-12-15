@@ -202,8 +202,8 @@ export class ChatRows {
       box.addEventListener('pointerup', this.onHoldEnd, { passive: true });
       this.swipe = new ListSwipe(box, this.under().nativeElement, {
         rowOf: (target) => {
-          /* While choosing a row does not slide. */
-          if (this.select.on()) return null;
+          /* While choosing a row does not slide, nor does a row drawn from the encrypted copy. */
+          if (this.select.on() || this.place().fromCopy()) return null;
           const row = target instanceof Element ? target.closest<HTMLElement>('a.ml-row[data-row]') : null;
           return row && box.contains(row) ? row : null;
         },
@@ -372,6 +372,7 @@ export class ChatRows {
       }
       return;
     }
+    if (!picking && this.place().fromCopy()) return;
     this.previousPress = null;
     event.preventDefault();
     if (!picking) {
@@ -602,7 +603,7 @@ export class ChatList {
     const owner = this.auth.user()?.username;
     if (!owner || !this.store.can('bulk')) return;
     const keys = single ? [single] : [...this.select.keys()];
-    if (!keys.length || this.bulkBusy()) return;
+    if (!keys.length || this.bulkBusy() || (!single && this.place().fromCopy())) return;
     if (!single && keys.some(key => !this.shownRows().some(row => row.key === key))) {
       this.select.done();
       this.ui.toast('De lijst is veranderd. Selecteer de gesprekken opnieuw.');

@@ -209,8 +209,8 @@ export class InboxPage {
   readonly category = computed(() => (this.searching() || this.find.filesOnly() ? null : this.chosen()));
   /** Capability `categories`: the server answers the category's list from all mail (CONTRACT-MAIL 3, 4). */
   readonly serverCategory = computed(() => (this.store.can('categories') ? this.category() : null));
-  /** Betalingen with people: one row per bill (/bills); in Meldingen it stays chats. */
-  readonly billMode = computed(() => this.serverCategory() === 'payments' && !this.automatic());
+  /** Betalingen with people: one row per bill (/bills); in Meldingen, or narrowed to one mailbox (/bills has none), it stays chats. */
+  readonly billMode = computed(() => this.serverCategory() === 'payments' && !this.automatic() && this.mailboxId() === null);
   readonly categoryNames = CATEGORIES;
   readonly visible = computed(() => this.rows().filter(row => !this.hidden.includes(row)).map(row => this.labels.decorate(row)));
   readonly results = computed(() => {
@@ -227,7 +227,7 @@ export class InboxPage {
   readonly billCursor = signal<string | null>(null);
   /** Open bills in all, as the bills list last said. */
   readonly billOpen = signal<number | null>(null);
-  /** Open bills older than 30 days, as the server counts them (EIGEN-BLIK 6); null from a server that does not say. */
+  /** Open bills older than 30 days, as the server last said (null: an older server, or not asked yet). */
   readonly billOld = signal<number | null>(null);
   /** The rows drawn come from the encrypted copy: they do not act until the server answered. */
   readonly fromCopy = signal(false);
@@ -1186,7 +1186,7 @@ export class InboxPage {
       this.takeBills(page, limit, fresh);
       this.billsShown = state;
       this.billOpen.set(page.open);
-      if (page.olderThan30 !== undefined && this.billState() === 'open') this.billOld.set(page.olderThan30);
+      this.billOld.set(page.olderThan30 ?? null);
       this.listView()?.loaded();
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
@@ -1214,11 +1214,14 @@ export class InboxPage {
       return was && JSON.stringify(was) === JSON.stringify(bill) ? was : bill;
     });
     let cursor = page.nextCursor;
-    const last = items[items.length - 1];
-    if (!fresh && shown.length > limit && cursor && last) {
+    if (!fresh && shown.length > limit && cursor) {
+      /* The server orders by a bill's newest mail, which a row does not carry: the rows kept are those that stood below
+         the page's last row already shown (a row's own date can be weeks older than its reminder). */
       const known = new Set(items.map((bill) => bill.messageId));
-      const until = Date.parse(last.sentAt);
-      const older = shown.filter((bill) => !known.has(bill.messageId) && Date.parse(bill.sentAt) <= until);
+      const at = new Map(shown.map((bill, index) => [bill.messageId, index]));
+      let edge = -1;
+      for (let index = items.length - 1; index >= 0 && edge < 0; index--) edge = at.get(items[index].messageId) ?? -1;
+      const older = edge < 0 ? [] : shown.slice(edge + 1).filter((bill) => !known.has(bill.messageId));
       if (older.length) {
         items = [...items, ...older];
         cursor = this.billCursor();
@@ -1255,7 +1258,7 @@ export class InboxPage {
       this.billCursor.set(page.nextCursor);
       this.moreFailed.set(false);
       this.billOpen.set(page.open);
-      if (page.olderThan30 !== undefined && this.billState() === 'open') this.billOld.set(page.olderThan30);
+      this.billOld.set(page.olderThan30 ?? null);
     } catch (failure: unknown) {
       if (version === this.listVersion) {
         this.moreFailed.set(true);
@@ -1304,10 +1307,17 @@ export class InboxPage {
     try {
       const answer = await this.billsApi.done({ messageIds: [bill.messageId], done });
       this.billOpen.set(answer.open);
-      if (answer.olderThan30 !== undefined) this.billOld.set(answer.olderThan30);
+      this.billOld.set(answer.olderThan30 ?? null);
       this.memory.forget(`bills|${done ? 'done' : 'open'}`);
       void this.store.poll();
-      const ids = answer.messageIds.length ? answer.messageIds : [bill.messageId];
+      /* Nothing changed (closed already, or paid in the ERP): the row says what is true after a quiet refresh, no undo. */
+      const ids = answer.messageIds;
+      if (!ids.length) {
+        this.putBillBack(bill, index);
+        this.ui.toast(done ? 'Al afgehandeld' : bill.closedBy === 'ERP' ? 'Betaald in het ERP' : 'Niet teruggezet');
+        void this.reload(true);
+        return;
+      }
       this.undo.show({
         text: `${done ? 'Afgehandeld' : 'Terug open'} · ${shortName(bill.name)}`,
         undo: async () => {
@@ -1333,37 +1343,40 @@ export class InboxPage {
     this.reorder(() => this.bills.update((bills) => [...bills.slice(0, index), bill, ...bills.slice(index)]));
   }
 
-  /** "Ouder dan 30 dagen afhandelen" (BESLUITEN-MAIL 1): asks once with how many, ticks them in one go, undo in the bar. */
+  /**
+   * "Ouder dan 30 dagen afhandelen" (BESLUITEN-MAIL 1): asks once, ticks them in one go, undo in the bar. The number is
+   * the server's (`olderThan30`, the very set it ticks); an older server's question goes without a number.
+   */
   async tickOldBills(): Promise<void> {
     if (!this.billMode() || this.billState() !== 'open' || this.fromCopy()) return;
-    /* The figure is the server's (EIGEN-BLIK 6: web and native the same, the same rule as the tick); a server that does
-       not give it: every page first, then counted here. */
-    const told = this.billOld();
-    if (told === null) for (let pages = 0; this.billCursor() && pages < 20; pages++) if (!(await this.loadMoreBills())) break;
-    const until = Date.now() - 30 * 86400_000;
-    const old = this.bills().filter((bill) => Date.parse(bill.sentAt) < until);
-    const count = told ?? old.length;
-    if (!count) {
+    const count = this.billOld();
+    if (count === 0) {
       this.ui.toast('Geen betalingen ouder dan 30 dagen');
       return;
     }
     this.ui.confirm({
-      title: `${count} ${count === 1 ? 'betaling' : 'betalingen'} afhandelen?`, confirmLabel: 'Afhandelen',
-      message: 'Alles ouder dan 30 dagen.',
-    }, () => void this.sendOldBills(old));
+      title: count === null ? 'Betalingen afhandelen?' : `${count} ${count === 1 ? 'betaling' : 'betalingen'} afhandelen?`,
+      confirmLabel: 'Afhandelen', message: 'Alles ouder dan 30 dagen.',
+    }, () => void this.sendOldBills());
   }
 
-  private async sendOldBills(old: Bill[]): Promise<void> {
+  private async sendOldBills(): Promise<void> {
     const before = this.bills();
-    const gone = new Set(old.map((bill) => bill.messageId));
-    this.reorder(() => this.bills.update((bills) => bills.filter((bill) => !gone.has(bill.messageId))));
     try {
       const answer = await this.billsApi.done({ olderThanDays: 30, done: true });
+      /* The rows leave by the server's answer: exactly what it ticked. */
+      const gone = new Set(answer.messageIds);
+      this.reorder(() => this.bills.update((bills) => bills.filter((bill) => !gone.has(bill.messageId))));
       this.billOpen.set(answer.open);
-      if (answer.olderThan30 !== undefined) this.billOld.set(answer.olderThan30);
+      this.billOld.set(answer.olderThan30 ?? null);
       this.memory.forget('bills|done');
       void this.store.poll();
       const ids = answer.messageIds;
+      if (!ids.length) {
+        this.ui.toast('Geen betalingen ouder dan 30 dagen');
+        void this.reload(true);
+        return;
+      }
       this.undo.show({
         text: `${ids.length} afgehandeld`, ms: 8000,
         undo: async () => {
@@ -1380,7 +1393,6 @@ export class InboxPage {
       });
       void this.reload(true);
     } catch (failure: unknown) {
-      this.reorder(() => this.bills.set(before));
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
     }
   }
@@ -1852,6 +1864,8 @@ export class InboxPage {
 
   /** The round button under the pointer (a desk): one press handles one chat, also as a double click or while the next row slides under it. */
   doneByPointer(row: ChatRow): void {
+    /* A row drawn from the encrypted copy does not act: newer mail may be in that chat (chat-list-copy). */
+    if (this.fromCopy()) return;
     const now = Date.now();
     if (now - this.doneAt < DONE_AGAIN_MS) return;
     this.doneAt = now;
@@ -1881,6 +1895,7 @@ export class InboxPage {
   }
 
   toggleRead(row: ChatRow): void {
+    if (this.fromCopy()) return;
     /* Read or unread by hand wins over the read Afgehandeld still has waiting. */
     this.dropRead(row.key);
     const read = row.unread > 0;
@@ -1931,6 +1946,7 @@ export class InboxPage {
   async openRowMenu(event: MouseEvent | null, row: ChatRow, anchor: Element | null = null): Promise<void> {
     if (event?.type === 'contextmenu' && getSelection()?.toString()) return;
     event?.preventDefault();
+    if (this.fromCopy()) return;
     const at: Element | { x: number; y: number } = event && event.type === 'contextmenu' ? { x: event.clientX, y: event.clientY }
       : anchor ?? document.querySelector(`app-mail-chat-list [data-row="${CSS.escape(row.key)}"]`) ?? { x: 24, y: 120 };
     const id = await this.overlay.menu({ items: this.rowMenuItems(row), anchor: at, title: row.name });
@@ -2113,7 +2129,7 @@ export class InboxPage {
   }
 
   /** Betalingen's open list: the '…' offers to handle what is older than 30 days. */
-  readonly oldBillsWanted = computed(() => this.billMode() && this.billState() === 'open' && this.bills().length > 0);
+  readonly oldBillsWanted = computed(() => this.billMode() && this.billState() === 'open' && this.bills().length > 0 && this.billOld() !== 0);
 
   headItems(): MailMenuItem[] {
     const rail = this.layout.rail();
@@ -2254,7 +2270,7 @@ export class InboxPage {
     } else if (key === 'r' && this.chatView()) {
       event.preventDefault();
       this.chatView()?.focusComposer();
-    } else if (key === 'e' && target) {
+    } else if (key === 'e' && target && !this.fromCopy()) {
       /* The list's Afgehandeld (its undo bar, 5 s); beside an open chat its row stays and the chat reads itself again. */
       event.preventDefault();
       void this.archiveRow(target, !target.archived);
