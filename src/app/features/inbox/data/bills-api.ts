@@ -48,8 +48,13 @@ export interface BillPage {
   nextCursor: string | null;
   /** Open bills in all (the figure on Betalingen). */
   open: number;
+  /** Open bills whose newest mail is older than 30 days: what `olderThanDays: 30` ticks (absent on an older server). */
+  olderThan30?: number;
   stamp?: string | null;
 }
+
+/** What a tick changed: the open figure after it and the rows that changed (an undo sends exactly those back). */
+export interface BillDone { open: number; olderThan30?: number; messageIds: number[] }
 
 export type BillState = 'open' | 'done';
 
@@ -71,7 +76,7 @@ export class BillsApi {
   }
 
   /** Ticks or unticks bills; answers the open count and the rows that changed (what an undo sends back). */
-  done(body: { messageIds: number[]; done: boolean } | { olderThanDays: number; done: true }): Promise<{ open: number; messageIds: number[] }> {
-    return firstValueFrom(this.http.post<{ open: number; messageIds: number[] }>(api('/api/inbox/bills/done'), body));
+  done(body: { messageIds: number[]; done: boolean } | { olderThanDays: number; done: true }): Promise<BillDone> {
+    return firstValueFrom(this.http.post<BillDone>(api('/api/inbox/bills/done'), body));
   }
 }
