@@ -116,7 +116,9 @@
   #{duo.$compact} {
     /* -- sheets, the phone context menus included (app-context-menu's phone shape is an app-sheet) */
     .overlay { align-items: flex-end; padding: calc(var(--safe-t, 0px) + 8px) calc(var(--safe-r, 0px) + 16px) calc(var(--safe-b, 0px) + 8px) calc(var(--safe-l, 0px) + 16px); }
-    .overlay > .sheet { max-width: 640px; height: calc(100dvh - var(--safe-t, 0px) - var(--safe-b, 0px) - 16px); max-height: none; padding-bottom: 0; border-radius: var(--r-lg); }
+    /* The overlay's padding already keeps the home indicator: no second margin under a sheet with desk actions (studio.scss,
+       duo-web D7: Vandaag's "Meer" stood 26 px above the screen). */
+    .overlay > .sheet { max-width: 640px; height: calc(100dvh - var(--safe-t, 0px) - var(--safe-b, 0px) - 16px); max-height: none; margin-bottom: 0; padding-bottom: 0; border-radius: var(--r-lg); }
     .overlay > .sheet.sheet--ios { border-radius: 26px; }
     .overlay > .sheet > .sheet__grab { display: none; }
     .overlay > .sheet > .sheet__head { min-height: 44px; padding: 0 0 0 16px; }
