@@ -3514,8 +3514,12 @@ export interface CreditNoteProposal {
   vatExempt: boolean;
   suggestedReason: CreditReason;
   lines: CreditNoteProposalLine[];
+  /** Freight and handling on the invoice, excl. VAT. */
   freightEur: number;
+  /** Nothing of it is left to credit. */
   freightAlreadyCredited: boolean;
+  /** What the live credit notes, concepts included, already give back of it; absent on an older backend. */
+  freightCreditedEur?: number;
   extraLines: { description: string; quantity: number; unitPriceEur: number; totalEur: number }[];
   /** containerName: the display name (alias, else number); absent on an older backend. */
   container: { purchaseOrderId: number; number: string; containerName?: string | null; received: boolean; missingPieces: number; damagedPieces: number } | null;
@@ -3530,5 +3534,7 @@ export interface CreditNoteRequest {
   lines: { productId: number; quantity: number; unitPriceEur?: number | null }[];
   amounts: { description: string; amountEur: number }[];
   creditFreight: boolean;
+  /** The part of freight and handling to give back, excl. VAT; null = everything not yet credited. */
+  freightEur?: number | null;
   note?: string | null;
 }

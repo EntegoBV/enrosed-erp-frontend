@@ -10,7 +10,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { EurPipe, NumPipe } from '../../shared/pipes';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
-import { CREDIT_REASON_CHOICES, creditDraftTotals, creditReasonLabel, creditRequestFrom, euro, partnerCreditPrefill } from './sales-credit-note';
+import { CREDIT_REASON_CHOICES, creditDraftTotals, creditFreightLeft, creditReasonLabel, creditRequestFrom, euro, partnerCreditPrefill } from './sales-credit-note';
 import { salesNumber } from '../../shared/sales-number';
 
 interface SheetLine {
@@ -152,12 +152,32 @@ const round4 = (value: number): number => Math.round(value * 10000) / 10000;
                   </div>
                 }
               </div>
-              @if (p.freightEur > 0) {
-                <label class="cn-toggle" [class.cn-toggle--off]="p.freightAlreadyCredited">
-                  <input type="checkbox" [disabled]="busy() || p.freightAlreadyCredited" [checked]="creditFreight()" (change)="creditFreight.set($any($event.target).checked)" />
-                  <span><b>Vracht en handling ook crediteren · {{ p.freightEur | eur }}</b>@if (p.freightAlreadyCredited) { <small>De vracht van {{ p.invoiceNumber }} is al gecrediteerd.</small> }</span>
+            </section>
+          }
+
+          @if (!advanceMode() && p.freightEur > 0) {
+            <section class="cn-block" aria-label="Transportkosten">
+              <h4>Transportkosten</h4>
+              <div class="cn-freight" [class.cn-freight--on]="creditFreight()">
+                <label class="cn-toggle" [class.cn-toggle--off]="freightLeft() <= 0">
+                  <input type="checkbox" [disabled]="busy() || freightLeft() <= 0" [checked]="creditFreight()" (change)="toggleFreight($any($event.target).checked)" />
+                  <span><b>Transportkosten crediteren</b>
+                    <small>{{ p.freightEur | eur }} op de factuur@if (freightLeft() <= 0) { · al volledig gecrediteerd } @else if (freightLeft() < p.freightEur) { · nog {{ freightLeft() | eur }} te crediteren }</small></span>
                 </label>
-              }
+                @if (creditFreight()) {
+                  <div class="cn-freight__amount">
+                    <label for="cn-freight-amount">Terug te geven, excl. btw</label>
+                    <div class="input-affix">
+                      <input class="input num" id="cn-freight-amount" type="number" inputmode="decimal" min="0.01" [max]="freightLeft()" step="0.01" placeholder="0,00"
+                             [disabled]="busy()" [attr.aria-invalid]="freightOver() || null" [attr.aria-describedby]="freightOver() ? 'cn-freight-over' : null"
+                             [ngModel]="freightText() ?? freightTyped()" (ngModelChange)="setFreight($event)" (blur)="freightBlur()" />
+                      <span class="input-affix__suffix">€</span>
+                    </div>
+                    <button type="button" class="cn-all" [disabled]="busy() || freightCounted() >= freightLeft()" (click)="fillFreight()">alles</button>
+                    @if (freightOver()) { <em class="cn-line__error" id="cn-freight-over" role="alert">Hoogstens {{ freightLeft() | eur }} excl. btw; daar is nu mee gerekend</em> }
+                  </div>
+                }
+              </div>
             </section>
           }
 
@@ -235,7 +255,11 @@ export class SalesCreditNoteSheet {
   readonly priceOver = signal<Record<number, number>>({});
   /** The advance whose proposal failed to load, so 'Opnieuw proberen' knows what to fetch. */
   readonly retryAdvanceId = signal<number | null>(null);
+  /** Freight and handling are (partly) given back: the typed amount, never more than what is left of them. */
   readonly creditFreight = signal(false);
+  readonly freightTyped = signal<number | null>(null);
+  /** The prefilled two-decimal text, as in AmountRow: dropped the moment the owner types. */
+  readonly freightText = signal<string | undefined>(undefined);
   readonly amounts = signal<AmountRow[]>([]);
   readonly note = signal('');
   private version = 0;
@@ -259,9 +283,12 @@ export class SalesCreditNoteSheet {
     const unitPriceEur = this.priceEditable() ? (this.prices()[line.productId] ?? line.netUnitPriceEur) : line.netUnitPriceEur;
     return { ...line, max, quantity, unitPriceEur, amountEur: round2(quantity * unitPriceEur) };
   }));
+  readonly freightLeft = computed(() => creditFreightLeft(this.proposal()));
+  readonly freightOver = computed(() => this.creditFreight() && (this.freightTyped() ?? 0) > this.freightLeft() + 0.004);
+  readonly freightCounted = computed(() => (this.creditFreight() ? round2(Math.min(this.freightLeft(), Math.max(0, this.freightTyped() ?? 0))) : 0));
   readonly totals = computed(() => {
     const p = this.proposal();
-    const freight = this.creditFreight() && p && !p.freightAlreadyCredited ? p.freightEur : 0;
+    const freight = this.freightCounted();
     return creditDraftTotals(this.advanceMode() ? [] : this.lines(), this.amounts().map((row) => ({ amountEur: row.amountEur ?? 0 })), freight, p?.vatRatePct ?? 0, p?.vatExempt ?? true);
   });
   readonly canSubmit = computed(() => !!this.proposal() && !this.busy() && !this.loading() && this.totals().count > 0);
@@ -368,7 +395,7 @@ export class SalesCreditNoteSheet {
     this.quantities.set(Object.fromEntries(proposal.lines.map((line) => [line.productId, Math.max(0, line.suggestedQuantity - line.alreadyCreditedQuantity)])));
     this.prices.set(Object.fromEntries(proposal.lines.map((line) => [line.productId, line.netUnitPriceEur])));
     this.priceOver.set({});
-    this.creditFreight.set(false);
+    this.toggleFreight(false);
     this.note.set('');
     if (advance) {
       // The partner's share on this advance, never more than it can take; a pending concept is not proposed twice.
@@ -461,6 +488,32 @@ export class SalesCreditNoteSheet {
     this.priceOver.update((map) => { const next = { ...map }; delete next[productId]; return next; });
   }
 
+  /** Ticked, the field starts at everything that is left; type less to give back a part. */
+  toggleFreight(on: boolean): void {
+    this.creditFreight.set(on);
+    if (on) this.fillFreight();
+    else { this.freightTyped.set(null); this.freightText.set(undefined); }
+    this.submitError.set('');
+  }
+
+  fillFreight(): void {
+    const left = this.freightLeft();
+    this.freightTyped.set(left);
+    this.freightText.set(left.toFixed(2));
+  }
+
+  setFreight(raw: number | string | null): void {
+    const wanted = raw === null || raw === '' ? Number.NaN : Number(raw);
+    this.freightText.set(undefined);
+    this.freightTyped.set(Number.isFinite(wanted) ? wanted : null);
+    this.submitError.set('');
+  }
+
+  /** Leaving the field with too much in it writes the amount that counts back, so field and total agree. */
+  freightBlur(): void {
+    if (this.freightOver()) this.fillFreight();
+  }
+
   addAmount(): void { this.amounts.update((rows) => [...rows, { description: '', amountEur: null }]); }
   removeAmount(index: number): void { this.amounts.update((rows) => rows.filter((_, i) => i !== index)); this.submitError.set(''); }
   setAmount(index: number, change: Partial<AmountRow>): void {
@@ -474,11 +527,12 @@ export class SalesCreditNoteSheet {
     if (!proposal || targetId == null || !this.canSubmit()) return;
     const amounts = this.amounts().filter((row) => (row.amountEur ?? 0) > 0);
     if (amounts.some((row) => !row.description.trim())) { this.submitError.set('Geef elk bedrag een omschrijving.'); return; }
+    if (this.creditFreight() && this.freightCounted() <= 0) { this.submitError.set('Vul in hoeveel transportkosten je teruggeeft, of vink het uit.'); return; }
     const request = creditRequestFrom({
       reason: this.reason(),
       lines: this.advanceMode() ? [] : this.lines().map((line) => ({ productId: line.productId, quantity: line.quantity, unitPriceEur: line.unitPriceEur, netUnitPriceEur: line.netUnitPriceEur })),
       amounts: amounts.map((row) => ({ description: row.description, amountEur: row.amountEur ?? 0 })),
-      creditFreight: this.creditFreight() && !proposal.freightAlreadyCredited && proposal.freightEur > 0,
+      freightEur: this.freightCounted(),
       note: this.note(),
     });
     this.busy.set(true); this.submitError.set('');

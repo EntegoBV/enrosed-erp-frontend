@@ -1,5 +1,5 @@
 import type {
-  CreditNoteRequest, CreditReason, PartnerCreditProposal, QuoteStatus, SalesOrder, SalesOrderView, SalesPayment, SalesPaymentSummary,
+  CreditNoteProposal, CreditNoteRequest, CreditReason, PartnerCreditProposal, QuoteStatus, SalesOrder, SalesOrderView, SalesPayment, SalesPaymentSummary,
 } from '../../core/api/models';
 
 /*
@@ -192,8 +192,15 @@ export interface CreditDraft {
   reason: CreditReason;
   lines: readonly { productId: number; quantity: number; unitPriceEur: number; netUnitPriceEur: number }[];
   amounts: readonly { description: string; amountEur: number }[];
-  creditFreight: boolean;
+  /** Freight and handling to give back, excl. VAT; 0 = none. */
+  freightEur: number;
   note?: string | null;
+}
+
+/** What is still to credit of the invoice's freight and handling (an older backend only says whether it is all gone). */
+export function creditFreightLeft(proposal: Pick<CreditNoteProposal, 'freightEur' | 'freightCreditedEur' | 'freightAlreadyCredited'> | null | undefined): number {
+  if (!proposal || proposal.freightAlreadyCredited) return 0;
+  return round2(Math.max(0, finite(proposal.freightEur) - finite(proposal.freightCreditedEur)));
 }
 
 /** The request the server accepts: zero lines dropped, the invoiced price sent as null, amounts positive. */
@@ -208,7 +215,8 @@ export function creditRequestFrom(draft: CreditDraft): CreditNoteRequest {
     .filter((amount) => Number.isFinite(amount.amountEur) && amount.amountEur > 0)
     .map((amount) => ({ description: (amount.description ?? '').trim().slice(0, 120), amountEur: round2(amount.amountEur) }));
   const note = (draft.note ?? '').trim();
-  return { reason: draft.reason, lines, amounts, creditFreight: !!draft.creditFreight, note: note || null };
+  const freightEur = finite(draft.freightEur) > 0 ? round2(draft.freightEur) : 0;
+  return { reason: draft.reason, lines, amounts, creditFreight: freightEur > 0, freightEur: freightEur > 0 ? freightEur : null, note: note || null };
 }
 
 const round4 = (value: number): number => Math.round(value * 10000) / 10000;

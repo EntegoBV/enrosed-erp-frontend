@@ -37,8 +37,14 @@ export interface NormalizedSalesPdfOptions {
  * apart from size and colour per line (the default when nothing is remembered).
  */
 export type PackingSlipDesign = 'v1' | 'v2';
-/** "Eén pakbon" (grouped per pallet in one document) or "Per pallet een blad" (an overview, then a page per pallet). */
-export type PackingSlipLayout = 'combined' | 'per-pallet';
+/**
+ * "Eén pakbon" (grouped per pallet in one document), "Per pallet een blad" (an overview, then a page per pallet) or
+ * "Zonder pallets" (2026-12-15: every product once in one list, which the server sets on one page while that fits).
+ */
+export type PackingSlipLayout = 'combined' | 'per-pallet' | 'plain';
+
+const packingSlipLayout = (value: string | null | undefined): PackingSlipLayout =>
+  value === 'per-pallet' || value === 'plain' ? value : 'combined';
 
 /** The packing slip has no commercial switches: it can only add packing identifiers. */
 export interface PackingSlipPdfOptions {
@@ -64,7 +70,7 @@ const PACKING_SLIP_LAYOUT_KEY = 'enrosed.packingSlip.layout';
 /** The pakbon form last chosen in this browser; one pakbon when nothing is stored or storage is blocked. */
 export function rememberedPackingSlipLayout(): PackingSlipLayout {
   try {
-    return localStorage.getItem(PACKING_SLIP_LAYOUT_KEY) === 'per-pallet' ? 'per-pallet' : 'combined';
+    return packingSlipLayout(localStorage.getItem(PACKING_SLIP_LAYOUT_KEY));
   } catch {
     return 'combined';
   }
@@ -117,7 +123,7 @@ export function normalizePackingSlipPdfOptions(
     showOuterCarton: options.showOuterCarton ?? false,
     showBarcode: options.showBarcode ?? false,
     design: options.design === 'v2' ? 'v2' : 'v1',
-    layout: options.layout === 'per-pallet' ? 'per-pallet' : 'combined',
+    layout: packingSlipLayout(options.layout),
   };
 }
 
@@ -145,7 +151,7 @@ export function packingSlipPdfQuery(options: PackingSlipPdfOptions = {}): string
   query.set('showBarcode', String(resolved.showBarcode));
   /* Only v2 names itself, so every link to the first design stays exactly as it was. */
   if (resolved.design === 'v2') query.set('design', 'v2');
-  /* Likewise only the page per pallet names itself. */
-  if (resolved.layout === 'per-pallet') query.set('layout', 'per-pallet');
+  /* Likewise only the forms other than one grouped pakbon name themselves. */
+  if (resolved.layout !== 'combined') query.set('layout', resolved.layout);
   return query.toString();
 }

@@ -7982,3 +7982,16 @@ indeling ... moet dit ook veranderen naar 4 en ook meteen manueel ingedeeld word
   changed after it, or Automatisch again, wins ("past niet meer: andere indeling dan de order"); other statuses keep the
   totals rule. Aanduiden's completeness guard is `recordComplete` (totals). Backend `QuoteService.recordFits` the same.
 
+
+## Pakbon zonder pallets + transportkosten deels crediteren (2026-12-15)
+
+Emre: "Ik moet ook zonder pallet kunnen 1 pagina" and "Creditnota moet ook op transportkost kunnen gedeeltelijk terug geven".
+
+- **Pakbon instellen → Vorm** has a third form, "Zonder pallets" ("karren" on a kar): `PackingSlipLayout` `'plain'`, sent as
+  `layout=plain`, remembered like the others (`enrosed.packingSlip.layout`). While it is chosen "Pallets op de pakbon" is
+  hidden and "Altijd zichtbaar" leaves out palletindeling. On an order without pallets a remembered `plain` is sent too
+  (the server fits its list on one page); `per-pallet` still falls back to `combined` there.
+- **Creditnota maken → Transportkosten** (own block, also for an invoice without product lines, never on an advance): tick,
+  then the amount excl. btw, prefilled with everything left (`creditFreightLeft` = freightEur − freightCreditedEur). More than
+  that is capped while typing and written back on blur. `creditRequestFrom` sends `creditFreight` + `freightEur`.
+- `.cn-sheet--ios` has the side inset of the other phone sheets (its content stood against the screen's edge).

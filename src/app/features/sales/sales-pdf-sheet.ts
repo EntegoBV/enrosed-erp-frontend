@@ -337,8 +337,8 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
           <div class="base-includes base-includes--packing">
             <b>Altijd zichtbaar</b>
             <span
-              >Afleveradres · productnamen · aantallen · kartons · palletindeling ·
-              laadcontrole</span
+              >Afleveradres · productnamen · aantallen · kartons ·
+              {{ packingOptions().layout === 'plain' ? '' : 'palletindeling ·' }} laadcontrole</span
             ><strong>Geen prijzen</strong>
           </div>
           <div class="field packing-language">
@@ -417,8 +417,23 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
                     ><small>Eerst een overzicht, dan elke {{ words().one }} op een eigen blad.</small></span
                   ></label
                 >
+                <label class="pdf-option pdf-option--extra option-grid__wide"
+                  ><input
+                    type="radio"
+                    name="packing-layout"
+                    [checked]="packingOptions().layout === 'plain'"
+                    [disabled]="busy()"
+                    (change)="patchPacking({ layout: 'plain' })"
+                  />
+                  <span
+                    ><b>Zonder {{ words().other }}</b
+                    ><small>Alle producten in één lijst, op 1 pagina zolang het past.</small></span
+                  ></label
+                >
               </div>
             </fieldset>
+            }
+            @if (palletsShown() && packingOptions().layout !== 'plain') {
             <div class="options-heading">
               <strong>{{ words().list }} op de pakbon</strong>
               <small>{{ record() === undefined ? 'Laden…' : recordFailed() ? 'Laadindeling niet geladen' : source() }}</small>
@@ -710,6 +725,9 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 5px;
+      }
+      .option-grid__wide {
+        grid-column: 1 / -1;
       }
       .pdf-option {
         display: flex;
@@ -1127,8 +1145,10 @@ export class SalesPdfSheet implements OnInit {
     this.error.set(null);
     this.packingBusy.set(true);
     try {
-      /* A page per pallet only where the sheet offers it: a document without pallets gets the usual slip. */
-      const options = this.palletsShown() ? this.packingOptions() : { ...this.packingOptions(), layout: 'combined' as const };
+      /* A page per pallet only where the sheet offers it: a document without pallets gets the usual slip
+         (or the list on one page, when that is the form chosen last). */
+      const chosen = this.packingOptions();
+      const options = this.palletsShown() || chosen.layout === 'plain' ? chosen : { ...chosen, layout: 'combined' as const };
       const blob = await this.sales.packingSlip(this.orderId(), options);
       saveBlob(blob, `${this.safeFilename(this.orderNumber())}-pakbon.pdf`);
       this.ui.toast('Pakbon gedownload — zonder prijzen');
