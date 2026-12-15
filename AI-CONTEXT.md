@@ -8145,3 +8145,41 @@ Base: `notes/duo-web.md` D1-D7, `notes/ai-ontwerp.md` F3, F4, F5, F8, F9, `notes
 - EIGEN-BLIK 4 and 5: logout and another user on the same page loaded his list in every run here (report);
   `forgetMailPreviews` deletes `enrosed-mail-lists-v1` too, `MailListMemory` empties on another user, and
   `Auth.recheckSession` now also forgets when another user signed in elsewhere (not only on a sign-out).
+
+## Claude in Mail: one panel, the suggestion row, Versturen only (2026-12-15, `work/mail-snel`, stream fe-ai part 1)
+
+Base: `notes/ai-ontwerp.md` 5.1, 5.2, 5.4-5.7, 5.10-5.12 and 6, `notes/BESLUITEN-AI.md`. Report `notes/resultaat-fe-ai.md`;
+server use in CONTRACT-MAIL "Claude: fe-ai readings". Steps (5.3, 5.8, 5.9: Factuur, Offerte maken, Dossier, agenda,
+search) are part 2: the ERP's proposal chip stays and stands first in the row as the step.
+- **`claude/claude-desk.ts` (`ClaudeDesk`, root)**: the state, never in the window. Host = the chat on screen
+  (`InboxChat.claudeHostOf(key)`, attached per key, detached on destroy) or a relation on its own page (`CrmCard`,
+  `rel:<type>:<id>`). Keeps per host: view (home/result/summary), the result with its versions (Opnieuw and the
+  adjustments add one; "Vorige tekst" swaps the last two), Engels|Nederlands, the summary per scope (topic per thread,
+  relation) with the newest mail id ("Er is nieuwere mail."). Forgotten on another user. Choices (taal, u/je, mails,
+  ERP, notities off) per user in `enrosed.mail.claude.v2.<user>`; a changed choice makes Opnieuw the filled button.
+  `place()`: beside (desk-wide, desk with the narrow menu), list (desk with the wide menu, laptop), page (duo-side),
+  lower (open Duo upright), sheet (phone, folded upright, duo-up, stack), side (compact). Calls: see the contract.
+  Gaps = `[…]` Claude wrote that were not in his own words (`gapsIn`).
+- **`claude/claude-panel.ts` + `.scss`**: draws the desk; its own lazy chunk (`@defer` in `claude-seat.ts`). Seats:
+  `<app-claude-seat where="drawer|list|float">` in inbox-page (drawer = the relation card's seat: the frame's drawer opens
+  for it, the card waits; list = over the list, which stays alive and hidden; float after the frame) and crm-relations
+  (`[beside]="false"`). On the open Duo sideways the list's width becomes the hinge while the panel is there. A sheet
+  carries the result's head (the sparkle there goes back to the actions); the phone's sheet is 54 % (no dim, the chat's
+  foot room grows so the mail stays above it) or the whole height by the grip (dimmed); opened with the sparkle it sizes
+  to its actions. Keys: Cmd/Ctrl+Enter = the filled button, Esc = run, wish, choices, info, panel; Cmd/Ctrl+J closes.
+- **`claude/claude-row.ts`**: the pills (32 mouse / 36 touch, 44 press) and the sparkle. Under the newest mail of theirs
+  (`InboxChat.claudeRow`): [step][Vertalen (only where the globe would ask)][Antwoord] cut to two pills. At the field's
+  foot (`ChatComposer.claudePills`, when open): Antwoord on an empty field, Verbeteren + Vertalen with text.
+- **Composer**: the round button is always Versturen (`go`: send | idle (dim, aria-disabled) | stop for a template);
+  `useClaude()` (Gebruiken) puts the text in, the line reads "Concept van Claude", "Verbeterd" or "Vertaald naar Engels"
+  with "· vorige tekst" when there was text before; the cursor goes to the first gap; Versturen with a gap still in the
+  text asks (`Ui.confirm`, title only: "Er staat nog [laadreferentie] in je mail." Invullen / Toch versturen).
+  `ComposerAside.kind` gained `improved`, `gaps`. Cmd/Ctrl+J in the field opens the panel.
+- **Entries**: the header sparkle (desk, `A`), "Claude" in the chat's "…" and a mail's "…" (no submenu), the row, the
+  field's row, Samenvatten on the relation card (fifth disc; it replaced "Briefing van Claude" in Meer).
+- **Gone**: composer/claude-sheet.ts + .scss, composer/own-text-sheet.ts, CrmAiSheet, the tools line above the text, the
+  sparkle in the field, "Claude…" in "+", both submenus, the summary sheet of the chat, the card's briefing sheet,
+  `CLAUDE_AFTER_SEND_MS`, "in het Nederlands" popover in the field, the overlay's scrim hole for the old shortcut.
+- `ChatApi.stream` is public with an AbortSignal and reads `dutch` from the done line. `CrmNoteSheet.startBody`.
+- Budgets (production, not served): initial 997.70 kB (997.69 before); the mail shell's closure 146,447 -> 146,068
+  bytes; the panel chunk 42 kB; claude-panel.scss warns at 17.5 of 16 kB (error at 24).

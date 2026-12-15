@@ -278,7 +278,7 @@ export class ClaudePanel {
   readonly canNote = computed(() => this.desk.host()?.canNote() === true);
   readonly heading = computed(() => {
     if (this.view() === 'summary') return 'Samenvatting';
-    const action = this.run()?.action ?? this.desk.result()?.action;
+    const action = this.run()?.action ?? this.desk.result()?.action ?? this.desk.asked();
     return action && action in TITLES ? TITLES[action as keyof typeof TITLES] : 'Claude';
   });
   readonly versions = computed(() => this.desk.result()?.versions.length ?? 0);
@@ -406,7 +406,7 @@ export class ClaudePanel {
     const result = this.desk.result();
     this.desk.fault.set(null);
     if (view === 'summary' || (view === 'result' && result)) this.desk.again();
-    else if (view === 'result') this.desk.act(this.run()?.action ?? 'REPLY');
+    else if (view === 'result') { const asked = this.desk.asked(); this.desk.act(asked && asked !== 'SUMMARY' && asked !== 'PLAN' ? asked : 'REPLY'); }
   }
 
   async copy(): Promise<void> {

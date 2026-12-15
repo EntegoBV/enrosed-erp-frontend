@@ -61,7 +61,7 @@ export interface MailSheetOptions {
   width?: number;
   /**
    * The mode and width for the pose of the moment, when they depend on it: asked again after every turn or fold (the
-   * open Duo's centred Claude card, the folded Duo's popover). Without it `mode` and `width` hold in every pose.
+   * folded Duo's popover). Without it `mode` and `width` hold in every pose.
    */
   pick?: () => { mode: MailSheetMode; width?: number };
 }

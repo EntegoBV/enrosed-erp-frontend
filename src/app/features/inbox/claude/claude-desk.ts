@@ -183,6 +183,8 @@ export class ClaudeDesk {
   readonly tall = signal(false);
   readonly run = signal<Run | null>(null);
   readonly fault = signal<ClaudeFault | null>(null);
+  /** The last action asked: the head of a fault without a result. */
+  readonly asked = signal<ClaudeAction | null>(null);
   /** "Wat moet erin?" */
   readonly notes = signal('');
   /** The choice line is folded open. */
@@ -505,6 +507,7 @@ export class ClaudeDesk {
     this.wishOpen.set(false);
     const generation = ++this.generation;
     this.abort = new AbortController();
+    this.asked.set(action);
     const label = action === 'TRANSLATE' ? 'Claude vertaalt…' : action === 'SUMMARY' ? 'Claude leest mee…' : 'Claude schrijft…';
     this.run.set({ label, action, text: '', slow: false });
     clearTimeout(this.slowTimer);
