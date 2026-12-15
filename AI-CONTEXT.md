@@ -8184,6 +8184,40 @@ search) are part 2: the ERP's proposal chip stays and stands first in the row as
 - `ChatApi.stream` is public with an AbortSignal and reads `dutch` from the done line. `CrmNoteSheet.startBody`.
 - Budgets (production, not served): initial 997.70 kB (997.69 before); the mail shell's closure 146,447 -> 146,068
   bytes; the panel chunk 42 kB; claude-panel.scss warns at 17.5 of 16 kB (error at 24).
+
+### Part 2: steps, cards, Offerte maken, agenda, search (2026-12-15, stream fe-ai part 2)
+Base: ai-ontwerp 5.3, 5.8, 5.9, 8 (B4, B5/C2, B6). Merged `snel-erp` and `snel-mail` first (EIGEN-BLIK 12; `billOld` is
+snel-mail's: the number only from the server's `olderThan30`).
+- **`claude/mail-step.ts`**: `stepOf(mail, cue, newest)` = at most one step in the order bill, TICA, price, container.
+  With `asksPrice` non-null (C2 present) the server decides bill and price; else `data/mail-suggestion.ts` (now only a
+  reader: kind, label, number, amount; `reason`/`taskTitle`, `openMailTask`, `suggestedSale` gone). TICA and "Bij dossier
+  bewaren" (newest mail, container papers with a PDF) stay local rules. A bill's pill shows its state
+  (`billState`: Betaald, "Op de bank 12 dec", Geboekt, Afgehandeld) else "Factuur boeken". `ChatMessage.bill/asksPrice`.
+- **Rows**: `InboxChat.claudeRows` (Map per mail): the newest mail of theirs gets step + pills (two at most) + sparkle;
+  older mails only their step; without AI the step alone. `ClaudeRow.step` (soft accent ground, id 'step').
+  `takeStep`: quote -> `/sales?nieuw=tekst&mail=<id>`; bill/tica/dossier -> `ClaudeDesk.card()` (the bill's mail with
+  the PDF, a reminder without one takes the invoice's mail).
+- **Cards** (`claude/claude-cards.ts`, in the panel's chunk): `ClaudeBill` (sender · day, amount, PDF(s), state, one
+  filled button Boeken or Bekijken, Afgehandeld = `POST /bills/done` with `categories`; without C2 one invoice-finder
+  lookup by the read number), `ClaudeDossier` (PDF, order, kind, "Bewaren bij PO-…"; never written twice), TICA =
+  `MailTicaReview`. View 'card' in ClaudeDesk; `usable()` = AI or a card, so cards stand without a key (seat, drawer).
+  Closing a card returns the panel to its actions.
+- **B6 in the ERP**: `FinanceState` reads `?factuur=<attachmentId>` (`InboxApi.attachmentFile`: name from
+  Content-Disposition, PDF check, same user) and hands it to `InvoiceReadingState` like a drop; the canonical address
+  drops the id. `QuoteFromText.mail` (from `SalesList` `?nieuw=tekst&mail=<id>`): `/chat/bodies` + `/threads/{id}/chat`,
+  a customer's chat fills Klant, reading starts at once. `finance/mail-invoice.ts`, `chat/chat-suggestion.ts`,
+  `data/mail-erp-review.ts` and the `.mb-proposal` chip are gone.
+- **Agenda** (`agenda/mail-agenda.*`): Inplannen from a mail opens the normal form and `fill()`s it (PLAN) with
+  "Ingevuld door Claude"; the header sparkle ("Inplannen") gives one field "Wat wil je inplannen?" (Enter fills).
+  Dagplan: one tap, BRIEF result in the sheet, foot Opnieuw / Kopiëren. "Plannen met AI", "AI-dagplan", "Voorstel
+  bekijken/invullen" and the AI sentence are gone.
+- **Search**: one sparkle: the field's is gone; `app-mail-search-panel part="ask"` is the last row "Zoek met Claude"
+  (3+ words, `ai-search-query-only`); nothing found: the empty list's filled button "Zoek met Claude".
+- Calm: the category chip is left out while Betalingen/Verkoopkansen shows it pressed; a row's tag equal to the chosen
+  category is left out.
+- Budgets (production, not served; JS closure of the chunk minus the initial set, before -> after): initial 997.77 kB
+  (unchanged); mail shell 766,042 -> 761,402; panel 99,090 -> 163,262 (cards, TICA review, finder); agenda 148,779 ->
+  150,637. claude-panel.scss 18.5 kB (warning 16, error 24).
 ### Review fixes (2026-12-15, stream fe-erp)
 - `ErpLists.gen()/current()` read `InFlight.wrote` and `Auth.workspaceSession` **untracked**: a caller inside an effect
   (the phone sales document's load) was rerun by every staff write and reloaded the whole document twice. `SalesView.load`
