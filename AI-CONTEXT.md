@@ -7438,26 +7438,29 @@ never `scrollTop` arithmetic, no timers, no `wheel`/`touchmove` listeners. The t
 `chat/thread-model.ts` (pure): bubbles from the server's clean fields (`ownText`, `chain`, `subjectLine`,
 `inReplyToId`; round-8 fallbacks), runs with one tail, earlier-mail bubbles, jump lines, ERP capsules, notes, tasks,
 the unread marker, and pending sends (`MailOutbox.pending`, keyed `c<clientId>` so the waiting bubble becomes the
-stored mail). A bubble (theirs, ours, a waiting send, a Dutch reading) draws the greeting that is the whole first line
-and the sign-off at the end in its muted ink (muted on white 5.28 : 1, metaOurs on ours 4.82 : 1), the greeting tight
-above the words and a closing with a short name on one line ("Groeten, Griet"): `bubbleParagraphs` marks them as
-`soft` parts (`.mb__soft`) with the detectors in `mail-words.ts`, which the list shares (`greetingEnd`, `signOffAt` for
-its one-line previews; `mailParts`, `joinedSignOff` for bubbles). In a bubble the sign-off is whole lines at the end: a
+stored mail). A bubble (theirs, ours, a waiting send, a Dutch reading) draws its text exactly as it left or arrived,
+line for line (enters round 2026-12-15, replacing "a closing with a short name on one line"): the same line breaks, the
+blank lines (a run as one, as the sent html shows it), the closing as written; nothing joined, no comma added. OUR mail
+also shows the whole signature it carried under the words (`signatureText`, else one of our mailbox signatures found at
+the end of the words), after the gap it left with (a blank line, as InboxService.textBody/htmlBody compose it); a send on
+its way (`asSent(body)` + `ThreadInput.signatureOf(entry)`, the mailbox's signature) draws the same. THEIR separated
+signature block still folds away (splitClosing, "Handtekening tonen") and earlier mails stay their own bubbles.
+`bubbleParagraphs(text, names, signature, gap)` marks the sign-off at the end (and our signature) as `soft` parts
+(`.mb__soft`, also on a link there) with the detectors in `mail-words.ts`, which the list shares (`greetingEnd`,
+`signOffAt` for its one-line previews; `mailParts` for bubbles); the mark is for the clamp only, all words keep the same
+ink. In a bubble the sign-off is whole lines at the end: a
 closing line, or a closing with the name on its line, with at most three name lines and two address or phone lines
 under it, or the writer's own name alone on the last line(s); else the list's closing or own name after the last
 sentence of the last line. What follows a closing must be a name (up to four capitalised words or particles, or the
 writer's name as the server knows it): "Groeten, Griet. Bel je me?", "Groeten doorgegeven aan Berat.", a PS under the
-name and "Bloemen zijn beschadigd." from "Bloemen De Smet" stay the writer's words, in ink. Thanks ("Thanks",
+name and "Bloemen zijn beschadigd." from "Bloemen De Smet" stay the writer's words. Thanks ("Thanks",
 "Bedankt", "Merci d'avance", "Teşekkürler") close a mail only with the writer's own name after them or a name line under
 them ("Teşekkürler Emre Bey." thanks the reader). "Dag", "Beste", "Liebe", "Lieber" greet only someone ("Dag 3 van de
 beurs!" and "Beste prijs tot nu toe!" are words). A one-line preview also ends at a capitalised closing with a name
-after any word (its line breaks are gone). Our mailbox signature (`store.mailboxes()[].signature`, one line each) under
-our own words is soft; an answer of files whose only text is that signature shows no words. The joined name is a
-`keep` part (`.mb__keep`, `white-space: nowrap`): the text keeps plain spaces for copy and search, and a name too wide
-for the line moves whole under the closing. A greeting that runs on into a sentence on its line, and a mail of nothing
-but greeting and closing, stay as written; Kopiëren, the labels and the reader keep the text as written. The clamp
-counts the lines as drawn; "Lees meer" only when words of the writer pass it: when nothing but the muted sign-off
-would be hidden the bubble is drawn whole (`InboxChat.whole`, `.mb.is-whole`, measured with the clamp on). The reply
+after any word (its line breaks are gone). An answer of files whose only text is our signature shows no words.
+Kopiëren, the labels and the reader keep the text as written. The clamp
+counts the lines as drawn; "Lees meer" only when words of the writer pass it: when nothing but the marked sign-off or
+signature (over one or more paragraphs; `onlySignOffBeyond`) would be hidden the bubble is drawn whole (`InboxChat.whole`, `.mb.is-whole`, measured with the clamp on). The reply
 strip quotes the answered mail's first sentence after its greeting; a send on its way reads without greeting and
 sign-off in its list row too; a search hit's line keeps a greeting, sign-off, quote or signature that holds the
 searched word.
@@ -7608,8 +7611,9 @@ closes.
 
 ### Three lines (point 2)
 
-- Card (`card: 'rich' | 'notice'`): `.mb__card-line` is a 3-line clamp of `cardWords(item)` (notice: summary first;
-  rich: `item.text` flattened, ≤ 400 characters, no sentence cut). The clamp is measured with the bubbles' clamps
+- Card (`card: 'rich' | 'notice'`): `.mb__card-line` is a 4-line clamp of `cardWords(item)` (notice: summary first;
+  rich: `item.text` with its own line breaks, a blank line as one break, `white-space: pre-line`, ≤ 400 characters,
+  no sentence cut; a shell shows its preview until the body is read, then the own text). The clamp is measured with the bubbles' clamps
   (`measure()` now also reads `.mb__card-line`); a cut card shows "Lees meer" (`.mb__card-more`). The whole card opens
   the reader as before.
 - List: the row's measures live in list.scss (`--em-sz-row` also sizes Relaties' rows and the kit's `.mu-row`):
@@ -7639,14 +7643,11 @@ closes.
 
 ### Our own words (point 5)
 
-- `bubbleParagraphs(text, names, own, closing)`: for OUR mail `closing` is passed (null included). The mailbox
-  signature under the words is no longer drawn; `closingOf(signature)` (mail-words.ts: the closing line and at most two
-  name lines, never an address/phone/company line) ends the bubble when the words have no sign-off of their own.
-  Stored mail: from `signatureText`, else from the signature found under the words. Waiting bubble:
-  `ThreadInput.signatureOf(entry)` = the chosen mailbox's signature (the client always sends signature FULL by
-  default): mailbox from `input.mailboxId`, the sender's mailbox, or the conversation's.
-- The greeting/closing parts stay marked `soft` (the clamp's `whole()` rule reads `.mb__soft`); bubble.scss mutes them
-  only in `.mb--theirs`. Ours read in ink rgb(26,22,20).
+- Replaced by the enters round (2026-12-15): our mail is drawn exactly as it left, the whole signature included
+  (`closingOf`/`joinedSignOff` and the `keep` part are gone). Waiting bubble: `ThreadInput.signatureOf(entry)` = the
+  chosen mailbox's signature (the client always sends signature FULL by default): mailbox from `input.mailboxId`, the
+  conversation's (its mails' `mailboxId`), or the one the sender address belongs to. A send on its way is watched and
+  measured for the clamp like a stored mail (`.mb.is-pending[data-k]`).
 - list-model `ownWords(..., { ours: true })` keeps greeting and sign-off (only our signature block goes) for rows whose
   newest mail is ours and for a waiting send. The server's own OUT preview rule (be lane) makes old rows say the same.
 

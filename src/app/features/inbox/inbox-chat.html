@@ -296,11 +296,11 @@
                     @if (item.paragraphs.length) {
                       <!-- The clamp recognises the sign-off by this marker. All words use the bubble's normal text style. -->
                       <div class="mb__text">@for (para of item.paragraphs; track $index; let last = $last) {<p>@for (part of para; track $index) {@if (part.url) {<a
-                        [href]="part.url" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft" [class.mb__keep]="part.keep">{{
+                        [href]="part.url" [class.mb__soft]="part.soft" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft">{{
                         part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>}</div>
                     }
                     @if (more) {
-                      <p class="mb__line"><button class="mb__more" type="button" (click)="readMore(mail!, $any($event.currentTarget))">Lees meer</button>@if (tail === 'more') {<span
+                      <p class="mb__line"><button class="mb__more" type="button" (click)="mail ? readMore(mail, $any($event.currentTarget)) : open1(item.key, $any($event.currentTarget))">Lees meer</button>@if (tail === 'more') {<span
                         class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
                     }
                     @if (mail?.signature; as signature) {

@@ -1,7 +1,7 @@
 /*
  * A mail's own words, read the same way everywhere (round 9): the greeting before them and the sign-off after them.
  * Incoming list previews omit these parts (list/list-model.ts). Our own mail keeps them in the list.
- * Bubbles keep them in the normal text colour and use the sign-off marker for the "Lees meer" cutoff.
+ * Bubbles draw them as written, in the normal ink; the sign-off is marked for the "Lees meer" cutoff.
  * One set of detectors for both, in the languages they know: Dutch, English, French, German, Spanish, Italian,
  * Portuguese, Turkish, Polish, Greek and Chinese. Pure: no Angular, no DOM. Lives in the /mail page's lazy chunk.
  */
@@ -176,14 +176,10 @@ function signOffLines(text: string, names: Names): number[] {
   return found.reverse();
 }
 
-/** A bubble's text in its three parts: the greeting line, the writer's words, the sign-off (with the space before it). */
+/** A bubble's text in its parts: the writer's words and the sign-off after them. */
 export interface MailParts {
-  /** The greeting that is the whole first line ("Dag Emre,"); '' when there is none. */
-  greeting: string;
-  /** The words between them, without blank lines at either end. */
+  /** The words after the greeting and before the sign-off, without blank lines at either end. */
   words: string;
-  /** What stood between the words and the sign-off: '\n\n' (a paragraph), '\n' (a line) or ' ' (the same line); '' without a sign-off. */
-  gap: string;
   /** The sign-off as written ("Groeten,\nGriet"); '' when there is none. */
   signOff: string;
 }
@@ -221,48 +217,7 @@ export function mailParts(text: string, names: Names): MailParts | null {
   }
   const words = text.slice(start, end).trim();
   if (!WORDS.test(words) || onlySignOff(words, names)) return null;
-  const tail = text.slice(end);
-  const signOff = tail.trim();
+  const signOff = text.slice(end).trim();
   if (!greeting && !signOff) return null;
-  const space = tail.slice(0, tail.length - tail.trimStart().length);
-  const gap = !signOff ? '' : /\n[ \t]*\n/.test(space) ? '\n\n' : space.includes('\n') ? '\n' : ' ';
-  return { greeting, words, gap, signOff };
-}
-
-/**
- * The closing a signature starts with (UX round, point 5: our own words stay): "Met vriendelijke groet,\nEmre\nEnrosed
- * \nwww.enrosed.com" gives "Met vriendelijke groet,\nEmre\nEnrosed". The closing line and at most two name lines under
- * it (three lines in all); an address, a telephone or any other line ends it (the company block is never shown). Null
- * when the signature does not start with a closing (thanks count only with a name on their line).
- */
-export function closingOf(signature: string | null | undefined): string | null {
-  const lines = (signature ?? '').replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
-  const head = lines[0] ? CLOSING_LINE.exec(lines[0]) : null;
-  if (!head || !(head[1] || head[2].trim()) || (head[2].trim() && !nameOnly(head[2], [], 4))) return null;
-  const kept = [lines[0]];
-  for (const line of lines.slice(1)) {
-    if (kept.length >= 3 || CONTACT.test(line) || !nameOnly(line, [], 4)) break;
-    kept.push(line);
-  }
-  return kept.join('\n');
-}
-
-/** A closing alone on its line ("Groeten,", "Viele Grüße", "Thanks,"): a short name under it joins its line. */
-const CLOSING_ALONE = new RegExp(`^${CLOSING_AT}$`, 'iu');
-
-/**
- * The sign-off as a bubble draws it: a closing alone with a short name under it joins one line ("Groeten,\nGriet" →
- * "Groeten, Griet"; a closing without a mark gets a comma: "Viele Grüße, Katrin Schmidt"), the lines under them stay;
- * anything else keeps its lines, without blank ones. `name` is where the joined name stands: the bubble keeps it whole
- * on one line (CSS, so the text keeps plain spaces for copy and search), and where the line is too wide the whole name
- * goes under the closing ("Met vriendelijke groet," over "Esmeralda Frieling").
- */
-export function joinedSignOff(signOff: string): { text: string; name: readonly [number, number] | null } {
-  const lines = signOff.split('\n').map((line) => line.trim()).filter(Boolean);
-  const name = lines[1] ?? '';
-  if (lines.length > 1 && CLOSING_ALONE.test(lines[0]) && name.length <= 30 && name.split(/\s+/).length <= 3 && !CONTACT.test(name)) {
-    const head = `${lines[0]}${/[,.!！，。]$/u.test(lines[0]) ? ' ' : ', '}`;
-    return { text: [head + name, ...lines.slice(2)].join('\n'), name: [head.length, head.length + name.length] };
-  }
-  return { text: lines.join('\n'), name: null };
+  return { words, signOff };
 }

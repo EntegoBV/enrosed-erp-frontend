@@ -350,9 +350,23 @@ export class InboxChat {
       firstUnread: this.firstUnread(), unreadCount: this.unreadCount(), older: !!this.olderCursor() && !only, notice: this.reading(),
       me: this.auth.user()?.displayName ?? null, ours: this.ours(), sentKeys: this.sentKeys(),
       dutch: (mail) => this.dutchView(mail).text, nameOf: (key) => this.store.nameOf(key), thread: only?.id ?? null,
-      pictured: (file) => this.media.pictured(file), signatures: this.signatures(),
+      pictured: (file) => this.media.pictured(file), signatures: this.signatures(), signatureOf: (entry) => this.signatureOf(entry),
     });
   });
+  /**
+   * The signature a send on its way will carry (the server signs FULL by default with its mailbox's signature): the
+   * mailbox asked for, else the one the sender address belongs to, else the conversation's.
+   */
+  private signatureOf(entry: OutboxEntry): string | null {
+    const boxes = this.store.mailboxes() ?? [];
+    const input = entry.input;
+    const from = input.from?.toLowerCase() ?? null;
+    const thread = input.threadId ?? null;
+    const boxId = input.mailboxId ?? (thread !== null ? this.mails().find((mail) => mail.threadId === thread)?.mailboxId : undefined);
+    const box = (boxId !== undefined ? boxes.find((each) => each.id === boxId) : undefined)
+      ?? (from ? boxes.find((each) => each.email.toLowerCase() === from || each.sendAs?.some((as) => as.email.toLowerCase() === from)) : undefined);
+    return box?.signature ?? null;
+  }
   /** Our mailboxes' signatures, each on one line (as the list reads them): used to recognise the closing. */
   private readonly signatures = computed(() => [...new Set((this.store.mailboxes() ?? [])
     .map((box) => (box.signature ?? '').replace(/\s+/g, ' ').trim()).filter((text) => text.length >= 8))], { equal: (a, b) => a.join('|') === b.join('|') });
@@ -1006,15 +1020,15 @@ export class InboxChat {
   }
 
   /**
-   * Watches what is drawn: the bubbles near the view (bodies, pictures, clamps), the earlier mails (their clamp) and the
-   * line that asks for older mails.
+   * Watches what is drawn: the bubbles near the view (bodies, pictures, clamps), a send on its way and the earlier mails
+   * (their clamp) and the line that asks for older mails.
    */
   private watch(): void {
     if (this.destroyed) return;
     if (!this.near && typeof IntersectionObserver !== 'undefined') {
       this.near = new IntersectionObserver((entries) => this.sighted(entries), { root: this.boxRef().nativeElement, rootMargin: NEAR_MARGIN });
     }
-    for (const element of Array.from(this.threadRef().nativeElement.querySelectorAll<HTMLElement>('[data-mail], .mb--earlier[data-k], .mt-older'))) {
+    for (const element of Array.from(this.threadRef().nativeElement.querySelectorAll<HTMLElement>('[data-mail], .mb.is-pending[data-k], .mb--earlier[data-k], .mt-older'))) {
       if (this.watched.has(element)) continue;
       this.watched.add(element);
       if (this.near) {
@@ -2853,14 +2867,16 @@ export class InboxChat {
   });
 
   /**
-   * A card's words (UX round, point 2): a Meldingen card its one-line reading first; a laid-out mail its own words, on
-   * one line and about 400 characters (the card shows three lines of them, then "Lees meer"), never cut at a sentence.
+   * A card's words (UX round, point 2): a Meldingen card its one-line reading first; a laid-out mail its own words with
+   * its own line breaks (blank lines as one break), about 400 characters (the card shows four lines, then "Lees meer").
+   * A shell's words are its preview; the own text takes over once the body is read.
    */
   cardWords(item: MailItem): string {
-    const flat = (item.signature ? item.text.replace(item.signature,"") : item.text).replace(/\s+/g, ' ').trim();
+    const words = (item.signature ? item.text.replace(item.signature, '') : item.text)
+      .replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
     if (item.card === 'notice' && item.mail.summary) return item.mail.summary;
-    if (!flat) return item.mail.summary ?? '';
-    return flat.length > CARD_CHARS ? `${flat.slice(0, CARD_CHARS).replace(/\s+\S*$/, '')}…` : flat;
+    if (!words) return item.mail.summary ?? '';
+    return words.length > CARD_CHARS ? `${words.slice(0, CARD_CHARS).replace(/\s+\S*$/, '')}…` : words;
   }
 }
 
@@ -2874,11 +2890,13 @@ const REMIND_DAYS: readonly { id: string; label: string; days: number }[] = [
  * Then the bubble is drawn whole, so "Lees meer" never opens only "Groeten, Griet" nor cuts the last real line.
  */
 function onlySignOffBeyond(text: HTMLElement): boolean {
-  /* The sign-off: the marked parts that end the last paragraph (the time's space and a link of the sign-off aside). */
+  /* The sign-off: the marked parts that end the text, over its last paragraphs (a signature with blank lines); the time's space aside. */
   let signOff: Element | null = null;
-  for (let node = text.lastElementChild?.lastChild ?? null; node; node = node.previousSibling) {
-    if (node instanceof Element && node.classList.contains('mb__soft')) signOff = node;
-    else if (!(node instanceof Element && (node.classList.contains('mb__space') || node.tagName === 'A')) && node.nodeType !== Node.COMMENT_NODE && node.textContent?.trim()) break;
+  outer: for (let para = text.lastElementChild; para; para = para.previousElementSibling) {
+    for (let node = para.lastChild; node; node = node.previousSibling) {
+      if (node instanceof Element && node.classList.contains('mb__soft')) signOff = node;
+      else if (!(node instanceof Element && node.classList.contains('mb__space')) && node.nodeType !== Node.COMMENT_NODE && node.textContent?.trim()) break outer;
+    }
   }
   if (!signOff) return false;
   const words = document.createRange();
