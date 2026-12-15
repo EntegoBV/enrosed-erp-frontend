@@ -8098,3 +8098,48 @@ Everything new waits for the capability word `categories`; without it the old cl
 - Scroll paging everywhere; "Meer laden" only after a failed page (`moreFailed`). `inbox-chat.ts` opens from the cache also
   with `m` when the kept page holds that mail.
 - Not done here (other stream's file): `Auth.recheckSession` should also call `forgetMailPreviews()` (web-cache 2.6).
+
+## Turning at one place, AI faults F3-F9, desk overview (2026-12-15, `work/mail-snel`, stream fe-duo)
+
+Base: `notes/duo-web.md` D1-D7, `notes/ai-ontwerp.md` F3, F4, F5, F8, F9, `notes/EIGEN-BLIK.md` 1, 4, 5, 6. Proof:
+`notes/duo-web-probe/defects.mjs` + `ai-faults.mjs`, before/after in both engines, report `notes/resultaat-fe-duo.md`.
+
+- **One cause**: work done in the resize event saw the old pose marks (DuoCanvas and the rail write them a frame later and
+  again at 300 ms). Now:
+  - `turned` (core/platform/duo-canvas.ts, a signal) ticks after a width change once the marks stand (second frame and
+    320 ms). Written by `core/platform/turn-anchor.ts` (`installTurnAnchor`, its own chunk, imported by app.ts after the
+    canvas and the rail; the initial bundle is at 997.6 kB of 1 MB). A keyboard (height only) is no turn.
+  - Rows marked `data-turn-anchor="<key>"` (mail chat rows and bill rows, Verkoop/Inkoop rows phone and desk, Producten
+    rows and series heads) are noted while their list scrolls; after a width change the same row is put back in whatever
+    scrolls it now (the window or the open Duo's pane), keeping the share of the row above in sight, at 2 frames, 150,
+    320, 480 ms and on any size change of the row, until a pointer, wheel, touch or key. `data-turn-top` marks a sticky
+    bar rows pass under (the mail list's chips); the scroller's padding-top counts as head. chat-list keeps its own
+    anchor only for opening/closing a chat in place.
+  - MailOverlay: `MailSheetOptions.pick?()` gives mode and width for the pose of the moment (Claude: the open Duo's
+    600 card; the bar's details and "In het Nederlands": `sheetMode()`); on `turned` every open sheet is reshaped and
+    placed again; a sheet that grows or shrinks is placed again (popover above its anchor). Placing lives in
+    `ui/mail-sheet-place.ts` (`SheetPlacer`, own chunk read 1.5 s after the layer stands or with the first sheet: the
+    mail shell is at its budget, +270 bytes now). The focus moves only at the first placing.
+  - Menus: the focus goes back to the menu's button also when the tap gave it none (WebKit); when a turn removed or hid
+    it, `focusTwin` (same chunk) focuses the visible control with the same name, the one with the same aria-haspopup first.
+  - Writer sheet (folded Duo): no resize listener any more. chat-composer's effect on `layout.state()` + `turned`: a
+    folded turn keeps the sheet, an unfold makes the bar inline with focus and selection kept (`unsheet()`), a fold
+    while the field has the focus makes the sheet. `closeSheet()` is only his own close.
+  - MailViewport: the resting height per width (a map); a width first seen while writing takes its first height, in the
+    home-screen app the screen's side for that orientation (a turn with the keyboard up). In a Safari tab that case
+    stays without `is-kb` (no way to know the resting height).
+  - D7: `_fold-sheets.scss` compact `.overlay > .sheet { margin-bottom: 0 }` (studio.scss's desk-actions margin doubled
+    the inset).
+- **AI faults** (the Claude window itself is the next stream's): F3 the error scrolls the sheet to its foot
+  (`claude-sheet.ts` `focus(selector, end)`) and the popover is placed again when it grows; F4 Vertalen of his own text
+  sets `kind: 'translated'` with his Dutch (sent as `dutch`), the line reads "Vertaald naar Engels · je tekst"; F5
+  `ComposerAside.given` = what Claude put in the field, "in het Nederlands" only while the field still says that; F8
+  "Mijn tekst" has a fixed foot (sticky `.buttons`); F9 Agenda uses `app-date-field` and `app-time-field`.
+- **Desk overview** (EIGEN-BLIK 1): Betalingen beside the list shows every open bill oldest first with its days open
+  (Afzender, Factuur, Bedrag right-aligned and never cut, Open "N dagen"); all pages are read while it is in view, so it
+  holds as many rows as the tab counts. Afgehandeld: newest first with the date. Other categories with `categories`: the
+  server's rows as they are; paging by scrolling (`#deskEnd`), "Meer laden" only after a failed page.
+- **"Ouder dan 30 dagen afhandelen"** (EIGEN-BLIK 6): the figure is `olderThan30` of the open bills page when the server
+  sends it (`InboxPage.billOld`, CONTRACT-MAIL "Claude"); an older server: every page, counted here as before.
+- EIGEN-BLIK 4 and 5: see the report (logout and another user on the same page loaded the list in 6 of 6 runs here;
+  `forgetMailPreviews` already deletes `enrosed-mail-lists-v1`, `MailListMemory` empties on another user).
