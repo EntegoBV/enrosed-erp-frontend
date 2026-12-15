@@ -1,7 +1,9 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AnalyticsApi } from '../../core/api/analytics-api';
 import type { WebsiteAnalyticsReport } from '../../core/api/analytics-api';
+import { Auth } from '../../core/api/auth';
 import { CatalogApi } from '../../core/api/catalog-api';
+import { ErpLists } from '../../core/api/erp-lists';
 import { messageOf } from '../../core/api/errors';
 import { FinanceApi } from '../../core/api/finance-api';
 import type {
@@ -9,7 +11,6 @@ import type {
 } from '../../core/api/models';
 import { PlannerApi, PlannerStore } from '../../core/api/planner-api';
 import type { PlannerItem } from '../../core/api/planner-api';
-import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { TicaApi } from '../../core/api/tica-api';
 import type { TicaAnalyticsDay } from '../../core/api/tica-api';
@@ -91,7 +92,7 @@ function whenIdle(run: () => void): () => void {
 
 @Injectable({ providedIn: 'root' })
 export class HomeData {
-  private readonly salesApi = inject(SalesApi);
+  private readonly lists = inject(ErpLists);
   private readonly finance = inject(FinanceApi);
   private readonly sourcing = inject(SourcingApi);
   private readonly catalog = inject(CatalogApi);
@@ -164,6 +165,8 @@ export class HomeData {
   private readonly catalogAnswered = signal(false);
   private readonly bellAnswered = signal(false);
   private busy = false;
+  /** Moves on logout and on another user: a load from before lands nowhere. */
+  private epoch = 0;
   /** Home routes on screen (enterHome): the forecast and the advance schedules follow CashData only while one is. */
   private readonly active = signal(0);
   /** The CashData round the partner financings answered in: the advance schedules load with those, never with an older visit's. */
@@ -374,6 +377,13 @@ export class HomeData {
   })));
 
   constructor() {
+    /* Logout or another user: nothing of the last one stays in memory. */
+    const auth = inject(Auth);
+    let session = auth.workspaceSession();
+    effect(() => {
+      const now = auth.workspaceSession();
+      if (now !== session) { session = now; untracked(() => this.forget()); }
+    });
     /*
      * The forecast at idle, after first paint; a newer input cancels the pending build. Only while a home
      * route is on screen (Analyses changing CashData does not rebuild it in the background), and not again
@@ -470,19 +480,20 @@ export class HomeData {
   private async fetchPage(only?: ReadonlySet<HomeFetchKey>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
+    const epoch = this.epoch;
     const first = !this.loadedOnce();
     const want = (key: HomeFetchKey): boolean => first || !only || only.has(key);
     /* A good answer is stamped; a failed one loses its stamp, so the next return fetches it again (never fresh). */
-    const stamp = (key: HomeFetchKey, ok = true): void => noteAnswer(this.fetchedAt, key, ok, Date.now());
+    const stamp = (key: HomeFetchKey, ok = true): void => { if (epoch === this.epoch) noteAnswer(this.fetchedAt, key, ok, Date.now()); };
     this.refreshing.set(true);
     if (first) this.loading.set(true);
     this.dismissed.set(readDismissed());
     const batch: (() => void)[] = [];
-    const land = (apply: () => void): void => { if (first) apply(); else batch.push(apply); };
+    const land = (apply: () => void): void => { if (epoch !== this.epoch) return; if (first) apply(); else batch.push(apply); };
     const taskWait = new Set<string>([...TASK_SOURCES, 'planner', 'bell']);
     const inputWait = new Set<string>(FORECAST_INPUTS);
     const answered = (key: string): void => {
-      if (!first) return;
+      if (!first || epoch !== this.epoch) return;
       if (taskWait.delete(key) && taskWait.size === 0) this.endFirstLoad();
       if (inputWait.delete(key) && inputWait.size === 0) this.inputsAnswered.set(true);
     };
@@ -494,7 +505,7 @@ export class HomeData {
       const products = want('voorraad') ? this.catalog.products() : null;
       const families = want('websiteproducten') ? this.catalog.productFamilies() : null;
       await Promise.all([
-        track('verkoop', () => this.salesApi.orders(), (value) => this.salesOrders.set(value)),
+        track('verkoop', () => this.lists.fresh('salesOrders'), (value) => this.salesOrders.set(value)),
         /* TICA with the sales and the locations with the products: they follow those calls' age, each with its own state. */
         want('verkoop') ? this.tica.analytics().then(
           (days) => land(() => { this.ticaDays.set(days); this.ticaState.set('ready'); }),
@@ -511,12 +522,12 @@ export class HomeData {
         track('leveranciers', () => this.sourcing.suppliers(), (value) => this.suppliers.set(value)),
         track('websitebezoek', () => this.analytics.websiteReport(7), (value) => this.website.set(value)),
         track('kosten', () => this.finance.costs(), (value) => this.costs.set(value)),
-        track('inkomende betalingen', () => this.salesApi.incomingPayments(), (value) => this.incomingPayments.set(value)),
+        track('inkomende betalingen', () => this.lists.fresh('incomingPayments'), (value) => this.incomingPayments.set(value)),
         track('partnerfinanciering', () => this.sourcing.partnerFinancings(), (value) => {
           this.partnerSummaries.set(value);
           this.partnersRound.set(this.cashData.generation());
         }),
-        track('klanten', () => this.salesApi.customers(), (value) => this.customers.set(value)),
+        track('klanten', () => this.lists.fresh('customers'), (value) => this.customers.set(value)),
         track('websiteproducten', () => families!, (value) => this.catalogAttention.set(value
           .filter((family) => family.active && family.publicationIssues.length > 0).length)),
         /*
@@ -535,8 +546,9 @@ export class HomeData {
       /* The planner and the bell keep their own error (they never reject): a failed one loses its stamp too. */
       if (want('planner') && this.planner.error()) stamp('planner', false);
       if (want('bell') && this.work.error()) stamp('bell', false);
-      for (const apply of batch) apply();
+      if (epoch === this.epoch) for (const apply of batch) apply();
     } finally {
+      if (epoch !== this.epoch) return;
       if (first) {
         this.inputsAnswered.set(true);
         this.catalogAnswered.set(true);
@@ -547,6 +559,35 @@ export class HomeData {
       this.refreshing.set(false);
       this.busy = false;
     }
+  }
+
+  /** Back to a first visit: every figure of the last session goes. */
+  private forget(): void {
+    this.epoch++;
+    this.busy = false;
+    for (const key of Object.keys(this.fetchedAt) as HomeFetchKey[]) delete this.fetchedAt[key];
+    for (const rows of [this.salesOrders, this.purchases, this.products, this.suppliers, this.costs, this.incomingPayments,
+      this.partnerSummaries, this.customers, this.ticaDays] as const) (rows as { set(value: never[]): void }).set([]);
+    this.website.set(null);
+    this.catalogAttention.set(0);
+    this.ticaState.set('loading');
+    this.stockLevels.set(undefined);
+    this.levelsFailed.set(false);
+    this.states.set(Object.fromEntries(PAGE_SOURCES.map((source) => [source, 'loading'])) as Record<HomeSource, SourceState>);
+    this.loading.set(true);
+    this.refreshing.set(false);
+    this.loadedAt.set(null);
+    this.loadedOnce.set(false);
+    this.inputsAnswered.set(false);
+    this.revealCap.set(false);
+    this.catalogAnswered.set(false);
+    this.bellAnswered.set(false);
+    this.partnersRound.set(0);
+    this.schedulesDone.set(0);
+    this.schedulesTimedOut.set(0);
+    this.forecast.set(null);
+    this.forecastVat.set([]);
+    this.forecastMs.set(null);
   }
 
   private setState(source: HomeSource, state: SourceState): void {

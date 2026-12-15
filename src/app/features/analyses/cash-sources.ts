@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Auth } from '../../core/api/auth';
 import { BankingApi } from '../../core/api/banking-api';
 import type { BankAccount, BankStatementLine } from '../../core/api/banking-api';
 import { CashForecastApi } from '../../core/api/cash-forecast-api';
@@ -123,6 +124,46 @@ export class CashData {
   private readonly bankLoaded = signal(false);
   private schedulesRound = -1;
   private readonly failed = signal<Record<string, true>>({});
+  /** Moves on logout and on another user: a round from before lands nowhere. */
+  private epoch = 0;
+
+  constructor() {
+    /* Logout or another user: the bank figures of the last one leave memory. */
+    const auth = inject(Auth);
+    let session = auth.workspaceSession();
+    effect(() => {
+      const now = auth.workspaceSession();
+      if (now !== session) { session = now; untracked(() => this.forget()); }
+    });
+  }
+
+  private forget(): void {
+    this.epoch++;
+    this.schedulesRound = -1;
+    this.schedulesFor.set(-1);
+    this.state.set('idle');
+    this.refreshing.set(false);
+    this.bankMissing.set(false);
+    this.warnings.set([]);
+    this.loadedAt.set(null);
+    this.loadedFor.set(null);
+    this.ticaSettlements.set([]);
+    this.ticaSales.set([]);
+    this.bankAccounts.set([]);
+    this.balances.set([]);
+    this.statements.set([]);
+    this.statementsFrom.set(null);
+    this.recurring.set([]);
+    this.purchasePayments.set([]);
+    this.advanceSchedules.set([]);
+    this.company.set(null);
+    this.forecasts.set([]);
+    this.settings.set(null);
+    this.forecastsAnswered.set(false);
+    this.settingsAnswered.set(false);
+    this.bankLoaded.set(false);
+    this.failed.set({});
+  }
   /** The last round's TICA sales (the analytics days) failed: the home's TICA card reads "— · Opnieuw". */
   readonly ticaSalesFailed = computed(() => !!this.failed()['TICA-verkopen']);
 
@@ -144,11 +185,13 @@ export class CashData {
     if (this.state() === 'idle') this.state.set('loading');
     this.generation.update((value) => value + 1);
     const failed: Record<string, true> = {};
+    const epoch = this.epoch;
     try {
       const [accounts, balances, recurring, payments, company, forecasts, settings, tica, ticaSales] = await Promise.allSettled([
         this.banking.accounts(), this.finance.bankBalances(), this.finance.recurringCosts(), this.sourcing.purchasePayments(),
         this.sales.company(), this.cashApi.forecasts(), this.cashApi.settings(), this.ticaApi.settlements(), this.ticaApi.analytics(),
       ] as const);
+      if (epoch !== this.epoch) return;
       if (tica.status === 'fulfilled') this.ticaSettlements.set(tica.value); else failed['TICA-afrekeningen'] = true;
       if (ticaSales.status === 'fulfilled') this.ticaSales.set(ticaSales.value); else failed['TICA-verkopen'] = true;
       if (accounts.status === 'fulfilled') this.bankAccounts.set(accounts.value); else failed['bank'] = true;
@@ -161,7 +204,9 @@ export class CashData {
       if (!failed['bank']) {
         const from = statementsFromOf(today, this.bankAccounts(), this.balances());
         try {
-          this.statements.set(await this.banking.list(from));
+          const lines = await this.banking.list(from);
+          if (epoch !== this.epoch) return;
+          this.statements.set(lines);
           this.statementsFrom.set(from);
           this.bankLoaded.set(true);
         } catch {
@@ -169,14 +214,18 @@ export class CashData {
         }
       }
     } finally {
-      this.failed.update((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([word]) => word === 'partners')), ...failed }));
-      this.warnings.set(this.warningWords());
-      this.bankMissing.set(!this.bankLoaded());
-      this.loadedAt.set(Date.now());
-      this.loadedFor.set(today);
-      this.state.set('ready');
-      this.refreshing.set(false);
+      if (epoch === this.epoch) this.settle(failed, today);
     }
+  }
+
+  private settle(failed: Record<string, true>, today: string): void {
+    this.failed.update((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([word]) => word === 'partners')), ...failed }));
+    this.warnings.set(this.warningWords());
+    this.bankMissing.set(!this.bankLoaded());
+    this.loadedAt.set(Date.now());
+    this.loadedFor.set(today);
+    this.state.set('ready');
+    this.refreshing.set(false);
   }
 
   /** The advance schedules of the financings that still invoice advances; once per round, after the page has its financings. */

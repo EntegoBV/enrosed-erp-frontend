@@ -101,7 +101,7 @@ export class Auth {
     this.user.set(this.restoreUser());
     /* Signed out in another tab: this one goes to the login page too,
        instead of sitting on a screen whose next call would fail. */
-    if (wasLoggedIn && !this.isLoggedIn()) { this.showLogin(); return; }
+    if (wasLoggedIn && !this.isLoggedIn()) { void forgetMailPreviews(); this.showLogin(); return; }
     if (this.isLoggedIn() && !this.user()) {
       queueMicrotask(() => void this.resume().then(() => this.followRole(wasPartner)));
       return;
