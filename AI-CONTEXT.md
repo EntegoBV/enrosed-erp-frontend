@@ -8218,6 +8218,34 @@ snel-mail's: the number only from the server's `olderThan30`).
 - Budgets (production, not served; JS closure of the chunk minus the initial set, before -> after): initial 997.77 kB
   (unchanged); mail shell 766,042 -> 761,402; panel 99,090 -> 163,262 (cards, TICA review, finder); agenda 148,779 ->
   150,637. claude-panel.scss 18.5 kB (warning 16, error 24).
+### Part 2, review fixes (2026-12-15, stream fe-ai)
+- **Held keys**: `ClaudePanel.key` and `ChatComposer.bodyKey` ignore `event.repeat`: a held Cmd/Ctrl+Enter (or Enter on
+  a focused Gebruiken with "Enter verstuurt") can no longer press Gebruiken and then Versturen.
+- **Own words**: `useClaude` keeps the first `restore` and the Dutch (`aside.text`, sent as `dutch`) while the field
+  holds Claude's text; "vorige tekst" swaps (`ComposerAside.swapped`, line "Je tekst · nieuwste tekst"); a swapped
+  field sends no `dutch` and asks about no gap. `ClaudeWriter.givenGaps()`: Claude's earlier gaps still in the field
+  count as gaps on the next Verbeteren/Vertalen.
+- **Which conversation**: `ClaudeDesk.act(action, opener, threadId)`; the row's Antwoord passes its mail's thread, the
+  field's text is a hint only for its own subject. `elsewhere()` (result for another subject than the writer's):
+  "Dit antwoord hoort bij een ander onderwerp.", Opnieuw filled and answers the writer's subject; Gebruiken hidden while
+  the field holds text (`blocked()`), on an empty field it moves the writer to the answer's subject first
+  (`ClaudeGiven.threadId`). Tweaks keep the result's thread.
+- **Opnieuw** rereads base, notes and newest; "Wat moet erin?" is used only with an empty field and cleared once its
+  answer is in (Opnieuw takes `result.notes`). `changed()` is false while the field holds one of the result's versions.
+- **Options first**: `optionsFor(threadId)` (one promise per thread) is awaited before the first question; `request()`
+  reads that thread's options (useErp, useNotes, MAIL/OTHER).
+- **Faults**: `retry()` reruns the failed question (`lastAsk`); a failed fresh question keeps the earlier result; a
+  failed wish reopens "Wat moet anders?". A relation summary also says "Er is nieuwere mail."; the stamp shows the day
+  when it is not today. (i) on Relatie names what the briefing reads.
+- Vertalen: the choice line shows with his text too, so a language can be chosen for a Dutch relation or a new subject.
+- Inplannen reads the panel's subject (`InboxChat.topicMail`); the planned text joins with a real newline.
+- `ClaudeBill`: the invoice's own mail out of the loaded page: its PDF from `GET /api/inbox/chat/files` (the bill's
+  `messageId`, else a PDF named like the number); amount through `list/bill-list.ts money()`. The dossier card gets
+  the same PDF.
+- Agenda `fill()` keeps a title or note he typed (`given` = what the mail or Claude put there).
+- Keyboard: open Duo upright with `is-kb`: the panel stands on the upper page; a phone sheet takes the visible height;
+  a tapped panel field scrolls into sight. Relation card: `.crm-act` `min-width: 44px` (Samenvatten fits).
+- Budgets (production, not served): initial 997.77 kB unchanged; Claude panel chunk 69.5 kB raw.
 ### Review fixes (2026-12-15, stream fe-erp)
 - `ErpLists.gen()/current()` read `InFlight.wrote` and `Auth.workspaceSession` **untracked**: a caller inside an effect
   (the phone sales document's load) was rerun by every staff write and reloaded the whole document twice. `SalesView.load`
