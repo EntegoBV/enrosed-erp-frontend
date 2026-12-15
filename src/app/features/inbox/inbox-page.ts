@@ -1,12 +1,13 @@
 import { ChatCategories } from './data/chat-categories';
 import { CATEGORIES, CATEGORY_WORDS, badge, categories, categoryKeys, categoryOf, nextUnreadChat, type Category } from './list/mail-priority';
 import { BillsApi, billId, type Bill, type BillPage } from './data/bills-api';
+import { billWhat, billWord, money } from './list/bill-list';
 import { ChatListCopy } from './data/chat-list-copy';
 import { MailListMemory } from './data/mail-list-memory';
 import { chatTime } from './ui/mail-kit';
 import { HiddenSenders } from './data/hidden-senders';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, HostListener, TemplateRef, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, TemplateRef, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
@@ -226,6 +227,8 @@ export class InboxPage {
   readonly billCursor = signal<string | null>(null);
   /** Open bills in all, as the bills list last said. */
   readonly billOpen = signal<number | null>(null);
+  /** Open bills older than 30 days, as the server counts them (EIGEN-BLIK 6); null from a server that does not say. */
+  readonly billOld = signal<number | null>(null);
   /** The rows drawn come from the encrypted copy: they do not act until the server answered. */
   readonly fromCopy = signal(false);
   /** The copy is being read (a few ms): no skeleton flashes before it. */
@@ -288,16 +291,28 @@ export class InboxPage {
     if (opened && this.chatKey() === next.key) this.listView()?.bringIntoView(next.key,false);
   }
 
+  /**
+   * The desk overview beside the list (EIGEN-BLIK 1): for Betalingen what the list beside it does not show, every open
+   * bill oldest first with its days open (all pages are read meanwhile, so the table holds what the tab counts); for
+   * Afgehandeld the same bills as the list. Amounts right-aligned, never cut.
+   */
+  readonly deskBills = computed(() => {
+    if (!this.billMode()) return null;
+    const now = this.store.now();
+    const open = this.billState() === 'open';
+    const at = (bill: Bill): number => Date.parse(bill.sentAt);
+    return [...this.bills()].sort((a, b) => (open ? at(a) - at(b) : at(b) - at(a))).map(bill => {
+      const days = Math.floor((now - at(bill)) / 86_400_000);
+      return { id: billId(bill), m: bill.messageId, chatKey: bill.chatKey, name: bill.name, unread: bill.unread, what: billWhat(bill),
+        word: billWord(bill, !open), amount: money(bill.amount),
+        when: !open ? chatTime(bill.sentAt, now) : days < 1 ? 'Vandaag' : `${days} ${days === 1 ? 'dag' : 'dagen'}` };
+    });
+  });
+
   readonly highlights = computed(() => {
-    if (this.billMode()) {
-      const now = this.store.now();
-      return this.bills().slice(0, 40).map(bill => ({
-        id: billId(bill), m: bill.messageId as number | null, row: { ...billRow(bill)!, subject: bill.reference ? `Factuur ${bill.reference}` : bill.subject },
-        tag: { key: 'payments' as Category, label: CATEGORIES.payments }, time: chatTime(bill.sentAt, now),
-      }));
-    }
     const group = this.category();
-    const priority = this.visible().filter(row => categories(row).includes(group ?? 'important'));
+    /* A category the server answers: its rows as they are (a figure and its list never differ). */
+    const priority = this.serverCategory() ? this.results() : this.visible().filter(row => categories(row).includes(group ?? 'important'));
     const selected = !group && !priority.length ? this.visible() : priority;
     const now = this.store.now();
     const entries = selected.map(row => ({id:row.key,m:null as number | null,row,tag:badge(row),time:chatTime(row.lastMessageAt,now)}));
@@ -657,7 +672,24 @@ export class InboxPage {
     if (!this.beside()) this.closeChat();
   }
 
+  /** The end of the desk overview: in sight, the next page comes (paging by scrolling, BESLUITEN-MAIL 6). */
+  private readonly deskEnd = viewChild<ElementRef<HTMLElement>>('deskEnd');
+
   constructor() {
+    effect((onCleanup) => {
+      const end = this.deskEnd()?.nativeElement;
+      this.rows().length;
+      if (!end) return;
+      const seen = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void this.loadMore(); }, { rootMargin: '0px 0px 400px 0px' });
+      seen.observe(end);
+      onCleanup(() => seen.disconnect());
+    });
+    /* Betalingen's oldest-first table on a desk needs every open bill: the remaining pages come one after another. */
+    effect(() => {
+      if (!this.billMode() || this.billState() !== 'open' || !this.billCursor() || this.loadingMore() || this.loading() || this.moreFailed()) return;
+      if (this.chatKey() || this.opening() || !(this.desktop.active() || this.layout.pointer())) return;
+      untracked(() => void this.loadMoreBills());
+    });
     effect(onCleanup => {
       const folders = this.folderTemplate();
       if (!folders || !this.layout.expandedNav()) return;
@@ -1154,6 +1186,7 @@ export class InboxPage {
       this.takeBills(page, limit, fresh);
       this.billsShown = state;
       this.billOpen.set(page.open);
+      if (page.olderThan30 !== undefined && this.billState() === 'open') this.billOld.set(page.olderThan30);
       this.listView()?.loaded();
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
@@ -1222,6 +1255,7 @@ export class InboxPage {
       this.billCursor.set(page.nextCursor);
       this.moreFailed.set(false);
       this.billOpen.set(page.open);
+      if (page.olderThan30 !== undefined && this.billState() === 'open') this.billOld.set(page.olderThan30);
     } catch (failure: unknown) {
       if (version === this.listVersion) {
         this.moreFailed.set(true);
@@ -1301,16 +1335,19 @@ export class InboxPage {
   /** "Ouder dan 30 dagen afhandelen" (BESLUITEN-MAIL 1): asks once with how many, ticks them in one go, undo in the bar. */
   async tickOldBills(): Promise<void> {
     if (!this.billMode() || this.billState() !== 'open' || this.fromCopy()) return;
-    /* Every page first: the figure must be the real one. */
-    for (let pages = 0; this.billCursor() && pages < 20; pages++) if (!(await this.loadMoreBills())) break;
+    /* The figure is the server's (EIGEN-BLIK 6: web and native the same, the same rule as the tick); a server that does
+       not give it: every page first, then counted here. */
+    const told = this.billOld();
+    if (told === null) for (let pages = 0; this.billCursor() && pages < 20; pages++) if (!(await this.loadMoreBills())) break;
     const until = Date.now() - 30 * 86400_000;
     const old = this.bills().filter((bill) => Date.parse(bill.sentAt) < until);
-    if (!old.length) {
+    const count = told ?? old.length;
+    if (!count) {
       this.ui.toast('Geen betalingen ouder dan 30 dagen');
       return;
     }
     this.ui.confirm({
-      title: `${old.length} ${old.length === 1 ? 'betaling' : 'betalingen'} afhandelen?`, confirmLabel: 'Afhandelen',
+      title: `${count} ${count === 1 ? 'betaling' : 'betalingen'} afhandelen?`, confirmLabel: 'Afhandelen',
       message: 'Alles ouder dan 30 dagen.',
     }, () => void this.sendOldBills(old));
   }

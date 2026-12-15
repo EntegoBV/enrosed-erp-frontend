@@ -100,30 +100,50 @@
             <div class="ml-deskwork__title">
               <h3>{{ category() ? categoryNames[category()!] : (groups()[0].count ? 'Belangrijke mail' : 'Recente mail') }}</h3>
             </div>
-            <div class="ml-deskwork__columns" role="group" aria-label="Gesprekken sorteren">
-              @for (column of columns; track column.key) {
-                @let active = order().key === column.key;
-                <button type="button" [attr.aria-label]="'Sorteren op ' + column.label + (active ? (order().reverse ? ', nu aflopend' : ', nu oplopend') : '')"
-                        [attr.aria-pressed]="active" (click)="sortInbox(column.key)">
-                  <span>{{ column.label }}</span>
-                  @if (active) { <app-mail-icon [name]="order().reverse ? 'down' : 'up'" [size]="13" /> }
+            @if (deskBills(); as bills) {
+              <div class="ml-deskwork__columns ml-deskwork__bill" aria-hidden="true">
+                <span>Afzender</span><span>Factuur</span><span>Bedrag</span><span>{{ billState() === 'open' ? 'Open' : 'Datum' }}</span>
+              </div>
+              @for (bill of bills; track bill.id) {
+                <button type="button" class="ml-deskwork__mail ml-deskwork__bill" [class.unread]="bill.unread" (click)="openRowChat(bill.chatKey, bill.m)">
+                  <span>{{ bill.name }}</span>
+                  <span><b>{{ bill.what }}</b>@if (bill.word) { <small>{{ bill.word }}</small> }</span>
+                  <span>{{ bill.amount }}</span>
+                  <span>{{ bill.when }}</span>
                 </button>
+              } @empty {
+                <p class="ml-deskwork__empty">{{ ready() ? emptyTitle() : 'Mail ophalen…' }}</p>
               }
-            </div>
-            @for (entry of highlights(); track entry.id) {
-              @let row = entry.row;
-              <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key, entry.m)">
-                <span>{{ row.name }}</span>
-                <span><b>@if (row.hasAttachments) { <app-mail-icon name="clip" [size]="13" /> } {{ row.subject || '(geen onderwerp)' }}</b>
-                  @if (row.summary) { <small>{{ row.summary }}</small> }
-                </span>
-                <span>@if (entry.tag; as tag) { <span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span> }</span>
-                <span>{{ entry.time }}</span>
-              </button>
-            } @empty {
-              <p class="ml-deskwork__empty">{{ ready() ? 'Geen gesprekken in deze selectie.' : 'Mail ophalen…' }}</p>
+              @if (moreFailed() && billCursor()) { <button type="button" class="mu-btn" [disabled]="loadingMore()" (click)="loadMore()">Meer laden</button> }
+            } @else {
+              <div class="ml-deskwork__columns" role="group" aria-label="Gesprekken sorteren">
+                @for (column of columns; track column.key) {
+                  @let active = order().key === column.key;
+                  <button type="button" [attr.aria-label]="'Sorteren op ' + column.label + (active ? (order().reverse ? ', nu aflopend' : ', nu oplopend') : '')"
+                          [attr.aria-pressed]="active" (click)="sortInbox(column.key)">
+                    <span>{{ column.label }}</span>
+                    @if (active) { <app-mail-icon [name]="order().reverse ? 'down' : 'up'" [size]="13" /> }
+                  </button>
+                }
+              </div>
+              @for (entry of highlights(); track entry.id) {
+                @let row = entry.row;
+                <button type="button" class="ml-deskwork__mail" [class.unread]="row.unread > 0" (click)="openRowChat(row.key, entry.m)">
+                  <span>{{ row.name }}</span>
+                  <span><b>@if (row.hasAttachments) { <app-mail-icon name="clip" [size]="13" /> } {{ row.subject || '(geen onderwerp)' }}</b>
+                    @if (row.summary) { <small>{{ row.summary }}</small> }
+                  </span>
+                  <span>@if (entry.tag; as tag) { <span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span> }</span>
+                  <span>{{ entry.time }}</span>
+                </button>
+              } @empty {
+                <p class="ml-deskwork__empty">{{ ready() ? 'Geen gesprekken in deze selectie.' : 'Mail ophalen…' }}</p>
+              }
+              @if (nextCursor()) {
+                @if (moreFailed()) { <button type="button" class="mu-btn" [disabled]="loadingMore()" (click)="loadMore()">Meer laden</button> }
+                @else { <div #deskEnd class="ml-deskwork__end" aria-hidden="true"></div> }
+              }
             }
-            @if (nextCursor() && !billMode()) { <button type="button" class="mu-btn" [disabled]="loadingMore()" (click)="loadMore()">Meer laden</button> }
             <h3>Snel naar</h3>
             <div class="ml-deskwork__tools">
               @for (view of workViews; track view.id) {

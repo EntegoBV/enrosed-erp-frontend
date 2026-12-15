@@ -65,13 +65,23 @@ function bankDay(on: string | null): string {
   return day ? `Op de bank ${Number(day[3])} ${MONTHS[Number(day[2]) - 1]}` : 'Op de bank';
 }
 
+/** A bill's one word (BESLUITEN-MAIL 10): Herinnering, Op de bank 12 dec, Geboekt; Afgehandeld once closed. */
+export function billWord(bill: Bill, done: boolean): string {
+  return done ? (bill.closedBy === 'ERP' ? 'Geboekt' : 'Afgehandeld')
+    : bill.reminder ? 'Herinnering' : bill.erp?.state === 'BANK' ? bankDay(bill.erp.on) : bill.erp?.state === 'BOOKED' ? 'Geboekt' : '';
+}
+
+/** "Factuur <nr>", else the subject. */
+export function billWhat(bill: Bill): string {
+  return bill.reference ? `Factuur ${bill.reference}` : (bill.subject || '').replace(/\s+/g, ' ').trim() || '(geen onderwerp)';
+}
+
 function viewOf(bill: Bill, done: boolean, now: number, today: string, hrefBase: string): BillView {
   const file = bill.files[0]?.fileName ?? '';
   const dot = file.lastIndexOf('.');
   const ext = dot > 0 && file.length - dot <= 6 ? file.slice(dot) : '';
-  const word = done ? (bill.closedBy === 'ERP' ? 'Geboekt' : 'Afgehandeld')
-    : bill.reminder ? 'Herinnering' : bill.erp?.state === 'BANK' ? bankDay(bill.erp.on) : bill.erp?.state === 'BOOKED' ? 'Geboekt' : '';
-  const what = bill.reference ? `Factuur ${bill.reference}` : (bill.subject || '').replace(/\s+/g, ' ').trim() || '(geen onderwerp)';
+  const word = billWord(bill, done);
+  const what = billWhat(bill);
   const sum = money(bill.amount);
   const time = chatTime(bill.sentAt, now, today);
   return {
@@ -133,7 +143,7 @@ app-mail-chat-list .ml-bills .ml-hover__btn { margin-top: 0; }
     @for (v of views(); track v.id) {
       @let current = v.chatKey === openKey() && v.messageId === openMail();
       <div class="ml-row-wrap">
-        <a class="ml-row ml-bill" [attr.href]="v.href" [attr.data-row]="v.id" [attr.data-open]="v.chatKey" [attr.data-m]="v.messageId"
+        <a class="ml-row ml-bill" [attr.href]="v.href" [attr.data-row]="v.id" [attr.data-turn-anchor]="v.id" [attr.data-open]="v.chatKey" [attr.data-m]="v.messageId"
            [class.is-unread]="v.unread" [class.is-current]="current" [attr.aria-current]="current ? 'true' : null" [attr.aria-label]="v.label">
           <span class="ml-mark" [class.is-square]="v.square" [style.--em-hue]="v.hue">{{ v.initials }}</span>
           <span class="ml-top"><span class="ml-name">{{ v.name }}</span><span class="ml-time">{{ v.time }}</span></span>

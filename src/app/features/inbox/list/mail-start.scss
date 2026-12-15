@@ -70,10 +70,17 @@ app-inbox-page {
     &.unread > span:first-child::before { content:''; position:absolute; left:0; top:6px; width:7px; height:7px; border-radius:50%; background:var(--em-c-accent); }
   }
   .ml-deskwork__columns { background:var(--em-c-rail); color:var(--em-c-muted); font:550 12px/1.4 var(--em-font); }
+  /* Betalingen (EIGEN-BLIK 1): the amount right-aligned and never cut; the days open last. */
+  .ml-deskwork__bill { grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) 116px 76px;
+    > span:nth-child(3) { overflow:visible; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+    > span:last-child { font-variant-numeric:tabular-nums; } }
+  .ml-deskwork__end { height:1px; }
   .ml-deskwork button:not(.mu-btn--accent):hover { background-color:var(--em-c-hover); }
   @container (max-width:560px) {
     .ml-deskwork__columns,.ml-deskwork__mail { padding:9px 5px; grid-template-columns:1fr 1.5fr 44px; font-size:13px; gap:8px;
       > span:nth-child(3) { display:none; } }
+    .ml-deskwork__bill { grid-template-columns:minmax(0,1fr) 108px 64px;
+      > span:nth-child(2) { display:none; } > span:nth-child(3) { display:block; } }
   }
   .ml-tag { flex:none; display:inline-block; padding:2px 6px; border-radius:4px; font:650 11px/1.4 var(--em-font);
     --tag:var(--em-c-accent); background:color-mix(in srgb,var(--tag) 14%,var(--em-c-surface));

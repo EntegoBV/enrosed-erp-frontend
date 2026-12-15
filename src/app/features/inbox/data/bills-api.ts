@@ -48,6 +48,8 @@ export interface BillPage {
   nextCursor: string | null;
   /** Open bills in all (the figure on Betalingen). */
   open: number;
+  /** Open bills whose newest mail is older than 30 days (the question of "Ouder dan 30 dagen afhandelen"); absent on an older server. */
+  olderThan30?: number;
   stamp?: string | null;
 }
 
