@@ -9,6 +9,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { SourcingApi } from '../../core/api/sourcing-api';
+import { ErpLists } from '../../core/api/erp-lists';
 import { PurchaseOrderView, Supplier } from '../../core/api/models';
 import { HostBridge, type HostActionEvent, type HostPageInput } from '../../core/platform/host-bridge';
 import { PageHeader } from '../../shared/page-header';
@@ -218,7 +219,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                          [style.--swipe-offset]="draggingOrderId() === row.order.id ? swipeOffset() + 'px' : null"
                          (pointerdown)="notePointer($event)">
                       <button class="swipe__archive" type="button" (click)="toggleArchive(row)"
-                              [disabled]="archivingOrderId() !== null"
+                              [disabled]="confirming() || archivingOrderId() !== null"
                               [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + containerName(row.order)">
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                           <path d="M3 6h18v4H3z" /><path d="M5 10v9h14v-9" /><path d="M10 14h4" />
@@ -272,7 +273,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                               [attr.aria-label]="'Acties voor ' + containerName(row.order)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
                       @if (row.order.status !== 'ONTVANGEN') {
                         <button class="swipe__delete" type="button" (click)="remove(row.order.id, row.order.number)"
-                                [disabled]="deletingOrderId() === row.order.id"
+                                [disabled]="confirming() || deletingOrderId() === row.order.id"
                                 [attr.aria-busy]="deletingOrderId() === row.order.id"
                                 [attr.aria-label]="'Inkooporder ' + containerName(row.order) + ' verwijderen'"
                                 title="Inkooporder verwijderen">
@@ -429,7 +430,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                        [class.swipe--dragging]="draggingOrderId() === row.order.id"
                        [style.--swipe-offset]="draggingOrderId() === row.order.id ? swipeOffset() + 'px' : null">
                     <button class="swipe__archive" type="button" (click)="toggleArchive(row)"
-                            [disabled]="archivingOrderId() !== null"
+                            [disabled]="confirming() || archivingOrderId() !== null"
                             [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + containerName(row.order)">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="M3 6h18v4H3z" /><path d="M5 10v9h14v-9" /><path d="M10 14h4" />
@@ -464,7 +465,7 @@ function euro0(value: number): string { return EURO_0.format(value); }
                     </a>
                     @if (row.order.status !== 'ONTVANGEN') {
                       <button class="swipe__delete" type="button" (click)="remove(row.order.id, row.order.number)"
-                              [disabled]="deletingOrderId() === row.order.id"
+                              [disabled]="confirming() || deletingOrderId() === row.order.id"
                               [attr.aria-busy]="deletingOrderId() === row.order.id"
                               [attr.aria-label]="'Inkooporder ' + containerName(row.order) + ' verwijderen'"
                               title="Inkooporder verwijderen">
@@ -786,6 +787,7 @@ export class PurchaseList {
   }
 
   private readonly sourcing = inject(SourcingApi);
+  private readonly lists = inject(ErpLists);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly ui = inject(Ui);
@@ -946,6 +948,9 @@ export class PurchaseList {
   private readonly supplierById = computed(() =>
     new Map(this.suppliers().map((supplier) => [supplier.id, supplier])));
   readonly loading = signal(true);
+  /** Drawn from an earlier copy and not yet confirmed by the server: row actions wait. */
+  readonly confirming = signal(false);
+  private loadVersion = 0;
   /** The list could not load (B2): app-load-error with 'Opnieuw proberen'. */
   readonly loadError = signal<string | null>(null);
   /** The containers are known: until then (loading, or a failed load) no count or sum shows, never a false '0' or '€ 0'. */
@@ -1027,27 +1032,43 @@ export class PurchaseList {
   reload(): void { void this.load(); }
 
   private async load(): Promise<void> {
-    this.loading.set(true);
+    const version = ++this.loadVersion;
+    /* A copy from earlier in this session draws at once (erp-lists.ts); row actions wait for the server (confirming). */
+    const orderRead = this.lists.read('purchaseOrders');
+    const supplierRead = this.lists.read('suppliers');
+    const drew = !this.orders().length && !!orderRead.stale && !!supplierRead.stale;
+    this.confirming.set(true);
     this.loadError.set(null);
-    let orders: PurchaseOrderView[], suppliers: Supplier[];
+    if (drew) this.show(orderRead.stale!, supplierRead.stale!, false);
+    else this.loading.set(true);
+    let orders: { value: PurchaseOrderView[]; changed: boolean }, suppliers: { value: Supplier[]; changed: boolean };
     try {
-      [orders, suppliers] = await Promise.all([this.sourcing.purchaseOrders(), this.sourcing.suppliers()]);
+      [orders, suppliers] = await Promise.all([orderRead.answer, supplierRead.answer]);
     } catch (failure: unknown) {
+      if (version !== this.loadVersion) return;
       this.loadError.set(messageOf(failure, LOAD_ERROR_FALLBACK));
       this.loading.set(false);
+      this.confirming.set(false);
       return;
     }
+    if (version !== this.loadVersion) return;
+    if (!drew || orders.changed || suppliers.changed) this.show(orders.value, suppliers.value, !drew);
+    this.confirming.set(false);
+    if (this.picking() && !this.suppliers().length) {
+      this.picking.set(false);
+      this.ui.toast('Maak eerst een leverancier aan', 'err');
+    }
+  }
+
+  private show(orders: PurchaseOrderView[], suppliers: Supplier[], first: boolean): void {
     /* The partner tag comes from the order itself (F11): no sales list on this screen. */
     this.orders.set(orders);
     this.restoreFolds();
     this.suppliers.set(suppliers);
-    this.chosen.set(suppliers[0]?.id ?? null);
+    if (first || this.chosen() === null || !suppliers.some((supplier) => supplier.id === this.chosen())) this.chosen.set(suppliers[0]?.id ?? null);
+    const wasLoading = this.loading();
     this.loading.set(false);
-    this.openRequestedCalculation();
-    if (this.picking() && !suppliers.length) {
-      this.picking.set(false);
-      this.ui.toast('Maak eerst een leverancier aan', 'err');
-    }
+    if (wasLoading) this.openRequestedCalculation();
   }
 
   /**
@@ -1241,11 +1262,11 @@ export class PurchaseList {
       { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: `${this.supplierName(order.supplierId)}${po}${maker} · besteld ${new DateNlPipe().transform(order.orderDate)} · ${this.statusLabel(order.status)} · ${total}${received}` },
       { id: 'preview', label: 'Voorvertoning', iconName: 'eye' },
       { id: 'archive', label: order.archivedAt ? 'Terugzetten uit archief' : 'Archiveren', iconName: order.archivedAt ? 'restore' : 'archive',
-        hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief', disabled: this.archivingOrderId() !== null },
+        hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief', disabled: this.confirming() || this.archivingOrderId() !== null },
     ];
     if (order.status !== 'ONTVANGEN') {
       items.push({ id: 'delete', label: 'Verwijderen…', iconName: 'trash', hint: 'Tijdelijk, na bevestiging', danger: true, divider: true,
-        disabled: this.deletingOrderId() !== null });
+        disabled: this.confirming() || this.deletingOrderId() !== null });
     }
     return items;
   }
@@ -1260,7 +1281,7 @@ export class PurchaseList {
 
   /** Off the working list into the archive drawer, or back; the order itself stays as it is. */
   async toggleArchive(row: PurchaseOrderView): Promise<void> {
-    if (this.archivingOrderId() !== null || row.order.id === null) return;
+    if (this.confirming() || this.archivingOrderId() !== null || row.order.id === null) return;
     const id = row.order.id;
     const toArchive = !row.order.archivedAt;
     this.rowMenu.set(null);
@@ -1321,7 +1342,7 @@ export class PurchaseList {
   }
 
   remove(id: number, number: string): void {
-    if (this.deletingOrderId() !== null || this.ui.confirmRequest() !== null) return;
+    if (this.confirming() || this.deletingOrderId() !== null || this.ui.confirmRequest() !== null) return;
     const row = this.orders().find((candidate) => candidate.order.id === id);
     if (row?.order.status === 'ONTVANGEN') {
       this.openRow.set(null);

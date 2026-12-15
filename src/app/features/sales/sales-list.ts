@@ -26,6 +26,7 @@ import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/rout
 import { filter } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { SalesApi } from '../../core/api/sales-api';
+import { ErpLists } from '../../core/api/erp-lists';
 import { Country, Customer, LANGUAGES, SalesOrder, SalesOrderView } from '../../core/api/models';
 import type { HostActionEvent, HostPageInput } from '../../core/platform/host-bridge';
 import { PageHeader } from '../../shared/page-header';
@@ -242,7 +243,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                         <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button"
-                                    appSalesMenu [appSalesMenuDisabled]="containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
+                                    appSalesMenu [appSalesMenuDisabled]="loading() || containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
                                     (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
                                     [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
                                     [attr.aria-controls]="entry.key + '-invoices'" (click)="toggleGroup(entry.key)"
@@ -417,7 +418,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                       @if (entry.kind === 'PARTNER_CONTAINER') {
                         @let head = phoneHeadOf(entry);
                         <button class="ios-cell sl-phead" type="button"
-                                appSalesMenu [appSalesMenuDisabled]="containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
+                                appSalesMenu [appSalesMenuDisabled]="loading() || containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
                                 (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
                                 [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
                                 [attr.aria-controls]="entry.key + '-invoices'" (click)="toggleGroup(entry.key)">
@@ -542,7 +543,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
            (pointerdown)="notePointer($event)">
         @if (canArchive(row)) {
           <button class="swipe__archive" type="button" (click)="toggleArchive(row)"
-                  [disabled]="archivingOrderId() !== null || containerDeletingId() !== null"
+                  [disabled]="loading() || archivingOrderId() !== null || containerDeletingId() !== null"
                   [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + documentLabelOf(row) + ' ' + salesNumberShort(row.order)">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M3 6h18v4H3z" /><path d="M5 10v9h14v-9" /><path d="M10 14h4" />
@@ -551,7 +552,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
           </button>
         }
         <a class="wk-tr wk-tr--link swipe__row sl-row" role="row" [routerLink]="['/sales', row.order.id]" [attr.title]="rowTitleOf(row)"
-           appSalesMenu [appSalesMenuDisabled]="deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
+           appSalesMenu [appSalesMenuDisabled]="loading() || deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
            (salesMenu)="openRowMenu(null, row)" aria-haspopup="menu" aria-describedby="sales-menu-help"
            (pointerdown)="startSwipe($event, row)"
            (pointermove)="moveSwipe($event, row)"
@@ -601,7 +602,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                 [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Acties (Shift+F10)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
         @if (canDelete(row)) {
           <button class="swipe__delete" type="button"
-                  [disabled]="deletingOrderId() !== null || containerDeletingId() !== null"
+                  [disabled]="loading() || deletingOrderId() !== null || containerDeletingId() !== null"
                   [attr.aria-busy]="deletingOrderId() === row.order.id"
                   (click)="remove(row)"
                   [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' verwijderen'"
@@ -631,7 +632,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
            [style.--swipe-offset]="draggingOrderId() === row.order.id ? swipeOffset() + 'px' : null">
         @if (canArchive(row)) {
           <button class="swipe__archive" type="button" (click)="toggleArchive(row)"
-                  [disabled]="archivingOrderId() !== null || containerDeletingId() !== null"
+                  [disabled]="loading() || archivingOrderId() !== null || containerDeletingId() !== null"
                   [attr.aria-label]="(row.order.archivedAt ? 'Terugzetten uit archief: ' : 'Archiveren: ') + documentLabelOf(row) + ' ' + salesNumberShort(row.order)">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M3 6h18v4H3z" /><path d="M5 10v9h14v-9" /><path d="M10 14h4" />
@@ -644,7 +645,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
            [attr.aria-pressed]="sideBySide() ? sideDetails()?.route?.[1] === row.order.id : null"
            [attr.tabindex]="sideBySide() ? 0 : null" [attr.role]="sideBySide() ? 'button' : null"
            (keydown.enter)="sideBySide() && pickRow($event, row)" (keydown.space)="sideBySide() && pickRow($event, row)"
-           appSalesMenu [appSalesMenuDisabled]="deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
+           appSalesMenu [appSalesMenuDisabled]="loading() || deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
            (salesMenu)="openRowMenu(null, row)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
            (pointerdown)="startSwipe($event, row)"
            (pointermove)="moveSwipe($event, row)"
@@ -677,7 +678,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
         </a>
         @if (canDelete(row)) {
           <button class="swipe__delete" type="button"
-                  [disabled]="deletingOrderId() !== null || containerDeletingId() !== null"
+                  [disabled]="loading() || deletingOrderId() !== null || containerDeletingId() !== null"
                   [attr.aria-busy]="deletingOrderId() === row.order.id"
                   (click)="remove(row)"
                   [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' verwijderen'"
@@ -1004,7 +1005,7 @@ export class SalesList {
     return (row.order.lines ?? []).filter(line => line.unavailable === true).length;
   }
   openSplit(row: SalesOrderView): void {
-    if (this.splitBusy() || this.splitBlockReason(row)) return;
+    if (this.loading() || this.splitBusy() || this.splitBlockReason(row)) return;
     this.rowMenu.set(null); this.openRow.set(null); this.splitRow.set(row);
   }
   closeSplit(): void { if (!this.splitBusy()) { this.splitRow.set(null); void this.load(); } }
@@ -1024,6 +1025,7 @@ export class SalesList {
   }
 
   private readonly sales = inject(SalesApi);
+  private readonly lists = inject(ErpLists);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly ui = inject(Ui);
@@ -1288,19 +1290,28 @@ export class SalesList {
     this.loading.set(true);
     this.loadError.set(null);
     try {
-      const [orders, customers, countries] = await Promise.all([
-        this.sales.orders(), this.sales.customers(), this.sales.countries(),
-      ]);
+      /* A copy from earlier in this session draws at once (erp-lists.ts); row actions wait for the server (loading). */
+      const orders = this.lists.read('salesOrders');
+      const customers = this.lists.read('customers');
+      const countries = this.lists.read('countries');
+      const drew = !this.all().length && !!orders.stale && !!customers.stale && !!countries.stale;
+      if (drew) {
+        this.all.set(orders.stale!);
+        this.customers.set(customers.stale!);
+        this.countries.set(countries.stale!);
+      }
+      const [freshOrders, freshCustomers, freshCountries] = await Promise.all([orders.answer, customers.answer, countries.answer]);
       if (version !== this.loadVersion) return;
-      this.all.set(orders);
-      this.customers.set(customers);
-      this.countries.set(countries);
+      if (!drew || freshOrders.changed) this.all.set(freshOrders.value);
+      if (!drew || freshCustomers.changed) this.customers.set(freshCustomers.value);
+      if (!drew || freshCountries.changed) this.countries.set(freshCountries.value);
+      const customerRows = this.customers();
       const selected = this.chosen();
-      this.chosen.set(customers.some((customer) => customer.id === selected)
-        ? selected : customers[0]?.id ?? null);
+      this.chosen.set(customerRows.some((customer) => customer.id === selected)
+        ? selected : customerRows[0]?.id ?? null);
       /* The user may already be in the new-order sheet; now the real
          decision can be made. */
-      if (this.picking() && !customers.length) {
+      if (this.picking() && !customerRows.length) {
         this.addingCustomer.set(true);
         this.startAddCustomer();
       }
@@ -1693,7 +1704,7 @@ export class SalesList {
 
   openContainerMenu(event: Event | null, container: SalesContainerGroup): void {
     event?.preventDefault(); event?.stopPropagation();
-    if (this.containerDeletingId() !== null || this.deletingOrderId() !== null
+    if (this.loading() || this.containerDeletingId() !== null || this.deletingOrderId() !== null
       || this.archivingOrderId() !== null || this.ui.confirmRequest() !== null) return;
     this.rowMenu.set(null); this.openRow.set(null);
     this.containerMenu.set(container);
@@ -1715,7 +1726,7 @@ export class SalesList {
 
   /** Off the working list into the archive drawer, or back; the document itself stays as it is. */
   async toggleArchive(row: SalesOrderView): Promise<void> {
-    if (!this.canArchive(row) || this.archivingOrderId() !== null || this.containerDeletingId() !== null) return;
+    if (this.loading() || !this.canArchive(row) || this.archivingOrderId() !== null || this.containerDeletingId() !== null) return;
     const id = row.order.id;
     const toArchive = !row.order.archivedAt;
     const label = this.documentLabel(row.order);
@@ -1747,7 +1758,7 @@ export class SalesList {
 
   remove(row: SalesOrderView): void {
     const order = row.order;
-    if (!this.canDelete(row) || this.deletingOrderId() !== null || this.containerDeletingId() !== null
+    if (this.loading() || !this.canDelete(row) || this.deletingOrderId() !== null || this.containerDeletingId() !== null
         || this.ui.confirmRequest() !== null) return;
     const label = this.documentLabel(order);
     const customer = this.customerName(row);
@@ -2177,16 +2188,16 @@ export class SalesList {
     if (!this.partner(order) && !row.fulfillment && !this.webOrder(row)) {
       const blocked = this.splitBlockReason(row);
       items.push({ id: 'split', label: 'Order splitsen', iconName: 'exchange', hint: blocked || 'Verplaats producten naar een latere levering',
-        disabled: !!blocked || this.splitBusy() });
+        disabled: !!blocked || this.loading() || this.splitBusy() });
     }
     if (this.canArchive(row)) {
       items.push({ id: 'archive', label: order.archivedAt ? 'Terugzetten uit archief' : 'Archiveren', iconName: order.archivedAt ? 'restore' : 'archive',
         hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief',
-        disabled: this.archivingOrderId() !== null || this.containerDeletingId() !== null });
+        disabled: this.loading() || this.archivingOrderId() !== null || this.containerDeletingId() !== null });
     }
     if (this.canDelete(row)) {
       items.push({ id: 'delete', label: 'Verwijderen…', iconName: 'trash', hint: 'Tijdelijk, na bevestiging', danger: true, divider: true,
-        disabled: this.deletingOrderId() !== null || this.containerDeletingId() !== null });
+        disabled: this.loading() || this.deletingOrderId() !== null || this.containerDeletingId() !== null });
     }
     return items;
   }

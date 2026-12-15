@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import { CatalogApi } from '../core/api/catalog-api';
-import { SalesApi } from '../core/api/sales-api';
-import { SourcingApi } from '../core/api/sourcing-api';
+import { ErpLists } from '../core/api/erp-lists';
+import type { Customer, Product, PurchaseOrderView, SalesOrderView } from '../core/api/models';
 import { navItemUrl, type NavItem } from '../core/platform/nav-items';
 import { Workspace } from '../core/platform/workspace';
 import { Theme } from '../core/platform/theme';
@@ -83,9 +82,7 @@ export class WorkspaceSearch {
   readonly space = inject(Workspace);
   private readonly theme = inject(Theme);
   private readonly router = inject(Router);
-  private readonly sales = inject(SalesApi);
-  private readonly sourcing = inject(SourcingApi);
-  private readonly catalog = inject(CatalogApi);
+  private readonly lists = inject(ErpLists);
   private readonly destroy = inject(DestroyRef);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   readonly scopes = ['Alles', 'Onderdelen', 'Orders', 'Klanten', 'Producten'];
@@ -130,33 +127,45 @@ export class WorkspaceSearch {
     this.started = true;
     this.busy.set(true);
     this.incomplete.set(false);
-    const [customers, products, sales, purchases] = await Promise.allSettled([
-      this.sales.customers(), this.catalog.products(), this.sales.orders(), this.sourcing.purchaseOrders(),
-    ]);
+    /* This session's copies find at once (erp-lists.ts); the server's answers replace them. */
+    const customers = this.lists.read('customers'), products = this.lists.read('products');
+    const sales = this.lists.read('salesOrders'), purchases = this.lists.read('purchaseOrders');
+    if (customers.stale && products.stale && sales.stale && purchases.stale) {
+      this.records.set(this.rowsOf(customers.stale, products.stale, sales.stale, purchases.stale));
+    }
+    const answers = await Promise.allSettled([customers.answer, products.answer, sales.answer, purchases.answer]);
     if (this.destroy.destroyed) return;
-    this.incomplete.set([customers, products, sales, purchases].some(r => r.status === 'rejected'));
+    this.incomplete.set(answers.some(r => r.status === 'rejected'));
+    const [c, p, so, po] = answers;
+    this.records.set(this.rowsOf(
+      c.status === 'fulfilled' ? c.value.value : null, p.status === 'fulfilled' ? p.value.value : null,
+      so.status === 'fulfilled' ? so.value.value : null, po.status === 'fulfilled' ? po.value.value : null));
+    this.busy.set(false);
+  }
+
+  private rowsOf(customers: Customer[] | null, products: Product[] | null, sales: SalesOrderView[] | null,
+    purchases: PurchaseOrderView[] | null): (Entry & { group: string })[] {
     const rows: (Entry & { group: string })[] = [];
     const names = new Map<number, string>();
-    if (customers.status === 'fulfilled') for (const c of customers.value) {
+    if (customers) for (const c of customers) {
       if (!c.id) continue;
       names.set(c.id, c.company);
       rows.push({ group: 'Klanten', label: c.company || c.contact, hint: ['Klant', c.city].filter(Boolean).join(' · '),
         terms: [c.email, c.contact, c.phone].join(' '), icon: 'customers', url: '/customers?klant=' + c.id });
     }
-    if (sales.status === 'fulfilled') for (const { order: o } of sales.value) {
+    if (sales) for (const { order: o } of sales) {
       if (o.id) rows.push({ group: 'Orders', label: o.number || 'Verkoop #' + o.id, hint: names.get(o.customerId ?? -1) || 'Verkoop',
         terms: 'verkoop ' + o.id, icon: 'sales', url: '/sales/' + o.id });
     }
-    if (purchases.status === 'fulfilled') for (const { order: o } of purchases.value) {
+    if (purchases) for (const { order: o } of purchases) {
       if (o.id) rows.push({ group: 'Orders', label: o.number || 'Inkoop #' + o.id, hint: o.alias || 'Inkoop',
         terms: 'inkoop ' + o.id, icon: 'purchase', url: '/purchasing/' + o.id });
     }
-    if (products.status === 'fulfilled') for (const p of products.value) {
+    if (products) for (const p of products) {
       if (p.id) rows.push({ group: 'Producten', label: p.name, hint: [p.sku, p.colour].filter(Boolean).join(' · ') || 'Product',
         terms: p.canonicalBarcode ?? '', icon: 'products', url: '/products/' + p.id });
     }
-    this.records.set(rows);
-    this.busy.set(false);
+    return rows;
   }
   change(text: string): void {
     this.index.set(0);
