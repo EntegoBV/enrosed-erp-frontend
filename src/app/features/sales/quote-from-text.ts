@@ -1,6 +1,7 @@
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CatalogApi } from '../../core/api/catalog-api';
+import { ChatApi, parseChatKey } from '../../core/api/chat-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { ErpAiApi, type ErpOrderLines } from '../../core/api/erp-ai-api';
 import type { Category, Customer, Product, ProductFamily, SalesOrderLine, SalesOrderView } from '../../core/api/models';
@@ -208,11 +209,14 @@ export class QuoteFromText {
   readonly stockGuide = salesStockGuide();
   /** The host's customers (Verkoop has them loaded); empty while they load. */
   readonly customers = input<Customer[]>([]);
+  /** Offerte maken from Mail (B6): this mail's text and its chat's customer, read here with his own rights; reading starts at once. */
+  readonly mail = input<number | null>(null);
   readonly closed = output<void>();
   /** The concept quote is made (with its lines, or without when only that save failed): the host opens it. */
   readonly created = output<SalesOrderView>();
 
   private readonly ai = inject(ErpAiApi);
+  private readonly chats = inject(ChatApi);
   private readonly availability = inject(ErpAiAvailability);
   private readonly catalog = inject(CatalogApi);
   private readonly sales = inject(SalesApi);
@@ -261,6 +265,10 @@ export class QuoteFromText {
   private dragDepth = 0;
 
   constructor() {
+    effect(() => {
+      const mail = this.mail();
+      if (mail !== null) untracked(() => void this.fromMail(mail));
+    });
     void this.availability.check();
     void this.catalog.unitNames().catch(() => undefined);
     void this.ensureProducts();
@@ -336,6 +344,26 @@ export class QuoteFromText {
     return bytes >= 1024 * 1024
       ? `${(bytes / (1024 * 1024)).toLocaleString('nl-BE', { maximumFractionDigits: 1 })} MB`
       : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  /** The mail's own words (subject and text, without the earlier mails it quotes) and, for a customer's chat, that customer. */
+  private async fromMail(id: number): Promise<void> {
+    this.reading.set(true);
+    try {
+      const mail = (await this.chats.bodies([id], { html: false })).items.find((item) => item.id === id);
+      if (!mail) throw new Error('gone');
+      const words = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').trim();
+      this.text.set([mail.ownSubject ?? mail.subject ?? '', words].filter(Boolean).join('\n\n').slice(0, 8000));
+      const chat = await this.chats.ofThread(mail.threadId).catch(() => null);
+      const party = parseChatKey(chat?.key)?.party;
+      if (party?.type === 'CUSTOMER') { this.customerId.set(party.id); this.customerTouched = true; }
+    } catch (failure: unknown) {
+      this.error.set(messageOf(failure, 'De mail kon niet worden gelezen.'));
+      return;
+    } finally {
+      this.reading.set(false);
+    }
+    await this.read();
   }
 
   async read(): Promise<void> {

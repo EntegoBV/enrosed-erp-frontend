@@ -124,6 +124,7 @@ export class InvoiceReadingState {
     /* The phone home's '+' photo: read like a drop, once the status is known. */
     const intake = this.state.takeIntakeFiles();
     if (intake?.length) void this.ready.then(() => this.handleFiles(intake));
+    else void this.state.takeMailFile()?.then((file) => (file ? this.ready.then(() => this.handleFiles([file])) : undefined));
     /* A closed cost sheet takes its banner along. */
     effect(() => {
       const draft = this.state.costDraft();

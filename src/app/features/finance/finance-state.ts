@@ -3,7 +3,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Auth } from '../../core/api/auth';
-import { MailInvoice } from './mail-invoice';
+import { InboxApi } from '../../core/api/inbox-api';
 import { saveBlob } from '../../core/api/download';
 import { messageOf } from '../../core/api/errors';
 import { BankingApi, BankAccount, BankMovementRequest, BankPurchasePaymentPart, BankPurchaseSharePart, BankStatementLine } from '../../core/api/banking-api';
@@ -226,6 +226,8 @@ export class FinanceState {
   private readonly media = inject(MediaApi);
   private readonly ui = inject(Ui);
   private readonly intake = inject(FinanceIntake);
+  private readonly inbox = inject(InboxApi);
+  private readonly auth = inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly browserLocation = inject(Location);
@@ -1020,9 +1022,10 @@ export class FinanceState {
 
     /* The phone home's '+' hands over a photo to book or a movement to note; the movement form waits for the accounts. */
     const request = this.intake.take();
-    const fromMail = this.router.currentNavigation()?.extras.info;
-    const mailFile = fromMail instanceof MailInvoice ? fromMail.take(inject(Auth).user()?.username) : null;
-    if (mailFile && !request) this.intakeFiles = [mailFile];
+    /* A mail's PDF (B6: /costs?factuur=<attachmentId>, from Mail on the web and native): read with his own rights, then
+       like a drop. The address is written back without it, so a reload does not read it again. */
+    const attachment = Number(this.route.snapshot.queryParamMap.get('factuur'));
+    if (!request && Number.isSafeInteger(attachment) && attachment > 0) this.mailFile = this.readMailFile(attachment);
     /* A photo waits for InvoiceReadingState (provided beside this state), which reads it like a drop and opens the cost. */
     if (request?.kind === 'cost') this.intakeFiles = request.files;
     else if (request?.kind === 'movement') {
@@ -1031,6 +1034,26 @@ export class FinanceState {
         untracked(() => this.openMovement());
         waiting.destroy();
       });
+    }
+  }
+
+  /** A mail's PDF on its way (B6), until InvoiceReadingState takes it. */
+  private mailFile: Promise<File | null> | null = null;
+  takeMailFile(): Promise<File | null> | null {
+    const file = this.mailFile;
+    this.mailFile = null;
+    return file;
+  }
+
+  private async readMailFile(id: number): Promise<File | null> {
+    const user = this.auth.user()?.username;
+    try {
+      const file = await this.inbox.attachmentFile(id);
+      if (file.size > 20 * 1024 * 1024 || await file.slice(0, 5).text() !== '%PDF-' || this.auth.user()?.username !== user) throw new Error('pdf');
+      return file;
+    } catch {
+      this.ui.toast('De pdf uit de mail kon niet worden geopend.', 'err');
+      return null;
     }
   }
 

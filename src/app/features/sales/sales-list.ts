@@ -901,7 +901,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
          inside an @if, as app.ts and Mail use it: a 'when' trigger would add its runtime to the initial bundle. -->
     @if (fromText()) {
       @defer (on immediate) {
-        <app-quote-from-text [customers]="customers()" (created)="textCreated($event)" (closed)="fromText.set(false)" />
+        <app-quote-from-text [customers]="customers()" [mail]="fromMail()" (created)="textCreated($event)" (closed)="fromText.set(false); fromMail.set(null)" />
       }
     }
   `,
@@ -1185,6 +1185,8 @@ export class SalesList {
   readonly picking = signal(false);
   /** Offerte uit tekst of bestand: its sheet is open (quote-from-text.ts). */
   readonly fromText = signal(false);
+  /** Offerte maken from Mail (B6, `?nieuw=tekst&mail=<messageId>`): the sheet reads that mail and its customer itself. */
+  readonly fromMail = signal<number | null>(null);
   private readonly aiAvailability = inject(ErpAiAvailability);
   /** The AI way shows in the new-order sheet once the server says it can ask Claude. */
   readonly aiReady = computed(() => this.aiAvailability.available() === true);
@@ -1263,7 +1265,9 @@ export class SalesList {
   private openRequestedOrder(query: ParamMap): void {
     const fresh = query.get('nieuw');
     if (fresh === '1' || fresh === 'tekst') {
-      void this.router.navigate([], { queryParams: { nieuw: null, q: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
+      const mail = Number(query.get('mail'));
+      this.fromMail.set(fresh === 'tekst' && Number.isSafeInteger(mail) && mail > 0 ? mail : null);
+      void this.router.navigate([], { queryParams: { nieuw: null, q: null, mail: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
       /* 'tekst' (Offerte uit tekst on the home's '+') opens the AI sheet at once. */
       if (fresh === 'tekst') this.startFromText();
       else this.startNew();
@@ -1885,6 +1889,7 @@ export class SalesList {
   /** The AI sheet made the concept quote: open it, as Openen does. */
   async textCreated(view: SalesOrderView): Promise<void> {
     this.fromText.set(false);
+    this.fromMail.set(null);
     await this.openCreated(view);
   }
 

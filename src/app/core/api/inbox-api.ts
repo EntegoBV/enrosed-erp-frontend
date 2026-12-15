@@ -489,6 +489,17 @@ export class InboxApi {
     return firstValueFrom(this.http.get(api(`/api/inbox/attachments/${id}`), { params, responseType: 'blob' }));
   }
 
+  /** A file with its own name (Content-Disposition): the ERP reads a mail's PDF by its id (B6, `/costs?factuur=<id>`). */
+  async attachmentFile(id: number): Promise<File> {
+    const answer = await firstValueFrom(this.http.get(api(`/api/inbox/attachments/${id}`), { observe: 'response', responseType: 'blob' }));
+    const header = answer.headers.get('content-disposition') ?? '';
+    const coded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+    let name = /filename="?([^";]+)"?/i.exec(header)?.[1] ?? 'factuur.pdf';
+    if (coded) try { name = decodeURIComponent(coded); } catch { /* the plain name */ }
+    const body = answer.body ?? new Blob();
+    return new File([body], name, { type: body.type || 'application/pdf' });
+  }
+
   /**
    * Round 9 (capability `thumbs`): a JPEG thumbnail, `s` (320 px) or `m` (960 px). 404 `NO_THUMB` is final (show the
    * tile), 409 `BUSY` asks again later (be-contract 6.3).
