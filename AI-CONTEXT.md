@@ -8058,3 +8058,7 @@ Everything new waits for the capability word `categories`; without it the old cl
 - Scroll paging everywhere; "Meer laden" only after a failed page (`moreFailed`). `inbox-chat.ts` opens from the cache also
   with `m` when the kept page holds that mail.
 - Not done here (other stream's file): `Auth.recheckSession` should also call `forgetMailPreviews()` (web-cache 2.6).
+- Review fixes (2026-12-15): a quiet bill refresh keeps rows past the first hundred by position (`takeBills`), never by
+  `sentAt`; "Ouder dan 30 dagen" uses the server's `olderThan30` (`billOld`), no own count; an empty `/bills/done` answer
+  changes nothing on screen; chat rows from the copy do not act (swipe, menu, hover, E, selection); Betalingen with `?box=`
+  is chat rows (`/bills` has no mailbox).
