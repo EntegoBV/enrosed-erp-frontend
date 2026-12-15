@@ -141,7 +141,8 @@ export class AuthImage implements OnDestroy {
     }
     /* The fill stays under the photo until it has faded in. */
     image.classList.add('auth-img--in');
-    image.addEventListener('animationend', () => image.classList.remove('auth-img--wait', 'auth-img--in'), { once: true });
+    /* A timer, not animationend: a place whose own CSS sets an animation never fires ours. */
+    setTimeout(() => { if (image.src === objectUrl) image.classList.remove('auth-img--wait', 'auth-img--in'); }, 260);
   }
 
   private let(objectUrl: string | null): void {
