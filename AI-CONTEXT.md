@@ -8028,3 +8028,43 @@ niet zo groot van boven als het uit staat dan hoeft het daar geen plek te nemen"
   "Aantallen wijzigen". In the address as `?soort=tijdelijk`.
 - `sales-stock-settings.ts` became **`sales-stock-sheet.ts`**: only the list to type in, opened by its host (`open()`), with the
   host's own `salesStockGuide()`. It keeps `enabled` as saved.
+
+## Niet constant opnieuw laden: gedeelde lijsten en foto's achteraf (2026-12-15, `work/mail-snel`, stream fe-erp)
+
+Emre: "Product fotos achteraf laden ... zodat je scherm al ziet maar fotos achteraf zo meekomen". Design in
+`work/mail-snel/notes/web-cache.md` §3-5, binding choices in `notes/BESLUITEN-ERP.md` ("Web, ERP side"), result in
+`notes/resultaat-fe-erp.md`.
+
+- **`core/api/erp-lists.ts` (`ErpLists`, lazy)**: one in-memory copy per heavy list (sales-orders, purchase-orders, products,
+  product-families, customers, suppliers, partner-financing, countries, categories, costs, incoming-payments, bank-statements,
+  purchase-payments, bank-balances, bank-accounts, recurring-costs). `fresh(name, maxAgeMs?)` always asks the server (a request in
+  flight is shared within one generation; `If-None-Match` with the copy's ETag, a 304 keeps the copy); `read(name)` gives the old
+  copy at once (`stale`, only for drawing) plus the answer (`changed` vs that copy); `peek`, `keep`/`kept` (other answers kept
+  only to draw a next visit). Every hand-out is a fresh `JSON.parse`: nobody shares objects. An old server without ETag still
+  works: the text is compared by length + two FNV hashes. Never imported from an initial file (`sales-api.ts` is initial).
+- The lazy APIs route their plain list GETs through it: `CatalogApi.products()/productFamilies()/categories()` (the old
+  `request-cache.ts` and the `clearingOnWrite` proxy are gone), `SourcingApi.suppliers()/purchaseOrders()/partnerFinancings()/
+  purchasePayments()`, `FinanceApi.costs()/recurringCosts()/bankBalances()`, `BankingApi.accounts()/list()`. `SalesApi` stays
+  direct; its callers on the heavy screens use `lists.fresh('salesOrders' | 'customers' | 'incomingPayments' | 'countries')`.
+- **Writes**: `InFlight.wrote` (signal) + `wroteUrl`, bumped by `authInterceptor` when a staff change starts and when it ends.
+  Every copy is then unconfirmed and no request from before is shared or stored as confirmed. Another tab's change
+  (`enrosed.workspace.changed`) and a new session do the same; logout or another user drops every copy.
+- **Where an old copy may draw** (web-cache §3.4): Verkoop, Inkoop and ⌘K draw at once; their row actions that write
+  (archive, delete, split, container menu) stay disabled while `loading()`/`confirming()`. Sales and purchase documents draw
+  their lookups from copies when every one is there (only the document holds the first paint); a cold start still waits for
+  all. Kosten & bank draws its 16 sources from copies on a second visit with `FinanceState.confirming`: the content is
+  `inert`, dimmed (.55), shortcuts and the create buttons off, `loadedAt` stays null until the server answered. Editors that
+  copy prices keep calling `catalog.products()`, which always asks the server.
+- **Home / CashData**: cleared on logout and another user (an `epoch` drops loads from before). After a change Home fetches
+  everything again with its figures dimmed (`HomeData.unconfirmed`, `.home-unconfirmed` in `home-widgets.scss`); CashData
+  reloads on `ensure` after a change.
+- **Photos** (`core/api/photo-cache.ts` + `auth-image.ts`): one queue for every `img[appAuthSrc]`, at most 4 at a time, only
+  after the first paint and when no data read runs (or 600 ms after the last one started: `InFlight.data/dataAt/quiet`).
+  On screen first, then near (600 px) or `appAuthEager`; out of reach waits and loses its turn. `appAuthFirst` (and every
+  `appAuthKeepSize` or original) skips the queue: lightbox, quick look, agreement viewer, file inspector, photo sheet stage.
+  Lazy is the default; `appAuthLazy` stays as a no-op. Pallet-builder images (3D textures) are `appAuthEager`. One object
+  URL per photo, ref-counted, 48 MB desk / 24 MB phone, LRU; dropped on logout and per product/family/media after a change
+  to it; a failed photo is asked again when shown again. A medium waits behind a small copy already held. The place gets
+  `auth-img--wait` (calm `--surface-2` fill, alt text hidden) and fades in (`auth-img--in`, none with reduced motion).
+- `Auth.recheckSession` also forgets the mail previews when another tab signed out.
+- Initial bundle 996.71 → about 997.1 kB (limit 1 MB): only `in-flight.ts`, `auth.interceptor.ts`, `auth.ts` grew.
