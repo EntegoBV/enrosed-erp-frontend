@@ -207,8 +207,11 @@
       }
       <div class="ml-chips mu-chips" role="group" aria-label="Welke chats" #chips
            (keydown)="focusFilter($event)">
+        <!-- A category the place buttons below show pressed (Betalingen, Verkoopkansen) needs no second chip: pressing it again clears. -->
         @if (p.category(); as key) {
+          @if (!((key === 'payments' || key === 'sales') && (p.pinned() || p.billMode()) && !filesOnly && !select.on())) {
           <button type="button" aria-pressed="true" class="mu-chip" (click)="p.setCategory(null)">{{ p.categoryNames[key] }} <app-mail-icon name="close" [size]="14" /></button>
+          }
         }
         <button type="button" aria-haspopup="menu" class="mu-chip ml-categories" aria-label="Categorieën" title="Categorieën" (click)="p.categoryMenu($event)">
           <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>

@@ -115,7 +115,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
       <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-turn-anchor]="v.key" [attr.data-open]="v.key" [attr.data-m]="v.href.split('&m=')[1] || null" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
          [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="select.on() ? (select.has(v.key) ? 'Geselecteerd, ' : 'Niet geselecteerd, ') + v.label : v.label">
         <span class="ml-mark" [attr.title]="store.can('bulk') ? 'Selecteer ' + v.name : null" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
-        <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.badge; as tag) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
+        <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.badge; as tag) {@if (tag.key !== place().category()) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
         <span class="ml-bot">
           @if (v.subject) {
             <span class="ml-prev ml-prev--notice"><span class="ml-subj">{{ v.subject }}</span><span class="ml-words">{{ v.preview }}</span></span>
