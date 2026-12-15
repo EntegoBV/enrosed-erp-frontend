@@ -4,8 +4,7 @@ import { ClaudePanel } from './claude-panel';
 
 /**
  * Where the panel may stand on a page (ai-ontwerp 5.5): `drawer` (the relation card's seat, beside the mail), `list`
- * (the list's seat: a narrow desk, the open Duo's left page) or `float` (the open Duo's lower page, a sheet, a side
- * sheet). Each page puts its seats in; the one matching ClaudeDesk.place() draws the panel, from its own lazy chunk.
+ * (the list's seat: a narrow desk) or `float` (the open Duo's left or lower page, a sheet, a side sheet). Each page puts its seats in; the one matching ClaudeDesk.place() draws the panel, from its own lazy chunk.
  * `beside` false: the page has no drawer seat (a relation's own page), so the list's seat takes it.
  */
 @Component({
@@ -29,7 +28,8 @@ export class ClaudeSeat {
   readonly here = computed<ClaudePlace | null>(() => {
     if (!this.desk.open() || !this.desk.ai()) return null;
     const place = this.desk.place() === 'beside' && !this.beside() ? 'list' : this.desk.place();
-    const seat = place === 'beside' ? 'drawer' : place === 'list' || place === 'page' ? 'list' : 'float';
+    /* The open Duo's left page floats too: it stays above the wide writer and its dimmed panes. */
+    const seat = place === 'beside' ? 'drawer' : place === 'list' ? 'list' : 'float';
     return seat === this.where() ? place : null;
   });
 }

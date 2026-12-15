@@ -36,7 +36,9 @@ app-mail-app.mail--desk app-claude-panel.cp { --cp-row: 40px; }
 app-claude-panel.cp:focus-visible { outline: none; }
 /* A column: beside (the drawer's own slide), in the list's seat (a cross-fade). */
 app-claude-panel.cp:is([data-place='list'], [data-place='page']) { animation: cp-fade var(--em-t-move) var(--em-ease); }
-app-claude-panel.cp[data-place='page'] { border-right: 1px solid var(--em-c-hairline); }
+/* The open Duo sideways: the left page, up to the hinge with 12 px clear. */
+app-claude-panel.cp[data-place='page'] { position: absolute; top: 0; bottom: 0; left: 0;
+  width: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l) - var(--em-sz-duo-hinge-guard)); border-right: 1px solid var(--em-c-hairline); }
 /* The sheets. */
 app-claude-panel.cp:is([data-place='sheet'], [data-place='lower'], [data-place='side']) {
   position: absolute; box-shadow: var(--em-sh-menu); animation: cp-up var(--em-t-settle) var(--em-ease-settle);
@@ -225,4 +227,13 @@ app-claude-panel :is(.cp__icon, .cp__back, .cp__row, .cp__ask-go, .cp__choice-li
   app-claude-panel.cp, app-claude-panel.cp[data-place] { animation-name: cp-fade; }
   app-claude-panel :is(.cp__spark.is-busy, .cp__lines i) { animation: none; }
   app-claude-panel.cp[data-place='sheet'] { transition: none; }
+}
+
+/* The open Duo sideways while writing (ai-ontwerp 5.6): Claude on the left page in the original mail's place, the
+   writer on the right page; the writer's dim lies under the panel. */
+:root app-mail-app[data-layout='duo-side']:not(.mail--desk, [data-hosted]):has(app-claude-panel[data-place='page']) {
+  app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) { left: calc(var(--hinge-x) + var(--em-sz-duo-hinge-guard)); }
+  app-chat-composer.mc.is-writer > :is(.mc-original, app-split-handle) { display: none; }
+  app-chat-composer.mc.is-writer .mc__conversation { display: none; }
+  app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)):has(.mc-original) .mc__field { margin-left: 0; }
 }

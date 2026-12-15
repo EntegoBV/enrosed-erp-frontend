@@ -8163,7 +8163,8 @@ search) are part 2: the ERP's proposal chip stays and stands first in the row as
 - **`claude/claude-panel.ts` + `.scss`**: draws the desk; its own lazy chunk (`@defer` in `claude-seat.ts`). Seats:
   `<app-claude-seat where="drawer|list|float">` in inbox-page (drawer = the relation card's seat: the frame's drawer opens
   for it, the card waits; list = over the list, which stays alive and hidden; float after the frame) and crm-relations
-  (`[beside]="false"`). On the open Duo sideways the list's width becomes the hinge while the panel is there. A sheet
+  (`[beside]="false"`). The open Duo sideways: the panel floats on the left page (above the wide writer, whose panes
+  are dimmed), the list widens to the hinge and the wide writer moves to the right page without its original pane. A sheet
   carries the result's head (the sparkle there goes back to the actions); the phone's sheet is 54 % (no dim, the chat's
   foot room grows so the mail stays above it) or the whole height by the grip (dimmed); opened with the sparkle it sizes
   to its actions. Keys: Cmd/Ctrl+Enter = the filled button, Esc = run, wish, choices, info, panel; Cmd/Ctrl+J closes.
