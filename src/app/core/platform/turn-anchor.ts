@@ -17,7 +17,8 @@ import { signal } from '@angular/core';
  */
 export const turned = signal(0);
 
-interface Anchor { key: string; offset: number; height: number }
+/** A row and its offset; `above` the row before it and `step` the distance between their tops (the part of it in sight). */
+interface Anchor { key: string; offset: number; above: string | null; step: number }
 
 const PASSES = [150, 320, 480];
 
@@ -65,10 +66,13 @@ export function installTurnAnchor(doc: Document): () => void {
       if (rows[mid].getBoundingClientRect().top >= top - 0.5) high = mid;
       else low = mid + 1;
     }
-    const row = rows[Math.min(low, rows.length - 1)];
+    const at = Math.min(low, rows.length - 1);
+    const row = rows[at];
+    const above = at > 0 ? rows[at - 1] : null;
     const key = row.dataset['turnAnchor'];
     const rect = row.getBoundingClientRect();
-    if (key && scrollerOf(row) === box) noted.set(box, { key, offset: rect.top - top, height: rect.height });
+    if (key && scrollerOf(row) === box) noted.set(box, { key, offset: rect.top - top, above: above?.dataset['turnAnchor'] ?? null,
+      step: above ? rect.top - above.getBoundingClientRect().top : 0 });
   };
 
   const find = (anchor: Anchor): HTMLElement | null => {
@@ -86,7 +90,9 @@ export function installTurnAnchor(doc: Document): () => void {
       const box = scrollerOf(row);
       /* Rows that grow or shrink with the pose keep the same share of the row above in sight: the row stays the first. */
       const rect = row.getBoundingClientRect();
-      const offset = anchor.height > 0 && anchor.offset > 0 && anchor.offset < anchor.height * 1.5 ? anchor.offset * rect.height / anchor.height : anchor.offset;
+      const above = anchor.above ? find({ ...anchor, key: anchor.above }) : null;
+      const step = above ? rect.top - above.getBoundingClientRect().top : 0;
+      const offset = step > 0 && anchor.step > 0 && anchor.offset > 0 && anchor.offset < anchor.step ? Math.min(anchor.offset * step / anchor.step, step - 1) : anchor.offset;
       const shift = Math.round(rect.top - topOf(box) - offset);
       if (Math.abs(shift) < 1) continue;
       if (box === root) view.scrollBy(0, shift);
