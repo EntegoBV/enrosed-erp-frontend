@@ -8289,11 +8289,15 @@ on the server (MailChain VERSION 8: Dutch Gmail's attribution line has no colon)
 - **EAN-codes › Omdozen** (`barcode-pool-page.ts`) still assigns free barcodes with "Barcodes toekennen" (demo pieces aside).
 - The supplier groups there, product pages (desk, phone, Duo) and **Inkooporder exporteren › Delen met leverancier**
   use the same three downloads in `shared/carton-labels.ts`. SHEET gives two A4 pages per product. The first
-  shows the label on a long side and the black sketch on both short sides in 3D. The second has the separate sketch,
+  shows the logo and label on the front and the black sketch on both short sides in 3D. The second has the separate sketch,
   photo when available and actual-size label. LABEL remains a PDF for the 100 × 80 mm label printer.
 - **Losse bestanden (ZIP)** requests `format=ZIP` on the same product and purchase endpoints. The archive includes
   the 3D preview, sketch, label and available product photo. A PDF from an older server is never saved as a ZIP.
   `readableFailure` still recovers error details from refused downloads.
+- **Leveranciersorder** in `purchase-pdf-sheet.ts` serves the desk and both phone views. For v2 the server
+  automatically includes the label and available carton artwork in the agreements per product with a valid
+  carton EAN-13. This uses the existing SUPPLIER portrait preset. Only Klassiek sends `design=v1`.
+  The internal PDF switches and the separate inspection and carton downloads remain independent.
 
 ### Reopening a shipped invoice (2026-12-17)
 

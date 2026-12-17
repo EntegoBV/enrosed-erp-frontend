@@ -254,7 +254,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
               <label class="pdf-option">
                 <input type="radio" name="purchase-design" [checked]="design() === 'v2'"
                        [disabled]="busyChoice() !== null" (change)="setDesign('v2')" />
-                <span><b>Nieuw · v2</b><small>Witte kaarten, naam en maat apart.</small></span>
+                <span><b>Nieuw · v2</b><small>Omdoos op de leveranciersorder.</small></span>
               </label>
             </div>
             <p class="group-note">Voor leverancier, staand en horizontaal. Blijft bewaard op dit toestel.</p>
@@ -276,6 +276,10 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                   <span class="choice-kicker">A4 verticaal · extern</span>
                   <strong>Leveranciersorder</strong>
                   <small>Afspraken, foto’s, aantallen, kartoninfo, EAN en afgesproken stukprijs.</small>
+                  @if (design() === 'v2') {
+                    <small>Per product met een geldige omdoosbarcode (EAN-13) komen het etiket en het beschikbare
+                      3D-ontwerp automatisch bij de afspraken. Het logo staat vooraan en de zwarte schets op beide korte zijden.</small>
+                  }
                 </span>
                 <span class="choice-action">
                   {{ busyChoice() === 'SUPPLIER' ? 'Maken…' : 'Download' }}
@@ -634,7 +638,7 @@ export class PurchasePdfSheet {
           : 'Horizontale inkooporder gedownload');
       this.closed.emit();
     } catch (failure: unknown) {
-      this.error.set(messageOf(failure, 'Controleer de order en probeer het opnieuw.'));
+      this.error.set(messageOf(await readableFailure(failure), 'Controleer de order en probeer het opnieuw.'));
       this.ui.toast('PDF maken mislukt', 'err');
     } finally {
       this.busyChoice.set(null);
