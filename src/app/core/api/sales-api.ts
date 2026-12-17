@@ -291,9 +291,11 @@ export class SalesApi {
     return firstValueFrom(this.http.post<SalesOrderView>(api(`/api/sales-orders/${id}/preview`), orderWriteBody(order)));
   }
 
-  updateOrder(id: number, order: SalesOrder, webOrderRevision?: number | null, heightPicked = false): Promise<SalesOrderView> {
+  updateOrder(id: number, order: SalesOrder, webOrderRevision?: number | null, heightPicked = false,
+              shipmentConfirmation?: string): Promise<SalesOrderView> {
     return firstValueFrom(this.http.put<SalesOrderView>(
-      api(`/api/sales-orders/${id}${saveQuery(webOrderRevision, heightPicked)}`), orderWriteBody(order)));
+      api(`/api/sales-orders/${id}${saveQuery(webOrderRevision, heightPicked)}`), orderWriteBody(order),
+      { params: shipmentConfirmation ? { shipmentConfirmation } : {} }));
   }
 
   /** Changes only delivery promises; safe after the commercial quote is locked. */

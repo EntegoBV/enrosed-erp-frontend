@@ -1,6 +1,6 @@
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
-import { canReopenSalesDocument } from './sales-reopen';
+import { canReopenSalesDocument, reopenMessage } from './sales-reopen';
 import { canCreateCreditNote, creditNoteJourney, creditNoteNextStep, creditNoteSettlement, creditReasonLabel, isCreditNote, isDeadCreditNote } from './sales-credit-note';
 import { SalesCreditNoteSheet } from './sales-credit-note-sheet';
 import { SalesOffsetSheet } from './sales-offset-sheet';
@@ -441,7 +441,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                    [class.hero-stepper__step--danger]="step.kind === 'danger'"
                    [class.hero-stepper__step--gold]="step.kind === 'gold'"
                    [class.hero-stepper__step--muted]="step.kind === 'muted'">
-                @if (step.label === 'Concept' && canReopen(data)) {
+                @if (step.label === 'Concept' && !isInvoice() && canReopen(data)) {
                   <button class="status-reopen" type="button" [disabled]="invoiceBusy() || sendingQuote() || splitBusy()" (click)="reopen()" aria-label="Heropenen als concept">↶ Concept</button>
                 } @else {<span class="stepper__dot" aria-hidden="true">{{ step.mark }}</span>
                 <span class="stepper__label">{{ step.label }}</span>}
@@ -453,6 +453,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           </div>
           }
 
+          @if (isInvoice() && canReopen(data)) {
+            <button class="status-reopen invoice-reopen" type="button" aria-haspopup="dialog"
+                    [disabled]="invoiceBusy() || sendingQuote() || splitBusy()" (click)="reopen()">Heropenen en bewerken</button>
+          }
           @if (isCreditNote()) {
             <div class="credit-strip" [class.credit-strip--done]="data.order.status !== 'CONCEPT' && !creditDead() && creditSettlement().openEur <= 0" [class.credit-strip--dead]="creditDead()">
               <span>{{ data.order.status === 'CONCEPT' ? 'Tegoed na uitreiken' : creditDead() ? 'Geannuleerd' : creditSettlement().openEur > 0 ? 'Tegoed' : 'Afgehandeld' }}</span>
@@ -1419,6 +1423,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .hero-stepper .stepper__dot { width:19px;height:19px;background:transparent;border-color:rgb(255 255 255/.32);color:rgb(255 255 255/.55);font-size:9.5px }
     .hero-stepper .stepper__label { color:rgb(255 255 255/.5);font-size:10.5px;white-space:normal;overflow-wrap:anywhere;max-width:100%;text-wrap:balance }
     .status-reopen { width:100%;min-height:44px;padding:5px;border:1px solid rgb(255 255 255/.55);border-radius:11px;background:rgb(255 255 255/.08);color:#fff;font:inherit;font-size:11px;white-space:normal;cursor:pointer }
+    .status-reopen.invoice-reopen { margin-top:12px;font-size:14px;font-weight:650 }
     .status-reopen:disabled { opacity:.45;cursor:default }
     .status-reopen:focus-visible { outline:2px solid #fff;outline-offset:3px }
     .hero-stepper .stepper__step--done .stepper__dot,.hero-stepper .stepper__step--now .stepper__dot { background:#fff;border-color:#fff;color:var(--rose-dark) }
@@ -2171,7 +2176,7 @@ export class SalesView {
     const data = this.view();
     if (!data || !this.canReopen(data) || this.invoiceBusy() || this.sendingQuote() || this.splitBusy()) return;
     this.ui.confirm({ title: 'Terug naar concept',
-      message: `<b>${escapeHtml(salesNumber(data.order))}</b> wordt opnieuw bewerkbaar. De eerdere verzending blijft in de historiek. Er wordt geen e-mail verstuurd.`,
+      message: reopenMessage(data),
       confirmLabel: 'Heropenen als concept',
     }, () => { void this.confirmReopen(data.order.id); });
   }
@@ -2184,6 +2189,7 @@ export class SalesView {
       if (this.view()?.order.id !== orderId) return;
       this.show(fresh); void this.work.refresh(true);
       this.ui.toast(`${fresh.order.docType === 'CREDITNOTA' ? 'Creditnota' : fresh.order.docType === 'FACTUUR' ? 'Factuur' : 'Offerte'} staat weer op concept`);
+      if (fresh.order.docType === 'FACTUUR') void this.routerNav.navigate(['/sales', orderId, 'edit']);
     } catch (failure) { this.actionFailed(failure, 'Heropenen mislukt', orderId); }
     finally { this.invoiceBusy.set(false); }
   }

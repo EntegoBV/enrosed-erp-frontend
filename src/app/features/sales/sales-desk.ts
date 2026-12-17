@@ -107,7 +107,7 @@ interface JourneyStep {
     @if (view(); as data) {
       <app-page-header [title]="salesNumber(data.order)" [subtitle]="customerName()"
                        [showBack]="true" [showBell]="false"
-                       [titleEditable]="commercialEditable() && !!data.order.number"
+                       [titleEditable]="commercialEditable() && !!data.order.number && !data.order.goodsShippedAt"
                        (titleChange)="patch({ number: $event })">
         @if (data.order.sourcePurchaseOrderId && !data.order.partnerPurchaseOrderId) { <p class="tiny muted">Reguliere verkoop uit <a [routerLink]="['/purchasing', data.order.sourcePurchaseOrderId]" [attr.title]="containerNumber() ? 'Inkooporder ' + containerNumber() : null">{{ containerLabel() || 'deze container' }}</a>.</p> }
         @if (data.order.partnerPurchaseOrderId) {
@@ -142,7 +142,7 @@ interface JourneyStep {
         @if (webOrderOpen()) {
           <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || documentMutationBusy()" (click)="openTake()">In verwerking nemen</button>
         } @else if (canReopen(data)) {
-          <button class="btn btn--sm" [class.btn--primary]="!isCreditNoteDoc()" type="button" [disabled]="busy()" (click)="reopen()">Heropenen</button>
+          <button class="btn btn--sm" [class.btn--primary]="!isCreditNoteDoc()" type="button" [disabled]="busy() || dirty() || saving() || sending() || documentMutationBusy()" (click)="reopen()">Heropenen</button>
         } @else if (!isClaimDoc() && (data.order.status === 'CONCEPT'
                    || data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN')) {
           <!-- An unchanged website order is invoiced without a second signature: sending is the detour there. -->
@@ -435,6 +435,16 @@ interface JourneyStep {
             <span aria-hidden="true">✓</span>
             <span><b>Deze creditnota staat vast.</b> Bedragen veranderen niet meer; het tegoed handel je af bij Afhandeling.</span>
             <button class="btn btn--sm" type="button" (click)="showRail('payments')">Afhandeling ›</button>
+          </div>
+        } @else if (isInvoiceDoc() && canReopen(data)) {
+          <div class="desk-lock">
+            <span aria-hidden="true">↶</span>
+            <span><b>Factuur bewerken</b> · Kies ‘Heropenen’ om de factuur als concept aan te passen.</span>
+            <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="duplicate()">{{ copyActionLabel(data) }}</button>
+          </div>
+        } @else if (isInvoiceDoc() && data.order.goodsShippedAt && data.order.status === 'CONCEPT') {
+          <div class="desk-lock" role="status">
+            <span aria-hidden="true">✓</span><span><b>Factuur heropend</b> · {{ shippedDraftNote }}</span>
           </div>
         } @else if (!canEdit() && !webOrderOpen()) {
           <div class="desk-lock" role="status">
@@ -977,7 +987,7 @@ interface JourneyStep {
                         <div class="row wrap"><button class="btn btn--sm" type="button" [disabled]="transportSaving()" (click)="flushTransport()">Opnieuw</button>
                           <button class="btn btn--sm btn--quiet" type="button" [disabled]="transportSaving()" (click)="discardTransport()">Wijzigingen weggooien</button></div>
                       }
-                      @if (data.order.sentAt) {
+                      @if (data.order.sentAt && !isInvoiceDoc()) {
                         <p class="hint">De online offerte en een nieuwe PDF gebruiken het opgeslagen transport. De eerdere e-mailbijlage blijft gelijk. Gebruik ‘Opnieuw versturen’ om de klant te verwittigen.</p>
                       }
                     }
@@ -1024,7 +1034,7 @@ interface JourneyStep {
                           <div class="desk-partner__facts"><span>Op dit document, excl. btw en vracht</span><b>{{ costBasis(data) | eur }}</b></div>
                           <div class="desk-partner__actions">
                             <button class="btn btn--primary btn--sm" type="button" (click)="settlementOpen.set(true)">Veilingafrekening maken</button>
-                            <button class="linklike" type="button" [disabled]="reportLocked()" (click)="partnerLinkOpen.set(true)">Koppeling wijzigen</button>
+                            <button class="linklike" type="button" [disabled]="reportLocked() || !!data.order.goodsShippedAt" (click)="partnerLinkOpen.set(true)">Koppeling wijzigen</button>
                             <button class="linklike" type="button" [disabled]="busy()" (click)="unlinkPartner(data)">Ontkoppelen</button>
                           </div>
                         }
@@ -1033,7 +1043,7 @@ interface JourneyStep {
                       <p class="desk-partner__copy">Uit veilingverkopen · eigen voorraad: per product onze kost plus ons deel van de winst. De opbouw per product zie je met een klik op de marge van een regel.</p>
                     } @else if (!isWebOrder()) {
                       <p class="desk-partner-offer">Betaalt een partner deze goederen mee?
-                        <button class="linklike" type="button" [disabled]="reportLocked()" (click)="partnerLinkOpen.set(true)">Container / soort verkoop kiezen</button></p>
+                        <button class="linklike" type="button" [disabled]="reportLocked() || !!data.order.goodsShippedAt" (click)="partnerLinkOpen.set(true)">Container / soort verkoop kiezen</button></p>
                     }
                     <p class="desk-form__group">Prijsopbouw</p>
                     <div class="desk-chain">

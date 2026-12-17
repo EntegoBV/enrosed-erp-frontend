@@ -27,14 +27,15 @@ export function invoiceJourney(order: Pick<SalesOrder, 'status' | 'sentAt' | 'go
       label: text, mark: index < at ? '✓' : `${index + 1}`, state: index < at ? 'done' : index === at ? 'now' : 'todo', kind: undefined,
     }));
   }
-  const shipped = issued && !!order.goodsShippedAt;
-  const current = partial || paid ? 3 : shipped ? 2 : issued ? 1 : 0;
+  // Reopening an invoice does not undo its shipment.
+  const shipped = !!order.goodsShippedAt;
+  const current = !issued ? 0 : partial || paid ? 3 : shipped ? 2 : 1;
   const completed = [true, issued, shipped, paid];
   const issuedLabel = order.status === 'VERZONDEN' || order.status === 'BEKEKEN'
     ? 'Uitgereikt · verstuurd' : 'Uitgereikt';
   return ['Concept', issuedLabel, viaReports ? 'Voorraad afgeboekt' : 'Bestelling verzonden', partial ? 'Deels ontvangen' : 'Betaald'].map((label, index) => ({
-    label, mark: index < current && completed[index] ? '✓' : `${index + 1}`,
-    state: index === current ? 'now' : index < current && completed[index] ? 'done' : 'todo', kind: undefined,
+    label, mark: index !== current && completed[index] ? '✓' : `${index + 1}`,
+    state: index === current ? 'now' : completed[index] ? 'done' : 'todo', kind: undefined,
   }));
 }
 

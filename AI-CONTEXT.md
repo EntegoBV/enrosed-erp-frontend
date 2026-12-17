@@ -8294,3 +8294,11 @@ on the server (MailChain VERSION 8: Dutch Gmail's attribution line has no colon)
 - **Losse bestanden (ZIP)** requests `format=ZIP` on the same product and purchase endpoints. The archive includes
   the 3D preview, sketch, label and available product photo. A PDF from an older server is never saved as a ZIP.
   `readableFailure` still recovers error details from refused downloads.
+
+### Reopening a shipped invoice (2026-12-17)
+
+sales-reopen allows an ordinary shipped invoice back into the editor. Its
+shipment stays visible in the journey. The phone opens the editor on success.
+Transport joins the explicit save on this draft. saveWithShipmentCheck asks
+about the server's rounded stock differences and retries the same draft once
+with its confirmation. Cancelling leaves the local edits on screen.

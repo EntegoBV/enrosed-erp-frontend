@@ -4,7 +4,7 @@ import { rememberedPackingSlipDesign, rememberedPackingSlipLayout } from '../../
 import { orderStepMultiple, orderStepNotice, orderStepOf, roundToOrderStep, unitsPerOrderStep } from '../products/product-order-step';
 import { partCartonNote, perPieceOptions, salesLineWithPerPiece } from './sales-per-piece';
 import { Segmented } from '../../shared/segmented';
-import { canReopenSalesDocument } from './sales-reopen';
+import { canReopenSalesDocument, reopenMessage, saveWithShipmentCheck, SHIPPED_DRAFT_NOTE } from './sales-reopen';
 import { QUANTITY_FIELD_SELECTOR, showServerQuantities } from './sales-quantity-fields';
 import { canCreateCreditNote, creditNoteNextStep, creditNoteSettlement, creditReasonLabel, euro, isCreditNote, isDeadCreditNote } from './sales-credit-note';
 import { SalesOffsetSheet } from './sales-offset-sheet';
@@ -150,7 +150,7 @@ function layoutKey(order: SalesOrder): string {
     @if (view(); as data) {
       <app-page-header #editorHeader [title]="salesNumber(data.order)" [subtitle]="customerName()"
                        [showBack]="true" [hidePhoneBack]="hybrid() || closedQuote()" [showBell]="false"
-                       [titleEditable]="mobileCommercialEditable() && !!data.order.number"
+                       [titleEditable]="mobileCommercialEditable() && !!data.order.number && !data.order.goodsShippedAt"
                        (titleChange)="patch({ number: $event })"
                        [host]="hostPage()" (hostAction)="hostAction($event)">
         <div class="quote-header-actions">
@@ -385,14 +385,14 @@ function layoutKey(order: SalesOrder): string {
           <app-sales-web-order-note class="web-order-note" [view]="data" [blocked]="dirty() || saving() || sending() || documentMutationBusy()" (changed)="webOrderMailed($event)" />
         }
         <app-sales-fulfillment-card [view]="data" [blocked]="dirty() || saving() || mobileSplitBusy()" (changed)="mobileFulfillmentChanged($event)" />
-        @if (!data.fulfillment && !isPartnerDocument(data.order) && !isCreditNoteDoc() && !isWebOrder() && !isServiceDoc()) {
+        @if (!data.order.goodsShippedAt && !data.fulfillment && !isPartnerDocument(data.order) && !isCreditNoteDoc() && !isWebOrder() && !isServiceDoc()) {
           <section class="mobile-split-entry"><div><b>Een deel later leveren?</b><span>{{ mobileSplitBlockReason(data) || 'Verplaats producten naar een gekoppelde nalevering.' }}</span></div><button class="btn btn--sm" type="button" [disabled]="!!mobileSplitBlockReason(data) || dirty() || saving() || sending() || documentMutationBusy() || invoiceConversionBusy()" (click)="openMobileSplit()">Order splitsen</button></section>
         }
 
         @if (saveError()) {
           <div class="alert alert--warn quote-action-error" role="alert" data-save-alert>
             <span class="alert__icon">!</span>
-            <div class="grow"><b>{{ isWebOrder() ? 'Bestelling' : 'Offerte' }} is nog niet opgeslagen</b><div class="small">{{ saveError() }}</div></div>
+            <div class="grow"><b>Nog niet opgeslagen</b><div class="small">{{ saveError() }}</div></div>
             <div class="quote-action-error__actions">
               <button class="btn btn--sm" [class.btn--primary]="saveConflict()" type="button" [disabled]="saving()"
                       (click)="reloadLatestOrder()">{{ saveConflict() ? 'Laatste versie laden' : 'Serverversie laden' }}</button>
@@ -501,6 +501,18 @@ function layoutKey(order: SalesOrder): string {
               <b>Deze creditnota staat vast</b>
               <div class="small">Bedragen veranderen niet meer; het tegoed handel je af bij Controle.</div>
             </div>
+          </div>
+        } @else if (isInvoiceDoc() && canReopen(data)) {
+          <div class="alert alert--info quote-lock">
+            <div class="grow"><b>Factuur bewerken</b>
+              <div class="small">Heropen de factuur als concept om wijzigingen aan te brengen.</div>
+            </div>
+            <button type="button" class="btn btn--sm" [disabled]="busy() || saving() || sending() || dirty() || documentMutationBusy()"
+                    (click)="reopen()">Heropenen</button>
+          </div>
+        } @else if (isInvoiceDoc() && data.order.goodsShippedAt && data.order.status === 'CONCEPT') {
+          <div class="alert alert--info quote-lock" role="status">
+            <div class="grow"><b>Factuur heropend</b><div class="small">{{ shippedDraftNote }}</div></div>
           </div>
         } @else if (!canEdit() && !webOrderOpen()) {
           <div class="alert alert--info quote-lock">
@@ -1254,7 +1266,7 @@ function layoutKey(order: SalesOrder): string {
                   <button class="btn btn--sm btn--quiet" type="button" [disabled]="transportSaving()" (click)="discardTransport()">Wijzigingen weggooien</button>
                 </div>
               }
-              @if (data.order.sentAt) {
+              @if (data.order.sentAt && !isInvoiceDoc()) {
                 <p class="hint">Wijzigingen staan na opslaan in de online offerte en een nieuwe PDF. De eerdere e-mailbijlage blijft gelijk; gebruik ‘Opnieuw versturen’ als je de klant wilt verwittigen.</p>
               }
             }
@@ -1298,7 +1310,7 @@ function layoutKey(order: SalesOrder): string {
                   <div class="desk-partner__facts"><span>Op dit document, excl. btw en vracht</span><b>{{ costBasis(data) | eur }}</b></div>
                   <div class="desk-partner__actions">
                     <button class="btn btn--primary btn--sm" type="button" (click)="settlementOpen.set(true)">Veilingafrekening maken</button>
-                    <button class="linklike" type="button" [disabled]="mobileFinanciallyLocked() || reportLocked()" (click)="partnerLinkOpen.set(true)">Koppeling wijzigen</button>
+                    <button class="linklike" type="button" [disabled]="mobileFinanciallyLocked() || reportLocked() || !!data.order.goodsShippedAt" (click)="partnerLinkOpen.set(true)">Koppeling wijzigen</button>
                     <button class="linklike" type="button" [disabled]="busy()" (click)="unlinkPartner(data)">Ontkoppelen</button>
                   </div>
                 }
@@ -1307,7 +1319,7 @@ function layoutKey(order: SalesOrder): string {
               <p class="desk-partner__copy">Uit veilingverkopen · eigen voorraad: per product onze kost plus ons deel van de winst. De opbouw per product zie je onder de marge van elke regel.</p>
             } @else if (!isWebOrder()) {
               <p class="desk-partner-offer">Betaalt een partner deze goederen mee?
-                <button class="linklike" type="button" [disabled]="mobileFinanciallyLocked() || reportLocked()" (click)="partnerLinkOpen.set(true)">Container / soort verkoop kiezen</button></p>
+                <button class="linklike" type="button" [disabled]="mobileFinanciallyLocked() || reportLocked() || !!data.order.goodsShippedAt" (click)="partnerLinkOpen.set(true)">Container / soort verkoop kiezen</button></p>
             }
             <!-- What is actually in the box, before any figure: the check
                  starts with the order as the customer will read it. -->
@@ -3817,7 +3829,8 @@ export class SalesEditor {
   readonly canEditShipping = computed(() => {
     const data = this.view();
     return !!data && this.canEditTerms() && !data.invoicedAsId && !data.order.paidAt
-      && !data.order.signedByName && !data.order.goodsShippedAt && !isAdvanceBillingInvoice(data) && !isReportBacked(data)
+      && !data.order.signedByName && (!data.order.goodsShippedAt || (data.order.docType === 'FACTUUR' && this.canEdit()))
+      && !isAdvanceBillingInvoice(data) && !isReportBacked(data)
       && (data.order.docType !== 'FACTUUR' || data.order.status === 'CONCEPT');
   });
 
@@ -4204,6 +4217,7 @@ export class SalesEditor {
   });
   readonly documentDirty = computed(() => {
     const order = this.view()?.order;
+    if (order?.goodsShippedAt && this.canEdit()) return this.dirty();
     return !!order && !!this.savedOrder()
       && JSON.stringify(withoutShipping(order)) !== JSON.stringify(withoutShipping(JSON.parse(this.savedOrder())));
   });
@@ -4227,6 +4241,7 @@ export class SalesEditor {
   });
   readonly transportRefused = computed(() => this.transportQueued() && this.shippingDirty() && !!this.saveError());
   readonly transportSaveStatus = computed(() => {
+    if (this.view()?.order.goodsShippedAt) return 'Sla de transportwijzigingen samen met de factuur op.';
     const hold = this.transportHold();
     if (this.transportRefused()) return 'Transport niet opgeslagen';
     if (hold) return `Nog niet opgeslagen · ${hold.charAt(0).toLowerCase()}${hold.slice(1)}`;
@@ -4445,8 +4460,10 @@ export class SalesEditor {
     const heightPicked = sent.maxPalletHeightCm != null;
     try {
       const saved = fullDraft
-        ? await this.sales.updateOrder(data.order.id, sent, webOrderRevision(current), heightPicked)
+        ? await saveWithShipmentCheck(this.ui, salesNumber(data.order), confirmation =>
+            this.sales.updateOrder(data.order.id, sent, webOrderRevision(current), heightPicked, confirmation))
         : await this.sales.updateShipping(data.order.id, shippingSnapshot(sent), webOrderRevision(current), heightPicked);
+      if (!saved) return false;
       const latest = this.view();
       if (!latest || latest.order.id !== data.order.id) return true;
       const merged = mergeOrderAfterSave(saved.order, data.order, latest.order);
@@ -4509,7 +4526,7 @@ export class SalesEditor {
       this.ui.confirm(
         {
           title: 'Niet-opgeslagen wijzigingen',
-          message: 'Deze offerte heeft wijzigingen die nog niet zijn opgeslagen. Opslaan voor je verdergaat?',
+          message: 'Je hebt wijzigingen die nog niet zijn opgeslagen. Opslaan voor je verdergaat?',
           confirmLabel: 'Opslaan',
           secondaryLabel: 'Niet opslaan',
         },
@@ -5292,11 +5309,12 @@ export class SalesEditor {
   }
 
   readonly canReopen = canReopenSalesDocument;
+  readonly shippedDraftNote = SHIPPED_DRAFT_NOTE;
   reopen(): void {
     const data = this.view();
     if (!data || !this.canReopen(data) || this.busy() || this.saving() || this.sending() || this.documentMutationBusy() || this.dirty()) return;
     this.ui.confirm({ title: 'Terug naar concept',
-      message: `<b>${escapeHtml(salesNumber(data.order))}</b> wordt opnieuw bewerkbaar. De eerdere verzending blijft in de historiek. Er wordt geen e-mail verstuurd.`,
+      message: reopenMessage(data),
       confirmLabel: 'Heropenen als concept',
     }, () => { void this.confirmReopen(data.order.id); });
   }
@@ -5702,6 +5720,12 @@ export class SalesEditor {
     const next = make(data.order);
     if (!next || !this.mobileAcceptsDraft(data, next)) return;
     this.view.set({ ...data, order: next });
+    // The full draft may include a stock correction. Never submit that draft from a transport timer.
+    if (data.order.goodsShippedAt) {
+      this.saveError.set(null);
+      this.schedulePreview();
+      return;
+    }
     this.transportQueued.set(true);
     this.saveError.set(null);
     this.schedulePreview();
