@@ -21,7 +21,7 @@ const ODDITY_ICON: Readonly<Record<BankOddity['kind'], string>> = { double: 'cop
  * The small AI pieces of Bank and Transacties (2026-12-10), each quiet when the server has no AI: "Vraag het je bank"
  * (a field on Bank, the answer under the Transacties search), "Opvallend" in Vraagt aandacht (rules, no AI), and
  * "Wat is dit?" in a transaction's detail. The look follows the AI banner of Factuur lezen (shared/ai-fill-note.ts):
- * the rose tint and the sparkle. Nothing here links or books.
+ * the violet --ai tint and the sparkle. Nothing here links or books.
  */
 
 /**
@@ -121,20 +121,20 @@ const ODDITY_ICON: Readonly<Record<BankOddity['kind'], string>> = { double: 'cop
     /* Contents: nothing rendered leaves no empty grid item (and no gap) on Bank. */
     :host { display: contents; }
     .bq { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 14px; min-width: 0;
-      background: color-mix(in srgb, var(--rose-soft, #fbeee9) 55%, var(--surface, #fff)); border: 1px solid color-mix(in srgb, var(--rose, #b5654f) 18%, transparent); }
+      background: var(--ai-soft); border: 1px solid var(--ai-line); }
     :host(.bq-host--tx) .bq { margin: 0 0 12px; }
     :host(:not(.bq-host--desk)) .bq { margin: 0 var(--ios-inset, 16px) 14px; }
     .bq--hint { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12.5px; color: var(--ink-2); }
     .bq--hint span { flex: 1; min-width: 0; }
-    .bq app-icon { flex: none; color: var(--rose, currentColor); }
+    .bq app-icon { flex: none; color: var(--ai); }
     .bq__form { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .bq__input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
+    .bq__input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--ai-line); border-radius: 10px; background: var(--surface); color: var(--ink);
       font: inherit; font-size: 16px; }
     :host(.bq-host--desk) .bq__input { font-size: 13.5px; }
-    .bq__send { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: var(--rose); color: #fff; cursor: pointer; }
-    .bq__send app-icon { color: #fff; }
+    .bq__send { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: var(--ai); color: var(--surface); cursor: pointer; }
+    .bq__send app-icon { color: inherit; }
     .bq__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .bq__chip { min-height: 28px; padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit;
+    .bq__chip { min-height: 28px; padding: 3px 11px; border: 1px solid var(--ai-line); border-radius: 999px; background: var(--surface); color: var(--ai-ink); font: inherit;
       font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
     :host(:not(.bq-host--desk)) .bq__chip { min-height: 34px; font-size: 13px; }
     .bq__answer { display: grid; gap: 6px; min-width: 0; }
@@ -301,10 +301,12 @@ export class BankOddities {
   styles: `
     :host { display: contents; }
     .bx { display: grid; gap: 5px; margin: 6px 0 0; padding: 8px 10px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2);
-      background: color-mix(in srgb, var(--rose-soft, #fbeee9) 70%, transparent); border: 1px solid color-mix(in srgb, var(--rose, #b5654f) 22%, transparent); }
-    .bx--quiet { display: flex; align-items: center; gap: 6px; background: transparent; border-style: dashed; color: var(--muted); }
+      background: var(--ai-soft); border: 1px solid var(--ai-line); }
+    .bx--quiet { display: flex; align-items: center; gap: 6px; background: transparent; border-style: dashed; border-color: var(--ai-edge); color: var(--muted); }
     .bx--quiet span { flex: 1; min-width: 0; }
-    .bx app-icon, .bx__ask app-icon { flex: none; color: var(--rose, currentColor); }
+    .bx app-icon, .bx__ask app-icon { flex: none; color: var(--ai); }
+    .bx__ask { color: var(--ai-ink); }
+    .bx__pills .wk-pill { border-color: var(--ai-line); color: var(--ai-ink); }
     .bx__head { display: flex; align-items: start; gap: 6px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
     .bx__head app-icon { margin-top: 1px; }
     .bx__pills { display: flex; flex-wrap: wrap; gap: 4px; }

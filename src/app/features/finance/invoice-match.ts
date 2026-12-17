@@ -1,8 +1,10 @@
 import type { BankStatementLine } from '../../core/api/banking-api';
-import type { InvoiceReading } from '../../core/api/invoice-reading-api';
+import type { InvoicePurpose, InvoiceReading } from '../../core/api/invoice-reading-api';
 import type { CompanyCost, CostParty, Payee, PurchaseOrderView, Supplier, VatRegime } from '../../core/api/models';
 import { partyMatches, partyWords } from './bank-match';
+import { isCutName } from './bank-text';
 import { exclFromIncl } from './cost-amount';
+import { commonNumber, sameInvoiceNumber } from './cost-suggestions';
 import type { ContainerPayable } from './payables';
 
 /*
@@ -35,6 +37,8 @@ export interface InvoiceMatchInput {
   payables: readonly ContainerPayable[];
   partyDefaults: (name: string) => PartyDefaults | null;
   partyRegime: (name: string, party: CostParty | null) => PartyRegimeHint | null;
+  /** His own category codes in use (beyond the fixed ones). */
+  categories?: readonly string[];
   /** The cost's cash total incl. btw (finance-metrics cashTotalOf). */
   cashTotal: (cost: CompanyCost) => number;
 }
@@ -68,6 +72,10 @@ export interface InvoiceProposal {
   bankDay: string | null;
   bankChoices: BankChoice[];
   duplicate: CompanyCost | null;
+  /** A container invoice with this number is on an order already. */
+  bookedOnContainer: { orderId: number; title: string; number: string } | null;
+  /** What the invoice is for: the reading's word, else what its kind and the container say. */
+  purpose: InvoicePurpose;
   costDraft: Partial<CompanyCost>;
   target: ProposalTarget;
   /** At most four short Dutch reasons. */
@@ -81,7 +89,7 @@ export interface InvoiceProposal {
 
 const REVERSE: ReadonlySet<string> = new Set(['EU_GOODS', 'EU_SERVICES', 'NON_EU_SERVICES']);
 const NO_VAT: ReadonlySet<string> = new Set(['EXEMPT', 'OUT_OF_SCOPE', 'NO_INVOICE']);
-const CATEGORIES: ReadonlySet<string> = new Set(['BEURS', 'HUUR', 'BOEKHOUDER', 'TRANSPORT', 'MARKETING', 'SOFTWARE', 'VERZEKERING', 'REIS', 'MATERIAAL', 'LOON', 'ANDERE']);
+const CATEGORIES: ReadonlySet<string> = new Set(['BEURS', 'HUUR', 'BOEKHOUDER', 'TRANSPORT', 'MARKETING', 'SOFTWARE', 'VERZEKERING', 'REIS', 'MATERIAAL', 'GOEDEREN', 'LOON', 'ANDERE']);
 /** Asian goods countries: an unnamed supplier there that prints the PO is the goods supplier. */
 const GOODS_COUNTRIES: ReadonlySet<string> = new Set(['CN', 'HK', 'TW', 'VN', 'TH', 'IN', 'ID', 'MY', 'KR', 'JP', 'CO', 'EC', 'KE']);
 const INSPECTION = /\b(inspect\w*|keuring|qc|quality control|kwaliteitscontrole)\b/i;
@@ -149,6 +157,8 @@ export function invoiceAmounts(regime: VatRegime | null | undefined, totals: { i
 
 /** The stored party behind the reading: its VAT number, else its IBAN, else its name (aliases too). */
 function findParty(reading: InvoiceReading, parties: readonly CostParty[]): { party: CostParty; by: 'vat' | 'iban' | 'name' } | null {
+  const knownAs = (reading.supplier?.knownAs ?? '').trim().toLowerCase();
+  if (knownAs) { const party = parties.find((row) => [row.name, ...(row.aliases ?? [])].some((alias) => alias.trim().toLowerCase() === knownAs)); if (party) return { party, by: 'name' }; }
   const vat = vatOf(reading.supplier?.vatNumber), iban = ibanOf(reading.supplier?.iban), name = reading.supplier?.name ?? '';
   if (vat.length >= 6) { const party = parties.find((row) => vatOf(row.vatNumber) === vat); if (party) return { party, by: 'vat' }; }
   if (iban.length >= 12) { const party = parties.find((row) => ibanOf(row.iban) === iban); if (party) return { party, by: 'iban' }; }
@@ -236,14 +246,40 @@ function bankChoicesOf(reading: InvoiceReading, input: InvoiceMatchInput, names:
   return rows.sort((left, right) => right.score - left.score || right.day.localeCompare(left.day) || left.line.id - right.line.id);
 }
 
-/** A cost that already carries this invoice: the same number and the same party or amount. */
-function duplicateOf(reading: InvoiceReading, input: InvoiceMatchInput, partyName: string | null): CompanyCost | null {
-  const number = compact(reading.invoiceNumber);
-  if (number.length < 3) return null;
-  const incl = cents(reading.totalIncl), excl = cents(reading.totalExcl);
-  return input.costs.filter((cost) => cost.id != null && compact(cost.reference) === number
-    && ((!!partyName && sameParty(cost.party, partyName)) || (incl > 0 && cents(input.cashTotal(cost)) === incl) || (excl > 0 && cents(cost.amountExclEur) === excl)))
+/** Short numbers ('12') start again every year: they are one invoice only within half a year. */
+const sameYear = (left: string | null, right: string | null): boolean => !isDay(left) || !isDay(right) || Math.abs(dayNumber(left) - dayNumber(right)) < 180;
+
+/** A cost that already carries this invoice: the same number and the same party or amount. The popup asks it again for a number he corrected. */
+export function bookedCostOf(invoice: { number: string | null; date: string | null; party: string | null; incl: number | null; excl: number | null },
+  costs: readonly CompanyCost[], cashTotal: (cost: CompanyCost) => number): CompanyCost | null {
+  if (!compact(invoice.number)) return null;
+  const incl = cents(invoice.incl), excl = cents(invoice.excl), common = commonNumber(invoice.number);
+  return costs.filter((cost) => cost.id != null && sameInvoiceNumber(cost.reference, invoice.number) && (common
+    ? !!invoice.party && sameParty(cost.party, invoice.party) && sameYear(cost.date, invoice.date)
+    : (!!invoice.party && sameParty(cost.party, invoice.party)) || (incl > 0 && cents(cashTotal(cost)) === incl) || (excl > 0 && cents(cost.amountExclEur) === excl)))
     .sort((left, right) => right.date.localeCompare(left.date))[0] ?? null;
+}
+
+/**
+ * A container invoice registered already. Another spelling of the number counts with the same goods supplier or amount
+ * (incl. or excl., in its own currency or in euro). The very same number counts by itself, as freight and inspections
+ * name no supplier there; not for the goods of clearly another supplier.
+ */
+export function bookedOnContainerOf(invoice: { number: string | null; date: string | null; party: string | null; amounts: readonly (number | null | undefined)[] }, views: readonly PurchaseOrderView[],
+  suppliers: readonly Supplier[]): InvoiceProposal['bookedOnContainer'] {
+  if (!compact(invoice.number)) return null;
+  const amounts = invoice.amounts.map(cents).filter((amount) => amount > 0), common = commonNumber(invoice.number);
+  for (const view of views) {
+    const goods = suppliers.find((row) => row.id === view.order.supplierId)?.name ?? null;
+    const hit = (view.invoices ?? []).find((row) => {
+      if (!sameInvoiceNumber(row.number, invoice.number)) return false;
+      const named = row.payee === 'SUPPLIER' && !!goods && !!invoice.party, supplier = named && sameParty(goods, invoice.party);
+      if (common) return supplier && sameYear(row.invoiceDate, invoice.date);
+      return supplier || amounts.some((amount) => [row.amount, row.amountEur].some((own) => Math.abs(cents(own) - amount) <= 2)) || (!named && compact(row.number) === compact(invoice.number));
+    });
+    if (hit) return { orderId: view.order.id, title: view.order.alias ? `${view.order.alias} (${view.order.number})` : view.order.number, number: hit.number };
+  }
+  return null;
 }
 
 export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput): InvoiceProposal {
@@ -251,11 +287,12 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   const printed = (reading.supplier?.name ?? '').trim() || null;
   const currency = (reading.currency ?? 'EUR').toUpperCase();
   const isEur = currency === 'EUR';
-  const totalEur = isEur && positive(reading.totalIncl) ? round2(reading.totalIncl) : null;
+  const totalEur = isEur && positive(reading.totalIncl) ? round2(reading.totalIncl) : positive(reading.totalEur) ? round2(reading.totalEur) : null;
 
   /* Aan wie: stored party (VAT, IBAN, name), else a name the bookings know, else the printed name. */
   const found = findParty(reading, input.parties);
-  let partyName = found?.party.name ?? null;
+  /* A stored name the bank had cut ('Ea Ncode.Nl') reads as the invoice prints it. */
+  let partyName = found ? (printed && isCutName(found.party.name, printed) ? printed : found.party.name) : null;
   if (found) reasons.push(found.by === 'vat' ? 'Aan wie herkend op btw-nummer' : found.by === 'iban' ? 'Aan wie herkend op IBAN' : `Aan wie herkend: ${found.party.name}`);
   if (!partyName && printed) {
     const booked = [...new Set(input.costs.map((cost) => (cost.party ?? '').trim()).filter(Boolean))].find((name) => sameParty(name, printed));
@@ -266,7 +303,9 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   const defaults = partyName ? input.partyDefaults(partyName) : null;
 
   /* Container: the goods supplier by name, and an order by what is printed. */
-  const supplier = printed ? input.suppliers.find((row) => sameParty(row.name, printed)) ?? null : null;
+  const knownAs = (reading.supplier?.knownAs ?? '').trim();
+  const supplier = (knownAs ? input.suppliers.find((row) => row.name.trim().toLowerCase() === knownAs.toLowerCase()) : null)
+    ?? (printed ? input.suppliers.find((row) => sameParty(row.name, printed)) ?? null : null);
   const container = reading.kind === 'CONTAINER' || reading.kind === 'COST' || reading.kind === 'CREDIT_NOTE' ? containerOf(reading, input, supplier, totalEur) : null;
   const containerLike = reading.kind === 'CONTAINER' || (!!container && (container.byReference || !!supplier) && reading.kind !== 'CREDIT_NOTE');
   if (container?.byReference) reasons.push(`${container.orderNumber} staat op de factuur`);
@@ -276,7 +315,7 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   const names = [...new Set([partyName, printed, supplier?.name, container?.supplier].filter((name): name is string => !!name))];
   const scored = bankChoicesOf(reading, input, names, totalEur);
   const [best, second] = scored;
-  const picked = isEur && best && best.score >= 60 && (!second || second.score <= best.score - 15) ? best : null;
+  const picked = totalEur !== null && best && best.score >= 60 && (!second || second.score <= best.score - 15) ? best : null;
   const bankChoices = picked ? [] : scored.filter((row) => row.score >= 20).slice(0, 3);
   if (picked) {
     if (picked.amountExact) reasons.push(`Bedrag gelijk aan transactie van ${ddmm(picked.day)}`);
@@ -286,7 +325,7 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
     if (!picked.amountExact && totalEur !== null) warnings.push(`Factuur ${euro(totalEur)} — transactie ${euro(Math.abs(picked.line.amountEur))}`);
   }
 
-  const duplicate = duplicateOf(reading, input, partyName);
+  const duplicate = bookedCostOf({ number: reading.invoiceNumber, date: reading.invoiceDate, party: partyName, incl: reading.totalIncl, excl: reading.totalExcl }, input.costs, input.cashTotal);
   if (duplicate) reasons.unshift(`Staat al als kost: ${duplicate.reference ? `Factuur ${duplicate.reference}` : duplicate.description}`);
 
   /* The cost the popup opens with; every field it takes is marked. */
@@ -303,12 +342,14 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   put('party', partyName?.slice(0, 200));
   put('description', (reading.description?.trim() || partyName || '').slice(0, 300));
   const aiCategory = (reading.category ?? '').toUpperCase();
-  put('category', defaults?.category || (CATEGORIES.has(aiCategory) ? aiCategory : 'ANDERE'));
+  /* One of the eleven, or his own code the reading was given (his list): a code of letters only. */
+  put('category', defaults?.category || (CATEGORIES.has(aiCategory) || (input.categories ?? []).includes(aiCategory) ? aiCategory : 'ANDERE'));
   if (defaults?.salesChannel) put('salesChannel', defaults.salesChannel);
   const regimeHint = partyName ? input.partyRegime(partyName, found?.party ?? null) : null;
   const country = (reading.supplier?.country ?? '').toUpperCase();
   let regime: VatRegime | null = null;
-  if (regimeHint?.vatRegime && regimeHint.regimeConfirmed) {
+  /* "Bonnetje zonder factuur" was one receipt without an invoice, never a habit: here is the invoice. */
+  if (regimeHint?.vatRegime && regimeHint.regimeConfirmed && regimeHint.vatRegime !== 'NO_INVOICE') {
     regime = regimeHint.vatRegime;
     put('vatRegime', regime);
     draft.vatRegimeConfirmed = true;
@@ -340,6 +381,10 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   else if (reading.kind === 'RECEIPT' && reading.paid && invoiceDay) put('paidOn', invoiceDay);
   if (reading.confidence === 'LOW') warnings.unshift('Slecht leesbaar: controleer alles');
 
+  const bookedOnContainer = bookedOnContainerOf({ number: reading.invoiceNumber, date: reading.invoiceDate, party: supplier?.name ?? printed, amounts: [reading.totalIncl, reading.totalExcl, totalEur] }, input.views, input.suppliers);
+  const purpose: InvoicePurpose = reading.purpose
+    ?? (containerLike ? (container?.payee === 'LOGISTICS' ? 'FREIGHT' : container?.payee === 'SEPARATE' ? 'INSPECTION' : 'GOODS') : 'COST');
+
   let target: ProposalTarget;
   if (reading.kind === 'SALES') target = 'sales';
   else if (reading.kind === 'OTHER' || reading.kind === 'CREDIT_NOTE') target = 'other';
@@ -351,7 +396,7 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
     ? [`Leverancier: ${container?.supplier || supplier?.name}`, ...reasons.filter((reason) => !reason.startsWith('Aan wie herkend'))]
     : reasons;
 
-  return { reading, party: found?.party ?? null, partyName, partyNew, supplier, container, bankLine: picked?.line ?? null, bankDay: picked?.day ?? null, bankChoices, duplicate,
+  return { reading, party: found?.party ?? null, partyName, partyNew, supplier, container, bankLine: picked?.line ?? null, bankDay: picked?.day ?? null, bankChoices, duplicate, bookedOnContainer, purpose,
     costDraft: draft, target, reasons: shownReasons.slice(0, 4), filled, warnings, totalEur };
 }
 

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input
 import { CustomerPriceApi, priceBasisRefusal, type CustomerPrice, type CustomerPriceBasis } from '../../core/api/customer-price-api';
 import { messageOf } from '../../core/api/errors';
 import type { PricedLine, Product, SalesOrder } from '../../core/api/models';
+import { costPlusMarkup } from '../../shared/money';
 import { Icon } from '../../shared/icon';
 import { Sheet, Ui } from '../../shared/ui';
 import { dayText, todayIso } from '../customers/customer-price-state';
@@ -52,7 +53,7 @@ export function catalogueUnitPrice(product: Product, order: Pick<SalesOrder, 'ma
   if (order.markupMode !== 'ORDER') return positive(product.computedSalesPriceEur);
   if ((product.fixedSalesPriceEur ?? 0) > 0) return product.fixedSalesPriceEur!;
   const cost = product.landedCostEur ?? 0;
-  return positive(Math.round(cost * (1 + (order.orderMarkupPct ?? 0) / 100) * 100) / 100);
+  return positive(costPlusMarkup(cost, order.orderMarkupPct));
 }
 
 /**

@@ -43,11 +43,11 @@ const DAY = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short' })
               @let hit = row.key === view().highlight;
               <div role="row" [class]="'rbc-row rbc-row--' + row.tone" [class.is-hit]="hit" [attr.aria-current]="hit ? 'true' : null">
                 <span role="cell" class="rbc-label"><i aria-hidden="true">{{ row.sign }}</i><span>{{ row.label }}@if (row.hint) { <small>{{ row.hint }}</small> }</span></span>
-                <span role="cell" class="rbc-num" [class.is-neg]="row.tone !== 'plain' && row.lineEur < 0" [class.is-clicked]="hit && request().mode === 'unit'">
+                <span role="cell" class="rbc-num" [class.is-neg]="row.tone !== 'plain' && row.lineEur !== null && row.lineEur < 0" [class.is-clicked]="hit && request().mode === 'unit'">
                   {{ row.unitEur === null ? '—' : (row.unitEur | signedEur: 2) }}
-                  @if (hit && view().perPiece !== null) { <small>= {{ view().perPiece! | signedEur: pieceDecimals() }} per {{ request().unit.pieceOne }}</small> }
+                  @if (hit && view().perPiece !== null) { <small>= {{ view().perPiece! | signedEur }} per {{ request().unit.pieceOne }}</small> }
                 </span>
-                <span role="cell" class="rbc-num" [class.is-neg]="row.tone !== 'plain' && row.lineEur < 0" [class.is-clicked]="hit && request().mode === 'line'">{{ row.lineEur | signedEur: 2 }}</span>
+                <span role="cell" class="rbc-num" [class.is-neg]="row.tone !== 'plain' && row.lineEur !== null && row.lineEur < 0" [class.is-clicked]="hit && request().mode === 'line'">{{ row.lineEur === null ? '' : (row.lineEur | signedEur: 2) }}</span>
               </div>
             }
           </div>
@@ -115,11 +115,6 @@ export class ReportBackedCostSheet {
   readonly closed = output<void>();
 
   readonly view = computed(() => reportCostView({ ...this.request(), breakdown: this.breakdown() }));
-  /** A piece figure in cents; three decimals only when two would read € 0,00. */
-  readonly pieceDecimals = computed(() => {
-    const value = Math.abs(this.view().perPiece ?? 0);
-    return value > 0 && Math.round(value * 100) === 0 ? 3 : 2;
-  });
 
   day(iso: string): string {
     const date = new Date(`${iso}T12:00:00`);

@@ -165,9 +165,9 @@ import {
           <div class="ios-group">
             @if (n.mix.uniform) {
               <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">{{ head.unitLabel }}</span><span class="ios-cell__sub">{{ unitBasis(n) }}</span></span>
-                <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur: 4 }} } @else { — }</span></span></div>
-              <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">Incl. Enrosed kost</span><span class="ios-cell__sub">per {{ head.setBasis === 'DISPLAY' ? 'display' : 'stuk' }}@if (head.setBasis === 'DISPLAY' && head.pricingPieceEur !== null) { · {{ head.pricingPieceEur | eur: 4 }} per stuk }</span></span>
-                <span class="ios-cell__trail"><span class="ios-cell__value">@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur: 4 }} } @else { — }</span></span></div>
+                <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur }} } @else { — }</span></span></div>
+              <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">Incl. Enrosed kost</span><span class="ios-cell__sub">per {{ head.setBasis === 'DISPLAY' ? 'display' : 'stuk' }}@if (head.setBasis === 'DISPLAY' && head.pricingPieceEur !== null) { · {{ head.pricingPieceEur | eur }} per stuk }</span></span>
+                <span class="ios-cell__trail"><span class="ios-cell__value">@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur }} } @else { — }</span></span></div>
             } @else {
               <!-- Several products: their range, never an average over them. -->
               <div class="ios-cell np-range"><span class="ios-cell__body"><span class="ios-cell__title">Per {{ n.mix.unit }}</span><span class="ios-cell__sub">@if (quantity(n); as line) { {{ line }} }{{ mixBasis(n) }}</span></span>

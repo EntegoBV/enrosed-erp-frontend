@@ -10,12 +10,13 @@
 import type { DocumentKind, Payee } from '../../core/api/models';
 import type { BridgeRow, LandedBridge, LedgerSummary, LedgerTerm, PayeeLedger, PayeeStatus, PayeeStatusKind } from './purchase-payment-ledger';
 import type { NacalcBridgeRow, NacalcExplained, NacalcHeadline, NacalcPayeeRow, NacalcProductRow, NacalcSetBasis } from './purchase-nacalc-metrics';
+import { formatEur } from '../../shared/money';
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
-const EURO4 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 });
+const EURO = { format: (value: number): string => formatEur(value) };
 const ONE_DECIMAL = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const eur = (value: number): string => EURO.format(Number.isFinite(value) ? value : 0);
-const eur4 = (value: number): string => EURO4.format(value);
+/** A unit figure: two decimals, rounded up, as every amount reads (owner, 2026-12-17). */
+const eur2 = (value: number): string => formatEur(value);
 const cents = (value: number | null | undefined): number => Number.isFinite(value as number) ? Math.round((value as number) * 100) : 0;
 const count = (value: number): string => value.toLocaleString('nl-BE');
 /** '+ € 44,80' or '− € 44,80' (the sign never wraps away from its figure): only where a koersverschil can go either way. */
@@ -353,8 +354,8 @@ export function productRows(products: readonly NacalcProductRow[], basis: Nacalc
     const unit = unitOf(row, basis);
     return {
       row,
-      unitText: usable && row.unitEur !== null ? `${eur4(row.unitEur)} ${unit}` : '—',
-      inclText: usable && row.pricingUnitEur !== null ? `${eur4(row.pricingUnitEur)} incl.` : null,
+      unitText: usable && row.unitEur !== null ? `${eur2(row.unitEur)} ${unit}` : '—',
+      inclText: usable && row.pricingUnitEur !== null ? `${eur2(row.pricingUnitEur)} incl.` : null,
       verschil: !usable ? { text: row.set ? 'geen bruikbare displays' : 'geen bruikbare stuks', tone: 'none' }
         : verschilText({ differenceEur: row.verschilEur, fxEur: 0, reviewEur: row.verschilEur > 0 ? 1 : 0 }),
     };
@@ -382,10 +383,10 @@ export function productSheetRows(row: NacalcProductRow, received: boolean, basis
   rows.push({ label: 'Verschil', value: verschil.text, sub: null, tone: verschil.tone });
   const usable = row.unitQuantity > 0;
   const label = row.set ? 'Per display' : 'Per stuk';
-  rows.push({ label, value: usable && row.unitEur !== null ? eur4(row.unitEur) : '—',
-    sub: row.set && usable && row.unitPieceEur !== null ? `${eur4(row.unitPieceEur)} per stuk` : null, strong: true });
-  rows.push({ label: 'Incl. Enrosed kost', value: usable && row.pricingUnitEur !== null ? eur4(row.pricingUnitEur) : '—',
-    sub: row.set && usable && row.pricingPieceEur !== null ? `${eur4(row.pricingPieceEur)} per stuk` : basis === 'PIECE' ? null : `per ${row.set ? 'display' : 'stuk'}` });
+  rows.push({ label, value: usable && row.unitEur !== null ? eur2(row.unitEur) : '—',
+    sub: row.set && usable && row.unitPieceEur !== null ? `${eur2(row.unitPieceEur)} per stuk` : null, strong: true });
+  rows.push({ label: 'Incl. Enrosed kost', value: usable && row.pricingUnitEur !== null ? eur2(row.pricingUnitEur) : '—',
+    sub: row.set && usable && row.pricingPieceEur !== null ? `${eur2(row.pricingPieceEur)} per stuk` : basis === 'PIECE' ? null : `per ${row.set ? 'display' : 'stuk'}` });
   return rows;
 }
 

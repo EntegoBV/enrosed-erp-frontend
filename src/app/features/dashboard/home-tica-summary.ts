@@ -1,4 +1,5 @@
 import type { TicaAnalyticsDay, TicaSettlement, TicaStatus } from '../../core/api/tica-api';
+import { centUp } from '../../shared/money';
 
 /*
  * The home's TICA card (Emre, 2026-10-20: "Tica componentje ook op onze
@@ -68,8 +69,8 @@ export function ticaHomeSummary(days: readonly TicaAnalyticsDay[], settlements: 
   const todayRow = week[6];
   const weekTotal = total(week);
   const monthStart = `${today.slice(0, 7)}-01`;
-  const perPiece = todayRow.quantity > 0 ? { eur: money(todayRow.revenueExcl / todayRow.quantity), basis: 'vandaag' as const }
-    : weekTotal.quantity > 0 ? { eur: money(weekTotal.revenueExcl / weekTotal.quantity), basis: '7 dagen' as const } : null;
+  const perPiece = todayRow.quantity > 0 ? { eur: centUp(todayRow.revenueExcl / todayRow.quantity), basis: 'vandaag' as const }
+    : weekTotal.quantity > 0 ? { eur: centUp(weekTotal.revenueExcl / weekTotal.quantity), basis: '7 dagen' as const } : null;
   const latest = [...settlements].sort((a, b) => b.documentDate.localeCompare(a.documentDate) || b.id - a.id)[0];
   return {
     today: todayRow, week, weekTotal, perPiece,

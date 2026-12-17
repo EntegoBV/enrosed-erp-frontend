@@ -7,7 +7,7 @@ import { QuoteAdvanceTerms } from './quote-advance-terms';
 import { AdvanceScheduleDraft, cents, scheduleDraft, schedulePreset, advanceInvoiceScheduleRequest, shouldRecalculateLegacySchedule, recreatedScheduleDraft } from './partner-advance-schedule-state';
 import { SalesApi } from '../../core/api/sales-api';
 import { CustomerPicker } from '../../shared/customer-picker';
-import { EurPipe, NumPipe, EurUpPipe, WeekNlPipe } from '../../shared/pipes';
+import { EurPipe, NumPipe, WeekNlPipe } from '../../shared/pipes';
 import { WeekField, isoWeekOf } from '../../shared/week-field';
 import { Sheet, Ui } from '../../shared/ui';
 import { ContainerMarkupUnit, containerQuoteSubtotal, containerQuoteUnitPrice, validContainerMarkup } from './purchase-quote-pricing';
@@ -38,7 +38,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
 @Component({
   selector: 'app-purchase-quote-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CustomerPicker, Sheet, NumPipe, EurPipe, EurUpPipe, WeekNlPipe, WeekField, QuoteAdvanceTerms],
+  imports: [CustomerPicker, Sheet, NumPipe, EurPipe, WeekNlPipe, WeekField, QuoteAdvanceTerms],
   template: `
     <app-sheet [title]="partner() ? 'Conceptvoorschotfacturen' : 'Reguliere verkoopofferte'" [variant]="variant()" (closed)="closed.emit()">
       <div body class="pq">
@@ -144,7 +144,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
           @for (line of lines(); track line.productId) {
             <li>
               <span>{{ line.name }}</span>
-              <b>{{ line.quantity | num }} st.@if (!partner() && pricing() === 'COST' && line.landedUnitEur !== null) { · {{ unitPrice(line) | eurUp: 3 }} / st }</b>
+              <b>{{ line.quantity | num }} st.@if (!partner() && pricing() === 'COST' && line.landedUnitEur !== null) { · {{ unitPrice(line) | eur }} / st }</b>
             </li>
           } @empty {
             <li class="pq__empty">Deze container heeft nog geen productregels.</li>

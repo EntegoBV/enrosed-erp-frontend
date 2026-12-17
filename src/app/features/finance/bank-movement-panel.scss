@@ -40,6 +40,21 @@
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   .bank-history { margin-inline: var(--ios-inset); summary { min-height: 36px; align-content: center; } }
 }
-/* A read invoice at a transaction (2026-12-10): the drop hint over the desk detail, the recommendation's buttons. */
+/* A file dropped on the desk detail: the drop hint over it. */
 .fin-txd--drop { position: relative; }
-.fin-txd__ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* "Factuur in je mail" (2026-12-17): a certain invoice in the stored mail is a proposal, so violet (the --ai tokens), on the desk row and the phone row.
+   The ledger's own colour for .fin-tx__find sits under #finance-workspace (an id), so the desk link sets its colour in the template. */
+.fin-txrow__mail { color: var(--ai-ink); font-weight: 650; }
+/* The transaction detail (2026-12-17): the bank's raw text folded under its clean words; one row for Splitsen / Boeken als. */
+.fin-txd__raw { min-width: 0;
+  > summary { cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+  > summary::-webkit-details-marker { display: none; }
+  > summary::after { content: ' ›'; color: var(--muted); }
+  &[open] > summary::after { content: ' ⌄'; }
+  > .fin-txd__ref { display: block; margin-top: 4px; } }
+.fin-txd__mail-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fin-txd__others { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  > small { flex: 1 1 180px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  > span { display: flex; flex-wrap: wrap; gap: 6px; } }
+.fin-txd__part--sub { margin-top: 4px; }
+.fin-txd__history { margin: 4px 0 0; }

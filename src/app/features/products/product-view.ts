@@ -50,7 +50,7 @@ import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { saveBlob } from '../../core/api/download';
 import { messageOf, readableFailure } from '../../core/api/errors';
-import { CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe } from '../../shared/pipes';
+import { CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe, shownDifference } from '../../shared/pipes';
 import { ProductMediaCard } from './product-media-card';
 import { ProductSupplierAgreementPhotoViewer } from './product-supplier-agreement-photo-viewer';
 import { orderedSupplierAgreementPhotos } from './product-supplier-agreement-state';
@@ -1249,7 +1249,7 @@ export class ProductView {
       if (this.hasFixedSalesPrice(product)) {
         rows.push({ label: 'Vaste verkoopprijs', eur: price });
       } else if (product.landedCostEur) {
-        rows.push({ label: `+ Opslag ${product.markupPct ?? 0} %`, eur: price - product.landedCostEur });
+        rows.push({ label: `+ Opslag ${product.markupPct ?? 0} %`, eur: shownDifference(price, product.landedCostEur) });
       }
       rows.push({ label: `Catalogusprijs per ${productSalesUnit(product).singular}`, eur: price, sum: true });
       const margin = this.margin();
@@ -1392,7 +1392,8 @@ export class ProductView {
     const price = this.displayPrice();
     const landed = this.product()?.landedCostEur;
     if (price === null || landed === null || landed === undefined || landed <= 0) return null;
-    const eur = Math.round((price - landed) * 100) / 100;
+    /* The difference of the two prices as they read (two decimals, rounded up). */
+    const eur = shownDifference(price, landed);
     return { eur, pct: Math.round((eur / price) * 100) };
   });
 

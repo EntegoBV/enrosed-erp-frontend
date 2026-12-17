@@ -21,6 +21,8 @@ export interface BankMailItem {
   summary?: string;
 }
 
+/** Letters and digits only: 'Ea Ncode' and 'eancode.nl' both hold 'eancode' (Odoo cuts names at capitals). */
+const glued = (text: string): string => normal(text).replace(/ /g, '');
 const normal = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const unique = (values: string[]): string[] => [...new Set(values.filter(Boolean))];
 const add = (day: string, days: number) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
@@ -43,7 +45,9 @@ export function bankMailPlan(input: BankMailInput) {
   const linked = unique(input.documents.flatMap(references));
   const suggested = references(input.suggestion ?? '');
   const refs = unique([...direct, ...linked, ...suggested]);
-  const names = unique(input.parties.map(normal)).filter((word) => word.length >= 4 && /[a-z]/.test(word));
+  /* A domain name searches without its suffix too ('eancode.nl' -> 'eancode'): the stored mail holds it in the sender's address. */
+  const names = unique(input.parties.flatMap((party) => [normal(party), normal(party.replace(/\.[a-z]{2,8}$/i, ''))]))
+    .filter((word) => word.length >= 4 && /[a-z]/.test(word));
   const amount = Math.abs(input.amountEur).toFixed(2);
   return {
     ...input, direct, linked, suggested, names,
@@ -74,7 +78,9 @@ export function bankMailMatch(plan: BankMailPlan, mail: BankMailItem) {
   const suggested = plan.suggested.find((ref) => containsRef(text, ref));
   const domain = (mail.email?.split('@')[1] ?? '').split('.')[0];
   const sender = ' ' + normal(mail.party + ' ' + domain) + ' ';
-  const name = plan.names.some((phrase) => sender.includes(' ' + phrase + ' '));
+  /* Whole words, or the glued name against the glued sender ('ea ncode' ~ 'EANcode.nl', 'eancode' ~ eancode.nl). */
+  const senderGlued = glued(mail.party) + ' ' + glued(domain);
+  const name = plan.names.some((phrase) => sender.includes(' ' + phrase + ' ') || (glued(phrase).length >= 5 && senderGlued.includes(glued(phrase))));
   const amount = euros(text);
   const target = Math.abs(Math.round(plan.amountEur * 100));
   const exact = amount.includes(target);

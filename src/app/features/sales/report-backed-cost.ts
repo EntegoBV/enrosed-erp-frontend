@@ -1,5 +1,6 @@
 import type { SettlementSnapshotLine } from '../../core/api/models';
 import type { PartnerDocumentBreakdown, PartnerDocumentBreakdownLine, PartnerDocumentMelding } from '../../core/api/partner-sales-api';
+import { centUp } from '../../shared/money';
 import { signedEur } from '../../shared/signed-eur';
 
 /*
@@ -20,8 +21,8 @@ export interface ReportCostRow {
   sign: CostSign;
   label: string;
   hint: string | null;
-  /** The whole line, in euros. */
-  lineEur: number;
+  /** The whole line, in euros; null on an "Afronding" row, which only the per-unit column has. */
+  lineEur: number | null;
   /** Per unit of the invoice line (line / quantity); null when the line has no quantity. */
   unitEur: number | null;
   /** sum = an intermediate result (Netto opbrengst, Winst), total = what the document invoices, part = an indented split. */
@@ -188,7 +189,7 @@ export function reportCostView(input: ReportCostInput): ReportCostView {
     if (cents(line.advanceEur)) add('keeps', '', `${input.partner} houdt`, cents(line.proceedsEur - invoiced), 'plain', 'netto opbrengst − te factureren');
     if (fallback) notes.push(input.breakdown?.fallbackNote || FALLBACK_NOTE);
     const unitHead = back > 0 && q > 0 ? `Per gefactureerd ${unit.singular}` : `Per ${unit.singular}`;
-    return { quantities, unitHead, rows, highlight: 'ours', perPiece: perPiece(ours, q, unit), meldingen: input.breakdown?.meldingen ?? [], notes };
+    return { quantities, unitHead, rows: withUnitRounding(rows), highlight: 'ours', perPiece: perPiece(ours, q, unit), meldingen: input.breakdown?.meldingen ?? [], notes };
   }
 
   /* No breakdown (an older backend): what the document itself kept. */
@@ -212,7 +213,30 @@ export function reportCostView(input: ReportCostInput): ReportCostView {
     add('ours', '=', 'Winst Enrosed', ours, 'part');
   }
   notes.push(input.breakdown === null ? FALLBACK_NOTE + ' Bruto en kosten per melding staan bij Veilingverkopen.' : '');
-  return { quantities, unitHead: `Per ${unit.singular}`, rows, highlight: 'ours', perPiece: perPiece(ours, q, unit), meldingen: [], notes: notes.filter(Boolean) };
+  return { quantities, unitHead: `Per ${unit.singular}`, rows: withUnitRounding(rows), highlight: 'ours', perPiece: perPiece(ours, q, unit), meldingen: [], notes: notes.filter(Boolean) };
+}
+
+/**
+ * Per unit every figure reads rounded up, so a step 'Bruto − … = Netto opbrengst' can miss its result by a cent or two.
+ * Before each '=' row whose per-unit figure does not follow from the rows above it as shown, a quiet "Afronding" row
+ * says what is left (per unit only: the whole line adds up as it is). A '' row starts a new step, '→' rows are splits.
+ */
+function withUnitRounding(rows: ReportCostRow[]): ReportCostRow[] {
+  const shown = (eur: number | null): number => Math.round(centUp(eur) * 100);
+  const out: ReportCostRow[] = [];
+  let running: number | null = null;
+  for (const row of rows) {
+    if (row.unitEur === null) { out.push(row); continue; }
+    if (row.sign === '=' && running !== null) {
+      const rest = shown(row.unitEur) - running;
+      if (rest !== 0) out.push({ key: `rounding-${row.key}`, sign: rest > 0 ? '+' : '−', label: 'Afronding', hint: null, lineEur: null, unitEur: Math.abs(rest) / 100, tone: 'plain' });
+    }
+    if (row.sign === '' || row.sign === '=') running = shown(row.unitEur);
+    else if (row.sign === '−' && running !== null) running -= shown(row.unitEur);
+    else if (row.sign === '+' && running !== null) running += shown(row.unitEur);
+    out.push(row);
+  }
+  return out;
 }
 
 /**
@@ -226,7 +250,7 @@ function grossHint(line: PartnerDocumentBreakdownLine, unit: ReportCostUnit, cha
   if (!(sold > 0) || !cents(line.grossEur)) return where;
   const price = line.grossEur / sold;
   const exact = Math.abs(Math.round(price * 100) * sold - Math.round(line.grossEur * 100)) < 1;
-  return `${NL.format(sold)} × ${exact ? '' : 'gem. '}${signedEur(price, exact ? 2 : 3)}${display ? ` per ${unit.pieceOne}` : ''} ${where}`;
+  return `${NL.format(sold)} × ${exact ? '' : 'gem. '}${signedEur(price)}${display ? ` per ${unit.pieceOne}` : ''} ${where}`;
 }
 
 function perPiece(eur: number, quantity: number, unit: ReportCostUnit): number | null {

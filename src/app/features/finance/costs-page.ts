@@ -51,9 +51,8 @@ import { FinanceTabbar } from './finance-tabbar';
 import { FinanceToolbar } from './finance-toolbar';
 import { InvoiceFinderState } from './invoice-finder-state';
 import { InvoiceMarkSheet } from './invoice-mark-sheet';
-import { ContainerInvoiceHost } from './container-invoice-host';
 import { InvoiceReadingState } from './invoice-reading-state';
-import { InvoiceBatchSheet, InvoiceReadingCard } from './invoice-reading-sheets';
+import { InvoiceBatchSheet } from './invoice-reading-sheets';
 import { InvoicePreview } from './invoice-preview';
 import { InvoiceRegisterSheet } from './invoice-register-sheet';
 import { InvoicesPanel } from './invoices-panel';
@@ -105,7 +104,7 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     FinanceCreateMenu, FinanceInspector, PayablesPanel, ReceivablesPanel, BankPanel, CostList, ContainerPaymentsPanel,
     RecurringPanel, CostListsPanel, CostAnalysis, VatReturnPanel, CostSheet, RecurringSheet, BankAccountSheet, BankSheet, BankMovementSheet, PaySheet, AccountCheckSheet,
     AccountHistorySheet, AccountantPackageSheet, FinanceHelpSheet, CostPartySheet, FairSheet, TransactionDetail, BookAsSheet, ExactLinksSheet, UnbankedSheet,
-    ArchivedAccountsSheet, OdooSheet, BufferSheet, InvoicesPanel, InvoicePreview, InvoiceRegisterSheet, InvoiceMarkSheet, ContainerInvoiceHost, InvoiceReadingCard,
+    ArchivedAccountsSheet, OdooSheet, BufferSheet, InvoicesPanel, InvoicePreview, InvoiceRegisterSheet, InvoiceMarkSheet,
     InvoiceBatchSheet, MailInvoiceBatchSheet, MailFilePreview],
   template: `
     @if (state.desk()) {
@@ -258,9 +257,8 @@ const DETAIL_COMMANDS: ReadonlySet<string> = new Set(['split', 'book-as', 'unlin
     @if (!state.desk() && finderPreview() && !state.inspect() && !finder.registering() && !finder.marking()) { <app-invoice-preview layout="sheet" /> }
     @if (finder.registering(); as row) { <app-invoice-register-sheet [row]="row" /> }
     @if (finder.marking(); as row) { <app-invoice-mark-sheet [row]="row" /> }
-    @if (state.costDraft()) { <app-cost-sheet /> }
-    @if (reading.containerInvoice()) { <app-container-invoice-host /> }
-    <app-invoice-reading-card />
+    <!-- One popup per opening: another cost opened from inside it ("Openen" on a booked invoice) starts from its own figures. -->
+    @if (state.costDraft()) { @for (opening of [state.costOpening()]; track opening) { <app-cost-sheet /> } }
     @if (state.recurringDraft()) { <app-recurring-sheet /> }
     @if (state.costPartyDraft()) { <app-cost-party-sheet /> }
     @if (state.fairDraft()) { <app-fair-sheet /> }

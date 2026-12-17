@@ -10,6 +10,7 @@ import type {
   MediaAssetLink, MediaAssetSummary, MediaFolder, MediaTargetType,
 } from '../../core/api/media-models';
 import type { FilesLocation, FilesPlace, FilesSort, LinkView } from './files-collections';
+import { formatEur } from '../../shared/money';
 
 /* ================================================================ folders */
 
@@ -304,7 +305,7 @@ export function costTargetMeta(cost: { party: string | null; date: string | null
   return [
     cost.party?.trim() || '',
     date ? `${date[3]}/${date[2]}/${date[1]}` : '',
-    totalEur === null || !Number.isFinite(totalEur) ? '' : new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(totalEur),
+    totalEur === null || !Number.isFinite(totalEur) ? '' : formatEur(totalEur),
   ].filter(Boolean).join(' · ');
 }
 

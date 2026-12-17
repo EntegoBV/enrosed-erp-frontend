@@ -1,4 +1,5 @@
 import type { ActivityCategory, ActivityChange, ActivityEvent } from '../../core/api/models';
+import { centUp, formatAmount } from '../../shared/money';
 
 /**
  * The Logboek in words: values formatted the way the rest of the ERP shows
@@ -107,16 +108,38 @@ export function nlNumber(raw: string): string {
 }
 
 /**
- * "-18415.00" → "€ −18.415,00" (always two decimals for money). The space
- * after the symbol is a no-break space: a line never ends on a bare "€".
+ * "-18415.00" → "€ −18.415,00": money with two decimals, rounded up at the third like every amount
+ * ("3.4205" → "€ 3,43"). The space after the symbol is a no-break space: a line never ends on a bare "€".
  */
 export function nlMoney(raw: string, currency = 'EUR'): string {
-  const negative = raw.trim().startsWith('-');
-  const [whole, fraction = ''] = raw.trim().replace(/^[-+]/, '').split('.');
-  const grouped = whole.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const cents = (fraction + '00').slice(0, 2);
   const symbol = currency === 'EUR' ? '€' : currency === 'USD' ? '$' : currency;
-  return `${symbol}\u00a0${negative ? '−' : ''}${grouped},${cents}`;
+  return `${symbol}\u00a0${nlAmount(raw)}`;
+}
+
+/** Money without a currency sign (the currency is not known): "0.602753" → "0,61", "-12.341" → "−12,35". */
+function nlAmount(raw: string): string {
+  const value = Number(raw.trim());
+  return `${value < 0 && centUp(value) !== 0 ? '−' : ''}${formatAmount(Math.abs(value))}`;
+}
+
+/**
+ * Fields that hold money, by the field's name: in euro (every name ending in Eur: fixedSalesPriceEur, receiptUnitValueEur,
+ * invoice.amountEur; a sales line's unitPrice), in dollar (freightUsd), or in the order's or document's own currency. Rates (usdToEur) and
+ * percentages are no money and keep their decimals.
+ */
+const EUR_FIELD = /Eur$|^unitPrice$/;
+const USD_FIELD = /Usd$/;
+const MONEY_FIELD = new Set(['exwPrice', 'extraUnitCost', 'originCosts', 'otherCosts', 'amount']);
+
+/** An exchange rate (usdToEur, cnyToUsd) ends like a money field but keeps its four decimals. */
+const RATE_FIELD = /To(Eur|Usd|Cny)$/;
+
+function moneyCurrency(field: string | null | undefined): 'EUR' | 'USD' | 'OWN' | null {
+  const leaf = (field ?? '').replace(/^.*\./, '');
+  if (RATE_FIELD.test(leaf)) return null;
+  if (EUR_FIELD.test(leaf)) return 'EUR';
+  if (USD_FIELD.test(leaf)) return 'USD';
+  return MONEY_FIELD.has(leaf) ? 'OWN' : null;
 }
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
@@ -158,8 +181,11 @@ export function activityValue(
   }
   if (RAW_LABEL.test(label)) return raw;
   if (NUMBER.test(raw)) {
-    if (/\(EUR\)\s*$/i.test(label)) return nlMoney(raw, 'EUR');
+    const money = moneyCurrency(change.field);
+    if (money === 'EUR' || /\(EUR\)\s*$/i.test(label)) return nlMoney(raw, 'EUR');
+    if (money === 'USD') return nlMoney(raw, 'USD');
     const currency = eventCurrency(event);
+    if (money === 'OWN') return currency ? nlMoney(raw, currency) : nlAmount(raw);
     return currency && !/aantal|stuks|percentage|%|dagen/i.test(label) ? nlMoney(raw, currency) : nlNumber(raw);
   }
   return raw;
@@ -190,9 +216,14 @@ export function changePreview(event: Pick<ActivityEvent, 'changes'>, ctx: Activi
   return parts.join(' · ');
 }
 
+/** Amounts the server wrote with a dot into a stored text: "Transport · € 6400.00" → "Transport · € 6.400,00". */
+function dutchAmounts(text: string): string {
+  return text.replace(/€\s?(-?\d+\.(?:\d{2}|\d{4,6}))(?![\d.,])/g, (_, amount: string) => nlMoney(amount));
+}
+
 /** Bank summaries in euro: "toegewezen -18415.00 · verschil 0.00" → "toegewezen € −18.415,00 · verschil € 0,00". */
 export function activitySummaryText(summary: string): string {
-  return summary.replace(/\b(toegewezen|verschil|saldo|bedrag|totaal)(:?\s+)(-?\d+\.\d{2})\b/gi,
+  return dutchAmounts(summary).replace(/\b(toegewezen|verschil|saldo|bedrag|totaal)(:?\s+)(-?\d+\.\d{2})\b/gi,
     (_, word: string, gap: string, amount: string) => `${word}${gap}${nlMoney(amount)}`);
 }
 
@@ -208,7 +239,7 @@ export function activityEntityText(event: Pick<ActivityEvent, 'entityType' | 'en
     const match = label.match(/^([A-Z]{2}\d{2}[A-Z0-9]{8,30})\s*·\s*(-?\d+(?:\.\d+)?)$/);
     if (match) return `${match[1].replace(/(.{4})(?=.)/g, '$1 ')} · ${nlMoney(match[2])}`;
   }
-  return label;
+  return dutchAmounts(label);
 }
 
 /** The number under a container name, when the name is not the number itself. */

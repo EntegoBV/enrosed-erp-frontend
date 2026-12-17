@@ -51,12 +51,12 @@ const FIRST_MOVES = 20;
           <dl class="price-build__list">
             @for (row of costRows(); track $index) {
               <div [class.price-build__sum]="row.sum"><dt>{{ row.label }}@if (row.hint) { <small>{{ row.hint }}</small> }</dt>
-                <dd class="num">{{ row.eur === null ? '—' : (row.eur | eur: 4) }}</dd></div>
+                <dd class="num">{{ row.eur === null ? '—' : (row.eur | eur) }}</dd></div>
             }
           </dl>
           @if (!batch().parts && batch().unitCostEur !== null) { <p class="pbs-muted">Opbouw niet bewaard.</p> }
           @if (batch().unitCostExclEnrosedEur; as excl) {
-            <div class="pbs-aside"><span>Zonder Enrosed kost</span><span class="num">{{ excl | eur: 4 }}</span></div>
+            <div class="pbs-aside"><span>Zonder Enrosed kost</span><span class="num">{{ excl | eur }}</span></div>
           }
         </section>
 

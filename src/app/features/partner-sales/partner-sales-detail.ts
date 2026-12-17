@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 import type { PartnerExtraCostLine, PartnerReportBuyback, PartnerReportEntry, PartnerReportSale } from '../../core/api/partner-portal-api';
 import type { PartnerReportPart, StaffPartnerReport } from '../../core/api/partner-sales-api';
-import { count, euro, longDate, minusEuro, percent, priceEuro, productTitle, units } from '../partner/partner-format';
+import { count, euro, longDate, minusEuro, percent, productTitle, units } from '../partner/partner-format';
+import { formatEur } from '../../shared/money';
 import { partCount, partPiecePrice, partPiecesText, pieceNoun } from '../partner/partner-report-format';
 import { shortDay } from './partner-sales-filters';
 import { partsBySource, timeOf, whoOf } from './partner-sales-format';
@@ -301,7 +302,8 @@ export class PartnerSalesDetail {
   countOf(entry: PartnerReportEntry, part: PartnerReportSale | PartnerReportBuyback): string { return partCount(entry, part); }
   piecesOf(entry: PartnerReportEntry, part: PartnerReportSale | PartnerReportBuyback): string | null { return partPiecesText(entry, part); }
   price(entry: PartnerReportEntry, part: PartnerReportSale | PartnerReportBuyback): string {
-    return `${priceEuro(partPiecePrice(entry, part))} per ${pieceNoun(entry)}`;
+    /* The staff screen is the ERP's own: two decimals, rounded up, without the portal's "≈". */
+    return `${formatEur(partPiecePrice(entry, part))} per ${pieceNoun(entry)}`;
   }
 
   /** Terugkoopkost of one product: round 2 sends it (gross + commission + transport); round 1 its gross. */

@@ -2,6 +2,7 @@ import type {
   QuoteStatus, SalesAdvanceDeduction, SalesAdvanceInvoice, SalesAdvanceInvoiceRequest, SalesAdvanceReceipt, SalesOrderView,
 } from '../../core/api/models';
 import { salesNumber } from '../../shared/sales-number';
+import { centUp, formatAmount } from '../../shared/money';
 
 /*
  * Voorschotfacturen and the slotfactuur of a regular sale (a whole container
@@ -17,10 +18,10 @@ const finite = (value: number | null | undefined): number => (Number.isFinite(va
 /** Half-up to cents, also for x.xx5 that binary floats store a hair low. */
 const round2 = (value: number): number => Math.sign(value) * Math.round((Math.abs(value) + 1e-9) * 100) / 100;
 
-/** € 1.234,56 for sentences. */
+/** € 1.234,56 for sentences: two decimals, rounded up, like every amount. */
 export function euroText(value: number): string {
-  const text = Math.abs(finite(value)).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${finite(value) < 0 ? '− ' : ''}€ ${text}`;
+  const abs = Math.abs(finite(value));
+  return `${finite(value) < 0 && centUp(abs) > 0 ? '− ' : ''}€ ${formatAmount(abs)}`;
 }
 
 /** 'dd/mm/jjjj' from '2026-04-05' or an ISO instant (its calendar date as written). */

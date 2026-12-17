@@ -7,7 +7,7 @@ import type { CreditNoteProposal, CreditReason, Customer, PartnerCreditProposal,
 import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { EurPipe, NumPipe } from '../../shared/pipes';
+import { EurPipe, NumPipe, centUp, hasSubCents } from '../../shared/pipes';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { CREDIT_REASON_CHOICES, creditDraftTotals, creditFreightLeft, creditReasonLabel, creditRequestFrom, euro, partnerCreditPrefill } from './sales-credit-note';
@@ -128,7 +128,7 @@ const round4 = (value: number): number => Math.round(value * 10000) / 10000;
                         @if (line.alreadyCreditedQuantity > 0) { <em class="cn-tag">{{ line.alreadyCreditedQuantity | num }} al gecrediteerd{{ line.suggestedQuantity > 0 && line.alreadyCreditedQuantity >= line.suggestedQuantity ? ' voor dit tekort' : '' }}{{ creditedBy() ? ' (' + creditedBy() + ')' : '' }}</em> }
                       </span>
                     </div>
-                    <div class="cn-line__invoiced" role="cell"><small>gefactureerd</small><b>{{ line.invoicedQuantity | num }} {{ line.unitLabel }} · {{ line.netUnitPriceEur | eur: 4 }}</b></div>
+                    <div class="cn-line__invoiced" role="cell"><small>gefactureerd</small><b>{{ line.invoicedQuantity | num }} {{ line.unitLabel }} · {{ line.netUnitPriceEur | eur }}</b></div>
                     <div class="cn-line__qty" role="cell">
                       <div class="cn-stepper">
                         <button type="button" class="cn-stepper__btn" [disabled]="busy() || line.quantity <= 0" [attr.aria-label]="line.productName + ' één minder'"
@@ -143,10 +143,11 @@ const round4 = (value: number): number => Math.round(value * 10000) / 10000;
                     <div class="cn-line__price" role="cell">
                       <small>prijs/st</small>
                       @if (priceEditable()) {
-                        <input class="input cn-price" type="number" inputmode="decimal" min="0.0001" [max]="line.netUnitPriceEur" step="0.0001" [attr.aria-label]="'Creditprijs per stuk ' + line.productName"
-                               [disabled]="busy()" [ngModel]="line.unitPriceEur" (ngModelChange)="setPrice(line.productId, $event)" (blur)="priceBlur(line.productId, $event)" />
-                        @if (priceOver()[line.productId] !== undefined) { <em class="cn-line__error" role="alert">Hoogstens {{ line.netUnitPriceEur | eur: 4 }} per stuk, de gefactureerde prijs · gerekend met {{ line.unitPriceEur | eur: 4 }}</em> }
-                      } @else { <b>{{ line.unitPriceEur | eur: 4 }}</b> }
+                        <input class="input cn-price" type="number" inputmode="decimal" min="0" step="any" [attr.aria-label]="'Creditprijs per stuk ' + line.productName"
+                               [disabled]="busy()" [ngModel]="shownPrice(line.productId, line.unitPriceEur)" (focus)="focusPrice(line.productId, line.unitPriceEur, $event)"
+                               (ngModelChange)="setPrice(line.productId, $event)" (blur)="priceBlur(line.productId, $event)" />
+                        @if (priceOver()[line.productId] !== undefined) { <em class="cn-line__error" role="alert">Hoogstens {{ line.netUnitPriceEur | eur }} per stuk, de gefactureerde prijs · gerekend met {{ line.unitPriceEur | eur }}</em> }
+                      } @else { <b>{{ line.unitPriceEur | eur }}</b> }
                     </div>
                     <div class="cn-line__amount" role="cell"><small>bedrag</small><b>{{ line.amountEur | eur }}</b></div>
                   </div>
@@ -464,12 +465,33 @@ export class SalesCreditNoteSheet {
     if (this.hold.interval !== null) { clearInterval(this.hold.interval); this.hold.interval = null; }
   }
 
+  /**
+   * The price field shows two decimals (rounded up) and the exact price only while he edits it; nothing is written back unless he types.
+   * Its text is fixed on focus and changes only when the price really has more than whole cents: rewriting '2.50' to '2.5'
+   * would drop Chrome's select-all after Tab. While he types the field keeps his own text.
+   */
+  readonly priceFocus = signal<{ productId: number; text: string | number } | null>(null);
+  focusPrice(productId: number, price: number, event: FocusEvent): void {
+    const exact = hasSubCents(price);
+    this.priceFocus.set({ productId, text: exact ? price : centUp(price).toFixed(2) });
+    const field = event.target as HTMLInputElement | null;
+    /* A number field has no selectionStart; it was selected when Tab brought him here, so select the new text again. */
+    if (exact && field) setTimeout(() => { if (document.activeElement === field) field.select(); });
+  }
+  shownPrice(productId: number, price: number): string | number {
+    const focus = this.priceFocus();
+    return focus?.productId === productId ? focus.text : centUp(price).toFixed(2);
+  }
+
   setPrice(productId: number, raw: number | string | null): void {
     const line = this.proposal()?.lines.find((item) => item.productId === productId);
     if (!line) return;
     const wanted = raw === null || raw === '' ? Number.NaN : Number(raw);
-    const over = Number.isFinite(wanted) && wanted > line.netUnitPriceEur + 0.00005;
-    const price = Number.isFinite(wanted) && wanted > 0 ? round4(Math.min(line.netUnitPriceEur, wanted)) : line.netUnitPriceEur;
+    /* The invoiced price as he reads it (two decimals, rounded up) means the exact invoiced price. */
+    const meansInvoiced = Number.isFinite(wanted) && Math.abs(wanted - centUp(line.netUnitPriceEur)) < 1e-6;
+    const over = Number.isFinite(wanted) && !meansInvoiced && wanted > line.netUnitPriceEur + 0.00005;
+    const price = meansInvoiced ? line.netUnitPriceEur
+      : Number.isFinite(wanted) && wanted > 0 ? round4(Math.min(line.netUnitPriceEur, wanted)) : line.netUnitPriceEur;
     this.prices.update((map) => ({ ...map, [productId]: price }));
     this.priceOver.update((map) => {
       if (over) return { ...map, [productId]: wanted };
@@ -481,10 +503,11 @@ export class SalesCreditNoteSheet {
 
   /** Leaving a capped field writes the price that counts back into it, so field and amount agree. */
   priceBlur(productId: number, event: FocusEvent): void {
+    this.priceFocus.set(null);
     if (this.priceOver()[productId] === undefined) return;
     const line = this.lines().find((item) => item.productId === productId);
     const input = event.target as HTMLInputElement | null;
-    if (line && input) input.value = String(line.unitPriceEur);
+    if (line && input) input.value = centUp(line.unitPriceEur).toFixed(2);
     this.priceOver.update((map) => { const next = { ...map }; delete next[productId]; return next; });
   }
 

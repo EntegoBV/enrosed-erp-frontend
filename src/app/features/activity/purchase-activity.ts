@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { ActivityApi } from '../../core/api/activity-api';
-import { ActivityEvent } from '../../core/api/models';
+import { ActivityChange, ActivityEvent } from '../../core/api/models';
+import { activitySummaryText, activityValue } from './activity-format';
 import { DateTimeNlPipe } from '../../shared/pipes';
 
 /** Read-only, server-backed timeline for one purchase order. */
@@ -44,11 +45,11 @@ import { DateTimeNlPipe } from '../../shared/pipes';
                   <div class="po-activity__copy">
                     @if (changesOf(event).length) {
                       <button class="po-activity__summary" type="button" (click)="toggleEvent(event.id)" [attr.aria-expanded]="isOpen(event.id)">
-                        <strong>{{ event.summary }}</strong>
+                        <strong>{{ summaryText(event.summary) }}</strong>
                         <span class="po-activity__badge">{{ changesOf(event).length }} {{ changesOf(event).length === 1 ? 'veld' : 'velden' }} <i aria-hidden="true">{{ isOpen(event.id) ? '⌃' : '⌄' }}</i></span>
                       </button>
                     } @else {
-                      <strong>{{ event.summary }}</strong>
+                      <strong>{{ summaryText(event.summary) }}</strong>
                     }
                     <p>{{ event.at | dateTimeNl }} · {{ actorName(event) }}</p>
                     @if (changesOf(event).length && isOpen(event.id)) {
@@ -59,7 +60,7 @@ import { DateTimeNlPipe } from '../../shared/pipes';
                             @if (change.beforeValue === null && change.afterValue === null) {
                               <dd class="po-activity__private">Inhoud aangepast</dd>
                             } @else {
-                              <dd><span><small>Van</small>{{ changeValue(change.beforeValue) }}</span><span><small>Naar</small>{{ changeValue(change.afterValue) }}</span></dd>
+                              <dd><span><small>Van</small>{{ changeValue(change, change.beforeValue, event) }}</span><span><small>Naar</small>{{ changeValue(change, change.afterValue, event) }}</span></dd>
                             }
                           </div>
                         }
@@ -98,6 +99,7 @@ import { DateTimeNlPipe } from '../../shared/pipes';
 })
 export class PurchaseActivity {
   private readonly api = inject(ActivityApi);
+  protected readonly summaryText = activitySummaryText;
   readonly orderId = input.required<number>();
   readonly collapsible = input(false);
   readonly open = signal(false);
@@ -129,8 +131,9 @@ export class PurchaseActivity {
       || (change.beforeValue === null && change.afterValue === null));
   }
 
-  changeValue(value: string | null): string {
-    return value === null || value.trim() === '' ? 'Niet ingevuld' : value;
+  /** A value as the Logboek reads it: money with two decimals (rounded up), dates and statuses in words. */
+  changeValue(change: ActivityChange, value: string | null, event: ActivityEvent): string {
+    return activityValue(change, value, event);
   }
 
   actorName(event: ActivityEvent): string {

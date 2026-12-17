@@ -59,7 +59,7 @@ function wholeNumber(text: string): number | null {
           </label>
           <label class="psh-field">
             <span class="psh-field__label req">EXW-prijs</span>
-            <input class="input psh-field__control psh-num" id="psh-exw" appDecimal
+            <input class="input psh-field__control psh-num" id="psh-exw" appDecimal cents
                    [ngModel]="form().exwPrice" (ngModelChange)="set({ exwPrice: $event })" />
           </label>
           <label class="psh-field">
@@ -70,7 +70,7 @@ function wholeNumber(text: string): number | null {
           </label>
           <label class="psh-field">
             <span class="psh-field__label">Extra kost per {{ unitSingular() }}</span>
-            <input class="input psh-field__control psh-num" id="psh-extra" appDecimal
+            <input class="input psh-field__control psh-num" id="psh-extra" appDecimal cents
                    [ngModel]="form().extraUnitCost" (ngModelChange)="set({ extraUnitCost: $event })" />
           </label>
           <label class="psh-field">

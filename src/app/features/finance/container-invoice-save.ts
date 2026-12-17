@@ -1,4 +1,4 @@
-import type { Currency, Payee, PurchaseDocument, PurchaseOrder, PurchaseOrderView } from '../../core/api/models';
+import type { Currency, Payee, PurchaseDocument, PurchaseInvoice, PurchaseOrder, PurchaseOrderView } from '../../core/api/models';
 import type { SourcingApi } from '../../core/api/sourcing-api';
 import { invoiceDocumentKind } from '../purchasing/purchase-invoices';
 import { imageAsPdf } from '../../shared/image-to-pdf';
@@ -6,7 +6,7 @@ import type { InvoiceSheetSubmit } from '../purchasing/purchase-invoice-sheet';
 
 /*
  * A container invoice from Kosten & bank (the transaction detail's "Factuur toevoegen…" and the page's own sheet for
- * a dropped container invoice): what purchase-editor does around app-purchase-invoice-sheet, in one place.
+ * the invoice popup, 2026-12-17): what purchase-editor does around app-purchase-invoice-sheet, in one place.
  */
 
 /** The Afspraak per payee for the sheet's comparison; Bijkomende kosten have none. */
@@ -26,7 +26,7 @@ export function invoiceEurAt(order: PurchaseOrder | null | undefined, amount: nu
  * retry reuses it), then the invoice is added or corrected. Throws the server's refusal.
  */
 export async function saveContainerInvoice(sourcing: SourcingApi, orderId: number, submission: InvoiceSheetSubmit,
-  uploaded: (document: PurchaseDocument) => void): Promise<void> {
+  uploaded: (document: PurchaseDocument) => void): Promise<PurchaseInvoice> {
   let documentId = submission.body.documentId ?? null;
   if (submission.file) {
     /* A photo goes up as a one-page A4 PDF, as everywhere since 8efc0f15. */
@@ -35,6 +35,5 @@ export async function saveContainerInvoice(sourcing: SourcingApi, orderId: numbe
     uploaded(document);
   }
   const body = { ...submission.body, documentId };
-  if (submission.invoiceId != null) await sourcing.updateInvoice(orderId, submission.invoiceId, body);
-  else await sourcing.addInvoice(orderId, body);
+  return submission.invoiceId != null ? sourcing.updateInvoice(orderId, submission.invoiceId, body) : sourcing.addInvoice(orderId, body);
 }

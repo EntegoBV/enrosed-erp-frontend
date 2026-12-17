@@ -43,7 +43,7 @@
       } @else if (editable()) {
         @if (editing()) {
           <div class="pcp-fields">
-            <label class="field"><span>TICA-prijs excl. btw</span><div class="input-affix"><input class="input num" appDecimal inputmode="decimal" [ngModel]="amount()" (ngModelChange)="setAmount($event)" [disabled]="saving() || disabled()" aria-label="TICA-prijs exclusief btw" /><span class="input-affix__suffix">EUR</span></div></label>
+            <label class="field"><span>TICA-prijs excl. btw</span><div class="input-affix"><input class="input num" appDecimal cents inputmode="decimal" [ngModel]="amount()" (ngModelChange)="setAmount($event)" [disabled]="saving() || disabled()" aria-label="TICA-prijs exclusief btw" /><span class="input-affix__suffix">EUR</span></div></label>
             <label class="field"><span>Prijs per</span><select class="select" [ngModel]="unit()" (ngModelChange)="unit.set($event)" [disabled]="saving() || disabled()">
               <option value="PIECE">{{ salesUnit().piece.one }}</option><option value="DISPLAY">display</option><option value="TICA_ARTICLE">TICA-artikel</option>
             </select></label>

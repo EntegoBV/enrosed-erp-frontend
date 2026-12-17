@@ -42,6 +42,7 @@ import {
   selectProductIds,
 } from './catalog-product-selection-state';
 import { productSalesUnit } from './product-sales-unit';
+import { formatEur } from '../../shared/money';
 
 /** What the open menu is about: one product row, or one category chip. */
 type MenuSubject =
@@ -359,12 +360,6 @@ function storeStudioView(view: CatalogueStudioView): void {
 export class CatalogProductSelection {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly referencePriceFormat = new Intl.NumberFormat('nl-BE', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
   readonly products = input<Product[]>([]);
   readonly categories = input<Category[]>([]);
@@ -701,7 +696,7 @@ export class CatalogProductSelection {
 
   referencePrice(product: Product): string {
     if (!this.hasReferencePrice(product)) return 'Op aanvraag';
-    return this.referencePriceFormat.format(product.computedSalesPriceEur);
+    return formatEur(product.computedSalesPriceEur);
   }
 
   /** "display", "bowl", "stuk": what the catalogue price is for (productSalesUnit). */

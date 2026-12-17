@@ -17,6 +17,8 @@ import { FinanceState, InspectTarget, formatEuro } from './finance-state';
 import { incomingPurposeLabel, paymentMomentLabel, uniqueIncomingPayments } from './incoming-money';
 import { MailInvoiceCard } from './mail-invoice-cards';
 import { MailInvoiceState } from './mail-invoice-state';
+import { costPartyLookup, partyKey } from './party-suggestions';
+import { Ui } from '../../shared/ui';
 import { daysBetween } from './payables';
 
 const STATUS_LABEL: Readonly<Record<string, string>> = { CONCEPT: 'Concept', BESTELD: 'Besteld', ONDERWEG: 'Onderweg', ONTVANGEN: 'Ontvangen' };
@@ -80,6 +82,9 @@ const DAY = 86_400_000;
             </section>
             <section class="wk-section">
               <dl class="wk-kv">
+                @if (supplierOf(cost); as supplier) {
+                  <div><dt>Leverancier</dt><dd><a class="wk-link fin-insp-link fin-insp-sup" routerLink="/suppliers" [queryParams]="{ q: supplier.name }">{{ supplier.name }} ›</a></dd></div>
+                }
                 <div><dt>{{ dateLabel(cost) }}</dt><dd>{{ dayYear(cost.date) }}</dd></div>
                 @if (cost.dueDate) { <div><dt>Vervalt op</dt><dd>{{ dayYear(cost.dueDate) }}</dd></div> }
                 <div><dt>Categorie</dt><dd>{{ cost.vatRegime === 'IMPORT_VAT_PAID' ? 'Invoer-btw' : category(cost.category) }}</dd></div>
@@ -91,7 +96,7 @@ const DAY = 86_400_000;
                   @else if (!cost.vatRegimeConfirmed) { <span class="wk-pill wk-pill--outline">te bevestigen</span>
                     <button class="wk-link fin-insp-link" type="button" [disabled]="state.busy()" (click)="state.confirmRegime([cost])">Klopt</button> }
                 </dd></div>
-                @if (cost.vatRegime !== 'IMPORT_VAT_PAID' && cost.vatRegime !== 'OUT_OF_SCOPE') { <div><dt>Soort</dt><dd>{{ kind(cost) }}</dd></div> }
+                @if (cost.vatRegime !== 'IMPORT_VAT_PAID' && cost.vatRegime !== 'OUT_OF_SCOPE' && cost.category !== 'GOEDEREN') { <div><dt>Soort</dt><dd>{{ kind(cost) }}</dd></div> }
                 @if (deduction(cost); as text) { <div><dt>Aftrekbaar</dt><dd>{{ text }}</dd></div> }
                 @if (depreciation(cost); as text) { <div><dt>Afschrijving</dt><dd>{{ text }}</dd></div> }
                 @if (fiscal(cost); as amount) { <div><dt>Fiscaal aftrekbaar</dt><dd>{{ amount | eur }}</dd></div> }
@@ -102,6 +107,18 @@ const DAY = 86_400_000;
                 }
               </dl>
             </section>
+            @if (payTo(cost); as pay) {
+              <!-- Betalen (2026-12-17): what a transfer of an unpaid cost needs, each with its copy button. -->
+              <section class="wk-section" aria-labelledby="fin-insp-pay">
+                <h3 class="wk-section__title" id="fin-insp-pay">Betalen</h3>
+                <dl class="wk-kv fin-insp-pay">
+                  @if (pay.iban) { <div><dt>IBAN</dt><dd><span class="fin-insp-pay__value">{{ pay.ibanShown }}</span>
+                    <button class="fin-insp-copy" type="button" aria-label="IBAN kopiëren" (click)="copy(pay.iban, 'IBAN gekopieerd')"><app-icon name="copy" [size]="15" /></button></dd></div> }
+                  @if (pay.message) { <div><dt>Mededeling</dt><dd><span class="fin-insp-pay__value">{{ pay.message }}</span>
+                    <button class="fin-insp-copy" type="button" aria-label="Mededeling kopiëren" (click)="copy(pay.message, 'Mededeling gekopieerd')"><app-icon name="copy" [size]="15" /></button></dd></div> }
+                </dl>
+              </section>
+            }
             <app-cost-payments-section [cost]="cost" />
             <section class="wk-section" (dragover)="dragOver($event)" (dragleave)="dropping.set(false)" (drop)="drop($event, cost.id!)">
               <h3 class="wk-section__title">Documenten
@@ -248,10 +265,19 @@ const DAY = 86_400_000;
   styles: `
     .fin-dropzone__acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
     .fin-insp-mail { margin-top: 10px; }
+    /* the phone gives the link a 44 px target: the label sits in its middle */
+    .wk-kv > div:has(.fin-insp-sup) { align-items: center; }
+    .fin-insp-pay dd { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+    .fin-insp-pay__value { min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+    .fin-insp-copy { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; margin: -5px -6px -5px 0; padding: 0; border: 0; border-radius: 8px;
+      background: none; color: var(--muted); cursor: pointer; }
+    @media (hover: hover) { .fin-insp-copy:hover { background: var(--surface-2); color: var(--ink); } }
+    @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) { .fin-insp-copy { width: 40px; height: 40px; margin-block: -10px; } }
   `,
 })
 export class FinanceInspector {
   readonly state = inject(FinanceState);
+  private readonly ui = inject(Ui);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly target = input.required<InspectTarget>();
   /** 'pane': docked or drawer on a desk; 'sheet': the phone detail sheet's body; 'foot': that sheet's actions. */
@@ -363,6 +389,27 @@ export class FinanceInspector {
   moment(at: string, timeZone: string): string { return paymentMomentLabel({ receivedAt: at, timeZone }, this.state.today()); }
   size(asset: MediaAssetSummary): string { return formatBytes(asset.sizeBytes); }
   statusOf(view: PurchaseOrderView): string { return view.reconciliation?.totals?.finalized ? 'Afgerond' : STATUS_LABEL[view.order.status] ?? view.order.status; }
+  /** The cost's supplier of Leveranciers (the link of the 'Leverancier' row), when it is still in the list. */
+  supplierOf(cost: CompanyCost) { return cost.supplierId ? this.state.suppliers().find((row) => row.id === cost.supplierId) ?? null : null; }
+  /**
+   * Betalen on an unpaid cost (not a refund, not TICA): the IBAN stored on its Aan wie and the mededeling, the payment
+   * reference as the invoice prints it, else the invoice number. Null when neither is known.
+   */
+  payTo(cost: CompanyCost): { iban: string | null; ibanShown: string | null; message: string | null } | null {
+    if (cost.ticaSettlementId || !(openOf(cost) > 0)) return null;
+    const iban = this.parties().get(partyKey(cost.party))?.iban?.replace(/\s+/g, '').toUpperCase() || null;
+    const message = cost.paymentReference?.trim() || cost.reference?.trim() || null;
+    return iban || message ? { iban, ibanShown: iban?.replace(/(.{4})(?=.)/g, '$1 ') ?? null, message } : null;
+  }
+  private readonly parties = computed(() => costPartyLookup(this.state.costParties()));
+  async copy(text: string, done: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.ui.toast(done);
+    } catch {
+      this.ui.toast('Kopiëren lukt niet in deze browser', 'err');
+    }
+  }
   recurringOf(id: number | null | undefined) { return id ? this.state.recurring().find((row) => row.id === id) ?? null : null; }
   anchor(event: MouseEvent): { x: number; y: number } {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();

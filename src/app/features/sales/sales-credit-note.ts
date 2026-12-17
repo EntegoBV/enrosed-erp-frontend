@@ -1,6 +1,7 @@
 import type {
   CreditNoteProposal, CreditNoteRequest, CreditReason, PartnerCreditProposal, QuoteStatus, SalesOrder, SalesOrderView, SalesPayment, SalesPaymentSummary,
 } from '../../core/api/models';
+import { centUp, formatAmount } from '../../shared/money';
 
 /*
  * Credit notes ("creditnota's"): a third document type that reduces an
@@ -248,8 +249,7 @@ export function signedClaim(view: Pick<SalesOrderView, 'order' | 'priced' | 'pay
 /** € 1.234,56 in Belgian Dutch, for sentences and button labels. */
 export function euro(value: number): string {
   const abs = Math.abs(finite(value));
-  const text = abs.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${finite(value) < 0 ? '− ' : ''}€ ${text}`;
+  return `${finite(value) < 0 && centUp(abs) > 0 ? '− ' : ''}€ ${formatAmount(abs)}`;
 }
 
 export interface PartnerCreditPrefill {

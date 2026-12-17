@@ -631,7 +631,7 @@ interface JourneyStep {
                             <div class="desk-price">
                               <input class="input num right desk-cell" type="number" min="0" step="0.01" inputmode="decimal"
                                      [attr.aria-label]="lineUnit(line.productId).priceLabel + ' ' + line.description"
-                                     [ngModel]="line.unitPrice" (ngModelChange)="setLinePrice(line, $event)" (blur)="creditPriceBlur(line.productId, $event)" />
+                                     [ngModel]="shownLinePrice(line)" (focus)="priceFocus.set(line.productId)" (ngModelChange)="setLinePrice(line, $event)" (blur)="creditPriceBlur(line.productId, $event)" />
                               @if (!isCreditNoteDoc()) {
                               <button class="desk-disc-pill" type="button" [class.is-on]="line.manualPercent"
                                       [attr.aria-expanded]="discOpen() === line.productId" [attr.aria-label]="'Extra korting ' + line.description"
@@ -784,7 +784,7 @@ interface JourneyStep {
                       @if (commercialEditable() && !extraLineLocked(extra)) {
                         <input class="input num right desk-cell" type="number" step="0.01" inputmode="decimal" placeholder="prijs"
                                [attr.aria-label]="'Prijs per stuk regel ' + (i + 1)"
-                               [ngModel]="extra.unitPriceEur"
+                               [ngModel]="shownExtraPrice(i, extra.unitPriceEur)" (focus)="extraPriceFocus.set(i)" (blur)="extraPriceFocus.set(null)"
                                (ngModelChange)="setExtraLine(i, { unitPriceEur: $event === '' || $event === null ? null : +$event })" />
                       } @else { <b class="num">{{ extra.unitPriceEur | eur: 2 }}</b> }
                     </td>
@@ -1261,7 +1261,7 @@ interface JourneyStep {
                 @for (row of sheet.rows; track $index) {
                   <div [class.desk-cost__sum]="row.sum">
                     <dt>{{ row.label }}@if (row.hint) { <small>{{ row.hint }}</small> }</dt>
-                    <dd class="num">{{ row.eur | eur: 4 }}</dd>
+                    <dd class="num">{{ row.eur | eur }}</dd>
                   </div>
                 }
               </dl>

@@ -32,9 +32,8 @@ import { containerName } from '../purchasing/container-name';
 import { SERVER_PENDING } from './finance-state';
 import { feePaymentPart, goodsAfterFee } from './transaction-fees';
 import type { FeeCard } from './transaction-fees';
-import { AI_READS } from '../../shared/ai-fill-note';
-import type { BankAllocationTarget } from './bank-allocation-targets';
-import type { LineAdvice } from './invoice-reading-state';
+import { MailInvoiceCard } from './mail-invoice-cards';
+import { MailInvoiceState } from './mail-invoice-state';
 
 const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const WEEKDAY_LONG = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -82,7 +81,7 @@ interface InvoiceBlock {
 @Component({
   selector: 'app-transaction-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain, BankMailReview],
+  imports: [NgTemplateOutlet, Icon, EurPipe, Sheet, BankAllocationSteps, ContainerSplit, PurchaseInvoiceSheet, BankLineExplain, BankMailReview, MailInvoiceCard],
   styleUrl: './bank-movement-panel.scss',
   host: { style: 'display: contents' },
   template: `
@@ -122,9 +121,11 @@ interface InvoiceBlock {
           <span class="fin-txd__dir">{{ row.amountEur > 0 ? 'Ontvangen van' : 'Betaald aan' }}</span>
           <div class="fin-txd__who"><h2 class="fin-txd__party">{{ titleOf(row) }}</h2>
             <strong class="fin-txd__amount" [class.wk-amount--in]="row.amountEur > 0">{{ row.amountEur > 0 ? '+' : '−' }} {{ abs(row.amountEur) | eur }}</strong></div>
-          @if (cleanSub(row); as clean) { <span class="fin-txd__meta fin-txd__clean">{{ clean }}</span> }
           <span class="fin-txd__meta">{{ meta(row) }}</span>
-          @if (row.reference) { <code class="fin-txd__ref">{{ row.reference }}</code> }
+          @if (cleanSub(row); as clean) {
+            <!-- The clean words once; the bank's own text (IBAN, BIC) one tap away, not a second time in full. -->
+            <details class="fin-txd__raw"><summary class="fin-txd__meta fin-txd__clean">{{ clean }}</summary><code class="fin-txd__ref">{{ row.reference }}</code></details>
+          } @else if (row.reference) { <code class="fin-txd__ref">{{ row.reference }}</code> }
           <span class="fin-txd__pills"><span [class]="'wk-pill ' + statusTone(row)">{{ statusLabel(row) }}</span>
             @if (row.sourceReconciled) { <span class="wk-pill tone-ok">Afgepunt in Odoo ✓</span> }
             @if (!state.officialBankLine(row)) { <span class="wk-pill tone-grey">Historische registratie</span> }</span>
@@ -135,43 +136,23 @@ interface InvoiceBlock {
           @if (!state.desk()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
         </section>
 
-        <section class="wk-section" aria-label="Inkomende mail bij deze transactie">
-          <button type="button" class="wk-link" style="display:flex;align-items:center;gap:8px;min-height:44px"
-                  [attr.aria-expanded]="mailLine() === row.id" (click)="mailLine.set(mailLine() === row.id ? null : row.id)">
-            <app-icon name="mail" [size]="17" />
-            {{ mailLine() === row.id ? 'Inkomende mail sluiten' : 'Zoek in inkomende mail' }}
-          </button>
-          @if (mailLine() === row.id) {
-            @defer (on immediate) {
-              <app-bank-mail-review [context]="mailContext()" />
-            } @loading { <p class="fin-hint">Zoeken voorbereiden…</p> }
-              @error { <p class="fin-hint">De mailzoeker kon niet laden. Probeer opnieuw.</p> }
-          }
-        </section>
-
-        @if (advice(); as tip) {
-          <!-- A read invoice of this transaction that is a container's or already a cost (2026-12-10): a recommendation, never a link by itself. -->
-          <section class="wk-section" aria-label="Aanbeveling uit de factuur">
-            <div class="fin-txd__match">
-              <div class="fin-txd__match-head"><b>{{ adviceTitle(tip) }}</b><button class="wk-link" type="button" aria-label="Aanbeveling sluiten" (click)="dismissAdvice()">Sluiten</button></div>
-              <span class="fin-hint">Uit {{ tip.fileName }}</span>
-              @if (tip.proposal.reasons.length) { <div class="fin-txd__reasons">@for (reason of tip.proposal.reasons; track reason) { <span class="wk-pill wk-pill--outline">{{ reason }}</span> }</div> }
-              @for (warning of adviceWarnings(tip, row); track warning) { <p class="fin-hint fin-hint--warn">{{ warning }}</p> }
-              @if (tip.linking) {
-                <p class="fin-hint">Controleer hieronder en koppel. Daarna opent Factuur toevoegen met deze factuur.</p>
-              } @else {
-                <div class="fin-txd__ai-actions">
-                  @if (tip.kind === 'container') {
-                    @if (adviceTarget(tip, row); as target) { <button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" [disabled]="busy()" (click)="adviceLink(tip, target)">Als containerbetaling koppelen</button> }
-                    @else { <button class="wk-btn wk-btn--sm btn" type="button" [disabled]="invoiceBusy()" (click)="adviceInvoiceOnly(tip)">Factuur bij {{ tip.proposal.container?.orderNumber }} zetten</button> }
-                  } @else {
-                    <button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" [disabled]="busy()" (click)="adviceLinkCost(tip, row)">Die kost koppelen</button>
-                  }
-                  <button class="wk-link" type="button" (click)="adviceAsCost(tip, row)">{{ tip.kind === 'container' ? 'Toch als kost boeken' : 'Toch als nieuwe kost' }}</button>
-                </div>
-              }
-              <details class="fin-txd__details"><summary>Wat leest de AI?</summary><p class="fin-hint">{{ aiReads }}</p></details>
-            </div>
+        @if (invoiceShown()) {
+          <!-- Factuur (2026-12-17): the one mail card, searched by itself in the stored mail 400 ms after the line opened; Verder zoeken in Gmail and Opladen… under it. -->
+          <section class="wk-section fin-txd__invoice-find" aria-label="Factuur van deze betaling">
+            <h3 class="wk-section__title">Factuur</h3>
+            <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="busy() || ownReading()" (upload)="uploadOwnInvoice()" />
+          </section>
+        } @else if (row.amountEur > 0) {
+          <section class="wk-section" aria-label="Inkomende mail bij deze transactie">
+            <button type="button" class="wk-link fin-txd__mail-toggle" [attr.aria-expanded]="mailLine() === row.id" (click)="mailLine.set(mailLine() === row.id ? null : row.id)">
+              <app-icon name="mail" [size]="17" />{{ mailLine() === row.id ? 'Inkomende mail sluiten' : 'Zoek in inkomende mail' }}
+            </button>
+            @if (mailLine() === row.id) {
+              @defer (on immediate) {
+                <app-bank-mail-review [context]="mailContext()" />
+              } @loading { <p class="fin-hint">Zoeken voorbereiden…</p> }
+                @error { <p class="fin-hint">De mailzoeker kon niet laden. Probeer opnieuw.</p> }
+            }
           </section>
         }
 
@@ -204,6 +185,12 @@ interface InvoiceBlock {
               @if (linkedParts().length) {
                 <p class="fin-txd__sum" [class.is-off]="!sumMatches()">{{ sumMatches() ? 'Samen gelijk aan de transactie ' + eur(abs(row.amountEur)) + ' ✓' : 'Verschil ' + signed(sumDifference()) }}</p>
               }
+              @if (linkedOrder(); as view) {
+                <!-- The container's state in one row under its part (no section of its own: the part already names it). -->
+                <button class="fin-txd__part fin-txd__part--sub" type="button" (click)="state.inspectRelated({ kind: 'container', id: view.order.id })"><span><b>{{ containerLine(view) }}</b><small>nog open {{ (view.reconciliation?.totals?.remainingEur ?? 0) | eur }}</small></span><app-icon name="chevron-right" [size]="14" /></button>
+              }
+              <!-- Who linked it and when: one muted line here, no section of its own. -->
+              <p class="fin-hint fin-txd__history">{{ record(row) }}</p>
             </section>
             @if (invoiceBlocks().length) {
               <!-- Every linked part with its invoice: the container payee's invoices and files (a PI too), a cost's documents; own uploads go here, outside Peppol. -->
@@ -225,23 +212,14 @@ interface InvoiceBlock {
                 }
               </section>
             }
-            @if (linkedOrder(); as view) {
-              <section class="wk-section">
-                <h3 class="wk-section__title">Container</h3>
-                <button class="fin-txd__part" type="button" (click)="state.inspectRelated({ kind: 'container', id: view.order.id })"><span><b>{{ containerLine(view) }}</b><small>nog open {{ (view.reconciliation?.totals?.remainingEur ?? 0) | eur }}</small></span><app-icon name="chevron-right" [size]="14" /></button>
-              </section>
-            }
-            @if (linkedPurchases().length) {
+            @if (linkedPurchases().length && proofFiles().length) {
+              <!-- The linked transaction is the proof itself: a proof file shows only when there is one. -->
               <section class="wk-section">
                 <h3 class="wk-section__title">Betaalbewijs</h3>
-                <p class="fin-hint">Een gekoppelde banktransactie is al het bewijs; een bestand is optioneel.</p>
                 @for (file of proofFiles(); track file.id) { <button class="wk-link fin-txd__file" type="button" (click)="openProof(file)"><app-icon name="document" [size]="14" />{{ file.label || file.originalFilename }}</button> }
               </section>
             }
-            <section class="wk-section">
-              <h3 class="wk-section__title">Geschiedenis</h3>
-              <p class="fin-hint fin-txd__history">{{ record(row) }}</p>
-            </section>
+
           }
           @default {
             @if (view() === 'containers') {
@@ -297,16 +275,16 @@ interface InvoiceBlock {
               </section>
             }
             @if (view() !== 'containers') {
-              @if (row.amountEur < 0 && !splitAsked()) {
-                <!-- Outgoing only: an incoming line has its invoice (Emre, 2026-10-19). An older server books every part on the first container: the split waits for the 2026-10-16 round (cashRound). The larger transaction's question offers it itself. -->
-                <section class="wk-section fin-txd__offer">
-                  <div><b>Splitsen</b><small>Over containers, termijnen of transactiekosten</small></div>
-                  <button class="wk-btn wk-btn--sm" type="button" [disabled]="!state.cashRound()" [attr.title]="state.cashRound() ? null : serverPending" (click)="openSplit(null)">Splitsen…</button>
-                </section>
-              }
-              <section class="wk-section fin-txd__offer">
-                <div><b>Anders boeken of ontvangen document kiezen</b><small>Annulatie, aankoopfactuur of creditnota, overboeking, bankkosten, btw</small></div>
-                <button class="wk-btn wk-btn--sm" type="button" (click)="state.bookAsLine.set(row)">Boeken als…</button>
+              <!-- One row for the other ways (2026-12-17: the detail shorter). Splitsen: outgoing only (an incoming line has its invoice, Emre 2026-10-19), after the
+                   2026-10-16 round (cashRound), and not while the larger transaction's question offers it itself. -->
+              <section class="wk-section fin-txd__others">
+                <small>{{ row.amountEur < 0 && !splitAsked() ? 'Over containers verdelen, of anders boeken' : 'Anders boeken: annulatie, overboeking, bankkosten, btw' }}</small>
+                <span>
+                  @if (row.amountEur < 0 && !splitAsked()) {
+                    <button class="wk-btn wk-btn--sm" type="button" [disabled]="!state.cashRound()" [attr.title]="state.cashRound() ? null : serverPending" (click)="openSplit(null)">Splitsen…</button>
+                  }
+                  <button class="wk-btn wk-btn--sm" type="button" (click)="state.bookAsLine.set(row)">Boeken als…</button>
+                </span>
               </section>
             }
           }
@@ -742,68 +720,32 @@ export class TransactionDetail extends BankMovementPanel {
   /** "Factuur lezen…" on the link while a picked container invoice is read. */
   readonly invoiceReading = signal(false);
 
-  /* ---- a read invoice of this transaction (2026-12-10) */
-  readonly aiReads = AI_READS;
-  /** The recommendation for this transaction, while it is open (not linked or booked; a pending "koppelen" stays until it is linked). */
-  readonly advice = computed<LineAdvice | null>(() => {
-    const tip = this.reading?.adviceFor(this.lineId()) ?? null;
-    return tip && (tip.linking || (this.status() !== 'LINKED' && this.status() !== 'BOOKED')) ? tip : null;
+  /* ---- the invoice of this transaction: the mail card at the top (2026-12-17) */
+  private readonly mail = inject(MailInvoiceState, { optional: true });
+  /** "Factuur" at the top: an open outgoing transaction that is no bank charge (a charge has its Transactiekosten card). */
+  readonly invoiceShown = computed(() => {
+    const row = this.line(), status = this.status();
+    return !!row && row.amountEur < 0 && status !== 'LINKED' && status !== 'BOOKED' && !feeLike(row);
   });
-  adviceTitle(tip: LineAdvice): string {
-    const proposal = tip.proposal;
-    if (tip.kind === 'existing') return `Deze factuur staat al als kost: ${proposal.duplicate?.description || proposal.duplicate?.reference || 'kost'}`;
-    const container = proposal.container;
-    const who = proposal.supplier?.name ?? (container?.payee === 'SUPPLIER' ? container.supplier : null) ?? proposal.partyName;
-    return `Dit lijkt een factuur${who ? ' van ' + who : ''} voor ${container?.orderNumber ?? 'een container'}`;
-  }
-  /** The proposal's warnings about this transaction: its own amount against the invoice's. */
-  adviceWarnings(tip: LineAdvice, row: BankStatementLine): string[] {
-    const total = tip.proposal.totalEur;
-    const own = tip.proposal.warnings.filter((warning) => !warning.startsWith('Factuur €'));
-    return total !== null && Math.abs(cents(total) - cents(Math.abs(row.amountEur))) > 2 ? [...own, `Factuur ${euro.format(total)} — transactie ${euro.format(Math.abs(row.amountEur))}`] : own;
-  }
-  /** The container term this transaction most likely pays: an open part of the likely payee, the one of the line's amount first. */
-  adviceTarget(tip: LineAdvice, row: BankStatementLine): BankAllocationTarget | null {
-    const parts = tip.proposal.container?.parts ?? [];
-    const payee = tip.proposal.container?.payee;
-    const exact = parts.find((part) => Math.abs(cents(part.remainingEur) - cents(Math.abs(row.amountEur))) <= 2);
-    const part = exact ?? parts.find((item) => item.payee === payee) ?? parts[0];
-    return part ? this.localDocuments().find((document) => document.key === part.key) ?? null : null;
-  }
-  /** "Als containerbetaling koppelen": that term chosen in the steps (its preview and Koppelen in the foot); the file waits for the link. */
-  adviceLink(tip: LineAdvice, target: BankAllocationTarget): void {
-    if (this.busy()) return;
+  /**
+   * The container the popup just saved an invoice on for this transaction (FinanceState.containerToLink): the linking
+   * step opens on that container's term of that payee (the one of the line's amount first); linking stays his click.
+   */
+  private takeContainerToLink(row: BankStatementLine): void {
+    const ask = this.state.containerToLink();
+    if (!ask || ask.lineId !== row.id) return;
+    if (this.localLoading() || !this.localDocuments().length) return;
+    this.state.containerToLink.set(null);
+    const terms = this.localDocuments().filter((document) => document.kind === 'purchase' && document.container?.orderId === ask.orderId);
+    const own = terms.filter((document) => document.container?.payee === ask.payee);
+    const exact = own.find((document) => Math.abs(cents(document.container!.remainingEur) - cents(Math.abs(row.amountEur))) <= 2);
+    const target = exact ?? own.find((document) => (document.container?.remainingEur ?? 0) > 0) ?? own[0] ?? terms[0];
+    this.chosen.set(null);
     this.view.set('search');
     this.setAllocationStep('documents');
-    this.chooseLocalDocument(target);
-    this.reading?.advice.set({ ...tip, linking: true });
+    if (target) this.chooseLocalDocument(target);
+    else this.localSearch.set(this.state.purchaseViews().find((view) => view.order.id === ask.orderId)?.order.number ?? '');
   }
-  /** No open term: the invoice goes onto the container only, prefilled. */
-  adviceInvoiceOnly(tip: LineAdvice): void {
-    const container = tip.proposal.container;
-    if (!container || !this.reading) return;
-    this.invoicing.set({ orderId: container.orderId, action: this.reading.containerAction(tip.proposal, tip.files[0] ?? null, container.payee,
-      { fileName: tip.fileName, reasons: tip.proposal.reasons, warnings: tip.proposal.warnings }) });
-    this.reading.advice.set(null);
-  }
-  /** "Die kost koppelen": the file goes onto that cost, and the cost is linked through the existing step when it can be. */
-  async adviceLinkCost(tip: LineAdvice, row: BankStatementLine): Promise<void> {
-    const cost = tip.proposal.duplicate;
-    if (!cost?.id || this.busy()) return;
-    this.reading?.advice.set(null);
-    void this.state.attach(cost.id, tip.files);
-    const target = this.localDocuments().find((document) => document.key === `cost:${cost.id}`);
-    if (!target || this.selected()?.id !== row.id) return;
-    this.view.set('search');
-    this.setAllocationStep('documents');
-    this.chooseLocalDocument(target);
-    if (this.canLinkLocal()) await this.linkLocalDocument();
-  }
-  adviceAsCost(tip: LineAdvice, row: BankStatementLine): void {
-    this.reading?.advice.set(null);
-    this.reading?.openCostOnLine(tip.proposal, row, tip.files, tip.fileName);
-  }
-  dismissAdvice(): void { this.reading?.advice.set(null); }
 
   /* ---- a file dropped on the transaction (desk) */
   readonly detailDropping = signal(false);
@@ -989,18 +931,21 @@ export class TransactionDetail extends BankMovementPanel {
       if (!this.engineKey()) return;
       untracked(() => { this.follow.set(true); this.surplus.set(null); this.keepAs.set('TRANSACTIEKOSTEN'); });
     });
-    /* "Als containerbetaling koppelen" went through: "Factuur toevoegen…" of that container opens with the read invoice. */
+    /* A container invoice the popup saved on this transaction: its linking step opens on that container (once the documents are in). */
     effect(() => {
-      const tip = this.reading?.advice(), row = this.line(), status = this.status();
-      if (!tip?.linking || !row || tip.lineId !== row.id || status !== 'LINKED') return;
-      untracked(() => {
-        const container = tip.proposal.container, reading = this.reading;
-        reading?.advice.set(null);
-        const payment = container ? this.linkedPurchases().find((item) => item.orderId === container.orderId) : undefined;
-        if (!container || !payment || !reading) return;
-        this.invoicing.set({ orderId: container.orderId, action: reading.containerAction(tip.proposal, tip.files[0] ?? null, payment.payee ?? container.payee,
-          { fileName: tip.fileName, reasons: tip.proposal.reasons.filter((reason) => !/^(Bedrag gelijk|Transactie van|Mededeling)/.test(reason)), warnings: [] }) });
-      });
+      const ask = this.state.containerToLink(), row = this.line(), selected = this.selected(), loading = this.localLoading(), count = this.localDocuments().length;
+      if (!ask || !row || ask.lineId !== row.id || selected?.id !== row.id || loading || !count) return;
+      untracked(() => this.takeContainerToLink(row));
+    });
+    /* The open outgoing transaction searches its invoice in the stored mail by itself: 400 ms after it opened (J / K stay quick), once per line and visit. */
+    effect((onCleanup) => {
+      const id = this.lineId(), shown = this.invoiceShown(), available = this.mail?.available() ?? false;
+      if (!shown || !available) return;
+      const timer = setTimeout(() => untracked(() => {
+        const row = this.line();
+        if (row && row.id === id && this.invoiceShown()) this.mail?.autoSearchLine(row);
+      }), 400);
+      onCleanup(() => clearTimeout(timer));
     });
     /* The proof files of the linked purchase payments (round 2's list). */
     effect(() => {

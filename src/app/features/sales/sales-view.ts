@@ -1,3 +1,4 @@
+import { shownDifference } from '../../shared/money';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
 import { canReopenSalesDocument, reopenMessage } from './sales-reopen';
@@ -2812,11 +2813,12 @@ export class SalesView {
     this.openLine.update((current) => (current === productId ? null : productId));
   }
 
+  /** Profit per unit is the difference of the two prices as shown, so 'Verkoop − Kostprijs = Winst' adds up; a report-backed document keeps its breakdown figure. */
   profitAmount(line: PricedLine): number {
-    const margin = isReportBacked(this.view()) ? reportLineMargin(this.reportBreakdown(), line.productId, line.marginEur) : line.marginEur;
-    return this.profitMode() === 'UNIT' && line.quantity > 0
-      ? margin / line.quantity
-      : margin;
+    const reportBacked = isReportBacked(this.view());
+    const margin = reportBacked ? reportLineMargin(this.reportBreakdown(), line.productId, line.marginEur) : line.marginEur;
+    if (this.profitMode() !== 'UNIT' || !(line.quantity > 0)) return margin;
+    return reportBacked ? margin / line.quantity : shownDifference(this.profitNet(line), this.profitCost(line));
   }
 
   profitNet(line: PricedLine): number {

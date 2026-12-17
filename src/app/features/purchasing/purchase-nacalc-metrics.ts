@@ -5,6 +5,7 @@ import type {
   Due, LedgerTerm, LedgerTone, PayeeLedger, PayeeStatus, PaymentLedger, PurchasePaymentAction, PurchaseSettleRequest,
 } from './purchase-payment-ledger';
 import type { NacalcKind, NacalcTone, NacalcUnitMix, PurchaseNacalcSummary } from './purchase-payment-result-metrics';
+import { formatEur, shownDifference } from '../../shared/money';
 
 export type { NacalcKind, NacalcTone } from './purchase-payment-result-metrics';
 
@@ -279,7 +280,7 @@ export const NACALC_REASON_LABEL: Readonly<Record<NacalcReason, string>> = {
   offset: 'verrekend',
 };
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 const eur = (value: number): string => EURO.format(Number.isFinite(value) ? value : 0);
 const cents = (value: number | null | undefined): number => Number.isFinite(value as number) ? Math.round((value as number) * 100) : 0;
 const euro = (value: number): number => value / 100;
@@ -823,12 +824,13 @@ export function nacalcPhoneNotes(notes: readonly string[]): string[] {
 
 /* ---- per display / per stuk: the words every nacalculatie screen shares ---------------------------- */
 
-const EURO4 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const eur4 = (value: number): string => EURO4.format(value);
+/** A unit figure: two decimals, rounded up, as every amount reads (owner, 2026-12-17). */
+const eur2 = (value: number): string => formatEur(value);
 const count = (value: number): string => value.toLocaleString('nl-BE');
-/** '+ € 0,6367' / '− € 0,0100': a unit delta with its sign. */
+/** '+ € 0,64' / '− € 0,01': a unit delta with its sign (of the figures as they read); 'gelijk' when they read the same. */
 function signedUnit(value: number): string {
-  return (value < 0 ? '− ' : '+ ') + eur4(Math.abs(value));
+  if (value === 0) return 'gelijk';
+  return (value < 0 ? '− ' : '+ ') + eur2(Math.abs(value));
 }
 /** 'displays als 12 rozen geteld', or without one shared size or noun 'displays als hun aantal stuks geteld'. */
 function setsCounted(head: Pick<NacalcHeadline, 'setPieces' | 'setUnitOther'>): string {
@@ -841,7 +843,7 @@ export function nacalcUnitBasis(head: NacalcHeadline): string {
   const usable = head.unitBasis === 'USABLE_RECEIVED';
   if (head.setBasis === 'MIXED') return `${count(head.pieceQuantity)} stuks · ${setsCounted(head)}${suffix}`;
   if (head.setBasis === 'DISPLAY') {
-    const piece = head.pieceEur !== null ? ` · ${eur4(head.pieceEur)} per stuk` : '';
+    const piece = head.pieceEur !== null ? ` · ${eur2(head.pieceEur)} per stuk` : '';
     return (usable ? `${count(head.unitQuantity)} bruikbare displays · ${count(head.orderedQuantity)} besteld`
       : `${count(head.unitQuantity)} bestelde displays × ${head.setPieces ?? 1} ${head.setUnitOther ?? 'stuks'}`) + piece + suffix;
   }
@@ -868,15 +870,15 @@ export function nacalcAgreedSub(head: Pick<NacalcHeadline, 'orderedQuantity' | '
 export function nacalcReceiptUnitLine(receipt: NacalcReceipt, head: NacalcHeadline): string | null {
   if (head.setBasis === 'MIXED') {
     if (receipt.pieceUsableEur === null || receipt.pieceOrderedEur === null) return null;
-    return `Kost per bruikbaar stuk ${eur4(receipt.pieceUsableEur)} (${setsCounted(head)}) · per besteld stuk zou dit ${eur4(receipt.pieceOrderedEur)} zijn`
-      + ` (${signedUnit(round4(receipt.pieceUsableEur - receipt.pieceOrderedEur))})`;
+    return `Kost per bruikbaar stuk ${eur2(receipt.pieceUsableEur)} (${setsCounted(head)}) · per besteld stuk zou dit ${eur2(receipt.pieceOrderedEur)} zijn`
+      + ` (${signedUnit(shownDifference(receipt.pieceUsableEur, receipt.pieceOrderedEur))})`;
   }
   if (receipt.unitUsableEur === null || receipt.unitOrderedEur === null || receipt.unitDeltaEur === null) return null;
   if (head.setBasis === 'DISPLAY') {
-    const piece = receipt.pieceUsableEur !== null ? ` (${eur4(receipt.pieceUsableEur)} per stuk)` : '';
-    return `Kost per bruikbare display ${eur4(receipt.unitUsableEur)}${piece} · per bestelde display zou dit ${eur4(receipt.unitOrderedEur)} zijn (${signedUnit(receipt.unitDeltaEur)})`;
+    const piece = receipt.pieceUsableEur !== null ? ` (${eur2(receipt.pieceUsableEur)} per stuk)` : '';
+    return `Kost per bruikbare display ${eur2(receipt.unitUsableEur)}${piece} · per bestelde display zou dit ${eur2(receipt.unitOrderedEur)} zijn (${signedUnit(shownDifference(receipt.unitUsableEur, receipt.unitOrderedEur))})`;
   }
-  return `Kost per bruikbaar stuk ${eur4(receipt.unitUsableEur)} · per besteld stuk zou dit ${eur4(receipt.unitOrderedEur)} zijn (${signedUnit(receipt.unitDeltaEur)})`;
+  return `Kost per bruikbaar stuk ${eur2(receipt.unitUsableEur)} · per besteld stuk zou dit ${eur2(receipt.unitOrderedEur)} zijn (${signedUnit(shownDifference(receipt.unitUsableEur, receipt.unitOrderedEur))})`;
 }
 
 /** What the partner pays at the auction settlement; a mixed container has no one average (the settlement is per product line). */
@@ -888,7 +890,7 @@ export function nacalcPartnerLine(partner: NacalcPartner, head: Pick<NacalcHeadl
       : `Bij de veilingafrekening betaalt de partner de eindkost van de verkochte ${what}, per product, plus ${share} van het resultaat; het voorschot wordt dan verrekend.`;
   }
   const set = head.setBasis === 'DISPLAY';
-  const unit = partner.unitEur !== null ? eur4(partner.unitEur) : null;
+  const unit = partner.unitEur !== null ? eur2(partner.unitEur) : null;
   if (phone) return `eindkost per ${set ? 'bruikbare display' : 'bruikbaar stuk'}${unit ? ` (${unit})` : ''} × verkochte ${set ? 'displays' : 'stuks'} + ${share} resultaat; voorschot verrekend`;
   return `Bij de veilingafrekening betaalt de partner de eindkost van de verkochte ${set ? 'displays' : 'stuks'}${unit ? ` (${unit} per ${set ? 'bruikbare display' : 'bruikbaar stuk'})` : ''}`
     + ` plus ${share} van het resultaat; het voorschot wordt dan verrekend.`;
@@ -912,8 +914,8 @@ export function nacalcProductUnit(row: Pick<NacalcProductRow, 'set' | 'unitEur' 
   const piece = value === 'pricing' ? pricing?.piece ?? null : row.unitPieceEur;
   if (unit === null || row.unitQuantity === 0) return null;
   const per = row.set ? '/display' : basis === 'PIECE' ? null : '/stuk';
-  const amount = eur4(unit);
-  return { main: per ? `${amount} ${per}` : amount, amount, per, sub: row.set && piece !== null ? `${eur4(piece)} /stuk` : null };
+  const amount = eur2(unit);
+  return { main: per ? `${amount} ${per}` : amount, amount, per, sub: row.set && piece !== null ? `${eur2(piece)} /stuk` : null };
 }
 
 /** A product's quantity: '100 displays' with '× 12 rozen' under it; a piece product's plain count. */
@@ -934,9 +936,9 @@ export function nacalcProductSub(row: NacalcProductRow, received: boolean, basis
     : `${count(row.ordered)} bestelde ${words.other}` + (row.set ? ` × ${row.set.pieces} ${row.set.other}` : '');
   const usable = row.unitEur !== null && row.unitQuantity > 0;
   const unit = !usable ? '' : row.set
-    ? ` · ${eur4(row.unitEur!)}/display` + (row.unitPieceEur !== null ? ` · ${eur4(row.unitPieceEur)}/stuk` : '')
-    : ` · ${eur4(row.unitEur!)}${basis === 'PIECE' ? '/st' : '/stuk'}`;
+    ? ` · ${eur2(row.unitEur!)}/display` + (row.unitPieceEur !== null ? ` · ${eur2(row.unitPieceEur)}/stuk` : '')
+    : ` · ${eur2(row.unitEur!)}${basis === 'PIECE' ? '/st' : '/stuk'}`;
   const pricingUnit = row.set ? '/display' : basis === 'PIECE' ? '' : '/stuk';
-  const pricing = row.pricingUnitEur !== null && row.unitQuantity > 0 ? ` · ${eur4(row.pricingUnitEur)}${pricingUnit} incl. Enrosed kost` : '';
+  const pricing = row.pricingUnitEur !== null && row.unitQuantity > 0 ? ` · ${eur2(row.pricingUnitEur)}${pricingUnit} incl. Enrosed kost` : '';
   return pieces + unit + pricing;
 }

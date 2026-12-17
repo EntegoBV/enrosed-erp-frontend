@@ -105,7 +105,7 @@ export function partnerProductView(productId: number, name: string, figures: Par
   });
   return {
     id: `sales.partnerSales.product.${productId}`, title: name, scope: `${scope} · Veilingverkopen · op verkoopdatum`,
-    columns: [COLUMNS.doc, COLUMNS.date, COLUMNS.pieces, { key: 'average', label: 'Gem. per stuk', format: 'eur4', phone: 'none' },
+    columns: [COLUMNS.doc, COLUMNS.date, COLUMNS.pieces, { key: 'average', label: 'Gem. per stuk', format: 'eur2', phone: 'none' },
       { ...COLUMNS.gross, phone: 'value' }],
     rows, valueKey: 'gross', total: { value: figure, format: 'eur2', of: 'sum' },
     sort: { key: 'date', dir: 'desc' }, empty: 'Geen meldingen van dit product in deze periode.',

@@ -7,6 +7,7 @@
  */
 import type { SalesOrder, SalesOrderView } from '../../core/api/models';
 import type { SalesContainerGroup, SalesContainerStatus, SalesListEntry, SalesSplitGroup } from './sales-list-groups';
+import { formatEur } from '../../shared/money';
 
 export type SalesTab = 'OFFERTE' | 'FACTUUR' | 'PARTNER' | 'ARCHIEF';
 /** Within Facturen: everything, only invoices, or only credit notes. */
@@ -48,6 +49,7 @@ export function countText(count: number, one: string, many: string): string {
 
 /** Euros as the eur pipe writes them ('€ 2.480,15'). */
 export function euro(value: number, decimals = 2): string {
+  if (decimals === 2) return formatEur(Number.isFinite(value) ? value : 0);
   return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: decimals, minimumFractionDigits: decimals })
     .format(Number.isFinite(value) ? value : 0);
 }

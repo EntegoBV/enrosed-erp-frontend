@@ -3,55 +3,34 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { Currency } from '../core/api/models';
 
+import { formatAmount, formatEur, formatMoney, formatWholeEur } from './money';
+
+export * from './money';
+
 const LOCALE = 'nl-BE';
 
-const money = (value: number, currency: string, decimals: number, locale = LOCALE): string =>
-  new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(Number(value) || 0);
-
-/** Bedragen in euro, standaard op 2 decimalen. */
+/** Amounts in euro: two decimals rounded up; `eur: 0` for whole-euro tiles. */
 @Pipe({ name: 'eur' })
 export class EurPipe implements PipeTransform {
-  transform(value: number | null | undefined, decimals = 2, locale = LOCALE): string {
-    return money(value ?? 0, 'EUR', decimals, locale);
+  transform(value: number | null | undefined, decimals: number = 2, locale = LOCALE): string {
+    /* Only 0 (whole euros) or 2: an amount never reads with three or four decimals. */
+    return decimals === 0 ? formatWholeEur(value, locale) : formatEur(value, locale);
   }
 }
 
-/** Rounds up at the given decimal, with a hair of tolerance so a stored 2-decimal amount never climbs a cent. */
-export function ceilTo(value: number | null | undefined, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.ceil((Number(value) || 0) * factor - 1e-7) / factor;
-}
-
-/** Stukbedragen op de inkooporder: maximaal drie decimalen, naar boven afgerond. */
-@Pipe({ name: 'eurUp' })
-export class EurUpPipe implements PipeTransform {
-  transform(value: number | null | undefined, decimals = 3, locale = LOCALE): string {
-    return money(ceilTo(value, decimals), 'EUR', decimals, locale);
-  }
-}
-
-@Pipe({ name: 'numUp' })
-export class NumUpPipe implements PipeTransform {
-  transform(value: number | null | undefined, decimals = 3, locale = LOCALE): string {
-    return new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(ceilTo(value, decimals));
-  }
-}
-
-/** Bedragen in willekeurige munt — inkoopprijzen staan in USD of CNY. */
+/** Amounts in any currency (purchase prices are in USD or CNY): two decimals, rounded up. */
 @Pipe({ name: 'cur' })
 export class CurPipe implements PipeTransform {
-  transform(
-    value: number | null | undefined,
-    currency: Currency = 'EUR',
-    decimals = 2,
-    locale = LOCALE,
-  ): string {
-    return money(value ?? 0, currency, decimals, locale);
+  transform(value: number | null | undefined, currency: Currency | string = 'EUR', locale = LOCALE): string {
+    return formatMoney(value, currency, locale);
+  }
+}
+
+/** An amount without a currency sign: two decimals, rounded up ("17,28"). */
+@Pipe({ name: 'amount' })
+export class AmountPipe implements PipeTransform {
+  transform(value: number | null | undefined, locale = LOCALE): string {
+    return formatAmount(value, locale);
   }
 }
 

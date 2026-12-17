@@ -1,5 +1,6 @@
 import { productSalesUnit } from './product-sales-unit';
 import type { Product, ProductCostHistoryEntry } from '../../core/api/models';
+import { centUp } from '../../shared/money';
 
 /*
  * The basis a landed cost holds on: per display of n pieces or per piece,
@@ -20,9 +21,9 @@ export interface CostBasis {
   unitKey: string;
 }
 
-/** The cost on the other side of a display, to four decimals like the cost itself. */
+/** The cost on the other side of a display, rounded up to the cent as every amount reads. */
 export interface OtherSideCost {
-  /** "=" when exact to four decimals, "≈" when rounded. */
+  /** "=" when exact in cents, "≈" when rounded up. */
   sign: '=' | '≈';
   price: number;
   /** "per roos" for a cost per display, "per display van 12" for a cost per piece. */
@@ -104,8 +105,9 @@ export function otherSideCost(basis: CostBasis, value: number | null | undefined
   const pieces = unit.piecesPerDisplay;
   if (!pieces || value == null || !Number.isFinite(value) || value <= 0) return null;
   const price = unit.isDisplay ? value / pieces : value * pieces;
-  const scaled = price * 10000;
-  const sign = Math.abs(scaled - Math.round(scaled)) < 1e-6 ? '=' : '≈';
+  /* Read with two decimals, rounded up: "=" when that is the exact price, else "≈". */
+  const cents = price * 100;
+  const sign = Math.abs(cents - Math.round(cents)) < 1e-6 ? '=' : '≈';
   const per = unit.isDisplay ? unit.piece.per : `per display van ${pieces.toLocaleString('nl-BE')}`;
-  return { sign, price: Math.round(scaled) / 10000, per };
+  return { sign, price: centUp(price), per };
 }

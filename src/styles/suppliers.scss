@@ -45,6 +45,10 @@ app-supplier-list .sup-sec__title{margin:0 0 8px;color:var(--muted);font-size:11
 app-supplier-list .sup-ctable{--wk-cols:minmax(240px,2.4fr) minmax(0,1.2fr) 120px minmax(0,1.2fr);margin:0 -20px}
 app-supplier-list .sup-crow{min-height:54px;color:var(--ink);text-decoration:none}
 app-supplier-list .sup-total{font-weight:700}
+/* Facturen zonder container (2026-12-17): date, number, description (wraps), excl. btw; a row opens the cost */
+app-supplier-list .sup-ktable{--wk-cols:96px minmax(80px,.8fr) minmax(0,2fr) 112px;margin:0 -20px}
+app-supplier-list .sup-krow{min-height:44px;color:var(--ink);text-decoration:none}
+app-supplier-list .sup-krow__nr{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 app-supplier-list .sup-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 app-supplier-list .sup-pair>.sup-sec+.sup-sec{border-left:1px solid var(--line)}
 app-supplier-list .sup-contact{display:grid;gap:3px;margin-top:8px;font-size:13px}

@@ -179,6 +179,8 @@
     > .bank-document-link { overflow-wrap: anywhere; white-space: normal; }
     > .fin-tx__find { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
   .fin-tx__target { display: block; color: var(--ink-2); font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; }
+  /* the target a suggestion proposes, in the violet of its Suggestie pill */
+  .fin-tx:has(.fin-tx__status > .tone-ai) .fin-tx__target { color: var(--ai-ink); font-weight: 600; }
   .fin-tx__why { display: block; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
   .fin-tx__find { color: var(--muted); font-weight: 600; &:hover { color: var(--rose-dark); } }
   .fin-tx-bar .fin-unbanked-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 9px; border: 1px solid #f0dcbc; border-radius: 999px;

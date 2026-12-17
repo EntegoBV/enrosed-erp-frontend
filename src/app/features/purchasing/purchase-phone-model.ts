@@ -9,8 +9,9 @@ import type { LedgerSummary } from './purchase-payment-ledger';
 import type { NacalcHeadline } from './purchase-nacalc-metrics';
 import type { ContextMenuItem } from '../../shared/context-menu';
 import type { SegmentOption } from '../../shared/segmented';
+import { formatEur } from '../../shared/money';
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 const ONE_DECIMAL = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function eur(value: number): string {

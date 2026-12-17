@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { EurPipe } from '../../shared/pipes';
 import { FormsModule } from '@angular/forms';
 import { SalesApi } from '../../core/api/sales-api';
 import { Country } from '../../core/api/models';
@@ -16,7 +17,7 @@ function blank(): Country {
 @Component({
   selector: 'app-country-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PageHeader, Sheet, CarrierManager, CountryPicker],
+  imports: [FormsModule, PageHeader, Sheet, CarrierManager, CountryPicker, EurPipe],
   template: `
     <app-page-header [showBack]="true" title="Landen & vracht" subtitle="Minimum order, palletvracht en staffels">
       @if (tab() === 'LANDEN') {
@@ -64,13 +65,13 @@ function blank(): Country {
             <div class="list-item__body">
               <div class="list-item__title">{{ country.name }}</div>
               <div class="list-item__meta">
-                min. {{ country.minOrderValue }} EUR · {{ country.transitDays }} werkdagen ·
+                min. {{ country.minOrderValue | eur }} · {{ country.transitDays }} werkdagen ·
                 BTW {{ country.vatRatePct }}%
                 @if (!country.euMember) { · <span class="warn-text">buiten EU</span> }
               </div>
             </div>
             <div class="list-item__end">
-              <div class="strong num">{{ country.freightPerPallet }} €</div>
+              <div class="strong num">{{ country.freightPerPallet | eur }}</div>
               <div class="tiny muted">per pallet</div>
             </div>
             <span class="list-item__chev">›</span>
@@ -147,7 +148,7 @@ function blank(): Country {
         </div>
         <div class="alert alert--info mt-8">
           <span class="alert__icon">≈</span>
-          <div>4 pallets = <b>{{ example() }} EUR</b> vracht.</div>
+          <div>4 pallets = <b>{{ example() | eur }}</b> vracht.</div>
         </div></div>
         <div foot style="display:contents">
           @if (!isNew()) {

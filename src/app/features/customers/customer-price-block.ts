@@ -10,6 +10,7 @@ import { messageOf } from '../../core/api/errors';
 import { Category, Product, ProductFamily } from '../../core/api/models';
 import { DateField } from '../../shared/date-field';
 import { DecimalInput } from '../../shared/decimal-input';
+import { formatAmount } from '../../shared/money';
 import { ProductPicker } from '../../shared/product-picker';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui, escapeHtml } from '../../shared/ui';
@@ -96,7 +97,7 @@ const STALE_PRICE = 'De prijsbasis is gewijzigd · geef de prijs opnieuw in';
                   <div class="field">
                     <label for="cp-price">{{ priceLabel(entry) }}</label>
                     <div class="input-affix">
-                      <input class="input num" id="cp-price" appDecimal [placeholder]="placeholder(entry)" [disabled]="busy()"
+                      <input class="input num" id="cp-price" appDecimal cents roundUp [placeholder]="placeholder(entry)" [disabled]="busy()"
                              [ngModel]="draft()!.amount" (ngModelChange)="patchDraft({ amount: $event })" (keydown.enter)="saveDraft()" />
                       <span class="input-affix__suffix">EUR</span>
                     </div>
@@ -581,7 +582,7 @@ export class CustomerPriceBlock {
   /** The catalogue price as a placeholder: what the customer gets without a price of their own. */
   placeholder(entry: PriceEntry): string {
     const catalogue = this.catalogueOf(entry);
-    return catalogue != null && catalogue > 0 ? catalogue.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    return catalogue != null && catalogue > 0 ? formatAmount(catalogue) : '';
   }
 
   /** "Excl. btw · catalogus € 2,43", the other side of a display, and the catalogue price the stored one was set against. */

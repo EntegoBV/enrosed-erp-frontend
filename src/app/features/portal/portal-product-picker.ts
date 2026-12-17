@@ -45,7 +45,7 @@ import { CartonQuantity } from '../../shared/carton-quantity';
               <div class="grow">
                 <div class="strong">{{ item.description }}</div>
                 <div class="small muted">
-                  @if (primaryPrice(item); as primary) { {{ primary.price | eur: 2: locale() }} {{ primary.label ?? t()(primary.labelKey) }} } ·
+                  @if (primaryPrice(item); as primary) { {{ primary.approximate ? '≈ ' : '' }}{{ primary.price | eur: 2: locale() }} {{ primary.label ?? t()(primary.labelKey) }} } ·
                   {{ cartonContents(item) }}
                 </div>
               </div>
@@ -111,7 +111,7 @@ import { CartonQuantity } from '../../shared/carton-quantity';
                       ? t()('portalInStock') : t()('portalTermToBeDetermined') }}</span>
                   </div>
                 </div>
-                @if (primaryPrice(item); as primary) { <div class="picker-item__end">{{ primary.price | eur: 2: locale() }}<small>{{ primary.label ?? t()(primary.labelKey) }}</small></div> }
+                @if (primaryPrice(item); as primary) { <div class="picker-item__end">{{ primary.approximate ? '≈ ' : '' }}{{ primary.price | eur: 2: locale() }}<small>{{ primary.label ?? t()(primary.labelKey) }}</small></div> }
               </button>
             } @empty {
               <div class="empty">

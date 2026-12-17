@@ -6,7 +6,8 @@ import type {
   DecisionWrite, Notice, OpeningLayer, OpeningLayerWrite,
 } from '../../core/api/inventory-models';
 import { DateField } from '../../shared/date-field';
-import { EurPipe, NumPipe, PctPipe } from '../../shared/pipes';
+import { AmountPipe, EurPipe, NumPipe, PctPipe, sameCents, shownRest } from '../../shared/pipes';
+import { SignedEurPipe } from '../../shared/signed-eur';
 import { SegmentOption, Segmented } from '../../shared/segmented';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { elementWidth } from '../../shared/workspace-layout';
@@ -80,7 +81,7 @@ const cents = (eur: number) => Math.round(eur * 100);
   selector: 'app-closing-step-value',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    NgTemplateOutlet, RouterLink, Segmented, DateField, EurPipe, NumPipe, BrusselsDatePipe, PctPipe, InventoryScrollCue,
+    NgTemplateOutlet, RouterLink, Segmented, DateField, AmountPipe, EurPipe, SignedEurPipe, NumPipe, BrusselsDatePipe, PctPipe, InventoryScrollCue,
     ClosingWriteDownSheet, ClosingAccrualSheet, ClosingCreditSheet, ClosingDecisionSheet,
   ],
   host: { class: 'inv-step inv-value' },
@@ -118,7 +119,7 @@ const cents = (eur: number) => Math.round(eur * 100);
                   <span class="wk-td wk-td--num" role="cell">{{ article.ownQuantity | num }} {{ unitWord(article, article.ownQuantity) }}
                     @if (present(article); as text) { <span class="wk-td__sub inv-wrap">{{ text }}</span> }
                   </span>
-                  <span class="wk-td wk-td--num inv-col--roomy" role="cell">{{ article.averageUnitEur === null ? '—' : (article.averageUnitEur | eur: 4) }}</span>
+                  <span class="wk-td wk-td--num inv-col--roomy" role="cell">{{ article.averageUnitEur === null ? '—' : (article.averageUnitEur | eur) }}</span>
                   <span class="wk-td wk-td--num" role="cell">{{ article.costValueEur | eur }}</span>
                   <span class="wk-td wk-td--num inv-col--roomy" role="cell">{{ article.writeDownEur ? (article.writeDownEur | eur) : '—' }}</span>
                   <span class="wk-td wk-td--num" role="cell">{{ article.ownValueEur | eur }}
@@ -195,7 +196,7 @@ const cents = (eur: number) => Math.round(eur * 100);
                   <div class="wk-tr" role="row">
                     <span class="wk-td" role="cell">{{ article.productName }} <span class="wk-td__sub">{{ article.sku || 'Geen SKU' }}</span>
                       @if (editable() && replaced(article); as old) {
-                        <span class="wk-td__sub inv-wrap inv-unvalued__replace">Vervangt de beginwaarde van {{ old.quantity | num }} stuks aan {{ old.unitValueEur | eur: 4 }} op {{ old.asOfDate | brusselsDate }}: het aantal telt die stuks mee. Kies een andere datum om ze apart te houden.</span>
+                        <span class="wk-td__sub inv-wrap inv-unvalued__replace">Vervangt de beginwaarde van {{ old.quantity | num }} stuks aan {{ old.unitValueEur | eur }} op {{ old.asOfDate | brusselsDate }}: het aantal telt die stuks mee. Kies een andere datum om ze apart te houden.</span>
                       }
                       @if (rowError(article); as error) {
                         <span class="wk-td__sub inv-wrap inv-hint--stop" role="alert">{{ error }}</span>
@@ -246,7 +247,7 @@ const cents = (eur: number) => Math.round(eur * 100);
                   <div class="wk-tr" role="row">
                     <span class="wk-td" role="cell">{{ layer.productName }} <span class="wk-td__sub">{{ layer.sku || 'Geen SKU' }}</span></span>
                     <span class="wk-td wk-td--num" role="cell">{{ layer.quantity | num }}</span>
-                    <span class="wk-td wk-td--num" role="cell">{{ layer.unitValueEur | eur: 4 }}</span>
+                    <span class="wk-td wk-td--num" role="cell">{{ layer.unitValueEur | eur }}</span>
                     <span class="wk-td" role="cell">{{ layer.asOfDate | brusselsDate }}</span>
                     <span class="wk-td wk-td--wrap" role="cell">{{ layer.source }} <span class="wk-td__sub">{{ layer.createdByName }}</span></span>
                     <span class="wk-td inv-opening__action" role="cell">
@@ -272,7 +273,7 @@ const cents = (eur: number) => Math.round(eur * 100);
           <h4 class="wk-section__title">Partijen</h4>
           @for (layer of ownLayers(article); track layer.position) {
             <p class="inv-layer">
-              <span>{{ layer.quantity | num }} x {{ layer.unitValueEur | eur: 4 }} · {{ layerLabel(layer) }}
+              <span>{{ layer.quantity | num }} x {{ layer.unitValueEur | eur }} · {{ layerLabel(layer) }}
                 @if (layer.estimatedEur > 0) { <span class="wk-pill tone-amber">geschat</span> }
                 @if (layer.writeDownEur > 0) { <span class="wk-td__sub">{{ layer.writeDownQuantity | num }} met waardevermindering {{ layer.writeDownEur | eur }}</span> }
               </span>
@@ -287,7 +288,7 @@ const cents = (eur: number) => Math.round(eur * 100);
           }
           @for (layer of invoicedLayers(article); track $index) {
             <p class="inv-layer inv-layer--apart">
-              <span>{{ layer.quantity | num }} x {{ layer.unitValueEur | eur: 4 }} · {{ layerLabel(layer) }} <span class="wk-pill">gefactureerd, niet in het totaal</span></span>
+              <span>{{ layer.quantity | num }} x {{ layer.unitValueEur | eur }} · {{ layerLabel(layer) }} <span class="wk-pill">gefactureerd, niet in het totaal</span></span>
               <span class="wk-amount wk-amount--muted">{{ layer.valueEur | eur }}</span>
             </p>
           }
@@ -325,7 +326,7 @@ const cents = (eur: number) => Math.round(eur * 100);
           <h4 class="wk-section__title">Waardeverminderingen</h4>
           @for (saved of savedWriteDowns(article); track saved.decision.id) {
             <button class="inv-saved" type="button" [disabled]="!editable()" (click)="openWriteDown(article, saved.decision)">
-              <span>{{ saved.decision.quantity === null ? 'Alle overige' : (saved.decision.quantity | num) }} {{ unitWord(article, saved.decision.quantity ?? 2) }} aan {{ saved.decision.unitValueEur | eur: 4 }} · {{ reasonLabel(saved.decision) }}
+              <span>{{ saved.decision.quantity === null ? 'Alle overige' : (saved.decision.quantity | num) }} {{ unitWord(article, saved.decision.quantity ?? 2) }} aan {{ saved.decision.unitValueEur | eur }} · {{ reasonLabel(saved.decision) }}
                 <span class="wk-td__sub inv-wrap">{{ saved.decision.reason }} · {{ saved.decision.decidedByName }}</span></span>
               <span class="wk-amount">{{ saved.amountEur | eur }}</span>
             </button>
@@ -443,10 +444,11 @@ const cents = (eur: number) => Math.round(eur * 100);
                 <span class="wk-td wk-td--num" role="cell">{{ lot.receivedQuantity | num }}</span>
                 <span class="wk-td wk-td--num" role="cell">{{ lot.damagedQuantity | num }}</span>
                 <span class="wk-td wk-td--num" role="cell">{{ lot.laterLostQuantity | num }}</span>
-                <span class="wk-td wk-td--num" role="cell">{{ netGoods(lot) | eur }} ÷ {{ lot.goodsDivisor | num }}<span class="wk-td__sub">{{ lot.unitGoodsEur | eur: 4 }}</span></span>
-                <span class="wk-td wk-td--num" role="cell">{{ lotCosts(lot) | eur }} ÷ {{ lot.costDivisor | num }}<span class="wk-td__sub">{{ unitCosts(lot) | eur: 4 }}</span></span>
-                <span class="wk-td wk-td--num" role="cell"><strong>{{ lot.unitValueEur | eur: 4 }}</strong>
-                  @if (lot.previousUnitValueEur !== null && lot.previousUnitValueEur !== lot.unitValueEur) { <span class="wk-td__sub">vorige afsluiting {{ lot.previousUnitValueEur | eur: 4 }}</span> }</span>
+                <span class="wk-td wk-td--num" role="cell">{{ netGoods(lot) | eur }} ÷ {{ lot.goodsDivisor | num }}<span class="wk-td__sub">{{ lot.unitGoodsEur | eur }}</span></span>
+                <span class="wk-td wk-td--num" role="cell">{{ lotCosts(lot) | eur }} ÷ {{ lot.costDivisor | num }}<span class="wk-td__sub">{{ unitCosts(lot) | eur }}</span></span>
+                <span class="wk-td wk-td--num" role="cell"><strong>{{ lot.unitValueEur | eur }}</strong>
+                  @if (lotRest(lot); as rest) { <span class="wk-td__sub">afronding {{ rest | signedEur }}</span> }
+                  @if (lot.previousUnitValueEur !== null && !sameCents(lot.previousUnitValueEur, lot.unitValueEur)) { <span class="wk-td__sub">vorige afsluiting {{ lot.previousUnitValueEur | eur }}</span> }</span>
                 <span class="wk-td wk-td--num" role="cell">{{ lot.capacity | num }}</span>
               </div>
             }
@@ -527,7 +529,7 @@ const cents = (eur: number) => Math.round(eur * 100);
                   <span class="wk-td" role="cell">{{ payment.paidOn | brusselsDate }}</span>
                   <span class="wk-td" role="cell">{{ payment.payeeLabel }}</span>
                   <span class="wk-td wk-td--wrap" role="cell">{{ payment.label || '—' }}</span>
-                  <span class="wk-td wk-td--num" role="cell">{{ payment.amount | num: 2 }}</span>
+                  <span class="wk-td wk-td--num" role="cell">{{ payment.amount | amount }}</span>
                   <span class="wk-td" role="cell">{{ payment.currency }}</span>
                   <span class="wk-td wk-td--num" role="cell">{{ payment.storedEur === null ? '—' : (payment.storedEur | eur) }}</span>
                   <span class="wk-td wk-td--num" role="cell">{{ payment.countedEur | eur }}</span>
@@ -544,7 +546,7 @@ const cents = (eur: number) => Math.round(eur * 100);
                 <div class="inv-stream__text">
                   <p class="inv-stream__line">{{ credit.reasonLabel }} {{ credit.countedEur | eur }} · {{ creditEffect(credit) }}
                     @if (credit.decisionRequired) { <span class="wk-pill tone-danger">Nog te beslissen</span> }</p>
-                  <p class="inv-stream__sub">Genoteerd op {{ credit.notedOn | brusselsDate }}@if (credit.currency !== 'EUR') { · {{ credit.amount | num: 2 }} {{ credit.currency }} }@if (credit.reason) { · {{ credit.reason }} }</p>
+                  <p class="inv-stream__sub">Genoteerd op {{ credit.notedOn | brusselsDate }}@if (credit.currency !== 'EUR') { · {{ credit.amount | amount }} {{ credit.currency }} }@if (credit.reason) { · {{ credit.reason }} }</p>
                 </div>
                 @if (canDecide(container)) {
                   <button class="wk-btn wk-btn--sm" type="button" [disabled]="busy()" (click)="credit$.set({ container, credit })">Wat is dit tegoed?</button>
@@ -841,6 +843,11 @@ export class ClosingStepValue {
     return (units(lot.unitTransportEur) + units(lot.unitLogisticsEur) + units(lot.unitSeparateEur)) / 10_000;
   }
 
+  /** Goods and costs per piece each read rounded up, so beside the value per piece they can miss a cent: the quiet 'afronding' (0 = none). */
+  lotRest(lot: ClosingLot): number {
+    return shownRest(lot.unitValueEur, [lot.unitGoodsEur, this.unitCosts(lot)]);
+  }
+
   valuePayments(container: ClosingContainer) {
     return container.payments.filter((payment) => payment.inValue);
   }
@@ -921,12 +928,15 @@ export class ClosingStepValue {
     return decimalError(value) ?? (unitValueEur !== null && unitValueEur < 0 ? 'De waarde kan niet negatief zijn.' : null);
   }
 
-  /** "Gelezen als 105 x € 2,1060 = € 221,13": what the row will save, before it is saved. */
+  /** Two prices that read the same (two decimals, rounded up) are the same. */
+  readonly sameCents = sameCents;
+
+  /** "Gelezen als 105 x € 2,11 = € 221,13": what the row will save, before it is saved (the price 2,1060 reads rounded up). */
   rowRead(article: ClosingArticle): string | null {
     const row = this.openingRow(article);
     if (!row) return null;
     const total = Math.round(row.quantity * Math.round(row.unitValueEur * 10_000) / 100) / 100;
-    return `Gelezen als ${row.quantity.toLocaleString('nl-BE')} x ${this.eur.transform(row.unitValueEur, 4)} = ${this.eur.transform(total)}`;
+    return `Gelezen als ${row.quantity.toLocaleString('nl-BE')} x ${this.eur.transform(row.unitValueEur)} = ${this.eur.transform(total)}`;
   }
 
   setQuantity(article: ClosingArticle, text: string): void {
@@ -961,7 +971,7 @@ export class ClosingStepValue {
       return;
     }
     const list = replacing.map(({ article, old }) =>
-      `${escapeHtml(article.productName)} (nu ${old.quantity.toLocaleString('nl-BE')} stuks aan ${this.eur.transform(old.unitValueEur, 4)})`).join(', ');
+      `${escapeHtml(article.productName)} (nu ${old.quantity.toLocaleString('nl-BE')} stuks aan ${this.eur.transform(old.unitValueEur)})`).join(', ');
     this.ui.confirm({
       title: 'Beginwaarde vervangen?',
       message: `Op ${dateText(this.openingDate())} bestaat al een beginwaarde voor ${list}. Ze wordt vervangen door het aantal en de waarde die je nu invult; `

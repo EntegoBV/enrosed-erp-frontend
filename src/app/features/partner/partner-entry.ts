@@ -13,7 +13,7 @@ import { DraftExtraLine, MAX_EXTRA_LINES, MeldingDraft } from './partner-draft';
 import { PartnerEntryCard } from './partner-entry-card';
 import { PartnerEntryTable } from './partner-entry-table';
 import {
-  KIND_SHORT, PARTNER_KINDS, PartnerKind, dayLabel, escapeHtml, euro, minusEuro, parseKind, percent,
+  KIND_SHORT, PARTNER_KINDS, PartnerKind, dayLabel, escapeHtml, euro, minusEuro, parseKind, percent, priceEuro,
 } from './partner-format';
 import { piecePriceOf } from './partner-money';
 import { PartnerMoneyField } from './partner-money-field';
@@ -445,7 +445,7 @@ export class PartnerEntry implements OnInit {
       const price = piecePriceOf({ salesUnits: draft.salesUnits(entry, 'sale'), piecesPerSalesUnit: piecesPerSalesUnit(entry.product), piecePrice: entry.sale.price });
       if (lastPiece != null && lastPiece > 0 && price != null && price > PRICE_JUMP * lastPiece) {
         const noun = escapeHtml(pieceUnit(entry.product).one);
-        return `${escapeHtml(twinTitle(entry.product, this.twins()))}: ${euro(price)} per ${noun}. De vorige keer was dat ${euro(lastPiece)}.`;
+        return `${escapeHtml(twinTitle(entry.product, this.twins()))}: ${priceEuro(price)} per ${noun}. De vorige keer was dat ${priceEuro(lastPiece)}.`;
       }
     }
     return null;

@@ -41,6 +41,8 @@ export interface SalesCostInput {
 }
 
 const cents4 = (value: number): number => Math.round(value * 10000);
+/** Whole cents, the size rounded up as every amount reads (17,2763 → 1728). */
+const centsUp = (value: number): number => Math.sign(value) * Math.ceil(Math.abs(value) * 100 - 1e-5);
 
 const DOC_WORD: Readonly<Record<DocumentType, string>> = { OFFERTE: 'offerte', FACTUUR: 'factuur', CREDITNOTA: 'creditnota' };
 
@@ -113,11 +115,11 @@ export function salesCostBuild(input: SalesCostInput): SalesCostBuild {
     rows.push(index === 0 && row.quantity
       ? { label, hint: `${row.quantity.toLocaleString('nl-BE')} ${unit.plural} in ${name}`, eur: value }
       : { label, eur: value });
-    sum += cents4(value);
+    sum += centsUp(value);
   });
-  /* Each part is kept at 4 decimals: the rest, if any, closes on the frozen cost. */
-  const rest = cents4(costEur) - sum;
-  if (rest !== 0) rows.push({ label: '± Afronding', eur: rest / 10000 });
+  /* Each part reads with two decimals, rounded up: the rest, if any, closes on the frozen cost as it reads. */
+  const rest = centsUp(costEur) - sum;
+  if (rest !== 0) rows.push({ label: '± Afronding', eur: rest / 100 });
   rows.push(total);
   const applied = day(row.appliedAt);
   return { rows, source: `Opbouw uit ${name}${applied ? ` · toegepast ${applied}` : ''}`, missing: null };

@@ -18,6 +18,7 @@ import { LoadError } from '../../shared/load-error';
 import { ticaDate, ticaMoment, ticaRangeError, ticaToday, validTicaDay } from './tica-format';
 import { SettlementAmounts, settlementDifference, ticaBankCandidates, ticaSettlementReady } from './tica-settlement-rules';
 import { settlementNote, settlementPeriod, settlementSections, settlementStatus, settlementSums, type SettlementFilter } from './tica-list-model';
+import { formatEur } from '../../shared/money';
 
 type SettlementDraft = Omit<TicaSettlementWrite, keyof SettlementAmounts> & SettlementAmounts;
 const emptyDraft = (): SettlementDraft => ({ reference: '', location: 'TICA - Brussel', documentDate: ticaToday(), dueDate: null,
@@ -80,7 +81,7 @@ export class TicaSettlements {
   readonly rowMenu = signal<{ row: TicaSettlement; point: MenuPoint | null } | null>(null);
   readonly status = settlementStatus;
   readonly period = settlementPeriod;
-  readonly euro = (amount: number) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(amount);
+  readonly euro = (amount: number) => formatEur(amount);
   readonly day = ticaDate;
   readonly moment = ticaMoment;
   readonly amountFields: { key: keyof SettlementAmounts; label: string }[] = [

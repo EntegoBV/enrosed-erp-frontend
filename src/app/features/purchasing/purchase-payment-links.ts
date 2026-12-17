@@ -1,4 +1,5 @@
 import type { Currency } from '../../core/api/models';
+import { formatEur, formatMoney } from '../../shared/money';
 
 /*
  * Linking a saved container payment to bank transactions (round of
@@ -29,9 +30,9 @@ import type { Currency } from '../../core/api/models';
 
 const TOLERANCE_CENTS = 2;
 const cents = (value: number): number => Math.round(value * 100);
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 const eur = (value: number): string => EURO.format(value);
-const money = (amount: number, currency: Currency): string => new Intl.NumberFormat('nl-BE', { style: 'currency', currency }).format(amount);
+const money = (amount: number, currency: Currency): string => formatMoney(amount, currency);
 /** '05/01/2026' of an ISO day. */
 const day = (iso: string): string => iso.slice(0, 10).split('-').reverse().join('/');
 

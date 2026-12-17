@@ -1,9 +1,10 @@
 import type { PurchaseInstalmentReconciliation, PurchaseOrderView, PurchaseReconciliation } from '../../core/api/models';
+import { formatEur } from '../../shared/money';
 
 export type ReconciliationStream = PurchaseReconciliation['streams'][number];
 export type ContainerCostFilter = 'active' | 'all' | 'open' | 'finalized' | 'higher' | 'lower';
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 
 /**
  * Display vocabulary only: settlement decisions and all cost allocations belong to the server.

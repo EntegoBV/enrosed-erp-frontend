@@ -1,3 +1,4 @@
+import type { LandedCostLine } from '../../core/api/models';
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
 import { arrivalSavedRow, billAppliedRow, purchaseTrackedOrder } from './purchase-tracking-model';
@@ -31,7 +32,8 @@ import { LOAD_ERROR_FALLBACK, LoadError } from '../../shared/load-error';
 import { saveBlob } from '../../core/api/download';
 import { Sheet, Ui } from '../../shared/ui';
 import { messageOf } from '../../core/api/errors';
-import { CbmPipe, EurPipe, NumPipe, PctPipe, EurUpPipe } from '../../shared/pipes';
+import { AmountPipe, CbmPipe, EurPipe, NumPipe, PctPipe, shownRest } from '../../shared/pipes';
+import { SignedEurPipe } from '../../shared/signed-eur';
 import {
   Category, OtherCost, PartnerFinancing, Payee, Product, ProductFamily, PurchaseOrder, PurchaseOrderLine, PurchaseOrderView, ReceiptVarianceTotals, Supplier, StockLocation, PurchasePayment, PurchasePaymentRow, PurchaseDocument, SalesOrderView, Customer, PAYMENT_TERMS,
 } from '../../core/api/models';
@@ -100,8 +102,8 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
 @Component({
   selector: 'app-purchase-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
-            EurPipe, EurUpPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
+  imports: [SignedEurPipe, PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
+            AmountPipe, EurPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
             IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, HybridActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
     @if (view(); as data) {
@@ -518,8 +520,8 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                               </span>
                               <span class="ios-cell__trail">
                                 @if (perPiece()) {
-                                  <span class="ios-cell__value">{{ entry.line.landedUnitEur | eurUp: 3 }}</span>
-                                  @if (display) { <span class="ios-cell__meta">/display · {{ entry.line.landedUnitEur / display | eurUp: 3 }} /stuk</span> }
+                                  <span class="ios-cell__value">{{ entry.line.landedUnitEur | eur }}</span>
+                                  @if (display) { <span class="ios-cell__meta">/display · {{ entry.line.landedUnitEur / display | eur }} /stuk</span> }
                                 } @else {
                                   <span class="ios-cell__value">{{ entry.line.totalEur | eur }}</span>
                                 }
@@ -584,7 +586,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                     <div class="ios-section__head"><h2>{{ isDdp() ? '1 · Goederen, geleverd incl. rechten' : '1 · Tot de EU-grens' }}</h2></div>
                     <div class="ios-group">
                       <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">{{ isDdp() ? 'Goederen (DDP)' : 'Goederen' }}</span>
-                        <span class="ios-cell__sub mpo-wrap">{{ data.costing.totals.goodsUsd | num: 2 }} USD{{ isDdp() ? ' · transport en rechten inbegrepen' : '' }}</span></span>
+                        <span class="ios-cell__sub mpo-wrap">{{ data.costing.totals.goodsUsd | amount }} USD{{ isDdp() ? ' · transport en rechten inbegrepen' : '' }}</span></span>
                         <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ data.costing.totals.goodsEur | eur }}</span></span></div>
                       @if (!isDdp()) {
                         @if (data.costing.totals.originEur) {
@@ -791,8 +793,8 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
               <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Dozen</span></span><span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ entry.line.cartons | num }}</span></span></div>
               <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Volume</span></span><span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ entry.line.cbm | cbm }}</span></span></div>
               <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">{{ display ? 'Geland / display' : 'Geland / stuk' }}</span></span>
-                <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ entry.line.landedUnitEur | eurUp: 3 }}</span>
-                  @if (display) { <span class="ios-cell__meta">{{ entry.line.landedUnitEur / display | eurUp: 3 }} /stuk</span> }</span></div>
+                <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ entry.line.landedUnitEur | eur }}</span>
+                  @if (display) { <span class="ios-cell__meta">{{ entry.line.landedUnitEur / display | eur }} /stuk</span> }</span></div>
               <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">Regeltotaal</span></span><span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ entry.line.totalEur | eur }}</span></span></div>
             </div>
             @if (data.order.status !== 'ONTVANGEN') {
@@ -807,32 +809,36 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
               <div class="mpo-sheet__seg"><app-segmented variant="ios" label="Kostopbouw tonen als" [options]="lineModes" [value]="perPiece() ? 'piece' : 'line'" (changed)="perPiece.set($event === 'piece')" /></div>
               <div class="ios-group">
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Goederen</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.goodsEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.goodsEur, entry.line) | eur }}</span></span></div>
                 @if (entry.line.originEur) {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">{{ costLabels().originCostsLabel }}</span><span class="ios-cell__sub mpo-wrap">{{ costLabels().originRoute }}</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.originEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.originEur, entry.line) | eur }}</span></span></div>
                 }
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">{{ costLabels().seaFreightLabel }}</span><span class="ios-cell__sub mpo-wrap">{{ costLabels().seaFreightRoute }}</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.freightEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.freightEur, entry.line) | eur }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">Douanewaarde</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ amt(entry.line.customsValueEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ amt(entry.line.customsValueEur, entry.line) | eur }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Invoerrecht {{ entry.line.dutyRatePct | pct: 1 }}</span>
                   @if (entry.line.dutySource) { <span class="ios-cell__sub mpo-wrap">({{ entry.line.dutySource }})</span> }</span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.dutyEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.dutyEur, entry.line) | eur }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">{{ costLabels().destinationCostsLabel }}</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.destinationEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.destinationEur, entry.line) | eur }}</span></span></div>
                 @if (entry.line.extraRevenueEur) {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Enrosed kost</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.extraRevenueEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.extraRevenueEur, entry.line) | eur }}</span></span></div>
                 }
                 <!-- Spread into the piece price by a key: inside Geland, so the build-up shows it. -->
                 @if (entry.line.separateEur && entry.line.separateEur > 0) {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">Inspectie en andere kosten</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.separateEur, entry.line) | eurUp: decimals() }}</span></span></div>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.separateEur, entry.line) | eur }}</span></span></div>
+                }
+                @if (landedRest(entry.line); as rest) {
+                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Afronding</span></span>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ rest | signedEur }}</span></span></div>
                 }
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">{{ perPiece() ? (display ? 'Geland per display' : 'Geland per stuk') : 'Geland totaal' }}</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong mpo-accent">{{ perPiece() ? (entry.line.landedUnitEur | eurUp: 3) : (entry.line.totalEur | eur) }}</span>
-                    @if (perPiece() && display) { <span class="ios-cell__meta">{{ entry.line.landedUnitEur / display | eurUp: 3 }} /stuk</span> }</span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong mpo-accent">{{ perPiece() ? (entry.line.landedUnitEur | eur) : (entry.line.totalEur | eur) }}</span>
+                    @if (perPiece() && display) { <span class="ios-cell__meta">{{ entry.line.landedUnitEur / display | eur }} /stuk</span> }</span></div>
               </div>
             </section>
             <div class="ios-group">
@@ -1517,8 +1523,6 @@ export class PurchaseView {
   /** A series' landed figure per unit: one figure, or the range of its variants (F17). */
   readonly landedRangeText = landedRangeText;
 
-  /** Two decimals for totals, four for per-piece - tiny numbers need them. */
-  readonly decimals = computed(() => this.perPiece() ? 3 : 2);
 
   readonly openProductGroups = signal<ReadonlySet<string>>(new Set());
 
@@ -1666,6 +1670,17 @@ export class PurchaseView {
 
   amt(value: number, line: { quantity: number }): number {
     return this.perPiece() && line.quantity > 0 ? value / line.quantity : value;
+  }
+
+  /**
+   * Per piece every part of the build-up reads rounded up, so together they can miss Geland by a few cents:
+   * the quiet "Afronding" row closes the list with what is left (0 = no row). The line totals add up as they are.
+   */
+  landedRest(line: LandedCostLine): number {
+    if (!this.perPiece() || !(line.quantity > 0)) return 0;
+    const parts = [line.goodsEur, line.originEur, line.freightEur, line.dutyEur, line.destinationEur, line.extraRevenueEur,
+      line.separateEur && line.separateEur > 0 ? line.separateEur : 0];
+    return shownRest(line.landedUnitEur, parts.map((part) => this.amt(part ?? 0, line)));
   }
 
   /** Every line priced delivered duty paid: the road and the customs are in the price. */

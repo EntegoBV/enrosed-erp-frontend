@@ -26,6 +26,7 @@ import { TicaSettlements } from './tica-settlements';
 import { TicaStockSettings } from './tica-stock-settings';
 import { ticaStockLabel, ticaStockNeedsAttention } from './tica-stock-rules';
 import { TicaSaleHistory } from './tica-sale-history';
+import { formatEur } from '../../shared/money';
 
 /** A caption or subtitle while nothing is known yet: keeps the line's height, never a false 0. */
 const NOT_KNOWN_YET = ' ';
@@ -242,7 +243,7 @@ export class TicaPage {
     return value < 0 && Math.round(value) !== 0 ? `− ${text}` : text;
   }
   euro(value: number): string {
-    return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(value);
+    return formatEur(value);
   }
   count(value: number): string {
     return new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 3 }).format(value);

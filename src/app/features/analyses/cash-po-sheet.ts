@@ -5,6 +5,7 @@ import type { CostBasis, PriceMode, PurchaseOrderForecastWrite } from '../../cor
 import { CashChart, CashChartMarker, CashChartSeries } from '../../shared/cash-chart';
 import { DateField } from '../../shared/date-field';
 import { Icon } from '../../shared/icon';
+import { centUp, formatEur } from '../../shared/money';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import type { ChoiceOrigin, PoFlowRow, ResolvedChoice } from '../finance/cash-forecast';
 import { dayMon, eurWhole } from '../finance/cash-format';
@@ -88,7 +89,7 @@ const PRICE_OPTIONS: SegmentOption[] = [
                 @switch (c.priceMode) {
                   @case ('EUR_PER_UNIT') {
                     <label class="cf-po__field"><span>Opslag per stuk</span>
-                      <span class="cf-money"><span>€</span><input class="cf-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Opslag per stuk in euro" [value]="decimal(c.markupEurPerUnit)" [attr.aria-invalid]="priceError() ? true : null"
+                      <span class="cf-money"><span>€</span><input class="cf-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Opslag per stuk in euro" [value]="perUnitFocus() ? decimal(c.markupEurPerUnit) : cents(c.markupEurPerUnit)" (focus)="perUnitFocus.set(true)" (blur)="perUnitFocus.set(false)" [attr.aria-invalid]="priceError() ? true : null"
                         (change)="setPerUnit($any($event.target).value)" /></span></label>
                     <p class="cf-po__note">kost per stuk + dit bedrag = marge {{ pctText(s.marginPct) }} %</p>
                   }
@@ -345,10 +346,15 @@ export class CashPoSheet {
     return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   }
 
-  /** '€ 11,1000': four decimals, the nacalculatie's precision. */
+  /** '€ 11,10': two decimals, rounded up, as every amount reads. */
   unitEur(value: number): string {
-    const [whole, fraction = ''] = value.toFixed(4).split('.');
-    return `€ ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${fraction}`;
+    return formatEur(value);
+  }
+
+  /** The per-piece field at rest: two decimals, rounded up ('0,13' for 0,1234); the exact value while it is edited. */
+  readonly perUnitFocus = signal(false);
+  cents(value: number): string {
+    return centUp(value).toFixed(2).replace('.', ',');
   }
 
   /** '1,5' for an amount field (Dutch comma, up to four decimals). */

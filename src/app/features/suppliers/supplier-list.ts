@@ -5,7 +5,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Skeleton } from '../../shared/skeleton';
 import { FormsModule } from '@angular/forms';
 import { SourcingApi } from '../../core/api/sourcing-api';
-import { PurchaseOrderView, Supplier } from '../../core/api/models';
+import { CompanyCost, PurchaseOrderView, Supplier } from '../../core/api/models';
+import { FinanceApi } from '../../core/api/finance-api';
 import type { SupplierProductRow } from '../../core/api/product-supplier-models';
 import { AuthImage } from '../../core/api/auth-image';
 import { PageHeader } from '../../shared/page-header';
@@ -202,6 +203,28 @@ function blank(): Supplier {
                   </div>
                 }
               </section>
+              <!-- Facturen zonder container (2026-12-17): the costs booked on this supplier, only when it has any; a row opens the cost. -->
+              @if (costsOf(supplier.id); as costs) {
+                <section class="sup-sec" aria-labelledby="sup-costs-title">
+                  <h3 class="sup-sec__title" id="sup-costs-title">Facturen zonder container <span class="sup-sec__count">{{ costs.length }}</span></h3>
+                  <div class="wk-table sup-ktable" role="table" aria-label="Facturen zonder container">
+                    <div class="wk-thead" role="row">
+                      <span class="wk-th" role="columnheader">Datum</span>
+                      <span class="wk-th" role="columnheader">Nummer</span>
+                      <span class="wk-th" role="columnheader">Omschrijving</span>
+                      <span class="wk-th wk-th--num" role="columnheader">Excl. btw</span>
+                    </div>
+                    @for (cost of costs; track cost.id) {
+                      <a class="wk-tr wk-tr--link sup-krow" role="row" [routerLink]="['/costs']" [queryParams]="costLink(cost)">
+                        <span class="wk-td" role="cell">{{ cost.date | dateNl }}</span>
+                        <span class="wk-td sup-krow__nr" role="cell" [attr.title]="cost.reference || null">{{ cost.reference || '—' }}</span>
+                        <span class="wk-td wk-td--wrap" role="cell">{{ cost.description }}</span>
+                        <span class="wk-td wk-td--num" role="cell">{{ cost.amountExclEur | eur }}</span>
+                      </a>
+                    }
+                  </div>
+                </section>
+              }
               <!-- Producten (several suppliers, 2026-10-25): what this supplier makes, with its version, EXW and last order; inactive rows folded. -->
               <section class="sup-sec" aria-labelledby="sup-products-title">
                 @let listState = productsStateOf(supplier.id);
@@ -401,6 +424,23 @@ function blank(): Supplier {
                   </div>
                 }
               </section>
+              @if (costsOf(draft().id); as costs) {
+                <section class="ios-section">
+                  <div class="ios-section__head"><h2>Facturen zonder container</h2><span class="ios-section__trail">{{ costs.length }}</span></div>
+                  <div class="ios-group">
+                    @for (cost of costs; track cost.id) {
+                      <a class="ios-cell" [routerLink]="['/costs']" [queryParams]="costLink(cost)" (click)="close()">
+                        <span class="ios-cell__body">
+                          <span class="ios-cell__title sup-wrap">{{ cost.description }}</span>
+                          <span class="ios-cell__sub sup-wrap">{{ cost.date | dateNl }}@if (cost.reference) { · {{ cost.reference }} }</span>
+                        </span>
+                        <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ cost.amountExclEur | eur }}</span><span class="ios-cell__meta">excl. btw</span></span>
+                        <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
+                      </a>
+                    }
+                  </div>
+                </section>
+              }
               <section class="ios-section">
                 @let listState = productsStateOf(draft().id);
                 <div class="ios-section__head"><h2>Producten</h2>@if (listState === 'ready') { <span class="ios-section__trail">{{ productCounts().active }}</span> }</div>
@@ -631,6 +671,30 @@ export class SupplierList {
   });
   overviewOf(id: number | null | undefined) { return id == null ? undefined : this.overview().get(id); }
 
+  /* ---- Facturen zonder container (2026-12-17): the costs booked on the supplier shown, one request per supplier */
+  private readonly finance = inject(FinanceApi);
+  private readonly costsFor = signal<number | null>(null);
+  private readonly supplierCosts = signal<CompanyCost[]>([]);
+  private costsRequest = 0;
+  /** The shown supplier's costs, newest first; null while none (or loading, or not allowed): the section then stays away. */
+  costsOf(id: number | null | undefined): CompanyCost[] | null {
+    return id != null && this.costsFor() === id && this.supplierCosts().length ? this.supplierCosts() : null;
+  }
+  costLink(cost: CompanyCost): Record<string, string | number> { return { view: 'costs', tab: 'company', cost: cost.id! }; }
+  async loadCosts(supplierId: number | null | undefined): Promise<void> {
+    if (supplierId == null) return;
+    const request = ++this.costsRequest;
+    this.costsFor.set(supplierId);
+    this.supplierCosts.set([]);
+    try {
+      const rows = await this.finance.costsOfSupplier(supplierId);
+      if (request !== this.costsRequest) return;
+      this.supplierCosts.set([...rows].sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0)));
+    } catch {
+      /* Costs are the admin's: without them (or offline) the section simply stays away. */
+    }
+  }
+
   /* ---- the products this supplier makes (several suppliers, 2026-10-25): one request per supplier shown */
   readonly productTitle = supplierProductTitle;
   readonly productSub = supplierProductSub;
@@ -656,6 +720,7 @@ export class SupplierList {
       const id = this.selectedId();
       untracked(() => {
         if (id != null && this.productsFor() !== id) void this.loadProducts(id);
+        if (id != null && this.costsFor() !== id) void this.loadCosts(id);
       });
     });
   }
@@ -802,7 +867,7 @@ export class SupplierList {
     this.editMode.set(!supplier || this.desktop.active());
     this.saveAttempted.set(false);
     this.editing.set(true);
-    if (supplier && !this.desktop.active()) void this.loadProducts(supplier.id);
+    if (supplier && !this.desktop.active()) { void this.loadProducts(supplier.id); void this.loadCosts(supplier.id); }
   }
 
   close(): void {

@@ -78,8 +78,8 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
           <div class="wk-strip__item nc-cell" [class.nc-cell--mix]="!n.mix.uniform">
             @if (n.mix.uniform) {
               <span class="wk-strip__label">{{ head.unitLabel }}</span>
-              <span class="wk-strip__value">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur: 4 }} } @else { — }</span>
-              <small class="nc-strip__sub">{{ unitBasis(n) }}@if (head.stripPricingEur !== null) { <br />incl. Enrosed kost {{ head.stripPricingEur | eur: 4 }} }</small>
+              <span class="wk-strip__value">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur }} } @else { — }</span>
+              <small class="nc-strip__sub">{{ unitBasis(n) }}@if (head.stripPricingEur !== null) { <br />incl. Enrosed kost {{ head.stripPricingEur | eur }} }</small>
             } @else {
               <!-- Several products: their range per {{ n.mix.unit }}, never an average over them. -->
               <span class="wk-strip__label">{{ n.mix.count }} producten · per {{ n.mix.unit }}</span>
@@ -318,8 +318,8 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                       <span class="wk-td wk-td--num wk-amount" role="gridcell">{{ n.productTotals.eindkostEur | eur }}</span>
                       <span class="wk-td wk-td--num wk-amount" role="gridcell" data-nc-hide="narrow" [class.wk-amount--in]="n.productTotals.verschilEur < 0" [class.wk-amount--warn]="n.productTotals.verschilEur > 0">{{ n.productTotals.verschilEur === 0 ? '—' : signed(n.productTotals.verschilEur) }}</span>
                       @if (n.mix.uniform) {
-                        <span class="wk-td wk-td--num wk-amount" role="gridcell">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur: 4 }}@if (totalSuffix(head); as suffix) { <span class="wk-td__sub">{{ suffix }}</span> } }</span>
-                        <span class="wk-td wk-td--num wk-amount" role="gridcell" data-nc-hide="mid">@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur: 4 }}@if (totalSuffix(head); as suffix) { <span class="wk-td__sub">{{ suffix }}</span> } }</span>
+                        <span class="wk-td wk-td--num wk-amount" role="gridcell">@if (head.stripUnitEur !== null) { {{ head.stripUnitEur | eur }}@if (totalSuffix(head); as suffix) { <span class="wk-td__sub">{{ suffix }}</span> } }</span>
+                        <span class="wk-td wk-td--num wk-amount" role="gridcell" data-nc-hide="mid">@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur }}@if (totalSuffix(head); as suffix) { <span class="wk-td__sub">{{ suffix }}</span> } }</span>
                       } @else {
                         <!-- Several products have no one price: the range of the rows above, never an average over them. -->
                         <span class="wk-td wk-td--num wk-amount" role="gridcell"><span class="wk-td__sub nc-average">{{ range(n) }} /{{ n.mix.unit }}</span></span>
@@ -371,7 +371,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
                   <div><dt><span class="wk-equation__op" aria-hidden="true">+</span>Enrosed kost<span class="wk-td__sub">intern, geen betaling</span></dt><dd>{{ head.markupEur | eur }}</dd></div>
                   <div class="is-total"><dt><span class="wk-equation__op" aria-hidden="true">=</span>Kostbasis</dt><dd>{{ head.pricingEur | eur }}</dd></div>
                   @if (n.mix.uniform) {
-                    <div class="is-sub"><dt>{{ head.pricingUnitLabel }}@if (head.setBasis === 'DISPLAY' && head.pricingPieceEur !== null) { <span class="wk-td__sub">{{ head.pricingPieceEur | eur: 4 }} per stuk</span> }</dt><dd>@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur: 4 }} } @else { — }</dd></div>
+                    <div class="is-sub"><dt>{{ head.pricingUnitLabel }}@if (head.setBasis === 'DISPLAY' && head.pricingPieceEur !== null) { <span class="wk-td__sub">{{ head.pricingPieceEur | eur }} per stuk</span> }</dt><dd>@if (head.stripPricingEur !== null) { {{ head.stripPricingEur | eur }} } @else { — }</dd></div>
                   } @else {
                     <!-- Several products: their range incl. Enrosed kost, each product in the table; no average over them. -->
                     <div class="is-sub"><dt>Per {{ n.mix.unit }} incl. Enrosed kost<span class="wk-td__sub">{{ n.mix.count }} producten · elk in de tabel</span></dt><dd>{{ pricingRange(n) ?? '—' }}</dd></div>

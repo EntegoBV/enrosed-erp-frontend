@@ -259,8 +259,8 @@ export function costUnitView(row: ContainerCostRow, mix: NacalcUnitMix, name: st
     columns: [
       { key: 'product', label: 'Product', format: 'text', phone: 'title' },
       { key: 'unit', label: 'Eenheid', format: 'text', phone: 'sub' },
-      { key: 'unitEur', label: 'Per eenheid', format: 'eur4', phone: 'none' },
-      { key: 'pieceEur', label: 'Per stuk', format: 'eur4', phone: 'sub' },
+      { key: 'unitEur', label: 'Per eenheid', format: 'eur2', phone: 'none' },
+      { key: 'pieceEur', label: 'Per stuk', format: 'eur2', phone: 'sub' },
       { key: 'qty', label: 'Aantal', format: 'int', phone: 'none' },
       { key: 'value', label: 'Waarde', format: 'eur2', phone: 'value' },
     ],

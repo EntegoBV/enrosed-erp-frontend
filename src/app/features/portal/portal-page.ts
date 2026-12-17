@@ -1,3 +1,4 @@
+import { formatOutsideUnit } from '../../shared/money';
 import { portalCartonContents, portalDisplayPieces, PortalOrderStep, portalPrimaryPrice, portalPriceUnitKey, portalQuantityUnit, portalQuantityUnitKey, portalRoundToStep, portalSecondaryPrice, PortalSalesUnit, portalStepContents, portalUnitNoun, portalUnitsPerStep } from './portal-sales-unit';
 import {
   ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, signal,
@@ -316,7 +317,7 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
                       </div>
                       @if (!data.advanceAgreement) {
                       <div class="list-item__meta list-item__meta--wrap">
-                        @if (primaryPrice(line); as primary) { {{ primary.price | eur: 2: locale() }} {{ primary.label ?? t(primary.labelKey) }} }
+                        @if (primaryPrice(line); as primary) { {{ primary.approximate ? '≈ ' : '' }}{{ primary.price | eur: 2: locale() }} {{ primary.label ?? t(primary.labelKey) }} }
                         @if (secondaryPrice(line); as equivalent) {
                           · {{ equivalent.approximate ? '≈ ' : '' }}{{ equivalent.price | eur: 2: locale() }} {{ equivalent.label ?? t(equivalent.labelKey) }}
                         }
@@ -357,7 +358,7 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
                     <div class="portal-line__photo portal-line__photo--empty" aria-hidden="true">＋</div>
                     <div class="list-item__body">
                       <div class="list-item__title">{{ extra.description }}</div>
-                      <div class="list-item__meta">{{ extra.quantity | num: 0: locale() }} × {{ extra.unitPrice | eur: 2: locale() }}</div>
+                      <div class="list-item__meta">{{ extra.quantity | num: 0: locale() }} × {{ outsideUnit(extra.unitPrice) }}</div>
                     </div>
                     <div class="list-item__end">
                       <div class="strong num">{{ extra.total | eur: 2: locale() }}</div>
@@ -734,6 +735,8 @@ export class PortalPage implements OnDestroy {
   readonly quantityUnitKey = portalQuantityUnitKey;
   readonly priceUnitKey = portalPriceUnitKey;
   readonly primaryPrice = portalPrimaryPrice;
+  /** A free line's unit price for the customer: two decimals rounded up, "≈ " when the stored price has more. */
+  outsideUnit(price: number | null | undefined): string { return formatOutsideUnit(price, 'EUR', this.locale()); }
   readonly secondaryPrice = portalSecondaryPrice;
   private readonly sales = inject(SalesApi);
   private readonly ui = inject(Ui);

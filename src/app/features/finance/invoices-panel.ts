@@ -130,7 +130,8 @@ import {
                 <button class="ios-cell ios-cell--tall fin-inv-cell" type="button" (click)="finder.select(row.key, 'push')">
                   <span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--2">{{ title(row) }}</span>
                     <!-- the status never gives way: a long container name ends in "…" before it -->
-                    <span class="ios-cell__sub fin-inv-sub"><span class="fin-inv-sub__lead">{{ sub.lead }}</span><span class="fin-inv-sub__status" [class.fin-warn-text]="row.status === 'OVERDUE'">· {{ sub.status }}</span></span></span>
+                    <span class="ios-cell__sub fin-inv-sub"><span class="fin-inv-sub__lead">{{ sub.lead }}</span><span class="fin-inv-sub__status" [class.fin-warn-text]="row.status === 'OVERDUE'">· {{ sub.status }}</span></span>
+                    @if (suggestedLine(row); as day) { <span class="fin-inv-sug">Suggestie · transactie {{ day }}</span> }</span>
                   <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ amount(row) }}</span></span>
                   <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                 </button>
@@ -213,6 +214,13 @@ export class InvoicesPanel implements FinanceSectionApi {
       chips.push({ type: 'TRANSACTION', id: line.id, label: `Suggestie ${day.slice(8, 10)}/${day.slice(5, 7)}`, title: 'Voorgestelde transactie: openen', suggested: true });
     }
     return chips;
+  }
+  /** The phone cell's violet line: 'dd/mm' of the transaction suggested for a bill waiting in Odoo, else null. */
+  suggestedLine(row: InvoiceRow): string | null {
+    const line = row.source === 'ODOO' ? this.match.lineForBill(row.odoo?.moveId ?? row.odooMoveId) : null;
+    if (!line) return null;
+    const day = this.state.lineDay(line);
+    return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
   }
   subOf(row: InvoiceRow) { return phoneSubParts(row, this.state.today()); }
   pillClass(row: InvoiceRow): string { const tone = statusWord(row).tone; return tone ? `wk-pill tone-${tone}` : 'wk-pill'; }

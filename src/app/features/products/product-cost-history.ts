@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { messageOf } from '../../core/api/errors';
 import { Product, ProductCostHistoryEntry } from '../../core/api/models';
-import { CurPipe, DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
+import { CurPipe, DateNlPipe, EurPipe, NumPipe, formatEur } from '../../shared/pipes';
 import { TrendChart, TrendSeries } from '../../shared/trend-chart';
 import { productCostBasis } from './product-cost-basis';
 import { costHistoryView, emptyCostHistory, excludedNote, replacedNote, type CostDelta, type CostSourceLink } from './product-cost-history-model';
@@ -48,27 +48,27 @@ import type { CostDriftNotice } from './product-price-build';
       <header class="pch__head">
         <div class="pch__now">
           <small>Huidige kostprijs</small>
-          <strong>{{ now.entry.landedUnitEur | eur: 4 }}</strong>
-          <span>{{ now.per }}@if (now.other; as other) { · {{ other.sign }} {{ other.price | eur: 4 }} {{ other.per }}}</span>
+          <strong>{{ now.entry.landedUnitEur | eur }}</strong>
+          <span>{{ now.per }}@if (now.other; as other) { · {{ other.sign }} {{ other.price | eur }} {{ other.per }}}</span>
           <span>@if (now.linkId) {<a [routerLink]="['/purchasing', now.linkId]">{{ now.name }} ›</a>} @else {{{ now.name }}}@if (now.gone) { (verwijderd)} · {{ now.entry.appliedAt | dateNl }}</span>
         </div>
         <div class="pch__delta" [class.is-up]="now.delta.tone === 'up'" [class.is-down]="now.delta.tone === 'down'">
           @switch (now.delta.tone) {
             @case ('up') {
               <b>▲ {{ change(now.delta) }}</b>
-              <span>duurder dan {{ now.against }} ({{ now.entry.previousLandedUnitEur | eur: 4 }})</span>
+              <span>duurder dan {{ now.against }} ({{ now.entry.previousLandedUnitEur | eur }})</span>
             }
             @case ('down') {
               <b>▼ {{ change(now.delta) }}</b>
-              <span>goedkoper dan {{ now.against }} ({{ now.entry.previousLandedUnitEur | eur: 4 }})</span>
+              <span>goedkoper dan {{ now.against }} ({{ now.entry.previousLandedUnitEur | eur }})</span>
             }
             @case ('same') {
               <b>=</b>
-              <span>gelijk aan {{ now.against }} ({{ now.entry.previousLandedUnitEur | eur: 4 }})</span>
+              <span>gelijk aan {{ now.against }} ({{ now.entry.previousLandedUnitEur | eur }})</span>
             }
             @case ('basis') {
               <b>Andere basis</b>
-              <span>de vorige kostprijs ({{ now.entry.previousLandedUnitEur | eur: 4 }}) gold {{ v.rows[1].per }}, dus niet te vergelijken</span>
+              <span>de vorige kostprijs ({{ now.entry.previousLandedUnitEur | eur }}) gold {{ v.rows[1].per }}, dus niet te vergelijken</span>
             }
             @default {
               @if (now.kind === 'COPY') {
@@ -85,13 +85,13 @@ import type { CostDriftNotice } from './product-price-build';
       @if (v.basisNote) { <p class="pch__note">{{ v.basisNote }}</p> }
       @if (v.chart.dates.length > 1) {
         <div class="pch__chart">
-          <app-trend-chart [series]="series()" prefix="€ " [decimals]="4" [height]="150" ariaLabel="Kostprijs per container" emptyText="" />
+          <app-trend-chart [series]="series()" prefix="€ " [decimals]="2" [roundUp]="true" [height]="150" ariaLabel="Kostprijs per container" emptyText="" />
         </div>
       }
       <dl class="pch__sums">
-        <div><dt>Laagste</dt><dd>{{ v.stats.min | eur: 4 }}</dd></div>
-        <div><dt>Hoogste</dt><dd>{{ v.stats.max | eur: 4 }}</dd></div>
-        <div><dt>Gemiddeld</dt><dd>{{ v.stats.avg | eur: 4 }}</dd></div>
+        <div><dt>Laagste</dt><dd>{{ v.stats.min | eur }}</dd></div>
+        <div><dt>Hoogste</dt><dd>{{ v.stats.max | eur }}</dd></div>
+        <div><dt>Gemiddeld</dt><dd>{{ v.stats.avg | eur }}</dd></div>
         <div><dt>Containers</dt><dd>{{ v.containers | num }}</dd></div>
       </dl>
       @if (excluded(); as note) { <p class="pch__muted">{{ note }}</p> }
@@ -114,9 +114,9 @@ import type { CostDriftNotice } from './product-price-build';
               <small>{{ row.quantity ?? '' }}@if (row.entry.exwPrice && row.entry.exwCurrency) {{{ row.quantity ? ' · ' : '' }}EXW {{ row.entry.exwPrice | cur: $any(row.entry.exwCurrency) }}}@if (row.by) {{{ row.quantity || row.entry.exwPrice ? ' · ' : '' }}{{ row.by }}}</small>
             </span>
             <span class="pch__cost">
-              <b>{{ row.entry.landedUnitEur | eur: 4 }}</b>
+              <b>{{ row.entry.landedUnitEur | eur }}</b>
               <small>{{ row.per }}</small>
-              @if (row.other; as other) { <small>{{ other.sign }} {{ other.price | eur: 4 }} {{ other.per }}</small> }
+              @if (row.other; as other) { <small>{{ other.sign }} {{ other.price | eur }} {{ other.per }}</small> }
               <i class="pch__chip" [class.is-up]="row.delta.tone === 'up'" [class.is-down]="row.delta.tone === 'down'">{{ chip(row.delta) }}</i>
             </span>
             @if (row.parts; as parts) {
@@ -126,7 +126,7 @@ import type { CostDriftNotice } from './product-price-build';
                   <div class="pch__part" [class.is-total]="part.mark === '='">
                     <i aria-hidden="true">{{ part.mark }}</i>
                     <span>{{ part.label }}@if (part.hint) { <small>{{ part.hint }}</small> }</span>
-                    <b>{{ part.eur | eur: 4 }}</b>
+                    <b>{{ part.eur | eur }}</b>
                   </div>
                 }
               </details>
@@ -266,7 +266,7 @@ export class ProductCostHistory {
   change(delta: CostDelta): string {
     if (delta.pct !== null) return `${Math.abs(delta.pct).toLocaleString('nl-BE', { maximumFractionDigits: 1 })} %`;
     if (delta.eur === null) return '';
-    return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(Math.abs(delta.eur));
+    return formatEur(Math.abs(delta.eur));
   }
 
   chip(delta: CostDelta): string {

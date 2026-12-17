@@ -80,7 +80,7 @@ export function fairRegimeQuestion(input: { category: string | null; regime: Vat
 /**
  * The regime a supplier's country suggests, for the form to prefill
  * unconfirmed: a Belgian number or country is Belgian VAT; an EU supplier is
- * reverse charge (goods for Materiaal, services otherwise, a fair organiser's
+ * reverse charge (goods for Materiaal and Goederen, services otherwise, a fair organiser's
  * stand included, with a reason of its own), except travel, which carries
  * foreign VAT; a non-EU service is reverse charge too, non-EU goods go
  * through customs and get no suggestion.
@@ -89,7 +89,7 @@ export function suggestRegime(input: { country: string | null; vatNumber: string
   const number = cleanVatNumber(input.vatNumber);
   const country = (input.country ?? '').trim().toUpperCase() || (number.length >= 2 && /^[A-Z]{2}/.test(number) ? number.slice(0, 2) : '');
   const category = (input.category ?? '').trim().toUpperCase();
-  const goods = category === 'MATERIAAL';
+  const goods = category === 'MATERIAAL' || category === 'GOEDEREN';
   if (number.startsWith('BE') || country === 'BE') return { regime: 'BE', reason: REASON };
   if (!country) return null;
   const inEu = EU.has(country) || (country === 'XI' && goods);

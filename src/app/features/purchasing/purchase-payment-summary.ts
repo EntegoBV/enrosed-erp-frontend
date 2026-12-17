@@ -1,4 +1,5 @@
 import type { Currency } from '../../core/api/models';
+import { formatEur, formatMoney } from '../../shared/money';
 
 /**
  * The read-only line in the payment sheet's foot (Inkoop redesign §2.5, 2026-10-17):
@@ -29,11 +30,11 @@ export interface PurchaseSheetSummaryContext {
   bank: { day: string } | 'linked' | null;
 }
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 
 /** As the cur pipe writes it: '€ 1.234,50', 'US$ 12.500,00'. */
 function money(value: number, currency: Currency): string {
-  return currency === 'EUR' ? EURO.format(value) : new Intl.NumberFormat('nl-BE', { style: 'currency', currency }).format(value);
+  return currency === 'EUR' ? EURO.format(value) : formatMoney(value, currency);
 }
 
 function day(value: string): string {

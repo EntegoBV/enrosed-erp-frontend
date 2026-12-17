@@ -7,7 +7,8 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { Icon } from '../../shared/icon';
 import { Segmented } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
-import { eur, eurWhole } from '../finance/cash-format';
+import { eurWhole } from '../finance/cash-format';
+import { signedEur } from '../../shared/signed-eur';
 import { minutesText, momentText } from './login-activity-words';
 import { dayMonth } from './analyses-words';
 import { AnDrillHost } from './drill-host';
@@ -323,11 +324,7 @@ export class AnDrill {
     if (!Number.isFinite(value)) return '—';
     switch (format) {
       case 'eur': return eurWhole(value).replace(/ /g, NBSP);
-      case 'eur2': return eur(value).replace(/ /g, NBSP);
-      case 'eur4': {
-        const text = `€${NBSP}${RATE.format(Math.abs(value))}`;
-        return value < 0 ? `${MINUS}${NBSP}${text}` : text;
-      }
+      case 'eur2': return signedEur(value);
       case 'eurSigned': return signed(eurWhole(value), value).replace(/ /g, NBSP);
       case 'usd': {
         const whole = Math.round(Math.abs(value));

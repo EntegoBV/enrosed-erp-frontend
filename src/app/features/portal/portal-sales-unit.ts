@@ -1,3 +1,4 @@
+import { hasSubCents } from '../../shared/money';
 import type { LocalizedUnit, OrderStep } from '../../core/api/models';
 
 /** The server's names for a product's unit in the portal language (UnitDto). */
@@ -51,6 +52,8 @@ export function portalPrimaryPrice(item: PortalSalesUnit & { unitPrice: number |
     labelKey: pieces ? 'salesPricePerDisplay' : portalPriceUnitKey(item),
     /** "per bowl" from the server; wins over the key when present. */
     label: perPiece && item.unit ? item.unit.per : null,
+    /* A stored price with more than whole cents reads rounded up with "≈ ", as on the quote PDF. */
+    approximate: hasSubCents(pieces && item.salesUnit !== 'DISPLAY' ? item.unitPrice * pieces : item.unitPrice),
   };
 }
 
@@ -63,8 +66,8 @@ export function portalSecondaryPrice(item: PortalSalesUnit & { unitPrice: number
     price,
     labelKey: 'portalPerPiece',
     label: item.unit ? item.unit.per : null,
-    /* Shown with two decimals, like every other amount in the portal. */
-    approximate: Math.abs(price - Math.round(price * 100) / 100) > 1e-9,
+    /* Shown with two decimals, rounded up, like every other amount in the portal. */
+    approximate: hasSubCents(price),
   };
 }
 

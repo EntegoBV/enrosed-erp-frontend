@@ -13,11 +13,11 @@ export interface AiFillNote {
 }
 
 /** The one fixed sentence behind "Wat leest de AI?". */
-export const AI_READS = 'De AI krijgt enkel dit document te zien en leest wat erop staat. Het zoeken naar de transactie, de container en Aan wie '
+export const AI_READS = 'De AI krijgt dit document, je bedrijfsgegevens en de namen en categorieën uit je lijsten, en leest wat erop staat. Het zoeken naar de transactie en de container '
   + 'gebeurt hier in de ERP. Er wordt niets geboekt of gekoppeld zonder jouw klik.';
 
 /**
- * The calm banner at the top of a popup that a read invoice filled in: the file, the reasons as small pills, the
+ * The calm violet banner (the --ai tokens: a proposal he has not confirmed yet) at the top of a popup that a read invoice filled in: the file, the reasons as small pills, the
  * warnings in the warn tone, and "Wat leest de AI?". With `reading` it says the file is being read; with `failed`
  * only "Niet automatisch gelezen". Nothing here acts.
  */
@@ -40,13 +40,15 @@ export const AI_READS = 'De AI krijgt enkel dit document te zien en leest wat er
   `,
   styles: `
     :host { display: grid; gap: 6px; grid-column: 1 / -1; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px;
-      background: color-mix(in srgb, var(--rose-soft, #fbeee9) 70%, transparent); border: 1px solid color-mix(in srgb, var(--rose, #b5654f) 22%, transparent);
+      background: var(--ai-soft); border: 1px solid var(--ai-line);
       font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
-    :host(.ai-note--quiet) { background: transparent; border-style: dashed; color: var(--muted); }
+    :host(.ai-note--quiet) { background: transparent; border-style: dashed; border-color: var(--ai-edge); color: var(--muted); }
     .ai-note__head { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-    .ai-note__head app-icon { flex: none; color: var(--rose, currentColor); }
+    .ai-note__head app-icon { flex: none; color: var(--ai); }
+    :host(:not(.ai-note--quiet)) .ai-note__head { color: var(--ai-ink); }
+    .ai-note__head b { color: var(--ink); }
     .ai-note__pills { display: flex; flex-wrap: wrap; gap: 4px; }
-    .ai-note__pills .wk-pill { white-space: normal; height: auto; min-height: 20px; }
+    .ai-note__pills .wk-pill { white-space: normal; height: auto; min-height: 20px; border-color: var(--ai-line); color: var(--ai-ink); }
     .ai-note__warn { margin: 0; color: var(--warn); }
     .ai-note__about summary { cursor: pointer; color: var(--muted); font-size: 12px; width: max-content; }
     .ai-note__about p { margin: 4px 0 0; color: var(--muted); }

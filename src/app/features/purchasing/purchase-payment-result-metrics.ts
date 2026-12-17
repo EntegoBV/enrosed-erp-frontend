@@ -3,6 +3,7 @@ import type {
   UnitCostBasis,
 } from '../../core/api/models';
 import type { PaymentLedger, PayeeStatusKind } from './purchase-payment-ledger';
+import { formatEur, sameCents, shownDifference } from '../../shared/money';
 
 export interface PurchasePaymentResultStream {
   payee: Payee;
@@ -372,21 +373,21 @@ function setUnit(unitEur: number | null, pieceEur: number | null | undefined, pr
   return { unit: 'display', plural: 'displays', unitEur, pieceEur: per(unitEur, pieceEur), pricingUnitEur,
     pricingPieceEur: per(pricingUnitEur, pricingPieceEur), quantity, usable };
 }
-const EURO4 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const eur4 = (value: number): string => EURO4.format(value);
+/** Every unit figure reads with two decimals, rounded up (owner, 2026-12-17). */
+const eur2 = (value: number): string => formatEur(value);
 
-/** '€ 2,6339 – € 8,9465': the cheapest and the dearest product per unit. */
+/** '€ 2,64 – € 8,95': the cheapest and the dearest product per unit; one figure when both ends read the same. */
 export function mixRange(mix: Pick<NacalcUnitMix, 'minEur' | 'maxEur'>): string {
   if (mix.minEur === null || mix.maxEur === null) return '—';
-  return Math.round(mix.minEur * 10000) === Math.round(mix.maxEur * 10000) ? eur4(mix.minEur) : `${eur4(mix.minEur)} – ${eur4(mix.maxEur)}`;
+  return sameCents(mix.minEur, mix.maxEur) ? eur2(mix.minEur) : `${eur2(mix.minEur)} – ${eur2(mix.maxEur)}`;
 }
 
-/** The same range with the Enrosed kost: '€ 2,8314 – € 9,6175', or null when a product has no such figure. */
+/** The same range with the Enrosed kost: '€ 2,84 – € 9,62', or null when a product has no such figure. */
 export function mixPricingRange(mix: Pick<NacalcUnitMix, 'pricingMinEur' | 'pricingMaxEur'>): string | null {
   return mix.pricingMinEur === null || mix.pricingMaxEur === null ? null : mixRange({ minEur: mix.pricingMinEur, maxEur: mix.pricingMaxEur });
 }
 
-/** '2 producten · € 2,6339 – € 8,9465 per stuk' (per display when every line is a display of one size). */
+/** '2 producten · € 2,64 – € 8,95 per stuk' (per display when every line is a display of one size). */
 export function mixHeadline(mix: Pick<NacalcUnitMix, 'count' | 'minEur' | 'maxEur' | 'unit'>): string {
   return `${mix.count} producten · ${mixRange(mix)} per ${mix.unit}`;
 }
@@ -397,29 +398,30 @@ export function mixQuantity(mix: Pick<NacalcUnitMix, 'quantity' | 'unit'>): stri
   return `${mix.quantity.toLocaleString('nl-BE')} ${mix.unit === 'display' ? 'displays' : 'st'}`;
 }
 
-/** One product as the cards list it: '€ 31,6072 /display · € 2,6339 /stuk' or '€ 8,9465 /stuk'. */
+/** One product as the cards list it: '€ 31,61 /display · € 2,64 /stuk' or '€ 8,95 /stuk'. */
 export function mixRowFigure(row: Pick<NacalcMixRow, 'unit' | 'unitEur' | 'pieceEur'>): string {
   if (row.unit === 'display') {
-    return [row.unitEur !== null ? eur4(row.unitEur) + ' /display' : null, row.pieceEur !== null ? eur4(row.pieceEur) + ' /stuk' : null].filter(Boolean).join(' · ') || '—';
+    return [row.unitEur !== null ? eur2(row.unitEur) + ' /display' : null, row.pieceEur !== null ? eur2(row.pieceEur) + ' /stuk' : null].filter(Boolean).join(' · ') || '—';
   }
-  return row.unitEur !== null ? eur4(row.unitEur) + ' /stuk' : '—';
+  return row.unitEur !== null ? eur2(row.unitEur) + ' /stuk' : '—';
 }
 
 /**
  * The receipt's effect per product, never over the container: the products
  * whose cost per usable unit moved, then how many did not. 'Long stem rose
- * box: kost per bruikbare display € 31,6072, per bestelde display zou dit € 31,4808
- * zijn (+ € 0,1264) · 1 ander product zonder verschil'. Null when no product
- * has both figures.
+ * box: kost per bruikbare display € 31,61, per bestelde display zou dit € 31,49
+ * zijn (+ € 0,12) · 1 ander product zonder verschil'. The difference is that of the two
+ * figures as they read, so a product whose two figures read the same has none. Null when
+ * no product has both figures.
  */
 export function mixReceiptLine(mix: Pick<NacalcUnitMix, 'rows'>): string | null {
   const known = mix.rows.filter(row => row.unitEur !== null && row.orderedUnitEur !== null);
   if (!known.length) return null;
-  const moved = known.filter(row => Math.round(row.unitEur! * 10000) !== Math.round(row.orderedUnitEur! * 10000));
+  const moved = known.filter(row => !sameCents(row.unitEur, row.orderedUnitEur));
   const words = moved.map(row => {
-    const delta = round4(row.unitEur! - row.orderedUnitEur!);
+    const delta = shownDifference(row.unitEur, row.orderedUnitEur);
     const sign = delta > 0 ? '+ ' : '− ';
-    return `${row.name}: kost per bruikbare ${row.unit} ${eur4(row.unitEur!)}, per bestelde ${row.unit} zou dit ${eur4(row.orderedUnitEur!)} zijn (${sign}${eur4(Math.abs(delta))})`;
+    return `${row.name}: kost per bruikbare ${row.unit} ${eur2(row.unitEur!)}, per bestelde ${row.unit} zou dit ${eur2(row.orderedUnitEur!)} zijn (${sign}${eur2(Math.abs(delta))})`;
   });
   const still = known.length - moved.length;
   if (still) words.push(moved.length ? `${still} ${still === 1 ? 'ander product' : 'andere producten'} zonder verschil` : 'Geen product verandert van kost per eenheid');
@@ -428,12 +430,12 @@ export function mixReceiptLine(mix: Pick<NacalcUnitMix, 'rows'>): string | null 
 
 /**
  * The calculation's landed cost per unit as the order header and the Kosten
- * chain say it (eurUp: 3 in the template). One product (`uniform`, the
+ * chain say it (two decimals, rounded up). One product (`uniform`, the
  * Nacalculatie's rule): the container's own
  * figure, per display with the piece price beside it for a display product
- * ('€ 30,960 per display · € 2,580 per stuk'). Several products: their count and
+ * ('€ 30,96 per display · € 2,58 per stuk'). Several products: their count and
  * range, per display when every line is a display of one size, else per stuk with a
- * display at its piece price ('2 producten · € 2,600 – € 8,867 per stuk'); never
+ * display at its piece price ('2 producten · € 2,60 – € 8,87 per stuk'); never
  * an average over different products. Null without lines.
  */
 export interface LandedUnit {
@@ -460,7 +462,7 @@ export function landedUnit(
       lines: product.lines + 1, unitEur: Number.isFinite(line.landedUnitEur) ? Number(line.landedUnitEur) : null });
   }
   /* A product on one line: the line's own unit figure, as its row shows it; the cent-rounded total over the pieces
-     can tip the third decimal up (€ 16.516,95 / 9.980 = 1,655005 read € 1,656 next to a row of € 1,655). */
+     can tip the cent up next to the row's own figure (€ 16.516,95 / 9.980 = 1,655005 against a row of 1,65 exact). */
   const unitOf = (product: { quantity: number; totalEur: number; lines: number; unitEur: number | null }) =>
     product.lines === 1 && product.unitEur !== null ? product.unitEur : product.totalEur / product.quantity;
   const sizes = new Set([...products.keys()].map(id => setPiecesOf(id) ?? 1));
@@ -475,7 +477,7 @@ export function landedUnit(
   return { mix: true, count: products.size, unit: allSets ? 'display' : 'stuk', unitEur: Math.min(...figures), maxEur: Math.max(...figures), setPieces: null };
 }
 
-/** The words of landedUnit with `money` as the template's eurUp: 3 writes it. */
+/** The words of landedUnit with `money` as the eur pipe writes it. */
 export function landedUnitText(unit: LandedUnit | null, money: (value: number) => string): string {
   if (!unit) return '';
   if (unit.mix) {

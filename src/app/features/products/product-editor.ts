@@ -42,7 +42,7 @@ import { PhotoManager } from '../../shared/photo-manager';
 import { DecimalInput } from '../../shared/decimal-input';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
-import { CbmPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe } from '../../shared/pipes';
+import { AmountPipe, CbmPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe, costPlusMarkup, shownDifference } from '../../shared/pipes';
 import { messageOf } from '../../core/api/errors';
 import { STANDARD_COLOURS, COLOUR_SWATCHES } from '../../core/api/geo';
 import { ProductPublicationEditor } from './product-publication-editor';
@@ -108,7 +108,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [KgPipe, 
     FormsModule, PageHeader, PhotoManager, ProductPhotosPanel, ProductPublicationEditor, ProductSupplierAgreementEditor,
-    ProductVariantGroup, ProductFamilySharedFieldsSheet, Sheet, EurPipe, NumPipe, CbmPipe,
+    ProductVariantGroup, ProductFamilySharedFieldsSheet, Sheet, AmountPipe, EurPipe, NumPipe, CbmPipe,
     DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, HybridActions, Segmented, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
     Skeleton, StockBookingSheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, ProductSupplierList, HostPage, HostStickyBand],
   template: `
@@ -919,7 +919,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
           @if (purchaseMode() === 'new' || purchaseMode() === 'legacy') {
           <div class="field">
             <label class="req" for="p-exw">EXW prijs</label>
-            <input class="input num right" id="p-exw" appDecimal
+            <input class="input num right" id="p-exw" appDecimal cents
                    inputmode="decimal" [ngModel]="draft().exwPrice"
                    (ngModelChange)="patch({ exwPrice: +$event })" />
           </div>
@@ -935,7 +935,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
           <div class="field">
             <label for="p-extra">Extra kost per {{ salesUnit(draft()).singular }} (bijvoorbeeld display, geschenkdoosje) <span class="opt"></span></label>
             <div class="input-affix">
-              <input class="input num right" id="p-extra" appDecimal
+              <input class="input num right" id="p-extra" appDecimal cents
                      inputmode="decimal" [ngModel]="draft().extraUnitCost"
                      (ngModelChange)="patch({ extraUnitCost: +$event })" />
               <span class="input-affix__suffix">{{ draft().exwCurrency }}</span>
@@ -961,7 +961,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         @if (draft().landedCostEur) {
           <div class="stat-row stat-row--sub">
             <span>Kostprijs incl. vracht &amp; rechten</span>
-            <span class="num strong rose-text">{{ draft().landedCostEur | eur: 4 }}</span>
+            <span class="num strong rose-text">{{ draft().landedCostEur | eur }}</span>
           </div>
           <div class="stat-row stat-row--muted">
             <span>Berekend uit {{ draft().landedCostSource }}</span>
@@ -1028,7 +1028,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
             <div class="field">
               <label class="req" for="p-price">Vaste verkoopprijs per {{ salesUnit(draft()).singular }}</label>
               <div class="input-affix">
-                <input class="input num right" id="p-price" appDecimal
+                <input class="input num right" id="p-price" appDecimal cents roundUp
                        inputmode="decimal" [ngModel]="draft().fixedSalesPriceEur"
                        [placeholder]="draft().landedCostEur
                          ? 'kostprijs ' + (draft().landedCostEur | eur: 2) : ''"
@@ -1046,7 +1046,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
                     @if (fixed < landed) {
                       deze prijs ligt <b>onder kostprijs</b>
                     } @else {
-                      marge {{ fixed - landed | eur: 2 }} per {{ salesUnit(draft()).singular }}
+                      marge {{ shownDifference(fixed, landed) | eur }} per {{ salesUnit(draft()).singular }}
                     }
                   </span>
                 } @else {
@@ -1475,9 +1475,9 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         <section class="editor-rail__card">
           <h3>Kostprijs &amp; marge</h3>
           <div class="desk-chain">
-            <div class="desk-chain__row"><i></i><span>Fabrieksprijs <small>{{ draft().exwCurrency || 'USD' }}@if (draft().extraUnitCost) { · + {{ draft().extraUnitCost | num: 2 }} extra per {{ salesUnit(draft()).singular }} }</small></span><b>{{ draft().exwPrice !== null && draft().exwPrice !== undefined ? (draft().exwPrice | num: 2) : '—' }}</b></div>
+            <div class="desk-chain__row"><i></i><span>Fabrieksprijs <small>{{ draft().exwCurrency || 'USD' }}@if (draft().extraUnitCost) { · + {{ draft().extraUnitCost | amount }} extra per {{ salesUnit(draft()).singular }} }</small></span><b>{{ draft().exwPrice !== null && draft().exwPrice !== undefined ? (draft().exwPrice | amount) : '—' }}</b></div>
             <div class="desk-chain__row desk-chain__row--sub"><i>=</i><span>Kostprijs <small>@if (draft().landedCostSource) {geland · uit <span class="pe-nowrap">{{ draft().landedCostSource }}</span>} @else {nog geen calculatie}</small></span><b>{{ draft().landedCostEur !== null && draft().landedCostEur !== undefined ? (draft().landedCostEur | eur: 2) : '—' }}</b></div>
-            <div class="desk-chain__row"><i>+</i><span>{{ priceStrategy() === 'FIXED' ? 'Vaste verkoopprijs' : 'Opslag' }} <small>{{ priceStrategy() === 'FIXED' ? 'los van de kost' : (draft().markupPct ?? 0) + ' % op de kostprijs' }}</small></span><b>{{ priceStrategy() === 'FIXED' ? '' : (salesPrice() - (draft().landedCostEur ?? 0) | eur: 2) }}</b></div>
+            <div class="desk-chain__row"><i>+</i><span>{{ priceStrategy() === 'FIXED' ? 'Vaste verkoopprijs' : 'Opslag' }} <small>{{ priceStrategy() === 'FIXED' ? 'los van de kost' : (draft().markupPct ?? 0) + ' % op de kostprijs' }}</small></span><b>{{ priceStrategy() === 'FIXED' ? '' : (unitMargin() | eur) }}</b></div>
             <div class="desk-chain__row desk-chain__row--total"><i>=</i><span>Verkoopprijs per {{ salesUnit(draft()).singular }} <small>marge {{ unitMargin() | eur: 2 }} · {{ marginPercent() | num: 0 }} %</small></span><b>{{ salesPrice() > 0 ? (salesPrice() | eur: 2) : '—' }}</b></div>
           </div>
           <button class="linklike editor-rail__link" type="button" (click)="showTab('sales')">Prijs aanpassen ›</button>
@@ -3110,7 +3110,7 @@ export class ProductEditor implements OnDestroy {
     if (product.id !== null && !this.priceTouched()) return product.computedSalesPriceEur;
     if (this.priceStrategy() === 'FIXED') return product.fixedSalesPriceEur ?? 0;
     const cost = product.landedCostEur ?? 0;
-    return Math.round(cost * (1 + (product.markupPct ?? 0) / 100) * 100) / 100;
+    return costPlusMarkup(cost, product.markupPct);
   });
 
   /** Phone bar: a name longer than the room beside "‹ Product" folds the back capsule to a circle. */
@@ -3123,8 +3123,10 @@ export class ProductEditor implements OnDestroy {
     return Math.round((saved.computedSalesPriceEur ?? 0) * 100) !== Math.round(this.salesPrice() * 100);
   });
 
-  readonly unitMargin = computed(() =>
-    Math.round((this.salesPrice() - (this.draft().landedCostEur ?? 0)) * 100) / 100);
+  /** The price minus the cost, each as it reads (rounded up to the cent), so the figures beside each other add up. */
+  readonly unitMargin = computed(() => shownDifference(this.salesPrice(), this.draft().landedCostEur ?? 0));
+  /** Difference of two prices as shown, for the template (price hint under a fixed price). */
+  protected readonly shownDifference = shownDifference;
 
   /** The server's unit list ("Stuk", "Bowl", "Stolp", …); empty until it arrives. */
   readonly unitNames = signal<UnitName[]>([]);
@@ -3555,8 +3557,9 @@ export class ProductEditor implements OnDestroy {
 
     const cost = product.landedCostEur ?? 0;
     const fixedPrice = product.fixedSalesPriceEur ?? 0;
+    /* Rounded DOWN to hundredths of a percent: the price is then rounded up, so rounding the markup up as well would make it climb a cent. */
     const equivalentMarkup = cost > 0 && fixedPrice >= cost
-      ? Math.round(((fixedPrice / cost) - 1) * 10_000) / 100
+      ? Math.floor(((fixedPrice / cost) - 1) * 10_000 + 1e-6) / 100
       : this.lastMarkupPct();
     this.lastMarkupPct.set(equivalentMarkup);
     this.priceStrategy.set('MARKUP');

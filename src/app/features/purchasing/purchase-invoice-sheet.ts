@@ -9,6 +9,7 @@ import { Sheet } from '../../shared/ui';
 import { parsePurchasePaymentAmount } from './purchase-payment-amount';
 import { PAYEE_LABEL, PAYEE_ORDER, PAYEE_SHORT } from './purchase-payment-ledger';
 import { invoiceComparison, primaryInvoice } from './purchase-invoices';
+import { formatEur } from '../../shared/money';
 
 /**
  * What opens the invoice sheet: a new invoice for a payee, an existing one to
@@ -148,9 +149,15 @@ function localIsoDay(date = new Date()): string {
       </div>
     </app-sheet>
   `,
-  styles: `.invoice-sheet__file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .invoice-sheet__file span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
-    .is-ai { background-color: color-mix(in srgb, var(--rose-soft, #fbeee9) 60%, var(--surface, #fff)); }
-    app-date-field.is-ai { display: block; border-radius: 10px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--rose, #b5654f) 22%, transparent); }`,
+  styles: `@use '../../../styles/ai-fields' as ai;
+    .invoice-sheet__file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .invoice-sheet__file span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+    @include ai.fields;
+    /* The shell paints every control in a .field surface-2 (.shell:not(.shell--bare) .field :is(...):not(...), 0,7,0): the
+       mixin's 0,3,0 loses, so here the violet outranks it, except while he types in the field. */
+    .field .input.is-ai:not(:focus), .field app-date-field.is-ai ::ng-deep .input:not(:focus) {
+      border-color: var(--ai-edge) !important; background-color: var(--ai-soft) !important; }
+    /* the currency select sits inside the amount's affix: its text says it, the affix keeps its own frame */
+    .input-affix__suffix.is-ai { color: var(--ai-ink); font-weight: 650; }`,
 })
 export class PurchaseInvoiceSheet {
   private readonly viewport = inject(DesktopViewport);
@@ -243,7 +250,7 @@ export class PurchaseInvoiceSheet {
     const others = this.invoices().filter(invoice => invoice.payee === form.payee && invoice.id !== this.action().invoice?.id);
     const draft = eur === null ? [] : [{ ...(this.action().invoice ?? { id: Number.MAX_SAFE_INTEGER, coversInspection: false }), payee: form.payee, amountEur: eur } as PurchaseInvoice];
     const comparison = invoiceComparison([...others, ...draft], form.payee, agreed, this.inspectionAgreedEur());
-    const money = agreed.toLocaleString('nl-BE', { style: 'currency', currency: 'EUR' });
+    const money = formatEur(agreed);
     return { text: `Afspraak ${PAYEE_LABEL[form.payee]}: ${money}${comparison ? ' · ' + comparison.text : ''}`, warn: comparison?.tone === 'warn' };
   });
   /** A second invoice of the payee adds up: say so, and where a correction or a credit note goes instead. */

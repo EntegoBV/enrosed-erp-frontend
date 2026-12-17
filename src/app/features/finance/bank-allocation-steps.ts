@@ -1,12 +1,9 @@
 import type { PaymentNode } from './container-payment-tree';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
-import { Icon } from '../../shared/icon';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, input, viewChild } from '@angular/core';
 import { EurPipe } from '../../shared/pipes';
 import type { BankMovementPanel } from './bank-movement-panel';
 import type { BankAllocationTarget } from './bank-allocation-targets';
 import { dayMonthYear, signedEur } from './finance-format';
-import { MailInvoiceCard } from './mail-invoice-cards';
-import { MailInvoiceState } from './mail-invoice-state';
 
 /**
  * Today's ways to link a transaction, as sections of the transaction detail
@@ -14,16 +11,16 @@ import { MailInvoiceState } from './mail-invoice-state';
  * terms in ENROSED, with the full preview of the old allocation sheet), "Al
  * genoteerd" (payments noted in Inkoop or Kosten without a bank line; shown
  * only with something in it, 2026-10-19) and "Peppol / Odoo" (received
- * invoices). An own invoice or receipt outside Peppol is "Factuur of bon zelf
- * opladen" on the first tab (2026-10-19), under the detail's Transactiekosten
- * card on a charge (2026-10-20). The state machine is the detail's own (it is a
+ * invoices). An own invoice or receipt outside Peppol is the detail's
+ * "Factuur" at the top (Opladen… and the mail, 2026-12-17); a charge keeps its
+ * Transactiekosten card here (2026-10-20). The state machine is the detail's own (it is a
  * BankMovementPanel); `only="preview"` shows just the chosen document's
  * preview (the "Details" of a best match).
  */
 @Component({
   selector: 'app-bank-allocation-steps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EurPipe, Icon, MailInvoiceCard],
+  imports: [EurPipe],
   styleUrl: './bank-allocation-steps.scss',
   template: `
     @let p = panel();
@@ -53,14 +50,7 @@ import { MailInvoiceState } from './mail-invoice-state';
                     <button class="wk-link" type="button" [disabled]="p.busy()" (click)="p.openFeeBooking('COMPANY', null)">Algemene bankkost</button>
                   </span></div>
               }
-              <!-- Peppol is Belgian only: an own invoice or a receipt goes up here, as a new cost with this transaction (Emre, 2026-10-19). -->
-              <!-- Zoek in mail (2026-12-10): a plain Gmail search on the merchant around the bank day; a found file goes where a dropped one goes. -->
-              <div class="bank-alloc-create"><div><b>Factuur of bon zelf opladen</b><p>Buiten Peppol, als pdf of foto</p></div>
-                <span class="bank-alloc-create__actions">
-                  @if (mailWords().length) { <button class="btn" type="button" [disabled]="p.busy() || mailSearching()" (click)="searchMail(row)"><app-icon name="mail" [size]="15" />Zoek in mail</button> }
-                  <button class="btn" type="button" [disabled]="p.busy() || p.ownReading()" (click)="p.uploadOwnInvoice()">{{ p.ownReading() ? 'Lezen…' : 'Opladen…' }}</button>
-                </span></div>
-              @if (mail) { <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="p.busy() || p.ownReading()" (upload)="p.uploadOwnInvoice()" /> }
+              <!-- The own invoice (Opladen…, the mail) is the detail's "Factuur" at the top since 2026-12-17: not here a second time. -->
             }
             <p class="fin-hint">Kies een factuur, uitgave of inkooptermijn die al in ENROSED staat. De bankbetaling wordt daarop afgepunt.</p>
             <label class="bank-alloc-search"><span>Zoek in ENROSED</span><input class="input" type="search" placeholder="Naam, factuur, datum of bedrag" [value]="p.localSearch()" (input)="p.localSearch.set($any($event.target).value)" /></label>
@@ -81,12 +71,6 @@ import { MailInvoiceState } from './mail-invoice-state';
             @if (p.visibleLocalDocuments().length < p.localMatches().length) { <button class="btn btn--sm" type="button" (click)="p.localShown.set(p.localShown() + 60)">Meer tonen · nog {{ p.localMatches().length - p.visibleLocalDocuments().length }}</button> }
             }
             @if (p.localDocument(); as document) {
-              <!-- A chosen (or suggested) document hides the list above, not the mail: its invoice may still be only in the mail (2026-12-10). -->
-              @if (row.amountEur < 0 && only() !== 'preview' && mailWords().length) {
-                <div class="bank-alloc-create"><div><b>Factuur in je mail</b><p>Zoek de factuur van deze betaling</p></div>
-                  <span class="bank-alloc-create__actions"><button class="btn" type="button" [disabled]="p.busy() || mailSearching()" (click)="searchMail(row)"><app-icon name="mail" [size]="15" />Zoek in mail</button></span></div>
-                @if (mail) { <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="p.busy() || p.ownReading()" (upload)="p.uploadOwnInvoice()" /> }
-              }
               @if (p.localPreview(); as preview) {
                 <section class="bank-alloc-preview" aria-label="Gekozen document controleren">
                   @if (only() !== 'preview') {
@@ -302,18 +286,6 @@ export class BankAllocationSteps {
   readonly only = input<'all' | 'preview'>('all');
   private readonly injector = inject(Injector);
   private readonly selectionHeading = viewChild<ElementRef<HTMLElement>>('selectionHeading');
-  /** Zoek in mail (provided by CostsPage; absent elsewhere). */
-  readonly mail = inject(MailInvoiceState, { optional: true });
-  /** The words for the open outgoing transaction; none (and no button) without a mailbox or a name. */
-  readonly mailWords = computed(() => {
-    const row = this.panel().selected();
-    return row && row.amountEur < 0 && this.mail?.available() ? this.mail.lineWords(row) : [];
-  });
-  readonly mailSearching = computed(() => { const row = this.panel().selected(); return !!row && this.mail?.entry(`line:${row.id}`)?.status === 'searching'; });
-  searchMail(row: { id: number }): void {
-    const line = this.panel().selected();
-    if (line && line.id === row.id) void this.mail?.searchLine(line);
-  }
   /** '03/09 · Aanbetaling 30% · € 10.000,00 · op de bank · KBC'. */
   paymentLine(payment: PaymentNode): string {
     return [payment.paidOn.slice(8, 10) + '/' + payment.paidOn.slice(5, 7), payment.label,

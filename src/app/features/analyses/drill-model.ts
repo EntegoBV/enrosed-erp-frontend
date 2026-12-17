@@ -14,8 +14,7 @@
 export type DrillFormat =
   | 'text'      // as given
   | 'eur'       // € 1.234 (whole euros)
-  | 'eur2'      // € 1.234,56
-  | 'eur4'      // € 1,2345 (unit costs)
+  | 'eur2'      // € 1.234,56 (two decimals, rounded up; also unit costs)
   | 'eurSigned' // + € 1.234 / − € 1.234 (cash in and out)
   | 'usd'       // $ 1.234
   | 'int'       // 1.234

@@ -5,6 +5,7 @@ import type {
 import { LANGUAGES, type LanguageCode, type Product } from '../../core/api/models';
 import { stripColour, variantOf } from '../purchasing/purchase-desk-format';
 import { unitName } from '../products/product-sales-unit';
+import { formatEur } from '../../shared/money';
 
 /**
  * The wording of the Klantprijzen block on the customer sheet, without
@@ -20,7 +21,7 @@ export const PRICE_LIMIT = 1_000_000;
 
 /** "€ 2,10", as the eur pipe writes it. */
 export function euro(value: number): string {
-  return new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  return formatEur(value);
 }
 
 /** 31/12/2026, for a date-only value. */

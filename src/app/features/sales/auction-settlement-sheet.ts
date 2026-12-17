@@ -11,6 +11,7 @@ import { auctionLineSplit, auctionTotals } from './partner-settlement';
 import { partialSettlementPreview } from './partner-settlement-progress';
 import { containerPhrase } from '../purchasing/container-name';
 import { salesNumber } from '../../shared/sales-number';
+import { formatEur } from '../../shared/money';
 
 /** One product of the container as it appears on the partner's statement. */
 export interface AuctionSheetLine {
@@ -61,7 +62,7 @@ export interface AuctionSheetLine {
           </div>
         </div>
         @if (separateUnitEur() > 0) {
-          <p class="hint">Inspectie en andere kosten staan apart op de container: {{ separateUnitEur() | eur: 4 }} per stuk telt mee in de kost.</p>
+          <p class="hint">Inspectie en andere kosten staan apart op de container: {{ separateUnitEur() | eur }} per stuk telt mee in de kost.</p>
         }
         @if (purchaseOrderId()) {
           <div class="per-toggle" role="group" aria-label="Omvang afrekening"><button type="button" [class.on]="!finalBatch()" (click)="setFinal(false)">Deelveiling</button><button type="button" [class.on]="finalBatch()" (click)="setFinal(true)">Alles wat resteert</button></div>
@@ -88,7 +89,7 @@ export interface AuctionSheetLine {
               @for (line of availableLines(); track line.productId) {
                 @let split = splitOf(line);
                 <tr>
-                  <td class="as__product"><b>{{ line.name }}</b><small>{{ line.quantity | num }} stuks resterend · {{ unitCostOf(line) | eur: 4 }} / st kost</small></td>
+                  <td class="as__product"><b>{{ line.name }}</b><small>{{ line.quantity | num }} stuks resterend · {{ unitCostOf(line) | eur }} / st kost</small></td>
                   <td class="num" data-label="Verkocht"><input class="input num right" type="number" min="0" step="1" inputmode="numeric" [attr.aria-label]="'Verkocht ' + line.name"
                                          [value]="soldOf(line)" [max]="line.quantity" [readOnly]="finalBatch()" (input)="setSold(line.productId, $any($event.target).value)" /></td>
                   <td class="num" data-label="Opbrengst"><span class="as__money"><i>€</i><input class="input num right" type="number" min="0" step="0.01" inputmode="decimal" [attr.aria-label]="'Netto opbrengst ' + line.name"
@@ -340,7 +341,7 @@ export class AuctionSettlementSheet {
           .map((line) => ({ productId: line.productId, quantity: this.soldOf(line), proceedsEur: this.proceedsOf(line.productId), landedUnitCostEur: line.landedUnitEur })),
         note: this.note().trim() || null,
       });
-      this.ui.toast(`Veilingafrekening ${salesNumber(created.order)} gemaakt: ${this.finalAmount().toLocaleString('nl-BE', { style: 'currency', currency: 'EUR' })}`, 'ok');
+      this.ui.toast(`Veilingafrekening ${salesNumber(created.order)} gemaakt: ${formatEur(this.finalAmount())}`, 'ok');
       this.closed.emit();
       await this.router.navigate(['/sales', created.order.id, 'edit']);
     } catch (failure: unknown) {

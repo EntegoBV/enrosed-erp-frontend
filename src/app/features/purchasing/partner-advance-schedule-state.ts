@@ -1,4 +1,5 @@
 import type { PartnerAdvanceSchedule, PartnerAdvanceScheduleRequest, PartnerAdvanceScheduleRow } from '../../core/api/models';
+import { formatAmount } from '../../shared/money';
 
 export interface AdvanceScheduleDraft {
   id?: number;
@@ -208,8 +209,7 @@ export function resplitRemainder(rows: readonly AdvanceScheduleDraft[], agreedEu
   return [...fixed, ...split];
 }
 
-const euroText = (value: number): string =>
-  `€ ${Math.abs(value).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const euroText = (value: number): string => `€ ${formatAmount(Math.abs(value))}`;
 
 /** What is left to spread once the fixed terms and the reservations outside the plan are counted. */
 export function scheduleRemainder(rows: readonly AdvanceScheduleDraft[], agreedEur: number, reservedOutsideEur = 0): { fixedEur: number; openEur: number; restEur: number; leftEur: number } {

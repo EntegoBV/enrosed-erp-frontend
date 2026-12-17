@@ -6,6 +6,7 @@ import type {
 import { CERTAINTY_LABEL, containerDates } from '../finance/cash-forecast';
 import { dayMon, dayMonth, eur, eurWhole, monthShort, weekdayDayMonth } from '../finance/cash-format';
 import type { CashLocation } from './cash-url';
+import { formatEur } from '../../shared/money';
 
 /*
  * The texts and groupings of Analyses › Kasprognose, kept out of the
@@ -473,7 +474,7 @@ export function sourcePriceText(source: Pick<ScenarioSource, 'choice'>): string 
   if (!choice) return '';
   switch (choice.priceMode) {
     case 'MARKUP_PCT': return `Marge ${marginOfMarkup(choice.markupPct)}`;
-    case 'EUR_PER_UNIT': return `+ € ${choice.markupEurPerUnit.toLocaleString('nl-BE', { maximumFractionDigits: 4 })}/stuk`;
+    case 'EUR_PER_UNIT': return `+ ${formatEur(choice.markupEurPerUnit)}/stuk`;
     case 'LIST': return 'Lijstprijs';
     case 'HISTORIC': return 'Historische prijs';
   }

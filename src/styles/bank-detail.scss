@@ -15,7 +15,10 @@
     font-size: 11.5px; overflow-wrap: anywhere; white-space: normal; }
   .fin-txd__pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
   .fin-txd__saldo { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .fin-txd__match { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--rose) 30%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--rose-soft) 45%, var(--surface)); }
+  /* A proposal he has not confirmed yet (a rule's best match, a read invoice's advice, a found bill): the violet of every suggestion. */
+  .fin-txd__match { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--ai-line); border-radius: 12px; background: var(--ai-soft); }
+  .fin-txd__match .wk-pill--outline { border-color: var(--ai-line); color: var(--ai-ink); }
+  .fin-txd__match .fin-txd__compare > div { border-top-color: var(--ai-line); }
   .fin-txd__match-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; b { min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; } .wk-link { flex: none; } }
   .fin-txd__compare { display: grid; margin: 0; > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
     dt { color: var(--muted); } dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; &.is-ok { color: var(--ok); } } }
@@ -47,9 +50,6 @@
     small { flex-basis: 100%; } .wk-link { flex: none; font-size: 12px; } }
   .fin-txd__file { display: flex; margin-top: 4px; }
   .fin-txd__history { white-space: normal; overflow-wrap: anywhere; }
-  .fin-txd__offer { display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    > div { display: grid; min-width: 0; b { font-size: 13px; } small { color: var(--muted); font-size: 12px; } } }
-  .fin-txd__offer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .fin-txd__foot { align-items: center; .wk-btn--primary { min-width: 120px; } }
   .fin-txd__reason { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
   .fin-txd__steps .fin-alloc { gap: 10px; }

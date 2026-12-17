@@ -6,6 +6,7 @@ import { writeDownPreview } from './inventory-closing';
 import type { WriteDownOrder } from './inventory-closing';
 import { decimalError, decimalText, parseDecimal } from './inventory-number';
 import { inventoryUnit } from './inventory-unit';
+import { centUp } from '../../shared/money';
 
 export interface WriteDownChoice {
   /** Null = every piece that has no waardevermindering yet. */
@@ -38,13 +39,13 @@ export interface WriteDownChoice {
           <div class="field">
             <label for="inv-wd-market">Marktwaarde per {{ unit().singular }}</label>
             <div class="input-affix">
-              <input class="input num" id="inv-wd-market" type="text" inputmode="decimal" autocomplete="off" [value]="market()" (input)="market.set($any($event.target).value)" />
+              <input class="input num" id="inv-wd-market" type="text" inputmode="decimal" autocomplete="off" [value]="marketShown()" (focus)="marketFocus.set(true)" (blur)="marketFocus.set(false)" (input)="market.set($any($event.target).value)" />
               <span class="input-affix__suffix">EUR</span>
             </div>
             @if (marketError(); as error) {
               <span class="hint inv-hint--stop" role="alert">{{ error }}</span>
             } @else if (marketUnitEur() !== null) {
-              <span class="hint inv-sheet__read" aria-live="polite">Gelezen als {{ marketUnitEur() | eur: 4 }}</span>
+              <span class="hint inv-sheet__read" aria-live="polite">Gelezen als {{ marketUnitEur() | eur }}</span>
             }
           </div>
         </div>
@@ -93,6 +94,12 @@ export class ClosingWriteDownSheet implements OnInit {
 
   readonly quantity = signal('');
   readonly market = signal('');
+  /** The field shows the price with two decimals, rounded up, and the exact (stored) price while it is edited. */
+  readonly marketFocus = signal(false);
+  readonly marketShown = computed(() => {
+    const value = parseDecimal(this.market());
+    return this.marketFocus() || value === null || Number.isNaN(value) ? this.market() : decimalText(centUp(value), 2);
+  });
   readonly reasonCode = signal<string | null>(null);
   readonly reason = signal('');
 

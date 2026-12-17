@@ -37,7 +37,7 @@ import { advancePurchasePricing } from './sales-advance-pricing';
                   <span><b>{{ line.productName }}</b><small>{{ line.sku }}</small></span>
                 </a>
                 <div class="contents-quantity"><strong>{{ line.quantity | num }} <small>stuks</small></strong><span>{{ line.cartons != null ? (line.cartons | num) + ' dozen' : 'Verpakking nog te bevestigen' }}</span></div>
-                <div class="contents-price"><span>Prijs / stuk</span><strong>{{ price?.unitPriceEur != null ? (price!.unitPriceEur | eur: 4) : '—' }}</strong></div>
+                <div class="contents-price"><span>Prijs / stuk</span><strong>{{ price?.unitPriceEur != null ? (price!.unitPriceEur | eur) : '—' }}</strong></div>
                 <div class="contents-price contents-price--total"><span>{{ price?.quantityDiffers ? 'Totaal inkoop' : 'Regeltotaal' }}</span><strong>{{ price?.totalEur != null ? (price!.totalEur | eur) : '—' }}</strong>
                   @if (price?.quantityDiffers) { <small>Bij {{ price!.quantity | num }} stuks inkoop</small> }
                   @else if (!pricingLoading() && price?.totalEur == null) { <small>Prijs niet beschikbaar</small> }

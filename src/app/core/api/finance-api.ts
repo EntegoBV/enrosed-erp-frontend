@@ -35,6 +35,16 @@ export class FinanceApi {
     return firstValueFrom(this.http.get<CompanyCost[]>(api('/api/costs'), { params }));
   }
 
+  /**
+   * The costs booked on one supplier of Leveranciers (2026-12-17: goods, freight or an inspection without a container).
+   * Filtered here too: a server without the filter answers every cost, and those must not show under a supplier.
+   */
+  async costsOfSupplier(supplierId: number): Promise<CompanyCost[]> {
+    const params = new HttpParams().set('supplierId', supplierId);
+    const rows = await firstValueFrom(this.http.get<CompanyCost[]>(api('/api/costs'), { params }));
+    return rows.filter((row) => row.supplierId === supplierId);
+  }
+
   costOdooSource(id: number): Promise<CostOdooSource | null> {
     return firstValueFrom(this.http.get<CostOdooSource | null>(api(`/api/costs/${id}/odoo-source`)));
   }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { LandedCost, PurchaseOrder } from '../../core/api/models';
-import { EurPipe, EurUpPipe, NumPipe, ceilTo } from '../../shared/pipes';
+import { EurPipe, NumPipe, centUp, shownDifference } from '../../shared/pipes';
 import { Sheet } from '../../shared/ui';
 
 interface SplitRow {
@@ -27,7 +27,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 @Component({
   selector: 'app-purchase-extra-split',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, EurPipe, EurUpPipe, NumPipe],
+  imports: [Sheet, EurPipe, NumPipe],
   template: `
     <app-sheet title="Enrosed kost per product" [wide]="true" [variant]="variant()" (closed)="closed.emit()">
       <div body class="xs" [class.xs--over]="remainder() < -0.004" [class.xs--done]="remainder() >= -0.004 && remainder() <= 0.004">
@@ -56,9 +56,9 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
           </div>
           @for (row of rows(); track row.productId) {
             <div class="xs__row" role="row">
-              <span class="xs__name"><b>{{ row.name }}</b><small>{{ row.quantity | num }} stuks · zonder Enrosed kost {{ row.baseUnit | eurUp: 3 }}</small></span>
+              <span class="xs__name"><b>{{ row.name }}</b><small>{{ row.quantity | num }} stuks · zonder Enrosed kost {{ row.baseUnit | eur }}</small></span>
               <span class="xs__qty num">{{ row.quantity | num }}</span>
-              <span class="xs__base num">{{ row.baseUnit | eurUp: 3 }}</span>
+              <span class="xs__base num">{{ row.baseUnit | eur }}</span>
               <span class="xs__money">
                 <span class="xs__lbl">Enrosed kost</span>
                 <label>
@@ -66,13 +66,13 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
                          [value]="draftOf('s' + row.productId, shareText(row))"
                          (input)="onShareInput(row.productId, $any($event.target).value)" (blur)="settle('s' + row.productId)" />
                 </label>
-                <small>{{ row.extraUnit | eurUp: 3 }} per stuk</small>
+                <small>{{ row.extraUnit | eur }} per stuk</small>
               </span>
               <span class="xs__money">
                 <span class="xs__lbl">Kostprijs / stuk</span>
                 <label>
                   <i>€</i><input class="input num right" type="number" min="0" step="0.01" inputmode="decimal" [attr.aria-label]="'Kostprijs per stuk voor ' + row.name + ', de Enrosed kost volgt'"
-                         [value]="draftOf('t' + row.productId, fixed3(row.landedUnit))"
+                         [value]="draftOf('t' + row.productId, cents(row.landedUnit))"
                          (input)="onTargetInput(row.productId, $any($event.target).value)" (blur)="settle('t' + row.productId)" />
                 </label>
                 <small>typ de kostprijs, de Enrosed kost ernaast volgt</small>
@@ -152,13 +152,16 @@ export class PurchaseExtraSplit {
     const costed = this.costing()?.lines.find((row) => row.productId === line.productId);
     const quantity = line.quantity;
     const extra = costed?.extraRevenueEur ?? 0;
+    const baseUnit = costed && quantity > 0 ? (costed.totalEur - extra) / quantity : 0;
+    const landedUnit = costed?.landedUnitEur ?? 0;
     return {
       productId: line.productId,
       name: costed?.productName ?? `Product ${line.productId}`,
       quantity,
-      baseUnit: costed && quantity > 0 ? (costed.totalEur - extra) / quantity : 0,
-      landedUnit: costed?.landedUnitEur ?? 0,
-      extraUnit: quantity > 0 ? extra / quantity : 0,
+      baseUnit,
+      landedUnit,
+      /* Per piece the shown difference, so 'zonder Enrosed kost' + this reads the cost price beside it. */
+      extraUnit: quantity > 0 ? shownDifference(landedUnit, baseUnit) : 0,
       shareEur: line.extraShareEur ?? 0,
     };
   }));
@@ -178,8 +181,9 @@ export class PurchaseExtraSplit {
     return row.shareEur ? String(row.shareEur) : '';
   }
 
-  fixed3(value: number): string {
-    return ceilTo(value, 3).toFixed(3);
+  /** A calculated price per piece in its field: two decimals, rounded up. */
+  cents(value: number): string {
+    return centUp(value).toFixed(2);
   }
 
   /* What is being typed stays as typed until the field is left; only then the recalculated value shows. */

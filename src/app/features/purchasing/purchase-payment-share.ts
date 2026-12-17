@@ -1,6 +1,7 @@
 import type { BankPurchaseSharePart } from '../../core/api/banking-api';
 import type { Payee, PurchasePaymentWrite } from '../../core/api/models';
 import type { AlsoContainerPart } from './purchase-also-containers';
+import { formatEur } from '../../shared/money';
 
 /*
  * "Verdelen over containers" (Emre, 2026-10-16): "met 1 transactie 3
@@ -22,7 +23,7 @@ export type ShareMode = 'AFSPRAAK' | 'EQUAL' | 'MANUAL';
 /** The bank's two-cent rule, as bankAmountsMatch counts it. */
 const TOLERANCE_CENTS = 2;
 const cents = (value: number): number => Math.round(value * 100);
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 const eur = (value: number): string => EURO.format(value);
 const amountText = (value: number): string => value.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

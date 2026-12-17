@@ -1,6 +1,7 @@
 import { containerNumberHint } from '../purchasing/container-name';
 import { costQuantity, costWords, entryCostBasis, otherSideCost, sameCostBasis, type CostBasis, type OtherSideCost } from './product-cost-basis';
 import type { ProductCostHistoryEntry } from '../../core/api/models';
+import { centUp, formatMoney, shownDifference } from '../../shared/money';
 
 /*
  * The figures of the Kostprijshistoriek, apart from the screen: every row in
@@ -110,16 +111,17 @@ const SYSTEM_ACTORS = new Set(['system', 'systeem']);
 function delta(entry: ProductCostHistoryEntry, basis: CostBasis, older: CostHistoryRow | null): CostDelta {
   if (entry.deltaEur == null || entry.previousLandedUnitEur == null) return { tone: 'first', eur: null, pct: null };
   if (older && !sameCostBasis(basis, older.basis)) return { tone: 'basis', eur: null, pct: null };
-  const eur = round4(entry.deltaEur);
+  /* The difference of the two prices as they read (two decimals, rounded up): 3,43 next to 3,43 is the same. */
+  const eur = shownDifference(entry.landedUnitEur, entry.previousLandedUnitEur);
   if (eur === 0) return { tone: 'same', eur: 0, pct: 0 };
   return { tone: eur > 0 ? 'up' : 'down', eur, pct: entry.deltaPct ?? null };
 }
 
 function money(value: number, currency: string): string {
   try {
-    return new Intl.NumberFormat('nl-BE', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
+    return formatMoney(value, currency);
   } catch {
-    return `${currency} ${value.toLocaleString('nl-BE', { maximumFractionDigits: 4 })}`;
+    return `${currency} ${centUp(value).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 }
 
@@ -137,15 +139,16 @@ export function costParts(entry: ProductCostHistoryEntry, basis: CostBasis): Cos
     [entry.separateEur, 'Inspectie en andere kosten', `verdeeld in de prijs ${words.per}`],
   ];
   if (known.every(([value]) => value == null)) return null;
+  /* Every part reads with two decimals, rounded up; the rounding row makes the column add up to the cost as it reads. */
   const parts: CostPart[] = [];
-  let sum = 0;
+  let cents = 0;
   known.forEach(([value, label, hint], index) => {
     if (value == null || (index > 0 && value === 0)) return;
     parts.push({ mark: parts.length ? '+' : '·', label, hint, eur: value });
-    sum += value;
+    cents += Math.round(centUp(value) * 100);
   });
-  const rest = round4(entry.landedUnitEur - sum);
-  if (Math.abs(rest) >= 0.0001) parts.push({ mark: '±', label: 'Afronding', hint: 'elk deel staat op 4 decimalen', eur: rest });
+  const rest = (Math.round(centUp(entry.landedUnitEur) * 100) - cents) / 100;
+  if (rest !== 0) parts.push({ mark: '±', label: 'Afronding', hint: 'elk deel staat op 2 decimalen, naar boven afgerond', eur: rest });
   parts.push({ mark: '=', label: `Kostprijs ${words.per}`, hint: null, eur: entry.landedUnitEur });
   return parts;
 }

@@ -1,9 +1,10 @@
 import type { CostParty } from '../../core/api/models';
+import { partyWords } from './bank-match';
+import { repairName } from './bank-text';
 
 /*
  * The "Aan wie" suggestions: who to offer while a name is being typed, in
- * which order. Shared by the cost, recurring and bank movement forms. No
- * runtime imports: the node tests run this file on its own.
+ * which order. Shared by the cost, recurring and bank movement forms. Pure.
  */
 
 /** One name the field can offer. */
@@ -15,11 +16,29 @@ export interface PartyCandidate {
   count: number;
   /** The small line under the name: the defaults ("Beurs & stand · 21 % · TICA") or "3 kosten". */
   detail?: string;
+  /** A supplier of Leveranciers (the invoice popup offers them too, 2026-12-17). */
+  supplierId?: number;
 }
 
 /** The server's name key: lower-cased, trimmed, inner whitespace collapsed; diacritics stay. */
 export function partyKey(name: string | null | undefined): string {
   return (name ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * One supplier under two spellings: the same words without the legal form, or a long name the bank cut off
+ * ('Yunnan Pubei Agricultural Science And Technology L' is '… Science and Technology Co., Ltd').
+ */
+export function sameLongName(left: string | null | undefined, right: string | null | undefined): boolean {
+  const glue = (text: string | null | undefined): string => {
+    const words = partyWords(text);
+    if ((text ?? '').trim().length >= 30 && (words.at(-1)?.length ?? 9) <= 3) words.pop();
+    return words.join('');
+  };
+  const a = glue(left), b = glue(right);
+  if (a.length >= 4 && a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 16 && long.startsWith(short);
 }
 
 /** Only explicit server merges combine names; similar suppliers remain separate. */
@@ -28,6 +47,11 @@ export function costPartyLookup(parties: readonly CostParty[]): Map<string, Cost
   for (const party of parties) {
     lookup.set(partyKey(party.name), party);
     for (const alias of party.aliases ?? []) lookup.set(partyKey(alias), party);
+  }
+  /* A name the bank cut is found by its whole spelling too ('EANcode.nl' is the stored 'Ea Ncode.Nl'). */
+  for (const party of parties) {
+    const whole = partyKey(repairName(party.name));
+    if (whole && !lookup.has(whole)) lookup.set(whole, party);
   }
   return lookup;
 }

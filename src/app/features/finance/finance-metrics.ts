@@ -193,11 +193,11 @@ export function expenseOf(row: VatRow): number {
   return expenseCentsOf(row) / 100;
 }
 
-/** The base grid a cost feeds: the stored kind, else services, or goods for Materiaal & verpakking. */
+/** The base grid a cost feeds: the stored kind, else services, or goods for Materiaal & verpakking and Goederen. */
 export function kindOf(row: VatRow): CostKind {
   const kind = row.costKind;
   if (kind === 'GOODS' || kind === 'SERVICES' || kind === 'INVESTMENT') return kind;
-  return (row.category ?? '').trim().toUpperCase() === 'MATERIAAL' ? 'GOODS' : 'SERVICES';
+  return ['MATERIAAL', 'GOEDEREN'].includes((row.category ?? '').trim().toUpperCase()) ? 'GOODS' : 'SERVICES';
 }
 
 export function isInvestment(row: VatRow): boolean {

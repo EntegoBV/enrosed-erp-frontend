@@ -85,7 +85,7 @@ const cents = (eur: number | null) => Math.round((eur ?? 0) * 100);
                 <div><dt>Betaald t/m afsluitdatum</dt><dd>{{ group.first.paidUntilClosingEur | eur }}</dd></div>
               </dl>
               @for (item of group.items; track item.id) {
-                <p class="inv-item__row"><span>{{ item.productName }}</span><span>{{ item.quantity | num }} x {{ item.unitValueEur | eur: 4 }}</span><span class="wk-amount">{{ item.valueEur | eur }}</span></p>
+                <p class="inv-item__row"><span>{{ item.productName }}</span><span>{{ item.quantity | num }} x {{ item.unitValueEur | eur }}</span><span class="wk-amount">{{ item.valueEur | eur }}</span></p>
               }
               @if (group.decision; as decision) {
                 <p class="inv-item__decided">{{ decision.flag ? 'Opgenomen' : 'Niet opgenomen' }}@if (decision.flag && decision.decisionDate) { · eigendom of risico overgegaan op {{ decision.decisionDate | brusselsDate }} } · {{ decision.reason }} · {{ decision.decidedByName }}</p>
@@ -124,7 +124,7 @@ const cents = (eur: number | null) => Math.round((eur ?? 0) * 100);
                 @for (item of group.items; track item.id) {
                   <p class="inv-item__row"><span>{{ item.productName }}
                       @if (quantityDecision(item); as changed) { <small>aangepast, voorstel {{ item.proposedQuantity | num }} · {{ changed.reason }}</small> }</span>
-                    <span>{{ item.quantity | num }} x {{ item.unitValueEur | eur: 4 }}</span><span class="wk-amount">{{ item.valueEur | eur }}</span>
+                    <span>{{ item.quantity | num }} x {{ item.unitValueEur | eur }}</span><span class="wk-amount">{{ item.valueEur | eur }}</span>
                     @if (editable()) { <button class="wk-link" type="button" [disabled]="busy()" (click)="askQuantity(item)">Aantal aanpassen</button> }
                   </p>
                 }
@@ -174,7 +174,7 @@ const cents = (eur: number | null) => Math.round((eur ?? 0) * 100);
                   @if (carved === null) {
                     <span>{{ item.quantity | num }}</span>
                   } @else {
-                    <span>{{ carved | num }} x {{ item.unitValueEur | eur: 4 }}</span>
+                    <span>{{ carved | num }} x {{ item.unitValueEur | eur }}</span>
                   }
                   @if (item.automatic) {
                     <span class="inv-item__auto">Stuks waren al weg · al verwerkt bij de bewegingen van stap 2</span>

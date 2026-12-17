@@ -1,3 +1,4 @@
+import type { LandedCostLine } from '../../core/api/models';
 import { bankAmountsMatch } from '../../shared/bank-transaction-options';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { PurchaseSalesLinks } from './purchase-sales-links';
@@ -89,7 +90,8 @@ import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import { PAYMENT_TOLERANCE_EUR, instalmentsOf, paymentPlanLabel, splitTotal, paymentPlanError, type PaymentPlanFields } from './payment-plan';
 import { purchaseGroupSettled, purchaseInstalmentState } from './purchase-instalment-state';
 import { preservePurchaseDraft } from './purchase-payment-refresh';
-import { CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, EurUpPipe, NumUpPipe, ceilTo } from '../../shared/pipes';
+import { AmountPipe, CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, centUp, formatAmount, hasSubCents, shownRest } from '../../shared/pipes';
+import { SignedEurPipe } from '../../shared/signed-eur';
 import { SupplierAddress } from '../../shared/supplier-address';
 import { AuthImage } from '../../core/api/auth-image';
 import {
@@ -185,9 +187,9 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 @Component({
   selector: 'app-purchase-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [SignedEurPipe, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
-            PurchasePdfSheet, PurchaseActivity, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
+            PurchasePdfSheet, PurchaseActivity, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
             IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
@@ -588,7 +590,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                                   } @else {
                                     <span class="ios-cell__sub mpo-wrap">{{ line.cartons | num }} dozen · {{ line.cbm | cbm }}</span>
                                   }
-                                  <span class="ios-cell__sub mpo-wrap">@if (rowPriceText(line.productId); as price) {<span class="mpo-nowrap">{{ price }}</span> · }<span class="mpo-nowrap">{{ line.landedUnitEur | eurUp: 3 }}{{ display ? ' /display' : '' }} geland</span></span>
+                                  <span class="ios-cell__sub mpo-wrap">@if (rowPriceText(line.productId); as price) {<span class="mpo-nowrap">{{ price }}</span> · }<span class="mpo-nowrap">{{ line.landedUnitEur | eur }}{{ display ? ' /display' : '' }} geland</span></span>
                                 </span>
                                 <span class="mpo-line__qty">
                                   <input class="mpo-input mpo-qty" [id]="'qty-' + line.productId" type="number" min="0" step="1" inputmode="numeric"
@@ -1026,10 +1028,10 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 </label>
                 <div class="ios-cell mpo-field-row">
                   <span class="ios-cell__body"><label class="ios-cell__title mpo-wrap" [attr.for]="'exw-sheet-' + line.productId">Afgesproken prijs per stuk</label>
-                    <span class="ios-cell__sub">{{ isDdp() ? 'DDP' : 'EXW' }}@if (extraUnitOf(line.productId); as extra) { · + {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | num: 2 }} extra}</span></span>
+                    <span class="ios-cell__sub">{{ isDdp() ? 'DDP' : 'EXW' }}@if (extraUnitOf(line.productId); as extra) { · + {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | amount }} extra}</span></span>
                   <span class="mpo-affix"><span class="mpo-affix__unit mpo-affix__unit--lead" aria-hidden="true">{{ currencySymbol(effectiveExwCurrency(line.productId)) }}</span>
                     <input class="mpo-input" [id]="'exw-sheet-' + line.productId" type="number" min="0" step="0.01" inputmode="decimal"
-                           [attr.aria-label]="'Prijs per stuk in ' + effectiveExwCurrency(line.productId)" [ngModel]="orderLine(line.productId)?.exwPrice"
+                           [attr.aria-label]="'Prijs per stuk in ' + effectiveExwCurrency(line.productId)" [ngModel]="shownExwPrice(line.productId)" (focus)="exwFocus.set(line.productId)" (blur)="exwFocus.set(null)"
                            [placeholder]="cardPriceHint(line.productId)" (ngModelChange)="setExwPrice(line.productId, $event)" /></span>
                 </div>
               </div>
@@ -1047,31 +1049,35 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <div class="mpo-sheet__seg"><app-segmented variant="ios" label="Kostopbouw tonen als" [options]="lineModes" [value]="perPiece() ? 'piece' : 'total'" (changed)="perPiece.set($event === 'piece')" /></div>
               <div class="ios-group">
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Goederen</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.goodsEur, line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.goodsEur, line) | eur }}</span></span></div>
                 @if (line.originEur) {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">{{ costLabels().originCostsLabel }}</span><span class="ios-cell__sub mpo-wrap">{{ costLabels().originRoute }}</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.originEur, line) | eurUp: decimals() }}</span></span></div>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.originEur, line) | eur }}</span></span></div>
                 }
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">{{ costLabels().seaFreightLabel }}</span><span class="ios-cell__sub mpo-wrap">{{ costLabels().seaFreightRoute }}</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.freightEur, line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.freightEur, line) | eur }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">Douanewaarde</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ amt(line.customsValueEur, line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ amt(line.customsValueEur, line) | eur }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Invoerrecht {{ line.dutyRatePct | pct: 1 }}</span><span class="ios-cell__sub mpo-wrap">({{ line.dutySource }})</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.dutyEur, line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.dutyEur, line) | eur }}</span></span></div>
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">{{ costLabels().destinationCostsLabel }}</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.destinationEur, line) | eurUp: decimals() }}</span></span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.destinationEur, line) | eur }}</span></span></div>
                 @if (line.extraRevenueEur) {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Enrosed kost</span><span class="ios-cell__sub">{{ perPiece() ? (display ? 'per display' : 'per stuk') : 'hele regel' }}</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.extraRevenueEur, line) | eurUp: decimals() }}</span></span></div>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.extraRevenueEur, line) | eur }}</span></span></div>
                 }
                 <!-- Spread into the piece price by a key: inside Geland, so the build-up shows it. -->
                 @if (line.separateEur && line.separateEur > 0) {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">Inspectie en andere kosten</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.separateEur, line) | eurUp: decimals() }}</span></span></div>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.separateEur, line) | eur }}</span></span></div>
+                }
+                @if (landedRest(line); as rest) {
+                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Afronding</span></span>
+                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ rest | signedEur }}</span></span></div>
                 }
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">{{ perPiece() ? (display ? 'Geland per display' : 'Geland per stuk') : 'Geland totaal' }}</span></span>
-                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong mpo-accent">{{ perPiece() ? (line.landedUnitEur | eurUp: 3) : (line.totalEur | eur) }}</span>
-                    @if (perPiece() && display) { <span class="ios-cell__meta">{{ line.landedUnitEur / display | eurUp: 3 }} /stuk</span> }</span></div>
+                  <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong mpo-accent">{{ perPiece() ? (line.landedUnitEur | eur) : (line.totalEur | eur) }}</span>
+                    @if (perPiece() && display) { <span class="ios-cell__meta">{{ line.landedUnitEur / display | eur }} /stuk</span> }</span></div>
               </div>
             </section>
             <div class="ios-group">
@@ -1538,11 +1544,19 @@ export class PurchaseEditor {
   readonly perPiece = signal(true);
 
   /** Every line amount through one gate, so the toggle cannot miss one. */
-  /** Two decimals for totals, four for per-piece - tiny numbers need them. */
-  readonly decimals = computed(() => this.perPiece() ? 3 : 2);
-
   amt(value: number, line: { quantity: number }): number {
     return this.perPiece() && line.quantity > 0 ? value / line.quantity : value;
+  }
+
+  /**
+   * Per piece every part of the build-up reads rounded up, so together they can miss Geland by a few cents:
+   * the quiet "Afronding" row closes the list with what is left (0 = no row). The line totals add up as they are.
+   */
+  landedRest(line: LandedCostLine): number {
+    if (!this.perPiece() || !(line.quantity > 0)) return 0;
+    const parts = [line.goodsEur, line.originEur, line.freightEur, line.dutyEur, line.destinationEur, line.extraRevenueEur,
+      line.separateEur && line.separateEur > 0 ? line.separateEur : 0];
+    return shownRest(line.landedUnitEur, parts.map((part) => this.amt(part ?? 0, line)));
   }
 
   /** Products and capacity lead; order setup and cost mechanics open on demand. */
@@ -1692,9 +1706,8 @@ export class PurchaseEditor {
 
   /** The price a line row states: the order's own 'afgesproken', else the product card's 'kaartprijs' in its own currency. */
   rowPriceText(productId: number): string | null {
-    const pipe = new NumUpPipe();
     return linePriceText({ price: this.orderLine(productId)?.exwPrice, currency: this.effectiveExwCurrency(productId) },
-      this.productCardPrice(productId), (value) => pipe.transform(value, 3), this.extraUnitOf(productId));
+      this.productCardPrice(productId), (value) => formatAmount(value), this.extraUnitOf(productId));
   }
 
   productSku(productId: number): string | null {
@@ -3338,7 +3351,7 @@ export class PurchaseEditor {
   removePayment(payment: PurchasePayment): void {
     if (this.payingBusy() || this.paymentStateLoading() || this.view()?.order.id !== payment.orderId) return;
     this.ui.confirm(
-      { title: 'Betaling verwijderen', message: `Betaling van <b>${payment.amountEur.toLocaleString('nl-BE', { style: 'currency', currency: 'EUR' })}</b> verwijderen?`
+      { title: 'Betaling verwijderen', message: `Betaling van <b>${formatEur(payment.amountEur)}</b> verwijderen?`
           + (this.view()?.creditOffsets?.some(offset => offset.paymentId === payment.id)
             ? ' Het verrekende tegoed staat daarna weer open op de container waar het genoteerd is.' : ''),
         confirmLabel: 'Verwijderen', danger: true },
@@ -3766,7 +3779,7 @@ export class PurchaseEditor {
     const members = found.length ? found : [payment];
     const group = members.length > 1;
     const total = members.reduce((sum, member) => sum + Math.round(member.amountEur * 100), 0) / 100;
-    const amount = total.toLocaleString('nl-BE', { style: 'currency', currency: 'EUR' });
+    const amount = formatEur(total);
     this.ui.confirm({
       title: 'Betaling verplaatsen',
       message: `Betaling van <b>${escapeHtml(amount)}</b>${group ? ` (${members.length} transacties)` : ''} verplaatsen naar <b>${escapeHtml(PAYEE_LABEL[payee])}</b>? Een afrekening op deze betaling vervalt.`,
@@ -3999,7 +4012,7 @@ export class PurchaseEditor {
     const uniform = mix && mix.count > 0 ? mix.uniform : new Set(data.costing.lines.map(line => line.productId)).size <= 1;
     return landedUnit(data.costing.lines, data.costing.totals.averageUnitEur, uniform, productId => this.setPiecesOf(productId));
   });
-  readonly landedUnitText = computed(() => { const up = new EurUpPipe(); return landedUnitText(this.landedUnit(), value => up.transform(value, 3)); });
+  readonly landedUnitText = computed(() => landedUnitText(this.landedUnit(), value => formatEur(value)));
 
   /** The whole story: server report, ledger and partner financing joined by purchaseNacalc. */
   readonly nacalc = computed(() => {
@@ -4542,15 +4555,12 @@ export class PurchaseEditor {
 
   /** The other way round: a target landed price per piece, and the line's Enrosed kost follows from it. */
   setTargetUnit(productId: number, line: { quantity: number; totalEur: number; extraRevenueEur: number }, raw: unknown): void {
-    const target = Number(String(raw ?? '').replace(',', '.'));
-    if (!Number.isFinite(target)) return;
+    const typed = Number(String(raw ?? '').replace(',', '.'));
+    if (!Number.isFinite(typed)) return;
+    /* A third decimal he types is rounded up, as every price per piece reads. */
+    const target = centUp(typed);
     /* Below the bare cost the share goes negative on purpose: it shows, and the total decides. */
     this.patchShare(productId, round2((target - this.basePerPiece(line)) * line.quantity));
-  }
-
-  /** Three decimals, rounded up: the way every piece amount on the order reads. */
-  fixed3(value: number | null | undefined): string {
-    return Number.isFinite(value as number) ? ceilTo(value, 3).toFixed(3) : '';
   }
 
   /** Spreads the whole Enrosed kost by a key, cents landing on the last line, as a start to adjust by hand. */
@@ -5128,10 +5138,20 @@ export class PurchaseEditor {
     return extra != null && extra > 0 ? extra : null;
   }
 
+  /**
+   * A line's price field shows two decimals, rounded up, and the exact agreed price (0,602753 from another
+   * currency) only while it has focus. Nothing is written back unless he types.
+   */
+  readonly exwFocus = signal<number | null>(null);
+  shownExwPrice(productId: number): number | string | null | undefined {
+    const price = this.orderLine(productId)?.exwPrice;
+    return this.exwFocus() !== productId && price != null && hasSubCents(price) ? centUp(price).toFixed(2) : price;
+  }
+
   /** The price field's hint while the line has no price of its own: the card price, never the goods per piece (extra included). */
   cardPriceHint(productId: number): string {
     const card = this.productCardPrice(productId);
-    return card ? new NumUpPipe().transform(card.amount, 3) : '';
+    return card ? formatAmount(card.amount) : '';
   }
 
   /* ---- damage or shortfall on a received order, via one small button ---- */

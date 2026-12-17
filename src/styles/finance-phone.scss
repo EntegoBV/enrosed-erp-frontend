@@ -91,8 +91,6 @@
       > li + li { position: relative; &::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; height: .5px; background: var(--ios-sep); } } }
     .fin-combo__option { min-height: 44px; padding: 5px 16px; border-radius: 0; font-size: 16px; b { font-weight: 400; } small { font-size: 13px; }
       &:active { background: color-mix(in srgb, var(--ink) 6%, var(--surface)); } }
-    .fin-amount-mode { display: grid; }
-    .fin-fair-add > .ios-capsule { flex: none; }
     /* the Btw-regeling disclosure sits in the inset group as one 48px row; open, its fields follow the inset-group rule */
     .fin-group > .fin-disclosure { border: 0; border-radius: 0; background: transparent;
       > summary { min-height: var(--ios-row); padding: 8px 16px; > span { font-size: 16px; font-weight: 400; } > small { font-size: 13px; } }

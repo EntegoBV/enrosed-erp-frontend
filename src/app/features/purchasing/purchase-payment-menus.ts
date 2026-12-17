@@ -1,15 +1,14 @@
 import { paymentOriginLabel } from './purchase-payment-origin';
 import type { ContextMenuItem } from '../../shared/context-menu';
+import { formatEur as formatSharedEur } from '../../shared/money';
 import {
   PAYEE_ICON, PAYEE_LABEL, PAYEE_ORDER, nettedCarrierDue, type LedgerCredit, type LedgerRow, type LedgerTerm, type LedgerTodo, type PayeeLedger,
   type PaymentLedger, type PurchaseSettleRequest,
 } from './purchase-payment-ledger';
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
-
-/** Euro the way the pipes write it, for menu hints and confirm messages built in code. */
+/** Euro the way the pipes write it (two decimals, rounded up), for menu hints and confirm messages built in code. */
 export function formatEur(value: number): string {
-  return EURO.format(Number.isFinite(value) ? value : 0);
+  return formatSharedEur(Number.isFinite(value) ? value : 0);
 }
 
 /** An amount with its sign in front of the euro: '− € 0,01', never '€ -0,01' (bridge rows, F25). */

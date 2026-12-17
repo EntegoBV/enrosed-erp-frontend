@@ -7,7 +7,7 @@
  */
 
 export interface Margin {
-  /** Euros per sales unit, rounded to the cent as the desk always did. */
+  /** Euros per sales unit: the price minus the cost, each as it reads (rounded up to the cent). */
   eur: number;
   /** Whole percent of the price. */
   pct: number;
@@ -17,7 +17,9 @@ export interface Margin {
 export function productMargin(price: number | null | undefined, landed: number | null | undefined): Margin | null {
   if (price === null || price === undefined || !(price > 0)) return null;
   if (landed === null || landed === undefined || !(landed > 0)) return null;
-  const eur = Math.round((price - landed) * 100) / 100;
+  /* Import-free: the rule of shownDifference in shared/money.ts, written out. */
+  const up = (value: number) => Math.ceil(value * 100 - 1e-5);
+  const eur = (up(price) - up(landed)) / 100;
   return { eur, pct: Math.round((eur / price) * 100) };
 }
 

@@ -107,7 +107,20 @@ export function lineStatus(line: Pick<BankStatementLine, 'allocated' | 'salesPay
   return suggestion ? 'SUGGESTED' : 'OPEN';
 }
 
-interface Candidate { target: LinkTarget | OdooBill; amountEur: number; existing: boolean; open: boolean; po: string | null; invoices: string[]; reference: string | null; party: string | null; day: string | null; }
+/** `payRef`: the digits of a cost's payment reference (+++…+++, a betalingskenmerk), eight or more; null on every other candidate. */
+interface Candidate { target: LinkTarget | OdooBill; amountEur: number; existing: boolean; open: boolean; po: string | null; invoices: string[]; reference: string | null; party: string | null; day: string | null;
+  payRef?: string | null; }
+
+/** The digits of a payment reference ('+++090/9337/55493+++' → '090933755493'), null below eight digits (too common to prove anything). */
+export function paymentReferenceDigits(reference: string | null | undefined): string | null {
+  const digits = (reference ?? '').replace(/\D/g, '');
+  return digits.length >= 8 ? digits : null;
+}
+
+/** The runs of digits in a bank text with the signs a bank writes inside a reference taken out (spaces, '/', '+', '.', '-'). */
+function digitRuns(text: string | null | undefined): string[] {
+  return (text ?? '').replace(/[\s/+.\-]+/g, '').match(/\d+/g) ?? [];
+}
 
 /**
  * A container's one name, the rule of purchasing/container-name.ts's containerName (alias, else the PO number, else
@@ -132,7 +145,8 @@ function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedRec
       const cost = input.costs.find((row) => row.id === target.id);
       if (!open) continue;
       out.push({ target: { kind: 'cost-new', costId: target.id, title: `Kost · ${target.title}`, openEur: open }, amountEur: open, existing: false, open: true,
-        po: null, invoices: [], reference: cost?.reference ?? target.reference ?? null, party: target.party || null, day: target.date || null });
+        po: null, invoices: [], reference: cost?.reference ?? target.reference ?? null, party: target.party || null, day: target.date || null,
+        payRef: paymentReferenceDigits(cost?.paymentReference) });
     } else if (target.kind === 'sales') {
       if (!open) continue;
       out.push({ target: { kind: 'sales-new', salesOrderId: target.id, title: `Factuur ${target.title}`, openEur: open }, amountEur: open, existing: false, open: true,
@@ -148,7 +162,8 @@ function candidatesOf(line: BankStatementLine, input: SuggestionInput, linkedRec
     if (!payment.id || payment.settlementOffset || cost.ticaSettlementId || payment.bankStatementLineId != null || !payment.amountEur || Math.sign(payment.amountEur) !== (outgoing ? 1 : -1)) continue;
     out.push({ target: { kind: 'cost-existing', costId: cost.id!, costPaymentId: payment.id, title: `Kost · ${cost.description}`, amountEur: Math.abs(payment.amountEur),
       paidOn: payment.paidOn, account: payment.account ? label(payment.account) : null, proofCount: 0 },
-    amountEur: Math.abs(payment.amountEur), existing: true, open: false, po: null, invoices: [], reference: cost.reference ?? null, party: cost.party ?? null, day: payment.paidOn });
+    amountEur: Math.abs(payment.amountEur), existing: true, open: false, po: null, invoices: [], reference: cost.reference ?? null, party: cost.party ?? null, day: payment.paidOn,
+    payRef: paymentReferenceDigits(cost.paymentReference) });
   }
   if (outgoing) {
     const groups = new Map<number, number>();
@@ -204,6 +219,8 @@ function scored(line: BankStatementLine, candidate: Candidate, day: string): { s
   if (candidate.po && compact(candidate.po).length > 3 && text.includes(compact(candidate.po))) { score += 30; reasons.push('PO in mededeling'); }
   if (candidate.invoices.some((number) => compact(number).length > 2 && text.includes(compact(number)))) { score += 30; reasons.push('factuurnummer in mededeling'); }
   if (candidate.reference && compact(candidate.reference).length > 3 && text.includes(compact(candidate.reference))) { score += 30; reasons.push('referentie in mededeling'); }
+  // The cost's own payment reference in the mededeling (2026-12-17): it names this one invoice, so with the amount it is exact (see lineSuggestions).
+  if (candidate.payRef && digitRuns(line.reference).some((run) => run.includes(candidate.payRef!))) { score += 30; reasons.push(PAY_REF_REASON); }
   // The name as written, or its words without legal form (or cut off by the bank): a container term found only that way
   // says 'naam lijkt op', which is no text reason, so it is never exact (one click from the list books a whole term).
   const literal = !!candidate.party && normal(candidate.party).trim().length > 3 && words.includes(normal(candidate.party).trim());
@@ -214,7 +231,9 @@ function scored(line: BankStatementLine, candidate: Candidate, day: string): { s
   return { score, reasons, amountMatches: exact || near, changesAmount: candidate.existing && !exact, widePoints: wide ? 20 : 0 };
 }
 
-const TEXT_REASONS = new Set(['PO in mededeling', 'factuurnummer in mededeling', 'referentie in mededeling', 'naam bekend']);
+/** The reason of a payment reference in the mededeling: the one text signal that makes a match exact on its own. */
+export const PAY_REF_REASON = 'betaalreferentie in mededeling';
+const TEXT_REASONS = new Set(['PO in mededeling', 'factuurnummer in mededeling', 'referentie in mededeling', 'naam bekend', PAY_REF_REASON]);
 
 /**
  * Who a line went to, for the cost pattern: its counterparty, else the merchant a card payment names (bankTextOf's
@@ -424,7 +443,8 @@ function aiPick(line: BankStatementLine, answer: BankAiAnswer | undefined, rows:
 /**
  * The best match per unlinked line: SUGGESTED from 70 points with a matching
  * amount, exact when one text signal backs it, no other candidate reaches 50
- * and it is a link target (an Odoo bill is shown, never linked from a list);
+ * (or, since 2026-12-17, the cost's own payment reference stands in the
+ * mededeling and no rival carries it too) and it is a link target (an Odoo bill is shown, never linked from a list);
  * else, for an outgoing line, the cost pattern or a container's
  * Transactiekosten (never exact); else Claude's pick (never exact).
  */
@@ -453,7 +473,9 @@ export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggest
       // wider-name points, exactly as before. A best that stands on the wider name alone was never exact before: the name
       // backs the party's other documents as much as the best, so there they keep those points, as with a name in full.
       const ownReason = best.reasons.some((reason) => TEXT_REASONS.has(reason) && !(reason === 'naam bekend' && best.widePoints > 0));
-      const rival = ranked.slice(1).some((row) => row.score - (ownReason ? row.widePoints : 0) >= AMBIGUOUS_SCORE);
+      // A payment reference in the mededeling names one invoice: rivals do not count, unless one carries the same reference.
+      const payRef = best.reasons.includes(PAY_REF_REASON) && !ranked.slice(1).some((row) => row.reasons.includes(PAY_REF_REASON));
+      const rival = !payRef && ranked.slice(1).some((row) => row.score - (ownReason ? row.widePoints : 0) >= AMBIGUOUS_SCORE);
       result.set(line.id, { lineId: line.id, target: best.target, score: best.score, reasons: best.reasons, amountMatches: true,
         exact: isLinkTarget(best.target) && !rival && !best.changesAmount && best.reasons.some((reason) => TEXT_REASONS.has(reason)), changesAmount: best.changesAmount,
         others: linkRows(ranked.slice(1), 3) });

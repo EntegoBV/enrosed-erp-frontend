@@ -1,4 +1,5 @@
 import type { DeletedItemSummary, DeletedItemType, RestoredItem } from '../../core/api/deleted-items-api';
+import { formatEur } from '../../shared/money';
 
 export const DELETED_ITEM_TYPES: { value: DeletedItemType | ''; label: string }[] = [
   { value: '', label: 'Alles' }, { value: 'INVOICE', label: 'Facturen' }, { value: 'CREDIT_NOTE', label: 'Creditnota’s' },
@@ -59,7 +60,6 @@ export function daysLeftText(days: number): string {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const decimal = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 6 });
 let regionNames: Intl.DisplayNames | null = null;
 function countryName(code: string): string | null {
@@ -85,7 +85,7 @@ export function deletedFieldValue(label: string, value: string | null | undefine
   const raw = (value ?? '').trim();
   if (!raw) return '—';
   if (/^status/i.test(label)) return deletedItemStatus(raw);
-  if (/\(EUR\)\s*$/i.test(label) && /^-?\d+(\.\d+)?$/.test(raw)) return euro.format(Number(raw));
+  if (/\(EUR\)\s*$/i.test(label) && /^-?\d+(\.\d+)?$/.test(raw)) return formatEur(Number(raw));
   if (/\(%\)\s*$/.test(label) && /^-?\d+(\.\d+)?$/.test(raw)) return `${decimal.format(Number(raw))} %`;
   if (/[A-Z]{3}\/[A-Z]{3}|wisselkoers/i.test(label) && /^-?\d+(\.\d+)?$/.test(raw)) return decimal.format(Number(raw));
   if (/^bestemming|land$/i.test(label) && /^[A-Z]{2}$/.test(raw)) {

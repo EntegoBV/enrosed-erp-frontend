@@ -204,7 +204,7 @@ import { AnDrillHost } from './drill-host';
       @if (mix.uniform) {
         <!-- One product in its own unit: a display product per display with its piece price beside it, never 'per stuk' for a display. -->
         @let unit = unitOf(row.reconciliation.totals);
-        @if (unit.unitEur === null) { — } @else { {{ unit.unitEur | eur: 4 }} per {{ unit.unit }} }@if (unit.pieceEur !== null) { <small>{{ unit.pieceEur | eur: 4 }} per stuk</small> }<small>{{ unit.quantity | num }} {{ unit.usable ? 'bruikbare' : 'bestelde' }} {{ unit.plural }}</small>
+        @if (unit.unitEur === null) { — } @else { {{ unit.unitEur | eur }} per {{ unit.unit }} }@if (unit.pieceEur !== null) { <small>{{ unit.pieceEur | eur }} per stuk</small> }<small>{{ unit.quantity | num }} {{ unit.usable ? 'bruikbare' : 'bestelde' }} {{ unit.plural }}</small>
       } @else {
         <!-- Several products: their range per unit, never an average over them; the range opens the products (design/analyses2 §B.7). -->
         <button type="button" class="wk-link cc-range" aria-haspopup="dialog" (click)="openUnit(row)">{{ range(mix) }}</button><small>{{ mix.count }} producten · per {{ mix.unit }}</small>

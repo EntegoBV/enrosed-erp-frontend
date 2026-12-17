@@ -1,4 +1,5 @@
 import type { TicaAnalyticsDay, TicaSale, TicaSalesPage } from '../../core/api/tica-api';
+import { centUp } from '../../shared/money';
 
 /*
  * Analyses › Verkoop › TICA (2026-10-20, Emre: "analytics niet vergeten"):
@@ -83,7 +84,7 @@ export function ticaBreakdown(page: Pick<TicaSalesPage, 'transactionCount' | 'qu
     places.set(line.location, place);
   }
   const productRows = [...products.values()].map(({ row, receipts }) => ({ ...row, transactions: receipts.size,
-    perPieceEur: row.pieces > 0 ? money(row.netEur / row.pieces) : null }))
+    perPieceEur: row.pieces > 0 ? centUp(row.netEur / row.pieces) : null }))
     .sort((a, b) => b.netEur - a.netEur || b.pieces - a.pieces || a.name.localeCompare(b.name, 'nl'));
   const placeRows = [...places.values()].map(({ row, receipts }) => ({ ...row, transactions: receipts.size }))
     .sort((a, b) => b.netEur - a.netEur || a.location.localeCompare(b.location, 'nl'));
@@ -91,8 +92,8 @@ export function ticaBreakdown(page: Pick<TicaSalesPage, 'transactionCount' | 'qu
   return {
     transactions: page.transactionCount, pieces, netEur: money(page.netTotal),
     discountEur: Math.max(0, cents(page.grossTotal) - cents(page.netTotal)) / 100, unmatchedLines: page.unmatchedLineCount,
-    perPieceEur: pieces > 0 ? money(page.netTotal / pieces) : null,
-    perSaleEur: page.transactionCount > 0 ? money(page.netTotal / page.transactionCount) : null,
+    perPieceEur: pieces > 0 ? centUp(page.netTotal / pieces) : null,
+    perSaleEur: page.transactionCount > 0 ? centUp(page.netTotal / page.transactionCount) : null,
     products: productRows, locations: placeRows, complete,
   };
 }

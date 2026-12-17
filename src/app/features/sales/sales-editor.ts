@@ -82,9 +82,7 @@ import { LoginRequestApi } from '../../core/api/login-request-api';
 import { linkToast } from '../customers/customer-login-state';
 import { DesktopViewport, deskViewport } from '../../core/platform/desktop-viewport';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
-import {
-  CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
-} from '../../shared/pipes';
+import { CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, centUp, costPlusMarkup, hasSubCents, shownDifference } from '../../shared/pipes';
 import { STATUS_LABEL, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, websitePricesSeen, statusOf,
   cancelledByCustomer, customerCanStillChange, documentDeletable, isWebOrder, isWebOrderConflict, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import {
@@ -952,7 +950,7 @@ function layoutKey(order: SalesOrder): string {
                     <div class="input-affix" [class.input-affix--agreed]="priceState?.source === 'CUSTOMER'">
                       <input class="input num" [id]="'p-' + line.productId" type="number"
                              min="0" step="0.01" inputmode="decimal" [disabled]="!mobileCommercialEditable()"
-                             [ngModel]="line.unitPrice"
+                             [ngModel]="shownLinePrice(line)" (focus)="priceFocus.set(line.productId)"
                              (ngModelChange)="setLinePrice(line, $event)"
                              (blur)="creditPriceBlur(line.productId, $event)" />
                       <!-- The discount hides behind its own vertical tab: two
@@ -1090,7 +1088,7 @@ function layoutKey(order: SalesOrder): string {
                       <button class="line-internal__unit line-internal__unit--btn" type="button"
                               (click)="openCostSheet(line)">
                         <dt>{{ reportLocked() ? 'Inkoop · opbouw' : line.stockUnitCost != null ? 'Kost bij levering' : 'Gelande kost' }} <i class="stock-tile__chev" aria-hidden="true"></i></dt>
-                        <dd>{{ lineCostPerUnit(line) | eur: 4 }}<small>/ {{ lineUnit(line.productId).singular }}</small></dd>
+                        <dd>{{ lineCostPerUnit(line) | eur }}<small>/ {{ lineUnit(line.productId).singular }}</small></dd>
                       </button>
                       <div class="line-internal__unit">
                         <dt>Netto verkoop</dt>
@@ -1166,7 +1164,7 @@ function layoutKey(order: SalesOrder): string {
                              placeholder="Prijs per stuk"
                              [attr.aria-label]="'Prijs per stuk regel ' + (i + 1)"
                              [disabled]="!mobileCommercialEditable() || extraLineLocked(extra)"
-                             [ngModel]="extra.unitPriceEur"
+                             [ngModel]="shownExtraPrice(i, extra.unitPriceEur)" (focus)="extraPriceFocus.set(i)" (blur)="extraPriceFocus.set(null)"
                              (ngModelChange)="setExtraLine(i, { unitPriceEur: $event === '' || $event === null ? null : +$event })" />
                       <span class="input-affix__suffix">EUR</span>
                     </div>
@@ -1681,7 +1679,7 @@ function layoutKey(order: SalesOrder): string {
                 @for (row of sheet.rows; track $index) {
                   <div [class.cost-sheet__sum]="row.sum">
                     <dt>{{ row.label }}@if (row.hint) { <small>{{ row.hint }}</small> }</dt>
-                    <dd class="num">{{ row.eur | eur: 4 }}</dd>
+                    <dd class="num">{{ row.eur | eur }}</dd>
                   </div>
                 }
               </dl>
@@ -2746,8 +2744,14 @@ export class SalesEditor {
   lineMargin(line: PricedLine): number {
     return this.reportLocked() ? reportLineMargin(this.reportBreakdown(), line.productId, line.marginEur) : line.marginEur;
   }
+  /**
+   * The margin per unit as it reads: the net price per unit and the cost per unit each rounded up to the cent, then
+   * their difference, so "€ 17,49 / stuk" next to "kost € 12,06" reads "€ 5,43" (owner, 2026-12-17).
+   */
   lineMarginPerUnit(line: PricedLine): number {
-    return line.quantity > 0 ? this.lineMargin(line) / line.quantity : 0;
+    if (!(line.quantity > 0)) return 0;
+    if (this.reportLocked()) return this.lineMargin(line) / line.quantity;
+    return shownDifference(line.netUnitPrice, this.lineCostPerUnit(line));
   }
   /** The cost under a margin: on a report-backed document the inkoopkost per unit of the breakdown. */
   lineCostPerUnit(line: PricedLine): number {
@@ -3337,10 +3341,11 @@ export class SalesEditor {
   }
   /** Leaving the field writes the price that counts back into it, so field and amount agree. */
   creditPriceBlur(productId: number, event: FocusEvent): void {
+    this.priceFocus.set(null);
     if (this.creditPriceOver()[productId] === undefined) return;
     const cap = this.creditLineCap(productId);
     const input = event.target as HTMLInputElement | null;
-    if (cap && input) input.value = String(cap.priceMax);
+    if (cap && input) input.value = hasSubCents(cap.priceMax) ? centUp(cap.priceMax).toFixed(2) : String(cap.priceMax);
     this.creditPriceOver.update((map) => { const next = { ...map }; delete next[productId]; return next; });
   }
   readonly creditReason = computed(() => creditReasonLabel(this.view()?.order.creditReason));
@@ -4097,6 +4102,19 @@ export class SalesEditor {
   /** "Standaardprijs gebruiken" or the customer's price from the marker: into the draft like a typed price, saved with Opslaan. */
   useLinePrice(productId: number, choice: LinePriceChoice): void {
     this.setLine(productId, { unitPriceEur: choice.unitPriceEur, priceSource: choice.source });
+  }
+
+  /**
+   * A line's price field shows two decimals, rounded up, and the exact stored price only while it has focus
+   * (a container-cost price of 0,9564 reads 0,96). Nothing is written back unless he types.
+   * It reads the draft's own price first: the priced line only follows after the server's preview, so a typed
+   * price must not fall back to the old one when he leaves the field.
+   */
+  readonly priceFocus = signal<number | null>(null);
+  shownLinePrice(line: PricedLine): number | string | null | undefined {
+    const own = this.view()?.order.lines.find((item) => item.productId === line.productId)?.unitPriceEur;
+    const price = own ?? line.unitPrice;
+    return this.priceFocus() !== line.productId && price != null && hasSubCents(price) ? centUp(price).toFixed(2) : price;
   }
 
   /**
@@ -4857,7 +4875,8 @@ export class SalesEditor {
     if (changes.unitPriceEur !== undefined && changes.unitPriceEur !== null) {
       const cap = this.creditLineCap(productId);
       if (cap) {
-        const typed = changes.unitPriceEur;
+        /* The invoiced price as he reads it (two decimals, rounded up) means the exact invoiced price. */
+        const typed = Math.abs(changes.unitPriceEur - centUp(cap.priceMax)) < 1e-6 ? cap.priceMax : changes.unitPriceEur;
         const over = Number.isFinite(typed) && typed > cap.priceMax + 0.00005;
         this.creditPriceOver.update((map) => {
           if (over) return { ...map, [productId]: typed };
@@ -4938,6 +4957,12 @@ export class SalesEditor {
       ...order,
       extraLines: [...(order.extraLines ?? []), { description: '', quantity: 1, unitPriceEur: null }],
     }));
+  }
+
+  /** A free line's price field, like a product line's: two decimals rounded up at rest, the exact stored price with focus. */
+  readonly extraPriceFocus = signal<number | null>(null);
+  shownExtraPrice(index: number, price: number | null | undefined): number | string | null | undefined {
+    return this.extraPriceFocus() !== index && price != null && hasSubCents(price) ? centUp(price).toFixed(2) : price;
   }
 
   setExtraLine(index: number, changes: Partial<SalesExtraLine>): void {
@@ -5047,7 +5072,7 @@ export class SalesEditor {
     if ((product.fixedSalesPriceEur ?? 0) > 0) return product.fixedSalesPriceEur!;
     const cost = product.landedCostEur ?? 0;
     const markup = order.orderMarkupPct ?? 0;
-    return Math.round(cost * (1 + markup / 100) * 100) / 100;
+    return costPlusMarkup(cost, markup);
   }
 
   /** The customer's agreed price a new line of this document takes on save; null where none applies or none is loaded. */

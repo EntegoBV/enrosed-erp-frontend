@@ -1,4 +1,5 @@
 import type { Category, LandedCostLine, Product, ProductFamily } from '../../core/api/models';
+import { formatEur, sameCents } from '../../shared/money';
 
 export const PURCHASE_LINES_WITHOUT_CATEGORY = 'WITHOUT_CATEGORY' as const;
 
@@ -311,15 +312,12 @@ export function landedUnitRange(lines: readonly Pick<LandedCostLine, 'quantity' 
   return { minEur: Math.min(...units), maxEur: Math.max(...units) };
 }
 
-const LANDED_UNIT = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 3, maximumFractionDigits: 3 });
-/** As the eurUp pipe: three decimals, rounded up with a hair of tolerance. */
-const landedUnit = (value: number): string => LANDED_UNIT.format((Math.ceil((Number(value) || 0) * 1000 - 1e-7) / 1000) || 0);
-
 /**
- * A series' landed figure per unit: one figure when every variant lands on the
- * same cost (within € 0,0005), else '€ a – € b' — never the average (F17).
+ * A series' landed figure per unit, as the eur pipe writes it (two decimals, rounded up): one figure when
+ * both ends read the same, else '€ a – € b' — never the average (F17).
  */
 export function landedRangeText(minEur: number, maxEur: number): string {
-  if (Math.abs((Number(maxEur) || 0) - (Number(minEur) || 0)) < 0.0005) return landedUnit(maxEur);
+  const landedUnit = (value: number): string => formatEur(value);
+  if (sameCents(minEur, maxEur)) return landedUnit(maxEur);
   return `${landedUnit(Math.min(minEur, maxEur))} – ${landedUnit(Math.max(minEur, maxEur))}`;
 }

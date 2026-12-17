@@ -47,7 +47,7 @@
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { :root { --page-col: 760px; --ios-tabbar-w: 520px; } }
 
 /* ---- tones: one palette for tiles, pills, chips, dots, meters and swipe buttons */
-.tone-accent{--tone:var(--rose)}.tone-ok{--tone:var(--ok)}.tone-warn{--tone:var(--warn)}.tone-danger{--tone:var(--danger)}.tone-blue{--tone:#3b76b3}.tone-teal{--tone:#2a8783}.tone-amber{--tone:#c7851d}.tone-green{--tone:#3b945a}.tone-plum{--tone:#8157a3}.tone-grey{--tone:#8e8984}.tone-ink{--tone:var(--ink-2)}
+.tone-accent{--tone:var(--rose)}.tone-ok{--tone:var(--ok)}.tone-warn{--tone:var(--warn)}.tone-danger{--tone:var(--danger)}.tone-blue{--tone:#3b76b3}.tone-teal{--tone:#2a8783}.tone-amber{--tone:#c7851d}.tone-green{--tone:#3b945a}.tone-plum{--tone:#8157a3}.tone-grey{--tone:#8e8984}.tone-ink{--tone:var(--ink-2)}.tone-ai{--tone:var(--ai)}
 
 /* ---- shell (opt-in) */
 app-ios-nav,app-ios-tabbar,app-wk-side-foot{display:contents}

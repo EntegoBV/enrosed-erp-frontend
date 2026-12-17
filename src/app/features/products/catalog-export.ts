@@ -59,6 +59,7 @@ import { catalogOrderChanged, initialCatalogOrderIds, normalizedCatalogOrderIds 
 import { productText } from './product-translation-adapter';
 import { productSalesUnit } from './product-sales-unit';
 import { StaffContactPhones } from '../../shared/staff-contact-phones';
+import { centUp } from '../../shared/money';
 
 const STATE_KEY = 'enrosed.catalogBuilder.v3';
 const LEGACY_STATE_KEY = 'enrosed.catalogBuilder.v2';
@@ -925,7 +926,7 @@ export class CatalogExport {
         per40Ft: product.carton.hcCapacity ? count.format(product.carton.hcCapacity) : null,
         /* The price names its unit, as the PDF does: per display or per piece is where a ×6 mistake would hide. */
         price: priceStale ? 'Prijsbasis gewijzigd · vul opnieuw in'
-          : price === null ? copy.onRequest : `${currency.format(price)} ${unitAfterPrice(product, language, copy)}`,
+          : price === null ? copy.onRequest : `${currency.format(centUp(price))} ${unitAfterPrice(product, language, copy)}`,
         priceStale,
       };
     };

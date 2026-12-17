@@ -13,7 +13,7 @@ import { MediaApi } from '../../core/api/media-api';
 import { MediaAssetSummary } from '../../core/api/media-models';
 import {
   BankBalance, CashForecastSettings, CompanyCost, CompanyProfile, CostParty, CostPayment, Country, Customer, Fair, IncomingPaymentRow, PartnerAdvanceSchedule,
-  PartnerFinancing, PurchaseOrderForecast, PurchaseOrderView, PurchasePaymentRow, RecurringCost, SalesOrderView, SalesPurpose, Supplier,
+  PartnerFinancing, PurchaseOrderForecast, PurchaseOrderView, PurchasePaymentRow, RecurringCost, SalesOrderView, SalesPurpose, Supplier, Payee
 } from '../../core/api/models';
 import { TicaApi, TicaAnalyticsDay, TicaSettlement } from '../../core/api/tica-api';
 import { SalesApi } from '../../core/api/sales-api';
@@ -24,10 +24,12 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { receiptLocalParts, receiptRequest } from '../../shared/received-at';
 import type { ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
+import { formatEur } from '../../shared/money';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { SALES_CHANNELS, channelLabel } from '../sales/sales-channels';
 import type { SalesChannel } from '../sales/sales-channels';
 import { canonicalBankAccount, reconciledBank } from './bank-reconciliation';
+import { bankTextOf, invoiceNumberIn, isCutName } from './bank-text';
 import { bankAllocationTargets } from './bank-allocation-targets';
 import { changePreview } from './bank-change-preview';
 import type { KeepAs, LinkTarget } from './bank-change-preview';
@@ -45,7 +47,7 @@ import { bankAmountsMatch, bankTransactionDay } from '../../shared/bank-transact
 import { bankMarker, lineMarkers, matchOutgoings, unbankedOutgoings, unbankedSinceDay } from './bank-markers';
 import type { MarkerKind, OutgoingRow } from './bank-markers';
 import { mergeChannels } from './channel-choices';
-import { SUPPLIER_COUNTRIES } from './cost-countries';
+import { SUPPLIER_COUNTRIES, countryName } from './cost-countries';
 import type { CountryChoice } from './cost-countries';
 import { newPaymentOf, paymentsBanked } from './cost-payments';
 import { readPayToBank } from './pay-to-bank-preference';
@@ -63,7 +65,7 @@ import type { PeriodId } from './finance-sections';
 import type { FinanceMenu } from './finance-section';
 import { FinanceLocation, NO_ACCOUNT, financeQueryParams, parseFinanceLocation, patchLocation } from './finance-url';
 import { incomingMoneyTotals, invoiceReceivable, paymentLocalDay, receivableTotals, uniqueIncomingPayments } from './incoming-money';
-import { costPartyLookup, partyKey } from './party-suggestions';
+import { costPartyLookup, partyKey, sameLongName } from './party-suggestions';
 import type { PartyCandidate } from './party-suggestions';
 import { containerPayables, daysBetween, payableTotals, payablesFor } from './payables';
 import { containerPaymentTree, type PayeeBranch } from './container-payment-tree';
@@ -99,13 +101,21 @@ const LISTED: Partial<Record<FinanceSource, ListName>> = {
   containers: 'purchaseOrders', countries: 'countries', suppliers: 'suppliers',
 };
 const BANK_ZONE = 'Europe/Brussels';
+/** A card payment's reference ("Betaling met Apple Pay via Mastercard Debit 12-12-2026 …"): the counterparty is the card holder. */
+const CARD_PAYMENT = /\bBetaling(?: met .+?)? via .+? \d{2}-\d{2}-\d{4}/i;
 /** The pause between the files of one package, so each download starts on its own. */
 const DOWNLOAD_GAP_MS = 1200;
 const downloadPause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, DOWNLOAD_GAP_MS));
 const INACTIVE = new Set(['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN']);
 const round2 = (value: number): number => Math.round(value * 100) / 100;
-const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
-export const formatEuro = (value: number): string => euro.format(value);
+/** No answer, or one that says nothing about the booking (the line dropped, the server restarted): it may have been done. */
+export function unanswered(failure: unknown): boolean {
+  const status = failure && typeof failure === 'object' && 'status' in failure ? Number((failure as { status: unknown }).status) : 0;
+  return !(status >= 400 && status < 500) || status === 408;
+}
+
+/** Two decimals, rounded up at the third, as every amount (shared/money.ts). */
+export const formatEuro = (value: number): string => formatEur(value);
 /** A phase-2 control on a server without the 2026-10-16 round (cashRound false), as the Inkoop sheet words it. */
 export const SERVER_PENDING = 'Kan zodra de server bijgewerkt is.';
 const shortDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
@@ -881,6 +891,31 @@ export class FinanceState {
       .map(([, row]) => ({ name: row.name, stored: false, count: row.count, detail: `${row.count} ${row.count === 1 ? 'kost' : 'kosten'}` }));
     return [...stored, ...seen];
   });
+  /**
+   * The Leverancier field of "Factuur boeken" (2026-12-17): the Aan wie names and the goods suppliers of Leveranciers
+   * together; a supplier reads "Leverancier · land" and carries its id (also when an Aan wie has the same name).
+   */
+  readonly invoicePartySuggestions = computed<PartyCandidate[]>(() => {
+    const rows = this.partySuggestions().map((row) => ({ ...row }));
+    for (const supplier of this.suppliers()) {
+      if (supplier.id == null || !supplier.name.trim()) continue;
+      const detail = ['Leverancier', supplier.country ? countryName(supplier.country, this.countryChoices()) : ''].filter(Boolean).join(' · ');
+      const same = rows.find((row) => partyKey(row.name) === partyKey(supplier.name));
+      if (same) Object.assign(same, { supplierId: supplier.id, detail, stored: true });
+      else rows.push({ name: supplier.name, stored: true, count: 0, detail, supplierId: supplier.id });
+    }
+    return rows;
+  });
+
+  /** The supplier of Leveranciers with exactly this name (case and spaces ignored). */
+  supplierNamed(name: string | null | undefined): Supplier | null {
+    const key = partyKey(name);
+    if (!key) return null;
+    const rows = this.suppliers().filter((row) => row.id != null);
+    const near = rows.filter((row) => sameLongName(row.name, name));
+    return rows.find((row) => partyKey(row.name) === key) ?? (near.length === 1 ? near[0] : null);
+  }
+
   /** Per name key: this year's costs (count, total excl. btw) and the last cost date, for the Aan wie list and sheet. */
   readonly partyFigures = computed(() => {
     const year = this.today().slice(0, 4);
@@ -1286,6 +1321,8 @@ export class FinanceState {
   /* ------------------------------------------------------------- costs */
 
   readonly costDraft = signal<CompanyCost | null>(null);
+  /** Counts the openings of the cost popup: each gets a fresh one, so nothing of an earlier invoice stays in it. */
+  readonly costOpening = signal(0);
   /** "Vervalt op" refused after the rest of the cost was saved (§3.13): shown under the field, the sheet stays open. */
   readonly costDueError = signal('');
   /** The existing bank row that opened a new manual cost; never create a second bank movement for it. */
@@ -1293,6 +1330,14 @@ export class FinanceState {
   /** A lost response must resend the exact original operation, including after closing and reopening its form. */
   readonly costBankCreatePending = signal<{ requestId: string; line: BankStatementLine; cost: CompanyCost; files: readonly File[] } | null>(null);
   readonly costBankCreateConflict = signal('');
+  /** A save without an answer may be booked after all: until the costs and the containers were read again, every new booking asks them first. */
+  readonly saveUnsure = signal(false);
+  async recheckBooked(): Promise<boolean> {
+    await this.reload(['costs', 'containers']);
+    const sure = !this.sourceErrors(['costs', 'containers']).length;
+    if (sure) this.saveUnsure.set(false);
+    return sure;
+  }
   /** Files picked before the cost exists (the '+' photo, a drop); they go up after the first save. */
   readonly costFiles = signal<File[]>([]);
   /**
@@ -1300,6 +1345,11 @@ export class FinanceState {
    * a file (owner rule 2026-12-10: no other new cost books without its invoice, or a "Bonnetje zonder factuur" by hand).
    */
   readonly costStatementDocument = signal(false);
+  /**
+   * A container invoice the popup just saved on a transaction that does not simply equal it (2026-12-17): the detail of
+   * that line opens its own linking step with this container's payee chosen, then clears this. Linking stays his click.
+   */
+  readonly containerToLink = signal<{ lineId: number; orderId: number; payee: Payee } | null>(null);
   /** "Zoek in mail" on a cost (2026-12-10): set by MailInvoiceState while the server can search his mail; the cost menu offers it. */
   readonly mailCostSearch = signal<((cost: CompanyCost) => void) | null>(null);
   private duplicating = false;
@@ -1316,6 +1366,7 @@ export class FinanceState {
     this.costFiles.set([...files]);
     this.costSheetFocus.set(options.regime ? 'regime' : null);
     this.costDueError.set('');
+    this.costOpening.update((count) => count + 1);
     this.costDraft.set(cost ? { ...cost } : blankCost(this.today()));
   }
 
@@ -1365,9 +1416,12 @@ export class FinanceState {
       return;
     }
     const day = bankTransactionDay(current), gross = -current.amountEur;
-    const party = (current.counterparty ?? '').trim();
+    /* A card payment names the card holder as counterparty: the merchant is the party (2026-12-17). */
+    const title = bankTextOf(current).title;
+    const party = CARD_PAYMENT.test(current.reference ?? '') || (current.counterparty ?? '').trim() ? (title === 'Banktransactie' || title === 'Kaartbetaling' ? '' : title) : '';
     this.openCost({ ...blankCost(day), date: day, paidOn: day, description: party.slice(0, 300), party: party.slice(0, 200) || null,
-      reference: (current.reference ?? '').slice(0, 100) || null, amountExclEur: gross, amountInclEur: gross,
+      /* The bank text is no invoice number: only one it names ('FACTUUR 3024508'); a statement line keeps its text. */
+      reference: (options.statement ? (current.reference ?? '').slice(0, 100) : invoiceNumberIn(current.reference ?? '')) || null, amountExclEur: gross, amountInclEur: gross,
       vatPct: null, vatRegime: null, vatRegimeConfirmed: false, supplierCountry: null,
       costKind: null, expenseType: null, vatDeductiblePct: null, taxDeductiblePct: null, ...prefill }, files, { regime: !prefill.vatRegime });
     this.costBankTransaction.set(current);
@@ -1384,10 +1438,12 @@ export class FinanceState {
     }
   }
 
-  /** A copy dated today, open, not tied to a recurring definition; its payments stay with the original, its documents come along. */
+  /** A copy dated today, open, not tied to a recurring definition; its payments, due day and payment reference stay with the original, its documents come along. */
   duplicateCost(cost: CompanyCost): void {
-    const { payments: _payments, paidEur: _paid, openEur: _open, cashTotalEur: _cash, bankStatementLineId: _line, ...rest } = cost;
-    this.openCost({ ...rest, id: null, date: this.today(), paidOn: null, recurringCostId: null, createdAt: null });
+    const { payments: _payments, paidEur: _paid, openEur: _open, cashTotalEur: _cash, bankStatementLineId: _line, paymentReference: _reference, ...rest } = cost;
+    this.openCost({ ...rest, id: null, date: this.today(), dueDate: null, paidOn: null, recurringCostId: null, createdAt: null,
+      /* An investment is written off from its own invoice: the start follows the new date. */
+      ...(cost.costKind === 'INVESTMENT' ? { depreciationStart: this.today() } : {}) });
     this.duplicating = true;
     this.costCarriedDocuments.set(cost.id ? this.attachmentsFor(cost.id) : []);
   }
@@ -1398,7 +1454,7 @@ export class FinanceState {
    * without one gets a toast that offers the movement form ('Op de bank
    * noteren'). Since 2026-10-16 the form notes no bank line by itself.
    */
-  async saveCost(draft: CompanyCost, options: { bankTransaction?: BankStatementLine | null } = {}): Promise<CompanyCost | null> {
+  async saveCost(draft: CompanyCost, options: { bankTransaction?: BankStatementLine | null; /** What follows the toast; then no bank movement is offered. */ note?: string | null } = {}): Promise<CompanyCost | null> {
     if (this.saving()) return null;
     if (!draft.id && options.bankTransaction) return this.createCostFromBank(draft, options.bankTransaction);
     const pending = this.bankCostLinkPending();
@@ -1413,7 +1469,10 @@ export class FinanceState {
     }
     this.saving.set(true);
     const before = draft.id ? this.costs().find((row) => row.id === draft.id) : null;
+    /* An answer closes the popup it belongs to, never one he opened meanwhile. */
+    const opening = this.costOpening(), copied = this.costCarriedDocuments();
     try {
+      if (!draft.id) draft = { ...draft, party: await this.mendedParty(draft.party) };
       const body: CompanyCost = { ...draft, ...(options.bankTransaction ? { paidOn: null } : {}), party: draft.party || null, reference: draft.reference || null, notes: draft.notes || null,
         amountInclEur: Number.isFinite(draft.amountInclEur as number) && (draft.amountInclEur as number) !== 0 ? draft.amountInclEur : null };
       this.costDueError.set('');
@@ -1433,8 +1492,8 @@ export class FinanceState {
         }
       }
       const text = this.duplicating && !draft.id ? 'Kost gedupliceerd' : draft.id ? 'Kost bewaard' : 'Kost geboekt';
-      const carried = !draft.id && saved.id ? this.costCarriedDocuments() : [];
-      this.costCarriedDocuments.set([]);
+      const carried = !draft.id && saved.id ? copied : [];
+      if (opening === this.costOpening()) this.costCarriedDocuments.set([]);
       if (carried.length && saved.id) void this.linkCarried(saved.id, carried);
       /* A cost that just became paid can go onto the bank in one more tap, or right away when the form said so. */
       const newlyPaid = !!saved.paidOn && !before?.paidOn && !!saved.id;
@@ -1454,14 +1513,14 @@ export class FinanceState {
           this.paySheet.set({ costs: [saved] });
         }
       } else {
-        this.ui.toast(text, 'ok', newlyPaid ? { label: 'Op de bank noteren', run: () => this.openMovement(this.costMovement(saved)) } : undefined);
+        this.ui.toast(options.note ? `${text}. ${options.note}` : text, 'ok', newlyPaid && !options.note ? { label: 'Op de bank noteren', run: () => this.openMovement(this.costMovement(saved)) } : undefined);
       }
-      this.costDraft.set(null);
-      this.costBankTransaction.set(null);
+      if (opening === this.costOpening()) { this.costDraft.set(null); this.costBankTransaction.set(null); }
       /* The server learned the name; the Aan wie list follows. */
       if (saved.party) void this.reload(['parties']);
       return saved;
     } catch (failure: unknown) {
+      if (!draft.id && unanswered(failure)) this.saveUnsure.set(true);
       this.ui.toast(messageOf(failure, 'Bewaren mislukt'), 'err');
       return null;
     } finally {
@@ -1469,17 +1528,35 @@ export class FinanceState {
     }
   }
 
+  /**
+   * The name a new cost is booked on (2026-12-17): when the list holds it as the bank cut it ('Ea Ncode.Nl'), that entry
+   * takes the whole spelling first, so no second name appears; the server renames its bookings along. Failing that, the
+   * stored name is used.
+   */
+  private async mendedParty(name: string | null): Promise<string | null> {
+    const wanted = name?.trim() ?? '', stored = wanted ? this.costPartyFor(wanted) : null;
+    if (!stored?.id || !isCutName(stored.name, wanted)) return name;
+    try {
+      const saved = await this.finance.updateCostParty(stored.id, { ...stored, name: wanted });
+      this.costParties.update((rows) => rows.map((row) => (row.id === saved.id ? saved : row)));
+      const old = partyKey(stored.name);
+      this.costs.update((rows) => rows.map((row) => (partyKey(row.party) === old ? { ...row, party: saved.name } : row)));
+      return saved.name;
+    } catch { return stored.name; }
+  }
+
   private async createCostFromBank(draft: CompanyCost, line: BankStatementLine): Promise<CompanyCost | null> {
     if (line.amountEur >= 0 || !bankAmountsMatch(-line.amountEur, cashTotalOf(draft))) {
       this.ui.toast('Kies een uitgaande banktransactie die maximaal € 0,02 van het factuurtotaal verschilt.', 'err'); return null;
     }
-    const cost: CompanyCost = { ...draft, id: null, paidOn: null, party: draft.party || null,
+    const pending = this.costBankCreatePending();
+    const cost: CompanyCost = { ...draft, id: null, paidOn: null, party: (pending ? draft.party : await this.mendedParty(draft.party)) || null,
       reference: draft.reference || null, notes: draft.notes || null,
       amountInclEur: Number.isFinite(draft.amountInclEur as number) && draft.amountInclEur !== 0 ? draft.amountInclEur : null };
-    const pending = this.costBankCreatePending();
     if (pending && (pending.line.id !== line.id || JSON.stringify(pending.cost) !== JSON.stringify(cost))) {
       this.ui.toast('De vorige registratie is nog niet bevestigd. Open dezelfde banktransactie opnieuw en bevestig de oorspronkelijke gegevens.', 'err'); return null;
     }
+    const opening = this.costOpening(), copied = this.costCarriedDocuments();
     const operation = pending ?? { requestId: crypto.randomUUID(), line, cost, files: [...this.costFiles()] };
     this.costBankCreatePending.set(operation);
     this.costBankCreateConflict.set('');
@@ -1488,11 +1565,11 @@ export class FinanceState {
       const result = await this.finance.createCostFromBank(line.id, { requestId: operation.requestId, cost: operation.cost });
       this.costs.update(rows => [result.cost, ...rows.filter(row => row.id !== result.cost.id)]);
       this.bankStatements.update(rows => [result.line, ...rows.filter(row => row.id !== result.line.id)]);
-      this.costBankCreatePending.set(null); this.costBankTransaction.set(null); this.costDraft.set(null);
+      this.costBankCreatePending.set(null);
+      /* Only the popup this answer belongs to closes, never one he opened meanwhile. */
+      if (opening === this.costOpening()) { this.costBankTransaction.set(null); this.costDraft.set(null); this.costCarriedDocuments.set([]); }
       this.duplicating = false;
-      const carried = this.costCarriedDocuments();
-      this.costCarriedDocuments.set([]);
-      if (carried.length && result.cost.id) void this.linkCarried(result.cost.id, carried);
+      if (copied.length && result.cost.id) void this.linkCarried(result.cost.id, copied);
       this.ui.toast('Kost bewaard en banktransactie gekoppeld', 'ok');
       void this.refreshBank(); void this.refreshCosts();
       if (result.cost.party) void this.reload(['parties']);
@@ -1501,6 +1578,7 @@ export class FinanceState {
       const status = failure && typeof failure === 'object' && 'status' in failure ? Number(failure.status) : 0;
       // A validation rejection precedes every write; uncertain outcomes keep their immutable retry identity.
       if (status === 400 || status === 422) this.costBankCreatePending.set(null);
+      if (unanswered(failure)) { this.saveUnsure.set(true); void this.recheckBooked(); }
       if (status === 409) this.costBankCreateConflict.set(messageOf(failure, 'Deze banktransactie heeft intussen een andere registratie. Vernieuw de banktransactie om de bestaande koppeling te bekijken.'));
       this.ui.toast(messageOf(failure, 'De registratie kon niet worden bevestigd. Probeer opnieuw; dezelfde kostregistratie wordt hergebruikt.'), 'err');
       return null;
@@ -1586,7 +1664,7 @@ export class FinanceState {
       }
       this.ui.toast(done === 1 ? 'Document bij de kost gezet' : `${done} documenten bij de kost gezet`, 'ok');
     } catch (failure: unknown) {
-      this.ui.toast(`${messageOf(failure, 'Opladen mislukt')}. De kost blijft bewaard; voeg de ontbrekende bestanden opnieuw toe.`, 'err',
+      this.ui.toast(`${messageOf(failure, 'Opladen mislukt').replace(/\.$/, '')}. De kost blijft bewaard; voeg de ontbrekende bestanden opnieuw toe.`, 'err',
         { label: 'Kost bekijken', run: () => this.inspectItem({ kind: 'cost', id: costId }) });
     } finally {
       await this.reloadAttachments();
@@ -1893,7 +1971,9 @@ export class FinanceState {
 
   setCategory(costs: readonly CompanyCost[], code: string): Promise<void> {
     return this.runBulk(costs.filter((cost) => !!cost.id && !cost.ticaSettlementId), async (cost) => {
-      this.replaceCost(await this.finance.updateCost(cost.id!, { ...cost, category: code }));
+      /* Goederen is goods for the return; leaving it, the kind does not stick to the next category. An investment stays one. */
+      const costKind = cost.costKind === 'INVESTMENT' ? cost.costKind : code === 'GOEDEREN' ? 'GOODS' as const : cost.category === 'GOEDEREN' ? null : cost.costKind;
+      this.replaceCost(await this.finance.updateCost(cost.id!, { ...cost, category: code, costKind }));
     }, (count) => `${count} ${count === 1 ? 'kost' : 'kosten'} naar ${categoryLabel(code)}`);
   }
 

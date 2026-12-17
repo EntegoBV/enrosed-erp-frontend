@@ -54,19 +54,19 @@ import { applyCostsButton, applyCostsRequest, newerNotice, withOverwrite, type A
                 · <span class="ac-row__left">nog {{ left }} op voorraad</span>}</small>
               @if (row.state === 'skipped') {
                 <p class="ac-row__skip">
-                  niets ontvangen · blijft {{ row.currentEur !== null ? (row.currentEur | eur: 4) : 'zonder kostprijs' }}
+                  niets ontvangen · blijft {{ row.currentEur !== null ? (row.currentEur | eur) : 'zonder kostprijs' }}
                 </p>
               } @else {
                 <div class="ac-row__figures">
                   <div class="ac-fig">
                     <small>Nu</small>
-                    <b>{{ row.currentEur !== null ? (row.currentEur | eur: 4) : '—' }}</b>
+                    <b>{{ row.currentEur !== null ? (row.currentEur | eur) : '—' }}</b>
                     <span>{{ row.state === 'unknown' ? 'niet geladen' : (row.currentSource ?? 'nog geen kostprijs') }}@if (row.newer) {<span class="ac-fig__newer"> · nieuwer</span>}</span>
                   </div>
                   <div class="ac-fig ac-fig--new">
                     <small>Nieuw</small>
-                    <b>{{ row.newEur | eur: 4 }}</b>
-                    @if (row.other; as other) { <span>{{ other.sign }} {{ other.price | eur: 4 }} {{ other.per }}</span> }
+                    <b>{{ row.newEur | eur }}</b>
+                    @if (row.other; as other) { <span>{{ other.sign }} {{ other.price | eur }} {{ other.per }}</span> }
                   </div>
                   <div class="ac-fig ac-fig--delta" [attr.data-state]="row.keepsCard ? 'kept' : row.state">
                     <small>Verschil</small>
@@ -79,7 +79,7 @@ import { applyCostsButton, applyCostsRequest, newerNotice, withOverwrite, type A
                       @case ('unchanged') { <b>=</b><span>geen wijziging</span> }
                       @case ('same') { <b>=</b><span>zelfde kostprijs · nieuwe bron</span> }
                       @default {
-                        <b>{{ row.state === 'up' ? '▲' : '▼' }} {{ absEur(row.deltaEur) | eur: 4 }}</b>
+                        <b>{{ row.state === 'up' ? '▲' : '▼' }} {{ absEur(row.deltaEur) | eur }}</b>
                         @if (row.deltaPct !== null) { <span>{{ signedPct(row.deltaPct) }}</span> }
                       }
                     }

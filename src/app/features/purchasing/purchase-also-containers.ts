@@ -1,6 +1,7 @@
 import type { Currency, Payee, PurchaseOrderView, PurchasePaymentRow, PurchasePaymentWrite } from '../../core/api/models';
 import type { ContainerPayable, TermDue } from '../finance/payables';
 import type { TermStanding } from './purchase-payment-links';
+import { formatEur } from '../../shared/money';
 
 /*
  * "Deze transactie dekt ook andere containers" (owner addition 2026-10-15):
@@ -53,7 +54,7 @@ export interface AlsoContainerPart {
 
 const cents = (value: number): number => Math.round(value * 100);
 const amountText = (value: number): string => value.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 /** The payee as a term label when it has no terms (the server's stream). */
 const PAYEE_WORD: Record<Payee, string> = { SUPPLIER: 'Leverancier', LOGISTICS: 'Douane & transport', SEPARATE: 'Inspectie & andere kosten', OTHER: 'Bijkomende kosten' };
 const sameWords = (left: string | null | undefined, right: string | null | undefined): boolean =>

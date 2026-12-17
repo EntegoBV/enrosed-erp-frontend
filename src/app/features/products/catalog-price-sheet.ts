@@ -26,6 +26,7 @@ import {
 } from './catalog-product-selection-state';
 import { cataloguePhoto } from './catalog-studio';
 import { productSalesUnit } from './product-sales-unit';
+import { formatEur } from '../../shared/money';
 
 interface PriceRow {
   id: number;
@@ -438,7 +439,7 @@ interface PriceMenu {
                       <span class="cps-row__request" [attr.title]="group.unprintable ? unprintableTitle : null">Op aanvraag</span>
                     } @else {
                       @if (!group.bare) { <i aria-hidden="true">€</i> }
-                      <input class="input" appDecimal [placeholder]="group.placeholder" [attr.aria-label]="fieldWord() + ' voor ' + group.label"
+                      <input class="input" appDecimal cents roundUp [placeholder]="group.placeholder" [attr.aria-label]="fieldWord() + ' voor ' + group.label"
                              [ngModel]="group.value" (ngModelChange)="setGroupPrice(group, $event)" />
                     }
                   </span>
@@ -485,7 +486,7 @@ interface PriceMenu {
                       <span class="cps-row__request" [attr.title]="group.unprintable ? unprintableTitle : null">Op aanvraag</span>
                     } @else {
                       @if (!group.bare) { <i aria-hidden="true">€</i> }
-                      <input class="input" appDecimal [placeholder]="group.placeholder"
+                      <input class="input" appDecimal cents roundUp [placeholder]="group.placeholder"
                              [attr.aria-label]="fieldWord() + ' voor alle ' + group.count + ', ' + group.label"
                              [ngModel]="group.value" (ngModelChange)="setGroupPrice(group, $event)" />
                     }
@@ -538,7 +539,7 @@ interface PriceMenu {
                   <span class="cps-row__request" [attr.title]="row.unprintable ? unprintableTitle : null">Op aanvraag</span>
                 } @else {
                   @if (row.standard.eur !== null || row.price?.priceEur != null) { <i aria-hidden="true">€</i> }
-                  <input class="input" appDecimal [placeholder]="placeholder(row.standard)" [attr.aria-label]="fieldWord() + ', ' + row.label"
+                  <input class="input" appDecimal cents roundUp [placeholder]="placeholder(row.standard)" [attr.aria-label]="fieldWord() + ', ' + row.label"
                          [ngModel]="row.price?.priceEur ?? null" (ngModelChange)="setPrice(row.product, $event)" />
                 }
               </span>
@@ -1072,7 +1073,7 @@ export class CatalogPriceSheet implements OnInit {
   }
 
   ownTitle(own: CustomerPrice): string {
-    const amount = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(own.priceExclVat);
+    const amount = formatEur(own.priceExclVat);
     if (own.status === 'EXPIRED' && own.validUntil) return `Klantprijs ${amount}, verlopen op ${own.validUntil.split('-').reverse().join('/')}`;
     if (own.status === 'BASIS_CHANGED') return `Klantprijs ${amount}, gezet toen het product anders verkocht werd`;
     return `Klantprijs ${amount}`;
@@ -1108,7 +1109,7 @@ export class CatalogPriceSheet implements OnInit {
     this.draft.set(new Map());
   }
 
-  /** Every price on screen that has one, from what it would print without a change (never compounding): whole cents, half up. */
+  /** Every price on screen that has one, from what it would print without a change (never compounding): whole cents, rounded up. */
   applyPercent(): void {
     const typed = this.percent();
     if (typed === null) return;

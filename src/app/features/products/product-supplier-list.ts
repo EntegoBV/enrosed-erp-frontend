@@ -1,11 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type { Supplier } from '../../core/api/models';
 import type { ProductSupplierChange, ProductSupplierRow } from '../../core/api/product-supplier-models';
+import { formatAmount, formatEur, formatMoney } from '../../shared/money';
 import { ProductSupplierSheet } from './product-supplier-sheet';
 import { sortSupplierRows, supplierRowHistory, supplierRowMeta } from './product-suppliers';
 
-const EUR = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const AMOUNT = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 /**
  * The editor's Inkoop list of a product's suppliers (several suppliers,
@@ -131,13 +130,12 @@ export class ProductSupplierList {
   price(row: ProductSupplierRow): string {
     if (row.exwPrice == null) return '—';
     const currency = row.exwCurrency ?? row.supplierCurrency ?? 'USD';
-    const amount = new Intl.NumberFormat('nl-BE', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 3 })
-      .format(row.exwPrice);
-    return row.extraUnitCost != null && row.extraUnitCost > 0 ? `${amount} + ${AMOUNT.format(row.extraUnitCost)}` : amount;
+    const amount = formatMoney(row.exwPrice, currency);
+    return row.extraUnitCost != null && row.extraUnitCost > 0 ? `${amount} + ${formatAmount(row.extraUnitCost)}` : amount;
   }
 
   /** Line 2: Versie · ref · MOQ · days, then the last container and cost. */
   sub(row: ProductSupplierRow): string {
-    return [supplierRowMeta(row), supplierRowHistory(row, (n) => EUR.format(n))].filter(Boolean).join(' · ');
+    return [supplierRowMeta(row), supplierRowHistory(row, (n) => formatEur(n))].filter(Boolean).join(' · ');
   }
 }

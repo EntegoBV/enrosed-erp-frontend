@@ -23,7 +23,7 @@ import { PartnerSalesApi, isMissingEndpoint, type PartnerSalesAnalytics } from '
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { Icon } from '../../shared/icon';
 import { PageHeader } from '../../shared/page-header';
-import { EurPipe, NumPipe, PctPipe } from '../../shared/pipes';
+import { EurPipe, NumPipe, PctPipe, centUp, formatEur } from '../../shared/pipes';
 import { Ui } from '../../shared/ui';
 import {
   inventoryAnalysis, lastSoldOn, missingCostRows, openPipelineQuotes, partnerFinancingAnalysis, receivedContainerRows, resultAnalysis, resultCostRows, salesAnalysis,
@@ -368,7 +368,7 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
             <div body class="an-sheet-body">
               <p class="ios-caption an-value-sheet__what">{{ productLabel(row) }} · {{ containerOf(row.orderId, row.orderNumber, row.orderAlias) }}</p>
               <div class="ios-group"><label class="ios-cell an-value-cell"><span class="ios-cell__body"><span class="ios-cell__title">Waarde per stuk</span></span>
-                <span class="an-money an-money--ios"><span aria-hidden="true">€</span><input type="text" inputmode="decimal" autocomplete="off" [value]="draftValue(row)" [disabled]="savingValue() === valueKey(row)"
+                <span class="an-money an-money--ios"><span aria-hidden="true">€</span><input type="text" inputmode="decimal" autocomplete="off" [value]="shownValue(row)" (focus)="valueFocus.set(valueKey(row))" (blur)="valueFocus.set(null)" [disabled]="savingValue() === valueKey(row)"
                   (input)="setDraftValue(row, $any($event.target).value)" (keydown.enter)="saveValue(row)" /></span></label></div>
               <p class="ios-section__foot" [class.is-warn]="row.receiptUnitValueEur === null">{{ valueHint(row) }}</p>
             </div>
@@ -1226,7 +1226,7 @@ const SALES_PERIOD_NOTE = 'Geldt voor Verkoop en Resultaat. Facturen tellen op h
                             <div class="an-money">
                               <span aria-hidden="true">€</span>
                               <input [id]="valueInputId(row)" type="text" inputmode="decimal" autocomplete="off" [disabled]="row.lineId === null || savingValue() === valueKey(row)"
-                                     [value]="draftValue(row)" (input)="setDraftValue(row, $any($event.target).value)" (keydown.enter)="saveValue(row)" />
+                                     [value]="shownValue(row)" (focus)="valueFocus.set(valueKey(row))" (blur)="valueFocus.set(null)" (input)="setDraftValue(row, $any($event.target).value)" (keydown.enter)="saveValue(row)" />
                               <button class="wk-btn wk-btn--sm" type="button" [attr.aria-label]="'Bewaar waarde per stuk voor ' + productLabel(row)"
                                       [disabled]="!canSaveValue(row)" (click)="saveValue(row)">{{ savingValue() === valueKey(row) ? '…' : 'Bewaren' }}</button>
                             </div>
@@ -2682,9 +2682,9 @@ export class AnalysesPage {
     return product.colour ? `${product.name} · ${product.colour}` : product.name;
   }
 
-  /** "€ 1,26": a stored value per piece (up to four decimals). */
+  /** "€ 1,26": a stored value per piece, two decimals rounded up (1,2534 reads € 1,26). */
   unitValue(value: number): string {
-    return `€ ${value.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+    return formatEur(value);
   }
 
   /** Critique B3: the stored value counts in the impact; empty means unknown, never the cost price. */
@@ -2727,6 +2727,15 @@ export class AnalysesPage {
   valueInputId(row: ReceiptVarianceRow): string { return `receipt-value-${row.orderId}-${row.lineId ?? row.productId}`; }
   draftValue(row: ReceiptVarianceRow): string {
     return this.valueDrafts()[this.valueKey(row)] ?? formatValue(row.receiptUnitValueEur);
+  }
+
+  /** The field shows two decimals, rounded up, and the exact stored value while it is edited; nothing changes unless he types. */
+  readonly valueFocus = signal<string | null>(null);
+  shownValue(row: ReceiptVarianceRow): string {
+    const draft = this.draftValue(row);
+    const value = parseValue(draft);
+    if (this.valueFocus() === this.valueKey(row) || value === null || !Number.isFinite(value)) return draft;
+    return centUp(value).toFixed(2).replace('.', ',');
   }
 
   setDraftValue(row: ReceiptVarianceRow, value: string | number | null): void {

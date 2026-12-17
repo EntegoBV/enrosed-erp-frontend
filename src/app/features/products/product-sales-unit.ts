@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import type { OrderStep, Product, UnitName } from '../../core/api/models';
+import { centUp, formatEur } from '../../shared/money';
 
 type ProductWithPackaging = Pick<Product, 'packaging'> | null | undefined;
 
@@ -73,7 +74,7 @@ export interface OtherBasisPrice {
   unit: string;
   /** "per display van 12" for a price per piece, "per roos" for a price per display. */
   per: string;
-  /** The whole line: "= € 35,40 per display van 12", "≈ € 4,16 per roos". */
+  /** The whole line: "= € 35,40 per display van 12", "≈ € 4,17 per roos". */
   text: string;
 }
 
@@ -82,7 +83,7 @@ export interface OtherBasisPrice {
  * price is for (productSalesUnit().singular: "per diamant", "per display"),
  * and the other side of a display goes on the line below it. A price per
  * diamant in a display of 12 gives "= € 35,40 per display van 12"; a price
- * per display of 12 roses gives "≈ € 4,16 per roos". Null without a display
+ * per display of 12 roses gives "≈ € 4,17 per roos". Null without a display
  * of two or more pieces, or without a price. Same discount basis as the
  * price handed in; never converts anything that is stored.
  */
@@ -90,10 +91,11 @@ export function otherBasisPrice(product: ProductWithPackaging, unitPrice: number
   const unit = productSalesUnit(product);
   const pieces = unit.piecesPerDisplay;
   if (!pieces || unitPrice == null || !Number.isFinite(unitPrice) || unitPrice <= 0) return null;
-  const price = unit.isDisplay ? unitPrice / pieces : unitPrice * pieces;
-  /* 31,60 over 8 bowls is exactly 3,95; 49,95 over 12 roses is not. */
-  const cents = price * 100;
+  const exact = unit.isDisplay ? unitPrice / pieces : unitPrice * pieces;
+  /* 31,60 over 8 bowls is exactly 3,95; 49,95 over 12 roses is not, and reads rounded up: ≈ € 4,17. */
+  const cents = exact * 100;
   const sign = Math.abs(cents - Math.round(cents)) < 1e-6 ? '=' : '≈';
+  const price = centUp(exact);
   const word = unit.isDisplay ? unit.piece.one : 'display';
   const per = unit.isDisplay ? unit.piece.per : `per display van ${pieces.toLocaleString('nl-BE')}`;
   return { sign, price, unit: word, per, text: `${sign} ${euro(price)} ${per}` };
@@ -101,7 +103,7 @@ export function otherBasisPrice(product: ProductWithPackaging, unitPrice: number
 
 /** "€ 35,40", as the eur pipe writes it. */
 function euro(value: number): string {
-  return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  return formatEur(value);
 }
 
 export function salesQuantityDetail(product: ProductWithPackaging, quantity: number): string | null {
@@ -310,15 +312,15 @@ export function priceBasisChange(saved: ProductWithPackaging, draft: ProductWith
   };
 }
 
-/** The saved price on the new basis, to the cent: × pieces to a display, ÷ pieces to one piece. */
+/** The saved price on the new basis, rounded up to the cent: × pieces to a display, ÷ pieces to one piece. */
 export function convertedPrice(savedPrice: number | null | undefined, change: PriceBasisChange | null): number | null {
   if (!change?.pieces || savedPrice == null || !Number.isFinite(savedPrice) || savedPrice <= 0) return null;
   const value = change.to === 'DISPLAY' ? savedPrice * change.pieces : savedPrice / change.pieces;
-  return Math.round(value * 100) / 100;
+  return centUp(value);
 }
 
 /**
- * The convert button: "Prijs × 12 = € 35,40 invullen", or "Prijs ÷ 12 ≈ € 4,16
+ * The convert button: "Prijs × 12 = € 35,40 invullen", or "Prijs ÷ 12 ≈ € 4,17
  * invullen" when the price does not split to the cent (49,95 ÷ 12 = 4,1625),
  * the same "≈" as the figures around it. Empty when there is nothing to convert.
  */

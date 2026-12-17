@@ -285,7 +285,7 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
                 <button class="fin-txrow__open" type="button" (click)="state.openLine(line.id)" [attr.aria-label]="lineTitle(line) + ', ' + (c.suggested ? 'suggestie' : 'te koppelen') + ': openen'">
                   <span class="fin-txrow__title">{{ lineTitle(line) }}</span>
                   <span class="fin-txrow__amount" [class.wk-amount--in]="line.amountEur > 0">{{ line.amountEur > 0 ? '+' : '−' }} {{ abs(line.amountEur) | eur }}</span>
-                  <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + (c.suggested ? 'is-sug' : 'is-open')">{{ c.suggested ? 'Suggestie' : 'Te koppelen' }}</b> · {{ c.target }}</span>
+                  <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + (c.suggested ? 'is-sug' : 'is-open')">{{ c.suggested ? 'Suggestie' : 'Te koppelen' }}</b> · @if (!c.suggested && mail?.lineMatch(line)) {<b class="fin-cockpit__mail">Factuur in je mail</b>} @else { <span>{{ c.target }}</span> }</span>
                 </button>
                 @if (c.label !== 'Bekijk') {
                   <button class="ios-capsule ios-capsule--sm ios-capsule--accent" type="button" [disabled]="state.linking() !== null" (click)="runCapsule(line)">{{ c.label }}</button>
@@ -325,6 +325,7 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
     }
   `,
   styles: `
+    .fin-cockpit__mail { color: var(--ai-ink); font-weight: 650; }
     .fin-attention__mail { position: relative; z-index: 1; justify-self: start; margin-top: 2px; pointer-events: auto; font-size: 12px; }
   `,
 })

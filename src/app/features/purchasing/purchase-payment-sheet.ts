@@ -33,6 +33,7 @@ import {
 } from './purchase-also-containers';
 import { applyShare, shareStatus, type ShareMode } from './purchase-payment-share';
 import { containerName, containerNumberHint } from './container-name';
+import { formatMoney } from '../../shared/money';
 
 /** The editor's payment draft, as the sheet edits it. */
 export interface PurchasePaymentDraft {
@@ -878,7 +879,7 @@ export class PurchasePaymentSheet {
   });
   readonly partsSummary = computed(() => {
     const pay = this.draft();
-    const money = (value: number) => value.toLocaleString('nl-BE', { style: 'currency', currency: pay.currency });
+    const money = (value: number) => formatMoney(value, pay.currency);
     const parts = [...(pay.freightAmount ? ['Zeevracht ' + money(pay.freightAmount)] : []), ...(pay.separateAmount ? ['Inspectie ' + money(pay.separateAmount)] : [])];
     return parts.length ? parts.join(' · ') : 'Alleen goederen';
   });
@@ -1136,7 +1137,7 @@ export class PurchasePaymentSheet {
   });
   readonly splitSummary = computed(() => {
     const pay = this.draft();
-    return (pay.inspectionSplit ?? 0).toLocaleString('nl-BE', { style: 'currency', currency: pay.currency }) + ' inspectie';
+    return formatMoney(pay.inspectionSplit ?? 0, pay.currency) + ' inspectie';
   });
   inspectionInput(raw: string): void {
     this.patch.emit({ inspectionSplitInput: raw, inspectionSplit: parsePurchasePaymentAmount(raw) });
@@ -1340,7 +1341,7 @@ export class PurchasePaymentSheet {
   /** '€ 3.070,20', or a USD/CNY payment with its euro: 'US$ 4.000,00 (€ 3.680,00)'. */
   private bookedText(amount: number | null, currency: Currency, amountEur: number): string {
     return currency === 'EUR' || amount === null ? formatEur(amountEur)
-      : `${amount.toLocaleString('nl-BE', { style: 'currency', currency })} (${formatEur(amountEur)})`;
+      : `${formatMoney(amount, currency)} (${formatEur(amountEur)})`;
   }
 
   /* ---- 'Verdelen over containers': a saved payment's larger transaction shared with other containers (Emre, 2026-10-16) */

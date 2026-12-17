@@ -1,3 +1,4 @@
+import { formatAmount } from '../../shared/money';
 import { euroText, priceBasisChange, productSalesUnit } from './product-sales-unit';
 import type {
   Product,
@@ -117,6 +118,8 @@ export function productFamilySharedFieldValue(
   const number = (value: number | null | undefined, digits = 2) => value == null
     ? '—'
     : value.toLocaleString('nl-BE', { maximumFractionDigits: digits });
+  /* Money reads with two decimals, rounded up; sizes, kilos and the markup % keep number(). */
+  const money = (value: number | null | undefined) => value == null ? '—' : formatAmount(value);
   const dimensions = (value: Product['dimensions']) => {
     const size = [value.lengthCm, value.widthCm, value.heightCm]
       .map((part) => number(part)).join(' × ');
@@ -160,14 +163,14 @@ export function productFamilySharedFieldValue(
       return `${size} cm · ${box.piecesPerCarton ?? '—'} ${productSalesUnit(product).plural} · ${number(box.weightKg, 3)} kg${gp20.value !== null ? ` · ${number(gp20.value, 0)}/20ft GP${isAutoGpCapacity(gp20) ? ' (Auto)' : ''}` : ''}${hc ? ` · ${number(hc, 0)}/40' HC` : ''}`;
     }
     case 'PURCHASE_PRICE':
-      return `${product.exwCurrency} ${number(product.exwPrice)} · extra ${number(product.extraUnitCost)}`;
+      return `${product.exwCurrency} ${money(product.exwPrice)} · extra ${money(product.extraUnitCost)}`;
     case 'SUPPLIER_NOTE': {
       const text = product.supplierNote?.trim() || 'Niet ingevuld';
       return text.length > 105 ? `${text.slice(0, 102)}…` : text;
     }
     case 'SALES_PRICE':
       return (product.fixedSalesPriceEur ?? 0) > 0
-        ? `Vast € ${number(product.fixedSalesPriceEur)}`
+        ? `Vast € ${money(product.fixedSalesPriceEur)}`
         : `Opslag ${number(product.markupPct)}%`;
     case 'HS_CODE': return product.hsCode?.trim() || 'Niet ingevuld';
   }

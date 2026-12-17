@@ -92,7 +92,7 @@ interface Question {
               <h4 class="inv-final__sub">Partijen ({{ changes.lots.length }})</h4>
               @for (row of changes.lots; track row.purchaseOrderId + ':' + row.productId) {
                 <p class="inv-final__change"><strong>{{ row.displayName }} · {{ row.productName }}</strong>
-                  <span>Waarde per stuk {{ money(row.unitValueBeforeEur, 4) }} → {{ money(row.unitValueAfterEur, 4) }}</span></p>
+                  <span>Waarde per stuk {{ money(row.unitValueBeforeEur) }} → {{ money(row.unitValueAfterEur) }}</span></p>
               }
             }
             @if (changes.movements.length) {
@@ -215,8 +215,8 @@ export class ClosingStepFinalize {
     return value === null ? '—' : value.toLocaleString('nl-BE');
   }
 
-  money(value: number | null, decimals = 2): string {
-    return value === null ? '—' : this.eur.transform(value, decimals);
+  money(value: number | null): string {
+    return value === null ? '—' : this.eur.transform(value);
   }
 
   /** What a movement did to the closing quantity in one version; null = it was not listed there. */
@@ -226,7 +226,7 @@ export class ClosingStepFinalize {
   }
 
   layerText(quantity: number | null, unitValueEur: number | null): string {
-    return quantity === null ? 'niet gebruikt' : `${quantity.toLocaleString('nl-BE')} x ${this.money(unitValueEur, 4)}`;
+    return quantity === null ? 'niet gebruikt' : `${quantity.toLocaleString('nl-BE')} x ${this.money(unitValueEur)}`;
   }
 
   /** The box follows the saved decision, not the click. */

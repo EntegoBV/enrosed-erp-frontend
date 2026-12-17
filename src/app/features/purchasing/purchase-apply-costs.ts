@@ -3,6 +3,7 @@ import { containerName } from './container-name';
 import { stripColour, variantOf } from './purchase-desk-format';
 import { isNewerSource } from './purchase-phone-model';
 import type { LandedCostLine, Product, PurchaseOrder } from '../../core/api/models';
+import { centUp, costPlusMarkup, formatEur, sameCents, shownDifference } from '../../shared/money';
 
 /*
  * What "Kostprijzen toepassen" will do, product by product, before it is
@@ -92,17 +93,12 @@ export interface ApplyCostsPlan {
   kept: number;
 }
 
-const cents4 = (value: number): number => Math.round(value * 10000);
-/** Whole cents, half away from zero, after a 4-decimal step so 1,005 does not slip to 1,00. */
-const cents = (value: number): number => Math.sign(value) * Math.round(Math.abs(Math.round(value * 10000) / 100));
-const round4 = (value: number): number => cents4(value) / 10000;
-
 /**
  * The catalogue price of a cost as Product.calculateSalesPriceEur makes it: cost + markup %,
- * half-up to the cent; a missing markup adds nothing. toFixed keeps 1038,4999… from rounding down.
+ * rounded UP to the cent (owner, 2026-12-17); a missing markup adds nothing.
  */
 export function catalogueAt(costEur: number, markupPct: number | null | undefined): number {
-  return Math.round(Number((costEur * (100 + (markupPct ?? 0))).toFixed(6))) / 100;
+  return costPlusMarkup(costEur, markupPct);
 }
 
 /** A positive fixed sales price wins over cost + markup: the catalogue price then ignores the cost. */
@@ -149,13 +145,13 @@ export function applyCostRow(order: OrderNaming, line: LandedCostLine, product: 
   else if (!product) state = 'unknown';
   else if (currentEur == null) state = 'new';
   else {
-    deltaEur = round4(newEur - currentEur);
-    if (cents4(newEur) === cents4(currentEur)) {
-      deltaEur = 0;
+    /* The difference of the two prices as they read (two decimals, rounded up): 3,43 next to 3,43 is the same. */
+    deltaEur = shownDifference(newEur, currentEur);
+    if (deltaEur === 0) {
       deltaPct = 0;
       state = fromHere ? 'unchanged' : 'same';
     } else {
-      deltaPct = currentEur > 0 ? Math.round((newEur - currentEur) / currentEur * 1000) / 10 : null;
+      deltaPct = currentEur > 0 ? Math.round(deltaEur / centUp(currentEur) * 1000) / 10 : null;
       state = deltaEur > 0 ? 'up' : 'down';
     }
   }
@@ -204,20 +200,17 @@ export function costsStale(orderNumber: string, lines: readonly LandedCostLine[]
     const current = product?.landedCostEur;
     if (!product || current == null || line.quantity <= 0 || product.landedCostSource !== orderNumber) continue;
     /* The product page's rule: stale when the two figures differ in cents, so both screens agree. */
-    if (cents(line.landedUnitEur) === cents(current)) continue;
+    if (sameCents(line.landedUnitEur, current)) continue;
     productIds.push(line.productId);
-    const change = round4(line.landedUnitEur - current);
+    const change = shownDifference(line.landedUnitEur, current);
     if (Math.abs(change) > Math.abs(largestEur)) largestEur = change;
   }
   return { count: productIds.length, productIds, largestEur };
 }
 
-/** "▲ € 2,07"; a change under a cent keeps its 4 decimals, so it never reads as € 0,00. */
+/** "▲ € 2,07": the difference of the two prices as they read, so never under a cent. */
 function signedChange(eur: number): string {
-  const digits = Math.abs(eur) < 0.01 ? 4 : 2;
-  const amount = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits })
-    .format(Math.abs(eur));
-  return `${eur > 0 ? '▲' : '▼'} ${amount}`;
+  return `${eur > 0 ? '▲' : '▼'} ${formatEur(Math.abs(eur))}`;
 }
 
 /**

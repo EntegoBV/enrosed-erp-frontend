@@ -1,4 +1,5 @@
 import type { InboxAttachment, InboxMoment, InboxParty, InboxPartyType } from '../../core/api/inbox-api';
+import { formatEur } from '../../shared/money';
 
 /*
  * The words, tones and small sums of the Inbox. Pure and import-free (types aside), so every Inbox screen, the
@@ -379,7 +380,7 @@ export function momentTone(moment: InboxMoment): 'warm' | 'accent' | 'good' | 'b
   }
 }
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 
 /** "€ 4.505,69". */
 export function euroWords(amount: number | null | undefined): string {

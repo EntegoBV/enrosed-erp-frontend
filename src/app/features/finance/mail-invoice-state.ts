@@ -1,14 +1,14 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import { messageOf, readableFailure } from '../../core/api/errors';
-import type { InvoiceReading } from '../../core/api/invoice-reading-api';
 import { MailInvoicesApi } from '../../core/api/mail-invoices-api';
-import type { MailInvoiceFile, MailInvoiceHit } from '../../core/api/mail-invoices-api';
+import type { MailInvoiceFile, MailInvoiceHit, MailInvoiceLine, MailInvoiceQuery } from '../../core/api/mail-invoices-api';
 import type { CompanyCost } from '../../core/api/models';
+import { Ui } from '../../shared/ui';
 import { BankAssistState } from './bank-assist-state';
 import { partyMatches } from './bank-match';
 import { allocatedLine, feeLike } from './bank-suggestions';
-import { bankTextOf } from './bank-text';
+import { bankTextOf, repairName } from './bank-text';
 import { DOCUMENT_WINDOW_DAYS } from './finance-attention';
 import { cashTotalOf } from './finance-metrics';
 import { FinanceState } from './finance-state';
@@ -22,6 +22,8 @@ const FILES_KEPT = 8;
 /** "Facturen zoeken in mail": at most this many rows, newest first, one search after another. */
 const BATCH_MAX = 25;
 const LINE_WINDOW_DAYS = 120;
+/** POST /match takes at most this many transactions. */
+const MATCH_MAX = 150;
 const SEARCH_FAILED = 'De mail kon niet doorzocht worden.';
 const FILE_FAILED = 'De bijlage kon niet opgehaald worden.';
 /** Legal forms a bank or a mail adds or drops. */
@@ -35,7 +37,6 @@ const GENERIC = new Set(['kaartbetaling', 'banktransactie', 'betaling', 'oversch
 const CARD_LINE = /\bBetaling(?: met .+?)? via .+? \d{2}-\d{2}-\d{4}/i;
 const SENT_DAY = new Intl.DateTimeFormat('nl-BE', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Brussels' });
 const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
-const cents = (value: number): number => Math.round(value * 100);
 const statusOf = (failure: unknown): number => (failure && typeof failure === 'object' && 'status' in failure ? Number((failure as { status: unknown }).status) : 0);
 const addDays = (day: string, count: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
@@ -45,7 +46,8 @@ const phraseKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\
  * The words a mail search takes (pure): each source cleaned to letters, digits, space and .&'- (what the server keeps),
  * without numbers, legal forms or the bank's own words: the first two words of each, and the first word alone when it is
  * a name of five letters or more; no doubles; plus the
- * first name glued ("Q-Park" → "qpark", as sender addresses write it). At most four.
+ * first name glued ("Q-Park" → "qpark", as sender addresses write it). At most four. Each source is repaired first
+ * (bank-text repairName: 'Ea Ncode .nl' -> 'Eancode.nl'). The words an older server searches on; a newer one takes the raw names.
  */
 export function mailWords(sources: readonly (string | null | undefined)[]): string[] {
   const words: string[] = [];
@@ -58,7 +60,7 @@ export function mailWords(sources: readonly (string | null | undefined)[]): stri
   };
   let firstName: string[] | null = null;
   for (const source of sources) {
-    const all = (source ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .&'-]/gu, ' ').split(/\s+/)
+    const all = repairName(source ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .&'-]/gu, ' ').split(/\s+/)
       .map((token) => token.replace(/^[.&'-]+|[.&'-]+$/g, ''))
       .filter((token) => !!token && /\p{L}/u.test(token) && !/\d/.test(token) && !/^x{2,}$/i.test(token)
         && !LEGAL.has(token.toLowerCase().replace(/\./g, '')) && !GENERIC.has(token.toLowerCase()));
@@ -73,7 +75,8 @@ export function mailWords(sources: readonly (string | null | undefined)[]): stri
     if (tokens.length >= 2 && tokens[0].replace(/[^\p{L}]/gu, '').length >= 5) push(tokens[0].slice(0, 40));
     /* The whole first name glued, as a sender's address writes it ("Royal Flora Holland" → royalfloraholland, "Q Park" → qpark). */
     if (isFirst) {
-      const glued = tokens.join('').toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
+      /* A domain glues without its suffix: 'Eancode.nl' -> eancode (never 'eancodenl', a word no mail holds). */
+      const glued = tokens.join('').replace(/\.[\p{L}]{2,8}$/u, '').toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
       if (glued.length >= 4 && glued.length <= 40 && !words.some((word) => word.toLowerCase() === glued)) push(glued);
     }
   }
@@ -91,14 +94,19 @@ export interface MailSearchEntry {
   error: string | null;
   limited: boolean;
   ticket: number;
+  /** What was asked (null: the old way, by words); "Verder zoeken in Gmail" asks it again with deep. */
+  query: MailInvoiceQuery | null;
+  /** What the server says it looked for, else the words: "gezocht op …". */
+  searchedFor: string[];
+  /** Gmail itself was searched (an older server always does). */
+  deep: boolean;
 }
 
 /** One attachment fetched (and maybe read) this visit. */
 export interface MailFileEntry {
-  status: 'loading' | 'reading' | 'read' | 'failed' | 'ready';
+  status: 'loading' | 'failed' | 'ready';
   file: File | null;
-  reading: InvoiceReading | null;
-  /** A failed download or reading, in Dutch. */
+  /** A failed download, in Dutch. */
   error: string | null;
 }
 
@@ -120,6 +128,7 @@ export interface MailBatchRow {
   sub: string;
   words: string[];
   day: string;
+  query: MailInvoiceQuery;
   status: 'wait' | 'searching' | 'found' | 'none' | 'failed' | 'busy' | 'done';
   hit: MailInvoiceHit | null;
   file: MailInvoiceFile | null;
@@ -127,11 +136,11 @@ export interface MailBatchRow {
 }
 
 /**
- * Factuur zoeken in je mail (2026-12-10), provided by CostsPage beside FinanceState: whether he sees a connected Gmail
- * mailbox, the plain Gmail search per transaction or cost (no AI), the found attachments fetched on demand, and
- * "Facturen zoeken in mail" for many. Only the best likely invoice of the transaction he is looking at is read by
- * itself (one file); any other file is read on his click. A found file goes exactly where a dropped one goes
- * (InvoiceReadingState.readForLine, or attach on a cost). Nothing here books or links.
+ * Factuur zoeken in je mail (2026-12-10, 2026-12-17), provided by CostsPage beside FinanceState: whether he sees a
+ * connected mailbox, the search per transaction, cost or popup (first the mail stored here, Gmail on "Verder zoeken"),
+ * the certain invoices of the open transactions at once (POST /match), the found files fetched on demand, and "Facturen
+ * zoeken in mail" for many. No AI here: the server says why a mail was found; "Gebruiken" hands the file to Factuur
+ * lezen exactly as a dropped one (InvoiceReadingState.readForLine, or attach on a cost). Nothing here books or links.
  */
 @Injectable()
 export class MailInvoiceState {
@@ -139,18 +148,29 @@ export class MailInvoiceState {
   private readonly api = inject(MailInvoicesApi);
   private readonly reading = inject(InvoiceReadingState, { optional: true });
   private readonly assist = inject(BankAssistState, { optional: true });
+  private readonly ui = inject(Ui);
 
-  /** He sees a connected Gmail mailbox; false until the status said so, and after a 404. */
+  /** He sees a connected mailbox; false until the status said so, and after a 404. */
   readonly available = signal(false);
   private readonly ready: Promise<void>;
   readonly searches = signal<ReadonlyMap<string, MailSearchEntry>>(new Map());
   readonly files = signal<ReadonlyMap<string, MailFileEntry>>(new Map());
   private ticket = 0;
-  /** Transactions whose best file was read by itself once this visit. */
-  private readonly autoRead = new Set<number>();
+  /** Transactions searched by themselves this visit (the detail, 400 ms after it opened): once per line. */
+  private readonly autoSearched = new Set<number>();
+  /** The certain invoice per open transaction (POST /match, once per visit); empty on an older server. */
+  private readonly matched = signal<ReadonlyMap<number, MailInvoiceHit>>(new Map());
+  private matchAsked = false;
 
   constructor() {
     this.ready = this.loadStatus();
+    /* Once the open outgoing lines are in: one POST /match over them (stored mail only, no Gmail, nothing read). */
+    effect(() => {
+      const lines = this.matchTargets();
+      if (this.matchAsked || !lines.length) return;
+      this.matchAsked = true;
+      untracked(() => void this.loadMatches(lines));
+    });
   }
 
   private async loadStatus(): Promise<void> {
@@ -172,15 +192,32 @@ export class MailInvoiceState {
 
   /** A transaction's words: the name he typed (the cost sheet), the merchant of "Wat is dit?", the Aan wie, the title, the counterparty. */
   lineWords(line: BankStatementLine, typed: string | null = null): string[] {
-    const proposal = this.assist?.proposalFor(line.id) ?? null;
-    const counterparty = CARD_LINE.test(line.reference ?? '') ? null : line.counterparty;
-    return mailWords([typed, proposal?.merchant, proposal?.party ?? this.matchedParty(line), bankTextOf(line).title, counterparty]);
+    return mailWords(this.lineQuery(line, typed).names);
   }
 
   /** A cost's words: its Aan wie and that name's aliases. */
   costWords(name: string | null | undefined): string[] {
     const party = name?.trim() ? this.state.costPartyFor(name) : null;
     return mailWords([name, party?.name, ...(party?.aliases ?? [])]);
+  }
+
+  /** What to look for at a transaction; `typed` is the name he typed in the popup. Names go raw: the server makes the variants. */
+  lineQuery(line: BankStatementLine, typed: string | null = null): MailInvoiceQuery {
+    const card = CARD_LINE.test(line.reference ?? '');
+    const proposal = this.assist?.proposalFor(line.id) ?? null;
+    const text = bankTextOf(line);
+    const names = [typed, proposal?.merchant, proposal?.party ?? this.matchedParty(line), text.title, card ? null : line.counterparty]
+      .map((name) => name?.replace(/\s+/g, ' ').trim() ?? '').filter((name) => !!name);
+    /* The clean mededeling first (an invoice number, a +++ reference), then the bank's own text (its IBAN); a card line's sub is place and time. */
+    const refs = [card ? '' : text.sub, line.reference ?? ''].map((ref) => ref.replace(/\s+/g, ' ').trim()).filter((ref) => !!ref);
+    return { names: [...new Set(names)], refs: [...new Set(refs)], amount: Math.abs(line.amountEur), day: this.state.lineDay(line) };
+  }
+
+  /** What to look for at a cost or a popup without a transaction. */
+  costQuery(cost: { party: string | null; date: string; reference?: string | null; amount?: number | null }): MailInvoiceQuery {
+    const party = cost.party?.trim() ? this.state.costPartyFor(cost.party) : null;
+    const names = [cost.party, party?.name, ...(party?.aliases ?? [])].map((name) => name?.replace(/\s+/g, ' ').trim() ?? '').filter((name) => !!name);
+    return { names: [...new Set(names)], refs: cost.reference?.trim() ? [cost.reference.trim()] : [], amount: cost.amount || null, day: cost.date };
   }
 
   /* ---------------------------------------------------------------- search */
@@ -203,44 +240,88 @@ export class MailInvoiceState {
     this.searches.update((map) => { const next = new Map(map); next.delete(key); return next; });
   }
 
-  /** One Gmail search (no AI); never throws. */
+  /** One search the old way, by words (always Gmail); never throws. */
   async search(key: string, words: readonly string[], day: string): Promise<MailSearchEntry | null> {
     await this.ready;
     if (!this.available() || !words.length || !day) return null;
+    return this.run(key, { words: [...words], day, query: null }, () => this.api.search(words, day));
+  }
+
+  /**
+   * One search by names, references, an amount and a day (the transaction, a cost and the invoice popup all ask through
+   * here); `deep` false keeps to the mail stored here. Never throws. An older server gets the words of the names.
+   */
+  async searchFor(key: string, query: MailInvoiceQuery): Promise<MailSearchEntry | null> {
+    await this.ready;
+    if (!this.available() || !query.day) return null;
+    const words = mailWords(query.names);
+    /* An older server needs a word: a typed number or amount goes as one. */
+    const fallback = [...(query.refs ?? []), query.amount ? query.amount.toFixed(2) : '']
+      .map((text) => text.replace(/[^\p{L}\p{N} .&'-]/gu, ' ').trim().slice(0, 40)).filter((text) => text.length >= 3);
+    const sent = words.length ? words : fallback.slice(0, 1);
+    if (!sent.length && !query.names.length) return null;
+    return this.run(key, { words: sent, day: query.day, query }, () => this.api.find(query, sent));
+  }
+
+  private async run(key: string, base: Pick<MailSearchEntry, 'words' | 'day' | 'query'>, ask: () => Promise<import('../../core/api/mail-invoices-api').MailInvoiceSearch>): Promise<MailSearchEntry | null> {
     const ticket = ++this.ticket;
-    const base = { key, words: [...words], day, hits: [], skipped: 0, error: null, limited: false, ticket };
-    this.put({ ...base, status: 'searching' });
+    const start: MailSearchEntry = { key, ...base, hits: [], skipped: 0, error: null, limited: false, ticket, status: 'searching',
+      searchedFor: base.words, deep: base.query ? base.query.deep !== false : true };
+    this.put(start);
     let entry: MailSearchEntry;
     try {
-      const answer = await this.api.search(words, day);
+      const answer = await ask();
       if (!answer.available) this.setAvailable(false);
-      entry = { ...base, status: 'done', hits: answer.hits ?? [], skipped: answer.skipped ?? 0 };
+      const hits = answer.hits ?? [];
+      entry = { ...start, status: 'done', hits: [...hits.filter((hit) => hit.certain), ...hits.filter((hit) => !hit.certain)], skipped: answer.skipped ?? 0,
+        searchedFor: answer.searchedFor?.length ? answer.searchedFor : base.words, deep: answer.deep ?? true };
     } catch (failure) {
       const status = statusOf(failure);
       if (status === 404) this.setAvailable(false);
-      entry = { ...base, status: 'failed', limited: status === 429, error: status === 429 || status === 502 || status === 400 ? messageOf(failure, SEARCH_FAILED) : SEARCH_FAILED };
+      entry = { ...start, status: 'failed', limited: status === 429, error: status === 429 || status === 502 || status === 400 ? messageOf(failure, SEARCH_FAILED) : SEARCH_FAILED };
     }
     if (this.searches().get(key)?.ticket !== ticket) return null;
     this.put(entry);
     return entry;
   }
 
-  /** "Zoek in mail" at a transaction: the search, then its best likely invoice is read while he looks at it. */
-  async searchLine(line: BankStatementLine): Promise<void> {
-    const entry = await this.search(`line:${line.id}`, this.lineWords(line), this.state.lineDay(line));
-    if (entry) this.readBestOf(line, entry);
+  /**
+   * The open transaction's own search, by itself in the detail (stored mail only, no Gmail): once per line and visit,
+   * and not when a search of it is there already ("Facturen zoeken in mail", an earlier visit of the detail).
+   */
+  autoSearchLine(line: BankStatementLine): void {
+    if (!this.available() || line.amountEur >= 0 || allocatedLine(line) || this.autoSearched.has(line.id)) return;
+    this.autoSearched.add(line.id);
+    if (this.entry(`line:${line.id}`)) return;
+    void this.searchFor(`line:${line.id}`, { ...this.lineQuery(line), deep: false });
   }
 
-  /** The card of a transaction on screen: its best likely invoice read once (one file, his own act of looking). */
-  readBestOf(line: BankStatementLine, entry: MailSearchEntry): void {
-    if (entry.status !== 'done' || this.autoRead.has(line.id) || !this.reading?.available()) return;
-    const inspect = this.state.inspect();
-    if (inspect?.kind !== 'line' || inspect.id !== line.id) return;
-    const hit = entry.hits.find((row) => row.files.some((file) => file.likelyInvoice));
-    const file = hit?.files.find((row) => row.likelyInvoice);
-    if (!hit || !file) return;
-    this.autoRead.add(line.id);
-    if (!this.fileEntry(hit, file)) void this.readHit(hit, file);
+  /** "Verder zoeken in Gmail": the same question with Gmail itself. */
+  searchDeeper(key: string): void {
+    const entry = this.entry(key);
+    if (!entry || entry.status === 'searching') return;
+    if (entry.query) void this.searchFor(key, { ...entry.query, deep: true });
+    else void this.search(key, entry.words, entry.day);
+  }
+
+  /**
+   * His own words in the card's field: an amount ("244,00"), a number with digits (an invoice or order number), or a
+   * name; on the same day as the search before it, with Gmail too (he asked).
+   */
+  searchTyped(key: string, text: string, day: string): void {
+    const typed = text.trim().slice(0, 120);
+    if (!typed || !day) return;
+    const amount = typedAmount(typed);
+    /* An amount alone only finds mail of about that day: the name looked for before goes along. */
+    const query: MailInvoiceQuery = amount !== null ? { names: this.entry(key)?.query?.names ?? [], refs: [], amount, day, deep: true }
+      : /\d/.test(typed) ? { names: [], refs: [typed], amount: null, day, deep: true }
+      : { names: [typed], refs: [], amount: null, day, deep: true };
+    void this.searchFor(key, query);
+  }
+
+  /** "Zoek in mail" at a transaction (by hand): the stored mail first. */
+  async searchLine(line: BankStatementLine): Promise<void> {
+    await this.searchFor(`line:${line.id}`, { ...this.lineQuery(line), deep: false });
   }
 
   /** "Zoek in mail" on a cost (its menu): the detail opens with the search. */
@@ -251,21 +332,57 @@ export class MailInvoiceState {
   }
 
   async searchCost(cost: CompanyCost): Promise<void> {
-    if (cost.id) await this.search(`cost:${cost.id}`, this.costWords(cost.party), cost.date);
+    if (!cost.id) return;
+    await this.searchFor(`cost:${cost.id}`, { ...this.costQuery({ party: cost.party, date: cost.date, reference: cost.reference, amount: cashTotalOf(cost) }), deep: false });
+  }
+
+  /* ------------------------------------------------------------- matches */
+
+  /** Open outgoing transactions of the last 120 days for POST /match, newest first (no bank charges). */
+  private readonly matchTargets = computed(() => {
+    if (!this.available()) return [];
+    const since = addDays(this.state.today(), -LINE_WINDOW_DAYS);
+    return this.state.bankStatements()
+      .filter((line) => line.amountEur < 0 && !allocatedLine(line) && this.state.officialBankLine(line) && !this.state.archivedBankLine(line) && !feeLike(line))
+      .map((line) => ({ line, day: this.state.lineDay(line) }))
+      .filter((row) => row.day >= since)
+      .sort((a, b) => b.day.localeCompare(a.day) || b.line.id - a.line.id)
+      .slice(0, MATCH_MAX).map((row) => row.line);
+  });
+
+  private async loadMatches(lines: readonly BankStatementLine[]): Promise<void> {
+    const ask: MailInvoiceLine[] = lines.map((line) => {
+      const query = this.lineQuery(line);
+      return { id: line.id, day: query.day, amount: query.amount ?? 0, names: [...query.names], refs: [...(query.refs ?? [])] };
+    });
+    try {
+      const answer = await this.api.match(ask);
+      if (!answer.available) return;
+      const map = new Map<number, MailInvoiceHit>();
+      for (const row of answer.matches ?? []) if (row?.hit && Number.isSafeInteger(row.lineId)) map.set(row.lineId, row.hit);
+      this.matched.set(map);
+    } catch { /* An older server (404) or a failure: no marks, the search per line still works. */ }
+  }
+
+  /** The certain invoice found in the stored mail for an open transaction ("Factuur in je mail" on its row). */
+  lineMatch(line: BankStatementLine): MailInvoiceHit | null {
+    if (line.amountEur >= 0 || allocatedLine(line)) return null;
+    return this.matched().get(line.id) ?? null;
   }
 
   /* ----------------------------------------------------------------- files */
 
-  /** The file of a hit to use: its likely invoice, else a PDF, else the first. */
+  /** The file of a hit to use: its likely invoice, else a PDF, else the first (a mail without file: none). */
   bestFile(hit: MailInvoiceHit): MailInvoiceFile | null {
+    if (hit.kind === 'LINK') return null;
     const pdf = (file: MailInvoiceFile): boolean => /pdf/i.test(file.mimeType);
     return hit.files.find((file) => file.likelyInvoice && pdf(file)) ?? hit.files.find((file) => file.likelyInvoice)
       ?? hit.files.find(pdf) ?? hit.files[0] ?? null;
   }
 
-  /** The best hit of a search: a likely invoice as PDF first (a logo in a forwarded mail is no invoice), then any likely one, else the first. */
+  /** The best hit of a search: a certain one first, then a likely invoice as PDF (a logo in a forwarded mail is no invoice), then any likely one, else the first. */
   bestHit(hits: readonly MailInvoiceHit[]): MailInvoiceHit | null {
-    return hits.find((hit) => hit.files.some((file) => file.likelyInvoice && /pdf/i.test(file.mimeType)))
+    return hits.find((hit) => hit.certain) ?? hits.find((hit) => hit.files.some((file) => file.likelyInvoice && /pdf/i.test(file.mimeType)))
       ?? hits.find((hit) => hit.files.some((file) => file.likelyInvoice)) ?? hits[0] ?? null;
   }
 
@@ -310,47 +427,21 @@ export class MailInvoiceState {
     });
   }
 
-  /** The attachment as a File (fetched once this visit); null after a failure, which the entry tells. */
+  /** The attachment (or the mail as a PDF, partId 'mail') as a File, fetched once this visit; null after a failure, which the entry tells. */
   async fetch(hit: MailInvoiceHit, part: MailInvoiceFile): Promise<File | null> {
     const key = this.fileKey(hit, part);
     const known = this.files().get(key);
     if (known?.file) return known.file;
-    this.putFile(key, { status: 'loading', file: null, reading: null, error: null });
+    this.putFile(key, { status: 'loading', file: null, error: null });
     try {
       const file = await this.api.file(hit, part);
-      this.putFile(key, { status: 'ready', file, reading: null, error: null });
+      this.putFile(key, { status: 'ready', file, error: null });
       return file;
     } catch (failure) {
       const readable = await readableFailure(failure);
-      this.putFile(key, { status: 'failed', file: null, reading: null, error: statusOf(readable) === 429 ? messageOf(readable, FILE_FAILED) : FILE_FAILED });
+      this.putFile(key, { status: 'failed', file: null, error: statusOf(readable) === 429 ? messageOf(readable, FILE_FAILED) : FILE_FAILED });
       return null;
     }
-  }
-
-  /** "Lezen" (or the one automatic read): fetch, then Factuur lezen reads it; the card shows the total. */
-  async readHit(hit: MailInvoiceHit, part: MailInvoiceFile): Promise<void> {
-    const file = await this.fetch(hit, part);
-    if (!file) return;
-    const key = this.fileKey(hit, part);
-    if (!this.reading?.available()) return;
-    this.putFile(key, { status: 'reading', file, reading: null, error: null });
-    const result = await this.reading.read(file);
-    this.putFile(key, 'failed' in result ? { status: 'failed', file, reading: null, error: result.failed } : { status: 'read', file, reading: result.reading, error: null });
-  }
-
-  /** "€ 28,40 · gelijk aan de transactie" or "€ 30,00 · transactie € 28,40" for a read file; `ok` when it is the line's amount. */
-  readText(entry: MailFileEntry | null, line: BankStatementLine | null): { text: string; ok: boolean } | null {
-    const reading = entry?.reading;
-    if (!reading) return null;
-    if (reading.kind === 'OTHER') return { text: 'Lijkt geen factuur', ok: false };
-    const total = reading.totalIncl ?? reading.totalExcl;
-    if (!(total != null && total > 0)) return { text: 'Geen totaal gevonden', ok: false };
-    const currency = (reading.currency ?? 'EUR').toUpperCase();
-    const amount = currency === 'EUR' ? euro.format(total) : `${currency} ${total.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    if (!line) return { text: amount, ok: true };
-    const bank = Math.abs(line.amountEur);
-    if (currency === 'EUR' && Math.abs(cents(total) - cents(bank)) <= 2) return { text: `${amount} · gelijk aan de transactie`, ok: true };
-    return { text: `${amount} · transactie ${euro.format(bank)}`, ok: false };
   }
 
   /* ------------------------------------------------------------ using one */
@@ -358,9 +449,12 @@ export class MailInvoiceState {
   /** "Gebruiken" at a transaction: exactly a file dropped on it (read, the cost on this transaction prefilled, the file attached). */
   async useForLine(line: BankStatementLine, hit: MailInvoiceHit, part: MailInvoiceFile): Promise<void> {
     if (this.reading?.lineBusy() === line.id || this.state.saving()) return;
+    const opening = this.state.costOpening();
     const file = await this.fetch(hit, part);
     const current = this.state.bankStatements().find((row) => row.id === line.id) ?? line;
     if (!file || allocatedLine(current)) return;
+    /* He opened another invoice while this one came in: never over what he is typing. The file is here now, so the next click is at once. */
+    if (opening !== this.state.costOpening() && this.state.costDraft()) { this.ui.toast('De factuur uit je mail is binnen. Klik straks opnieuw op Gebruiken.'); return; }
     if (this.reading) await this.reading.readForLine(current, [file]);
     else this.state.openCostFromBank(current, {}, [file]);
   }
@@ -381,24 +475,17 @@ export class MailInvoiceState {
   private readonly batchState = signal<{ kind: 'line' | 'cost'; rows: MailBatchRow[] } | null>(null);
   private batchId = 0;
   private batchRunning = false;
-  /** The transaction a row's recommendation opened: the sheet steps aside while it is on screen. */
+  /** The transaction of the row last used: the sheet steps aside while the popup has it open on screen (a container to link). */
   private readonly batchLine = signal<number | null>(null);
 
-  /** Open outgoing transactions of the last 120 days that a mail may document (no bank charges), newest first. */
+  /**
+   * Open outgoing transactions of the last 120 days that a mail may document (no bank charges): those with a certain
+   * invoice in the mail (POST /match) first, then the newest.
+   */
   readonly lineTargets = computed(() => {
-    if (!this.available()) return [];
-    const since = addDays(this.state.today(), -LINE_WINDOW_DAYS);
-    const open = this.state.bankStatements()
-      .filter((line) => line.amountEur < 0 && !allocatedLine(line) && this.state.officialBankLine(line) && !this.state.archivedBankLine(line) && !feeLike(line))
-      .map((line) => ({ line, day: this.state.lineDay(line) }))
-      .filter((row) => row.day >= since)
-      .sort((a, b) => b.day.localeCompare(a.day) || b.line.id - a.line.id);
-    const targets: BankStatementLine[] = [];
-    for (const row of open) {
-      if (targets.length >= BATCH_MAX) break;
-      if (!this.assist?.proposalFor(row.line.id)?.bankFee) targets.push(row.line);
-    }
-    return targets;
+    const matched = this.matched();
+    const open = this.matchTargets().filter((line) => !this.assist?.proposalFor(line.id)?.bankFee);
+    return [...open.filter((line) => matched.has(line.id)), ...open.filter((line) => !matched.has(line.id))].slice(0, BATCH_MAX);
   });
 
   /** Costs of the last 90 days without a document (no vaste kosten, as "kosten zonder factuur of bon"), with a name to search. */
@@ -434,18 +521,24 @@ export class MailInvoiceState {
     if (!this.available()) return;
     const rows: MailBatchRow[] = kind === 'line'
       ? this.lineTargets().map((line) => {
-        const day = this.state.lineDay(line);
-        return this.row('line', line.id, bankTextOf(line).title, `${ddmm(day)} · ${euro.format(Math.abs(line.amountEur))}`, this.lineWords(line), day);
+        const query = { ...this.lineQuery(line), deep: false };
+        const row = this.row('line', line.id, bankTextOf(line).title, `${ddmm(query.day)} · ${euro.format(Math.abs(line.amountEur))}`, query);
+        /* A certain invoice of POST /match: the row starts found, no search. */
+        const hit = this.lineMatch(line);
+        return hit ? { ...row, status: 'found' as const, hit, file: this.bestFile(hit) } : row;
       })
       : this.costTargets().map((cost) => this.row('cost', cost.id!, cost.description || cost.party || 'Kost',
-        [cost.party, ddmm(cost.date), euro.format(cashTotalOf(cost))].filter(Boolean).join(' · '), this.costWords(cost.party), cost.date));
+        [cost.party, ddmm(cost.date), euro.format(cashTotalOf(cost))].filter(Boolean).join(' · '),
+        { ...this.costQuery({ party: cost.party, date: cost.date, reference: cost.reference, amount: cashTotalOf(cost) }), deep: false }));
     this.batchLine.set(null);
     this.batchState.set({ kind, rows });
     void this.runBatch();
   }
 
-  private row(kind: 'line' | 'cost', targetId: number, title: string, sub: string, words: string[], day: string): MailBatchRow {
-    return { id: ++this.batchId, kind, targetId, title, sub, words, day, status: words.length ? 'wait' : 'none', hit: null, file: null, text: words.length ? '' : 'Geen naam om op te zoeken' };
+  private row(kind: 'line' | 'cost', targetId: number, title: string, sub: string, query: MailInvoiceQuery): MailBatchRow {
+    const any = query.names.length > 0 || (query.refs?.length ?? 0) > 0;
+    return { id: ++this.batchId, kind, targetId, title, sub, words: mailWords(query.names), day: query.day, query, status: any ? 'wait' : 'none', hit: null, file: null,
+      text: any ? '' : 'Geen naam om op te zoeken' };
   }
 
   closeBatch(): void {
@@ -457,7 +550,7 @@ export class MailInvoiceState {
     this.batchState.update((open) => (open ? { ...open, rows: open.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) } : open));
   }
 
-  /** One search at a time; Gmail asking to wait stops what still waits. A search of this visit with the same words is reused. */
+  /** One search at a time (the stored mail); Gmail asking to wait stops what still waits. A finished search of this visit on the same day is reused. */
   private async runBatch(): Promise<void> {
     if (this.batchRunning) return;
     this.batchRunning = true;
@@ -468,7 +561,7 @@ export class MailInvoiceState {
         this.patchRow(next.id, { status: 'searching' });
         const key = `${next.kind}:${next.targetId}`;
         const known = this.entry(key);
-        const entry = known?.status === 'done' && known.day === next.day && known.words.join('|') === next.words.join('|') ? known : await this.search(key, next.words, next.day);
+        const entry = known?.status === 'done' && known.day === next.day ? known : await this.searchFor(key, next.query);
         if (!this.batchState()?.rows.some((row) => row.id === next.id)) continue;
         if (!entry || entry.status !== 'done') {
           const text = entry?.error ?? SEARCH_FAILED;
@@ -481,7 +574,7 @@ export class MailInvoiceState {
         }
         const hit = this.bestHit(entry.hits);
         const file = hit ? this.bestFile(hit) : null;
-        this.patchRow(next.id, hit && file ? { status: 'found', hit, file, text: '' } : { status: 'none', text: 'Niets gevonden' });
+        this.patchRow(next.id, hit && (file || hit.kind === 'LINK') ? { status: 'found', hit, file, text: '' } : { status: 'none', text: 'Niets gevonden' });
       }
     } finally { this.batchRunning = false; }
   }
@@ -495,9 +588,8 @@ export class MailInvoiceState {
       if (row.kind === 'line') {
         const line = this.state.bankStatements().find((item) => item.id === row.targetId);
         if (!line) return;
+        this.batchLine.set(line.id);
         await this.useForLine(line, row.hit, row.file);
-        /* A container's invoice or an existing cost: the recommendation is in the transaction's detail. */
-        if (this.reading?.adviceFor(line.id)) { this.batchLine.set(line.id); this.state.openLine(line.id); }
       } else {
         const cost = this.state.costs().find((item) => item.id === row.targetId);
         if (cost) await this.addToCost(cost, row.hit, row.file);
@@ -518,4 +610,16 @@ export class MailInvoiceState {
     const at = Date.parse(hit.sentAt);
     return Number.isFinite(at) ? SENT_DAY.format(at) : '';
   }
+}
+
+/** A typed amount in euro ("244,00", "€ 244", "1.874,30", "1874.30"), else null: a bare whole number is an invoice or order number. */
+export function typedAmount(text: string): number | null {
+  const euroSign = /€|\beur\b/i.test(text);
+  const clean = text.replace(/€|\beur\b/gi, '').replace(/\s/g, '');
+  if (!/^\d{1,3}(?:[.,]?\d{3})*(?:[.,]\d{1,2})?$/.test(clean)) return null;
+  const decimals = /[.,]\d{1,2}$/.exec(clean);
+  if (!decimals && !euroSign) return null;
+  const whole = (decimals ? clean.slice(0, decimals.index) : clean).replace(/[.,]/g, '');
+  const value = Number(`${whole}.${decimals ? decimals[0].slice(1) : '0'}`);
+  return Number.isFinite(value) && value > 0 ? value : null;
 }

@@ -1,6 +1,7 @@
 import type { BankStatementLine } from '../../core/api/banking-api';
 import type { Payee, PurchasePayment, PurchasePaymentRow } from '../../core/api/models';
 import { bankTransactionDay } from '../../shared/bank-transaction-options';
+import { formatEur } from '../../shared/money';
 
 /*
  * "Op de bank" on an order's Betalingen (Emre, 2026-11-04: "inkoop order daar
@@ -67,7 +68,7 @@ export function orderTransactions(orderId: number, payments: readonly PurchasePa
   return result.sort((a, b) => b.day.localeCompare(a.day) || b.lineId - a.lineId);
 }
 
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 const PAYEE_WORD: Readonly<Record<Payee, string>> = { SUPPLIER: 'Leverancier', LOGISTICS: 'Transport', SEPARATE: 'Inspectie', OTHER: 'Bijkomend' };
 
 /** Who got what, in one line: 'Leverancier € 6.000,00 · Transport € 3.000,00 · ook 2 andere containers'. */

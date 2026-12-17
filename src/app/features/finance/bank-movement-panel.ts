@@ -119,6 +119,9 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
                     @if (koppeling(row); as k) {
                       @if (k.open) {
                         <button class="wk-link bank-document-link" type="button" [disabled]="openingId() === row.id" (click)="$event.stopPropagation(); openLinked(row)" [attr.title]="k.text">{{ openingId() === row.id ? 'Laden…' : k.text }} ›</button>
+                      } @else if (k.find && mailMatch(row)) {
+                        <!-- A certain invoice in the stored mail (POST /match): a proposal, violet; the detail shows it under Factuur. -->
+                        <button class="wk-link fin-tx__find fin-tx__mail" style="color: var(--ai-ink)" type="button" tabindex="-1" (click)="$event.stopPropagation(); openLine(row)">Factuur in je mail ›</button>
                       } @else if (k.find) {
                         <button class="wk-link fin-tx__find" type="button" tabindex="-1" (click)="$event.stopPropagation(); openLine(row)">Zoek een match ›</button>
                       } @else { <span class="fin-tx__target" [attr.title]="k.text">{{ k.text }}</span> }
@@ -223,7 +226,7 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
                     <button class="fin-txrow__open" type="button" (click)="openLine(row)" [attr.aria-label]="titleOf(row) + ', ' + statusLabel(row) + ': openen'">
                       <span class="fin-txrow__title">{{ titleOf(row) }}</span>
                       <strong class="fin-txrow__amount" [class.wk-amount--in]="row.amountEur > 0">{{ row.amountEur > 0 ? '+' : '−' }} {{ abs(row.amountEur) | eur }}</strong>
-                      <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + phoneTone(row)">{{ statusLabel(row) }}</b> · {{ phoneSub(row) }}</span>
+                      <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + phoneTone(row)">{{ statusLabel(row) }}</b> · @if (phoneMail(row)) {<b class="fin-txrow__mail">Factuur in je mail</b>@if (phoneSub(row)) { · }}{{ phoneSub(row) }}</span>
                     </button>
                   </div>
                 </div>
@@ -281,6 +284,10 @@ export class BankMovementPanel {
   /** Vraag het je bank (2026-12-10): a search that reads as a question filters nothing; Enter asks it instead. */
   protected readonly bankAssist = inject(BankAssistState, { optional: true });
   private readonly mailInvoices = inject(MailInvoiceState, { optional: true });
+  /** A certain invoice of this open outgoing line in the stored mail (MailInvoiceState, POST /match). */
+  mailMatch(row: BankStatementLine): boolean { return !!this.mailInvoices?.lineMatch(row); }
+  /** The phone row says "Factuur in je mail" where the suggestion would stand: only without a suggestion or link. */
+  phoneMail(row: BankStatementLine): boolean { return !!this.koppeling(row)?.find && this.mailMatch(row); }
 
   /** Existing links take precedence over a candidate. Reuse the invoice search's
    * sender hints, including any previous AI interpretation of the bank text. */
@@ -1004,7 +1011,7 @@ export class BankMovementPanel {
       const day = paymentLocalDay({ receivedAt: row.bookedAt, timeZone: row.timeZone });
       const invoice = row.salesOrderId ? this.invoiceMap().get(row.salesOrderId) : null;
       /* Every term: the counterparty, the reference, the account (key and label), a linked target, or the amount (§3.4). */
-      const matches = !search || bankSearchMatches(row, search, [row.account, this.accountName(row.account), invoice?.order.number,
+      const matches = !search || bankSearchMatches(row, search, [row.account, this.accountName(row.account), invoice?.order.number, this.textOf(row).title,
         invoice ? this.customerName(invoice.order.customerId) : '', ...this.linkedDocuments(row).flatMap(document => [document.label, document.number ?? ''])]);
       const link = this.linkFilter();
       return (!this.accountFilter() || this.state.canonicalAccount(row.account) === this.state.canonicalAccount(this.accountFilter()))
@@ -1307,7 +1314,7 @@ export class BankMovementPanel {
   }
   statusTone(row: BankStatementLine): string {
     const status = lineStatus(row, this.suggestionOf(row));
-    return status === 'LINKED' || status === 'BOOKED' ? 'tone-ok' : status === 'SUGGESTED' ? 'tone-accent' : 'tone-warn';
+    return status === 'LINKED' || status === 'BOOKED' ? 'tone-ok' : status === 'SUGGESTED' ? 'tone-ai' : 'tone-warn';
   }
   /**
    * The row's one button: Koppelen when the best match changes nothing but
@@ -1391,12 +1398,12 @@ export class BankMovementPanel {
   /** The phone row's second line after the status: the target or the clean reference, a difference, a historical mark. */
   phoneSub(row: BankStatementLine): string {
     const k = this.koppeling(row);
-    const target = k && !k.find ? [k.text, k.sub].filter(Boolean).join(' · ') : this.textOf(row).sub || 'nog geen match';
+    const target = k && !k.find ? [k.text, k.sub].filter(Boolean).join(' · ') : this.textOf(row).sub || (this.phoneMail(row) ? '' : 'nog geen match');
     return [target, row.allocationDifferenceEur ? this.verschil(row).toLowerCase() : '', this.state.officialBankLine(row) ? '' : 'Historische registratie'].filter(Boolean).join(' · ');
   }
   phoneTone(row: BankStatementLine): string {
     const tone = this.statusTone(row);
-    return tone === 'tone-ok' ? 'is-ok' : tone === 'tone-accent' ? 'is-sug' : 'is-open';
+    return tone === 'tone-ok' ? 'is-ok' : tone === 'tone-ai' ? 'is-sug' : 'is-open';
   }
   /** The swipe's start action shows what it does: Koppel a link, Bekijk an eye, Boek a receipt. */
   swipeIcon(kind: 'link' | 'open' | 'book'): string { return kind === 'open' ? 'eye' : kind === 'book' ? 'receipt' : 'link'; }

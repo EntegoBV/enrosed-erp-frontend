@@ -9,6 +9,7 @@
 import type { PurchaseStockBatchRow, PurchaseStockBatches, StockBatchCostState } from '../../core/api/stock-batch-models';
 import type { BatchFormat } from '../../core/api/stock-batch-units';
 import type { CostsStale } from './purchase-apply-costs';
+import { shownDifference } from '../../shared/money';
 
 export interface PurchaseBatchRow {
   productId: number;
@@ -40,8 +41,6 @@ const STATE_WORD: Readonly<Record<StockBatchCostState, string>> = {
   NONE: 'kost onbekend',
 };
 
-const round4 = (value: number): number => Math.round(value * 10000) / 10000;
-
 /** "10,3858" out of "€ 10,3858": the second figure of a change needs no second euro sign. */
 function bare(text: string): string {
   return text.replace(/^€[\s  ]*/, '');
@@ -58,7 +57,7 @@ function outDetail(row: PurchaseStockBatchRow, fmt: BatchFormat): string | null 
 
 function batchRow(row: PurchaseStockBatchRow, fmt: BatchFormat): PurchaseBatchRow {
   const out = row.soldPieces + row.lostPieces + row.earlierPieces + row.otherPieces;
-  const cost = row.unitCostEur == null ? null : fmt.eur(row.unitCostEur, 4);
+  const cost = row.unitCostEur == null ? null : fmt.eur(row.unitCostEur);
   const stale = row.stale && row.calcUnitEur != null;
   return {
     productId: row.productId,
@@ -69,9 +68,9 @@ function batchRow(row: PurchaseStockBatchRow, fmt: BatchFormat): PurchaseBatchRo
     outDetail: outDetail(row, fmt),
     left: fmt.units(row.piecesLeft, row.unitPieces),
     cost,
-    costNote: stale ? `nu ${fmt.eur(row.calcUnitEur, 4)}` : STATE_WORD[row.costState] ?? null,
+    costNote: stale ? `nu ${fmt.eur(row.calcUnitEur)}` : STATE_WORD[row.costState] ?? null,
     stale,
-    costNow: stale ? bare(fmt.eur(row.calcUnitEur, 4)) : null,
+    costNow: stale ? bare(fmt.eur(row.calcUnitEur)) : null,
     valueEur: row.valueLeftEur,
     productLink: ['/products', row.productId],
   };
@@ -104,7 +103,8 @@ export function batchStale(data: PurchaseStockBatches | null): { count: number; 
     if (!row.stale || row.piecesLeft <= 0) continue;
     if (!productIds.includes(row.productId)) productIds.push(row.productId);
     if (row.calcUnitEur == null || row.unitCostEur == null) continue;
-    const change = round4(row.calcUnitEur - row.unitCostEur);
+    /* The change as he reads it: the difference of the two prices shown (two decimals, rounded up). */
+    const change = shownDifference(row.calcUnitEur, row.unitCostEur);
     if (Math.abs(change) > Math.abs(largestEur)) largestEur = change;
   }
   if (productIds.length && largestEur === 0) largestEur = data.costs.staleLargestEur ?? 0;

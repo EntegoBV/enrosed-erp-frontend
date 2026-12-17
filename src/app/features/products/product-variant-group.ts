@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { AuthImage } from '../../core/api/auth-image';
 import { messageOf } from '../../core/api/errors';
 import { Category, Product, ProductFamily } from '../../core/api/models';
+import { EurPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
 import { salesPhoto } from '../../shared/sales-photo';
 
@@ -16,7 +16,7 @@ import { salesPhoto } from '../../shared/sales-photo';
 @Component({
   selector: 'app-product-variant-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AuthImage, DecimalPipe, FormsModule, RouterLink, Sheet],
+  imports: [AuthImage, EurPipe, FormsModule, RouterLink, Sheet],
   template: `
     <section class="variant-group" aria-labelledby="variant-group-title">
       <div class="variant-group__head">
@@ -113,7 +113,7 @@ import { salesPhoto } from '../../shared/sales-photo';
                 @if (sibling.carton.piecesPerCarton) { · {{ sibling.carton.piecesPerCarton }}/doos }
               </small>
               <small>Voorraad {{ sibling.stockQuantity }}
-                @if (sibling.fixedSalesPriceEur) { · € {{ sibling.fixedSalesPriceEur | number: '1.2-2' }} }
+                @if (sibling.fixedSalesPriceEur) { · {{ sibling.fixedSalesPriceEur | eur }} }
                 @if (!sibling.active) { · <span class="warn-text">inactief</span> }
               </small>
             </div>

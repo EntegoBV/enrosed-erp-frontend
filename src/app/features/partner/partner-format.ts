@@ -1,4 +1,5 @@
 import type { PartnerChannel, PartnerReport, PartnerReportStatus } from '../../core/api/partner-portal-api';
+import { formatOutsideUnit } from '../../shared/money';
 import { signedEur } from '../../shared/signed-eur';
 
 /**
@@ -50,7 +51,6 @@ export const STATUS_TONE: Record<PartnerReportStatus, string> = {
 };
 
 const NUMBER = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 });
-const PRICE = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const PERCENT = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 export function count(value: number | null | undefined): string {
@@ -62,9 +62,12 @@ export function euro(value: number | null | undefined): string {
   return signedEur(Number(value) || 0);
 }
 
-/** A price per piece: "€ 0,45", "€ 0,4567" (up to the 4 decimals it is stored with). */
+/**
+ * A price per piece on the partner portal (a page for someone outside): two decimals, rounded up, and "≈ " in front
+ * when the stored price has more ("≈ € 0,46" for 0,4567), because quantity x price then is not exactly the amount beside it.
+ */
 export function priceEuro(value: number | null | undefined): string {
-  return PRICE.format(Number(value) || 0);
+  return formatOutsideUnit(Number(value) || 0);
 }
 
 /** A cost line's minus amount: "− € 14,40" (nothing to subtract: "€ 0,00"), written as euro() writes a negative. */

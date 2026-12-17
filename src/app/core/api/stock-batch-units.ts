@@ -9,10 +9,9 @@ export interface UnitWords { singular: string; plural: string }
 
 const NUMBER = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 });
 const MINUS = '−';
-const EUR: Record<0 | 2 | 4, Intl.NumberFormat> = {
+const EUR: Record<0 | 2, Intl.NumberFormat> = {
   0: new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   2: new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-  4: new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 }),
 };
 
 /** Whole units and loose pieces of an absolute piece count; a unit below 1 piece counts as 1. */
@@ -42,18 +41,23 @@ export function unitsText(pieces: number, unitPieces: number, unit: UnitWords): 
   return whole > 0 ? `${sign}${units}` : units;
 }
 
-/** nl-BE euro: "€ 8,32" (2, default), "€ 8,3180" (4), "€ 12.341" (0); null/undefined → "—". Intl currency format. */
-export function eurText(value: number | null | undefined, decimals: 0 | 2 | 4 = 2): string {
+/**
+ * nl-BE euro: "€ 8,32" (2, default), "€ 12.341" (0); null/undefined → "—". Two decimals are rounded UP at the third,
+ * as every amount in the ERP (8.3180 → "€ 8,32"; the size below zero too); whole euros round to the nearest euro.
+ * Same rule as centUp in shared/pipes.ts, written out here so this file keeps zero imports.
+ */
+export function eurText(value: number | null | undefined, decimals: 0 | 2 = 2): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   const format = EUR[decimals] ?? EUR[2];
+  const rounded = decimals === 0 ? value : Math.sign(value) * Math.ceil(Math.abs(value) * 100 - 1e-5) / 100;
   /* A value that rounds to zero reads "€ 0,00", never "€ -0,00". */
-  const shown = Math.abs(value) < 0.5 / 10 ** decimals ? 0 : value;
+  const shown = Math.abs(rounded) < 0.5 / 10 ** decimals ? 0 : rounded;
   return format.format(shown);
 }
 
 /** What the pure batch modules need at runtime, passed in by the components. */
 export interface BatchFormat { unit: UnitWords; count(pieces: number, unitPieces: number): string;
-  units(pieces: number, unitPieces: number): string; eur(value: number | null | undefined, decimals?: 0 | 2 | 4): string }
+  units(pieces: number, unitPieces: number): string; eur(value: number | null | undefined, decimals?: 0 | 2): string }
 
 export function batchFormat(unit: UnitWords): BatchFormat {
   return {

@@ -9,9 +9,10 @@ import { formatBytes } from '../../../shared/format-bytes';
 import { ticaDate } from '../../tica/tica-format';
 import { existingSettlements, TicaMailPreview } from '../../tica/tica-mail-review';
 import { MailIcon } from '../ui/mail-icon';
+import { formatEur } from '../../../shared/money';
 
 const MAX_PDF_SIZE = 3 * 1024 * 1024;
-const eur = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const eur = { format: (value: number): string => formatEur(value) };
 
 @Component({
   selector: 'app-mail-tica-review',

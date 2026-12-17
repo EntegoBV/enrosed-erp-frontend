@@ -40,7 +40,8 @@ import { Skeleton } from '../../shared/skeleton';
 import { LoadError } from '../../shared/load-error';
 import { Sheet } from '../../shared/ui';
 import { paymentPlanLabel } from './payment-plan';
-import { CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, EurUpPipe } from '../../shared/pipes';
+import { AmountPipe, CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe } from '../../shared/pipes';
+import { SignedEurPipe } from '../../shared/signed-eur';
 import { SupplierAddress } from '../../shared/supplier-address';
 import { AuthImage } from '../../core/api/auth-image';
 import { PurchaseOrderedSuccess } from './purchase-ordered-success';
@@ -115,9 +116,9 @@ export class PurchaseDeskStyles {}
 @Component({
   selector: 'app-purchase-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [SignedEurPipe, PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet, PurchaseBatchesCard,
-            PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, EurPipe, EurUpPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker],
+            PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker],
   template: `
     <app-purchase-desk-styles />
     @if (view(); as data) {
@@ -373,7 +374,7 @@ export class PurchaseDeskStyles {}
                         <td class="c-qty num"><b>{{ row.pieces | num }}</b></td>
                         <td class="c-cartons num"><b>{{ row.cartons | num }}</b></td>
                         <td class="c-price"></td>
-                        <td class="c-money num">{{ perPiece() ? landedRangeText(row.goodsMinEur, row.goodsMaxEur) : (row.goodsEur | eurUp: decimals()) }}</td>
+                        <td class="c-money num">{{ perPiece() ? landedRangeText(row.goodsMinEur, row.goodsMaxEur) : (row.goodsEur | eur) }}</td>
                         <td class="c-money num c-money--total">{{ perPiece() ? landedRangeText(row.unitMinEur, row.unitMaxEur) : (row.totalEur | eur) }}</td>
                         @if (editing()) { <td class="c-act"></td> }
                       </tr>
@@ -457,28 +458,28 @@ export class PurchaseDeskStyles {}
                               <span class="desk-price__sym" aria-hidden="true">{{ currencySymbol(effectiveExwCurrency(line.productId)) }}</span>
                               <input class="input num right desk-cell" type="number" min="0" step="0.01" inputmode="decimal"
                                      [attr.aria-label]="'Prijs per stuk ' + line.productName + ' in ' + effectiveExwCurrency(line.productId)"
-                                     [ngModel]="orderLine(line.productId)?.exwPrice"
+                                     [ngModel]="shownExwPrice(line.productId)" (focus)="exwFocus.set(line.productId)" (blur)="exwFocus.set(null)"
                                      [placeholder]="cardPriceHint(line.productId)"
                                      (ngModelChange)="setExwPrice(line.productId, $event)" />
                             </div>
                             @if (extraUnitOf(line.productId); as extra) {
-                              <small class="desk-price__hint">+ {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | num: 2 }} extra</small>
+                              <small class="desk-price__hint">+ {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | amount }} extra</small>
                             }
                           } @else {
-                            <b class="num">{{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ unitPriceOf(line) | num: 2 }}</b>
+                            <b class="num">{{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ unitPriceOf(line) | amount }}</b>
                             @if (setPiecesOf(line.productId)) { <small>/display</small> }
                             @if (extraUnitOf(line.productId); as extra) {
-                              <small>+ {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | num: 2 }} extra</small>
+                              <small>+ {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | amount }} extra</small>
                             }
                           }
                         </td>
-                        <td class="c-money num">{{ amt(line.goodsEur, line) | eurUp: decimals() }}</td>
+                        <td class="c-money num">{{ amt(line.goodsEur, line) | eur }}</td>
                         <td class="c-money num c-money--total">
                           <button class="desk-total" type="button" (click)="toggleLine(line.productId)"
                                   [attr.aria-expanded]="lineOpen(line.productId)" [title]="'Kostopbouw van ' + line.productName">
                             @let set = perPiece() ? setPiecesOf(line.productId) : null;
-                            <b>{{ perPiece() ? (line.landedUnitEur | eurUp: 3) : (line.totalEur | eur) }}</b>
-                            <small>@if (set) { per display · <span class="pdk-nw">{{ line.landedUnitEur / set | eurUp: 3 }}</span> per stuk } @else { kostopbouw } <i aria-hidden="true">›</i></small>
+                            <b>{{ perPiece() ? (line.landedUnitEur | eur) : (line.totalEur | eur) }}</b>
+                            <small>@if (set) { per display · <span class="pdk-nw">{{ line.landedUnitEur / set | eur }}</span> per stuk } @else { kostopbouw } <i aria-hidden="true">›</i></small>
                           </button>
                         </td>
                         @if (editing()) {
@@ -493,26 +494,29 @@ export class PurchaseDeskStyles {}
                           <td [attr.colspan]="editing() ? 7 : 6">
                             <div class="desk-detail__grid">
                               <div class="desk-detail__head"><span>Kostopbouw</span><span>{{ perPiece() ? (setPiecesOf(line.productId) ? 'per display' : 'per stuk') : 'hele regel · ' + (line.quantity | num) + ' st' }}</span></div>
-                              <div class="desk-detail__line"><span>Goederen <small>{{ line.goodsUsd | cur: 'USD' }}</small></span><span>{{ amt(line.goodsEur, line) | eurUp: decimals() }}</span></div>
+                              <div class="desk-detail__line"><span>Goederen <small>{{ line.goodsUsd | cur: 'USD' }}</small></span><span>{{ amt(line.goodsEur, line) | eur }}</span></div>
                               @if (line.originEur) {
-                                <div class="desk-detail__line"><span>{{ costLabels().originCostsLabel }} <small>{{ costLabels().originRoute }}</small></span><span>{{ amt(line.originEur, line) | eurUp: decimals() }}</span></div>
+                                <div class="desk-detail__line"><span>{{ costLabels().originCostsLabel }} <small>{{ costLabels().originRoute }}</small></span><span>{{ amt(line.originEur, line) | eur }}</span></div>
                               }
                               @if (line.freightEur) {
-                                <div class="desk-detail__line"><span>{{ costLabels().seaFreightLabel }} <small>{{ costLabels().seaFreightRoute }}</small></span><span>{{ amt(line.freightEur, line) | eurUp: decimals() }}</span></div>
+                                <div class="desk-detail__line"><span>{{ costLabels().seaFreightLabel }} <small>{{ costLabels().seaFreightRoute }}</small></span><span>{{ amt(line.freightEur, line) | eur }}</span></div>
                               }
-                              <div class="desk-detail__line desk-detail__line--sub"><span>Douanewaarde</span><span>{{ amt(line.customsValueEur, line) | eurUp: decimals() }}</span></div>
-                              <div class="desk-detail__line"><span>Invoerrecht {{ line.dutyRatePct | pct: 1 }} <small>{{ line.dutySource }}</small></span><span>{{ amt(line.dutyEur, line) | eurUp: decimals() }}</span></div>
+                              <div class="desk-detail__line desk-detail__line--sub"><span>Douanewaarde</span><span>{{ amt(line.customsValueEur, line) | eur }}</span></div>
+                              <div class="desk-detail__line"><span>Invoerrecht {{ line.dutyRatePct | pct: 1 }} <small>{{ line.dutySource }}</small></span><span>{{ amt(line.dutyEur, line) | eur }}</span></div>
                               @if (line.destinationEur) {
-                                <div class="desk-detail__line"><span>{{ costLabels().destinationCostsLabel }}</span><span>{{ amt(line.destinationEur, line) | eurUp: decimals() }}</span></div>
+                                <div class="desk-detail__line"><span>{{ costLabels().destinationCostsLabel }}</span><span>{{ amt(line.destinationEur, line) | eur }}</span></div>
                               }
                               @if (line.extraRevenueEur) {
-                                <div class="desk-detail__line"><span>Enrosed kost</span><span>{{ amt(line.extraRevenueEur, line) | eurUp: decimals() }}</span></div>
+                                <div class="desk-detail__line"><span>Enrosed kost</span><span>{{ amt(line.extraRevenueEur, line) | eur }}</span></div>
                               }
                               <!-- Spread into the piece price by a key: inside Geland, so the build-up shows it. -->
                               @if (line.separateEur && line.separateEur > 0) {
-                                <div class="desk-detail__line"><span>Inspectie en andere kosten</span><span>{{ amt(line.separateEur, line) | eurUp: decimals() }}</span></div>
+                                <div class="desk-detail__line"><span>Inspectie en andere kosten</span><span>{{ amt(line.separateEur, line) | eur }}</span></div>
                               }
-                              <div class="desk-detail__line desk-detail__line--total"><span>Geland</span><span>{{ perPiece() ? (line.landedUnitEur | eurUp: 3) : (line.totalEur | eur) }}</span></div>
+                              @if (landedRest(line); as rest) {
+                                <div class="desk-detail__line"><span>Afronding</span><span>{{ rest | signedEur }}</span></div>
+                              }
+                              <div class="desk-detail__line desk-detail__line--total"><span>Geland</span><span>{{ perPiece() ? (line.landedUnitEur | eur) : (line.totalEur | eur) }}</span></div>
                             </div>
                           </td>
                         </tr>

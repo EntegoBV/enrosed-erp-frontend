@@ -3270,6 +3270,10 @@ export interface CompanyCost {
    * Sent on POST; on update only PUT /api/costs/{id}/due-date changes it (the cost PUT keeps the stored value).
    */
   dueDate?: string | null;
+  /** The supplier of Leveranciers behind this cost (2026-12-17). Absent in a PUT keeps the stored one; 0 takes it off. */
+  supplierId?: number | null;
+  /** The reference to put on the transfer (+++…+++), as the invoice prints it. Absent in a PUT keeps it; '' takes it off. */
+  paymentReference?: string | null;
 }
 
 /** A name in the "Aan wie" list: whom the company pays, with the defaults a new cost to that name takes. */

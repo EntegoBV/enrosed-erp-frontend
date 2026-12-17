@@ -3,6 +3,7 @@ import type {
   PurchaseOrderView, PurchasePayment, PurchaseSupplierCredit, SupplierCreditReason, SupplierCreditStatus, SupplierCreditUpdate,
 } from '../../core/api/models';
 import type { PurchaseInstalmentState } from './purchase-instalment-state';
+import { formatEur } from '../../shared/money';
 
 /**
  * The money going out of one container, per payee: one view model for the
@@ -446,7 +447,7 @@ export interface PaymentLedger {
 
 const cents = (value: number | null | undefined): number => Math.round((value ?? 0) * 100);
 const euro = (value: number): number => value / 100;
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 /** Cents as the eur pipe writes them, for the few status words that carry an amount. */
 const eur = (value: number): string => EURO.format(euro(value));
 /** '30% bij bestelling', '30% bij bestelling en 40% bij aankomst', 'a, b en c'. */

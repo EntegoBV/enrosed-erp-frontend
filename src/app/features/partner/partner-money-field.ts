@@ -1,5 +1,6 @@
 import { Directive, ElementRef, HostListener, forwardRef, inject, input, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { ceilTo } from '../../shared/money';
 
 /**
  * What a money or percent field of the melding holds: a number, nothing (empty), or text that is no amount.
@@ -23,22 +24,28 @@ export function readMoney(raw: string): { value: number | null; readable: boolea
   return Number.isFinite(value) ? { value, readable: true } : { value: null, readable: false };
 }
 
-const FORMATS = new Map<number, Intl.NumberFormat>();
+const FORMATS = new Map<string, Intl.NumberFormat>();
 
-/** "3,20", "1.250,00", "3,1234" (money: decimals 2); "4,5" or "10" (a percentage: decimals 0). */
-export function showMoney(value: number, decimals: number): string {
-  let format = FORMATS.get(decimals);
+/**
+ * "3,20", "1.250,00" (money: decimals 2, rounded up at the third decimal: 3,1234 reads "3,13"); "4,5" or "10"
+ * (a percentage: decimals 0). `exact` shows every stored decimal ("3,1234"), for the field while it is edited.
+ */
+export function showMoney(value: number, decimals: number, exact = false): string {
+  const money = decimals >= 2 && !exact;
+  const key = `${decimals}:${money}`;
+  let format = FORMATS.get(key);
   if (!format) {
-    format = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: decimals, maximumFractionDigits: Math.max(decimals, 4) });
-    FORMATS.set(decimals, format);
+    format = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: decimals, maximumFractionDigits: money ? decimals : Math.max(decimals, 4) });
+    FORMATS.set(key, format);
   }
-  return format.format(value);
+  return format.format(money ? ceilTo(value, decimals) : value);
 }
 
 /**
  * The partner form's euro and percent fields (the shared appDecimal keeps its own rules for the rest of the ERP).
  * The model is a plain number, or null while empty or unreadable; an unreadable text stays as typed and is marked
- * (aria-invalid, `unreadable()` for the message next to it). Leaving the field shows the amount with its decimals.
+ * (aria-invalid, `unreadable()` for the message next to it). Leaving the field shows the amount with two decimals,
+ * rounded up; while it has focus it shows the exact stored amount. Nothing is written back unless typed.
  *
  *   <input appPartnerMoney #field="partnerMoney" [ngModel]="price" (ngModelChange)="…" />
  *   <input appPartnerMoney [decimals]="0" … />   (a percentage)
@@ -64,7 +71,13 @@ export class PartnerMoneyField implements ControlValueAccessor {
     if (number === this.current && document.activeElement === this.element.nativeElement) return;
     this.current = number;
     this.unreadable.set(false);
-    this.element.nativeElement.value = number === null ? '' : showMoney(number, this.decimals());
+    const editing = document.activeElement === this.element.nativeElement;
+    this.element.nativeElement.value = number === null ? '' : showMoney(number, this.decimals(), editing);
+  }
+
+  @HostListener('focus')
+  onFocus(): void {
+    if (!this.unreadable() && this.current !== null) this.element.nativeElement.value = showMoney(this.current, this.decimals(), true);
   }
 
   registerOnChange(fn: (value: number | null) => void): void { this.onChange = fn; }

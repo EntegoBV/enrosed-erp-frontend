@@ -20,6 +20,8 @@ export const COST_CATEGORIES: readonly CostCategory[] = [
   { code: 'VERZEKERING', label: 'Verzekering & bank', hint: 'Premies, bankkosten, intrest', tone: 'grey' },
   { code: 'REIS', label: 'Reis & verblijf', hint: 'Bezoeken aan leveranciers en beurzen', tone: 'amber' },
   { code: 'MATERIAAL', label: 'Materiaal & verpakking', hint: 'Dozen, folie, stellingen', tone: 'green' },
+  /* Trade goods bought without a container (2026-12-17): a cost with costKind GOODS and its supplier. */
+  { code: 'GOEDEREN', label: 'Goederen', hint: 'Handelsgoederen zonder container', tone: 'green' },
   { code: 'LOON', label: 'Personeel & loon', hint: 'Lonen, sociale bijdragen, interim', tone: 'plum' },
   { code: 'ANDERE', label: 'Andere', hint: 'Wat nergens anders past', tone: 'grey' },
 ];

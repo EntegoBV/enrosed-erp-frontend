@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import type { BankStatementLine } from '../../core/api/banking-api';
@@ -13,76 +13,88 @@ import type { MailBatchRow } from './mail-invoice-state';
 
 const SHOWN = 3;
 
-/** A hit as the card lists it, with the file it would use. */
-interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile }
+/** A hit as the card lists it, with the file it would use (none for an invoice behind a link). */
+interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile | null }
 
 /*
- * Factuur zoeken in je mail (2026-12-10). The search is a plain Gmail search; only reading a file is AI, and that line
- * carries the sparkle of Factuur lezen (shared/ai-fill-note.ts). Nothing here books: "Gebruiken" is a file dropped on
- * the transaction, "Toevoegen" a file dropped on the cost (or into the open cost sheet).
+ * Factuur zoeken in je mail (2026-12-10, one card since 2026-12-17). No AI here: the server says why it found a mail
+ * (the reasons, violet as every proposal) and whether it is certain. Nothing here books: "Gebruiken" is a file dropped
+ * on the transaction (the popup reads it), "Toevoegen" a file dropped on the cost, in the popup the file for its queue.
  */
 
 /**
- * "Gevonden in je mail": up to three mails (afzender · onderwerp · dd/mm · bestand). At a transaction (`line`) the
- * best likely invoice is read while he looks at it and shows its total against the transaction; the others read on
- * "Lezen"; "Gebruiken" opens the cost prefilled with the file. On a cost (`cost`) "Toevoegen" attaches the file; in the
- * cost sheet (neither) "Toevoegen" hands the file to the sheet (`take`). Nothing found: one calm line.
+ * The one mail card. At a transaction (`line`) it sits under "Factuur" and has no head of its own: the found mails
+ * (certain ones first, "Gebruiken" as the main button), or "Geen factuur gevonden in je mail" with what was searched
+ * and a field for another name, number or amount; under it "Verder zoeken in Gmail" and "Opladen…". On a cost (`cost`)
+ * "Toevoegen" attaches the file; in the popup (neither) "Gebruiken" hands the file over (`take`).
  */
 @Component({
   selector: 'app-mail-invoice-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
-  host: { '[class.mi-host--desk]': 'state.desk()' },
+  host: { '[class.mi-host--desk]': 'state.desk()', '[class.mi-host--line]': '!!line()' },
   template: `
     @if (mail; as m) {
-      @if (entry(); as s) {
-        <section class="mi" aria-label="Gevonden in je mail" aria-live="polite">
-          @if (s.status === 'searching') {
-            <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>Zoeken in je mail…</span></p>
-          } @else if (s.status === 'failed') {
-            <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>{{ s.error }}</span><button class="wk-link" type="button" (click)="again()">Opnieuw</button></p>
-          } @else if (!s.hits.length) {
-            <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>Niets gevonden in je mail · gezocht op {{ s.words.join(', ') }}</span>
-              <button class="mi__close" type="button" aria-label="Sluiten" (click)="m.clear(searchKey())"><app-icon name="close" [size]="13" /></button></p>
-            @if (line()) { <button class="wk-link mi__upload" type="button" [disabled]="disabled()" (click)="upload.emit()">Zelf opladen…</button> }
-          } @else {
-            <p class="mi__head"><app-icon name="mail" [size]="15" /><b>Gevonden in je mail</b>
-              <button class="mi__close" type="button" aria-label="Sluiten" (click)="m.clear(searchKey())"><app-icon name="close" [size]="13" /></button></p>
-            @for (row of shown(); track row.key) {
-              @let f = m.fileEntry(row.hit, row.file);
-              <div class="mi__hit">
-                <span class="mi__text"><b>{{ m.who(row.hit) }}</b>@if (row.hit.subject) { · {{ row.hit.subject }} }</span>
-                <small class="mi__meta">{{ m.sentDay(row.hit) }} ·
-                  @for (file of row.hit.files; track file.partId; let last = $last) {
-                    <button class="mi__file" type="button" [attr.aria-label]="'Bekijk ' + file.fileName" (click)="look(row.hit, file)">{{ file.fileName }}</button>@if (!last) {, }
-                  }
-                  @if (m.mailLink(row.hit); as link) { · <button class="mi__file" type="button" (click)="openMail(row.hit)">Mail openen</button> }
-                </small>
-                @if (f?.status === 'reading') {
-                  <small class="mi__ai"><app-icon name="auto" [size]="13" />Factuur lezen…</small>
-                } @else if (m.readText(f, line()); as read) {
-                  <small class="mi__ai" [class.is-off]="!read.ok"><app-icon name="auto" [size]="13" />{{ read.text }}</small>
-                } @else if (f?.error) {
-                  <small class="mi__warn">{{ f!.error }}</small>
-                }
-                <span class="mi__acts">
-                  <button class="wk-link" type="button" (click)="look(row.hit, row.file)"><app-icon name="eye" [size]="13" />Bekijken</button>
-                  @if (f?.status === 'loading') {
-                    <button class="wk-btn wk-btn--sm btn" type="button" disabled>Ophalen…</button>
-                  } @else if (line(); as l) {
-                    @if (!reading?.available() || f?.status === 'read' || (f?.status === 'failed' && !!f?.file) || f?.status === 'ready') {
-                      <button class="wk-btn wk-btn--sm wk-btn--primary btn btn--primary" type="button" [disabled]="disabled() || f?.status === 'reading' || reading?.lineBusy() === l.id"
-                              (click)="m.useForLine(l, row.hit, row.file)">{{ reading?.lineBusy() === l.id ? 'Lezen…' : 'Gebruiken' }}</button>
-                    } @else if (f?.status !== 'reading') {
-                      <button class="wk-link" type="button" [disabled]="disabled()" (click)="m.readHit(row.hit, row.file)"><app-icon name="auto" [size]="13" />Lezen</button>
-                    }
-                  } @else {
-                    <button class="wk-btn wk-btn--sm btn" type="button" [disabled]="disabled() || state.uploading()" (click)="add(row)">Toevoegen</button>
-                  }
-                </span>
-              </div>
+      @let s = entry();
+      @if (s || line()) {
+        <section class="mi" aria-label="Factuur in je mail" aria-live="polite">
+          @if (s) {
+            @if (!line() && s.status !== 'searching') {
+              <p class="mi__head"><app-icon name="mail" [size]="15" /><b>{{ s.hits.length ? 'Gevonden in je mail' : 'Zoeken in je mail' }}</b>
+                <button class="mi__close" type="button" aria-label="Sluiten" (click)="m.clear(searchKey())"><app-icon name="close" [size]="13" /></button></p>
             }
-            @if (s.skipped) { <small class="mi__muted mi__skipped">{{ s.skipped === 1 ? '1 mailbox kon niet doorzocht worden' : s.skipped + ' mailboxen konden niet doorzocht worden' }}</small> }
+            @if (s.status === 'searching') {
+              <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>{{ s.deep ? 'Zoeken in Gmail…' : 'Zoeken in je mail…' }}</span></p>
+            } @else if (s.status === 'failed') {
+              <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>{{ s.error }}</span><button class="wk-link" type="button" (click)="again()">Opnieuw</button></p>
+            } @else if (!s.hits.length) {
+              <p class="mi__none"><app-icon name="mail" [size]="14" /><span><b>Geen factuur gevonden in je mail</b>
+                @if (s.searchedFor.length) { <small>gezocht op {{ s.searchedFor.join(', ') }}</small> }</span></p>
+            } @else {
+              @for (row of shown(); track row.key) {
+                @let f = row.file ? m.fileEntry(row.hit, row.file) : null;
+                <div class="mi__hit" [class.is-certain]="row.hit.certain">
+                  <span class="mi__text"><b>{{ m.who(row.hit) }}</b>@if (row.hit.subject) { · {{ row.hit.subject }} }</span>
+                  <small class="mi__meta">{{ m.sentDay(row.hit) }}
+                    @if (row.hit.kind === 'TEXT') { · geen bijlage }
+                    @else {
+                      @for (file of row.hit.files; track file.partId) {
+                        · <button class="mi__file" type="button" [attr.aria-label]="'Bekijk ' + file.fileName" (click)="look(row.hit, file)">{{ file.fileName }}</button>
+                      }
+                    }
+                  </small>
+                  @if (row.hit.reasons?.length) {
+                    <span class="mi__reasons">@for (reason of row.hit.reasons!.slice(0, 3); track reason) { <span class="wk-pill tone-ai">{{ reason }}</span> }</span>
+                  }
+                  @if (row.hit.kind === 'TEXT') { <small class="mi__note">Geen bijlage, de mail zelf is het bewijs</small> }
+                  @if (row.hit.kind === 'LINK') { <small class="mi__note">De factuur staat achter een link in de mail</small> }
+                  @if (f?.error) { <small class="mi__warn">{{ f!.error }}</small> }
+                  <span class="mi__acts">
+                    @if (row.file; as file) {
+                      <button [class]="btnClass(!!row.hit.certain)" type="button"
+                              [disabled]="disabled() || f?.status === 'loading' || busy() || state.uploading()" (click)="use(row)">{{ f?.status === 'loading' ? 'Ophalen…' : busy() ? 'Lezen…' : useLabel(row) }}</button>
+                      @if (row.hit.kind !== 'TEXT') { <button class="wk-link" type="button" (click)="look(row.hit, file)">Bekijken</button> }
+                    }
+                    @if (m.mailLink(row.hit)) { <button class="wk-link" type="button" (click)="openMail(row.hit)">Mail openen</button> }
+                  </span>
+                </div>
+              }
+              @if (!showAll() && s.hits.length > shownMax) { <button class="wk-link mi__more" type="button" (click)="showAll.set(true)">Nog {{ s.hits.length - shownMax }} tonen</button> }
+              @if (s.skipped) { <small class="mi__muted mi__skipped">{{ s.skipped === 1 ? '1 mailbox kon niet doorzocht worden' : s.skipped + ' mailboxen konden niet doorzocht worden' }}</small> }
+            }
+            @if (s.status === 'done' && !certainFound()) {
+              <form class="mi__ask" (submit)="$event.preventDefault(); typed(ask.value); ask.value = ''">
+                <input #ask class="input" type="search" enterkeyhint="search" autocomplete="off" aria-label="Zoek op een andere naam, een nummer of een bedrag"
+                       placeholder="Naam, nummer of bedrag" />
+                <button [class]="btnClass(false)" type="submit">Zoeken</button>
+              </form>
+            }
+          }
+          @if (deeperOffered() || line()) {
+            <span class="mi__foot">
+              @if (deeperOffered()) { <button [class]="btnClass(false)" type="button" (click)="deeper()"><app-icon name="mail" [size]="14" />Verder zoeken in Gmail</button> }
+              @if (line()) { <button [class]="btnClass(false)" type="button" [disabled]="disabled()" (click)="upload.emit()">{{ busy() ? 'Lezen…' : 'Opladen…' }}</button> }
+            </span>
           }
         </section>
       }
@@ -90,32 +102,41 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile }
   `,
   styles: `
     :host { display: block; min-width: 0; }
-    .mi { display: grid; gap: 6px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff);
+    .mi { display: grid; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff);
       font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
-    .mi__head, .mi__muted { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; }
+    :host(.mi-host--line) .mi { margin: 0; padding: 0; border: 0; background: none; }
+    .mi__head, .mi__muted, .mi__none { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; }
     .mi__head b { flex: 1; font-size: 13px; color: var(--ink); }
     .mi__muted { color: var(--muted); }
     .mi__muted span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .mi__none { align-items: flex-start; }
+    .mi__none span { display: grid; gap: 1px; min-width: 0; }
+    .mi__none b { color: var(--ink); font-weight: 600; }
+    .mi__none small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .mi__none app-icon { margin-top: 2px; color: var(--muted); }
     .mi app-icon { flex: none; }
     .mi__close { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -3px -5px -3px 0; border: 0; border-radius: 8px;
       background: none; color: var(--muted); cursor: pointer; }
-    .mi__upload { justify-self: start; }
-    .mi__hit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: center; padding: 7px 0 0; border-top: 1px solid var(--line); }
-    .mi__text { min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
-    .mi__meta, .mi__ai, .mi__warn { grid-column: 1; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
-    .mi__meta { color: var(--muted); }
-    .mi__ai { display: flex; align-items: center; gap: 4px; color: var(--rose-dark, var(--rose)); font-weight: 600; }
-    .mi__ai app-icon { color: var(--rose, currentColor); }
-    .mi__ai.is-off { color: var(--warn); }
+    .mi__hit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+    .mi__hit.is-certain { border-color: var(--ai-line); background: var(--ai-soft); }
+    .mi__text { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+    .mi__meta, .mi__note, .mi__warn { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+    .mi__meta, .mi__note { color: var(--muted); }
     .mi__warn { color: var(--warn); }
-    .mi__acts { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; gap: 8px; }
+    .mi__reasons { display: flex; flex-wrap: wrap; gap: 4px; }
+    .mi__reasons .wk-pill { white-space: normal; max-width: 100%; }
+    .mi__acts, .mi__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 2px; }
+    .mi__more { justify-self: start; }
     .mi__skipped { display: block; }
+    .mi__ask { display: flex; gap: 6px; min-width: 0; margin: 0; }
+    .mi__ask .input { flex: 1; min-width: 0; }
     .mi__file { display: inline; padding: 0; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; text-decoration: underline;
       text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; }
-    :host(:not(.mi-host--desk)) .mi__hit { grid-template-columns: minmax(0, 1fr); }
-    :host(:not(.mi-host--desk)) .mi__text { white-space: normal; }
-    :host(:not(.mi-host--desk)) .mi__acts { grid-column: 1; grid-row: auto; padding-top: 4px; }
-    :host(:not(.mi-host--desk)) .mi__acts .wk-link { min-height: 34px; font-size: 14px; }
+    .mi__foot app-icon { margin-right: 2px; }
+    :host(:not(.mi-host--desk)) .mi__acts .wk-link { min-height: 40px; font-size: 14px; }
+    .mi__foot .wk-btn, .mi__foot .btn { display: inline-flex; align-items: center; gap: 5px; }
+    :host(:not(.mi-host--desk)) .mi__ask .input { min-height: 40px; font-size: 16px; }
+    :host(.mi-host--desk) .mi__ask .input { min-height: 32px; height: 32px; padding-block: 4px; font-size: 13px; }
   `,
 })
 export class MailInvoiceCard {
@@ -124,44 +145,58 @@ export class MailInvoiceCard {
   readonly reading = inject(InvoiceReadingState, { optional: true });
   /** `line:{id}`, `cost:{id}` or `sheet`. */
   readonly searchKey = input.required<string>();
-  /** A transaction: "Gebruiken" and the total against it. */
+  /** A transaction: "Gebruiken" opens its popup with the file; "Verder zoeken in Gmail" and "Opladen…" always show. */
   readonly line = input<BankStatementLine | null>(null);
   /** A cost: "Toevoegen" attaches the file. */
   readonly cost = input<CompanyCost | null>(null);
   readonly disabled = input(false);
-  /** The cost sheet: the fetched file for its queue. */
+  /** The popup: the fetched file for its queue. */
   readonly take = output<File>();
-  /** "Zelf opladen…" when nothing was found at a transaction. */
+  /** "Opladen…" at a transaction. */
   readonly upload = output<void>();
 
+  readonly shownMax = SHOWN;
+  readonly showAll = signal(false);
   readonly entry = computed(() => this.mail?.entry(this.searchKey()) ?? null);
-  /** Up to three, the best likely invoice first. */
+  /** Certain ones first (the state sorted them), then the server's order; three unless he asks for more. */
   readonly shown = computed<ShownHit[]>(() => {
     const mail = this.mail, hits = this.entry()?.hits ?? [];
     if (!mail) return [];
-    const best = mail.bestHit(hits);
-    return [...(best ? [best] : []), ...hits.filter((hit) => hit !== best)].slice(0, SHOWN)
-      .map((hit) => ({ hit, file: mail.bestFile(hit) }))
-      .filter((row): row is { hit: MailInvoiceHit; file: MailInvoiceFile } => !!row.file)
-      .map((row) => ({ ...row, key: `${row.hit.mailboxId}:${row.hit.messageId}` }));
+    return (this.showAll() ? hits : hits.slice(0, SHOWN)).map((hit) => ({ hit, file: mail.bestFile(hit), key: `${hit.mailboxId}:${hit.messageId}` }));
+  });
+  readonly certainFound = computed(() => (this.entry()?.hits ?? []).some((hit) => hit.certain));
+  /** The transaction's popup is reading its file. */
+  readonly busy = computed(() => { const line = this.line(); return !!line && this.reading?.lineBusy() === line.id; });
+  /** "Verder zoeken in Gmail": the stored mail was searched and gave nothing certain, or nothing was searched yet at a transaction. */
+  readonly deeperOffered = computed(() => {
+    if (!this.mail?.available()) return false;
+    const entry = this.entry();
+    if (!entry) return !!this.line();
+    return entry.status === 'done' && !entry.deep && !this.certainFound();
   });
 
   constructor() {
-    /* A transaction on screen whose search is in (also one from "Facturen zoeken in mail"): its best invoice is read once. */
-    effect(() => {
-      const line = this.line(), entry = this.entry();
-      if (line && entry?.status === 'done') untracked(() => this.mail?.readBestOf(line, entry));
-    });
+    effect(() => { this.searchKey(); untracked(() => this.showAll.set(false)); });
   }
 
   private readonly router = inject(Router);
 
+  /** The desk's small workspace buttons; the phone's sheet buttons (44 pt). */
+  btnClass(primary: boolean): string {
+    return this.state.desk() ? `wk-btn wk-btn--sm${primary ? ' wk-btn--primary' : ''}` : `btn${primary ? ' btn--primary' : ''}`;
+  }
+
+  useLabel(row: ShownHit): string {
+    if (row.hit.kind === 'TEXT') return 'Mail gebruiken';
+    return this.cost() ? 'Toevoegen' : 'Gebruiken';
+  }
+
   /** The file in the viewer; its main button is this place's own (Gebruiken / Toevoegen). */
   look(hit: MailInvoiceHit, file: MailInvoiceFile): void {
-    const mail = this.mail, line = this.line();
+    const mail = this.mail;
     if (!mail) return;
-    const act = line ? { label: 'Gebruiken', run: () => { mail.closePreview(); void mail.useForLine(line, hit, file); } }
-      : { label: 'Toevoegen', run: () => { mail.closePreview(); void this.add({ hit, file, key: '' }); } };
+    const row: ShownHit = { hit, file, key: '' };
+    const act = { label: this.useLabel(row), run: () => { mail.closePreview(); void this.use(row); } };
     void mail.show(hit, file, this.disabled() ? null : act);
   }
 
@@ -169,15 +204,32 @@ export class MailInvoiceCard {
 
   again(): void {
     const entry = this.entry();
-    if (entry) void this.mail?.search(entry.key, entry.words, entry.day);
+    if (!entry || !this.mail) return;
+    if (entry.query) void this.mail.searchFor(entry.key, entry.query);
+    else void this.mail.search(entry.key, entry.words, entry.day);
   }
 
-  async add(row: ShownHit): Promise<void> {
-    const mail = this.mail, cost = this.cost();
+  deeper(): void {
+    const mail = this.mail, line = this.line();
     if (!mail) return;
-    if (cost) { await mail.addToCost(cost, row.hit, row.file); return; }
-    const file = await mail.fetch(row.hit, row.file);
-    if (file) this.take.emit(file);
+    if (this.entry()) mail.searchDeeper(this.searchKey());
+    else if (line) void mail.searchFor(this.searchKey(), { ...mail.lineQuery(line), deep: true });
+  }
+
+  typed(text: string): void {
+    const entry = this.entry(), line = this.line();
+    const day = entry?.day ?? (line ? this.state.lineDay(line) : '');
+    if (day) this.mail?.searchTyped(this.searchKey(), text, day);
+  }
+
+  /** Gebruiken (a transaction: its popup reads the file), Toevoegen (a cost), or the file for the popup. */
+  async use(row: ShownHit): Promise<void> {
+    const mail = this.mail, cost = this.cost(), line = this.line(), file = row.file;
+    if (!mail || !file || this.disabled()) return;
+    if (line) { await mail.useForLine(line, row.hit, file); return; }
+    if (cost) { await mail.addToCost(cost, row.hit, file); return; }
+    const fetched = await mail.fetch(row.hit, file);
+    if (fetched) this.take.emit(fetched);
   }
 }
 
@@ -199,14 +251,15 @@ export class MailInvoiceCard {
             <div class="mb__row" role="listitem" [class.is-done]="row.status === 'done'">
               <span class="mb__text">
                 <b>{{ row.title }}</b><small>{{ row.sub }}</small>
-                <small class="mb__hit" [class.is-muted]="!row.hit">{{ hitText(row) }}</small>
+                <small class="mb__hit" [class.is-muted]="!row.hit" [class.is-certain]="!!row.hit?.certain">{{ hitText(row) }}</small>
                 @if (row.hit && row.text) { <small class="mb__warn">{{ row.text }}</small> }
               </span>
               @if (row.status === 'done') { <span class="wk-pill tone-ok">{{ open.kind === 'line' ? 'Geboekt' : 'Toegevoegd' }}</span> }
               @else if (row.hit) {
                 @if (row.file) { <button class="wk-link mb__look" type="button" (click)="look(row)">Bekijken</button> }
-                <button [class]="state.desk() ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button"
-                        [disabled]="row.status === 'busy' || anyBusy()" (click)="mail.useRow(row.id)">{{ row.status === 'busy' ? 'Even…' : open.kind === 'line' ? 'Gebruiken' : 'Toevoegen' }}</button>
+                @if (!row.file) { <button class="wk-link mb__look" type="button" (click)="openMail(row)">Mail openen</button> }
+                @else { <button [class]="state.desk() ? 'wk-btn wk-btn--sm' : 'ios-capsule ios-capsule--sm ios-capsule--tinted'" type="button"
+                        [disabled]="row.status === 'busy' || anyBusy()" (click)="mail.useRow(row.id)">{{ row.status === 'busy' ? 'Even…' : open.kind === 'line' ? 'Gebruiken' : 'Toevoegen' }}</button> }
               }
             </div>
           } @empty { <p class="fin-hint">{{ open.kind === 'line' ? 'Geen open uitgaande transacties.' : 'Geen kosten zonder document met een naam.' }}</p> }
@@ -225,6 +278,7 @@ export class MailInvoiceCard {
     .mb__text small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
     .mb__text small.mb__hit { color: var(--ink-2); }
     .mb__text small.mb__hit.is-muted { color: var(--muted); }
+    .mb__text small.mb__hit.is-certain { color: var(--ai-ink); font-weight: 600; }
     .mb__text small.mb__warn { color: var(--warn); }
     .mb__row.is-done .mb__text { opacity: .6; }
     .mb__look { flex: none; }
@@ -243,12 +297,16 @@ export class MailInvoiceBatchSheet {
     void this.mail.show(row.hit, row.file, this.anyBusy() ? null : { label, run: () => { this.mail.closePreview(); void this.mail.useRow(row.id); } });
   }
 
+  private readonly router = inject(Router);
+  openMail(row: MailBatchRow): void { if (row.hit) openFoundMail(this.mail, this.router, row.hit); }
+
   hitText(row: MailBatchRow): string {
     switch (row.status) {
       case 'wait': return 'Wacht…';
       case 'searching': return 'Zoeken…';
       case 'none': case 'failed': return row.text || 'Niets gevonden';
-      default: return row.hit && row.file ? `${this.mail.who(row.hit)} · ${row.file.fileName} · ${this.mail.sentDay(row.hit)}` : row.text || 'Niets gevonden';
+      default: return row.hit ? [this.mail.who(row.hit), row.hit.kind === 'LINK' ? 'factuur achter een link' : row.hit.kind === 'TEXT' ? 'de mail zelf' : row.file?.fileName,
+        this.mail.sentDay(row.hit)].filter(Boolean).join(' · ') : row.text || 'Niets gevonden';
     }
   }
 }

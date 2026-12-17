@@ -140,7 +140,8 @@ export function batchRowTitle(b: StockBatch, fmt: BatchFormat): string {
 /** The cost-fix drift line of a stale batch: "{PO} rekent nu € 10,39 per display (+ € 2,07)"; null when not stale. */
 export function batchDrift(b: StockBatch, fmt: BatchFormat): { text: string; orderId: number } | null {
   if (!b.stale || b.purchaseOrderId === null || b.containerGone || b.unitCostEur === null || b.calcUnitEur === null) return null;
-  const difference = Math.round((Math.round(b.calcUnitEur * 100) - Math.round(b.unitCostEur * 100))) / 100;
+  /* The difference of the two figures as they read (each rounded up to the cent). */
+  const difference = (Math.ceil(b.calcUnitEur * 100 - 1e-5) - Math.ceil(b.unitCostEur * 100 - 1e-5)) / 100;
   const sign = difference >= 0 ? '+' : '−';
   const order = b.orderNumber?.trim() || batchTitle(b);
   return {

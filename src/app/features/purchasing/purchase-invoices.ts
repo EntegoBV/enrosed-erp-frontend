@@ -2,6 +2,7 @@ import type {
   DocumentKind, Payee, PurchaseDocument, PurchaseInvoice, PurchaseInvoiceFile, PurchaseOrder, PurchaseOrderView, PurchasePayment,
 } from '../../core/api/models';
 import type { LedgerTerm } from './purchase-payment-ledger';
+import { formatEur, formatMoney } from '../../shared/money';
 
 /*
  * The invoices of a container (round of 2026-10-15): one commercial invoice
@@ -15,10 +16,10 @@ import type { LedgerTerm } from './purchase-payment-ledger';
  */
 
 const cents = (value: number | null | undefined): number => Math.round((value ?? 0) * 100);
-const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+const EURO = { format: (value: number): string => formatEur(value) };
 const eur = (centsValue: number): string => EURO.format(centsValue / 100);
 const money = (amount: number, currency: string): string =>
-  new Intl.NumberFormat('nl-BE', { style: 'currency', currency }).format(amount);
+  formatMoney(amount, currency);
 const payeeOf = (payment: Pick<PurchasePayment, 'payee'>): Payee => payment.payee ?? 'SUPPLIER';
 
 /** The labels the ERP wrote on OTHER invoice files before invoices had their own kind (purchase-transfer-split, 2026-10-12). */

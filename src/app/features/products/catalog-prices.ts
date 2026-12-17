@@ -62,7 +62,7 @@ export function standardPrice(product: PricedProduct, stored: CustomerPrice | nu
   return catalogue === null ? { eur: null, source: 'ON_REQUEST' } : { eur: catalogue, source: 'CATALOGUE' };
 }
 
-/** Why a typed price cannot go into the PDF; null when it can. More than 2 decimals is refused, never rounded. */
+/** Why a typed price cannot go into the PDF; null when it can. More than 2 decimals is refused here; the price fields already round a typed third decimal up. */
 export function priceProblem(value: number | null | undefined): string | null {
   if (value === null || value === undefined || !Number.isFinite(value)) return null;
   if (value <= 0) return 'Prijs boven € 0';
@@ -71,11 +71,11 @@ export function priceProblem(value: number | null | undefined): string | null {
   return null;
 }
 
-/** price × (1 + pct / 100) in whole cents, half up: 4,96 − 10 % = 4,46 (4,464); 1,05 + 50 % = 1,58 (1,575). */
+/** price × (1 + pct / 100) in whole cents, rounded up like every price the ERP works out: 4,96 − 10 % = 4,47 (4,464); 1,05 + 50 % = 1,58 (1,575). */
 export function percentPrice(eur: number, pct: number): number {
   const cents = Math.round(eur * 100);
   const hundredths = Math.round(pct * 100);
-  return Math.floor((cents * (10_000 + hundredths) + 5_000) / 10_000) / 100;
+  return Math.ceil(cents * (10_000 + hundredths) / 10_000) / 100;
 }
 
 /** A one-off price (or "Op aanvraag") for this PDF, on the unit the product is sold in now. */

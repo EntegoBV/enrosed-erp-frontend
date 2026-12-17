@@ -6,6 +6,7 @@ import {
   ProductPriceObservation,
 } from '../../core/api/models';
 import { sourceLabel, sourceRecordLabel } from './product-family-source-labels';
+import { formatAmount } from '../../shared/money';
 
 @Component({
   selector: 'app-product-family-source-details',
@@ -191,7 +192,7 @@ export class ProductFamilySourceDetails {
 
   priceAmount(item: ProductPriceObservation): string {
     if (item.amount === null) return 'Bedrag onbekend';
-    const amount = item.amount.toLocaleString('nl-BE', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+    const amount = formatAmount(item.amount);
     return item.currency ? `${item.currency} ${amount}` : `${amount} · valuta onbekend`;
   }
 

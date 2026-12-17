@@ -1,4 +1,5 @@
 import type { TicaSale, TicaSalesPage, TicaSettlement, TicaStatus } from '../../core/api/tica-api';
+import { formatAmount } from '../../shared/money';
 
 /*
  * TICA verkopen on the list recipe (Inkoop/Verkoop, 2026-10-20): the pure
@@ -233,8 +234,7 @@ export function settlementStatus(row: Pick<TicaSettlement, 'status' | 'sourceKey
   return row.status === 'OPEN' ? { label: 'Te ontvangen', tone: 'blue' } : { label: 'Ontvangen', tone: 'ok' };
 }
 
-const euroText = (value: number): string =>
-  `€ ${Math.abs(value).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const euroText = (value: number): string => `€ ${formatAmount(Math.abs(value))}`;
 const shortDay = (iso: string): string => `${Number(iso.slice(8, 10))} ${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1]}`;
 
 /**

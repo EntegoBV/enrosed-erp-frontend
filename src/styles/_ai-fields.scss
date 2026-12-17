@@ -1,0 +1,15 @@
+/*
+ * One look for a value that was filled in for him (by the AI, a stored name or a suggestion) until he edits it, and for
+ * one the AI was not sure of. Include it inside a component's own styles (lazy, the initial bundle has no room):
+ *
+ *   @use '../../../styles/ai-fields' as ai;
+ *   @include ai.fields;
+ *
+ * .is-ai on an input, select, textarea, app-date-field, app-party-field or any box; .is-doubt beside it when unsure.
+ */
+@mixin fields {
+  .input.is-ai, .select.is-ai, .textarea.is-ai, .is-ai-box { border-color: var(--ai-edge); background-color: var(--ai-soft); }
+  app-date-field.is-ai ::ng-deep .input, app-party-field.is-ai ::ng-deep .input { border-color: var(--ai-edge); background-color: var(--ai-soft); }
+  .input.is-doubt, .select.is-doubt, .textarea.is-doubt, .is-ai-box.is-doubt { border-color: color-mix(in srgb, var(--warn) 55%, var(--surface)); background-color: var(--warn-soft); }
+  app-date-field.is-doubt ::ng-deep .input, app-party-field.is-doubt ::ng-deep .input { border-color: color-mix(in srgb, var(--warn) 55%, var(--surface)); background-color: var(--warn-soft); }
+}

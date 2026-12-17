@@ -29,6 +29,46 @@ digital signing, change proposals) served by the same app.
 - No automated tests: Emre had them all removed on 2026-10-28; do not write
   or run tests. Check a change with `npx ng build` and visual checks at
   375 px and desk widths.
+- **Money reads with two decimals, rounded up (owner, 2026-12-17; replaces the
+  three-decimal piece amounts of 2026-09-08).** Every amount he can read shows
+  exactly two decimals; more is rounded UP at the third (17,2763 → 17,28; the
+  size below zero too, −12,341 → − 12,35), with a hair of tolerance so a stored
+  2-decimal amount never climbs a cent. Never 3 or 4 decimals again: not per
+  piece, not in ranges, hints, placeholders or tooltips. Whole-euro tiles,
+  percentages, exchange rates (four decimals), kilos, m³ and quantities stay.
+  The rule lives in `shared/money.ts` (zero imports: `ceilTo`, `centUp`,
+  `formatEur`, `formatMoney`, `formatAmount`, `sameCents`, `shownDifference`,
+  `hasSubCents`, `formatOutsideUnit`, `costPlusMarkup`); `shared/pipes.ts`
+  re-exports it and its pipes `eur` (0 or 2 only), `cur` and `amount` (no sign)
+  go through it, as do `signedEur`, `eurText` (stock-batch-units, written out
+  because that file has no imports) and the trend chart's `[roundUp]`.
+  - A price the ERP calculates is rounded up to the cent: `costPlusMarkup`
+    mirrors the server's `Product.costPlusMarkup` (`catalogueAt`, the product
+    editor's and the sales editor's catalogue price), a per-piece price from a
+    display price (`otherBasisPrice`, `otherSideCost`, `convertedPrice`).
+  - A difference of two unit prices is the difference of the two shown prices
+    (`shownDifference`): 3,43 next to 3,43 is 'gelijk'; a range whose ends read
+    the same is one figure (`sameCents`). Margins per unit (product page,
+    product editor, sales line), Kostprijzen toepassen, the cost history, the
+    receipt line of the Nacalculatie, the drift notices all do this. Build-ups
+    (cost history Opbouw, the price build-up, the sales cost popup) round each
+    part up and close with an 'Afronding' row on the total as it reads.
+  - Nothing stored changes: totals, VAT, payments, stock values and stored unit
+    prices with four decimals (container-cost lines, a converted EXW price, a
+    partner's auction price) stay exact and quantity x price keeps using them.
+  - A field that edits such a stored price shows two decimals (rounded up)
+    without focus and the exact value with focus, and writes nothing unless he
+    types: `appDecimal cents`, the partner money field, the sales line price
+    (`shownLinePrice`/`priceFocus`), the PO line price (`shownExwPrice`), the
+    credit note price, the write-down market value, the receipt value in
+    Analyses and the cash forecast's per-piece markup. The credit note's
+    'Hoogstens' check compares the exact price and takes the two-decimal
+    figure he sees as that exact price. A field of a calculated price per piece
+    (the target price in 'Enrosed kost per product') shows two decimals rounded
+    up, and a third decimal he types is rounded up (`setTargetUnit`).
+  - The partner portal (outside) puts '≈ ' before a unit price that is not
+    whole cents (`priceEuro` → `formatOutsideUnit`); the ERP's own screens
+    (the Veilingverkopen staff screen included) never do.
 - **One phone/desk breakpoint, touch-aware (2026-10-29, iPhone Duo).** The
   desk is `(min-width: 1024px), (min-width: 680px) and (hover: hover)`, the
   phone its exact complement `(max-width: 679.98px), (hover: none) and
@@ -1937,7 +1977,7 @@ cijfers'.
   `app-purchase-reconciliation` (kit look, styles in purchase-payments.scss,
   `hosted` swaps the router link for an output) shows betaald + open =
   externe kost with the afspraak figure beside the variance, the per-stuk
-  block and the Per product (four decimals, afspraak per line) and Toelichting
+  block and the Per product (two decimals rounded up, afspraak per line) and Toelichting
   disclosures; Analyses keeps the per-stream rows (`showStreams`). The
   workbench has a third side card 'Nacalculatie' (`purchaseNacalcSummary`),
   the side column scrolls inside its sticky box when three cards outgrow the
@@ -2064,7 +2104,7 @@ cijfers'.
   (`setBasis` PIECE | DISPLAY | MIXED); `unitCostQuantity` and
   `forecastExternalUnitEur` stay per sales unit (partner settlement multiplies
   them). The Nacalculatie (desk, phone, summary card) says 'Per display' with the
-  piece price beside it ('100 bestelde displays × 12 rozen · € 2,6000 per stuk'),
+  piece price beside it ('100 bestelde displays × 12 rozen · € 2,60 per stuk'),
   in a mixed container 'Gem. per stuk' ('1.400 stuks · displays als 12 rozen
   geteld'); the shared words live in purchase-nacalc-metrics.ts
   (`nacalcUnitBasis`, `nacalcProductUnit`, `nacalcReceiptUnitLine`, …). The
@@ -2146,8 +2186,8 @@ cijfers'.
   figure is their range and the products themselves, never 'gem.'. The
   order header, the desk Kosten chain and the confirm sheet read
   `landedUnit`/`landedUnitText` (costing lines, a display at its piece price:
-  '2 producten · € 2,600 – € 8,867 per stuk'; one display product '€ 30,960 per
-  display · € 2,580 per stuk'); the Nacalculatie strip and phone hero say
+  '2 producten · € 2,60 – € 8,87 per stuk'; one display product '€ 30,96 per
+  display · € 2,58 per stuk'); the Nacalculatie strip and phone hero say
   '7.976 st bruikbaar · …' (`mixQuantity`) and 'incl. Enrosed kost € a – € b'
   (`mixPricingRange`), the Kostbasis the same range, the product table's
   total row the range, the receipt line per product (`mixReceiptLine`); in
@@ -2177,7 +2217,7 @@ cijfers'.
   betaling'. The proof todo says 'Koppel de banktransactie'.
 - Round 4 (2026-10-15). Analyses › Inkoop speaks in each product's unit
   (`reconciliationUnit`, `reconciliationLineUnit`): column 'Per eenheid',
-  a display product '€ 30,9600 per display' with '€ 2,5800 per stuk' and '400
+  a display product '€ 30,96 per display' with '€ 2,58 per stuk' and '400
   bestelde displays' under it, the Kostprijs block 'Verwachte externe kost per
   display' and 'Per display incl. opslag' with their piece prices, Per product
   per display or per stuk; several products keep their range. Betalingen with
@@ -4599,6 +4639,93 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   reading (no key, error, cap) everything opens as before plus "Niet automatisch gelezen".
   A new Aan wie takes the invoice's VAT number/IBAN/country after the save (PUT
   cost-parties). Container invoices on Kosten & bank save through `container-invoice-save.ts`.
+- Factuur boeken (2026-12-17, replaces the flow above where they differ): ONE popup `cost-sheet.ts` for every entry
+  (drop, "Kost met document", '+' photo, home '+' photo and the tile "Kost boeken" without photo, mail "Boeken",
+  "Opladen…"/drop/"Gebruiken" at a transaction, "Facturen lezen" Openen, cost menu). `handleFiles`/`readForLine` open it
+  AT ONCE with the file (`CostNoteEntry.readFile`) and the popup reads it itself; a proposal from Facturen lezen comes as
+  `CostNoteEntry.proposal`. No progress card, no container recommendation, no `ContainerInvoiceHost` any more. Desk
+  (popup >= 720 px, container query, so his 866 px browser pane too, 720 to 899 px a little tighter; sheet
+  min(1180px, 94vw)): form left, `invoice-document.ts` right (PDF frame from a blob URL `#navpanes=0`, photo as
+  img, file chips, "Toevoegen", drop; no document: drop area + `app-mail-invoice-card searchKey="sheet"`,
+  searched once by itself through `MailInvoiceState.searchFor`, deep false); tab "Gelezen n" = `invoice-facts.ts`
+  (every fact grouped, lines table, copy on IBAN/mededeling/number, doubtful amber). Phone/narrow: one column, the
+  document behind the row "Factuur bekijken" (`showDocument`: it starts at its top, the form comes back where he left it,
+  "Apart openen" gives a phone its own PDF viewer). A read invoice fits 1070 x 800 without scrolling (checked).
+  Order: AI line ("Ingevuld door AI", "n gegevens ›"; "Nieuw bestand lezen" only for a file not read yet, "Opnieuw
+  lezen" after a failure "Niet automatisch gelezen"), one amber box of at most 3 lines (server `checks`, doubtful fields
+  no check names already, another IBAN than the known one while unpaid, invoice vs transaction, credit
+  note/sales/other, container VAT, regime conflict, "Lijkt al geboekt"), "Deze factuur staat al geboekt" (cost or
+  container invoice; Openen, "Die kost koppelen" on a transaction, "Toch als nieuwe kost"), Leverancier (combo of Aan
+  wie + Leveranciers = `FinanceState.invoicePartySuggestions`, fact line "Bekend · NL0012…B01" / "Nieuw · land" /
+  "Leverancier · land" / "Komt in Leveranciers" / "Bekend als Ea Ncode.Nl"), Waarvoor chips (`invoice-purpose.ts`: Kost, Goederen, Vracht &
+  douane, Keuring, Investering) with beside them Categorie (+ fair chips, + the one-line fair question for an unknown
+  organiser), Container select (own open first, then live ones, "Zonder container"; always in view for
+  Goederen, Vracht & douane and Keuring, `startContainer`: printed on the invoice, the supplier's only open one, or for
+  freight and inspection the one open part of exactly this amount is chosen; several of his own, or an invoice that says
+  it is for a container, asks, amber; else "Zonder container" with the category it books on beside the label) or
+  "Afschrijven over" years; Excl. btw | Btw select | Totaal; Factuurnummer | Factuurdatum | Vervalt op; payment row
+  (on a transaction "Betaald met transactie dd/mm" + Wijzigen; else Nog te betalen / Al betaald + date + "Transactie
+  kiezen"; a likely transaction from the reading is OFFERED in violet with "Koppelen", never linked by itself); "Meer"
+  (Btw-regeling block, Kanaal/beurs, Betaalreferentie, Notities; summary names what differs). Foot: what Boeken does,
+  or the one thing missing (Boeken disabled). Violet (`is-ai`, `.ks__ai`, chips) = filled for him by the reading or a
+  known name until he edits it (`touched`); `is-doubt` amber.
+  Money (`invoice-money.ts`, pure; proof script outside the repo in work/kosten-ai/checks/fe-popup/money-proof.mjs):
+  state {excl, incl, pct, split, totalFixed, totalGiven, onBank}. ONE source in `cost-sheet.ts`: `own` is what the invoice
+  says in euro, as read, typed or stored; `money` (what he sees and books) is computed from `own` and the linked
+  transaction (`bankRole` total/part/ask/off, `moneyOnBank`). Linking a transaction, "Wijzigen" and "Wat boek je?" write
+  no amount: never add a second copy of the figures (the copies of 2026-12-17 brought old amounts back). `onBank`:
+  excl. typed while only the transaction gives a total, so the VAT is the difference there. The field he types in shows
+  exactly what he typed until he leaves it (`typing`), and whether the total is held is settled at his first key. A
+  container invoice in euro is the same total (`cAmount` is computed), only dollars and yuan keep a figure apart. Excl. is the main figure: a typed excl. or its rate moves the
+  total; a total that a transaction holds (`totalFixed`) or that was printed or typed (`totalGiven`) stays, and a rate
+  moves excl. A receipt, an exempt or out-of-scope invoice is booked at what was paid (incl., its VAT included); verlegd
+  at excl.; import VAT at the printed VAT alone, never stretched to the bank (amber names the rest). Missing totals come
+  from the rows of the VAT summary; only a total and no rate anywhere: the rate is asked ("Kies het btw-tarief"), never
+  0 %; foreign VAT without a rate is cost in full. Excl. + VAT below the total = a charge outside the VAT (the printed
+  VAT stays); above it = an advance taken off (the invoice is excl. + VAT). A regime change rebuilds the amounts from the
+  reading while he did not touch them. Stored: a typed excl at a plain rate stores no amountInclEur; a printed, typed or
+  bank total is stored with a rate that explains it (effective rate, 2 decimals, for a mix). Another currency: on a
+  transaction the bank is the euro total and excl follows the invoice's proportion; off one a printed euro total is used,
+  else he types the euro. The server allows the rounding of a two-decimal rate (excl x 0,00005 + € 0,02) for every rate,
+  as `storedOf`/`serverProblem` do.
+  A transaction of another amount than an invoice in euro (more than 5 cents) never rewrites the invoice: the popup asks
+  "Factuur € x, transactie € y. Wat boek je?" (`gapChoice` holds only his answer): "Hele factuur,
+  deels betaald" books it whole and then links the transaction as the part it paid (`linkPart`, cost-payment; a larger
+  transaction opens for his own link), "Alleen € y" books the paid amount in the invoice's proportion. On a stored cost a
+  smaller transaction is a part paid without asking; import VAT on a larger transfer books the VAT whole and opens the
+  transaction after that. An invoice in another currency asks only when the transaction is more than a tenth off.
+  One popup per opening (`FinanceState.costOpening`, `@for` in costs-page), so nothing of an earlier invoice stays; a
+  second file read first puts back what the first one filled (`unread`, `READ_KEYS`, `forgetReading`), taking off the
+  file whose reading stands there (`filledFrom`) does the same. Another invoice number: the facts of the paper he
+  corrected (`PAPER`: name, dates, number, amounts, rate, regime) go too, his own choices (Waarvoor, container,
+  categorie, omschrijving) stay; a Waarvoor he picked keeps its own category, kind and years (`mayFill`). A reading that
+  was overtaken is dropped (`readTicket`). "Deze factuur staat al geboekt" is looked up live with the number in the
+  field (`invoice-match.bookedCostOf`), also after a save without an answer (`unsure`: the list is asked again before a
+  second POST). "Lijkt al geboekt" compares the figures on screen and the numbers without signs
+  (`cost-suggestions.sameInvoiceNumber`, also inside an old bank text; 2026-12 is not 2026-1); two other numbers on two
+  other days are two invoices. A check or doubt of the reading disappears once he changed that field. "Facturen lezen" matches a row again when it is opened.
+  The Btw select = rate and regime in one (21/12/6/0/Ander tarief…/"6 % en 21 %"/Btw verlegd/Buitenlandse btw/
+  Vrijgesteld/Niet in de aangifte/Invoer-btw/Bonnetje zonder factuur); verlegd picks EU_GOODS/EU_SERVICES/
+  NON_EU_SERVICES from country + purpose and asks the country inline only when unknown. Booking confirms the regime;
+  it stays "te bevestigen" only when the reading/rule was unsure and he did not touch it, or the fair question stands.
+  A known name fills category, rate and regime also on a transaction (at open and on pick). A card payment's party
+  is the merchant (`bankTextOf(line).title`), the printed name wins over both.
+  Purposes: Goederen without container = cost, category GOEDEREN (new in cost-categories), costKind GOODS, supplierId;
+  a goods supplier that is not in Leveranciers yet (also one Aan wie knows from the bank) is created there at Boeken
+  (`SourcingApi.createSupplier` with the reading's address, e-mail, phone, currency). Picking the category Goederen picks
+  the purpose; a cost of that category without a kind counts as goods (grid 81/86, here and on the server). Vracht/Keuring without container: cost TRANSPORT/ANDERE. With a container the
+  popup shows only Container, Bedrag + EUR/USD/CNY (+ In euro), the Afspraak comparison, number, date, Notitie;
+  Boeken = `saveContainerInvoice` (now returns the PurchaseInvoice; payee SUPPLIER/LOGISTICS/SEPARATE) with the file;
+  on a transaction an equal euro invoice is also paid + linked (`POST /bank-statements/{id}/purchase-payment` with
+  invoiceId), otherwise `FinanceState.containerToLink` is set and the line opens for its own linking step. A credit
+  note cannot be booked here. Kept: bank registration retry (a pending one re-sends exactly `costBankCreatePending.cost`),
+  Odoo lock (amounts, date, party, number read-only; regime via Meer), TICA redirect, duplicates, document rule.
+  PUT sends supplierId 0 / paymentReference '' only to take a stored one off.
+  Names: Odoo cuts them ('Ea Ncode.Nl'). `partyByKey`/`costPartyLookup` also find a stored cut name by its whole
+  spelling, a proposal takes the printed name (`isCutName`), and at Boeken `FinanceState.mendedParty` renames the stored
+  entry first (PUT cost-party, the server renames its bookings along), so no second name appears. The bank text is never
+  the invoice number: `invoiceNumberIn` takes one only when the text names it ('FACTUUR 3024508'). A copy of a cost
+  keeps neither the due day nor the payment reference.
 - Extra AI op Bank en Transacties (2026-12-10, `core/api/bank-assist-api.ts` for the backend's `/api/bank-assist`,
   `bank-assist-state.ts` provided by CostsPage, `bank-assist-cards.ts` for the three pieces). Claude is asked only on his
   act, one request at a time, ≤ 25 lines: "Wat is dit?" in a transaction's hero (offered on a cryptic line, `crypticLine`,
@@ -4616,30 +4743,51 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   of ≥ 3 earlier payments in 12 months; never a container counterparty), a card subscription in ≥ 3 of the last 4
   months without a vaste kost (opens the recurring sheet prefilled); at most 3, "Klopt zo" in
   `localStorage['enrosed.bank.oddities.dismissed']`.
-- Factuur zoeken in je mail + geen nieuwe kost zonder factuur (2026-12-10, `core/api/mail-invoices-api.ts` for the
-  backend's `/api/mail-invoices` status/search/file, `mail-invoice-state.ts` provided by CostsPage, `mail-invoice-cards.ts`).
-  Searching is a plain Gmail search (no AI) over his connected mailboxes; words from `mailWords` (pure: no numbers, legal
-  forms or bank words, ≤ 4, plus the first name glued): at a transaction the typed name, `BankAssistState.proposalFor`
-  merchant/party, the Aan wie in the bank text, the bank title and the counterparty (never a card line's holder); on a
-  cost its Aan wie and aliases; day = bank day or cost date. Entry points: "Zoek in mail" beside "Factuur of bon zelf
-  opladen" (card "Gevonden in je mail", ≤ 3 hits; only the best likely invoice of the transaction on screen is read by
-  itself, once; others "Lezen"; "Gebruiken" = `readForLine` with the file, exactly a drop); a cost without a document
-  (inspector Documenten, cost menu "Zoek in mail": "Toevoegen" = `attach` + `afterRowAttach`); "Facturen zoeken in
-  mail" (Transacties toolbar mail icon, phone ⋯, Vraagt aandacht links on "nog te koppelen" and "kosten zonder factuur
-  of bon"): ≤ 25 rows searched one by one, per row the best hit, "Gebruiken"/"Toevoegen" one at a time, never bulk.
-  `InvoiceReadingState.read` keeps readings per File, so a read card file is not sent twice. Rule in `cost-sheet.ts`: a
-  NEW cost needs a queued or attached file, a "Bonnetje zonder factuur" picked or "Klopt"-ed by hand (a prefilled one
-  shows unconfirmed via `regimeValue`), or `FinanceState.costStatementDocument` (Boeken als Bankkosten/Rente passes
-  `{ statement: true }` to `openCostFromBank`); else Boeken is off with the foot note and "Zoek in mail" (card in the
-  sheet, "Toevoegen" queues the file and reads it). Editing, the vaste kost sheet and a pending registration are exempt;
-  Dupliceren and a cost pattern need their file again.
+- Factuur zoeken in je mail (2026-12-10; one search, one card since 2026-12-17). `core/api/mail-invoices-api.ts`:
+  `status`, `find(query, words)` (GET `/api/mail-invoices/search` with raw `name`/`ref` (≤ 8), `amount`, `day`, `deep`
+  and, for an older server that knows only those, `words`), `match(lines)` (POST `/match`, ≤ 150; older server 404),
+  `file` (also `attachmentId`, and `partId=mail` = the mail itself as a PDF made by the server). `mail-invoice-state.ts`
+  (provided by CostsPage, no AI): `lineQuery(line)` (names raw: typed, "Wat is dit?" merchant/party, the Aan wie in the
+  bank text, the repaired bank title, the counterparty unless a card line; refs: the clean mededeling (bank-text sub,
+  not on a card line) and the raw reference; amount; bank day), `costQuery`, `searchFor(key, query)` (the one way in;
+  `mailWords` of the names go along as the old words), `searchDeeper` ("Verder zoeken in Gmail" = the same query with
+  deep), `searchTyped` (his own field: `typedAmount` with decimals or € = amount, a digit = ref, else a name; deep),
+  `autoSearchLine` (stored mail only, once per line and visit), `lineMatch(line)` (one POST /match after the open
+  outgoing lines of 120 days are in; the certain hit per line). Hits are kept certain-first; `searchedFor` and `deep`
+  come from the server (old server: the words, deep). `mailWords` repairs each source first (bank-text `repairName`) and
+  glues a domain without its suffix ('Eancode.nl' → eancode, never 'eancodenl'). No file is read by itself any more:
+  the server says why (reasons) and whether it is certain; "Gebruiken" = `useForLine` = `readForLine` with the file
+  (the popup reads), "Toevoegen" on a cost = `attach` + `afterRowAttach`, in the popup `take`.
+  `app-mail-invoice-card` (`mail-invoice-cards.ts`): at a transaction under "Factuur" without a head of its own; per hit
+  sender · subject, dd/mm · files, reasons as `wk-pill tone-ai`, a certain hit in a violet box with "Gebruiken" as the
+  main button, then "Bekijken" and "Mail openen"; kind TEXT "Geen bijlage, de mail zelf is het bewijs" + "Mail
+  gebruiken"; LINK "De factuur staat achter een link in de mail" + "Mail openen"; three shown, "Nog n tonen"; nothing:
+  "Geen factuur gevonden in je mail" + "gezocht op …"; without a certain hit a field "Naam, nummer of bedrag"; under it
+  "Verder zoeken in Gmail" (stored search without a certain hit) and "Opladen…" (transaction). Desk buttons `wk-btn
+  wk-btn--sm`, phone `btn`. Rows: "Factuur in je mail ›" in violet instead of "Zoek een match ›" (desk Koppeling, colour
+  inline because the ledger's rule sits under `#finance-workspace`), `.fin-txrow__mail` in the phone row and the
+  cockpit's Te koppelen rows. "Facturen zoeken in mail": lines with a match first and found at once, the rest searched
+  one by one in the stored mail; LINK rows offer "Mail openen". Cost-sheet rule (no new cost without its file, "Bonnetje
+  zonder factuur" by hand, `costStatementDocument` for Bankkosten/Rente) is the popup's (`cost-sheet.ts`).
 - `transaction-detail.ts` is a BankMovementPanel, so the old allocation
-  state machine and its tests carry over. By status: Suggestie (Beste match
-  with "Wat verandert", the old preview under "Details", other candidates,
-  Splitsen, Boeken als), Te koppelen (the three steps: Zoek in ENROSED,
-  Bestaande betaling, Nog te registreren), Gekoppeld (every part on the line,
-  invoice, container, proof, history, "Koppeling losmaken"), Geboekt als
-  (label, other leg or quarter, "Ongedaan maken").
+  state machine and its tests carry over. Hero: the clean mededeling with the
+  bank's raw text folded under it (`.fin-txd__raw`, raw `<code>` only when
+  cleaning changed nothing). An open outgoing line (no charge) shows "Factuur"
+  first: the mail card (searched by itself 400 ms after the line opened,
+  stored mail, once per line and visit, so J / K stay quick), "Verder zoeken
+  in Gmail", "Opladen…"; an incoming line keeps "Zoek in inkomende mail"
+  (`bank-mail-review.ts` + `bank-mail-match.ts`, names also compared glued).
+  The steps no longer carry "Factuur of bon zelf opladen" nor a second mail
+  card. By status: Suggestie (Beste match with "Wat verandert", the old
+  preview under "Details", other candidates), Te koppelen (Factuur of uitgave,
+  Al genoteerd, Peppol / Odoo), then one row "Splitsen… · Boeken als…";
+  Gekoppeld (every part, the one container's state row and the history line
+  in the same section, the invoice; Betaalbewijs only with a file), Geboekt
+  als (label, other leg or quarter, "Ongedaan maken"). The read-invoice
+  recommendation (`InvoiceReadingState.advice`) is gone from the detail: the
+  popup handles containers and sets `FinanceState.containerToLink`; the
+  detail of that line opens its linking step on that container's term of
+  that payee (the line's amount first) and clears it. Linking stays his click.
 - "Wat verandert" (`bank-change-preview.ts`, pure, node-tested) compares
   "Betaling nu" with "Na koppelen" (Bedrag, Betaald/Ontvangen op, Rekening,
   In USD/CNY and Koers for foreign purchase payments, Bewijs). The switch
@@ -4689,6 +4837,35 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
 - Cost sheet "Vervalt op" (`dueDate`): sent in the POST of a new cost and
   through PUT `/costs/{id}/due-date` after the PUT of an existing one (the
   server owns the field); empty = the cost date counts in the Kaslijn.
+
+### Suggestion colour, supplier costs, Betalen (kosten-ai round, 2026-12-17, Part F)
+- One colour for every proposal he has not confirmed yet (a rule's match, a read invoice, a stored name): fixed violet,
+  the `--ai`, `--ai-ink`, `--ai-soft`, `--ai-line`, `--ai-edge` tokens of `styles/_materials.scss` (light and dark, never
+  under `.theme-*`), `tone-ai` in the kit. Never brand rose, never grey; green "exact" stays green, amber stays "check".
+  Where: the Suggestie pill and dot (`bank-movement-panel.statusTone` = `tone-ai`; the transaction detail follows), the
+  suggested target in the Koppeling cell (`bank-ledger.scss`, `.fin-tx:has(.fin-tx__status > .tone-ai)`), the phone row
+  (`bank-phone.scss`: the word on its violet tint, the target after it in violet ink), the detail's match cards
+  (`bank-detail.scss` `.fin-txd__match`: Beste match, advice, found bill), Facturen's suggested chip and on the phone a
+  violet line "Suggestie · transactie dd/mm" (`invoices-panel.suggestedLine`), `app-ai-fill-note`, "Vraag het je bank"
+  and "Wat is dit?" (`bank-assist-cards.ts`, send button `--ai`), and Inkoop's invoice popup fields
+  (`purchase-invoice-sheet.ts`: `@include ai.fields` plus an override, see the gotcha below). Not changed on purpose:
+  Analyses, ⌘K, Klant-inzicht, Offerte uit tekst, the Mail app (still rose; a later consistency step).
+- Gotcha: the shell paints every control inside a `.field` surface-2 with
+  `.shell:not(.shell--bare) .field :is(.select,.textarea,.input):not(:focus):not([aria-invalid]):not(:disabled)` (0,7,0).
+  The `ai.fields` mixin (0,3,0 with the component attribute) loses there: a popup with `.field` wrappers needs the
+  stronger rule `purchase-invoice-sheet.ts` has (`.field .input.is-ai:not(:focus)` with `!important`).
+  Contrast (checks/fe-colours/contrast.py): violet text 7.2 to 10:1 in light and dark; field edge 3.25:1 (light) and
+  3.01:1 (dark) against the sheet.
+- Leveranciers: "Facturen zonder container" (desk under Containers, phone sheet after Containers) lists the costs whose
+  `supplierId` is that supplier, newest first: date, number, description, excl. btw, a row opens the cost
+  (`/costs?view=costs&tab=company&cost=`). `FinanceApi.costsOfSupplier` asks `GET /api/costs?supplierId=` and filters
+  again in the browser (an older server answers every cost). Admin only: without the costs the section stays away.
+- The cost detail (`finance-inspector.ts`): "Leverancier" (link to `/suppliers?q=`), and on an unpaid cost (not a refund,
+  not TICA) "Betalen" with the IBAN of its Aan wie and the mededeling (the cost's `paymentReference`, else its invoice
+  number), each with a copy button (IBAN copied without spaces).
+- Bank matching (`bank-suggestions.ts`): a cost's `paymentReference` with eight or more digits whose digits stand in the
+  bank text (signs inside a reference taken out) gives +30 and the reason "betaalreferentie in mededeling"; with the
+  amount it is exact even beside rivals, unless a rival carries the same reference.
 
 ### Kaslijn (`kaslijn-card.ts`)
 - `FinanceState.kaslijn` = `buildCashForecast(cashInput(), { scenario: false,
@@ -4981,7 +5158,9 @@ Transacties, K6 chrome, K2 payables and attention, K5 ledger lists).
 - **`bank-text.ts` `bankTextOf(line)`** → `{ title, sub }`: a card payment
   reads the merchant (postal token cut, CCV*/SUMUP */SQ */ZETTLE_/PAYPAL */
   MOLLIE * and " * code" stripped) over "{Correctie · }{wallet} · {d mmm}{
-  hh.mm} · {Town}"; any other line the counterparty ("Gmb H" → "GmbH") over
+  hh.mm} · {Town}"; any other line the counterparty repaired by `repairName`
+  (Odoo cuts at capitals: "Gmb H" → "GmbH", a lone suffix glues the domain:
+  "Ea Ncode .nl" → "Eancode.nl"; `domainOfName` gives "eancode.nl") over
   the reference without its leading copy, transfer words, IBAN, BIC, clock
   and "KBC Mobile/Touch". Rows, the cockpit and the detail's h2 read it; the
   raw reference stays in the detail's `<code>`. `BankMovementPanel.textOf /

@@ -63,7 +63,10 @@
     .fin-txrow__title { display: block; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.28; overflow-wrap: anywhere; }
     .fin-txrow__amount { padding-top: 1px; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .fin-txrow__sub { grid-column: 1 / -1; display: block; min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.32; overflow-wrap: anywhere; }
-    .fin-txrow__st { font-weight: 650; &.is-ok { color: var(--ok); } &.is-open { color: var(--warn); } &.is-sug { color: var(--rose-dark); } }
+    .fin-txrow__st { font-weight: 650; &.is-ok { color: var(--ok); } &.is-open { color: var(--warn); }
+      &.is-sug { padding: 0 6px; border-radius: 6px; background: var(--ai-soft); color: var(--ai-ink); -webkit-box-decoration-break: clone; box-decoration-break: clone; } }
+    /* a suggestion: the word on its violet tint and the proposed target after it in violet ink (the target, not only a word) */
+    .fin-txrow__sub:has(> .is-sug) { color: var(--ai-ink); }
     .fin-txrow > .ios-capsule { flex: none; }
     .fin-recent-cell { align-items: flex-start; .ios-cell__trail { padding-top: 2px; } }
     .fin-tx-account .fin-acct--wide { display: block; margin: 0 var(--ios-inset) 12px;

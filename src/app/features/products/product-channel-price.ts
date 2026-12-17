@@ -5,13 +5,12 @@ import { Product } from '../../core/api/models';
 import { ProductChannelPriceApi, ProductChannelPrice as ChannelPrice, ProductChannelPriceHistory, ProductChannelPriceUnit } from '../../core/api/product-channel-price-api';
 import { messageOf } from '../../core/api/errors';
 import { DecimalInput } from '../../shared/decimal-input';
+import { formatEur } from '../../shared/money';
 import { Ui, confirmLeave } from '../../shared/ui';
 import { productSalesUnit } from './product-sales-unit';
 import { ticaMoment } from '../tica/tica-format';
 
-const ticaEuro = new Intl.NumberFormat('nl-BE', {
-  style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4,
-});
+const ticaEuro = { format: (value: number): string => formatEur(value) };
 
 function locationKey(row: ChannelPrice): string {
   if (row.stockLocationId != null) return String(row.stockLocationId);

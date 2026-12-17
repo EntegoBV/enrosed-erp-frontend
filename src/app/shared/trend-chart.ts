@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal,
 } from '@angular/core';
 import { dayTime } from '../features/analyses/market-math';
+import { ceilTo } from './money';
 
 export interface TrendSeries {
   label: string;
@@ -133,6 +134,8 @@ export class TrendChart {
   readonly decimals = input(2);
   readonly prefix = input('');
   readonly suffix = input('');
+  /** Money: the tooltip and the highest/lowest marks round up at the last decimal, as every amount reads. */
+  readonly roundUp = input(false);
   readonly height = input(170);
   readonly ariaLabel = input('Verloop');
   readonly emptyText = input('Nog te weinig meetpunten voor een verloop');
@@ -281,6 +284,7 @@ export class TrendChart {
   }
 
   private format(value: number, decimals: number): string {
+    if (this.roundUp()) value = ceilTo(value, decimals);
     return `${this.prefix()}${value.toLocaleString('nl-BE', {
       minimumFractionDigits: decimals, maximumFractionDigits: decimals,
     })}${this.suffix()}`;

@@ -127,6 +127,18 @@ function rowKind(row: ProductCostHistoryEntry): CostKind {
   return row.appliedBy === 'system' ? 'SEED' : 'APPLY';
 }
 
+/**
+ * Up at the last decimal, as every amount reads (owner, 2026-12-17): 17,2763 → 17,28; the size below zero too.
+ * The hair of tolerance keeps a stored 2-decimal amount from climbing a cent. Same rule as ceilTo in shared/money.ts,
+ * written out so this file keeps only type imports.
+ */
+export function roundUp(value: number, decimals = 2): number {
+  if (!Number.isFinite(value)) return 0;
+  const factor = 10 ** decimals;
+  const size = Math.ceil(Math.abs(value) * factor - 1e-5) / factor;
+  return size === 0 ? 0 : value < 0 ? -size : size;
+}
+
 /** Half away from zero, without the binary slip of 1,005 → 1,00. */
 export function roundHalfUp(value: number, decimals = 2): number {
   if (!Number.isFinite(value)) return 0;
@@ -182,21 +194,20 @@ export function liveParts(line: LandedCostLine | null | undefined): LiveCost | n
 }
 
 /**
- * Each part rounded half-up, an Afronding row for what the rounded parts
- * miss of the rounded total, then the total: the rows always add up. Only
- * parts that are nothing (at 4 decimals) are left out; a part below half a
- * cent stays as 0,00, so Afronding is only the rounding.
+ * Each part rounded up to the cent, as it reads, an Afronding row for what the
+ * rounded parts miss of the rounded-up total, then the total: the rows always
+ * add up. Only parts that are nothing (at 4 decimals) are left out.
  */
 export function costRows(parts: UnitCostParts, total: number, decimals = 2): CostRow[] {
   const rows: CostRow[] = [];
   let sum = 0;
   for (const key of PART_KEYS) {
     if (round4(parts[key]) === 0) continue;
-    const eur = roundHalfUp(parts[key], decimals);
+    const eur = roundUp(parts[key], decimals);
     rows.push({ key, eur });
     sum += eur;
   }
-  const totalEur = roundHalfUp(total, decimals);
+  const totalEur = roundUp(total, decimals);
   const rest = roundHalfUp(totalEur - sum, decimals);
   if (rest !== 0) rows.push({ key: 'rounding', eur: rest });
   rows.push({ key: 'total', eur: totalEur });
@@ -205,7 +216,7 @@ export function costRows(parts: UnitCostParts, total: number, decimals = 2): Cos
 
 /** Decided on the figures the screen shows, so the line never names a difference the tiles do not show. */
 export function costDrift(storedEur: number, liveUnitEur: number, decimals = 2): CostDrift {
-  const differenceEur = roundHalfUp(roundHalfUp(liveUnitEur, decimals) - roundHalfUp(storedEur, decimals), decimals);
+  const differenceEur = roundHalfUp(roundUp(liveUnitEur, decimals) - roundUp(storedEur, decimals), decimals);
   return { differenceEur, drift: differenceEur !== 0 };
 }
 
@@ -269,7 +280,7 @@ export function costBuild(input: CostBuildInput): CostBuild {
   const applied: PriceRow[] = stored === null ? []
     : parts ? labelRows(costRows(parts, stored, decimals), input.appliedWords ?? {}, `Kostprijs ${input.appliedPer}`,
       date ? `${copied ? 'overgenomen bij kopiëren' : 'toegepast'} ${date}` : undefined)
-    : [{ label: `Kostprijs ${input.appliedPer}`, hint, eur: roundHalfUp(stored, decimals), sum: true }];
+    : [{ label: `Kostprijs ${input.appliedPer}`, hint, eur: roundUp(stored, decimals), sum: true }];
 
   const live = input.order ? input.live : null;
   const drift = live && stored !== null ? costDrift(stored, live.unitEur, decimals) : null;

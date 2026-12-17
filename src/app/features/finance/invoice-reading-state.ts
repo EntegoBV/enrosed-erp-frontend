@@ -13,6 +13,7 @@ import { partyRegimeOf } from './cost-regime-fields';
 import { cashTotalOf } from './finance-metrics';
 import { blankCost } from './finance-sections';
 import { FinanceState, formatEuro } from './finance-state';
+import { doubtLine } from './invoice-facts';
 import { invoiceAmounts, proposalLine, proposeInvoice } from './invoice-match';
 import type { InvoiceProposal } from './invoice-match';
 import { partyKey } from './party-suggestions';
@@ -35,18 +36,10 @@ export interface CostNoteEntry {
   /** A new name: what it learns after the save. */
   learn: PartyFacts | null;
   batchRow: number | null;
-}
-
-/** A recommendation shown in a transaction's detail after its own invoice was read. */
-export interface LineAdvice {
-  lineId: number;
-  kind: 'container' | 'existing';
-  proposal: InvoiceProposal;
-  files: File[];
-  fileName: string;
-  /** "Als containerbetaling koppelen" was pressed: once linked, "Factuur toevoegen…" opens prefilled. */
-  linking: boolean;
-  batchRow: number | null;
+  /** The reading behind it (2026-12-17): the popup fills itself from it. */
+  proposal?: InvoiceProposal | null;
+  /** A file the popup reads itself as soon as it is open (it opens at once, with the document in view). */
+  readFile?: File | null;
 }
 
 /** One file of "Facturen lezen". */
@@ -58,9 +51,6 @@ export interface BatchRow {
   text: string;
 }
 
-/** The container invoice sheet hosted on the page, prefilled from a reading. */
-export interface ContainerInvoiceOpen { orderId: number; action: InvoiceSheetAction; batchRow: number | null }
-
 type ReadResult = { reading: InvoiceReading } | { failed: string };
 
 const directlyReadable = (file: File): boolean => READABLE.test(file.type) || (!file.type && READABLE_NAME.test(file.name));
@@ -71,7 +61,6 @@ const serverMessage = (failure: unknown): string | null => {
   const body = (failure as { error?: { message?: unknown } | null })?.error;
   return body && typeof body === 'object' && typeof body.message === 'string' && body.message.trim() ? body.message.trim() : null;
 };
-const cents = (value: number | null | undefined): number => Math.round((Number.isFinite(value) ? value as number : 0) * 100);
 const ddmm = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 /** Reasons that speak of another transaction than the one at hand. */
 const BANK_WORDS = /^(Bedrag gelijk aan transactie|Transactie van|Mededeling komt)/;
@@ -96,14 +85,9 @@ export class InvoiceReadingState {
   /** Reads on their way. */
   private readonly reads = signal(0);
   readonly busy = computed(() => this.reads() > 0);
-  /** The one dropped file being read now: its card, whose Annuleren opens the popup unfilled. */
-  readonly progress = signal<{ ticket: number; fileName: string; files: File[] } | null>(null);
-  private ticket = 0;
   /** The open transaction whose own invoice is being read ("Lezen…" on its upload). */
   readonly lineBusy = signal<number | null>(null);
   readonly costNote = signal<CostNoteEntry | null>(null);
-  readonly advice = signal<LineAdvice | null>(null);
-  readonly containerInvoice = signal<ContainerInvoiceOpen | null>(null);
 
   /* Facturen lezen */
   readonly batch = signal<BatchRow[]>([]);
@@ -123,7 +107,9 @@ export class InvoiceReadingState {
     this.ready = this.loadStatus();
     /* The phone home's '+' photo: read like a drop, once the status is known. */
     const intake = this.state.takeIntakeFiles();
-    if (intake?.length) void this.ready.then(() => this.handleFiles(intake));
+    /* "Kost boeken" without a photo (2026-12-17): the popup, blank. */
+    if (intake && !intake.length) this.state.openCost(null);
+    else if (intake?.length) void this.handleFiles(intake);
     else void this.state.takeMailFile()?.then((file) => (file ? this.ready.then(() => this.handleFiles([file])) : undefined));
     /* A closed cost sheet takes its banner along. */
     effect(() => {
@@ -134,7 +120,7 @@ export class InvoiceReadingState {
     effect(() => {
       const open = this.openRow();
       if (!open) return;
-      const popup = !!this.state.costDraft() || !!this.containerInvoice() || this.batchHidden();
+      const popup = !!this.state.costDraft() || this.batchHidden();
       const line = open.lineId !== null ? this.state.bankStatements().find((row) => row.id === open.lineId) : null;
       untracked(() => {
         if (line && (line.allocated || line.salesPaymentId != null)) this.markDone(open.id);
@@ -176,6 +162,7 @@ export class InvoiceReadingState {
     return proposeInvoice(reading, {
       today: state.today(), parties: state.costParties(), costs: state.costs(), lines: state.suggestionInput().lines, lineDay: (line) => state.lineDay(line),
       views: state.purchaseViews(), suppliers: state.suppliers(), payables: state.containerPayables(), cashTotal: cashTotalOf,
+      categories: [...new Set(state.costs().map((cost) => (cost.category ?? '').trim().toUpperCase()).filter(Boolean))],
       partyDefaults: (name) => state.partyDefaultsFor(name),
       partyRegime: (name, party) => {
         const hint = partyRegimeOf(name, party ?? state.costPartyFor(name), state.costs());
@@ -194,42 +181,36 @@ export class InvoiceReadingState {
 
   /* ------------------------------------------------------------ entry points */
 
+  /** The page holds its data; the popup waits for it before it matches a reading. */
+  async whenLoaded(): Promise<void> {
+    await this.loaded();
+    await this.purchaseData();
+  }
+
+  /** Leveranciers and the containers (not part of the page's first load): once per visit, quietly. */
+  private purchaseLoad: Promise<void> | null = null;
+  purchaseData(): Promise<void> {
+    if (this.state.suppliers().length && this.state.purchaseViews().length) return Promise.resolve();
+    this.purchaseLoad ??= this.state.reload(['suppliers', 'containers']).catch(() => undefined);
+    return this.purchaseLoad;
+  }
+
   /**
-   * Files dropped on Kosten & bank, picked with "Kost uit bestand" or photographed with '+': one file is read and its
-   * popup opens prefilled (the card shows meanwhile); several open "Facturen lezen". Without reading: the cost sheet
-   * with the files queued, as before.
+   * Files dropped on Kosten & bank, picked with "Kost met document" or photographed with '+' (2026-12-17): one file
+   * opens "Factuur boeken" at once with the document in view, and the popup reads it while he looks. Several files
+   * open "Facturen lezen" (when the server reads), else the popup with them all.
    */
   async handleFiles(files: readonly File[]): Promise<void> {
-    if (!files.length) return;
-    await this.ready;
-    if (!this.available()) {
+    if (!files.length) { this.state.openCost(null); return; }
+    if (files.length > 1) {
+      await this.ready;
+      if (this.available()) { this.startBatch(files); return; }
       this.state.openCost(null, files);
       if (files.some(isReadable)) this.tieNote(null, NOT_READ, new Set(), null, null);
       return;
     }
-    /* A second drop while one file is still read: both go to Facturen lezen. */
-    const earlier = this.progress();
-    if (earlier) { this.ticket++; this.progress.set(null); this.startBatch([...earlier.files, ...files]); return; }
-    if (files.length > 1) { this.startBatch(files); return; }
-    const file = files[0];
-    if (!isReadable(file)) { this.state.openCost(null, files); return; }
-    const ticket = ++this.ticket;
-    this.progress.set({ ticket, fileName: file.name, files: [...files] });
-    const result = await this.read(file);
-    await this.loaded();
-    if (this.progress()?.ticket !== ticket) return;
-    this.progress.set(null);
-    if ('failed' in result) { this.openCostUnread(files, result.failed); return; }
-    this.openProposal(this.propose(result.reading), [...files], file.name, null);
-  }
-
-  /** "Annuleren" on the card: the popup opens unfilled, the reading is dropped. */
-  cancelProgress(): void {
-    const open = this.progress();
-    if (!open) return;
-    this.ticket++;
-    this.progress.set(null);
-    this.state.openCost(null, open.files);
+    this.state.openCost(null, files);
+    this.tieNote(null, null, new Set(), null, null, { readFile: isReadable(files[0]) ? files[0] : null });
   }
 
   private openCostUnread(files: readonly File[], failed: string, batchRow: number | null = null): void {
@@ -237,61 +218,22 @@ export class InvoiceReadingState {
     this.tieNote(null, failed, new Set(), null, batchRow);
   }
 
-  /** The popup a proposal asks for (F2). */
+  /** "Openen" on a read row of Facturen lezen: the popup with that reading (it decides cost, container, credit note). */
   openProposal(proposal: InvoiceProposal, files: File[], fileName: string, batchRow: number | null): void {
-    const note: AiFillNote = { fileName, reasons: proposal.reasons, warnings: proposal.warnings };
-    switch (proposal.target) {
-      case 'cost': this.openCostFrom(proposal, files, note, batchRow); return;
-      case 'cost-existing': {
-        const cost = this.state.costs().find((row) => row.id === proposal.duplicate?.id) ?? proposal.duplicate!;
-        this.state.openCost(cost, files);
-        this.tieNote({ ...note, title: 'Deze factuur staat al als kost' }, null, new Set(), null, batchRow);
-        return;
-      }
-      case 'container': {
-        const container = proposal.container;
-        if (container && proposal.bankLine) {
-          this.advice.set({ lineId: proposal.bankLine.id, kind: 'container', proposal, files, fileName, linking: false, batchRow });
-          if (batchRow !== null) this.openRow.set({ id: batchRow, lineId: proposal.bankLine.id });
-          this.state.openLine(proposal.bankLine.id);
-          return;
-        }
-        if (container) {
-          this.containerInvoice.set({ orderId: container.orderId, action: this.containerAction(proposal, files[0] ?? null, container.payee, note), batchRow });
-          return;
-        }
-        this.openCostFrom(proposal, files, { ...note, warnings: ['Lijkt een containerfactuur, maar ik vond geen container', ...note.warnings] }, batchRow);
-        return;
-      }
-      default: {
-        const credit = proposal.reading.kind === 'CREDIT_NOTE';
-        const text = proposal.target === 'sales' ? 'Dit lijkt een verkoopfactuur van Enrosed zelf'
-          : credit ? `Dit is een creditnota${proposal.partyName ? ' van ' + proposal.partyName : ''}: koppel ze bij de transactie of via Peppol / Odoo` : 'Dit lijkt geen factuur';
-        const line = credit ? proposal.bankLine ?? proposal.bankChoices[0]?.line ?? null : null;
-        if (batchRow !== null) this.openRow.set(null);
-        this.ui.toast(text, 'ok', line ? { label: 'Transactie bekijken', run: () => this.state.openLine(line.id) }
-          : credit ? undefined : { label: 'Toch als kost boeken', run: () => this.openCostFrom(proposal, files, note, batchRow) });
-      }
-    }
+    this.openCostFrom(proposal, files, { fileName, reasons: proposal.reasons, warnings: proposal.warnings }, batchRow);
   }
 
-  /** A new cost from the proposal: on its transaction when one was found, else on its own. */
+  /** The popup with a proposal: a likely transaction is offered there, never linked by itself. */
   openCostFrom(proposal: InvoiceProposal, files: File[], note: AiFillNote, batchRow: number | null): void {
-    const learn = this.learnable(proposal);
-    if (proposal.bankLine) {
-      const bank = this.bankPrefill(proposal, proposal.bankLine);
-      this.state.openCostFromBank(proposal.bankLine, bank.prefill, files);
-      this.tieNote({ ...note, warnings: [...new Set([...note.warnings, ...bank.warnings])] }, null, bank.filled, learn, batchRow);
-      return;
-    }
-    this.state.openCost({ ...blankCost(this.state.today()), ...proposal.costDraft, id: null }, files);
-    this.tieNote(note, null, proposal.filled, learn, batchRow);
+    this.state.openCost(null, files);
+    this.tieNote(note, null, new Set(), this.learnable(proposal), batchRow, { proposal });
   }
 
   /** The banner goes with the draft just opened (none when the open was refused). */
-  private tieNote(note: AiFillNote | null, failed: string | null, filled: ReadonlySet<string>, learn: PartyFacts | null, batchRow: number | null): void {
+  private tieNote(note: AiFillNote | null, failed: string | null, filled: ReadonlySet<string>, learn: PartyFacts | null, batchRow: number | null,
+    extra: { proposal?: InvoiceProposal | null; readFile?: File | null } = {}): void {
     const draft = this.state.costDraft();
-    this.costNote.set(draft ? { draft, note, failed, filled, learn, batchRow } : null);
+    this.costNote.set(draft ? { draft, note, failed, filled, learn, batchRow, ...extra } : null);
     if (batchRow !== null) this.openRow.set(draft ? { id: batchRow, lineId: null } : null);
   }
 
@@ -301,35 +243,15 @@ export class InvoiceReadingState {
     return entry && draft && entry.draft === draft ? entry : null;
   }
 
-  /**
-   * The prefill of a cost on a transaction (F3): everything from the invoice, but the amount stays the bank's unless
-   * the invoice's euro total is it (then the invoice's split excl./btw), and the day stays the bank's for the payment.
-   */
-  bankPrefill(proposal: InvoiceProposal, line: BankStatementLine): { prefill: Partial<CompanyCost>; warnings: string[]; filled: Set<string> } {
-    const { amountExclEur: _excl, amountInclEur: _incl, vatPct, paidOn: _paid, ...rest } = proposal.costDraft;
-    const gross = Math.round(-line.amountEur * 100) / 100;
-    const exact = proposal.totalEur !== null && Math.abs(cents(gross) - cents(proposal.totalEur)) <= 2;
-    const filled = new Set([...proposal.filled].filter((key) => !['amountExclEur', 'amountInclEur', 'vatPct', 'paidOn'].includes(key)));
-    const warnings: string[] = [];
-    let amounts: Pick<CompanyCost, 'amountExclEur' | 'amountInclEur' | 'vatPct'> | null;
-    if (exact) {
-      amounts = { amountExclEur: proposal.costDraft.amountExclEur ?? gross, amountInclEur: proposal.costDraft.amountInclEur ?? null, vatPct: vatPct ?? null };
-      for (const key of ['amountExclEur', 'amountInclEur', 'vatPct']) if (proposal.filled.has(key)) filled.add(key);
-    } else {
-      amounts = invoiceAmounts(rest.vatRegime ?? null, { incl: gross, excl: null, vat: null, pct: vatPct ?? null }, vatPct ?? null);
-      if (vatPct != null) filled.add('vatPct');
-      if (proposal.totalEur !== null) warnings.push(`Factuur ${formatEuro(proposal.totalEur)} — transactie ${formatEuro(gross)}`);
-    }
-    return { prefill: { ...rest, ...(amounts ?? {}) }, warnings, filled };
-  }
-
   /** A new name, or a known one that misses some of them, learns the VAT number, IBAN and country of the invoice (valid ones only; afterCostSaved fills only empty fields). */
   learnable(proposal: InvoiceProposal): PartyFacts | null {
     const known = proposal.party;
     if (!proposal.partyNew && !(known && (!known.vatNumber || !known.iban || !known.country))) return null;
     const supplier = proposal.reading.supplier;
-    const vat = cleanVatNumber(supplier?.vatNumber);
-    const iban = (supplier?.iban ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    /* A number the server's checksum refused, or the AI was not sure of, is never kept: it would be offered for paying later. */
+    const unsure = new Set((proposal.reading.doubtful ?? []).map((field) => field.toLowerCase().replace('supplier.', '')));
+    const vat = unsure.has('vatnumber') ? '' : cleanVatNumber(supplier?.vatNumber);
+    const iban = unsure.has('iban') ? '' : (supplier?.iban ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const country = (supplier?.country ?? '').toUpperCase();
     const facts = { vatNumber: vat && isValidVatNumber(vat) ? vat : null, iban: /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) ? iban : null, country: /^[A-Z]{2}$/.test(country) ? country : null };
     return facts.vatNumber || facts.iban || facts.country ? facts : null;
@@ -356,54 +278,14 @@ export class InvoiceReadingState {
   /* ------------------------------------------------------- at a transaction */
 
   /**
-   * "Factuur of bon zelf opladen" (and a drop on the transaction): the file is read first. A container invoice or one
-   * that is already a cost becomes a recommendation in the detail; anything else opens the cost on this transaction
-   * prefilled, the amount the bank's unless the invoice's total is it.
+   * "Factuur of bon zelf opladen", a drop on the transaction, a mail's "Gebruiken" (2026-12-17): the popup opens on
+   * this transaction at once and reads the file itself; a container invoice or one booked already is decided there.
    */
   async readForLine(line: BankStatementLine, files: File[]): Promise<void> {
     if (!files.length) return;
-    await this.ready;
-    const file = files[0];
-    if (!this.available() || !isReadable(file)) {
-      this.state.openCostFromBank(line, {}, files);
-      if (isReadable(file)) this.tieNote(null, NOT_READ, new Set(), null, null);
-      return;
-    }
-    this.lineBusy.set(line.id);
-    const result = await this.read(file);
-    if (this.lineBusy() === line.id) this.lineBusy.set(null);
-    if ('failed' in result) {
-      this.state.openCostFromBank(line, {}, files);
-      this.tieNote(null, result.failed, new Set(), null, null);
-      return;
-    }
-    const proposal = this.propose(result.reading);
-    if (proposal.target === 'container' && proposal.container) {
-      this.advice.set({ lineId: line.id, kind: 'container', proposal, files, fileName: file.name, linking: false, batchRow: null });
-      return;
-    }
-    if (proposal.target === 'cost-existing' && proposal.duplicate) {
-      this.advice.set({ lineId: line.id, kind: 'existing', proposal, files, fileName: file.name, linking: false, batchRow: null });
-      return;
-    }
-    this.openCostOnLine(proposal, line, files, file.name);
-  }
-
-  /** The cost on this transaction from the proposal ("Toch als kost boeken" too). */
-  openCostOnLine(proposal: InvoiceProposal, line: BankStatementLine, files: File[], fileName: string, batchRow: number | null = null): void {
-    const bank = this.bankPrefill(proposal, line);
-    const exact = !bank.warnings.length && proposal.totalEur !== null;
-    const reasons = [...(exact ? ['Bedrag gelijk aan deze transactie'] : []), ...proposal.reasons.filter((reason) => !BANK_WORDS.test(reason))].slice(0, 4);
-    const warnings = [...proposal.warnings.filter((warning) => !warning.startsWith('Factuur €')), ...bank.warnings,
-      ...(proposal.target === 'sales' ? ['Lijkt een verkoopfactuur van Enrosed zelf'] : proposal.target === 'other' ? ['Lijkt geen aankoopfactuur'] : [])];
-    this.state.openCostFromBank(line, bank.prefill, files);
-    this.tieNote({ fileName, reasons, warnings }, null, bank.filled, this.learnable(proposal), batchRow);
-  }
-
-  /** The recommendation of a transaction, while it is the one on screen. */
-  adviceFor(lineId: number | null | undefined): LineAdvice | null {
-    const advice = this.advice();
-    return advice && advice.lineId === lineId ? advice : null;
+    this.state.openCostFromBank(line, {}, files);
+    if (this.state.costBankTransaction()?.id !== line.id) return;
+    this.tieNote(null, null, new Set(), null, null, { readFile: isReadable(files[0]) ? files[0] : null });
   }
 
   /* ---------------------------------------------------- container invoices */
@@ -422,20 +304,18 @@ export class InvoiceReadingState {
       note: note ? { ...note, warnings } : null, noteFailed: failed };
   }
 
+  /** What to look at in a reading: the server's checks, the fields in doubt, the AI's own remark. */
+  private remarks(reading: InvoiceReading): string[] {
+    return [...(reading.checks ?? []), doubtLine(reading), reading.notes].filter((text): text is string => !!text?.trim());
+  }
+
   /** "Factuur toevoegen…" with a picked file: read it, then the sheet's action with what it says (or the file alone). */
   async readContainerFile(file: File, payee: Payee): Promise<InvoiceSheetAction> {
     const result = await this.read(file);
     if ('failed' in result) return this.containerAction(null, file, payee, null, result.failed);
     const proposal = this.propose(result.reading);
     return this.containerAction(proposal, file, payee, { fileName: file.name, reasons: proposal.reasons.filter((reason) => !BANK_WORDS.test(reason)),
-      warnings: proposal.warnings.filter((warning) => !warning.startsWith('Factuur €')) });
-  }
-
-  /** The page's container invoice sheet was saved. */
-  containerSaved(): void {
-    const open = this.containerInvoice();
-    this.containerInvoice.set(null);
-    if (open?.batchRow != null) this.markDone(open.batchRow);
+      warnings: [...this.remarks(result.reading), ...proposal.warnings.filter((warning) => !warning.startsWith('Factuur €'))] });
   }
 
   /* ------------------------------------------------------- an existing cost */
@@ -460,12 +340,18 @@ export class InvoiceReadingState {
     take('reference', !cost.reference?.trim());
     take('dueDate', !cost.dueDate);
     take('party', !cost.party?.trim());
-    if (amountless) { take('amountExclEur', true); take('amountInclEur', true); take('vatPct', true); }
+    if (amountless) {
+      /* The figures as the cost's own regime takes them: an invoice with btw verlegd on a Belgian cost is 500 at 0 %, not 500 + 21 %. */
+      const reading = result.reading, own = cost.vatRegime && (reading.currency ?? 'EUR').toUpperCase() === 'EUR'
+        ? invoiceAmounts(cost.vatRegime, { incl: reading.totalIncl, excl: reading.totalExcl, vat: reading.vatAmount, pct: reading.vatPct }, cost.vatPct) : null;
+      if (own) Object.assign(draft, { amountExclEur: own.amountExclEur, amountInclEur: own.amountInclEur ?? undefined, vatPct: own.vatPct ?? undefined });
+      take('amountExclEur', true); take('amountInclEur', true); take('vatPct', true);
+    }
     if (!filled.size) return;
     this.ui.toast('Factuur gelezen', 'ok', { label: 'Gegevens uit factuur invullen', run: () => {
       const current = this.state.costs().find((row) => row.id === cost.id) ?? cost;
       this.state.openCost({ ...current, ...patch });
-      this.tieNote({ fileName: file.name, reasons: proposal.reasons.filter((reason) => !BANK_WORDS.test(reason)), warnings: proposal.warnings }, null, filled, null, null);
+      this.tieNote({ fileName: file.name, reasons: proposal.reasons.filter((reason) => !BANK_WORDS.test(reason)), warnings: [...this.remarks(result.reading), ...proposal.warnings] }, null, filled, null, null);
     } });
   }
 
@@ -489,7 +375,7 @@ export class InvoiceReadingState {
         const result = await this.read(next.file);
         if (!this.batch().some((row) => row.id === next.id)) continue;
         if ('failed' in result) { this.patchRow(next.id, { status: 'failed', text: result.failed }); continue; }
-        await this.loaded();
+        await this.whenLoaded();
         const proposal = this.propose(result.reading);
         this.patchRow(next.id, { status: 'read', proposal, text: proposalLine(proposal) });
       }
@@ -505,7 +391,12 @@ export class InvoiceReadingState {
     const row = this.batch().find((item) => item.id === id);
     if (!row || row.status === 'reading' || row.status === 'wait') return;
     this.openRow.set({ id, lineId: null });
-    if (row.proposal) this.openProposal(row.proposal, [row.file], row.file.name, id);
+    /* Matched again: an earlier row may have booked this invoice or taken its transaction meanwhile. */
+    if (row.proposal) {
+      const proposal = this.propose(row.proposal.reading);
+      this.patchRow(id, { proposal, text: proposalLine(proposal) });
+      this.openProposal(proposal, [row.file], row.file.name, id);
+    }
     else this.openCostUnread([row.file], row.text || NOT_READ, id);
   }
 
@@ -517,7 +408,6 @@ export class InvoiceReadingState {
   private closeRow(): void {
     const open = this.openRow();
     this.openRow.set(null);
-    if (this.advice()?.batchRow === open?.id && !this.advice()?.linking) this.advice.set(null);
     const rows = this.batch();
     const from = rows.findIndex((row) => row.id === open?.id);
     const next = [...rows.slice(from + 1), ...rows.slice(0, Math.max(0, from))].find((row) => row.status === 'read' || row.status === 'failed');
