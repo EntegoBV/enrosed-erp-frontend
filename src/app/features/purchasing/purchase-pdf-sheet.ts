@@ -254,7 +254,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
               <label class="pdf-option">
                 <input type="radio" name="purchase-design" [checked]="design() === 'v2'"
                        [disabled]="busyChoice() !== null" (change)="setDesign('v2')" />
-                <span><b>Nieuw · v2</b><small>Omdoos op de leveranciersorder.</small></span>
+                <span><b>Nieuw · v2</b><small>Tabel en omdoosafspraken voor de leverancier.</small></span>
               </label>
             </div>
             <p class="group-note">Voor leverancier, staand en horizontaal. Blijft bewaard op dit toestel.</p>
@@ -275,10 +275,10 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                 <span class="choice-copy">
                   <span class="choice-kicker">A4 verticaal · extern</span>
                   <strong>Leveranciersorder</strong>
-                  <small>Afspraken, foto’s, aantallen, kartoninfo, EAN en afgesproken stukprijs.</small>
+                  <small>Afspraken, foto’s, aantallen, verpakking, EAN en afgesproken eenheidsprijs.</small>
                   @if (design() === 'v2') {
-                    <small>Per product met een geldige omdoosbarcode (EAN-13) komen het etiket en het beschikbare
-                      3D-ontwerp automatisch bij de afspraken. Het logo staat vooraan en de zwarte schets op beide korte zijden.</small>
+                    <small>Elk product met een geldige omdoosbarcode (EAN-13) krijgt automatisch een afsprakenblad.
+                      Het toont de 3D-doos met het logo in het midden, het etiket rechtsonder en de beschikbare schets op beide korte zijden.</small>
                   }
                 </span>
                 <span class="choice-action">
