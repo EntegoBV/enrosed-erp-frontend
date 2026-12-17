@@ -5,6 +5,7 @@ export interface PurchaseInspectionOptions {
   language?: PurchaseInspectionLanguage;
   includePhotos?: boolean;
   includeSupplierAgreements?: boolean;
+  includeCartonSheets?: boolean;
 }
 
 export function purchaseInspectionQuery(options: PurchaseInspectionOptions = {}): string {
@@ -12,5 +13,6 @@ export function purchaseInspectionQuery(options: PurchaseInspectionOptions = {})
     language: options.language === 'NL' ? 'NL' : 'EN',
     includePhotos: String(options.includePhotos ?? true),
     includeSupplierAgreements: String(options.includeSupplierAgreements ?? true),
+    includeCartonSheets: String(options.includeCartonSheets ?? true),
   }).toString();
 }

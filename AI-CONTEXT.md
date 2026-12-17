@@ -8306,3 +8306,10 @@ shipment stays visible in the journey. The phone opens the editor on success.
 Transport joins the explicit save on this draft. saveWithShipmentCheck asks
 about the server's rounded stock differences and retries the same draft once
 with its confirmation. Cancelling leaves the local edits on screen.
+
+## Inspectiedossier (2026-12-17)
+
+The purchase PDF sheet sends three independent switches, all on by default.
+Product photos appear in the manifest and per line. Supplier notes and their
+evidence remain separate from `includeCartonSheets`, which adds the English
+carton artwork and actual-size labels even for lines without a manual agreement.

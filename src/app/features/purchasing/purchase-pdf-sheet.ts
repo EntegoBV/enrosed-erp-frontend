@@ -61,7 +61,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
             <fieldset class="pdf-option-group">
               <legend>Documenttaal</legend>
               <label class="inspection-language" for="inspection-language">
-                <span><b>Taal voor de controleur</b><small>De eigen leveranciersafspraken blijven in het Engels.</small></span>
+                <span><b>Taal voor de controleur</b><small>Afspraken blijven in de oorspronkelijke taal. De omdoosbladen zijn in het Engels.</small></span>
                 <select #inspectionFirstOption id="inspection-language"
                         [ngModel]="inspectionOptions().language" [disabled]="busyChoice() !== null"
                         (ngModelChange)="patchInspectionOptions({ language: $event })">
@@ -76,13 +76,19 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                 <input type="checkbox" [ngModel]="inspectionOptions().includePhotos"
                        [disabled]="busyChoice() !== null"
                        (ngModelChange)="patchInspectionOptions({ includePhotos: $event })" />
-                <span><b>Productfoto’s</b><small>De eigen foto bij elke bestelde variant als visuele referentie.</small></span>
+                <span><b>Productfoto’s</b><small>De foto van elke variant in het overzicht en bij de productcontrole.</small></span>
               </label>
               <label class="pdf-option">
                 <input type="checkbox" [ngModel]="inspectionOptions().includeSupplierAgreements"
                        [disabled]="busyChoice() !== null"
                        (ngModelChange)="patchInspectionOptions({ includeSupplierAgreements: $event })" />
-                <span><b>Leveranciersafspraken en afspraakfoto’s</b><small>Gedeelde afspraken staan één keer in de bijlage, met de kleuren waarop ze van toepassing zijn.</small></span>
+                <span><b>Leveranciersafspraken en afspraakfoto’s</b><small>Elke afspraak staat één keer in de bijlage, met de gekoppelde kleuren en beschikbare afspraakfoto’s.</small></span>
+              </label>
+              <label class="pdf-option">
+                <input type="checkbox" [ngModel]="inspectionOptions().includeCartonSheets"
+                       [disabled]="busyChoice() !== null"
+                       (ngModelChange)="patchInspectionOptions({ includeCartonSheets: $event })" />
+                <span><b>Omdoosbladen en etiketten</b><small>Per regel met geldige omdoosbarcode een 3D-weergave, de beschikbare zijtekening en het etiket van 100 × 80 mm.</small></span>
               </label>
             </fieldset>
           </div>
@@ -323,7 +329,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                 <span class="choice-copy">
                   <span class="choice-kicker">A4 verticaal · Engels of Nederlands</span>
                   <strong>Inspectiedossier</strong>
-                  <small>Producten, aantallen, verpakking, afspraken en controlelijsten om in te vullen. Zonder commerciële bedragen.</small>
+                  <small>Productfoto’s, aantallen, afspraken, omdoosbladen en ruimte voor bevindingen. Zonder prijzen.</small>
                 </span>
                 <span class="choice-action">Instellen →</span>
               </button>
@@ -492,7 +498,7 @@ export class PurchasePdfSheet {
   readonly portraitOpen = signal(false);
   readonly inspectionOpen = signal(false);
   readonly inspectionOptions = signal<Required<PurchaseInspectionOptions>>({
-    language: 'EN', includePhotos: true, includeSupplierAgreements: true,
+    language: 'EN', includePhotos: true, includeSupplierAgreements: true, includeCartonSheets: true,
   });
   /* The portrait order opens with what the buying desk reads first: the
      landed cost per piece and per line, and the packing facts of every
