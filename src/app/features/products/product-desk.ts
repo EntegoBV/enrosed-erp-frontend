@@ -529,9 +529,18 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
             <div><dt>Omdoosbarcode</dt><dd class="mono">
               @if (product.barcodeOuter; as code) {
                 <button class="pd-barcode" type="button" [title]="'Barcode-afbeelding (300 dpi) van ' + code" (click)="downloadBarcode(code)">{{ code }} <i aria-hidden="true">▥</i></button>
-                <small><button class="pd-barcode" type="button" title="PDF met de omdoos in 3D en het etiket op ware grootte" [disabled]="labelBusy()" (click)="downloadCartonLabel(product)">{{ labelBusy() ? 'Maken…' : 'Etiket in 3D (PDF)' }}</button></small>
               } @else { — }
             </dd></div>
+            @if (product.barcodeOuter) {
+              <div><dt>Omdoosetiket</dt><dd class="pd-carton-downloads">
+                @for (item of cartonDownloads; track item.format) {
+                  <button class="pd-barcode" type="button" [title]="item.detail" [disabled]="labelBusy() !== null"
+                          (click)="downloadCartonLabel(product, item.format)">
+                    {{ labelBusy() === item.format ? item.type + ' maken…' : item.title + ' (' + item.type + ')' }}
+                  </button>
+                }
+              </dd></div>
+            }
           </dl>
         </section>
       </ng-template>

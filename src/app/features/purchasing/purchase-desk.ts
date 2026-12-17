@@ -133,7 +133,7 @@ export class PurchaseDeskStyles {}
           </button>
         } @else {
           <button class="btn btn--sm" type="button" (click)="pdfOpen.set(true)"
-                  [attr.aria-label]="'Download ' + title + ' als PDF'"><app-icon name="pdf" [size]="16" />PDF</button>
+                  [attr.aria-label]="'PDF of ZIP downloaden voor ' + title"><app-icon name="pdf" [size]="16" />PDF / ZIP</button>
           <button class="btn btn--sm" type="button" (click)="startEdit()"><app-icon name="pencil" [size]="16" />Bewerken</button>
         }
       </app-page-header>
@@ -1027,7 +1027,7 @@ export class PurchaseDeskStyles {}
                       }
                       <button class="desk-action" type="button" (click)="duplicate()"><span><b>Container kopiëren</b><small>Nieuwe calculatie met dezelfde producten en kosten.</small></span><i aria-hidden="true">›</i></button>
                       <button class="desk-action" type="button" [disabled]="!quoteLines().length" (click)="quoteOpen.set(true)"><span><b>{{ data.order.partnerCustomerId ? 'Conceptvoorschotfacturen maken' : 'Verkoopofferte maken' }}</b><small>{{ data.order.partnerCustomerId ? 'Eén conceptfactuur per voorschottermijn, nog niet verstuurd.' : 'Dezelfde producten en aantallen op een nieuwe offerte voor een klant.' }}</small></span><i aria-hidden="true">›</i></button>
-                      <button class="desk-action" type="button" (click)="pdfOpen.set(true)"><span><b>PDF maken</b><small>Voor de leverancier, controleur of als intern dossier.</small></span><i aria-hidden="true">›</i></button>
+                      <button class="desk-action" type="button" (click)="pdfOpen.set(true)"><span><b>PDF of ZIP downloaden</b><small>Inkooporder, omdoosetiketten of inspectiedossier.</small></span><i aria-hidden="true">›</i></button>
                     </div>
                     @if (!isReceived()) {
                       <details class="desk-danger">

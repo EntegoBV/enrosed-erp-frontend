@@ -522,7 +522,7 @@ export function actionsMenu(s: ActionsMenuState): ContextMenuItem[] {
       hint: 'Gelande kostprijs per display of per stuk naar de producten', iconName: 'tag' },
     { id: 'quote', label: s.partner ? 'Conceptvoorschotfacturen maken' : 'Verkoopofferte maken', iconName: 'sales', disabled: !s.canQuote },
     { id: 'copy', label: 'Deze container kopiëren', iconName: 'copy' },
-    { id: 'pdf', label: 'PDF downloaden', iconName: 'pdf' },
+    { id: 'pdf', label: 'PDF of ZIP downloaden', iconName: 'pdf' },
   );
   if (s.status === 'BESTELD' || s.status === 'ONDERWEG') {
     items.push({ id: 'step-back', label: 'Status terugzetten…', hint: 'Een stap terug, als die per vergissing gezet is',

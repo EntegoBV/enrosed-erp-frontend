@@ -141,7 +141,7 @@ function supplierQuery(supplierId: number | null | undefined): string {
   return supplierId === null || supplierId === undefined ? '' : `?supplierId=${supplierId}`;
 }
 
-export type CartonLabelFormat = 'SHEET' | 'LABEL';
+export type CartonLabelFormat = 'SHEET' | 'LABEL' | 'ZIP';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
@@ -481,7 +481,7 @@ export class CatalogApi {
     return firstValueFrom(this.http.post<{ productId: number; sku: string | null; code: string }[]>(api('/api/barcodes/cartons'), {}));
   }
 
-  /** Carton stickers for the supplier: SHEET is A4 with the carton in 3D, LABEL the 100 x 80 mm sticker alone. */
+  /** Per product: two A4 pages (SHEET), a 100 × 80 mm label (LABEL) or separate files (ZIP). */
   cartonLabels(productIds: readonly number[], format: CartonLabelFormat = 'SHEET'): Promise<Blob> {
     const params = new HttpParams({ fromObject: { productId: productIds.map(String), format } });
     return firstValueFrom(this.http.get(api('/api/barcodes/cartons/labels.pdf'), { params, responseType: 'blob' }));

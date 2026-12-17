@@ -176,7 +176,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                    [queryParams]="readStep() ? { tab: tabParam(activeTab()) } : editQuery()" aria-label="Bewerken" title="Bewerken">
                   <app-icon name="pencil" [size]="17" /><span>Bewerken</span>
                 </a>
-                <button class="ios-circle" type="button" aria-label="PDF downloaden" (click)="pdfOpen.set(true)"><app-icon name="pdf" [size]="19" /></button>
+                <button class="ios-circle" type="button" aria-label="PDF of ZIP downloaden" (click)="pdfOpen.set(true)"><app-icon name="pdf" [size]="19" /></button>
                 <button #moreButton class="ios-circle mpo-actions" type="button" aria-label="Meer acties" aria-haspopup="menu" [attr.aria-expanded]="!!moreMenu()" (click)="moreMenu.set(moreButton)"><app-icon name="more" [size]="20" /><span class="mpo-more-label">Meer</span></button>
               </span>
             }
@@ -333,7 +333,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                     <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                   </a>
                   <button class="ios-cell" type="button" (click)="pdfOpen.set(true)">
-                    <span class="ios-cell__body"><span class="ios-cell__title">PDF downloaden</span></span>
+                    <span class="ios-cell__body"><span class="ios-cell__title">PDF of ZIP downloaden</span></span>
                     <app-icon class="ios-cell__chev" name="chevron-right" [size]="16" />
                   </button>
                   <!-- A partner container makes its advance invoices in the partner panel on this tab; the ⋯ menu keeps the entry too. -->
@@ -1829,7 +1829,7 @@ export class PurchaseView {
   readonly hybridItems = computed<ContextMenuItem[]>(() => [
     ...(this.splitView() ? [] : [{ id: 'back', label: 'Terug', iconName: 'chevron-left' }]),
     { id: 'edit', label: this.view()?.costing.lines.length ? 'Bewerken' : 'Producten toevoegen', iconName: 'pencil' },
-    { id: 'pdf', label: 'PDF downloaden', iconName: 'pdf' },
+    { id: 'pdf', label: 'PDF of ZIP downloaden', iconName: 'pdf' },
     ...this.moreItems(),
   ]);
   readonly moreItems = computed<ContextMenuItem[]>(() => {
@@ -1873,7 +1873,7 @@ export class PurchaseView {
     return {
       subtitle: data.order.alias ? `${data.order.number} · ${this.supplierName()}` : this.supplierName(),
       primary: step ? { id: 'step', label: stepLabel(step, this.costsApplied(), false), symbol: STEP_SYMBOL[step] } : edit,
-      actions: [...(step ? [edit] : []), { id: 'pdf', label: 'PDF', icon: 'pdf' }],
+      actions: [...(step ? [edit] : []), { id: 'pdf', label: 'PDF / ZIP', icon: 'pdf' }],
       menu: menuRows(this.moreItems()),
       tabBar: 'erp',
     };

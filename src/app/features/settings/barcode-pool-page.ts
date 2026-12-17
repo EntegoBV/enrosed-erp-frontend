@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { CatalogApi } from '../../core/api/catalog-api';
+import { CatalogApi, type CartonLabelFormat } from '../../core/api/catalog-api';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import { PageHeader } from '../../shared/page-header';
 import { Ui } from '../../shared/ui';
@@ -10,9 +10,8 @@ import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Icon } from '../../shared/icon';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { saveBlob } from '../../core/api/download';
+import { CARTON_DOWNLOADS, saveCartonLabels } from '../../shared/carton-labels';
 import { SourcingApi } from '../../core/api/sourcing-api';
-import type { CartonLabelFormat } from '../../core/api/catalog-api';
 import type { Product } from '../../core/api/models';
 import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usage';
 
@@ -127,17 +126,25 @@ import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usag
               }
             </div>
           </div>
+          @if (cartonGroups().length) {
+            <p class="hint ean-carton-info">
+              De PDF toont de omdoos in 3D met een zwarte schets op beide korte zijden.
+              Pagina 2 bevat het etiket op ware grootte, met schets en foto indien beschikbaar.
+              De ZIP bevat alle onderdelen apart, ook het 3D-voorbeeld.
+            </p>
+          }
           @for (group of cartonGroups(); track group.id) {
             <div class="card mt-8">
               <div class="card__head"><h2>{{ group.name }}</h2></div>
               <div class="card__body">
-                <p class="hint">{{ group.ids.length }} {{ group.ids.length === 1 ? 'etiket' : 'etiketten' }} met SKU en barcode.
-                  De A4-versie toont ook de omdoos in 3D en waar het etiket komt.</p>
-                <div class="row mt-8" style="justify-content:flex-end;flex-wrap:wrap">
-                  <button class="btn" type="button" [disabled]="printing() !== null" (click)="print(group, 'LABEL')">
-                    {{ printing() === group.id + 'LABEL' ? 'Maken…' : 'Alleen etiketten' }}</button>
-                  <button class="btn btn--primary" type="button" [disabled]="printing() !== null" (click)="print(group, 'SHEET')">
-                    {{ printing() === group.id + 'SHEET' ? 'Maken…' : 'Etiketten in 3D (PDF)' }}</button>
+                <p class="hint">{{ group.ids.length }} {{ group.ids.length === 1 ? 'etiket' : 'etiketten' }} van 100 × 80 mm met SKU en barcode.</p>
+                <div class="ean-carton-downloads mt-8" role="group" [attr.aria-label]="group.name">
+                  @for (item of cartonDownloads; track item.format) {
+                    <button class="btn" [class.btn--primary]="item.format === 'SHEET'" type="button" [title]="item.detail"
+                            [disabled]="printing() !== null" (click)="print(group, item.format)">
+                      {{ printing() === group.id + item.format ? item.type + ' maken…' : item.groupTitle + ' (' + item.type + ')' }}
+                    </button>
+                  }
                 </div>
               </div>
             </div>
@@ -209,6 +216,7 @@ export class BarcodePoolPage {
   private readonly products = signal<Product[]>([]);
   private readonly supplierNames = signal<Map<number, string>>(new Map());
   readonly assigning = signal(false);
+  readonly cartonDownloads = CARTON_DOWNLOADS;
   readonly printing = signal<string | null>(null);
   /** What ships in an outer carton of its own: every product but the demo pieces. */
   readonly cartonProducts = computed(() => this.products().filter((product) => product.id !== null && !product.demo));
@@ -287,9 +295,10 @@ export class BarcodePoolPage {
     this.printing.set(group.id + format);
     try {
       const name = group.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-      saveBlob(await this.catalog.cartonLabels(group.ids, format), `Omdoosetiketten-${name}${format === 'LABEL' ? '-100x80' : ''}.pdf`);
+      const blob = await this.catalog.cartonLabels(group.ids, format);
+      saveCartonLabels(blob, `Omdoosetiketten-${name || group.id}`, format);
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(await readableFailure(failure), 'Omdoosetiketten maken mislukt'), 'err');
+      this.ui.toast(messageOf(await readableFailure(failure), 'Downloaden van de omdoosbestanden mislukt.'), 'err');
     } finally {
       this.printing.set(null);
     }

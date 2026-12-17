@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
+import type { CartonLabelFormat } from './catalog-api';
 import { ErpLists } from './erp-lists';
 import { imageAsPdf } from '../../shared/image-to-pdf';
 import {
@@ -162,8 +163,8 @@ export class SourcingApi {
       { responseType: 'blob' }));
   }
 
-  /** The stickers for this order's outer cartons, with the number needed per product. */
-  purchaseCartonLabels(id: number, format: 'SHEET' | 'LABEL' = 'SHEET'): Promise<Blob> {
+  /** The carton files for this order. The A4 sheets include the quantity needed per product. */
+  purchaseCartonLabels(id: number, format: CartonLabelFormat = 'SHEET'): Promise<Blob> {
     return firstValueFrom(this.http.get(
       api(`/api/purchase-orders/${id}/carton-labels.pdf?format=${format}`), { responseType: 'blob' }));
   }

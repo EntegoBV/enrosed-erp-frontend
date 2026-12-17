@@ -8286,8 +8286,11 @@ on the server (MailChain VERSION 8: Dutch Gmail's attribution line has no colon)
 
 ## Omdoosbarcodes en omdoosetiketten (2026-12-17)
 
-- **EAN-codes › Omdozen** (`barcode-pool-page.ts`): how many products still miss a carton barcode, "Barcodes toekennen"
-  (demo pieces aside), and per supplier "Etiketten in 3D (PDF)" (A4) or "Alleen etiketten" (100 × 80 mm).
-- **Product page**: "Etiket in 3D (PDF)" under the Omdoosbarcode (desk), "Omdoosetiket" row (phone, Duo).
-- **Inkooporder exporteren** › Delen met leverancier: "Omdoosetiketten in 3D" and "Alleen de etiketten".
-- The server draws the PDF (backend `CartonLabelPdf`); a refused download is read with `readableFailure`.
+- **EAN-codes › Omdozen** (`barcode-pool-page.ts`) still assigns free barcodes with "Barcodes toekennen" (demo pieces aside).
+- The supplier groups there, product pages (desk, phone, Duo) and **Inkooporder exporteren › Delen met leverancier**
+  use the same three downloads in `shared/carton-labels.ts`. SHEET gives two A4 pages per product. The first
+  shows the label on a long side and the black sketch on both short sides in 3D. The second has the separate sketch,
+  photo when available and actual-size label. LABEL remains a PDF for the 100 × 80 mm label printer.
+- **Losse bestanden (ZIP)** requests `format=ZIP` on the same product and purchase endpoints. The archive includes
+  the 3D preview, sketch, label and available product photo. A PDF from an older server is never saved as a ZIP.
+  `readableFailure` still recovers error details from refused downloads.

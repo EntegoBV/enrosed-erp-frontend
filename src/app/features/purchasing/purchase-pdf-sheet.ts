@@ -3,6 +3,7 @@ import {
   inject, input, output, signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import type { CartonLabelFormat } from '../../core/api/catalog-api';
 import { saveBlob } from '../../core/api/download';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import {
@@ -11,9 +12,10 @@ import {
 } from '../../core/api/purchase-pdf-options';
 import { PurchasePdfLayout, SourcingApi } from '../../core/api/sourcing-api';
 import { PurchaseInspectionOptions } from '../../core/api/purchase-inspection-options';
+import { CARTON_DOWNLOADS, saveCartonLabels } from '../../shared/carton-labels';
 import { Sheet, Ui } from '../../shared/ui';
 
-type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | 'CARTON_LABELS' | 'CARTON_STICKERS';
+type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonLabelFormat;
 
 /** Shared purchase-PDF chooser for both the read and edit screens. */
 @Component({
@@ -29,14 +31,14 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | 'CARTON
             <span aria-hidden="true">!</span>
             <div>
               <b>Sla eerst je wijzigingen op.</b>
-              De PDF gebruikt de laatst opgeslagen aantallen, prijzen en afspraken.
+              De export gebruikt de laatst opgeslagen aantallen, prijzen en afspraken.
             </div>
           </div>
         }
 
         @if (error()) {
           <div class="download-error" role="alert">
-            <b>PDF maken lukte niet.</b>
+            <b>Exporteren lukte niet.</b>
             <span>{{ error() }}</span>
           </div>
         }
@@ -279,36 +281,28 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | 'CARTON
                   {{ busyChoice() === 'SUPPLIER' ? 'Maken…' : 'Download' }}
                 </span>
               </button>
-              <button class="pdf-choice" type="button"
-                      [disabled]="dirty() || busyChoice() !== null"
-                      (click)="downloadCartonLabels('SHEET')">
-                <span class="paper paper--portrait" aria-hidden="true">
-                  <span></span><span></span><span></span>
-                </span>
-                <span class="choice-copy">
-                  <span class="choice-kicker">A4 verticaal · Engels</span>
-                  <strong>Omdoosetiketten in 3D</strong>
-                  <small>Per product de omdoos in 3D, waar het etiket komt, hoeveel er nodig zijn en het etiket met SKU en barcode op ware grootte.</small>
-                </span>
-                <span class="choice-action">
-                  {{ busyChoice() === 'CARTON_LABELS' ? 'Maken…' : 'Download' }}
-                </span>
-              </button>
-              <button class="pdf-choice" type="button"
-                      [disabled]="dirty() || busyChoice() !== null"
-                      (click)="downloadCartonLabels('LABEL')">
-                <span class="paper paper--landscape" aria-hidden="true">
-                  <span></span><span></span><span></span>
-                </span>
-                <span class="choice-copy">
-                  <span class="choice-kicker">100 × 80 mm · labelprinter</span>
-                  <strong>Alleen de etiketten</strong>
-                  <small>Eén etiket per product, zonder tekening, om op een labelprinter af te drukken.</small>
-                </span>
-                <span class="choice-action">
-                  {{ busyChoice() === 'CARTON_STICKERS' ? 'Maken…' : 'Download' }}
-                </span>
-              </button>
+              @for (item of cartonDownloads; track item.format) {
+                <button class="pdf-choice" type="button"
+                        [disabled]="dirty() || busyChoice() !== null"
+                        (click)="downloadCartonLabels(item.format)">
+                  @if (item.format === 'ZIP') {
+                    <span class="paper paper--landscape paper--zip" aria-hidden="true">ZIP</span>
+                  } @else {
+                    <span class="paper" [class.paper--portrait]="item.format === 'SHEET'"
+                          [class.paper--landscape]="item.format === 'LABEL'" aria-hidden="true">
+                      <span></span><span></span><span></span>
+                    </span>
+                  }
+                  <span class="choice-copy">
+                    <span class="choice-kicker">{{ item.kicker }}</span>
+                    <strong>{{ item.groupTitle }}</strong>
+                    <small>{{ item.detail }} @if (item.format === 'SHEET') { Inclusief het aantal etiketten voor deze order. }</small>
+                  </span>
+                  <span class="choice-action">
+                    {{ busyChoice() === item.format ? 'Maken…' : 'Download ' + item.type }}
+                  </span>
+                </button>
+              }
             </section>
 
             <section class="choice-group" aria-labelledby="inspection-pdf-group">
@@ -418,6 +412,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | 'CARTON
       padding: 4px 5px 8px;
     }
     .pdf-choice, .pdf-option, .inspection-language { scroll-margin-block: 8px; }
+    .paper--zip { color: var(--rose); font-size: 11px; font-weight: 780; text-align: center; }
     .choice-groups, .choice-group, .choice-group__head, .pdf-options { grid-template-columns: minmax(0,1fr); }
     .pdf-option-group legend { max-width: 100%; }
     @container purchase-pdf (min-width: 430px) {
@@ -485,6 +480,7 @@ export class PurchasePdfSheet {
   readonly closed = output<void>();
   readonly saveRequested = output<void>();
 
+  readonly cartonDownloads = CARTON_DOWNLOADS;
   readonly busyChoice = signal<PurchasePdfChoice | null>(null);
   readonly error = signal<string | null>(null);
   /** Klassiek (v1) or the current design (v2) for every purchase PDF here; remembered per browser. */
@@ -600,18 +596,18 @@ export class PurchasePdfSheet {
     }
   }
 
-  async downloadCartonLabels(format: 'SHEET' | 'LABEL'): Promise<void> {
+  async downloadCartonLabels(format: CartonLabelFormat): Promise<void> {
     if (this.dirty() || this.busyChoice() !== null) return;
     this.error.set(null);
-    this.busyChoice.set(format === 'SHEET' ? 'CARTON_LABELS' : 'CARTON_STICKERS');
+    this.busyChoice.set(format);
     try {
       const blob = await this.sourcing.purchaseCartonLabels(this.orderId(), format);
-      saveBlob(blob, `${this.safeFilename(this.orderNumber())}-omdoosetiketten${format === 'SHEET' ? '' : '-100x80'}.pdf`);
-      this.ui.toast('Omdoosetiketten gedownload');
+      saveCartonLabels(blob, `${this.safeFilename(this.orderNumber())}-omdoosetiketten`, format);
+      this.ui.toast(format === 'ZIP' ? 'ZIP met omdoosbestanden gedownload' : 'Omdoosetiketten gedownload');
       this.closed.emit();
     } catch (failure: unknown) {
       this.error.set(messageOf(await readableFailure(failure), 'Controleer de order en probeer het opnieuw.'));
-      this.ui.toast('Omdoosetiketten maken mislukt', 'err');
+      this.ui.toast('Downloaden van de omdoosbestanden mislukt.', 'err');
     } finally {
       this.busyChoice.set(null);
     }

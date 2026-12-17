@@ -10,7 +10,8 @@ import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, Destro
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CatalogApi } from '../../core/api/catalog-api';
+import { CatalogApi, type CartonLabelFormat } from '../../core/api/catalog-api';
+import { CARTON_DOWNLOADS, saveCartonLabels } from '../../shared/carton-labels';
 import { ProductSupplierAgreementApi, type ProductSupplierAgreement } from '../../core/api/product-supplier-agreement-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { brusselsToday, incomingOf } from '../../shared/product-incoming';
@@ -486,8 +487,16 @@ export type { ReceivedContainer } from './received-containers';
               } @else {
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Omdoosbarcode</span></span><span class="ios-cell__value mono">{{ code }}</span></div>
               }
-              <button class="ios-cell" type="button" [disabled]="labelBusy()" (click)="downloadCartonLabel(product)">
-                <span class="ios-cell__body"><span class="ios-cell__title">Omdoosetiket</span><span class="ios-cell__sub">omdoos in 3D met etiket, voor de leverancier</span></span><span class="ios-cell__value">{{ labelBusy() ? 'Maken…' : 'PDF' }}</span></button>
+              @for (item of cartonDownloads; track item.format) {
+                <button class="ios-cell ios-cell--tall" type="button" [disabled]="labelBusy() !== null"
+                        (click)="downloadCartonLabel(product, item.format)">
+                  <span class="ios-cell__body">
+                    <span class="ios-cell__title pph-wrap">{{ item.title }}</span>
+                    <span class="ios-cell__sub pph-wrap">{{ item.detail }}</span>
+                  </span>
+                  <span class="ios-cell__value">{{ labelBusy() === item.format ? 'Maken…' : item.type }}</span>
+                </button>
+              }
             } @else {
               <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Omdoosbarcode</span></span><span class="ios-cell__value">—</span></div>
             }
@@ -1685,22 +1694,23 @@ export class ProductView {
     }
   }
 
-  /** Saves the EAN-13 as a 300 dpi PNG, ready for a label printer or a designer. */
-  readonly labelBusy = signal(false);
+  readonly cartonDownloads = CARTON_DOWNLOADS;
+  readonly labelBusy = signal<CartonLabelFormat | null>(null);
 
-  /** The sticker for the outer carton, with the carton drawn in 3D, for the supplier. */
-  async downloadCartonLabel(product: Product): Promise<void> {
+  async downloadCartonLabel(product: Product, format: CartonLabelFormat): Promise<void> {
     if (product.id === null || this.labelBusy()) return;
-    this.labelBusy.set(true);
+    this.labelBusy.set(format);
     try {
-      saveBlob(await this.catalog.cartonLabels([product.id]), `Omdoosetiket-${product.sku || product.id}.pdf`);
+      const blob = await this.catalog.cartonLabels([product.id], format);
+      saveCartonLabels(blob, `Omdoosetiket-${product.sku || product.id}`, format);
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(await readableFailure(failure), 'Omdoosetiket maken mislukt'), 'err');
+      this.ui.toast(messageOf(await readableFailure(failure), 'Downloaden van de omdoosbestanden mislukt.'), 'err');
     } finally {
-      this.labelBusy.set(false);
+      this.labelBusy.set(null);
     }
   }
 
+  /** Saves the EAN-13 as a 300 dpi PNG, ready for a label printer or a designer. */
   async downloadBarcode(code: string): Promise<void> {
     try {
       saveBlob(await this.catalog.barcodeImage(code), `EAN-${code}.png`);
