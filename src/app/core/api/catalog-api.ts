@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ErpLists } from './erp-lists';
 import { api } from './api.config';
@@ -140,6 +140,8 @@ export interface WebsiteVisibilityResult {
 function supplierQuery(supplierId: number | null | undefined): string {
   return supplierId === null || supplierId === undefined ? '' : `?supplierId=${supplierId}`;
 }
+
+export type CartonLabelFormat = 'SHEET' | 'LABEL';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
@@ -472,6 +474,17 @@ export class CatalogApi {
   /** Print-ready EAN-13 PNG at 300 dpi. */
   barcodeImage(code: string): Promise<Blob> {
     return firstValueFrom(this.http.get(api(`/api/barcodes/${code}/image.png`), { responseType: 'blob' }));
+  }
+
+  /** Gives every product without a carton barcode (demo pieces aside) the next free code. */
+  assignCartonBarcodes(): Promise<{ productId: number; sku: string | null; code: string }[]> {
+    return firstValueFrom(this.http.post<{ productId: number; sku: string | null; code: string }[]>(api('/api/barcodes/cartons'), {}));
+  }
+
+  /** Carton stickers for the supplier: SHEET is A4 with the carton in 3D, LABEL the 100 x 80 mm sticker alone. */
+  cartonLabels(productIds: readonly number[], format: CartonLabelFormat = 'SHEET'): Promise<Blob> {
+    const params = new HttpParams({ fromObject: { productId: productIds.map(String), format } });
+    return firstValueFrom(this.http.get(api('/api/barcodes/cartons/labels.pdf'), { params, responseType: 'blob' }));
   }
 
   /* ---- stock per location ---- */

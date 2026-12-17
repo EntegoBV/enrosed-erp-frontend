@@ -48,7 +48,7 @@ import { catalogueCartons } from './catalog-load';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { saveBlob } from '../../core/api/download';
-import { messageOf } from '../../core/api/errors';
+import { messageOf, readableFailure } from '../../core/api/errors';
 import { CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe } from '../../shared/pipes';
 import { ProductMediaCard } from './product-media-card';
 import { ProductSupplierAgreementPhotoViewer } from './product-supplier-agreement-photo-viewer';
@@ -486,6 +486,8 @@ export type { ReceivedContainer } from './received-containers';
               } @else {
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Omdoosbarcode</span></span><span class="ios-cell__value mono">{{ code }}</span></div>
               }
+              <button class="ios-cell" type="button" [disabled]="labelBusy()" (click)="downloadCartonLabel(product)">
+                <span class="ios-cell__body"><span class="ios-cell__title">Omdoosetiket</span><span class="ios-cell__sub">omdoos in 3D met etiket, voor de leverancier</span></span><span class="ios-cell__value">{{ labelBusy() ? 'Maken…' : 'PDF' }}</span></button>
             } @else {
               <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Omdoosbarcode</span></span><span class="ios-cell__value">—</span></div>
             }
@@ -1684,6 +1686,21 @@ export class ProductView {
   }
 
   /** Saves the EAN-13 as a 300 dpi PNG, ready for a label printer or a designer. */
+  readonly labelBusy = signal(false);
+
+  /** The sticker for the outer carton, with the carton drawn in 3D, for the supplier. */
+  async downloadCartonLabel(product: Product): Promise<void> {
+    if (product.id === null || this.labelBusy()) return;
+    this.labelBusy.set(true);
+    try {
+      saveBlob(await this.catalog.cartonLabels([product.id]), `Omdoosetiket-${product.sku || product.id}.pdf`);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(await readableFailure(failure), 'Omdoosetiket maken mislukt'), 'err');
+    } finally {
+      this.labelBusy.set(false);
+    }
+  }
+
   async downloadBarcode(code: string): Promise<void> {
     try {
       saveBlob(await this.catalog.barcodeImage(code), `EAN-${code}.png`);

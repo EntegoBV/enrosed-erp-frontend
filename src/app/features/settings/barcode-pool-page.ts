@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
-import { messageOf } from '../../core/api/errors';
+import { messageOf, readableFailure } from '../../core/api/errors';
 import { PageHeader } from '../../shared/page-header';
 import { Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
@@ -10,6 +10,10 @@ import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Icon } from '../../shared/icon';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { saveBlob } from '../../core/api/download';
+import { SourcingApi } from '../../core/api/sourcing-api';
+import type { CartonLabelFormat } from '../../core/api/catalog-api';
+import type { Product } from '../../core/api/models';
 import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usage';
 
 /**
@@ -102,6 +106,43 @@ import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usag
             }
           </div>
         }
+      } @else if (view() === 'cartons') {
+        @if (usedError(); as error) {
+          <app-load-error [message]="error" [busy]="usedLoading()" (retry)="loadUsed()" />
+        } @else if (used() === null) {
+          <app-skeleton [kind]="desktop.active() ? 'list' : 'group'" [rows]="3" />
+        } @else {
+          <div class="card">
+            <div class="card__head"><h2>Barcode op elke omdoos</h2></div>
+            <div class="card__body">
+              @if (withoutCarton().length; as missing) {
+                <p class="hint">{{ missing }} {{ missing === 1 ? 'product heeft' : 'producten hebben' }} nog geen omdoosbarcode.
+                  Elk krijgt de volgende vrije code uit je lijst. Demo's tellen niet mee.</p>
+                <div class="row mt-8" style="justify-content:flex-end">
+                  <button class="btn btn--primary" type="button" [disabled]="assigning()" (click)="assignCartons()">
+                    {{ assigning() ? 'Bezig…' : 'Barcodes toekennen' }}</button>
+                </div>
+              } @else {
+                <p class="hint">Alle {{ cartonProducts().length }} producten hebben een omdoosbarcode. Demo's tellen niet mee.</p>
+              }
+            </div>
+          </div>
+          @for (group of cartonGroups(); track group.id) {
+            <div class="card mt-8">
+              <div class="card__head"><h2>{{ group.name }}</h2></div>
+              <div class="card__body">
+                <p class="hint">{{ group.ids.length }} {{ group.ids.length === 1 ? 'etiket' : 'etiketten' }} met SKU en barcode.
+                  De A4-versie toont ook de omdoos in 3D en waar het etiket komt.</p>
+                <div class="row mt-8" style="justify-content:flex-end;flex-wrap:wrap">
+                  <button class="btn" type="button" [disabled]="printing() !== null" (click)="print(group, 'LABEL')">
+                    {{ printing() === group.id + 'LABEL' ? 'Maken…' : 'Alleen etiketten' }}</button>
+                  <button class="btn btn--primary" type="button" [disabled]="printing() !== null" (click)="print(group, 'SHEET')">
+                    {{ printing() === group.id + 'SHEET' ? 'Maken…' : 'Etiketten in 3D (PDF)' }}</button>
+                </div>
+              </div>
+            </div>
+          }
+        }
       } @else {
         @if (desktop.active()) {
           <div class="ean-tools">
@@ -161,9 +202,29 @@ export class BarcodePoolPage {
   readonly desktop = inject(DesktopViewport);
   readonly free = signal<string[]>([]);
   /** Vrij (the pool) or In gebruik (every code on a product, built from the products). */
-  readonly view = signal<'free' | 'used'>('free');
+  readonly view = signal<'free' | 'used' | 'cartons'>('free');
   readonly query = signal('');
   readonly used = signal<BarcodeInUse[] | null>(null);
+  private readonly sourcing = inject(SourcingApi);
+  private readonly products = signal<Product[]>([]);
+  private readonly supplierNames = signal<Map<number, string>>(new Map());
+  readonly assigning = signal(false);
+  readonly printing = signal<string | null>(null);
+  /** What ships in an outer carton of its own: every product but the demo pieces. */
+  readonly cartonProducts = computed(() => this.products().filter((product) => product.id !== null && !product.demo));
+  readonly withoutCarton = computed(() => this.cartonProducts().filter((product) => !product.barcodeOuter?.trim()));
+  /** The labels per supplier: each gets only its own cartons. */
+  readonly cartonGroups = computed(() => {
+    const groups = new Map<number, { id: number; name: string; ids: number[] }>();
+    for (const product of this.cartonProducts()) {
+      if (!product.barcodeOuter?.trim()) continue;
+      const id = product.supplierId ?? 0;
+      const group = groups.get(id) ?? { id, name: this.supplierNames().get(id) ?? 'Zonder leverancier', ids: [] };
+      group.ids.push(product.id!);
+      groups.set(id, group);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  });
   readonly usedLoading = signal(false);
   readonly usedError = signal<string | null>(null);
   readonly usedRows = computed(() => (this.used() ?? []).filter((row) => matchesBarcode(row, this.query())));
@@ -171,6 +232,7 @@ export class BarcodePoolPage {
   readonly viewOptions = computed<SegmentOption[]>(() => [
     { id: 'free', label: 'Vrij', count: this.loading() ? null : this.free().length },
     { id: 'used', label: 'In gebruik', count: this.used() === null ? null : this.usedCount() },
+    { id: 'cartons', label: 'Omdozen' },
   ]);
   readonly subtitle = computed(() => {
     if (this.loading()) return '';
@@ -186,7 +248,7 @@ export class BarcodePoolPage {
     void this.load();
     /* The products are asked once, after the pool shows (or when In gebruik opens). */
     effect(() => {
-      if (!this.loading() || this.view() === 'used') untracked(() => { if (this.used() === null && !this.usedLoading()) void this.loadUsed(); });
+      if (!this.loading() || this.view() !== 'free') untracked(() => { if (this.used() === null && !this.usedLoading()) void this.loadUsed(); });
     });
   }
 
@@ -195,11 +257,41 @@ export class BarcodePoolPage {
     this.usedLoading.set(true);
     this.usedError.set(null);
     try {
-      this.used.set(barcodesInUse(await this.catalog.products()));
+      const [products, suppliers] = await Promise.all([this.catalog.products(), this.sourcing.suppliers()]);
+      this.products.set(products);
+      this.supplierNames.set(new Map(suppliers.map((supplier) => [supplier.id!, supplier.name])));
+      this.used.set(barcodesInUse(products));
     } catch (failure: unknown) {
       this.usedError.set(messageOf(failure, LOAD_ERROR_FALLBACK));
     } finally {
       this.usedLoading.set(false);
+    }
+  }
+
+  async assignCartons(): Promise<void> {
+    if (this.assigning()) return;
+    this.assigning.set(true);
+    try {
+      const assigned = await this.catalog.assignCartonBarcodes();
+      this.ui.toast(`${assigned.length} ${assigned.length === 1 ? 'omdoosbarcode' : 'omdoosbarcodes'} toegekend`, 'ok');
+      await Promise.all([this.load(), this.loadUsed()]);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Toekennen mislukt'), 'err');
+    } finally {
+      this.assigning.set(false);
+    }
+  }
+
+  async print(group: { id: number; name: string; ids: number[] }, format: CartonLabelFormat): Promise<void> {
+    if (this.printing() !== null) return;
+    this.printing.set(group.id + format);
+    try {
+      const name = group.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+      saveBlob(await this.catalog.cartonLabels(group.ids, format), `Omdoosetiketten-${name}${format === 'LABEL' ? '-100x80' : ''}.pdf`);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(await readableFailure(failure), 'Omdoosetiketten maken mislukt'), 'err');
+    } finally {
+      this.printing.set(null);
     }
   }
 

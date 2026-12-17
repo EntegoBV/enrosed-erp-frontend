@@ -162,6 +162,12 @@ export class SourcingApi {
       { responseType: 'blob' }));
   }
 
+  /** The stickers for this order's outer cartons, with the number needed per product. */
+  purchaseCartonLabels(id: number, format: 'SHEET' | 'LABEL' = 'SHEET'): Promise<Blob> {
+    return firstValueFrom(this.http.get(
+      api(`/api/purchase-orders/${id}/carton-labels.pdf?format=${format}`), { responseType: 'blob' }));
+  }
+
   /** The container is in: counts, damage, payment, and optionally the booking. */
   receivePurchaseOrder(id: number, receipt: Receipt): Promise<PurchaseOrderView> {
     return firstValueFrom(this.http.post<PurchaseOrderView>(api(`/api/purchase-orders/${id}/receive`), receipt));

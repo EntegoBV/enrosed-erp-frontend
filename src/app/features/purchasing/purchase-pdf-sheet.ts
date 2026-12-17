@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { saveBlob } from '../../core/api/download';
-import { messageOf } from '../../core/api/errors';
+import { messageOf, readableFailure } from '../../core/api/errors';
 import {
   NormalizedPurchasePdfOptions, PurchasePdfDesign, PurchasePdfOptions, normalizePurchasePdfOptions,
   rememberPurchasePdfDesign, rememberedPurchasePdfDesign,
@@ -13,7 +13,7 @@ import { PurchasePdfLayout, SourcingApi } from '../../core/api/sourcing-api';
 import { PurchaseInspectionOptions } from '../../core/api/purchase-inspection-options';
 import { Sheet, Ui } from '../../shared/ui';
 
-type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION';
+type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | 'CARTON_LABELS' | 'CARTON_STICKERS';
 
 /** Shared purchase-PDF chooser for both the read and edit screens. */
 @Component({
@@ -277,6 +277,36 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION';
                 </span>
                 <span class="choice-action">
                   {{ busyChoice() === 'SUPPLIER' ? 'Maken…' : 'Download' }}
+                </span>
+              </button>
+              <button class="pdf-choice" type="button"
+                      [disabled]="dirty() || busyChoice() !== null"
+                      (click)="downloadCartonLabels('SHEET')">
+                <span class="paper paper--portrait" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </span>
+                <span class="choice-copy">
+                  <span class="choice-kicker">A4 verticaal · Engels</span>
+                  <strong>Omdoosetiketten in 3D</strong>
+                  <small>Per product de omdoos in 3D, waar het etiket komt, hoeveel er nodig zijn en het etiket met SKU en barcode op ware grootte.</small>
+                </span>
+                <span class="choice-action">
+                  {{ busyChoice() === 'CARTON_LABELS' ? 'Maken…' : 'Download' }}
+                </span>
+              </button>
+              <button class="pdf-choice" type="button"
+                      [disabled]="dirty() || busyChoice() !== null"
+                      (click)="downloadCartonLabels('LABEL')">
+                <span class="paper paper--landscape" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </span>
+                <span class="choice-copy">
+                  <span class="choice-kicker">100 × 80 mm · labelprinter</span>
+                  <strong>Alleen de etiketten</strong>
+                  <small>Eén etiket per product, zonder tekening, om op een labelprinter af te drukken.</small>
+                </span>
+                <span class="choice-action">
+                  {{ busyChoice() === 'CARTON_STICKERS' ? 'Maken…' : 'Download' }}
                 </span>
               </button>
             </section>
@@ -570,7 +600,24 @@ export class PurchasePdfSheet {
     }
   }
 
-  private async downloadPdf(choice: Exclude<PurchasePdfChoice, 'INSPECTION'>, options: PurchasePdfOptions): Promise<void> {
+  async downloadCartonLabels(format: 'SHEET' | 'LABEL'): Promise<void> {
+    if (this.dirty() || this.busyChoice() !== null) return;
+    this.error.set(null);
+    this.busyChoice.set(format === 'SHEET' ? 'CARTON_LABELS' : 'CARTON_STICKERS');
+    try {
+      const blob = await this.sourcing.purchaseCartonLabels(this.orderId(), format);
+      saveBlob(blob, `${this.safeFilename(this.orderNumber())}-omdoosetiketten${format === 'SHEET' ? '' : '-100x80'}.pdf`);
+      this.ui.toast('Omdoosetiketten gedownload');
+      this.closed.emit();
+    } catch (failure: unknown) {
+      this.error.set(messageOf(await readableFailure(failure), 'Controleer de order en probeer het opnieuw.'));
+      this.ui.toast('Omdoosetiketten maken mislukt', 'err');
+    } finally {
+      this.busyChoice.set(null);
+    }
+  }
+
+  private async downloadPdf(choice: 'SUPPLIER' | PurchasePdfLayout, options: PurchasePdfOptions): Promise<void> {
     if (this.dirty() || this.busyChoice() !== null) return;
     const supplierCopy = choice === 'SUPPLIER';
     const layout: PurchasePdfLayout = supplierCopy ? 'PORTRAIT' : choice;

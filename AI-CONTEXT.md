@@ -8283,3 +8283,11 @@ on the server (MailChain VERSION 8: Dutch Gmail's attribution line has no colon)
 - Mail agenda (`inbox/agenda`) reads `enterHome().agenda()`: the ERP's entries, order, markers (afspraak, taak, container, geld from EUR 5,000; late task orange; krap underline) and muted/late rules, in Mail's own layout. Existing ERP points open the ERP's own sheets (`<app-planner-cards section="none">`: notes, sub-tasks, attachments, delete); follow-ups keep their Mail sheet; containers and money open their ERP link. The Mail form stays for new points (and Claude's Inplannen). Dagplan sends only appointments, tasks and follow-ups (`isPlanned`), never money.
 - Deleting a planner point now asks first (planner-cards `removeItem` -> Ui.confirm).
 - `dashboard/month-picker.ts` (`app-month-picker`): one year/month picker under the month title on the ERP desk month, the ERP phone Agenda page and the Mail agenda. A year goes there at once (same month and day, 29 Feb -> 28 Feb) and stays open; a month or Vandaag goes there and closes; arrows move over months, PageUp/PageDown change the year, Escape closes; 44 px targets on touch; colours from `--mp-*` (Mail sets its own). On the Mail phone the week/whole-month toggle moved to a bar under the dates.
+
+## Omdoosbarcodes en omdoosetiketten (2026-12-17)
+
+- **EAN-codes › Omdozen** (`barcode-pool-page.ts`): how many products still miss a carton barcode, "Barcodes toekennen"
+  (demo pieces aside), and per supplier "Etiketten in 3D (PDF)" (A4) or "Alleen etiketten" (100 × 80 mm).
+- **Product page**: "Etiket in 3D (PDF)" under the Omdoosbarcode (desk), "Omdoosetiket" row (phone, Duo).
+- **Inkooporder exporteren** › Delen met leverancier: "Omdoosetiketten in 3D" and "Alleen de etiketten".
+- The server draws the PDF (backend `CartonLabelPdf`); a refused download is read with `readableFailure`.
