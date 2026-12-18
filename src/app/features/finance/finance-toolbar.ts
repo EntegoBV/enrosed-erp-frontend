@@ -15,6 +15,7 @@ import { FinanceState } from './finance-state';
 import { InvoiceReadingState } from './invoice-reading-state';
 import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
+import { settledLine } from '../../shared/bank-open';
 
 type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 'party' | 'fair' | 'sync';
 
@@ -142,7 +143,7 @@ export class FinanceToolbar {
     const location = this.state.location();
     const account = location.account ? this.state.canonicalAccount(location.account) : '';
     const unlinked = this.state.bankStatements().filter((line) => this.state.officialBankLine(line) && !this.state.archivedBankLine(line)
-      && (!account || this.state.canonicalAccount(line.account) === account) && !line.allocated && line.salesPaymentId === null).length;
+      && (!account || this.state.canonicalAccount(line.account) === account) && !settledLine(line)).length;
     // A narrow bar reads "In · Uit" (the phone chips' words); the full words stay the accessible names.
     return [{ id: '', label: 'Alles' }, { id: 'in', label: 'Inkomend', shortLabel: 'In', ariaLabel: 'Inkomend' }, { id: 'out', label: 'Uitgaand', shortLabel: 'Uit', ariaLabel: 'Uitgaand' },
       { id: 'unlinked', label: 'Te koppelen', count: unlinked || null, dot: unlinked ? 'warn' : null }];

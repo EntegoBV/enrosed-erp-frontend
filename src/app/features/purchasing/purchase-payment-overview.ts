@@ -371,6 +371,10 @@ export type { PurchasePaymentAction } from './purchase-payment-ledger';
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Elders geboekt</span><span class="ios-cell__sub">kost of verschil</span></span>
                   <span class="ios-cell__trail"><span class="ios-cell__value">{{ tx.otherEur | eur }}</span></span></div>
               }
+              @if (tx.openEur > 0) {
+                <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Nog te koppelen</span></span>
+                  <span class="ios-cell__trail"><span class="ios-cell__value">{{ tx.openEur | eur }}</span></span></div>
+              }
             </div>
           </section>
         </div>

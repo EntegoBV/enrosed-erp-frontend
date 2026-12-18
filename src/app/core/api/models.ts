@@ -1538,10 +1538,11 @@ export interface PaymentSplitResult {
 /**
  * bank-part's answer to a transaction larger than the payment: the payment
  * takes it (ADJUST), the rest is the inspection via the supplier
- * (INSPECTION), or the rest is Transactiekosten, a new Bijkomende kosten
- * payment on the same line (FEE, 2026-10-19).
+ * (INSPECTION), the rest is Transactiekosten, a new Bijkomende kosten
+ * payment on the same line (FEE, 2026-10-19), or the rest stays open on the
+ * transaction for something else (REST, 2026-12-17).
  */
-export type BankPartHigher = 'ADJUST' | 'INSPECTION' | 'FEE';
+export type BankPartHigher = 'ADJUST' | 'INSPECTION' | 'FEE' | 'REST';
 
 /** POST /api/purchase-payment-splits/{paymentId}/bank-part. */
 export interface PaymentPartRequest {
@@ -1556,6 +1557,11 @@ export interface PaymentPartRequest {
    * EUR) on the same line; the payment follows what is left (2026-10-19).
    */
   feeEur?: number | null;
+  /**
+   * What the screen showed as still to link on the transaction, no sign (2026-12-17). Sent on every link: a partly linked
+   * transaction is refused without it, and one that changed meanwhile is refused with the server's sentence.
+   */
+  expectedOpenEur?: number | null;
 }
 
 /** POST / PUT …/invoices. */

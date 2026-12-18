@@ -4,6 +4,7 @@ import { EurPipe } from '../../shared/pipes';
 import { dayEndBalances } from './cash-forecast';
 import { FinanceState } from './finance-state';
 import { OdooSyncState } from './odoo-sync-state';
+import { settledLine } from '../../shared/bank-open';
 
 export type AccountView = FinanceState['accountsView'] extends () => (infer T)[] ? T : never;
 
@@ -57,7 +58,7 @@ export class BankAccountCard {
 
   private readonly lines = computed(() => this.state.bankStatements().filter((line) => this.state.canonicalAccount(line.account) === this.account().account && this.state.officialBankLine(line)));
   readonly count = computed(() => this.lines().length);
-  readonly unlinked = computed(() => this.lines().filter((line) => !line.allocated && line.salesPaymentId == null).length);
+  readonly unlinked = computed(() => this.lines().filter((line) => !settledLine(line)).length);
   readonly pending = computed(() => this.unlinked() ? `${this.unlinked()} te koppelen` : this.count() ? 'Alles gekoppeld' : 'Nog geen transacties');
   /** "Via Odoo · opgehaald vandaag 08:12" or "Handmatig · saldo 2 d geleden gecontroleerd". */
   readonly source = computed(() => {

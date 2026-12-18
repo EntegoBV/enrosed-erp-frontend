@@ -138,6 +138,7 @@ import { PurchaseNacalcGlance } from './purchase-nacalc-glance';
 import { PurchaseStepConfirmSheet } from './purchase-step-confirm-sheet';
 import { TrackingReferenceHint } from './tracking-reference-hint';
 import { imageAsPdf, isInvoiceKind } from '../../shared/image-to-pdf';
+import { openSeenEur } from '../../shared/bank-open';
 
 /**
  * Landed-cost calculation of a container.
@@ -2151,6 +2152,11 @@ export class PurchaseEditor {
   private readonly bankAccounts = inject(BankAccountsStore);
   /** Every bank line, once per order screen: the text markers of lines older than the hard link. */
   readonly bankLines = signal<BankStatementLine[] | null>(null);
+  /** What this screen shows as still to link on that transaction (bank-part's expectedOpenEur); null when the line is not loaded. */
+  private openSeen(lineId: number): number | null {
+    const line = this.bankLines()?.find(row => row.id === lineId);
+    return line ? openSeenEur(line) : null;
+  }
   readonly bankedPaymentIds = computed(() => {
     const ids = new Set<number>();
     for (const markers of lineMarkers(this.bankLines() ?? []).values()) {
@@ -3124,8 +3130,9 @@ export class PurchaseEditor {
           try {
             if (plan.kind === 'part') {
               // A USD/CNY part goes in the payment's own currency (`amount`); otherwise the server takes the line as it is.
+              // What this screen showed as open on the transaction: a part linked meanwhile elsewhere is refused, not cut unseen.
               const result = await this.sourcing.linkPaymentPart(pendingPart.id, plan.lineId, plan.amount ?? null,
-                { higher: plan.surplus ?? null, withPaymentIds: plan.withPaymentIds });
+                { higher: plan.surplus ?? null, withPaymentIds: plan.withPaymentIds, expectedOpenEur: this.openSeen(plan.lineId) });
               await this.reloadBankLines(result.lines);
               after = result.payments.find(payment => payment.id === pendingPart.id) ?? null;
               const line = pendingLines[0];
@@ -3160,7 +3167,7 @@ export class PurchaseEditor {
                   amountEur: result.parts[index + 1]?.amountEur ?? part.amount! }))]));
             } else if (plan.kind === 'grow') {
               // The payment grows by a new transfer of this line (the server's addTransfer); the linked transfers stay as they are.
-              const result = await this.sourcing.linkPaymentPart(pendingPart.id, plan.lineId, null, { higher: 'ADJUST' });
+              const result = await this.sourcing.linkPaymentPart(pendingPart.id, plan.lineId, null, { higher: 'ADJUST', expectedOpenEur: this.openSeen(plan.lineId) });
               await this.reloadBankLines(result.lines);
               const was = parts.reduce((sum, part) => sum + Math.round(part.amountEur * 100), 0) / 100;
               notice = result.notice ?? `Transactie van ${formatEur(plan.addEur)} toegevoegd; de betaling is nu ${formatEur(Math.round((was + plan.addEur) * 100) / 100)} (was ${formatEur(was)}).`;

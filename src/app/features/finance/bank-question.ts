@@ -2,6 +2,7 @@ import type { BankQuestionFilter } from '../../core/api/bank-assist-api';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import { partyMatches, partyWords } from './bank-match';
 import { bankTextOf } from './bank-text';
+import { settledLine } from '../../shared/bank-open';
 
 /*
  * "Vraag het je bank" (2026-12-10): Claude turned only the question into a filter (core/api/bank-assist-api.ts); this
@@ -62,7 +63,8 @@ const SKIPPED: ReadonlySet<string> = new Set(['INTERNAL_TRANSFER', 'CANCELLATION
 const cents = (value: number): number => Math.round((Number.isFinite(value) ? value : 0) * 100);
 const normal = (text: string | null | undefined): string => (text ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const isDay = (day: string | null | undefined): day is string => !!day && /^\d{4}-\d{2}-\d{2}$/.test(day);
-const allocated = (line: BankStatementLine): boolean => line.allocated === true || line.salesPaymentId != null || !!line.classification;
+/** Nothing left to link: a partly linked line still counts as open (2026-12-17). */
+const allocated = (line: BankStatementLine): boolean => settledLine(line);
 const nameKey = (name: string | null | undefined): string => partyWords(name).join(' ');
 
 /** Typed text that reads as a question for the bank: it ends with "?" or starts with hoeveel, wat, welke, wie, toon, laat, wanneer, grootste or som. */

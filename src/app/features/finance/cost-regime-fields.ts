@@ -36,6 +36,8 @@ const BARE_REGIMES: ReadonlySet<string> = new Set(['IMPORT_VAT_PAID', 'OUT_OF_SC
 const FISCAL_ONLY: ReadonlySet<string> = new Set(['FOREIGN_VAT', 'EXEMPT', 'NO_INVOICE']);
 /** The regimes that carry no VAT at all: the rate is locked on nothing. */
 export const NO_VAT_REGIMES: ReadonlySet<string> = new Set(['EXEMPT', 'OUT_OF_SCOPE', 'NO_INVOICE']);
+/** What a booking says of its own document only, never of the next of that name: a receipt without an invoice, and import VAT (the forwarder's freight is none). */
+const NO_HABIT: ReadonlySet<string> = new Set(['NO_INVOICE', 'IMPORT_VAT_PAID']);
 
 const GROUP_ORDER: readonly VatRegimeDef['group'][] = ['Belgisch', 'Verlegd', 'Geen aftrek', 'Invoer'];
 export interface RegimeGroup { label: string; regimes: VatRegimeDef[] }
@@ -109,10 +111,14 @@ export interface PartyRegime { country: string | null; vatNumber: string | null;
 export function partyRegimeOf(name: string | null | undefined, party: CostParty | null, costs: readonly CompanyCost[]): PartyRegime | null {
   const key = partyKey(name);
   if (!key) return null;
-  const newest = costs.filter((cost) => partyKey(cost.party) === key && !!cost.vatRegime && cost.vatRegimeConfirmed)
+  /* The rest of a customs invoice (out of scope beside its import VAT, same name and number) is no habit of that name either. */
+  const customs = new Set(costs.filter((cost) => partyKey(cost.party) === key && cost.vatRegime === 'IMPORT_VAT_PAID' && !!cost.reference?.trim())
+    .map((cost) => cost.reference!.trim().toLowerCase()));
+  const newest = costs.filter((cost) => partyKey(cost.party) === key && !!cost.vatRegime && !NO_HABIT.has(cost.vatRegime) && cost.vatRegimeConfirmed
+    && !(cost.vatRegime === 'OUT_OF_SCOPE' && customs.has((cost.reference ?? '').trim().toLowerCase())))
     .sort((left, right) => right.date.localeCompare(left.date))[0] ?? null;
   if (!party && !newest) return null;
-  const vatRegime = party?.vatRegime ?? newest?.vatRegime ?? null;
+  const vatRegime = (party?.vatRegime && !NO_HABIT.has(party.vatRegime) ? party.vatRegime : null) ?? newest?.vatRegime ?? null;
   return { country: party?.country ?? newest?.supplierCountry ?? null, vatNumber: party?.vatNumber ?? null, vatRegime, regimeConfirmed: !!vatRegime };
 }
 

@@ -5,6 +5,7 @@ import { messageOf } from '../../core/api/errors';
 import type { MediaAssetSummary } from '../../core/api/media-models';
 import type { Currency, Payee, PurchaseDocument, PurchaseInvoice, PurchaseInvoiceFile } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
+import { openOfLine, openPart, partlyLinked, settledLine } from '../../shared/bank-open';
 import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { Sheet } from '../../shared/ui';
@@ -15,7 +16,7 @@ import { BankAllocationSteps } from './bank-allocation-steps';
 import { BankLineExplain } from './bank-assist-cards';
 import { crypticLine } from './bank-assist-state';
 import { KEEP_LABEL, changePreview } from './bank-change-preview';
-import type { ChangePreview, KeepAs, LinkTarget } from './bank-change-preview';
+import type { ChangePreview, KeepAs, LinkTarget, Surplus } from './bank-change-preview';
 import { BankMovementPanel } from './bank-movement-panel';
 import { BankMailReview } from './bank-mail-review';
 import { allocatedLine, feeLike, legDistance, lineStatus, linkedContainers, pairedTransfer, suggestedContainers, vatPeriodLabel } from './bank-suggestions';
@@ -31,6 +32,7 @@ import { dayMonth, dayMonthYear, signedEur as signedMoney } from './finance-form
 import { containerName } from '../purchasing/container-name';
 import { SERVER_PENDING } from './finance-state';
 import { feePaymentPart, goodsAfterFee } from './transaction-fees';
+import { amountInputText } from '../purchasing/purchase-payment-amount';
 import type { FeeCard } from './transaction-fees';
 import { MailInvoiceCard } from './mail-invoice-cards';
 import { MailInvoiceState } from './mail-invoice-state';
@@ -136,11 +138,15 @@ interface InvoiceBlock {
           @if (!state.desk()) { <button class="ios-circle fin-txd__more" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="lineMenu(row, null)"><app-icon name="more" [size]="20" /></button> }
         </section>
 
+        @if (partlyNow()) {
+          <!-- Partly linked (2026-12-17): what it carries, what is still open, then everything a free transaction shows, working on that rest. -->
+          <ng-container *ngTemplateOutlet="linkedHead; context: { $implicit: row }" />
+        }
         @if (invoiceShown()) {
           <!-- Factuur (2026-12-17): the one mail card, searched by itself in the stored mail 400 ms after the line opened; Verder zoeken in Gmail and Opladen… under it. -->
           <section class="wk-section fin-txd__invoice-find" aria-label="Factuur van deze betaling">
             <h3 class="wk-section__title">Factuur</h3>
-            <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="row" [disabled]="busy() || ownReading()" (upload)="uploadOwnInvoice()" />
+            <app-mail-invoice-card [searchKey]="'line:' + row.id" [line]="work() ?? row" [disabled]="busy() || ownReading()" (upload)="uploadOwnInvoice()" />
           </section>
         } @else if (row.amountEur > 0) {
           <section class="wk-section" aria-label="Inkomende mail bij deze transactie">
@@ -176,22 +182,7 @@ interface InvoiceBlock {
             </section>
           }
           @case ('LINKED') {
-            <section class="wk-section">
-              <h3 class="wk-section__title">Gekoppeld aan</h3>
-              @for (part of linkedParts(); track part.key) {
-                <button class="fin-txd__part" type="button" (click)="part.open()"><span><b>@if (part.tone) { <span class="wk-dot fin-txd__dot" [class]="part.tone" aria-hidden="true"></span> }{{ part.title }}</b>@if (part.sub) { <small>{{ part.sub }}</small> }</span><span class="fin-txd__part-amount">{{ part.amountEur | eur }}</span></button>
-                @for (other of part.others; track other.lineId) { <button class="wk-link fin-txd__other" type="button" (click)="state.openLine(other.lineId)">{{ other.text }} ›</button> }
-              } @empty { <p class="fin-hint">{{ row.allocationLabel || 'Gekoppeld' }}</p> }
-              @if (linkedParts().length) {
-                <p class="fin-txd__sum" [class.is-off]="!sumMatches()">{{ sumMatches() ? 'Samen gelijk aan de transactie ' + eur(abs(row.amountEur)) + ' ✓' : 'Verschil ' + signed(sumDifference()) }}</p>
-              }
-              @if (linkedOrder(); as view) {
-                <!-- The container's state in one row under its part (no section of its own: the part already names it). -->
-                <button class="fin-txd__part fin-txd__part--sub" type="button" (click)="state.inspectRelated({ kind: 'container', id: view.order.id })"><span><b>{{ containerLine(view) }}</b><small>nog open {{ (view.reconciliation?.totals?.remainingEur ?? 0) | eur }}</small></span><app-icon name="chevron-right" [size]="14" /></button>
-              }
-              <!-- Who linked it and when: one muted line here, no section of its own. -->
-              <p class="fin-hint fin-txd__history">{{ record(row) }}</p>
-            </section>
+            <ng-container *ngTemplateOutlet="linkedHead; context: { $implicit: row }" />
             @if (invoiceBlocks().length) {
               <!-- Every linked part with its invoice: the container payee's invoices and files (a PI too), a cost's documents; own uploads go here, outside Peppol. -->
               <section class="wk-section">
@@ -225,20 +216,29 @@ interface InvoiceBlock {
             @if (view() === 'containers') {
               <section class="wk-section">
                 <h3 class="wk-section__title">Splitsen <button class="wk-link" type="button" (click)="view.set('auto')">Terug</button></h3>
-                <app-container-split [line]="row" [hint]="supplierHint()" (done)="view.set('auto')" />
+                <app-container-split [line]="work() ?? row" [hint]="supplierHint()" (done)="view.set('auto')" />
               </section>
             } @else if (best(); as match) {
               <section class="wk-section">
                 <h3 class="wk-section__title">Beste match @if (suggestion()?.exact) { <span class="wk-pill tone-ok">exact</span> }</h3>
                 <div class="fin-txd__match">
-                  <div class="fin-txd__match-head"><b>@for (run of titleRuns(match.title); track $index) {<span [class.fin-txd__whole]="run.whole">{{ run.text }}</span>}</b><button class="wk-link" type="button" (click)="openTarget(match)">Openen ›</button></div>
+                  <div class="fin-txd__match-head"><b>@for (run of titleRuns(match.title); track $index) {<span [class.fin-txd__whole]="run.whole">{{ run.text }}</span>}</b>
+                    @if (match.kind !== 'costs-new') { <button class="wk-link" type="button" (click)="openTarget(match)">Openen ›</button> }</div>
+                  @if (match.kind === 'costs-new') {
+                    <!-- Several costs paid by this one transaction: what, when, how much; each opens its cost. -->
+                    <ul class="fin-txd__set">
+                      @for (cost of match.rows; track cost.costId) {
+                        <li><span><button class="wk-link" type="button" (click)="state.inspectRelated({ kind: 'cost', id: cost.costId })">{{ cost.title }}</button></span><small>{{ cost.day ? ddmm(cost.day) : '' }}</small><b>{{ cost.openEur | eur }}</b></li>
+                      }
+                    </ul>
+                  }
                   <dl class="fin-txd__compare">
                     @for (row of compareRows(); track row.label) { <div><dt>{{ row.label }}</dt><dd [class.is-ok]="row.ok">{{ row.value }}</dd></div> }
                   </dl>
                   @if (reasons().length) { <div class="fin-txd__reasons">@for (reason of reasons(); track reason) { <span class="wk-pill wk-pill--outline">{{ reason }}</span> }</div> }
                   @if (aiShown()) { <ng-container *ngTemplateOutlet="aiNote" /> }
                 </div>
-                @if (preview(); as change) { <ng-container *ngTemplateOutlet="whatChanges; context: { $implicit: change, target: match, row: row }" /> }
+                @if (preview(); as change) { <ng-container *ngTemplateOutlet="whatChanges; context: { $implicit: change, target: match, row: work() ?? row }" /> }
                 @if (isNewTarget(match)) {
                   <details class="fin-txd__details"><summary>Details</summary><app-bank-allocation-steps [panel]="this" only="preview" /></details>
                 }
@@ -270,7 +270,7 @@ interface InvoiceBlock {
                 }
                 <app-bank-allocation-steps [panel]="this" />
                 @if (engineTarget(); as target) {
-                  @if (enginePreview(); as change) { <ng-container *ngTemplateOutlet="whatChanges; context: { $implicit: change, target: target, row: row }" /> }
+                  @if (enginePreview(); as change) { <ng-container *ngTemplateOutlet="whatChanges; context: { $implicit: change, target: target, row: work() ?? row }" /> }
                 }
               </section>
             }
@@ -295,6 +295,38 @@ interface InvoiceBlock {
     </ng-template>
 
     <!--
+      "Gekoppeld aan": every part with its amount; a part comes off by itself ("Losmaken") when the transaction carries several or is
+      partly linked (2026-12-17). Under it the sum ("Samen gelijk aan de transactie"), or on a partly linked one what is still open.
+    -->
+    <ng-template #linkedHead let-row>
+      <section class="wk-section">
+        <h3 class="wk-section__title">Gekoppeld aan</h3>
+        @for (part of linkedParts(); track part.key) {
+          @if (partUnlinkable(part)) {
+            <div class="fin-txd__part-row">
+              <button class="fin-txd__part" type="button" (click)="part.open()"><span><b>@if (part.tone) { <span class="wk-dot fin-txd__dot" [class]="part.tone" aria-hidden="true"></span> }{{ part.title }}</b>@if (part.sub) { <small>{{ part.sub }}</small> }</span><span class="fin-txd__part-amount">{{ part.amountEur | eur }}</span></button>
+              <button class="wk-link" type="button" [disabled]="state.linking() !== null" [attr.aria-label]="'Losmaken: ' + part.title" (click)="state.unlinkPart(row, part.key)">Losmaken</button>
+            </div>
+          } @else {
+            <button class="fin-txd__part" type="button" (click)="part.open()"><span><b>@if (part.tone) { <span class="wk-dot fin-txd__dot" [class]="part.tone" aria-hidden="true"></span> }{{ part.title }}</b>@if (part.sub) { <small>{{ part.sub }}</small> }</span><span class="fin-txd__part-amount">{{ part.amountEur | eur }}</span></button>
+          }
+          @for (other of part.others; track other.lineId) { <button class="wk-link fin-txd__other" type="button" (click)="state.openLine(other.lineId)">{{ other.text }} ›</button> }
+        } @empty { <p class="fin-hint">{{ row.allocationLabel || 'Gekoppeld' }}</p> }
+        @if (partlyNow()) {
+          <p class="fin-txd__open">Nog {{ eur(openEur()) }} te koppelen</p>
+        } @else if (linkedParts().length) {
+          <p class="fin-txd__sum" [class.is-off]="!sumMatches()">{{ sumMatches() ? 'Samen gelijk aan de transactie ' + eur(abs(row.amountEur)) + ' ✓' : 'Verschil ' + signed(sumDifference()) }}</p>
+        }
+        @if (linkedOrder(); as view) {
+          <!-- The container's state in one row under its part (no section of its own: the part already names it). -->
+          <button class="fin-txd__part fin-txd__part--sub" type="button" (click)="state.inspectRelated({ kind: 'container', id: view.order.id })"><span><b>{{ containerLine(view) }}</b><small>nog open {{ (view.reconciliation?.totals?.remainingEur ?? 0) | eur }}</small></span><app-icon name="chevron-right" [size]="14" /></button>
+        }
+        <!-- Who linked it and when: one muted line here, no section of its own. -->
+        <p class="fin-hint fin-txd__history">{{ record(row) }}</p>
+      </section>
+    </ng-template>
+
+    <!--
       "Wat verandert" (spec §3.6) of one target: the best match, or the one existing payment picked under
       "Al genoteerd". Rows, the switch "Betaling volgt de bank", the rest of a smaller purchase payment, the
       choice for a larger one, and "Betaling houden" when the switch is off.
@@ -315,7 +347,18 @@ interface InvoiceBlock {
           <label class="fin-switch-row"><input [class.fin-switch]="state.desk()" [class.ios-switch]="!state.desk()" type="checkbox" [checked]="follow()" [disabled]="change.mode === 'lower' && target.kind === 'purchase-existing'" (change)="follow.set($any($event.target).checked)" />
             <span><b>Betaling volgt de bank</b><small>{{ asking ? 'Kies hieronder wat er met het verschil gebeurt.' : change.followText }}</small></span></label>
         }
-        @if (change.restText) { <p class="fin-hint">{{ change.restText }}</p> }
+        @if (change.restText) { <p class="fin-hint" [class.fin-amber]="change.restCents > 0">{{ change.restText }}</p> }
+        @if (termAsked(change, target)) {
+          <!-- A larger transaction on a container term (2026-12-17): the payment takes it, or the rest stays to link. Nothing chosen beforehand. -->
+          <div class="fin-txd__radios" role="radiogroup" [attr.aria-label]="surplusQuestion(change.differenceEur)">
+            <b>{{ surplusQuestion(change.differenceEur) }}</b>
+            @if (state.cashRound()) {
+              <label><input type="radio" name="surplus" [checked]="false" (change)="openSplit(target)" /><span>Splitsen…<small>Over containers, termijnen of transactiekosten</small></span></label>
+            }
+            <label><input type="radio" name="surplus" [checked]="surplus() === 'ADJUST'" (change)="chooseSurplus('ADJUST', target)" /><span>Bedrag aanpassen naar {{ eur(abs(row.amountEur)) }}</span></label>
+            <label><input type="radio" name="surplus" [checked]="surplus() === 'REST'" (change)="chooseSurplus('REST', target)" /><span>Rest blijft te koppelen<small>Voor een andere kost of betaling</small></span></label>
+          </div>
+        }
         @if (change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && follow()) {
           <!-- Nothing chosen beforehand (Emre, 2026-10-16: one transfer paid three containers, 'Bedrag aanpassen' was the trap): the split first. -->
           <div class="fin-txd__radios" role="radiogroup" [attr.aria-label]="surplusQuestion(change.differenceEur)">
@@ -326,6 +369,7 @@ interface InvoiceBlock {
             <label><input type="radio" name="surplus" [checked]="surplus() === 'ADJUST'" (change)="surplus.set('ADJUST')" /><span>Bedrag aanpassen naar {{ eur(abs(row.amountEur)) }}</span></label>
             @if (target.hasInspectionAfspraak) { <label><input type="radio" name="surplus" [checked]="surplus() === 'INSPECTION'" (change)="surplus.set('INSPECTION')" /><span>Rest als inspectie via leverancier</span></label> }
             <label><input type="radio" name="surplus" [checked]="surplus() === 'FEE'" (change)="surplus.set('FEE')" /><span>Rest als transactiekosten<small>Bijkomende kosten van de container</small></span></label>
+            <label><input type="radio" name="surplus" [checked]="surplus() === 'REST'" (change)="surplus.set('REST')" /><span>Rest blijft te koppelen<small>Voor een andere kost of betaling</small></span></label>
           </div>
         }
         @if (foreignFeeAsked(target)) {
@@ -365,10 +409,12 @@ interface InvoiceBlock {
               <button class="wk-btn btn" type="button" (click)="view.set('auto')">Terug</button>
             } @else if (best(); as match) {
               <button class="wk-btn wk-btn--primary btn btn--primary" type="button" [disabled]="!canLinkBest()" (click)="linkBest(row, match)">{{ state.linking() === row.id ? 'Koppelen…' : primaryLabel() }}</button>
+              @if (partlyNow()) { <button class="wk-btn wk-btn--danger btn" type="button" [disabled]="state.linking() !== null" (click)="state.unlinkLine(row)">Koppeling losmaken</button> }
               <button class="wk-btn btn" type="button" (click)="next()">Volgende</button>
             } @else {
               @if (!engineTarget() && allocationBlockedReason(); as reason) { <p class="fin-txd__reason" role="status">{{ reason }}</p> }
               <button class="wk-btn wk-btn--primary btn btn--primary" type="button" [disabled]="engineTarget() ? !canLinkEngine() : !allocationReady()" (click)="submitEngine(row)">{{ engineTarget() ? (state.linking() === row.id ? 'Koppelen…' : enginePreview()?.primaryLabel ?? 'Koppelen') : allocationActionLabel() }}</button>
+              @if (partlyNow()) { <button class="wk-btn wk-btn--danger btn" type="button" [disabled]="state.linking() !== null" (click)="state.unlinkLine(row)">Koppeling losmaken</button> }
               <button class="wk-btn btn" type="button" (click)="next()">Volgende</button>
             }
           }
@@ -394,8 +440,8 @@ export class TransactionDetail extends BankMovementPanel {
   readonly follow = signal(true);
   /** "Betaling houden, verschil als …" of a purchase payment: Transactiekosten of the container or Koersverschil (never a company Bankkosten as well). */
   readonly keepAs = signal<KeepAs>('TRANSACTIEKOSTEN');
-  /** A larger transaction on a purchase payment: nothing chosen beforehand (null), the link waits for the answer. */
-  readonly surplus = signal<'ADJUST' | 'INSPECTION' | 'FEE' | null>(null);
+  /** A larger transaction on a purchase payment or container term: nothing chosen beforehand (null), the link waits for the answer. */
+  readonly surplus = signal<Surplus | null>(null);
   /** "Splitsen…" chosen as that answer: the split starts on this payment's container and payment. */
   readonly splitFrom = signal<{ orderId: number; paymentId: number } | null>(null);
   readonly surplusQuestion = surplusQuestion;
@@ -406,12 +452,18 @@ export class TransactionDetail extends BankMovementPanel {
   readonly serverPending = SERVER_PENDING;
 
   readonly line = computed(() => this.state.bankStatements().find((row) => row.id === this.lineId()) ?? null);
+  /** The transaction as linking sees it (2026-12-17): a partly linked one is its open rest, free; everything that links works on this. */
+  readonly work = computed(() => { const row = this.line(); return row ? openPart(row) : null; });
+  /** It carries something and a rest is still to link: "Gekoppeld aan" above the ways to link that rest. */
+  readonly partlyNow = computed(() => { const row = this.line(); return !!row && partlyLinked(row); });
+  readonly openEur = computed(() => { const row = this.line(); return row ? Math.abs(openOfLine(row)) : 0; });
+  readonly ddmm = ddmm;
   readonly mailLine = signal<number | null>(null);
   readonly mailContext = computed(() => this.bankMailContext(this.line()!));
   /** "Wat is dit?" is offered on a line whose bank text says little, and on one still to link that no rule or AI match places. */
   readonly explainOffered = computed(() => { const row = this.line(); return !!row && (this.status() === 'OPEN' || crypticLine(row)); });
   readonly suggestion = computed<LineSuggestion | undefined>(() => { const row = this.line(); return row ? this.suggestionOf(row) : undefined; });
-  readonly status = computed(() => { const row = this.line(); return row ? lineStatus(row, this.suggestion()) : 'OPEN'; });
+  readonly status = computed(() => { const row = this.work(); return row ? lineStatus(row, this.suggestion()) : 'OPEN'; });
   /** The best match to link with one button: a document, term or payment (never a cost pattern: that one registers a cost). */
   readonly best = computed<LinkTarget | null>(() => {
     if (this.view() === 'search' || this.status() !== 'SUGGESTED') return null;
@@ -488,13 +540,14 @@ export class TransactionDetail extends BankMovementPanel {
     this.state.openBookAsFee(row, { where, orderId: where === 'CONTAINER' ? orderId : null, first: where === 'CONTAINER' ? card.first : [] });
   }
   readonly preview = computed(() => {
-    const row = this.line(), target = this.best();
+    const row = this.work(), target = this.best();
     if (!row || !target) return null;
     // A new term books its fee and euro inspection (Details) as payments of their own: its Bedrag is the rest (termParts).
     const term = target.kind === 'term-new';
     return changePreview(target, { amountEur: row.amountEur, day: this.state.lineDay(row), accountLabel: this.accountName(row.account) },
       this.effectiveFollow(target), this.keepAs(), this.surplus() ?? 'ADJUST', term ? this.purchaseFee() : this.feeFor(target),
-      term && target.payable.payee === 'SUPPLIER' && this.purchaseCurrency() === 'EUR' ? this.purchaseInspection() : null);
+      term && target.payable.payee === 'SUPPLIER' && this.purchaseCurrency() === 'EUR' ? this.purchaseInspection() : null,
+      term && this.purchaseCurrency() === 'EUR' ? this.parsedAmount() : null);
   });
   /** 'Waarvan transactiekosten (€)' counts for a USD/CNY purchase payment that follows the bank (a euro one takes "Rest als transactiekosten"). */
   foreignFeeAsked(target: LinkTarget): boolean { return target.kind === 'purchase-existing' && target.currency !== 'EUR' && this.follow(); }
@@ -517,13 +570,13 @@ export class TransactionDetail extends BankMovementPanel {
     return true;
   }
   readonly canLinkBest = computed(() => {
-    const target = this.best(), preview = this.preview(), row = this.line();
+    const target = this.best(), preview = this.preview(), row = this.work();
     if (!target || !preview || !row || !this.linkAllowed(target, preview)) return false;
     if (this.isNewTarget(target)) return this.localDocument()?.key === this.targetKey(target) && this.canLinkLocal();
     return true;
   });
   readonly compareRows = computed(() => {
-    const target = this.best(), row = this.line();
+    const target = this.best(), row = this.work();
     if (!target || !row) return [];
     const rows: { label: string; value: string; ok?: boolean }[] = [];
     const line = Math.abs(row.amountEur);
@@ -535,11 +588,13 @@ export class TransactionDetail extends BankMovementPanel {
       if (target.payable.invoiceNumber) rows.push({ label: 'Factuur', value: invoice ? `${invoice.number} · ${euro.format(invoice.amountEur ?? invoice.amount)}` : target.payable.invoiceNumber });
     } else if (target.kind === 'cost-new' || target.kind === 'sales-new') {
       rows.push({ label: target.kind === 'cost-new' ? 'Nog open op de kost' : 'Nog open op de factuur', value: euro.format(target.openEur) });
+    } else if (target.kind === 'costs-new') {
+      rows.push({ label: 'Samen nog open', value: euro.format(target.openEur) });
     } else {
       rows.push({ label: 'Betaling', value: `${euro.format(target.amountEur)} op ${dayMonth(target.kind === 'sales-existing' ? target.receivedOn : target.paidOn)}` });
     }
     const other = this.amountOf(target);
-    rows.push({ label: 'Deze transactie', value: euro.format(line) });
+    rows.push({ label: this.partlyNow() ? 'Nog te koppelen' : 'Deze transactie', value: euro.format(line) });
     const difference = (cents(line) - cents(other)) / 100;
     rows.push({ label: 'Verschil', value: signedMoney(difference) + (Math.abs(cents(difference)) <= 2 ? ' ✓' : ''), ok: Math.abs(cents(difference)) <= 2 });
     return rows;
@@ -567,7 +622,7 @@ export class TransactionDetail extends BankMovementPanel {
       paidOn: payment.paidOn, account: payment.account ? this.accountName(payment.account) : null, proofCount: this.state.attachmentsFor(cost.id).length } : null;
   });
   readonly enginePreview = computed(() => {
-    const row = this.line(), target = this.engineTarget();
+    const row = this.work(), target = this.engineTarget();
     return row && target ? changePreview(target, { amountEur: row.amountEur, day: this.state.lineDay(row), accountLabel: this.accountName(row.account) },
       this.effectiveFollow(target), this.keepAs(), this.surplus() ?? 'ADJUST', this.feeFor(target)) : null;
   });
@@ -632,7 +687,8 @@ export class TransactionDetail extends BankMovementPanel {
     }
     return parts;
   });
-  private readonly partsCents = computed(() => this.linkedParts().reduce((sum, part) => sum + cents(Math.abs(part.amountEur)), 0));
+  /** What the parts carry together: signed, so a credit note lowers the sum (an invoice less a credit note on one transfer). */
+  private readonly partsCents = computed(() => Math.abs(this.linkedParts().reduce((sum, part) => sum + cents(part.amountEur), 0)));
   readonly sumMatches = computed(() => { const row = this.line(); return !!row && Math.abs(this.partsCents() - Math.abs(cents(row.amountEur))) <= 2; });
   readonly sumDifference = computed(() => { const row = this.line(); return row ? (Math.abs(cents(row.amountEur)) - this.partsCents()) / 100 : 0; });
   /** The one container the line paid (several: none, each part opens its own). */
@@ -849,11 +905,23 @@ export class TransactionDetail extends BankMovementPanel {
   /** The larger transaction's question shows (its 'Splitsen…' radio): the offer below steps aside, one way to the same view. */
   readonly splitAsked = computed(() => {
     const best = this.best(), target = best ?? this.engineTarget(), change = best ? this.preview() : this.enginePreview();
-    return this.state.cashRound() && !!target && !!change && change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow();
+    return this.state.cashRound() && !!target && !!change && ((change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow())
+      || this.termAsked(change, target));
   });
-  /** A larger transaction on one euro purchase payment that follows the bank, and nothing chosen yet: the question waits for its answer. */
+  /** A larger transaction on one euro purchase payment that follows the bank, or on a container term, and nothing chosen yet: the question waits for its answer. */
   surplusAsked(change: ChangePreview, target: LinkTarget): boolean {
-    return change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow() && this.surplus() === null;
+    return ((change.mode === 'higher' && target.kind === 'purchase-existing' && target.currency === 'EUR' && this.follow()) || this.termAsked(change, target)) && this.surplus() === null;
+  }
+  /** A container term with something still open and a larger transaction (2026-12-17): "Bedrag aanpassen" or "Rest blijft te koppelen". */
+  termAsked(change: ChangePreview, target: LinkTarget): boolean {
+    return change.mode === 'higher' && target.kind === 'term-new' && target.payable.remainingEur > 0 && this.purchaseCurrency() === 'EUR';
+  }
+  /** The answer for a term: its payment is the transaction (ADJUST) or the term's open amount (REST), as Details' amount says. */
+  chooseSurplus(value: Surplus, target: LinkTarget): void {
+    this.surplus.set(value);
+    const row = this.work();
+    if (target.kind !== 'term-new' || !row) return;
+    this.purchaseAmountInput.set(amountInputText(value === 'REST' ? Math.abs(target.payable.remainingEur) : Math.abs(row.amountEur)));
   }
   /** "Splitsen…": from a larger transaction's choice (that payment ticked), or the offer below (the best match's container). */
   openSplit(target: LinkTarget | null): void {
@@ -874,12 +942,15 @@ export class TransactionDetail extends BankMovementPanel {
      * gone. "Splitsen…" from the list (its ⋯, key S) opens the line in the split (FinanceState.splitOnOpen).
      */
     effect(() => {
-      const row = this.line();
+      const row = this.work();
       const split = this.state.splitOnOpen();
+      // A part linked from the steps leaves a rest while the panel is still busy: once it is not, the rest opens again.
+      if (this.busy()) return;
       untracked(() => {
         if (split !== null && split === row?.id) this.state.splitOnOpen.set(null);
         if (!row || this.allocated(row)) { if (this.selected()) this.closeAllocation(); return; }
-        if (this.selected()?.id !== row.id) {
+        // A partly linked transaction whose open rest moved (a part linked or taken off) starts again on the new rest.
+        if (this.selected()?.id !== row.id || cents(this.selected()!.amountEur) !== cents(row.amountEur)) {
           this.view.set('auto'); this.chosen.set(null); this.follow.set(true); this.surplus.set(null); this.splitFrom.set(null); this.keepAs.set('TRANSACTIEKOSTEN');
           this.outgoingFeeInput.set('');
           void this.openAllocation(row);
@@ -942,7 +1013,7 @@ export class TransactionDetail extends BankMovementPanel {
       const id = this.lineId(), shown = this.invoiceShown(), available = this.mail?.available() ?? false;
       if (!shown || !available) return;
       const timer = setTimeout(() => untracked(() => {
-        const row = this.line();
+        const row = this.work();
         if (row && row.id === id && this.invoiceShown()) this.mail?.autoSearchLine(row);
       }), 400);
       onCleanup(() => clearTimeout(timer));
@@ -980,7 +1051,16 @@ export class TransactionDetail extends BankMovementPanel {
     return target.kind === 'cost-new' ? `cost:${target.costId}` : target.kind === 'sales-new' ? `sales:${target.salesOrderId}` : target.kind === 'term-new' ? target.payable.key : '';
   }
   amountOf(target: LinkTarget): number {
-    return target.kind === 'cost-new' || target.kind === 'sales-new' ? target.openEur : target.kind === 'term-new' ? target.payable.remainingEur : target.amountEur;
+    return target.kind === 'cost-new' || target.kind === 'costs-new' || target.kind === 'sales-new' ? target.openEur : target.kind === 'term-new' ? target.payable.remainingEur : target.amountEur;
+  }
+  /** A part comes off by itself on a transaction that carries several, or is partly linked; a sales receipt takes the whole transaction. */
+  partUnlinkable(part: LinkedPart): boolean {
+    if (part.key.startsWith('s') || !(this.linkedParts().length > 1 || this.partlyNow())) return false;
+    // Without a credit note the others can be more than the transaction: then only "Koppeling losmaken" takes the set off (the server's rule).
+    const row = this.line(), whole = row ? Math.abs(cents(row.amountEur)) : 0;
+    const all = this.linkedParts().reduce((sum, item) => sum + cents(item.amountEur), 0);
+    const over = (carried: number): number => Math.max(Math.abs(carried) - whole, 0);
+    return over(all - cents(part.amountEur)) <= Math.max(over(all), 2);
   }
   /** "Boeken" beside the hint: the cost registration prefilled from a cost pattern, or the Transactiekosten on their container (the row's action). */
   bookPattern(row: BankStatementLine): void {
@@ -1015,7 +1095,8 @@ export class TransactionDetail extends BankMovementPanel {
   searchAll(): void { this.view.set('search'); this.setAllocationStep('documents'); this.localSelectedKey.set(null); }
 
   openTarget(target: LinkTarget): void {
-    if (target.kind === 'cost-new' || target.kind === 'cost-existing') this.state.inspectRelated({ kind: 'cost', id: target.costId });
+    if (target.kind === 'costs-new') this.state.inspectRelated({ kind: 'cost', id: target.costIds[0] });
+    else if (target.kind === 'cost-new' || target.kind === 'cost-existing') this.state.inspectRelated({ kind: 'cost', id: target.costId });
     else if (target.kind === 'sales-new' || target.kind === 'sales-existing') this.state.openInvoice(target.salesOrderId);
     else this.state.inspectRelated({ kind: 'container', id: target.orderId });
   }
@@ -1023,7 +1104,7 @@ export class TransactionDetail extends BankMovementPanel {
   /** "Koppelen" on the best match: the link of §3.6 with its follow choice; a new container term takes the fields of "Details". */
   async linkBest(row: BankStatementLine, target: LinkTarget): Promise<void> {
     if (!this.canLinkBest()) return;
-    const parts = target.kind === 'term-new' ? this.termParts(row, target) : undefined;
+    const parts = target.kind === 'term-new' ? this.termParts(this.work() ?? row, target) : undefined;
     const failure = await this.state.linkLine(row, target, { follow: this.follow(), keepAs: this.keepAs(), surplus: this.surplus() ?? 'ADJUST', feeEur: this.feeFor(target), parts,
       confirmNew: target.kind === 'cost-new' && this.localNewConfirmed() });
     if (!failure) this.afterLink();
@@ -1058,16 +1139,17 @@ export class TransactionDetail extends BankMovementPanel {
     const failure = await this.state.linkLine(row, target, { follow: this.effectiveFollow(target), keepAs: this.keepAs(), surplus: this.surplus() ?? 'ADJUST', feeEur: this.feeFor(target) });
     if (!failure) this.afterLink();
   }
-  /** On a phone the sheet moves on to the next transaction still to link. */
+  /** On a phone the sheet moves on to the next transaction still to link, once this one is done: a part leaves it open for the next part. */
   private afterLink(): void {
-    if (!this.state.desk()) this.next(true);
+    const row = this.line();
+    if (!this.state.desk() && (!row || settledLine(row))) this.next(true);
   }
   next(unlinkedOnly = false): void {
     const order = this.order().length ? this.order() : this.state.bankStatements().filter((line) => this.state.officialBankLine(line) && !this.state.archivedBankLine(line))
       .sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt) || b.id - a.id).map((line) => line.id);
     const index = order.indexOf(this.lineId());
     const rest = [...order.slice(index + 1), ...order.slice(0, Math.max(0, index))];
-    const nextId = rest.find((id) => { const line = this.state.bankStatements().find((item) => item.id === id); return !!line && (!unlinkedOnly || !this.allocated(line)); });
+    const nextId = rest.find((id) => { const line = this.state.bankStatements().find((item) => item.id === id); return !!line && (!unlinkedOnly || !settledLine(line)); });
     if (nextId != null) this.state.go({ line: nextId }); else this.state.closeInspector();
   }
   step(delta: number): void {
@@ -1091,13 +1173,14 @@ export class TransactionDetail extends BankMovementPanel {
     if (command === 'link' && match) { if (this.canLinkBest()) void this.linkBest(row, match); return true; }
     return super.handle(command);
   }
-  /** "Splitsing aanpassen": unlink, then reopen "Al genoteerd" with the parts selected. */
+  /** "Splitsing aanpassen": unlink the container payments only (a cost beside them stays on), then reopen "Al genoteerd" with them selected. */
   adjustSplit(row: BankStatementLine): void {
     const keys = this.linkedPurchases().map((payment) => `purchase:${payment.id}`);
-    this.state.unlinkLine(row, true);
+    this.state.unlinkLine(row, true, this.linkedPurchases().map((payment) => `p${payment.id}`));
     const stop = effect(() => {
       const current = this.line();
-      if (!current || this.allocated(current) || this.selected()?.id !== current.id) return;
+      // Free again, or partly linked with the costs still on it: the payments are then compared with the open rest.
+      if (!current || (this.allocated(current) && !partlyLinked(current)) || this.selected()?.id !== current.id) return;
       untracked(() => { this.view.set('search'); this.setAllocationStep('payments'); this.allocationMode.set('expense'); this.outgoingSelected.set(keys); });
       stop.destroy();
     }, { injector: this.injector });

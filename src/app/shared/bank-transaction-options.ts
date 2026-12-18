@@ -1,4 +1,5 @@
 import type { BankAccount, BankStatementLine } from '../core/api/banking-api';
+import { openOfLine, settledLine } from './bank-open';
 
 export const bankTransactionAccountKey = (value: string): string => {
   const key = (value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -38,16 +39,23 @@ export function bankTransactionDay(row: BankStatementLine): string {
     return `${value('year')}-${value('month')}-${value('day')}`;
   } catch { return row.bookedAt.slice(0, 10); }
 }
-export function bankTransactionOptions(rows: readonly BankStatementLine[], direction: BankDirection, query = '', amount: number | null = null, exact = false): BankStatementLine[] {
+/**
+ * `open` (2026-12-17): a partly linked transaction is offered too, by what is still open on it: that amount is compared, sorted and
+ * filtered on, and a free or partly linked one comes before a settled one.
+ */
+export function bankTransactionOptions(rows: readonly BankStatementLine[], direction: BankDirection, query = '', amount: number | null = null, exact = false,
+  open = false): BankStatementLine[] {
   const cents = amount != null && Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null;
   const words = query.trim().toLocaleLowerCase('nl-BE').split(/\s+/).filter(Boolean);
+  const size = (row: BankStatementLine): number => Math.round(Math.abs(open ? openOfLine(row) : row.amountEur) * 100);
+  const taken = (row: BankStatementLine): boolean => open ? settledLine(row) : bankTransactionAllocated(row);
   return rows.filter(row => {
     if ((direction === 'INCOMING' && row.amountEur <= 0) || (direction === 'OUTGOING' && row.amountEur >= 0)) return false;
-    if (exact && cents !== null && Math.abs(Math.round(Math.abs(row.amountEur) * 100) - cents) > BANK_MATCH_TOLERANCE_CENTS) return false;
+    if (exact && cents !== null && Math.abs(size(row) - cents) > BANK_MATCH_TOLERANCE_CENTS) return false;
     const day = bankTransactionDay(row);
     const text = [row.reference, row.counterparty, row.account, row.amountEur.toFixed(2), Math.abs(row.amountEur).toLocaleString('nl-BE', { minimumFractionDigits: 2 }), day, day.split('-').reverse().join('/'), row.source === 'ODOO' ? 'Odoo' : 'Handmatig', row.allocationLabel].join(' ').toLocaleLowerCase('nl-BE');
     return words.every(word => text.includes(word));
-  }).sort((left, right) => Number(bankTransactionAllocated(left)) - Number(bankTransactionAllocated(right))
-    || (cents === null ? 0 : Number(Math.round(Math.abs(right.amountEur) * 100) === cents) - Number(Math.round(Math.abs(left.amountEur) * 100) === cents))
+  }).sort((left, right) => Number(taken(left)) - Number(taken(right))
+    || (cents === null ? 0 : Number(Math.abs(size(right) - cents) <= (open ? BANK_MATCH_TOLERANCE_CENTS : 0)) - Number(Math.abs(size(left) - cents) <= (open ? BANK_MATCH_TOLERANCE_CENTS : 0)))
     || right.bookedAt.localeCompare(left.bookedAt) || right.id - left.id);
 }

@@ -19,6 +19,7 @@ import type {
   ForecastInvoice, ForecastMovement, ForecastOpenQuote, ForecastOrder, ForecastOrderLine, ForecastProduct, ForecastQuote, Iso,
 } from './cash-forecast';
 import { salesNumber } from '../../shared/sales-number';
+import { openOfLine, settledLine } from '../../shared/bank-open';
 
 /*
  * Builds the cash forecast's input from the API data both pages load, with
@@ -209,7 +210,7 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     if (!day) continue;
     bankLines.push({
       id: line.id, account: key, day, amountEur: eur(amount), counterparty: line.counterparty ?? '', reference: line.reference ?? '',
-      allocated: (line.allocated ?? false) || (line.salesPaymentId !== null && line.salesPaymentId !== undefined), official: true,
+      allocated: settledLine(line), openEur: eur(cents(openOfLine(line))), official: true,
       classification: line.classification ?? null, transferLineId: line.transferLineId ?? null,
       parts: parts.filter((part) => part.cents !== 0).map((part) => ({ kind: part.kind, amountEur: eur(part.cents) })),
       accountLabel: accountByKey.get(key)?.label ?? key,

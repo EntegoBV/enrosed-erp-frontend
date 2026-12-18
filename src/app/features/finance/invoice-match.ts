@@ -348,8 +348,10 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
   const regimeHint = partyName ? input.partyRegime(partyName, found?.party ?? null) : null;
   const country = (reading.supplier?.country ?? '').toUpperCase();
   let regime: VatRegime | null = null;
-  /* "Bonnetje zonder factuur" was one receipt without an invoice, never a habit: here is the invoice. */
-  if (regimeHint?.vatRegime && regimeHint.regimeConfirmed && regimeHint.vatRegime !== 'NO_INVOICE') {
+  /* "Bonnetje zonder factuur" was one receipt without an invoice, never a habit: here is the invoice. An invoice clearly read as
+     import VAT is never overruled by the name's habit (a forwarder's freight is verlegd or Belgian, its customs invoice is not). */
+  const importRead = reading.vatRegime === 'IMPORT_VAT_PAID' && reading.confidence !== 'LOW';
+  if (regimeHint?.vatRegime && regimeHint.regimeConfirmed && regimeHint.vatRegime !== 'NO_INVOICE' && !importRead) {
     regime = regimeHint.vatRegime;
     put('vatRegime', regime);
     draft.vatRegimeConfirmed = true;

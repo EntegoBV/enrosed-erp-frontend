@@ -16,6 +16,8 @@ export type LinkTarget =
   | { kind: 'sales-new'; salesOrderId: number; title: string; openEur: number }
   | { kind: 'sales-existing'; salesOrderId: number; paymentId: number; title: string; amountEur: number; receivedOn: string; account: string | null }
   | { kind: 'cost-new'; costId: number; title: string; openEur: number }
+  /** Several open costs (and credit notes) of one party paid by one transaction (2026-12-17); `openEur` is their sum, each row's own open amount signed (a credit note below zero). */
+  | { kind: 'costs-new'; costIds: number[]; title: string; openEur: number; party: string | null; rows: { costId: number; title: string; day: string | null; openEur: number }[] }
   | { kind: 'cost-existing'; costId: number; costPaymentId: number; title: string; amountEur: number; paidOn: string; account: string | null; proofCount: number }
   | { kind: 'term-new'; orderId: number; payable: ContainerPayable; title: string }
   | { kind: 'purchase-existing'; orderId: number; paymentId: number; title: string; amountEur: number; paidOn: string;
@@ -37,8 +39,10 @@ export interface ChangePreview {
   followText: string;
   /** "Betaling houden, verschil € x als …" may be offered (a larger transaction on a purchase payment, follow off). */
   keepAllowed: boolean;
-  /** A smaller transaction on a purchase payment: the rest stays open as a second transfer. */
+  /** A smaller transaction on a purchase payment: the rest stays open as a second transfer; a larger one whose rest stays to link: "Nog € 75,50 te koppelen". */
   restText: string | null;
+  /** What stays to link on the transaction after this link, in cents (2026-12-17): the call then sends `part`. */
+  restCents: number;
   /** Follow off where it cannot be: the reason, and the button stays disabled. */
   blockedText: string | null;
   primaryLabel: string;
@@ -61,6 +65,10 @@ const TOLERANCE_CENTS = 2;
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const cents = (value: number): number => Math.round((Number.isFinite(value) ? value : 0) * 100);
 const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
+/** A larger transaction whose rest stays open: its words (bank-open's "Nog € 75,50 te koppelen"). */
+export const restWords = (restCents: number): string => `Nog ${EURO.format(restCents / 100)} te koppelen`;
+/** The answer to a larger transaction: the payment takes it, the rest is the inspection or Transactiekosten, or the rest stays to link (2026-12-17). */
+export type Surplus = 'ADJUST' | 'INSPECTION' | 'FEE' | 'REST';
 /** '€ 12.480,00', the formatter round 2 words its notice with. */
 const eur = (value: number): string => EURO.format(value);
 const GROUPED = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -91,7 +99,7 @@ export function followNotice(before: { amountEur: number; paidOn: string }, afte
 /** The amount the target stands at now (the payment) or would take (the open amount of a document or term), positive. */
 function baseEur(target: LinkTarget): number {
   switch (target.kind) {
-    case 'sales-new': case 'cost-new': return Math.abs(target.openEur);
+    case 'sales-new': case 'cost-new': case 'costs-new': return Math.abs(target.openEur);
     case 'term-new': return Math.abs(target.payable.remainingEur);
     default: return Math.abs(target.amountEur);
   }
@@ -108,10 +116,12 @@ function baseEur(target: LinkTarget): number {
  * purchase payment that follows; its euro becomes the rest. A new container
  * term takes `feeEur` and `inspectionEur` (a euro inspection via the
  * supplier) off its Bedrag: both are payments of their own on the line.
+ * `termEur`: the euro a new term takes in all when he typed less than the
+ * transaction in Details; the rest of the transaction stays to link.
  */
 export function changePreview(
   target: LinkTarget, line: { amountEur: number; day: string; accountLabel: string }, follow: boolean, keepAs: KeepAs,
-  surplus: 'ADJUST' | 'INSPECTION' | 'FEE' = 'ADJUST', feeEur: number | null = null, inspectionEur: number | null = null,
+  surplus: Surplus = 'ADJUST', feeEur: number | null = null, inspectionEur: number | null = null, termEur: number | null = null,
 ): ChangePreview {
   const lineCents = Math.abs(cents(line.amountEur));
   const base = cents(baseEur(target));
@@ -119,28 +129,37 @@ export function changePreview(
   const mode: ChangePreview['mode'] = Math.abs(difference) <= TOLERANCE_CENTS ? 'equal' : difference < 0 ? 'lower' : 'higher';
   const lineEur = lineCents / 100;
   const row = (label: ChangeRow['label'], now: string, after: string): ChangeRow => ({ label, now, after, changed: now !== after });
-  const isNew = target.kind === 'sales-new' || target.kind === 'cost-new' || target.kind === 'term-new';
+  const isNew = target.kind === 'sales-new' || target.kind === 'cost-new' || target.kind === 'costs-new' || target.kind === 'term-new';
   const sales = target.kind === 'sales-new' || target.kind === 'sales-existing';
   const dateLabel = sales ? 'Ontvangen op' : 'Betaald op';
   const purchase = target.kind === 'purchase-existing';
   const effectiveFollow = follow || (purchase && mode === 'lower');
   const keep = !effectiveFollow && purchase && mode === 'higher';
-  const blockedText = !effectiveFollow && mode !== 'equal' && !keep ? KEEP_ONLY_EQUAL : null;
+  // A noted cost payment smaller than the transaction, kept as it is: the rest of the transaction stays to link (2026-12-17).
+  const costRest = !effectiveFollow && target.kind === 'cost-existing' && mode === 'higher';
+  const blockedText = !effectiveFollow && mode !== 'equal' && !keep && !costRest ? KEEP_ONLY_EQUAL : null;
 
   if (isNew) {
     // A new payment takes the bank's day and account; its amount is the open amount when the line matches it, else the line
     // (a term's less the fee and inspection booked beside it).
     const fee = target.kind === 'term-new' && feeEur !== null && cents(feeEur) > 0 ? cents(feeEur) : 0;
     const inspection = target.kind === 'term-new' && inspectionEur !== null && cents(inspectionEur) > 0 ? cents(inspectionEur) : 0;
-    const apart = fee + inspection < lineCents ? fee + inspection : 0;
-    const afterEur = (target.kind === 'cost-new' || target.kind === 'sales-new') && mode === 'equal' ? base / 100 : (lineCents - apart) / 100;
+    // A cost (or several) smaller than the transaction takes its open amount; the rest of the transaction stays to link (2026-12-17). So does a
+    // container term when he answered "Rest blijft te koppelen".
+    // A smaller euro amount typed for the term in Details: only that goes on the transaction, the rest stays to link.
+    const typed = target.kind === 'term-new' && termEur !== null && cents(termEur) > 0 && cents(termEur) < lineCents - TOLERANCE_CENTS ? cents(termEur) : 0;
+    const rest = typed ? lineCents - typed
+      : mode === 'higher' && (target.kind === 'cost-new' || target.kind === 'costs-new' || (target.kind === 'term-new' && surplus === 'REST')) ? difference : 0;
+    const apart = (!rest || typed) && fee + inspection < (typed || lineCents) ? fee + inspection : 0;
+    const afterEur = typed ? (typed - apart) / 100
+      : rest || ((target.kind === 'cost-new' || target.kind === 'costs-new' || target.kind === 'sales-new') && mode === 'equal') ? base / 100 : (lineCents - apart) / 100;
     const rows = [row('Bedrag', '—', eur(afterEur)), row(dateLabel, '—', dayMon(line.day)), row('Rekening', '—', line.accountLabel || '—')];
     if (apart && inspection) rows.push(row('Inspectie via leverancier', '—', `${eur(inspection / 100)} op dezelfde transactie`));
     if (apart && fee) rows.push(row('Transactiekosten', '—', `${eur(fee / 100)} op dezelfde transactie`));
     if (!sales) rows.push(row('Bewijs', '—', 'deze transactie'));
     return {
-      mode, differenceEur: difference / 100, rows, followText: followText(target, afterEur), keepAllowed: false, restText: null, blockedText: null,
-      primaryLabel: 'Koppelen', notice: `Gekoppeld aan ${target.title}.`,
+      mode, differenceEur: difference / 100, rows, followText: followText(target, afterEur), keepAllowed: false, restText: rest ? restWords(rest) : null, restCents: rest, blockedText: null,
+      primaryLabel: 'Koppelen', notice: `Gekoppeld aan ${target.title}.${rest ? ` ${restWords(rest)}.` : ''}`,
     };
   }
 
@@ -153,7 +172,9 @@ export function changePreview(
   // Follow: the payment takes the transaction (a smaller one carves the line's part out of it; the rest stays open);
   // a larger purchase payment whose rest is the inspection or Transactiekosten keeps its own amount.
   const restFee = purchase && mode === 'higher' && effectiveFollow && surplus === 'FEE';
-  const keepsAmount = !effectiveFollow || (purchase && mode === 'higher' && (surplus === 'INSPECTION' || surplus === 'FEE'));
+  // "Rest blijft te koppelen": the payment keeps its euro and takes the day; the rest of the transaction stays open.
+  const restOpen = (purchase && mode === 'higher' && effectiveFollow && surplus === 'REST') || costRest;
+  const keepsAmount = !effectiveFollow || (purchase && mode === 'higher' && (surplus === 'INSPECTION' || surplus === 'FEE' || surplus === 'REST'));
   const afterEur = keepsAmount ? nowEur : (lineCents - foreignFee) / 100;
   const afterDay = effectiveFollow || keepFee ? line.day : nowDay;
   const feeText = keepFee || restFee ? eur(difference / 100) : foreignFee ? eur(foreignFee / 100) : null;
@@ -172,7 +193,8 @@ export function changePreview(
   const changed = cents(afterEur) !== cents(nowEur) || afterDay !== nowDay;
   const title = `Gekoppeld aan ${target.title}.`;
   let notice = title;
-  if (keepFee) notice = `${title} Verschil ${eur(difference / 100)} als transactiekosten bij de container.`;
+  if (restOpen) notice = `${title} ${restWords(difference)}.`;
+  else if (keepFee) notice = `${title} Verschil ${eur(difference / 100)} als transactiekosten bij de container.`;
   else if (keep) notice = `${title} Verschil ${eur(difference / 100)} geboekt als ${KEEP_LABEL[keepAs]}.`;
   else if (effectiveFollow) {
     const followed = followNotice({ amountEur: nowEur, paidOn: nowDay }, { amountEur: afterEur, paidOn: afterDay });
@@ -183,9 +205,10 @@ export function changePreview(
     followText: followText(target, effectiveFollow ? afterEur : nowEur),
     keepAllowed: purchase && mode === 'higher',
     // A USD/CNY payment is compared in its own currency (round 2): the transaction is the whole payment, nothing stays open.
-    restText: purchase && mode === 'lower' && target.currency === 'EUR' ? `Rest ${eur((base - lineCents) / 100)} blijft open als tweede transactie.` : null,
+    restText: purchase && mode === 'lower' && target.currency === 'EUR' ? `Rest ${eur((base - lineCents) / 100)} blijft open als tweede transactie.` : restOpen ? restWords(difference) : null,
+    restCents: restOpen ? difference : 0,
     blockedText,
-    primaryLabel: keep ? 'Koppelen en verschil boeken' : effectiveFollow && changed ? 'Koppelen en aanpassen' : 'Koppelen',
+    primaryLabel: costRest ? 'Koppelen' : keep ? 'Koppelen en verschil boeken' : effectiveFollow && changed ? 'Koppelen en aanpassen' : 'Koppelen',
     notice,
   };
 }
@@ -193,6 +216,6 @@ export function changePreview(
 /** "Bedrag, dag en rekening komen van de transactie. De nacalculatie rekent met € 12.512,40." */
 function followText(target: LinkTarget, amountEur: number): string {
   const subject = target.kind === 'term-new' || target.kind === 'purchase-existing' ? 'De nacalculatie'
-    : target.kind === 'cost-new' || target.kind === 'cost-existing' ? 'De kost' : 'De factuur';
+    : target.kind === 'costs-new' ? 'Elke kost' : target.kind === 'cost-new' || target.kind === 'cost-existing' ? 'De kost' : 'De factuur';
   return `Bedrag, dag en rekening komen van de transactie. ${subject} rekent met ${eur(amountEur)}.`;
 }

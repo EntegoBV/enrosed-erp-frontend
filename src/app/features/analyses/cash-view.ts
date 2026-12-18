@@ -333,11 +333,16 @@ export interface QualityLine { text: string; action: string; link: CashLink | nu
 
 const countedKeys = (input: CashForecastInput): Set<string> => new Set(input.accounts.filter((account) => !account.archived && !account.labelOnly && account.countsInCash).map((account) => account.key));
 
-/** Unlinked, unclassified bank lines of the active accounts (the "Te koppelen" of Kosten & bank). */
+/** 'Te koppelen', or for a partly linked line what is still open on it: '€ 75,50 te koppelen' (2026-12-17). */
+function openText(line: { amountEur: number; openEur?: number }): string {
+  return line.openEur != null && cents(line.openEur) !== cents(line.amountEur) ? keepAmounts(`${eur(Math.abs(line.openEur))} te koppelen`) : 'Te koppelen';
+}
+
+/** Unlinked, unclassified bank lines of the active accounts (the "Te koppelen" of Kosten & bank); a partly linked one counts with its open amount. */
 export function unlinkedLines(input: CashForecastInput): { count: number; eur: number } {
   const active = new Set(input.accounts.filter((account) => !account.archived && !account.labelOnly).map((account) => account.key));
   const lines = input.bankLines.filter((line) => active.has(line.account) && !line.allocated && line.classification == null);
-  return { count: lines.length, eur: euros(lines.reduce((sum, line) => sum + cents(line.amountEur), 0)) };
+  return { count: lines.length, eur: euros(lines.reduce((sum, line) => sum + cents(line.openEur ?? line.amountEur), 0)) };
 }
 
 /** The lines under "Aansluiting met de Vooruitblik" that say what makes the forecast less sure. */
@@ -541,7 +546,7 @@ export function monthTableNote(input: CashForecastInput, forecast: CashForecast)
   const open = pastStart ? input.bankLines.filter((line) => counted.has(line.account) && !line.allocated && line.classification == null
     && line.day.slice(0, 7) >= pastStart && line.day <= forecast.today) : [];
   if (!open.length) return '';
-  return keepAmounts(`${open.length} nog te koppelen (${eurWhole(euros(open.reduce((sum, line) => sum + cents(line.amountEur), 0)))})`);
+  return keepAmounts(`${open.length} nog te koppelen (${eurWhole(euros(open.reduce((sum, line) => sum + cents(line.openEur ?? line.amountEur), 0)))})`);
 }
 
 /**
@@ -570,7 +575,7 @@ export function monthLines(input: CashForecastInput, forecast: CashForecast, mon
       && (!input.statementsFrom || line.day >= input.statementsFrom))
       .sort((left, right) => left.day.localeCompare(right.day) || left.id - right.id)
       .map((line) => ({ day: line.day, title: line.counterparty || 'Banktransactie',
-        sub: [`${labels.get(line.account) ?? line.account}`, line.reference, line.allocated || line.classification ? null : 'Te koppelen'].filter(Boolean).join(' · '),
+        sub: [`${labels.get(line.account) ?? line.account}`, line.reference, line.allocated || line.classification ? null : openText(line)].filter(Boolean).join(' · '),
         amountEur: line.amountEur, lineId: line.id, item: null }));
   }
   const first = month.key === forecast.today.slice(0, 7) ? forecast.today : `${month.key}-01`;

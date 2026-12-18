@@ -5,6 +5,7 @@ import { MailInvoicesApi } from '../../core/api/mail-invoices-api';
 import type { MailInvoiceFile, MailInvoiceHit, MailInvoiceLine, MailInvoiceQuery } from '../../core/api/mail-invoices-api';
 import type { CompanyCost } from '../../core/api/models';
 import { Ui } from '../../shared/ui';
+import { openOfLine, settledLine } from '../../shared/bank-open';
 import { BankAssistState } from './bank-assist-state';
 import { partyMatches } from './bank-match';
 import { allocatedLine, feeLike } from './bank-suggestions';
@@ -41,6 +42,40 @@ const statusOf = (failure: unknown): number => (failure && typeof failure === 'o
 const addDays = (day: string, count: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 const phraseKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const centsOf = (value: number | null | undefined): number => Math.round((Number.isFinite(value as number) ? value as number : 0) * 100);
+/** What is still to link on a transaction, positive (the whole of a free one). */
+const openEuro = (line: BankStatementLine): number => Math.abs(openOfLine(line));
+
+/** A hit as a newer server sends it (2026-12-17): the total its file prints and the number in its name, when known. */
+export type TotalledHit = MailInvoiceHit & { total?: number | null; number?: string | null };
+/** Invoices of one sender in one search that together are exactly the open amount of a transaction. */
+export interface MailInvoiceSet { hits: { hit: MailInvoiceHit; file: MailInvoiceFile; total: number; number: string }[] }
+
+/**
+ * Two or three invoices of one sender among the hits that together are exactly `open` (two cents), when no single one
+ * is it; only when there is exactly one such set (pure). Hits without a known total never count.
+ */
+export function invoiceSet(hits: readonly MailInvoiceHit[], open: number, fileOf: (hit: MailInvoiceHit) => MailInvoiceFile | null): MailInvoiceSet | null {
+  const target = centsOf(open);
+  if (target <= 0) return null;
+  const rows = (hits as readonly TotalledHit[]).map((hit) => ({ hit, file: fileOf(hit), total: centsOf(hit.total) }))
+    .filter((row): row is { hit: TotalledHit; file: MailInvoiceFile; total: number } => !!row.file && row.total > 0);
+  if (hits.some((hit) => hit.certain) || rows.some((row) => Math.abs(row.total - target) <= 2)) return null;
+  const sender = (hit: MailInvoiceHit): string => (hit.fromEmail?.split('@')[1] ?? hit.fromName ?? '').trim().toLowerCase();
+  const found: (typeof rows)[] = [];
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) if (sender(row.hit)) groups.set(sender(row.hit), [...(groups.get(sender(row.hit)) ?? []), row]);
+  for (const group of groups.values()) {
+    const unique = group.filter((row, index) => group.findIndex((other) => other.hit.messageId === row.hit.messageId && other.file.partId === row.file.partId) === index);
+    for (let a = 0; a < unique.length; a++) for (let b = a + 1; b < unique.length; b++) {
+      if (Math.abs(unique[a].total + unique[b].total - target) <= 2) found.push([unique[a], unique[b]]);
+      for (let c = b + 1; c < unique.length; c++) if (Math.abs(unique[a].total + unique[b].total + unique[c].total - target) <= 2) found.push([unique[a], unique[b], unique[c]]);
+    }
+  }
+  if (found.length !== 1) return null;
+  return { hits: [...found[0]].sort((x, y) => x.hit.sentAt.localeCompare(y.hit.sentAt))
+    .map((row) => ({ hit: row.hit, file: row.file, total: row.total / 100, number: row.hit.number?.trim() || row.file.fileName.replace(/\.[a-z0-9]{2,4}$/i, '') })) };
+}
 
 /**
  * The words a mail search takes (pure): each source cleaned to letters, digits, space and .&'- (what the server keeps),
@@ -156,8 +191,8 @@ export class MailInvoiceState {
   readonly searches = signal<ReadonlyMap<string, MailSearchEntry>>(new Map());
   readonly files = signal<ReadonlyMap<string, MailFileEntry>>(new Map());
   private ticket = 0;
-  /** Transactions searched by themselves this visit (the detail, 400 ms after it opened): once per line. */
-  private readonly autoSearched = new Set<number>();
+  /** Transactions searched by themselves this visit (the detail, 400 ms after it opened): once per line and open amount. */
+  private readonly autoSearched = new Set<string>();
   /** The certain invoice per open transaction (POST /match, once per visit); empty on an older server. */
   private readonly matched = signal<ReadonlyMap<number, MailInvoiceHit>>(new Map());
   private matchAsked = false;
@@ -210,7 +245,8 @@ export class MailInvoiceState {
       .map((name) => name?.replace(/\s+/g, ' ').trim() ?? '').filter((name) => !!name);
     /* The clean mededeling first (an invoice number, a +++ reference), then the bank's own text (its IBAN); a card line's sub is place and time. */
     const refs = [card ? '' : text.sub, line.reference ?? ''].map((ref) => ref.replace(/\s+/g, ' ').trim()).filter((ref) => !!ref);
-    return { names: [...new Set(names)], refs: [...new Set(refs)], amount: Math.abs(line.amountEur), day: this.state.lineDay(line) };
+    /* What is still open on it: after a part was linked the next invoice is that amount (2026-12-17). */
+    return { names: [...new Set(names)], refs: [...new Set(refs)], amount: openEuro(line) || Math.abs(line.amountEur), day: this.state.lineDay(line) };
   }
 
   /** What to look for at a cost or a popup without a transaction. */
@@ -290,10 +326,18 @@ export class MailInvoiceState {
    * and not when a search of it is there already ("Facturen zoeken in mail", an earlier visit of the detail).
    */
   autoSearchLine(line: BankStatementLine): void {
-    if (!this.available() || line.amountEur >= 0 || allocatedLine(line) || this.autoSearched.has(line.id)) return;
-    this.autoSearched.add(line.id);
-    if (this.entry(`line:${line.id}`)) return;
+    const asked = `${line.id}:${centsOf(openEuro(line))}`;
+    if (!this.available() || line.amountEur >= 0 || settledLine(line) || this.autoSearched.has(asked)) return;
+    this.autoSearched.add(asked);
+    const known = this.entry(`line:${line.id}`);
+    if (known && !this.staleFor(known, line)) return;
     void this.searchFor(`line:${line.id}`, { ...this.lineQuery(line), deep: false });
+  }
+
+  /** A search of this transaction for another amount than what is open on it now (a part was linked since). */
+  staleFor(entry: MailSearchEntry, line: BankStatementLine): boolean {
+    const open = openEuro(line);
+    return entry.status !== 'searching' && !!entry.query?.amount && !!open && Math.abs(centsOf(entry.query.amount) - centsOf(open)) > 2;
   }
 
   /** "Verder zoeken in Gmail": the same question with Gmail itself. */
@@ -367,7 +411,77 @@ export class MailInvoiceState {
   /** The certain invoice found in the stored mail for an open transaction ("Factuur in je mail" on its row). */
   lineMatch(line: BankStatementLine): MailInvoiceHit | null {
     if (line.amountEur >= 0 || allocatedLine(line)) return null;
-    return this.matched().get(line.id) ?? null;
+    const hit = this.matched().get(line.id) ?? null;
+    return hit && !this.isBooked(hit) ? hit : null;
+  }
+
+  /* ---------------------------------------------------------- booked ones */
+
+  /**
+   * Files of found mails booked this visit, with the cost they became (null: a container invoice): a booked invoice is not
+   * offered again (2026-12-17), until that cost is deleted.
+   */
+  private readonly bookedFiles = signal<ReadonlyMap<string, number | null>>(new Map());
+  /** The booked files whose cost still exists. */
+  private readonly bookedKeys = computed<ReadonlySet<string>>(() => {
+    const booked = this.bookedFiles();
+    if (!booked.size) return new Set();
+    const costs = new Set(this.state.costs().map((cost) => cost.id));
+    return new Set([...booked].filter(([, costId]) => costId === null || costs.has(costId)).map(([key]) => key));
+  });
+  /** A mail with one of its invoices booked: no longer certain, and its total was that file's (one copy per hit, so a set keeps its rows). */
+  private readonly partly = new WeakMap<MailInvoiceHit, MailInvoiceHit>();
+  /** Invoices still to book on a transaction, after the one of a set that is open now. */
+  private readonly queued = new Map<number, MailInvoiceSet['hits']>();
+
+  /** Every invoice of the mail is booked: its PDFs, or all its files when it has none. */
+  isBooked(hit: MailInvoiceHit): boolean {
+    const booked = this.bookedKeys();
+    if (!booked.size || !hit.files.length) return false;
+    const pdfs = hit.files.filter((file) => /pdf/i.test(file.mimeType));
+    return (pdfs.length ? pdfs : hit.files).every((file) => booked.has(this.fileKey(hit, file)));
+  }
+
+  /** The hits of a search that were not booked since; one with a file booked stays for its other files. */
+  openHits(hits: readonly MailInvoiceHit[]): MailInvoiceHit[] {
+    const booked = this.bookedKeys();
+    if (!booked.size) return [...hits];
+    return hits.filter((hit) => !this.isBooked(hit)).map((hit) => {
+      if (!hit.files.some((file) => booked.has(this.fileKey(hit, file)))) return hit;
+      const copy = this.partly.get(hit) ?? { ...hit, certain: false, total: null } as MailInvoiceHit;
+      this.partly.set(hit, copy);
+      return copy;
+    });
+  }
+
+  /**
+   * A cost or container invoice was booked with these files: the mails they came from are not offered again. On a
+   * transaction booked from a set, the next invoice of that set, to open on what is left. `costId`: the cost it became.
+   */
+  markBooked(files: readonly File[], lineId: number | null, costId: number | null = null): MailInvoiceSet['hits'][number] | null {
+    const keys = [...this.files()].filter(([, entry]) => !!entry.file && files.includes(entry.file)).map(([key]) => key);
+    if (keys.length) this.bookedFiles.update((known) => new Map([...known, ...keys.map((key) => [key, costId] as const)]));
+    if (lineId === null || !keys.length) return null;
+    const queue = this.queued.get(lineId) ?? [];
+    if (!queue.some((row) => keys.includes(this.fileKey(row.hit, row.file)))) return null;
+    const rest = queue.filter((row) => { const key = this.fileKey(row.hit, row.file); return !keys.includes(key) && !this.bookedKeys().has(key); });
+    if (rest.length) this.queued.set(lineId, rest); else this.queued.delete(lineId);
+    return rest[0] ?? null;
+  }
+
+  /** The invoices of one sender in this search that together are what is open on the transaction. */
+  setFor(key: string, line: BankStatementLine): MailInvoiceSet | null {
+    const entry = this.entry(key);
+    if (!entry || entry.status !== 'done' || this.staleFor(entry, line) || settledLine(line)) return null;
+    return invoiceSet(this.openHits(entry.hits), openEuro(line), (hit) => this.bestFile(hit));
+  }
+
+  /** "Boeken" on a set: the popup on its first invoice; the others follow, each on what is left. */
+  async bookSet(line: BankStatementLine, set: MailInvoiceSet): Promise<void> {
+    const [first, ...rest] = set.hits;
+    if (!first) return;
+    this.queued.set(line.id, [first, ...rest]);
+    await this.useForLine(line, first.hit, first.file);
   }
 
   /* ----------------------------------------------------------------- files */
@@ -376,8 +490,11 @@ export class MailInvoiceState {
   bestFile(hit: MailInvoiceHit): MailInvoiceFile | null {
     if (hit.kind === 'LINK') return null;
     const pdf = (file: MailInvoiceFile): boolean => /pdf/i.test(file.mimeType);
-    return hit.files.find((file) => file.likelyInvoice && pdf(file)) ?? hit.files.find((file) => file.likelyInvoice)
-      ?? hit.files.find(pdf) ?? hit.files[0] ?? null;
+    /* A file booked already is not the one to use: the next invoice of the same mail is. */
+    const booked = this.bookedKeys(), free = hit.files.filter((file) => !booked.has(this.fileKey(hit, file)));
+    const files = free.length ? free : hit.files;
+    return files.find((file) => file.likelyInvoice && pdf(file)) ?? files.find((file) => file.likelyInvoice)
+      ?? files.find(pdf) ?? files[0] ?? null;
   }
 
   /** The best hit of a search: a certain one first, then a likely invoice as PDF (a logo in a forwarded mail is no invoice), then any likely one, else the first. */
@@ -452,7 +569,7 @@ export class MailInvoiceState {
     const opening = this.state.costOpening();
     const file = await this.fetch(hit, part);
     const current = this.state.bankStatements().find((row) => row.id === line.id) ?? line;
-    if (!file || allocatedLine(current)) return;
+    if (!file || settledLine(current)) return;
     /* He opened another invoice while this one came in: never over what he is typing. The file is here now, so the next click is at once. */
     if (opening !== this.state.costOpening() && this.state.costDraft()) { this.ui.toast('De factuur uit je mail is binnen. Klik straks opnieuw op Gebruiken.'); return; }
     if (this.reading) await this.reading.readForLine(current, [file]);
@@ -506,7 +623,7 @@ export class MailInvoiceState {
     const lines = new Map(this.state.bankStatements().map((line) => [line.id, line]));
     const documented = this.state.documentedIds();
     const rows = open.rows.map((row) => {
-      const done = row.kind === 'line' ? !lines.get(row.targetId) || allocatedLine(lines.get(row.targetId)!) : documented.has(row.targetId);
+      const done = row.kind === 'line' ? !lines.get(row.targetId) || settledLine(lines.get(row.targetId)!) : documented.has(row.targetId);
       return done && row.status !== 'busy' ? { ...row, status: 'done' as const } : row;
     });
     return { kind: open.kind, rows };
@@ -572,7 +689,7 @@ export class MailInvoiceState {
           }
           continue;
         }
-        const hit = this.bestHit(entry.hits);
+        const hit = this.bestHit(this.openHits(entry.hits));
         const file = hit ? this.bestFile(hit) : null;
         this.patchRow(next.id, hit && (file || hit.kind === 'LINK') ? { status: 'found', hit, file, text: '' } : { status: 'none', text: 'Niets gevonden' });
       }

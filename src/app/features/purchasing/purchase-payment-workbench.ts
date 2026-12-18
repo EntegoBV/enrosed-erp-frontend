@@ -403,6 +403,7 @@ export interface InvoiceRequest { payee: Payee; invoice?: PurchaseInvoice; file?
                               <span class="pw-banktx__other">{{ otherName(other) }} {{ other.amountEur | eur }}</span>
                             }
                             @if (tx.otherEur > 0) { <span class="pw-banktx__other">elders {{ tx.otherEur | eur }}</span> }
+                            @if (tx.openEur > 0) { <span class="pw-banktx__other">nog {{ tx.openEur | eur }} te koppelen</span> }
                           </span>
                           <span class="wk-td wk-td--num wk-amount wk-amount--strong" role="gridcell">{{ tx.amountEur | eur }}</span>
                           <span class="wk-td wk-td--actions" role="gridcell">
@@ -930,7 +931,8 @@ export class PurchasePaymentWorkbench {
   txSplit(transaction: OrderTransaction): string {
     return [...transaction.parts.map(part => `${this.partShort(part)} ${formatEur(part.amountEur)}`),
       ...transaction.elsewhere.map(other => `${this.otherName(other)} ${formatEur(other.amountEur)}`),
-      ...(transaction.otherEur > 0 ? [`elders ${formatEur(transaction.otherEur)}`] : [])].join(' · ');
+      ...(transaction.otherEur > 0 ? [`elders ${formatEur(transaction.otherEur)}`] : []),
+      ...(transaction.openEur > 0 ? [`nog ${formatEur(transaction.openEur)} te koppelen`] : [])].join(' · ');
   }
   /** A part's pill word: Transactiekosten by name, else the payee's short word. */
   partShort(part: OrderTransaction['parts'][number]): string { return part.label?.trim() === 'Transactiekosten' ? 'Transactiekosten' : PAYEE_SHORT[part.payee]; }

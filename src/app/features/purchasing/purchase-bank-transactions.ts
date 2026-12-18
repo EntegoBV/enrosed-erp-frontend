@@ -1,5 +1,6 @@
 import type { BankStatementLine } from '../../core/api/banking-api';
 import type { Payee, PurchasePayment, PurchasePaymentRow } from '../../core/api/models';
+import { openOfLine } from '../../shared/bank-open';
 import { bankTransactionDay } from '../../shared/bank-transaction-options';
 import { formatEur } from '../../shared/money';
 
@@ -27,6 +28,8 @@ export interface OrderTransaction {
   elsewhere: TransactionElsewhere[];
   /** What the line carries beyond these containers' purchase payments (a cost, a difference); 0 when it all adds up. */
   otherEur: number;
+  /** What is still to link on a partly linked transaction (2026-12-17): booked nowhere, so not "elders". */
+  openEur: number;
 }
 
 const cents = (value: number): number => Math.round(value * 100);
@@ -62,8 +65,9 @@ export function orderTransactions(orderId: number, payments: readonly PurchasePa
     const others = [...elsewhere.values()].reduce((sum, part) => sum + cents(part.amountEur), 0);
     const total = line ? Math.abs(cents(line.amountEur)) : own + others;
     const day = line ? bankTransactionDay(line) : payments.find((payment) => payment.bankStatementLineId === lineId)?.paidOn ?? '';
+    const open = line ? Math.abs(cents(openOfLine(line))) : 0;
     result.push({ lineId, line, day, amountEur: total / 100, parts, elsewhere: [...elsewhere.values()],
-      otherEur: Math.max(0, total - own - others) / 100 });
+      otherEur: Math.max(0, total - own - others - open) / 100, openEur: open / 100 });
   }
   return result.sort((a, b) => b.day.localeCompare(a.day) || b.lineId - a.lineId);
 }
@@ -77,7 +81,8 @@ export function transactionSplitText(transaction: OrderTransaction): string {
   const others = transaction.elsewhere.length;
   const rest = others ? [`ook ${others === 1 ? '1 andere container' : `${others} andere containers`}`]
     : transaction.otherEur > 0 ? [`elders ${EURO.format(transaction.otherEur)}`] : [];
-  return [...own, ...rest].join(' · ');
+  const open = transaction.openEur > 0 ? [`nog ${EURO.format(transaction.openEur)} te koppelen`] : [];
+  return [...own, ...rest, ...open].join(' · ');
 }
 
 /** A part as its row says it: the payee, then the term or label when it says more. */

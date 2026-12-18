@@ -30,6 +30,7 @@ export function isLinkTarget(target: LinkTarget | CostPattern | ContainerFee | O
 export function candidateKey(target: LinkTarget | OdooBill): string {
   switch (target.kind) {
     case 'cost-new': return `cost:${target.costId}`;
+    case 'costs-new': return `costs:${target.costIds.join(',')}`;
     case 'cost-existing': return `costpay:${target.costPaymentId}`;
     case 'sales-new': return `sales:${target.salesOrderId}`;
     case 'sales-existing': return `salespay:${target.paymentId}`;

@@ -126,7 +126,8 @@ import { dayMonthYear, signedEur } from './finance-format';
                     @if (preview.inspectionEur) { <div><dt>Inspectie via leverancier</dt><dd>{{ signed(-preview.inspectionEur) }}</dd></div> }
                     @if (preview.feeEur) { <div><dt>Transactiekosten</dt><dd>{{ signed(-preview.feeEur) }}</dd></div> }
                     @if (preview.paymentKind === 'new') { <div><dt>{{ document.estimated ? 'Daarna nog verwacht' : 'Daarna nog open' }}</dt><dd>{{ preview.remainingEur | eur }}</dd></div> }
-                    <div><dt>Verschil bank − betaling</dt><dd>{{ signed(preview.differenceEur) }}</dd></div>
+                    @if (preview.restEur) { <div><dt>Nog te koppelen</dt><dd class="fin-amber">{{ preview.restEur | eur }}</dd></div> }
+                    @else { <div><dt>Verschil bank − betaling</dt><dd>{{ signed(preview.differenceEur) }}</dd></div> }
                     @if (preview.paymentLinked !== null) { <div><dt>Bestaande bankkoppeling</dt><dd>{{ preview.paymentLinked ? 'Al gekoppeld' : 'Nog geen' }}</dd></div> }
                   </dl>
                   @if (preview.explanation) { <p class="fin-hint" [class.fin-hint--warn]="!p.allocationReady()">{{ preview.explanation }}</p> }
@@ -137,7 +138,7 @@ import { dayMonthYear, signedEur } from './finance-format';
                       <li><strong>{{ -payment.amountEur | eur }}</strong><span>{{ day(payment.paidOn) }} · {{ payment.bankStatementLineId != null ? 'Al gekoppeld aan een banktransactie' : 'Nog zonder bankkoppeling' }}</span><small>Verschil met bank: {{ signed(difference) }}</small></li>
                     }</ul>
                   }
-                  @if (preview.differenceEur && !preview.explanation) { <p class="fin-hint">Een afrondingsverschil tot € 0,02 is toegestaan. Oorspronkelijke bedragen blijven behouden.</p> }
+                  @if (preview.differenceEur && !preview.explanation && !preview.restEur) { <p class="fin-hint">Een afrondingsverschil tot € 0,02 is toegestaan. Oorspronkelijke bedragen blijven behouden.</p> }
                   @if (!preview.eligible && document.kind !== 'purchase' && !preview.explanation) { <p class="fin-hint fin-hint--warn">{{ document.openBankEur ? 'De bankbetaling is groter dan het openstaande bedrag. Je kunt maximaal € 0,02 meer afpunten.' : 'Dit document is al betaald. Kies een passende bestaande betaling om die te hergebruiken.' }}</p> }
                   @if (!preview.eligible && document.kind === 'purchase') { <p class="fin-hint fin-hint--warn">Vul een geldig betaalbedrag in. Het EUR-bedrag mag maximaal € 0,02 afwijken van de banktransactie.</p> }
                   @if (p.localExistingPayments().length || p.localExistingSales().length) {
@@ -183,9 +184,10 @@ import { dayMonthYear, signedEur } from './finance-format';
                   <div><dt>Factuurtotaal</dt><dd>{{ preview.invoiceTotalEur | eur }}</dd></div>
                   <div><dt>Te koppelen betaling</dt><dd>{{ -preview.paymentAmountEur | eur }}</dd></div>
                   <div><dt>Banktransactie</dt><dd>{{ signed(row.amountEur) }}</dd></div>
-                  <div><dt>Verschil bank − betaling</dt><dd>{{ signed(preview.differenceEur) }}</dd></div>
+                  @if (p.receivedRest(); as rest) { <div><dt>Blijft te koppelen</dt><dd>{{ rest | eur }}</dd></div> }
+                  @else { <div><dt>Verschil bank − betaling</dt><dd>{{ signed(preview.differenceEur) }}</dd></div> }
                 </dl>
-                <p class="fin-hint">Maximaal € 0,02 verschil. De oorspronkelijke bank- en factuurbedragen blijven behouden.</p>
+                @if (!p.receivedRest()) { <p class="fin-hint">Maximaal € 0,02 verschil. De oorspronkelijke bank- en factuurbedragen blijven behouden.</p> }
                 @if (preview.actionMessage) { <p class="fin-hint fin-hint--warn">{{ preview.actionMessage }}</p> }
                 @if (preview.unavailableReason) { <p class="fin-hint fin-hint--warn">{{ preview.unavailableReason }}</p> }
                 @if (preview.companyCostId) { <p class="fin-hint">Deze factuur is al geregistreerd als kost #{{ preview.companyCostId }}. Die registratie wordt hergebruikt.</p> }

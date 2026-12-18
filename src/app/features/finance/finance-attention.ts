@@ -1,3 +1,5 @@
+import type { BankStatementLine } from '../../core/api/banking-api';
+import { openOfLine, settledLine } from '../../shared/bank-open';
 import type { FinanceLocation } from './finance-url';
 
 /*
@@ -62,7 +64,8 @@ export interface AttentionInput {
   dueNowCount: number;
   containerNow: { count: number; eur: number };
   /** Official, active account bank lines without a saved allocation, in either direction. */
-  bankLines: readonly { amountEur: number; salesPaymentId: number | null; allocated?: boolean }[];
+  /** A partly linked line counts with what is still open on it (bank-open.ts, 2026-12-17). */
+  bankLines: readonly { amountEur: number; salesPaymentId: number | null; allocated?: boolean; classification?: BankStatementLine['classification']; openEur?: number | null; ticaSettlementId?: number | null }[];
   receiptsWithoutAccount: { count: number; eur: number };
   accounts: readonly { key: string; label: string; hasReading: boolean; ageDays: number | null }[];
   unbanked: { count: number; eur: number };
@@ -146,12 +149,11 @@ export function financeAttention(input: AttentionInput): AttentionItem[] {
       target: { view: 'costs', tab: 'recurring' } });
   }
 
-  const unlinked = input.bankLines.filter((line) => !line.allocated && line.salesPaymentId === null);
+  const unlinked = input.bankLines.filter((line) => !settledLine({ ...line, classification: line.classification ?? null })).map((line) => openOfLine({ ...line, classification: line.classification ?? null }));
   if (unlinked.length) {
     const n = unlinked.length;
-    const split = { inEur: eur(unlinked.filter((line) => line.amountEur > 0).map((line) => line.amountEur)),
-      outEur: eur(unlinked.filter((line) => line.amountEur < 0).map((line) => -line.amountEur)) };
-    add({ kind: 'unlinked-incoming', tone: 'warn', count: n, amountEur: eur(unlinked.map((line) => Math.abs(line.amountEur))), split,
+    const split = { inEur: eur(unlinked.filter((open) => open > 0)), outEur: eur(unlinked.filter((open) => open < 0).map((open) => -open)) };
+    add({ kind: 'unlinked-incoming', tone: 'warn', count: n, amountEur: eur(unlinked.map((open) => Math.abs(open))), split,
       title: `${n} ${plural(n, 'banktransactie', 'banktransacties')} nog te koppelen`,
       detail: 'Koppel aan een factuur, kostenbetaling of containerbetaling', action: 'link', actionLabel: 'Koppelen',
       target: { view: 'bank', tab: 'movements', link: 'unlinked' } });

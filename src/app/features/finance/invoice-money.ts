@@ -177,17 +177,19 @@ export type BankRole = 'total' | 'part' | 'ask' | 'off';
 /**
  * A transaction beside the invoice's own figures. Two cents off is the same amount; up to five it simply is what was
  * paid, and for an invoice in another currency up to a tenth (the exchange rate). A stored cost takes another amount as
- * a part paid. Without an amount yet the transaction gives it.
+ * a part paid. Without an amount yet the transaction gives it. A transaction higher than the invoice carries it as one
+ * part, the rest stays to link (2026-12-17, nothing asked); 'bank' is his "Toch alles op deze factuur". A lower one asks.
  */
 export function bankRole(own: Money, gross: number, kind: MoneyKind, how: { stored: boolean; foreign: boolean; answer: GapAnswer | null }): BankRole {
   const total = totalOfMoney(own, kind);
   if (total === null) return 'total';
   const off = Math.abs(cents(total) - cents(Math.abs(gross)));
   if (off <= 2) return 'total';
-  /* A customs invoice holds more than its VAT: the VAT is booked whole, the transaction is linked after that. */
+  /* A customs invoice holds more than its VAT: the VAT is booked whole as one part of the transaction. */
   if (kind === 'import') return cents(Math.abs(gross)) > cents(total) ? 'part' : 'off';
   if (how.stored) return 'part';
   if (off <= (how.foreign ? Math.max(5, cents(total) / 10) : 5)) return 'total';
+  if (cents(Math.abs(gross)) > cents(total)) return how.answer === 'bank' ? 'total' : 'part';
   return how.answer === 'bank' ? 'total' : how.answer === 'invoice' ? 'part' : 'ask';
 }
 

@@ -4,12 +4,14 @@ import { Router } from '@angular/router';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import type { MailInvoiceFile, MailInvoiceHit } from '../../core/api/mail-invoices-api';
 import type { CompanyCost } from '../../core/api/models';
+import { settledLine } from '../../shared/bank-open';
 import { Icon } from '../../shared/icon';
+import { EurPipe } from '../../shared/pipes';
 import { Sheet } from '../../shared/ui';
 import { FinanceState } from './finance-state';
 import { InvoiceReadingState } from './invoice-reading-state';
 import { MailInvoiceState } from './mail-invoice-state';
-import type { MailBatchRow } from './mail-invoice-state';
+import type { MailBatchRow, MailInvoiceSet } from './mail-invoice-state';
 
 const SHOWN = 3;
 
@@ -31,13 +33,27 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile | n
 @Component({
   selector: 'app-mail-invoice-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, EurPipe],
   host: { '[class.mi-host--desk]': 'state.desk()', '[class.mi-host--line]': '!!line()' },
   template: `
     @if (mail; as m) {
       @let s = entry();
       @if (s || line()) {
         <section class="mi" aria-label="Factuur in je mail" aria-live="polite">
+          @if (restHere(); as rest) {
+            <div class="mi__hit mi__rest"><span class="mi__text"><b>Rest van factuur {{ rest.reading.invoiceNumber || '' }}</b> · {{ rest.restEur | eur }}</span>
+              <span class="mi__acts"><button [class]="btnClass(true)" type="button" [disabled]="disabled() || state.saving()" (click)="reading!.openRest(rest)">Rest van deze factuur boeken</button></span></div>
+          }
+          @if (set(); as group) {
+            <div class="mi__hit is-certain mi__set">
+              <span class="mi__text"><b>{{ group.hits.length }} facturen in je mail, samen precies deze betaling</b></span>
+              <small class="mi__meta">{{ m.who(group.hits[0].hit) }}</small>
+              @for (row of group.hits; track row.hit.messageId + row.file.partId) {
+                <span class="mi__setrow"><button class="mi__file" type="button" [attr.aria-label]="'Bekijk ' + row.file.fileName" (click)="look(row.hit, row.file)">{{ row.number }}</button><b>{{ row.total | eur }}</b></span>
+              }
+              <span class="mi__acts"><button [class]="btnClass(true)" type="button" [disabled]="disabled() || busy() || state.uploading()" (click)="bookSet(group)">{{ busy() ? 'Lezen…' : 'Boeken' }}</button></span>
+            </div>
+          }
           @if (s) {
             @if (!line() && s.status !== 'searching') {
               <p class="mi__head"><app-icon name="mail" [size]="15" /><b>{{ s.hits.length ? 'Gevonden in je mail' : 'Zoeken in je mail' }}</b>
@@ -47,7 +63,7 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile | n
               <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>{{ s.deep ? 'Zoeken in Gmail…' : 'Zoeken in je mail…' }}</span></p>
             } @else if (s.status === 'failed') {
               <p class="mi__muted"><app-icon name="mail" [size]="14" /><span>{{ s.error }}</span><button class="wk-link" type="button" (click)="again()">Opnieuw</button></p>
-            } @else if (!s.hits.length) {
+            } @else if (!openCount() && !set()) {
               <p class="mi__none"><app-icon name="mail" [size]="14" /><span><b>Geen factuur gevonden in je mail</b>
                 @if (s.searchedFor.length) { <small>gezocht op {{ s.searchedFor.join(', ') }}</small> }</span></p>
             } @else {
@@ -79,7 +95,7 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile | n
                   </span>
                 </div>
               }
-              @if (!showAll() && s.hits.length > shownMax) { <button class="wk-link mi__more" type="button" (click)="showAll.set(true)">Nog {{ s.hits.length - shownMax }} tonen</button> }
+              @if (!showAll() && openCount() > shownMax) { <button class="wk-link mi__more" type="button" (click)="showAll.set(true)">Nog {{ openCount() - shownMax }} tonen</button> }
               @if (s.skipped) { <small class="mi__muted mi__skipped">{{ s.skipped === 1 ? '1 mailbox kon niet doorzocht worden' : s.skipped + ' mailboxen konden niet doorzocht worden' }}</small> }
             }
             @if (s.status === 'done' && !certainFound()) {
@@ -119,6 +135,8 @@ interface ShownHit { key: string; hit: MailInvoiceHit; file: MailInvoiceFile | n
       background: none; color: var(--muted); cursor: pointer; }
     .mi__hit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
     .mi__hit.is-certain { border-color: var(--ai-line); background: var(--ai-soft); }
+    .mi__setrow { display: flex; justify-content: space-between; gap: 10px; min-width: 0; font-variant-numeric: tabular-nums; }
+    .mi__setrow b { color: var(--ink); font-weight: 600; }
     .mi__text { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
     .mi__meta, .mi__note, .mi__warn { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
     .mi__meta, .mi__note { color: var(--muted); }
@@ -158,13 +176,27 @@ export class MailInvoiceCard {
   readonly shownMax = SHOWN;
   readonly showAll = signal(false);
   readonly entry = computed(() => this.mail?.entry(this.searchKey()) ?? null);
+  /** At a transaction: two or three invoices of one sender that together are what is open on it (2026-12-17). */
+  readonly set = computed<MailInvoiceSet | null>(() => { const line = this.line(); return line && this.mail ? this.mail.setFor(this.searchKey(), line) : null; });
+  /** The hits still to offer: not booked this visit, not in the set above. */
+  private readonly openHits = computed(() => {
+    const mail = this.mail, inSet = new Set((this.set()?.hits ?? []).map((row) => row.hit));
+    return mail ? mail.openHits(this.entry()?.hits ?? []).filter((hit) => !inSet.has(hit)) : [];
+  });
+  readonly openCount = computed(() => this.openHits().length);
   /** Certain ones first (the state sorted them), then the server's order; three unless he asks for more. */
   readonly shown = computed<ShownHit[]>(() => {
-    const mail = this.mail, hits = this.entry()?.hits ?? [];
+    const mail = this.mail, hits = this.openHits();
     if (!mail) return [];
     return (this.showAll() ? hits : hits.slice(0, SHOWN)).map((hit) => ({ hit, file: mail.bestFile(hit), key: `${hit.mailboxId}:${hit.messageId}` }));
   });
-  readonly certainFound = computed(() => (this.entry()?.hits ?? []).some((hit) => hit.certain));
+  readonly certainFound = computed(() => this.openHits().some((hit) => hit.certain) || !!this.set());
+  /** The rest of a customs invoice whose VAT was booked on this transaction, while something is open on it. */
+  readonly restHere = computed(() => {
+    const rest = this.reading?.rest(), line = this.line();
+    const now = line ? this.state.bankStatements().find((row) => row.id === line.id) ?? line : null;
+    return rest && now && rest.lineId === now.id && !settledLine(now) ? rest : null;
+  });
   /** The transaction's popup is reading its file. */
   readonly busy = computed(() => { const line = this.line(); return !!line && this.reading?.lineBusy() === line.id; });
   /** "Verder zoeken in Gmail": the stored mail was searched and gave nothing certain, or nothing was searched yet at a transaction. */
@@ -177,6 +209,17 @@ export class MailInvoiceCard {
 
   constructor() {
     effect(() => { this.searchKey(); untracked(() => this.showAll.set(false)); });
+    /* A part was linked since this transaction was searched: it searches again for what is open now, by itself. */
+    effect(() => {
+      const line = this.line(), entry = this.entry(), mail = this.mail;
+      if (!line || !entry || !mail || !mail.staleFor(entry, line) || settledLine(line)) return;
+      untracked(() => void mail.searchFor(this.searchKey(), { ...mail.lineQuery(line), deep: false }));
+    });
+  }
+
+  bookSet(set: MailInvoiceSet): void {
+    const line = this.line();
+    if (line && this.mail && !this.disabled()) void this.mail.bookSet(line, set);
   }
 
   private readonly router = inject(Router);

@@ -15,6 +15,7 @@ import type { FinanceCommand } from './finance-shortcuts';
 import { FinanceState } from './finance-state';
 import { FinanceFilters } from './finance-filters';
 import { paymentMomentLabel } from './incoming-money';
+import { settledLine } from '../../shared/bank-open';
 
 type UnbankedItem = FinanceState['unbanked'] extends () => (infer T)[] ? T : never;
 
@@ -91,7 +92,7 @@ export class BankPanel implements FinanceSectionApi {
       ?? this.state.archivedAccounts().map(account => ({ ...account, ageDays: null, countsInCash: false })).find(account => account.account === key) ?? null;
   });
   private accountLines(key: string) { return this.state.bankStatements().filter(line => this.state.canonicalAccount(line.account) === key && this.state.officialBankLine(line)); }
-  openCount(key: string): number { return this.accountLines(key).filter(line => !line.allocated && line.salesPaymentId == null).length; }
+  openCount(key: string): number { return this.accountLines(key).filter(line => !settledLine(line)).length; }
   transactionCount(key: string): number { return this.accountLines(key).length; }
   /** Every official line on the active accounts (Transacties without an account). */
   private readonly activeLines = computed(() => this.state.bankStatements().filter(line => this.state.officialBankLine(line) && !this.state.archivedBankLine(line)));

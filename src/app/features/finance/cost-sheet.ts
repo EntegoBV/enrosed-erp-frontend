@@ -8,6 +8,7 @@ import { messageOf } from '../../core/api/errors';
 import type { InvoicePurpose, InvoiceReading } from '../../core/api/invoice-reading-api';
 import type { CompanyCost, Currency, Payee, PurchaseInvoice, Supplier, VatRegime } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
+import { isRest, openOfLine, openSeenEur } from '../../shared/bank-open';
 import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
 import { bankAmountsMatch, bankTransactionDay } from '../../shared/bank-transaction-options';
 import { DateField } from '../../shared/date-field';
@@ -38,7 +39,7 @@ import {
   pickRate, refitMoney, reverseRate, serverProblem, splitLabel, splitText, storedOf, totalOfMoney, typeExcl, typeTotal, vatOfMoney,
 } from './invoice-money';
 import { InvoicePurposeBlock, NO_CONTAINER, categoryOfPurpose, containerChoices, containerPurpose, payeeOfPurpose, purposeOfCost, startContainer } from './invoice-purpose';
-import { InvoiceReadingState, NOT_READ } from './invoice-reading-state';
+import { InvoiceReadingState, NOT_READ, restBesideVat } from './invoice-reading-state';
 import type { PartyFacts } from './invoice-reading-state';
 import { MailInvoiceState } from './mail-invoice-state';
 import { PartyField } from './party-field';
@@ -128,7 +129,7 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
               <div class="ks__booked">
                 <span><b>{{ b.title ?? 'Deze factuur staat al geboekt' }}</b><small>{{ b.text }}</small></span>
                 <button class="ks__btn" type="button" (click)="openBooked()">Openen</button>
-                @if (b.cost && bankOrigin()) { <button class="ks__btn" type="button" [disabled]="state.saving() || !!state.linking()" (click)="linkBooked()">Die kost koppelen</button> }
+                @if (canLinkBooked()) { <button class="ks__btn" type="button" [disabled]="state.saving() || !!state.linking()" (click)="linkBooked()">Die kost koppelen</button> }
                 @if (!waved()) { <button class="ks__link" type="button" (click)="bookAnyway.set(b.key)">Toch als nieuwe kost</button> }
               </div>
             }
@@ -254,7 +255,7 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
                 @if (payments().length) {
                   <span class="ks__paytext"><b>Betalingen</b> {{ paidSummary() }}</span>
                 } @else if (selectedBank() && becomingPaid()) {
-                  <span class="ks__paytext" [class.is-ai]="bankFromOffer()"><app-icon name="check" [size]="15" />{{ bankWords() }} {{ bankDay() }} · {{ abs(selectedBank()!.amountEur) | eur }}</span>
+                  <span class="ks__paytext" [class.is-ai]="bankFromOffer()"><app-icon name="check" [size]="15" />{{ bankWords() }} {{ bankDay() }} · {{ abs(selectedBank()!.amountEur) | eur }}@if (selectedBank()!.wholeEur; as whole) { van {{ abs(whole) | eur }} }</span>
                   @if (!bankOrigin() || !draft().id) { <button class="ks__link" type="button" (click)="unlinkBank()">Wijzigen</button> }
                 } @else {
                   <div class="ks__seg" role="radiogroup" aria-label="Betaling">
@@ -274,8 +275,11 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
                   <button class="ks__chip" type="button" [attr.aria-pressed]="gapChoice() === 'invoice'" (click)="pickGap('invoice')">{{ gapInvoiceLabel() }}</button>
                   <button class="ks__chip" type="button" [attr.aria-pressed]="gapChoice() === 'bank'" (click)="pickGap('bank')">Alleen {{ abs(selectedBank()!.amountEur) | eur }}</button></div>
               }
+              @if (aboveLine(); as above) {
+                <p class="ks__sub">{{ above.text }}@if (above.choice) { <button class="ks__link" type="button" (click)="pickAbove(above.choice.answer)">{{ above.choice.label }}</button> }</p>
+              }
               @if (pickerOpen() && !payments().length && draft().paidOn && !selectedBank() && becomingPaid()) {
-                <app-bank-transaction-picker direction="OUTGOING" [amount]="abs(totalNow() ?? 0)" [selected]="selectedBank()" [disabled]="state.saving()" [startOpen]="true" (selectedChange)="chooseBank($event)" />
+                <app-bank-transaction-picker direction="OUTGOING" [amount]="abs(totalNow() ?? 0)" [selected]="selectedBank()" [disabled]="state.saving()" [startOpen]="true" [openParts]="true" (selectedChange)="chooseBank($event)" />
               }
 
               @if (containerMode()) {
@@ -491,6 +495,8 @@ export class CostSheet {
 
   /* ---- the reading */
   private readonly entry = this.readingState?.noteFor(this.state.costDraft()) ?? null;
+  /** The rest of a customs invoice whose VAT is booked (2026-12-17): that first cost is no earlier booking of this one. */
+  private readonly rest = this.entry?.rest ?? null;
   readonly reading = signal<InvoiceReading | null>(null);
   readonly proposal = signal<InvoiceProposal | null>(null);
   readonly readState = signal<'idle' | 'reading' | 'read' | 'failed'>('idle');
@@ -1465,7 +1471,8 @@ export class CostSheet {
     if (!line) { this.unlinkBank(); return; }
     this.typing.set(null);
     this.dropTyped();
-    this.selectedBank.set(line);
+    /* A transaction that carries something already is chosen for what is still open on it. */
+    this.selectedBank.set(this.state.lineToLink(line));
     this.bankFromOffer.set(false);
     this.gapChoice.set(null);
     this.write({ paidOn: bankTransactionDay(line) });
@@ -1513,8 +1520,34 @@ export class CostSheet {
   readonly partly = computed(() => this.role() === 'part');
   readonly bankWords = computed(() => {
     const role = this.role();
-    return this.containerMode() || role === 'total' ? 'Betaald met transactie' : role === 'part' && !this.bankAbove() ? 'Deels betaald met transactie' : 'Transactie';
+    return this.containerMode() || role === 'total' || (role === 'part' && this.bankAbove()) ? 'Betaald met transactie' : role === 'part' ? 'Deels betaald met transactie' : 'Transactie';
   });
+
+  /** What stays to link on the transaction after this invoice, in cents (it is higher and carries the invoice as one part). */
+  private readonly restOnBank = computed(() => {
+    const line = this.line(), total = this.containerMode() ? this.containerEur() : this.ownTotal();
+    if (!line || total === null || cents(Math.abs(line.amountEur)) <= cents(total) + 2) return 0;
+    return this.containerMode() ? (this.cCurrency() === 'EUR' && !this.notedByHand() ? cents(Math.abs(line.amountEur)) - cents(total) : 0)
+      : this.partly() ? cents(Math.abs(line.amountEur)) - cents(total) : 0;
+  });
+  /**
+   * The transaction is higher than the invoice (2026-12-17): the invoice is booked as printed and goes on it as one part,
+   * nothing asked. One quiet line says what stays; his other answer, for a tip or a discount the other way round, and back.
+   */
+  readonly aboveLine = computed<{ text: string; choice: { label: string; answer: GapAnswer | null } | null } | null>(() => {
+    const line = this.line();
+    if (!line || this.containerMode() || !this.bankAbove()) return null;
+    const rest = this.restOnBank();
+    if (rest) return { text: `Op deze betaling staat ${formatEuro(rest / 100)} meer; die blijft te koppelen`,
+      choice: this.kind() === 'import' || this.draft().id ? null : { label: 'Toch alles op deze factuur', answer: 'bank' } };
+    return this.gapChoice() === 'bank' && this.role() === 'total' ? { text: 'De hele betaling staat op deze factuur', choice: { label: 'Alleen de factuur', answer: null } } : null;
+  });
+
+  pickAbove(answer: GapAnswer | null): void {
+    this.typing.set(null);
+    this.dropTyped();
+    this.gapChoice.set(answer);
+  }
 
   /* ------------------------------------------------------------------ what was read, booked already, warnings */
 
@@ -1540,7 +1573,8 @@ export class CostSheet {
       return { key: `line:${line.id}`, title: 'Deze factuur wacht op bevestiging', text: `Bij de transactie van ${ddmm(bankTransactionDay(line))} · ${formatEuro(Math.abs(line.amountEur))}`, cost: null, orderId: null, line };
     }
     if (!(this.proposal() || this.unsure())) return null;
-    const costs = this.state.costs(), waved = this.bookAnyway();
+    /* The rest of a customs invoice: its own first part is not this one booked; a second rest is. */
+    const costs = this.state.costs().filter((row) => row.id !== this.rest?.costId), waved = this.bookAnyway();
     const cost = (this.unsure() ? this.lostOne() : null) ?? (waved ? bookedCostOf(invoice, costs.filter((row) => `cost:${row.id}` !== waved), cashTotalOf) : null) ?? bookedCostOf(invoice, costs, cashTotalOf);
     if (cost) return { key: `cost:${cost.id}`, text: `${cost.description || cost.party || 'Kost'} van ${ddmm(cost.date)} · ${formatEuro(cashTotalOf(cost))}${cost.reference ? ' · ' + cost.reference : ''}`, cost, orderId: null };
     const order = bookedOnContainerOf({ ...invoice, amounts: [this.cAmount(), this.totalNow(), this.money().excl, this.reading()?.totalIncl, this.reading()?.totalExcl] }, this.state.purchaseViews(), this.state.suppliers());
@@ -1558,15 +1592,28 @@ export class CostSheet {
     else if (booked.orderId !== null) { this.close(); this.state.inspectItem({ kind: 'container', id: booked.orderId }); }
   }
 
+  /**
+   * "Die kost koppelen": only when it adds something. A cost on this transaction already is linked again only while both still have
+   * something open (2026-12-17); else linking would change nothing and its undo would take off what was there.
+   */
+  readonly canLinkBooked = computed(() => {
+    const cost = this.booked()?.cost, line = this.bankOrigin();
+    if (!cost?.id || !line) return false;
+    const fresh = this.state.costs().find((row) => row.id === cost.id) ?? cost;
+    const here = (fresh.payments ?? []).some((payment) => payment.bankStatementLineId === line.id);
+    return !here || (openOf(fresh) !== 0 && openOfLine(line) !== 0);
+  });
+
   async linkBooked(): Promise<void> {
     const booked = this.booked(), line = this.bankOrigin();
-    if (!booked?.cost?.id || !line) return;
+    if (!booked?.cost?.id || !line || !this.canLinkBooked()) return;
     const costId = booked.cost.id;
-    const problem = await this.state.linkLine(line, { kind: 'cost-new', costId, title: `Kost · ${booked.cost.description}`, openEur: openOf(booked.cost) });
+    const fresh = this.state.costs().find((row) => row.id === costId) ?? booked.cost;
+    const problem = await this.state.linkLine(line, { kind: 'cost-new', costId, title: `Kost · ${fresh.description}`, openEur: openOf(fresh) });
     if (problem) return;
     /* The invoice he just gave it goes along, unless that cost has it already. */
-    const fresh = this.notOn(costId);
-    if (fresh.length) void this.state.attach(costId, fresh);
+    const files = this.notOn(costId);
+    if (files.length) void this.state.attach(costId, files);
     this.close();
   }
 
@@ -1599,8 +1646,8 @@ export class CostSheet {
         out.push(`Ander rekeningnummer dan je van ${proposal?.partyName} kent (eindigt op ${read.slice(-4)})`);
       }
       if (reading.notes?.trim()) out.push(reading.notes.trim());
-      const beside = this.kind() === 'import' && currency === 'EUR' && reading.totalIncl && reading.vatAmount ? reading.totalIncl - reading.vatAmount : 0;
-      if (cents(beside) > 2) out.push(`${formatEuro(beside)} op deze factuur is geen invoer-btw: boek dat deel apart`);
+      const beside = this.kind() === 'import' ? restBesideVat(reading, this.money().incl) : 0;
+      if (cents(beside) > 2 && !this.draft().id) out.push(`${formatEuro(beside)} op deze factuur is geen invoer-btw: dat deel boek je na deze`);
       const paidDay = line ? this.state.lineDay(line) : '';
       if (line && reading.invoiceDate && daysBetween(paidDay, reading.invoiceDate) > 2) out.push(`Factuur van ${ddmm(reading.invoiceDate)}, betaald op ${ddmm(paidDay)}: is dit de juiste factuur?`);
       /* What he corrected himself needs no line any more. */
@@ -1608,7 +1655,7 @@ export class CostSheet {
       const invoiceEur = !this.free('amount') ? (this.role() === 'part' ? this.ownTotal() : this.totalNow()) : currency === 'EUR' ? reading.totalIncl : null;
       if (line && invoiceEur && Math.abs(cents(invoiceEur) - cents(Math.abs(line.amountEur))) > 2) {
         const rest = currency === 'EUR' && reading.amountDue != null && Math.abs(cents(reading.amountDue) - cents(Math.abs(line.amountEur))) <= 2;
-        if (rest || !this.gapText()) out.push(rest ? `Factuur ${formatEuro(invoiceEur)}, waarvan ${formatEuro(invoiceEur - reading.amountDue!)} al betaald was` : `Factuur ${formatEuro(invoiceEur)}, transactie ${formatEuro(Math.abs(line.amountEur))}`);
+        if (rest || (!this.gapText() && !this.aboveLine() && !this.restOnBank())) out.push(rest ? `Factuur ${formatEuro(invoiceEur)}, waarvan ${formatEuro(invoiceEur - reading.amountDue!)} al betaald was` : `Factuur ${formatEuro(invoiceEur)}, transactie ${formatEuro(Math.abs(line.amountEur))}`);
       }
       /* He had typed an amount before the invoice was read, and the invoice says another one. */
       if (!line && currency === 'EUR' && reading.totalIncl && this.kind() !== 'import' && this.unread?.touched.has('amount') && Math.abs(cents(reading.totalIncl) - cents(this.ownTotal())) > 2
@@ -1665,7 +1712,6 @@ export class CostSheet {
     const line = this.line();
     if (this.role() === 'ask') return 'Kies welk bedrag je boekt';
     if (line && !this.partly() && !bankAmountsMatch(Math.abs(line.amountEur), cashTotalOf({ ...this.draft(), ...this.stored() }))) return 'Het totaal verschilt van de transactie';
-    if (line && this.partly() && this.draft().id && cents(Math.abs(line.amountEur)) > cents(total) + 2) return 'De transactie is hoger dan deze factuur';
     return serverProblem(this.stored(), kind);
   });
 
@@ -1707,11 +1753,14 @@ export class CostSheet {
     const line = this.line();
     if (this.containerMode()) {
       const equal = line && this.cCurrency() === 'EUR' && !this.notedByHand() && Math.abs(cents(this.cAmount()) - cents(Math.abs(line.amountEur))) <= 2;
-      return `Boekt op ${this.containerView()?.order.number ?? 'de container'}${line ? equal ? ` en koppelt de transactie van ${this.bankDay()}` : '; de transactie koppel je daarna' : draft.paidOn ? '; de betaling noteer je daarna bij de container' : ''}`;
+      const rest = this.restOnBank();
+      return `Boekt op ${this.containerView()?.order.number ?? 'de container'}${line ? equal ? ` en koppelt de transactie van ${this.bankDay()}`
+        : rest ? ` en koppelt ze aan de transactie van ${this.bankDay()} · nog ${formatEuro(rest / 100)} te koppelen` : '; de transactie koppel je daarna'
+        : draft.paidOn ? '; de betaling noteer je daarna bij de container' : ''}`;
     }
     const total = formatEuro(cashTotalOf({ ...draft, ...this.stored() }));
     const pay = this.payments().length ? '' : line && this.partly() ? !this.bankAbove()
-        ? `, met ${formatEuro(Math.abs(line.amountEur))} betaald op ${this.bankDay()}` : `, betaald op ${this.bankDay()}; de transactie is hoger en blijft te koppelen`
+        ? `, met ${formatEuro(Math.abs(line.amountEur))} betaald op ${this.bankDay()}` : ` en koppelt ze aan de transactie van ${this.bankDay()} · nog ${formatEuro(this.restOnBank() / 100)} te koppelen`
       : line ? ` en koppelt de transactie van ${this.bankDay()}` : draft.paidOn ? ` · betaald op ${ddmm(draft.paidOn)}` : ' · nog te betalen';
     const extra = this.newSupplier() ? ' · komt in Leveranciers' : '';
     const unsure = this.regimeUnsure() && this.free('vatRegime') || this.fairQuestion() ? ' · btw-regeling te bevestigen' : '';
@@ -1771,8 +1820,13 @@ export class CostSheet {
     this.readTicket++;
     const registration = this.state.costBankCreatePending();
     if (this.bankCreatePending() && registration) {
-      const saved = await this.state.saveCost(registration.cost, { bankTransaction: registration.line });
-      if (saved) this.afterBooked(saved, registration.files);
+      /* The same request again, its part flag included; a customs invoice offers its rest as the first answer would have. */
+      const reading = this.readingState, read = this.reading();
+      const restEur = registration.cost.vatRegime === 'IMPORT_VAT_PAID' && !this.rest ? restBesideVat(read, registration.cost.amountInclEur) : 0;
+      const action = restEur && reading ? { label: 'Rest van deze factuur boeken', run: () => reading.openRest() } : undefined;
+      const saved = await this.state.saveCost(registration.cost, { bankTransaction: registration.line, part: registration.part, action });
+      if (saved && restEur && reading && read && saved.id) reading.rest.set({ lineId: registration.line.id, files: [...registration.files], reading: read, restEur, costId: saved.id });
+      if (saved) this.afterBooked(saved, registration.files, registration.line);
       return;
     }
     if (this.containerMode()) { await this.saveContainer(); return; }
@@ -1782,13 +1836,29 @@ export class CostSheet {
     finally { this.busy.set(false); }
   }
 
-  /** After a cost was booked: its files, what its name learns, its row of Facturen lezen. */
-  private afterBooked(saved: CompanyCost, files: readonly File[]): void {
+  /** After a cost was booked: its files, what its name learns, its row of Facturen lezen, the mail it came from, what is next on the transaction. */
+  private afterBooked(saved: CompanyCost, files: readonly File[], line: BankStatementLine | null = null): void {
     if (saved.id && files.length) void this.state.attach(saved.id, files);
     this.state.costFiles.set([]);
     /* The invoice's own numbers belong to the name printed on it, not to another one he picked. */
     const learn = partyKey(saved.party) === partyKey(this.readName) ? this.learn : null;
     if (this.readingState) void this.readingState.afterCostSaved(saved, learn, this.bookedRow(files));
+    if (this.rest && this.readingState?.rest() === this.rest) this.readingState.rest.set(null);
+    this.nextOnBank(files, line, saved.id ?? null);
+  }
+
+  /**
+   * A part of a transaction was booked (2026-12-17): the mail it came from is not offered again, and the transaction
+   * stays in view with what is left. Booked from a set of mails, the next of that set opens on that rest.
+   */
+  private nextOnBank(files: readonly File[], line: BankStatementLine | null, costId: number | null = null): void {
+    /* The mail comes back when this cost is deleted again; a container invoice stays booked. */
+    const mail = this.mail, state = this.state, next = mail?.markBooked(files, line?.id ?? null, costId) ?? null;
+    const now = line ? state.bankStatements().find((row) => row.id === line.id) ?? null : null;
+    if (!now || !openOfLine(now)) return;
+    const inspect = state.inspect();
+    if (!(inspect?.kind === 'line' && inspect.id === now.id)) state.openLine(now.id);
+    if (next && mail) setTimeout(() => { if (!state.costDraft()) void mail.useForLine(now, next.hit, next.file); });
   }
 
   /** The row of Facturen lezen this popup was opened from, when its own file is what was booked. */
@@ -1806,15 +1876,16 @@ export class CostSheet {
   }
 
   /** The cost is booked: its files, and the transaction as the part it paid. */
-  private async finish(saved: CompanyCost, files: readonly File[], part: BankStatementLine | null): Promise<void> {
-    this.afterBooked(saved, files);
+  private async finish(saved: CompanyCost, files: readonly File[], part: BankStatementLine | null, bank: BankStatementLine | null): Promise<void> {
     if (part && saved.id) await this.linkPart(part, saved);
+    this.afterBooked(saved, files, part ?? bank);
   }
 
   private async saveCost(): Promise<void> {
     const files = this.pending();
     const draft = this.draft();
-    const linked = this.line(), partly = this.partly(), part = partly && !this.bankAbove() ? linked : null;
+    /* Higher than the invoice: the invoice goes on it as one part (2026-12-17). Lower: the invoice is booked, the transaction linked as what it paid. */
+    const linked = this.line(), partly = this.partly(), above = partly && !!linked && this.bankAbove(), part = partly && !above ? linked : null;
     if (!draft.id && (this.unsure() || this.state.saveUnsure())) {
       if (!(await this.askAgain())) return;
       if (this.booked() && !this.waved()) return;
@@ -1834,22 +1905,40 @@ export class CostSheet {
     if (cost.supplierId === undefined) delete cost.supplierId;
     if (cost.paymentReference === undefined) delete cost.paymentReference;
     this.state.costFiles.set([...files]);
-    const bank = partly ? null : linked, opening = this.state.costOpening();
-    /* A transaction above the invoice cannot hang on it: the invoice is noted as paid that day, the transaction stays open. */
-    const above = partly && !!linked && this.bankAbove();
-    const body: CompanyCost = { ...cost, reference: cost.reference?.trim() || null, paidOn: bank ? bankTransactionDay(bank) : partly && linked ? above ? bankTransactionDay(linked) : this.before()?.paidOn ?? null : cost.paidOn };
+    const bank = part ? null : linked, opening = this.state.costOpening();
+    const body: CompanyCost = { ...cost, reference: cost.reference?.trim() || null, paidOn: bank ? bankTransactionDay(bank) : part ? this.before()?.paidOn ?? null : cost.paidOn };
     if (!draft.id && !bank) this.sent.set({ cost: body, known: new Set(this.state.costs().map((row) => row.id)) });
-    let saved = await this.state.saveCost(body, { bankTransaction: bank, note: above ? `De transactie van ${formatEuro(Math.abs(linked!.amountEur))} is hoger en blijft te koppelen.` : null });
+    /* A customs invoice: its import VAT is booked now, the rest of it is offered next with the same file and reading. */
+    const reading = this.readingState, restEur = !draft.id && this.kind() === 'import' && !this.rest ? restBesideVat(this.reading(), this.money().incl) : 0;
+    const action = restEur && reading ? { label: 'Rest van deze factuur boeken', run: () => reading.openRest() } : undefined;
+    let saved = await this.state.saveCost(body, { bankTransaction: bank, part: above || (!!bank && isRest(bank)), action });
     if (!saved && !draft.id && !bank && this.state.saveUnsure() && (await this.askAgain())) {
       /* Booked after all: the rest is done as if the answer had come. */
       saved = this.lostOne();
-      if (saved) { this.ui.toast('Kost geboekt', 'ok'); if (opening === this.state.costOpening()) this.state.costDraft.set(null); }
+      if (saved) { this.ui.toast('Kost geboekt', 'ok', action); if (opening === this.state.costOpening()) this.state.costDraft.set(null); }
     }
-    if (saved) await this.finish(saved, files, part);
+    if (saved && restEur && reading && saved.id) reading.rest.set({ lineId: bank?.id ?? null, files: [...files], reading: this.reading()!, restEur, costId: saved.id });
+    if (saved) await this.finish(saved, files, part, bank);
   }
 
-  /** The whole invoice is booked: the transaction goes on it as the part it paid; when that fails it opens, to link it there. */
+  /**
+   * The whole invoice is booked: the transaction goes on it as the part it paid; when that fails it opens, to link it
+   * there. The rest of a transaction that carries something already is linked as a part (2026-12-17).
+   */
   private async linkPart(line: BankStatementLine, saved: CompanyCost): Promise<void> {
+    if (isRest(line)) {
+      try {
+        const now = await this.banking.addCostPayment(line.id, saved.id!, false, true);
+        this.state.bankStatements.update((rows) => rows.map((row) => (row.id === now.id ? now : row)));
+        await Promise.all([this.state.refreshBank(), this.state.reload(['costs'])]);
+        this.state.flash(line.id);
+        this.ui.toast('Kost geboekt en aan de transactie gekoppeld', 'ok');
+      } catch (failure) {
+        this.ui.toast(`Kost geboekt; koppelen lukte niet: ${messageOf(failure, 'probeer bij de transactie')}`, 'err');
+        this.state.openLine(line.id);
+      }
+      return;
+    }
     const problem = await this.state.linkLine(line, { kind: 'cost-new', costId: saved.id!, title: `Kost · ${saved.description}`, openEur: openOf(saved) });
     if (problem) this.state.openLine(line.id);
   }
@@ -1931,12 +2020,15 @@ export class CostSheet {
       const others = files.filter((row) => row !== invoiceFile);
       const title = this.containers().find((row) => row.orderId === orderId)?.label.split(' · ')[0] ?? 'de container';
       const equal = !!line && currency === 'EUR' && !this.notedByHand() && Math.abs(cents(amount) - cents(Math.abs(line.amountEur))) <= 2;
-      if (line && equal) {
+      /* A larger transaction, or the rest of one: the payment goes on it as one part, the rest stays to link (2026-12-17). */
+      const below = !equal && !!line && this.restOnBank() > 0;
+      if (line && (equal || below)) {
         try {
-          const result = await this.banking.addPurchasePayment(line.id, orderId, [{ paidOn: this.state.lineDay(line), amount: Math.round(Math.abs(line.amountEur) * 100) / 100,
-            currency: 'EUR', amountEur: null, label: null, payee, instalmentDue: null, settles: false, invoiceId: invoice.id }]);
+          const result = await this.banking.addPurchasePayment(line.id, orderId, [{ paidOn: this.state.lineDay(line), amount: Math.round((equal ? Math.abs(line.amountEur) : amount) * 100) / 100,
+            currency: 'EUR', amountEur: null, label: null, payee, instalmentDue: null, settles: false, invoiceId: invoice.id }], below || isRest(line), openSeenEur(line));
           this.state.bankStatements.update((rows) => rows.map((row) => (row.id === result.line.id ? result.line : row)));
-          this.ui.toast(`Factuur bij ${title} gezet en transactie gekoppeld`, 'ok');
+          const open = openOfLine(result.line);
+          this.ui.toast(open ? `Factuur bij ${title} gezet · nog ${formatEuro(Math.abs(open))} te koppelen` : `Factuur bij ${title} gezet en transactie gekoppeld`, 'ok');
           this.state.flash(line.id);
         } catch (failure) {
           this.ui.toast(`Factuur bewaard; koppelen lukte niet: ${messageOf(failure, 'probeer bij de transactie')}`, 'err');
@@ -1950,10 +2042,12 @@ export class CostSheet {
           draft.paidOn ? undefined : { label: 'Container bekijken', run: () => this.state.inspectItem({ kind: 'container', id: orderId }) });
       }
       if (this.bookedRow(files) !== null) void this.readingState?.afterCostSaved({ ...draft, party: null }, null, this.bookedRow(files));
+      if (this.rest && this.readingState?.rest() === this.rest) this.readingState.rest.set(null);
       if (others.length) await this.addContainerDocuments(orderId, others);
       this.close();
       if (line) this.state.openLine(line.id);
       else if (draft.paidOn) this.state.inspectItem({ kind: 'container', id: orderId });
+      this.nextOnBank(files, line);
       void this.state.reload(['containers', 'payments']);
       void this.state.refreshBank();
     } catch (failure) {

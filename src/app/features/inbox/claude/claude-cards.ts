@@ -132,7 +132,9 @@ export class ClaudeBill {
 
   readonly done = computed(() => this.ticked() ?? this.bill()?.closedBy === 'DONE');
   readonly tickable = computed(() => !!this.bill() && this.bill()!.closedBy !== 'ERP' && this.store.can('categories'));
-  readonly erpKey = computed(() => this.bill()?.erp?.key ?? this.found()?.key ?? null);
+  /** The transaction that paid it ("Op de bank", key line:90): no booking yet, so Boeken opens the popup on that transaction. */
+  private readonly bankLine = computed(() => Number(/^line:(\d+)$/.exec(this.bill()?.erp?.key ?? '')?.[1]) || null);
+  readonly erpKey = computed(() => (this.bankLine() ? null : this.bill()?.erp?.key ?? this.found()?.key ?? null));
   readonly state = computed(() => {
     const bill = this.bill();
     if (bill) {
@@ -190,9 +192,9 @@ export class ClaudeBill {
 
   /** Kosten & bank with the PDF (by its id, B6): the reader fills the form there; he saves. Back returns to this mail. */
   book(): void {
-    const file = this.chosen();
+    const file = this.chosen(), line = this.bankLine();
     this.desk.close(false);
-    void this.router.navigate(['/costs'], { queryParams: { view: 'costs', factuur: file?.id ?? null } });
+    void this.router.navigate(['/costs'], { queryParams: { ...(line ? { view: 'bank', tab: 'movements', line } : { view: 'costs' }), factuur: file?.id ?? null } });
   }
 
   show(key: string): void {

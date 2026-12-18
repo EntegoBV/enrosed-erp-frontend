@@ -339,10 +339,11 @@ export class SourcingApi {
    * payment its euro). The answer's `notice` says what followed.
    */
   linkPaymentPart(paymentId: number, bankStatementLineId: number, amount: number | null = null,
-    options: { higher?: BankPartHigher | null; withPaymentIds?: readonly number[]; feeEur?: number | null } = {}): Promise<PaymentSplitResult> {
+    options: { higher?: BankPartHigher | null; withPaymentIds?: readonly number[]; feeEur?: number | null; expectedOpenEur?: number | null } = {}): Promise<PaymentSplitResult> {
     const body: PaymentPartRequest = { bankStatementLineId, amount,
       ...(options.higher ? { higher: options.higher } : {}), ...(options.withPaymentIds?.length ? { withPaymentIds: options.withPaymentIds } : {}),
-      ...(options.feeEur ? { feeEur: options.feeEur } : {}) };
+      ...(options.feeEur ? { feeEur: options.feeEur } : {}),
+      ...(options.expectedOpenEur != null ? { expectedOpenEur: Math.round(Math.abs(options.expectedOpenEur) * 100) / 100 } : {}) };
     return firstValueFrom(this.http.post<PaymentSplitResult>(api(`/api/purchase-payment-splits/${paymentId}/bank-part`), body));
   }
 

@@ -83,6 +83,8 @@ export interface SuggestionInput {
   odooBills?: readonly OdooBill[];
   /** Claude's stored answers by line id: a pick shows only while it is one of the line's own candidates. */
   ai?: ReadonlyMap<number, BankAiAnswer>;
+  /** Every cost with something open (a credit note below zero), by the money rule (openOf): the sets of several costs search these. */
+  openCosts?: readonly { cost: CompanyCost; openEur: number }[];
 }
 
 export const SUGGESTED_SCORE = 70;
@@ -481,6 +483,12 @@ export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggest
         others: linkRows(ranked.slice(1), 3) });
       continue;
     }
+    // No single document has the amount: two to five open costs of one party (or named in the mededeling) that together do.
+    if (!all.some((row) => Math.abs(Math.abs(cents(line.amountEur)) - cents(row.candidate.amountEur)) <= TOLERANCE_CENTS)) {
+      const set = costSet(line, input.openCosts ?? []);
+      if (set) { result.set(line.id, { lineId: line.id, target: set.target, score: SUGGESTED_SCORE, reasons: set.reasons, amountMatches: true, exact: set.exact, changesAmount: false,
+        others: linkRows(ranked, 3) }); continue; }
+    }
     // A charge that went to company costs before stays one, also beside a supplier transfer.
     const pattern = costPattern(line, input, day, byId, partyOf);
     if (pattern) { result.set(line.id, { lineId: line.id, target: pattern, score: SUGGESTED_SCORE, reasons: ['zoals vorige keren'], amountMatches: false, exact: false, changesAmount: false, others: linkRows(ranked, 3) }); continue; }
@@ -494,10 +502,67 @@ export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggest
   return result;
 }
 
+/* ------------------------------------------------- several costs, one transaction */
+
+/** At most this many costs are tried per transaction (the named first): C(14, 2..5) is 3.458 sets, quick on hundreds of lines. */
+const SET_POOL = 14;
+const SET_MAX = 5;
+
+/**
+ * One transfer for several open costs (2026-12-17: two invoices of one carrier, an invoice less a credit note): two to five
+ * open costs of the line's party, or named in the mededeling by their reference or payment reference, that together are
+ * exactly what is open on the line (± € 0,02). Only one such set, or the one set whose every cost the mededeling names;
+ * otherwise none. Exact only when the mededeling names every cost. Credit notes lower the sum.
+ */
+export function costSet(line: BankStatementLine, openCosts: readonly { cost: CompanyCost; openEur: number }[]):
+  { target: Extract<LinkTarget, { kind: 'costs-new' }>; reasons: string[]; exact: boolean } | null {
+  const want = -cents(line.amountEur);
+  if (!want || !openCosts.length) return null;
+  const text = compact(`${line.reference ?? ''} ${line.counterparty ?? ''}`);
+  const runs = digitRuns(line.reference);
+  const named = (cost: CompanyCost): boolean => (!!cost.reference && compact(cost.reference).length > 3 && text.includes(compact(cost.reference)))
+    || (() => { const ref = paymentReferenceDigits(cost.paymentReference); return !!ref && runs.some((run) => run.includes(ref)); })();
+  const pool: { cost: CompanyCost; cents: number; named: boolean; party: boolean }[] = [];
+  for (const row of openCosts) {
+    const value = cents(row.openEur);
+    if (!value || row.cost.id == null || row.cost.ticaSettlementId) continue;
+    const isNamed = named(row.cost), party = partyMatches(row.cost.party, line) || (!!row.cost.party && normal(row.cost.party).trim().length > 3
+      && normal(`${line.counterparty ?? ''} ${line.reference ?? ''}`).includes(normal(row.cost.party).trim()));
+    if (isNamed || party) pool.push({ cost: row.cost, cents: value, named: isNamed, party });
+  }
+  if (pool.length < 2) return null;
+  pool.sort((a, b) => Number(b.named) - Number(a.named) || (b.cost.date ?? '').localeCompare(a.cost.date ?? '') || (a.cost.id ?? 0) - (b.cost.id ?? 0));
+  const tried = pool.slice(0, SET_POOL);
+  const sets: number[][] = [];
+  const pick: number[] = [];
+  const walk = (from: number, sum: number): void => {
+    if (sets.length > 20) return;
+    if (pick.length >= 2 && Math.abs(sum - want) <= TOLERANCE_CENTS) sets.push([...pick]);
+    if (pick.length === SET_MAX) return;
+    for (let index = from; index < tried.length; index++) { pick.push(index); walk(index + 1, sum + tried[index].cents); pick.pop(); }
+  };
+  walk(0, 0);
+  // A set with a credit note only, or whose costs all lower the sum, is no payment of costs.
+  const real = sets.filter((set) => set.some((index) => Math.sign(tried[index].cents) === Math.sign(want)));
+  const chosen = real.length === 1 ? real[0] : (() => { const all = real.filter((set) => set.every((index) => tried[index].named)); return all.length === 1 ? all[0] : null; })();
+  if (!chosen) return null;
+  const rows = chosen.map((index) => tried[index]);
+  const parties = [...new Set(rows.map((row) => (row.cost.party ?? '').trim()).filter(Boolean))];
+  const credits = rows.filter((row) => Math.sign(row.cents) !== Math.sign(want)).length, invoices = rows.length - credits;
+  const what = credits ? `${invoices} ${invoices === 1 ? 'kost' : 'kosten'} en ${credits} ${credits === 1 ? 'creditnota' : 'creditnota’s'}` : `${rows.length} kosten`;
+  const exact = rows.every((row) => row.named);
+  return {
+    target: { kind: 'costs-new', costIds: rows.map((row) => row.cost.id!), title: `${what}${parties.length === 1 ? ` van ${parties[0]}` : ''}, samen precies deze betaling`,
+      openEur: Math.abs(rows.reduce((sum, row) => sum + row.cents, 0)) / 100, party: parties.length === 1 ? parties[0] : null,
+      rows: rows.map((row) => ({ costId: row.cost.id!, title: row.cost.description?.trim() || row.cost.reference || `Kost #${row.cost.id}`, day: row.cost.date || null, openEur: row.cents / 100 })) },
+    reasons: ['samen exact', ...(rows.every((row) => row.party) ? ['naam bekend'] : []), ...(exact ? ['nummers in mededeling'] : [])], exact,
+  };
+}
+
 /* ---------------------------------------------------------------- Claude */
 
 const AI_KIND: Readonly<Record<(LinkTarget | OdooBill)['kind'], BankAiKind>> = {
-  'sales-new': 'SALES_INVOICE', 'sales-existing': 'SALES_RECEIPT', 'cost-new': 'COST', 'cost-existing': 'COST_PAYMENT',
+  'sales-new': 'SALES_INVOICE', 'sales-existing': 'SALES_RECEIPT', 'cost-new': 'COST', 'costs-new': 'COST', 'cost-existing': 'COST_PAYMENT',
   'term-new': 'CONTAINER_TERM', 'purchase-existing': 'CONTAINER_PAYMENT', 'odoo-bill': 'ODOO_BILL',
 };
 /** At most this many candidates per question (the server refuses more). */
@@ -523,7 +588,8 @@ function candidateParty(candidate: Candidate, input: SuggestionInput): string | 
 export function aiQuestions(input: SuggestionInput, suggestions: ReadonlyMap<number, LineSuggestion>,
   skip: (lineId: number) => boolean = () => false): { lineId: number; candidates: BankAiCandidate[] }[] {
   const linkedReceipts = new Set(input.lines.map((line) => line.salesPaymentId).filter((id): id is number => id != null));
-  const lines = input.lines.filter((line) => !allocatedLine(line) && !!line.amountEur && (!input.only || input.only.has(line.id)) && !suggestions.has(line.id)
+  // The rest of a partly linked transaction (openPart's wholeEur) is never asked: the server compares with the whole transaction.
+  const lines = input.lines.filter((line) => !allocatedLine(line) && line.wholeEur == null && !!line.amountEur && (!input.only || input.only.has(line.id)) && !suggestions.has(line.id)
     && !feeLike(line) && !skip(line.id)).sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt) || b.id - a.id);
   if (!lines.length) return [];
   const history = linkHistory(input);

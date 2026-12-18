@@ -5,6 +5,7 @@ import { messageOf } from '../../core/api/errors';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { saveBlob } from '../../core/api/download';
 import { bankAmountsMatch, bankAmountDifference } from '../../shared/bank-transaction-options';
+import { isRest, openOfLine, openPart, openSeenEur, partlyLinked, settledLine } from '../../shared/bank-open';
 import { Icon } from '../../shared/icon';
 import { MenuTrigger } from '../../shared/menu-trigger';
 import { SwipeActions } from '../../shared/swipe-actions';
@@ -140,7 +141,8 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
                   </span>
                 }
                 <span class="wk-td wk-td--num" role="gridcell"><b [class.wk-amount--in]="row.amountEur > 0">{{ row.amountEur > 0 ? '+' : '−' }} {{ abs(row.amountEur) | eur }}</b>
-                  @if (row.allocationDifferenceEur) { <span class="wk-td__sub">{{ verschil(row) }}</span> }</span>
+                  @if (partly(row)) { <small class="fin-tx__open">{{ openText(row) }}</small> }
+                  @else if (row.allocationDifferenceEur) { <span class="wk-td__sub">{{ verschil(row) }}</span> }</span>
                 @if (!compact() && one()) { <span class="wk-td wk-td--num fin-tx__saldo fin-col-saldo" role="gridcell" [attr.title]="saldoText(row)">{{ saldoText(row) }}</span> }
                 <span class="wk-td fin-td-end" role="gridcell">
                   <button class="wk-btn wk-btn--ghost wk-btn--icon wk-btn--sm" type="button" [attr.aria-label]="'Meer acties voor ' + titleOf(row)" (click)="$event.stopPropagation(); lineMenu(row, point($event))"><app-icon name="more" [size]="16" /></button>
@@ -208,14 +210,14 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
           <div class="ios-section__head bank-day-head"><h2>{{ group.label }}</h2><span class="ios-section__trail">{{ dayEndText(group.day) }}</span></div>
           <div class="ios-group">
             @for (row of group.rows; track row.id) {
-              <div class="ios-swipe bank-swipe" appSwipeActions #sw="swipeActions" [swipeStart]="actionOf(row) ? 1 : 0" [swipeEnd]="allocated(row) ? 0 : 1" swipeFull="start"
+              <div class="ios-swipe bank-swipe" appSwipeActions #sw="swipeActions" [swipeStart]="actionOf(row) ? 1 : 0" [swipeEnd]="allocated(row) && !partly(row) ? 0 : 1" swipeFull="start"
                    (swipeCommit)="$event === 'start' ? runAction(row) : state.bookAsLine.set(row)">
                 @if (actionOf(row); as action) {
                   <div class="ios-swipe__actions ios-swipe__actions--start">
                     <button class="ios-swipe__btn tone-ok" type="button" (click)="runAction(row); sw.close()"><app-icon [name]="swipeIcon(action.kind)" [size]="20" />{{ action.kind === 'link' ? 'Koppel' : action.label }}</button>
                   </div>
                 }
-                @if (!allocated(row)) {
+                @if (!allocated(row) || partly(row)) {
                   <div class="ios-swipe__actions ios-swipe__actions--end">
                     <button class="ios-swipe__btn tone-blue" type="button" (click)="state.bookAsLine.set(row); sw.close()"><app-icon name="tag" [size]="20" />Boeken als…</button>
                   </div>
@@ -418,7 +420,8 @@ export class BankMovementPanel {
     const paid = this.purchaseCurrency() === 'EUR' ? (parsePurchasePaymentAmount(this.purchaseAmountInput()) ?? 0) - (this.purchaseInspection() ?? 0) : Math.abs(this.selected()?.amountEur ?? 0);
     return feeFits(this.purchaseFee(), paid);
   });
-  readonly localDocuments = computed(() => bankAllocationTargets(this.selected()?.amountEur ?? 0, this.state.costs(), this.state.salesOrders(),
+  /** A sales receipt takes a whole transaction: never offered on the rest of a partly linked one. */
+  readonly localDocuments = computed(() => bankAllocationTargets(this.selected()?.amountEur ?? 0, this.state.costs(), this.selected() && isRest(this.selected()!) ? [] : this.state.salesOrders(),
     containerPayables(this.state.purchaseViews()), id => this.customerName(id), cashTotalOf, openOf, id => {
       const order = this.state.purchaseViews().find(view => view.order.id === id)?.order;
       return { party: this.localSuppliers().get(order?.supplierId ?? -1) ?? '', date: order?.orderDate ?? '' };
@@ -481,15 +484,20 @@ export class BankMovementPanel {
       else if (paymentLinked) explanation = 'De geregistreerde betaling heeft al een bankkoppeling. Open die eerdere koppeling en maak ze eerst los als je deze betaling wilt hergebruiken.';
       else explanation = 'Deze kost is al betaald. De bestaande betaling wordt hergebruikt; er wordt geen extra betaling aangemaakt.';
       return { paymentEur, openEur: 0, remainingEur: 0, differenceEur, overpaidEur: 0, eligible: false,
-        paymentKind: payment ? 'existing' as const : 'choose-existing' as const, paymentLinked, explanation, feeEur: null, inspectionEur: null };
+        paymentKind: payment ? 'existing' as const : 'choose-existing' as const, paymentLinked, explanation, feeEur: null, inspectionEur: null, restEur: 0 };
     }
+    // A cost smaller than the transaction takes what is open on it; the rest of the transaction stays to link (2026-12-17, `part`).
+    const costRest = target.kind === 'cost' && sameDirection && open !== 0 && Math.abs(cents(bank.amountEur)) > Math.abs(cents(open)) + 2;
     const payment = target.kind === 'purchase' ? (this.purchaseCurrency() === 'EUR' ? -(parsePurchasePaymentAmount(this.purchaseAmountInput()) ?? 0) : bank.amountEur)
-      : bankAmountsMatch(bank.amountEur, open) ? open : bank.amountEur;
+      : bankAmountsMatch(bank.amountEur, open) || costRest ? open : bank.amountEur;
     const inspection = target.kind === 'purchase' ? this.purchaseInspection() : null;
     const inspectionValid = target.kind !== 'purchase' || !this.purchaseInspectionInput().trim() || !this.localInspectionOffered()
       || (inspection !== null && cents(inspection) < cents(parsePurchasePaymentAmount(this.purchaseAmountInput()) ?? 0));
-    const amountValid = target.kind === 'purchase' ? !!parsePurchasePaymentAmount(this.purchaseAmountInput()) && bankAmountsMatch(bank.amountEur, payment) && inspectionValid && this.purchaseFeeValid()
-      : sameDirection && (Math.abs(bank.amountEur) <= Math.abs(open) || bankAmountsMatch(bank.amountEur, open) || (target.kind === 'sales' && bank.amountEur > 0));
+    // A euro term payment smaller than the transaction leaves the rest to link as well.
+    const purchaseRest = target.kind === 'purchase' && this.purchaseCurrency() === 'EUR' && payment !== 0 && Math.sign(payment) === Math.sign(bank.amountEur)
+      && Math.abs(cents(payment)) < Math.abs(cents(bank.amountEur)) - 2;
+    const amountValid = target.kind === 'purchase' ? !!parsePurchasePaymentAmount(this.purchaseAmountInput()) && (bankAmountsMatch(bank.amountEur, payment) || purchaseRest) && inspectionValid && this.purchaseFeeValid()
+      : sameDirection && (Math.abs(bank.amountEur) <= Math.abs(open) || bankAmountsMatch(bank.amountEur, open) || costRest || (target.kind === 'sales' && bank.amountEur > 0 && !isRest(bank)));
     // The term's own part (linkLocalDocument): the fee is its own Transactiekosten payment, a euro inspection its own payment too.
     const fee = target.kind === 'purchase' && this.purchaseFeeValid() ? this.purchaseFee() ?? 0 : 0;
     const split = this.purchaseCurrency() === 'EUR' && inspectionValid ? inspection ?? 0 : 0;
@@ -497,11 +505,15 @@ export class BankMovementPanel {
     return { paymentEur: part, openEur: Math.abs(open), remainingEur: Math.max(0, cents(Math.abs(open)) - cents(Math.abs(part))) / 100,
       differenceEur: bankAmountDifference(bank.amountEur, payment), overpaidEur: Math.max(0, cents(Math.abs(part)) - cents(Math.abs(open))) / 100,
       eligible: amountValid && (target.kind === 'purchase' || open !== 0), paymentKind: 'new' as const, paymentLinked: null, explanation: null,
-      feeEur: fee || null, inspectionEur: split || null };
+      feeEur: fee || null, inspectionEur: split || null,
+      /** What stays to link on the transaction after this link ("Nog € 75,50 te koppelen"); the call then sends `part`. */
+      restEur: costRest || purchaseRest ? (Math.abs(cents(bank.amountEur)) - Math.abs(cents(payment))) / 100 : 0 };
   });
   readonly localBankProblem = computed(() => {
     const selected = this.selected(); if (!selected) return '';
-    const current = this.state.bankStatements().find(line => line.id === selected.id); if (!current) return '';
+    // A partly linked transaction is linked as its open rest (openPart): that rest is what must not have moved.
+    const found = this.state.bankStatements().find(line => line.id === selected.id); if (!found) return '';
+    const current = openPart(found);
     if (this.allocated(current)) return 'Deze banktransactie is intussen gekoppeld. Sluit dit scherm en vernieuw het overzicht.';
     return current.amountEur !== selected.amountEur || current.bookedAt !== selected.bookedAt || this.state.canonicalAccount(current.account) !== this.state.canonicalAccount(selected.account)
       ? 'Deze banktransactie is intussen gewijzigd. Sluit dit scherm en kies de transactie opnieuw.' : '';
@@ -673,9 +685,11 @@ export class BankMovementPanel {
     const inspection = target.kind === 'purchase' && target.container?.payee === 'SUPPLIER' ? this.purchaseInspection() : null;
     const fee = target.kind === 'purchase' ? this.purchaseFee() : null;
     const confirmNew = this.localNewConfirmed();
+    // The rest of a partly linked transaction, or a link that leaves a rest: one part of the transaction (2026-12-17).
+    const part = isRest(bank) || (this.localPreview()?.restEur ?? 0) > 0;
     await this.run(async () => {
       let saved: BankStatementLine;
-      if (target.kind === 'cost') saved = await this.api.addCostPayment(bank.id, target.id, confirmNew);
+      if (target.kind === 'cost') saved = await this.api.addCostPayment(bank.id, target.id, confirmNew, part);
       else if (target.kind === 'sales') saved = await this.api.allocate(bank.id, target.id, null);
       else {
         // The transaction costs in the same debit: the goods (with their inspection) take the rest, the fee is its own Bijkomende kosten payment on this line.
@@ -689,11 +703,13 @@ export class BankMovementPanel {
             value => value).writes
           : [{ paidOn: day, amount: goods.amount, currency, amountEur: goods.amountEur, label: target.reference || 'Bankbetaling',
             payee: target.container!.payee, instalmentDue: target.container!.due, settles: false }];
-        saved = (await this.api.addPurchasePayment(bank.id, target.id, fee !== null ? [...parts, feePaymentPart(day, fee)] : parts)).line;
+        saved = (await this.api.addPurchasePayment(bank.id, target.id, fee !== null ? [...parts, feePaymentPart(day, fee)] : parts, part, openSeenEur(bank))).line;
       }
       this.state.bankStatements.update(rows => [saved, ...rows.filter(row => row.id !== saved.id)]);
       ++this.allocationVersion; this.selected.set(null); this.localSelectedKey.set(null);
-      this.ui.toast(inspection !== null ? 'Bankbetaling gekoppeld: goederen + inspectie' : `Bankbetaling gekoppeld aan ${target.title}`, 'ok');
+      const rest = openOfLine(saved);
+      this.ui.toast((inspection !== null ? 'Bankbetaling gekoppeld: goederen + inspectie' : `Bankbetaling gekoppeld aan ${target.title}`)
+        + (partlyLinked(saved) ? ` · nog ${euro.format(Math.abs(rest))} te koppelen` : ''), 'ok');
       await this.state.refreshBank(); await this.state.reload(['costs', 'payments', 'containers']);
     });
   }
@@ -883,7 +899,8 @@ export class BankMovementPanel {
       await this.run(async () => {
         // A USD/CNY part goes in the payment's own currency (`amount`); otherwise the server takes the line as it is.
         const fee = part.foreign ? this.outgoingFee() : null;
-        const result = await this.sourcing.linkPaymentPart(part.row.id, line.id, part.amount, { higher: surplus, withPaymentIds: part.withIds, ...(fee ? { feeEur: fee } : {}) });
+        const result = await this.sourcing.linkPaymentPart(part.row.id, line.id, part.amount, { higher: surplus, withPaymentIds: part.withIds, ...(fee ? { feeEur: fee } : {}),
+          expectedOpenEur: openSeenEur(line) });
         const saved = result.lines.find(item => item.id === line.id);
         if (saved) this.state.bankStatements.update(lines => lines.map(row => row.id === saved.id ? saved : row));
         ++this.allocationVersion; this.selected.set(null); this.outgoingSelected.set([]); this.outgoingSurplus.set(null); this.outgoingForeignInput.set(''); this.outgoingFeeInput.set('');
@@ -899,7 +916,8 @@ export class BankMovementPanel {
     }
     await this.run(async () => {
       const cost = rows.find(row => row.kind === 'cost');
-      const saved = await this.api.linkPayments(line.id, { purchasePaymentIds: rows.filter(row => row.kind === 'purchase').map(row => row.id), ...(cost ? { costPaymentId: cost.id } : {}) });
+      const saved = await this.api.linkPayments(line.id, { purchasePaymentIds: rows.filter(row => row.kind === 'purchase').map(row => row.id), ...(cost ? { costPaymentId: cost.id } : {}),
+        ...(isRest(line) ? { part: true, expectedOpenEur: openSeenEur(line) } : {}) });
       this.state.bankStatements.update(lines => lines.map(row => row.id === saved.id ? saved : row));
       ++this.allocationVersion; this.selected.set(null); this.outgoingSelected.set([]);
       this.ui.toast('Bestaande betalingen gekoppeld');
@@ -928,11 +946,21 @@ export class BankMovementPanel {
   });
   readonly canLinkReceived = computed(() => {
     const preview = this.receivedPreview();
+    // Money out goes as one part (2026-12-17): the invoice may be less than what is open, the rest stays to link.
+    const rest = this.receivedRest();
     return !this.busy() && !this.receivedPreviewLoading() && !!this.selected() && !!preview?.eligible && !!preview.snapshotHash
-      && bankAmountsMatch(this.selected()!.amountEur, -preview.paymentAmountEur)
+      && (rest !== null || bankAmountsMatch(this.selected()!.amountEur, -preview.paymentAmountEur))
       && Number.isFinite(preview.differenceEur) && Math.abs(Math.round(preview.differenceEur * 100)) <= 2
       && (!preview.existingCandidates.length || !!preview.companyCostId || preview.existingCandidates.some(cost => cost.id === this.receivedExistingCostId()));
   });
+  /** A received invoice on money out is one part: what stays to link after it, when that is more than two cents; else null (it closes the transaction). */
+  readonly receivedRest = computed(() => {
+    const preview = this.receivedPreview(), bank = this.selected();
+    if (!preview || !bank || bank.amountEur >= 0 || preview.restEur == null) return null;
+    return Math.round(Math.abs(preview.restEur) * 100) > 2 ? Math.round(Math.abs(preview.restEur) * 100) / 100 : null;
+  });
+  /** Money out asks for the received invoice as a part: on a higher or partly linked transaction it goes on what is open. Money in stays whole. */
+  private receivedAsPart(bank: BankStatementLine): boolean { return bank.amountEur < 0; }
   receivedSource(document: ReceivedOdooInvoice): string { return document.peppolMessageId || document.peppolState === 'done' ? 'Ontvangen via Peppol' : 'Odoo'; }
   setAllocationMode(mode: 'expense' | 'sales' | 'received'): void {
     if (this.busy()) return;
@@ -961,7 +989,7 @@ export class BankMovementPanel {
     this.receivedSelectedId.set(document.id); this.receivedPreview.set(null); this.receivedExistingCostId.set(null);
     this.receivedPreviewLoading.set(true); this.receivedError.set(''); this.error.set('');
     try {
-      const preview = await this.api.previewReceivedOdooInvoice(bank.id, document.id, existingCompanyCostId);
+      const preview = await this.api.previewReceivedOdooInvoice(bank.id, document.id, existingCompanyCostId, this.receivedAsPart(bank));
       if (version !== this.allocationVersion || previewVersion !== this.receivedPreviewVersion || this.selected()?.id !== bank.id) return;
       this.receivedPreview.set(preview); this.receivedExistingCostId.set(existingCompanyCostId ?? preview.companyCostId);
     } catch (failure) { if (version === this.allocationVersion && previewVersion === this.receivedPreviewVersion) this.receivedError.set(messageOf(failure, 'Factuur controleren mislukt. Kies de factuur opnieuw.')); }
@@ -985,10 +1013,13 @@ export class BankMovementPanel {
     if (!bank || !preview || !this.canLinkReceived()) return;
     const costId = this.receivedExistingCostId();
     await this.run(async () => {
-      const result = await this.api.linkReceivedOdooInvoice(bank.id, { odooInvoiceId: preview.document.id, snapshotHash: preview.snapshotHash, ...(costId ? { existingCompanyCostId: costId } : {}) });
+      const part = this.receivedAsPart(bank);
+      const result = await this.api.linkReceivedOdooInvoice(bank.id, { odooInvoiceId: preview.document.id, snapshotHash: preview.snapshotHash, ...(costId ? { existingCompanyCostId: costId } : {}),
+        ...(part ? { part: true, expectedOpenEur: openSeenEur(bank) } : {}) });
       this.state.bankStatements.update(lines => [result.line, ...lines.filter(row => row.id !== result.line.id)]);
       ++this.allocationVersion; this.selected.set(null); this.receivedPreview.set(null);
-      this.ui.toast(result.alreadyRegistered ? 'Ontvangen factuur gekoppeld' : 'Ontvangen factuur geregistreerd en gekoppeld', 'ok', { label: 'Bekijken', run: () => this.state.inspectItem({ kind: 'cost', id: result.companyCostId }) });
+      const rest = partlyLinked(result.line) ? ` · nog ${euro.format(Math.abs(openOfLine(result.line)))} te koppelen` : '';
+      this.ui.toast((result.alreadyRegistered ? 'Ontvangen factuur gekoppeld' : 'Ontvangen factuur geregistreerd en gekoppeld') + rest, 'ok', { label: 'Bekijken', run: () => this.state.inspectItem({ kind: 'cost', id: result.companyCostId }) });
       await this.state.refreshBank(); await this.state.reload(['costs', 'payments', 'attachments']);
     });
   }
@@ -1016,8 +1047,7 @@ export class BankMovementPanel {
       const link = this.linkFilter();
       return (!this.accountFilter() || this.state.canonicalAccount(row.account) === this.state.canonicalAccount(this.accountFilter()))
         && (this.directionFilter() === 'ALL' || (this.directionFilter() === 'INCOMING' ? row.amountEur > 0 : row.amountEur < 0))
-        && (link === 'ALL' || (link === 'LINKED' ? this.allocated(row) : link === 'UNLINKED' ? !this.allocated(row)
-          : !this.allocated(row)))
+        && (link === 'ALL' || (link === 'LINKED' ? settledLine(row) : !settledLine(row)))
         && (!this.from() || day >= this.from()) && (!this.to() || day <= this.to()) && matches;
     }).sort((left, right) => Date.parse(right.bookedAt) - Date.parse(left.bookedAt) || right.id - left.id);
   });
@@ -1040,14 +1070,17 @@ export class BankMovementPanel {
     }
     return groups;
   });
-  readonly unlinkedCount = computed(() => this.state.bankStatements().filter(row => this.state.officialBankLine(row) && !this.state.archivedBankLine(row) && this.onSelectedAccount(row) && !this.allocated(row)).length);
+  readonly unlinkedCount = computed(() => this.state.bankStatements().filter(row => this.state.officialBankLine(row) && !this.state.archivedBankLine(row) && this.onSelectedAccount(row) && !settledLine(row)).length);
   /** "In € x · Uit € y" over the filtered rows; internal transfers left out (and said so). */
   readonly totals = computed(() => {
-    const totals = selectionTotals(this.filteredLines().filter(row => this.state.officialBankLine(row)));
+    // Te koppelen adds up what is still open (the attention point's figure); the other filters keep the whole amounts.
+    const open = this.linkFilter() === 'UNLINKED' || this.linkFilter() === 'UNLINKED_IN';
+    const totals = selectionTotals(this.filteredLines().filter(row => this.state.officialBankLine(row))
+      .map(row => open ? { classification: row.classification, amountEur: openOfLine(row) } : row));
     return { incoming: totals.inEur, outgoing: totals.outEur, net: totals.netEur, internal: totals.internal };
   });
   readonly existingMatches = computed<BankMatch[]>(() => {
-    const row = this.selected(); if (!row) return [];
+    const row = this.selected(); if (!row || isRest(row)) return [];
     const linked = new Set(this.state.bankStatements().map(line => line.salesPaymentId));
     return [...this.paymentMap().values()].filter(payment => {
       const invoice = this.invoiceMap().get(payment.salesOrderId);
@@ -1278,14 +1311,15 @@ export class BankMovementPanel {
   lineMenu(row: BankStatementLine, anchor: { x: number; y: number } | null): void {
     this.focusId.set(row.id);
     const documents = this.linkedDocuments(row);
-    const linked = this.allocated(row);
+    // A partly linked transaction offers both: link its rest, and take off what it carries.
+    const linked = this.allocated(row) && !partlyLinked(row);
     const items = [
       { id: 'open', label: 'Openen', iconName: 'eye' },
       ...(!linked ? [{ id: 'link', label: 'Koppelen…', iconName: 'link' }, ...(row.amountEur < 0 ? [{ id: 'split', label: 'Splitsen…', iconName: 'list' }] : []),
         { id: 'book', label: 'Boeken als…', iconName: 'tag' }] : []),
-      ...(linked && !row.classification ? [{ id: 'unlink', label: 'Koppeling losmaken', iconName: 'unlink' }] : []),
+      ...(this.allocated(row) && !row.classification ? [{ id: 'unlink', label: 'Koppeling losmaken', iconName: 'unlink' }] : []),
       ...(row.classification && !row.ticaSettlementId ? [{ id: 'unbook', label: row.classification === 'CANCELLATION' ? 'Annulatie van beide ongedaan maken' : 'Boeking ongedaan maken', iconName: 'restore' }] : []),
-      ...(!row.classification && (linked || documents.length) ? [{ id: 'document', label: documents.length > 1 ? 'Gekoppelde documenten openen' : 'Gekoppeld document openen', iconName: 'document' }] : []),
+      ...(!row.classification && (this.allocated(row) || documents.length) ? [{ id: 'document', label: documents.length > 1 ? 'Gekoppelde documenten openen' : 'Gekoppeld document openen', iconName: 'document' }] : []),
       ...(this.canRemove(row) ? [{ id: 'withdraw', label: 'Intrekken', iconName: 'trash', danger: true, divider: true }] : []),
     ];
     this.state.openMenu({ title: `${this.titleOf(row)} · ${euro.format(row.amountEur)}`, anchor, cancelLabel: anchor ? '' : 'Annuleren', items,
@@ -1302,17 +1336,24 @@ export class BankMovementPanel {
 
   /* ---- a row of Transacties: status, Koppeling, action and Saldo (§3.4) */
 
+  /** A partly linked transaction has a suggestion for its open rest (FinanceState.suggestionInput works on openPart). */
   suggestionOf(row: BankStatementLine): LineSuggestion | undefined {
-    return this.allocated(row) || row.classification ? undefined : this.state.suggestions().get(row.id);
+    return settledLine(row) ? undefined : this.state.suggestions().get(row.id);
   }
+  /** It carries something and a rest is still to link (2026-12-17). */
+  partly(row: BankStatementLine): boolean { return partlyLinked(row); }
+  /** "€ 75,50 te koppelen" under a partly linked row's whole amount. */
+  openText(row: BankStatementLine): string { return `${euro.format(Math.abs(openOfLine(row)))} te koppelen`; }
   /** "Netto − € 69.595,06": the sign before the euro, as the amounts of the rows. */
   netText(value: number): string { return signedEur(value); }
   statusLabel(row: BankStatementLine): string {
     if (row.classification) return CLASSIFICATION_LABEL[row.classification];
+    if (partlyLinked(row)) return 'Deels gekoppeld';
     const status = lineStatus(row, this.suggestionOf(row));
     return status === 'LINKED' ? 'Gekoppeld' : status === 'SUGGESTED' ? 'Suggestie' : 'Te koppelen';
   }
   statusTone(row: BankStatementLine): string {
+    if (partlyLinked(row)) return 'tone-amber';
     const status = lineStatus(row, this.suggestionOf(row));
     return status === 'LINKED' || status === 'BOOKED' ? 'tone-ok' : status === 'SUGGESTED' ? 'tone-ai' : 'tone-warn';
   }
@@ -1325,15 +1366,17 @@ export class BankMovementPanel {
   actionOf(row: BankStatementLine): { label: 'Koppelen' | 'Bekijken' | 'Boeken'; kind: 'link' | 'open' | 'book' } | null {
     const suggestion = this.suggestionOf(row);
     if (!suggestion) return null;
+    // A partly linked row names what it carries, not what the match would link: it only opens, where the match is named.
+    if (partlyLinked(row)) return { label: 'Bekijken', kind: 'open' };
     if (suggestion.target.kind === 'cost-pattern' || suggestion.target.kind === 'container-fee') return { label: 'Boeken', kind: 'book' };
     return suggestion.exact ? { label: 'Koppelen', kind: 'link' } : { label: 'Bekijken', kind: 'open' };
   }
   runAction(row: BankStatementLine): void {
     const suggestion = this.suggestionOf(row), action = this.actionOf(row);
-    if (!suggestion || !action) { this.openLine(row); return; }
+    if (!suggestion || !action || action.kind === 'open') { this.openLine(row); return; }
     if (suggestion.target.kind === 'cost-pattern') { this.state.bookPattern(row, suggestion.target.costId); return; }
     if (suggestion.target.kind === 'container-fee') { void this.state.bookContainerFee(row, suggestion.target.orderId); return; }
-    if (action.kind === 'open' || !isLinkTarget(suggestion.target)) { this.openLine(row); return; }
+    if (!isLinkTarget(suggestion.target)) { this.openLine(row); return; }
     void this.state.linkLine(row, suggestion.target);
   }
   /** What the Koppeling cell says: the booking, the linked target, the suggestion with its reasons, or that nothing was found. */
@@ -1399,7 +1442,7 @@ export class BankMovementPanel {
   phoneSub(row: BankStatementLine): string {
     const k = this.koppeling(row);
     const target = k && !k.find ? [k.text, k.sub].filter(Boolean).join(' · ') : this.textOf(row).sub || (this.phoneMail(row) ? '' : 'nog geen match');
-    return [target, row.allocationDifferenceEur ? this.verschil(row).toLowerCase() : '', this.state.officialBankLine(row) ? '' : 'Historische registratie'].filter(Boolean).join(' · ');
+    return [target, partlyLinked(row) ? this.openText(row) : row.allocationDifferenceEur ? this.verschil(row).toLowerCase() : '', this.state.officialBankLine(row) ? '' : 'Historische registratie'].filter(Boolean).join(' · ');
   }
   phoneTone(row: BankStatementLine): string {
     const tone = this.statusTone(row);
@@ -1493,10 +1536,10 @@ export class BankMovementPanel {
     }
     const row = shown && ['split', 'book-as', 'unlink', 'open-linked', 'link'].includes(command) ? shown : focused;
     if (!row) return false;
-    if (command === 'split' && !this.allocated(row) && row.amountEur < 0) { this.splitFromList(row); return true; }
+    if (command === 'split' && (!this.allocated(row) || partlyLinked(row)) && row.amountEur < 0) { this.splitFromList(row); return true; }
     if (command === 'open' || command === 'split') { this.openLine(row); return true; }
-    if (command === 'link') { if (this.allocated(row)) this.openLine(row); else this.runAction(row); return true; }
-    if (command === 'book-as' && !this.allocated(row)) { this.state.bookAsLine.set(row); return true; }
+    if (command === 'link') { if (settledLine(row)) this.openLine(row); else this.runAction(row); return true; }
+    if (command === 'book-as' && (!this.allocated(row) || partlyLinked(row))) { this.state.bookAsLine.set(row); return true; }
     if (command === 'unlink' && this.allocated(row)) { if (row.classification) void this.state.unclassifyLine(row); else this.state.unlinkLine(row); return true; }
     if (command === 'open-linked' && (this.allocated(row) || this.linkedDocuments(row).length)) { void this.openLinked(row); return true; }
     if (command === 'delete' && this.canRemove(row)) { this.remove(row); return true; }
@@ -1570,7 +1613,15 @@ export class BankMovementPanel {
         await this.state.refreshBank();
       }));
   }
-  private async run(work: () => Promise<unknown>): Promise<void> { if (this.busy()) return; this.busy.set(true); this.error.set(''); try { await work(); } catch (failure) { this.error.set(messageOf(failure, 'Bankbewerking mislukt')); } finally { this.busy.set(false); } }
+  private async run(work: () => Promise<unknown>): Promise<void> {
+    if (this.busy()) return; this.busy.set(true); this.error.set('');
+    try { await work(); } catch (failure) {
+      const message = messageOf(failure, 'Bankbewerking mislukt');
+      this.error.set(message);
+      // Changed meanwhile: the toast keeps the server's sentence while the screen reads the new open amount.
+      if (message.includes('intussen gewijzigd')) { this.ui.toast(message, 'err'); this.state.refreshIfChanged(message); }
+    } finally { this.busy.set(false); }
+  }
 }
 
 /** 'Inkoop · {naam}', or for a line that paid several payees of the container 'Goederen + zeevracht + inspectie · {naam}'. */

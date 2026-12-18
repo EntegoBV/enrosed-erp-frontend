@@ -18,11 +18,12 @@ import { AttentionItem, AttentionKind, costLateDays } from './finance-attention'
 import { dayMonth, syncMoment } from './finance-format';
 import { expenseOf, quarterOf } from './finance-metrics';
 import { periodRange } from './finance-sections';
-import { FinanceState } from './finance-state';
+import { FinanceState, formatEuro } from './finance-state';
 import { KaslijnCard } from './kaslijn-card';
 import { MailInvoiceState } from './mail-invoice-state';
 import { OdooSyncState } from './odoo-sync-state';
 import { VooruitblikEquation } from './vooruitblik-equation';
+import { openOfLine, partlyLinked, settledLine } from '../../shared/bank-open';
 
 const ATTENTION_ROWS = 7;
 const PHONE_ATTENTION_ROWS = 3;
@@ -285,7 +286,7 @@ const signed = (value: number): string => (Math.round(value * 100) === 0 ? euro.
                 <button class="fin-txrow__open" type="button" (click)="state.openLine(line.id)" [attr.aria-label]="lineTitle(line) + ', ' + (c.suggested ? 'suggestie' : 'te koppelen') + ': openen'">
                   <span class="fin-txrow__title">{{ lineTitle(line) }}</span>
                   <span class="fin-txrow__amount" [class.wk-amount--in]="line.amountEur > 0">{{ line.amountEur > 0 ? '+' : '−' }} {{ abs(line.amountEur) | eur }}</span>
-                  <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + (c.suggested ? 'is-sug' : 'is-open')">{{ c.suggested ? 'Suggestie' : 'Te koppelen' }}</b> · @if (!c.suggested && mail?.lineMatch(line)) {<b class="fin-cockpit__mail">Factuur in je mail</b>} @else { <span>{{ c.target }}</span> }</span>
+                  <span class="fin-txrow__sub"><b [class]="'fin-txrow__st ' + (c.suggested ? 'is-sug' : 'is-open')">{{ c.suggested ? 'Suggestie' : 'Te koppelen' }}</b> · @if (partly(line)) {<span class="fin-tx__open">{{ openText(line) }}</span> · }@if (!c.suggested && mail?.lineMatch(line)) {<b class="fin-cockpit__mail">Factuur in je mail</b>} @else { <span>{{ c.target }}</span> }</span>
                 </button>
                 @if (c.label !== 'Bekijk') {
                   <button class="ios-capsule ios-capsule--sm ios-capsule--accent" type="button" [disabled]="state.linking() !== null" (click)="runCapsule(line)">{{ c.label }}</button>
@@ -465,7 +466,7 @@ export class BankCockpit {
 
   /* the transactions beside the rail */
   readonly activeLines = computed(() => this.state.bankStatements().filter((line) => this.state.officialBankLine(line) && !this.state.archivedBankLine(line)));
-  readonly unlinkedCount = computed(() => this.activeLines().filter((line) => !line.allocated && line.salesPaymentId == null).length);
+  readonly unlinkedCount = computed(() => this.activeLines().filter((line) => !settledLine(line)).length);
   readonly exactCount = computed(() => this.activeLines().filter((line) => this.state.suggestions().get(line.id)?.exact).length);
   /** The compact list's filter; "Te koppelen" carries its warn dot only (its count is on the sidebar and the status bar), so the head stays one line. */
   readonly streamOptions = computed<SegmentOption[]>(() => [{ id: '', label: 'Alles' }, { id: 'in', label: 'In', ariaLabel: 'Inkomend' }, { id: 'out', label: 'Uit', ariaLabel: 'Uitgaand' },
@@ -481,8 +482,11 @@ export class BankCockpit {
     panel.linkFilter.set(value === 'unlinked' ? 'UNLINKED_IN' : 'ALL');
     panel.directionFilter.set(value === 'in' ? 'INCOMING' : value === 'out' ? 'OUTGOING' : 'ALL');
   }
+  /** A partly linked line: "€ 75,50 te koppelen" beside its whole amount (2026-12-17). */
+  partly(line: BankStatementLine): boolean { return partlyLinked(line); }
+  openText(line: BankStatementLine): string { return `${formatEuro(Math.abs(openOfLine(line)))} te koppelen`; }
   /** Phone "Te koppelen": the four newest lines still to link. */
-  readonly toLink = computed(() => this.activeLines().filter((line) => !line.allocated && line.salesPaymentId == null)
+  readonly toLink = computed(() => this.activeLines().filter((line) => !settledLine(line))
     .sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt) || b.id - a.id).slice(0, 4));
   /** The phone capsule of a line: Koppel (a match that changes nothing but the date), Bekijk, Boek (a cost pattern); Bekijk without a match. */
   capsule(line: BankStatementLine): { label: 'Koppel' | 'Bekijk' | 'Boek'; suggested: boolean; target: string } {

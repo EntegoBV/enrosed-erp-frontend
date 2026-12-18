@@ -43,17 +43,18 @@ export function unlinkRowEffect(row: BankUnlinkRow): string {
   }
 }
 
-/** The question's rich text: the transaction, one bullet per thing it carries, where the transaction goes. */
-export function unlinkMessage(plan: BankUnlinkPlan): string {
+/** The question's rich text: the transaction, one bullet per thing it carries, where the transaction goes. `part`: one part only (2026-12-17), the others stay on it. */
+export function unlinkMessage(plan: BankUnlinkPlan, part = false): string {
   const head = `${escapeHtml(plan.counterparty?.trim() || 'Banktransactie')} · ${dayText(plan.day)} · ${eur(plan.amountEur)}`;
   const rows = plan.rows.map((row) => `• <b>${escapeHtml(unlinkRowTitle(row))}</b>: ${escapeHtml(unlinkRowEffect(row))}.`);
   const keep = plan.partsKeepable ? '<br><br><small>Bedrag houden: het deel blijft op de betaling, nog niet op de bank.</small>' : '';
-  return `<b>${head}</b><br><br>${rows.join('<br>')}<br><br>De transactie staat daarna weer bij Te koppelen.${keep}`;
+  const after = part ? 'Wat verder op de transactie staat, blijft gekoppeld. Dit bedrag staat daarna weer bij Te koppelen.' : 'De transactie staat daarna weer bij Te koppelen.';
+  return `<b>${head}</b><br><br>${rows.join('<br>')}<br><br>${after}${keep}`;
 }
 
 /** The toast once it is done: 'Transactie losgemaakt · betaling nu € 6.000,00 · transactiekosten verwijderd'. */
-export function unlinkDoneText(plan: BankUnlinkPlan): string {
-  const parts = ['Transactie losgemaakt'];
+export function unlinkDoneText(plan: BankUnlinkPlan, part = false): string {
+  const parts = [part ? 'Deel losgemaakt' : 'Transactie losgemaakt'];
   const removed = plan.rows.find((row) => row.kind === 'PURCHASE' && row.action === 'REMOVED');
   if (removed) parts.push(`betaling nu ${eur(removed.paymentAfterEur)}`);
   if (plan.rows.some((row) => row.action === 'MERGED')) parts.push('deel terug bij de open betaling');
@@ -78,32 +79,33 @@ export class BankUnlink {
    * old unlink, or null (cancelled, or refused with a toast). `busy` is on
    * while the server works.
    */
-  async run(line: Pick<BankStatementLine, 'id' | 'amountEur'>, busy?: (on: boolean) => void): Promise<BankUnlinkPlan | 'legacy' | null> {
+  async run(line: Pick<BankStatementLine, 'id' | 'amountEur'>, busy?: (on: boolean) => void, only: string | null = null): Promise<BankUnlinkPlan | 'legacy' | null> {
     let plan: BankUnlinkPlan;
     busy?.(true);
     try {
-      plan = await this.api.unlinkPlan(line.id);
+      // `only` (c<cost payment id>, k<cost id>, p<purchase payment id>): that one part comes off, what else hangs on the transaction stays.
+      plan = await this.api.unlinkPlan(line.id, false, only);
     } catch (failure: unknown) {
-      if (planMissing(failure)) return this.legacy(line, busy);
+      if (planMissing(failure) && !only) return this.legacy(line, busy);
       this.ui.toast(messageOf(failure, 'Losmaken mislukt'), 'err');
       return null;
     } finally {
       busy?.(false);
     }
     return new Promise((resolve) => {
-      this.ui.confirm({ title: 'Transactie losmaken', message: unlinkMessage(plan), confirmLabel: 'Losmaken', danger: true,
+      this.ui.confirm({ title: only ? 'Deel losmaken' : 'Transactie losmaken', message: unlinkMessage(plan, !!only), confirmLabel: 'Losmaken', danger: true,
         secondaryLabel: plan.partsKeepable ? 'Bedrag houden' : undefined },
-      () => void this.execute(line.id, false, plan, busy).then(resolve),
-      () => void this.execute(line.id, true, plan, busy).then(resolve),
+      () => void this.execute(line.id, false, plan, busy, only).then(resolve),
+      () => void this.execute(line.id, true, plan, busy, only).then(resolve),
       () => resolve(null));
     });
   }
 
-  private async execute(id: number, keepParts: boolean, plan: BankUnlinkPlan, busy?: (on: boolean) => void): Promise<BankUnlinkPlan | null> {
+  private async execute(id: number, keepParts: boolean, plan: BankUnlinkPlan, busy?: (on: boolean) => void, only: string | null = null): Promise<BankUnlinkPlan | null> {
     busy?.(true);
     try {
-      const done = await this.api.unlinkLine(id, keepParts, plan.expected);
-      this.ui.toast(unlinkDoneText(done), 'ok');
+      const done = await this.api.unlinkLine(id, keepParts, plan.expected, only);
+      this.ui.toast(unlinkDoneText(done, !!only), 'ok');
       return done;
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Losmaken mislukt'), 'err');

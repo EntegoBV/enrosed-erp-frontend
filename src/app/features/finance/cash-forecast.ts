@@ -63,7 +63,10 @@ export interface ForecastMovement { key: string /* 'bank:<id>' | 'payment:<id>' 
 export type BankLineKind = 'CONTAINERS' | 'CUSTOMERS' | 'VAT' | 'COSTS' | 'OTHER' | 'INTERNAL';
 export interface ForecastBankLine {
   id: number; account: string; day: Iso; amountEur: number; counterparty: string; reference: string;
+  /** Nothing left to link on it (bank-open.ts settledLine); a partly linked line is not. */
   allocated: boolean; official: boolean; classification: BankClassification | null; transferLineId: number | null;
+  /** The money it stands for that is not explained yet, signed (2026-12-17): all of an unlinked line, the rest of a partly linked one, else 0. Missing = amountEur when not allocated. */
+  openEur?: number;
   parts: { kind: BankLineKind; amountEur: number }[];   // sums to amountEur (§2.4)
   /** The account's label, for the "Lijkt al betaald" texts; missing = the key. */
   accountLabel?: string;
@@ -501,7 +504,7 @@ function eligible(item: ForecastItem, line: ForecastBankLine, today: Iso): boole
   if (item.layer !== 'BASE' || line.allocated || line.classification != null) return false;
   if (line.day < addDays(today, -LIKELY_PAID_WINDOW_DAYS)) return false;
   const amount = toCents(item.amountEur);
-  const lineAmount = toCents(line.amountEur);
+  const lineAmount = toCents(line.openEur ?? line.amountEur);
   if (Math.abs(lineAmount - amount) > 2) return false;
   if (item.kind === 'VAT') {
     const end = quarterEndOf(item.source);

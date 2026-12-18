@@ -32,7 +32,7 @@ import { canonicalBankAccount, reconciledBank } from './bank-reconciliation';
 import { bankTextOf, invoiceNumberIn, isCutName } from './bank-text';
 import { bankAllocationTargets } from './bank-allocation-targets';
 import { changePreview } from './bank-change-preview';
-import type { KeepAs, LinkTarget } from './bank-change-preview';
+import type { KeepAs, LinkTarget, Surplus } from './bank-change-preview';
 import { runLink, undoLink } from './bank-link-actions';
 import { BankUnlink } from './bank-unlink';
 import type { LinkOutcome } from './bank-link-actions';
@@ -43,6 +43,7 @@ import type { BankAiAnswer } from '../../core/api/bank-ai-api';
 import { addDismissed, readDismissed } from './cash-dismissed';
 import { NO_DEFAULTS, buildCashForecast, containerDueDates, dayEndBalances, runningBalances } from './cash-forecast';
 import { cashForecastInput, vooruitblikOf } from './cash-forecast-input';
+import { isRest, openOfLine, openPart, openSeenEur, partlyLinked, settledLine } from '../../shared/bank-open';
 import { bankAmountsMatch, bankTransactionDay } from '../../shared/bank-transaction-options';
 import { bankMarker, lineMarkers, matchOutgoings, unbankedOutgoings, unbankedSinceDay } from './bank-markers';
 import type { MarkerKind, OutgoingRow } from './bank-markers';
@@ -118,6 +119,8 @@ export function unanswered(failure: unknown): boolean {
 export const formatEuro = (value: number): string => formatEur(value);
 /** A phase-2 control on a server without the 2026-10-16 round (cashRound false), as the Inkoop sheet words it. */
 export const SERVER_PENDING = 'Kan zodra de server bijgewerkt is.';
+/** POST …/cost-payments takes at most 20 costs (the server's limit). */
+export const MAX_COSTS_ON_LINE = 'Koppel maximaal 20 kosten tegelijk aan één transactie.';
 const shortDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** What the inspector (desk) or the detail sheet (phone) shows; a bank line ('line') has its own address (line=). */
@@ -286,6 +289,10 @@ export class FinanceState {
   readonly bankAccountEditor = signal<BankAccount | null>(null);
   readonly bankAccounts = signal<BankAccount[]>([]);
   readonly bankStatements = signal<BankStatementLine[]>([]);
+  /** The transactions as linking sees them (2026-12-17): a partly linked one stands for its open rest, free. What shows a transaction itself keeps bankStatements. */
+  readonly linkLines = computed(() => this.bankStatements().map(openPart));
+  /** This transaction as it stands now, to link: fresh from the list, and its open rest when it carries something already. */
+  lineToLink(line: BankStatementLine): BankStatementLine { return openPart(this.bankStatements().find((row) => row.id === line.id) ?? line); }
   readonly salesOrders = signal<SalesOrderView[]>([]);
   readonly customers = signal<Customer[]>([]);
   readonly payments = signal<PurchasePaymentRow[]>([]);
@@ -407,6 +414,18 @@ export class FinanceState {
     }
   }
 
+  /**
+   * Reads these sources until this read is the one applied: a screen that reacts to the new transaction (its open rest
+   * reloads the documents) may start a read meanwhile and win. What follows reads the lists as the server has them now.
+   */
+  async reloadNow(sources: readonly FinanceSource[]): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const tickets = sources.map((source) => this.requests[source] + 1);
+      await this.reload(sources);
+      if (sources.every((source, index) => this.requests[source] === tickets[index])) return;
+    }
+  }
+
   /** After a bank action: the lines, the receipts, the invoices they touch and the readings. */
   refreshBank(): Promise<void> {
     return this.reload(['statements', 'incoming', 'orders', 'balances', 'bankAccounts']);
@@ -514,7 +533,7 @@ export class FinanceState {
   /** Definitions whose next occurrence is today or earlier. */
   readonly dueNow = computed(() => this.recurring().filter((definition) => definition.active && !!definition.nextDate && definition.nextDate <= this.today()));
   /** Bank lines without a saved invoice, cost or purchase payment allocation. */
-  readonly unlinkedIncomingCount = computed(() => this.bankStatements().filter((line) => this.officialBankLine(line) && !this.archivedBankLine(line) && !line.allocated && line.salesPaymentId === null).length);
+  readonly unlinkedIncomingCount = computed(() => this.bankStatements().filter((line) => this.officialBankLine(line) && !this.archivedBankLine(line) && !settledLine(line)).length);
 
   /**
    * The work a segment holds that its section's badge counts (Vaste kosten
@@ -665,13 +684,22 @@ export class FinanceState {
   /** Incoming Peppol/Odoo bills not booked yet, and Claude's stored answers by line: BankMatchState keeps them (2026-12-08). */
   readonly odooBills = signal<OdooBill[]>([]);
   readonly aiPicks = signal<ReadonlyMap<number, BankAiAnswer>>(new Map());
-  /** What the suggestions are built from (§3.8): the unlinked official lines of the active accounts and their candidates. */
+  /**
+   * Every cost with something open, for the sets of several costs on one transaction (2026-12-17). A cost with nothing open whose only
+   * payment has no transaction (a set that was taken off) counts with that payment: POST …/cost-payments links it again.
+   */
+  private readonly openCostRows = computed(() => this.costs().filter((cost) => cost.id != null && !cost.ticaSettlementId)
+    .map((cost) => {
+      const open = openOf(cost), payments = cost.payments ?? [];
+      return { cost, openEur: open !== 0 ? open : payments.length === 1 && payments[0].bankStatementLineId == null ? payments[0].amountEur : 0 };
+    }).filter((row) => row.openEur !== 0));
+  /** What the suggestions are built from (§3.8): the unlinked official lines of the active accounts and their candidates; a partly linked one as its open rest. */
   readonly suggestionInput = computed<SuggestionInput>(() => {
-    const lines = this.bankStatements().filter((line) => this.officialBankLine(line) && !this.archivedBankLine(line));
+    const lines = this.linkLines().filter((line) => this.officialBankLine(line) && !this.archivedBankLine(line));
     const containers = this.containerPayables();
     const supplierNames = new Map(this.suppliers().filter((row) => row.id != null).map((row) => [row.id!, row.name]));
     return {
-      lines, costs: this.costs(), sales: this.salesOrders(), containers, purchasePayments: this.payments(), odooBills: this.odooBills(), ai: this.aiPicks(),
+      lines, costs: this.costs(), sales: this.salesOrders(), containers, purchasePayments: this.payments(), odooBills: this.odooBills(), ai: this.aiPicks(), openCosts: this.openCostRows(),
       customerName: (id) => this.customerNames().get(id ?? -1) ?? '', costPaymentsLinkedLines: this.costPaymentLines(),
       accountLabel: (key) => this.accountLabel(key), categoryLabel, lineDay: (line) => this.lineDay(line), today: this.today(),
       accountKey: (key) => this.canonicalAccount(key),
@@ -1327,8 +1355,8 @@ export class FinanceState {
   readonly costDueError = signal('');
   /** The existing bank row that opened a new manual cost; never create a second bank movement for it. */
   readonly costBankTransaction = signal<BankStatementLine | null>(null);
-  /** A lost response must resend the exact original operation, including after closing and reopening its form. */
-  readonly costBankCreatePending = signal<{ requestId: string; line: BankStatementLine; cost: CompanyCost; files: readonly File[] } | null>(null);
+  /** A lost response must resend the exact original operation, including after closing and reopening its form; `part` too (2026-12-17). */
+  readonly costBankCreatePending = signal<{ requestId: string; line: BankStatementLine; cost: CompanyCost; files: readonly File[]; part: boolean } | null>(null);
   readonly costBankCreateConflict = signal('');
   /** A save without an answer may be booked after all: until the costs and the containers were read again, every new booking asks them first. */
   readonly saveUnsure = signal(false);
@@ -1378,7 +1406,8 @@ export class FinanceState {
   bookPattern(line: BankStatementLine, costId: number): void {
     const cost = this.costs().find((item) => item.id === costId);
     if (!cost) { this.openCostFromBank(line); return; }
-    const gross = Math.abs(line.amountEur), vat = cost.vatPct ?? 0;
+    // A partly linked transaction books its open rest (2026-12-17).
+    const gross = Math.abs(this.lineToLink(line).amountEur), vat = cost.vatPct ?? 0;
     this.openCostFromBank(line, { category: cost.category, description: cost.description, party: cost.party || line.counterparty || null,
       vatPct: cost.vatPct, vatRegime: cost.vatRegime, vatRegimeConfirmed: !!cost.vatRegime, supplierCountry: cost.supplierCountry, costKind: cost.costKind,
       expenseType: cost.expenseType, vatDeductiblePct: cost.vatDeductiblePct, taxDeductiblePct: cost.taxDeductiblePct, salesChannel: cost.salesChannel,
@@ -1394,7 +1423,8 @@ export class FinanceState {
    */
   openCostFromBank(line: BankStatementLine, prefill: Partial<CompanyCost> = {}, files: readonly File[] = [], options: { statement?: boolean } = {}): void {
     if (this.saving()) return;
-    const current = this.bankStatements().find(row => row.id === line.id) ?? line;
+    /* A transaction that carries a part already opens on what is still open on it (2026-12-17). */
+    const current = this.lineToLink(line);
     const registration = this.costBankCreatePending();
     if (registration) {
       if (registration.line.id !== line.id) {
@@ -1454,9 +1484,11 @@ export class FinanceState {
    * without one gets a toast that offers the movement form ('Op de bank
    * noteren'). Since 2026-10-16 the form notes no bank line by itself.
    */
-  async saveCost(draft: CompanyCost, options: { bankTransaction?: BankStatementLine | null; /** What follows the toast; then no bank movement is offered. */ note?: string | null } = {}): Promise<CompanyCost | null> {
+  async saveCost(draft: CompanyCost, options: { bankTransaction?: BankStatementLine | null; /** What follows the toast; then no bank movement is offered. */ note?: string | null;
+    /** The cost is one part of the transaction, the rest stays to link (2026-12-17); the rest of a transaction always is. */ part?: boolean;
+    /** The toast's button instead of 'Op de bank noteren' ("Rest van deze factuur boeken"). */ action?: { label: string; run: () => void } } = {}): Promise<CompanyCost | null> {
     if (this.saving()) return null;
-    if (!draft.id && options.bankTransaction) return this.createCostFromBank(draft, options.bankTransaction);
+    if (!draft.id && options.bankTransaction) return this.createCostFromBank(draft, options.bankTransaction, options.part === true || isRest(options.bankTransaction), options.action);
     const pending = this.bankCostLinkPending();
     if (options.bankTransaction && pending) {
       const cost = this.costs().find(row => row.id === pending.costId);
@@ -1464,7 +1496,8 @@ export class FinanceState {
       this.ui.toast('De kost is al bewaard. Probeer de openstaande bankkoppeling opnieuw; maak geen nieuwe kost.', 'err');
       return null;
     }
-    if (options.bankTransaction && !bankAmountsMatch(-options.bankTransaction.amountEur, cashTotalOf(draft))) {
+    const part = !!options.bankTransaction && (options.part === true || isRest(options.bankTransaction));
+    if (options.bankTransaction && !part && !bankAmountsMatch(-options.bankTransaction.amountEur, cashTotalOf(draft))) {
       this.ui.toast('Het totaal inclusief btw mag maximaal € 0,02 afwijken van de gekozen banktransactie. Gebruik Betaling noteren voor een deelbetaling.', 'err'); return null;
     }
     this.saving.set(true);
@@ -1502,18 +1535,19 @@ export class FinanceState {
         this.bankCostLinkPending.set({ costId: saved.id, line: options.bankTransaction });
         this.bankCostLinkError.set('');
         try {
-          const line = await this.banking.addCostPayment(options.bankTransaction.id, saved.id);
+          const line = await this.banking.addCostPayment(options.bankTransaction.id, saved.id, false, part);
           this.bankStatements.update(rows => [line, ...rows.filter(row => row.id !== line.id)]);
           this.bankCostLinkPending.set(null);
           void this.refreshBank(); void this.refreshCosts();
-          this.ui.toast('Kost bewaard en banktransactie gekoppeld', 'ok');
+          const open = openOfLine(line);
+          this.ui.toast(open ? `Kost bewaard · nog ${formatEuro(Math.abs(open))} te koppelen` : 'Kost bewaard en banktransactie gekoppeld', 'ok');
       this.flash(line.id);
         } catch (failure) {
           this.bankCostLinkError.set(`Kost bewaard. De bankbetaling kon nog niet worden bevestigd: ${messageOf(failure, 'Probeer opnieuw.')} Opnieuw proberen maakt geen extra betaling.`);
           this.paySheet.set({ costs: [saved] });
         }
       } else {
-        this.ui.toast(options.note ? `${text}. ${options.note}` : text, 'ok', newlyPaid && !options.note ? { label: 'Op de bank noteren', run: () => this.openMovement(this.costMovement(saved)) } : undefined);
+        this.ui.toast(options.note ? `${text}. ${options.note}` : text, 'ok', options.action ?? (newlyPaid && !options.note ? { label: 'Op de bank noteren', run: () => this.openMovement(this.costMovement(saved)) } : undefined));
       }
       if (opening === this.costOpening()) { this.costDraft.set(null); this.costBankTransaction.set(null); }
       /* The server learned the name; the Aan wie list follows. */
@@ -1545,11 +1579,18 @@ export class FinanceState {
     } catch { return stored.name; }
   }
 
-  private async createCostFromBank(draft: CompanyCost, line: BankStatementLine): Promise<CompanyCost | null> {
-    if (line.amountEur >= 0 || !bankAmountsMatch(-line.amountEur, cashTotalOf(draft))) {
-      this.ui.toast('Kies een uitgaande banktransactie die maximaal € 0,02 van het factuurtotaal verschilt.', 'err'); return null;
-    }
+  /**
+   * `part` (2026-12-17): the cost is one part of the transaction, at most what is still open on it, and the rest stays to
+   * link. A waiting registration keeps its own flag: the retry is the same request.
+   */
+  private async createCostFromBank(draft: CompanyCost, line: BankStatementLine, part = false, action?: { label: string; run: () => void }): Promise<CompanyCost | null> {
     const pending = this.costBankCreatePending();
+    const asPart = pending ? pending.part : part;
+    const fits = asPart ? Math.round(cashTotalOf(draft) * 100) <= Math.round(-line.amountEur * 100) + 2 && cashTotalOf(draft) > 0 : bankAmountsMatch(-line.amountEur, cashTotalOf(draft));
+    if (line.amountEur >= 0 || !fits) {
+      this.ui.toast(asPart ? `De factuur is hoger dan wat op deze transactie nog te koppelen is (${formatEuro(-line.amountEur)}).`
+        : 'Kies een uitgaande banktransactie die maximaal € 0,02 van het factuurtotaal verschilt.', 'err'); return null;
+    }
     const cost: CompanyCost = { ...draft, id: null, paidOn: null, party: (pending ? draft.party : await this.mendedParty(draft.party)) || null,
       reference: draft.reference || null, notes: draft.notes || null,
       amountInclEur: Number.isFinite(draft.amountInclEur as number) && draft.amountInclEur !== 0 ? draft.amountInclEur : null };
@@ -1557,12 +1598,12 @@ export class FinanceState {
       this.ui.toast('De vorige registratie is nog niet bevestigd. Open dezelfde banktransactie opnieuw en bevestig de oorspronkelijke gegevens.', 'err'); return null;
     }
     const opening = this.costOpening(), copied = this.costCarriedDocuments();
-    const operation = pending ?? { requestId: crypto.randomUUID(), line, cost, files: [...this.costFiles()] };
+    const operation = pending ?? { requestId: crypto.randomUUID(), line, cost, files: [...this.costFiles()], part: asPart };
     this.costBankCreatePending.set(operation);
     this.costBankCreateConflict.set('');
     this.saving.set(true);
     try {
-      const result = await this.finance.createCostFromBank(line.id, { requestId: operation.requestId, cost: operation.cost });
+      const result = await this.finance.createCostFromBank(line.id, { requestId: operation.requestId, cost: operation.cost, ...(operation.part ? { part: true } : {}) });
       this.costs.update(rows => [result.cost, ...rows.filter(row => row.id !== result.cost.id)]);
       this.bankStatements.update(rows => [result.line, ...rows.filter(row => row.id !== result.line.id)]);
       this.costBankCreatePending.set(null);
@@ -1570,7 +1611,9 @@ export class FinanceState {
       if (opening === this.costOpening()) { this.costBankTransaction.set(null); this.costDraft.set(null); this.costCarriedDocuments.set([]); }
       this.duplicating = false;
       if (copied.length && result.cost.id) void this.linkCarried(result.cost.id, copied);
-      this.ui.toast('Kost bewaard en banktransactie gekoppeld', 'ok');
+      /* A part: what is still open on the transaction, to link next. */
+      const open = operation.part ? openOfLine(result.line) : 0;
+      this.ui.toast(open ? `Kost geboekt · nog ${formatEuro(Math.abs(open))} te koppelen` : 'Kost bewaard en banktransactie gekoppeld', 'ok', action);
       void this.refreshBank(); void this.refreshCosts();
       if (result.cost.party) void this.reload(['parties']);
       return result.cost;
@@ -1595,7 +1638,9 @@ export class FinanceState {
       const errors = this.sourceErrors(['statements', 'costs']);
       if (errors.length) { this.ui.toast(errors.join(' · '), 'err'); return; }
       const line = this.bankStatements().find(row => row.id === operation.line.id);
-      const cost = this.costs().find(row => row.bankStatementLineId === operation.line.id || row.payments?.some(payment => payment.bankStatementLineId === operation.line.id));
+      /* A transaction may carry several costs (2026-12-17): the one of this registration first. */
+      const onLine = this.costs().filter(row => row.bankStatementLineId === operation.line.id || row.payments?.some(payment => payment.bankStatementLineId === operation.line.id));
+      const cost = onLine.find(row => (row.reference ?? '') === (operation.cost.reference ?? '') && row.description === operation.cost.description) ?? onLine[0];
       this.costBankCreatePending.set(null); this.costBankCreateConflict.set('');
       this.costBankTransaction.set(null); this.costDraft.set(null);
       this.go({ view: 'bank', tab: 'movements', account: line?.account ?? operation.line.account, q: '', link: '', dir: '', period: 'all', from: '', to: '' });
@@ -1810,8 +1855,12 @@ export class FinanceState {
 
   async addPaymentFromBank(cost: CompanyCost, line: BankStatementLine, existingPayment: CostPayment | null = null): Promise<boolean> {
     if (!cost.id || this.saving() || Math.sign(cashTotalOf(cost)) !== -Math.sign(line.amountEur)) return false;
-    if (existingPayment && !bankAmountsMatch(existingPayment.amountEur, -line.amountEur)) {
-      this.bankCostLinkError.set('Het bedrag van de transactie mag maximaal € 0,02 afwijken van de bestaande betaling.'); return false;
+    /* A larger or partly linked transaction (2026-12-17): the payment goes on what is open on it, the rest stays to link (`part`). */
+    const open = Math.abs(Math.round(openOfLine(line) * 100));
+    const paying = Math.abs(Math.round((existingPayment ? existingPayment.amountEur : openOf(cost)) * 100));
+    const part = partlyLinked(line) || open > paying + 2;
+    if (existingPayment && paying > open + 2) {
+      this.bankCostLinkError.set('De betaling is hoger dan wat op deze transactie nog te koppelen is.'); return false;
     }
     const pending = this.bankCostLinkPending();
     if (pending && (pending.costId !== cost.id || pending.line.id !== line.id)) {
@@ -1822,12 +1871,12 @@ export class FinanceState {
       const paymentId = pending?.paymentId ?? existingPayment?.id;
       this.bankCostLinkPending.set({ costId: cost.id, ...(paymentId ? { paymentId } : {}), line });
       const linked = paymentId
-        ? await this.banking.linkPayments(line.id, { costPaymentId: paymentId })
-        : await this.banking.addCostPayment(line.id, cost.id);
+        ? await this.banking.linkPayments(line.id, { costPaymentId: paymentId, ...(part ? { part: true, expectedOpenEur: openSeenEur(line) } : {}) })
+        : await this.banking.addCostPayment(line.id, cost.id, false, part);
       this.bankStatements.update(rows => [linked, ...rows.filter(row => row.id !== linked.id)]);
       this.bankCostLinkPending.set(null);
       void this.refreshCosts(); void this.refreshBank();
-      this.ui.toast('Betaling bewaard en banktransactie gekoppeld', 'ok');
+      this.ui.toast(partlyLinked(linked) ? `Betaling gekoppeld · nog ${formatEuro(Math.abs(openOfLine(linked)))} te koppelen` : 'Betaling bewaard en banktransactie gekoppeld', 'ok');
       return true;
     } catch (failure) {
       this.bankCostLinkError.set(this.bankCostLinkPending()
@@ -1835,6 +1884,55 @@ export class FinanceState {
         : messageOf(failure, 'Betaling bewaren mislukt.'));
       return false;
     } finally { this.saving.set(false); }
+  }
+
+  /**
+   * Betaald zetten for a selection with one transaction (2026-12-17): every cost is paid what is open on it, on that transaction, in one
+   * call (cost-payments); a larger or partly linked transaction keeps its rest to link. "Ongedaan maken" takes these payments off it again.
+   */
+  async payCostsFromBank(costs: readonly CompanyCost[], line: BankStatementLine): Promise<boolean> {
+    const targets = costs.filter((cost) => !!cost.id && !cost.ticaSettlementId && openOf(cost) !== 0);
+    if (targets.length > 20) { this.ui.toast(MAX_COSTS_ON_LINE, 'err'); return false; }
+    if (!targets.length || this.busy() || this.saving()) return false;
+    const sum = Math.abs(targets.reduce((total, cost) => total + Math.round(openOf(cost) * 100), 0));
+    const part = partlyLinked(line) || Math.abs(Math.round(openOfLine(line) * 100)) > sum + 2;
+    const known = new Set(this.costs().flatMap((cost) => (cost.payments ?? []).map((payment) => payment.id)));
+    const onLine = new Set(this.costs().flatMap((cost) => (cost.payments ?? []).filter((payment) => payment.bankStatementLineId === line.id).map((payment) => payment.id)));
+    this.saving.set(true);
+    try {
+      const linked = await this.banking.addCostPayments(line.id, targets.map((cost) => cost.id!), part);
+      this.bankStatements.update((rows) => [linked, ...rows.filter((row) => row.id !== linked.id)]);
+      await Promise.all([this.reloadNow(['costs', 'recurring']), this.refreshBank()]);
+      const ids = targets.map((cost) => cost.id!);
+      // A payment without a transaction that the set took along (a credit note taken off, 2026-12-17) only comes off again; new ones are deleted too.
+      const made = this.costs().filter((cost) => ids.includes(cost.id!)).flatMap((cost) => (cost.payments ?? [])
+        .filter((payment) => payment.bankStatementLineId === line.id && payment.id != null && !onLine.has(payment.id)).map((payment) => ({ costId: cost.id!, id: payment.id!, made: !known.has(payment.id) })));
+      const rest = partlyLinked(linked) ? ` · nog ${formatEuro(Math.abs(openOfLine(linked)))} te koppelen` : '';
+      const text = `${targets.length} kosten betaald met één transactie${rest}`;
+      if (made.length) this.ui.toast(text, 'ok', { label: 'Ongedaan maken', run: () => void this.undoCostsFromBank(line, made) });
+      else this.ui.toast(text, 'ok');
+      return true;
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Koppelen mislukt'), 'err');
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async undoCostsFromBank(line: BankStatementLine, made: readonly { costId: number; id: number; made: boolean }[]): Promise<void> {
+    if (this.busy() || this.saving() || !made.length) return;
+    this.saving.set(true);
+    try {
+      await this.banking.unlinkPayments(line.id, made.map((payment) => `c${payment.id}`));
+      for (const payment of made) if (payment.made) this.replaceCost(await this.finance.deleteCostPayment(payment.costId, payment.id));
+      await Promise.all([this.refreshCosts(), this.refreshBank()]);
+      this.ui.toast('Betalingen teruggezet');
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Ongedaan maken mislukt'), 'err');
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   /** Takes one payment off a cost; a bank line it was on stays (the bank's truth), only the link goes. */
@@ -2536,7 +2634,7 @@ export class FinanceState {
     const range = this.rangeOf(location);
     const text = [line.reference, line.counterparty, line.account].join(' ').toLocaleLowerCase('nl-BE');
     return (location.dir === 'in' && line.amountEur < 0) || (location.dir === 'out' && line.amountEur > 0)
-      || (location.link === 'unlinked' && (line.allocated || !!line.salesPaymentId))
+      || (location.link === 'unlinked' && settledLine(line))
       || (!!location.account && this.canonicalAccount(location.account) !== this.canonicalAccount(line.account))
       || (!!location.q.trim() && !text.includes(location.q.trim().toLocaleLowerCase('nl-BE')))
       || (!!range.from && day < range.from) || (!!range.to && day > range.to);
@@ -2583,50 +2681,77 @@ export class FinanceState {
    * refreshed (and the containers when a purchase payment was touched), and
    * the notice as a toast with "Ongedaan maken". Returns the refusal, or ''.
    */
-  async linkLine(line: BankStatementLine, target: LinkTarget, options: { follow?: boolean; keepAs?: KeepAs; surplus?: 'ADJUST' | 'INSPECTION' | 'FEE';
+  async linkLine(whole: BankStatementLine, target: LinkTarget, options: { follow?: boolean; keepAs?: KeepAs; surplus?: Surplus;
     feeEur?: number | null; parts?: BankPurchasePaymentPart[]; toast?: boolean; confirmNew?: boolean } = {}): Promise<string> {
     if (this.linking() !== null) return 'Er loopt al een koppeling.';
+    /* What is still open on it (2026-12-17): a partly linked transaction links its rest, and the undo takes off only this link's own parts. */
+    const line = this.lineToLink(whole);
+    const shared = isRest(line);
     /* An existing cost payment or receipt follows the bank only on a server that knows followBank; the preview and toast say what really happens. */
     const follow = (options.follow ?? true) && (target.kind === 'purchase-existing' || this.cashRound());
     const choice = { follow, keepAs: options.keepAs ?? 'TRANSACTIEKOSTEN' as KeepAs, surplus: options.surplus ?? 'ADJUST', feeEur: options.feeEur ?? null,
       cashRound: this.cashRound(), confirmNew: options.confirmNew === true };
-    const preview = changePreview(target, { amountEur: line.amountEur, day: this.lineDay(line), accountLabel: this.accountLabel(line.account) }, choice.follow, choice.keepAs,
-      choice.surplus, choice.feeEur);
     const parts = options.parts ?? (target.kind === 'term-new' ? [this.termPart(line, target)] : []);
+    // A term typed lower than the transaction (Details): the toast says what stays to link, as the preview did.
+    const termEur = target.kind === 'term-new' && parts.length && parts.every((part) => (part.currency ?? 'EUR') === 'EUR')
+      ? parts.reduce((sum, part) => sum + Math.round(Math.abs(part.amount) * 100), 0) / 100 : null;
+    const preview = changePreview(target, { amountEur: line.amountEur, day: this.lineDay(line), accountLabel: this.accountLabel(line.account) }, choice.follow, choice.keepAs,
+      choice.surplus, choice.feeEur, null, termEur);
     /* "Ongedaan maken" removes only the Transactiekosten this link made, never one that was there already. */
     const known = new Set(this.payments().map((row) => row.id));
+    const knownCost = new Set(this.costs().flatMap((cost) => (cost.payments ?? []).map((payment) => payment.id)));
+    const costOnLine = new Set(this.costs().flatMap((cost) => (cost.payments ?? []).filter((payment) => payment.bankStatementLineId === line.id).map((payment) => payment.id)));
     this.linking.set(line.id);
     try {
       const outcome = await runLink({ banking: this.banking, sourcing: this.sourcing, finance: this.finance }, line, target, choice, parts);
       this.bankStatements.update((rows) => rows.map((row) => outcome.lines.find((saved) => saved.id === row.id) ?? row));
       const purchase = target.kind === 'term-new' || target.kind === 'purchase-existing';
-      await Promise.all([this.refreshBank(), this.reload(['costs', 'payments', ...(purchase ? ['containers' as const] : [])])]);
+      // The undo is built from these lists: they must be the ones read after the link.
+      await Promise.all([this.refreshBank(), this.reloadNow(['costs', 'payments', ...(purchase ? ['containers' as const] : [])])]);
       this.flash(line.id);
       if (options.toast !== false) {
         // Amount or day followed the bank, also a payment kept with its difference as Transactiekosten (bank-part moves its day).
         const followed = preview.rows.some((row) => (row.label === 'Bedrag' || row.label === 'Betaald op' || row.label === 'Ontvangen op') && row.changed)
-          && !['sales-new', 'cost-new', 'term-new'].includes(target.kind);
+          && !['sales-new', 'cost-new', 'costs-new', 'term-new'].includes(target.kind);
         const notice = outcome.serverNotice ? `Gekoppeld aan ${target.title}. ${outcome.serverNotice}` : preview.notice;
-        this.ui.toast(notice, 'ok', { label: 'Ongedaan maken', run: () => void this.undoLinkLine(line, target, outcome, followed, known) });
+        // Money out: the undo takes off exactly what this click put on the transaction, also when it was free (another part may follow).
+        const own = target.kind === 'sales-new' || target.kind === 'sales-existing' ? null : this.ownParts(line.id, target, outcome, known, knownCost, costOnLine);
+        if (own && !own.only.length) this.ui.toast(`${target.title} staat al op deze transactie.`);
+        else this.ui.toast(notice, 'ok', { label: 'Ongedaan maken', run: () => void this.undoLinkLine(line, target, outcome, followed, known, own) });
       }
       return '';
     } catch (failure: unknown) {
       const message = messageOf(failure, 'Koppelen mislukt');
       if (options.toast !== false) this.ui.toast(message, 'err');
+      this.refreshIfChanged(message);
       return message;
     } finally {
       this.linking.set(null);
     }
   }
 
+  /**
+   * The server refused because the transaction changed since the screen was read ("intussen gewijzigd": a part linked in
+   * another tab or on the phone): the bank is read again so the screen shows the new open amount. Returns the message.
+   */
+  refreshIfChanged(message: string): string {
+    if (message.includes('intussen gewijzigd')) void this.refreshBank();
+    return message;
+  }
+
   /** "Ongedaan maken" after a link: unlinks, removes what the link created; never restores old amounts (the toast says so). */
-  private async undoLinkLine(line: BankStatementLine, target: LinkTarget, outcome: LinkOutcome, followed: boolean, known: ReadonlySet<number>): Promise<void> {
+  private async undoLinkLine(line: BankStatementLine, target: LinkTarget, outcome: LinkOutcome, followed: boolean, known: ReadonlySet<number>,
+    own: { only: string[]; costPayments: { costId: number; id: number }[] } | null = null): Promise<void> {
     if (this.linking() !== null) { this.ui.toast('Even wachten: er loopt nog een actie.'); return; }
-    const costPaymentId = target.kind === 'cost-new'
-      ? this.costs().find((cost) => cost.id === target.costId)?.payments?.find((payment) => payment.bankStatementLineId === line.id)?.id ?? null : null;
+    // Money out without own parts is never undone: an empty list would take everything off and delete an older payment.
+    if (target.kind !== 'sales-new' && target.kind !== 'sales-existing' && !own?.only.length) return;
+    // Only payments this click made are deleted (ownParts keeps the ones that were not there before).
+    const costPaymentId = target.kind === 'cost-new' ? own?.costPayments.find((payment) => payment.costId === target.costId)?.id ?? null : null;
+    const costPayments = target.kind === 'costs-new' ? own?.costPayments ?? [] : [];
     this.linking.set(line.id);
     try {
-      await undoLink({ banking: this.banking, sourcing: this.sourcing, finance: this.finance }, line, target, { costPaymentId, purchase: outcome.purchasePayments, known });
+      await undoLink({ banking: this.banking, sourcing: this.sourcing, finance: this.finance }, line, target,
+        { costPaymentId, costPayments, purchase: outcome.purchasePayments, known, only: own?.only ?? null });
       await Promise.all([this.refreshBank(), this.reload(['costs', 'payments', 'containers'])]);
       this.flash(line.id);
       const paid = target.kind === 'purchase-existing' ? this.payments().find((row) => row.id === target.paymentId)
@@ -2640,6 +2765,23 @@ export class FinanceState {
   }
 
   /**
+   * What one link put on a transaction (2026-12-17), read after the reload: the cost payments that were not there before (c<id>), the
+   * payment it linked and the ones it made (p<id>). "Ongedaan maken" takes off just these; a payment a container term answered with that
+   * existed before is not this click's.
+   */
+  private ownParts(lineId: number, target: LinkTarget, outcome: LinkOutcome, known: ReadonlySet<number>, knownCost: ReadonlySet<number | null | undefined>,
+    costOnLine: ReadonlySet<number | null | undefined>): { only: string[]; costPayments: { costId: number; id: number }[] } {
+    // A set takes a cost's payment without a transaction along (a credit note taken off): it is this click's to take off, not to delete.
+    const costPayments = this.costs().flatMap((cost) => (cost.payments ?? []).filter((payment) => payment.bankStatementLineId === lineId && payment.id != null
+      && (!knownCost.has(payment.id) || (target.kind === 'cost-existing' && payment.id === target.costPaymentId)
+        || (target.kind === 'costs-new' && target.costIds.includes(cost.id!) && !costOnLine.has(payment.id)))).map((payment) => ({ costId: cost.id!, id: payment.id! })));
+    const purchase = this.payments().filter((payment) => payment.bankStatementLineId === lineId
+      && (!known.has(payment.id) || (target.kind === 'purchase-existing' && (payment.id === target.paymentId || outcome.purchasePayments.some((row) => row.id === payment.id)))));
+    return { only: [...costPayments.map((payment) => `c${payment.id}`), ...purchase.map((payment) => `p${payment.id}`)],
+      costPayments: costPayments.filter((payment) => !knownCost.has(payment.id)) };
+  }
+
+  /**
    * "Verdelen over containers" (owner addition 2026-10-15): one transfer that
    * paid a term of several containers, every part on its own container, in
    * one atomic call. The toast's "Ongedaan maken" unlinks and removes them.
@@ -2650,15 +2792,18 @@ export class FinanceState {
     if (this.linking() !== null || !parts.length) return 'Er loopt al een koppeling.';
     this.linking.set(line.id);
     try {
-      const result = await this.banking.addPurchasePayment(line.id, parts[0].purchaseOrderId!, parts);
+      // The split of a partly linked transaction's rest (its open part, openPart) leaves what it carries already.
+      const shared = isRest(line);
+      const known = new Set(this.payments().map((row) => row.id));
+      const result = await this.banking.addPurchasePayment(line.id, parts[0].purchaseOrderId!, parts, shared, openSeenEur(line));
       this.bankStatements.update((rows) => rows.map((row) => (row.id === result.line.id ? result.line : row)));
       await Promise.all([this.refreshBank(), this.reload(['payments', 'containers'])]);
       // One container ('Splitsen'): its name, with its parts when there are several; else the containers.
       const text = numbers.length === 1 ? `Gekoppeld aan ${numbers[0]}${parts.length > 1 ? ` (${parts.length} delen)` : ''}.` : `Gekoppeld aan ${numbers.length} containers (${numbers.join(', ')}).`;
-      this.ui.toast(text, 'ok', { label: 'Ongedaan maken', run: () => void this.undoContainers(line, result.payments) });
+      this.containerToast(text, line, result.payments, known);
       return '';
     } catch (failure: unknown) {
-      return messageOf(failure, 'Koppelen mislukt');
+      return this.refreshIfChanged(messageOf(failure, 'Koppelen mislukt'));
     } finally {
       this.linking.set(null);
     }
@@ -2676,7 +2821,7 @@ export class FinanceState {
     if (this.linking() !== null || !parts.length) return 'Er loopt al een koppeling.';
     this.linking.set(line.id);
     try {
-      const result = await this.banking.sharePurchasePayment(line.id, parts);
+      const result = await this.banking.sharePurchasePayment(line.id, parts, isRest(line), openSeenEur(line));
       this.bankStatements.update((items) => items.map((row) => (row.id === result.line.id ? result.line : row)));
       await Promise.all([this.refreshBank(), this.reload(['payments', 'containers'])]);
       // One amount per container: the parts of one container ('Splitsen': goods + Transactiekosten) add up.
@@ -2687,7 +2832,7 @@ export class FinanceState {
     } catch (failure: unknown) {
       const response = failure as { status?: number; error?: { message?: unknown } | null } | null;
       const reason = typeof response?.error?.message === 'string' && response.error.message.trim();
-      return (response?.status === 404 || response?.status === 405) && !reason ? 'Verdelen over containers kan zodra de server bijgewerkt is.' : messageOf(failure, 'Koppelen mislukt');
+      return (response?.status === 404 || response?.status === 405) && !reason ? 'Verdelen over containers kan zodra de server bijgewerkt is.' : this.refreshIfChanged(messageOf(failure, 'Koppelen mislukt'));
     } finally {
       this.linking.set(null);
     }
@@ -2704,29 +2849,39 @@ export class FinanceState {
     if (this.linking() !== null) return 'Er loopt al een koppeling.';
     const view = this.purchaseViews().find((item) => item.order.id === orderId);
     const name = containerName({ id: orderId, number: view?.order.number, alias: view?.order.alias });
+    /* On a partly linked transaction the charge is its open rest (2026-12-17). */
+    const open = this.lineToLink(line), shared = isRest(open);
+    const known = new Set(this.payments().map((row) => row.id));
     this.linking.set(line.id);
     try {
-      const result = await this.banking.addPurchasePayment(line.id, orderId, [feePaymentPart(this.lineDay(line), Math.abs(line.amountEur))]);
+      const result = await this.banking.addPurchasePayment(line.id, orderId, [feePaymentPart(this.lineDay(line), Math.abs(open.amountEur))], shared, openSeenEur(open));
       this.bankStatements.update((rows) => [result.line, ...rows.filter((row) => row.id !== result.line.id)]);
       await this.refreshBank(); await this.reload(['costs', 'payments', 'containers']);
       this.flash(line.id);
-      this.ui.toast(`Transactiekosten ${formatEuro(Math.abs(line.amountEur))} bij ${name} (Bijkomende kosten)`, 'ok',
-        { label: 'Ongedaan maken', run: () => void this.undoContainers(line, result.payments) });
+      this.containerToast(`Transactiekosten ${formatEuro(Math.abs(open.amountEur))} bij ${name} (Bijkomende kosten)`, line, result.payments, known);
       return '';
     } catch (failure: unknown) {
       const message = messageOf(failure, 'Boeken mislukt');
       if (toastFailure) this.ui.toast(message, 'err');
-      return message;
+      return this.refreshIfChanged(message);
     } finally {
       this.linking.set(null);
     }
   }
 
+  /** The toast after new container payments; "Ongedaan maken" only for payments this click made (`known`: the ids from before). */
+  private containerToast(text: string, line: BankStatementLine, payments: readonly { id: number; orderId: number }[], known: ReadonlySet<number>): void {
+    const made = payments.filter((payment) => !known.has(payment.id));
+    if (!made.length) { this.ui.toast('Deze betaling staat al op de transactie.'); return; }
+    this.ui.toast(text, 'ok', { label: 'Ongedaan maken', run: () => void this.undoContainers(line, made) });
+  }
+
+  /** Takes off exactly these payments (never the whole transaction: another part may hang on it) and deletes them. */
   private async undoContainers(line: BankStatementLine, payments: readonly { id: number; orderId: number }[]): Promise<void> {
-    if (this.linking() !== null) return;
+    if (this.linking() !== null || !payments.length) return;
     this.linking.set(line.id);
     try {
-      await this.banking.unlinkPayments(line.id);
+      await this.banking.unlinkPayments(line.id, payments.map((payment) => `p${payment.id}`));
       for (const payment of payments) await this.sourcing.deletePayment(payment.orderId, payment.id);
       await Promise.all([this.refreshBank(), this.reload(['payments', 'containers'])]);
       this.ui.toast('Ontkoppeld.');
@@ -2743,9 +2898,10 @@ export class FinanceState {
    * a payment in parts goes back or leaves, Transactiekosten and a difference
    * cost go). `keepPayments` (Splitsing aanpassen, which links the same
    * payments again) and a receipt keep the old unlink: the payments stay; a
-   * receipt the link created goes.
+   * receipt the link created goes. `only` (Splitsing aanpassen): just those
+   * parts come off; a cost beside them stays on the transaction.
    */
-  unlinkLine(line: BankStatementLine, keepPayments = false): void {
+  unlinkLine(line: BankStatementLine, keepPayments = false, only: readonly string[] = []): void {
     if (this.linking() !== null) return;
     const receipt = line.salesPaymentId != null;
     if (!receipt && !keepPayments) { void this.unlinkWithPlan(line); return; }
@@ -2754,7 +2910,7 @@ export class FinanceState {
       confirmLabel: 'Koppeling losmaken', danger: true }, async () => {
       this.linking.set(line.id);
       try {
-        if (receipt) await this.banking.unallocate(line.id); else await this.banking.unlinkPayments(line.id);
+        if (receipt) await this.banking.unallocate(line.id); else await this.banking.unlinkPayments(line.id, only);
         await Promise.all([this.refreshBank(), this.reload(['costs', 'payments', 'containers'])]);
         this.flash(line.id);
         this.ui.toast('Koppeling losgemaakt');
@@ -2766,8 +2922,14 @@ export class FinanceState {
     });
   }
 
-  private async unlinkWithPlan(line: BankStatementLine): Promise<void> {
-    const done = await this.unlinks.run(line, (on) => this.linking.set(on ? line.id : null));
+  /** "Losmaken" of one part of a transaction that carries several, or is partly linked (2026-12-17): `key` is the part's c<id>, k<id> or p<id>; the others stay. */
+  unlinkPart(line: BankStatementLine, key: string): void {
+    if (this.linking() !== null || !/^[ckp]\d+$/.test(key)) return;
+    void this.unlinkWithPlan(line, key);
+  }
+
+  private async unlinkWithPlan(line: BankStatementLine, only: string | null = null): Promise<void> {
+    const done = await this.unlinks.run(line, (on) => this.linking.set(on ? line.id : null), only);
     if (!done) return;
     await Promise.all([this.refreshBank(), this.reload(['costs', 'payments', 'containers'])]);
     this.flash(line.id);

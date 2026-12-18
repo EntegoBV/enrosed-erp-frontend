@@ -1,6 +1,7 @@
 import type { BankAccount, BankStatementLine } from '../../core/api/banking-api';
 import type { BankBalance, IncomingPaymentRow } from '../../core/api/models';
 import { receiptInstant } from '../../shared/received-at';
+import { settledLine } from '../../shared/bank-open';
 
 export const bankAccountKey = (value: string | null | undefined): string => {
   const key = (value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -48,7 +49,7 @@ export function reconciledBank(balances: readonly BankBalance[], lines: readonly
       manualMovementsAllowed: source !== 'ODOO' && !metadata?.archived && metadata?.manualMovementsAllowed !== false,
       historicalManualLines: entered.length - official.length, checkedAt, reading: reading ?? null, movements, deltaEur,
       currentEur: reading && Number.isFinite(checkpoint) ? cents(reading.balanceEur + deltaEur) : null,
-      unlinkedBookings: manual.length, unallocatedLines: official.filter(row => !row.allocated && !row.salesPaymentId).length };
+      unlinkedBookings: manual.length, unallocatedLines: official.filter(row => !settledLine(row)).length };
   });
   const active = accounts.filter(row => !row.archived);
   return { accounts, totalEur: cents(active.reduce((sum, row) => sum + (row.currentEur ?? 0), 0)),

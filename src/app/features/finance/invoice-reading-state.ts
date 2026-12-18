@@ -1,4 +1,5 @@
 import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { settledLine } from '../../shared/bank-open';
 import { imageAsPdf, isConvertibleImage } from '../../shared/image-to-pdf';
 import type { BankStatementLine } from '../../core/api/banking-api';
 import { FinanceApi } from '../../core/api/finance-api';
@@ -40,6 +41,34 @@ export interface CostNoteEntry {
   proposal?: InvoiceProposal | null;
   /** A file the popup reads itself as soon as it is open (it opens at once, with the document in view). */
   readFile?: File | null;
+  /** The rest of an invoice whose import VAT is booked (2026-12-17): that first cost does not count as this one booked. */
+  rest?: InvoiceRest | null;
+}
+
+/**
+ * A customs invoice holds the import VAT and other charges, paid in one transfer (2026-12-17). After its VAT was booked
+ * the rest is offered: the same file, the same reading (no second AI call), the amount that is left of the invoice.
+ */
+export interface InvoiceRest { lineId: number | null; files: readonly File[]; reading: InvoiceReading; restEur: number; costId: number }
+
+/** Lines of the import VAT itself, not of the rest. */
+const VAT_LINE = /\b(btw|vat|tva|mwst|ust|invoer-?btw|import ?vat|eust)\b/i;
+
+/**
+ * What is left of a customs invoice beside its import VAT, or 0 (euro invoices only). `vat`: the import VAT as he books it
+ * (he may have mended what was read); without it the VAT that was read.
+ */
+export function restBesideVat(reading: InvoiceReading | null, vat: number | null | undefined = reading?.vatAmount): number {
+  if (!reading || (reading.currency ?? 'EUR').toUpperCase() !== 'EUR' || !reading.totalIncl || !vat) return 0;
+  const rest = Math.round(reading.totalIncl * 100) - Math.round(Math.abs(vat) * 100);
+  return rest > 2 ? rest / 100 : 0;
+}
+
+/** The reading as the rest reads: its amount without VAT, its own lines as the description, no VAT regime of its own. */
+function restReading(reading: InvoiceReading, restEur: number): InvoiceReading {
+  const own = [...new Set((reading.lines ?? []).map((line) => line.description?.trim() ?? '').filter((text) => text && !VAT_LINE.test(text)))];
+  return { ...reading, totalIncl: restEur, totalExcl: restEur, vatAmount: 0, vatPct: 0, vatLines: [], vatRegime: 'OUT_OF_SCOPE', vatRegimeReason: null, prepaid: null, amountDue: null,
+    totalEur: null, description: (own.join(', ') || reading.description || '').slice(0, 300) || null, checks: [], doubtful: [] };
 }
 
 /** One file of "Facturen lezen". */
@@ -88,6 +117,8 @@ export class InvoiceReadingState {
   /** The open transaction whose own invoice is being read ("Lezen…" on its upload). */
   readonly lineBusy = signal<number | null>(null);
   readonly costNote = signal<CostNoteEntry | null>(null);
+  /** The rest of the last customs invoice whose VAT was booked; "Rest van deze factuur boeken" opens it. */
+  readonly rest = signal<InvoiceRest | null>(null);
 
   /* Facturen lezen */
   readonly batch = signal<BatchRow[]>([]);
@@ -110,7 +141,7 @@ export class InvoiceReadingState {
     /* "Kost boeken" without a photo (2026-12-17): the popup, blank. */
     if (intake && !intake.length) this.state.openCost(null);
     else if (intake?.length) void this.handleFiles(intake);
-    else void this.state.takeMailFile()?.then((file) => (file ? this.ready.then(() => this.handleFiles([file])) : undefined));
+    else void this.state.takeMailFile()?.then((file) => (file ? this.ready.then(() => this.openMailFile(file)) : undefined));
     /* A closed cost sheet takes its banner along. */
     effect(() => {
       const draft = this.state.costDraft();
@@ -231,7 +262,7 @@ export class InvoiceReadingState {
 
   /** The banner goes with the draft just opened (none when the open was refused). */
   private tieNote(note: AiFillNote | null, failed: string | null, filled: ReadonlySet<string>, learn: PartyFacts | null, batchRow: number | null,
-    extra: { proposal?: InvoiceProposal | null; readFile?: File | null } = {}): void {
+    extra: { proposal?: InvoiceProposal | null; readFile?: File | null; rest?: InvoiceRest | null } = {}): void {
     const draft = this.state.costDraft();
     this.costNote.set(draft ? { draft, note, failed, filled, learn, batchRow, ...extra } : null);
     if (batchRow !== null) this.openRow.set(draft ? { id: batchRow, lineId: null } : null);
@@ -277,6 +308,17 @@ export class InvoiceReadingState {
 
   /* ------------------------------------------------------- at a transaction */
 
+  /** A mail's PDF (B6). With the transaction that paid it in the address (the mail knows it) the popup opens on that one. */
+  private async openMailFile(file: File): Promise<void> {
+    const lineId = this.state.location().line;
+    if (lineId !== null) {
+      await this.whenLoaded();
+      const line = this.state.bankStatements().find((row) => row.id === lineId);
+      if (line && line.amountEur < 0 && !settledLine(line)) { await this.readForLine(line, [file]); return; }
+    }
+    await this.handleFiles([file]);
+  }
+
   /**
    * "Factuur of bon zelf opladen", a drop on the transaction, a mail's "Gebruiken" (2026-12-17): the popup opens on
    * this transaction at once and reads the file itself; a container invoice or one booked already is decided there.
@@ -286,6 +328,31 @@ export class InvoiceReadingState {
     this.state.openCostFromBank(line, {}, files);
     if (this.state.costBankTransaction()?.id !== line.id) return;
     this.tieNote(null, null, new Set(), null, null, { readFile: isReadable(files[0]) ? files[0] : null });
+  }
+
+  /**
+   * "Rest van deze factuur boeken": the popup on the transaction (on what is open on it) with the same file, filled from
+   * the reading it had: supplier, number and date, the rest as its amount, its own lines as the description, and on the
+   * container the invoice names. No VAT regime is taken over: duties and charges are not import VAT.
+   */
+  openRest(rest: InvoiceRest | null = this.rest()): void {
+    if (!rest || this.state.saving()) return;
+    const reading = restReading(rest.reading, rest.restEur);
+    const found = this.propose(reading);
+    const purpose = found.container ? 'FREIGHT' as const : 'COST' as const;
+    const made = this.propose({ ...reading, purpose, kind: found.container ? 'CONTAINER' : 'COST' });
+    /* Its own first part is no earlier booking of this one. */
+    const proposal: InvoiceProposal = { ...made, bankLine: null, bankChoices: [], duplicate: null, target: found.container ? 'container' : 'cost',
+      reasons: made.reasons.filter((reason) => !reason.startsWith('Staat al als kost')),
+      /* Its supplier's import VAT is the first part, not a regime this rest should have had. */
+      warnings: made.warnings.filter((warning) => !warning.startsWith('Factuur lijkt')), costDraft: { ...made.costDraft, vatRegime: 'OUT_OF_SCOPE', vatRegimeConfirmed: false } };
+    /* On that transaction only while something is open on it; else the rest opens as a cost still to pay. */
+    const line = rest.lineId === null ? null : this.state.bankStatements().find((row) => row.id === rest.lineId) ?? null;
+    if (line && !settledLine(line)) {
+      this.state.openCostFromBank(line, {}, [...rest.files]);
+      if (this.state.costBankTransaction()?.id !== line.id) return;
+    } else this.state.openCost(null, [...rest.files]);
+    this.tieNote(null, null, new Set(), null, null, { proposal, rest });
   }
 
   /* ---------------------------------------------------- container invoices */

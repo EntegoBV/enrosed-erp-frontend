@@ -53,8 +53,8 @@ export class FinanceApi {
     return firstValueFrom(this.http.post<CompanyCost>(api('/api/costs'), cost));
   }
 
-  /** One retriable operation for a new document, its payment and the existing bank row. */
-  createCostFromBank(id: number, body: { requestId: string; cost: CompanyCost }): Promise<{ line: BankStatementLine; cost: CompanyCost }> {
+  /** One retriable operation for a new document, its payment and the existing bank row. `part`: the document is one part of the transaction, the rest stays open. */
+  createCostFromBank(id: number, body: { requestId: string; cost: CompanyCost; part?: boolean }): Promise<{ line: BankStatementLine; cost: CompanyCost }> {
     return firstValueFrom(this.http.post<{ line: BankStatementLine; cost: CompanyCost }>(api(`/api/bank-statements/${id}/cost-registration`), body));
   }
 

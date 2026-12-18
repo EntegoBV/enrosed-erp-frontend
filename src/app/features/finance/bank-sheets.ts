@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import type { BankStatementLine } from '../../core/api/banking-api';
 import { BankingApi } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
+import { openOfLine, partlyLinked } from '../../shared/bank-open';
 import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
@@ -16,7 +17,7 @@ import { containerName, containerNumberHint } from '../purchasing/container-name
 import type { CostLedgerRow } from './cost-ledger';
 
 const signed = (value: number): string => `${value > 0 ? '+' : '−'} ${formatEuro(Math.abs(value))}`;
-const amountOf = (target: LinkTarget): number => target.kind === 'cost-new' || target.kind === 'sales-new' ? target.openEur
+const amountOf = (target: LinkTarget): number => target.kind === 'cost-new' || target.kind === 'costs-new' || target.kind === 'sales-new' ? target.openEur
   : target.kind === 'term-new' ? target.payable.remainingEur : target.amountEur;
 
 /**
@@ -35,7 +36,7 @@ const amountOf = (target: LinkTarget): number => target.kind === 'cost-new' || t
         <ul class="fin-exact__list">
           @for (row of rows(); track row.line.id) {
             <li><label><input type="checkbox" [checked]="ticked().has(row.line.id)" [disabled]="busy()" (change)="toggle(row.line.id)" />
-              <span><b>{{ title(row.line) }} {{ signedEur(row.line.amountEur) }}</b>
+              <span><b>{{ title(row.line) }} {{ shown(row.line) }}</b>
                 <span>⇄ {{ row.target.title }} {{ eur(amount(row.target)) }}</span>
                 @if (row.follows) { <small>datum volgt de bank</small> }</span></label></li>
           } @empty { <li class="fin-hint">Geen exacte suggesties meer.</li> }
@@ -60,7 +61,7 @@ export class ExactLinksSheet {
     return this.state.bankStatements().filter((line) => this.state.officialBankLine(line) && !this.state.archivedBankLine(line) && (!account || this.state.canonicalAccount(line.account) === account))
       .map((line) => ({ line, suggestion: this.state.suggestions().get(line.id) }))
       .filter((row): row is { line: BankStatementLine; suggestion: NonNullable<typeof row.suggestion> } => !!row.suggestion?.exact && isLinkTarget(row.suggestion.target))
-      .map((row) => ({ line: row.line, target: row.suggestion.target as LinkTarget, follows: !['cost-new', 'sales-new', 'term-new'].includes(row.suggestion.target.kind) }))
+      .map((row) => ({ line: row.line, target: row.suggestion.target as LinkTarget, follows: !['cost-new', 'costs-new', 'sales-new', 'term-new'].includes(row.suggestion.target.kind) }))
       .sort((a, b) => Date.parse(a.line.bookedAt) - Date.parse(b.line.bookedAt) || a.line.id - b.line.id);
   });
 
@@ -80,7 +81,7 @@ export class ExactLinksSheet {
       for (const row of rows) {
         const failure = await this.state.linkLine(row.line, row.target, { toast: false });
         if (failure) {
-          this.ui.toast(`Gestopt bij ${row.line.counterparty || row.line.reference ? this.title(row.line) : 'een transactie'} ${formatEuro(Math.abs(row.line.amountEur))}: ${failure}. ${done} van ${rows.length} gekoppeld.`, 'err');
+          this.ui.toast(`Gestopt bij ${row.line.counterparty || row.line.reference ? this.title(row.line) : 'een transactie'} ${formatEuro(Math.abs(openOfLine(row.line)))}: ${failure}. ${done} van ${rows.length} gekoppeld.`, 'err');
           return;
         }
         done += 1;
@@ -96,6 +97,10 @@ export class ExactLinksSheet {
   title(line: BankStatementLine): string { return bankTextOf(line).title; }
   eur(value: number): string { return formatEuro(value); }
   signedEur(value: number): string { return signed(value); }
+  /** What the match links: a partly linked transaction its open part, "− € 785,50 van € 1.285,50". */
+  shown(line: BankStatementLine): string {
+    return partlyLinked(line) ? `${signed(openOfLine(line))} van ${formatEuro(Math.abs(line.amountEur))}` : signed(line.amountEur);
+  }
 }
 
 /** "Betalingen zonder transactie ({n})": payments marked paid that no transaction carries, each with "Transactie zoeken" (§3.4, §3.11). */

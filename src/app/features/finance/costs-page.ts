@@ -66,6 +66,7 @@ import { RecurringPanel } from './recurring-panel';
 import { RecurringSheet } from './recurring-sheet';
 import { TransactionDetail } from './transaction-detail';
 import { VatReturnPanel } from './vat-return-panel';
+import { settledLine } from '../../shared/bank-open';
 
 /** A quiet refresh when the page comes back after this long. */
 const STALE_MS = 5 * 60_000;
@@ -424,7 +425,7 @@ export class CostsPage {
       });
       this.shell.accounts.set(this.state.accountsView().map((account) => {
         const unlinked = this.state.bankStatements().filter((line) => this.state.canonicalAccount(line.account) === account.account && this.state.officialBankLine(line)
-          && !line.allocated && line.salesPaymentId == null).length;
+          && !settledLine(line)).length;
         return { key: account.account, label: account.label, balanceEur: account.currentEur, ageDays: account.ageDays, unlinked, warn: unlinked > 0 };
       }));
     });

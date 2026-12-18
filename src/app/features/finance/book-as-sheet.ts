@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import type { BankClassification, BankStatementLine } from '../../core/api/banking-api';
 import { BankingApi } from '../../core/api/banking-api';
 import { messageOf } from '../../core/api/errors';
+import { isRest } from '../../shared/bank-open';
 import { Sheet, Ui } from '../../shared/ui';
 import { allocatedLine, cancellationCandidates, feeContainers, filterFeeContainers, legDistance, transferCandidates, vatPeriods } from './bank-suggestions';
 import type { RankedFeeContainer } from './bank-suggestions';
@@ -35,7 +36,8 @@ const FEE_ROWS = 8;
     @if (line(); as row) {
       <app-sheet variant="ios" title="Boeken als…" (closed)="close()">
         <div body class="fin-sheet fin-bookas">
-          <p class="fin-bookas__line"><b>{{ title(row) }}</b><span>{{ signed(row.amountEur) }} · {{ state.accountLabel(row.account) }} · {{ day(row) }}</span></p>
+          <p class="fin-bookas__line"><b>{{ title(row) }}</b><span>{{ signed(row.amountEur) }} · {{ state.accountLabel(row.account) }} · {{ day(row) }}</span>
+            @if (rest(); as open) { <span class="fin-hint--warn">Nog {{ euro(open.amountEur) }} te koppelen</span> }</p>
           <div class="fin-bookas__options" role="radiogroup" aria-label="Boeken als">
             @for (option of options(); track option.id) {
               <label class="fin-bookas__option" [class.is-on]="choice() === option.id"><input type="radio" name="book-as" [checked]="choice() === option.id" (change)="choice.set(option.id)" />
@@ -110,6 +112,8 @@ export class BookAsSheet {
   private readonly ui = inject(Ui);
   readonly none = NONE;
   readonly line = computed(() => { const line = this.state.bookAsLine(); return line ? this.state.bankStatements().find((row) => row.id === line.id) ?? line : null; });
+  /** A partly linked transaction (2026-12-17): its open rest, on which only a cost can be booked (Bankkosten, Rente); the rest needs the whole transaction. */
+  readonly rest = computed(() => { const row = this.line(); const open = row ? this.state.lineToLink(row) : null; return open && isRest(open) ? open : null; });
   readonly choice = signal<Choice | null>(null);
   readonly leg = signal<string>(NONE);
   readonly cancellationLeg = signal<number | null>(null);
@@ -130,8 +134,10 @@ export class BookAsSheet {
     const suppliers = new Map(this.state.suppliers().filter((item) => item.id != null).map((item) => [item.id!, item.name]));
     const containers = this.state.purchaseViews().filter((view) => view.order.status !== 'CONCEPT' && !view.order.archivedAt)
       .map((view) => ({ orderId: view.order.id, number: view.order.number, alias: view.order.alias ?? null, supplier: suppliers.get(view.order.supplierId ?? -1) ?? '' }));
+    /* A container that is on this transaction already leads: the fee on its rest belongs to that transfer. */
+    const own = this.state.payments().filter((payment) => payment.bankStatementLineId === row.id).map((payment) => payment.orderId);
     return feeContainers(row, containers, this.state.bankStatements(), this.state.payments(), (line) => this.state.lineDay(line), (key) => this.state.canonicalAccount(key),
-      this.feeFirst());
+      [...new Set([...own, ...this.feeFirst()])]);
   });
   readonly feeShown = computed(() => {
     const rows = filterFeeContainers(this.feeRanked(), this.feeQuery()).slice(0, FEE_ROWS);
@@ -155,7 +161,7 @@ export class BookAsSheet {
       { id: 'PRIVATE', label: 'Privé', sub: 'Geen bedrijfsgeld', round: true },
       { id: 'OTHER', label: 'Andere', sub: 'Met een korte uitleg', round: true },
     ];
-    return all.filter((option) => !option.round || this.state.cashRound());
+    return all.filter((option) => (!option.round || this.state.cashRound()) && (!this.rest() || option.id === 'BANKKOSTEN' || option.id === 'RENTE'));
   });
   readonly legs = computed(() => {
     const row = this.line();
@@ -173,7 +179,8 @@ export class BookAsSheet {
   readonly ready = computed(() => {
     const choice = this.choice();
     const row = this.line();
-    if (!choice || this.busy() || !row || allocatedLine(row)) return false;
+    if (!choice || this.busy() || !row || allocatedLine(this.state.lineToLink(row))) return false;
+    if (this.rest() && choice !== 'BANKKOSTEN' && choice !== 'RENTE') return false;
     if (choice === 'CANCELLATION') return !!this.selectedCancellation();
     if (choice === 'OTHER') return !!this.note().trim();
     if (choice === 'BANKKOSTEN' && this.feeWhere() === 'CONTAINER') return this.feeOrder() !== null;
@@ -236,7 +243,7 @@ export class BookAsSheet {
       return;
     }
     if (choice === 'BANKKOSTEN' || choice === 'RENTE') {
-      const gross = Math.abs(row.amountEur);
+      const gross = Math.abs(this.state.lineToLink(row).amountEur);
       this.state.bookAsLine.set(null);
       this.state.openCostFromBank(row, { category: 'VERZEKERING', description: choice === 'BANKKOSTEN' ? 'Bankkosten' : 'Rente', party: row.counterparty || null,
         vatRegime: 'EXEMPT', vatRegimeConfirmed: true, vatPct: 0, supplierCountry: 'BE', costKind: 'SERVICES', expenseType: 'STANDARD', vatDeductiblePct: 100, taxDeductiblePct: 100,
@@ -265,6 +272,7 @@ export class BookAsSheet {
     return `${this.state.accountLabel(other.account)} · ${day.slice(8, 10)}/${day.slice(5, 7)} · ${this.signed(other.amountEur)} · ${legDistance(this.state.lineDay(row), day)}`;
   }
   periodText(period: string): string { return `Q${period.slice(6)} ${period.slice(0, 4)}`; }
+  euro(value: number): string { return formatEuro(Math.abs(value)); }
   signed(value: number): string { return `${value > 0 ? '+ ' : value < 0 ? '− ' : ''}${formatEuro(Math.abs(value))}`; }
   /** The line's clean title (bankTextOf), as its row on Transacties reads. */
   title(row: BankStatementLine): string { return bankTextOf(row).title; }

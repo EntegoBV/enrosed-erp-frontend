@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { BankStatementLine } from '../../core/api/banking-api';
-import { bankAmountsMatch } from '../../shared/bank-transaction-options';
+import { openOfLine } from '../../shared/bank-open';
 import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
 import { DateField } from '../../shared/date-field';
 import { EurPipe } from '../../shared/pipes';
@@ -8,7 +8,7 @@ import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
 import { dayMonthYear } from './finance-format';
 import { addDays, cashTotalOf, openOf } from './finance-metrics';
-import { FinanceState, formatEuro } from './finance-state';
+import { FinanceState, MAX_COSTS_ON_LINE, formatEuro } from './finance-state';
 
 type PaidChoice = 'today' | 'yesterday' | 'cost' | 'other';
 
@@ -28,10 +28,17 @@ type PaidChoice = 'today' | 'yesterday' | 'cost' | 'other';
   template: `
     <app-sheet variant="ios" [title]="existingPayment() ? 'Betaling aan bank koppelen' : costs().length === 1 ? 'Betaald zetten' : costs().length + ' kosten betaald zetten'" (closed)="state.paySheet.set(null)">
       <div body class="fin-sheet">
-        @if (!single()) { <p class="fin-hint">Bestaande banktransacties koppel je per kost. Open daarvoor de betaling bij die kost.</p> }
         @if (single()) {
           @if (existingPayment(); as payment) { <p class="fin-sheet__lead">{{ single()!.description }} · {{ payment.amountEur | eur }} betaald op {{ dayMonthYear(payment.paidOn) }}</p> }
-          <app-bank-transaction-picker [direction]="total() < 0 ? 'INCOMING' : 'OUTGOING'" [amount]="abs(existingPayment()?.amountEur ?? amount())" [selected]="selectedBank()" [disabled]="state.saving() || !!state.bankCostLinkPending()" (selectedChange)="selectedBank.set($event)" />
+          <!-- Once a transaction is picked, what really goes on it: the cost's open amount (the typed amount is not sent with a transaction). -->
+          <app-bank-transaction-picker [direction]="total() < 0 ? 'INCOMING' : 'OUTGOING'" [amount]="abs(existingPayment()?.amountEur ?? (selectedBank() ? open() : amount()))" [selected]="selectedBank()" [disabled]="state.saving() || !!state.bankCostLinkPending()"
+            [openParts]="true" (selectedChange)="selectedBank.set($event)" />
+        } @else {
+          <!-- One transaction for the selection (2026-12-17): the ones whose open amount is the sum come first; a larger one keeps its rest to link. -->
+          <app-bank-transaction-picker [direction]="total() < 0 ? 'INCOMING' : 'OUTGOING'" [amount]="abs(open())" [selected]="selectedBank()" [disabled]="state.saving() || state.busy()"
+            [openParts]="true" note="Kies de transactie die deze kosten samen betaalde." (selectedChange)="selectedBank.set($event)" />
+          @if (tooLarge()) { <p class="fin-hint fin-hint--warn" role="alert">Samen zijn deze kosten hoger dan wat op deze transactie nog te koppelen is ({{ abs(openOnLine()) | eur }}).</p> }
+          @else if (tooMany()) { <p class="fin-hint fin-hint--warn" role="alert">{{ maxCosts }}</p> }
         }
         @if (state.bankCostLinkError()) { <p class="fin-hint fin-hint--warn" role="alert">{{ state.bankCostLinkError() }}</p> }
         @if (state.bankCostLinkPending()) {
@@ -59,7 +66,7 @@ type PaidChoice = 'today' | 'yesterday' | 'cost' | 'other';
         }
       </div>
       <div foot style="display:contents">
-        <button class="btn btn--primary" type="button" [disabled]="!canSave()" (click)="save()">{{ state.busy() || state.saving() ? 'Bezig…' : selectedBank() ? (state.bankCostLinkPending() ? 'Koppeling opnieuw proberen' : 'Betaling koppelen') : primaryLabel() }}</button>
+        <button class="btn btn--primary" type="button" [disabled]="!canSave()" (click)="save()">{{ state.busy() || state.saving() ? 'Bezig…' : selectedBank() ? (state.bankCostLinkPending() ? 'Koppeling opnieuw proberen' : single() ? 'Betaling koppelen' : 'Samen koppelen') : primaryLabel() }}</button>
       </div>
     </app-sheet>
   `,
@@ -133,7 +140,20 @@ export class PaySheet {
       default: return '';
     }
   });
-  readonly canSave = computed(() => this.selectedBank() ? !this.state.busy() && !this.state.saving() && (!this.existingPayment() || bankAmountsMatch(this.existingPayment()!.amountEur, -this.selectedBank()!.amountEur)) : !this.existingPayment() && !!this.paidOn() && !this.state.busy() && !this.state.saving() && this.amountState() !== 'none');
+  /** What is still open on the picked transaction (all of a free one). */
+  readonly openOnLine = computed(() => { const line = this.selectedBank(); return line ? openOfLine(line) : 0; });
+  /** The selection pays more than the transaction still has open: the server refuses it, so the button waits. */
+  readonly tooLarge = computed(() => !this.single() && !!this.selectedBank() && Math.abs(Math.round(this.open() * 100)) > Math.abs(Math.round(this.openOnLine() * 100)) + 2);
+  /** One call links at most 20 costs to a transaction (the server's limit). */
+  readonly tooMany = computed(() => !this.single() && !!this.selectedBank() && this.costs().filter((cost) => openOf(cost) !== 0).length > 20);
+  readonly maxCosts = MAX_COSTS_ON_LINE;
+  /**
+   * A picked transaction: an existing payment may be what is open on it (± € 0,02) or less, the rest staying to link (2026-12-17); a
+   * selection may not be more than what is open on it.
+   */
+  readonly canSave = computed(() => this.selectedBank()
+    ? !this.state.busy() && !this.state.saving() && !this.tooLarge() && !this.tooMany() && (!this.existingPayment() || Math.abs(Math.round(this.existingPayment()!.amountEur * 100)) <= Math.abs(Math.round(this.openOnLine() * 100)) + 2)
+    : !this.existingPayment() && !!this.paidOn() && !this.state.busy() && !this.state.saving() && this.amountState() !== 'none');
 
   readonly abs = Math.abs;
 
@@ -147,6 +167,10 @@ export class PaySheet {
     const selectedBank = this.selectedBank();
     if (selectedBank && this.single()) {
       void this.state.addPaymentFromBank(this.single()!, selectedBank, this.existingPayment()).then(done => { if (done) this.state.paySheet.set(null); });
+      return;
+    }
+    if (selectedBank) {
+      void this.state.payCostsFromBank(this.costs(), selectedBank).then(done => { if (done) this.state.paySheet.set(null); });
       return;
     }
     const single = this.single();
