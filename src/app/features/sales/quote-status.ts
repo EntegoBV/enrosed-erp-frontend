@@ -1,4 +1,4 @@
-import type { QuoteStatus, SalesOrder, SalesPaymentSummary, SalesOrderView, SalesWebOrderTermsState } from '../../core/api/models';
+import type { PricedLine, QuoteStatus, SalesOrder, SalesPaymentSummary, SalesOrderView, SalesWebOrderTermsState } from '../../core/api/models';
 
 /**
  * Machine-readable source marker used by the public quote endpoint.
@@ -321,7 +321,7 @@ export function fulfillmentStatusOf(view: Pick<SalesOrderView, 'order' | 'fulfil
  * does not say whether to wait or to act. This is the question you ask on
  * every row, so the answer sits right next to it.
  */
-export function actionNeeded(order: SalesOrder, awaitingResend = false): string | null {
+export function actionNeeded(order: SalesOrder, awaitingResend = false, lines?: readonly DeliveryTermLine[] | null): string | null {
   if (order.status === 'WIJZIGING_GEVRAAGD') return 'Voorstel beoordelen';
   if (order.status === 'AFGEWEZEN') return 'Heropenen of laten';
   /* An adopted proposal outranks a plain draft: the customer is waiting.
@@ -330,8 +330,36 @@ export function actionNeeded(order: SalesOrder, awaitingResend = false): string 
 
   /* A sent quote with an open item waits on us, not on the customer. */
   const open = order.status === 'VERZONDEN' || order.status === 'BEKEKEN';
-  if (open && order.deliveryTerms === 'TE_BEPALEN') return 'Levertermijn invullen';
+  if (open && order.deliveryTerms === 'TE_BEPALEN') {
+    /* Filled in, not yet mailed: the state only turns AANGEVULD at the next sending. */
+    return lines && !lines.some(lineAwaitsTerm) ? 'Levertermijn versturen' : 'Levertermijn invullen';
+  }
   if (open && order.freight === 'TE_BEPALEN') return 'Vracht invullen';
 
   return null;
+}
+
+/** What {@link lineAwaitsTerm} reads from a priced line. */
+export type DeliveryTermLine = Pick<PricedLine, 'productId' | 'description' | 'inStock' | 'deliveryWeek' | 'unavailable'>;
+
+/**
+ * A line the customer is still owed a delivery term for: deliverable, not in
+ * stock and without a week. The same test the server applies when it sends
+ * (QuoteService.mailParts), so a week filled in on the sent quote counts at once.
+ */
+export function lineAwaitsTerm(line: DeliveryTermLine): boolean {
+  return line.unavailable !== true && !line.inStock && !line.deliveryWeek?.trim();
+}
+
+/**
+ * A sent quote that left with "levertermijn te bepalen": the first line that
+ * still needs its week, or 'send' once every line has one and only the mail is
+ * missing (the server turns the state AANGEVULD at that sending). Null when
+ * the quote owes the customer nothing.
+ */
+export function openDeliveryTerm<L extends DeliveryTermLine>(order: Pick<SalesOrder, 'status' | 'deliveryTerms'>,
+                                                            lines: readonly L[]): { line: L } | 'send' | null {
+  if ((order.status !== 'VERZONDEN' && order.status !== 'BEKEKEN') || order.deliveryTerms !== 'TE_BEPALEN') return null;
+  const line = lines.find(lineAwaitsTerm);
+  return line ? { line } : 'send';
 }

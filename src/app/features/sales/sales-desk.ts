@@ -328,6 +328,13 @@ interface JourneyStep {
                   <span>{{ acceptedBy(data.order) }}</span>
                 }
               </button>
+            } @else if (termToFill(data); as line) {
+              <!-- Sent with "levertermijn te bepalen": the week comes before a resend, which would leave without it. -->
+              <button class="desk-kpi desk-kpi--go" type="button" (click)="openDeliveryWeek(line.productId)">
+                <small>Volgende stap</small>
+                <strong>Levertermijn invullen ›</strong>
+                <span>{{ line.description }}</span>
+              </button>
             } @else if (sendIssues().length) {
               <button class="desk-kpi desk-kpi--go" type="button" (click)="showRail('status')">
                 <small>Nog niet klaar</small>

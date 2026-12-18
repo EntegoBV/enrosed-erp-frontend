@@ -38,6 +38,7 @@ import { displayedPaymentTerms, displayedSalesProfit, isAdvanceDocument, isPartn
 import { LinePriceSource, linePriceState, type LinePriceChoice, type LinePriceState } from './line-price-source';
 import { CustomerPriceSaveTrigger, SalesCustomerPriceSave, customerPriceCandidates, type CustomerPriceCandidate, type CustomerPricesSaved } from './sales-customer-price-save';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, HostListener } from '@angular/core';
+import { Location } from '@angular/common';
 import { CustomerPriceApi } from '../../core/api/customer-price-api';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -83,7 +84,7 @@ import { DesktopViewport, deskViewport } from '../../core/platform/desktop-viewp
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, centUp, costPlusMarkup, hasSubCents, shownDifference } from '../../shared/pipes';
 import { STATUS_LABEL, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, websitePricesSeen, statusOf,
-  cancelledByCustomer, customerCanStillChange, documentDeletable, isWebOrder, isWebOrderConflict, webOrderInvoiceable, webOrderRevision } from './quote-status';
+  cancelledByCustomer, customerCanStillChange, documentDeletable, isWebOrder, isWebOrderConflict, openDeliveryTerm, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import {
   normalizeManualPalletType, ShippingOrderPatch, ShippingPalletAction, ShippingPlanner,
 } from './shipping-planner';
@@ -2507,6 +2508,7 @@ export class SalesEditor {
   }
   /** Under the desk's next step: what the send sheet offers a taken website order. */
   sendHint(data: SalesOrderView): string {
+    if (openDeliveryTerm(data.order, data.priced.lines) === 'send') return 'met de ingevulde levertermijn';
     const choice = webOrderSendChoice(data);
     if (!choice) return data.awaitingResend ? 'de klant wacht op de nieuwe versie' : 'klaar voor de klant';
     if (choice.invoiceBlock) return 'factuur kan nog niet';
@@ -2668,6 +2670,7 @@ export class SalesEditor {
   private readonly sourcing = inject(SourcingApi);
   private readonly customerPriceApi = inject(CustomerPriceApi);
   protected readonly router = inject(Router);
+  private readonly location = inject(Location);
   protected readonly ui = inject(Ui);
   private readonly work = inject(WorkQueue);
   private readonly destroyRef = inject(DestroyRef);
@@ -3585,6 +3588,47 @@ export class SalesEditor {
   readonly busy = signal(false);
   /** Which line has its delivery-term block folded open. */
   readonly editingDelivery = signal<number | null>(null);
+
+  /**
+   * The first line of a sent quote that still needs its delivery week, while
+   * that week may still be filled in here: the next step then reads
+   * 'Levertermijn invullen' instead of a resend that would leave without it.
+   */
+  termToFill(data: SalesOrderView): PricedLine | null {
+    if (!this.canEditTerms() || this.isCreditNoteDoc() || isReportBacked(data)) return null;
+    const open = openDeliveryTerm(data.order, data.priced.lines);
+    return open && open !== 'send' ? open.line : null;
+  }
+
+  /**
+   * Opens one line's week field and brings it into view: the next step
+   * 'Levertermijn invullen' and the `?leverweek=` link of the document page
+   * land here. On the phone the field sits in the Producten step.
+   */
+  openDeliveryWeek(productId: number): void {
+    if (!this.view()?.priced.lines.some((line) => line.productId === productId)) return;
+    this.editingDelivery.set(productId);
+    if (!this.desktop.active()) this.phoneStep.set(this.stepOf('order-lines'));
+    afterNextRender(() => {
+      this.host.nativeElement.querySelector<HTMLElement>(`#dw-${productId}, #delivery-week-${productId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, { injector: this.injector });
+  }
+
+  /**
+   * `?leverweek=<product>` from the document page: open that week once, then
+   * drop it from the address. Quietly (no router navigation): the router would
+   * scroll back to the top after the field came into view.
+   */
+  private openLinkedDeliveryWeek(): void {
+    const tree = this.router.parseUrl(this.router.url);
+    if (!('leverweek' in tree.queryParams)) return;
+    const productId = Number(tree.queryParams['leverweek']);
+    const { leverweek: _used, ...rest } = tree.queryParams;
+    tree.queryParams = rest;
+    this.location.replaceState(this.router.serializeUrl(tree));
+    if (Number.isInteger(productId) && productId > 0) this.openDeliveryWeek(productId);
+  }
   readonly historyOpen = signal(false);
   readonly pdfSheet = signal(false);
   readonly pdfLanguage = signal<LanguageCode>('NL');
@@ -3758,6 +3802,7 @@ export class SalesEditor {
       ]);
       this.adopt(view);
       this.revisions.set(revisions);
+      this.openLinkedDeliveryWeek();
     } catch (failure: unknown) {
       this.view.set(null);
       this.loadError.set(messageOf(failure, 'Het document kon niet worden geladen'));

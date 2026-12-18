@@ -12,7 +12,7 @@ import { SalesFulfillmentCard } from './sales-fulfillment-card';
 import { salesSplitBlockReason } from './sales-split-state';
 import type { OrderPallet, SalesSplitResult } from '../../core/api/models';
 import { shippingSnapshot } from '../../core/api/sales-shipping';
-import { cancelledByCustomer, customerCanStillChange, customerMessageIsReadOnly, documentDeletable, isWebOrder, isWebOrderConflict, originalCustomerMessage, webOrderInvoiceable, webOrderRevision } from './quote-status';
+import { cancelledByCustomer, customerCanStillChange, customerMessageIsReadOnly, documentDeletable, isWebOrder, isWebOrderConflict, openDeliveryTerm, originalCustomerMessage, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import { SalesWebOrderNote } from './sales-web-order-note';
 import { SalesCustomerAddressNotice } from './sales-customer-address-notice';
 import { isServiceTreatment, vatTreatmentLabel } from './sales-vat-choice-state';
@@ -979,7 +979,17 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
                   </button>
                 } @else {
-                  @if (!hybrid() && !closedQuote()) {
+                  @if (openTerm(data); as term) {
+                    @if (term === 'send') {
+                      <!-- Every week filled in: the next sending carries the delivery term to the customer. -->
+                      <button class="btn btn--primary btn--block" type="button" [disabled]="sendingQuote() || allProductsUnavailable()"
+                              (click)="openSendSheet()">Opnieuw versturen…</button>
+                    } @else {
+                      <!-- Straight to the week field of the line that needs it. -->
+                      <a class="btn btn--primary btn--block" [routerLink]="['/sales', data.order.id, 'edit']"
+                         [queryParams]="{ leverweek: term.line.productId }">Leverweek invullen</a>
+                    }
+                  } @else if (!hybrid() && !closedQuote()) {
                     <a class="btn btn--primary btn--block" [routerLink]="['/sales', data.order.id, 'edit']">
                       {{ actionLabel() }}
                     </a>
@@ -1804,6 +1814,12 @@ export class SalesView {
     return data.order.status === 'CONCEPT' || data.order.status === 'GEACCEPTEERD';
   }
 
+  /** A sent quote that still owes the customer its delivery term (quote-status openDeliveryTerm), while Beheren may still fill it in. */
+  openTerm(data: SalesOrderView) {
+    if (this.hybrid() || this.closedQuote() || this.isCreditNote() || this.reportBacked(data) || data.order.archivedAt) return null;
+    return openDeliveryTerm(data.order, data.priced.lines);
+  }
+
   nextStepOpensEditor(data: SalesOrderView): boolean {
     if (data.webOrder?.customerEditable) return false;
     if (this.pendingRevision()) return true;
@@ -1834,6 +1850,8 @@ export class SalesView {
       ? 'Nieuwe versie naar de klant' : 'Offerte naar de klant';
     if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data) ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Gefactureerd' : invoiceActionLabel(data, 'Factuur maken');
     if (data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
+      const term = this.openTerm(data);
+      if (term) return term === 'send' ? 'Levertermijn naar de klant' : 'Levertermijn invullen';
       return 'Reactie van de klant volgen';
     }
     if (data.order.status === 'AFGEWEZEN' || data.order.status === 'VERLOPEN') {
@@ -1871,6 +1889,9 @@ export class SalesView {
       : liveAdvances(data).length ? 'De slotfactuur neemt de offerte over en trekt de uitgereikte voorschotfacturen af; de btw volgt het saldo.'
       : 'Bevries deze afspraken in een nieuwe verkoopfactuur.';
     if (data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
+      const term = this.openTerm(data);
+      if (term === 'send') return 'De leverweek is ingevuld. Verstuur de offerte opnieuw, dan krijgt de klant de levertermijn.';
+      if (term) return `${term.line.description} heeft nog geen leverweek. Vul de week in en verstuur de offerte opnieuw; de klant wacht op een datum.`;
       return canCreateInvoiceFromQuote(data)
         ? 'De klantlink blijft actief. Ging de klant buiten de link akkoord? Maak dan de factuur.'
         : 'De klantlink blijft actief. Open Beheren alleen als je een nieuwe versie wilt voorbereiden.';

@@ -6,7 +6,7 @@ import { SalesListPreview } from './sales-list-preview';
 import { SalesSplitSheet } from './sales-split-sheet';
 import { salesSplitBlockReason } from './sales-split-state';
 import { fulfillmentStatusOf } from './quote-status';
-import type { SalesSplitResult } from '../../core/api/models';
+import type { PricedLine, SalesSplitResult } from '../../core/api/models';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { isAdvanceDocument, isPartnerDocument } from './sales-payment-state';
 import { invoiceReceivable } from '../finance/incoming-money';
@@ -1166,7 +1166,7 @@ export class SalesList {
     }
     const fullyCredited = this.fullyCredited(row);
     /* An invoice from the partner's meldingen ships nothing: its stock left with them (shipsViaReports). */
-    const task = this.todo(row.order, row.awaitingResend, fullyCredited, isAdvanceBillingInvoice(row) || shipsViaReports(row));
+    const task = this.todo(row.order, row.awaitingResend, fullyCredited, isAdvanceBillingInvoice(row) || shipsViaReports(row), row.priced.lines);
     if (task) items.push(task);
     /* An overdue invoice already reads "Betaling opvolgen"; no second label. A fully credited one has nothing left to chase. */
     if (!fullyCredited && this.overdue(row.order) && !items.includes('Betaling opvolgen')) items.push('Vervallen');
@@ -1857,7 +1857,8 @@ export class SalesList {
   readonly webOrderPill = webOrderListPill;
 
   /** What we still must do with this document, or nothing. A voorschotfactuur (noGoods) has nothing to ship. */
-  todo = (order: SalesOrder, awaitingResend = false, fullyCredited = false, noGoods = false): string | null => {
+  todo = (order: SalesOrder, awaitingResend = false, fullyCredited = false, noGoods = false,
+          lines?: readonly PricedLine[]): string | null => {
     if (order.docType === 'CREDITNOTA') return null;
     if ((order.docType ?? 'OFFERTE') === 'FACTUUR') {
       if (order.status === 'CONCEPT' || fullyCredited) return null;
@@ -1865,7 +1866,7 @@ export class SalesList {
       if (!isAdvanceDocument(order) && !noGoods && !order.goodsShippedAt) return 'Bestelling nog te verzenden';
       return null;
     }
-    return actionNeeded(order, awaitingResend);
+    return actionNeeded(order, awaitingResend, lines);
   };
 
   startNew(): void {

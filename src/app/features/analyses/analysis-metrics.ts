@@ -9,6 +9,7 @@ import type {
   SalesAccounting,
 } from '../../core/api/models';
 import { salesNumber } from '../../shared/sales-number';
+import { lineAwaitsTerm } from '../sales/quote-status';
 
 export interface AnalysisOptions {
   /** Inclusive order-date cohort. Empty bounds mean all available orders. */
@@ -1182,7 +1183,8 @@ function attentionOrders(
         severity = 'warning';
       }
       if (OPEN_QUOTE_STATUSES.has(row.order.status) && row.order.deliveryTerms === 'TE_BEPALEN') {
-        reasons.push('Levertermijn invullen');
+        /* Every week filled in on the sent quote: only the mail to the customer is left. */
+        reasons.push(row.priced.lines.some(lineAwaitsTerm) ? 'Levertermijn invullen' : 'Levertermijn versturen');
         severity = severity === 'danger' ? severity : 'warning';
       }
       if (OPEN_QUOTE_STATUSES.has(row.order.status) && row.order.freight === 'TE_BEPALEN') {
