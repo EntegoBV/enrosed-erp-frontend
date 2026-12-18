@@ -46,6 +46,7 @@ import { AmountPipe, CbmPipe, DateTimeNlPipe, EurPipe, NumPipe, KgPipe, costPlus
 import { messageOf } from '../../core/api/errors';
 import { STANDARD_COLOURS, COLOUR_SWATCHES } from '../../core/api/geo';
 import { ProductPublicationEditor } from './product-publication-editor';
+import { WebsiteStockAction, WebsiteStockSheet } from './website-stock';
 import { ProductSupplierAgreementEditor } from './product-supplier-agreement-editor';
 import type { ProductSupplierChange, ProductSupplierRow } from '../../core/api/product-supplier-models';
 import { ProductSupplierList } from './product-supplier-list';
@@ -108,7 +109,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [KgPipe, 
     FormsModule, PageHeader, PhotoManager, ProductPhotosPanel, ProductPublicationEditor, ProductSupplierAgreementEditor,
-    ProductVariantGroup, ProductFamilySharedFieldsSheet, Sheet, AmountPipe, EurPipe, NumPipe, CbmPipe,
+    ProductVariantGroup, ProductFamilySharedFieldsSheet, WebsiteStockAction, WebsiteStockSheet, Sheet, AmountPipe, EurPipe, NumPipe, CbmPipe,
     DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, HybridActions, Segmented, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
     Skeleton, StockBookingSheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, ProductSupplierList, HostPage, HostStickyBand],
   template: `
@@ -1146,6 +1147,10 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               <app-skeleton kind="lines" [rows]="2" />
             }
 
+            @if (savedFamily(); as saved) {
+              <app-website-stock-action [family]="saved" [productId]="draft().id" [disabled]="saveBusy() || stockSaving()"
+                                        (open)="websiteStockOpen.set(true)" />
+            }
             <h3 class="stock-history__title">Geschiedenis</h3>
             @if (stockHistory(); as history) {
               @if (history.length) {
@@ -1249,6 +1254,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         [familyLoadError]="familyLoadError()"
         (productChange)="draft.set($event)"
         (familyChange)="onFamilyChange($event)"
+        (websiteStockRequested)="websiteStockOpen.set(true)"
         (createFamilyRequested)="startNewFamily()"
         (retryFamilyRequested)="retryFamily()"
         (translationDirtyChange)="translationDirty.set($event)"
@@ -1570,6 +1576,11 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
           </div>
         </app-sheet>
       }
+    }
+
+    @if (websiteStockOpen() && savedFamily(); as saved) {
+      <app-website-stock-sheet [family]="saved" [productId]="draft().id"
+                               (saved)="onWebsiteStockSaved($event)" (closed)="websiteStockOpen.set(false)" />
     }
 
     <!-- Voorraad boeken: the one sheet for every booking (the tiles keep their guarded on-blur recount). -->
@@ -2044,7 +2055,7 @@ export class ProductEditor implements OnDestroy {
       : 'Foto’s, fotokeuzes en de volgorde worden meteen bewaard; Opslaan is daarvoor niet nodig.';
     if (id === 'stock') return 'Een aangepast voorraadaantal wordt direct geboekt zodra je het veld verlaat. Verplaatsen en stuk/demo bevestig je apart.';
     if (id === 'agreements') return 'Sla je notitie op met Opslaan. Fotoacties worden apart verwerkt; controleer ook de opslagstatus bij de bijlagen.';
-    if (id === 'publication') return 'Publicatie-instellingen sla je bovenaan op. Vertalingen hebben een eigen opslagknop. Reeksteksten gelden voor alle varianten.';
+    if (id === 'publication') return 'Zichtbaarheid sla je bovenaan op. Voorraadmeldingen en vertalingen hebben een eigen opslagknop.';
     return null;
   }
 
@@ -2493,6 +2504,7 @@ export class ProductEditor implements OnDestroy {
   private familyLoadVersion = 0;
   /** The series as last loaded or saved (the server's). The publication editor reads it: the identity fields follow this, not the draft. */
   readonly savedFamily = signal<ProductFamily | null>(null);
+  readonly websiteStockOpen = signal(false);
   private readonly savedProductFamilyId = signal<number | null>(null);
   private productLoadVersion = 0;
   private activeProductId: number | null = null;
@@ -2966,6 +2978,7 @@ export class ProductEditor implements OnDestroy {
     this.productLoadError.set(null);
     if (this.draft().id !== productId) {
       ++this.familyLoadVersion;
+      this.websiteStockOpen.set(false);
       this.setFamilyDraft(null);
       this.savedProductFamilyId.set(null);
       this.savedSupplierId.set(null);
@@ -3320,6 +3333,18 @@ export class ProductEditor implements OnDestroy {
       familyKey: family.familyKey,
       ...this.variantPublicationFields(),
     });
+  }
+
+  /** Mirror only the saved stock notices into draft and baseline. Keep every other pending field intact. */
+  onWebsiteStockSaved(fresh: ProductFamily): void {
+    this.families.update(list => list.map(item => item.id === fresh.id ? fresh : item));
+    const notices = new Map(fresh.members.map(member => [member.productId, member.websiteStock]));
+    const merge = (family: ProductFamily | null) => family && family.id === fresh.id ? {
+      ...family,
+      members: family.members.map(member => ({ ...member, websiteStock: notices.get(member.productId) })),
+    } : family;
+    this.family.update(merge);
+    this.savedFamily.update(merge);
   }
 
   async onVariantLinked(family: ProductFamily): Promise<void> {
@@ -4484,7 +4509,7 @@ export class ProductEditor implements OnDestroy {
     event.preventDefault();
     const productWorkChanged = this.dirty() || this.familyDirty() || this.agreementDirty()
       || (this.photoManager()?.pendingCount() ?? 0) > 0;
-    if (productWorkChanged && !this.saveBusy()) void this.save();
+    if (productWorkChanged && !this.saveBusy() && !this.websiteStockOpen()) void this.save();
   }
 
   private confirmDiscardTranslations(): boolean {

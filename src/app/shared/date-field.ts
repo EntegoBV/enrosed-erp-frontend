@@ -16,7 +16,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="datefield">
-      <input
+      <input #text
         class="input datefield__text"
         type="text"
         inputmode="numeric"
@@ -32,7 +32,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
       <span class="datefield__btn" aria-hidden="true">▤</span>
       <!-- The real picker lies invisibly OVER the button: on iOS only a
            direct tap on the field itself opens the calendar. -->
-      <input #picker class="datefield__native" type="date" [value]="value() ?? ''"
+      <input #picker class="datefield__native" type="date" [value]="value() ?? ''" [attr.min]="min()"
              (click)="openPicker()" (change)="onPick($any($event.target).value)"
              aria-label="Kalender openen" />
     </div>
@@ -72,7 +72,11 @@ export class DateField {
   /** ISO-datum jjjj-mm-dd, of leeg. */
   readonly value = model<string>('');
   readonly fieldId = input<string>('');
+  readonly min = input<string | null>(null);
+  /** Forms that validate on save must see an invalid date instead of the previous value. */
+  readonly keepInvalid = input(false);
 
+  private readonly text = viewChild.required<ElementRef<HTMLInputElement>>('text');
   private readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('picker');
 
   /** What the text field holds while typing is going on. */
@@ -85,23 +89,25 @@ export class DateField {
   }
 
   /** On blur or enter: read what is there, and only then set the value. */
-  onCommit(field: HTMLInputElement): void {
+  onCommit(field = this.text().nativeElement): boolean {
     const raw = this.typed ?? field.value;
     this.typed = null;
 
     const iso = toIso(raw);
     if (iso === null) {
       /* Unreadable? Put back what it was, so no date gets lost. */
-      field.value = this.display();
-      return;
+      if (!this.keepInvalid()) field.value = this.display();
+      return false;
     }
     this.value.set(iso);
     field.value = toBelgian(iso);
+    return true;
   }
 
   onPick(iso: string): void {
     this.typed = null;
     this.value.set(iso);
+    this.text().nativeElement.value = toBelgian(iso);
   }
 
   openPicker(): void {

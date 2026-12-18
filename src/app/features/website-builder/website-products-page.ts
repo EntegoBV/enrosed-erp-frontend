@@ -29,6 +29,7 @@ import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
 import { WK_DOCK_MIN_PX, elementWidth } from '../../shared/workspace-layout';
 import { describePublicationIssues } from '../products/publication-issues';
+import { WebsiteStockAction, WebsiteStockSheet } from '../products/website-stock';
 import { WebsiteSyncStatus } from '../settings/website-sync-status';
 import { WebsiteSyncStore } from '../settings/website-sync-store';
 import {
@@ -68,6 +69,7 @@ interface ProductRow extends ProductViewRow {
   text: number;
   seo: number;
   statusWord: string;
+  marked: number;
   thumbnail: string | null;
 }
 
@@ -83,7 +85,7 @@ interface ProductRow extends ProductViewRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   styleUrls: ['../../../styles/website-workspace.scss', '../../../styles/website-products.scss'],
-  imports: [AuthImage, Icon, IosNav, LoadError, NgTemplateOutlet, RouterLink, Sheet, Skeleton, WebsiteStatusBar, WebsiteSyncStatus],
+  imports: [AuthImage, Icon, IosNav, LoadError, NgTemplateOutlet, RouterLink, Sheet, Skeleton, WebsiteStatusBar, WebsiteStockAction, WebsiteStockSheet, WebsiteSyncStatus],
   template: `
     <ng-template #switchCell let-row>
       <span class="ws-status" [class.is-changed]="changed() === row.id" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
@@ -114,6 +116,7 @@ interface ProductRow extends ProductViewRow {
                    (change)="switched(current, $event)" />
           </div>
           <ng-container *ngTemplateOutlet="hint; context: { $implicit: current }" />
+          <app-website-stock-action [family]="current.family" [disabled]="saving() !== null" (open)="stockOpen.set(true)" />
           <div class="ws-figs3">
             <div [attr.title]="textHint"><small>Familietekst</small><strong>{{ current.text }}/{{ languageCount }}</strong></div>
             <div><small>SEO</small><strong>{{ current.seo }}/{{ languageCount }}</strong></div>
@@ -260,7 +263,7 @@ interface ProductRow extends ProductViewRow {
                           </span>
                           <span class="wk-td ws-name" role="gridcell">
                             <b [attr.title]="row.name">{{ row.name }}@if (row.bestseller) {<span class="ws-tag">Bestseller</span>}</b>
-                            <small>{{ row.categoryName || 'Zonder categorie' }} · @if (row.family.variantCount === 0) {<span class="ws-warn-text">geen varianten</span>} @else {{{ plural(row.family.variantCount, 'variant', 'varianten') }}}</small>
+                            <small>@if (row.marked) { <span class="ws-warn-text">{{ row.marked }} uit voorraad</span> · }{{ row.categoryName || 'Zonder categorie' }} · @if (row.family.variantCount === 0) {<span class="ws-warn-text">geen varianten</span>} @else {{{ plural(row.family.variantCount, 'variant', 'varianten') }}}</small>
                           </span>
                           <span class="wk-td" role="gridcell" data-hide="md inspecting">
                             @if (row.family.publicHandle) { <span class="ws-url" [attr.title]="'/products/' + row.family.publicHandle">/products/{{ row.family.publicHandle }}</span> }
@@ -370,6 +373,7 @@ interface ProductRow extends ProductViewRow {
                 </label>
               </div>
               <div class="ios-section__foot"><ng-container *ngTemplateOutlet="hint; context: { $implicit: row }" /></div>
+              <app-website-stock-action style="margin: 8px var(--ios-inset)" [family]="row.family" [disabled]="saving() !== null" (open)="stockOpen.set(true)" />
             </section>
             <div class="ios-figures ios-figures--3">
               <div><small>Familietekst</small><strong>{{ row.text }}/{{ languageCount }}</strong></div>
@@ -396,6 +400,9 @@ interface ProductRow extends ProductViewRow {
           </div>
         </app-sheet>
       }
+    }
+    @if (stockOpen() && selected(); as row) {
+      <app-website-stock-sheet [family]="row.family" (closed)="stockOpen.set(false)" />
     }
   `,
 })
@@ -425,6 +432,7 @@ export class WebsiteProductsPage {
   private readonly selectedId = signal<string | null>(this.route.snapshot.queryParamMap.get('reeks'));
   readonly focused = signal<string | null>(null);
   readonly saving = signal<number | null>(null);
+  readonly stockOpen = signal(false);
   /** The reeks whose website status just changed: its pill fades in once (nothing else moves on a load). */
   readonly changed = signal<number | null>(null);
   private changedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -449,6 +457,7 @@ export class WebsiteProductsPage {
       search: searchText(name, family.familyKey, family.publicHandle, family.categoryName),
       productId: familyProductId(family), text: completeness.text, seo: completeness.seo,
       statusWord: websiteStatusWord(family), thumbnail: this.thumbnail(family),
+      marked: (family.members ?? []).filter(member => member.websiteStock).length,
     };
   }));
 
@@ -598,6 +607,7 @@ export class WebsiteProductsPage {
   }
 
   phoneLine(row: ProductRow): string {
+    if (row.marked) return `${row.marked} uit voorraad · ${this.statusLine(row)}`;
     if (!row.reason && row.status === 'PUBLISHED' && row.family.publicHandle) return `Live · /products/${row.family.publicHandle}`;
     return this.statusLine(row) + (row.family.variantCount === 0 ? ' · geen varianten' : '');
   }

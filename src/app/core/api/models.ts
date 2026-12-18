@@ -783,6 +783,19 @@ export interface ProductFamilyMember {
   active: boolean;
   /** Server-owned photo eligibility; absent on older backends and drafts. */
   hasPublicWebsiteImage?: boolean;
+  /** Manual website notice only. Absence means that the website follows available stock. */
+  websiteStock?: WebsiteStockNotice | null;
+}
+
+/** Both dates absent = temporary. A single day only needs expectedFrom. */
+export interface WebsiteStockNotice {
+  expectedFrom: string | null;
+  expectedUntil: string | null;
+}
+
+export interface WebsiteStockWrite extends WebsiteStockNotice {
+  productIds: number[];
+  outOfStock: boolean;
 }
 
 /** Optimistic identity precondition and target for one persisted family member. */

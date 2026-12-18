@@ -12,6 +12,7 @@ import {
 } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ProductFamilySourceDetails } from './product-family-source-details';
+import { WebsiteStockAction } from './website-stock';
 import {
   FeaturedProductEligibility,
   featuredProductEligibility,
@@ -41,6 +42,7 @@ interface FamilyFeaturedOption {
     FormsModule,
     ProductFamilySourceDetails,
     RouterLink,
+    WebsiteStockAction,
   ],
   template: `
     <details class="publication" [open]="expanded()">
@@ -143,7 +145,7 @@ interface FamilyFeaturedOption {
             <div class="subsection__head">
               <div>
                 <h3 id="publication-channels-title">Op de website</h3>
-                <p>Geldt voor alle kleuren en maten van deze reeks.</p>
+                <p>De zichtbaarheid geldt voor alle kleuren en maten van deze reeks.</p>
               </div>
               <select class="select select--status"
                       [id]="channelFieldIds.websiteStatus"
@@ -155,6 +157,11 @@ interface FamilyFeaturedOption {
                 <option value="PUBLISHED">Zichtbaar op de website</option>
               </select>
             </div>
+
+            @if (savedFamily(); as saved) {
+              <app-website-stock-action [family]="saved" [productId]="product().id" [disabled]="busy()"
+                                        (open)="websiteStockRequested.emit()" />
+            }
 
             @if (family.publicationIssues.length) {
               <div class="readiness" role="status">
@@ -737,6 +744,7 @@ export class ProductPublicationEditor {
 
   readonly productChange = output<Product>();
   readonly familyChange = output<ProductFamily>();
+  readonly websiteStockRequested = output<void>();
   readonly createFamilyRequested = output<void>();
   readonly retryFamilyRequested = output<void>();
   readonly translationsSaved = output<ProductPublicTranslationsSnapshot>();

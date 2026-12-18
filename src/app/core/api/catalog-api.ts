@@ -8,7 +8,7 @@ import {
   PhotoRole, ProductCostHistoryEntry,
   CataloguePhotoSelection, PhotoRenditions,
   ProductPhotoOverview, ProductPhotoRoleKey, ProductPhotoScope, UnitName,
-  ProductPhotoExportRequest, ProductPhotoExportResult,
+  ProductPhotoExportRequest, ProductPhotoExportResult, WebsiteStockWrite,
 } from './models';
 import type {
   ProductPutBody, ProductSupplierChange, ProductSupplierNoteWrite, ProductSupplierRow, ProductSupplierWrite,
@@ -352,6 +352,13 @@ export class CatalogApi {
     return firstValueFrom(this.http.put<WebsiteVisibilityResult>(
       api(`/api/product-families/${id}/website-visibility`),
       { visible },
+    ));
+  }
+
+  /** Keep manual website notices independent of the product form and stock movements. */
+  setProductFamilyWebsiteStock(id: number, request: WebsiteStockWrite): Promise<WebsiteVisibilityResult> {
+    return firstValueFrom(this.http.put<WebsiteVisibilityResult>(
+      api(`/api/product-families/${id}/website-stock`), request,
     ));
   }
 
