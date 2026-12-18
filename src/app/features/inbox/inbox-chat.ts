@@ -1,4 +1,5 @@
 import { ChatCategories } from './data/chat-categories';
+import { canCategorize } from './list/mail-priority';
 import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
   signal, untracked, viewChild,
@@ -8,7 +9,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
-  ChatApi, chatKeyOfParty, parseChatKey, seenAt, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSearchHit, type ChatSendResult, type ChatUndo,
+  ChatApi, chatKeyOfParty, parseChatKey, seenAt, type ChatArchived, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSearchHit, type ChatSendResult,
 } from '../../core/api/chat-api';
 import { ContactsApi, type Contact, type ContactInput } from '../../core/api/contacts-api';
 import { CrmApi } from '../../core/api/crm-api';
@@ -1245,10 +1246,10 @@ export class InboxChat {
     try {
       /* The mark covers what the chat showed from them: its row's newest incoming mail or the newest incoming mail on
          screen, whichever is later (never our own reply). */
-      const answer = await this.api.setArchived(key, true, [], seenAt(detail.chat, this.mails()));
+      const answer = await this.api.setArchived(key, true, { seenAt: seenAt(detail.chat, this.mails()) });
       const leaves = this.onePane();
       this.patch(answer.chat);
-      this.undoBar.show({ text: `Afgehandeld · ${shortName(detail.chat.name)}`, undo: () => void this.unarchive(key, answer.undo) });
+      this.undoBar.show({ text: `Afgehandeld · ${shortName(detail.chat.name)}`, undo: () => void this.unarchive(key, answer) });
       if (leaves && !this.destroyed) this.closed.emit();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
@@ -1257,11 +1258,13 @@ export class InboxChat {
     }
   }
 
-  private async unarchive(key: ChatKey, restore: ChatUndo[] = []): Promise<void> {
+  private async unarchive(key: ChatKey, restore?: ChatArchived): Promise<void> {
     try {
-      this.patch((await this.api.setArchived(key, false, restore)).chat);
+      this.patch((await this.api.setArchived(key, false, { restore })).chat);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Terugzetten is niet gelukt.'), 'err');
+      if (!this.destroyed && this.detail()?.chat.key === key) void this.refresh();
+      void this.store.poll();
     }
   }
 
@@ -1459,7 +1462,7 @@ export class InboxChat {
     if (this.nextName() && !this.desktop.active()) {
       items.push({id:'next-unread',label:'Volgende ongelezen chat',iconName:'next-unread',disabled:this.busy()});
     }
-    items.push(this.categories.menu([chat.key]));
+    if (canCategorize(chat)) items.push(this.categories.menu([chat.key]));
     items.push({ id: 'star', label: chat.starred ? 'Ster verwijderen' : 'Ster toevoegen', iconName: chat.starred ? 'star-fill' : 'star', divider: !!sender.length });
     if (detail.subjects.length) {
       items.push({

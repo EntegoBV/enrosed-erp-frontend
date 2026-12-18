@@ -1,5 +1,5 @@
 import { ChatCategories } from './data/chat-categories';
-import { CATEGORIES, CATEGORY_WORDS, badge, categories, categoryKeys, categoryOf, nextUnreadChat, type Category } from './list/mail-priority';
+import { CATEGORIES, CATEGORY_WORDS, badge, canCategorize, categories, categoryKeys, categoryOf, nextUnreadChat, type Category } from './list/mail-priority';
 import { BillsApi, billId, type Bill, type BillPage } from './data/bills-api';
 import { billWhat, billWord, money } from './list/bill-list';
 import { ChatListCopy } from './data/chat-list-copy';
@@ -10,11 +10,11 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, TemplateRef, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '@angular/router';
+import { ActivatedRoute, Router, type ParamMap, type Params } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
 import {
-  ChatApi, chatKeyOfParty, parseChatKey, seenAt, type ChatFilter, type ChatHit, type ChatKey, type ChatListQuery, type ChatPage, type ChatRow, type ChatUndo,
+  ChatApi, chatKeyOfParty, parseChatKey, seenAt, type ChatArchived, type ChatFilter, type ChatHit, type ChatKey, type ChatListQuery, type ChatPage, type ChatRow,
 } from '../../core/api/chat-api';
 import { InboxApi, type InboxPartyType } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
@@ -113,7 +113,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
   selector: 'app-inbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [HybridActions, NgTemplateOutlet, RouterLink, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList, ClaudeSeat],
+  imports: [HybridActions, NgTemplateOutlet, HostPage, InboxChat, MailFrame, MailIcon, CrmCard, CrmUnknownCard, ChatList, ClaudeSeat],
   /* One search per visit of the place: its chips, Claude's filters and the files found (data/search-api.ts). */
   providers: [MailSearch, ChatSelect],
   templateUrl: './inbox-page.html',
@@ -182,8 +182,8 @@ export class InboxPage {
 
   /** The views as chips (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld. */
   readonly shows = CHIP_ORDER.map((id) => SHOWS.find((show) => show.id === id)!);
-  /** Meldingen has two: everything, and what is still unread. */
-  private readonly noticeShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'UNREAD');
+  /** Match the phone: handled notices can be found again, even after the undo bar closes. */
+  private readonly noticeShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'UNREAD' || show.id === 'ARCHIVED');
   /** Two panes side by side (desk, laptop, the open Duo): a row replaces, the open chat's row stays beside it. */
   readonly beside = computed(() => this.layout.panes() === 2);
   /** The relation card beside the open chat (?kaart=1). */
@@ -220,7 +220,8 @@ export class InboxPage {
   readonly visible = computed(() => this.rows().filter(row => !this.hidden.includes(row)).map(row => this.labels.decorate(row)));
   readonly results = computed(() => {
     const key = this.category();
-    return key && !this.serverCategory() ? this.visible().filter(row => categories(row).includes(key)) : this.visible();
+    if (!key) return this.visible();
+    return this.serverCategory() ? this.visible().filter(canCategorize) : this.visible().filter(row => categories(row).includes(key));
   });
 
   /* ------------------------------------------------------------ Betalingen (capability `categories`) */
@@ -340,8 +341,14 @@ export class InboxPage {
     void this.labels.reload();
   }
 
+  readonly assignable = computed(() => {
+    if (!this.select.count()) return [];
+    const rows = this.results().filter(row => this.select.has(row.key));
+    return rows.length === this.select.count() && rows.every(canCategorize) ? rows.map(row => row.key) : [];
+  });
+
   async assignSelection(event: Event): Promise<void> {
-    const keys = this.results().filter(row => this.select.has(row.key)).map(row => row.key);
+    const keys = this.assignable();
     if (!keys.length || this.labels.saving()) return;
     const menu = this.labels.menu(keys);
     const id = await this.overlay.menu({title:'Categorie voor mij',anchor:event.currentTarget as Element,items:menu.children ?? []});
@@ -480,7 +487,7 @@ export class InboxPage {
   });
   /** The open chat's name once the chat itself knows it (a deep link names nobody before it is read). */
   readonly chatTitle = computed(() => this.chatView()?.row()?.name ?? this.title());
-  /** The views as chips: the four of the chats, Alle and Ongelezen in Meldingen. */
+  /** The same views are used by the compact menu and the filter bar. */
   readonly chipShows = computed(() => (this.automatic() ? this.noticeShows : this.billMode() ? this.billShows : this.shows));
   /** Betalingen: open, or the ones handled (the other views are about chats). */
   private readonly billShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'ARCHIVED');
@@ -1699,7 +1706,12 @@ export class InboxPage {
     const fallback = this.openFallback();
     const before = this.rows().find((entry) => entry.key === row.key) ?? (fallback?.key === row.key ? fallback : null);
     this.openFallback.set(row);
-    this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
+    if (this.automatic() && row.scope === 'people') {
+      // One address, two lists: the detail represents the person. Keep the notification's own subject and mark.
+      if (!fallback || fallback.unread !== row.unread || fallback.archived !== row.archived) void this.reload(true);
+    } else {
+      this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
+    }
     /* The counts move only with what they count: a chat that was merely read in (J, K) asks the server nothing more. */
     if (!before || before.unread !== row.unread || before.toAnswer !== row.toAnswer || before.archived !== row.archived) void this.store.poll();
   }
@@ -1804,7 +1816,7 @@ export class InboxPage {
     try {
       /* The mark covers what the row showed: a mail synced a moment ago that it did not show yet brings the chat back
          in the server's answer at once, with its unread mail, and no read follows. */
-      const answer = await this.chats.setArchived(row.key, archived, [], archived ? seenAt(row) : null);
+      const answer = await this.chats.setArchived(row.key, archived, { seenAt: archived ? seenAt(row) : null });
       const back = archived && !answer.chat.archived;
       if (back) this.restoreRow(answer.chat, index);
       this.place(reads && !back ? { ...answer.chat, unread: 0 } : answer.chat);
@@ -1812,7 +1824,7 @@ export class InboxPage {
       if (reads && !back) {
         this.pendingReads.set(row.key, setTimeout(() => {
           this.pendingReads.delete(row.key);
-          void this.readHandled(answer.chat);
+          void this.readHandled(answer);
         }, UNDO_MS));
       }
       /* What happened and to whom, on the mail app's one undo bar (decision 14: 5 s, at the foot of the list). */
@@ -1821,7 +1833,7 @@ export class InboxPage {
         undo: () => {
           this.dropRead(row.key);
           this.restoreRow(row, index);
-          void this.undoArchive(row.key, answer.undo);
+          void this.undoArchive(row.key, answer);
         },
       });
     } catch (failure: unknown) {
@@ -1835,13 +1847,13 @@ export class InboxPage {
    * others meanwhile (put back, or newer mail came in: that mail nobody has seen yet). The row and the counts follow,
    * also when the list was left in the meantime.
    */
-  private async readHandled(handled: ChatRow): Promise<void> {
+  private async readHandled({ chat: handled, undoToken }: ChatArchived): Promise<void> {
     const now = this.rows().find((row) => row.key === handled.key);
     if (now && (!now.archived || Date.parse(now.lastMessageAt) > Date.parse(handled.lastMessageAt))) return;
     try {
       /* handled: the server reads only what was handled, so a mail that came in during the wait stays unread (the
          check above only sees what the list already shows). */
-      const next = await this.chats.setRead(handled.key, true, true);
+      const next = await this.chats.setRead(handled.key, true, true, undoToken);
       if (this.destroyed) void this.store.poll();
       else this.place(next);
     } catch { /* the chat stays unread: Ongelezen still lists it */ }
@@ -1849,7 +1861,7 @@ export class InboxPage {
 
   /** Afgehandeld taken back: the row as it was, at the place it left (the server's answer follows with a quiet refresh). */
   private restoreRow(row: ChatRow, index: number): void {
-    if (index < 0 || !this.fits(row)) return;
+    if (index < 0 || !this.fits(row) || (row.scope && row.scope !== (this.automatic() ? 'notifications' : 'people'))) return;
     const rows = this.rows();
     if (rows.some((entry) => entry.key === row.key)) {
       this.rows.set(rows.map((entry) => (entry.key === row.key ? row : entry)));
@@ -1863,14 +1875,16 @@ export class InboxPage {
     this.pendingReads.delete(key);
   }
 
-  private async undoArchive(key: ChatKey, undo: ChatUndo[]): Promise<void> {
+  private async undoArchive(key: ChatKey, restore: ChatArchived): Promise<void> {
     try {
-      await this.chats.setArchived(key, false, undo);
-      if (key === this.chatKey()) void this.chatView()?.refresh();
-      void this.reload(true);
-      void this.store.poll();
+      await this.chats.setArchived(key, false, { restore });
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Ongedaan maken is niet gelukt.'), 'err');
+    } finally {
+      // The immediately restored row can be out of date if someone else handled this chat meanwhile.
+      if (key === this.chatKey()) void this.chatView()?.refresh();
+      if (!this.destroyed) void this.reload(true);
+      void this.store.poll();
     }
   }
 
@@ -1941,7 +1955,10 @@ export class InboxPage {
   private place(row: ChatRow, settled = true): void {
     const reading = row.key === this.chatKey();
     const stays = this.fits(row) || (reading && this.beside());
-    if (stays) this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
+    if (this.automatic() && row.scope === 'people') {
+      // A newer human reply may still be open even when the older notification just left this list.
+      void this.reload(true);
+    } else if (stays) this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
     else if (this.rows().some((entry) => entry.key === row.key)) this.reorder(() => this.rows.update((rows) => rows.filter((entry) => entry.key !== row.key)));
     if (!settled) return;
     if (reading) {
@@ -1969,7 +1986,7 @@ export class InboxPage {
     const items: MailMenuItem[] = [
       /* ux3 (point D): the selection starts with this row (capability bulk; a long press on touch starts it too). */
       ...(this.store.can('bulk') && !this.select.on() ? [{ id: 'select', label: 'Selecteren', iconName: 'check' }] : []),
-      this.labels.menu([row.key]),
+      ...(canCategorize(row) ? [this.labels.menu([row.key])] : []),
       row.archived ? { id: 'archive', label: 'Terugzetten', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'check' },
       { id: 'read', label: row.unread > 0 ? 'Als gelezen markeren' : 'Als ongelezen markeren', iconName: 'mail' },
       { id: 'star', label: row.starred ? 'Ster weghalen' : 'Ster geven', iconName: row.starred ? 'star-fill' : 'star' },
@@ -2155,7 +2172,7 @@ export class InboxPage {
         const count = this.countOf(show.id);
         items.push({ id: `view:${show.param ?? ''}`, label: show.chip, hint: count ? String(count) : undefined, checked: this.show() === show.id, divider: items.length === 1 && index === 0 });
       }
-      /* Meldingen narrows by its two views only (a kind or a mailbox is a choice among the chats with people). */
+      /* Kind and mailbox are choices among chats with people. */
       if (this.automatic()) return items;
     }
     if (rail) {

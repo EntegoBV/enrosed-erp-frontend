@@ -15,6 +15,21 @@ hooks.deregister();
 const sample = {name:'Studio Dahlia',counterpartEmail:'orders@example.invalid',subject:'Levering',lastDirection:'IN'};
 const tags = fields => categories({...sample,...fields});
 
+test('Our ERP notices have no categories, even with cached sales words or a manual override', () => {
+  const notice = {...sample, key:'e-hello@enrosed.com', subject:'Offerteaanvraag', urgent:true};
+  for (const fields of [
+    {kind:'INTERNAL'}, {kind:'INTERNAL', tags:null}, {kind:'INTERNAL', tags:['sales'], manual:'sales'},
+    {kind:'INTERNAL', key:'e-ops@example.invalid'}, {key:'e-contact@ENROSED.be'}, {},
+    {kind:'NOTIFICATION', key:'e-notice@example.invalid', tags:[], manual:'sales'},
+  ]) {
+    const row = {...notice,...fields};
+    assert.deepEqual(categories(row), []);
+    assert.equal(badge(row), null);
+  }
+  assert.deepEqual(tags({key:'e-person@enrosed.com.other.invalid', subject:'Offerteaanvraag', tags:null}), ['sales','important']);
+  assert.deepEqual(tags({kind:'CONVERSATION', tags:['sales']}), ['sales']);
+});
+
 test('Credit notes do not become payment proposals because of the sender or AI topic', () => {
   for (const note of ['Sales Credit Memo', 'Creditnota', 'Credit Note', 'Kredietnota', 'Gutschrift', 'Note de crédit']) {
     assert.deepEqual(tags({name:'Invoice',topic:'INVOICE',subject:'TICA Brussel - ' + note + ' 1234567'}), ['tica','important']);

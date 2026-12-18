@@ -407,6 +407,13 @@ export interface ChatUndo {
   followUpOn: string | null;
 }
 
+export interface ChatArchived {
+  chat: ChatRow;
+  undo: ChatUndo[];
+  /** Also identifies the previous mark when no conversation changed state. Absent on older servers. */
+  undoToken?: string | null;
+}
+
 /* ------------------------------------------------------------------ round 9: sending with a hold (be-contract 4) */
 
 /** The states of a send on the server. Unknown: show as SENDING. (The client's view of a send: MailOutbox's OutboxState.) */
@@ -648,8 +655,8 @@ export class ChatApi {
   }
 
   /** handled: the read that goes with Afgehandeld; the server then leaves any mail that came in after the mark unread. */
-  setRead(key: ChatKey, read: boolean, handled = false): Promise<ChatRow> {
-    return firstValueFrom(this.http.post<ChatRow>(api('/api/inbox/chat/read'), handled ? { key, read, handled } : { key, read }));
+  setRead(key: ChatKey, read: boolean, handled = false, undoToken?: string | null): Promise<ChatRow> {
+    return firstValueFrom(this.http.post<ChatRow>(api('/api/inbox/chat/read'), handled ? { key, read, handled, undoToken } : { key, read }));
   }
 
   /**
@@ -658,9 +665,10 @@ export class ChatApi {
    * then never later, so a mail synced just before the click that the screen did not show yet brings the chat back at
    * once and stays unread.
    */
-  setArchived(key: ChatKey, archived: boolean, restore: ChatUndo[] = [], seenAt: string | null = null): Promise<{ chat: ChatRow; undo: ChatUndo[] }> {
-    const body = archived && seenAt ? { key, archived, restore, seenAt } : { key, archived, restore };
-    return firstValueFrom(this.http.post<{ chat: ChatRow; undo: ChatUndo[] }>(api('/api/inbox/chat/archive'), body));
+  setArchived(key: ChatKey, archived: boolean, options: { seenAt?: string | null; restore?: ChatArchived } = {}): Promise<ChatArchived> {
+    const body = archived ? { key, archived, seenAt: options.seenAt ?? undefined }
+      : { key, archived, restore: options.restore?.undo, undoToken: options.restore?.undoToken };
+    return firstValueFrom(this.http.post<ChatArchived>(api('/api/inbox/chat/archive'), body));
   }
 
   setStarred(key: ChatKey, starred: boolean): Promise<ChatRow> {

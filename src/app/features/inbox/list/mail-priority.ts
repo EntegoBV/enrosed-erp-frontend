@@ -12,12 +12,20 @@ export const categoryKeys = Object.keys(CATEGORIES) as Category[];
 export type CategorizedRow = ChatRow & {manual?: Exclude<Category,'important'>};
 const cache = new WeakMap<ChatRow, readonly Category[]>();
 
+/** [] means explicitly unclassified. Only a missing/null list allows the legacy text rules. */
+export function canCategorize(row: ChatRow): boolean {
+  if (row.kind === 'INTERNAL' || row.tags?.length === 0) return false;
+  // A cached row from before kind: use only an exact own domain on an address chat.
+  return !!row.kind || !/^e-[^@]+@enrosed\.(com|be)$/i.test(row.key);
+}
+
 /** One payment can also be an ESTA invoice. Never use these hints to authorise an action. */
 export function categories(row: CategorizedRow): readonly Category[] {
+  if (!canCategorize(row)) return [];
   const cached = cache.get(row);
   if (cached) return cached;
   /* Capability `categories`: the server sorted every mail (CONTRACT-MAIL 2); its tags stand, the rules below are for an older server. */
-  if (row.tags?.length) {
+  if (row.tags) {
     const tags = row.tags.filter((tag): tag is Category => tag in CATEGORIES);
     const own = row.manual && row.manual !== 'other' && !tags.includes(row.manual) ? [row.manual, ...tags.filter(tag => tag !== 'other')] : tags;
     const result = own.length ? own : ['other' as Category];

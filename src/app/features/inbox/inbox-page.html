@@ -1,11 +1,10 @@
 @let openKey = chatKey();
-@let meldingen = automatic();
 <!-- One frame in every layout (round 9): the list, the chat in its seat, the relation card. CSS lays them out per state;
      nothing here depends on the layout around the frame, a slot, the list or the chat. -->
 <ng-template #folderTemplate>
   <div class="mn-folders" role="group" aria-label="Postvakken">
     @for (view of folderViews(); track view.id) {
-      <button type="button" class="mn-folder" [attr.aria-pressed]="activeView(view)" (click)="goView(view)">
+      <button type="button" class="mn-folder" [attr.aria-pressed]="view.id === 'notices' ? automatic() : activeView(view)" (click)="goView(view)">
         <app-mail-icon [name]="view.icon" [size]="17" /><span>{{ view.label }}</span>
         @if (view.count && view.id !== 'inbox') { <b>{{ view.count }}</b> }
       </button>

@@ -8492,3 +8492,11 @@ The purchase PDF sheet sends three independent switches, all on by default.
 Product photos appear in the manifest and per line. Supplier notes and their
 evidence remain separate from `includeCartonSheets`, which adds the English
 carton artwork and actual-size labels even for lines without a manual agreement.
+
+## Mail · Meldingen and Afgehandeld (2026-12-19)
+
+Meldingen offers Alle, Ongelezen and Afgehandeld in the list and the compact menu. Its category button
+is in the header. Internal notices and an explicit empty tag list suppress all local classification.
+The list and the open chat return the archive response's `undoToken` even for an empty list of states.
+The delayed read is bound to the same action. Terugzetten is a separate manual action. A notification
+keeps its own subject and archive state when the detail for its address returns the people row.

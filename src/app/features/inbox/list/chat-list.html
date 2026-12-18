@@ -32,7 +32,7 @@
         <button class="mu-disc" type="button" aria-label="Klaar met selecteren" title="Klaar (Esc)" (click)="select.done()"><app-mail-icon name="close" /></button>
         <h1 class="ml-head__title ml-pickcount" aria-live="polite">{{ pickWords() }}</h1>
         <button class="mu-btn mu-btn--quiet ml-pickall" type="button" (click)="pickAll()">{{ allPicked() ? 'Geen' : 'Alles' }}</button>
-        <button class="mu-disc ml-pickact" type="button" aria-label="Categorie instellen" title="Categorie instellen" [disabled]="!select.count() || bulkBusy() || p.labels.saving()" (click)="p.assignSelection($event)"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg></button>
+        <button class="mu-disc ml-pickact" type="button" aria-label="Categorie instellen" title="Categorie instellen" [disabled]="!p.assignable().length || bulkBusy() || p.labels.saving()" (click)="p.assignSelection($event)"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg></button>
         <button class="mu-disc ml-pickact" type="button" aria-label="Leesstatus wijzigen" title="Leesstatus wijzigen" [disabled]="!select.count() || bulkBusy()" (click)="readSelection($event)"><app-mail-icon name="mail" [size]="18" /></button>
         <button class="mu-disc ml-pickact" type="button" aria-label="Verwijderen" title="Verwijderen" [disabled]="!select.count() || bulkBusy()" (click)="bulk('TRASH')">
           <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg></button>
@@ -88,9 +88,6 @@
         @if (!meldingen) {
           <button class="mu-disc ml-inline-action" type="button" aria-haspopup="dialog" aria-label="Nieuw bericht" [disabled]="!p.hasMailbox()" (click)="store.compose()">
             <app-mail-icon name="compose" /></button>
-        } @else if (compact()) {
-          <!-- compact hides the chips: Meldingen's two views (Alle, Ongelezen) are this button's menu. -->
-          <button class="mu-disc" type="button" aria-haspopup="menu" aria-label="Toon alleen" (click)="p.openHeadMenu($event)"><app-mail-icon name="filter" /></button>
         }
       </ng-template>
       @if (layout.hybridActions() && !meldingen) {
@@ -116,6 +113,12 @@
 </header>
 
 <ng-template #openLookup>
+  @if (meldingen) {
+    <!-- Keep the three notice filters together on narrow screens. Compact puts them in this menu. -->
+    <button class="mu-disc" type="button" aria-haspopup="menu" [class.is-on]="compact() ? p.show() !== 'ALL' : !!p.category()"
+            [attr.aria-label]="compact() ? 'Toon alleen' : 'Categorieën'" [title]="compact() ? 'Toon alleen' : 'Categorieën'"
+            (click)="compact() ? p.openHeadMenu($event) : p.categoryMenu($event)"><app-mail-icon name="filter" /></button>
+  }
   <button #finderButton class="mu-disc ml-find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/"
           aria-label="Zoeken in Mail" title="Zoek gesprekken, berichten en bestanden (/)" (click)="openSearch()">
     <app-mail-icon name="search" [size]="20" />
@@ -199,7 +202,7 @@
   } @else if (!compact() && !select.on()) {
     <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
          The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
-    <div class="ml-chipbar" data-turn-top [class.ml-chipbar--desk]="desk">
+    <div class="ml-chipbar" data-turn-top [class.ml-chipbar--desk]="desk" [class.ml-chipbar--notices]="meldingen">
       @if (desk) {
         <button class="ml-chip-scroll" type="button" aria-label="Vorige chatfilters" (click)="scrollFilters(-1)">
           <app-mail-icon name="back" [size]="15" />
@@ -213,12 +216,14 @@
           <button type="button" aria-pressed="true" class="mu-chip" (click)="p.setCategory(null)">{{ p.categoryNames[key] }} <app-mail-icon name="close" [size]="14" /></button>
           }
         }
-        <button type="button" aria-haspopup="menu" class="mu-chip ml-categories" aria-label="Categorieën" title="Categorieën" (click)="p.categoryMenu($event)">
-          <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>
-          @if (layout.expandedNav()) { Categorieën }
-          <app-mail-icon name="down" [size]="13" />
-        </button>
-        @if (p.show() !== 'ALL' || p.narrowed().length) {
+        @if (!meldingen) {
+          <button type="button" aria-haspopup="menu" class="mu-chip ml-categories" aria-label="Categorieën" title="Categorieën" (click)="p.categoryMenu($event)">
+            <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>
+            @if (layout.expandedNav()) { Categorieën }
+            <app-mail-icon name="down" [size]="13" />
+          </button>
+        }
+        @if ((!meldingen && p.show() !== 'ALL') || p.narrowed().length) {
           <button type="button" class="mu-chip" (click)="p.clearAll()">Wis alles</button>
         }
         @for (chip of p.narrowed(); track chip.key) {
@@ -455,7 +460,7 @@
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>Verwijderen</button>
     <button class="ml-selbar__btn" type="button" [disabled]="!select.count() || bulkBusy()" (click)="bulk('SPAM')">
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z M12 7.5v5.5M12 16.5v.5" /></svg>Spam</button>
-    <button class="ml-selbar__btn" type="button" aria-label="Categorie instellen" [disabled]="!select.count() || bulkBusy() || p.labels.saving()" (click)="p.assignSelection($event)"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>Categorie</button>
+    <button class="ml-selbar__btn" type="button" aria-label="Categorie instellen" [disabled]="!p.assignable().length || bulkBusy() || p.labels.saving()" (click)="p.assignSelection($event)"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4Z"/><circle cx="8" cy="8" r="1"/></svg>Categorie</button>
     <button class="ml-selbar__btn" type="button" [disabled]="!select.count() || bulkBusy()" (click)="readSelection($event)"><app-mail-icon name="mail" [size]="18" />Leesstatus</button>
   </div>
 }

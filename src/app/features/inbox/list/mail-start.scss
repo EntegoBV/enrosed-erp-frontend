@@ -96,6 +96,10 @@ app-inbox-page {
   .ml-zero { padding:20px; font:var(--ml-f-sub); color:var(--em-c-muted); text-align:center; }
   .ml-chipbar:not(.ml-chipbar--desk) { display:flex; align-items:center; }
   .ml-chips.mu-chips { min-width:0; flex:1; }
+  .ml-chipbar--notices .ml-chips.mu-chips {
+    gap:4px; padding-inline:8px;
+    .mu-chip[data-view] { flex:1 0 auto; justify-content:center; padding-inline:6px; }
+  }
   .ml-categories .mi { width:16px; height:16px; }
   .ml-start-pick { flex:none; display:grid; place-items:center; height:44px; width:44px; padding:0; cursor:pointer;
     color:var(--em-c-accent-deep); background:transparent; border:0; }
