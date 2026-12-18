@@ -8,7 +8,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import {
-  ChatApi, chatKeyOfParty, parseChatKey, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSearchHit, type ChatSendResult, type ChatUndo,
+  ChatApi, chatKeyOfParty, parseChatKey, seenAt, type ChatDetail, type ChatKey, type ChatMessage, type ChatRow, type ChatSearchHit, type ChatSendResult, type ChatUndo,
 } from '../../core/api/chat-api';
 import { ContactsApi, type Contact, type ContactInput } from '../../core/api/contacts-api';
 import { CrmApi } from '../../core/api/crm-api';
@@ -1243,7 +1243,9 @@ export class InboxChat {
     const key = detail.chat.key;
     this.busy.set(true);
     try {
-      const answer = await this.api.setArchived(key, true);
+      /* The mark covers what the chat showed from them: its row's newest incoming mail or the newest incoming mail on
+         screen, whichever is later (never our own reply). */
+      const answer = await this.api.setArchived(key, true, [], seenAt(detail.chat, this.mails()));
       const leaves = this.onePane();
       this.patch(answer.chat);
       this.undoBar.show({ text: `Afgehandeld · ${shortName(detail.chat.name)}`, undo: () => void this.unarchive(key, answer.undo) });

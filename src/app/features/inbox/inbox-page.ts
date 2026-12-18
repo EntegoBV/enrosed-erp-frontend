@@ -14,7 +14,7 @@ import { ActivatedRoute, Router, RouterLink, type ParamMap, type Params } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
 import {
-  ChatApi, chatKeyOfParty, parseChatKey, type ChatFilter, type ChatHit, type ChatKey, type ChatListQuery, type ChatPage, type ChatRow, type ChatUndo,
+  ChatApi, chatKeyOfParty, parseChatKey, seenAt, type ChatFilter, type ChatHit, type ChatKey, type ChatListQuery, type ChatPage, type ChatRow, type ChatUndo,
 } from '../../core/api/chat-api';
 import { InboxApi, type InboxPartyType } from '../../core/api/inbox-api';
 import { messageOf } from '../../core/api/errors';
@@ -1802,10 +1802,14 @@ export class InboxPage {
     this.dropRead(row.key);
     this.place(archived ? { ...row, archived: true, toAnswer: false, unread: 0 } : { ...row, archived: false }, false);
     try {
-      const answer = await this.chats.setArchived(row.key, archived);
-      this.place(reads ? { ...answer.chat, unread: 0 } : answer.chat);
+      /* The mark covers what the row showed: a mail synced a moment ago that it did not show yet brings the chat back
+         in the server's answer at once, with its unread mail, and no read follows. */
+      const answer = await this.chats.setArchived(row.key, archived, [], archived ? seenAt(row) : null);
+      const back = archived && !answer.chat.archived;
+      if (back) this.restoreRow(answer.chat, index);
+      this.place(reads && !back ? { ...answer.chat, unread: 0 } : answer.chat);
       if (!archived) return;
-      if (reads) {
+      if (reads && !back) {
         this.pendingReads.set(row.key, setTimeout(() => {
           this.pendingReads.delete(row.key);
           void this.readHandled(answer.chat);
@@ -1835,7 +1839,9 @@ export class InboxPage {
     const now = this.rows().find((row) => row.key === handled.key);
     if (now && (!now.archived || Date.parse(now.lastMessageAt) > Date.parse(handled.lastMessageAt))) return;
     try {
-      const next = await this.chats.setRead(handled.key, true);
+      /* handled: the server reads only what was handled, so a mail that came in during the wait stays unread (the
+         check above only sees what the list already shows). */
+      const next = await this.chats.setRead(handled.key, true, true);
       if (this.destroyed) void this.store.poll();
       else this.place(next);
     } catch { /* the chat stays unread: Ongelezen still lists it */ }

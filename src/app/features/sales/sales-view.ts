@@ -1814,9 +1814,12 @@ export class SalesView {
     return data.order.status === 'CONCEPT' || data.order.status === 'GEACCEPTEERD';
   }
 
-  /** A sent quote that still owes the customer its delivery term (quote-status openDeliveryTerm), while Beheren may still fill it in. */
+  /**
+   * A sent quote that still owes the customer its delivery term (quote-status openDeliveryTerm), while Beheren may still fill it in.
+   * On every canvas: the folded Duo (closed and hybrid) shows the same next-step card as the phone, with its own buttons.
+   */
   openTerm(data: SalesOrderView) {
-    if (this.hybrid() || this.closedQuote() || this.isCreditNote() || this.reportBacked(data) || data.order.archivedAt) return null;
+    if (this.isCreditNote() || this.reportBacked(data) || data.order.archivedAt) return null;
     return openDeliveryTerm(data.order, data.priced.lines);
   }
 

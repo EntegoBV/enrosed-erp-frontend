@@ -7,19 +7,21 @@ import { MailLayout } from '../mail-layout';
 import { MailIcon, type MailIconName } from '../ui/mail-icon';
 import { MailTicaReview } from '../data/mail-tica-review';
 import { ClaudeBill, ClaudeDossier } from './claude-cards';
-import { ClaudeDesk, languageWord, type ClaudeAction, type ClaudePlace, type ClaudeTweak } from './claude-desk';
+import { ClaudeDesk, inTheirs, languageWord, versionLabel, type ClaudeAction, type ClaudePlace, type ClaudeTweak } from './claude-desk';
+import { changedWords, textParts, wordDiff } from './claude-diff';
+import { guessLanguage } from '../chat-language';
 
 const ROWS: Readonly<Record<ClaudeAction, { label: string; icon: MailIconName | 'lines' }>> = {
   REPLY: { label: 'Antwoord', icon: 'reply' },
   IMPROVE: { label: 'Verbeteren', icon: 'compose' },
   TRANSLATE: { label: 'Vertalen', icon: 'globe' },
+  THEIRS: { label: 'In het Frans', icon: 'globe' },
   SUMMARY: { label: 'Samenvatten', icon: 'lines' },
   PLAN: { label: 'Inplannen', icon: 'calendar' },
 };
 const TWEAKS: readonly { id: ClaudeTweak; label: string }[] = [
   { id: 'SHORTER', label: 'Korter' }, { id: 'FORMAL', label: 'Formeler' }, { id: 'FRIENDLY', label: 'Vriendelijker' }, { id: 'WISH', label: 'Zelf zeggen' },
 ];
-const TITLES = { REPLY: 'Antwoord', IMPROVE: 'Verbeterd', TRANSLATE: 'Vertaling' } as const;
 /** A drag on the sheet's grip past this many px changes its height (or closes it). */
 const DRAG_PX = 56;
 
@@ -40,12 +42,14 @@ const DRAG_PX = 56;
     '[attr.data-place]': 'place()',
     '[attr.data-view]': 'view()',
     '[class.is-tall]': "place() === 'sheet' && desk.tall()",
+    '[class.is-grown]': "place() === 'sheet' && desk.grown() && !desk.tall() && view() !== 'home'",
     '[class.is-touch]': '!layout.pointer()',
     '[attr.role]': "column() ? 'complementary' : 'dialog'",
     '[attr.aria-modal]': "column() ? null : place() === 'sheet' && desk.tall() ? 'true' : 'false'",
     'aria-labelledby': 'cp-title',
     '(keydown)': 'key($event)',
     '(focusin)': 'focused($event)',
+    '(pointerdown)': 'pressed($event)',
   },
   template: `
     @if (place() === 'sheet') {
@@ -62,7 +66,7 @@ const DRAG_PX = 56;
           <!-- A sheet carries the result's head (the phone's wireframe): the sparkle goes back to the actions. -->
           <button type="button" class="cp__home" aria-label="Terug naar Claude" title="Terug naar Claude" (click)="desk.home()">
             <svg class="cp__spark" [class.is-busy]="!!run()" viewBox="0 0 24 24" aria-hidden="true"><use href="#mi-sparkle" /></svg></button>
-          <span>{{ heading() }}</span>
+          <span>{{ heading() }}</span>@if (clock(); as at) {<span class="cp__time"> · {{ at }}</span>}
         } @else if (compact() && view() === 'card') {
           <span>{{ heading() }}</span>
         } @else {
@@ -70,7 +74,7 @@ const DRAG_PX = 56;
           <span>Claude</span>
         }
       </h2>
-      @if (compact()) { <ng-container [ngTemplateOutlet]="toggle" /> }
+      @if (compact()) { <ng-container [ngTemplateOutlet]="count" /><ng-container [ngTemplateOutlet]="toggle" /> }
       @if (!compact() || view() === 'home') {
         <button type="button" class="cp__icon" [attr.aria-expanded]="desk.infoOpen()" aria-controls="cp-info" aria-label="Wat ziet Claude?" title="Wat ziet Claude?"
                 (click)="desk.infoOpen.set(!desk.infoOpen())"><app-mail-icon name="info" [size]="18" /></button>
@@ -78,17 +82,40 @@ const DRAG_PX = 56;
       <button type="button" class="cp__icon" aria-label="Sluiten" title="Sluiten (Esc)" (click)="desk.close()"><app-mail-icon name="close" [size]="18" /></button>
     </header>
     @if (desk.infoOpen()) {
-      <p id="cp-info" class="cp__info">{{ aboutRelation() ? 'De relatie: kaart, cijfers, taken, recente onderwerpen en interne notities.' : 'Dit onderwerp en wat hieronder aan staat.' }} Geen bijlagen. Er wordt niets vanzelf verstuurd of geboekt.</p>
+      <p id="cp-info" class="cp__info">{{ info() }}</p>
     }
     @if (!compact() && context() && view() !== 'card') { <p class="cp__context" [title]="context()">{{ context() }}</p> }
 
+    <!-- "2 van 3": a press goes one version back (from the first to the newest); Alt+Left and Alt+Right step. -->
+    <ng-template #count>
+      @if (stepper(); as at) {
+        <button type="button" class="cp__count" [attr.aria-label]="'Versie ' + at.at + ' van ' + at.of + ', ' + heading() + ', ' + clock() + ', vorige'" title="Vorige versie (Alt + links)"
+                aria-keyshortcuts="Alt+ArrowLeft" (click)="desk.step(-1)">{{ at.at }} van {{ at.of }}</button>
+      }
+    </ng-template>
+
+    <!-- The second head line: Frans | Nederlands, or Jouw tekst | Verbeterd with what changed. -->
+    <ng-template #segline>
+      @if (segs(); as kind) {
+        <div class="cp__segline">
+          @if (kind === 'language') {
+            <span class="cp__seg" role="group" aria-label="Taal">
+              <button type="button" [attr.aria-pressed]="!desk.dutch()" (click)="desk.setDutch(false)">{{ languageWord(shown()!.language) }}</button>
+              <button type="button" [attr.aria-pressed]="desk.dutch()" (click)="desk.setDutch(true)">Nederlands</button>
+            </span>
+          } @else {
+            <span class="cp__seg" role="group" aria-label="Vergelijken">
+              <button type="button" [attr.aria-pressed]="desk.before()" (click)="desk.setBefore(true)">{{ beforeName() }}</button>
+              <button type="button" [attr.aria-pressed]="!desk.before()" (click)="desk.setBefore(false)">{{ shown()!.name }}</button>
+            </span>
+            @if (diff(); as found) { <span class="cp__diff" [class.is-none]="!found.changed">{{ changedWords(found.changed) }}</span> }
+          }
+        </div>
+      }
+    </ng-template>
+
     <ng-template #toggle>
-      @if (view() === 'result' && shown()?.dutch && !run()) {
-        <span class="cp__seg" role="group" aria-label="Taal">
-          <button type="button" [attr.aria-pressed]="!desk.dutch()" (click)="desk.setDutch(false)">{{ languageWord(shown()!.language) }}</button>
-          <button type="button" [attr.aria-pressed]="desk.dutch()" aria-label="Nederlands" (click)="desk.setDutch(true)">{{ compact() ? 'Ned.' : 'Nederlands' }}</button>
-        </span>
-      } @else if (view() === 'summary' && relation()) {
+      @if (view() === 'summary' && relation()) {
         <span class="cp__seg" role="group" aria-label="Samenvatting van">
           <button type="button" [attr.aria-pressed]="desk.scope() === 'topic'" [disabled]="!!run()" (click)="desk.setScope('topic')">Onderwerp</button>
           <button type="button" [attr.aria-pressed]="desk.scope() === 'relation'" [disabled]="!!run()" (click)="desk.setScope('relation')">Relatie</button>
@@ -105,8 +132,11 @@ const DRAG_PX = 56;
                 @if (rows[action].icon === 'lines') {
                   <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M5 12h14M5 17.5h9" /></svg>
                 } @else { <app-mail-icon [name]="$any(rows[action].icon)" [size]="20" /> }
-                <span>{{ rows[action].label }}</span>
+                <span>{{ label(action) }}</span>
               </button>
+            }
+            @if (earlier()) {
+              <button type="button" class="cp__row cp__row--quiet" (click)="desk.results()"><span>Vorige uitkomst</span></button>
             }
           </div>
           @if (asks()) {
@@ -121,36 +151,27 @@ const DRAG_PX = 56;
         @case ('result') {
           @if (!compact()) {
             <div class="cp__section">
-              <h3 class="cp__label" tabindex="-1">{{ heading() }}</h3>
-              <ng-container [ngTemplateOutlet]="toggle" />
+              <h3 class="cp__label" tabindex="-1">{{ heading() }}@if (clock(); as at) {<span class="cp__time"> · {{ at }}</span>}</h3>
+              <ng-container [ngTemplateOutlet]="count" />
             </div>
           }
           @if (run(); as busy) {
             <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ $implicit: busy }" />
-          } @else if (shown(); as version) {
-            @if (versions() > 1) {
-              <button type="button" class="cp__prev" (click)="desk.swap()">{{ latest() ? 'Vorige tekst' : 'Nieuwste tekst' }}</button>
+          } @else if (desk.fault(); as fault) {
+            <ng-container [ngTemplateOutlet]="faulted" [ngTemplateOutletContext]="{ $implicit: fault }" />
+            @if (shown(); as version) {
+              <p class="cp__note">Vorige uitkomst · {{ versionName(version) }}</p>
+              <div class="cp__text is-dim" tabindex="0" aria-label="Vorige uitkomst">{{ version.text }}</div>
             }
-            <div class="cp__text" tabindex="0" aria-label="Tekst van Claude">@for (part of parts(); track $index) {@if (part.gap) {<mark class="cp__gap">{{ part.text }}</mark>} @else {{{ part.text }}}}</div>
+          } @else if (shown(); as version) {
+            <ng-container [ngTemplateOutlet]="segline" />
+            <div class="cp__text" tabindex="0" [attr.aria-label]="desk.before() ? beforeName() : 'Tekst van Claude'">@for (part of parts(); track $index) {@if (part.mark === 'gap') {<mark class="cp__gap">{{ part.text }}</mark>} @else if (part.mark === 'new') {<mark class="cp__new">{{ part.text }}</mark>} @else {{{ part.text }}}}</div>
             @if (version.truncated) { <p class="cp__note">Alleen het nieuwste deel is meegelezen.</p> }
-            @if (version.gaps.length && !desk.dutch()) { <p class="cp__note cp__note--gap">Nog in te vullen: {{ version.gaps.join(' ') }}</p> }
+            @if (version.gaps.length && !desk.dutch() && !desk.before()) { <p class="cp__note cp__note--gap">Nog in te vullen: {{ version.gaps.join(' ') }}</p> }
             @if (desk.changed()) { <p class="cp__note cp__note--warn">Je tekst is gewijzigd.</p> }
             @if (desk.elsewhere()) { <p class="cp__note cp__note--warn">Dit antwoord hoort bij een ander onderwerp.</p> }
             @else if (desk.newer()) { <p class="cp__note cp__note--warn">Er is nieuwere mail.</p> }
-            @if (desk.wishOpen()) {
-              <form class="cp__ask cp__ask--wish" (submit)="$event.preventDefault(); wish()">
-                <input #wishField class="cp__field" type="text" maxlength="300" placeholder="Wat moet anders?" aria-label="Wat moet anders?" enterkeyhint="send"
-                       [value]="wishText()" (input)="wishText.set($any($event.target).value)" />
-                <button type="submit" class="cp__ask-go" aria-label="Aanpassen" title="Aanpassen (Enter)" [disabled]="!wishText().trim()"><app-mail-icon name="forward" [size]="18" /></button>
-              </form>
-            } @else {
-              <div class="cp__tweaks" role="group" aria-label="Aanpassen">
-                @for (tweak of tweaks; track tweak.id) {
-                  <button type="button" (click)="tweakPressed(tweak.id)">{{ tweak.label }}</button>
-                }
-              </div>
-            }
-            @if (desk.result()?.action === 'REPLY') { <ng-container [ngTemplateOutlet]="choices" /> }
+            @if (version.chat) { <ng-container [ngTemplateOutlet]="choices" /> }
           }
         }
         @case ('card') {
@@ -172,6 +193,12 @@ const DRAG_PX = 56;
           }
           @if (run(); as busy) {
             <ng-container [ngTemplateOutlet]="pending" [ngTemplateOutletContext]="{ $implicit: busy }" />
+          } @else if (desk.fault(); as fault) {
+            <ng-container [ngTemplateOutlet]="faulted" [ngTemplateOutletContext]="{ $implicit: fault }" />
+            @if (desk.summary(); as summary) {
+              <p class="cp__note">Vorige uitkomst</p>
+              <div class="cp__text cp__text--read is-dim" tabindex="0" aria-label="Vorige uitkomst">{{ summary.text }}</div>
+            }
           } @else if (desk.summary(); as summary) {
             <div class="cp__text cp__text--read" tabindex="0" aria-label="Samenvatting">{{ summary.text }}</div>
             @if (summary.truncated) { <p class="cp__note">Alleen het nieuwste deel is meegelezen.</p> }
@@ -182,8 +209,7 @@ const DRAG_PX = 56;
         }
       }
       @if (desk.fault(); as fault) {
-        <p class="cp__fault" role="alert"><app-mail-icon name="alert" [size]="18" /><span>{{ fault.message }}</span>
-          @if (fault.retry) { <button type="button" class="mu-btn" (click)="retry()">Opnieuw</button> }</p>
+        @if (view() === 'home') { <ng-container [ngTemplateOutlet]="faulted" [ngTemplateOutletContext]="{ $implicit: fault }" /> }
       }
     </div>
 
@@ -191,21 +217,62 @@ const DRAG_PX = 56;
       <footer class="cp__foot" [attr.data-foot]="kind">
         @switch (kind) {
           @case ('busy') {
-            <span class="cp__foot-words">{{ run()?.slow ? 'Duurt wat langer…' : '' }}</span>
+            <!-- Stop stands where Opnieuw comes, never where Gebruiken comes: a Stop that lands as the answer arrives is let go (desk.resting). -->
             <button type="button" class="mu-btn" (click)="desk.stop()">Stop</button>
+            <span class="cp__foot-words">{{ run()?.slow ? 'Duurt wat langer…' : '' }}</span>
           }
-          @case ('result') {
-            <button type="button" class="mu-btn" [class.mu-btn--accent]="againFirst()" (click)="desk.again()">Opnieuw</button>
-            @if (!desk.blocked()) {
-              <button type="button" class="mu-btn" [class.mu-btn--accent]="!againFirst()" [attr.aria-keyshortcuts]="againFirst() ? null : 'Meta+Enter'"
-                      (click)="desk.use()">Gebruiken</button>
+          @case ('fault') {
+            <!-- R3: one owner, one Opnieuw (a refusal: Terug); Gebruiken stays for the earlier version, quiet. -->
+            @if (desk.fault()?.retry) {
+              <button type="button" class="mu-btn mu-btn--accent" (click)="retry()">Opnieuw</button>
+            } @else {
+              <button type="button" class="mu-btn mu-btn--accent" (click)="back()">Terug</button>
+            }
+            @if (view() === 'result' && shown() && !desk.blocked()) {
+              <button type="button" class="mu-btn mu-btn--quiet" (click)="desk.use()">Gebruiken</button>
             }
           }
+          @case ('result') {
+            @if (desk.wishOpen()) {
+              <form class="cp__ask cp__ask--wish" (submit)="$event.preventDefault(); wish()">
+                <input #wishField class="cp__field" type="text" maxlength="300" placeholder="Wat moet anders?" aria-label="Wat moet anders?" enterkeyhint="send"
+                       [value]="wishText()" (input)="wishText.set($any($event.target).value)" />
+                <button type="submit" class="mu-btn mu-btn--accent cp__ask-ask" [disabled]="!wishText().trim()">Vraag</button>
+              </form>
+            } @else {
+              <div class="cp__tweaks" role="group" aria-label="Aanpassen">
+                @for (tweak of tweakList(); track tweak.id) {
+                  <button type="button" [attr.data-tweak]="tweak.id" (click)="tweakPressed(tweak.id)">{{ tweak.label }}</button>
+                }
+              </div>
+            }
+            <div class="cp__buttons">
+              <button type="button" class="mu-btn" [class.mu-btn--accent]="againFirst()" (click)="desk.again()">Opnieuw</button>
+              @if (!desk.blocked()) {
+                <button type="button" class="mu-btn" [class.mu-btn--accent]="!againFirst()" [attr.aria-keyshortcuts]="againFirst() ? null : 'Meta+Enter'"
+                        (click)="desk.use()">Gebruiken</button>
+              }
+            </div>
+          }
           @case ('summary') {
-            <button type="button" class="mu-btn" (click)="copy()">{{ copied() ? 'Gekopieerd' : 'Kopiëren' }}</button>
+            <!-- L6: write on from the summary, or keep it. -->
+            @if (desk.actions().includes('REPLY')) {
+              <button type="button" class="mu-btn mu-btn--accent" (click)="answer()">Antwoord</button>
+            }
             @if (canNote()) {
-              <button type="button" class="mu-btn" (click)="desk.keepAs('note')">Notitie</button>
-              <button type="button" class="mu-btn" (click)="desk.keepAs('task')">Taak</button>
+              <span class="cp__keep">
+                <button type="button" class="mu-btn" aria-haspopup="menu" [attr.aria-expanded]="keepOpen()" aria-controls="cp-keep"
+                        (click)="keepOpen.set(!keepOpen())">{{ copied() ? 'Gekopieerd' : 'Bewaren' }}</button>
+                @if (keepOpen()) {
+                  <span id="cp-keep" class="cp__menu" role="menu" aria-label="Bewaren">
+                    <button type="button" role="menuitem" (click)="keepOpen.set(false); copy()">Kopiëren</button>
+                    <button type="button" role="menuitem" (click)="keepOpen.set(false); desk.keepAs('note')">Notitie</button>
+                    <button type="button" role="menuitem" (click)="keepOpen.set(false); desk.keepAs('task')">Taak</button>
+                  </span>
+                }
+              </span>
+            } @else {
+              <button type="button" class="mu-btn" (click)="copy()">{{ copied() ? 'Gekopieerd' : 'Kopiëren' }}</button>
             }
           }
         }
@@ -220,6 +287,10 @@ const DRAG_PX = 56;
         <p class="cp__busy" role="status">{{ busy.label }}</p>
         <div class="cp__lines" aria-hidden="true"><i></i><i></i><i></i></div>
       }
+    </ng-template>
+
+    <ng-template #faulted let-fault>
+      <p class="cp__fault" role="alert"><app-mail-icon name="alert" [size]="18" /><span>{{ fault.message }}</span></p>
     </ng-template>
 
     <ng-template #choices>
@@ -275,8 +346,8 @@ export class ClaudePanel {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
   readonly rows = ROWS;
-  readonly tweaks = TWEAKS;
   readonly languageWord = languageWord;
+  readonly changedWords = changedWords;
 
   readonly run = this.desk.run;
   readonly shown = this.desk.shown;
@@ -304,42 +375,81 @@ export class ClaudePanel {
       const reference = card.step.bill?.reference ?? card.step.reference;
       return reference ? `Factuur ${reference}` : 'Factuur';
     }
-    const action = this.run()?.action ?? this.desk.result()?.action ?? this.desk.asked();
-    return action && action in TITLES ? TITLES[action as keyof typeof TITLES] : 'Claude';
+    const run = this.run();
+    if (run) return run.name;
+    const fault = this.desk.fault();
+    if (fault?.asked) return fault.asked;
+    const shown = this.shown();
+    return shown ? versionLabel(shown) : 'Claude';
   });
-  readonly versions = computed(() => this.desk.result()?.versions.length ?? 0);
-  readonly latest = computed(() => { const result = this.desk.result(); return !!result && result.shown === result.versions.length - 1; });
+  /** "17:35" beside the title when there are versions to tell apart. */
+  readonly clock = computed(() => { const shown = this.shown(); return this.stepper() && shown ? this.time(shown.at) : null; });
+  /** "2 van 3" on the title line: more than one version, none on its way, no fault over it. */
+  readonly stepper = computed(() => {
+    const at = this.desk.place$();
+    return this.view() === 'result' && at && at.of > 1 && !this.run() && !this.desk.fault() ? at : null;
+  });
+  /** The second head line: the Dutch reading of a text in another language, or what changed in a text in his. */
+  readonly segs = computed<'language' | 'compare' | null>(() => {
+    const version = this.shown();
+    if (!version || this.run() || this.desk.fault()) return null;
+    if (version.dutch) return 'language';
+    return this.compares() ? 'compare' : null;
+  });
+  /** R8: a reworked text in the language of the text it was made from. */
+  private readonly compares = computed(() => {
+    const version = this.shown();
+    if (!version || !version.from || version.root === 'REPLY' || version.dutch) return false;
+    const was = guessLanguage(version.from);
+    const now = version.language ?? guessLanguage(version.text);
+    return !was || !now || was === now;
+  });
+  readonly diff = computed(() => {
+    const version = this.shown();
+    return version && this.compares() ? wordDiff(version.from, version.text) : null;
+  });
+  /** Jouw tekst (Verbeteren, In het Frans and Vertalen work on the field), else the version it reworked. */
+  readonly beforeName = computed(() => {
+    const made = this.shown()?.made;
+    return made === 'IMPROVE' || made === 'TRANSLATE' || made === 'THEIRS' ? 'Jouw tekst' : 'Ervoor';
+  });
+  /** "Vorige uitkomst" among the actions: there are versions and the actions are on screen. */
+  readonly earlier = computed(() => !!this.desk.result()?.versions.length && !this.run());
+  /** "Wat ziet Claude?" as it is (L5): a new mail only his text; in a chat the conversation and the switches. */
+  readonly info = computed(() => {
+    if (this.aboutRelation()) return 'De relatie: kaart, cijfers, taken, recente onderwerpen en interne notities. Geen bijlagen. Er wordt niets vanzelf verstuurd of geboekt.';
+    const writer = this.desk.writer();
+    if ((writer && !writer.targetSubject() && writer.body().trim()) || this.desk.threadId() === null) return 'Alleen je tekst. Er wordt niets vanzelf verstuurd.';
+    return 'Dit gesprek, de klant en wat hieronder aan staat. Geen bijlagen. Er wordt niets vanzelf verstuurd.';
+  });
+  /** Korter, Formeler, Vriendelijker, Zelf zeggen; "In het Frans" first on a version in another language than theirs. */
+  readonly tweakList = computed(() => {
+    const to = this.desk.theirsTweak();
+    return to ? [{ id: 'TO_THEIRS' as ClaudeTweak, label: inTheirs(to) }, ...TWEAKS] : TWEAKS;
+  });
   /** Wat moet erin?: an answer can be written and the field is empty. */
   readonly asks = computed(() => this.desk.actions().includes('REPLY') && !this.desk.writer()?.body().trim());
   /** The choice line: only where Claude writes; with his text it is where Vertalen gets a language to go to. */
   readonly writes = computed(() => this.desk.actions().some((action) => action === 'REPLY' || action === 'IMPROVE' || action === 'TRANSLATE'));
-  /** Opnieuw is the filled button: his text changed, the choices changed, or newer mail came in. */
-  readonly againFirst = computed(() => this.desk.changed() || this.desk.rechoose() || this.desk.newer() || this.desk.elsewhere());
+  /** Opnieuw is the filled button: his text changed, the choices changed, newer mail came in, or nothing changed. */
+  readonly againFirst = computed(() => this.desk.changed() || this.desk.rechoose() || this.desk.newer() || this.desk.elsewhere()
+    || (this.diff()?.changed === 0 && !this.diff()?.marks.length));
   /** (i) with the relation's summary: what the briefing reads. */
   readonly aboutRelation = computed(() => this.view() === 'summary' && this.desk.scope() === 'relation');
-  readonly foot = computed<'busy' | 'result' | 'summary' | null>(() => {
+  readonly foot = computed<'busy' | 'fault' | 'result' | 'summary' | null>(() => {
     if (this.run()) return 'busy';
+    if (this.desk.fault() && this.view() !== 'card') return 'fault';
     if (this.view() === 'result' && this.shown()) return 'result';
     if (this.view() === 'summary' && this.desk.summary()) return 'summary';
     return null;
   });
-  /** The text, with Claude's own gaps marked. */
+  /** The text, with Claude's own gaps (amber) and, in his language, what it changed (rose); Jouw tekst plain. */
   readonly parts = computed(() => {
     const version = this.shown();
     if (!version) return [];
-    const text = this.desk.dutch() && version.dutch ? version.dutch : version.text;
-    const gaps = this.desk.dutch() ? [] : version.gaps;
-    if (!gaps.length) return [{ text, gap: false }];
-    const pattern = new RegExp(gaps.map((gap) => gap.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
-    const parts: { text: string; gap: boolean }[] = [];
-    let at = 0;
-    for (const match of text.matchAll(pattern)) {
-      if (match.index > at) parts.push({ text: text.slice(at, match.index), gap: false });
-      parts.push({ text: match[0], gap: true });
-      at = match.index + match[0].length;
-    }
-    if (at < text.length) parts.push({ text: text.slice(at), gap: false });
-    return parts;
+    if (this.desk.before() && this.segs() === 'compare') return [{ text: version.from, mark: null }];
+    if (this.desk.dutch() && version.dutch) return [{ text: version.dutch, mark: null }];
+    return textParts(version.text, version.gaps, this.diff()?.marks ?? []);
   });
   /** Their language, Dutch, and the one chosen when it is another. */
   readonly languageChips = computed(() => {
@@ -350,12 +460,17 @@ export class ClaudePanel {
   readonly erpWords = computed(() => { const shared = this.desk.erpShared(); return shared?.length ? 'ERP: ' + shared.join(', ') : 'ERP-gegevens'; });
   readonly wishText = signal('');
   readonly copied = signal(false);
+  /** The summary's Bewaren menu. */
+  readonly keepOpen = signal(false);
   /** Busy and result in one polite region; streamed text once, at the end. */
   readonly live = computed(() => {
     const run = this.run();
     if (run) return run.label;
     if (this.desk.fault()) return '';
-    if (this.view() === 'result' && this.shown()) return this.heading() + ' klaar.';
+    if (this.view() === 'result' && this.shown()) {
+      const found = this.diff();
+      return `${this.heading()} klaar.${found ? ' ' + changedWords(found.changed) + '.' : ''}`;
+    }
     if (this.view() === 'summary' && this.desk.summary()) return 'Samenvatting klaar.';
     return '';
   });
@@ -421,9 +536,20 @@ export class ClaudePanel {
 
   tweakPressed(id: ClaudeTweak): void {
     if (id !== 'WISH') { this.desk.tweak(id); return; }
-    this.wishText.set('');
     this.desk.wishOpen.set(true);
     afterNextRender(() => this.host.querySelector<HTMLElement>('.cp__ask--wish .cp__field')?.focus(), { injector: this.injector });
+  }
+
+  /** An action's word: "In het Frans" is named after their language. */
+  label(action: ClaudeAction): string {
+    return action === 'THEIRS' ? inTheirs(this.desk.theirs()) : this.rows[action].label;
+  }
+
+  /** A press elsewhere on the panel closes Zelf zeggen (its words stay for next time) and the Bewaren menu. */
+  pressed(event: PointerEvent): void {
+    const target = event.target as Element | null;
+    if (this.desk.wishOpen() && !target?.closest('.cp__ask--wish, .cp__tweaks')) this.desk.wishOpen.set(false);
+    if (this.keepOpen() && !target?.closest('.cp__keep')) this.keepOpen.set(false);
   }
 
   wish(): void {
@@ -439,6 +565,21 @@ export class ClaudePanel {
 
   retry(): void {
     this.desk.retry();
+  }
+
+  /** "Antwoord 2" */
+  versionName(version: Parameters<typeof versionLabel>[0]): string {
+    return versionLabel(version);
+  }
+
+  /** Terug after a refusal, unless it just came (that tap was on its way to Stop). */
+  back(): void {
+    if (!this.desk.resting()) this.desk.home();
+  }
+
+  /** Antwoord under a summary, unless the summary just came. */
+  answer(): void {
+    if (!this.desk.resting()) this.desk.act('REPLY');
   }
 
   async copy(): Promise<void> {
@@ -463,7 +604,13 @@ export class ClaudePanel {
     if (event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault();
       event.stopPropagation();
-      this.desk.escape();
+      if (this.keepOpen()) this.keepOpen.set(false);
+      else this.desk.escape();
+    } else if (event.altKey && !mod && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && this.stepper()) {
+      const field = (event.target as Element | null)?.closest('input, textarea, select');
+      if (field) return;
+      event.preventDefault();
+      this.desk.step(event.key === 'ArrowLeft' ? -1 : 1);
     } else if (mod && event.key === 'Enter' && !event.isComposing) {
       /* A held key never presses twice: the repeat would reach the writing field as Versturen. */
       if (event.repeat) { event.preventDefault(); return; }
@@ -500,6 +647,7 @@ export class ClaudePanel {
     if (dy < -DRAG_PX) this.desk.tall.set(true);
     else if (dy > DRAG_PX) {
       if (this.desk.tall()) this.desk.tall.set(false);
+      else if (this.desk.grown() && this.view() !== 'home') this.desk.grown.set(false);
       else this.desk.close();
     } else if (Math.abs(dy) < 6) {
       this.desk.tall.update((tall) => !tall);

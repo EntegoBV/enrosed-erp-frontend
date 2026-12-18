@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { suggestMail, suggestedSale, openMailTask } from '../src/app/features/inbox/data/mail-suggestion.ts';
+import { suggestMail } from '../src/app/features/inbox/data/mail-suggestion.ts';
 import { unsubscribeLink } from '../src/app/features/inbox/chat/unsubscribe-link.ts';
 
 const source = {
@@ -68,7 +68,7 @@ test('TICA credit notes, including notifications and real PDF filenames, rank ab
   assert.equal(result.kind, 'tica');
   assert.equal(result.amount, '€ 1.240,00');
   assert.equal(result.reference, '20261204');
-  assert.equal(result.taskTitle, 'TICA-creditnota controleren · 20261204');
+  assert.equal(result.label, 'TICA-creditnota');
   assert.equal(cue({ attachments: [{ fileName: 'TICA_Creditnota_20261204.pdf', inline: false }] }).kind, 'tica');
   assert.equal(cue({ from: { email: 'info@tica.example.invalid' }, subject: 'Credit note' }).kind, 'tica');
   assert.equal(cue({ subject: 'TICA nieuwsbrief' }), null);
@@ -125,8 +125,7 @@ test('A dated ETA in a reply about a shipment suggests checking the arrival date
   assert.equal(result.reference, '20261234');
   assert.equal(result.paymentReview, false);
   assert.equal(result.invoiceReference, undefined);
-  assert.equal(result.taskTitle, 'Aankomstdatum controleren · 20261234');
-  assert.match(result.reason, /23-01-2027/);
+  assert.equal(result.label, 'Aankomst zending');
   assert.equal(cue({ bodyText: 'ETA is 23-01-2027' }), null);
 });
 
@@ -167,7 +166,8 @@ test('Signatures, image-only footers and short acknowledgements do not re-open o
 test('Container review uses explicit references, never pasted order ids, and preserves currencies', () => {
   const result = cue({ subject: 'Betaalverzoek container PO-2026-001', bodyText: 'USD 3,200.00' });
   assert.equal(result.kind, 'container');
-  assert.equal(result.taskTitle, 'Containerbetaling controleren · PO-2026-001');
+  assert.equal(result.label, 'Containerbetaling');
+  assert.equal(result.reference, 'PO-2026-001');
   assert.equal(result.amount, 'USD 3,200.00');
   assert.equal(cue({ attachments: [{ fileName: 'Packing_List_MSCU1234567.pdf' }] }).reference, 'MSCU1234567');
   assert.equal(cue({ subject: 'Container 203' }).reference, undefined);
@@ -224,7 +224,7 @@ test('Requesting a document is different from submitting one', () => {
   assert.equal(cue({ bodyText: 'Kun je de leverdatum bevestigen?' }).kind, 'task');
   assert.equal(cue({ subject: 'Factuur INV-42137' }).reference, 'INV-42137');
   assert.equal(cue({ subject: 'Betaling ontvangen' }).kind, 'task');
-  assert.equal(cue({ subject: 'Betaling via https://example.invalid' }).taskTitle, 'Betalingsstatus controleren');
+  assert.equal(cue({ subject: 'Betaling via https://example.invalid' }).label, 'Betaling');
 });
 
 test('Skip ambiguous, invalid, unlabelled or partial amounts', () => {
@@ -248,27 +248,4 @@ test('A partial source can suggest a check but cannot supply amounts or numbers'
     assert.equal(result.reference, undefined);
     assert.equal(result.invoiceReference, undefined);
   }
-});
-
-test('Existing open tasks are reused and completed tasks do not block later follow-up', () => {
-  const result = cue({ subject: 'Container PO-2026-001' });
-  const task = { id: 408, title: 'Levering nakijken', threadId: source.threadId, doneAt: null };
-  assert.equal(openMailTask([task], source, result), task);
-  assert.equal(openMailTask([{ ...task, doneAt: '2026-12-10' }], source, result), undefined);
-  assert.equal(openMailTask([{ ...task, threadId: 44, title: result.taskTitle }], source, result)?.id, 408);
-  assert.equal(openMailTask([{ ...task, threadId: 44 }], source, result), undefined);
-});
-
-test('Sales document links require positive ERP ids and unambiguous records', () => {
-  const proposal = cue({ subject: 'Factuur VF-2026-0010', erpDocumentId: 999999 });
-  const sent = { ...source, direction: 'OUT', erpDocumentId: 14, erpDocumentNumber: 'VF-2026-0010' };
-  const event = { documentId: 14, documentNumber: 'VF-2026-0010' };
-  assert.equal(suggestedSale(source, proposal, [], []), null);
-  assert.equal(suggestedSale(source, proposal, [sent], []).id, 14);
-  assert.equal(suggestedSale(source, proposal, [], [event]).id, 14);
-  assert.equal(suggestedSale(source, proposal, [{ ...sent, threadId: 912 }], []), null);
-  assert.equal(suggestedSale(source, proposal, [{ ...sent, direction: 'IN' }], []), null);
-  assert.equal(suggestedSale(source, proposal, [{ ...sent, erpDocumentNumber: 'VF-2026-0011' }], []), null);
-  assert.equal(suggestedSale(source, proposal, [sent], [{ ...event, documentId: 23 }]), null);
-  assert.equal(suggestedSale(source, proposal, [], [{ ...event, documentId: -7 }]), null);
 });

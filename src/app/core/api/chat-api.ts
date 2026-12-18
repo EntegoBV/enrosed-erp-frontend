@@ -117,6 +117,25 @@ export interface ChatRow {
    */
   tags?: string[] | null;
   hit?: { messageId: number; subject: string; from: string; sentAt: string } | null;
+  /**
+   * 2026-12-18, optional: an older server leaves it out. ISO instant of the newest mail from the other side among the
+   * conversations of the list the row stands in; the start of time (1970-01-01T00:00:00Z) when they never wrote there.
+   * Afgehandeld sends it back (seenAt).
+   */
+  lastInboundAt?: string | null;
+}
+
+/**
+ * What Afgehandeld sends as `seenAt`: the newest mail FROM THE OTHER SIDE the screen showed, the row's `lastInboundAt`
+ * and, in an open chat, its incoming mails on screen. Our own mails never count: a mail of theirs dated before our reply
+ * that the sync brought in after the screen showed that reply is still unseen. null (send nothing, the mark is what the
+ * server holds, as before): a row without `lastInboundAt`, from an older server.
+ */
+export function seenAt(row: ChatRow, mails: readonly { direction: InboxDirection; sentAt: string }[] = []): string | null {
+  if (!row.lastInboundAt) return null;
+  let newest = row.lastInboundAt;
+  for (const mail of mails) if (mail.direction === 'IN' && Date.parse(mail.sentAt) > Date.parse(newest)) newest = mail.sentAt;
+  return newest;
 }
 
 /** Round 9: what a row's `preview` holds (be-contract 3.7). Unknown: TEXT. */
@@ -628,13 +647,20 @@ export class ChatApi {
     return firstValueFrom(this.http.get<{ key: ChatKey; messageId: number | null }>(api(`/api/inbox/threads/${threadId}/chat`)));
   }
 
-  setRead(key: ChatKey, read: boolean): Promise<ChatRow> {
-    return firstValueFrom(this.http.post<ChatRow>(api('/api/inbox/chat/read'), { key, read }));
+  /** handled: the read that goes with Afgehandeld; the server then leaves any mail that came in after the mark unread. */
+  setRead(key: ChatKey, read: boolean, handled = false): Promise<ChatRow> {
+    return firstValueFrom(this.http.post<ChatRow>(api('/api/inbox/chat/read'), handled ? { key, read, handled } : { key, read }));
   }
 
-  /** Afgehandeld (archived: true) or back among the chats; `restore` puts the conversations' states back for an undo. */
-  setArchived(key: ChatKey, archived: boolean, restore: ChatUndo[] = []): Promise<{ chat: ChatRow; undo: ChatUndo[] }> {
-    return firstValueFrom(this.http.post<{ chat: ChatRow; undo: ChatUndo[] }>(api('/api/inbox/chat/archive'), { key, archived, restore }));
+  /**
+   * Afgehandeld (archived: true) or back among the chats; `restore` puts the conversations' states back for an undo.
+   * `seenAt` (see seenAt()): the newest mail from the other side the screen showed, as the server sent it. The mark is
+   * then never later, so a mail synced just before the click that the screen did not show yet brings the chat back at
+   * once and stays unread.
+   */
+  setArchived(key: ChatKey, archived: boolean, restore: ChatUndo[] = [], seenAt: string | null = null): Promise<{ chat: ChatRow; undo: ChatUndo[] }> {
+    const body = archived && seenAt ? { key, archived, restore, seenAt } : { key, archived, restore };
+    return firstValueFrom(this.http.post<{ chat: ChatRow; undo: ChatUndo[] }>(api('/api/inbox/chat/archive'), body));
   }
 
   setStarred(key: ChatKey, starred: boolean): Promise<ChatRow> {

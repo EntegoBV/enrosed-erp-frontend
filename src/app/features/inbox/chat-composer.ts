@@ -18,7 +18,7 @@ import { Ui } from '../../shared/ui';
 import { mentionsAttachment } from './composer/attachment-reminder';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
-import { ClaudeDesk, languageWord, type ClaudeGiven, type ClaudeWriter } from './claude/claude-desk';
+import { ClaudeDesk, inTheirs, languageWord, type ClaudeGiven, type ClaudeWriter } from './claude/claude-desk';
 import { ClaudeRow, type ClaudePill } from './claude/claude-row';
 import { ChatDrafts, type ChatDraft, type ComposerAside, type ComposerReply } from './data/chat-drafts';
 import { MailOutbox, type OutboxDraft, type OutboxEntry } from './data/mail-outbox';
@@ -673,7 +673,10 @@ export class ChatComposer implements ClaudeWriter {
     const text = !!this.body().trim();
     if (!text) return this.targetSubject() && this.canAnswer() ? [{ id: 'REPLY', label: 'Antwoord', icon: 'reply' }] : [];
     const pills: ClaudePill[] = [{ id: 'IMPROVE', label: 'Verbeteren', icon: 'compose' }];
-    if (this.claude.translateTo()) pills.push({ id: 'TRANSLATE', label: 'Vertalen', icon: 'globe' });
+    /* In a chat whose customer writes another language: "In het Frans" (improved into theirs, with the Dutch reading). */
+    const theirs = this.claude.theirs();
+    if (theirs) pills.push({ id: 'THEIRS', label: inTheirs(theirs), icon: 'globe' });
+    else if (this.claude.translates()) pills.push({ id: 'TRANSLATE', label: 'Vertalen', icon: 'globe' });
     return pills;
   });
   /** Just after Gebruiken: the field glows soft for a moment (ai-ontwerp 5.12). */
@@ -1792,13 +1795,14 @@ export class ChatComposer implements ClaudeWriter {
   claudePicked(id: string, from: HTMLElement): void {
     if (!this.layout.pointer()) this.field()?.nativeElement.blur();
     if (id === 'claude') this.claude.toggle(from);
-    else if (id === 'REPLY' || id === 'IMPROVE' || id === 'TRANSLATE') this.claude.act(id, from);
+    else if (id === 'REPLY' || id === 'IMPROVE' || id === 'TRANSLATE' || id === 'THEIRS') this.claude.act(id, from);
   }
 
   /**
    * Gebruiken (ai-ontwerp 5.6): Claude's text in the field in place of what was there, his own words one press away
    * ("vorige tekst"), the cursor on the first gap Claude left, else at the end; the field glows soft for a moment. A
-   * translation keeps his Dutch, sent along as `dutch` (F4).
+   * translation keeps a Dutch text, sent along as `dutch` (F4): Claude's Dutch reading of the very text that goes out
+   * when it gave one (In het Frans, Korter on it), else his own Dutch.
    */
   useClaude(given: ClaudeGiven): void {
     /* An answer for another conversation, on an empty field: the writer goes there first. */
@@ -1810,7 +1814,7 @@ export class ChatComposer implements ClaudeWriter {
     const earlier = this.aside();
     const claudes = !!earlier && !earlier.swapped;
     const restore = claudes ? earlier.restore : before.trim() ? before : null;
-    const dutch = claudes && earlier.kind === 'translated' ? earlier.text || earlier.restore || '' : before;
+    const dutch = given.dutch || (claudes && earlier.kind === 'translated' ? earlier.text || earlier.restore || '' : before);
     this.writerOpen.set(true);
     this.body.set(given.text);
     this.aside.set({

@@ -21,7 +21,7 @@ app-mail-app[data-layout='duo-side']:has(app-claude-panel[data-place='page']) {
   --mf-list-w: calc(var(--hinge-x) - var(--mf-rail-w) - var(--safe-l)); --mf-list-guard: var(--em-sz-duo-hinge-guard);
 }
 /* The mail it is about stays in sight above a sheet: the conversation's foot room grows by the sheet. */
-app-mail-app:has(app-claude-panel[data-place='sheet']:not(.is-tall)) app-inbox-chat .mt-scroll { --mc-h: calc(var(--mf-vvh, 100dvh) * .54 + 8px); }
+app-mail-app:has(app-claude-panel[data-place='sheet']:not(.is-tall, .is-grown)) app-inbox-chat .mt-scroll { --mc-h: calc(var(--mf-vvh, 100dvh) * .54 + 8px); }
 app-mail-app:has(app-claude-panel[data-place='lower']) app-inbox-chat .mt-scroll { --mc-h: calc(var(--mf-vvh, 100dvh) - var(--fold-y) + 8px); }
 
 /* ---- the panel */
@@ -49,6 +49,8 @@ app-claude-panel.cp[data-place='sheet'] {
   transition: height var(--em-t-settle) var(--em-ease-settle);
 }
 app-claude-panel.cp[data-place='sheet'].is-tall { height: calc(var(--mf-vvh, 100dvh) - var(--safe-t, 0px) - 8px); }
+/* L1: a text arrived on a phone or the folded Duo: the answer gets the room, the mail stays in sight above it. */
+app-claude-panel.cp[data-place='sheet'].is-grown { height: calc(var(--mf-vvh, 100dvh) * .88); }
 /* Opened with the sparkle the sheet sizes to its actions (at most 54 %). */
 app-claude-panel.cp[data-place='sheet'][data-view='home']:not(.is-tall) { height: auto; max-height: calc(var(--mf-vvh, 100dvh) * .54); }
 app-claude-panel.cp[data-place='lower'] {
@@ -114,6 +116,7 @@ app-mail-app.mail--desk app-claude-panel .cp__row { font-size: var(--em-fs-sub);
 app-claude-panel .cp__row .mi, app-claude-panel .cp__row svg.mi { width: 20px; height: 20px; flex: none; color: var(--em-c-accent-deep); }
 app-claude-panel .cp__row svg.mi { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 app-claude-panel .cp__row:active { background: var(--em-c-pressed); }
+app-claude-panel .cp__row--quiet { color: var(--em-c-accent-deep); font-size: var(--em-fs-sub); font-weight: var(--em-fw-semibold); }
 
 /* "Wat moet erin?" / "Wat moet anders?": one field with its own arrow */
 app-claude-panel .cp__ask { position: relative; display: flex; align-items: flex-end; }
@@ -172,24 +175,33 @@ app-claude-panel .cp__grid .cp__seg button[aria-pressed='true'] { background: va
 app-claude-panel .cp__section { display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-8); min-height: 32px; }
 app-claude-panel .cp__label { margin: 0; outline: none; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
 
-app-claude-panel .cp__prev { align-self: flex-start; margin: -4px 0 -4px -2px; padding: 4px 2px; border: 0; background: transparent; color: var(--em-c-accent-deep); cursor: pointer;
-  font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+/* "2 van 3": the figure in a capsule, the whole capsule the target */
+app-claude-panel .cp__count { position: relative; flex: none; height: 28px; padding: 0 var(--em-sp-12); border: 0; border-radius: var(--em-r-capsule);
+  background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); cursor: pointer; white-space: nowrap;
+  font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); font-variant-numeric: tabular-nums; }
+app-claude-panel .cp__count::after { content: ''; position: absolute; inset: calc((28px - var(--em-sz-hit)) / 2) -4px; }
+app-claude-panel .cp__head .cp__count { margin-right: var(--em-sp-4); }
+/* the second head line: Jouw tekst | Verbeterd and "4 woorden anders", or Frans | Nederlands */
+app-claude-panel .cp__segline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--em-sp-8) var(--em-sp-12); }
+app-claude-panel .cp__diff { color: var(--em-c-accent-deep); font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__diff.is-none { color: var(--em-c-muted); }
 app-claude-panel .cp__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; color: var(--em-c-ink);
   font: var(--em-fw-regular) var(--em-fs-body)/var(--em-lh-body) var(--em-font); animation: cp-fade var(--em-t-quick) var(--em-ease); outline: none; }
 app-mail-app.mail--desk app-claude-panel .cp__text { font-size: var(--em-fs-sub); line-height: var(--em-lh-sub); }
 app-claude-panel .cp__text:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 4px; border-radius: 4px; }
 app-claude-panel .cp__text--grow { animation: none; }
+app-claude-panel .cp__new { border-radius: 3px; background: var(--em-c-accent-soft); color: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+app-claude-panel .cp__text.is-dim { opacity: .45; }
 app-claude-panel .cp__gap { padding: 0 2px; border-radius: 4px; background: var(--em-c-amber-soft); color: var(--em-c-amber); font-weight: var(--em-fw-semibold); }
 app-claude-panel .cp__note { margin: 0; color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
 app-claude-panel .cp__note--gap { color: var(--em-c-amber); }
 app-claude-panel .cp__note--warn { color: var(--em-c-ink2); font-weight: var(--em-fw-semibold); }
-/* Korter · Formeler · Vriendelijker · Zelf zeggen: words, a dot between, 44 px to press on touch */
-app-claude-panel .cp__tweaks { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; padding-top: var(--em-sp-8); border-top: 1px solid var(--em-c-hairline); }
-app-claude-panel .cp__tweaks button { position: relative; height: 28px; margin: 0; padding: 0 2px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--em-c-accent-deep); cursor: pointer; white-space: nowrap; font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
-app-claude-panel .cp__tweaks button::after { content: ''; position: absolute; inset: calc((28px - var(--em-sz-hit)) / 2) -5px; }
-app-claude-panel .cp__tweaks button + button::before { content: '·'; position: absolute; left: -11px; width: 10px; color: var(--em-c-faint); text-align: center; pointer-events: none; }
-app-claude-panel .cp__tweaks button + button { margin-left: 12px; }
+/* Korter · Formeler · Vriendelijker · Zelf zeggen in the foot: chips (32 with a mouse, wrapping; 44 on touch in one row that scrolls sideways) */
+app-claude-panel .cp__tweaks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--em-sp-6); min-width: 0; }
+app-claude-panel .cp__tweaks button { flex: none; height: 32px; margin: 0; padding: 0 var(--em-sp-12); border: 1px solid var(--em-c-hairline); border-radius: var(--em-r-capsule);
+  background: var(--em-c-capsule-solid); color: var(--em-c-accent-deep); cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+  font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
+app-claude-panel .cp__tweaks button:active { background: var(--em-c-accent-soft); }
 /* busy: three soft lines */
 app-claude-panel .cp__busy { margin: 0; color: var(--em-c-ink2); font: var(--em-fw-semibold) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
 app-claude-panel .cp__lines { display: grid; gap: 10px; }
@@ -213,26 +225,58 @@ app-claude-panel.cp:is([data-place='sheet'], [data-place='lower'], [data-place='
 app-mail-app.is-kb app-claude-panel.cp { --cp-safe-b: 0px; }
 app-claude-panel .cp__foot[data-foot='summary'] { justify-content: flex-start; }
 app-claude-panel .cp__foot-words { color: var(--em-c-muted); font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); }
-app-claude-panel .cp__foot[data-foot='busy'] .mu-btn { margin-left: auto; }
+app-claude-panel .cp__foot[data-foot='busy'] { justify-content: flex-start; }
+/* "17:35" beside a version's name: which one it is */
+app-claude-panel .cp__time { color: var(--em-c-muted); font-weight: var(--em-fw-regular); font-variant-numeric: tabular-nums; }
+app-claude-panel .cp__title > .cp__time { flex: none; margin-left: calc(-1 * var(--em-sp-4, 4px)); }
+app-claude-panel .cp__foot[data-foot='result'] { flex-direction: column; align-items: stretch; gap: var(--em-sp-8); padding-top: var(--em-sp-8); }
+app-claude-panel .cp__buttons { display: flex; align-items: center; justify-content: space-between; gap: var(--em-sp-8); }
+app-claude-panel .cp__foot[data-foot='fault'] { justify-content: flex-start; }
+app-claude-panel .cp__foot[data-foot='fault'] .mu-btn--accent { min-width: 132px; }
+/* L4: Zelf zeggen asks with its own button inside the field */
+app-claude-panel .cp__ask--wish .cp__field { padding-right: 84px; }
+app-claude-panel .cp__ask-ask { position: absolute; right: 4px; bottom: 4px; min-height: 36px; padding: 0 var(--em-sp-12); }
+/* L6: the summary's Bewaren menu */
+app-claude-panel .cp__keep { position: relative; }
+app-claude-panel .cp__menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 2; display: flex; flex-direction: column; min-width: 160px; padding: 4px;
+  border-radius: var(--em-r-tint); background: var(--em-c-surface); box-shadow: var(--em-sh-menu); animation: cp-fade var(--em-t-quick) var(--em-ease); }
+app-claude-panel .cp__menu button { min-height: 40px; padding: 0 var(--em-sp-12); border: 0; border-radius: var(--em-r-inner); background: transparent; color: var(--em-c-ink);
+  text-align: left; cursor: pointer; font: var(--em-fw-regular) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font); }
+app-claude-panel .cp__menu button:active { background: var(--em-c-pressed); }
 app-mail-app.mail--desk app-claude-panel :is(.cp__foot, .cp__stamp) .mu-btn { min-height: 36px; }
-app-claude-panel .cp__foot[data-foot='result'] .mu-btn:last-child { min-width: 132px; }
+app-claude-panel .cp__buttons .mu-btn:last-child { min-width: 132px; }
 
 /* focus and hover */
-app-claude-panel :is(.cp__icon, .cp__back, .cp__row, .cp__ask-go, .cp__choice-line, .cp__chip, .cp__seg button, .cp__tweaks button, .cp__prev, .cp__switch input):focus-visible {
+app-claude-panel :is(.cp__icon, .cp__back, .cp__row, .cp__ask-go, .cp__choice-line, .cp__chip, .cp__seg button, .cp__tweaks button, .cp__count, .cp__menu button, .cp__switch input):focus-visible {
   outline: 2px solid var(--em-c-accent); outline-offset: 2px; }
 @media (hover: hover) {
   app-claude-panel :is(.cp__icon, .cp__back):hover { background: var(--em-c-hover); color: var(--em-c-ink); }
   app-claude-panel :is(.cp__row, .cp__choice-line):hover { background: var(--em-c-hover); }
   app-claude-panel .cp__choice-line:hover { color: var(--em-c-ink2); }
-  app-claude-panel .cp__tweaks button:hover { text-decoration: underline; }
+  app-claude-panel .cp__tweaks button:hover { background: var(--em-c-accent-soft); }
   app-claude-panel .cp__seg button:not([aria-pressed='true']):hover { color: var(--em-c-ink); }
-  app-claude-panel .cp__prev:hover { text-decoration: underline; }
+  app-claude-panel :is(.cp__count, .cp__menu button):hover { background: var(--em-c-hover); }
+}
+/* L3: on touch every tweak, segment and the back control is 44 px high; the tweaks are chips in one row that scrolls sideways. */
+@media (pointer: coarse) {
+  app-claude-panel .cp__tweaks { flex-wrap: nowrap; gap: var(--em-sp-6); margin: 0 calc(-1 * var(--cp-pad)); padding: 0 var(--cp-pad); overflow-x: auto;
+    scrollbar-width: none; overscroll-behavior-x: contain; }
+  app-claude-panel .cp__tweaks::-webkit-scrollbar { display: none; }
+  app-claude-panel .cp__tweaks button { height: 44px; padding: 0 var(--em-sp-16); }
+  app-claude-panel .cp__seg button { height: 44px; }
+  app-claude-panel :is(.cp__back, .cp__icon) { width: 44px; height: 44px; }
+  app-claude-panel .cp__home { width: 44px; height: 44px; margin: 0 -12px; }
+  app-claude-panel .cp__count { height: 36px; }
+  app-claude-panel .cp__ask-ask { min-height: 40px; }
+  app-claude-panel .cp__ask--wish .cp__field { min-height: 48px; }
+  app-claude-panel .cp__menu button { min-height: 44px; }
 }
 /* Verminderde beweging: fades only, the sparkle stands still. */
 @media (prefers-reduced-motion: reduce) {
   app-claude-panel.cp, app-claude-panel.cp[data-place] { animation-name: cp-fade; }
   app-claude-panel :is(.cp__spark.is-busy, .cp__lines i) { animation: none; }
   app-claude-panel.cp[data-place='sheet'] { transition: none; }
+  app-claude-panel .cp__menu { animation: none; }
 }
 
 /* The open Duo sideways while writing (ai-ontwerp 5.6): Claude on the left page in the original mail's place, the

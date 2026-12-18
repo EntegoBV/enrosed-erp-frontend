@@ -12,8 +12,11 @@ import type { CrmAiDraft } from '../../../core/api/crm-api';
 
 /** What Claude does with the text: REPLY writes an answer (the text, if any, counts as notes); the others rework the text. */
 export type AiTask = 'REPLY' | 'IMPROVE' | 'SHORTER' | 'FORMAL' | 'FRIENDLY';
-/** The language of the result: the newest incoming mail's (today's rule), the customer's on file, or one picked. */
-export type AiLanguage = 'MAIL' | 'CUSTOMER' | 'OTHER';
+/**
+ * The language of the result: the newest incoming mail's (today's rule), the customer's on file, one picked, or TEXT:
+ * the language his own text is in (a task on text; capability `ai-own-language`, else an older server reads it as MAIL).
+ */
+export type AiLanguage = 'MAIL' | 'CUSTOMER' | 'OTHER' | 'TEXT';
 
 /** GET /api/inbox/threads/{id}/ai/options (capability `ai-options`). */
 export interface AiOptions {
