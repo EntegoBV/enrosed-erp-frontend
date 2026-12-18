@@ -11,7 +11,9 @@ import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CatalogApi, type CartonLabelFormat } from '../../core/api/catalog-api';
-import { CARTON_DOWNLOADS, saveCartonLabels } from '../../shared/carton-labels';
+import { CARTON_DOWNLOADS, cartonLabelFile, cartonLabelType } from '../../shared/carton-labels';
+import { ShareRun, shareSupported } from '../../core/api/share';
+import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { ProductSupplierAgreementApi, type ProductSupplierAgreement } from '../../core/api/product-supplier-agreement-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { brusselsToday, incomingOf } from '../../shared/product-incoming';
@@ -489,7 +491,7 @@ export type { ReceivedContainer } from './received-containers';
               }
               @for (item of cartonDownloads; track item.format) {
                 <button class="ios-cell ios-cell--tall" type="button" [disabled]="labelBusy() !== null"
-                        (click)="downloadCartonLabel(product, item.format)">
+                        (click)="tapCartonLabel(product, item.format)">
                   <span class="ios-cell__body">
                     <span class="ios-cell__title pph-wrap">{{ item.title }}</span>
                     <span class="ios-cell__sub pph-wrap">{{ item.detail }}</span>
@@ -658,6 +660,10 @@ export type { ReceivedContainer } from './received-containers';
         }
         @if (batchSheet(); as batch) {
           <app-product-batch-sheet [batch]="batch" [product]="product" (closed)="batchSheet.set(null)" />
+        }
+        @if (cartonMenu(); as format) {
+          <app-context-menu title="Omdoosetiketten" variant="ios" cancelLabel="Annuleren" [items]="cartonMenuItems"
+                            (pick)="pickCartonMenu($event, product, format)" (closed)="cartonMenu.set(null)" />
         }
         @if (moreMenu()) {
           <app-context-menu title="Product" variant="ios" cancelLabel="Annuleren" [items]="productMenu()" (pick)="pickMore($event, product)" (closed)="moreMenu.set(false)" />
@@ -1698,12 +1704,47 @@ export class ProductView {
   readonly cartonDownloads = CARTON_DOWNLOADS;
   readonly labelBusy = signal<CartonLabelFormat | null>(null);
 
+  private readonly deskViewport = inject(DesktopViewport);
+  /** The format whose Delen / Downloaden menu is open (a phone). */
+  readonly cartonMenu = signal<CartonLabelFormat | null>(null);
+  readonly cartonMenuItems: ContextMenuItem[] = [
+    { id: 'share', label: 'Delen', iconName: 'share' },
+    { id: 'download', label: 'Downloaden', iconName: 'download' },
+  ];
+  /** Delen of carton labels: one tap when made in time, else one more tap on the toast. */
+  private readonly labelShare = new ShareRun((text) => this.ui.toast(text));
+
+  /** A desk downloads at once; a phone asks Delen or Downloaden where the browser can share the file. */
+  tapCartonLabel(product: Product, format: CartonLabelFormat): void {
+    if (this.deskViewport.active() || !shareSupported(cartonLabelType(format))) void this.downloadCartonLabel(product, format);
+    else this.cartonMenu.set(format);
+  }
+
+  pickCartonMenu(item: ContextMenuItem, product: Product, format: CartonLabelFormat): void {
+    this.cartonMenu.set(null);
+    if (item.id === 'download') { void this.downloadCartonLabel(product, format); return; }
+    if (product.id === null || this.labelBusy()) return;
+    const id = product.id;
+    const key = `${id}:${format}`;
+    this.labelBusy.set(format);
+    this.labelShare.run(key, async () => [this.cartonFile(await this.catalog.cartonLabels([id], format), product, format)], `Omdoosetiket ${product.sku || ''}`.trim())
+      .then((outcome) => {
+        if ((outcome === null || outcome === 'again') && this.labelShare.isReady(key)) this.ui.toast('Klaar om te delen', 'ok', { label: 'Nu delen', run: () => void this.labelShare.now() });
+      })
+      .catch(async (failure: unknown) => this.ui.toast(messageOf(await readableFailure(failure), 'Ophalen van de omdoosbestanden mislukt.'), 'err'))
+      .finally(() => this.labelBusy.set(null));
+  }
+
+  private cartonFile(blob: Blob, product: Product, format: CartonLabelFormat): File {
+    return cartonLabelFile(blob, `Omdoosetiket-${product.sku || product.id}`, format);
+  }
+
   async downloadCartonLabel(product: Product, format: CartonLabelFormat): Promise<void> {
     if (product.id === null || this.labelBusy()) return;
     this.labelBusy.set(format);
     try {
-      const blob = await this.catalog.cartonLabels([product.id], format);
-      saveCartonLabels(blob, `Omdoosetiket-${product.sku || product.id}`, format);
+      const file = this.cartonFile(await this.catalog.cartonLabels([product.id], format), product, format);
+      saveBlob(file, file.name);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(await readableFailure(failure), 'Downloaden van de omdoosbestanden mislukt.'), 'err');
     } finally {

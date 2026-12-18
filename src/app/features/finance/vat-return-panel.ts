@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, signal } from '@angular/core';
 import { saveBlob } from '../../core/api/download';
+import { CSV_TYPE, shareFiles } from '../../core/api/share';
 import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
-import { Sheet } from '../../shared/ui';
+import { Sheet, Ui } from '../../shared/ui';
 import { dayMonth, dayMonthYear } from './finance-format';
 import { containerName as nameOfContainer, containerNumberHint } from '../purchasing/container-name';
 import { defaultReturnPeriod } from './finance-metrics';
@@ -213,6 +214,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 })
 export class VatReturnPanel implements FinanceSectionApi {
   readonly state = inject(FinanceState);
+  private readonly ui = inject(Ui);
   readonly kaders = KADERS;
   readonly deskColumns = DESK_COLUMNS.map((column) => column.map((kader) => KADERS.find((row) => row.kader === kader)!));
   readonly quarters = QUARTERS;
@@ -281,9 +283,11 @@ export class VatReturnPanel implements FinanceSectionApi {
     return false;
   }
 
-  exportCsv(): void {
+  exportCsv(share = false): void {
     const { year, quarter } = this.period();
-    saveBlob(new Blob(['﻿' + vatReturnCsv(this.result())], { type: 'text/csv;charset=utf-8' }), `btw-aangifte-${year}-Q${quarter}.csv`);
+    const file = new File(['﻿' + vatReturnCsv(this.result())], `btw-aangifte-${year}-Q${quarter}.csv`, { type: CSV_TYPE });
+    if (share) void shareFiles([file], file.name, (text) => this.ui.toast(text));
+    else saveBlob(file, file.name);
   }
 
   pick(year: number | null, quarter: number | null): void {

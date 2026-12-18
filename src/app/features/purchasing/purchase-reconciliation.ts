@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
+import { paymentsPdfFile, paymentsPdfKey } from './payments-pdf';
 import { messageOf } from '../../core/api/errors';
 import type { PurchaseReconciliation as Reconciliation } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
@@ -30,7 +33,8 @@ import {
         @if (data(); as r) {
           <span class="wk-pill" [class]="r.totals.finalized ? 'tone-ok' : 'tone-warn'">{{ r.totals.finalized ? 'Definitief' : 'Voorlopig' }}</span>
         }
-        <button class="wk-btn wk-btn--sm reconciliation__pdf" type="button" (click)="download()" [disabled]="downloading() || dirty() || !data()"><app-icon name="document" [size]="14" />{{ downloading() ? 'PDF maken…' : 'PDF' }}</button>
+        @if (canShare) { <button class="wk-btn wk-btn--sm reconciliation__pdf" type="button" (click)="share()" [disabled]="dirty() || !data()"><app-icon name="share" [size]="14" />Delen</button> }
+        <button class="wk-btn wk-btn--sm" [class.reconciliation__pdf]="!canShare" type="button" (click)="download()" [disabled]="downloading() || dirty() || !data()"><app-icon name="document" [size]="14" />{{ downloading() ? 'PDF maken…' : 'PDF' }}</button>
       </header>
       @if (data(); as r) {
         @let t = r.totals;
@@ -180,11 +184,21 @@ export class PurchaseReconciliation {
     }
   }
 
+  private readonly sharing = inject(Sharing);
+  readonly canShare = this.sharing.supported(PDF_TYPE);
+
+  share(): void {
+    if (this.dirty() || !this.data()) return;
+    void this.sharing.share(paymentsPdfKey(this.orderId()), async () => [await paymentsPdfFile(this.sourcing, this.orderId(), this.orderNumber())],
+      `Betalingen ${this.orderNumber()} intern`, 'De betalingsafrekening kon niet als PDF worden gemaakt');
+  }
+
   async download(): Promise<void> {
     if (this.downloading() || this.dirty() || !this.data()) return;
     this.downloading.set(true);
     try {
-      saveBlob(await this.sourcing.purchasePaymentsPdf(this.orderId()), `${this.orderNumber().replace(/[^\p{L}\p{N}._-]/gu, '-')}-betalingen-kostprijs.pdf`);
+      const file = await paymentsPdfFile(this.sourcing, this.orderId(), this.orderNumber());
+      saveBlob(file, file.name);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'De betalingsafrekening kon niet als PDF worden geëxporteerd'), 'err');
     } finally { this.downloading.set(false); }

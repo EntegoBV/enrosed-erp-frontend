@@ -9,6 +9,8 @@ import { Ui } from '../../../shared/ui';
 import { MailLayout } from '../mail-layout';
 import { MailIcon } from '../ui/mail-icon';
 import { MailMedia } from './mail-media';
+import { asFile, shareFiles, shareSupported } from '../../../core/api/share';
+import { MailFileShare } from '../ui/mail-file-share';
 
 /** Movement before a drag picks its axis (the kit's row swipes use the same). */
 const AXIS_LOCK_PX = 10;
@@ -68,7 +70,12 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
     <div class="gl-top">
       <button class="gl-disc" type="button" aria-label="Sluiten" (click)="close()"><app-mail-icon name="close" [size]="22" /></button>
       <b aria-live="polite">@if (photos().length > 1) {{{ at() + 1 }} van {{ photos().length }}}</b>
-      <button class="gl-disc" type="button" aria-label="Downloaden" [disabled]="saving() || !current()" (click)="download()"><app-mail-icon name="download" [size]="22" /></button>
+      <span class="gl-acts">
+        @if (canShare()) {
+          <button class="gl-disc" type="button" aria-label="Delen" [disabled]="!current()" (click)="share()"><app-mail-icon name="share" [size]="22" /></button>
+        }
+        <button class="gl-disc" type="button" aria-label="Downloaden" [disabled]="saving() || !current()" (click)="download()"><app-mail-icon name="download" [size]="22" /></button>
+      </span>
     </div>
     @if (photos().length > 1) {
       <button class="gl-disc gl-step" type="button" aria-label="Vorige" [disabled]="at() === 0" (click)="step(-1)"><app-mail-icon name="back" [size]="22" /></button>
@@ -101,7 +108,8 @@ interface Slide { file: InboxAttachment; offset: -1 | 0 | 1; url: string | null;
     app-chat-gallery .gl-disc:active:not(:disabled) { transform: scale(var(--em-press-scale)); background: rgba(255, 255, 255, .24); }
     app-chat-gallery .gl-disc:disabled { opacity: .35; cursor: default; }
     app-chat-gallery .gl-disc:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    app-chat-gallery .gl-top b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    app-chat-gallery .gl-acts { display: flex; gap: 10px; }
+    app-chat-gallery .gl-top b { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 600; font-variant-numeric: tabular-nums; }
     app-chat-gallery .gl-step { position: absolute; top: calc(50% - 22px); left: 12px; display: none; }
     app-chat-gallery .gl-step + .gl-step { left: auto; right: 12px; }
     app-chat-gallery .gl-name { position: absolute; inset: auto 16px calc(var(--safe-b) + 14px); margin: 0; overflow: hidden; opacity: .86; text-align: center; text-overflow: ellipsis;
@@ -135,6 +143,9 @@ export class ChatGallery {
   private readonly none = signal<ReadonlySet<number>>(new Set());
   readonly leaving = signal(false);
   readonly saving = signal(false);
+  private readonly fileShare = inject(MailFileShare);
+  /** Pictures go to the share sheet where the browser takes files (not inside the old ENROSED ERP). */
+  readonly canShare = signal(shareSupported('image/jpeg'));
 
   readonly current = computed(() => this.photos()[this.at()] ?? null);
   readonly slides = computed<Slide[]>(() => {
@@ -221,6 +232,16 @@ export class ChatGallery {
     if (event.key === 'Escape') { event.preventDefault(); this.close(); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); this.step(-1); }
     else if (event.key === 'ArrowRight') { event.preventDefault(); this.step(1); }
+  }
+
+  /** Delen of the picture: the whole picture on screen goes in this tap; one not read whole yet is fetched first. */
+  share(): void {
+    const file = this.current();
+    if (!file) return;
+    const url = this.whole.has(file.id) ? this.urls().get(file.id) : undefined;
+    const blob = url ? this.media.blobOf(url) : null;
+    if (blob) void shareFiles([asFile(blob, file.fileName, blob.type || file.mimeType)], file.fileName, (text) => this.ui.toast(text));
+    else void this.fileShare.share(file);
   }
 
   /** The file itself, as the chat's tiles save it (in the ERP app the host's own viewer). */

@@ -165,7 +165,7 @@
               <ul class="crm-rows crm-files">
                 @for (file of list; track file.id) {
                   <li>
-                    <button class="crm-row crm-file" type="button" [disabled]="downloading() === file.id" [attr.title]="'Ophalen: ' + file.fileName" (click)="download(file)">
+                    <button class="crm-row crm-file" type="button" [disabled]="downloading() === file.id" [attr.title]="'Ophalen: ' + file.fileName" (click)="download(file)" (fileHold)="fileMenu(file, $event)">
                       <span class="crm-file__tile" [class.is-pdf]="fileGlyph(file) === 'pdf'"><app-mail-icon [name]="fileGlyph(file)" [size]="20" /></span>
                       <span class="crm-row__body"><span class="crm-row__title">{{ file.fileName }}</span><span class="crm-row__sub">{{ fileFacts(file) }} · {{ file.subject }}</span></span>
                     </button>

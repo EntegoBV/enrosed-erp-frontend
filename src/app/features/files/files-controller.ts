@@ -7,6 +7,7 @@ import { filter } from 'rxjs';
 import { ActivityApi } from '../../core/api/activity-api';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { saveBlob } from '../../core/api/download';
+import { ShareRun, ZIP_TYPE, asFile, shareSupported } from '../../core/api/share';
 import { messageOf } from '../../core/api/errors';
 import { FinanceApi } from '../../core/api/finance-api';
 import { MediaApi } from '../../core/api/media-api';
@@ -54,8 +55,6 @@ const SEARCHES_STORE = 'enrosed.files.searches';
 /** The legacy indexer runs every minute; after this the pending row gives up and points at the dossier. */
 const PENDING_LINK_MS = 90_000;
 const PENDING_REFRESH_MS = 65_000;
-/** A prepared file for the phone's two-step share stays usable this long. */
-const SHARE_CACHE_MS = 60_000;
 
 /** One list section: everything, a date, a record in a link view, or the files without a folder on the Mappen home. */
 export interface FilesSection {
@@ -142,6 +141,12 @@ export interface LinkPick {
 export interface LinkPickerState {
   count: number;
   type: MediaTargetType;
+  /** Only these record types (Gedeeld files to a container, a cost or a product); all five when absent. */
+  types?: readonly MediaTargetType[];
+  /** The dossier kind picked at the start (a container); OTHER when absent. */
+  documentKind?: DocumentKind | null;
+  /** The button's word; "Koppelen" when absent. */
+  confirmLabel?: string;
   onPick: (pick: LinkPick) => void;
   onCancel?: () => void;
 }
@@ -209,6 +214,7 @@ export class FilesController {
   readonly inOverig = computed(() => this.crumbs()[0]?.name === 'Overig');
   readonly placeTitle = computed(() => {
     const location = this.loc();
+    if (location.place === 'shared') return 'Gedeeld';
     if (location.place === 'archive') return 'Archief';
     if (location.place === 'recent') return 'Recent';
     if (location.place === 'view') return this.view()?.label ?? 'Gekoppeld aan';
@@ -410,9 +416,8 @@ export class FilesController {
   /** The row "Toon in map" points at on a phone, flashed once it is in the list. */
   readonly flashFileId = signal<number | null>(null);
   readonly shareSheetFor = signal<number | null>(null);
-  readonly sharePrepared = signal<{ assetId: number; file: File } | null>(null);
-  readonly sharePreparing = signal(false);
-  private readonly shareCache = new Map<number, { file: File; at: number }>();
+  /** Delen of the file itself (and of a selection as one zip): one tap when it comes quickly, else "Nu delen". */
+  readonly shareRun = new ShareRun((text) => this.ui.toast(text), 60_000, true);
   private readonly scrollMemory = new Map<string, number>();
   private restoreScrollFor: string | null = null;
 
@@ -536,6 +541,11 @@ export class FilesController {
 
   openArchive(): void { this.navigate({ ...FILES_HOME, place: 'archive', kind: this.defaultKind }); }
 
+  /** Gedeeld, and one shared item in it (item=). */
+  openShared(itemId: number | null = null, options: { replace?: boolean } = {}): void {
+    this.navigate({ ...FILES_HOME, place: 'shared', itemId }, options);
+  }
+
   openView(key: LinkView['key'], targetId: number | null = null): void {
     this.navigate({ ...FILES_HOME, place: 'view', view: key, targetId, kind: this.defaultKind });
   }
@@ -582,7 +592,8 @@ export class FilesController {
       return;
     }
     const location = this.loc();
-    if (location.fileId !== null) this.navigate({ ...location, fileId: null }, { replace: true });
+    if (location.place === 'shared' && location.itemId) this.navigate({ ...location, itemId: null }, { replace: true });
+    else if (location.fileId !== null) this.navigate({ ...location, fileId: null }, { replace: true });
     else if (location.place === 'folders' && location.folderId !== 'root') {
       this.navigate({ ...FILES_HOME, folderId: this.currentFolder()?.parentId ?? 'root' }, { replace: true });
     } else if (location.place === 'view' && location.targetId !== null) {
@@ -595,6 +606,7 @@ export class FilesController {
   /** Where "back" leads, for the button's accessible name. */
   readonly parentTitle = computed(() => {
     const location = this.loc();
+    if (location.place === 'shared' && location.itemId) return 'Gedeeld';
     if (location.fileId !== null) return this.heading();
     if (location.place === 'folders' && location.folderId !== 'root') {
       const parent = this.currentFolder()?.parentId ?? null;
@@ -642,6 +654,14 @@ export class FilesController {
   /** The first page again. Quiet keeps the rows on screen until the new ones arrive. */
   async reload(options: { quiet?: boolean; keepSelection?: boolean } = {}): Promise<void> {
     const requestId = ++this.requestId;
+    /* Gedeeld lists shared items, not library files: its own state loads them (files-shared.ts). */
+    if (this.place() === 'shared') {
+      this.assets.set([]);
+      this.hasMore.set(false);
+      this.loadError.set('');
+      this.loading.set(false);
+      return;
+    }
     if (!options.keepSelection && !options.quiet) this.selection.set(EMPTY_SELECTION);
     if (!options.quiet) this.loading.set(true);
     this.loadingMore.set(false);
@@ -1072,6 +1092,7 @@ export class FilesController {
       items: fileActions(targets, this.place(), {
         drawer: !this.docked(), phone,
         inOwnFolder: this.place() === 'folders' && !this.searching() && (asset.folderId ?? 'root') === this.loc().folderId,
+        canShareFile: shareSupported,
       }),
       anchor,
       run: (id) => this.runFileAction(id, targets),
@@ -1150,6 +1171,8 @@ export class FilesController {
       case 'download-web': void this.download(asset, 'web'); break;
       case 'download-zip': void this.downloadZip(assets, 'original'); break;
       case 'download-zip-web': void this.downloadZip(assets, 'web'); break;
+      case 'share-file': void this.shareFile(asset); break;
+      case 'share-zip': void this.shareZip(assets, 'original'); break;
       case 'share': void this.share(asset); break;
       case 'copy-link': if (asset.share) void this.copyLink(asset.share.token); break;
       case 'unshare': void this.unshare(asset); break;
@@ -1256,8 +1279,7 @@ export class FilesController {
     if (assets.length > ZIP_MAX) { this.ui.toast('Downloaden als zip kan tot 500 bestanden tegelijk.', 'err'); return; }
     this.zipping.set(true);
     try {
-      const name = `enrosed-${where}-${new Date().toISOString().slice(0, 10)}${variant === 'web' ? '-web' : ''}.zip`
-        .toLowerCase().replace(/[^a-z0-9.-]+/g, '-');
+      const name = this.zipName(where, variant);
       saveBlob(await this.media.downloadZip(assets.map((asset) => asset.id), variant), name);
       this.ui.toast(`${assets.length} bestanden als zip gedownload`);
     } catch (failure) {
@@ -1265,6 +1287,11 @@ export class FilesController {
     } finally {
       this.zipping.set(false);
     }
+  }
+
+  private zipName(where: string, variant: MediaVariant): string {
+    return `enrosed-${where}-${new Date().toISOString().slice(0, 10)}${variant === 'web' ? '-web' : ''}.zip`
+      .toLowerCase().replace(/[^a-z0-9.-]+/g, '-');
   }
 
   /** "Alles downloaden": every file of the place, not only the loaded ones. */
@@ -1308,13 +1335,13 @@ export class FilesController {
     const note = sensitiveNote(asset);
     const noteHtml = note ? `<br><br><b>${escapeHtml(note)}</b>` : '';
     const ok = await this.ask({
-      title: 'Publieke link maken',
+      title: 'Openbare link maken',
       message: `Iedereen met de link kan “${escapeHtml(asset.name)}” openen, zonder in te loggen. De link toont altijd de nieuwste versie tot je hem intrekt.${noteHtml}`,
       confirmLabel: 'Link maken en kopiëren',
     });
     if (!ok) return;
-    const detail = await this.mutate(asset, 'De publieke link kon niet worden gemaakt', (id) => this.media.share(id));
-    if (detail?.share) await this.copyLink(detail.share.token, 'Publieke link gemaakt en gekopieerd');
+    const detail = await this.mutate(asset, 'De openbare link kon niet worden gemaakt', (id) => this.media.share(id));
+    if (detail?.share) await this.copyLink(detail.share.token, 'Openbare link gemaakt en gekopieerd');
   }
 
   async unshare(asset: MediaAssetSummary): Promise<void> {
@@ -1325,7 +1352,7 @@ export class FilesController {
       danger: true,
     });
     if (!ok) return;
-    if (await this.mutate(asset, 'Intrekken mislukt', (id) => this.media.unshare(id))) this.ui.toast('Publieke link ingetrokken');
+    if (await this.mutate(asset, 'Intrekken mislukt', (id) => this.media.unshare(id))) this.ui.toast('Openbare link ingetrokken');
   }
 
   async copyLink(token: string, message = 'Link gekopieerd', variant: MediaVariant = 'original'): Promise<void> {
@@ -1349,49 +1376,52 @@ export class FilesController {
     }
   }
 
-  /**
-   * The phone's "Bestand delen…", step one: fetch the bytes (the web size for
-   * photos) so step two can hand them to the share sheet inside its tap.
-   */
-  async prepareShare(asset: MediaAssetSummary): Promise<void> {
-    const cached = this.shareCache.get(asset.id);
-    if (cached && Date.now() - cached.at < SHARE_CACHE_MS) {
-      this.sharePrepared.set({ assetId: asset.id, file: cached.file });
-      return;
-    }
-    this.sharePreparing.set(true);
+  /** The key of a file's Delen: the file and its version (the web size for photos). */
+  fileShareKey(asset: MediaAssetSummary): string {
+    return `file:${asset.id}:${asset.currentVersionId}`;
+  }
+
+  /** "Bestand delen": the file itself (the web size for photos) to the share sheet; the Delen sheet closes once shared. */
+  async shareFile(asset: MediaAssetSummary): Promise<void> {
     try {
-      const web = asset.kind === 'IMAGE' && hasWeb(asset);
-      const blob = await this.media.download(asset.id, web ? 'web' : 'original');
-      const base = asset.originalFilename || asset.name;
-      const name = web ? base.replace(/\.[a-z0-9]+$/i, '') + '.jpg' : base;
-      const file = new File([blob], name, { type: blob.type || asset.contentType || 'application/octet-stream' });
-      this.shareCache.set(asset.id, { file, at: Date.now() });
-      this.sharePrepared.set({ assetId: asset.id, file });
+      const outcome = await this.shareRun.run(this.fileShareKey(asset), async () => {
+        const web = asset.kind === 'IMAGE' && hasWeb(asset);
+        const blob = await this.media.download(asset.id, web ? 'web' : 'original');
+        const base = asset.originalFilename || asset.name;
+        const name = web ? base.replace(/\.[a-z0-9]+$/i, '') + '.jpg' : base;
+        return [asFile(blob, name, blob.type || asset.contentType)];
+      }, asset.name);
+      if (outcome === 'shared' || outcome === 'saved') this.shareSheetFor.set(null);
+      /* From a menu, without the Delen sheet's own button: one more tap on the toast shares it. */
+      else if ((outcome === null || outcome === 'again') && this.shareRun.isReady(this.fileShareKey(asset)) && this.shareSheetFor() !== asset.id) {
+        this.ui.toast('Klaar om te delen', 'ok', { label: 'Nu delen', run: () => void this.shareRun.now() });
+      }
     } catch (failure) {
       this.ui.toast(messageOf(failure, 'Het bestand kon niet worden opgehaald.'), 'err');
-    } finally {
-      this.sharePreparing.set(false);
     }
   }
 
-  /** Step two ("Nu delen"): must run inside the tap, so it does no waiting before share(). */
-  shareNow(asset: MediaAssetSummary): void {
-    const prepared = this.sharePrepared();
-    if (!prepared || prepared.assetId !== asset.id) return;
-    const data = { files: [prepared.file], title: asset.name };
-    if (typeof navigator.canShare === 'function' && navigator.canShare(data) && typeof navigator.share === 'function') {
-      navigator.share(data).catch(() => { /* cancelled */ });
-    } else {
-      saveBlob(prepared.file, prepared.file.name);
-      this.ui.toast('Delen kan hier niet; het bestand is gedownload.');
+  /** Several files as one zip to the share sheet (where the browser shares a zip; elsewhere the menu offers only Downloaden). */
+  async shareZip(assets: readonly MediaAssetSummary[], variant: MediaVariant = 'original'): Promise<void> {
+    if (assets.length === 1) { await this.shareFile(assets[0]); return; }
+    if (!assets.length || this.zipping()) return;
+    if (assets.length > ZIP_MAX) { this.ui.toast('Delen als zip kan tot 500 bestanden tegelijk.', 'err'); return; }
+    const name = this.zipName(this.heading(), variant);
+    const key = `zip:${variant}:${assets.map((asset) => `${asset.id}.${asset.currentVersionId}`).join(',')}`;
+    this.zipping.set(true);
+    try {
+      const outcome = await this.shareRun.run(key, async () =>
+        [asFile(await this.media.downloadZip(assets.map((asset) => asset.id), variant), name, ZIP_TYPE)], name);
+      /* The zip took longer than the tap lasts: one more tap shares it. */
+      if ((outcome === null || outcome === 'again') && this.shareRun.isReady(key)) this.ui.toast('Zip klaar', 'ok', { label: 'Nu delen', run: () => void this.shareRun.now() });
+    } catch (failure) {
+      this.ui.toast(messageOf(failure, 'De bestanden konden niet worden opgehaald.'), 'err');
+    } finally {
+      this.zipping.set(false);
     }
-    this.sharePrepared.set(null);
-    this.shareSheetFor.set(null);
   }
 
   openShareSheet(asset: MediaAssetSummary): void {
-    this.sharePrepared.set(null);
     this.shareSheetFor.set(asset.id);
   }
 

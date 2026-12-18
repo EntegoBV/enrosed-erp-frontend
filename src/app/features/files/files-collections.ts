@@ -108,7 +108,8 @@ export function linkViewFor(type: MediaTargetType): LinkView | null {
 
 /* ================================================================ the address bar */
 
-export type FilesPlace = 'folders' | 'recent' | 'view' | 'archive';
+/** 'shared' is Gedeeld (2026-12-18): what was shared into ENROSED, with the server's proposal per document. */
+export type FilesPlace = 'folders' | 'recent' | 'view' | 'archive' | 'shared';
 
 /**
  * Where the workspace stands. Places (folders, Recent, a link view, Archief)
@@ -125,6 +126,8 @@ export interface FilesLocation {
   query: string | null;
   /** bestand: the file on show. */
   fileId: number | null;
+  /** item: the shared item on show in Gedeeld (gedeeld=1). */
+  itemId?: number | null;
   /** The address used a retired view; the page rewrites it to Recent. */
   redirected: boolean;
 }
@@ -149,6 +152,9 @@ export function parseFilesLocation(get: (key: string) => string | null, defaultK
   const kind = kindParam === 'IMAGE' || kindParam === 'DOCUMENT' ? kindParam : kindParam === null ? defaultKind : null;
   const query = (get('q') ?? '').trim() || null;
   const base = { kind, query, fileId: positiveInt(get('bestand')), folderId: 'root' as const, redirected: false };
+  if (get('gedeeld') === '1') {
+    return { ...base, kind: null, query: null, fileId: null, place: 'shared', view: null, targetId: null, itemId: positiveInt(get('item')) };
+  }
   if (get('archief') === '1') return { ...base, place: 'archive', view: null, targetId: null };
   const view = get('view');
   if (view !== null) {
@@ -165,6 +171,11 @@ export function parseFilesLocation(get: (key: string) => string | null, defaultK
 /** The query parameters of a location; parseFilesLocation reads them back unchanged. */
 export function filesQueryParams(location: FilesLocation, defaultKind: MediaKind | null = null): Record<string, string> {
   const params: Record<string, string> = {};
+  if (location.place === 'shared') {
+    params['gedeeld'] = '1';
+    if (location.itemId) params['item'] = String(location.itemId);
+    return params;
+  }
   if (location.place === 'archive') {
     params['view'] = 'all';
     params['archief'] = '1';
@@ -184,7 +195,8 @@ export function filesQueryParams(location: FilesLocation, defaultKind: MediaKind
 }
 
 /** The entry of the workspace navigation that a location lights up. */
-export function navSection(location: FilesLocation): 'recent' | 'folders' | 'archive' | LinkViewKey {
+export function navSection(location: FilesLocation): 'recent' | 'folders' | 'archive' | 'shared' | LinkViewKey {
+  if (location.place === 'shared') return 'shared';
   if (location.place === 'archive') return 'archive';
   if (location.place === 'recent') return 'recent';
   if (location.place === 'view' && location.view) return location.view;
@@ -205,7 +217,7 @@ export function locationChange(previous: FilesLocation, next: FilesLocation): 'p
   if (previous.place !== next.place || previous.folderId !== next.folderId
     || previous.view !== next.view || previous.targetId !== next.targetId) return 'place';
   if (previous.kind !== next.kind || previous.query !== next.query) return 'filter';
-  if (previous.fileId !== next.fileId) return 'file';
+  if (previous.fileId !== next.fileId || (previous.itemId ?? null) !== (next.itemId ?? null)) return 'file';
   return 'none';
 }
 

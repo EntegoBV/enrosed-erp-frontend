@@ -9,6 +9,7 @@ import { FilesDesktop } from './files-desktop';
 import { FilesFolderPicker } from './files-folder-picker';
 import { FilesLinkPicker } from './files-link-picker';
 import { FilesPhone } from './files-phone';
+import { FilesShared } from './files-shared';
 import { FilesQuickLook } from './files-quick-look';
 import { FilesUploadTray } from './files-upload-tray';
 
@@ -35,10 +36,11 @@ import { FilesUploadTray } from './files-upload-tray';
   styleUrls: ['../../../styles/files-tree.scss', '../../../styles/files-workspace.scss', '../../../styles/files-inspector.scss', '../../../styles/files-phone.scss', '../../../styles/finance-files-navigation.scss'],
   providers: [FilesController],
   imports: [
-    FilesDesktop, FilesPhone, FilesUploadTray, FilesQuickLook, FilesFolderPicker, FilesLinkPicker, ContextMenu, Sheet, Icon,
+    FilesDesktop, FilesPhone, FilesShared, FilesUploadTray, FilesQuickLook, FilesFolderPicker, FilesLinkPicker, ContextMenu, Sheet, Icon,
   ],
   template: `
-    @if (desktop.active()) { <app-files-desktop /> } @else { <app-files-phone /> }
+    @if (c.place() === 'shared') { <app-files-shared /> }
+    @else if (desktop.active()) { <app-files-desktop /> } @else { <app-files-phone /> }
 
     @if (c.menu(); as menu) {
       <app-context-menu [title]="menu.title" [items]="menu.items" [anchor]="menu.anchor"

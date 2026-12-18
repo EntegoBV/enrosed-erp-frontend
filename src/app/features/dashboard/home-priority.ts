@@ -26,7 +26,7 @@ export const ADVANCE_SOON_DAYS = 7;                 // voorschotfactuur due ≤ 
 export const ARRIVAL_SOON_DAYS = 1;                 // a container arriving today or tomorrow → Vandaag
 export const PINNED_TASK_AHEAD_DAYS = 7;            // a pinned task dated ≤ 7 d ahead (or undated) → Vandaag
 export const LATER_ESCALATE_COUNT = 3;              // the 3rd "Later" moves the item up one tier
-export const SOURCE_ORDER = ['container-due', 'advance', 'overdue-invoices', 'krap', 'overdue-costs', 'vat', 'customers', 'inbox', 'login',
+export const SOURCE_ORDER = ['container-due', 'advance', 'overdue-invoices', 'krap', 'overdue-costs', 'vat', 'customers', 'inbox', 'shared', 'login',
   'planner', 'arrival', 'purchase-check', 'settlement', 'partner-confirm', 'partner-sales', 'bank-lines', 'recurring-due', 'open-credits', 'small-invoices', 'advance-later',
   'regimes', 'catalog'] as const;
 
@@ -96,6 +96,11 @@ export interface HomeTaskInput {
   loginRequests: number;
   /** Mail: the one mail number, chats with people that hold unread mail (WorkQueue.inboxOpen); absent or 0 shows no row. */
   inboxOpen?: number;
+  /**
+   * Gedeeld (2026-12-18, WorkQueue.shared): files shared into ENROSED that wait for his tap; `one` is the only open
+   * item when there is exactly one (its title is the context, the row opens it). Absent, null or open 0 shows no row.
+   */
+  shared?: { open: number; ready: number; invoices: number; one: { id: number; title: string } | null } | null;
   /**
    * Container terms due now, one per order; label = containerName(). `terms` is how many payables of the order are due
    * (a term, or a payee's stream without terms; 1 when left out): the row counts these, as Kosten & bank does.
@@ -515,6 +520,19 @@ function simpleTasks(input: HomeTaskInput): Candidate[] {
     out.push({ ...base, key: 'inbox', source: 'inbox', tier: 'vandaag', title: 'Ongelezen mail',
       context: n === 1 ? 'Eén chat met nieuwe mail' : `${n} chats met nieuwe mail`, chip: { label: 'Mail', tone: 'accent' }, count: n,
       verb: 'Lezen', target: { kind: 'route', path: ['/mail'], query: { toon: 'ongelezen' } }, detail: String(n) });
+  }
+  const shared = input.shared;
+  if (shared && shared.open > 0) {
+    const one = shared.open === 1 ? shared.one : null;
+    const context = one ? one.title
+      /* "wachten" as Documenten & media says it; "klaar" is only the list's Bewaar alle count (sure proposals). */
+      : [`${shared.open} wachten`,
+        shared.invoices > 0 ? `${shared.invoices} ${plural(shared.invoices, 'factuur', 'facturen')}` : ''].filter(Boolean).join(' · ');
+    out.push({ ...base, key: 'shared', source: 'shared', tier: 'vandaag', title: 'Gedeeld', context,
+      /* As ERP · Live: "Voorstel" when an item has a ready proposal, else "Nieuw" (never "Gedeeld" under "Gedeeld"). */
+      chip: { label: shared.ready > 0 ? 'Voorstel' : 'Nieuw', tone: 'accent' }, count: shared.open, verb: 'Bekijken',
+      target: { kind: 'route', path: ['/files'], query: one ? { gedeeld: '1', item: String(one.id) } : { gedeeld: '1' } },
+      detail: `${shared.open}|${shared.ready}|${shared.invoices}` });
   }
   if (input.loginRequests > 0) {
     const n = input.loginRequests;

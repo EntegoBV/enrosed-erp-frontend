@@ -4,6 +4,8 @@ import type { InvoiceReading } from '../../core/api/invoice-reading-api';
 import { MediaApi } from '../../core/api/media-api';
 import type { MediaAssetSummary } from '../../core/api/media-models';
 import { Icon } from '../../shared/icon';
+import { Ui } from '../../shared/ui';
+import { asFile, shareFiles, shareSupported } from '../../core/api/share';
 import { InvoiceFacts, factCount } from './invoice-facts';
 import { MailInvoiceCard } from './mail-invoice-cards';
 
@@ -26,6 +28,7 @@ type Shown = { key: string; name: string; file: File | null; asset: MediaAssetSu
       <button type="button" role="tab" [attr.aria-selected]="tab() === 'doc'" (click)="tab.set('doc')">Factuur</button>
       @if (reading()) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'facts'" (click)="tab.set('facts')">Gelezen <span class="idoc__count">{{ count() }}</span></button> }
       <span class="idoc__spacer"></span>
+      @if (tab() === 'doc' && shown(); as file) { @if (canShare(file)) { <button class="idoc__apart" type="button" (click)="share(file)">Delen</button> } }
       @if (closable() && tab() === 'doc' && openUrl(); as url) { <a class="idoc__apart" [href]="url" target="_blank" rel="noopener">Apart openen</a> }
       @if (closable()) { <button class="idoc__close" type="button" aria-label="Factuur sluiten" (click)="closed.emit()"><span aria-hidden="true">&times;</span></button> }
     </div>
@@ -72,6 +75,7 @@ type Shown = { key: string; name: string; file: File | null; asset: MediaAssetSu
     .idoc__count { display: inline-grid; place-items: center; min-width: 20px; height: 18px; margin-left: 2px; padding: 0 5px; border-radius: 9px; background: var(--ai-soft); color: var(--ai-ink); font-size: 11px; }
     .idoc__spacer { flex: 1; }
     .idoc__apart { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+    button.idoc__apart { padding: 0 4px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
     .idoc__close { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; }
     .idoc__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; flex: none; }
     .idoc__chip { display: inline-flex; align-items: center; max-width: 100%; min-height: 26px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12px; }
@@ -141,6 +145,17 @@ export class InvoiceDocument {
   readonly other = signal(false);
   /** The file on its own, for a phone's own PDF viewer (its frame shows one page). */
   readonly openUrl = signal<SafeResourceUrl | null>(null);
+  /** The document on screen as a file, for Delen in the same tap. */
+  readonly shown = signal<File | null>(null);
+  private readonly ui = inject(Ui);
+
+  canShare(file: File): boolean {
+    return shareSupported(file.type);
+  }
+
+  share(file: File): void {
+    void shareFiles([file], file.name, (text) => this.ui.toast(text));
+  }
   readonly loadError = signal('');
   private objectUrl: string | null = null;
   private loading = 0;
@@ -174,7 +189,7 @@ export class InvoiceDocument {
   private async show(doc: Shown | null): Promise<void> {
     const ticket = ++this.loading;
     this.release();
-    this.frameUrl.set(null); this.imageUrl.set(null); this.openUrl.set(null); this.other.set(false); this.loadError.set('');
+    this.frameUrl.set(null); this.imageUrl.set(null); this.openUrl.set(null); this.shown.set(null); this.other.set(false); this.loadError.set('');
     if (!doc) return;
     let blob: Blob;
     try { blob = doc.file ?? await this.media.download(doc.asset!.id); }
@@ -185,6 +200,7 @@ export class InvoiceDocument {
     const image = type.startsWith('image/') || /\.(jpe?g|png|webp|gif)$/.test(name);
     const pdf = type === 'application/pdf' || name.endsWith('.pdf');
     if (!image && !pdf) { this.other.set(true); return; }
+    this.shown.set(asFile(blob, doc.name, pdf ? 'application/pdf' : type || blob.type));
     this.objectUrl = URL.createObjectURL(pdf && blob.type !== 'application/pdf' ? new Blob([blob], { type: 'application/pdf' }) : blob);
     this.openUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl));
     if (image) this.imageUrl.set(this.objectUrl);

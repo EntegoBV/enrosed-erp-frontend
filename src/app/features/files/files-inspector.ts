@@ -159,16 +159,16 @@ import { FilesController } from './files-controller';
       </section>
 
       <section class="ios-section" id="files-share">
-        <div class="ios-section__head"><h2>Publieke link</h2></div>
+        <div class="ios-section__head"><h2>Openbare link</h2></div>
         <div class="ios-group">
           @if (asset.share; as share) {
-            <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Gedeeld</span><span class="ios-cell__sub">{{ share.downloads }}× geopend · sinds {{ share.createdAt | dateTimeNl }}</span></span><app-icon class="ok-text" name="globe" [size]="18" /></div>
+            <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Openbare link</span><span class="ios-cell__sub">{{ share.downloads }}× geopend · sinds {{ share.createdAt | dateTimeNl }}</span></span><app-icon class="ok-text" name="globe" [size]="18" /></div>
             <button class="ios-cell ios-cell--action" type="button" (click)="c.copyLink(share.token)">Kopieer link</button>
             @if (asset.web) { <button class="ios-cell ios-cell--action" type="button" (click)="c.copyLink(share.token, 'Weblink gekopieerd', 'web')">Kopieer weblink</button> }
             <button class="ios-cell ios-cell--action" type="button" (click)="c.shareLinkVia(asset)">Deel link via…</button>
             <button class="ios-cell ios-cell--action files-danger" type="button" (click)="c.unshare(asset)">Link intrekken</button>
           } @else {
-            <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Niet gedeeld</span>
+            <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Geen openbare link</span>
               @if (!shareable(asset)) { <span class="ios-cell__sub">Haal het eerst terug uit het archief</span> }</span></div>
             <button class="ios-cell ios-cell--action" type="button" [disabled]="!shareable(asset)" (click)="c.share(asset)">Link maken…</button>
           }
@@ -238,13 +238,9 @@ import { FilesController } from './files-controller';
           <div body>
             <section class="ios-section">
               <div class="ios-group ios-group--icons">
-                @if (c.sharePrepared()?.assetId === asset.id) {
-                  <button class="ios-cell ios-cell--action" type="button" (click)="c.shareNow(asset)">
-                    <span class="ios-tile tone-accent"><app-icon name="share" [size]="17" /></span>Nu delen</button>
-                } @else {
-                  <button class="ios-cell ios-cell--action" type="button" [disabled]="c.sharePreparing()" (click)="c.prepareShare(asset)">
-                    <span class="ios-tile tone-accent"><app-icon name="share" [size]="17" /></span>{{ c.sharePreparing() ? 'Bestand ophalen…' : 'Bestand delen…' }}</button>
-                }
+                @let shareKey = c.fileShareKey(asset);
+                <button class="ios-cell ios-cell--action" type="button" [disabled]="c.shareRun.busy() && !c.shareRun.isReady(shareKey)" (click)="c.shareFile(asset)">
+                  <span class="ios-tile tone-accent"><app-icon name="share" [size]="17" /></span>{{ c.shareRun.isReady(shareKey) ? 'Nu delen' : c.shareRun.busy() ? 'Bestand ophalen…' : 'Bestand delen' }}</button>
               </div>
               <p class="ios-section__foot">Stuurt het bestand zelf mee, via Berichten, Mail of AirDrop.</p>
             </section>
@@ -263,10 +259,10 @@ import { FilesController } from './files-controller';
                     <span class="ios-tile tone-danger"><app-icon name="unlink" [size]="17" /></span>Link intrekken</button>
                 } @else {
                   <button class="ios-cell ios-cell--action" type="button" [disabled]="!shareable(asset)" (click)="c.shareSheetFor.set(null); c.share(asset)">
-                    <span class="ios-tile tone-green"><app-icon name="globe" [size]="17" /></span>Publieke link…</button>
+                    <span class="ios-tile tone-green"><app-icon name="globe" [size]="17" /></span>Openbare link…</button>
                 }
               </div>
-              <p class="ios-section__foot">Een publieke link opent zonder in te loggen.</p>
+              <p class="ios-section__foot">Een openbare link opent zonder in te loggen.</p>
             </section>
           </div>
         </app-sheet>
@@ -369,16 +365,16 @@ import { FilesController } from './files-controller';
       </section>
 
       <section class="wk-section files-insp__share" id="files-share" [class.is-flash]="flash()">
-        <h3 class="wk-section__title">Publieke link</h3>
+        <h3 class="wk-section__title">Openbare link</h3>
         @if (asset.share; as share) {
-          <p class="files-insp__status"><app-icon class="ok-text" name="globe" [size]="15" /> Gedeeld · {{ share.downloads }}× geopend · sinds {{ share.createdAt | dateTimeNl }}</p>
+          <p class="files-insp__status"><app-icon class="ok-text" name="globe" [size]="15" /> Openbare link · {{ share.downloads }}× geopend · sinds {{ share.createdAt | dateTimeNl }}</p>
           <div class="files-insp__row">
             <button class="wk-btn wk-btn--sm" type="button" (click)="c.copyLink(share.token)"><app-icon name="copy" [size]="14" />Kopieer link</button>
             @if (asset.web) { <button class="wk-btn wk-btn--sm" type="button" (click)="c.copyLink(share.token, 'Weblink gekopieerd', 'web')">Kopieer weblink</button> }
             <button class="wk-btn wk-btn--sm wk-btn--danger" type="button" [disabled]="c.busy()" (click)="c.unshare(asset)">Link intrekken</button>
           </div>
         } @else {
-          <p class="files-insp__status">Niet gedeeld</p>
+          <p class="files-insp__status">Geen openbare link</p>
           <button class="wk-btn wk-btn--sm" type="button" [disabled]="c.busy() || !shareable(asset)"
                   [title]="shareable(asset) ? '' : 'Haal het eerst terug uit het archief'" (click)="c.share(asset)">Link maken…</button>
           @if (!shareable(asset)) { <p class="files-muted">Haal het eerst terug uit het archief</p> }

@@ -191,7 +191,8 @@ interface InvoiceBlock {
                   @if (block.title) { <p class="fin-txd__inv-title">{{ block.title }}</p> }
                   @for (invoice of block.rows; track invoice.key) {
                     <p class="fin-txd__line fin-txd__invoice"><span>{{ invoice.text }}</span>
-                      @if (invoice.file) { <button class="wk-link" type="button" (click)="openInvoiceFile(invoice)">Bestand ↗</button> }
+                      @if (invoice.file) { <button class="wk-link" type="button" (click)="openInvoiceFile(invoice)">Bestand ↗</button>
+                        @if (storedShare) { <button class="wk-link" type="button" (click)="shareInvoiceFile(invoice)">Delen</button> } }
                       @if (invoice.fill; as fill) { <button class="wk-link" type="button" [disabled]="invoiceBusy()" (click)="fillInvoice(fill)">Gegevens invullen</button> }
                       @if (invoice.edit; as edit) { <button class="wk-link" type="button" [disabled]="invoiceBusy()" (click)="editInvoice(edit)">Aanpassen</button> }
                       @if (invoice.coverage) { <small>{{ invoice.coverage }}</small> }</p>
@@ -207,7 +208,8 @@ interface InvoiceBlock {
               <!-- The linked transaction is the proof itself: a proof file shows only when there is one. -->
               <section class="wk-section">
                 <h3 class="wk-section__title">Betaalbewijs</h3>
-                @for (file of proofFiles(); track file.id) { <button class="wk-link fin-txd__file" type="button" (click)="openProof(file)"><app-icon name="document" [size]="14" />{{ file.label || file.originalFilename }}</button> }
+                @for (file of proofFiles(); track file.id) { <button class="wk-link fin-txd__file" type="button" (click)="openProof(file)"><app-icon name="document" [size]="14" />{{ file.label || file.originalFilename }}</button>
+                  @if (storedShare) { <button class="wk-link" type="button" [attr.aria-label]="'Delen · ' + (file.label || file.originalFilename)" (click)="sharePurchaseFile(file.orderId, file.id, file.originalFilename)">Delen</button> } }
               </section>
             }
 
@@ -857,6 +859,12 @@ export class TransactionDetail extends BankMovementPanel {
     if (!file) return;
     if ('asset' in file) void this.state.openAttachment(file.asset);
     else void this.state.openPurchaseFile(file.orderId, file.documentId, file.name);
+  }
+  shareInvoiceFile(row: InvoiceRow): void {
+    const file = row.file;
+    if (!file) return;
+    if ('asset' in file) this.state.shareAttachment(file.asset);
+    else this.state.sharePurchaseFile(file.orderId, file.documentId, file.name);
   }
   closeInvoice(): void { if (!this.invoiceBusy()) this.invoicing.set(null); }
   /** As purchase-editor's submitInvoice: a new file goes up once (a retry reuses it), then the invoice; the containers reload. */

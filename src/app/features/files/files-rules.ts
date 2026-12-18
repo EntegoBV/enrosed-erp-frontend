@@ -243,6 +243,7 @@ export function uploadDestination(
   recordLabel: string | null = null,
 ): UploadDestination {
   if (location.place === 'archive') return { kind: 'none', reason: ARCHIVE_UPLOAD_REASON };
+  if (location.place === 'shared') return { kind: 'none', reason: 'Sleep bestanden op Gedeeld; ze worden gelezen en voorgesteld.' };
   if (location.place === 'view') {
     if (view && !view.canUpload) return { kind: 'none', reason: PLANNER_UPLOAD_REASON };
     if (view?.targetType) {
@@ -370,6 +371,8 @@ export interface FileActionContext {
   phone: boolean;
   /** The place already shows the file's own folder, so "Toon in map" would lead nowhere. */
   inOwnFolder: boolean;
+  /** Delen (the file itself to the share sheet) works here for this type; for a selection: for a zip. */
+  canShareFile?: (contentType: string) => boolean;
 }
 
 /**
@@ -388,6 +391,7 @@ export function fileActions(
     const zip: ContextMenuItem[] = [
       { id: 'download-zip', label: 'Downloaden', hint: 'zip', iconName: 'download' },
       ...(!archive && assets.some(hasWeb) ? [{ id: 'download-zip-web', label: 'Webformaat', hint: 'zip', iconName: 'image' }] : []),
+      ...(!archive && context.canShareFile?.('application/zip') ? [{ id: 'share-zip', label: 'Delen', hint: 'zip', iconName: 'share' }] : []),
     ];
     if (archive) {
       return [
@@ -428,9 +432,10 @@ export function fileActions(
     ...(context.drawer && desk ? [{ id: 'info', label: 'Info', iconName: 'info' }] : []),
     download,
     ...(hasWeb(asset) ? [{ id: 'download-web', label: 'Downloaden als webformaat', iconName: 'image', hint: sizeLabel(asset.web!.sizeBytes) }] : []),
+    ...(context.canShareFile?.(hasWeb(asset) ? 'image/jpeg' : asset.contentType) ? [{ id: 'share-file', label: 'Delen', iconName: 'share' }] : []),
     asset.share
-      ? { id: 'copy-link', label: 'Publieke link kopiëren', iconName: 'copy', divider: true }
-      : { id: 'share', label: 'Publieke link maken…', iconName: 'globe', divider: true, disabled: !canShare(asset) },
+      ? { id: 'copy-link', label: 'Openbare link kopiëren', iconName: 'copy', divider: true }
+      : { id: 'share', label: 'Openbare link maken…', iconName: 'globe', divider: true, disabled: !canShare(asset) },
     { id: 'rename', label: 'Hernoemen', iconName: 'pencil', hint: desk ? 'F2' : undefined },
     { id: 'move', label: 'Verplaatsen…', iconName: 'move' },
     { id: 'link', label: 'Koppelen aan…', iconName: 'link', disabled: !canLink(asset) },

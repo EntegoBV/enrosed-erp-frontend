@@ -112,6 +112,11 @@ export class HomeData {
   readonly planner = inject(PlannerStore);
   readonly work = inject(WorkQueue);
   readonly cashData = inject(CashData);
+  /** Gedeeld for Te doen: the summary and, with one open item, that item. */
+  private readonly sharedInput = computed(() => {
+    const summary = this.work.shared();
+    return summary ? { open: summary.open, ready: summary.ready, invoices: summary.invoices, one: this.work.sharedOne() } : null;
+  });
 
   /* ------------------------------------------------------------ the day */
 
@@ -350,6 +355,7 @@ export class HomeData {
     return homeTaskInputOf({
       today: this.today(), nowMs: 0, planner: this.planner.items(), actions: this.work.actions(), loginRequests: this.work.loginRequestCount(),
       inboxOpen: this.work.inboxOpen(),
+      shared: this.sharedInput(),
       purchases: this.purchases(), financing: this.financing(), sales, customers: this.customers(), costs, attention,
       cash: this.homeCash(), forecast: this.forecast(), vatQuarters: this.forecastVat(), headline: this.cash(), milestones: this.milestones(),
       catalog: this.catalogAttention(), partnerSales: this.work.partnerSales(),

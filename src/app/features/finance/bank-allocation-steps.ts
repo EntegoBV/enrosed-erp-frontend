@@ -81,7 +81,8 @@ import { dayMonthYear, signedEur } from './finance-format';
                       <!-- The container's invoices (and invoice files without data), the terms they cover and the term's payments on the bank. -->
                       <div class="bank-alloc-purchase-docs bank-alloc-purchase-docs--list">
                         @for (invoice of invoices; track invoice.key) {
-                          <span class="bank-alloc-purchase-docs__line">{{ invoice.text }}@if (invoice.documentId != null) { <button class="fin-inline-btn" type="button" [disabled]="p.busy()" (click)="p.openPurchaseFile(document.id, invoice.documentId, invoice.name)">Bestand ↗</button> }</span>
+                          <span class="bank-alloc-purchase-docs__line">{{ invoice.text }}@if (invoice.documentId != null) { <span class="bank-alloc-purchase-docs__acts"><button class="fin-inline-btn" type="button" [disabled]="p.busy()" (click)="p.openPurchaseFile(document.id, invoice.documentId, invoice.name)">Bestand ↗</button>
+                            @if (p.storedShare) { <button class="fin-inline-btn" type="button" (click)="p.sharePurchaseFile(document.id, invoice.documentId, invoice.name)">Delen</button> }</span> }</span>
                         } @empty { <span>Nog geen factuur bij deze container</span> }
                         @if (p.localPurchaseTermsLine(); as terms) { <small>{{ terms }}</small> }
                         @for (payment of p.localPurchasePayments(); track payment.id) {
@@ -92,7 +93,8 @@ import { dayMonthYear, signedEur } from './finance-format';
                     } @else {
                       @if (p.localPurchaseFilesLoading()) { <p class="fin-hint" role="status">Inkoopfacturen laden…</p> }
                       @if (p.localPurchaseFilesError()) { <p class="fin-hint fin-hint--warn">{{ p.localPurchaseFilesError() }} <button class="fin-inline-btn" type="button" (click)="p.loadLocalPurchaseFiles(document.id)">Opnieuw laden</button></p> }
-                      @if (p.localPurchaseFiles().length) { <div class="bank-alloc-purchase-docs"><span>Facturen bij deze container</span>@for (file of p.localPurchaseFiles(); track file.id) { <button class="fin-inline-btn" type="button" [disabled]="p.busy()" (click)="p.openPurchaseInvoice(file)">{{ file.label || file.originalFilename }} ↗</button> }</div> }
+                      @if (p.localPurchaseFiles().length) { <div class="bank-alloc-purchase-docs"><span>Facturen bij deze container</span>@for (file of p.localPurchaseFiles(); track file.id) { <button class="fin-inline-btn" type="button" [disabled]="p.busy()" (click)="p.openPurchaseInvoice(file)">{{ file.label || file.originalFilename }} ↗</button>
+                        @if (p.storedShare) { <button class="fin-inline-btn" type="button" [attr.aria-label]="'Delen · ' + (file.label || file.originalFilename)" (click)="p.sharePurchaseFile(file.orderId, file.id, file.originalFilename)">Delen</button> } }</div> }
                     }
                     @if (p.localOpenPayments().length) {
                       <!-- A payment of this container not on the bank yet comes first: the line may be (a part of) it, before a new payment is booked. -->

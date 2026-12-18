@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { AuthImage } from '../core/api/auth-image';
 import { CatalogApi } from '../core/api/catalog-api';
 import { saveBlob } from '../core/api/download';
+import { asFile } from '../core/api/share';
+import { Sharing } from './sharing';
 import { messageOf } from '../core/api/errors';
 import { PhotoRendition, PhotoRenditions } from '../core/api/models';
 import { formatBytes } from './format-bytes';
@@ -29,7 +31,7 @@ type Profile = 'original' | 'small' | 'medium' | 'custom';
         </div>
         @if (current(); as rendition) {
           <img class="renditions__preview" [appAuthSrc]="rendition.url" appAuthSize="original" [alt]="filename() + ' — ' + profileLabel()" />
-          <div class="renditions__download"><small>{{ profileLabel() }} · {{ dimensions(rendition) }} · {{ bytes(rendition.sizeBytes) }}</small><button class="btn btn--sm" type="button" [disabled]="downloading() || loading()" (click)="download()">{{ downloading() ? 'Downloaden…' : 'Download deze versie' }}</button></div>
+          <div class="renditions__download"><small>{{ profileLabel() }} · {{ dimensions(rendition) }} · {{ bytes(rendition.sizeBytes) }}</small><span class="renditions__btns">@if (canShare) {<button class="btn btn--sm" type="button" [disabled]="downloading() || loading()" (click)="share()">Delen</button>}<button class="btn btn--sm" type="button" [disabled]="downloading() || loading()" (click)="download()">{{ downloading() ? 'Downloaden…' : 'Download deze versie' }}</button></span></div>
         }
         <fieldset [disabled]="disabled() || loading()">
           <legend>Een andere bestandsgrootte maken</legend>
@@ -57,6 +59,7 @@ type Profile = 'original' | 'small' | 'medium' | 'custom';
     .renditions__versions button[aria-pressed=true] { border-color: var(--rose); background: var(--rose-soft); }
     .renditions__versions b { font-size: 12px; } .renditions__versions span { font-size: 10px; color: var(--muted); } .renditions__versions strong { font-size: 12px; }
     .renditions__preview { display: block; width: 100%; height: 200px; object-fit: contain; margin: 12px 0; background: repeating-conic-gradient(#eee 0% 25%,#fff 0% 50%) 50% / 16px 16px; border-radius: 9px; }
+    .renditions__btns { display: flex; gap: 8px; }
     .renditions__download { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
     fieldset { display: grid; gap: 12px; min-width: 0; margin: 16px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 9px; }
     legend { padding-inline: 5px; } .renditions__inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -68,6 +71,8 @@ type Profile = 'original' | 'small' | 'medium' | 'custom';
 })
 export class PhotoRenditionControls {
   private readonly catalog = inject(CatalogApi);
+  private readonly sharing = inject(Sharing);
+  readonly canShare = this.sharing.supported('image/jpeg');
   readonly endpoint = input.required<string>();
   readonly filename = input.required<string>();
   readonly disabled = input(false);
@@ -121,16 +126,27 @@ export class PhotoRenditionControls {
       if (sequence === this.sequence) this.error.set(messageOf(failure, 'Fotoformaten laden mislukt'));
     } finally { if (sequence === this.sequence) this.loading.set(false); }
   }
+  /** The name of the shown version: the original's own, or "<naam>-<formaat>-<breedte>.<ext>". */
+  private nameOf(rendition: { contentType: string; widthPx: number | null }): string {
+    const profile = this.profile(), originalFilename = this.filename();
+    const extension = rendition.contentType === 'image/png' ? 'png' : rendition.contentType === 'image/webp' ? 'webp' : rendition.contentType === 'image/gif' ? 'gif' : 'jpg';
+    return profile === 'original' ? originalFilename : `${originalFilename.replace(/\.[^.]+$/, '')}-${profile}-${rendition.widthPx ?? 'screen'}.${extension}`;
+  }
+
+  share(): void {
+    const rendition = this.current();
+    if (!rendition) return;
+    const name = this.nameOf(rendition);
+    void this.sharing.share(`photo:${rendition.url}`, async () => [asFile(await this.catalog.photoBlob(rendition.url), name, rendition.contentType)], name);
+  }
+
   async download(): Promise<void> {
     const rendition = this.current();
     if (!rendition || this.downloading()) return;
-    const profile = this.profile(), originalFilename = this.filename();
     this.downloading.set(true);
     try {
       const blob = await this.catalog.photoBlob(rendition.url);
-      const extension = rendition.contentType === 'image/png' ? 'png' : rendition.contentType === 'image/webp' ? 'webp' : rendition.contentType === 'image/gif' ? 'gif' : 'jpg';
-      const filename = profile === 'original' ? originalFilename : `${originalFilename.replace(/\.[^.]+$/, '')}-${profile}-${rendition.widthPx ?? 'screen'}.${extension}`;
-      saveBlob(blob, filename);
+      saveBlob(blob, this.nameOf(rendition));
     } catch (failure: unknown) { this.error.set(messageOf(failure, 'Foto downloaden mislukt')); }
     finally { this.downloading.set(false); }
   }

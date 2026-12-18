@@ -13,6 +13,7 @@ import {
 import { CatalogApi } from '../core/api/catalog-api';
 import { AuthImage } from '../core/api/auth-image';
 import { saveBlob } from '../core/api/download';
+import { Sharing, photoFile } from './sharing';
 import { messageOf } from '../core/api/errors';
 import { PhotoDto, PhotoRole, Product } from '../core/api/models';
 import { MediaApi } from '../core/api/media-api';
@@ -279,6 +280,7 @@ export interface PendingPhotoUploadResult {
           <app-photo-rendition-controls [endpoint]="'/api/products/' + productId() + '/photos/' + photo.id + '/renditions'" [filename]="photo.originalFilename" [disabled]="interactionDisabled()" />
         }
         <div class="photo-details__actions">
+          @if (canShare) { <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="share(photo)">Delen</button> }
           <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="download(photo)">Download origineel</button>
           @if (isOwnPhoto(photo)) { <button class="photo-delete" type="button" [disabled]="interactionDisabled()" (click)="remove(photo)">Foto verwijderen</button> }
         </div>
@@ -858,6 +860,9 @@ export class PhotoManager {
   private readonly catalog = inject(CatalogApi);
   private readonly ui = inject(Ui);
   private readonly media = inject(MediaApi);
+  private readonly sharing = inject(Sharing);
+  /** Delen sends the screen version; "Download origineel" stays for the full file. */
+  readonly canShare = this.sharing.supported('image/jpeg');
   readonly libraryOpen = signal(false);
   private readonly destroyRef = inject(DestroyRef);
   private nextPendingId = 0;
@@ -1297,6 +1302,11 @@ export class PhotoManager {
     this.draggingSeries.set(null);
     this.draggingIndex.set(null);
     this.dropTargetIndex.set(null);
+  }
+
+  share(photo: PhotoDto): void {
+    const url = photo.mediumUrl || photo.url;
+    void this.sharing.share(`photo:${url}`, async () => [photoFile(await this.catalog.photoBlob(url), photo.originalFilename)], photo.originalFilename || 'Foto');
   }
 
   async download(photo: PhotoDto): Promise<void> {

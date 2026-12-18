@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { Sheet } from '../../shared/ui';
+import { Sheet, Ui } from '../../shared/ui';
+import { CSV_TYPE, ShareRun } from '../../core/api/share';
+import { ShareButtons } from '../../shared/share-buttons';
 import { missingDocument } from './cost-ledger';
 import { FinanceState } from './finance-state';
 
@@ -11,17 +13,17 @@ import { FinanceState } from './finance-state';
 @Component({
   selector: 'app-accountant-package-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [ShareButtons, Sheet],
   template: `
     <app-sheet variant="ios" [title]="'Boekhouderspakket Q' + quarter() + ' ' + year()" (closed)="state.packageOpen.set(false)">
       <div body class="fin-sheet">
         <div class="fin-group" [class.ios-group]="!state.desk()"><div class="fin-field-row">
           <label class="fin-field"><span>Jaar</span>
-            <select class="select" [value]="year()" (change)="year.set(+$any($event.target).value)">
+            <select class="select" [value]="year()" (change)="pick(+$any($event.target).value, quarter())">
               @for (option of years(); track option) { <option [value]="option" [selected]="option === year()">{{ option }}</option> }
             </select></label>
           <label class="fin-field"><span>Kwartaal</span>
-            <select class="select" [value]="quarter()" (change)="quarter.set(+$any($event.target).value)">
+            <select class="select" [value]="quarter()" (change)="pick(year(), +$any($event.target).value)">
               @for (option of [1, 2, 3, 4]; track option) { <option [value]="option" [selected]="option === quarter()">Q{{ option }}</option> }
             </select></label>
         </div></div>
@@ -33,13 +35,16 @@ import { FinanceState } from './finance-state';
         <p class="fin-hint">Containerdocumenten blijven bij de container.</p>
       </div>
       <div foot style="display:contents">
-        <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="download()">{{ busy() ? 'Bezig…' : 'Download CSV en documenten' }}</button>
+        <app-share-buttons [type]="csvType" downloadLabel="Download CSV en documenten" busyText="Bezig…"
+                           [sharing]="busy() && sharing()" [downloading]="busy() && !sharing()" [ready]="run.anyReady() && madeFor() === year() + '-' + quarter()"
+                           (share)="share()" (download)="download()" />
       </div>
     </app-sheet>
   `,
 })
 export class AccountantPackageSheet {
   readonly state = inject(FinanceState);
+  private readonly ui = inject(Ui);
   private readonly start = this.state.packagePreset() ?? this.lastQuarter();
   readonly year = signal(this.start.year);
   readonly quarter = signal(this.start.quarter);
@@ -84,7 +89,39 @@ export class AccountantPackageSheet {
     this.state.go({ view: 'costs', tab: 'company', docs: 'missing', from, to }, 'push');
   }
 
+  readonly csvType = CSV_TYPE;
+  /** The three files in one share sheet (one mail to the accountant); "Nu delen" when the zip took longer than the tap. */
+  readonly run = new ShareRun((text) => this.ui.toast(text));
+  readonly sharing = signal(false);
+  /** The year and quarter the last Delen made its package for: "Nu delen" only while those are on screen. */
+  readonly madeFor = signal('');
+
+  /** Another year or quarter: a package made for the one before is never shared ("Nu delen" goes). */
+  pick(year: number, quarter: number): void {
+    if (year === this.year() && quarter === this.quarter()) return;
+    this.run.forget();
+    this.year.set(year);
+    this.quarter.set(quarter);
+  }
+
+  /** Delen, and "Nu delen" for the package on screen: the run shares it from memory when its key (year, quarter, files) still matches. */
+  share(): void {
+    if (this.busy()) return;
+    this.sharing.set(true);
+    this.busy.set(true);
+    this.madeFor.set(`${this.year()}-${this.quarter()}`);
+    this.state.shareAccountantPackage(this.run, this.year(), this.quarter())
+      .then((outcome) => this.after(outcome))
+      .catch(() => this.ui.toast('Documenten ophalen mislukt.', 'err'))
+      .finally(() => this.busy.set(false));
+  }
+
+  private after(outcome: string | null): void {
+    if (outcome === 'shared' || outcome === 'saved') this.state.packageOpen.set(false);
+  }
+
   async download(): Promise<void> {
+    this.sharing.set(false);
     this.busy.set(true);
     try { await this.state.accountantPackage(this.year(), this.quarter()); }
     finally { this.busy.set(false); }

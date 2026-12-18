@@ -1,6 +1,6 @@
+import { linkShareSupported, shareLink } from '../../core/api/share';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { euroText, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
-import { rememberedPackingSlipDesign, rememberedPackingSlipLayout } from '../../core/api/sales-pdf-options';
 import { orderStepMultiple, orderStepNotice, orderStepOf, roundToOrderStep, unitsPerOrderStep } from '../products/product-order-step';
 import { partCartonNote, perPieceOptions, salesLineWithPerPiece } from './sales-per-piece';
 import { Segmented } from '../../shared/segmented';
@@ -55,7 +55,6 @@ import { SALES_CHANNELS, channelChoices, channelCode } from './sales-channels';
 import { AuthImage } from '../../core/api/auth-image';
 import { SalesApi } from '../../core/api/sales-api';
 import { mergeOrderAfterSave, shippingFields, shippingSnapshot, withoutShipping } from '../../core/api/sales-shipping';
-import { saveBlob } from '../../core/api/download';
 import { OrderPallet,
   Carrier, Category, Country, Customer, CustomerPortalLink, FreightPricingStrategy, LANGUAGES, LanguageCode,
   MarkupMode, OrderStep, Product, ProductFamily, QuoteEvent, QuoteRevision, PricedLine, SalesExtraLine, SalesLinePriceSource, SalesOrder, SalesOrderLine, SalesOrderView, PurchaseOrderView,
@@ -1562,6 +1561,7 @@ function layoutKey(order: SalesOrder): string {
                   <button class="btn" type="button" (click)="copyLink()">
                     Klantlink kopiëren
                   </button>
+                  @if (linkShare) { <button class="btn" type="button" (click)="shareCustomerLink()">Klantlink delen</button> }
                 }
               }
               @if (canCreateInvoice(data)) {
@@ -5432,27 +5432,14 @@ export class SalesEditor {
     this.pdfSheet.set(true);
   }
 
-  async downloadPackingSlip(): Promise<void> {
-    const data = this.view();
-    if (!data) return;
-    const blob = await this.sales.packingSlip(data.order.id, { design: rememberedPackingSlipDesign(), layout: rememberedPackingSlipLayout() });
-    saveBlob(blob, `${salesNumber(data.order).replace(/[\/\\:*?"<>|]/g, '-')}-pakbon.pdf`);
-    this.pdfSheet.set(false);
-    this.ui.toast('Pakbon gedownload — zonder prijzen, voor magazijn en transport');
-  }
+  /** The customer link to the share sheet (url and title only), where the browser can. */
+  readonly linkShare = linkShareSupported();
 
-  async downloadPdf(): Promise<void> {
+  shareCustomerLink(): void {
+    const portalLink = this.customerPortalLink();
     const data = this.view();
-    if (!data) return;
-    const language = this.pdfLanguage();
-    try {
-      const blob = await this.sales.quotePdf(data.order.id, language);
-      const cleaned = this.pdfFilename().trim().replace(/[\\/:*?"<>|]+/g, '-');
-      saveBlob(blob, `${cleaned || salesNumber(data.order)}.pdf`);
-      this.pdfSheet.set(false);
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'PDF maken mislukt'), 'err');
-    }
+    if (!portalLink?.available || !portalLink.url || !data) return;
+    void shareLink(portalLink.url, salesNumber(data.order));
   }
 
   async copyLink(): Promise<void> {

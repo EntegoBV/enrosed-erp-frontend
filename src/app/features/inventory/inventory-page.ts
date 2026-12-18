@@ -2,6 +2,9 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
+import { shareClosing } from './closing-share';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import { InventoryApi, refusalCode, refusalDetails } from '../../core/api/inventory-api';
 import type { ClosingOverview, ClosingSummary, CountLocation, CountOverview } from '../../core/api/inventory-models';
@@ -189,6 +192,7 @@ const counted = (value: number, one: string, many: string) => `${whole(value)} $
           } @else {
             <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="download(closing, 'pdf')">PDF</button>
             <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="download(closing, 'xlsx')">Excel</button>
+            @if (canShare) { <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="share(closing)">Delen</button> }
           }
         </div>
       </div>
@@ -291,6 +295,13 @@ const counted = (value: number, one: string, many: string) => `${whole(value)} $
 export class InventoryPage {
   private readonly api = inject(InventoryApi);
   private readonly ui = inject(Ui);
+  private readonly sharing = inject(Sharing);
+  /** PDF and Excel in one share (made on the tap). */
+  readonly canShare = this.sharing.supported(PDF_TYPE);
+
+  share(closing: ClosingSummary): void {
+    shareClosing(this.sharing, this.api, closing);
+  }
   private readonly router = inject(Router);
   private readonly desktop = inject(DesktopViewport);
 

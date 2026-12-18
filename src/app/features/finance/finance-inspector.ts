@@ -130,6 +130,7 @@ const DAY = 86_400_000;
                     <span><b>{{ asset.name }}</b><small>{{ size(asset) }}</small></span>
                   </button>
                   @if (asset.archived) { <span class="wk-pill wk-pill--outline">gearchiveerd</span> }
+                  @if (state.storedShare) { <button class="wk-link fin-doc__share" type="button" [attr.aria-label]="'Delen · ' + asset.name" (click)="state.shareAttachment(asset)">Delen</button> }
                   <a class="fin-doc__icon" routerLink="/files" [queryParams]="{ view: 'cost', doel: cost.id, bestand: asset.id }" aria-label="Toon in Documenten & media"><app-icon name="link" [size]="15" /></a>
                   <button class="fin-doc__icon" type="button" aria-label="Document losmaken" [disabled]="state.detaching().has(asset.id)" (click)="state.detach(asset, cost.id!)"><app-icon name="close" [size]="15" /></button>
                 </div>

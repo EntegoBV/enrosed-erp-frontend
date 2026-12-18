@@ -30,12 +30,14 @@ import { FinanceState } from './finance-state';
         <dl class="fin-stream__figures"><div><dt>Afspraak</dt><dd>{{ branch.plannedEur | eur }}</dd></div><div><dt>Betaald</dt><dd>{{ branch.paidEur | eur }}</dd></div><div><dt>Open</dt><dd>{{ branch.remainingEur | eur }}</dd></div></dl>
         @for (invoice of branch.invoices; track invoice.id) {
           <div class="fin-tree__invoice"><span>{{ invoice.text }}@if (invoice.comparison) { · {{ invoice.comparison }} }</span>
-            @if (invoice.documentId != null) { <button class="wk-link" type="button" (click)="open(data, invoice.documentId, invoice.name)">Bestand ↗</button> }</div>
+            @if (invoice.documentId != null) { <span class="fin-tree__files"><button class="wk-link" type="button" (click)="open(data, invoice.documentId, invoice.name)">Bestand ↗</button>
+              @if (state.storedShare) { <button class="wk-link" type="button" (click)="share(data, invoice.documentId, invoice.name)">Delen</button> }</span> }</div>
           @if (invoice.coverage) { <p class="fin-tree__note">{{ invoice.coverage }}</p> }
         }
         @for (file of branch.invoiceFiles; track file.documentId) {
           <div class="fin-tree__invoice fin-tree__invoice--file"><span>{{ file.text }}</span>
-            <button class="wk-link" type="button" (click)="open(data, file.documentId, file.name)">Bestand ↗</button></div>
+            <span class="fin-tree__files"><button class="wk-link" type="button" (click)="open(data, file.documentId, file.name)">Bestand ↗</button>
+            @if (state.storedShare) { <button class="wk-link" type="button" (click)="share(data, file.documentId, file.name)">Delen</button> }</span></div>
         }
         @if (branch.payee === 'SUPPLIER' && noInvoice()) { <p class="fin-tree__note">Nog geen factuur bij deze container</p> }
         @if (branch.viaSupplier) { <p class="fin-tree__note">{{ branch.viaSupplier }}</p> }
@@ -68,7 +70,8 @@ import { FinanceState } from './finance-state';
     </ng-template>
   `,
   // The payee blocks are the items of the host's grid (the unfolded row lays them out side by side).
-  styles: `:host { display: contents; }`,
+  /* 'Bestand ↗' and 'Delen' stay together on the right of the invoice line. */
+  styles: `:host { display: contents; } .fin-tree__files { display: inline-flex; flex: none; gap: 12px; }`,
 })
 export class ContainerPaymentTreeView {
   readonly state = inject(FinanceState);
@@ -91,5 +94,8 @@ export class ContainerPaymentTreeView {
   }
   open(view: PurchaseOrderView, documentId: number, name: string): void {
     void this.state.openPurchaseFile(view.order.id, documentId, name);
+  }
+  share(view: PurchaseOrderView, documentId: number, name: string): void {
+    this.state.sharePurchaseFile(view.order.id, documentId, name);
   }
 }

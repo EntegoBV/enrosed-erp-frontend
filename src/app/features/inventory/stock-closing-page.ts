@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
+import { shareClosing } from './closing-share';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import { InventoryApi, refusalCode, refusalDetails } from '../../core/api/inventory-api';
 import type { ClosingView, DecisionWrite, Notice, NoticeSegment, OpeningLayerWrite } from '../../core/api/inventory-models';
@@ -69,6 +72,7 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
             <span class="inv-shell__banner-actions">
               <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="download('pdf')">PDF</button>
               <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="download('xlsx')">Excel</button>
+              @if (canShare) { <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="share()">Delen</button> }
               @if (v.canCorrect) {
                 <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="correcting.set(true)">Corrigeren (nieuwe versie)</button>
               }
@@ -110,6 +114,7 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
               }
               <button class="wk-btn" type="button" [disabled]="busy()" (click)="download('pdf')">PDF</button>
               <button class="wk-btn" type="button" [disabled]="busy()" (click)="download('xlsx')">Excel</button>
+              @if (canShare) { <button class="wk-btn" type="button" [disabled]="busy()" (click)="share()">Delen</button> }
             </span>
           }
         </div>
@@ -150,7 +155,7 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
                 @default {
                   <app-closing-step-finalize [view]="v" [busy]="busy()" [stale]="stale() !== null" [refused]="refused()" (recompute)="recompute(true)" (decision)="saveDecision($event)" (removeDecision)="removeDecision($event)"
                                              (finalize)="finalize($event.signerName)" (startVersion)="startVersion($event.reason)"
-                                             (download)="download($event)" />
+                                             (download)="download($event)" (share)="share()" />
                 }
               }
             </div>
@@ -275,6 +280,14 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
 export class StockClosingPage {
   private readonly api = inject(InventoryApi);
   private readonly ui = inject(Ui);
+  private readonly sharing = inject(Sharing);
+  /** PDF and Excel in one share (made on the tap). */
+  readonly canShare = this.sharing.supported(PDF_TYPE);
+
+  share(): void {
+    const view = this.view();
+    if (view) shareClosing(this.sharing, this.api, view);
+  }
   private readonly router = inject(Router);
   readonly desktop = inject(DesktopViewport);
 

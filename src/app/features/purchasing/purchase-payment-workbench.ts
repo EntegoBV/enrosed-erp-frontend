@@ -1,3 +1,4 @@
+import { PDF_TYPE, shareSupported } from '../../core/api/share';
 import {
   ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked,
 } from '@angular/core';
@@ -623,6 +624,8 @@ export class PurchasePaymentWorkbench {
   readonly refresh = output<void>();
   readonly save = output<void>();
   readonly exportPdf = output<void>();
+  /** Delen of the same PDF (made on the tap). */
+  readonly sharePdf = output<void>();
   /** 'actual' opens the Nacalculatie, 'plan' the calculation in Kosten. */
   readonly openCosts = output<'actual' | 'plan'>();
   readonly openPartner = output<void>();
@@ -969,6 +972,7 @@ export class PurchasePaymentWorkbench {
       case 'more': return [
         { id: 'pdf', label: 'Betalingen & kostprijs (PDF)', iconName: 'document', disabled: this.dirty() || this.pdfBusy(),
           hint: this.dirty() ? 'Sla de order eerst op' : undefined },
+        ...(shareSupported(PDF_TYPE) ? [{ id: 'pdf-share', label: 'Betalingen & kostprijs delen', iconName: 'share', disabled: this.dirty() }] : []),
         { id: 'costs', label: 'Nacalculatie openen', iconName: 'layers' },
         { id: 'finance', label: 'Toon in Kosten & bank', iconName: 'bank' },
         { id: 'refresh', label: 'Vernieuwen', iconName: 'refresh', divider: true },
@@ -1000,6 +1004,7 @@ export class PurchasePaymentWorkbench {
     }
     if (open.kind === 'more') {
       if (item.id === 'pdf') this.exportPdf.emit();
+      else if (item.id === 'pdf-share') this.sharePdf.emit();
       else if (item.id === 'costs') this.openCosts.emit('actual');
       else if (item.id === 'finance') void this.router.navigate(['/costs'], { queryParams: { container: this.orderId() } });
       else this.refresh.emit();

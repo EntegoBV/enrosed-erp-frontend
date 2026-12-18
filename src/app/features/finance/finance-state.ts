@@ -4,7 +4,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Auth } from '../../core/api/auth';
 import { InboxApi } from '../../core/api/inbox-api';
+import { SharedFilesApi } from '../../core/api/shared-files-api';
+import type { InvoiceReading } from '../../core/api/invoice-reading-api';
 import { saveBlob } from '../../core/api/download';
+import { CSV_TYPE, ShareRun, ZIP_TYPE, asFile, shareFiles, shareSupported, type ShareOutcome } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
 import { messageOf } from '../../core/api/errors';
 import { BankingApi, BankAccount, BankMovementRequest, BankPurchasePaymentPart, BankPurchaseSharePart, BankStatementLine } from '../../core/api/banking-api';
 import { CashForecastApi } from '../../core/api/cash-forecast-api';
@@ -222,6 +226,9 @@ export interface PartyFigures {
 const byName = (left: CostParty, right: CostParty): number => left.name.localeCompare(right.name, 'nl');
 const byLabel = (left: Fair, right: Fair): number => left.label.localeCompare(right.label, 'nl');
 
+/** A shared invoice (Gedeeld): its item, its file, and the reading the server kept when it was shared (or null). */
+export interface SharedInvoice { itemId: number; file: File; reading: InvoiceReading | null }
+
 /**
  * Everything the Kosten & bank sections share: the data, the address, the
  * forms and the actions. Provided by the workspace page, so a section never
@@ -238,8 +245,10 @@ export class FinanceState {
   private readonly lists = inject(ErpLists);
   private readonly media = inject(MediaApi);
   private readonly ui = inject(Ui);
+  private readonly sharing = inject(Sharing);
   private readonly intake = inject(FinanceIntake);
   private readonly inbox = inject(InboxApi);
+  private readonly sharedFiles = inject(SharedFilesApi);
   private readonly auth = inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -863,6 +872,11 @@ export class FinanceState {
     try { saveBlob(await this.sourcing.documentFile(orderId, documentId), name || 'factuur'); }
     catch (failure) { this.ui.toast(messageOf(failure, 'Bestand openen mislukt'), 'err'); }
   }
+  /** Delen beside 'Bestand ↗' (where files can be shared: sharing.stored): the same file, to the share sheet. */
+  readonly storedShare = this.sharing.stored;
+  sharePurchaseFile(orderId: number, documentId: number, name: string): void {
+    void this.sharing.shareFetched(`po-doc:${orderId}:${documentId}`, () => this.sourcing.documentFile(orderId, documentId), name || 'factuur');
+  }
 
   readonly categoryName = (code: string): string => CONTAINER_PAYMENT_CATEGORIES.find((category) => category.code === code)?.label ?? categoryLabel(code);
 
@@ -1089,6 +1103,10 @@ export class FinanceState {
        like a drop. The address is written back without it, so a reload does not read it again. */
     const attachment = Number(this.route.snapshot.queryParamMap.get('factuur'));
     if (!request && Number.isSafeInteger(attachment) && attachment > 0) this.mailFile = this.readMailFile(attachment);
+    /* A shared invoice (Gedeeld, /costs?gedeeld=<item>): its file, pictures as their one A4 PDF, and the reading the
+       server kept when it was shared, so the popup opens filled without reading it again. */
+    const shared = Number(this.route.snapshot.queryParamMap.get('gedeeld'));
+    if (!request && !this.mailFile && Number.isSafeInteger(shared) && shared > 0) this.sharedFile = this.readSharedFile(shared);
     /* A photo waits for InvoiceReadingState (provided beside this state), which reads it like a drop and opens the cost. */
     if (request?.kind === 'cost') this.intakeFiles = request.files;
     else if (request?.kind === 'movement') {
@@ -1116,6 +1134,34 @@ export class FinanceState {
       return file;
     } catch {
       this.ui.toast('De pdf uit de mail kon niet worden geopend.', 'err');
+      return null;
+    }
+  }
+
+  /** A shared invoice on its way (Gedeeld), until InvoiceReadingState takes it. */
+  private sharedFile: Promise<SharedInvoice | null> | null = null;
+  takeSharedFile(): Promise<SharedInvoice | null> | null {
+    const file = this.sharedFile;
+    this.sharedFile = null;
+    return file;
+  }
+
+  private async readSharedFile(id: number): Promise<SharedInvoice | null> {
+    const user = this.auth.user()?.username;
+    try {
+      const item = await this.sharedFiles.item(id);
+      const first = item.files[0];
+      if (!first) throw new Error('empty');
+      const pictures = item.files.every((file) => /^image\//i.test(file.contentType));
+      const assetId = pictures ? item.pdfAssetId ?? (await this.sharedFiles.pdf(id)).assetId : first.assetId;
+      const blob = await this.media.download(assetId);
+      const type = pictures ? 'application/pdf' : first.contentType || blob.type;
+      const name = pictures ? `${(item.title || first.name).replace(/\.[a-z0-9]+$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80)}.pdf` : first.name;
+      const reading = item.reading === 'READY' ? await this.sharedFiles.reading(id).catch(() => null) : null;
+      if (this.auth.user()?.username !== user) throw new Error('user');
+      return { itemId: id, file: new File([blob], name, { type }), reading };
+    } catch {
+      this.ui.toast('Het gedeelde bestand kon niet worden geopend.', 'err');
       return null;
     }
   }
@@ -1744,6 +1790,12 @@ export class FinanceState {
     }
   }
 
+  /** Delen beside a cost's document: its original, under the name its download has. */
+  shareAttachment(asset: MediaAssetSummary): void {
+    void this.sharing.shareFetched(`asset:${asset.id}:${asset.currentVersionId}`, () => this.media.download(asset.id),
+      asset.originalFilename || asset.name, asset.contentType);
+  }
+
   /* --------------------------------------------------------------- pay */
 
   readonly paySheet = signal<{ costs: CompanyCost[]; existingPayment?: CostPayment } | null>(null);
@@ -2094,10 +2146,15 @@ export class FinanceState {
     }, (count) => `${count} kosten verwijderd`));
   }
 
-  async downloadDocuments(costs: readonly CompanyCost[]): Promise<void> {
+  async downloadDocuments(costs: readonly CompanyCost[], share = false): Promise<void> {
     const ids = [...new Set(costs.flatMap((cost) => this.attachmentsFor(cost.id).map((asset) => asset.id)))];
     if (!ids.length) {
       this.ui.toast('Deze kosten hebben geen documenten');
+      return;
+    }
+    if (share) {
+      const name = `kosten-documenten-${this.today()}.zip`;
+      void this.sharing.share(`cost-docs:${ids.join(',')}`, async () => [asFile(await this.media.downloadZip(ids, 'original'), name, ZIP_TYPE)], name, 'Ophalen mislukt');
       return;
     }
     try {
@@ -2107,22 +2164,42 @@ export class FinanceState {
     }
   }
 
-  /** The list as the accountant wants it: semicolons, a decimal comma, a BOM. */
-  exportCsv(rows: readonly CostLedgerRow[], filename: string): void {
+  /** The list as the accountant wants it: semicolons, a decimal comma, a BOM. With share, to the share sheet in the same tap. */
+  exportCsv(rows: readonly CostLedgerRow[], filename: string, share = false): void {
     if (!rows.length) {
       this.ui.toast('Niets om te exporteren');
       return;
     }
-    saveBlob(new Blob(['﻿' + costLedgerCsv(rows, this.categoryName, undefined, this.channelName, returnVatOf, costRegimeCells)], { type: 'text/csv;charset=utf-8' }), filename);
+    const file = csvFile(costLedgerCsv(rows, this.categoryName, undefined, this.channelName, returnVatOf, costRegimeCells), filename);
+    if (share) void shareFiles([file], filename, (text) => this.ui.toast(text));
+    else saveBlob(file, filename);
   }
+
+  /** Delen of a CSV works here (the share sheet takes CSV files). */
+  readonly csvShare = shareSupported(CSV_TYPE);
 
   /** The menu item of exportThisYear, named for what it exports: "Exporteer kosten 2026 (CSV)". */
   exportThisYearLabel(): string { return `Exporteer kosten ${this.today().slice(0, 4)} (CSV)`; }
 
   /** 'Exporteer CSV' where a section has no list of its own: every cost and container payment of this year. */
-  exportThisYear(): void {
+  exportThisYear(share = false): void {
     const year = this.today().slice(0, 4);
-    this.exportCsv(this.ledger().filter((row) => row.date >= `${year}-01-01` && row.date <= `${year}-12-31`), `kosten-${year}.csv`);
+    this.exportCsv(this.ledger().filter((row) => row.date >= `${year}-01-01` && row.date <= `${year}-12-31`), `kosten-${year}.csv`, share);
+  }
+
+  /** The two CSVs of a quarter's package (made in the browser at once) and the ids of the documents for its zip. */
+  private accountantParts(year: number, quarter: number): { csvs: File[]; ids: number[] } {
+    const first = (quarter - 1) * 3 + 1;
+    const from = `${year}-${String(first).padStart(2, '0')}-01`;
+    const to = new Date(Date.UTC(year, first + 2, 0)).toISOString().slice(0, 10);
+    const rows = this.ledger().filter((row) => row.date >= from && row.date <= to);
+    const names = (row: CostLedgerRow): string => this.attachmentsFor(row.cost?.id).map((asset) => asset.originalFilename || asset.name).join(', ');
+    const csvs = [
+      csvFile(costLedgerCsv(rows, this.categoryName, names, this.channelName, returnVatOf, costRegimeCells), `kosten-${year}-Q${quarter}.csv`),
+      csvFile(vatReturnCsv(this.vatReturnFor(year, quarter)), `btw-aangifte-${year}-Q${quarter}.csv`),
+    ];
+    const ids = [...new Set(rows.flatMap((row) => this.attachmentsFor(row.cost?.id).map((asset) => asset.id)))];
+    return { csvs, ids };
   }
 
   /** CSV of a quarter with the file names, the VAT return of that quarter as CSV, plus a zip of the documents linked to its company costs. */
@@ -2131,16 +2208,11 @@ export class FinanceState {
       this.ui.toast('Containers laden…');
       return;
     }
-    const first = (quarter - 1) * 3 + 1;
-    const from = `${year}-${String(first).padStart(2, '0')}-01`;
-    const to = new Date(Date.UTC(year, first + 2, 0)).toISOString().slice(0, 10);
-    const rows = this.ledger().filter((row) => row.date >= from && row.date <= to);
-    const names = (row: CostLedgerRow): string => this.attachmentsFor(row.cost?.id).map((asset) => asset.originalFilename || asset.name).join(', ');
-    saveBlob(new Blob(['﻿' + costLedgerCsv(rows, this.categoryName, names, this.channelName, returnVatOf, costRegimeCells)], { type: 'text/csv;charset=utf-8' }), `kosten-${year}-Q${quarter}.csv`);
+    const { csvs, ids } = this.accountantParts(year, quarter);
+    saveBlob(csvs[0], csvs[0].name);
     /* One download after another: mobile Safari keeps only the first of several started at once. */
     await downloadPause();
-    saveBlob(new Blob(['﻿' + vatReturnCsv(this.vatReturnFor(year, quarter))], { type: 'text/csv;charset=utf-8' }), `btw-aangifte-${year}-Q${quarter}.csv`);
-    const ids = [...new Set(rows.flatMap((row) => this.attachmentsFor(row.cost?.id).map((asset) => asset.id)))];
+    saveBlob(csvs[1], csvs[1].name);
     if (!ids.length) return;
     try {
       const zip = await this.media.downloadZip(ids, 'original');
@@ -2149,6 +2221,24 @@ export class FinanceState {
     } catch {
       this.ui.toast('Documenten downloaden mislukt; de CSV is bewaard.', 'err');
     }
+  }
+
+  /**
+   * The package in one share sheet (one mail to the accountant): the two CSVs and the documents' zip. The first tap
+   * makes the zip; when that took longer than the tap lasts, the sheet's button reads "Nu delen". Where the zip cannot
+   * be shared, the three files download as before. Resolves the outcome (null while it waits for "Nu delen").
+   */
+  async shareAccountantPackage(run: ShareRun, year: number, quarter: number): Promise<ShareOutcome | null> {
+    if (this.containersLoading()) {
+      this.ui.toast('Containers laden…');
+      return null;
+    }
+    const { csvs, ids } = this.accountantParts(year, quarter);
+    const key = `package:${year}-${quarter}:${ids.join(',')}:${csvs.map((file) => file.size).join(',')}`;
+    return run.run(key, async () => {
+      if (!ids.length) return csvs;
+      return [...csvs, asFile(await this.media.downloadZip(ids, 'original'), `kosten-${year}-Q${quarter}-documenten.zip`, ZIP_TYPE)];
+    }, `Boekhouderspakket ${year} Q${quarter}`);
   }
 
   /* --------------------------------------------------------- recurring */
@@ -3003,4 +3093,9 @@ export class FinanceState {
       return false;
     }
   }
+}
+
+/** A CSV with the BOM the accountant's Excel needs, as a file (Delen and Downloaden alike). */
+function csvFile(text: string, name: string): File {
+  return new File(['\ufeff' + text], name, { type: CSV_TYPE });
 }

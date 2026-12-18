@@ -12,16 +12,22 @@ import {
 } from '../../core/api/purchase-pdf-options';
 import { PurchasePdfLayout, SourcingApi } from '../../core/api/sourcing-api';
 import { PurchaseInspectionOptions } from '../../core/api/purchase-inspection-options';
-import { CARTON_DOWNLOADS, saveCartonLabels } from '../../shared/carton-labels';
+import { CARTON_DOWNLOADS, cartonLabelFile, cartonLabelType } from '../../shared/carton-labels';
+import { PDF_TYPE, ShareRun, asFile } from '../../core/api/share';
+import { ShareButtons } from '../../shared/share-buttons';
 import { Sheet, Ui } from '../../shared/ui';
 
 type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonLabelFormat;
+/** A card of the first view that the foot acts on. */
+type PickedChoice = 'SUPPLIER' | 'LANDSCAPE' | CartonLabelFormat;
+/** Anything the foot makes: a picked card, or the Staand and Inspectie steps. */
+type StepChoice = PickedChoice | 'PORTRAIT' | 'INSPECTION';
 
 /** Shared purchase-PDF chooser for both the read and edit screens. */
 @Component({
   selector: 'app-purchase-pdf-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet],
+  imports: [FormsModule, ShareButtons, Sheet],
   template: `
     <app-sheet [title]="inspectionOpen() ? 'Inspectiedossier instellen' : portraitOpen() ? 'Staande PDF instellen' : 'Inkooporder exporteren'"
                [variant]="variant()" (closed)="close()">
@@ -272,9 +278,10 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                 <strong id="supplier-pdf-group">Delen met leverancier</strong>
                 <small>Vaste leveranciersversie zonder interne kosten of marges.</small>
               </div>
-              <button class="pdf-choice pdf-choice--supplier" type="button"
+              <button class="pdf-choice pdf-choice--supplier" type="button" [class.is-picked]="picked() === 'SUPPLIER'"
+                      [attr.aria-pressed]="picked() === 'SUPPLIER'"
                       [disabled]="dirty() || busyChoice() !== null"
-                      (click)="download('SUPPLIER')">
+                      (click)="pick('SUPPLIER')">
                 <span class="paper paper--portrait paper--supplier" aria-hidden="true">
                   <span></span><span></span><span></span>
                 </span>
@@ -287,14 +294,13 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                       Het toont de 3D-doos met het logo in het midden, het etiket rechtsonder en de beschikbare schets op beide korte zijden.</small>
                   }
                 </span>
-                <span class="choice-action">
-                  {{ busyChoice() === 'SUPPLIER' ? 'Maken…' : 'Download' }}
-                </span>
+                <span class="choice-action">{{ busyChoice() === 'SUPPLIER' ? 'Maken…' : picked() === 'SUPPLIER' ? 'Gekozen' : 'Kies' }}</span>
               </button>
               @for (item of cartonDownloads; track item.format) {
-                <button class="pdf-choice" type="button"
+                <button class="pdf-choice" type="button" [class.is-picked]="picked() === item.format"
+                        [attr.aria-pressed]="picked() === item.format"
                         [disabled]="dirty() || busyChoice() !== null"
-                        (click)="downloadCartonLabels(item.format)">
+                        (click)="pick(item.format)">
                   @if (item.format === 'ZIP') {
                     <span class="paper paper--landscape paper--zip" aria-hidden="true">ZIP</span>
                   } @else {
@@ -308,9 +314,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                     <strong>{{ item.groupTitle }}</strong>
                     <small>{{ item.detail }} @if (item.format === 'SHEET') { Inclusief het aantal etiketten voor deze order. }</small>
                   </span>
-                  <span class="choice-action">
-                    {{ busyChoice() === item.format ? 'Maken…' : 'Download ' + item.type }}
-                  </span>
+                  <span class="choice-action">{{ busyChoice() === item.format ? 'Maken…' : picked() === item.format ? 'Gekozen' : 'Kies' }}</span>
                 </button>
               }
             </section>
@@ -355,9 +359,10 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                   <span class="choice-action">Instellen</span>
                 </button>
 
-                <button class="pdf-choice" type="button"
+                <button class="pdf-choice" type="button" [class.is-picked]="picked() === 'LANDSCAPE'"
+                        [attr.aria-pressed]="picked() === 'LANDSCAPE'"
                         [disabled]="dirty() || busyChoice() !== null"
-                        (click)="download('LANDSCAPE')">
+                        (click)="pick('LANDSCAPE')">
                   <span class="paper paper--landscape" aria-hidden="true">
                     <span></span><span></span><span></span>
                   </span>
@@ -366,9 +371,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                     <strong>Interne calculatie</strong>
                     <small>Voor intern gebruik: per regel goederen, vracht, rechten, Enrosed kost, inspectie en geland per stuk.</small>
                   </span>
-                  <span class="choice-action">
-                    {{ busyChoice() === 'LANDSCAPE' ? 'Maken…' : 'Download' }}
-                  </span>
+                  <span class="choice-action">{{ busyChoice() === 'LANDSCAPE' ? 'Maken…' : picked() === 'LANDSCAPE' ? 'Gekozen' : 'Kies' }}</span>
                 </button>
               </div>
             </section>
@@ -380,17 +383,17 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
         @if (inspectionOpen()) {
           <button class="btn" type="button" [disabled]="busyChoice() !== null"
                   (click)="backToChoices()">Terug</button>
-          <button class="btn btn--primary" type="button" [disabled]="dirty() || busyChoice() !== null"
-                  (click)="downloadInspection()">
-            {{ busyChoice() === 'INSPECTION' ? 'Maken…' : 'Inspectiedossier downloaden' }}
-          </button>
+          <app-share-buttons downloadLabel="Inspectiedossier downloaden" busyText="Maken…"
+                             [sharing]="busyChoice() === 'INSPECTION' && sharing()" [downloading]="busyChoice() === 'INSPECTION' && !sharing()"
+                             [ready]="shareRun.isReady(keyOf('INSPECTION'))" [disabled]="dirty() || (busyChoice() !== null && busyChoice() !== 'INSPECTION')"
+                             (share)="share('INSPECTION')" (download)="save('INSPECTION')" />
         } @else if (portraitOpen()) {
           <button class="btn" type="button" [disabled]="busyChoice() !== null"
                   (click)="backToChoices()">Terug</button>
-          <button class="btn btn--primary" type="button" [disabled]="busyChoice() !== null"
-                  (click)="downloadPortrait()">
-            {{ busyChoice() === 'PORTRAIT' ? 'Maken…' : 'PDF downloaden' }}
-          </button>
+          <app-share-buttons downloadLabel="PDF downloaden" busyText="Maken…"
+                             [sharing]="busyChoice() === 'PORTRAIT' && sharing()" [downloading]="busyChoice() === 'PORTRAIT' && !sharing()"
+                             [ready]="shareRun.isReady(keyOf('PORTRAIT'))" [disabled]="busyChoice() !== null && busyChoice() !== 'PORTRAIT'"
+                             (share)="share('PORTRAIT')" (download)="save('PORTRAIT')" />
         } @else {
           <button class="btn" type="button" [disabled]="busyChoice() !== null" (click)="close()">
             Sluiten
@@ -400,6 +403,11 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
                     (click)="saveRequested.emit()">
               {{ saving() ? 'Opslaan…' : 'Wijzigingen opslaan' }}
             </button>
+          } @else if (picked(); as choice) {
+            <app-share-buttons [type]="typeOf(choice)" [downloadLabel]="downloadLabel(choice)" busyText="Maken…"
+                               [sharing]="busyChoice() === choice && sharing()" [downloading]="busyChoice() === choice && !sharing()"
+                               [ready]="shareRun.isReady(keyOf(choice))" [disabled]="busyChoice() !== null && busyChoice() !== choice"
+                               (share)="share(choice)" (download)="save(choice)" />
           }
         }
       </div>
@@ -410,7 +418,7 @@ type PurchasePdfChoice = PurchasePdfLayout | 'SUPPLIER' | 'INSPECTION' | CartonL
     fieldset.design-choice{margin-top:14px}.design-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.design-options .pdf-option+.pdf-option{margin-top:0}.design-choice .group-note{margin:6px 4px 1px}
     .pdf-choice.pdf-choice--inspection{border-color:color-mix(in srgb,var(--rose) 24%,var(--line));background:linear-gradient(135deg,var(--rose-soft),var(--surface))}.paper.paper--inspection{border-color:var(--rose)}.paper.paper--inspection span{height:4px;border-left:3px solid var(--rose);background:var(--rose-soft)}.inspection-summary{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--rose-line);border-radius:16px;background:var(--rose-soft)}.inspection-symbol{display:grid;place-items:center;flex:none;width:40px;height:48px;border-radius:8px;border:1px solid var(--rose-line);background:var(--surface);color:var(--rose);font-size:24px}.inspection-summary strong{font-size:18px}.inspection-summary small{font-size:13px;line-height:1.5}.inspection-includes{padding:14px 3px 2px;font-size:13px;line-height:1.5}.inspection-includes p{margin:4px 0;color:var(--muted)}.inspection-includes>span{color:var(--rose);font-weight:650}.inspection-language{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px;background:var(--surface);border-radius:9px}.inspection-language>span{display:grid;gap:3px;font-size:13px}.inspection-language small{color:var(--muted);font-size:11.5px}.inspection-language select{min-height:44px;padding:8px 30px 8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--surface);font:inherit;font-size:14px}.inspection-language select:focus-visible{outline:3px solid var(--rose-line);outline-offset:2px}.inspection-note{margin:14px 3px 0;font-size:12px;line-height:1.5;color:var(--muted)}
     @container purchase-pdf (max-width: 430px){.inspection-language{align-items:stretch;flex-direction:column;gap:10px}.inspection-language select{width:100%}.inspection-summary{padding:13px}.inspection-summary strong{font-size:16px}}
-    .choice-groups{display:grid;gap:15px;margin-top:14px}.choice-group{display:grid;gap:7px}.choice-group__head{display:grid;gap:1px;padding:0 2px}.choice-group__head strong{font-size:13.5px}.choice-group__head small{color:var(--muted);font-size:12px}.internal-choices{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.pdf-choice{display:grid;min-width:0;min-height:82px;grid-template-columns:42px minmax(0,1fr);grid-template-rows:1fr auto;align-items:start;gap:6px 10px;white-space:normal;overflow-wrap:anywhere;width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}.pdf-choice--supplier{border-color:color-mix(in srgb,var(--gold) 50%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 10%,var(--surface)),var(--surface))}.pdf-choice:hover:not(:disabled){transform:translateY(-1px);border-color:var(--gold);box-shadow:0 9px 22px rgb(45 31 23/.08)}.pdf-choice:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 38%,transparent);outline-offset:2px}.pdf-choice:disabled{cursor:not-allowed;opacity:.55}.paper{display:grid;align-content:center;gap:4px;justify-self:center;border:1px solid color-mix(in srgb,var(--gold) 64%,var(--line));border-radius:4px;background:var(--surface-2);box-shadow:0 5px 12px rgb(45 31 23/.1);padding:6px}.paper--portrait{width:30px;height:42px}.paper--landscape{width:42px;height:30px}.paper--supplier{border-color:var(--gold);background:var(--surface)}.paper span{display:block;height:2px;border-radius:2px;background:color-mix(in srgb,var(--ink) 18%,transparent)}.paper span:first-child{width:64%;background:var(--rose)}.choice-copy{display:flex;min-width:0;flex-direction:column;gap:2px}.choice-kicker{color:var(--rose);font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase}.choice-copy strong{font-size:15px;line-height:1.25}.choice-copy small{color:var(--muted);font-size:11.5px;line-height:1.35}.choice-action{grid-column:2;justify-self:start;align-self:center;color:var(--rose);font-size:12px;font-weight:780}
+    .choice-groups{display:grid;gap:15px;margin-top:14px}.choice-group{display:grid;gap:7px}.choice-group__head{display:grid;gap:1px;padding:0 2px}.choice-group__head strong{font-size:13.5px}.choice-group__head small{color:var(--muted);font-size:12px}.internal-choices{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.pdf-choice{display:grid;min-width:0;min-height:82px;grid-template-columns:42px minmax(0,1fr);grid-template-rows:1fr auto;align-items:start;gap:6px 10px;white-space:normal;overflow-wrap:anywhere;width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}.pdf-choice--supplier{border-color:color-mix(in srgb,var(--gold) 50%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 10%,var(--surface)),var(--surface))}.pdf-choice:hover:not(:disabled){transform:translateY(-1px);border-color:var(--gold);box-shadow:0 9px 22px rgb(45 31 23/.08)}.pdf-choice:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 38%,transparent);outline-offset:2px}.pdf-choice:disabled{cursor:not-allowed;opacity:.55}.pdf-choice.is-picked,.pdf-choice.is-picked:hover:not(:disabled){border-color:var(--rose);box-shadow:0 0 0 1px var(--rose) inset}.pdf-choice.is-picked .choice-action{color:var(--ink)}.paper{display:grid;align-content:center;gap:4px;justify-self:center;border:1px solid color-mix(in srgb,var(--gold) 64%,var(--line));border-radius:4px;background:var(--surface-2);box-shadow:0 5px 12px rgb(45 31 23/.1);padding:6px}.paper--portrait{width:30px;height:42px}.paper--landscape{width:42px;height:30px}.paper--supplier{border-color:var(--gold);background:var(--surface)}.paper span{display:block;height:2px;border-radius:2px;background:color-mix(in srgb,var(--ink) 18%,transparent)}.paper span:first-child{width:64%;background:var(--rose)}.choice-copy{display:flex;min-width:0;flex-direction:column;gap:2px}.choice-kicker{color:var(--rose);font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase}.choice-copy strong{font-size:15px;line-height:1.25}.choice-copy small{color:var(--muted);font-size:11.5px;line-height:1.35}.choice-action{grid-column:2;justify-self:start;align-self:center;color:var(--rose);font-size:12px;font-weight:780}
     .portrait-summary{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:11px;padding:11px 13px;border:1px solid var(--rose-line);border-radius:14px 14px 0 0;background:var(--rose-soft)}.base-includes{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--rose-line);border-top:0;border-radius:0 0 14px 14px;background:var(--surface);font-size:11.5px;line-height:1.35}.base-includes b{flex:none;color:var(--rose);font-size:10.5px;letter-spacing:.04em;text-transform:uppercase}.base-includes span{color:var(--muted)}.options-heading{display:grid;gap:1px;margin-top:14px}.options-heading strong{font-size:15px}.options-heading small{color:var(--muted);font-size:12px}.pdf-options{display:grid;gap:9px;margin-top:9px}.pdf-option-group{min-width:0;margin:0;padding:6px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2)}.pdf-option-group legend{padding:0 6px;color:var(--rose);font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.pdf-option{display:flex;min-height:52px;align-items:flex-start;gap:9px;padding:9px 10px;border-radius:9px;background:var(--surface);cursor:pointer}.pdf-option+.pdf-option{margin-top:5px}.pdf-option input{width:19px;height:19px;flex:none;margin:0;accent-color:var(--rose)}.pdf-option>span{display:grid;min-width:0;gap:1px}.pdf-option b{font-size:13px}.pdf-option small,.group-note{color:var(--muted);font-size:11.5px;line-height:1.35}.pdf-option--master{border:1px solid var(--rose-line)}.nested-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:5px}.pdf-option--nested{min-height:58px}.nested-options .pdf-option+.pdf-option{margin-top:0}.nested-options--disabled{opacity:.5}.group-note{margin:0 4px 7px}.save-warning,.download-error{display:flex;gap:9px;margin-bottom:12px;padding:11px 12px;border-radius:11px;font-size:13px;line-height:1.45}.save-warning{border:1px solid var(--warn);background:var(--warn-soft)}.save-warning>span{display:grid;width:24px;height:24px;flex:none;place-items:center;border-radius:50%;background:var(--warn);color:#fff;font-weight:800}.save-warning b{display:block}.download-error{flex-direction:column;border:1px solid var(--danger);background:var(--danger-soft);color:var(--danger)}
 
     /* A Duo pane can be narrower than half the viewport. Keep the shared
@@ -565,14 +573,122 @@ export class PurchasePdfSheet {
     }));
   }
 
-  downloadPortrait(): Promise<void> {
-    return this.downloadPdf('PORTRAIT', this.portraitOptions());
+  /** The card the foot's Delen and Downloaden act on: the supplier's copy until another is tapped (never an internal one by itself). */
+  readonly picked = signal<PickedChoice | null>('SUPPLIER');
+  /** Delen of the picked PDF: one tap when it is made in time, else "Nu delen"; the sheet closes once shared. */
+  readonly shareRun = new ShareRun((text) => this.ui.toast(text));
+  /** The last tap was Delen (its button carries the busy word). */
+  readonly sharing = signal(false);
+
+  pick(choice: PickedChoice): void {
+    if (this.dirty() || this.busyChoice() !== null) return;
+    this.error.set(null);
+    this.picked.set(choice);
   }
 
-  download(choice: 'SUPPLIER' | 'LANDSCAPE'): Promise<void> {
-    return this.downloadPdf(choice, choice === 'SUPPLIER'
-      ? { layout: 'PORTRAIT', audience: 'SUPPLIER' }
-      : { layout: 'LANDSCAPE', audience: 'STANDARD', showRevenue: true });
+  typeOf(choice: PickedChoice): string {
+    return choice === 'SUPPLIER' || choice === 'LANDSCAPE' ? PDF_TYPE : cartonLabelType(choice);
+  }
+
+  downloadLabel(choice: PickedChoice): string {
+    switch (choice) {
+      case 'SUPPLIER': return 'Leveranciersorder downloaden';
+      case 'LANDSCAPE': return 'Interne calculatie downloaden';
+      case 'ZIP': return 'ZIP downloaden';
+      default: return 'Etiketten downloaden';
+    }
+  }
+
+  /** Everything a made file depends on: it is reused only for the same. */
+  keyOf(choice: StepChoice): string {
+    const options = choice === 'PORTRAIT' ? this.portraitOptions() : choice === 'INSPECTION' ? this.inspectionOptions() : null;
+    return JSON.stringify([choice, this.orderId(), this.design(), options]);
+  }
+
+  share(choice: StepChoice): void {
+    if (this.dirty()) return;
+    const key = this.keyOf(choice);
+    if (this.shareRun.isReady(key)) {
+      void this.shareRun.now().then((outcome) => this.afterShare(outcome));
+      return;
+    }
+    if (this.busyChoice() !== null) return;
+    this.error.set(null);
+    this.sharing.set(true);
+    this.busyChoice.set(choice);
+    this.shareRun.run(key, async () => [await this.fileOf(choice)], this.titleOf(choice))
+      .then((outcome) => this.afterShare(outcome))
+      .catch((failure: unknown) => this.failed(choice, failure))
+      .finally(() => this.busyChoice.set(null));
+  }
+
+  private afterShare(outcome: string | null): void {
+    if (outcome === 'shared' || outcome === 'saved') this.closed.emit();
+  }
+
+  async save(choice: StepChoice): Promise<void> {
+    if (this.dirty() || this.busyChoice() !== null) return;
+    this.error.set(null);
+    this.sharing.set(false);
+    this.busyChoice.set(choice);
+    try {
+      const [file] = await this.shareRun.files(this.keyOf(choice), async () => [await this.fileOf(choice)], this.titleOf(choice));
+      saveBlob(file, file.name);
+      this.ui.toast(this.savedText(choice));
+      this.closed.emit();
+    } catch (failure: unknown) {
+      await this.failed(choice, failure);
+    } finally {
+      this.busyChoice.set(null);
+    }
+  }
+
+  private savedText(choice: StepChoice): string {
+    switch (choice) {
+      case 'SUPPLIER': return 'Leveranciers-PDF gedownload';
+      case 'PORTRAIT': return 'Verticale inkooporder gedownload';
+      case 'LANDSCAPE': return 'Interne calculatie gedownload';
+      case 'INSPECTION': return 'Inspectiedossier gedownload';
+      case 'ZIP': return 'ZIP met omdoosbestanden gedownload';
+      default: return 'Omdoosetiketten gedownload';
+    }
+  }
+
+  private titleOf(choice: StepChoice): string {
+    const number = this.orderNumber();
+    switch (choice) {
+      case 'SUPPLIER': return `Inkooporder ${number}`;
+      case 'INSPECTION': return `Inspectiedossier ${number}`;
+      case 'PORTRAIT': case 'LANDSCAPE': return `Inkooporder ${number} intern`;
+      default: return `Omdoosetiketten ${number}`;
+    }
+  }
+
+  private async failed(choice: StepChoice, failure: unknown): Promise<void> {
+    this.error.set(messageOf(await readableFailure(failure), 'Controleer de order en probeer het opnieuw.'));
+    this.ui.toast(choice === 'INSPECTION' ? 'Inspectiedossier maken mislukt'
+      : choice === 'SUPPLIER' || choice === 'PORTRAIT' || choice === 'LANDSCAPE' ? 'PDF maken mislukt'
+      : 'Downloaden van de omdoosbestanden mislukt.', 'err');
+  }
+
+  /** The file of a choice, with the names of PLAN 2.3 (an internal PDF says "intern"). */
+  private async fileOf(choice: StepChoice): Promise<File> {
+    const stem = this.safeFilename(this.orderNumber());
+    const design = this.design();
+    switch (choice) {
+      case 'SUPPLIER':
+        return asFile(await this.sourcing.purchasePdf(this.orderId(), { layout: 'PORTRAIT', audience: 'SUPPLIER', design }), `${stem}-leverancier-verticaal.pdf`, PDF_TYPE);
+      case 'LANDSCAPE':
+        return asFile(await this.sourcing.purchasePdf(this.orderId(), { layout: 'LANDSCAPE', audience: 'STANDARD', showRevenue: true, design }), `${stem}-intern.pdf`, PDF_TYPE);
+      case 'PORTRAIT':
+        return asFile(await this.sourcing.purchasePdf(this.orderId(), { ...this.portraitOptions(), design }), `${stem}-intern-verticaal.pdf`, PDF_TYPE);
+      case 'INSPECTION': {
+        const options = this.inspectionOptions();
+        return asFile(await this.sourcing.purchaseInspectionPdf(this.orderId(), options), `${stem}-inspectie-${options.language.toLowerCase()}.pdf`, PDF_TYPE);
+      }
+      default:
+        return cartonLabelFile(await this.sourcing.purchaseCartonLabels(this.orderId(), choice), `${stem}-omdoosetiketten`, choice);
+    }
   }
 
   openInspectionOptions(): void {
@@ -586,69 +702,6 @@ export class PurchasePdfSheet {
 
   patchInspectionOptions(patch: PurchaseInspectionOptions): void {
     this.inspectionOptions.update(current => ({ ...current, ...patch }));
-  }
-
-  async downloadInspection(): Promise<void> {
-    if (this.dirty() || this.busyChoice() !== null) return;
-    this.error.set(null);
-    this.busyChoice.set('INSPECTION');
-    try {
-      const options = this.inspectionOptions();
-      const blob = await this.sourcing.purchaseInspectionPdf(this.orderId(), options);
-      saveBlob(blob, `${this.safeFilename(this.orderNumber())}-inspectie-${options.language.toLowerCase()}.pdf`);
-      this.ui.toast('Inspectiedossier gedownload');
-      this.closed.emit();
-    } catch (failure: unknown) {
-      this.error.set(messageOf(failure, 'Controleer de order en probeer het opnieuw.'));
-      this.ui.toast('Inspectiedossier maken mislukt', 'err');
-    } finally {
-      this.busyChoice.set(null);
-    }
-  }
-
-  async downloadCartonLabels(format: CartonLabelFormat): Promise<void> {
-    if (this.dirty() || this.busyChoice() !== null) return;
-    this.error.set(null);
-    this.busyChoice.set(format);
-    try {
-      const blob = await this.sourcing.purchaseCartonLabels(this.orderId(), format);
-      saveCartonLabels(blob, `${this.safeFilename(this.orderNumber())}-omdoosetiketten`, format);
-      this.ui.toast(format === 'ZIP' ? 'ZIP met omdoosbestanden gedownload' : 'Omdoosetiketten gedownload');
-      this.closed.emit();
-    } catch (failure: unknown) {
-      this.error.set(messageOf(await readableFailure(failure), 'Controleer de order en probeer het opnieuw.'));
-      this.ui.toast('Downloaden van de omdoosbestanden mislukt.', 'err');
-    } finally {
-      this.busyChoice.set(null);
-    }
-  }
-
-  private async downloadPdf(choice: 'SUPPLIER' | PurchasePdfLayout, options: PurchasePdfOptions): Promise<void> {
-    if (this.dirty() || this.busyChoice() !== null) return;
-    const supplierCopy = choice === 'SUPPLIER';
-    const layout: PurchasePdfLayout = supplierCopy ? 'PORTRAIT' : choice;
-    this.error.set(null);
-    this.busyChoice.set(choice);
-    try {
-      const blob = await this.sourcing.purchasePdf(this.orderId(), { ...options, design: this.design() });
-      const stem = this.safeFilename(this.orderNumber());
-      saveBlob(blob, supplierCopy
-        ? `${stem}-leverancier-verticaal.pdf`
-        : layout === 'PORTRAIT'
-          ? `${stem}-inkooporder-verticaal.pdf`
-          : `${stem}-inkooporder-horizontaal.pdf`);
-      this.ui.toast(supplierCopy
-        ? 'Leveranciers-PDF gedownload'
-        : layout === 'PORTRAIT'
-          ? 'Verticale inkooporder gedownload'
-          : 'Horizontale inkooporder gedownload');
-      this.closed.emit();
-    } catch (failure: unknown) {
-      this.error.set(messageOf(await readableFailure(failure), 'Controleer de order en probeer het opnieuw.'));
-      this.ui.toast('PDF maken mislukt', 'err');
-    } finally {
-      this.busyChoice.set(null);
-    }
   }
 
   private safeFilename(value: string): string {

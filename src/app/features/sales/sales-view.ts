@@ -1,3 +1,4 @@
+import { linkShareSupported, shareLink } from '../../core/api/share';
 import { shownDifference } from '../../shared/money';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
@@ -1066,6 +1067,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                           (click)="copyCustomerLink()">
                     {{ copyingLink() ? 'Kopiëren…' : 'Klantlink kopiëren' }}
                   </button>
+                  @if (linkShare) { <button class="btn btn--block" type="button" (click)="shareCustomerLink()">Klantlink delen</button> }
                 } @else if (data.order.status === 'CONCEPT' && data.order.sentAt) {
                   <p class="link-explainer">De bestaande klantlink blijft verborgen tot deze versie opnieuw is verstuurd.</p>
                 }
@@ -2893,6 +2895,16 @@ export class SalesView {
   closePdfSheet(): void {
     this.pdfSheet.set(false);
     this.pdfInitialChoice.set(null);
+  }
+
+  /** The customer link to the share sheet (url and title only), where the browser can. */
+  readonly linkShare = linkShareSupported();
+
+  shareCustomerLink(): void {
+    const link = this.portalLink();
+    const data = this.view();
+    if (!link?.available || !link.url || !data) return;
+    void shareLink(link.url, salesNumber(data.order));
   }
 
   async copyCustomerLink(): Promise<void> {

@@ -1,6 +1,9 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
+import { paymentsPdfFile, paymentsPdfKey } from './payments-pdf';
 import { messageOf } from '../../core/api/errors';
 import type { PartnerFinancing, Payee, PurchaseOrderView } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
@@ -45,6 +48,7 @@ type MenuState = { kind: 'more'; point: MenuPoint } | { kind: 'payee'; point: Me
           </div>
         </div>
         <div class="wk-toolbar__tools">
+          @if (canShare) { <button class="wk-btn" type="button" title="Betalingen &amp; kostprijs delen" [disabled]="dirty() || !nacalc()" (click)="sharePdf()"><app-icon name="share" [size]="16" />Delen</button> }
           <button class="wk-btn" type="button" title="Betalingen &amp; kostprijs" [disabled]="dirty() || pdfBusy() || !nacalc()" (click)="downloadPdf()"><app-icon name="document" [size]="16" />{{ pdfBusy() ? 'PDF maken…' : 'PDF' }}</button>
           <button class="wk-btn wk-btn--icon" type="button" aria-label="Meer acties" (click)="openMenu('more', $event)"><app-icon name="more" [size]="18" /></button>
         </div>
@@ -607,11 +611,22 @@ export class PurchaseNacalcWorkbench {
   }
 
   /** The same PDF as the Betalingen workbench offers; only of what is saved. */
+  private readonly sharing = inject(Sharing);
+  readonly canShare = this.sharing.supported(PDF_TYPE);
+
+  sharePdf(): void {
+    if (this.dirty() || !this.nacalc()) return;
+    const number = this.view().order.number;
+    void this.sharing.share(paymentsPdfKey(this.orderId()), async () => [await paymentsPdfFile(this.sourcing, this.orderId(), number)],
+      `Betalingen ${number} intern`, 'De betalingsafrekening kon niet als PDF worden gemaakt');
+  }
+
   async downloadPdf(): Promise<void> {
     if (this.pdfBusy() || this.dirty() || !this.nacalc()) return;
     this.pdfBusy.set(true);
     try {
-      saveBlob(await this.sourcing.purchasePaymentsPdf(this.orderId()), `${this.view().order.number.replace(/[^\p{L}\p{N}._-]/gu, '-')}-betalingen-kostprijs.pdf`);
+      const file = await paymentsPdfFile(this.sourcing, this.orderId(), this.view().order.number);
+      saveBlob(file, file.name);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'De betalingsafrekening kon niet als PDF worden geëxporteerd'), 'err');
     } finally { this.pdfBusy.set(false); }

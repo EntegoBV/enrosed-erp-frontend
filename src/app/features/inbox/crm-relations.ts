@@ -1,3 +1,5 @@
+import { CSV_TYPE, asFile, shareSupported } from '../../core/api/share';
+import { MailFileShare } from './ui/mail-file-share';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input, signal,
   untracked, viewChild,
@@ -452,16 +454,19 @@ export class CrmRelations {
       items.push(...TYPES.map((entry) => ({ id: `kind:${entry.id}`, label: entry.label, hint: String(this.countOf(entry.id) ?? ''), checked: this.type() === entry.id })));
     }
     const exportRow: MailMenuItem = { id: 'export', label: 'Exporteren (CSV)', iconName: 'download', divider: true, disabled: this.exporting() };
+    const shareRow: MailMenuItem = { id: 'export-share', label: 'CSV delen', iconName: 'share', disabled: this.exporting() };
     if (this.layout.rail()) {
       items.push(...segments.map((item, index) => ({ ...item, divider: index === 0 && items.length > 0 })));
       items.push(...orders.map((item, index) => ({ ...item, divider: index === 0 })));
       if (labels.length) items.push({ id: 'labels', label: 'Label', iconName: 'tag', divider: true, children: labels });
       items.push(exportRow);
+      if (this.csvShare) items.push(shareRow);
     } else {
       items.push({ id: 'segments', label: 'Selectie', iconName: 'filter', hint: this.segmentLabel() ?? undefined, divider: items.length > 0, children: segments });
       items.push({ id: 'orders', label: 'Volgorde', iconName: 'clock', hint: this.sort() === 'NAME' ? 'Op naam' : undefined, children: orders });
       if (labels.length) items.push({ id: 'labels', label: 'Label', iconName: 'tag', hint: active ?? undefined, children: labels });
       items.push(exportRow);
+      if (this.csvShare) items.push(shareRow);
       items.push({ id: 'settings', label: 'Instellingen', iconName: 'settings', divider: true });
       items.push({ id: 'erp', label: 'Naar de ERP', iconName: 'erp' });
     }
@@ -486,6 +491,7 @@ export class CrmRelations {
 
   pickFilter(id: string): void {
     if (id === 'export') { void this.export(); return; }
+    if (id === 'export-share') { this.shareExport(); return; }
     if (id === 'new') { void this.newCustomer(); return; }
     if (id === 'new-contact') { this.contactSheet.set(true); return; }
     if (id === 'settings') { void this.router.navigate(['/mail/instellingen']); return; }
@@ -587,6 +593,16 @@ export class CrmRelations {
   cardChanged(): void {
     void this.reload(true);
     void this.loadTags();
+  }
+
+  /** Delen of the same CSV (fetched on the tap; a toast offers "Nu delen" when that took too long). */
+  readonly csvShare = shareSupported(CSV_TYPE);
+  private readonly fileShare = inject(MailFileShare);
+
+  shareExport(): void {
+    const filters = { type: this.type(), segment: this.segment(), q: this.query().trim(), tag: this.tag() };
+    const name = `relaties-${todayIso(this.store.now())}.csv`;
+    void this.fileShare.shareMade(`relations:${JSON.stringify(filters)}`, async () => [asFile(await this.crm.exportRelations(filters), name, CSV_TYPE)], name);
   }
 
   /** What is shown now (kind, selection, search, label) as a file for a spreadsheet. */

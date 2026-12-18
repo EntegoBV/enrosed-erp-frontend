@@ -10,10 +10,15 @@ import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Icon } from '../../shared/icon';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
-import { CARTON_DOWNLOADS, saveCartonLabels } from '../../shared/carton-labels';
+import { CARTON_DOWNLOADS, cartonLabelFile, cartonLabelType } from '../../shared/carton-labels';
+import { saveBlob } from '../../core/api/download';
+import { ShareRun, shareSupported } from '../../core/api/share';
+import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import type { Product } from '../../core/api/models';
 import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usage';
+
+type LabelGroup = { id: number; name: string; ids: number[] };
 
 /**
  * The company's own EAN range: paste the codes from the GS1 sheet, and
@@ -23,7 +28,7 @@ import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usag
 @Component({
   selector: 'app-barcode-pool-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PageHeader, Skeleton, LoadError, Segmented, Icon],
+  imports: [FormsModule, RouterLink, PageHeader, Skeleton, LoadError, Segmented, Icon, ContextMenu],
   template: `
     <app-page-header [showBack]="true" title="EAN-codes" [subtitle]="subtitle()">
       @if (desktop.active()) {
@@ -141,7 +146,7 @@ import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usag
                 <div class="ean-carton-downloads mt-8" role="group" [attr.aria-label]="group.name">
                   @for (item of cartonDownloads; track item.format) {
                     <button class="btn" [class.btn--primary]="item.format === 'SHEET'" type="button" [title]="item.detail"
-                            [disabled]="printing() !== null" (click)="print(group, item.format)">
+                            [disabled]="printing() !== null" (click)="tap(group, item.format)">
                       {{ printing() === group.id + item.format ? item.type + ' maken…' : item.groupTitle + ' (' + item.type + ')' }}
                     </button>
                   }
@@ -198,6 +203,10 @@ import { barcodesInUse, matchesBarcode, type BarcodeInUse } from './barcode-usag
             }
           </div>
         }
+      }
+      @if (labelMenu(); as open) {
+        <app-context-menu title="Omdoosetiketten" variant="ios" cancelLabel="Annuleren" [items]="labelMenuItems"
+                          (pick)="pickLabelMenu($event, open.group, open.format)" (closed)="labelMenu.set(null)" />
       }
     </div>
   `,
@@ -290,13 +299,45 @@ export class BarcodePoolPage {
     }
   }
 
-  async print(group: { id: number; name: string; ids: number[] }, format: CartonLabelFormat): Promise<void> {
+  /** The group and format whose Delen / Downloaden menu is open (a phone). */
+  readonly labelMenu = signal<{ group: LabelGroup; format: CartonLabelFormat } | null>(null);
+  readonly labelMenuItems: ContextMenuItem[] = [
+    { id: 'share', label: 'Delen', iconName: 'share' },
+    { id: 'download', label: 'Downloaden', iconName: 'download' },
+  ];
+  private readonly labelShare = new ShareRun((text) => this.ui.toast(text));
+
+  /** A desk downloads at once; a phone asks Delen or Downloaden where the browser can share the file. */
+  tap(group: LabelGroup, format: CartonLabelFormat): void {
+    if (this.desktop.active() || !shareSupported(cartonLabelType(format))) void this.print(group, format);
+    else this.labelMenu.set({ group, format });
+  }
+
+  pickLabelMenu(item: ContextMenuItem, group: LabelGroup, format: CartonLabelFormat): void {
+    this.labelMenu.set(null);
+    if (item.id === 'download') { void this.print(group, format); return; }
+    if (this.printing() !== null) return;
+    const key = `${group.id}:${group.ids.join(',')}:${format}`;
+    this.printing.set(group.id + format);
+    this.labelShare.run(key, async () => [await this.labelFile(group, format)], group.name)
+      .then((outcome) => {
+        if ((outcome === null || outcome === 'again') && this.labelShare.isReady(key)) this.ui.toast('Klaar om te delen', 'ok', { label: 'Nu delen', run: () => void this.labelShare.now() });
+      })
+      .catch(async (failure: unknown) => this.ui.toast(messageOf(await readableFailure(failure), 'Ophalen van de omdoosbestanden mislukt.'), 'err'))
+      .finally(() => this.printing.set(null));
+  }
+
+  private async labelFile(group: LabelGroup, format: CartonLabelFormat): Promise<File> {
+    const name = group.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    return cartonLabelFile(await this.catalog.cartonLabels(group.ids, format), `Omdoosetiketten-${name || group.id}`, format);
+  }
+
+  async print(group: LabelGroup, format: CartonLabelFormat): Promise<void> {
     if (this.printing() !== null) return;
     this.printing.set(group.id + format);
     try {
-      const name = group.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-      const blob = await this.catalog.cartonLabels(group.ids, format);
-      saveCartonLabels(blob, `Omdoosetiketten-${name || group.id}`, format);
+      const file = await this.labelFile(group, format);
+      saveBlob(file, file.name);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(await readableFailure(failure), 'Downloaden van de omdoosbestanden mislukt.'), 'err');
     } finally {

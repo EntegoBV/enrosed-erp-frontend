@@ -14,6 +14,9 @@ import { partyRegimeOf } from './cost-regime-fields';
 import { cashTotalOf } from './finance-metrics';
 import { blankCost } from './finance-sections';
 import { FinanceState, formatEuro } from './finance-state';
+import type { SharedInvoice } from './finance-state';
+import { SharedFilesApi } from '../../core/api/shared-files-api';
+import { WorkQueue } from '../../core/api/work-queue';
 import { doubtLine } from './invoice-facts';
 import { invoiceAmounts, proposalLine, proposeInvoice } from './invoice-match';
 import type { InvoiceProposal } from './invoice-match';
@@ -107,6 +110,8 @@ export class InvoiceReadingState {
   private readonly finance = inject(FinanceApi);
   private readonly ui = inject(Ui);
   private readonly injector = inject(Injector);
+  private readonly sharedApi = inject(SharedFilesApi);
+  private readonly work = inject(WorkQueue);
 
   /** The server reads invoices; false until its status said so, and after a failure or a 404. */
   readonly available = signal(false);
@@ -141,7 +146,10 @@ export class InvoiceReadingState {
     /* "Kost boeken" without a photo (2026-12-17): the popup, blank. */
     if (intake && !intake.length) this.state.openCost(null);
     else if (intake?.length) void this.handleFiles(intake);
-    else void this.state.takeMailFile()?.then((file) => (file ? this.ready.then(() => this.openMailFile(file)) : undefined));
+    else {
+      void this.state.takeMailFile()?.then((file) => (file ? this.ready.then(() => this.openMailFile(file)) : undefined));
+      void this.state.takeSharedFile()?.then((shared) => (shared ? this.ready.then(() => this.openShared(shared)) : undefined));
+    }
     /* A closed cost sheet takes its banner along. */
     effect(() => {
       const draft = this.state.costDraft();
@@ -174,9 +182,10 @@ export class InvoiceReadingState {
   /** One file to Claude; never throws. A cap answers the server's own sentence, everything else "Niet automatisch gelezen". */
   async read(file: File): Promise<ReadResult> {
     await this.ready;
-    if (!this.available() || !isReadable(file)) return { failed: NOT_READ };
+    /* A reading in hand (a mail's card, a shared invoice the server read when it was shared) is used as it is. */
     const known = this.readings.get(file);
     if (known) return { reading: known };
+    if (!this.available() || !isReadable(file)) return { failed: NOT_READ };
     this.reads.update((count) => count + 1);
     try {
       const reading = await this.api.read(directlyReadable(file) ? file : await imageAsPdf(file));
@@ -304,6 +313,34 @@ export class InvoiceReadingState {
         country: party.country || facts.country });
       this.state.costParties.update((rows) => rows.map((row) => (row.id === updated.id ? updated : row)));
     } catch { /* the name stays as the server made it */ }
+  }
+
+  /* ------------------------------------------------------- a shared invoice (Gedeeld) */
+
+  /** The shared item whose file the open popup books: after Boeken the item says so (POST /done). */
+  private shared: { itemId: number; file: File } | null = null;
+
+  /** A reading the server already made of this very file: the popup takes it instead of reading again. */
+  seed(file: File, reading: InvoiceReading): void {
+    this.readings.set(file, reading);
+  }
+
+  /** /costs?gedeeld=<item>: the popup opens with the file, filled from the reading kept when it was shared. */
+  private async openShared(shared: SharedInvoice): Promise<void> {
+    if (shared.reading) this.seed(shared.file, shared.reading);
+    this.shared = { itemId: shared.itemId, file: shared.file };
+    await this.handleFiles([shared.file]);
+  }
+
+  /**
+   * After Boeken: the shared item is booked. Quietly: if this call is lost, the item still leaves Gedeeld, because its
+   * file now hangs at the cost or in the dossier (the server's sweep).
+   */
+  sharedBooked(files: readonly File[], type: 'COMPANY_COST' | 'PURCHASE_ORDER', id: number | null | undefined): void {
+    const shared = this.shared;
+    if (!shared || !id || !files.includes(shared.file)) return;
+    this.shared = null;
+    void this.sharedApi.done(shared.itemId, 'BOOKED', type, id).then(() => void this.work.refreshShared(), () => undefined);
   }
 
   /* ------------------------------------------------------- at a transaction */

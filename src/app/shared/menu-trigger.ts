@@ -1,4 +1,4 @@
-import { Directive, ElementRef, inject, input, output } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, inject, input, output } from '@angular/core';
 import { ROW_LONG_PRESS_MS, ROW_LONG_PRESS_SLOP_PX } from './row-actions';
 import type { MenuPoint } from './context-menu-position';
 
@@ -22,6 +22,12 @@ import type { MenuPoint } from './context-menu-position';
 })
 export class MenuTrigger {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Removes the one-shot listeners that swallow the click after a hold (see swallowNextClick). */
+  private unswallow: (() => void) | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.unswallow?.());
+  }
 
   readonly menuTrigger = output<MenuPoint>();
   readonly menuTriggerDisabled = input(false, { alias: 'appMenuTriggerDisabled' });
@@ -44,6 +50,7 @@ export class MenuTrigger {
       this.hold = null;
       this.pointerId = null;
       this.firedAt = Date.now();
+      this.swallowNextClick();
       this.menuTrigger.emit(point);
     }, ROW_LONG_PRESS_MS);
   }
@@ -74,6 +81,34 @@ export class MenuTrigger {
       event.preventDefault();
       event.stopPropagation();
     }
+  }
+
+  /**
+   * The click that ends a hold lands wherever the finger is when it lifts: by then that is the menu's backdrop (iOS
+   * Safari sends it on lifting), which would close the menu at once, or one of its lines. The first click within 700 ms
+   * after the finger lifts is swallowed on the document, before it reaches either.
+   */
+  private swallowNextClick(): void {
+    this.unswallow?.();
+    if (typeof document === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => done(), 10_000);
+    const swallow = (event: Event): void => { event.preventDefault(); event.stopPropagation(); done(); };
+    const lifted = (): void => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => done(), 700);
+    };
+    const done = (): void => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      document.removeEventListener('click', swallow, true);
+      document.removeEventListener('pointerup', lifted, true);
+      document.removeEventListener('pointercancel', lifted, true);
+      this.unswallow = null;
+    };
+    document.addEventListener('click', swallow, true);
+    document.addEventListener('pointerup', lifted, true);
+    document.addEventListener('pointercancel', lifted, true);
+    this.unswallow = done;
   }
 
   private clearHold(): void {

@@ -7,7 +7,8 @@ import type { CompanyCost } from '../../core/api/models';
 import { settledLine } from '../../shared/bank-open';
 import { Icon } from '../../shared/icon';
 import { EurPipe } from '../../shared/pipes';
-import { Sheet } from '../../shared/ui';
+import { Sheet, Ui } from '../../shared/ui';
+import { asFile, shareFiles, shareSupported } from '../../core/api/share';
 import { FinanceState } from './finance-state';
 import { InvoiceReadingState } from './invoice-reading-state';
 import { MailInvoiceState } from './mail-invoice-state';
@@ -390,6 +391,7 @@ function openFoundMail(mail: MailInvoiceState | null, router: Router, hit: MailI
         <div foot style="display:contents">
           @if (mail.mailLink(p.hit)) { <button class="btn" type="button" (click)="openMail(p.hit)">Mail openen</button> }
           @if (p.url) { <a class="btn" [href]="safe(p.url)" target="_blank" rel="noopener">Apart openen</a> }
+          @if (p.blob && canShare(p.file.mimeType)) { <button class="btn" type="button" (click)="share(p.blob, p.file.fileName, p.file.mimeType)">Delen</button> }
           <span class="spacer"></span>
           @if (p.act; as act) { <button class="btn btn--primary" type="button" [disabled]="!p.url" (click)="act.run()">{{ act.label }}</button> }
           @else { <button class="btn" type="button" (click)="mail.closePreview()">Sluiten</button> }
@@ -411,5 +413,9 @@ export class MailFilePreview {
   /** Our own blob: URLs only (made by the state from the fetched file). */
   safe(url: string) { return url.startsWith('blob:') ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : ''; }
   isPdf(type: string): boolean { return /pdf/i.test(type); }
+  private readonly ui = inject(Ui);
+  canShare(type: string): boolean { return shareSupported(type); }
+  /** The file on screen, in the same tap. */
+  share(blob: Blob, name: string, type: string): void { void shareFiles([asFile(blob, name, blob.type || type)], name, (text) => this.ui.toast(text)); }
   openMail(hit: MailInvoiceHit): void { openFoundMail(this.mail, this.router, hit); }
 }

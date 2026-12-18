@@ -22,7 +22,7 @@ export interface FilesKeyPress {
   /** A sheet, menu or Quick Look is open. */
   overlayOpen: boolean;
   /** Archief turns Delete into "definitief verwijderen". */
-  place: 'folders' | 'recent' | 'view' | 'archive';
+  place: 'folders' | 'recent' | 'view' | 'archive' | 'shared';
   layout: 'list' | 'grid';
 }
 

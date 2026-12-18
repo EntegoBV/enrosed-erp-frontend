@@ -7,6 +7,7 @@ import { api } from './api.config';
 /* Type only: the rest of the partner sales client stays in the lazy screens, out of the first load. */
 import type { PartnerSalesSummary } from './partner-sales-api';
 import type { InboxSummary } from './inbox-api';
+import type { SharedList, SharedSummary } from './shared-files-api';
 import { AppNotification } from './models';
 import { messageOf } from './errors';
 import { QUEUE_INTERVAL_MS, reusesQueueRefresh, shouldRefreshQueue } from './work-queue-refresh';
@@ -84,6 +85,14 @@ export class WorkQueue {
    * conversations.
    */
   readonly inboxOpen = signal(0);
+  /**
+   * Gedeeld (2026-12-18): files shared into ENROSED that wait for his tap (GET /api/shared-files/summary), on Vandaag
+   * and Documenten & media. null on a backend without it (404) or while unknown. With exactly one open item, `one` is
+   * that item, so the Vandaag row names it and opens it.
+   */
+  readonly shared = signal<SharedSummary | null>(null);
+  readonly sharedOne = signal<{ id: number; title: string } | null>(null);
+  readonly sharedOpen = computed(() => this.shared()?.open ?? 0);
   private readonly dismissed = signal<Set<string>>(this.restore());
   private refreshVersion = 0;
   private refreshPromise: Promise<void> | null = null;
@@ -141,6 +150,7 @@ export class WorkQueue {
     void firstValueFrom(this.http.get<InboxSummary>(api('/api/inbox/summary'))).then(
       (summary) => { if (version === this.refreshVersion && typeof summary?.open === 'number') this.inboxOpen.set(summary.unreadChats ?? summary.toAnswer ?? summary.open); },
       (failure: unknown) => { if ((failure as { status?: number } | null)?.status === 404) this.inboxOpen.set(0); });
+    void this.refreshShared(version);
     /* Asked beside the feed, never after it: the summary is cheap and must not wait for the feed's answer. */
     const partnerSales = firstValueFrom(this.http.get<PartnerSalesSummary>(api('/api/partner-sales/summary'))).then(
       (summary) => ({ summary, failure: null as unknown }),
@@ -174,6 +184,24 @@ export class WorkQueue {
     /* A backend without the portal answers 404: nothing to count. A network failure keeps the last values. */
     if (answer.summary) this.partnerSales.set(answer.summary);
     else if ((answer.failure as { status?: number } | null)?.status === 404) this.partnerSales.set(null);
+  }
+
+  /**
+   * Gedeeld's count, on its own like the Inbox's: an older backend (404) counts 0, a failure keeps the last number.
+   * With one open item its title and id come along (one more small call, only then).
+   */
+  async refreshShared(version = this.refreshVersion): Promise<void> {
+    try {
+      const summary = await firstValueFrom(this.http.get<SharedSummary>(api('/api/shared-files/summary')));
+      if (version !== this.refreshVersion || typeof summary?.open !== 'number') return;
+      this.shared.set(summary);
+      if (summary.open !== 1) { this.sharedOne.set(null); return; }
+      const list = await firstValueFrom(this.http.get<SharedList>(api('/api/shared-files'), { params: { view: 'open' } }));
+      const item = list.items[0];
+      if (version === this.refreshVersion) this.sharedOne.set(item ? { id: item.id, title: item.title?.trim() || item.files[0]?.name || 'Bestand' } : null);
+    } catch (failure: unknown) {
+      if ((failure as { status?: number } | null)?.status === 404) { this.shared.set(null); this.sharedOne.set(null); }
+    }
   }
 
   /**

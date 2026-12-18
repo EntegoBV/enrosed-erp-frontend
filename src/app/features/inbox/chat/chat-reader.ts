@@ -1,3 +1,4 @@
+import { FileHold, MailFileShare } from '../ui/mail-file-share';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output, signal, untracked,
 } from '@angular/core';
@@ -88,7 +89,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
   selector: 'app-chat-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [ChatGallery, InboxAvatar, InboxBody, MailIcon],
+  imports: [ChatGallery, FileHold, InboxAvatar, InboxBody, MailIcon],
   host: {
     role: 'dialog', 'aria-modal': 'true', '[attr.aria-label]': 'subject()', 'data-kit-overlay': '',
     '[class.is-leaving]': 'leaving()', '[class.is-touch]': '!layout.pointer()', '[class.is-one]': 'layout.panes() === 1', '[class.is-low]': "layout.state() === 'compact'",
@@ -152,7 +153,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
                 <ul class="rd-docs" aria-label="Bijlagen">
                   @for (file of docs(); track file.id; let i = $index) {
                     <li>
-                      <button class="rd-doc mu-press" type="button" [class.is-two]="tall().has(i)" [disabled]="saving() === file.id" (click)="download(file)"
+                      <button class="rd-doc mu-press" type="button" [class.is-two]="tall().has(i)" [disabled]="saving() === file.id" (click)="download(file)" (fileHold)="fileMenu(file, $event)"
                               [attr.aria-label]="'Downloaden: ' + file.fileName + ', ' + meta(file)">
                         @if (paged(file)) {
                           <!-- The first page's box stands before the page arrives (it never jumps), a quiet sheet if it never does. -->
@@ -191,6 +192,7 @@ const isPdf = (file: InboxAttachment): boolean => file.mimeType.toLowerCase() ==
 export class ChatReader {
   private readonly chats = inject(ChatApi);
   private readonly inbox = inject(InboxApi);
+  private readonly fileShare = inject(MailFileShare);
   private readonly media = inject(MailMedia);
   readonly layout = inject(MailLayout);
   private readonly bridge = inject(HostBridge);
@@ -421,6 +423,11 @@ export class ChatReader {
     } finally {
       this.saving.set(null);
     }
+  }
+
+  /** A long press or right-click on a document: Delen and Downloaden. */
+  fileMenu(file: InboxAttachment, at: Element | { x: number; y: number }): void {
+    void this.fileShare.menu(file, at, () => void this.download(file));
   }
 
   pdf(file: InboxAttachment): boolean {

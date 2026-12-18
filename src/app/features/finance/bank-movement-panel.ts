@@ -656,6 +656,11 @@ export class BankMovementPanel {
   async openPurchaseFile(orderId: number, documentId: number, name: string): Promise<void> {
     await this.run(async () => saveBlob(await this.sourcing.documentFile(orderId, documentId), name));
   }
+  /** Delen beside those: the same file to the share sheet (FinanceState.sharePurchaseFile). */
+  readonly storedShare = this.state.storedShare;
+  sharePurchaseFile(orderId: number, documentId: number, name: string): void {
+    this.state.sharePurchaseFile(orderId, documentId, name);
+  }
   reuseLocalPayment(payment: OutgoingMatch): void {
     if (this.busy()) return;
     this.outgoingSelected.set([payment.key]); this.allocationMode.set('expense'); this.allocationStep.set('payments');

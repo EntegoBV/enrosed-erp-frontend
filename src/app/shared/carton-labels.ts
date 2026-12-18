@@ -1,5 +1,6 @@
 import type { CartonLabelFormat } from '../core/api/catalog-api';
 import { saveBlob } from '../core/api/download';
+import { PDF_TYPE, ZIP_TYPE, asFile } from '../core/api/share';
 
 /** The same three downloads on a product, in a supplier group and on an order. */
 export const CARTON_DOWNLOADS = [
@@ -20,11 +21,22 @@ export const CARTON_DOWNLOADS = [
   },
 ] as const;
 
-export function saveCartonLabels(blob: Blob, stem: string, format: CartonLabelFormat): void {
+/** The labels as a named file (for Delen and for Downloaden). */
+export function cartonLabelFile(blob: Blob, stem: string, format: CartonLabelFormat): File {
   // An older server treats an unknown format as SHEET. Never save its PDF as a ZIP.
   if (format === 'ZIP' && !/^application\/zip(?:;|$)/i.test(blob.type)) {
     throw { error: { message: 'De server heeft geen ZIP-bestand geleverd. Probeer het later opnieuw.' } };
   }
   const suffix = format === 'ZIP' ? '.zip' : format === 'LABEL' ? '-100x80.pdf' : '.pdf';
-  saveBlob(blob, stem.replace(/[\\/:*?"<>|]+/g, '-') + suffix);
+  return asFile(blob, stem.replace(/[\\/:*?"<>|]+/g, '-') + suffix, cartonLabelType(format));
+}
+
+/** The type a format's file has. */
+export function cartonLabelType(format: CartonLabelFormat): string {
+  return format === 'ZIP' ? ZIP_TYPE : PDF_TYPE;
+}
+
+export function saveCartonLabels(blob: Blob, stem: string, format: CartonLabelFormat): void {
+  const file = cartonLabelFile(blob, stem, format);
+  saveBlob(file, file.name);
 }

@@ -10,6 +10,7 @@ import {
 } from '../../core/api/models';
 import { formatBytes } from '../../shared/format-bytes';
 import { Icon } from '../../shared/icon';
+import { shareSupported } from '../../core/api/share';
 import { PhotoRenditionControls } from '../../shared/photo-rendition-controls';
 import { SegmentOption, Segmented } from '../../shared/segmented';
 import { Sheet } from '../../shared/ui';
@@ -178,6 +179,9 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
                       }
                     </details>
                   }
+                  @if (canShare) {
+                    <button class="btn btn--sm ps-btn ps-phone" type="button" [disabled]="busy()" (click)="shareRequested.emit(photo)"><app-icon name="share" [size]="16" /> Delen</button>
+                  }
                   <button class="btn btn--sm ps-btn ps-phone" type="button" [disabled]="busy()" (click)="downloadRequested.emit(photo)"><app-icon name="download" [size]="16" /> Download origineel</button>
                 </section>
                 <section data-ps="remove">
@@ -192,6 +196,9 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
         </div>
         <div foot class="ps-foot">
           <span class="ps-foot__note">Elke keuze wordt meteen bewaard.</span>
+          @if (canShare) {
+            <button class="btn ps-desk" type="button" [disabled]="busy()" (click)="shareRequested.emit(photo)"><app-icon name="share" [size]="17" /> Delen</button>
+          }
           <button class="btn ps-desk" type="button" [disabled]="busy()" (click)="downloadRequested.emit(photo)"><app-icon name="download" [size]="17" /> Download origineel</button>
           <button class="btn btn--primary" type="button" (click)="closed.emit()">Klaar</button>
         </div>
@@ -354,6 +361,9 @@ export class ProductPhotoSheet {
   readonly scopeRequested = output<ProductPhotoScopeRequest>();
   readonly promoteRequested = output<ProductPhotoPromoteRequest>();
   readonly downloadRequested = output<ProductPhotoOverviewPhoto>();
+  /** Delen of the screen version (the parent makes and shares it); only where the browser shares pictures. */
+  readonly shareRequested = output<ProductPhotoOverviewPhoto>();
+  readonly canShare = shareSupported('image/jpeg');
   readonly removeRequested = output<ProductPhotoOverviewPhoto>();
   /** "Volgorde wijzigen": the panel closes the sheet and opens reorder mode. */
   readonly reorderRequested = output<void>();

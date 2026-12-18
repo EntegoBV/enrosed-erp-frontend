@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE, ShareRun, asFile } from '../../core/api/share';
+import { ShareButtons } from '../../shared/share-buttons';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import { Product, ProductFamily, StockLocation } from '../../core/api/models';
 import { Icon } from '../../shared/icon';
@@ -13,7 +15,7 @@ import { PhotoExportSheet } from './photo-export-sheet';
 @Component({
   selector: 'app-product-export-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportProductPicker, FormsModule, Icon, PhotoExportSheet, RouterLink, Sheet],
+  imports: [ExportProductPicker, FormsModule, Icon, PhotoExportSheet, RouterLink, Sheet, ShareButtons],
   template: `
     @if (step() === 'photos') {
       <app-photo-export-sheet [availableProducts]="availableProducts()" [availableFamilies]="availableFamilies()"
@@ -78,9 +80,10 @@ import { PhotoExportSheet } from './photo-export-sheet';
           } @else {
             <button class="btn" type="button" [disabled]="downloading()" (click)="step.set('menu')">Terug</button>
             @if (locations().length && !loadError()) {
-              <button class="btn btn--primary" type="button" [disabled]="!canDownload()" (click)="download()">
-                {{ downloading() ? 'PDF voorbereiden…' : 'PDF downloaden' }}
-              </button>
+              <app-share-buttons downloadLabel="PDF downloaden" busyText="PDF voorbereiden…"
+                                 [sharing]="downloading() && sharing()" [downloading]="downloading() && !sharing()"
+                                 [ready]="shareRun.isReady(shareKey())" [disabled]="!canDownload() && !shareRun.isReady(shareKey())"
+                                 (share)="share()" (download)="download()" />
             }
           }
         </div>
@@ -163,16 +166,52 @@ export class ProductExportSheet {
     this.downloadError.set(null);
   }
 
+  /** Delen of the list: one tap when made in time, else "Nu delen"; the sheet closes once shared. */
+  readonly shareRun = new ShareRun((text) => this.ui.toast(text));
+  readonly sharing = signal(false);
+  readonly shareKey = computed(() => JSON.stringify([this.locationId(), this.custom() ? [...this.productIds()].sort() : null]));
+
+  private async listFile(point: StockLocation & { id: number }): Promise<File> {
+    const pdf = await this.catalog.salesPointProductPdf(point.id, this.custom() ? [...this.productIds()] : undefined);
+    const code = point.code?.replace(/[^A-Za-z0-9_-]+/g, '-') || String(point.id);
+    return asFile(pdf, 'ENROSED-TICA-' + code + '-productlijst.pdf', PDF_TYPE);
+  }
+
+  share(): void {
+    const key = this.shareKey();
+    if (this.shareRun.isReady(key)) { void this.shareRun.now().then((outcome) => { if (outcome === 'shared' || outcome === 'saved') this.closed.emit(); }); return; }
+    const point = this.selected();
+    if (point?.id == null || !this.canDownload()) return;
+    const located = point as StockLocation & { id: number };
+    this.sharing.set(true);
+    this.downloading.set(true);
+    this.downloadError.set(null);
+    this.shareRun.run(key, async () => [await this.listFile(located)], 'Productlijst ' + point.name)
+      .then((outcome) => { if (!this.destroy.destroyed && (outcome === 'shared' || outcome === 'saved')) this.closed.emit(); })
+      .catch((failure: unknown) => this.failed(failure))
+      .finally(() => { if (!this.destroy.destroyed) this.downloading.set(false); });
+  }
+
+  private async failed(failure: unknown): Promise<void> {
+    const response = await readableFailure(failure);
+    if (this.destroy.destroyed) return;
+    this.downloadError.set({
+      message: messageOf(response, 'De productlijst kon niet worden gemaakt.'),
+      offerSelection: !this.custom() && (response as { status?: number } | null)?.status === 422,
+    });
+  }
+
   async download(): Promise<void> {
     const point = this.selected();
     if (point?.id == null || !this.canDownload()) return;
+    this.sharing.set(false);
     this.downloading.set(true);
     this.downloadError.set(null);
     try {
-      const pdf = await this.catalog.salesPointProductPdf(point.id, this.custom() ? [...this.productIds()] : undefined);
+      const located = point as StockLocation & { id: number };
+      const [file] = await this.shareRun.files(this.shareKey(), async () => [await this.listFile(located)]);
       if (this.destroy.destroyed) return;
-      const code = point.code?.replace(/[^A-Za-z0-9_-]+/g, '-') || String(point.id);
-      saveBlob(pdf, 'ENROSED-TICA-' + code + '-productlijst.pdf');
+      saveBlob(file, file.name);
       this.ui.toast('Download gestart · ' + point.name, 'ok');
       this.closed.emit();
     } catch (failure) {

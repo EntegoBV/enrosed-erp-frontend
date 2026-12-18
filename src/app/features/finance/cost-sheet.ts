@@ -1843,6 +1843,7 @@ export class CostSheet {
     /* The invoice's own numbers belong to the name printed on it, not to another one he picked. */
     const learn = partyKey(saved.party) === partyKey(this.readName) ? this.learn : null;
     if (this.readingState) void this.readingState.afterCostSaved(saved, learn, this.bookedRow(files));
+    this.readingState?.sharedBooked(files, 'COMPANY_COST', saved.id);
     if (this.rest && this.readingState?.rest() === this.rest) this.readingState.rest.set(null);
     this.nextOnBank(files, line, saved.id ?? null);
   }
@@ -2042,6 +2043,7 @@ export class CostSheet {
           draft.paidOn ? undefined : { label: 'Container bekijken', run: () => this.state.inspectItem({ kind: 'container', id: orderId }) });
       }
       if (this.bookedRow(files) !== null) void this.readingState?.afterCostSaved({ ...draft, party: null }, null, this.bookedRow(files));
+      this.readingState?.sharedBooked(files, 'PURCHASE_ORDER', orderId);
       if (this.rest && this.readingState?.rest() === this.rest) this.readingState.rest.set(null);
       if (others.length) await this.addContainerDocuments(orderId, others);
       this.close();

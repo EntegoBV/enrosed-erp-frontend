@@ -11,6 +11,7 @@ import {
 import { CatalogApi } from '../../core/api/catalog-api';
 import { AuthImage } from '../../core/api/auth-image';
 import { saveBlob } from '../../core/api/download';
+import { Sharing, photoFile } from '../../shared/sharing';
 import { messageOf } from '../../core/api/errors';
 import { ProductSupplierAgreementPhoto } from '../../core/api/models';
 import { Ui } from '../../shared/ui';
@@ -33,6 +34,9 @@ import { Ui } from '../../shared/ui';
           <span class="private-mark">Alleen leverancier · niet online</span>
           <span class="spacer"></span>
           <span class="count">{{ index() + 1 }} / {{ photos().length }}</span>
+          @if (canShare) {
+            <button type="button" (click)="share(photo)">Delen</button>
+          }
           <button type="button" [disabled]="downloading()" (click)="download(photo)">
             {{ downloading() ? 'Bezig…' : 'Downloaden' }}
           </button>
@@ -189,6 +193,9 @@ import { Ui } from '../../shared/ui';
 export class ProductSupplierAgreementPhotoViewer {
   private readonly catalog = inject(CatalogApi);
   private readonly ui = inject(Ui);
+  private readonly sharing = inject(Sharing);
+  /** Delen sends the screen version; Downloaden keeps the original. */
+  readonly canShare = this.sharing.supported('image/jpeg');
 
   readonly photos = input<ProductSupplierAgreementPhoto[]>([]);
   readonly index = model(-1);
@@ -204,6 +211,11 @@ export class ProductSupplierAgreementPhotoViewer {
   step(direction: number): void {
     const count = this.photos().length;
     if (count) this.index.set((this.index() + direction + count) % count);
+  }
+
+  share(photo: ProductSupplierAgreementPhoto): void {
+    const url = photo.viewUrl || photo.downloadUrl;
+    void this.sharing.share(`photo:${url}`, async () => [photoFile(await this.catalog.photoBlob(url), photo.originalFilename, 'afspraakfoto')], photo.originalFilename || 'Afspraakfoto');
   }
 
   async download(photo: ProductSupplierAgreementPhoto): Promise<void> {

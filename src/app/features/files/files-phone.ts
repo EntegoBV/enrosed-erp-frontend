@@ -4,7 +4,9 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
+import { WorkQueue } from '../../core/api/work-queue';
 import { MediaAssetSummary, MediaFolder } from '../../core/api/media-models';
+import { ZIP_TYPE, shareSupported } from '../../core/api/share';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { ClosedDuoLayout } from '../../core/platform/closed-duo-layout';
 import { ClosedDuoControl } from '../../shared/closed-duo-control';
@@ -124,6 +126,17 @@ import { FilesInspector } from './files-inspector';
           </section>
         } @else if (isHub()) {
           <!-- ============================ the hub -->
+          <section class="ios-section">
+            <div class="ios-group ios-group--icons">
+              <button class="ios-cell" type="button" (click)="c.openShared()">
+                <span class="ios-tile tone-accent"><app-icon name="share" [size]="18" /></span>
+                <span class="ios-cell__body"><span class="ios-cell__title">Gedeeld</span>
+                  <span class="ios-cell__sub">{{ work.sharedOpen() ? (work.sharedOpen() === 1 ? '1 wacht op jou' : work.sharedOpen() + ' wachten op jou') : 'Wat je naar ENROSED deelt' }}</span></span>
+                @if (work.sharedOpen(); as count) { <span class="ios-cell__value files-shared-count">{{ count }}</span> }
+                <app-icon class="ios-cell__chev" name="chevron-right" [size]="18" />
+              </button>
+            </div>
+          </section>
           <section class="ios-section">
             <div class="ios-section__head"><h2>Recent</h2><button class="ios-section__link" type="button" (click)="c.openRecent()">Alles ›</button></div>
             <div class="files-shelf" role="list" aria-label="Nieuwste bestanden">
@@ -282,6 +295,9 @@ import { FilesInspector } from './files-inspector';
             } @else {
               <button class="ios-toolbar__btn" type="button" [disabled]="!files.length || c.zipping()" (click)="c.downloadZip(files, 'original')">
                 <span class="files-toolbar__icon"><app-icon name="download" [size]="22" />@if (files.length) { <span class="files-count">{{ files.length }}</span> }</span>{{ c.zipping() ? 'Bezig…' : 'Download' }}</button>
+              @if (zipShare) {
+                <button class="ios-toolbar__btn" type="button" [disabled]="!idle || c.zipping()" (click)="c.shareZip(files)"><app-icon name="share" [size]="22" />Deel</button>
+              }
               <button class="ios-toolbar__btn" type="button" [disabled]="!idle" (click)="c.pickMoveTarget(files)"><app-icon name="move" [size]="22" />Verplaats</button>
               <button class="ios-toolbar__btn" type="button" [disabled]="!idle" (click)="c.pickLinkTarget(files)"><app-icon name="link" [size]="22" />Koppel</button>
               <button class="ios-toolbar__btn" type="button" [disabled]="!idle" (click)="c.archive(files)"><app-icon name="archive" [size]="22" />Archiveer</button>
@@ -370,8 +386,11 @@ import { FilesInspector } from './files-inspector';
 })
 export class FilesPhone {
   readonly c = inject(FilesController);
+  /** A selection shares as one zip where the browser takes a zip (Safari on the iPhone); else only Download. */
+  readonly zipShare = shareSupported(ZIP_TYPE);
   readonly ret = inject(WorkspaceReturn);
   readonly hybrid = inject(DuoCanvas).hybrid;
+  readonly work = inject(WorkQueue);
   readonly fileActions = computed<ContextMenuItem[]>(() => [
     { id: 'back', label: 'Terug naar ' + this.c.heading(), iconName: 'chevron-left' },
     { id: 'more', label: 'Meer acties', iconName: 'more', disabled: !this.c.detail() },
@@ -677,7 +696,7 @@ export class FilesPhone {
       { id: 'version', label: 'Nieuwe versie…', iconName: 'upload', disabled: asset.archived },
       { id: 'link', label: 'Koppelen aan…', iconName: 'link', disabled: asset.archived },
       { id: 'reveal', label: 'Toon in map', iconName: 'folder' },
-      ...(asset.share ? [{ id: 'copy-link', label: 'Kopieer publieke link', iconName: 'copy', divider: true }] : []),
+      ...(asset.share ? [{ id: 'copy-link', label: 'Kopieer openbare link', iconName: 'copy', divider: true }] : []),
     ];
     this.c.menu.set({ title: asset.name, items, anchor: null, run: (id) => this.c.runFileAction(id, [asset]) });
   }

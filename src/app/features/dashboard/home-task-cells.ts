@@ -30,6 +30,7 @@ const LEAD: Readonly<Record<HomeSource, { icon: string; tone: string }>> = {
   customers: { icon: 'customers', tone: 'blue' },
   login: { icon: 'customers', tone: 'teal' },
   inbox: { icon: 'inbox', tone: 'accent' },
+  shared: { icon: 'share', tone: 'accent' },
   planner: { icon: 'check', tone: 'accent' },
   arrival: { icon: 'truck', tone: 'blue' },
   'purchase-check': { icon: 'purchase', tone: 'grey' },

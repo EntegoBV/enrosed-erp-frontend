@@ -114,3 +114,6 @@
 }
 
 @keyframes files-flash { 0%, 60% { background: var(--rose-soft); } }
+
+/* Gedeeld on the hub (2026-12-18): the count is the figure, tinted. */
+#files-workspace .files-shared-count { margin-left: auto; color: var(--rose-dark); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }

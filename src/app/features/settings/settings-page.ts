@@ -27,6 +27,8 @@ import {
 import { PageHeader } from '../../shared/page-header';
 import { Ui, confirmLeave } from '../../shared/ui';
 import { saveBlob } from '../../core/api/download';
+import { XLSX_TYPE, asFile } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
 import { isRevisionConflict, messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { NavHistory } from '../../core/platform/nav-history-service';
@@ -319,6 +321,7 @@ const normalizeCategoryCode = (value: string): string => value
                     (click)="exportWorkbook()">
               {{ exportingWorkbook() ? 'Excel maken…' : 'Excel downloaden' }}
             </button>
+            @if (workbookShare) { <button class="btn" type="button" (click)="shareWorkbook()">Delen</button> }
             <button class="btn" type="button" [disabled]="importingWorkbook()"
                     (click)="workbookFile.click()">Excel importeren…</button>
             <input #workbookFile type="file"
@@ -396,6 +399,7 @@ const normalizeCategoryCode = (value: string): string => value
           <div class="ios-group">
             <button class="ios-cell ios-cell--action" type="button" [disabled]="exportingWorkbook()" (click)="exportWorkbook()">
               {{ exportingWorkbook() ? 'Excel maken…' : 'Excel downloaden' }}</button>
+            @if (workbookShare) { <button class="ios-cell ios-cell--action" type="button" (click)="shareWorkbook()">Excel delen</button> }
             <button class="ios-cell ios-cell--action" type="button" [disabled]="importingWorkbook()" (click)="workbookFile.click()">Excel importeren…</button>
           </div>
           <input #workbookFile type="file"
@@ -1261,6 +1265,15 @@ export class SettingsPage implements AfterViewInit, OnDestroy {
   readonly loadingSettings = signal(true);
   readonly settingsLoadError = signal<string | null>(null);
   readonly categoryDependencyWarning = signal<string | null>(null);
+
+  private readonly sharing = inject(Sharing);
+  /** Delen of the Excel where the browser shares Excel files (Safari on the iPhone; desk Chrome does not). */
+  readonly workbookShare = this.sharing.supported(XLSX_TYPE);
+
+  shareWorkbook(): void {
+    const name = `enrosed-catalogus-${new Intl.DateTimeFormat('sv-SE').format(new Date())}.xlsx`;
+    void this.sharing.share(`workbook:${name}`, async () => [asFile(await this.catalog.catalogWorkbook(), name, XLSX_TYPE)], name, 'Excel maken mislukt');
+  }
 
   async exportWorkbook(): Promise<void> {
     if (this.exportingWorkbook()) return;

@@ -1206,6 +1206,7 @@ interface JourneyStep {
                         @if (customerPortalLink(); as portalLink) {
                           @if (portalLink.available && portalLink.url) {
                             <button class="desk-action" type="button" (click)="copyLink()"><i aria-hidden="true">⧉</i><span><b>Klantlink kopiëren</b><small>De pagina waar de klant tekent</small></span></button>
+                            @if (linkShare) { <button class="desk-action" type="button" (click)="shareCustomerLink()"><i aria-hidden="true">✉</i><span><b>Klantlink delen</b><small>Via Berichten, Mail of WhatsApp</small></span></button> }
                           }
                         }
                         @if (canReopen(data)) {

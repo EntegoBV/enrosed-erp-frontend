@@ -268,7 +268,7 @@
                       <ul class="mb__files" aria-label="Bijlagen">
                         @for (file of (mail.files.length > 3 && !expanded().has('files' + item.key) ? mail.files.slice(0,2) : mail.files); track file.id) {
                           @let details = fileMeta(file);
-                          <li><button class="mb__file" type="button" [disabled]="downloading() === file.id" [attr.title]="file.fileName"
+                          <li><button class="mb__file" type="button" [attr.data-file]="file.id" [disabled]="downloading() === file.id" [attr.title]="file.fileName"
                                       [attr.aria-label]="file.fileName + ' downloaden · ' + details" (click)="download(file)">
                             <span class="mb__file-mark" [class.is-pdf]="isPdf(file)"><app-mail-icon [name]="isPdf(file) ? 'pdf' : 'file'" [size]="22" /></span>
                             <span class="mb__file-text"><b>{{ cut(file.fileName) }}</b><small>{{ details }}</small></span>

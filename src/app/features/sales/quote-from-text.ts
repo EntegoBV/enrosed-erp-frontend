@@ -3,6 +3,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, injec
 import { CatalogApi } from '../../core/api/catalog-api';
 import { ChatApi, parseChatKey } from '../../core/api/chat-api';
 import { SalesApi } from '../../core/api/sales-api';
+import { MediaApi } from '../../core/api/media-api';
+import { SharedFilesApi } from '../../core/api/shared-files-api';
+import { WorkQueue } from '../../core/api/work-queue';
 import { ErpAiApi, type ErpOrderLines } from '../../core/api/erp-ai-api';
 import type { Category, Customer, Product, ProductFamily, SalesOrderLine, SalesOrderView } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
@@ -23,6 +26,12 @@ import {
 const QUOTE_SEES = 'De AI krijgt je tekst of bestand en de productlijst van de catalogus. Je kiest zelf de klant; de offerte blijft een concept.';
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/gif,.pdf,.jpg,.jpeg,.png,.webp,.gif';
 const MAX_BYTES = 20 * 1024 * 1024;
+
+/** A shared file this screen sends as it is: a PDF or a picture (JPG, PNG, WEBP, GIF) of at most 20 MB. */
+function readableFile(file: { name: string; contentType: string; sizeBytes: number }): boolean {
+  const known = /^(application\/pdf|image\/(jpeg|png|webp|gif))$/i.test(file.contentType) || /\.(pdf|jpe?g|png|webp|gif)$/i.test(file.name);
+  return known && file.sizeBytes <= MAX_BYTES;
+}
 const nl = (value: number): string => value.toLocaleString('nl-BE');
 
 /**
@@ -211,12 +220,19 @@ export class QuoteFromText {
   readonly customers = input<Customer[]>([]);
   /** Offerte maken from Mail (B6): this mail's text and its chat's customer, read here with his own rights; reading starts at once. */
   readonly mail = input<number | null>(null);
+  /** Offerte maken from Gedeeld: the shared item; its file is read at once, its customer (an exact match) preselected. */
+  readonly shared = input<number | null>(null);
   readonly closed = output<void>();
   /** The concept quote is made (with its lines, or without when only that save failed): the host opens it. */
   readonly created = output<SalesOrderView>();
 
   private readonly ai = inject(ErpAiApi);
   private readonly chats = inject(ChatApi);
+  private readonly sharedFiles = inject(SharedFilesApi);
+  private readonly media = inject(MediaApi);
+  private readonly work = inject(WorkQueue);
+  /** The shared item the file came from: once the concept quote is made, the item says so (POST /done). */
+  private sharedItem: number | null = null;
   private readonly availability = inject(ErpAiAvailability);
   private readonly catalog = inject(CatalogApi);
   private readonly sales = inject(SalesApi);
@@ -268,6 +284,10 @@ export class QuoteFromText {
     effect(() => {
       const mail = this.mail();
       if (mail !== null) untracked(() => void this.fromMail(mail));
+    });
+    effect(() => {
+      const shared = this.shared();
+      if (shared !== null) untracked(() => void this.fromShared(shared));
     });
     void this.availability.check();
     void this.catalog.unitNames().catch(() => undefined);
@@ -359,6 +379,39 @@ export class QuoteFromText {
       if (party?.type === 'CUSTOMER') { this.customerId.set(party.id); this.customerTouched = true; }
     } catch (failure: unknown) {
       this.error.set(messageOf(failure, 'De mail kon niet worden gelezen.'));
+      return;
+    } finally {
+      this.reading.set(false);
+    }
+    await this.read();
+  }
+
+  /**
+   * The shared file (pictures as their one A4 PDF) and, when the server matched one exactly, its customer. A file this
+   * screen cannot read itself (Excel, Word, CSV, TXT, a PDF over 20 MB) comes as the server's text, as if pasted; when
+   * the server has no text either, its sentence shows and the item stays open in Gedeeld.
+   */
+  private async fromShared(id: number): Promise<void> {
+    this.reading.set(true);
+    try {
+      const item = await this.sharedFiles.item(id);
+      const first = item.files[0];
+      if (!first) throw new Error('empty');
+      if (item.customer?.id) { this.customerId.set(item.customer.id); this.customerTouched = true; this.recognised.set(true); }
+      const pictures = item.files.length > 1 && item.files.every((file) => /^image\//i.test(file.contentType));
+      if (!pictures && !readableFile(first)) {
+        const shared = await this.sharedFiles.text(id);
+        this.text.set(shared.text);
+        this.sharedItem = id;
+      } else {
+        const assetId = pictures ? item.pdfAssetId ?? (await this.sharedFiles.pdf(id)).assetId : first.assetId;
+        const blob = await this.media.download(assetId);
+        this.file.set(new File([blob], pictures ? `${(item.title || 'bestelling').slice(0, 60)}.pdf` : first.name,
+          { type: pictures ? 'application/pdf' : first.contentType || blob.type }));
+        this.sharedItem = id;
+      }
+    } catch (failure: unknown) {
+      this.error.set(messageOf(failure, 'Het gedeelde bestand kon niet worden geopend.'));
       return;
     } finally {
       this.reading.set(false);
@@ -501,6 +554,12 @@ export class QuoteFromText {
       view = await this.sales.updateOrder(view.order.id, { ...view.order, lines: [...(view.order.lines ?? []), ...added] });
     } catch (failure: unknown) {
       this.ui.toast(`Offerte ${salesNumber(view.order)} is aangemaakt, zonder lijnen: ${messageOf(failure, 'bewaren mislukt').replace(/^./, (c) => c.toLowerCase())}`, 'err');
+    }
+    /* Always a new concept quote; the shared item only says it was used for it (quietly: a lost call changes nothing). */
+    const shared = this.sharedItem;
+    if (shared !== null && view.order.id) {
+      this.sharedItem = null;
+      void this.sharedFiles.done(shared, 'QUOTED', 'SALES_ORDER', view.order.id).then(() => void this.work.refreshShared(), () => undefined);
     }
     this.created.emit(view);
   }

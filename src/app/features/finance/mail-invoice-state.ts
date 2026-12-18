@@ -151,6 +151,8 @@ export interface MailPreview {
   hit: MailInvoiceHit;
   file: MailInvoiceFile;
   url: string | null;
+  /** The fetched file beside its URL: Delen in the same tap. */
+  blob?: Blob | null;
   failed: boolean;
   act: { label: string; run: () => void } | null;
 }
@@ -515,7 +517,7 @@ export class MailInvoiceState {
     const fetched = await this.fetch(hit, file);
     const open = this.preview();
     if (!open || open.hit !== hit || open.file !== file) return;
-    this.preview.set(fetched ? { ...open, url: URL.createObjectURL(fetched) } : { ...open, failed: true });
+    this.preview.set(fetched ? { ...open, url: URL.createObjectURL(fetched), blob: fetched } : { ...open, failed: true });
   }
 
   closePreview(): void {

@@ -1,3 +1,4 @@
+import { FileHold, MailFileShare } from '../ui/mail-file-share';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked,
 } from '@angular/core';
@@ -53,7 +54,7 @@ interface Tile {
   selector: 'app-mail-search-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, DateField, RouterLink],
+  imports: [MailIcon, DateField, FileHold, RouterLink],
   styleUrl: './search-panel.scss',
   host: { '[class]': "'sp sp--' + part()" },
   template: `
@@ -136,7 +137,7 @@ interface Tile {
             <h2 class="ml-group__head" id="sp-files-title">Bestanden</h2>
             @for (t of tiles(); track t.file.id) {
               <div class="sp-tile">
-                <button class="sp-tile__open" type="button" data-walk [attr.aria-label]="t.label" [disabled]="opening() === t.file.id" (click)="open(t.file)">
+                <button class="sp-tile__open" type="button" data-walk [attr.aria-label]="t.label" [disabled]="opening() === t.file.id" (click)="open(t.file)" (fileHold)="fileMenu(t.file, $event)">
                   <span class="sp-mark" [attr.data-kind]="t.kind">
                     @if (thumbs()[t.file.id]; as url) { <img [src]="url" alt="" loading="lazy" decoding="async" /> }
                     @else { <app-mail-icon [name]="glyph(t.kind)" [size]="20" /> }
@@ -189,6 +190,7 @@ export class SearchPanel {
   readonly relationLabel = computed(() => this.place().kind() === 'ALL'
     ? KINDS.find(kind => kind.id === this.find.relationship())?.label : null);
   private readonly inbox = inject(InboxApi);
+  private readonly fileShare = inject(MailFileShare);
   private readonly media = inject(MailMedia);
   private readonly ui = inject(Ui);
 
@@ -466,6 +468,11 @@ export class SearchPanel {
 
   glyph(kind: FileKind): MailIconName {
     return KIND_GLYPH[kind];
+  }
+
+  /** A long press or right-click on a tile: Delen and Downloaden. */
+  fileMenu(file: FoundFile, at: Element | { x: number; y: number }): void {
+    void this.fileShare.menu(file, at, () => void this.open(file));
   }
 
   /** A tile opens its file as a chat's file does: the bytes through GET /attachments/{id}, saved under its name. */

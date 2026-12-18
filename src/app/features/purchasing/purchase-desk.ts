@@ -286,7 +286,7 @@ export class PurchaseDeskStyles {}
                   (invoice)="requestInvoice($event)" (removeInvoice)="removeInvoice($event)" (invoiceFile)="openDocumentFile($event)" (inspectionVia)="setInspectionVia($event)" (assignInvoice)="assignInvoiceToAll($event)"
                   (settle)="requestSettle($event)" (undoSettle)="requestUndoSettle($event.payee, $event.due)" (planChange)="openPaymentPlan()"
                   (move)="requestMove($event.payment, $event.payee)" (remove)="requestRemove($event)" (refresh)="refreshPaymentState()"
-                  (save)="save()" (exportPdf)="downloadPaymentsPdf()" (openCosts)="$event === 'plan' ? showCosts() : showNacalculatie()" (openPartner)="openPartner()" (credit)="requestCredit($event)"
+                  (save)="save()" (exportPdf)="downloadPaymentsPdf()" (sharePdf)="sharePaymentsPdf()" (openCosts)="$event === 'plan' ? showCosts() : showNacalculatie()" (openPartner)="openPartner()" (credit)="requestCredit($event)"
                   [transactions]="orderTransactions()" (linkBank)="requestBankLink()" (unlinkTransaction)="unlinkOrderLine($event)" (openTransaction)="openBankLine($event)" />
               </div>
             } @else if (mainView() === 'nacalc') {

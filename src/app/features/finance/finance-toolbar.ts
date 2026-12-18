@@ -48,6 +48,7 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
           <button class="wk-btn" type="button" [disabled]="state.busy()" (click)="pickCategory($event)"><app-icon name="tag" [size]="16" />Categorie…</button>
           <button class="wk-btn" type="button" [disabled]="state.busy()" (click)="state.downloadDocuments(selected())"><app-icon name="clip" [size]="16" />Documenten (zip)</button>
           <button class="wk-btn" type="button" (click)="exportSelection()"><app-icon name="download" [size]="16" />Exporteer</button>
+          @if (state.csvShare) { <button class="wk-btn" type="button" [disabled]="state.busy()" (click)="shareSelection($event)"><app-icon name="share" [size]="16" />Delen</button> }
           <button class="wk-btn wk-btn--danger" type="button" [disabled]="state.busy()" (click)="state.deleteCosts(selected())"><app-icon name="trash" [size]="16" />Verwijderen</button>
           <span class="wk-toolbar__divider"></span>
           <button class="wk-btn wk-btn--ghost wk-btn--icon" type="button" aria-label="Selectie opheffen" title="Selectie opheffen" (click)="section()?.clearSelection?.()"><app-icon name="close" [size]="16" /></button>
@@ -293,6 +294,7 @@ export class FinanceToolbar {
           label: this.state.showHistorical() ? 'Eerdere registraties verbergen' : `Eerdere registraties tonen (${this.state.historicalCount()})` }] : []),
         /* No CSV on Facturen: it would export costs. */
         ...(this.invoices() ? [] : [{ id: 'csv', label: this.section()?.exportCsv ? 'Exporteer CSV' : this.state.exportThisYearLabel(), iconName: 'download', divider: bank }]),
+        ...(this.invoices() || !this.state.csvShare ? [] : [{ id: 'csv-share', label: 'CSV delen', iconName: 'share' }]),
         { id: 'package', label: 'Boekhouderspakket…', iconName: 'archive' },
         { id: 'keys', label: 'Sneltoetsen', hint: '?', iconName: 'list' },
       ],
@@ -301,6 +303,7 @@ export class FinanceToolbar {
         else if (id === 'archived') this.state.archivedOpen.set(true);
         else if (id === 'historical') this.state.showHistorical.set(!this.state.showHistorical());
         else if (id === 'csv') this.section()?.exportCsv ? this.section()!.exportCsv!() : this.state.exportThisYear();
+        else if (id === 'csv-share') this.section()?.exportCsv ? this.section()!.exportCsv!(true) : this.state.exportThisYear(true);
         else if (id === 'package') this.state.openPackage();
         else this.state.shortcutsOpen.set(true);
       },
@@ -322,9 +325,22 @@ export class FinanceToolbar {
     });
   }
 
-  exportSelection(): void {
+  /** Delen of the selection: its CSV (in this tap) or its documents as one zip (fetched first). */
+  shareSelection(event: MouseEvent): void {
+    const costs = this.selected();
+    this.state.openMenu({
+      title: 'Delen', anchor: this.anchorOf(event),
+      items: [{ id: 'csv', label: 'CSV', iconName: 'document' }, { id: 'zip', label: 'Documenten (zip)', iconName: 'clip' }],
+      pick: (id) => {
+        if (id === 'zip') void this.state.downloadDocuments(costs, true);
+        else this.exportSelection(true);
+      },
+    });
+  }
+
+  exportSelection(share = false): void {
     const ids = new Set(this.selected().map((cost) => cost.id));
-    this.state.exportCsv(this.state.ledger().filter((row) => !!row.cost && ids.has(row.cost.id)), `kosten-selectie-${this.state.today()}.csv`);
+    this.state.exportCsv(this.state.ledger().filter((row) => !!row.cost && ids.has(row.cost.id)), `kosten-selectie-${this.state.today()}.csv`, share);
   }
 
   private anchorOf(event: MouseEvent): { x: number; y: number } {

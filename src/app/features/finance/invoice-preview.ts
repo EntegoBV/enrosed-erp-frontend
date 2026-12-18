@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { saveBlob } from '../../core/api/download';
+import { asFile, shareFiles } from '../../core/api/share';
+import { Sharing } from '../../shared/sharing';
+import type { ContextMenuItem } from '../../shared/context-menu';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import { InvoiceFinderApi } from '../../core/api/invoice-finder-api';
 import type { InvoiceFile, InvoiceRow } from '../../core/api/invoice-finder-api';
@@ -57,6 +60,7 @@ const ACTION_ICONS: Readonly<Record<InvoiceAction, string>> = {
                 <button class="wk-btn wk-btn--primary" type="button" [disabled]="blockedAction(primary)" [attr.title]="blockedAction(primary) ? 'Even laden…' : null" (click)="run(primary, row)">{{ label(primary) }}</button>
               }
               @if (actions().more.includes('download')) {
+                @if (shareable(row)) { <button class="wk-btn" type="button" (click)="share(row)"><app-icon name="share" [size]="16" />Delen</button> }
                 <button class="wk-btn" type="button" (click)="run('download', row)"><app-icon name="download" [size]="16" />Downloaden</button>
               }
               @if (rest().length) {
@@ -186,6 +190,32 @@ export class InvoicePreview {
   });
 
   private objectUrl: string | null = null;
+  /** The bytes on screen beside their URL, and which file they are (a PDF as stored; a photo as its web copy). */
+  private shown: { file: InvoiceFile; blob: Blob } | null = null;
+  private readonly sharing = inject(Sharing);
+
+  /** Delen where a file is there and the browser shares its type (an XML goes as its PDF). */
+  shareable(row: InvoiceRow): boolean {
+    const file = this.file() ?? row.files[0];
+    return !!file && this.sharing.supported(previewKind(file) === 'image' ? 'image/jpeg' : 'application/pdf');
+  }
+
+  /** The file on screen goes in this tap; another is fetched first (then perhaps "Nu delen" on a toast). */
+  share(row: InvoiceRow): void {
+    const file = this.file() ?? row.files[0];
+    if (!file) return;
+    const index = Math.max(0, row.files.indexOf(file));
+    const kind = previewKind(file);
+    const name = kind === 'xml' ? downloadName(row, file, index).replace(/\.[a-z0-9]{1,5}$/i, '') + '.pdf' : downloadName(row, file, index);
+    const type = kind === 'xml' || kind === 'pdf' ? 'application/pdf' : '';
+    const shown = this.shown?.file === file ? this.shown.blob : null;
+    const title = partyName(row) || name;
+    if (shown) { void shareFiles([asFile(shown, name, type || shown.type)], title, (text) => this.ui.toast(text)); return; }
+    void this.sharing.share(`invoice:${file.type}:${file.id}`, async () => {
+      const blob = kind === 'xml' ? await this.api.pdf(file) : await this.api.file(file);
+      return [asFile(blob, name, type || blob.type)];
+    }, title);
+  }
   private request = 0;
 
   readonly party = partyName;
@@ -237,6 +267,7 @@ export class InvoicePreview {
       const blob = kind === 'xml' ? await this.api.pdf(file) : kind === 'image' ? await this.api.file(file, 'web') : await this.api.file(file);
       if (ticket !== this.request) return;
       this.objectUrl = URL.createObjectURL(kind === 'image' ? blob : new Blob([blob], { type: 'application/pdf' }));
+      this.shown = kind === 'image' ? null : { file, blob };
       if (kind === 'image') this.imageUrl.set(this.objectUrl);
       else this.frameUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl));
       this.loadState.set('ready');
@@ -289,12 +320,13 @@ export class InvoicePreview {
   /** ⋯: the desk lists what has no button of its own, the phone every secondary action (Downloaden included). */
   moreMenu(event: MouseEvent | null, row: InvoiceRow, phone = false): void {
     const actions = phone ? this.actions().more : this.rest();
+    const share = phone && actions.includes('download') && this.shareable(row);
     const rect = event ? (event.currentTarget as HTMLElement).getBoundingClientRect() : null;
     this.state.openMenu({
       title: 'Factuur', anchor: rect ? { x: rect.left, y: rect.bottom + 6 } : null, cancelLabel: phone ? 'Annuleren' : undefined,
-      items: actions.map((action) => ({ id: action, label: ACTION_LABELS[action], iconName: ACTION_ICONS[action], disabled: this.blockedAction(action),
-        hint: this.blockedAction(action) ? 'Even laden…' : undefined })),
-      pick: (id) => this.run(id as InvoiceAction, row),
+      items: [...actions.map((action): ContextMenuItem => ({ id: action, label: ACTION_LABELS[action], iconName: ACTION_ICONS[action], disabled: this.blockedAction(action),
+        hint: this.blockedAction(action) ? 'Even laden…' : undefined })), ...(share ? [{ id: 'share', label: 'Delen', iconName: 'share' }] : [])],
+      pick: (id) => (id === 'share' ? this.share(row) : this.run(id as InvoiceAction, row)),
     });
   }
 }

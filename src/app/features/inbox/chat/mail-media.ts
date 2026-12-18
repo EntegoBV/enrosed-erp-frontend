@@ -47,10 +47,17 @@ export class MailMedia {
   private readonly urls = new Map<string, Promise<string | null>>();
   /** The URLs that exist now, least recently used first. */
   private readonly made = new Map<string, string>();
+  /** The bytes behind each URL that exists now, so a picture on screen can go to the share sheet in the same tap. */
+  private readonly blobs = new Map<string, Blob>();
   private running = 0;
   private readonly waiting: (() => void)[] = [];
   /** Files no picture of which can be shown (a refused thumbnail, no whole picture to fall back on). */
   private readonly none = signal<ReadonlySet<number>>(new Set());
+
+  /** The bytes of a URL this cache made and still holds (null once revoked). */
+  blobOf(url: string): Blob | null {
+    return this.blobs.get(url) ?? null;
+  }
 
   thumb(file: InboxAttachment, size: 's' | 'm'): Promise<string | null> {
     if (!this.store.can('thumbs') || !file.thumb) return this.plain(file) ? this.whole(file, false) : Promise.resolve(null);
@@ -134,6 +141,7 @@ export class MailMedia {
       if (!SAFE_PICTURE.test(blob.type) || this.urls.get(key) !== asked) return null;
       const url = URL.createObjectURL(blob);
       this.made.set(key, url);
+      this.blobs.set(url, blob);
       this.trim();
       return url;
     }, async (failure: unknown) => {
@@ -192,6 +200,7 @@ export class MailMedia {
     while (this.made.size > KEPT) {
       const [key, url] = this.made.entries().next().value as [string, string];
       URL.revokeObjectURL(url);
+      this.blobs.delete(url);
       this.made.delete(key);
       this.urls.delete(key);
     }

@@ -30,6 +30,7 @@ import { Diary } from './diary';
 import { Skeleton } from '../../shared/skeleton';
 import { LOAD_ERROR_FALLBACK, LoadError } from '../../shared/load-error';
 import { saveBlob } from '../../core/api/download';
+import { Sharing } from '../../shared/sharing';
 import { Sheet, Ui } from '../../shared/ui';
 import { messageOf } from '../../core/api/errors';
 import { AmountPipe, CbmPipe, EurPipe, NumPipe, PctPipe, shownRest } from '../../shared/pipes';
@@ -707,6 +708,10 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                               [attr.aria-label]="'Openen · ' + doc.originalFilename" title="Document openen">
                         <app-icon name="download" [size]="18" /><span>Openen</span>
                       </button>
+                      @if (storedShare) {
+                        <button class="ios-capsule ios-capsule--sm" type="button" (click)="shareDocument(doc)"
+                                [attr.aria-label]="'Delen · ' + doc.originalFilename"><span>Delen</span></button>
+                      }
                     </div>
                   } @empty {
                     <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>
@@ -1014,6 +1019,7 @@ export class PurchaseView {
   readonly containerCountForFill = containerCountForFill;
 
   private readonly sourcing = inject(SourcingApi);
+  private readonly sharing = inject(Sharing);
   private readonly sales = inject(SalesApi);
   private readonly catalog = inject(CatalogApi);
   private readonly lists = inject(ErpLists);
@@ -1485,6 +1491,12 @@ export class PurchaseView {
       const rows = await this.sourcing.purchasePayments();
       if (Number(this.id()) === id) this.paymentRows.set({ orderId: id, rows });
     } catch { /* without them a transaction shows this container's parts and what went elsewhere */ }
+  }
+
+  /** Delen beside Openen: the same document to the share sheet. */
+  readonly storedShare = this.sharing.stored;
+  shareDocument(doc: PurchaseDocument): void {
+    void this.sharing.shareFetched(`po-doc:${doc.orderId}:${doc.id}`, () => this.sourcing.documentFile(doc.orderId, doc.id), doc.originalFilename, doc.contentType);
   }
 
   async downloadDocument(doc: PurchaseDocument): Promise<void> {

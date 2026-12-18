@@ -27,6 +27,7 @@ import {
 } from '../../core/api/catalog-api';
 import { CustomerPriceApi, type CustomerPrice } from '../../core/api/customer-price-api';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE, ShareRun, asFile, shareSupported } from '../../core/api/share';
 import { messageOf } from '../../core/api/errors';
 import { Category, Customer, LANGUAGES, LanguageCode, Product, ProductFamily } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
@@ -522,9 +523,16 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
         @if (loadNote(); as note) { <div class="action-bar__value">{{ note }}</div> }
       </div>
       <div class="catalog-action__buttons">
-        <button class="btn btn--primary" type="button"
+        @if (canShare) {
+          <!-- About 10 MB: the second tap ("Nu delen") is the normal case here. -->
+          <button class="btn" type="button" data-share [class.btn--primary]="shareReady() || !desktop.active()" [style.order]="desktop.active() ? 0 : 1"
+                  [disabled]="!canExport() || (busy() && !shareReady())" (click)="share()">
+            {{ shareReady() ? 'Nu delen' : downloading() && sharingPdf() ? 'PDF maken…' : 'Delen' }}
+          </button>
+        }
+        <button class="btn" [class.btn--primary]="!canShare || (desktop.active() && !shareReady())" type="button"
                 [disabled]="!canExport() || busy()" (click)="download()">
-          {{ downloading() ? 'PDF wordt gemaakt…' : 'Download catalogus' }}
+          {{ downloading() && !sharingPdf() ? 'PDF wordt gemaakt…' : canShare && !desktop.active() ? 'Downloaden' : 'Download catalogus' }}
         </button>
       </div>
       <span class="sr-only" aria-live="polite">{{ actionStatus() }}</span>
@@ -1202,7 +1210,19 @@ export class CatalogExport {
     }
   }
 
-  async download(): Promise<void> {
+  /** Delen of the catalogue PDF. Made on the tap (about 10 MB, often longer than a tap lasts): then "Nu delen". */
+  private readonly shareRun = new ShareRun((text) => this.ui.toast(text));
+  readonly canShare = shareSupported(PDF_TYPE);
+  readonly sharingPdf = signal(false);
+  private readonly shareKey = computed(() => `${this.requestKey()}|${this.compressPdf()}`);
+  readonly shareReady = computed(() => this.shareRun.isReady(this.shareKey()));
+
+  share(): void {
+    if (this.shareRun.isReady(this.shareKey())) { void this.shareRun.now(); return; }
+    void this.download('share');
+  }
+
+  async download(mode: 'save' | 'share' = 'save'): Promise<void> {
     if (!this.canExport() || this.busy()) return;
     /* A name typed and not yet left (the click blurred it): the question comes before a PDF with someone else's prices. */
     if (this.recipientNameChanged()) {
@@ -1218,6 +1238,8 @@ export class CatalogExport {
     this.missingTranslationPaths.set([]);
     this.priceIssues.set([]);
     this.priceNotes.set([]);
+    this.sharingPdf.set(mode === 'share');
+    const shareKey = this.shareKey();
     this.downloading.set(true);
     try {
       const preflight = await this.catalog.preflightCatalog(request);
@@ -1241,7 +1263,14 @@ export class CatalogExport {
       }
       const blob = await this.catalog.exportCatalog(request, this.compressPdf());
       if (this.destroyed || key !== this.requestKey()) return;
-      saveBlob(blob, this.fileName(request, preflight));
+      const file = asFile(blob, this.fileName(request, preflight), PDF_TYPE);
+      if (mode === 'share') {
+        this.downloading.set(false);
+        await this.shareRun.run(shareKey, async () => [file], file.name.replace(/\.pdf$/, ''));
+        this.priceNotes.set(this.validPriceIssues(preflight.priceWarnings));
+        return;
+      }
+      saveBlob(file, file.name);
       const notes = this.validPriceIssues(preflight.priceWarnings);
       this.priceNotes.set(notes);
       /* A height or spill of this PDF's own is named with it, as on the bar: the PDF in hand was counted on it. */

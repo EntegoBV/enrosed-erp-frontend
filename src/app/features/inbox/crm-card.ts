@@ -1,3 +1,4 @@
+import { FileHold, MailFileShare } from './ui/mail-file-share';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EnvironmentInjector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, input, output,
   signal, untracked, viewChild,
@@ -83,7 +84,7 @@ const TIMELINE_SHORT = 3;
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '[attr.data-mode]': 'mode()' },
-  imports: [NgTemplateOutlet, RouterLink, MailCrmStyles, MailIcon, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CustomerSheet, ContactSheet],
+  imports: [NgTemplateOutlet, RouterLink, FileHold, MailCrmStyles, MailIcon, InboxAvatar, CrmNoteSheet, CrmTaskSheet, CrmTagSheet, CustomerSheet, ContactSheet],
   templateUrl: './crm-card.html',
   styleUrl: './crm/crm-card.scss',
 })
@@ -95,6 +96,7 @@ export class CrmCard {
   private readonly undo = inject(MailUndo);
   private readonly crm = inject(CrmApi);
   private readonly inbox = inject(InboxApi);
+  private readonly fileShare = inject(MailFileShare);
   private readonly sales = inject(SalesApi);
   private readonly contacts = inject(ContactsApi);
   private readonly ui = inject(Ui);
@@ -338,6 +340,11 @@ export class CrmCard {
 
   fileGlyph(file: CrmFile): MailIconName {
     return file.mimeType === 'application/pdf' ? 'pdf' : file.mimeType.startsWith('image/') ? 'image' : 'file';
+  }
+
+  /** A long press or right-click on a file: Delen and Downloaden. */
+  fileMenu(file: CrmFile, at: Element | { x: number; y: number }): void {
+    void this.fileShare.menu(file, at, () => void this.download(file));
   }
 
   async download(file: CrmFile): Promise<void> {

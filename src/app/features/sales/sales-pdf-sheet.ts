@@ -25,6 +25,8 @@ import {
   normalizeSalesPdfOptions,
 } from '../../core/api/sales-pdf-options';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE, ShareRun, asFile } from '../../core/api/share';
+import { ShareButtons } from '../../shared/share-buttons';
 import { isStaleChunkError } from '../../core/platform/reload-guard';
 import { messageOf } from '../../core/api/errors';
 import { Sheet, Ui } from '../../shared/ui';
@@ -39,7 +41,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
 @Component({
   selector: 'app-sales-pdf-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LoadRecordEditor, OrderPallets3d, Sheet],
+  imports: [FormsModule, LoadRecordEditor, OrderPallets3d, ShareButtons, Sheet],
   template: `
     <app-sheet [title]="sheetTitle()" (closed)="close()">
       <div body>
@@ -517,18 +519,12 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
           }
         } @else {
           <button class="btn" type="button" [disabled]="busy()" (click)="back()">Terug</button>
-          <button
-            class="btn btn--primary"
-            type="button"
-            [disabled]="dirty() || busy()"
-            (click)="downloadSelected()"
-          >
-            @if (choice() === 'PACKING_SLIP') {
-              {{ packingBusy() ? 'Pakbon maken…' : 'Pakbon downloaden' }}
-            } @else {
-              {{ drawing() ? '3D tekenen…' : documentBusy() ? 'PDF maken…' : docWord() + ' downloaden' }}
-            }
-          </button>
+          <app-share-buttons
+            [downloadLabel]="choice() === 'PACKING_SLIP' ? 'Pakbon downloaden' : docWord() + ' downloaden'"
+            [busyText]="drawing() ? '3D tekenen…' : choice() === 'PACKING_SLIP' ? 'Pakbon maken…' : 'PDF maken…'"
+            [sharing]="busy() && sharing()" [downloading]="busy() && !sharing()"
+            [ready]="shareRun.isReady(shareKey())" [disabled]="dirty()"
+            (share)="shareSelected()" (download)="downloadSelected()" />
         }
       </div>
     </app-sheet>
@@ -1080,47 +1076,104 @@ export class SalesPdfSheet implements OnInit {
     if (!this.busy()) this.closed.emit();
   }
 
+  /** Delen of the chosen PDF: one tap when it is made in time, else "Nu delen"; the sheet closes once shared. */
+  readonly shareRun = new ShareRun((text) => this.ui.toast(text));
+  /** The last tap was Delen (the busy label goes on that button). */
+  readonly sharing = signal(false);
+  /** Everything the chosen PDF depends on: a made file is reused only for the same. */
+  readonly shareKey = computed(() => {
+    const choice = this.choice();
+    const options = choice === 'PACKING_SLIP' ? this.packingOptions() : this.documentOptions();
+    return JSON.stringify([choice, this.orderId(), options, this.filename(), this.record()?.savedAt ?? null]);
+  });
+
+  shareSelected(): void {
+    if (this.dirty()) return;
+    if (this.shareRun.isReady(this.shareKey())) {
+      void this.shareRun.now().then((outcome) => this.afterShare(outcome));
+      return;
+    }
+    if (this.busy()) return;
+    this.error.set(null);
+    this.sharing.set(true);
+    const packing = this.choice() === 'PACKING_SLIP';
+    const flag = packing ? this.packingBusy : this.documentBusy;
+    flag.set(true);
+    this.shareRun
+      .run(this.shareKey(), async () => [packing ? await this.packingFile() : (await this.documentFile()).file], this.shareTitle())
+      .then((outcome) => this.afterShare(outcome))
+      .catch((failure: unknown) => this.failed(failure, packing))
+      .finally(() => flag.set(false));
+  }
+
+  private afterShare(outcome: string | null): void {
+    if (outcome === 'shared' || outcome === 'saved') this.closed.emit();
+  }
+
+  private shareTitle(): string {
+    return this.choice() === 'PACKING_SLIP' ? `Pakbon ${this.orderNumber()}` : `${this.docWord()} ${this.orderNumber()}`;
+  }
+
   downloadSelected(): Promise<void> {
     return this.choice() === 'PACKING_SLIP' ? this.downloadPackingSlip() : this.downloadDocument();
+  }
+
+  /** The quote, invoice or credit note as a file, with the 3D pages drawn first when chosen. */
+  private async documentFile(): Promise<{ file: File; without: boolean }> {
+    const options = this.documentOptions();
+    const view = this.orderView();
+    let blob: Blob;
+    let without = false;
+    if (options.includeLoadPlan && view && this.palletsShown()) {
+      /* The pallets as "Pallets in 3D bekijken" shows them: the kept laadindeling while it fits, else the order's. */
+      this.drawing.set(true);
+      let plan: unknown = null;
+      try {
+        const record = await this.recordForPlan(view);
+        const { drawLoadPlan } = await this.snapshotModule();
+        plan = await drawLoadPlan(view, this.products(), record, (url) => this.catalog.photoBlob(url));
+      } catch (failure: unknown) {
+        if (isStaleChunkError(failure)) {
+          this.staleBuild.set(true);
+          throw new Error('De ERP is intussen bijgewerkt: herlaad de pagina en download opnieuw.');
+        }
+        throw new Error(failure instanceof Error && failure.message ? `3D tekenen lukte niet: ${failure.message}` : '3D tekenen lukte niet.');
+      } finally {
+        this.drawing.set(false);
+      }
+      without = !plan;
+      blob = plan ? await this.sales.quotePdfWithLoadPlan(this.orderId(), options, plan) : await this.sales.quotePdf(this.orderId(), options);
+    } else {
+      blob = await this.sales.quotePdf(this.orderId(), options);
+    }
+    this.lastWithout = without;
+    return { file: asFile(blob, `${this.safeFilename(this.filename()) || this.orderNumber()}.pdf`, PDF_TYPE), without };
+  }
+  /** The last document was made without 3D pages (no pallets to draw): the download's toast says so. */
+  private lastWithout = false;
+
+  private async failed(failure: unknown, packing: boolean): Promise<void> {
+    if (packing) {
+      this.error.set(messageOf(failure, 'De pakbon kon niet worden gemaakt.'));
+      this.ui.toast('Pakbon maken mislukt', 'err');
+    } else {
+      this.error.set(failure instanceof Error ? failure.message : await pdfFailure(failure, 'Controleer de order en probeer opnieuw.'));
+      this.ui.toast('PDF maken mislukt', 'err');
+    }
   }
 
   private async downloadDocument(): Promise<void> {
     if (this.dirty() || this.busy()) return;
     this.error.set(null);
+    this.sharing.set(false);
     this.documentBusy.set(true);
     try {
-      const options = this.documentOptions();
-      const view = this.orderView();
-      let blob: Blob;
-      let without = false;
-      if (options.includeLoadPlan && view && this.palletsShown()) {
-        /* The pallets as "Pallets in 3D bekijken" shows them: the kept laadindeling while it fits, else the order's. */
-        this.drawing.set(true);
-        let plan: unknown = null;
-        try {
-          const record = await this.recordForPlan(view);
-          const { drawLoadPlan } = await this.snapshotModule();
-          plan = await drawLoadPlan(view, this.products(), record, (url) => this.catalog.photoBlob(url));
-        } catch (failure: unknown) {
-          if (isStaleChunkError(failure)) {
-            this.staleBuild.set(true);
-            throw new Error('De ERP is intussen bijgewerkt: herlaad de pagina en download opnieuw.');
-          }
-          throw new Error(failure instanceof Error && failure.message ? `3D tekenen lukte niet: ${failure.message}` : '3D tekenen lukte niet.');
-        } finally {
-          this.drawing.set(false);
-        }
-        without = !plan;
-        blob = plan ? await this.sales.quotePdfWithLoadPlan(this.orderId(), options, plan) : await this.sales.quotePdf(this.orderId(), options);
-      } else {
-        blob = await this.sales.quotePdf(this.orderId(), options);
-      }
-      saveBlob(blob, `${this.safeFilename(this.filename()) || this.orderNumber()}.pdf`);
-      this.ui.toast(without ? `${this.docWord()} gedownload · geen ${this.words().other} om in 3D te tonen` : `${this.docWord()} gedownload`);
+      const [file] = await this.shareRun.files(this.shareKey(), async () => [(await this.documentFile()).file], this.shareTitle());
+      saveBlob(file, file.name);
+      this.ui.toast(this.lastWithout ? `${this.docWord()} gedownload · geen ${this.words().other} om in 3D te tonen` : `${this.docWord()} gedownload`);
       this.closed.emit();
     } catch (failure: unknown) {
-      this.error.set(failure instanceof Error ? failure.message : await pdfFailure(failure, 'Controleer de order en probeer opnieuw.'));
-      this.ui.toast('PDF maken mislukt', 'err');
+      await this.failed(failure, false);
     } finally {
       this.documentBusy.set(false);
     }
@@ -1140,22 +1193,27 @@ export class SalesPdfSheet implements OnInit {
     }
   }
 
+  /** The pakbon as a file. A page per pallet only where the sheet offers it: a document without pallets gets the
+   *  usual slip (or the list on one page, when that is the form chosen last). */
+  private async packingFile(): Promise<File> {
+    const chosen = this.packingOptions();
+    const options = this.palletsShown() || chosen.layout === 'plain' ? chosen : { ...chosen, layout: 'combined' as const };
+    const blob = await this.sales.packingSlip(this.orderId(), options);
+    return asFile(blob, `${this.safeFilename(this.orderNumber())}-pakbon.pdf`, PDF_TYPE);
+  }
+
   private async downloadPackingSlip(): Promise<void> {
     if (this.dirty() || this.busy()) return;
     this.error.set(null);
+    this.sharing.set(false);
     this.packingBusy.set(true);
     try {
-      /* A page per pallet only where the sheet offers it: a document without pallets gets the usual slip
-         (or the list on one page, when that is the form chosen last). */
-      const chosen = this.packingOptions();
-      const options = this.palletsShown() || chosen.layout === 'plain' ? chosen : { ...chosen, layout: 'combined' as const };
-      const blob = await this.sales.packingSlip(this.orderId(), options);
-      saveBlob(blob, `${this.safeFilename(this.orderNumber())}-pakbon.pdf`);
-      this.ui.toast('Pakbon gedownload — zonder prijzen');
+      const [file] = await this.shareRun.files(this.shareKey(), async () => [await this.packingFile()], this.shareTitle());
+      saveBlob(file, file.name);
+      this.ui.toast('Pakbon gedownload · zonder prijzen');
       this.closed.emit();
     } catch (failure: unknown) {
-      this.error.set(messageOf(failure, 'De pakbon kon niet worden gemaakt.'));
-      this.ui.toast('Pakbon maken mislukt', 'err');
+      await this.failed(failure, true);
     } finally {
       this.packingBusy.set(false);
     }

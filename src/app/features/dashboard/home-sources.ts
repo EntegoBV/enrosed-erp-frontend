@@ -220,6 +220,8 @@ export interface HomeTaskSources {
   actions: readonly AppNotification[];
   loginRequests: number;
   inboxOpen?: number;
+  /** WorkQueue.shared() and sharedOne(): Gedeeld. */
+  shared?: HomeTaskInput['shared'];
   purchases: readonly PurchaseOrderView[];
   financing: PartnerFinancingAnalysis;
   sales: readonly SalesOrderView[];
@@ -268,6 +270,7 @@ export function homeTaskInputOf(s: HomeTaskSources): HomeTaskInput {
     customers: customersOf(s.actions),
     loginRequests: s.loginRequests,
     inboxOpen: s.inboxOpen ?? 0,
+    shared: s.shared ?? null,
     containerDue: containerDueOf(s.purchases),
     advances: advancesOf(s.financing),
     settlements: s.financing.awaitingSettlement,

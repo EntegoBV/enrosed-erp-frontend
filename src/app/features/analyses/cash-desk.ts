@@ -1,3 +1,6 @@
+import { saveBlob } from '../../core/api/download';
+import { CSV_TYPE, shareFiles, shareSupported } from '../../core/api/share';
+import { Ui } from '../../shared/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, Scroll } from '@angular/router';
@@ -179,6 +182,7 @@ const KIND_TONE: Partial<Record<string, string>> = { CUSTOMER: 'tone-ok', PARTNE
                     <button class="wk-chip__x" type="button" aria-label="Periode wissen" (click)="period.set(null)"><app-icon name="close" [size]="10" /></button></span>
                 }
               </div>
+              @if (csvShare) { <button class="wk-btn wk-btn--sm wk-btn--ghost" type="button" (click)="downloadCsv(true)"><app-icon name="share" [size]="14" />Delen</button> }
               <button class="wk-btn wk-btn--sm wk-btn--ghost" type="button" (click)="downloadCsv()"><app-icon name="download" [size]="14" />CSV</button>
             </div>
             <div class="wk-table cf-table" role="table" aria-label="Komende bewegingen">
@@ -374,6 +378,7 @@ export class CashDesk {
   readonly state = inject(CashState);
   private readonly drill = inject(AnDrillHost);
   private readonly router = inject(Router);
+  private readonly toast = inject(Ui);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -626,17 +631,16 @@ export class CashDesk {
     if (await this.state.saveBuffer(null)) this.bufferOpen.set(false);
   }
 
-  downloadCsv(): void {
+  /** The register as CSV (built here, so Delen goes in the same tap). Through saveBlob: its own link was dropped by Safari on a phone. */
+  readonly csvShare = shareSupported(CSV_TYPE);
+
+  downloadCsv(share = false): void {
     const f = this.forecast();
     if (!f) return;
     const rows = [...this.pastRows(), ...this.groups().flatMap((group) => group.rows)];
-    const blob = new Blob([`﻿${registerCsv(rows)}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `kasprognose-${f.today}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const file = new File([`﻿${registerCsv(rows)}`], `kasprognose-${f.today}.csv`, { type: CSV_TYPE });
+    if (share) void shareFiles([file], file.name, (text) => this.toast.toast(text));
+    else saveBlob(file, file.name);
   }
 
   private scrollTo(selector: string): void {

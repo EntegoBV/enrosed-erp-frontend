@@ -19,6 +19,7 @@ import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { saveBlob } from '../../core/api/download';
+import { Sharing, photoFile } from '../../shared/sharing';
 import { messageOf } from '../../core/api/errors';
 import { MediaApi } from '../../core/api/media-api';
 import { MediaAssetSummary } from '../../core/api/media-models';
@@ -466,7 +467,7 @@ export interface PhotoPlaceChange {
                                  [places]="places()" [otherPhotos]="overview.otherPhotos ?? []" [reference]="reference()"
                                  (roleRequested)="pickRole($event.role, $event.photoKey)" (channelsRequested)="setChannels($event)"
                                  (scopeRequested)="setScope($event)" (promoteRequested)="promote($event)"
-                                 (downloadRequested)="download($event)" (removeRequested)="remove($event)"
+                                 (downloadRequested)="download($event)" (shareRequested)="share($event)" (removeRequested)="remove($event)"
                                  (reorderRequested)="openReorder()" (closed)="openKey.set(null)" />
       }
     }
@@ -709,6 +710,7 @@ export interface PhotoPlaceChange {
 })
 export class ProductPhotosPanel {
   private readonly catalog = inject(CatalogApi);
+  private readonly sharing = inject(Sharing);
   private readonly media = inject(MediaApi);
   private readonly ui = inject(Ui);
   private readonly sync = inject(WebsiteSyncStore);
@@ -1449,6 +1451,11 @@ export class ProductPhotosPanel {
         if (done) this.openKey.set(null);
       });
     });
+  }
+
+  share(photo: ProductPhotoOverviewPhoto): void {
+    const url = photo.largeUrl || photo.mediumUrl;
+    void this.sharing.share(`photo:${url}`, async () => [photoFile(await this.catalog.photoBlob(url), photo.originalFilename)], photo.originalFilename || 'Foto');
   }
 
   async download(photo: ProductPhotoOverviewPhoto): Promise<void> {

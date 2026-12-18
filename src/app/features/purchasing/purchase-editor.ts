@@ -10,6 +10,8 @@ import { CatalogApi } from '../../core/api/catalog-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { saveBlob } from '../../core/api/download';
+import { Sharing } from '../../shared/sharing';
+import { paymentsPdfFile, paymentsPdfKey } from './payments-pdf';
 import {
   CHINESE_DEPARTURE_PORTS,
   COLOUR_SWATCHES,
@@ -928,6 +930,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                       <button class="ios-circle" type="button" title="Titel aanpassen" [attr.aria-label]="'Titel aanpassen van ' + doc.originalFilename"
                               (click)="renamingDoc.set({ id: doc.id, label: doc.label ?? '' })"><app-icon name="pencil" [size]="16" /></button>
                       <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="downloadDocument(doc)">Openen</button>
+                      @if (storedShare) { <button class="ios-capsule ios-capsule--sm" type="button" [attr.aria-label]="'Delen · ' + doc.originalFilename" (click)="shareDocument(doc)">Delen</button> }
                       <button class="ios-circle" type="button" title="Verwijderen" aria-label="Document verwijderen" (click)="removeDocument(doc)"><app-icon name="close" [size]="16" /></button>
                     </span>
                   </div>
@@ -3824,6 +3827,15 @@ export class PurchaseEditor {
     .map(payment => payment.instalmentDue!))]);
 
   readonly paymentsPdfBusy = signal(false);
+  private readonly sharing = inject(Sharing);
+
+  /** Delen of the same PDF, made on the tap; only of what is saved. */
+  sharePaymentsPdf(): void {
+    const data = this.view();
+    if (!data || this.dirty()) return;
+    void this.sharing.share(paymentsPdfKey(data.order.id), async () => [await paymentsPdfFile(this.sourcing, data.order.id, data.order.number)],
+      `Betalingen ${data.order.number} intern`, 'PDF maken mislukt');
+  }
 
   /** The same PDF as in the Nacalculatie; only of what is saved. */
   async downloadPaymentsPdf(): Promise<void> {
@@ -3831,7 +3843,8 @@ export class PurchaseEditor {
     if (!data || this.dirty() || this.paymentsPdfBusy()) return;
     this.paymentsPdfBusy.set(true);
     try {
-      saveBlob(await this.sourcing.purchasePaymentsPdf(data.order.id), `${data.order.number.replace(/[^\p{L}\p{N}._-]/gu, '-')}-betalingen-kostprijs.pdf`);
+      const file = await paymentsPdfFile(this.sourcing, data.order.id, data.order.number);
+      saveBlob(file, file.name);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'PDF maken mislukt'), 'err');
     } finally {
@@ -4151,6 +4164,12 @@ export class PurchaseEditor {
     } finally {
       this.uploadingDocument.set(false);
     }
+  }
+
+  /** Delen beside Openen: the same document to the share sheet. */
+  readonly storedShare = this.sharing.stored;
+  shareDocument(doc: PurchaseDocument): void {
+    void this.sharing.shareFetched(`po-doc:${doc.orderId}:${doc.id}`, () => this.sourcing.documentFile(doc.orderId, doc.id), doc.originalFilename, doc.contentType);
   }
 
   async downloadDocument(doc: PurchaseDocument): Promise<void> {

@@ -13,6 +13,7 @@ import {
 import { ContactsApi, type Contact, type ContactInput } from '../../core/api/contacts-api';
 import { CrmApi } from '../../core/api/crm-api';
 import { saveBlob } from '../../core/api/download';
+import { PDF_TYPE, asFile, shareSupported } from '../../core/api/share';
 import { messageOf } from '../../core/api/errors';
 import {
   InboxApi, type InboxAttachment, type InboxMoment, type InboxNote, type InboxPartyType, type InboxRemember, type InboxSuggestion, type InboxTask,
@@ -55,6 +56,7 @@ import { dayWords, middleCut, parseAddresses, partyRoute, shiftDay, shortName, t
 import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
+import { MailFileShare } from './ui/mail-file-share';
 import { MailOverlay, type MailMenuItem, type MailMenuRequest } from './ui/mail-overlay';
 import { MailUndo } from './ui/mail-undo';
 
@@ -2085,7 +2087,11 @@ export class InboxChat {
   private bubbleActions(item: ThreadItem, touch: boolean): { tray: MailMenuItem[]; items: MailMenuItem[] } {
     const copy: MailMenuItem = { id: 'copy', label: item.kind === 'note' ? 'Notitie kopiëren' : 'Tekst kopiëren', iconName: 'copy' };
     if (item.kind === 'earlier' || item.kind === 'note') return { tray: [], items: [copy] };
-    if (item.kind === 'event') return { tray: [], items: item.pdf ? [{ id: 'pdf', label: 'PDF downloaden', iconName: 'download' }] : [] };
+    if (item.kind === 'event') {
+      if (!item.pdf) return { tray: [], items: [] };
+      const share: MailMenuItem[] = shareSupported(PDF_TYPE) ? [{ id: 'pdf-share', label: 'Delen', iconName: 'share' }] : [];
+      return { tray: [], items: [...share, { id: 'pdf', label: 'PDF downloaden', iconName: 'download' }] };
+    }
     if (item.kind === 'pending') {
       const entry = item.entry;
       const rows: MailMenuItem[] = [copy];
@@ -2131,6 +2137,7 @@ export class InboxChat {
     }
     if (item.kind === 'event') {
       if (id === 'pdf') this.documentPdf(item.moment);
+      else if (id === 'pdf-share' && item.moment.documentId !== null) this.shareDocument(item.moment.documentId, item.moment.documentNumber);
       return;
     }
     if (item.kind === 'pending') {
@@ -2370,6 +2377,13 @@ export class InboxChat {
     const target = event.target as Element | null;
     const item = this.itemOf(target);
     if (!item || target?.closest('a[href]')) return;
+    const tile = target?.closest<HTMLElement>('[data-file]');
+    if (tile && item.kind === 'mail') {
+      event.preventDefault();
+      this.fileMenuFor = Number(tile.dataset['file']);
+      void this.openFileMenu(item, { x: event.clientX, y: event.clientY }, false);
+      return;
+    }
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed && selection.toString().trim() && target && selection.containsNode(target, true)) return;
     const { tray, items } = this.bubbleActions(item, false);
@@ -2397,7 +2411,7 @@ export class InboxChat {
   private gestures(thread: HTMLElement): () => void {
     let state: {
       id: number; x: number; y: number; at: number; item: ThreadItem; box: HTMLElement; li: HTMLElement; timer: ReturnType<typeof setTimeout>;
-      axis: 'x' | 'y' | null; dx: number; answered: boolean; edge: boolean;
+      axis: 'x' | 'y' | null; dx: number; answered: boolean; edge: boolean; tile: HTMLElement | null;
     } | null = null;
     const pane = (): DOMRect => this.paneRef().nativeElement.getBoundingClientRect();
     const end = (): void => {
@@ -2462,9 +2476,11 @@ export class InboxChat {
         const pressed = state;
         end();
         if (this.overlay.anyOpen()) return;
-        void this.openBubbleMenu(pressed.item, pressed.box, true);
+        if (pressed.tile && pressed.item.kind === 'mail') void this.openFileMenu(pressed.item, pressed.tile, true);
+        else void this.openBubbleMenu(pressed.item, pressed.box, true);
       }, ROW_LONG_PRESS_MS);
-      state = { id: event.pointerId, x: event.clientX, y: event.clientY, at: Date.now(), item, box, li, timer, axis: null, dx: 0, answered: false, edge };
+      const tile = target?.closest<HTMLElement>('[data-file]') ?? null;
+      state = { id: event.pointerId, x: event.clientX, y: event.clientY, at: Date.now(), item, box, li, timer, axis: null, dx: 0, answered: false, edge, tile };
       thread.addEventListener('pointermove', move, { passive: true });
       thread.addEventListener('pointerup', up, { passive: true });
       thread.addEventListener('pointercancel', up, { passive: true });
@@ -2773,6 +2789,8 @@ export class InboxChat {
 
   async download(file: Pick<InboxAttachment, 'id' | 'fileName'>): Promise<void> {
     if (this.downloading() !== null) return;
+    /* The click that follows a long press that opened the file's menu. */
+    if (Date.now() - this.fileMenuAt < 700) return;
     this.downloading.set(file.id);
     try {
       saveBlob(await this.inbox.attachment(file.id), file.fileName);
@@ -2781,6 +2799,27 @@ export class InboxChat {
     } finally {
       this.downloading.set(null);
     }
+  }
+
+  private readonly fileShare = inject(MailFileShare);
+  private fileMenuAt = 0;
+  private fileMenuFor: number | null = null;
+
+  /** A long press (touch) or right-click on an attachment tile (data-file): "Delen" and "Downloaden"; the plain tap still downloads. */
+  private async openFileMenu(item: MailItem, anchor: Element | { x: number; y: number }, touch: boolean): Promise<void> {
+    const id = anchor instanceof HTMLElement ? Number(anchor.dataset['file']) : this.fileMenuFor;
+    const file = item.files.find((one) => one.id === id);
+    if (!file) return;
+    this.fileMenuAt = Date.now();
+    if (touch && this.bridge.present) this.bridge.haptic('light');
+    await this.fileShare.menu(file, anchor, () => { this.fileMenuAt = 0; void this.download(file); }, this.ownMenus);
+  }
+
+  /** A sent quote, invoice or credit note again as a PDF (the same make as its download), to the share sheet. */
+  private shareDocument(documentId: number, number: string | null): void {
+    const party = this.detail()?.chat.name?.trim();
+    const name = `${[number ?? 'document', party].filter(Boolean).join(' - ')}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
+    void this.fileShare.shareMade(`d${documentId}`, async () => [asFile(await this.sales.quotePdf(documentId), name, PDF_TYPE)], number ?? 'Document');
   }
 
   /** The document of a moment as the customer got it (the ERP makes the PDF again, as it does everywhere). */

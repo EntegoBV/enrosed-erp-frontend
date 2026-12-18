@@ -45,6 +45,8 @@
 .bank-alloc-purchase-docs--list { gap: 4px; small { color: var(--muted); } }
 .bank-alloc-purchase-docs__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .bank-alloc-purchase-docs__part { padding-left: 12px; }
+/* 'Bestand ↗' and 'Delen' stay together. */
+.bank-alloc-purchase-docs__acts { display: inline-flex; gap: 8px; }
 
 .bank-alloc-footer { display: grid; gap: 10px; width: 100%; }
 .bank-alloc-footer__reason { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted, #667085); overflow-wrap: anywhere; }

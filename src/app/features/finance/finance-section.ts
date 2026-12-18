@@ -28,8 +28,8 @@ export interface FinanceSectionApi {
   /** True while the selection toolbar replaces the tools. */
   readonly selecting?: Signal<boolean>;
   clearSelection?(): void;
-  /** 'Exporteer CSV' for what the section shows; without it the page exports this year's costs. */
-  exportCsv?(): void;
+  /** 'Exporteer CSV' for what the section shows (share: to the share sheet, in the tap); without it the page exports this year's costs. */
+  exportCsv?(share?: boolean): void;
 }
 
 export const FINANCE_SECTION = new InjectionToken<FinanceSectionApi>('FinanceSection');

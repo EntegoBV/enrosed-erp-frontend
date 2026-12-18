@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { MediaFolder } from '../../core/api/media-models';
+import { WorkQueue } from '../../core/api/work-queue';
 import { BrandMark } from '../../shared/brand-mark';
 import { ContextMenu, ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
@@ -41,6 +42,11 @@ const RAIL_MAX = 340;
       </button>
       <nav class="wk-side__nav" aria-label="Onderdelen van Documenten en media">
         <span class="wk-side__label">Bibliotheek</span>
+        <a class="wk-side__item" [routerLink]="libraryPath()" [queryParams]="{ gedeeld: 1 }" title="Gedeeld naar ENROSED, met een voorstel"
+           [class.active]="section === 'shared'" [attr.aria-current]="section === 'shared' ? 'page' : null">
+          <app-icon name="share" [size]="18" /><span class="wk-side__text">Gedeeld</span><span class="wk-side__short">Gedeeld</span>
+          @if (work.sharedOpen(); as count) { <span class="wk-side__count">{{ count }}</span><i class="wk-side__dot" aria-hidden="true"></i> }
+        </a>
         <a class="wk-side__item" [routerLink]="libraryPath()" [queryParams]="{ view: 'all' }" title="Laatst gewijzigd eerst"
            [class.active]="section === 'recent'" [attr.aria-current]="section === 'recent' ? 'page' : null">
           <app-icon name="recent" [size]="18" /><span class="wk-side__text">Recent</span><span class="wk-side__short">Recent</span>
@@ -109,6 +115,7 @@ const RAIL_MAX = 340;
 export class FilesAdminNav {
   readonly workspaceSearch = inject(Workspace);
   readonly store = inject(FilesStore);
+  readonly work = inject(WorkQueue);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -165,6 +172,7 @@ export class FilesAdminNav {
 
   constructor() {
     void this.store.loadFolders();
+    void this.work.refreshShared();
     const media = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
     const onWide = (event: MediaQueryListEvent) => this.wide.set(event.matches);
     media?.addEventListener('change', onWide);

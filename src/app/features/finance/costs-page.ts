@@ -478,6 +478,7 @@ export class CostsPage {
       { id: 'invoices', label: 'Facturen', iconName: 'document' },
       /* No CSV on Facturen: it would export costs. */
       ...(this.state.location().view === 'invoices' ? [] : [{ id: 'csv', label: this.section()?.exportCsv ? 'Exporteer CSV' : this.state.exportThisYearLabel(), iconName: 'download' }]),
+      ...(this.state.location().view === 'invoices' || !this.state.csvShare ? [] : [{ id: 'csv-share', label: 'CSV delen', iconName: 'share' }]),
       { id: 'package', label: 'Boekhouderspakket', iconName: 'archive' },
       { id: 'help', label: 'Hoe werkt je banksaldo?', iconName: 'info' },
       { id: 'odoo', label: 'Odoo-verbinding', iconName: 'exchange' },
@@ -495,6 +496,7 @@ export class CostsPage {
     else if (id === 'analysis') this.state.openAnalysis();
     else if (id === 'invoices') this.finder.open();
     else if (id === 'csv') this.exportCurrent();
+    else if (id === 'csv-share') this.exportCurrent(true);
     else if (id === 'package') this.state.openPackage();
     else if (id === 'help') this.state.helpOpen.set(true);
     else if (id === 'odoo') this.sync.sheetOpen.set(true);
@@ -522,10 +524,10 @@ export class CostsPage {
   }
 
   /** The costs on screen as CSV: the filtered list on Uitgaven, else everything of this year. */
-  exportCurrent(): void {
+  exportCurrent(share = false): void {
     const section = this.section();
-    if (section?.exportCsv) section.exportCsv();
-    else this.state.exportThisYear();
+    if (section?.exportCsv) section.exportCsv(share);
+    else this.state.exportThisYear(share);
   }
 
   pickMenu(item: ContextMenuItem): void {

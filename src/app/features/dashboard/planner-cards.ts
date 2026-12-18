@@ -1,3 +1,6 @@
+import { saveBlob } from '../../core/api/download';
+import { hostInstalled } from '../../core/platform/host';
+import { deskViewport } from '../../core/platform/desktop-viewport';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -1036,8 +1039,11 @@ export class PlannerCards {
     if (draft.id === null) return;
     try {
       const blob = await this.api.attachmentFile(draft.id, file.id);
+      /* A tab opened after an await is a blocked popup on the iPhone, and the old app never got the file: there it is
+         saved (the old app opens its viewer); a desk still opens it in a tab when the browser lets it. */
+      if (hostInstalled(document) || !deskViewport()) { saveBlob(blob, file.filename); return; }
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      if (!window.open(url, '_blank')) saveBlob(blob, file.filename);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Bijlage openen mislukt'), 'err');

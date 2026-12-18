@@ -414,7 +414,7 @@ button.ios-hero{width:calc(100% - 2 * var(--ios-inset));cursor:pointer}
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
  .sheet.sheet--ios{padding-bottom:0;border-radius:26px 26px 0 0;background:var(--ios-bg)}
  .sheet--ios .sheet__grab{margin-top:6px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
- .sheet--ios .sheet__head{position:relative;justify-content:center;min-height:52px;padding:6px 60px;border-bottom:0}
+ .sheet--ios .sheet__head{position:relative;justify-content:center;min-height:52px;padding:6px 60px;border-bottom:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  .sheet--ios .sheet__head h2{flex:none;max-width:100%;overflow:hidden;font-size:17px;font-weight:650;text-align:center;text-overflow:ellipsis;white-space:nowrap}
  .sheet--ios .sheet__close{position:absolute;top:50%;right:8px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--ink) 8%,transparent) 15px,transparent 15.5px);color:var(--ink-2);font-size:22px;transform:translateY(-50%)}
  .sheet--ios .sheet__body{padding:4px 0 16px}.sheet--ios:has(.sheet__foot:empty) .sheet__body{padding-bottom:calc(16px + var(--safe-b))}

@@ -40,7 +40,7 @@ const DOCUMENT_KINDS: readonly { value: DocumentKind; label: string }[] = [
     @if (c.linkPicker(); as state) {
       <app-sheet [title]="'Koppelen aan…' + (state.count > 1 ? ' (' + state.count + ' bestanden)' : '')" variant="ios" (closed)="cancel()">
         <div body class="files-picker">
-          <app-segmented label="Soort record" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="types"
+          <app-segmented label="Soort record" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="typeOptions()"
                          [value]="type()" (changed)="setType($event)" />
           <p class="files-picker__effect">{{ effectText() }}</p>
           <label class="files-picker__filter">
@@ -76,7 +76,7 @@ const DOCUMENT_KINDS: readonly { value: DocumentKind; label: string }[] = [
         <div foot style="display:contents">
           <span class="spacer"></span>
           @if (desktop.active()) { <button class="btn" type="button" (click)="cancel()">Annuleren</button> }
-          <button class="btn btn--primary" type="button" [disabled]="!chosen()" (click)="confirm()">Koppelen</button>
+          <button class="btn btn--primary" type="button" [disabled]="!chosen()" (click)="confirm()">{{ c.linkPicker()?.confirmLabel ?? 'Koppelen' }}</button>
         </div>
       </app-sheet>
     }
@@ -98,7 +98,12 @@ export class FilesLinkPicker {
   readonly type = signal<MediaTargetType>(this.c.linkPicker()?.type ?? 'PRODUCT');
   readonly filter = signal('');
   readonly chosen = signal<TargetOption | null>(null);
-  readonly kind = signal<DocumentKind>('OTHER');
+  readonly kind = signal<DocumentKind>(this.c.linkPicker()?.documentKind ?? 'OTHER');
+  /** The record types this question offers. */
+  readonly typeOptions = computed(() => {
+    const only = this.c.linkPicker()?.types;
+    return only ? this.types.filter((option) => only.includes(option.id as MediaTargetType)) : this.types;
+  });
 
   readonly effectText = computed(() => EFFECTS[this.type()]);
   readonly options = computed(() => this.c.targetOptions()[this.type()] ?? []);

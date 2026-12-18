@@ -258,9 +258,9 @@ export class CostList implements FinanceSectionApi {
     this.table.clear();
   }
 
-  exportCsv(): void {
+  exportCsv(share = false): void {
     const range = this.state.rangeOf();
-    this.state.exportCsv(this.rows(), `kosten-${range.from || 'alles'}${range.to ? '-tot-' + range.to : ''}.csv`);
+    this.state.exportCsv(this.rows(), `kosten-${range.from || 'alles'}${range.to ? '-tot-' + range.to : ''}.csv`, share);
   }
 
   sortBy(key: SortKey): void {

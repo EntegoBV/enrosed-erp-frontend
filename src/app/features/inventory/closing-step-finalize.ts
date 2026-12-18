@@ -1,3 +1,4 @@
+import { PDF_TYPE, shareSupported } from '../../core/api/share';
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ClosingView, DecisionWrite, Notice } from '../../core/api/inventory-models';
@@ -140,6 +141,7 @@ interface Question {
       <div class="inv-final__actions">
         <button class="wk-btn" type="button" [disabled]="busy()" (click)="download.emit('pdf')">Concept-PDF</button>
         <button class="wk-btn" type="button" [disabled]="busy()" (click)="download.emit('xlsx')">Concept-Excel</button>
+        @if (canShare) { <button class="wk-btn" type="button" [disabled]="busy()" (click)="share.emit()">Delen</button> }
         <span class="inv-final__spacer"></span>
         @if (blockers().length) { <span class="inv-final__todo">Nog {{ blockers().length }} te doen</span> }
         <button class="wk-btn wk-btn--primary" type="button" [disabled]="busy() || stale() || blockers().length > 0 || !view().canFinalize" (click)="askFinalize()">Definitief maken</button>
@@ -160,6 +162,7 @@ interface Question {
       <div class="inv-final__actions">
         <button class="wk-btn" type="button" [disabled]="busy()" (click)="download.emit('pdf')">PDF</button>
         <button class="wk-btn" type="button" [disabled]="busy()" (click)="download.emit('xlsx')">Excel</button>
+        @if (canShare) { <button class="wk-btn" type="button" [disabled]="busy()" (click)="share.emit()">Delen</button> }
         <span class="inv-final__spacer"></span>
         @if (view().canCorrect) { <button class="wk-btn" type="button" [disabled]="busy()" (click)="askCorrection()">Corrigeren (nieuwe versie)</button> }
       </div>
@@ -183,6 +186,9 @@ export class ClosingStepFinalize {
   readonly finalize = output<{ signerName: string }>();
   readonly startVersion = output<{ reason: string }>();
   readonly download = output<'pdf' | 'xlsx'>();
+  /** Delen: PDF and Excel in one share (the page makes them). */
+  readonly share = output<void>();
+  readonly canShare = shareSupported(PDF_TYPE);
 
   readonly question = signal<Question | null>(null);
 

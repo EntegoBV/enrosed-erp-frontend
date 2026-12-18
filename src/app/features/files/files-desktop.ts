@@ -243,7 +243,7 @@ const VIEW_PLURALS: Record<string, string> = {
                         @if (asset.kind === 'IMAGE') { <img class="files-thumb" [appAuthSrc]="c.media.thumbnailUrl(asset.id)" appAuthLazy alt="" draggable="false" /> }
                         @else { <span class="files-ext" [class]="tone(asset)">{{ badge(asset) }}</span> }
                         <span class="files-name__text" [title]="asset.originalFilename">{{ asset.name }}</span>
-                        @if (asset.share) { <app-icon class="ok-text" name="globe" [size]="14" title="Publieke link" /> }
+                        @if (asset.share) { <app-icon class="ok-text" name="globe" [size]="14" title="Openbare link" /> }
                       </span>
                       <span class="wk-td files-used" role="gridcell" data-hide="xxs">
                         @if (asset.links.length) {
@@ -309,7 +309,7 @@ const VIEW_PLURALS: Record<string, string> = {
                         @else { <span class="files-ext files-ext--lg" [class]="tone(asset)">{{ badge(asset) }}</span> }
                         <span class="files-tile__badges">
                           @if (asset.links.length) { <span class="files-badge" [title]="asset.links.length + ' koppelingen'"><app-icon name="link" [size]="11" />{{ asset.links.length }}</span> }
-                          @if (asset.share) { <span class="files-badge files-badge--ok" title="Publieke link"><app-icon name="globe" [size]="11" /></span> }
+                          @if (asset.share) { <span class="files-badge files-badge--ok" title="Openbare link"><app-icon name="globe" [size]="11" /></span> }
                         </span>
                       </span>
                       <span class="files-tile__name">{{ asset.name }}</span>

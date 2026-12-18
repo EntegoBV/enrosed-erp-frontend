@@ -210,12 +210,12 @@ export class ContainerPaymentsPanel implements FinanceSectionApi {
    * 'Exporteer CSV': every payment of the containers on screen (Lopend or
    * Alles, the search, or the one ?container), whatever their date.
    */
-  exportCsv(): void {
+  exportCsv(share = false): void {
     const location = this.state.location();
     const ids = new Set(location.container ? [location.container] : this.rows().map((row) => row.view.order.id));
     const name = location.container ? this.rows()[0]?.view.order.number ?? `container-${location.container}` : location.scope === 'all' ? 'alle' : 'lopend';
     this.state.exportCsv(this.state.ledger().filter((row) => !!row.payment && ids.has(row.payment.orderId)),
-      `containerbetalingen-${name}-${this.state.today()}.csv`);
+      `containerbetalingen-${name}-${this.state.today()}.csv`, share);
   }
 
   toggle(id: number): void {
