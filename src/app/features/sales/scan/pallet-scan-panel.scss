@@ -22,6 +22,15 @@
   .capture { display: grid; gap: 10px; align-content: start; grid-template-columns: minmax(0, 1fr); }
   header, footer, .scan-feedback, .order-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .order-summary { padding-inline: 3px; }
+  .pick-name { text-align: left; min-width: 0; display: grid; align-content: center; padding: 0; gap: 1px; }
+  .pick-name b { font-size: 16px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  .pick-name small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  .pick-name small, .pick-total small { color: var(--muted); }
+  .pick-total { gap: 0; }
+  .pick-total strong { font-size: 18px; }
+  .pick-actions { display: flex; gap: 8px; }
+  .pick-actions button { padding: 0 8px; flex: 1; font-size: 14px; }
+  .pick-actions button:disabled { opacity: .48; }
   .order-summary > div:first-child { min-width: 0; overflow-wrap: anywhere; }
   .order-summary span, footer, .article small { color: var(--muted); font-size: 13px; }
   .total { display: grid; flex: none; gap: 5px; text-align: right; }
@@ -103,7 +112,8 @@
   .capture:has(app-carton-camera, .resume) {
     grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
     .order-summary h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .shelf, .mode:not(.method), app-carton-camera, .resume, .scan-feedback { grid-column: 1 / -1; }
+    .shelf, .mode:not(.method), app-carton-camera, .resume, .scan-feedback, .pick-actions { grid-column: 1 / -1; }
+    &:has(.pick-name) .order-summary { grid-column: 1 / -1; }
     app-carton-camera, .resume { height: max(144px, calc(var(--fold-y) - var(--safe-t, 0px) - 262px)); }
     .scan-feedback { margin-top: 26px; }
   }
@@ -116,6 +126,8 @@
   .scan-board .carriers svg { display: none; }
   .scan-board .carriers span { max-width: 87px; }
   .scan-board .count b { font-size: 16px; }
+  .scan-board .filling .carriers button { padding-inline: 7px; font-size: 14px; }
+  .scan-board .filling .add-unit { font-size: 12px; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .scan-board button { transition: transform .14s, background-color .18s; }
@@ -144,6 +156,8 @@
       .carriers svg { display:none; }
       .mode { grid-area:mode; }
       .method { grid-area:method; }
+      .pick-actions { grid-area:method; }
+      .pick-actions button { font-size: 12px; padding: 0 4px; }
       .scan-feedback {grid-area:result;font-size:13px; padding:6px; gap:4px}
       .scan-feedback small {font-size:12px}
       .keyboard, .resume, app-carton-camera {grid-area:input;}

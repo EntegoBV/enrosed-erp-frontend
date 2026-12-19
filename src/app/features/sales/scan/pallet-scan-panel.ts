@@ -6,14 +6,16 @@ import { AuthImage } from '../../../core/api/auth-image';
 import { messageOf } from '../../../core/api/errors';
 import { saveBlob } from '../../../core/api/download';
 import { Sheet } from '../../../shared/ui';
+import type { Customer, SalesOrderView } from '../../../core/api/models';
+import { PickToolSheet } from './pick-tool-sheet';
 import { CartonCamera } from './carton-camera';
-import { activeUnit, canAddUnit, cartonSight, checklist, matchCarton, nextPieces, totals, undoPieces, type ScanInput, type ScanLine, type ScanState } from './pallet-scan-model';
+import { activeUnit, canAddUnit, cartonSight, checklist, countedPieces, gtin, matchCarton, nextPieces, totals, undoPieces, type PickStart, type PickTool, type ScanInput, type ScanLine, type ScanState } from './pallet-scan-model';
 
 type Note = { text: string; error: boolean; target?: number };
 
 @Component({
   selector: 'app-pallet-scan-panel',
-  imports: [Sheet, AuthImage, CartonCamera],
+  imports: [Sheet, AuthImage, CartonCamera, PickToolSheet],
   templateUrl: './pallet-scan-panel.html',
   styleUrl: './pallet-scan-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,6 +23,13 @@ type Note = { text: string; error: boolean; target?: number };
 export class PalletScanPanel implements OnInit {
   readonly orderId = input.required<number>();
   readonly customer = input<string | null>();
+  readonly pick = input<PickStart | null>(null);
+  readonly customers = input<readonly Customer[]>([]);
+  readonly orders = input<readonly SalesOrderView[]>([]);
+  readonly tool = signal<PickTool | null>(null);
+  readonly countedPieces = countedPieces;
+  readonly openOrder = output<number>();
+  readonly linked = output<void>();
   readonly closed = output<string>();
   private readonly api = inject(SalesApi);
   private readonly auth = inject(Auth);
@@ -30,7 +39,7 @@ export class PalletScanPanel implements OnInit {
   private readonly shelf = viewChild<ElementRef<HTMLElement>>('shelf');
   private readonly sight = cartonSight(code => {
     const state = this.state(), unit = this.current();
-    return !!state && !!unit && 'line' in matchCarton(state, unit, code);
+    return !!state && !!unit && (state.session ? !!gtin(code) : 'line' in matchCarton(state, unit, code));
   });
   readonly state = signal<ScanState | null>(null);
   readonly number = signal(1);
@@ -59,7 +68,7 @@ export class PalletScanPanel implements OnInit {
   readonly camera = signal(true);
   readonly paused = signal(false);
   readonly background = signal(document.hidden);
-  readonly cameraOn = computed(() => this.camera() && !this.paused() && !this.background() && !this.retry());
+  readonly cameraOn = computed(() => this.camera() && !this.paused() && !this.background() && !this.retry() && !this.tool());
   readonly openOnly = signal(false);
   readonly note = signal<Note | null>(null);
   readonly problem = signal('');
@@ -69,7 +78,7 @@ export class PalletScanPanel implements OnInit {
   readonly adjust = signal<ScanLine | null>(null);
   readonly prompt = signal<{ input: ScanInput; line?: ScanLine } | null>(null);
   readonly retry = signal<ScanInput | null>(null);
-  readonly locked = computed(() => this.sending() || this.downloading() || !!this.retry() || !!this.prompt() || !!this.adjust());
+  readonly locked = computed(() => this.sending() || this.downloading() || !!this.retry() || !!this.prompt() || !!this.adjust() || !!this.tool());
   readonly totals = totals;
   readonly pieces = nextPieces;
   readonly queued = signal(0);
@@ -103,9 +112,11 @@ export class PalletScanPanel implements OnInit {
     const read = ++this.read, id = this.orderId();
     if (!quiet) this.problem.set('');
     try {
-      const current = await this.api.palletScan(id);
+      const pick = this.pick();
+      const current = pick ? await this.api.pickSession(pick.id, pick.create && !this.state()
+        ? { action: 'START', requestId: pick.id, base: 0 } : undefined) : await this.api.palletScan(id);
       if (read !== this.read || this.destroy.destroyed || this.orderId() !== id || this.locked()) return;
-      if (!current?.units?.length || current.orderId !== id) throw new Error();
+      if (!current?.units?.length || current.orderId !== id || current.session?.id !== pick?.id) throw new Error();
       const before = this.state();
       if (before?.planId !== current.planId || before.round !== current.round || before.free !== current.free ||
           !current.units.some(unit => unit.position === this.number())) {
@@ -197,6 +208,12 @@ export class PalletScanPanel implements OnInit {
       this.queued.set(this.queue.length);
       return;
     }
+    if (state.session) {
+      const valid = gtin(raw);
+      if (valid) this.prepare('SCAN', undefined, valid);
+      else this.warn('Ongeldige omdooscode. Scan opnieuw.');
+      return;
+    }
     const match = matchCarton(state, unit, raw);
     if ('issue' in match) { this.warn(match.issue, match.target); return; }
     this.prepare('SCAN', match.line, match.code);
@@ -208,6 +225,7 @@ export class PalletScanPanel implements OnInit {
   }
 
   describe(line: ScanLine): string {
+    if (this.pick()) return line.sku + ' · ' + line.scanned + ' hier';
     return line.sku + ' · ' + line.scanned + (this.state()?.free
       ? ' hier, nog ' + (line.expected - line.scanned) : ' van ' + line.expected);
   }
@@ -240,8 +258,10 @@ export class PalletScanPanel implements OnInit {
     const pieces = line && (action === 'UNDO' ? undoPieces(state, this.number(), line.productId) : nextPieces(line));
     const input: ScanInput = {
       requestId: crypto.randomUUID(), action, planId: state.planId, round: state.round, free: state.free,
-      position: line ? this.number() : 0, productId: line?.productId ?? 0, base: line?.lastId ?? state.revision, code,
-      confirmedPieces: line && pieces !== undefined && (action === 'UNDO' || pieces < line.perCarton) ? pieces : undefined,
+      position: line || action === 'SCAN' ? this.number() : 0, productId: line?.productId ?? 0,
+      base: state.session ? state.revision : line?.lastId ?? state.revision, code,
+      confirmedPieces: line && state.session && action === 'MANUAL' ? line.perCarton
+        : line && pieces !== undefined && (action === 'UNDO' || pieces < line.perCarton) ? pieces : undefined,
     };
     if ((action === 'SCAN' && !input.confirmedPieces) || action === 'NEW' ||
         (!state.scanned && (action === 'FREE' || action === 'PLAN'))) void this.send(input);
@@ -257,33 +277,40 @@ export class PalletScanPanel implements OnInit {
     const state = this.state();
     if (!state || this.locked() || this.lastLine() !== line || !line.scanned) return;
     void this.send({ requestId: crypto.randomUUID(), action: 'UNDO', planId: state.planId, round: state.round,
-      free: state.free, position: this.number(), productId: line.productId, base: line.lastId, confirmedPieces: this.last()?.pieces });
+      free: state.free, position: this.number(), productId: line.productId,
+      base: state.session ? state.revision : line.lastId, confirmedPieces: this.last()?.pieces });
   }
 
   async send(input: ScanInput): Promise<void> {
     const before = this.state();
     if (!before || this.sending() || before.blocked || before.planId !== input.planId || before.round !== input.round) return;
     const retry = !!this.retry();
+    this.tool.set(null);
     this.prompt.set(null);
     this.retry.set(null);
     this.sending.set(true);
-    this.changing.set(!input.productId);
+    this.changing.set(!input.productId && input.action !== 'SCAN');
     ++this.read;
     const id = this.orderId();
     try {
-      const result = await this.api.pickCarton(id, input);
+      const pick = this.pick();
+      const result = pick ? await this.api.pickSession(pick.id, input) : await this.api.pickCarton(id, input);
       if (this.destroy.destroyed || this.orderId() !== id) return;
-      if (!result?.units?.length || result.orderId !== id) throw new Error();
+      if (!result?.units?.length || result.orderId !== id || result.session?.id !== pick?.id) throw new Error();
       this.state.set(result);
-      if (!input.productId) {
+      if (input.action === 'ORDER' && result.session?.orderId) this.linked.emit();
+      if (!input.productId && input.action !== 'SCAN') {
         this.number.set(input.action === 'RESTART' ? 1 : input.action === 'NEW'
           ? result.units.length : Math.min(this.number(), result.units.length));
         this.openOnly.set(false);
       }
-      if (input.action !== 'SCAN' || result.scanned === result.total || this.current()?.lines.every(l => l.scanned === l.expected)) this.reveal();
+      if (input.action !== 'SCAN' || (!pick && (result.scanned === result.total || this.current()?.lines.every(l => l.scanned === l.expected)))) this.reveal();
       this.remember();
-      const line = this.current()?.lines.find(l => l.productId === input.productId);
+      const product = pick && input.action === 'SCAN' ? result.last?.productId : input.productId;
+      const line = this.current()?.lines.find(l => l.productId === product);
       const text = retry ? 'Telling bijgewerkt'
+        : input.action === 'ORDER' ? 'Gekoppeld aan ' + result.session?.orderNumber
+        : input.action === 'NAME' ? 'Naam bewaard'
         : input.action === 'NEW' ? this.current()?.label + ' gestart'
         : input.action === 'FREE' ? 'Zelf vullen · alle artikelen van de order'
         : input.action === 'PLAN' ? 'Je volgt de pakbon weer'

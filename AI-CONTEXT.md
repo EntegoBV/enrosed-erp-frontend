@@ -8585,3 +8585,12 @@ pallets or load any remaining order carton onto the selected pallet. A change of
 order. In free mode `activeUnit` combines physical placements with the order-wide remainder, part-filled
 boxes and revision. Hier geladen filters to the selected pallet. A completed order offers the packing slip
 for this exact scan revision. Downloading it leaves the original pallet arrangement intact.
+
+### Los scannen and Scansessies
+
+The sales list offers a standalone counter and a saved session list. A client UUID identifies the first
+start and every accepted action on `/api/sales-orders/pick-sessions/{id}` is saved immediately. The same
+camera and panel handle both workflows. Standalone totals have no target. Order koppelen explicitly
+creates a new concept for a customer or fills a selected empty concept, then provides a link to the
+confirmed order. The order number and original tally remain in Gekoppeld. Counting alone does not
+invalidate the shared ERP lists or photos. The ORDER command refreshes them as an ordinary sales write.

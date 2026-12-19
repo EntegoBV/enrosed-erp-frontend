@@ -1,4 +1,4 @@
-<app-sheet [title]="state()?.trolley ? 'Kar scannen' : 'Pallet scannen'" variant="ios" [wide]="true" [span]="true" (closed)="close()">
+<app-sheet [title]="pick() ? 'Los scannen' : state()?.trolley ? 'Kar scannen' : 'Pallet scannen'" variant="ios" [wide]="true" [span]="true" (closed)="close()">
   <section body class="scan-board" aria-label="Order klaarmaken">
     @if (problem()) {
       <div class="problem" role="alert">
@@ -8,16 +8,26 @@
     } @else if (state(); as data) {
       @if (current(); as unit) {
         @let done = totals(unit);
-        @let ready = data.scanned === data.total && !data.changed;
+        @let ready = !data.session && data.total > 0 && data.scanned === data.total && !data.changed;
         <div class="capture">
           <div class="order-summary">
-            <div><h3>{{ customer() || 'Order klaarmaken' }}</h3><span>{{ data.number }}</span></div>
-            <div class="total" [class.done]="ready">
-              <strong>Order {{ data.scanned }}/{{ data.total }}</strong>
-              <progress [value]="data.scanned" [max]="data.total" aria-label="Voortgang order"></progress>
-            </div>
+            @if (data.session; as info) {
+              <button type="button" class="pick-name" [disabled]="!!data.blocked || locked()" aria-label="Naam wijzigen" (click)="tool.set('name')">
+                <b>{{ info.title }} @if (!data.blocked) { <span aria-hidden="true">✎</span> }</b>
+                <small>{{ retry() ? 'Nog niet bevestigd' : sending() ? 'Opslaan…' : info.customer || (info.archived ? 'Archief' : info.revision ? 'Automatisch bewaard' : 'Zonder order') }}</small>
+              </button>
+              <div class="total pick-total" aria-live="polite">
+                <strong>{{ info.scanned }} {{ info.scanned === 1 ? 'doos' : 'dozen' }}</strong><small>{{ info.pieces }} stuks</small>
+              </div>
+            } @else {
+              <div><h3>{{ customer() || 'Order klaarmaken' }}</h3><span>{{ data.number }}</span></div>
+              <div class="total" [class.done]="ready">
+                <strong>Order {{ data.scanned }}/{{ data.total }}</strong>
+                <progress [value]="data.scanned" [max]="data.total" aria-label="Voortgang order"></progress>
+              </div>
+            }
           </div>
-          @if (!data.blocked && !data.changed && !ready) {
+          @if (!data.blocked && !data.changed && !ready && !data.session) {
             @if (data.planAvailable) {
               <div class="mode method">
                 <div role="group" aria-label="Laadwijze">
@@ -51,7 +61,14 @@
               </button>
             }
           </div>
-          @if (data.blocked) {
+          @if (data.session?.orderNumber; as linked) {
+            <div class="complete" role="status">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7 12 4 4 6-8"/></svg>
+              <h3>Order gekoppeld</h3>
+              <strong>{{ linked }}</strong>
+              <span>De telling staat op de conceptofferte.</span>
+            </div>
+          } @else if (data.blocked) {
             <p class="blocked">{{ data.blocked }} Je kunt de telling bekijken.</p>
           } @else if (data.changed) {
             <div class="blocked">
@@ -59,7 +76,7 @@
               <p>Vorige telling · {{ data.previousScanned }} {{ data.previousScanned === 1 ? 'doos' : 'dozen' }}. Controleer de indeling voor je verdergaat.</p>
               <button class="scan-button" type="button" [disabled]="locked()" (click)="prepare('RESTART')">Nieuw plan controleren</button>
             </div>
-          } @else if (ready || done.ready) {
+          } @else if (ready || (done.ready && !data.session)) {
             <div class="complete">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7 12 4 4 6-8"/></svg>
               <h3>{{ ready ? 'Order compleet' : unit.label + ' klaar' }}</h3>
@@ -101,7 +118,7 @@
               <button type="button" class="resume" (click)="paused.set(false)">Scannen hervatten</button>
             }
           }
-          @if (!data.changed || retry()) {
+          @if ((!data.blocked && !data.changed) || retry()) {
             @let item = lastLine();
             <div class="scan-feedback" aria-live="polite" aria-atomic="true"
                  [class.scan-confirmed]="!note()?.error && !!item && !sending()" [class.scan-refused]="note()?.error && !sending()">
@@ -111,7 +128,7 @@
                 } @else {
                   <strong>{{ note()?.text || (item ? describe(item) : ready ? unit.label + ' · ' + done.scanned + ' geladen' : 'Scan één omdoos per keer') }}</strong>
                   @if (!note()?.error && item) {
-                    <small>{{ last()?.action === 'MANUAL' ? 'Handmatig' : last()?.action === 'UNDO' ? 'Correctie' : 'Gescand' }} · {{ last()?.by }} · {{ clock() }}</small>
+                    <small>{{ last()?.action === 'MANUAL' ? 'Handmatig' : last()?.action === 'UNDO' ? 'Correctie' : last()?.action === 'PICK' ? 'Uit scansessie' : 'Gescand' }} · {{ last()?.by }} · {{ clock() }}</small>
                   }
                 }
               </div>
@@ -127,16 +144,31 @@
               }
             </div>
           }
+          @if (data.session; as info) {
+            <div class="pick-actions">
+              @if (info.orderId; as linked) {
+                <button class="scan-button" type="button" (click)="openOrder.emit(linked)">Open {{ info.orderNumber }}</button>
+              } @else if (!info.archived) {
+                <button class="scan-button quiet" type="button" [disabled]="locked()" (click)="tool.set('article')">Artikelcode</button>
+                <button class="scan-button" type="button" [disabled]="locked() || !data.scanned" (click)="tool.set('order')">Order koppelen</button>
+              }
+            </div>
+          }
         </div>
         <div class="contents">
           <header>
-            <h3>{{ data.free ? done.scanned + ' hier · nog ' + (data.total - data.scanned) :
+            <h3>{{ data.session ? done.scanned + ' hier · ' + countedPieces(unit) + ' stuks' :
+              data.free ? done.scanned + ' hier · nog ' + (data.total - data.scanned) :
               done.ready ? done.scanned + ' geladen' : 'Nog ' + (done.expected - done.scanned) + ' te laden' }}</h3>
-            @if (!ready && !done.ready) {
+            @if (data.session) {
+              <button type="button" [disabled]="locked()" (click)="tool.set('overview')">Alle pallets</button>
+            } @else if (!ready && !done.ready) {
               <button type="button" [attr.aria-pressed]="openOnly()" (click)="openOnly.set(!openOnly())">{{ openOnly() ? 'Alles tonen' : data.free ? 'Hier geladen' : 'Alleen open' }}</button>
             }
           </header>
-          @if (data.free && !ready) {
+          @if (data.session && !done.scanned) {
+            <p class="hint">Scan een omdoos om te beginnen. Elke bevestigde doos wordt bewaard.</p>
+          } @else if (data.free && !ready && !data.session) {
             <p class="hint">‘Nog’ geldt voor de hele order. Controleer zelf hoogte en gewicht.</p>
           }
           @if (data.free && !done.scanned && (openOnly() || ready)) { <p class="hint">Hier staat nog geen doos.</p> }
@@ -159,7 +191,7 @@
                   @if (left && pieces(line) < line.perCarton) { <small class="attention">{{ pieces(line) }} van {{ line.perCarton }} stuks</small> }
                   @if (left && !line.outer) { <small class="attention">Geen omdooscode</small> }
                 </div>
-                <div class="count"><b>{{ line.scanned }}{{ data.free ? ' hier' : '/' + line.expected }}</b><small>{{ left ? 'Nog ' + left : 'Klaar' }}</small></div>
+                <div class="count"><b>{{ line.scanned }}{{ data.free ? ' hier' : '/' + line.expected }}</b><small>{{ data.session ? line.scanned * line.perCarton + ' stuks' : left ? 'Nog ' + left : 'Klaar' }}</small></div>
                 @if (!data.blocked && !data.changed) {
                   <button class="adjust" type="button" [disabled]="locked()" [attr.aria-label]="'Doos aanpassen · ' + line.sku" (click)="adjust.set(line)">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.2M12 12h.2M18 12h.2" stroke-width="3.6"/></svg>
@@ -182,7 +214,7 @@
       <h3>{{ line.name }}</h3>
       <span>{{ current()?.label }} · {{ describe(line) }}</span>
       @if (line.outer) { <small>Omdoos {{ line.outer }}</small> }
-      @if (line.scanned < line.expected) {
+      @if (pick() || line.scanned < line.expected) {
         <button type="button" class="scan-button" (click)="adjust.set(null); prepare('MANUAL', line)">Handmatig toevoegen</button>
       }
       @if (line.scanned > 0) {
@@ -194,7 +226,7 @@
 @if (prompt(); as confirm) {
   <app-sheet [title]="confirm.input.action === 'FREE' ? 'Zelf verder vullen?' : confirm.input.action === 'PLAN' ? 'Terug naar het plan?' :
                     confirm.input.action === 'RESTART' ? 'Opnieuw tellen?' : confirm.input.action === 'UNDO' ? 'Doos terugnemen?' :
-                    confirm.input.confirmedPieces ? 'Gedeeltelijke omdoos' : 'Handmatig toevoegen?'" variant="ios" (closed)="cancel()">
+                    !pick() && confirm.input.confirmedPieces ? 'Gedeeltelijke omdoos' : 'Handmatig toevoegen?'" variant="ios" (closed)="cancel()">
     <div body class="scan-adjust">
       @if (confirm.line; as line) {
         <h3>{{ line.name }}</h3>
@@ -206,8 +238,14 @@
       } @else { <p>Controleer de pallets opnieuw. Eerdere scans blijven in het logboek en tellen niet mee bij het nieuwe plan.</p> }
       <button class="scan-button" type="button" (click)="send(confirm.input)">{{ confirm.input.action === 'FREE' ? 'Zelf vullen' : confirm.input.action === 'PLAN' ? 'Volgens plan' :
         confirm.input.action === 'RESTART' ? 'Opnieuw tellen' : confirm.input.action === 'UNDO' ? 'Terugnemen' :
-        confirm.input.confirmedPieces ? confirm.input.confirmedPieces + ' stuks gecontroleerd' : 'Eén doos toevoegen' }}</button>
+        !pick() && confirm.input.confirmedPieces ? confirm.input.confirmedPieces + ' stuks gecontroleerd' : 'Eén doos toevoegen' }}</button>
       <button class="scan-button quiet" type="button" data-initial-focus (click)="cancel()">Annuleer</button>
     </div>
   </app-sheet>
+}
+@if (tool(); as active) {
+  @if (state(); as data) {
+    <app-pick-tool-sheet [mode]="active" [data]="data" [position]="number()" [customers]="customers()" [orders]="orders()"
+                         (cancelled)="tool.set(null)" (confirmed)="send($event)" />
+  }
 }

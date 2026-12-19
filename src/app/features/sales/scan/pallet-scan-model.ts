@@ -15,7 +15,37 @@ export interface ScanLine {
 }
 
 export interface ScanUnit { position: number; label: string; type: string | null; lines: ScanLine[] }
+export interface PickInfo {
+  id: string;
+  title: string;
+  by: string;
+  at: string;
+  revision: number;
+  scanned: number;
+  pieces: number;
+  positions: number;
+  archived: boolean;
+  orderId: number | null;
+  orderNumber: string | null;
+  customerId: number | null;
+  customer: string | null;
+}
+export interface PickStart { id: string; create: boolean }
+export type PickTool = 'name' | 'article' | 'order' | 'overview';
+export interface PickCommand {
+  requestId: string;
+  action: 'START' | 'SCAN' | 'MANUAL' | 'UNDO' | 'NEW' | 'NAME' | 'ORDER' | 'ARCHIVE' | 'RESTORE';
+  base: number;
+  position?: number;
+  productId?: number;
+  code?: string;
+  confirmedPieces?: number;
+  title?: string;
+  customerId?: number;
+  targetOrderId?: number;
+}
 export interface ScanState {
+  session?: PickInfo;
   orderId: number;
   number: string;
   trolley: boolean;
@@ -37,7 +67,10 @@ export interface ScanState {
 
 export interface ScanInput {
   requestId: string;
-  action: 'SCAN' | 'MANUAL' | 'UNDO' | 'RESTART' | 'FREE' | 'PLAN' | 'NEW';
+  action: 'SCAN' | 'MANUAL' | 'UNDO' | 'RESTART' | 'FREE' | 'PLAN' | 'NEW' | 'NAME' | 'ORDER';
+  title?: string;
+  customerId?: number;
+  targetOrderId?: number;
   free: boolean;
   planId: string;
   round: number;
@@ -67,7 +100,7 @@ export function totals(unit: ScanUnit): { scanned: number; expected: number; rea
  * remaining quantities, partial cartons and revision for the selected pallet's controls. */
 export function activeUnit(state: ScanState, position: number): ScanUnit | undefined {
   const unit = state.units.find(u => u.position === position);
-  if (!unit || !state.free) return unit;
+  if (!unit || !state.free || state.session) return unit;
   const here = new Map(unit.lines.map(line => [line.productId, line.scanned]));
   const lines = state.orderLines.map(line => {
     const scanned = here.get(line.productId) ?? 0;
@@ -78,7 +111,7 @@ export function activeUnit(state: ScanState, position: number): ScanUnit | undef
 
 export function canAddUnit(state: ScanState): boolean {
   const last = state.units.at(-1);
-  return state.free && !state.changed && !state.blocked && state.scanned < state.total &&
+  return state.free && !state.changed && !state.blocked && (!!state.session || state.scanned < state.total) &&
     state.units.length < 300 && !!last && totals(last).scanned > 0;
 }
 
@@ -87,6 +120,19 @@ export function checklist(unit: ScanUnit, free: boolean, filtered: boolean): Sca
   const pending = unit.lines.filter(line => line.scanned < line.expected);
   if (filtered) return free ? unit.lines.filter(line => line.scanned > 0) : pending;
   return pending.concat(unit.lines.filter(line => line.scanned === line.expected));
+}
+
+export function countedPieces(unit: ScanUnit): number {
+  return unit.lines.reduce((sum, line) => sum + line.perCarton * line.scanned, 0);
+}
+
+export function pickedArticles(units: ScanUnit[]): ScanLine[] {
+  const rows = new Map<number, ScanLine>();
+  for (const unit of units) for (const item of unit.lines) {
+    const scanned = (rows.get(item.productId)?.scanned ?? 0) + item.scanned;
+    rows.set(item.productId, { ...item, expected: scanned, scanned });
+  }
+  return [...rows.values()].sort((a,b) => a.sku.localeCompare(b.sku, 'nl-BE', {numeric: true}));
 }
 
 /** Undo uses the actual contents on this pallet. The displayed partials in free mode are order-wide. */
@@ -123,20 +169,21 @@ export function matchCarton(state: ScanState, unit: ScanUnit, raw: string): Matc
 
 /** Repeated frames do not count as another carton. A fresh presentation must have a clear gap. */
 export function cartonSight(accepts: (code: string) => boolean = code => !!gtin(code)) {
-  let held: string | null = null, rejected: string | null = null, clearedAt = 0, frames = 0, last = 0;
+  const held = new Set<string>();
+  let rejected: string | null = null, clearedAt = 0, frames = 0, last = 0;
   return (raw: string | null, now: number): string | null => {
     if (raw === null) {
       if (!frames) clearedAt = now;
-      if (++frames >= 3 && now - clearedAt >= 420 && now - last >= 850) held = rejected = null;
+      if (++frames >= 3 && now - clearedAt >= 420 && now - last >= 850) { held.clear(); rejected = null; }
       return null;
     }
     frames = 0;
     const code = gtin(raw) ?? raw;
-    if (code === held || code === rejected) return null;
+    if (held.has(code) || code === rejected) return null;
     // Keep the accepted carton latched if a second label briefly crosses the finder.
     if (!accepts(code)) { rejected = code; return code; }
     rejected = null;
-    held = code;
+    held.add(code);
     last = now;
     return code;
   };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeUnit, canAddUnit, cartonSight, checklist, gtin, matchCarton, nextPieces, totals, undoPieces } from '../src/app/features/sales/scan/pallet-scan-model.ts';
+import { activeUnit, canAddUnit, cartonSight, checklist, countedPieces, gtin, matchCarton, nextPieces, pickedArticles, totals, undoPieces } from '../src/app/features/sales/scan/pallet-scan-model.ts';
 import { createCartonReader } from '../src/app/features/sales/scan/carton-reader.ts';
 
 const rose = { productId:1, outer:'2000000000015', inner:'2000000000053', article:'2000000000060',
@@ -104,6 +104,29 @@ test('A correction shows the contents of the actual carton being taken back', ()
   assert.equal(undoPieces(load,1,2),3);
   assert.equal(undoPieces(load,2,2),12);
   assert.equal(undoPieces(load,2,1),undefined);
+});
+
+test('A standalone session has no target and preserves its actual contents and piece count', () => {
+  const first = { ...a, lines:[{ ...rose, scanned:2, expected:2 }] };
+  const empty = { ...b, lines:[] };
+  const loose = { free:true, session:{id:'session'}, total:0, scanned:2, orderLines:[], units:[first] };
+  assert.equal(activeUnit(loose,1),first);
+  assert.equal(countedPieces(first),24);
+  assert.equal(canAddUnit(loose),true);
+  assert.equal(canAddUnit({...loose,units:[first,empty]}),false);
+  assert.equal(canAddUnit({...loose,blocked:'Gekoppeld'}),false);
+  assert.equal(countedPieces(empty),0);
+  assert.equal(pickedArticles([first,empty,first])[0].scanned,4);
+  assert.equal(first.lines[0].scanned,2);
+});
+
+test('An unknown but valid second code cannot re-arm a visible carton before the next presentation', () => {
+  const see=cartonSight();
+  assert.equal(see(rose.outer,20),rose.outer);
+  assert.equal(see(rose.inner,250),rose.inner);
+  assert.equal(see(rose.outer,1200),null);
+  for(const time of [1300,1500,1800])see(null,time);
+  assert.equal(see(rose.outer,1900),rose.outer);
 });
 
 function frame(bits) {

@@ -25,9 +25,16 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       ? request.clone({ setHeaders: { Authorization: header } })
       : request;
 
+  // A carton updates only the dedicated scanner. Creating or filling a draft from a pick
+  // session is a normal sales mutation and must invalidate the shared lists.
+  const scanOnly = request.method === 'POST' && (
+    /\/api\/sales-orders\/\d+\/pallet-scan$/.test(request.url) ||
+    (/\/api\/sales-orders\/pick-sessions\/[\da-f-]{36}$/i.test(request.url)
+      && (request.body as { action?: string } | null)?.action !== 'ORDER')
+  );
   // A committed staff change can affect several lists and totals. Never
   // reattach an earlier view after it, including in another browser tab.
-  const mutation = isOurApi && !isPortal && !!header && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+  const mutation = isOurApi && !isPortal && !!header && !scanOnly && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
     // The research POST only fills a private cache, it never changes the open request or any list.
     && !request.url.startsWith(API_BASE + '/api/company-research/')
     && !/\/api\/customers\/\d+\/insight\/advice(?:\?|$)/.test(request.url)

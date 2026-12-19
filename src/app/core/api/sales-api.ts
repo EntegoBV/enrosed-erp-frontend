@@ -1,4 +1,4 @@
-import type { ScanInput, ScanState } from '../../features/sales/scan/pallet-scan-model';
+import type { PickCommand, PickInfo, ScanInput, ScanLine, ScanState } from '../../features/sales/scan/pallet-scan-model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -462,6 +462,19 @@ export class SalesApi {
 
   palletScan(id: number): Promise<ScanState> {
     return firstValueFrom(this.http.get<ScanState>(api('/api/sales-orders/' + id + '/pallet-scan')));
+  }
+
+  pickSessions(): Promise<PickInfo[]> {
+    return firstValueFrom(this.http.get<PickInfo[]>(api('/api/sales-orders/pick-sessions')));
+  }
+
+  pickSession(id: string, command?: PickCommand | ScanInput): Promise<ScanState> {
+    const url = api('/api/sales-orders/pick-sessions/' + encodeURIComponent(id));
+    return firstValueFrom(command ? this.http.post<ScanState>(url, command) : this.http.get<ScanState>(url));
+  }
+
+  pickArticle(sku: string): Promise<ScanLine> {
+    return firstValueFrom(this.http.get<ScanLine>(api('/api/sales-orders/pick-sessions/article'), { params: { sku } }));
   }
 
   pickCarton(id: number, input: ScanInput): Promise<ScanState> {

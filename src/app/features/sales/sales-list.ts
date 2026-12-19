@@ -1,3 +1,4 @@
+import { PickLauncher } from './scan/pick-launcher';
 import { HostBridge } from '../../core/platform/host-bridge';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
@@ -115,7 +116,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
 @Component({
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QuickAdd, CustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
+  imports: [PickLauncher, QuickAdd, CustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
             OrderRegisterTools, OrderRegisterPreview, SalesListPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
     <app-sales-list-styles />
@@ -190,6 +191,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
 
         <ng-container *ngTemplateOutlet="registerTools" />
         </div>
+        @if (docTab() === 'OFFERTE') { <app-pick-launcher [customers]="customers()" [orders]="all()" (linked)="load()" /> }
         <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
         @if (ready() && loadError(); as error) {
           <div class="wk-banner wk-banner--danger wk-banner--inset" role="alert">
@@ -350,6 +352,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             @if (sheetFilterCount(); as active) { <span class="sl-filter__badge" aria-hidden="true">{{ active }}</span> }
           </button>
         </div>
+        @if (docTab() === 'OFFERTE') { <app-pick-launcher [customers]="customers()" [orders]="all()" (linked)="load()" /> }
         <!-- The tab's quick filters as at most two chips; no row when none applies. -->
         @if (phoneChips().length) {
           <div class="ios-chips sl-ichips" role="group" aria-label="Snelfilters">
