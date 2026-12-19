@@ -31,6 +31,7 @@ export interface LoginRequestLaterSubmission {
 
 export interface LoginRequest {
   id: number;
+  researchHint?: { label: string; attention: boolean } | null;
   reference: string;
   status: LoginRequestStatus;
   source: LoginRequestSource;

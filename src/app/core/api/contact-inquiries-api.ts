@@ -6,6 +6,7 @@ import { api } from './api.config';
 export type ContactInquiryStatus = 'NEW' | 'READ' | 'REPLIED' | 'ARCHIVED' | 'SPAM';
 export interface ContactInquiry {
   id: number;
+  researchHint?: { label: string; attention: boolean } | null;
   reference: string;
   status: ContactInquiryStatus;
   language: string;

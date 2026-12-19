@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { linkShareSupported, shareLink } from '../../core/api/share';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { euroText, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
@@ -142,7 +143,7 @@ function layoutKey(order: SalesOrder): string {
   selector: 'app-sales-editor',
   host: { '[class.sales-wide]': 'landscapeEditor()', '[class.sales-closed-quote]': 'closedQuote()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions, Icon],
   template: `
@@ -442,6 +443,10 @@ function layoutKey(order: SalesOrder): string {
           </div>
         }
 
+        @if ((websiteRequest(data.order) || (isWebOrder() && data.order.status === 'CONCEPT')) && !customerChanged()) {
+          <app-company-research kind="SALE" [requestId]="data.order.id" [compact]="true"
+            [identity]="data.order.customerId + '|' + orderCustomer()?.company + '|' + orderCustomer()?.countryCode + '|' + orderCustomer()?.vatNumber" />
+        }
         @if (websiteRequest(data.order)) {
           <section class="website-review card" aria-labelledby="website-review-title">
             <header class="website-review__head">
@@ -4352,7 +4357,7 @@ export class SalesEditor {
     try { return JSON.parse(this.savedOrder()) as SalesOrder; } catch { return null; }
   });
   /** The draft has another customer than the saved document: a save pins its customer prices again (contract decision 2). */
-  private readonly customerChanged = computed(() => {
+  protected readonly customerChanged = computed(() => {
     const order = this.view()?.order;
     const saved = this.savedDocument();
     return !!order && !!saved && order.customerId !== saved.customerId;

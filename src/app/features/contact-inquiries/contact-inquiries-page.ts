@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -18,7 +19,7 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
 @Component({
   selector: 'app-contact-inquiries-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PageHeader, DateTimeNlPipe, Sheet],
+  imports: [CompanyResearchCard, FormsModule, PageHeader, DateTimeNlPipe, Sheet],
   template: `
     <app-page-header title="Contactaanvragen" subtitle="Berichten via het contactformulier van de website" />
     <div class="content contact-content">
@@ -44,6 +45,9 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
               <span>{{ row.contactName }} · {{ row.email }}</span>
               <small>{{ topicLabel(row.topic) }} · {{ row.reference }} · {{ row.createdAt | dateTimeNl }}</small>
               <span class="contact-row__message">{{ row.message }}</span>
+              @if (row.researchHint; as hint) {
+                <small class="research-hint" [class.attention]="hint.attention">{{ hint.label }}</small>
+              }
             </span>
             <span class="badge" [class.badge--gold]="row.status === 'NEW'">{{ statusLabel(row.status) }}</span>
             <span aria-hidden="true">›</span>
@@ -84,6 +88,9 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
               <dt>Taal</dt><dd>{{ row.language }}</dd>
             </dl>
             <div class="contact-message"><h3>Bericht</h3><p>{{ row.message }}</p></div>
+            @if (row.status !== 'SPAM') {
+              <app-company-research kind="CONTACT" [requestId]="row.id" [identity]="row.status" />
+            }
             <div class="contact-status-actions" aria-label="Status wijzigen">
               <b>Markeren als</b>
               <div>@for (status of statuses; track status.value) {
@@ -116,6 +123,8 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
     .contact-row__copy { display: grid; min-width: 0; flex: 1; gap: 5px; }
     .contact-row__copy > span, .contact-row__copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
     .contact-row__copy .contact-row__message { color: var(--ink-2); }
+    .contact-row__copy .research-hint { color: var(--blue); font-weight: 630; }
+    .contact-row__copy .research-hint.attention { color: var(--warn); }
     .contact-notice { padding: 18px; color: var(--muted); font-size: 14px; }
     .contact-detail__head { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
     .contact-detail__head h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }

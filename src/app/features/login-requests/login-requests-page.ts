@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -44,7 +45,7 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
 @Component({
   selector: 'app-login-requests-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PageHeader, Segmented, Skeleton, Sheet, DateNlPipe, DateTimeNlPipe],
+  imports: [CompanyResearchCard, FormsModule, RouterLink, PageHeader, Segmented, Skeleton, Sheet, DateNlPipe, DateTimeNlPipe],
   template: `
     <app-page-header title="Login-aanvragen" [subtitle]="subtitle()" />
 
@@ -97,9 +98,12 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
                   <div class="list-item__meta list-item__meta--wrap lr-meta">
                     @for (part of factParts(row); track $index) { <span>{{ part }}</span> }
                   </div>
-                  @if (row.hasExistingLogin && row.source !== 'NEW_LINK' || row.previouslyRejected
+                  @if (row.researchHint || row.hasExistingLogin && row.source !== 'NEW_LINK' || row.previouslyRejected
                     || applicants(row).length || marker(row)) {
                     <div class="lr-badges">
+                      @if (row.researchHint; as hint) {
+                        <span class="badge" [class.badge--warn]="hint.attention" [class.badge--blue]="!hint.attention">{{ hint.label }}</span>
+                      }
                       @if (row.hasExistingLogin && row.source !== 'NEW_LINK') { <span class="badge badge--blue">heeft al een login</span> }
                       @if (row.previouslyRejected) { <span class="badge badge--neutral">eerder afgewezen</span> }
                       @if (applicants(row).length) { <span class="badge badge--gold">andere gegevens</span> }
@@ -152,6 +156,9 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
       <app-sheet [wide]="true" [title]="sheetTitle()" (closed)="close()">
         <div body>
           @if (detail(); as d) {
+            @if (d.request.source !== 'NEW_LINK') {
+              <app-company-research kind="LOGIN" [requestId]="d.request.id" />
+            }
             <div class="section-title">Aanvrager</div>
             <dl class="lr-facts">
               <dt>Bedrijf</dt><dd>{{ d.request.companyName }}</dd>

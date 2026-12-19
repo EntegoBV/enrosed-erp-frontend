@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { linkShareSupported, shareLink } from '../../core/api/share';
 import { shownDifference } from '../../shared/money';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
@@ -107,7 +108,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
 @Component({
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
+  imports: [CompanyResearchCard, SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
             DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, HybridActions, Icon],
   template: `
     @if (view(); as data) {
@@ -496,6 +497,10 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
           <div class="web-order-banner">
             <p role="status"><span aria-hidden="true">↗ </span>Websiteaanvraag · <b>{{ websitePricesSeen(data).text }}</b></p>
           </div>
+        }
+        @if (websiteRequest(data.order) || (isWebOrder() && data.order.status === 'CONCEPT')) {
+          <app-company-research kind="SALE" [requestId]="data.order.id" [compact]="true"
+            [identity]="data.order.customerId + '|' + customer()?.company + '|' + customer()?.countryCode + '|' + customer()?.vatNumber" />
         }
         <!-- The customer record lacks the address an invoice needs: said where staff work on the document, with the
              delivery address of the order as the one-step fix. Renders nothing (and takes no room) otherwise. -->

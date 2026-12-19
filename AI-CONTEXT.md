@@ -8508,3 +8508,21 @@ is in the header. Internal notices and an explicit empty tag list suppress all l
 The list and the open chat return the archive response's `undoToken` even for an empty list of states.
 The delayed read is bound to the same action. Terugzetten is a separate manual action. A notification
 keeps its own subject and archive state when the detail for its address returns the people row.
+
+## Staff company checks (2026-12-19)
+
+Login-aanvragen and Contactaanvragen show the optional researchHint on each
+open row. The same CompanyResearchCard is expanded in request details and
+collapsed in a draft website sale (desk, detail and editor). It reads the saved
+buyer and stays out of an unsaved buyer switch. Password resets and spam do
+not trigger a lookup. The server selects the original application, never the
+later submissions or a customer selected for approval.
+
+POST /api/company-research/{LOGIN|CONTACT|SALE}/{id} reuses the work prepared
+on receipt. The optional refresh=true is an explicit new check. GET polls the
+same staff-only URL while the report is being prepared. This POST changes no
+business records, so auth.interceptor does not invalidate workspace tabs or
+directory reads for it. No report is saved on the device or sent to the
+customer. A website source must be opened with no referrer. The VIES flag is
+only for intra-EU validation. Nothing here changes VAT treatment, approval,
+quotes, stock, prices, mail or contacts.

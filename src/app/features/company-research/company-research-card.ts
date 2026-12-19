@@ -1,0 +1,300 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { Auth } from '../../core/api/auth';
+import { CompanyResearchApi, ResearchKind, ResearchView, VatState } from '../../core/api/company-research-api';
+import { DateNlPipe, DateTimeNlPipe } from '../../shared/pipes';
+
+const VAT: Record<VatState, string> = {
+  PENDING: 'Btw controleren…', VALID: 'Btw geldig in VIES', INVALID: 'Niet bevestigd in VIES',
+  UNAVAILABLE: 'VIES niet bereikbaar', FORMAT: 'Controleer btw-nummer', UNSUPPORTED: 'Land buiten VIES',
+  MISSING: 'Geen btw-nummer',
+};
+
+@Component({
+  selector: 'app-company-research',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DateTimeNlPipe, DateNlPipe],
+  template: `
+    @let result = view();
+    @let data = result?.report;
+    @if (result?.state !== 'SKIPPED' && result?.state !== 'OFF') {
+      <section class="research" aria-label="Bedrijfscheck" [class.compact]="compact()">
+        <button type="button" class="summary" (click)="expanded.set(!expanded())"
+                [attr.aria-expanded]="expanded()">
+          <span class="title">
+            <svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+              <path d="M4 20V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4M2 20h8M8 7h1m3 0h1m-5 4h1m-1 4h1"/>
+              <circle cx="16" cy="15" r="4.3"/><path d="m19.2 18.2 3 3"/>
+            </svg>
+            Bedrijfscheck
+          </span>
+          @if (data) {
+            <span class="state" [class.valid]="data.vat.status === 'VALID' && !data.warnings.length"
+                  [class.caution]="data.warnings.length || data.vat.status === 'FORMAT'">
+              {{ data.vat.nameMatch === 'DIFFERENT' ? 'Btw geldig · naam wijkt af' : vatLabels[data.vat.status] }}
+            </span>
+          }
+          @if (!expanded() && data?.warnings?.length) { <span class="attention">Controle nodig</span> }
+          @if (!expanded() && data?.founded) { <span class="brief">Sinds {{ data?.founded?.text }}</span> }
+          @if (!expanded() && data?.turnover; as turnover) {
+            <span class="brief">Omzet {{ turnover.year }} · {{ turnover.amount }}</span>
+          }
+          @if (busy() || problem()) {
+            <span class="progress" role="status">
+              @if (busy()) { <i aria-hidden="true"></i> }
+              {{ problem() ? 'Niet bijgewerkt' : data ? 'Onderzoek loopt…' : 'Gegevens ophalen…' }}
+            </span>
+          }
+          <svg class="chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none"
+               stroke="currentColor" stroke-width="1.8"><path d="m5 7 5 5 5-5"/></svg>
+        </button>
+        @if (expanded()) {
+          <div class="inside">
+            @if (problem()) {
+              <div class="note" role="status">{{ problem() }}
+                <button class="retry" type="button" (click)="start(false)">Opnieuw laden</button>
+              </div>
+            }
+            @if (data) {
+              @if (data.warnings.length) {
+                <div class="warnings">
+                  @for (warning of data.warnings; track warning) { <p>{{ warning }}</p> }
+                </div>
+              }
+              <div class="identity">
+                <div>
+                  <span class="label">{{ kind() === 'SALE' ? 'Klant op de order' : 'Op de aanvraag' }}</span>
+                  <strong>{{ data.company || 'Naam ontbreekt' }}</strong>
+                  @if (data.vat.number) { <span class="detail">{{ data.vat.number }}</span> }
+                </div>
+                @if (data.vat.number || data.registry?.name) {
+                  <div>
+                    <span class="label">Naam bij dit nummer</span>
+                    <strong>{{ data.vat.name || data.registry?.name || (busy() ? 'Bezig…' : 'Niet beschikbaar') }}</strong>
+                    @if (data.vat.nameMatch === 'MATCH') { <span class="match">Naam komt overeen</span> }
+                  </div>
+                }
+              </div>
+              <div class="figures">
+                <div>
+                  <span class="label">{{ data.registry?.startDate ? 'Startjaar register' : 'Oprichtingsjaar' }}</span>
+                  <strong [class.missing]="!data.founded">{{ data.founded?.text || unknown() }}</strong>
+                  @if (data.founded; as year) {
+                    <a [href]="year.url" rel="noopener noreferrer" target="_blank">{{ year.source }} ↗</a>
+                  }
+                </div>
+                <div>
+                  <span class="label">Jaaromzet @if (data.turnover) { · {{ data.turnover.year }} }</span>
+                  <strong [class.missing]="!data.turnover">{{ data.turnover?.amount || unknown() }}</strong>
+                  @if (data.turnover; as revenue) {
+                    <a [href]="revenue.url" rel="noopener noreferrer" target="_blank">{{ revenue.source }} ↗</a>
+                  }
+                </div>
+              </div>
+              @if (data.activity; as activity) {
+                <div class="activity">
+                  <div class="ai-head"><b>AI</b> Activiteit</div>
+                  <p>{{ activity.text }}</p>
+                  <a [href]="activity.url" rel="noopener noreferrer" target="_blank">{{ activity.source }} ↗</a>
+                </div>
+              } @else if (data.aiState !== 'PENDING') {
+                <p class="hint">{{ aiHint(data.aiState) }}</p>
+              }
+              @if (data.registry?.state === 'FOUND' || data.vat.checkedAt) {
+                <details class="evidence">
+                  <summary>Bronnen en registratie</summary>
+                  @if (data.vat.address) { <p class="detail">{{ data.vat.address }}</p> }
+                  @if (data.registry; as registry) {
+                    @if (registry.state === 'FOUND') {
+                      <div class="registry">
+                        <div class="label">Registratie
+                          @if (registry.situation) { · {{ registry.situation === 'ACTIVE' ? 'Actief' : 'Niet actief' }} }
+                          @if (registry.startDate) { · {{ registry.startDate | dateNl }} }
+                        </div>
+                        @if (registry.name && registry.name !== data.vat.name) { <b>{{ registry.name }}</b> }
+                        @if (registry.activity) { <p>{{ registry.activity }}</p> }
+                        @if (!registry.startDate) { <a [href]="registry.url" target="_blank" rel="noopener noreferrer">{{ registry.source }} ↗</a> }
+                        @if (registry.activity?.includes('NACE-BEL')) {
+                          <span class="credit">Codeomschrijving van <a href="https://statbel.fgov.be/nl/over-statbel/methodologie/classificaties/nace-bel-2025" target="_blank" rel="noopener noreferrer">Statbel</a>
+                          · <a href="https://statbel.fgov.be/nl/cc-40" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
+                        }
+                      </div>
+                    }
+                  }
+                  @if (data.vat.checkedAt) {
+                    <div class="reference"><a href="https://ec.europa.eu/taxation_customs/vies/?locale=nl" target="_blank" rel="noopener noreferrer">EU VIES ↗</a>
+                      · {{ data.vat.checkedAt | dateTimeNl }} · {{ data.vat.status === 'UNAVAILABLE' ? 'Poging' : 'EU-handel' }}
+                    </div>
+                  }
+                </details>
+              }
+            }
+            @if (result && (result.startedAt || result.state === 'LIMITED')) {
+              <div class="bottom">
+                <span>Intern @if (result.startedAt) { · {{ result.startedAt | dateTimeNl }} }</span>
+                @if (result.refreshAt && !busy()) {
+                  <button type="button" [disabled]="cooldown()" (click)="start(true)">
+                    {{ cooldown() ? 'Zojuist gecontroleerd' : 'Opnieuw controleren' }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
+  `,
+  styles: `
+    :host { display: block; min-width: 0; container-type: inline-size; }
+    @media print { :host { display: none !important; } }
+    .research { margin: 16px 0; border: 1px solid var(--line); border-radius: 17px; color: var(--ink);
+      overflow: hidden; background: var(--surface); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+    .compact { margin: 10px 0; }
+    .figures { padding-top: 12px; border-top: 1px solid var(--line); }
+    p { margin: 0; }
+    .summary, .bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    button { font: inherit; border: 0; cursor: pointer; background: none; color: var(--action); font-weight: 650; }
+    button:disabled { color: var(--muted); cursor: default; }
+    .summary { text-align: left; width: 100%; padding: 14px 17px; background: var(--surface-2); color: var(--ink); }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
+    .summary .title { display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 720; }
+    .title svg { color: var(--action); }
+    .chevron { margin-left: auto; flex: none; }
+    .summary[aria-expanded=true] .chevron { transform: rotate(180deg); }
+    .state, .ai-head b { border-radius: 8px; background: var(--surface); padding: 4px 8px; font-size: 12px; font-weight: 700; }
+    .valid { color: var(--ok); background: var(--ok-soft); }
+    .caution, .warnings { color: var(--warn); background: var(--warn-soft); }
+    .attention { font-size: 12px; color: var(--warn); }
+    .brief, .progress, .hint, .bottom, .reference, .detail, .note { font-size: 13px; font-weight: 450; color: var(--muted); }
+    .progress i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ai); margin-right: 4px; }
+    .inside { padding: 16px 18px 10px; display: grid; gap: 14px; }
+    .identity, .figures { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 14px; }
+    .identity > div, .figures > div { display: flex; flex-direction: column; align-items: start; gap: 3px; }
+    .label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .match { color: var(--ok); font-size: 12px; font-weight: 650; }
+    .activity, .warnings, .note { padding: 12px 14px; border-radius: 12px; }
+    .activity { background: color-mix(in srgb, var(--ai-soft) 64%, var(--surface)); }
+    .ai-head { display: flex; gap: 6px; align-items: center; color: var(--ai-ink); font-size: 13px; font-weight: 680; }
+    .ai-head b { padding: 2px 6px; font-size: 11px; background: var(--ai-ink); color: var(--surface); }
+    .activity p { margin: 6px 0; }
+    .activity a { color: var(--ai-ink); }
+    a { color: var(--action); text-underline-offset: 3px; text-decoration: underline; font-size: 13px; }
+    .warnings { display: grid; gap: 5px; font-size: 13px; font-weight: 560; }
+    .note { background: var(--surface-2); }
+    .figures strong { font-size: 18px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+    .figures .missing { font-size: 14px; letter-spacing: normal; font-weight: 530; }
+    .evidence { color: var(--ink-2); font-size: 13px; }
+    .evidence summary { min-height: 34px; cursor: pointer; font-weight: 620; line-height: 34px; }
+    .evidence[open] > * + * { margin-top: 6px; }
+    .registry { color: var(--ink-2); font-size: 13px; }
+    .registry p { margin-top: 2px; }
+    .credit { display: block; margin-top: 4px; }
+    .credit, .credit a { color: var(--muted); font-size: 12px; }
+    .bottom { border-top: 1px solid var(--line); justify-content: space-between; min-height: 40px; font-size: 12px; }
+    .bottom button, .retry { min-height: 40px; padding: 0; font-size: 13px; }
+    @container (max-width: 455px) {
+      .research { margin: 6px 0 14px; }
+      .inside { padding: 12px 13px 8px; gap: 10px; }
+      .figures { padding-top: 9px; }
+      .summary .title { font-size: 14px; }
+      .title svg { width: 16px; height: 16px; }
+      .summary .state { font-size: 12px; }
+      .activity { padding: 10px 12px; }
+      .summary { gap: 6px; padding: 12px 13px; }
+      .chevron { order: 1; }
+      .brief, .progress, .attention { order: 2; }
+      .figures { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 10px; }
+      .figures strong { font-size: 16px; }
+      .identity { gap: 10px; font-size: 13px; }
+      .bottom { gap: 2px 12px; padding-top: 7px; }
+    }
+    @container (max-width: 305px) { .figures, .identity { grid-template-columns: 1fr; } }
+  `
+})
+export class CompanyResearchCard {
+  readonly kind = input.required<ResearchKind>();
+  readonly requestId = input.required<number>();
+  readonly compact = input(false);
+  /** A changed buyer on the same saved order invalidates what we saw. */
+  readonly identity = input<string | number | null>(null);
+  readonly view = signal<ResearchView | null>(null);
+  readonly vatLabels = VAT;
+  readonly expanded = signal(true);
+  readonly busy = signal(false);
+  readonly problem = signal('');
+  readonly cooldown = signal(false);
+  readonly unknown = computed(() => this.busy() ? 'Bezig…' : 'Niet gevonden');
+  private readonly research = inject(CompanyResearchApi);
+  private readonly auth = inject(Auth);
+  private work = new Subscription();
+
+  constructor() {
+    effect(cleanup => {
+      const session = this.auth.workspaceSession();
+      const id = this.requestId();
+      this.kind();
+      this.identity();
+      this.expanded.set(!this.compact());
+      this.view.set(null);
+      this.problem.set('');
+      if (session && id > 0) untracked(() => this.start(false));
+      cleanup(() => this.work.unsubscribe());
+    });
+  }
+
+  start(refresh: boolean) {
+    this.work.unsubscribe();
+    const scope = this.work = new Subscription();
+    this.busy.set(true);
+    this.problem.set('');
+    const started = Date.now();
+    const load = (mode: 'open' | 'poll' | 'refresh') => {
+      const request = this.research.check(this.kind(), this.requestId(), mode);
+      scope.add(request.subscribe({
+        next: result => {
+          this.view.set(result);
+          if (result.state === 'RUNNING' && Date.now() - started < 180000) {
+            const delay = Date.now() - started < 10000 ? 1500 : 3500;
+            const timer = setTimeout(() => load('poll'), delay);
+            scope.add(() => clearTimeout(timer));
+            return;
+          }
+          this.busy.set(false);
+          this.problem.set(this.explain(result.state));
+          const wait = result.refreshAt ? Date.parse(result.refreshAt) - Date.now() : 0;
+          this.cooldown.set(wait > 0);
+          if (wait > 0) {
+            const timer = setTimeout(() => this.cooldown.set(false), wait + 100);
+            scope.add(() => clearTimeout(timer));
+          }
+        },
+        error: () => {
+          this.busy.set(false);
+          this.problem.set('De bedrijfscheck kon niet laden. De aanvraag blijft beschikbaar.');
+        },
+      }));
+    };
+    load(refresh ? 'refresh' : 'open');
+  }
+
+  aiHint(state: string) {
+    switch (state) {
+      case 'OFF': return 'AI-onderzoek staat uit.';
+      case 'UNAVAILABLE': return 'AI-onderzoek is tijdelijk niet beschikbaar.';
+      case 'SKIPPED': return 'Te weinig eenduidige bedrijfsgegevens voor een AI-beschrijving.';
+      default: return 'Geen duidelijke bron gevonden voor een AI-beschrijving.';
+    }
+  }
+
+  private explain(state: string): string {
+    switch (state) {
+      case 'RUNNING': return 'Het onderzoek duurt langer dan verwacht.';
+      case 'LIMITED': return 'De limiet voor bedrijfschecks is bereikt. Probeer het later opnieuw.';
+      case 'BUSY': return 'Alle controles zijn bezet. Probeer het zo opnieuw.';
+      case 'NONE': return 'De gegevens van de aanvraag zijn veranderd.';
+      case 'FAILED': return 'Het onderzoek is onderbroken.';
+      default: return '';
+    }
+  }
+}

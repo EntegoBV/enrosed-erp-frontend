@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { IncomingPill } from '../../shared/incoming-pill';
 import { SalesLineRestoreSheet } from './sales-line-restore-sheet';
 import { SalesSplitSheet } from './sales-split-sheet';
@@ -90,7 +91,7 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
@@ -415,6 +416,10 @@ interface JourneyStep {
             <span><strong>Klant wacht op de nieuwe versie</strong> · voorstel overgenomen, nog niet verstuurd</span>
             <button class="linklike" type="button" [disabled]="dirty()" (click)="openSend()">Versturen ›</button>
           </div>
+        }
+        @if ((websiteRequest(data.order) || (isWebOrder() && data.order.status === 'CONCEPT')) && !customerChanged()) {
+          <app-company-research kind="SALE" [requestId]="data.order.id" [compact]="true"
+            [identity]="data.order.customerId + '|' + orderCustomer()?.company + '|' + orderCustomer()?.countryCode + '|' + orderCustomer()?.vatNumber" />
         }
         @if (saveError()) {
           <div class="alert alert--warn desk-alert" role="alert" data-save-alert>
