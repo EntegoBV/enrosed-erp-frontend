@@ -8552,3 +8552,17 @@ on both outbox and direct chat requests describes only the outgoing words. An un
 can supply it even for a short answer. Edited text is assessed again and uncertainty falls back to the
 server. A pending message hides the old mailbox signature until the signed mail arrives. See
 `tools/mail-signature.test.mjs`.
+
+## Inzicht in Klanten (2026-12-19)
+
+The visible customer inspector and edit sheet share CustomerInsightStore per
+signed-in staff session. Each dossier starts its own lightweight read at mount.
+Opening the section never waits for the full sales list or the AI. A visible
+saved result stays during a background financial refresh. The capped memory
+cache is session-scoped, no customer insight is written to browser storage.
+Vernieuwen reads current figures. AI-advies maken / Nieuw AI-advies is an
+explicit request for a durable answer on the ERP. Eerdere adviezen shows each
+one with its original figures. A historical company check is an input to
+CompanyResearchCard in CUSTOMER mode and never starts another company lookup.
+See the backend's saved customer insight contract. This supersedes ordersOnce,
+the browser-side sales calculation and the one-off explain call on this card.

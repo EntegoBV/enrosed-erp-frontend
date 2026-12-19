@@ -15,7 +15,7 @@ const VAT: Record<VatState, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DateTimeNlPipe, DateNlPipe],
   template: `
-    @let result = view();
+    @let result = kind() === 'CUSTOMER' ? saved() : view();
     @let data = result?.report;
     @if (result?.state !== 'SKIPPED' && result?.state !== 'OFF') {
       <section class="research" aria-label="Bedrijfscheck" [class.compact]="compact()">
@@ -27,7 +27,7 @@ const VAT: Record<VatState, string> = {
               <path d="M4 20V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4M2 20h8M8 7h1m3 0h1m-5 4h1m-1 4h1"/>
               <circle cx="16" cy="15" r="4.3"/><path d="m19.2 18.2 3 3"/>
             </svg>
-            Bedrijfscheck
+            {{ kind() === 'CUSTOMER' ? 'Bewaarde bedrijfscheck' : 'Bedrijfscheck' }}
           </span>
           @if (data) {
             <span class="state" [class.valid]="data.vat.status === 'VALID' && !data.warnings.length"
@@ -36,6 +36,7 @@ const VAT: Record<VatState, string> = {
             </span>
           }
           @if (!expanded() && data?.warnings?.length) { <span class="attention">Controle nodig</span> }
+          @if (kind() === 'CUSTOMER' && result?.startedAt) { <span class="brief">{{ result?.startedAt | dateTimeNl }}</span> }
           @if (!expanded() && data?.founded) { <span class="brief">Sinds {{ data?.founded?.text }}</span> }
           @if (!expanded() && data?.turnover; as turnover) {
             <span class="brief">Omzet {{ turnover.year }} · {{ turnover.amount }}</span>
@@ -64,7 +65,7 @@ const VAT: Record<VatState, string> = {
               }
               <div class="identity">
                 <div>
-                  <span class="label">{{ kind() === 'SALE' ? 'Klant op de order' : 'Op de aanvraag' }}</span>
+                  <span class="label">{{ kind() === 'SALE' ? 'Klant op de order' : kind() === 'CUSTOMER' ? 'Bij opgeslagen klant' : 'Op de aanvraag' }}</span>
                   <strong>{{ data.company || 'Naam ontbreekt' }}</strong>
                   @if (data.vat.number) { <span class="detail">{{ data.vat.number }}</span> }
                 </div>
@@ -213,7 +214,8 @@ const VAT: Record<VatState, string> = {
   `
 })
 export class CompanyResearchCard {
-  readonly kind = input.required<ResearchKind>();
+  readonly kind = input.required<ResearchKind | 'CUSTOMER'>();
+  readonly saved = input<ResearchView | null>(null);
   readonly requestId = input.required<number>();
   readonly compact = input(false);
   /** A changed buyer on the same saved order invalidates what we saw. */
@@ -233,24 +235,31 @@ export class CompanyResearchCard {
     effect(cleanup => {
       const session = this.auth.workspaceSession();
       const id = this.requestId();
-      this.kind();
+      const kind = this.kind();
       this.identity();
       this.expanded.set(!this.compact());
-      this.view.set(null);
       this.problem.set('');
+      if (kind === 'CUSTOMER') {
+        this.view.set(null);
+        this.busy.set(false);
+        return;
+      }
+      this.view.set(null);
       if (session && id > 0) untracked(() => this.start(false));
       cleanup(() => this.work.unsubscribe());
     });
   }
 
   start(refresh: boolean) {
+    const kind = this.kind();
+    if (kind === 'CUSTOMER') return;
     this.work.unsubscribe();
     const scope = this.work = new Subscription();
     this.busy.set(true);
     this.problem.set('');
     const started = Date.now();
     const load = (mode: 'open' | 'poll' | 'refresh') => {
-      const request = this.research.check(this.kind(), this.requestId(), mode);
+      const request = this.research.check(kind, this.requestId(), mode);
       scope.add(request.subscribe({
         next: result => {
           this.view.set(result);

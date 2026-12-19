@@ -1,228 +1,256 @@
-import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { ErpAiApi, type ErpExplainAnswer } from '../../core/api/erp-ai-api';
-import type { SalesOrderView } from '../../core/api/models';
-import { SalesApi } from '../../core/api/sales-api';
-import { messageOf } from '../../core/api/errors';
-import { ErpAiAvailability, erpAiMessage } from '../../shared/erp-ai-availability';
+import { NgTemplateOutlet } from '@angular/common';
+import { displayDay } from '../../shared/display-date';
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { Icon } from '../../shared/icon';
-import { EurPipe } from '../../shared/pipes';
-import { Skeleton } from '../../shared/skeleton';
-import { customerInsight, insightFacts, orderLate, type CustomerInsight } from './customer-insight-model';
+import { DateTimeNlPipe, EurPipe } from '../../shared/pipes';
+import { orderLate } from './customer-insight-model';
+import { CustomerInsightStore } from './customer-insight-store';
 
-/** The one sentence behind "Wat ziet de AI?" (SPEC4). */
-const CUSTOMER_SEES = 'De AI krijgt de cijfers hierboven van deze klant.';
-
-/**
- * GET /api/sales-orders brings every document; one answer serves the sheets opened within a minute (flipping through
- * Klanten), a failed one is asked again.
- */
-let ordersCache: { at: number; request: Promise<SalesOrderView[]> } | null = null;
-function ordersOnce(sales: SalesApi): Promise<SalesOrderView[]> {
-  if (ordersCache && Date.now() - ordersCache.at < 60_000) return ordersCache.request;
-  const request = sales.orders();
-  ordersCache = { at: Date.now(), request };
-  request.catch(() => { if (ordersCache?.request === request) ordersCache = null; });
-  return request;
-}
-
-const nl = (value: number): string => value.toLocaleString('nl-BE');
-
-/** "2 okt" or "2 okt 2025" in another year than today's. */
-function dayText(iso: string, today: string): string {
-  return displayDay(iso.slice(0, 10), 'nl-BE', iso.slice(0, 4) !== today.slice(0, 4));
-}
-
-function agoText(days: number): string {
-  if (days <= 0) return 'vandaag';
-  if (days === 1) return 'gisteren';
-  if (days < 14) return `${days} dagen geleden`;
-  if (days < 70) return `${Math.round(days / 7)} weken geleden`;
-  const months = Math.round(days / 30.44);
-  return months < 24 ? `${months} maanden geleden` : `${Math.round(days / 365)} jaar geleden`;
-}
-
-/**
- * Klant-inzicht in the customer sheet (AI in de ERP, 2026-12-11): the figures of customer-insight-model.ts and, on his
- * tap, "AI-advies": the explain endpoint (screen CUSTOMER) gets exactly those figures and answers two to four bullets
- * and one suggestion. Rendered only once the block is opened (its own chunk); nothing here changes anything.
- */
+/** Prefetch a single customer's snapshot when the sheet appears. Folding never destroys the state or its advice. */
 @Component({
   selector: 'app-customer-insight',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, EurPipe, Skeleton],
+  imports: [CompanyResearchCard, Icon, EurPipe, DateTimeNlPipe, NgTemplateOutlet],
   template: `
-    @if (loading()) {
-      <app-skeleton kind="lines" [rows]="4" />
-    } @else if (error()) {
-      <p class="ci-none">{{ error() }} <button class="linklike" type="button" (click)="reload()">Opnieuw proberen</button></p>
-    } @else if (insight(); as figures) {
-      @if (!figures.documents) {
-        <p class="ci-none">Nog geen offerte of factuur voor deze klant.</p>
-      } @else {
-        <dl class="ci-figs">
-          <div class="ci-fig"><dt>Laatste bestelling</dt>
-            <dd [class.ci-warn]="late()">@if (figures.lastOrder) { {{ day(figures.lastOrder) }} · {{ ago(figures.daysSinceLastOrder ?? 0) }} } @else { nog geen }</dd></div>
-          <div class="ci-fig"><dt>Bestelt</dt><dd>{{ rhythm() }}</dd></div>
-          <div class="ci-fig"><dt>Gefactureerd {{ figures.year }}</dt>
-            <dd><b>{{ figures.invoicedThisYear | eur }}</b> <small>excl. btw</small>
-              <small class="ci-sub">{{ figures.year - 1 }} tot {{ day(figures.yearAgo) }}: {{ figures.invoicedSamePeriodLastYear | eur }}</small></dd></div>
-          <div class="ci-fig"><dt>Open</dt>
-            <dd>{{ figures.openInclVat | eur }} <small>incl. btw</small>
-              @if (figures.overdueInclVat > 0) { <small class="ci-sub ci-warn">{{ figures.overdueInclVat | eur }} vervallen</small> }</dd></div>
-          <div class="ci-fig"><dt>Betaalt na</dt><dd>{{ figures.avgDaysToPay === null ? '—' : 'gem. ' + days(figures.avgDaysToPay) }}</dd></div>
-          @if (figures.openQuotes) {
-            <div class="ci-fig"><dt>Open offertes</dt><dd>{{ figures.openQuotes }} · {{ figures.openQuotesExclVat | eur }} <small>excl. btw</small></dd></div>
+    @let current = state();
+    @let view = current?.view();
+    @let figures = current?.figures();
+    @let last = current?.latest();
+    <button class="ci-toggle" type="button" [attr.aria-expanded]="expanded()" (click)="toggle()">
+      <b>Inzicht</b>
+      <small [class.has-advice]="!!last">
+        @if (current?.running()) { Advies wordt gemaakt… }
+        @else if (last) { <app-icon name="auto" [size]="13" /> Advies bewaard }
+        @else { Bestellingen en betalingen }
+      </small>
+      <app-icon name="chevron-down" [size]="15" />
+    </button>
+    @if (expanded() && current) {
+      <div class="ci-body">
+        @if (current.error()) {
+          <p class="notice" role="status">{{ current.error() }}
+            <button type="button" (click)="current.load(true)" [disabled]="current.reading()">Opnieuw laden</button>
+          </p>
+        }
+        @if (view && figures) {
+          <div class="stamp">
+            <span>{{ current.reading() && !current.running() ? 'Cijfers bijwerken…' : 'Bewaard' }} · {{ view.checkedAt | dateTimeNl }}</span>
+            <button type="button" (click)="current.load(true)" [disabled]="current.reading() || current.submitting()"
+                    title="Alleen de cijfers opnieuw berekenen">Vernieuwen</button>
+          </div>
+          @if (view.companyCheck; as check) {
+            @defer (on immediate) {
+              <app-company-research kind="CUSTOMER" [requestId]="customerId()" [compact]="true" [saved]="check" />
+            }
+          }
+          @if (!figures.documents) {
+            <p class="quiet">Nog geen offerte of factuur voor deze klant.</p>
+          } @else {
+            <div class="numbers">
+              <div>
+                <span>Gefactureerd {{ figures.year }}</span>
+                <strong>{{ figures.invoicedThisYear | eur }}</strong>
+                <small>Excl. btw · {{ figures.year - 1 }} tot {{ day(figures.yearAgo, figures.year - 1) }}</small>
+                <b>{{ figures.invoicedSamePeriodLastYear | eur }}</b>
+              </div>
+              <div>
+                <span>Openstaand</span>
+                <strong>{{ figures.openInclVat | eur }}</strong>
+                <small>Incl. btw</small>
+                @if (figures.overdueInclVat > 0) { <b class="warning">{{ figures.overdueInclVat | eur }} vervallen</b> }
+                @else if (figures.openInclVat > 0) { <b class="good">Niets vervallen</b> }
+              </div>
+            </div>
+            <dl>
+              <div><dt>Laatste bestelling</dt><dd [class.warning]="late()">
+                @if (figures.lastOrder) { {{ day(figures.lastOrder, figures.year) }} · {{ ago(figures.daysSinceLastOrder ?? 0) }} }
+                @else { Nog geen }
+              </dd></div>
+              <div><dt>Bestelritme</dt><dd>{{ rhythm() }}</dd></div>
+              <div><dt>Betaalt gemiddeld</dt><dd>{{ figures.avgDaysToPay === null ? 'Nog onbekend' : figures.avgDaysToPay === 0 ? 'Op de factuurdag' : 'Na ' + days(figures.avgDaysToPay) }}</dd></div>
+              @if (figures.openQuotes) {
+                <div><dt>Open offertes</dt><dd>{{ figures.openQuotes }} · {{ figures.openQuotesExclVat | eur }} excl. btw</dd></div>
+              }
+            </dl>
+          }
+
+          @if (last || view.aiAvailable && figures.documents || current.running() || current.failure()) {
+            <section class="advice" aria-label="AI-advies">
+              <div class="ai-title"><app-icon name="auto" [size]="16"/><b>AI-advies</b>
+                @if (last) { <small>{{ last.createdAt | dateTimeNl }}</small> }
+              </div>
+              @if (current.running()) {
+                <p class="quiet" role="status">Advies wordt gemaakt en automatisch bewaard. Je kunt deze fiche sluiten.</p>
+              } @else if (current.failure()) {
+                <p class="warning" role="status">{{ current.failure() }}</p>
+              }
+              @if (last) {
+                @if (!view.adviceCurrent) {
+                  <p class="notice">Dit advies hoort bij een eerdere stand. De cijfers of de periode zijn veranderd.</p>
+                }
+                <ng-container [ngTemplateOutlet]="adviceText" [ngTemplateOutletContext]="{ $implicit: last }" />
+              }
+              @if (view.aiAvailable && figures.documents && !current.running()) {
+                <button class="ask" type="button" (click)="current.ask()" [disabled]="current.reading() || !!current.error()">
+                  {{ current.failure() ? 'Opnieuw proberen' : last ? 'Nieuw AI-advies' : 'AI-advies maken' }}
+                </button>
+              }
+              @if (current.older().length) {
+                <details class="past">
+                  <summary>Eerdere adviezen</summary>
+                  @for (saved of current.older(); track saved.id) {
+                    <details class="entry">
+                      <summary>{{ saved.createdAt | dateTimeNl }}</summary>
+                      <ng-container [ngTemplateOutlet]="adviceText" [ngTemplateOutletContext]="{ $implicit: saved }" />
+                    </details>
+                  }
+                  @if (current.historyError()) { <p class="warning">{{ current.historyError() }}</p> }
+                  @if (current.historyMore()) {
+                    <button type="button" [disabled]="current.loadingHistory()" (click)="current.more()">Oudere adviezen laden</button>
+                  }
+                </details>
+              }
+              <details class="privacy"><summary>Wat ziet de AI?</summary>
+                <p>Alleen de cijfers en topproducten van deze klant, zonder klantnaam of contactgegevens. Advies blijft intern bewaard bij deze klant.</p>
+              </details>
+            </section>
+          }
+          @if (figures.top.length) {
+            <section class="products">
+              <b>Topproducten · 12 maanden</b>
+              @for (row of figures.top; track $index; let i = $index) {
+                <div class="product"><span>{{ i + 1 }}</span><span>{{ row.name }}</span><b>{{ row.revenueExclVat | eur }}</b></div>
+              }
+            </section>
+          }
+        } @else if (current.reading()) {
+          <p role="status" class="quiet">Klantcijfers ophalen…</p>
+        }
+      </div>
+    }
+    <ng-template #adviceText let-item>
+      <ul>
+        @for (bullet of item.answer.bullets; track $index) {
+          <li [class.positive]="bullet.tone === 'GOOD'" [class.caution]="bullet.tone === 'WARN'">{{ bullet.text }}</li>
+        }
+      </ul>
+      @if (item.answer.suggestion) { <p class="tip">{{ item.answer.suggestion }}</p> }
+      <details class="basis">
+        <summary>Cijfers bij dit advies</summary>
+        <dl>
+          <div><dt>Gefactureerd {{ item.basis.year }}</dt><dd>{{ item.basis.invoicedThisYear | eur }} excl. btw</dd></div>
+          <div><dt>{{ item.basis.year - 1 }} tot {{ day(item.basis.yearAgo, item.basis.year - 1) }}</dt><dd>{{ item.basis.invoicedSamePeriodLastYear | eur }} excl. btw</dd></div>
+          <div><dt>Open incl. btw</dt><dd>{{ item.basis.openInclVat | eur }}</dd></div>
+          <div><dt>Vervallen</dt><dd>{{ item.basis.overdueInclVat | eur }}</dd></div>
+          <div><dt>Open offertes</dt><dd>{{ item.basis.openQuotes }} · {{ item.basis.openQuotesExclVat | eur }} excl. btw</dd></div>
+          <div><dt>Bestellingen</dt><dd>{{ item.basis.ordersLast12Months }} in 12 maanden</dd></div>
+          <div><dt>Laatste bestelling</dt><dd>{{ item.basis.lastOrder ? day(item.basis.lastOrder, 0) : 'Nog geen' }}</dd></div>
+          <div><dt>Bestelritme</dt><dd>{{ item.basis.rhythmDays === null ? 'Onbekend' : 'Om de ' + days(item.basis.rhythmDays) }}</dd></div>
+          <div><dt>Betaalt gemiddeld</dt><dd>{{ item.basis.avgDaysToPay === null ? 'Onbekend' : item.basis.avgDaysToPay === 0 ? 'Op de factuurdag' : 'Na ' + days(item.basis.avgDaysToPay) }}</dd></div>
+          @for (product of item.basis.top; track $index) {
+            <div><dt>{{ product.name }}</dt><dd>{{ product.revenueExclVat | eur }} excl. btw</dd></div>
           }
         </dl>
-        @if (figures.top.length) {
-          <div class="ci-top">
-            <p class="ci-label">Top producten · 12 maanden</p>
-            @for (row of figures.top; track row.name; let index = $index) {
-              <div class="ci-top__row"><span class="ci-top__rank">{{ index + 1 }}</span><span class="ci-top__name">{{ row.name }}</span><b>{{ row.revenueExclVat | eur }}</b></div>
-            }
-          </div>
-        }
-
-        @if (advice(); as answer) {
-          <div class="ci-ai" role="status" aria-live="polite">
-            <p class="ci-ai__head"><app-icon name="auto" [size]="15" /><b>AI-advies</b></p>
-            <ul class="ci-ai__list">
-              @for (bullet of answer.bullets; track $index) {
-                <li [class.ci-tone--good]="bullet.tone === 'GOOD'" [class.ci-tone--warn]="bullet.tone === 'WARN'">{{ bullet.text }}</li>
-              }
-            </ul>
-            @if (answer.suggestion) { <p class="ci-ai__tip">{{ answer.suggestion }}</p> }
-            <details class="ci-about"><summary>Wat ziet de AI?</summary><p>{{ sees }}</p></details>
-          </div>
-        } @else if (asking()) {
-          <p class="ci-ai ci-ai--quiet" role="status"><app-icon name="auto" [size]="14" /><span>Even kijken…</span></p>
-        } @else if (adviceError(); as failure) {
-          <p class="ci-ai ci-ai--quiet" role="status"><span>{{ failure }}</span><button class="wk-link" type="button" (click)="ask()">Opnieuw</button></p>
-        } @else if (aiReady()) {
-          <button class="ci-ask" type="button" (click)="ask()"><app-icon name="auto" [size]="15" />AI-advies</button>
-        }
-      }
-    }
+      </details>
+    </ng-template>
   `,
   styles: `
-    :host { display: grid; gap: 10px; min-width: 0; }
-    .ci-none { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
-    .ci-figs { display: grid; margin: 0; border-top: 1px solid var(--rose-line); }
-    .ci-fig { display: grid; grid-template-columns: minmax(96px, 40%) minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 8px 0;
-      border-bottom: 1px solid var(--rose-line); }
-    .ci-fig dt { color: var(--ink-2); font-size: 12.5px; }
-    .ci-fig dd { margin: 0; min-width: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .ci-fig dd small { color: var(--ink-2); font-size: 12px; }
-    .ci-sub { display: block; margin-top: 1px; }
-    .ci-fig .ci-warn, .ci-fig dd.ci-warn { color: var(--warn); font-weight: 650; }
-    .ci-label { margin: 0 0 2px; color: var(--ink-2); font-size: 12.5px; }
-    .ci-top { display: grid; min-width: 0; }
-    .ci-top__row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 5px 0; font-size: 13px; }
-    .ci-top__rank { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-    .ci-top__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ci-top__row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .ci-ask { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
-      border: 1px solid color-mix(in srgb, var(--rose, #b5654f) 30%, transparent); background: var(--surface); color: var(--rose-dark, var(--rose));
-      font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
-    .ci-ask app-icon { color: var(--rose, currentColor); }
-    .ci-ai { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2);
-      background: var(--surface); border: 1px solid color-mix(in srgb, var(--rose, #b5654f) 22%, transparent); }
-    .ci-ai--quiet { display: flex; align-items: center; gap: 6px; background: transparent; border-style: dashed; color: var(--muted); }
-    .ci-ai--quiet span { flex: 1; min-width: 0; }
-    .ci-ai app-icon { flex: none; color: var(--rose, currentColor); }
-    .ci-ai__head { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink); font-size: 13px; }
-    .ci-ai__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-    .ci-ai__list li { position: relative; padding-left: 14px; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
-    .ci-ai__list li::before { content: ''; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); }
-    .ci-ai__list li.ci-tone--good::before { background: var(--ok); }
-    .ci-ai__list li.ci-tone--warn::before { background: var(--warn); }
-    .ci-ai__tip { margin: 2px 0 0; color: var(--ink); font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
-    .ci-about summary { width: max-content; color: var(--muted); font-size: 12px; cursor: pointer; }
-    .ci-about p { margin: 4px 0 0; color: var(--muted); }
+    :host { display:block; min-width:0; container-type:inline-size; color:var(--ink); font-size:13px; line-height:1.45; }
+    button, summary { cursor:pointer; font:inherit; font-weight:650; color:var(--action); }
+    button { border:0; background:transparent; min-height:36px; padding:0; }
+    button:disabled { opacity:.62; cursor:default; }
+    button:focus-visible, summary:focus-visible { outline:2px solid var(--action); outline-offset:2px; }
+    button.ci-toggle, .stamp, .ai-title { display:flex; align-items:center; gap:8px; }
+    button.ci-toggle { width:100%; min-height:36px; color:var(--ink); text-align:left; }
+    .ci-toggle small { flex:1; min-width:0; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:450; }
+    .ci-toggle .has-advice { display:flex; align-items:center; gap:4px; color:var(--ai-ink); font-weight:600; }
+    .ci-toggle > app-icon { flex:none; color:var(--muted); }
+    .ci-toggle[aria-expanded=true] > app-icon { transform:rotate(180deg); }
+    .ci-body { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+    p, ul, dl, dd { margin:0; }
+    .stamp { flex-wrap:wrap; justify-content:space-between; color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
+    .numbers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .numbers div { background:var(--surface); padding:12px; border-radius:12px; display:flex; flex-direction:column; gap:2px; }
+    .numbers span, .numbers small, .numbers b { font-size:12px; color:var(--ink-2); }
+    .numbers small { margin-top:3px; }
+    .numbers strong { font-size:clamp(16px,4cqw,20px); letter-spacing:-.02em; }
+    .numbers strong, .numbers b, dd, .product b { font-variant-numeric:tabular-nums; }
+    dl > div { display:grid; grid-template-columns:minmax(0,41%) minmax(0,1fr); gap:8px; padding:7px 0; border-top:1px solid var(--line); }
+    dt { color:var(--ink-2); }
+    dd { font-weight:560; text-align:right; }
+    .quiet, .privacy { color:var(--ink-2); font-size:12.5px; }
+    .notice { padding:8px 10px; border-radius:10px; color:var(--warn); background:var(--warn-soft); }
+    .warning, .numbers b.warning { color:var(--warn); }
+    .numbers b.good { color:var(--ok); }
+    .advice { display:grid; gap:8px; padding:13px; border:1px solid var(--ai-line); border-radius:13px; background:var(--surface); }
+    .ai-title { color:var(--ai-ink); flex-wrap:wrap; }
+    .ai-title small { font-size:12px; margin-left:auto; color:var(--muted); }
+    ul { padding-left:18px; display:grid; gap:5px; }
+    li::marker { color:var(--ai); }
+    li.caution::marker { color:var(--warn); }
+    li.positive::marker { color:var(--ok); }
+    .tip { font-weight:600; }
+    .ask { justify-self:start; background:var(--ai-soft); color:var(--ai-ink); border-radius:12px; padding:7px 13px; }
+    .basis, .entry { font-size:12px; }
+    summary { font-size:12px; padding:5px 0; }
+    .privacy summary, .basis summary { color:var(--muted); font-weight:550; }
+    .past { border-top:1px solid var(--line); padding-top:5px; }
+    .entry { margin:4px 0; padding:4px 10px; border-radius:10px; background:var(--surface-2); }
+    .entry .tip { margin:6px 0; }
+    .products { display:grid; gap:6px; padding-top:4px; }
+    .product { display:grid; grid-template-columns:15px minmax(0,1fr) auto; gap:5px; }
+    .product span:first-child { color:var(--muted); }
+    @container(max-width:350px){.numbers div{padding:9px}.numbers span,.numbers small,.numbers b{font-size:11.5px}.stamp{gap:4px}.advice{padding:10px}}
+    @container(max-width:278px){.numbers{grid-template-columns:1fr}dl > div{grid-template-columns:1fr;gap:1px}dd{text-align:left}}
+    @media print { :host { display:none !important; } }
   `,
 })
 export class CustomerInsightBlock {
   readonly customerId = input.required<number>();
-
-  private readonly sales = inject(SalesApi);
-  private readonly ai = inject(ErpAiApi);
-  private readonly availability = inject(ErpAiAvailability);
-
-  readonly sees = CUSTOMER_SEES;
-  readonly loading = signal(true);
-  readonly error = signal<string | null>(null);
-  readonly insight = signal<CustomerInsight | null>(null);
-  readonly advice = signal<ErpExplainAnswer | null>(null);
-  readonly asking = signal(false);
-  readonly adviceError = signal<string | null>(null);
-  readonly aiReady = computed(() => this.availability.available() === true);
-  /** Drops the answer of a load or an ask that another customer has overtaken. */
-  private version = 0;
-
-  readonly late = computed(() => { const figures = this.insight(); return !!figures && orderLate(figures); });
-  /** "elke ~6 weken · 5× in 12 maanden". */
+  private readonly store = inject(CustomerInsightStore);
+  readonly expanded = signal(false);
+  readonly state = computed(() => this.store.forCustomer(this.customerId()));
+  readonly late = computed(() => {
+    const value = this.state()?.figures();
+    return !!value && orderLate(value);
+  });
   readonly rhythm = computed(() => {
-    const figures = this.insight();
-    if (!figures) return '';
-    const count = figures.ordersLast12Months;
-    const times = `${count}× in 12 maanden`;
-    if (figures.rhythmDays === null) return count ? times : 'niet in de laatste 12 maanden';
-    const every = figures.rhythmDays < 14 ? `elke ~${this.days(figures.rhythmDays)}` : `elke ~${Math.round(figures.rhythmDays / 7)} weken`;
-    return `${every} · ${times}`;
+    const value = this.state()?.figures();
+    if (!value) return '';
+    const count = value.ordersLast12Months;
+    const times = count + '× in 12 maanden';
+    if (value.rhythmDays === null) return count ? times : 'Geen in de laatste 12 maanden';
+    const every = value.rhythmDays < 14 ? this.days(value.rhythmDays) : Math.round(value.rhythmDays / 7) + ' weken';
+    return 'Om de ' + every + ' · ' + times;
   });
 
-  readonly day = (iso: string): string => dayText(iso, this.insight()?.today ?? '');
-  readonly ago = agoText;
-  days(count: number): string { return `${nl(count)} ${count === 1 ? 'dag' : 'dagen'}`; }
-
   constructor() {
-    void this.availability.check();
-    effect(() => {
-      const customerId = this.customerId();
-      untracked(() => void this.load(customerId));
+    effect(cleanup => {
+      const current = this.state();
+      this.expanded.set(false);
+      if (current) {
+        const detach = untracked(() => current.attach());
+        cleanup(() => untracked(() => { detach(); this.store.trim(); }));
+      }
     });
   }
 
-  reload(): void {
-    ordersCache = null;
-    void this.load(this.customerId());
+  toggle() {
+    this.expanded.update(open => !open);
+    const current = this.state();
+    const at = current?.view()?.checkedAt;
+    if (this.expanded() && current && at && Date.now() - Date.parse(at) > 60000) void current.load();
   }
 
-  private async load(customerId: number): Promise<void> {
-    const version = ++this.version;
-    this.loading.set(true);
-    this.error.set(null);
-    this.advice.set(null);
-    this.adviceError.set(null);
-    try {
-      const orders = await ordersOnce(this.sales);
-      if (version !== this.version) return;
-      this.insight.set(customerInsight(orders, customerId));
-    } catch (failure: unknown) {
-      if (version !== this.version) return;
-      this.insight.set(null);
-      this.error.set(messageOf(failure, 'Niet geladen.'));
-    } finally {
-      if (version === this.version) this.loading.set(false);
-    }
-  }
-
-  async ask(): Promise<void> {
-    const figures = this.insight();
-    if (!figures || this.asking()) return;
-    const version = this.version;
-    this.asking.set(true);
-    this.adviceError.set(null);
-    try {
-      const answer = await this.ai.explain({
-        screen: 'CUSTOMER', title: 'Klant-inzicht', period: { from: figures.yearAgo, to: figures.today }, facts: insightFacts(figures),
-      });
-      if (version === this.version) this.advice.set(answer);
-    } catch (failure: unknown) {
-      if (version === this.version) this.adviceError.set(erpAiMessage(failure));
-    } finally {
-      this.asking.set(false);
-    }
+  day(iso: string, year: number) { return displayDay(iso.slice(0, 10), 'nl-BE', Number(iso.slice(0, 4)) !== year); }
+  days(count: number) { return count + (count === 1 ? ' dag' : ' dagen'); }
+  ago(days: number) {
+    if (days <= 0) return 'vandaag';
+    if (days === 1) return 'gisteren';
+    if (days < 14) return days + ' dagen geleden';
+    if (days < 70) return Math.round(days / 7) + ' weken geleden';
+    const months = Math.round(days / 30.44);
+    return months < 24 ? months + ' maanden geleden' : Math.round(days / 365) + ' jaar geleden';
   }
 }

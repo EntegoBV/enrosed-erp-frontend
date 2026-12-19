@@ -30,6 +30,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const mutation = isOurApi && !isPortal && !!header && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
     // The research POST only fills a private cache, it never changes the open request or any list.
     && !request.url.startsWith(API_BASE + '/api/company-research/')
+    && !/\/api\/customers\/\d+\/insight\/advice(?:\?|$)/.test(request.url)
     && !/\/(?:preview|calculate|validate|render|search)(?:\?|$)/.test(request.url);
   const tabs = mutation ? inject(WorkspaceTabs) : null;
   // Shared lists and photos forget at the start and at the end: a read that
