@@ -3,11 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { SalesApi } from '../../core/api/sales-api';
 import { countryName } from '../../core/api/geo';
 import { messageOf } from '../../core/api/errors';
-import { Carrier, CarrierLane, CarrierTier, CarrierZone, Country } from '../../core/api/models';
-import { Sheet } from '../../shared/ui';
+import { Carrier, CarrierCell, CarrierLane, CarrierTier, CarrierZone, Country } from '../../core/api/models';
+import { Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
-import { Ui } from '../../shared/ui';
 import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
+import { CarrierMarkupEditor, markupExample } from './carrier-markup';
+
+type LaneColumn = 'baseEur' | keyof CarrierCell;
 
 /**
  * Shipping organisations and their staffels.
@@ -20,12 +22,11 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
 @Component({
   selector: 'app-carrier-manager',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet, Skeleton, DateNlPipe, EurPipe, NumPipe],
+  imports: [FormsModule, Sheet, Skeleton, DateNlPipe, EurPipe, NumPipe, CarrierMarkupEditor],
   template: `
     <div class="carrier-page">
       <div class="carrier-page__head">
-        <p class="muted">Staffels per organisatie: zone per postcode, trap per pallet.
-          De offerte rekent er automatisch mee.</p>
+        <p class="muted">De postcode en het aantal pallets bepalen de staffelprijs. Stel per vervoerder de ENROSED-marge in.</p>
         <button class="btn btn--primary btn--sm" type="button" (click)="startNew()">+ Nieuw</button>
       </div>
 
@@ -49,6 +50,27 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
                 <b>{{ carrier.validUntil ? (carrier.validUntil | dateNl) : '—' }}</b></span>
               <span><small>Landen</small><b>{{ carrier.lanes.length }}</b></span>
             </div>
+            @if (carrier.markup; as markup) {
+              <button type="button" class="markup-link" (click)="markupCarrier.set(carrier)">
+                <span>
+                  <b>ENROSED-marge</b>
+                  @if (markup.enabled) {
+                    <small>{{ markup.bands.length }} {{ markup.bands.length === 1 ? 'schijf' : 'schijven' }} op de vervoerskost incl. toeslagen</small>
+                  } @else {
+                    <small>Uit · Stel percentages per schijf in</small>
+                  }
+                </span>
+                @if (markup.enabled) {
+                  <span class="markup-example">
+                    <small>Bij € 100</small><b>+ {{ example(100, markup.bands) | eur }}</b>
+                  </span>
+                  <span class="markup-example">
+                    <small>Bij € 200</small><b>+ {{ example(200, markup.bands) | eur }}</b>
+                  </span>
+                }
+                <span class="markup-action">{{ markup.enabled ? 'Marge wijzigen' : 'Marge instellen' }} <i aria-hidden="true">›</i></span>
+              </button>
+            }
             @if (carrier.lanes.length) {
               <div class="lane-chips">
                 @for (lane of carrier.lanes; track lane.countryCode) {
@@ -70,9 +92,9 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
                 <small>land + postcode + pallets → meteen het tarief</small>
                 <i class="quick-fold__chev" aria-hidden="true"></i>
               </summary>
-              <div class="quick-quote__form">
+              <div class="quick-quote__form" (input)="clearQuick()">
                 <label><span>Land</span>
-                  <select class="select" [ngModel]="quickCountry() || carrier.lanes[0]?.countryCode"
+                  <select class="select" [ngModel]="quickDestination(carrier)"
                           (ngModelChange)="quickCountry.set($event)">
                     @for (lane of sortedLanes(carrier); track lane.countryCode) {
                       <option [value]="lane.countryCode">{{ countryLabel(lane.countryCode) }}</option>
@@ -112,7 +134,11 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
                     @if (quote.surchargeFixedEur) {
                       <div><dt>Vaste toeslag</dt><dd>+ {{ quote.surchargeFixedEur | eur: 2 }}</dd></div>
                     }
-                    <div class="peek-result__total"><dt>Vracht per zending</dt><dd>{{ quote.totalEur | eur: 2 }}</dd></div>
+                    @if (quote.carrierCostEur != null) {
+                      <div><dt>Vervoerskost</dt><dd>{{ quote.carrierCostEur | eur }}</dd></div>
+                      <div class="markup-result"><dt>ENROSED-marge</dt><dd>+ {{ quote.markupEur | eur }}</dd></div>
+                    }
+                    <div class="peek-result__total"><dt>Vracht voor de klant</dt><dd>{{ quote.totalEur | eur }}</dd></div>
                   </dl>
                 } @else if (quickTried()) {
                   <p class="peek-nofit">Deze zending past niet in de staffel — te veel pallets of te zwaar
@@ -179,6 +205,14 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
             </label>
           </div>
 
+          @if (draft.id != null && draft.markup; as markup) {
+            <button type="button" class="markup-link" [disabled]="saving()" (click)="openMarkupForDraft(draft)">
+              <span><b>ENROSED-marge</b>
+                <small>{{ markup.enabled ? 'Actief' : 'Uit' }} · Afzonderlijk opgeslagen voor alle landen</small>
+              </span>
+              <span class="markup-action">{{ markup.enabled ? 'Marge wijzigen' : 'Marge instellen' }} <i aria-hidden="true">›</i></span>
+            </button>
+          }
           <div class="lanes-head">
             <h3>Landen</h3>
             <div class="lanes-add">
@@ -284,6 +318,10 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
       </app-sheet>
     }
 
+    @if (markupCarrier(); as carrier) {
+      <app-carrier-markup [carrier]="carrier" (saved)="markupSaved($event)" (closed)="markupCarrier.set(null)" />
+    }
+
     <!-- ============================ read-only lane peek from the card -->
     @if (laneView(); as peek) {
       <app-sheet [title]="peek.carrier.name + ' · ' + countryLabel(peek.lane.countryCode)"
@@ -291,12 +329,12 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
         <div body>
           <!-- One sentence tells the whole mechanic before any table. -->
           <p class="peek-explainer">
-            De <b>postcode</b> van de klant bepaalt de <b>zone</b> (kolom); het aantal
-            <b>pallets</b> en het <b>gewicht</b> bepalen de <b>trap</b> (rij). Waar rij en
-            kolom kruisen staat de prijs per zending
-            @if (peek.carrier.dieselSurchargePct) {
-              — daar komt nog {{ peek.carrier.dieselSurchargePct | num }}% dieseltoeslag bovenop
-            }.
+            De <b>postcode</b> bepaalt de <b>zone</b> (kolom). Het aantal
+            <b>pallets</b> en het <b>gewicht</b> bepalen de <b>trap</b> (rij).
+            In de staffel kun je de basisprijs en de klantprijs per zending bekijken.
+            @if (peek.carrier.markup?.enabled) {
+              De marge wordt berekend op de volledige vervoerskost, inclusief toeslagen.
+            }
             @if (peek.lane.surchargeNote) { <span class="muted">{{ peek.lane.surchargeNote }}</span> }
           </p>
 
@@ -306,7 +344,7 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
               <h4>Probeer een zending</h4>
               <p>Vul in en zie meteen welke zone en trap gelden.</p>
             </div>
-            <div class="peek-try__form">
+            <div class="peek-try__form" (input)="clearTest()">
               <label><span>Postcode</span>
                 <input class="input" [ngModel]="testPostcode()" placeholder="bv. 1082"
                        (ngModelChange)="testPostcode.set($event)" /></label>
@@ -340,7 +378,11 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
                 @if (quote.surchargeFixedEur) {
                   <div><dt>Vaste toeslag</dt><dd>+ {{ quote.surchargeFixedEur | eur: 2 }}</dd></div>
                 }
-                <div class="peek-result__total"><dt>Vracht</dt><dd>{{ quote.totalEur | eur: 2 }}</dd></div>
+                @if (quote.carrierCostEur != null) {
+                  <div><dt>Vervoerskost</dt><dd>{{ quote.carrierCostEur | eur }}</dd></div>
+                  <div class="markup-result"><dt>ENROSED-marge</dt><dd>+ {{ quote.markupEur | eur }}</dd></div>
+                }
+                <div class="peek-result__total"><dt>Vracht voor de klant</dt><dd>{{ quote.totalEur | eur }}</dd></div>
               </dl>
             } @else if (testTried()) {
               <p class="peek-nofit">Deze zending past niet in de staffel — te veel pallets of
@@ -365,27 +407,41 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
             </div>
           }
 
-          <h4 class="peek-title">Staffel
-            <small>prijs per zending, per trap en zone</small></h4>
-          <div class="tier-scroll">
-            <table class="tier-table tier-table--view">
-              <thead>
-                <tr><th class="tier-table__sticky">Trap</th>
-                  @for (zone of peek.lane.zones; track $index) { <th class="r">{{ zone.name }}</th> }
-                </tr>
-              </thead>
-              <tbody>
-                @for (tier of peek.lane.tiers; track $index) {
-                  <tr>
-                    <td class="tier-table__sticky">{{ tierLabel(tier) }}</td>
-                    @for (price of tier.prices; track $index) {
-                      <td class="num r">{{ price != null ? (price | eur: 0) : '—' }}</td>
-                    }
+          <h4 class="peek-title">Staffel <small>per zending, excl. btw</small></h4>
+          @if (peek.carrier.markup && peek.lane.id != null) {
+            <div class="price-choice" role="group" aria-label="Bedrag per zone">
+              @for (column of columns; track column.key) {
+                <button type="button" [attr.aria-pressed]="column.key === laneColumn()"
+                        (click)="showPrices(column.key)">{{ column.label }}</button>
+              }
+            </div>
+            <p class="price-hint">{{ priceHint() }}</p>
+          }
+          @if (laneColumn() !== 'baseEur' && !lanePrices()) {
+            @if (laneError()) { <p class="peek-nofit" role="alert">{{ laneError() }}</p> }
+            @else { <app-skeleton kind="table" [rows]="4" /> }
+          } @else {
+            <div class="tier-scroll">
+              <table class="tier-table tier-table--view">
+                <thead>
+                  <tr><th class="tier-table__sticky">Trap</th>
+                    @for (zone of peek.lane.zones; track $index) { <th class="r">{{ zone.name }}</th> }
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  @for (tier of peek.lane.tiers; track $index; let tierIndex = $index) {
+                    <tr>
+                      <td class="tier-table__sticky">{{ tierLabel(tier) }}</td>
+                      @for (base of tier.prices; track $index; let zoneIndex = $index) {
+                        @let price = cellPrice(base, tierIndex, zoneIndex);
+                        <td class="num r">{{ price != null ? (price | eur) : '—' }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
         </div>
         <div foot style="display:contents">
           <button class="btn btn--block" type="button" (click)="closeLane()">Sluiten</button>
@@ -408,6 +464,23 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
     .carrier-facts span { display:grid;gap:1px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2) }
     .carrier-facts small { color:var(--muted);font-size:8.5px;font-weight:760;letter-spacing:.06em;text-transform:uppercase }
     .carrier-facts b { font-size:12.5px }
+    .markup-link { display:flex;align-items:center;gap:18px;width:100%;margin-top:11px;padding:13px 15px;border:1px solid var(--rose-line);border-radius:13px;background:var(--rose-soft);color:var(--ink);font:inherit;text-align:left;cursor:pointer }
+    .markup-link:hover { border-color:var(--rose) }
+    .markup-link>span { display:grid;gap:3px }
+    .markup-link>span:first-child { flex:1 }
+    .markup-link b { font-size:13px;font-variant-numeric:tabular-nums }
+    .markup-link small { color:var(--muted);font-size:11.5px;line-height:1.35 }
+    .markup-example { text-align:right;white-space:nowrap }
+    .markup-link .markup-action { display:flex;align-items:center;gap:6px;color:var(--rose-dark);font-size:12px;font-weight:700;white-space:nowrap }
+    .markup-action i { font-size:20px;line-height:1;font-style:normal }
+    .markup-result,.markup-result dt { color:var(--rose-dark);font-weight:680 }
+    .carrier-card { container-type:inline-size }
+    @container (max-width: 580px) {
+      .markup-link { display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px }
+      .markup-link>span:first-child { grid-column:1/-1 }
+      .markup-link .markup-action { grid-column:1/-1;justify-content:space-between;border-top:1px solid var(--rose-line);padding-top:8px }
+      .markup-example { text-align:left }
+    }
     .lane-chips { display:flex;flex-wrap:wrap;gap:6px;margin-top:11px }
     .lane-chip { display:grid;gap:0;padding:6px 11px;border:1px solid var(--line);border-radius:11px;background:var(--surface);font:inherit;text-align:left;cursor:pointer }
     .lane-chip:hover { background:var(--surface-2) }
@@ -471,6 +544,15 @@ import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
     .peek-result__total dt { color:var(--ink) }
     .peek-nofit { margin:10px 0 0;color:var(--warn);font-size:11px }
     .peek-title { margin:14px 0 6px;font-size:12.5px }
+    .price-choice { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--surface-2) }
+    .price-choice button { background:none;border:0;border-radius:9px;min-height:36px;color:var(--muted);font:inherit;font-weight:650;font-size:12px;cursor:pointer }
+    .price-choice button[aria-pressed=true] { background:var(--surface);color:var(--rose-dark);box-shadow:0 1px 3px #0001 }
+    .price-hint { font-size:11.5px;line-height:1.45;color:var(--muted);margin:7px 0 }
+    .tier-scroll:has(.tier-table--view) { margin-inline:0 }
+    @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
+      .price-choice { grid-template-columns:1fr 1fr }
+      .tier-table--view td.tier-table__sticky { min-width:90px;max-width:124px;white-space:normal }
+    }
     .peek-title small { margin-left:6px;color:var(--muted);font-size:10px;font-weight:550 }
     .peek-zone { display:flex;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11.5px }
     .peek-zone b { flex:none;min-width:64px }
@@ -489,9 +571,22 @@ export class CarrierManager {
   readonly carriers = signal<Carrier[]>([]);
   readonly countries = signal<Country[]>([]);
   readonly editing = signal<Carrier | null>(null);
+  readonly markupCarrier = signal<Carrier | null>(null);
+  readonly example = markupExample;
   readonly saving = signal(false);
   readonly newLaneCountry = signal('');
   readonly laneView = signal<{ carrier: Carrier; lane: CarrierLane } | null>(null);
+  readonly columns: { key: LaneColumn; label: string; hint: string }[] = [
+    { key: 'baseEur', label: 'Basisprijs', hint: 'Staffelprijs zonder toeslagen of marge.' },
+    { key: 'carrierCostEur', label: 'Vervoerskost', hint: 'Basisprijs met diesel en landtoeslagen.' },
+    { key: 'markupEur', label: 'ENROSED-marge', hint: 'Onze opslag in euro op de volledige vervoerskost.' },
+    { key: 'totalEur', label: 'Klantprijs', hint: 'Vervoerskost met ENROSED-marge, exclusief eventuele handmatige toeslag en handling.' },
+  ];
+  readonly laneColumn = signal<LaneColumn>('baseEur');
+  readonly priceHint = computed(() => this.columns.find(c => c.key === this.laneColumn())?.hint);
+  readonly lanePrices = signal<(CarrierCell | null)[][] | null>(null);
+  readonly laneError = signal('');
+  private loadingPrices = false;
 
   /* --- the standalone quick tariff, and the tester inside the lane peek --- */
   readonly activeCarriers = computed(() =>
@@ -505,16 +600,43 @@ export class CarrierManager {
   readonly quickResult = signal<import('../../core/api/models').CarrierShipQuote | null>(null);
   readonly quickTried = signal(false);
   readonly quickBusy = signal(false);
+  private quickVersion = 0;
+
+  clearQuick(): void {
+    this.quickVersion++;
+    this.quickResult.set(null);
+    this.quickTried.set(false);
+    this.quickBusy.set(false);
+    this.quickCarrierId.set(null);
+  }
 
   sortedLanes(carrier: Carrier): CarrierLane[] {
     return carrier.lanes.slice().sort((a, b) =>
       this.countryLabel(a.countryCode).localeCompare(this.countryLabel(b.countryCode), 'nl'));
   }
 
+  quickDestination(carrier: Carrier): string {
+    return carrier.lanes.some(lane => lane.countryCode === this.quickCountry())
+      ? this.quickCountry() : this.sortedLanes(carrier)[0]?.countryCode ?? '';
+  }
+
+  openMarkupForDraft(draft: Carrier): void {
+    this.markupCarrier.set(this.carriers().find(c => c.id === draft.id) ?? null);
+  }
+
+  markupSaved(saved: Carrier): void {
+    this.carriers.update(list => list.map(c => c.id === saved.id ? saved : c));
+    if (this.editing()?.id === saved.id) this.patch({ markup: saved.markup });
+    this.markupCarrier.set(null);
+    if (this.quickCarrierId() === saved.id) void this.runQuickFor(saved);
+  }
+
   async runQuickFor(carrier: Carrier): Promise<void> {
-    if (this.quickBusy() || carrier.id == null) return;
-    const country = this.quickCountry() || this.sortedLanes(carrier)[0]?.countryCode;
+    if (carrier.id == null) return;
+    const country = this.quickDestination(carrier);
     if (!country) return;
+    this.clearQuick();
+    const version = this.quickVersion;
     this.quickCarrierId.set(carrier.id);
     this.quickBusy.set(true);
     try {
@@ -525,13 +647,14 @@ export class CarrierManager {
         palletType: this.quickType(),
         weightKg: this.quickWeight(),
       });
+      if (this.quickVersion !== version) return;
       this.quickResult.set(quote);
       this.quickTried.set(true);
-    } catch {
-      this.quickResult.set(null);
-      this.quickTried.set(true);
+    } catch (failure: unknown) {
+      if (this.quickVersion === version)
+        this.ui.toast(messageOf(failure, 'Vrachtprijs berekenen mislukt'), 'err');
     } finally {
-      this.quickBusy.set(false);
+      if (this.quickVersion === version) this.quickBusy.set(false);
     }
   }
 
@@ -543,16 +666,50 @@ export class CarrierManager {
   readonly testResult = signal<import('../../core/api/models').CarrierShipQuote | null>(null);
   readonly testTried = signal(false);
   readonly testBusy = signal(false);
+  private testVersion = 0;
+
+  clearTest(): void {
+    this.testVersion++;
+    this.testBusy.set(false);
+    this.testResult.set(null);
+    this.testTried.set(false);
+  }
 
   closeLane(): void {
     this.laneView.set(null);
-    this.testResult.set(null);
-    this.testTried.set(false);
+    this.laneColumn.set('baseEur');
+    this.lanePrices.set(null);
+    this.laneError.set('');
+    this.loadingPrices = false;
+    this.clearTest();
     this.testPostcode.set('');
+  }
+
+  async showPrices(column: LaneColumn): Promise<void> {
+    this.laneColumn.set(column);
+    const peek = this.laneView();
+    if (!peek || column === 'baseEur' || this.lanePrices() || this.loadingPrices) return;
+    this.loadingPrices = true;
+    this.laneError.set('');
+    try {
+      const prices = await this.sales.carrierPrices(peek.carrier.id!, peek.lane.id!);
+      if (this.laneView() === peek) this.lanePrices.set(prices);
+    } catch (failure: unknown) {
+      if (this.laneView() === peek) this.laneError.set(messageOf(failure, 'Prijzen laden mislukt. Kies het bedrag opnieuw.'));
+    } finally {
+      if (this.laneView() === peek) this.loadingPrices = false;
+    }
+  }
+
+  cellPrice(base: number | null, tier: number, zone: number): number | null {
+    const column = this.laneColumn();
+    return column === 'baseEur' ? base : this.lanePrices()?.[tier]?.[zone]?.[column] ?? null;
   }
 
   async runTest(peek: { carrier: Carrier; lane: CarrierLane }): Promise<void> {
     if (this.testBusy()) return;
+    this.clearTest();
+    const version = this.testVersion;
     this.testBusy.set(true);
     try {
       const quote = await this.sales.carrierQuote(peek.carrier.id!, {
@@ -562,13 +719,14 @@ export class CarrierManager {
         palletType: this.testType(),
         weightKg: this.testWeight(),
       });
+      if (this.testVersion !== version) return;
       this.testResult.set(quote);
       this.testTried.set(true);
-    } catch {
-      this.testResult.set(null);
-      this.testTried.set(true);
+    } catch (failure: unknown) {
+      if (this.testVersion === version)
+        this.ui.toast(messageOf(failure, 'Vrachtprijs berekenen mislukt'), 'err');
     } finally {
-      this.testBusy.set(false);
+      if (this.testVersion === version) this.testBusy.set(false);
     }
   }
 
@@ -728,6 +886,7 @@ export class CarrierManager {
         return [...others, saved].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
       });
       this.editing.set(null);
+      if (this.quickCarrierId() === saved.id) void this.runQuickFor(saved);
       this.ui.toast(`${saved.name} opgeslagen`);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Opslaan mislukt'), 'err');

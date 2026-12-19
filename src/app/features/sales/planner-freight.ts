@@ -1,9 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import type { Carrier, CarrierShipQuote, FreightPricingStrategy, SalesOrderView } from '../../core/api/models';
-import { SalesApi } from '../../core/api/sales-api';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import type { Carrier, FreightPricingStrategy, SalesOrderView } from '../../core/api/models';
 import { Icon } from '../../shared/icon';
 import { CbmPipe, EurPipe, PctPipe } from '../../shared/pipes';
-import { shippedPallets } from './pallet-stack';
 import { freightGap, freightStrategy, isKarOrder, strategyLabel } from './shipping-planner-model';
 import type { ShippingOrderPatch } from './shipping-planner';
 
@@ -63,7 +61,10 @@ interface FreightOption { id: FreightPricingStrategy; label: string; sub: string
                     }
                   </select></label>
               }
-              <label class="fr-field"><span>Toeslag Enrosed <span class="badge badge--neutral">intern</span></span>
+              @if (breakdown(); as b) {
+                <div class="fr-markup"><span>ENROSED-marge <small>automatisch</small></span><b>+ {{ b.markupEur | eur }}</b></div>
+              }
+              <label class="fr-field"><span>Extra toeslag <span class="badge badge--neutral">intern</span></span>
                 <span class="fr-money">€<input type="number" inputmode="decimal" min="0" step="0.01" [value]="order().freightCarrierExtraEur ?? ''"
                        (change)="setCarrierExtra($any($event.target).value)" /></span></label>
               @if (breakdown(); as b) {
@@ -76,12 +77,12 @@ interface FreightOption { id: FreightPricingStrategy; label: string; sub: string
                     @if (b.dieselEur) { <div><dt>Dieseltoeslag {{ b.dieselPct | pct: 0 }}</dt><dd>+ {{ b.dieselEur | eur: 2 }}</dd></div> }
                     @if (b.surchargePctEur) { <div><dt>Toeslag {{ b.surchargePct | pct: 0 }}</dt><dd>+ {{ b.surchargePctEur | eur: 2 }}</dd></div> }
                     @if (b.surchargeFixedEur) { <div><dt>Vaste toeslag</dt><dd>+ {{ b.surchargeFixedEur | eur: 2 }}</dd></div> }
+                    <div><dt>Vervoerskost</dt><dd>{{ b.carrierCostEur | eur }}</dd></div>
+                    <div><dt>ENROSED-marge</dt><dd>+ {{ b.markupEur | eur }}</dd></div>
                     @if (order().freightCarrierExtraEur; as extra) {
-                      <div><dt>Toeslag Enrosed</dt><dd>+ {{ extra | eur: 2 }}</dd></div>
-                      <div class="fr-total"><dt>Vracht voor de klant</dt><dd>{{ b.totalEur + extra | eur: 2 }}</dd></div>
-                    } @else {
-                      <div class="fr-total"><dt>Vracht</dt><dd>{{ b.totalEur | eur: 2 }}</dd></div>
+                      <div><dt>Extra toeslag</dt><dd>+ {{ extra | eur }}</dd></div>
                     }
+                    <div class="fr-total"><dt>Vracht voor de klant</dt><dd>{{ totals().freight | eur }}</dd></div>
                   </dl>
                   @if (b.surchargeNote) { <p class="fr-note">{{ b.surchargeNote }}</p> }
                 </details>
@@ -117,7 +118,6 @@ interface FreightOption { id: FreightPricingStrategy; label: string; sub: string
       @if (canEdit() && gap(); as gap) { <p class="fr-warn">{{ gap }}</p> }
       @if (strategy() === 'CARRIER' && !pending() && !kar()) {
         @if (!customerPostcode()) { <p class="fr-warn">Postcode van de klant ontbreekt</p> }
-        @else if (quoteMissing()) { <p class="fr-warn">Past niet in de staffel · kies Vast bedrag</p> }
       }
       @if (issue(); as issue) { <p class="fr-warn" role="status">{{ issue }}</p> }
     </section>
@@ -140,6 +140,10 @@ interface FreightOption { id: FreightPricingStrategy; label: string; sub: string
     .fr-money{display:flex;align-items:center;gap:4px;min-width:0;color:var(--muted)}
     .fr-field :focus{outline:none}
     .fr-switch{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
+    .fr-markup{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:4px 16px;font-size:14px;color:var(--rose-dark);font-variant-numeric:tabular-nums}
+    .fr-markup small{display:block;color:var(--muted);font-size:11px}
+    .fr-markup b{white-space:nowrap}
+    .fr--desk .fr-markup{padding:4px 8px;font-size:12.5px}
     .fr-more summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 16px;list-style:none;color:var(--rose);font-size:15px;cursor:pointer}
     .fr-more summary::-webkit-details-marker{display:none}
     .fr-more summary app-icon{transition:transform var(--dur-1,.15s)}.fr-more[open] summary app-icon{transform:rotate(90deg)}
@@ -179,9 +183,8 @@ export class PlannerFreight {
   readonly desk = input(false);
   readonly patch = output<ShippingOrderPatch>();
 
-  private readonly sales = inject(SalesApi);
-  readonly breakdown = signal<CarrierShipQuote | null>(null);
-  readonly quoteMissing = signal(false);
+  /** A document may have an earlier markup. A fresh tariff lookup would show the wrong total. */
+  readonly breakdown = computed(() => this.pending() ? null : this.view().priced.carrierQuote);
 
   readonly order = computed(() => this.view().order);
   readonly totals = computed(() => this.view().priced.totals);
@@ -204,41 +207,6 @@ export class PlannerFreight {
       { id: 'FIXED', label: 'Vast bedrag', sub: this.subOf('FIXED') }, { id: 'PICKUP', label: 'Afhalen', sub: this.subOf('PICKUP') });
     return options;
   });
-
-  /** What the staffel is asked; the breakdown is fetched again only when this changes. */
-  private readonly quoteKey = computed(() => {
-    const data = this.view();
-    const carrierId = data.order.freightCarrierId;
-    if (this.strategy() !== 'CARRIER' || !carrierId || !data.order.countryCode || this.kar()) return null;
-    const totals = data.priced.totals;
-    const profile = data.order.palletProfile;
-    return JSON.stringify({
-      carrierId, country: data.order.countryCode, postcode: this.customerPostcode(),
-      pallets: shippedPallets(totals), weightKg: totals.weightKg ?? null,
-      palletType: profile === 'BLOCK_120X100' ? 'BLOCK' : profile === 'HALF_80X60' ? 'HALF' : 'EURO',
-    });
-  });
-  private quoteVersion = 0;
-
-  constructor() {
-    /* The breakdown mirrors what the backend already priced: same zone resolution, same rungs, fetched only to show why. */
-    effect(() => {
-      const key = this.quoteKey();
-      const version = ++this.quoteVersion;
-      if (!key) { this.breakdown.set(null); this.quoteMissing.set(false); return; }
-      const ask = JSON.parse(key) as { carrierId: number; country: string; postcode: string | null; pallets: number;
-        weightKg: number | null; palletType: 'EURO' | 'BLOCK' | 'HALF' };
-      void this.sales.carrierQuote(ask.carrierId, ask).then((quote) => {
-        if (version !== this.quoteVersion) return;
-        this.breakdown.set(quote);
-        this.quoteMissing.set(quote === null && ask.pallets > 0);
-      }).catch(() => {
-        if (version !== this.quoteVersion) return;
-        this.breakdown.set(null);
-        this.quoteMissing.set(false);
-      });
-    });
-  }
 
   subOf(strategy: FreightPricingStrategy): string {
     switch (strategy) {
@@ -300,6 +268,6 @@ export class PlannerFreight {
   }
 
   setCarrierExtra(raw: string): void {
-    if (this.canEdit()) this.patch.emit({ freightCarrierExtraEur: this.money(raw), freightPricingStrategy: 'CARRIER' });
+    if (this.canEdit()) this.patch.emit({ freightCarrierExtraEur: this.money(raw) ?? 0, freightPricingStrategy: 'CARRIER' });
   }
 }

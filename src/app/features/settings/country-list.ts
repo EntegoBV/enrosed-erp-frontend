@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { EurPipe } from '../../shared/pipes';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { SalesApi } from '../../core/api/sales-api';
 import { Country } from '../../core/api/models';
 import { PageHeader } from '../../shared/page-header';
@@ -172,7 +173,8 @@ function blank(): Country {
   `],
 })
 export class CountryList {
-  readonly tab = signal<'LANDEN' | 'CARRIERS'>('LANDEN');
+  readonly tab = signal<'LANDEN' | 'CARRIERS'>(
+    inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'verzendorganisaties' ? 'CARRIERS' : 'LANDEN');
 
   /** A country already configured is not offered again; editing one goes through its own row. */
   readonly configuredCodes = computed(() => this.countries().map((country) => country.code));

@@ -2354,6 +2354,8 @@ export interface PricedLine {
 
 export interface PricedOrder {
   lines: PricedLine[];
+  /** The exact carrier breakdown of this staff detail, before a manual extra. */
+  carrierQuote?: CarrierShipQuote | null;
   totals: {
     pieces: number; cartons: number; palletsStrict: number; palletsOptimised: number;
     /** Hand-built pallets (0 = calculated stacking) and cartons on no pallet. */
@@ -3165,6 +3167,11 @@ export interface CarrierLane {
   tiers: CarrierTier[];
 }
 
+export interface CarrierMarkup {
+  enabled: boolean;
+  bands: { upToEur: number | null; percent: number }[];
+}
+
 export interface Carrier {
   id: number | null;
   name: string;
@@ -3174,17 +3181,23 @@ export interface Carrier {
   validUntil: string | null;
   notes: string | null;
   lanes: CarrierLane[];
+  markup?: CarrierMarkup;
+}
+
+export interface CarrierCell {
+  carrierCostEur: number;
+  markupEur: number;
+  totalEur: number;
 }
 
 /** One shipment priced against a carrier's staffel. */
-export interface CarrierShipQuote {
+export interface CarrierShipQuote extends CarrierCell {
   baseEur: number;
   dieselPct: number;
   dieselEur: number;
   surchargePct: number;
   surchargePctEur: number;
   surchargeFixedEur: number;
-  totalEur: number;
   zoneName: string;
   tierLabel: string;
   postcodeMatched: boolean;

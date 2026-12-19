@@ -5622,6 +5622,16 @@ adds, the answer stays in sight.
   2026-11-04 (the page, the browser and the planner are lazy chunks; only the
   nav row, the icon and the symbol are in the first screen).
 
+## ENROSED freight markup (2026-12-19)
+
+Open `/countries?tab=verzendorganisaties` and choose the ENROSED-marge row. The same row is in
+Bewerken. The editor saves independently of the carrier's tariff and sends the previous schedule
+for a concurrent edit check. Its example sums slices of the cost including carrier surcharges
+in cents × basis points, then rounds once. The initial proposal is 20% through €100, 10% on
+the next €100, 8% through €500, 5% through €1,000 and 3% thereafter. Only a save activates it.
+The planner reads `priced.carrierQuote` from the server because a document keeps its own schedule.
+The quick quote and lane preview ask for today's. Manual extras always sit outside the percentage.
+
 ## Pallet planner (2026-11-04)
 
 Verkoop › order › Transport & levering (`app-shipping-planner`), the same

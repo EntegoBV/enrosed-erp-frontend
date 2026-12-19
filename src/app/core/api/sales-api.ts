@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { API_BASE, api } from './api.config';
 import { ShippingUpdate } from './sales-shipping';
 import {
-  CompanyProfile, Country, Customer, CustomerPortalLink, DiscountTier, FreightPricingStrategy, LanguageCode,
+  CarrierCell, CarrierMarkup, CompanyProfile, Country, Customer, CustomerPortalLink, DiscountTier, FreightPricingStrategy, LanguageCode,
   NotificationFeed, PortalCatalogItem, PortalQuote, QuoteEvent, QuoteRevision, SalesOrder,
   SalesOrderView, SalesPayment, SalesPaymentRequest, IncomingPaymentRow, SalesPurpose, SalesPaymentPlan, Carrier, CarrierShipQuote, DocumentType, AuctionSettlementRequest, FromPurchaseOrderRequest,
   SalesSplitEligibility, SalesSplitRequest, SalesSplitPreview, SalesSplitCommitRequest, SalesSplitResult,
@@ -265,6 +265,14 @@ export class SalesApi {
     return carrier.id == null
       ? firstValueFrom(this.http.post<Carrier>(api('/api/carriers'), carrier))
       : firstValueFrom(this.http.put<Carrier>(api(`/api/carriers/${carrier.id}`), carrier));
+  }
+
+  saveCarrierMarkup(id: number, previous: CarrierMarkup, markup: CarrierMarkup): Promise<Carrier> {
+    return firstValueFrom(this.http.put<Carrier>(api(`/api/carriers/${id}/markup`), { previous, markup }));
+  }
+
+  carrierPrices(id: number, laneId: number): Promise<(CarrierCell | null)[][]> {
+    return firstValueFrom(this.http.get<(CarrierCell | null)[][]>(api(`/api/carriers/${id}/lanes/${laneId}/prices`)));
   }
 
   deleteCarrier(id: number): Promise<void> {
