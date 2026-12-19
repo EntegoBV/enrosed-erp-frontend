@@ -8536,3 +8536,11 @@ directory reads for it. No report is saved on the device or sent to the
 customer. A website source must be opened with no referrer. The VIES flag is
 only for intra-EU validation. Nothing here changes VAT treatment, approval,
 quotes, stock, prices, mail or contacts.
+
+## Customer document mail in chats (2026-12-19)
+
+The sales Mail row opens the customer's chat directly. Individual messages use their own /mail?m= link so
+an internal team notification never becomes a reply addressed to the customer. Customer mail precedes
+internal notices. A send already represented by a message with the same erpDocumentId and corresponding
+timestamp is shown once. A recoverableId from the server offers a staff action to fetch an older original
+and reload the dossier without sending. In the chat, website requests remain visible beside their sent quote.

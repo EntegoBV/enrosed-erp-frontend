@@ -191,8 +191,8 @@ export interface ThreadInput {
   signatureOf?: (entry: OutboxEntry) => string | null;
 }
 
-/** A moment of a document within this time of the mail the ERP sent it with is that mail (its tile says it already). */
-const DOC_MOMENT_MS = 15 * 60_000;
+/** Issuing a document can accompany its mail. The backend already pairs each send event with its actual copy. */
+const DOC_MOMENT_MS = 2 * 60_000;
 /** A mail longer than this (characters, or line breaks) opens the reader instead of growing in place. */
 const LONG_CHARS = 4000;
 const LONG_LINES = 60;
@@ -600,8 +600,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     : input.pending.filter((entry) => !stored.has(entry.clientId) && entry.input.threadId === only);
   const from = input.older && mails.length ? Date.parse(mails[0].sentAt) || 0 : Number.NEGATIVE_INFINITY;
   const sentDocs = input.mails.filter(hasSalesLink);
-  const told = (moment: InboxMoment): boolean => moment.documentId !== null && sentDocs.some((mail) => mail.erpDocumentId === moment.documentId
-    && Math.abs((Date.parse(mail.sentAt) || 0) - (Date.parse(moment.at) || 0)) <= DOC_MOMENT_MS);
+  const told = (moment: InboxMoment): boolean => moment.kind === 'ISSUED'
+    && moment.documentId !== null && sentDocs.some((mail) => mail.erpDocumentId === moment.documentId
+      && Math.abs((Date.parse(mail.sentAt) || 0) - (Date.parse(moment.at) || 0)) <= DOC_MOMENT_MS);
   /* A view of a document that was sent folds into the capsule of that send ("Bekeken 11:40"). */
   const sentAt = new Map<number, number>();
   for (const moment of input.moments) {
@@ -673,8 +674,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
       const view = moment.documentId !== null ? viewed.get(moment.documentId) : undefined;
       const status = moment.documentStatus ? STATUS_WORD[moment.documentStatus] : undefined;
       const state = view ? `Bekeken ${clockTime(view)}` : (moment.kind === 'SENT' || moment.kind === 'ISSUED') && status && !later(moment) ? status : null;
+      const recipient = moment.kind === 'SENT' && moment.detail?.startsWith('Naar ') ? moment.detail : null;
       target.items.push({
-        kind: 'event', key: 'm' + moment.key, moment, number, words: [rest, euroWords(moment.amount)].filter(Boolean).join(' · '), time: clockTime(moment.at),
+        kind: 'event', key: 'm' + moment.key, moment, number, words: [rest, recipient, euroWords(moment.amount)].filter(Boolean).join(' · '), time: clockTime(moment.at),
         state, route: momentRoute(moment), pdf: moment.documentId !== null,
       });
       above = null;

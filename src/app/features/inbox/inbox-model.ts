@@ -339,7 +339,8 @@ export function momentTitle(moment: InboxMoment): string {
     case 'ORDERED': return 'Bestelling via de website';
     case 'ORDER_CHANGED': return 'Klant wijzigde de bestelling';
     case 'IN_PROCESS': return 'Bestelling in verwerking';
-    case 'SENT': return `${document} verstuurd`;
+    case 'SENT': return moment.documentType === 'FACTUUR' || moment.documentType === 'CREDITNOTA'
+      ? `${document} gemarkeerd als verstuurd` : `${document} verstuurd`;
     case 'ISSUED': return `${document} uitgereikt`;
     case 'VIEWED': return `Klant bekeek de ${lower}`;
     case 'CHANGE_ASKED': return 'Klant vroeg een wijziging';

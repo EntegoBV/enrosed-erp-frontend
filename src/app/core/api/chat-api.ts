@@ -208,8 +208,12 @@ export interface DocumentMailPage {
     who: string | null;
     subject: string | null;
     why: string | null;
+    internal?: boolean;
+    erpDocumentId?: number | null;
   }[];
   more: boolean;
+  /** One visible team receipt whose customer mail can be retrieved without sending again. */
+  recoverableId?: number | null;
 }
 
 /** One mail in a chat. The body fields are null until `bodyLoaded`; ask `ChatApi.bodies` for mails that come into view. */
@@ -673,6 +677,11 @@ export class ChatApi {
 
   salesMails(id: number): Promise<DocumentMailPage> {
     return firstValueFrom(this.http.get<DocumentMailPage>(api(`/api/inbox/documents/SALES/${id}/mails`), { timeout: 12000 }));
+  }
+
+  restoreSalesMail(id: number, receipt: number): Promise<{ messageId: number }> {
+    return firstValueFrom(this.http.post<{ messageId: number }>(
+      api(`/api/inbox/documents/SALES/${id}/mails/${receipt}/restore`), {}, { timeout: 45000 }));
   }
 
   /** handled: the read that goes with Afgehandeld; the server then leaves any mail that came in after the mark unread. */

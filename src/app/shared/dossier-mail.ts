@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { RouterLink } from '@angular/router';
 import { Auth } from '../core/api/auth';
 import { ChatApi, chatKeyOfParty, type ChatMessage, type DocumentMailPage } from '../core/api/chat-api';
+import { messageOf } from '../core/api/errors';
 import { InboxApi } from '../core/api/inbox-api';
 import type { QuoteEvent, SalesOrderView } from '../core/api/models';
 import { SalesApi } from '../core/api/sales-api';
@@ -54,7 +55,21 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
             <button type="button" class="refresh" title="Mail vernieuwen" aria-label="Mail vernieuwen"
                     [disabled]="mails.isLoading()" (click)="mails.reload()"><app-icon name="refresh" [size]="16" /></button>
           }
+          @if (salesChat(); as key) {
+            <a class="chat-link" routerLink="/mail" [queryParams]="{ chat: key }" target="_blank" rel="noopener">
+              Klantchat <app-icon name="external" [size]="14" /><span class="sr-only">Open in een nieuw tabblad</span>
+            </a>
+          }
         </div>
+        @if (page?.recoverableId; as receipt) {
+          <div class="recovery">
+            <span>Alleen de teamkopie is bewaard. Haal de klantmail op zonder opnieuw te versturen.</span>
+            <button type="button" [disabled]="restoring()" (click)="restore(receipt)">
+              {{ restoring() ? 'Ophalen…' : 'Klantmail ophalen' }}
+            </button>
+          </div>
+        }
+        @if (feedback()) { <p class="feedback" role="status">{{ feedback() }}</p> }
         @if (latest() && open()) {
           <div class="messages">
             @if (records().length) {
@@ -81,7 +96,7 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
               @let sent = mail.direction === 'OUT';
               <a routerLink="/mail" [queryParams]="{ chat: chat, m: mail.id }" target="_blank" rel="noopener" class="message">
                 <span class="meta">
-                  <strong [class.sent]="sent">{{ sent ? 'Verstuurd' : 'Ontvangen' }}</strong>
+                  <strong [class.sent]="sent && !mail.internal">{{ mail.internal ? 'Interne melding' : sent ? 'Verstuurd' : 'Ontvangen' }}</strong>
                   <time [attr.datetime]="mail.sentAt">{{ mail.sentAt | dateTimeNl }}</time>
                   <app-icon name="external" [size]="14" />
                 </span>
@@ -125,6 +140,13 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
     .arrow { margin-left: auto; }
     .toggle[aria-expanded=true] .arrow { transform: rotate(180deg); }
     .refresh { display: grid; place-items: center; width: 44px; height: 44px; color: var(--muted); }
+    .chat-link, .recovery button { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 0 13px; min-height: 44px; flex: none; font-weight: 640; color: var(--rose-dark); text-decoration: none; }
+    .chat-link { border-left: 1px solid var(--line); }
+    .recovery, .feedback { border-top: 1px solid var(--line); padding: 9px 13px; margin: 0; font-size: 13px;
+      color: var(--ink-2); line-height: 1.4; }
+    .recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 15px; }
+    .recovery button { border-radius: 9px; background: var(--rose-soft); }
     app-icon { flex: none; color: var(--rose-dark); }
     .summary, .state > :last-child { font-size: 12px; }
     .summary { display: flex; flex-wrap: wrap; column-gap: 5px; }
@@ -144,11 +166,15 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
     small::first-letter { text-transform: uppercase; }
     footer { flex-wrap: wrap; padding: 10px 13px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
     footer a { color: var(--rose-dark); font-weight: 620; text-decoration: none; }
-    @container mail-card (max-width: 310px) {
+    @container mail-card (max-width: 474px) {
       .toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
       .arrow { grid-area: 1 / 2; }
       .summary { grid-column: 1 / -1; }
       .toggle[aria-expanded=true] .summary { display: none; }
+    }
+    @container mail-card (max-width: 268px) {
+      .head { flex-wrap: wrap; }
+      .chat-link { width: 100%; border-left: 0; border-top: 1px solid var(--line); }
     }
     @container mail-card (min-width: 560px) {
       .preview { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -164,7 +190,7 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
       .meta app-icon { grid-area: 1 / 4 / 3; }
     }
     @media (hover: hover) {
-      a.message:hover, button:enabled:hover { background: var(--rose-soft); }
+      a.message:hover, .chat-link:hover, button:enabled:hover { background: var(--rose-soft); }
       footer a:hover { text-decoration: underline; }
     }
     @media (pointer: coarse) { .message b { font-size: 15px; } footer a { min-height: 44px; } }
@@ -182,7 +208,14 @@ export class DossierMail {
   /** A resend can leave both the invoice's status and its original sentAt unchanged. */
   readonly version = input(0);
   protected readonly customerChat = computed(() => this.kind() === 'customer' ? chatKeyOfParty('CUSTOMER', this.recordId()) : null);
+  protected readonly salesChat = computed(() => {
+    const id = this.sale()?.order.customerId;
+    return this.kind() === 'sales' && id && id > 0 ? chatKeyOfParty('CUSTOMER', id) : null;
+  });
   protected readonly open = linkedSignal({ source: this.recordId, computation: () => false });
+
+  protected readonly restoring = linkedSignal({ source: this.recordId, computation: () => false });
+  protected readonly feedback = linkedSignal({ source: this.recordId, computation: () => '' });
 
   protected readonly mails = resource({
     params: () => this.auth.workspaceSession() && this.recordId() > 0
@@ -195,13 +228,15 @@ export class DossierMail {
           this.api.salesMails(params.id),
           params.version || previous.status !== 'idle' ? this.sales.history(params.id).catch(() => undefined) : undefined,
         ]);
-        return { ...mail, history };
+        // The separate team copy often arrives seconds later. Always put customer mail first.
+        const items = [...mail.items].sort((a, b) => Number(!!a.internal) - Number(!!b.internal));
+        return { ...mail, items, history };
       }
       // Typing in the customer register can select a different first match on each keystroke.
       await new Promise(resolve => setTimeout(resolve, 150));
       abortSignal.throwIfAborted();
       const detail = await this.api.detail(params.chat, { limit: 20, bodies: 0, html: false });
-      // Chat moments span the messages on this page. With no conversation the server returns no moments at all.
+      // Older servers only include moments within the time span of the messages on this page.
       // Read the customer's ERP history separately when the mailbox cannot account for a send.
       let records = customerRecords(detail.moments);
       let partial = false;
@@ -218,20 +253,48 @@ export class DossierMail {
     const sale = this.sale();
     const page = this.result();
     const records = sale ? salesRecords(sale, page?.history ?? this.history()) : page?.records ?? [];
-    return records.slice().sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+    // Pair each receipt with at most one copy. A second send must keep its own place in the history.
+    if (!sale) return records.slice().sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+    const missing = records.slice();
+    for (const mail of page?.items ?? []) {
+      if (mail.direction !== 'OUT' || !mail.erpDocumentId || mail.internal) continue;
+      const candidates = missing.filter(record => record.orderId === mail.erpDocumentId);
+      const distance = (record: MailRecord) => Math.abs(Date.parse(record.sentAt) - Date.parse(mail.sentAt));
+      const match = candidates.sort((a, b) => distance(a) - distance(b))[0];
+      if (match && distance(match) <= 120_000) missing.splice(missing.indexOf(match), 1);
+    }
+    return missing.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
   });
   protected readonly visible = computed(() => this.mails.status() !== 'idle'
     && (this.records().length > 0 || (this.mails.error() as { status?: number })?.status !== 404));
   protected readonly latest = computed(() => {
     const rows = this.result()?.items;
-    const sent = rows?.find(mail => mail.direction === 'OUT');
+    const sent = rows?.find(mail => !mail.internal && mail.direction === 'OUT');
     const recorded = this.records()[0];
     if (recorded && (!sent || Date.parse(recorded.sentAt) > Date.parse(sent.sentAt))) {
       return { ...recorded, label: 'Verstuurd via ERP' };
     }
-    const mail = sent ?? rows?.[0];
-    return mail && { ...mail, label: sent ? 'Laatste uitgaande mail' : 'Laatste ontvangen mail' };
+    const mail = sent ?? rows?.find(item => !item.internal) ?? rows?.[0];
+    return mail && { ...mail, label: mail.internal ? 'Interne melding' : sent ? 'Laatste uitgaande mail' : 'Laatste ontvangen mail' };
   });
+
+  protected async restore(receipt: number): Promise<void> {
+    if (this.restoring() || this.kind() !== 'sales' || this.result()?.recoverableId !== receipt) return;
+    const id = this.recordId();
+    this.restoring.set(true);
+    this.feedback.set('');
+    try {
+      await this.api.restoreSalesMail(id, receipt);
+      if (this.recordId() !== id) return;
+      this.open.set(true);
+      this.feedback.set('De verzonden mail staat in de klantchat.');
+      this.mails.reload();
+    } catch (error) {
+      if (this.recordId() === id) this.feedback.set(messageOf(error, 'Ophalen is niet gelukt. Er is niets opnieuw verstuurd.'));
+    } finally {
+      if (this.recordId() === id) this.restoring.set(false);
+    }
+  }
 
   protected compactDate(at: string): string {
     return at ? displayMoment(at, new Date()) : '';
