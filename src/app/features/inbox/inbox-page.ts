@@ -448,7 +448,7 @@ export class InboxPage {
   private addressRead: unknown = null;
   /** How an old address arrived, kept for the step that replaces it with today's. */
   private arrival: boolean | null = null;
-  private resolving: number | null = null;
+  private resolving: string | null = null;
   /** One pane's back from a chat: a step back in history when the app itself stepped onto the chat, else a step to the list. */
   private backSteps = false;
   /** Meldingen was pushed from within the app (the Chats list's row): its back 'Chats' goes back in history. */
@@ -863,22 +863,25 @@ export class InboxPage {
     const navigation = this.router.currentNavigation();
     /* A step of the app's own onto a new history entry: the phone's back from a chat can take it back. */
     const pushed = !!navigation && navigation.trigger === 'imperative' && !navigation.extras.replaceUrl && navigation.previousNavigation !== null;
-    const thread = threadOf(snapshot.paramMap.get('id'));
+    const thread = positiveId(snapshot.paramMap.get('id'));
+    // A sales document can include mail from several chats. Resolve the exact mail on opening.
+    const mail = !thread && !params.has('chat') ? positiveId(params.get('m')) : null;
+    const targetId = thread ?? mail;
     const patch = oldWords(params);
     const write = params.get('nieuw') === '1';
     /* An old address takes two steps (as it came, then replaced by its translation): the first says how it arrived. */
     const arrived = this.arrival ?? pushed;
-    this.arrival = thread !== null || patch ? arrived : null;
-    if (thread !== null) {
+    this.arrival = targetId !== null || patch ? arrived : null;
+    if (targetId !== null) {
       /* The phone shows a waiting screen meanwhile; its back goes where the chat's own will. */
       this.backSteps = arrived;
-      void this.resolveThread(thread, patch ?? {}, write);
+      void this.resolveChat(targetId, mail !== null, patch ?? {}, write);
     } else if (this.resolving !== null) {
       /* The address moved on (the chat was found, or the reader went back meanwhile): the question is no longer open. */
       this.resolving = null;
       this.opening.set(false);
     }
-    if (thread === null && patch) {
+    if (targetId === null && patch) {
       const party = partyOf(params);
       const key = party ? chatKeyOfParty(party.type, party.id) : null;
       const named = params.get('chat');
@@ -979,24 +982,24 @@ export class InboxPage {
   }
 
   /**
-   * /mail/<id>: the chat that conversation belongs to takes the address, at the conversation's newest mail (with
-   * ?nieuw=1 its writing bar takes the cursor).
+   * /mail/<id> opens the thread's newest mail. /mail?m=<id> opens that particular mail, even after a reply.
    */
-  private async resolveThread(id: number, patch: Record<string, string | null>, write: boolean): Promise<void> {
-    if (this.resolving === id) return;
-    this.resolving = id;
+  private async resolveChat(id: number, mail: boolean, patch: Record<string, string | null>, write: boolean): Promise<void> {
+    const request = (mail ? 'mail-' : 'thread-') + id;
+    if (this.resolving === request) return;
+    this.resolving = request;
     this.opening.set(true);
     try {
-      const found = await this.chats.ofThread(id);
-      if (this.destroyed || this.resolving !== id) return;
+      const found = await (mail ? this.chats.ofMail(id) : this.chats.ofThread(id));
+      if (this.destroyed || this.resolving !== request) return;
       if (write) this.store.startChat(found.key);
       await this.router.navigate(['/mail'], {
         queryParams: { ...patch, chat: found.key, m: found.messageId }, queryParamsHandling: 'merge', replaceUrl: true,
       });
     } catch (failure: unknown) {
-      if (this.destroyed || this.resolving !== id) return;
+      if (this.destroyed || this.resolving !== request) return;
       this.ui.toast(messageOf(failure, 'Dit gesprek kon niet worden geopend.'), 'err');
-      await this.router.navigate(['/mail'], { queryParams: patch, queryParamsHandling: 'merge', replaceUrl: true });
+      await this.router.navigate(['/mail'], { queryParams: { ...patch, m: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
   }
 
@@ -2359,8 +2362,8 @@ function placeOf(query: ChatListQuery): string {
   return [query.scope ?? 'people', query.filter ?? 'ALL', query.kind ?? 'ALL', query.mailboxId ?? '', query.category ?? ''].join('|');
 }
 
-/** The conversation of an old /mail/<id> address; null for today's /mail. */
-function threadOf(id: string | null): number | null {
+/** Read a conversation or message id from a Mail link. */
+function positiveId(id: string | null): number | null {
   const thread = Number(id);
   return id !== null && Number.isInteger(thread) && thread > 0 ? thread : null;
 }

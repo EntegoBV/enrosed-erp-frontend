@@ -15,6 +15,7 @@ import { advanceInvoiceJourney, invoiceJourney } from './sales-invoice-journey';
 import { SalesAdvanceContents } from './sales-advance-contents';
 import { SalesAdvanceInvoices } from './sales-advance-invoices';
 import { SalesReceipts } from './sales-receipts';
+import { DossierMail } from '../../shared/dossier-mail';
 import { SalesDocumentNote } from './sales-document-note';
 import { canCreateInvoiceFromQuote, invoiceNotesAgreement } from './sales-invoice-actions';
 import { leaveInvoice } from './sales-invoice-minimum';
@@ -89,7 +90,7 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
@@ -378,6 +379,7 @@ interface JourneyStep {
         <!-- The customer record lacks the address an invoice needs: said where staff work on the document, with the
              delivery address of the order as the one-step fix. Renders nothing (and takes no room) otherwise. -->
         <app-sales-customer-address-notice variant="desk" [view]="data" [blocked]="dirty() || saving() || sending() || documentMutationBusy()" (changed)="customerAddressTaken($event)" />
+        <app-dossier-mail kind="sales" [recordId]="data.order.id" [version]="mailVersion()" />
 
         @if (data.fulfillment) { <app-sales-fulfillment-card [view]="data" [blocked]="dirty() || saving() || sending() || invoiceBusy()" (changed)="fulfillmentChanged($event)" /> }
         <app-sales-advance-invoices [order]="data.order" [containerName]="containerLabel()" />

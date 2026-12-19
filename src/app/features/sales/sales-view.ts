@@ -31,6 +31,7 @@ import { advanceContentsSummary, advancePlanningHint, isAdvanceInvoice } from '.
 import { SalesAdvanceContents } from './sales-advance-contents';
 import { SalesAdvanceInvoices } from './sales-advance-invoices';
 import { SalesReceipts } from './sales-receipts';
+import { DossierMail } from '../../shared/dossier-mail';
 import { SalesDocumentNote } from './sales-document-note';
 import { containerNumberHint, linkedPurchaseOrderId, salesContainerName, salesContainerNumber } from '../purchasing/container-name';
 import { advanceInvoiceBlock, billingKind, billingTag, invoiceActionLabel, invoiceConfirmOptions, isAdvanceBillingInvoice, liveAdvances, quoteSettlement } from './sales-advance-billing';
@@ -106,7 +107,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
 @Component({
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
+  imports: [SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
             DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, HybridActions, Icon],
   template: `
     @if (view(); as data) {
@@ -499,13 +500,14 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         <!-- The customer record lacks the address an invoice needs: said where staff work on the document, with the
              delivery address of the order as the one-step fix. Renders nothing (and takes no room) otherwise. -->
         <app-sales-customer-address-notice [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="customerAddressTaken($event)" />
+        <app-dossier-mail kind="sales" [recordId]="data.order.id" [version]="mailVersion()" />
         <app-sales-advance-invoices [order]="data.order" [containerName]="containerLabel()" />
         @if (!wideQuote()) { <ng-container [ngTemplateOutlet]="advanceBilling" /> }
         @if (data.fulfillment) { <app-sales-fulfillment-card [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="fulfillmentChanged($event)" /> }
         <app-sales-document-note [notes]="customerNote(data)" [fromCustomer]="customerAuthoredMessage(data)" [order]="!!(data.webOrder || data.delivery)" />
         <!-- Mounted only when there is something to show: an empty host with its margin would move every plain document. -->
         @if (data.webOrder || data.delivery) {
-          <app-sales-web-order-note class="web-order-note" [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="show($event)" />
+          <app-sales-web-order-note class="web-order-note" [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="show($event); mailVersion.set(mailVersion() + 1)" />
         }
 
         @if (!wideQuote()) { <ng-container [ngTemplateOutlet]="advanceTerms" /> }
@@ -1626,6 +1628,7 @@ export class SalesView {
     return Number.isInteger(value) && value > 0;
   });
   readonly view = signal<SalesOrderView | null>(null);
+  protected readonly mailVersion = signal(0);
   readonly customers = signal<Customer[]>([]);
   readonly countries = signal<Country[]>([]);
   readonly products = signal<Product[]>([]);
@@ -2014,6 +2017,7 @@ export class SalesView {
       if (this.view()?.order.id !== data.order.id) return;
       this.takeSheet.set(false);
       this.show(taken, false);
+      this.mailVersion.update(n => n + 1);
       void this.sales.history(data.order.id).then((history) => this.history.set(history)).catch(() => undefined);
       void this.work.refresh(true);
       this.ui.toast('In verwerking genomen · de klant krijgt een e-mail');
@@ -2059,6 +2063,7 @@ export class SalesView {
       const what = isWebOrder(data) ? 'Bestelling' : this.isRequest() ? 'Aanvraag' : 'Offerte';
       /* Cancelling an untaken website order also takes it; the cancellation is what the screen reports. */
       this.show(await this.sales.cancelQuote(data.order.id, this.cancelMessage(), notify, webOrderRevision(data)), false);
+      if (notify) this.mailVersion.update(n => n + 1);
       this.cancelSheet.set(false);
       this.ui.toast(notify ? `${what} geannuleerd; de klant is verwittigd` : `${what} geannuleerd`);
     } catch (failure: unknown) {
@@ -2114,6 +2119,7 @@ export class SalesView {
         accepted => this.quoteAi.send(data.order.id!, choice.extraMessage, webOrderRevision(data), accepted));
       if (!sent) return;
       this.show(sent);
+      this.mailVersion.update(n => n + 1);
       this.aiSendOpen.set(false);
       void this.work.refresh(true);
       this.ui.toast(webOrderSendCopy(data)?.toast ?? 'Offerte verstuurd');
@@ -2188,6 +2194,7 @@ export class SalesView {
         (belowMinimumAccepted) => this.sales.sendQuote(data.order.id!, message, webOrderRevision(data), belowMinimumAccepted));
       if (!sent) return;
       this.show(sent);
+      this.mailVersion.update(n => n + 1);
       this.sendSheetOpen.set(false);
       this.sendMessage.set('');
       this.ui.toast(webOrderSendCopy(data)?.toast ?? (data.order.docType === 'CREDITNOTA' ? 'Creditnota verstuurd' : this.isInvoice() ? 'Factuur verstuurd' : 'Offerte verstuurd'));

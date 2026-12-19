@@ -18,6 +18,7 @@ import { CustomerPartnerOriginRow } from './customer-partner-origin';
 import { CustomerPriceBlock } from './customer-price-block';
 import { CustomerAppliedPrices } from './customer-applied-prices';
 import { CustomerInsightBlock } from './customer-insight';
+import { DossierMail } from '../../shared/dossier-mail';
 import { Icon } from '../../shared/icon';
 import { Skeleton } from '../../shared/skeleton';
 import {
@@ -35,7 +36,7 @@ import {
 @Component({
   selector: 'app-customer-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock, Icon, Skeleton],
+  imports: [DossierMail, FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock, Icon, Skeleton],
   template: `
     <app-sheet [title]="draft().id ? 'Klant bewerken' : 'Nieuwe klant'"
                (closed)="closed.emit()">
@@ -80,6 +81,7 @@ import {
               @defer (on immediate) { <app-customer-insight [customerId]="insightId" /> } @placeholder { <app-skeleton kind="lines" [rows]="4" /> }
             }
           </div>
+          <app-dossier-mail class="customer-mail" kind="customer" [recordId]="insightId" />
         }
         <div class="form-grid">
           <div class="field span-2"><label class="req" for="c-company">Bedrijfsnaam</label>
@@ -212,7 +214,7 @@ import {
   styles: `
     .cl-since { color: var(--muted-2); }
     .partner-field { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--rose-line); border-radius: 12px; background: var(--rose-soft); }
-    .cl-followup { margin-bottom: 14px; }
+    .cl-followup, .customer-mail { margin-bottom: 14px; }
     .ci-block { gap: 0; margin-bottom: 14px; }
     .ci-toggle { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 32px; margin: 0; padding: 4px 0; border: 0; background: none;
       color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }

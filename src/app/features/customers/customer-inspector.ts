@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { countryName } from '../../core/api/geo';
 import { Customer } from '../../core/api/models';
 import { CustomerPicker } from '../../shared/customer-picker';
+import { DossierMail } from '../../shared/dossier-mail';
 import { Icon } from '../../shared/icon';
 import { crmStatusLabel, customerSince } from './customer-form';
 
 @Component({
   selector: 'app-customer-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CustomerPicker],
+  imports: [DossierMail, Icon, CustomerPicker],
   styleUrl: './customer-inspector.scss',
   template: `
     @let account = customer();
@@ -53,6 +54,13 @@ import { crmStatusLabel, customerSince } from './customer-form';
         @if (account.incoterm) { <div><dt>Levering</dt><dd>{{ account.incoterm }}</dd></div> }
         @if (account.paymentTerms) { <div><dt>Betaling</dt><dd>{{ account.paymentTerms }}</dd></div> }
       </dl>
+
+      @if (account.id; as customerId) {
+        <!-- The list keeps a hidden inspector on phones. Only the visible one needs mail. -->
+        @defer (on viewport) {
+          <app-dossier-mail kind="customer" [recordId]="customerId" />
+        } @placeholder { <div></div> }
+      }
 
       @if (showEdit()) {
         <button class="btn btn--primary" type="button" (click)="edit.emit()">

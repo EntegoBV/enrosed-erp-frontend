@@ -22,6 +22,7 @@ import { advanceContentsFor, advanceContentsSummary, advancePlanningHint, isAdva
 import { SalesAdvanceContents } from './sales-advance-contents';
 import { SalesAdvanceInvoices } from './sales-advance-invoices';
 import { SalesReceipts } from './sales-receipts';
+import { DossierMail } from '../../shared/dossier-mail';
 import { SalesDocumentNote } from './sales-document-note';
 import { canCreateInvoiceFromQuote, invoiceNotesAgreement, webOrderInvoiceFirst, webOrderInvoiceReady, webOrderNotice, webOrderSendChoice, webOrderSendCopy, webOrderSendsForApproval, WEB_ORDER_RELOADED } from './sales-invoice-actions';
 import type { WebOrderAgreement, WebOrderSendMode } from './sales-invoice-actions';
@@ -141,7 +142,7 @@ function layoutKey(order: SalesOrder): string {
   selector: 'app-sales-editor',
   host: { '[class.sales-wide]': 'landscapeEditor()', '[class.sales-closed-quote]': 'closedQuote()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions, Icon],
   template: `
@@ -395,6 +396,7 @@ function layoutKey(order: SalesOrder): string {
         <!-- The customer record lacks the address an invoice needs: said where staff work on the document, with the
              delivery address of the order as the one-step fix. Renders nothing (and takes no room) otherwise. -->
         <app-sales-customer-address-notice [view]="data" [blocked]="dirty() || saving() || sending() || documentMutationBusy()" (changed)="customerAddressTaken($event)" />
+        <app-dossier-mail kind="sales" [recordId]="data.order.id" [version]="mailVersion()" />
 
         <app-sales-advance-invoices [order]="data.order" [containerName]="containerLabel()" />
         <app-sales-advance-billing [view]="data" variant="ios" [blocked]="dirty() || saving() || sending() || documentMutationBusy() || invoiceBlockedByOrder(data)" (create)="openAdvanceSheet()" (finalInvoice)="makeInvoiceFromEditor(data)" />
@@ -2600,6 +2602,7 @@ export class SalesEditor {
   webOrderMailed(updated: SalesOrderView): void {
     const current = this.view();
     if (!current || current.order.id !== updated.order.id) return;
+    this.mailVersion.update(n => n + 1);
     if (this.dirty() || this.saving()) { this.view.set({ ...current, webOrder: updated.webOrder }); return; }
     this.adopt(updated);
   }
@@ -2634,6 +2637,7 @@ export class SalesEditor {
       if (this.view()?.order.id !== data.order.id) return;
       this.takeSheet.set(false);
       this.adopt(taken, false);
+      this.mailVersion.update(n => n + 1);
       void this.loadHistory(data.order.id);
       void this.work.refresh(true);
       this.ui.toast('In verwerking genomen · de klant krijgt een e-mail');
@@ -3373,6 +3377,7 @@ export class SalesEditor {
   readonly incoterms = ['EXW', 'FOB', 'CIF', 'DAP', 'DDP'];
 
   readonly view = signal<SalesOrderView | null>(null);
+  protected readonly mailVersion = signal(0);
   readonly loading = signal(true);
   readonly loadError = signal('');
   readonly referenceError = signal('');
@@ -5333,6 +5338,7 @@ export class SalesEditor {
         accepted => this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data), accepted));
       if (!sent) return;
       this.adopt(sent);
+      this.mailVersion.update(n => n + 1);
       this.aiSendOpen.set(false);
       void this.work.refresh(true);
       this.ui.toast(webOrderSendCopy(data)?.toast ?? 'Offerte verstuurd naar de klant');
@@ -5415,6 +5421,7 @@ export class SalesEditor {
         (belowMinimumAccepted) => this.sales.sendQuote(data.order.id, message, webOrderRevision(data), belowMinimumAccepted));
       if (!sent) return;
       this.adopt(sent);
+      this.mailVersion.update(n => n + 1);
       this.sendSheet.set(false);
       void this.work.refresh(true);
       this.ui.toast(webOrderSendCopy(data)?.toast ?? `${data.order.docType === 'CREDITNOTA' ? 'Creditnota' : data.order.docType === 'FACTUUR' ? 'Factuur' : 'Offerte'} verstuurd naar de klant`);
@@ -5447,6 +5454,7 @@ export class SalesEditor {
       const notify = this.cancelNotify() && this.cancelMailPossible();
       /* Cancelling an untaken website order also takes it; the cancellation is what the screen reports. */
       this.adopt(await this.sales.cancelQuote(data.order.id, this.cancelMessage(), notify, webOrderRevision(data)), false);
+      if (notify) this.mailVersion.update(n => n + 1);
       this.cancelSheet.set(false);
       const what = isWebOrder(data) ? 'Bestelling' : 'Offerte';
       this.ui.toast(notify ? `${what} geannuleerd; de klant is verwittigd` : `${what} geannuleerd`);

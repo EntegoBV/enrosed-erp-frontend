@@ -199,6 +199,19 @@ export interface ChatListQuery {
   category?: string;
 }
 
+/** The document's own ERP mail and exact number matches, newest first. */
+export interface DocumentMailPage {
+  items: {
+    id: number;
+    direction: InboxDirection;
+    sentAt: string;
+    who: string | null;
+    subject: string | null;
+    why: string | null;
+  }[];
+  more: boolean;
+}
+
 /** One mail in a chat. The body fields are null until `bodyLoaded`; ask `ChatApi.bodies` for mails that come into view. */
 export interface ChatMessage {
   id: number;
@@ -652,6 +665,14 @@ export class ChatApi {
   /** The chat a conversation belongs to, with that conversation's newest mail: old /mail/<threadId> links land here. */
   ofThread(threadId: number): Promise<{ key: ChatKey; messageId: number | null }> {
     return firstValueFrom(this.http.get<{ key: ChatKey; messageId: number | null }>(api(`/api/inbox/threads/${threadId}/chat`)));
+  }
+
+  ofMail(id: number): Promise<{ key: ChatKey; messageId: number }> {
+    return firstValueFrom(this.http.get<{ key: ChatKey; messageId: number }>(api(`/api/inbox/mails/${id}/chat`), { timeout: 12000 }));
+  }
+
+  salesMails(id: number): Promise<DocumentMailPage> {
+    return firstValueFrom(this.http.get<DocumentMailPage>(api(`/api/inbox/documents/SALES/${id}/mails`), { timeout: 12000 }));
   }
 
   /** handled: the read that goes with Afgehandeld; the server then leaves any mail that came in after the mark unread. */
