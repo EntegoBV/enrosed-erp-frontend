@@ -50,7 +50,7 @@ function emptyVersions() {
                   <span class="qa__texthead">Jouw tekst in het Nederlands</span>
                   <textarea class="textarea qa__source" lang="nl" rows="7" maxlength="4000" [readOnly]="locked()"
                             placeholder="Schrijf hier wat je de klant wilt vertellen…" [value]="source()"
-                            (input)="source.set($any($event.target).value)"></textarea>
+                            (input)="editSource($any($event.target).value)"></textarea>
                 </label>
                 <p class="qa__muted">De aanhef en afsluiting staan al in de offertemail.</p>
               } @else if (!v.facts.length) {
@@ -83,7 +83,7 @@ function emptyVersions() {
               <div class="qa__ask" [class.qa__ask--own]="own()">
                 <label class="qa__lang">
                   <span class="qa__sr">Taal</span>
-                  <select class="select" [disabled]="locked()" [value]="language()" (change)="language.set($any($event.target).value)" aria-label="Taal van het bericht">
+                  <select class="select" [disabled]="locked()" [value]="language()" (change)="changeLanguage($any($event.target).value)" aria-label="Taal van de mail">
                     @for (option of v.languages; track option.code) {
                       <option [value]="option.code" [selected]="option.code === language()">{{ option.label }}{{ option.code === v.language ? ' · klant' : '' }}</option>
                     }
@@ -102,6 +102,9 @@ function emptyVersions() {
                           (click)="write()">{{ text() ? 'Opnieuw' : 'Schrijven' }}</button>
                 }
               </div>
+              @if (language() !== v.language) {
+                <p class="qa__muted">De hele mail, inclusief de handtekening, volgt je taalkeuze. De offerte-pdf blijft in de taal van de klant.</p>
+              }
               @if (!v.available) { <p class="qa__muted">AI staat uit op deze server.</p> }
               @if (writing()) { <p class="qa__muted" role="status">Claude schrijft…</p> }
               @if (writeError(); as error) { <p class="qa__error" role="alert">{{ error }}</p> }
@@ -143,10 +146,10 @@ function emptyVersions() {
                   }
                 </section>
               }
-              <button class="qa__fold" type="button" [attr.aria-expanded]="showPreview()" (click)="togglePreview()">
-                <span>Voorbeeld van de mail</span><i aria-hidden="true">{{ showPreview() ? '▴' : '▾' }}</i>
+              <button class="qa__fold" type="button" [disabled]="!!outdated()" [attr.aria-expanded]="showPreview() && !outdated()" (click)="togglePreview()">
+                <span>Voorbeeld van de mail</span><i aria-hidden="true">{{ showPreview() && !outdated() ? '▴' : '▾' }}</i>
               </button>
-              @if (showPreview()) {
+              @if (showPreview() && !outdated()) {
                 @if (preview(); as p) {
                   <p class="qa__subject">{{ p.subject }}</p>
                   <iframe #frame class="qa__frame" title="Voorbeeld van de mail" sandbox="allow-same-origin" [srcdoc]="previewHtml()"
@@ -224,6 +227,7 @@ function emptyVersions() {
     .qa__fold { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px 12px; border: 1px solid var(--line);
       border-radius: 12px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer }
     .qa__fold i { font-style: normal; color: var(--muted) }
+    .qa__fold:disabled { opacity: .6; cursor: default }
     .qa__subject { margin: 0; font-size: 13px; font-weight: 650; overflow-wrap: anywhere }
     .qa__frame { display: block; width: 100%; height: 460px; border: 1px solid var(--line); border-radius: 12px; background: #f4efeb; pointer-events: none }
     @media (max-width: 799.98px), (hover: none) and (max-width: 1023.98px) {
@@ -448,6 +452,17 @@ export class QuoteSendAi {
     this.refreshPreview(600);
   }
 
+  editSource(value: string): void {
+    const changed = this.changedSource();
+    this.source.set(value);
+    if (changed !== this.changedSource()) this.refreshPreview(0);
+  }
+
+  changeLanguage(language: string): void {
+    this.language.set(language);
+    this.refreshPreview(0);
+  }
+
   togglePreview(): void {
     this.showPreview.set(!this.showPreview());
     this.refreshPreview(0);
@@ -459,14 +474,14 @@ export class QuoteSendAi {
     const asked = ++this.previewAsked;
     this.preview.set(null);
     this.previewError.set(null);
-    if (this.showPreview()) this.previewTimer = setTimeout(() => void this.loadPreview(asked), delay);
+    if (this.showPreview() && !this.outdated()) this.previewTimer = setTimeout(() => void this.loadPreview(asked), delay);
   }
 
   private async loadPreview(asked: number): Promise<void> {
     const view = this.view();
     if (!view) return;
     try {
-      const preview = await this.api.preview(view.orderId, this.text().trim());
+      const preview = await this.api.preview(view.orderId, this.text().trim(), this.language());
       if (asked === this.previewAsked) this.preview.set(preview);
     } catch (failure: unknown) {
       if (asked === this.previewAsked) this.previewError.set(messageOf(failure, 'Het voorbeeld kon niet gemaakt worden.'));
@@ -475,12 +490,13 @@ export class QuoteSendAi {
 
   /** No scripts run in the frame (sandbox without allow-scripts); same origin only to read how tall the mail is. */
   fitFrame(frame: HTMLIFrameElement): void {
-    const height = frame.contentDocument?.documentElement?.scrollHeight ?? 0;
-    if (height > 0) this.frameHeight.set(Math.min(4000, height + 2));
+    // Measure the mail itself so a long quotation keeps its signature visible and a shorter one shrinks again.
+    const height = frame.contentDocument?.body?.scrollHeight ?? 0;
+    if (height > 0) this.frameHeight.set(height + 2);
   }
 
   confirm(): void {
     if (!this.canSend()) return;
-    this.send.emit({ extraMessage: this.text().trim(), grantLogin: this.grantLogin() });
+    this.send.emit({ extraMessage: this.text().trim(), mailLanguage: this.language(), grantLogin: this.grantLogin() });
   }
 }

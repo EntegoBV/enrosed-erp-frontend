@@ -8126,8 +8126,8 @@ sheet opens) says yes. It closes the plain sheet and opens `app-quote-send-ai` (
   "Vorige tekst" undoes one rewrite), "Voorbeeld van de mail" (POST `/preview`, the server's own mail in an
   iframe `sandbox="allow-same-origin"`, no scripts, `pointer-events: none`, as tall as the mail). Blockers (the send's
   own refusals) show red and disable Versturen.
-- Versturen ("Versturen + login" when `login-new` is ticked) emits `{extraMessage, grantLogin}`; the host sends through
-  `QuoteSendAiApi.send` (POST /api/sales-orders/{id}/send `{message: '', extraMessage}`, with the web-order revision
+- Versturen ("Versturen + login" when `login-new` is ticked) emits `{extraMessage, mailLanguage, grantLogin}`; the host sends through
+  `QuoteSendAiApi.send` (POST /api/sales-orders/{id}/send `{message: '', extraMessage, mailLanguage}`, with the web-order revision
   query as the plain send) behind the same guards as its plain send, then, when asked, the customer sheet's own
   `LoginRequestApi.grantLogin(customerId, null)` with the usual `linkToast` words. The plain send's body is unchanged
   (`{message}`).
@@ -8136,7 +8136,9 @@ sheet opens) says yes. It closes the plain sheet and opens `app-quote-send-ai` (
   selected language, without mailbox, recipient or facts. The style buttons work on the latest customer text.
   Every generated non-Dutch version gets its own Dutch reading of that actual result. Manual edits hide the old
   reading until "Vertaling bijwerken". Each mode keeps its own draft and undo step. A changed language or Dutch
-  source requires a fresh customer text before sending. Only the customer text enters the preview and send paths.
+  source requires a fresh customer text before sending. Preview and send receive only the customer text and the selected
+  `mailLanguage`. The latter covers the subject, greeting, delivery terms, closing and ENROSED signature. It never
+  updates the customer or changes the language of the attached PDF.
 
 - **Fill per pallet (same day)**: every picture sends `fillPct` = `fillOf(top, weight, spec.usableCm, spec.maxWeightKg)`:
   the loaded height or the weight against the carrier's limit, whichever is more (Palletberekening's "72 % vol"), 100

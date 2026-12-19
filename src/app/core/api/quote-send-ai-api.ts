@@ -90,8 +90,8 @@ export class QuoteSendAiApi {
     return firstValueFrom(this.http.post<QuoteText>(api('/api/inbox/ai/rewrite-text'), { text, to, style, wish }));
   }
 
-  preview(orderId: number, extraMessage: string): Promise<QuoteMailPreview> {
-    return firstValueFrom(this.http.post<QuoteMailPreview>(api(`/api/quote-send-ai/${orderId}/preview`), { extraMessage }));
+  preview(orderId: number, extraMessage: string, mailLanguage: string): Promise<QuoteMailPreview> {
+    return firstValueFrom(this.http.post<QuoteMailPreview>(api(`/api/quote-send-ai/${orderId}/preview`), { extraMessage, mailLanguage }));
   }
 
   /**
@@ -99,10 +99,10 @@ export class QuoteSendAiApi {
    * `extraMessage`; no personal message, so the mail keeps its opening sentence. Kept here, out of SalesApi, so the
    * first bundle and the plain send stay byte for byte as they were.
    */
-  send(orderId: number, extraMessage: string, webOrderRevision?: number | null, belowMinimumAccepted = false): Promise<SalesOrderView> {
+  send(orderId: number, choice: QuoteAiSend, webOrderRevision?: number | null, belowMinimumAccepted = false): Promise<SalesOrderView> {
     const query = typeof webOrderRevision === 'number' ? `?webOrderRevision=${webOrderRevision}` : '';
     return firstValueFrom(this.http.post<SalesOrderView>(api(`/api/sales-orders/${orderId}/send${query}`),
-      { message: '', extraMessage: extraMessage.trim(), belowMinimumAccepted }));
+      { message: '', extraMessage: choice.extraMessage.trim(), mailLanguage: choice.mailLanguage, belowMinimumAccepted }));
   }
 }
 
@@ -135,5 +135,7 @@ export class QuoteSendAiStatus {
 /** What the AI sheet hands its host to send: the words he kept, and whether the website login goes along. */
 export interface QuoteAiSend {
   extraMessage: string;
+  /** One outgoing mail, including the subject and signature. The PDF keeps the customer's language. */
+  mailLanguage: string;
   grantLogin: boolean;
 }

@@ -5335,7 +5335,7 @@ export class SalesEditor {
         return;
       }
       const sent = await leaveInvoice(this.ui, 'mail',
-        accepted => this.quoteAi.send(data.order.id, choice.extraMessage, webOrderRevision(data), accepted));
+        accepted => this.quoteAi.send(data.order.id, choice, webOrderRevision(data), accepted));
       if (!sent) return;
       this.adopt(sent);
       this.mailVersion.update(n => n + 1);
