@@ -1,4 +1,5 @@
 import { CompanyResearchCard } from '../company-research/company-research-card';
+import { PalletScanEntry } from './scan/pallet-scan-entry';
 import { linkShareSupported, shareLink } from '../../core/api/share';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { euroText, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesQuantityLabel } from '../products/product-sales-unit';
@@ -143,7 +144,7 @@ function layoutKey(order: SalesOrder): string {
   selector: 'app-sales-editor',
   host: { '[class.sales-wide]': 'landscapeEditor()', '[class.sales-closed-quote]': 'closedQuote()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [PalletScanEntry, CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions, Icon],
   template: `
@@ -365,6 +366,7 @@ function layoutKey(order: SalesOrder): string {
           }
         </section>
 
+        <app-pallet-scan-entry class="scan-summary" [view]="data" [customer]="customerName()" [disabled]="dirty() || saving() || pricingStale()" />
         @if (deliveryAction(data); as term) {
           <section class="term-action" aria-labelledby="term-heading">
             @if (term === 'send') {
@@ -1249,6 +1251,7 @@ function layoutKey(order: SalesOrder): string {
               </div>
             </div>
           </div>
+          <app-pallet-scan-entry [view]="data" [customer]="customerName()" [disabled]="dirty() || saving() || pricingStale()" />
           <div class="logistics-grid">
             <!-- The facts first, the planner one tap away: on a phone you read
                  the delivery before you touch it. -->

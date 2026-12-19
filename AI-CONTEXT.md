@@ -8566,3 +8566,16 @@ one with its original figures. A historical company check is an input to
 CompanyResearchCard in CUSTOMER mode and never starts another company lookup.
 See the backend's saved customer insight contract. This supersedes ordersOnce,
 the browser-side sales calculation and the one-off explain call on this card.
+
+## Pallet scanning (2026-12-19)
+
+Open a saved sales order, its Levering section or the packing slip settings to start `PalletScanPanel`.
+The entry loads the scanner lazily. The browser decodes the centre of the video locally, with the native
+detector when it supports both formats or the bundled ZXing reader. Camera access ends on pause, leaving
+the page or switching to Code. A keyboard scanner ends each code with Enter.
+
+The backend supplies the exact packing-slip units and is authoritative for every confirmation. One presentation
+of a label gives one scan. Identical cartons use the same GTIN, so allow a clear frame interval in between.
+Ambiguous labels, an unexpected unit and extra cartons never update a local total. A lost response is retried
+using the same request ID. The last selected unit is only resumed for the same operator, plan and round.
+See `tools/pallet-scan.test.mjs` for executable label and carton examples.

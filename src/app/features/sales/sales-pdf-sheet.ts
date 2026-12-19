@@ -1,3 +1,4 @@
+import { PalletScanEntry } from './scan/pallet-scan-entry';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -41,7 +42,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
 @Component({
   selector: 'app-sales-pdf-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LoadRecordEditor, OrderPallets3d, ShareButtons, Sheet],
+  imports: [PalletScanEntry, FormsModule, LoadRecordEditor, OrderPallets3d, ShareButtons, Sheet],
   template: `
     <app-sheet [title]="sheetTitle()" (closed)="close()">
       <div body>
@@ -451,6 +452,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
                   </ul>
                 }
                 @for (note of warnings(); track $index) { <p class="lr-warn">{{ note }}</p> }
+                @if (orderView(); as order) { <app-pallet-scan-entry [view]="order" [customer]="customerName()" [disabled]="busy() || dirty() || saving() || recordFailed()" /> }
                 <div class="lr-actions">
                   <button class="btn btn--sm" type="button" [disabled]="busy() || recordFailed()" (click)="editorOpen.set(true)">Aanduiden</button>
                   <button class="btn btn--sm" type="button" [disabled]="busy() || recordFailed() || !packing().units.length" (click)="view3d.set(true)">In 3D</button>

@@ -1,3 +1,4 @@
+import type { ScanInput, ScanState } from '../../features/sales/scan/pallet-scan-model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -457,6 +458,14 @@ export class SalesApi {
 
   clearLoadRecord(id: number): Promise<void> {
     return firstValueFrom(this.http.delete<void>(api(`/api/sales-orders/${id}/load-record`)));
+  }
+
+  palletScan(id: number): Promise<ScanState> {
+    return firstValueFrom(this.http.get<ScanState>(api('/api/sales-orders/' + id + '/pallet-scan')));
+  }
+
+  pickCarton(id: number, input: ScanInput): Promise<ScanState> {
+    return firstValueFrom(this.http.post<ScanState>(api('/api/sales-orders/' + id + '/pallet-scan'), input));
   }
 
   /**

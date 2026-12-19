@@ -1,4 +1,5 @@
 import { CompanyResearchCard } from '../company-research/company-research-card';
+import { PalletScanEntry } from './scan/pallet-scan-entry';
 import { linkShareSupported, shareLink } from '../../core/api/share';
 import { shownDifference } from '../../shared/money';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
@@ -108,7 +109,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
 @Component({
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
+  imports: [PalletScanEntry, CompanyResearchCard, SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
             DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, HybridActions, Icon],
   template: `
     @if (view(); as data) {
@@ -481,6 +482,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
             <ng-container [ngTemplateOutlet]="advanceTerms" />
           }
         </div>
+
+        <app-pallet-scan-entry class="scan-summary" [view]="data" [customer]="customerName()" />
 
         <!-- The state of a website order is the first thing to read: straight under the hero. On a phone it also
              carries the primary action, which otherwise sits three screens down in 'Volgende stap'. -->
@@ -875,6 +878,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 <div class="detail-item"><span>Vracht · {{ freightStrategyLabel(data) }}</span><strong>{{ freightLabel(data) }}</strong></div>
                 <div class="detail-item"><span>Levertermijn</span><strong>{{ deliveryState(data) }}</strong></div>
               </div>
+              <app-pallet-scan-entry [view]="data" [customer]="customerName()" />
               @if (can3dOrder()) {
                 <button class="btn btn--block delivery-3d" type="button" aria-haspopup="dialog" (click)="pallets3d.set(0)">{{ loadWords(data).list }} in 3D bekijken</button>
               }

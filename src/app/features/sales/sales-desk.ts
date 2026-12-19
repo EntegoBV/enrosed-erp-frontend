@@ -1,4 +1,5 @@
 import { CompanyResearchCard } from '../company-research/company-research-card';
+import { PalletScanEntry } from './scan/pallet-scan-entry';
 import { IncomingPill } from '../../shared/incoming-pill';
 import { SalesLineRestoreSheet } from './sales-line-restore-sheet';
 import { SalesSplitSheet } from './sales-split-sheet';
@@ -91,7 +92,7 @@ interface JourneyStep {
 @Component({
   selector: 'app-sales-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [PalletScanEntry, CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
@@ -123,6 +124,7 @@ interface JourneyStep {
           </button>
         }
         @if (!isCreditNoteDoc() && !isWebOrder() && !splitBlockReason(data)) { <button class="btn btn--sm" type="button" [disabled]="dirty() || saving() || sending() || invoiceBusy()" (click)="openSplit()">Order splitsen</button> }
+        <app-pallet-scan-entry class="scan-header" [view]="data" [customer]="customerName()" [disabled]="dirty() || saving() || pricingStale()" />
         <button class="btn btn--sm" type="button" (click)="openPdfSheet()">PDF</button>
         @if (canCreateCreditNote()) { <button class="btn btn--sm" type="button" [disabled]="dirty() || saving() || sending() || invoiceBusy()" [title]="dirty() ? 'Sla de wijzigingen eerst op' : ''" (click)="openCreditSheet()">Creditnota maken</button> }
         @if (isCreditNoteDoc() && data.order.status === 'CONCEPT') {
@@ -986,6 +988,7 @@ interface JourneyStep {
                       }
                       <div><dt>Levering</dt><dd>{{ deliverySummary(data) }}</dd></div>
                     </dl>
+                    <app-pallet-scan-entry [view]="data" [customer]="customerName()" [disabled]="dirty() || saving() || pricingStale()" />
                     @if (can3dOrder()) {
                       <button class="btn btn--block" type="button" aria-haspopup="dialog" [disabled]="pricingStale()" (click)="pallets3d.set(0)">{{ loadWords(data).list }} in 3D bekijken</button>
                     }
