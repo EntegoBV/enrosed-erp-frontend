@@ -74,8 +74,8 @@ interface FreightOption { id: FreightPricingStrategy; label: string; sub: string
                     <div><dt>Zone</dt><dd>{{ b.zoneName }} · {{ countryName() || order().countryCode }}@if (!b.postcodeMatched) { <small>dichtstbijzijnde bij {{ customerPostcode() || '—' }}</small> }</dd></div>
                     <div><dt>Staffeltrap</dt><dd>{{ b.tierLabel }}</dd></div>
                     <div><dt>Basis</dt><dd>{{ b.baseEur | eur: 2 }}</dd></div>
-                    @if (b.dieselEur) { <div><dt>Dieseltoeslag {{ b.dieselPct | pct: 0 }}</dt><dd>+ {{ b.dieselEur | eur: 2 }}</dd></div> }
-                    @if (b.surchargePctEur) { <div><dt>Toeslag {{ b.surchargePct | pct: 0 }}</dt><dd>+ {{ b.surchargePctEur | eur: 2 }}</dd></div> }
+                    @if (b.dieselEur) { <div><dt>Dieseltoeslag {{ b.dieselPct | pct: 2 }}</dt><dd>+ {{ b.dieselEur | eur: 2 }}</dd></div> }
+                    @if (b.surchargePctEur) { <div><dt>Toeslag {{ b.surchargePct | pct: 2 }}</dt><dd>+ {{ b.surchargePctEur | eur: 2 }}</dd></div> }
                     @if (b.surchargeFixedEur) { <div><dt>Vaste toeslag</dt><dd>+ {{ b.surchargeFixedEur | eur: 2 }}</dd></div> }
                     <div><dt>Vervoerskost</dt><dd>{{ b.carrierCostEur | eur }}</dd></div>
                     <div><dt>ENROSED-marge</dt><dd>+ {{ b.markupEur | eur }}</dd></div>

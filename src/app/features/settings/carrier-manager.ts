@@ -6,7 +6,7 @@ import { messageOf } from '../../core/api/errors';
 import { Carrier, CarrierCell, CarrierLane, CarrierTier, CarrierZone, Country } from '../../core/api/models';
 import { Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
-import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
+import { DateNlPipe, EurPipe, PctPipe } from '../../shared/pipes';
 import { CarrierMarkupEditor, markupExample } from './carrier-markup';
 
 type LaneColumn = 'baseEur' | keyof CarrierCell;
@@ -22,7 +22,7 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
 @Component({
   selector: 'app-carrier-manager',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Sheet, Skeleton, DateNlPipe, EurPipe, NumPipe, CarrierMarkupEditor],
+  imports: [FormsModule, Sheet, Skeleton, DateNlPipe, EurPipe, PctPipe, CarrierMarkupEditor],
   template: `
     <div class="carrier-page">
       <div class="carrier-page__head">
@@ -45,7 +45,7 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
               </span>
             </div>
             <div class="carrier-facts">
-              <span><small>Dieseltoeslag</small><b>{{ carrier.dieselSurchargePct ?? 0 | num }} %</b></span>
+              <span><small>Dieseltoeslag</small><b>{{ carrier.dieselSurchargePct ?? 0 | pct: 2 }}</b></span>
               <span><small>Geldig tot</small>
                 <b>{{ carrier.validUntil ? (carrier.validUntil | dateNl) : '—' }}</b></span>
               <span><small>Landen</small><b>{{ carrier.lanes.length }}</b></span>
@@ -126,10 +126,10 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
                     <div><dt>Trap</dt><dd>{{ quote.tierLabel }}</dd></div>
                     <div><dt>Basis</dt><dd>{{ quote.baseEur | eur: 2 }}</dd></div>
                     @if (quote.dieselEur) {
-                      <div><dt>Dieseltoeslag {{ quote.dieselPct | num }}%</dt><dd>+ {{ quote.dieselEur | eur: 2 }}</dd></div>
+                      <div><dt>Dieseltoeslag {{ quote.dieselPct | pct: 2 }}</dt><dd>+ {{ quote.dieselEur | eur: 2 }}</dd></div>
                     }
                     @if (quote.surchargePctEur) {
-                      <div><dt>Toeslag {{ quote.surchargePct | num }}%</dt><dd>+ {{ quote.surchargePctEur | eur: 2 }}</dd></div>
+                      <div><dt>Toeslag {{ quote.surchargePct | pct: 2 }}</dt><dd>+ {{ quote.surchargePctEur | eur: 2 }}</dd></div>
                     }
                     @if (quote.surchargeFixedEur) {
                       <div><dt>Vaste toeslag</dt><dd>+ {{ quote.surchargeFixedEur | eur: 2 }}</dd></div>
@@ -182,7 +182,7 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
             </div>
             <div class="field">
               <label for="ca-diesel">Dieseltoeslag %</label>
-              <input class="input num" id="ca-diesel" type="number" min="0" step="0.1"
+              <input class="input num" id="ca-diesel" type="number" min="0" step="0.01"
                      [ngModel]="draft.dieselSurchargePct"
                      (ngModelChange)="patch({ dieselSurchargePct: toNum($event) })" />
               <span class="hint">Maandelijks variabel; komt bovenop elke staffelprijs.</span>
@@ -239,7 +239,7 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
               <div class="form-grid">
                 <div class="field">
                   <label>Toeslag %</label>
-                  <input class="input num" type="number" step="0.1" [ngModel]="lane.surchargePct"
+                  <input class="input num" type="number" step="0.01" [ngModel]="lane.surchargePct"
                          (ngModelChange)="patchLane(laneIndex, { surchargePct: toNum($event) })" />
                 </div>
                 <div class="field">
@@ -370,10 +370,10 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
                 <div><dt>Trap</dt><dd>{{ quote.tierLabel }}</dd></div>
                 <div><dt>Basis</dt><dd>{{ quote.baseEur | eur: 2 }}</dd></div>
                 @if (quote.dieselEur) {
-                  <div><dt>Dieseltoeslag {{ quote.dieselPct | num }}%</dt><dd>+ {{ quote.dieselEur | eur: 2 }}</dd></div>
+                  <div><dt>Dieseltoeslag {{ quote.dieselPct | pct: 2 }}</dt><dd>+ {{ quote.dieselEur | eur: 2 }}</dd></div>
                 }
                 @if (quote.surchargePctEur) {
-                  <div><dt>Toeslag {{ quote.surchargePct | num }}%</dt><dd>+ {{ quote.surchargePctEur | eur: 2 }}</dd></div>
+                  <div><dt>Toeslag {{ quote.surchargePct | pct: 2 }}</dt><dd>+ {{ quote.surchargePctEur | eur: 2 }}</dd></div>
                 }
                 @if (quote.surchargeFixedEur) {
                   <div><dt>Vaste toeslag</dt><dd>+ {{ quote.surchargeFixedEur | eur: 2 }}</dd></div>
