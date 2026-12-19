@@ -1,3 +1,4 @@
+import { formatEur } from '../../shared/money';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
@@ -214,7 +215,7 @@ export class StockLocationList {
     const all = this.stockByLocation();
     if (!all || locationId === null) return '—';
     const own = all.get(locationId) ?? { products: 0, value: 0 };
-    const value = own.value.toLocaleString('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+    const value = formatEur(own.value);
     return `${own.products} product${own.products === 1 ? '' : 'en'} op voorraad · ${value} tegen kostprijs`;
   }
 

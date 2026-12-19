@@ -168,18 +168,18 @@ const isDay = (day: string | null | undefined): day is string => !!day && /^\d{4
 /** '12 apr', '12 apr 2025' in another year than today. */
 export function shortDay(day: string | null | undefined, today: string): string {
   if (!isDay(day)) return '—';
-  const text = DAY_MONTH.format(asDate(day)).replace(/\./g, '');
+  const text = DAY_MONTH.format(asDate(day)).replaceAll('.', '').replace(/\bsept\b/, 'sep');
   return day.slice(0, 4) === today.slice(0, 4) ? text : `${text} ${day.slice(0, 4)}`;
 }
 
-/** '12/04/26', the desk's Datum column. */
+/** '12 apr 2026' in the desk's Datum column. */
 export function deskDate(day: string | null | undefined): string {
-  return isDay(day) ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(2, 4)}` : '—';
+  return longDate(day);
 }
 
-/** '2/10/2026'. */
+/** '2 okt 2026'. */
 export function longDate(day: string | null | undefined): string {
-  return isDay(day) ? `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}/${day.slice(0, 4)}` : '—';
+  return shortDay(day, '');
 }
 
 /** The Datum column's title: a file is dated by its upload, an invoice without a date by when it was entered. */
@@ -199,13 +199,14 @@ export function phoneSub(row: InvoiceRow, today: string): string {
   return `${parts.lead} · ${parts.status}`;
 }
 
+const displayed = (value: number): number => Math.sign(value) * Math.max(0, Math.ceil(Math.abs(value) * 100 - 1e-5)) / 100 || 0;
 const EUR = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const PLAIN = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SYMBOLS: Readonly<Record<string, string>> = { USD: '$', CNY: '¥', GBP: '£' };
 
 /** Euro text: '€ 1.250,00'. */
 export function eurText(value: number): string {
-  return EUR.format(Math.abs(value) < 0.005 ? 0 : value);
+  return EUR.format(displayed(value));
 }
 
 /** '€ 1.250,00', '− € 125,00' for a credit, '$ 840,00' in the invoice's own currency; '—' without an amount. */
@@ -213,7 +214,7 @@ export function amountText(row: InvoiceRow): string {
   if (row.amount === null || row.amount === undefined || !Number.isFinite(row.amount)) return '—';
   const currency = (row.currency || 'EUR').toUpperCase();
   const size = Math.abs(row.amount);
-  const text = currency === 'EUR' ? eurText(size) : `${SYMBOLS[currency] ?? currency} ${PLAIN.format(size)}`;
+  const text = currency === 'EUR' ? eurText(size) : `${SYMBOLS[currency] ?? currency} ${PLAIN.format(displayed(size))}`;
   return credit(row) ? `− ${text}` : text;
 }
 
@@ -232,7 +233,7 @@ export function linkChips(row: InvoiceRow): { type: InvoiceLink['type']; id: num
       return { type: link.type, id: link.id, label: name, title: `Container ${name}` };
     }
     if (link.type === 'TRANSACTION') {
-      const day = link.label?.trim() || (isDay(link.date) ? `${link.date.slice(8, 10)}/${link.date.slice(5, 7)}` : '');
+      const day = link.label?.trim() || (isDay(link.date) ? shortDay(link.date, link.date) : '');
       const title = ['Banktransactie', isDay(link.date) ? longDate(link.date) : '', link.account ?? ''].filter(Boolean).join(' · ');
       return { type: link.type, id: link.id, label: day ? `Bank ${day}` : 'Bank', title };
     }

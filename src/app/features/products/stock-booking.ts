@@ -322,13 +322,15 @@ export function bookingToast(input: BookingToastInput): string {
   }
 }
 
-/** "20/12/2026" from "2026-12-20"; the text itself when it is no date. */
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
+
+/** "20 dec 2026" from "2026-12-20"; the text itself when it is no date. */
 export function dayLabel(day: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : (day ?? '');
+  return match && Number.isFinite(Date.parse(match[0])) ? DAY_LABEL.format(new Date(match[0])).replaceAll('.', '').replace(/\bsept\b/, 'sep') : (day ?? '');
 }
 
-/** A container in the "Uit welke container?" list: "{naam} · ontvangen 20/12/2026". */
+/** A container in the "Uit welke container?" list: "{naam} · ontvangen 20 dec 2026". */
 export function containerOptionLabel(container: { name: string; receivedOn: string | null }): string {
   return container.receivedOn ? `${container.name} · ontvangen ${dayLabel(container.receivedOn)}` : container.name;
 }

@@ -39,14 +39,14 @@ export interface LoginAlert {
   text: string;
 }
 
-const LOCALE = 'nl-BE';
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
 
-/** 25/05/2026, as the dateNl pipe writes it. */
+/** 25 mei 2026, as the dateNl pipe writes it. */
 export function dateText(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
   if (isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+  return DAY_LABEL.format(date).replaceAll('.', '').replace(/\bsept\b/, 'sep');
 }
 
 /** Same rules as escapeHtml in shared/ui, which this module cannot import at runtime. */

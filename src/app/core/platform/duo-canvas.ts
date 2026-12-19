@@ -88,6 +88,7 @@ export function watchWindow(view: Window, apply: () => void, queries: MediaQuery
   const options = { signal: stop.signal };
   let frame = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let release: ReturnType<typeof setTimeout> | undefined;
   /* The width at the last apply: the latch (typing) holds only at that width. */
   let width = 0;
   const run = (): void => {
@@ -106,17 +107,30 @@ export function watchWindow(view: Window, apply: () => void, queries: MediaQuery
   for (const type of ['resize', 'orientationchange', 'pageshow']) view.addEventListener(type, schedule, options);
   view.visualViewport?.addEventListener('resize', schedule, options);
   doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') schedule(); }, options);
-  doc.addEventListener('focusin', (event) => { if ((event.target as Element).matches?.(FIELD)) typing.set(true); }, options);
+  doc.addEventListener('focusin', (event) => {
+    if (!(event.target as Element).matches?.(FIELD)) return;
+    clearTimeout(release);
+    // A native date input can refocus while Angular writes its value. Defer
+    // the signal write until rendering ends, still before the next resize frame.
+    queueMicrotask(() => {
+      if (!stop.signal.aborted && doc.activeElement?.matches(FIELD)) typing.set(true);
+    });
+  }, options);
   /* 600 ms after a field let go (the keyboard has gone down by then): the latch ends unless another field took over. */
-  doc.addEventListener('focusout', () => setTimeout(() => {
-    typing.set(!!doc.activeElement?.matches(FIELD));
-    schedule();
-  }, 600), options);
+  doc.addEventListener('focusout', () => {
+    clearTimeout(release);
+    release = setTimeout(() => {
+      if (stop.signal.aborted) return;
+      typing.set(!!doc.activeElement?.matches(FIELD));
+      schedule();
+    }, 600);
+  }, options);
   run();
   return () => {
     stop.abort();
     view.cancelAnimationFrame(frame);
     clearTimeout(timer);
+    clearTimeout(release);
   };
 }
 

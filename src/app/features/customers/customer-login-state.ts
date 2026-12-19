@@ -22,23 +22,23 @@ export interface LinkToast {
   kind: 'ok' | 'err';
 }
 
-const LOCALE = 'nl-BE';
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
 
-/** 25/05/2026, as dateText in login-request-state writes it (no runtime import from there). */
+/** 25 mei 2026, as dateText in login-request-state writes it (no runtime import from there). */
 export function loginDate(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
   if (isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+  return DAY_LABEL.format(date).replaceAll('.', '').replace(/\bsept\b/, 'sep');
 }
 
-/** 14/11/2026 om 12:20, Belgian time: when a login was last in use. */
+/** 14 nov 2026 om 12:20, Belgian time: when a login was last in use. */
 export function loginMoment(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
   if (isNaN(date.getTime())) return value;
-  const day = new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Brussels' }).format(date);
-  const time = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }).format(date);
+  const day = loginDate(value);
+  const time = new Intl.DateTimeFormat('nl-BE', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }).format(date);
   return day + ' om ' + time;
 }
 

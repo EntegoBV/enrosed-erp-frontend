@@ -76,8 +76,8 @@ const GROUPED = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 2, maxim
 const foreign = (amount: number, currency: 'USD' | 'CNY'): string => `${currency === 'USD' ? '$' : '¥'} ${GROUPED.format(amount)}`;
 /** '13 okt'. */
 const dayMon = (iso: string): string => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}` : '—');
-/** '05/01/2026', as round 2's notice writes a day. */
-const day = (iso: string): string => iso.slice(0, 10).split('-').reverse().join('/');
+/** '5 jan 2026', as round 2's notice writes a day. */
+const day = (iso: string): string => `${dayMon(iso)} ${iso.slice(0, 4)}`;
 /** '1,1667': the foreign amount per euro, four decimals. */
 const rate = (amount: number, amountEur: number): string => (amount > 0 && amountEur > 0
   ? (amount / amountEur).toLocaleString('nl-BE', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : '—');

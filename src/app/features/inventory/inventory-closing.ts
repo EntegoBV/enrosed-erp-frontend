@@ -25,23 +25,20 @@ const counted = (value: number, one: string, many: string) => `${whole(value)} $
 /** Names with numbers in their order: "Rose Bear 25 cm" before "Rose Bear 100 cm". */
 export const byName = (a: string, b: string) => a.localeCompare(b, LOCALE, { numeric: true });
 
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
+
 /**
- * 31/12/2026 for a date, and for an instant its Brussels day: the server
+ * 31 dec 2026 for a date, and for an instant its Brussels day: the server
  * draws the cut-off and prints the files in that zone, so every screen of
  * the Jaarinventaris shows the same day whatever the device is set to.
  */
 export function dateText(value: string | null | undefined): string {
   if (!value) return '—';
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (day) return `${day[3]}/${day[2]}/${day[1]}`;
-  const at = new Date(value);
-  if (isNaN(at.getTime())) return value;
-  const parts = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: ZONE }).formatToParts(at);
-  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
-  return `${part('day')}/${part('month')}/${part('year')}`;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : DAY_LABEL.format(date).replaceAll('.', '').replace(/\bsept\b/, 'sep');
 }
 
-/** "08/10/2026 14:32": an instant with its Brussels time. */
+/** "8 okt 2026 14:32": an instant with its Brussels time. */
 export function dateTimeText(value: string | null | undefined): string {
   if (!value) return '—';
   const at = new Date(value);

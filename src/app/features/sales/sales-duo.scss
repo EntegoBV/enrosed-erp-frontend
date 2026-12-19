@@ -1,5 +1,18 @@
 /* The native host owns its own strip. */
 @media screen {
+  /* Do not show passing lines through the compact editor's title while
+     its horizontal step list docks below it. The side strip has its own lane. */
+  @media (max-width: 500px) {
+    :root[data-duo-classic]:not([data-host]) app-sales-editor {
+      .appbar { isolation: isolate; background-color: var(--bg); }
+      .appbar::before { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .workflow-nav.erp-workspace__section-nav {
+        top: calc(var(--appbar-h) + 8px);
+        scroll-margin-top: calc(var(--appbar-h) + 8px);
+      }
+    }
+  }
+
   :root:not([data-host]) app-sales-view {
     /* A connector's negative margins assume two dots. The reopen button
        takes the full step width; start the line outside its focus ring. */
@@ -163,7 +176,7 @@
       .hero-fact__label { letter-spacing: .025em; overflow-wrap: anywhere; }
       .hero-fact strong { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
       .hero-fact > span, .quote-hero__eyebrow { color: rgb(255 255 255 / 78%); }
-      .field-duo, .line-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .field-duo, .line-fields:not(.line-fields--fixed) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .section-heading > div { min-width: 0; }
       .section-heading p { max-width: 100%; white-space: normal; }
     }
@@ -304,7 +317,7 @@
         }
         button {
           gap: 3px; min-height: 44px; padding: 3px 0;
-          border-radius: 18px; color: var(--ink-2);
+          border-radius: 13px; color: var(--ink-2);
           font-size: 10.5px; letter-spacing: -.025em;
           &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
         }

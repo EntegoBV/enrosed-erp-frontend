@@ -1,9 +1,9 @@
 import type { CompanyProfile, DiscountTier, HsCode, WebsiteRebuildStatus } from '../../core/api/models';
+import { displayDay, displayMoment } from '../../shared/display-date';
 
 /**
  * Pure rules for the company profile and the settings overview: defaults
- * said, never faked; the value strings of the overview rows. Node-tested
- * (type imports only).
+ * said, never faked; the value strings of the overview rows.
  */
 
 /** What documents use when a field is left empty (the backend's own defaults). */
@@ -142,34 +142,20 @@ export function usablePattern(pattern: string | null | undefined): string | null
   return value;
 }
 
-/** dd/mm/jjjj in Belgian notation; '' for no date. */
+/** A missing history item has no label. */
 export function dateNl(value: string | null | undefined): string {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  return value ? displayDay(value) : '';
 }
 
-/** "16/10, 10:48" (this year) or "16/10/2025, 10:48". */
 export function shortDateTimeNl(value: string | null | undefined, now: Date = new Date()): string {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const day = date.getFullYear() === now.getFullYear()
-    ? `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`
-    : dateNl(value);
-  return `${day}, ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return value ? displayMoment(value, now) : '';
 }
 
-/** "16/10/2026, 23:40". */
 export function dateTimeNl(value: string | null | undefined): string {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${dateNl(value)}, ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return value ? displayMoment(value) : '';
 }
 
-/** The website row: "Live sinds 16/10/2026, 23:40", or what the rebuild is doing. */
+/** The website row shows a live date or the rebuild state. */
 export function websiteSyncValue(status: WebsiteRebuildStatus | null): string {
   if (!status) return '';
   switch (status.status) {

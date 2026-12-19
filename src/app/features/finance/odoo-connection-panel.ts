@@ -1,3 +1,5 @@
+import { formatMoney, formatAmount } from '../../shared/money';
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { OdooApi } from '../../core/api/odoo-api';
 import type { OdooAttachment, OdooDocument, OdooDocumentDirection } from '../../core/api/odoo-api';
@@ -309,11 +311,11 @@ export class OdooConnectionPanel implements OnInit {
     return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('nl-BE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Brussels' }).format(date) : 'onbekend';
   }
 
-  day(value: string): string { return /^\d{4}-\d{2}-\d{2}/.test(value) ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : value; }
+  day(value: string): string { return /^\d{4}-\d{2}-\d{2}/.test(value) ? displayDay(value.slice(0, 10)) : value; }
 
   amount(document: OdooDocument): string {
-    try { return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: document.currency || 'EUR' }).format(document.total); }
-    catch { return `${document.total} ${document.currency}`; }
+    try { return formatMoney(document.total, document.currency || 'EUR'); }
+    catch { return `${formatAmount(document.total)} ${document.currency || ''}`; }
   }
 
   documentType(document: OdooDocument): string { return document.moveType.endsWith('_refund') ? 'Creditnota' : 'Factuur'; }

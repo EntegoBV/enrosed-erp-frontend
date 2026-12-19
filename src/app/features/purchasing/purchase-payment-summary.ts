@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import type { Currency } from '../../core/api/models';
 import { formatEur, formatMoney } from '../../shared/money';
 
@@ -5,9 +6,9 @@ import { formatEur, formatMoney } from '../../shared/money';
  * The read-only line in the payment sheet's foot (Inkoop redesign §2.5, 2026-10-17):
  * what the save will record, in one sentence, just above the buttons.
  *
- *   '€ 11.421,38 aan Leverancier · 1/3 bij bestelling · banktransactie 16/10/2026'
+ *   '€ 11.421,38 aan Leverancier · 1/3 bij bestelling · banktransactie 16 okt 2026'
  *   'US$ 12.500,00 aan Leverancier (≈ € 11.421,38) · nog geen banktransactie'
- *   '€ 34.264,14 verdeeld over 3 containers · banktransactie 16/10/2026'
+ *   '€ 34.264,14 verdeeld over 3 containers · banktransactie 16 okt 2026'
  *
  * Pure and node tested: the sheet hands in the words it already has (the payee
  * label, the chosen term, the share and the bank state); this module imports types only.
@@ -39,7 +40,7 @@ function money(value: number, currency: Currency): string {
 
 function day(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+  return match ? displayDay(match[0]) : value;
 }
 
 /** The summary line, or null while there is no amount to describe. Every amount sits in one no-break run. */

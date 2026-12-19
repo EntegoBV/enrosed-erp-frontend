@@ -227,13 +227,13 @@ export function impliedDutyPct(parts: UnitCostParts): number | null {
   return Math.round((parts.dutyEur / base) * 1000) / 10;
 }
 
-/** Belgian date, as the dateNl pipe prints it: 23/08/2026. */
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
+
+/** Belgian date, as the dateNl pipe prints it: 23 aug 2026. */
 export function costDate(value: string | null | undefined): string | null {
   if (!value) return null;
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  const date = dateOnly ? new Date(Date.UTC(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3])) : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', ...(dateOnly ? { timeZone: 'UTC' } : {}) }).format(date);
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : DAY_LABEL.format(date).replaceAll('.', '').replace(/\bsept\b/, 'sep');
 }
 
 const pct = (value: number): string => value.toLocaleString('nl-BE', { maximumFractionDigits: 1 });
@@ -263,7 +263,7 @@ export function labelRows(rows: readonly CostRow[], words: PartWords, totalLabel
 
 /**
  * The cost part of the product's price build-up. The stored cost reads from
- * its own parts ("toegepast 23/08/2026", a copy "overgenomen bij kopiëren"),
+ * its own parts ("toegepast 23 aug 2026", a copy "overgenomen bij kopiëren"),
  * or alone with "Opbouw niet bewaard" when no row explains it. The container's calculation of today follows as a
  * block of its own when the container still exists and it either differs
  * from the stored cost or is the only build-up there is.

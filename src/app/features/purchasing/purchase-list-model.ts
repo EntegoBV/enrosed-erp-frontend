@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 /*
  * The Inkoop list (Inkoop redesign I1, 2026-10-17; stage sections 2026-12-10):
  * what a row and a section say beyond the order itself. The payment column reads the same open
@@ -54,8 +55,7 @@ export function groupSums(payments: readonly (ListPayment | undefined)[]): { now
 }
 
 function day(value: string | null | undefined): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : null;
+  return value ? displayDay(value.slice(0, 10)) || null : null;
 }
 
 /** The status's own line under the pill: where the container stands, with its day. */
@@ -96,11 +96,11 @@ export function fillTone(fillPercent: number, overflowCbm = 0): 'ok' | 'warn' | 
 }
 
 /**
- * The phone's status line split before its day: 'verwacht ' + '20/11/2026'. The row lets the line break
+ * The phone's status line split before its day: 'verwacht ' + '20 nov 2026'. The row lets the line break
  * there when a long container name needs the room, never inside the day. A line without a day stays whole.
  */
 export function dayParts(text: string): { lead: string; day: string } {
-  const match = /^(.*?)\s*(\d{2}\/\d{2}\/\d{4})$/.exec(text);
+  const match = /^(.*?)\s*(\d{1,2}\s+[a-z]{3,4}\s+\d{4}|\d{2}\/\d{2}\/\d{4})$/.exec(text);
   if (!match) return { lead: text, day: '' };
   return { lead: match[1] ? `${match[1]} ` : '', day: match[2] };
 }
@@ -148,8 +148,7 @@ export function stageSections<T extends { order: StageOrder }>(rows: readonly T[
 
 /** 'dd/mm' of an ISO day, or null. */
 export function shortDay(value: string | null | undefined): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
-  return match ? `${match[3]}/${match[2]}` : null;
+  return value ? displayDay(value.slice(0, 10), 'nl-BE', false) || null : null;
 }
 
 /** The Planning cell: one short line, the stage itself is the section head. */

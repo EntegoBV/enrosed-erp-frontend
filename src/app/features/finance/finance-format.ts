@@ -43,7 +43,7 @@ export function dayHeading(day: string, today: string): string {
 export function clockOf(instant: string, timeZone = 'Europe/Brussels'): string {
   if (!Number.isFinite(Date.parse(instant))) return '';
   try {
-    return new Intl.DateTimeFormat('nl-BE', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(instant));
+    return new Intl.DateTimeFormat('nl-BE', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(instant));
   } catch { return ''; }
 }
 
@@ -57,7 +57,7 @@ export function syncMoment(instant: string, today: string): string {
 
 /** '+ € 1.250,50' / '− € 80,00' for signed bank amounts; '€ 0,00' without a sign when it rounds to no cent (an exact "Verschil"). */
 export function signedEur(amount: number): string {
-  const cents = Math.round(amount * 100);
+  const cents = Math.sign(amount) * Math.max(0, Math.ceil(Math.abs(amount) * 100 - 1e-5));
   const text = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(Math.abs(cents) / 100);
   return cents === 0 ? text : cents < 0 ? `− ${text}` : `+ ${text}`;
 }

@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import {
   ChangeDetectionStrategy, Component, ElementRef, Injector, type OnInit, afterNextRender, computed, inject, input, linkedSignal, output, signal,
 } from '@angular/core';
@@ -1074,7 +1075,7 @@ export class CatalogPriceSheet implements OnInit {
 
   ownTitle(own: CustomerPrice): string {
     const amount = formatEur(own.priceExclVat);
-    if (own.status === 'EXPIRED' && own.validUntil) return `Klantprijs ${amount}, verlopen op ${own.validUntil.split('-').reverse().join('/')}`;
+    if (own.status === 'EXPIRED' && own.validUntil) return `Klantprijs ${amount}, verlopen op ${displayDay(own.validUntil)}`;
     if (own.status === 'BASIS_CHANGED') return `Klantprijs ${amount}, gezet toen het product anders verkocht werd`;
     return `Klantprijs ${amount}`;
   }

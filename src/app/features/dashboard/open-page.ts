@@ -35,7 +35,7 @@ function whyLine(line: string): { lead: string; rest: string } {
     @let t = data.tasks();
     <app-home-styles hidden />
     <div class="ios-page home-open">
-      <app-ios-nav title="Open punten" [subtitle]="subtitle()" backLabel="Vandaag" backUrl="/dashboard" backAriaLabel="Terug naar Vandaag">
+      <app-ios-nav [title]="hasCount() ? 'Open punten · ' + t.total : 'Open punten'" [subtitle]="subtitle()" backLabel="Vandaag" backUrl="/dashboard" backAriaLabel="Terug naar Vandaag">
         @if (data.loading() || data.refreshing()) {
           <p caption class="ios-large__sub home-phone__status" role="status">Bijwerken…</p>
         } @else if (data.warnings().length) {
@@ -100,11 +100,8 @@ export class OpenPage {
 
   readonly why = whyOrderLines().map(whyLine);
 
-  /** "14 open · eerst wat vandaag moet, dan wie wacht". */
-  readonly subtitle = computed(() => {
-    const t = this.data.tasks();
-    return this.data.tasksReady() && (t.total || this.data.settled()) ? `${t.total} open · eerst wat vandaag moet, dan wie wacht` : 'Laden…';
-  });
+  readonly hasCount = computed(() => this.data.tasksReady() && (this.data.tasks().total > 0 || this.data.settled()));
+  readonly subtitle = computed(() => this.hasCount() ? 'Eerst wat vandaag moet, dan wie wacht' : 'Laden…');
 
   /** Nu, Vandaag (the home's rows and the ones past the cap) and Ook nog; Ook nog always, it ends with the Kosten & bank row. */
   readonly groups = computed(() => {

@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal, viewChildren } from '@angular/core';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { messageOf } from '../../core/api/errors';
@@ -13,7 +14,7 @@ import { productVariantOptionLabel } from './product-variant-navigation';
 function stockLabel(stock: WebsiteStockNotice | null | undefined): string {
   if (!stock) return 'Volgt de actuele voorraad';
   if (!stock.expectedFrom) return 'Tijdelijk uit voorraad';
-  const date = (iso: string) => iso.split('-').reverse().join('/');
+  const date = (iso: string) => displayDay(iso);
   const from = date(stock.expectedFrom);
   const until = stock.expectedUntil && stock.expectedUntil !== stock.expectedFrom
     ? ' t/m ' + date(stock.expectedUntil) : '';

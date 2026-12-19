@@ -237,10 +237,9 @@ export class TicaPage {
 
   /* ------------------------------------------------------------ words */
 
-  /** '€ 1.240' that never breaks; '− € 12' below zero. */
+  /** Summary figures and details show the same cents. */
   whole(value: number): string {
-    const text = `€ ${Math.round(Math.abs(value)).toLocaleString('nl-BE')}`;
-    return value < 0 && Math.round(value) !== 0 ? `− ${text}` : text;
+    return formatEur(value);
   }
   euro(value: number): string {
     return formatEur(value);

@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, OnChanges, OnDestroy, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OdooOutboxApi, type OdooCustomerMatch, type OdooOutboxView } from '../../core/api/odoo-outbox-api';
@@ -96,7 +97,7 @@ export class SalesPeppolPanel implements OnChanges, OnDestroy {
   }
   ngOnDestroy(): void { this.version++; }
   toggle(): void { this.opened.update(open => !open); if (this.opened() && !this.data() && !this.busy()) void this.load(); }
-  day(value: string): string { return value?.slice(0, 10).split('-').reverse().join('/') || '—'; }
+  day(value: string): string { return (value && displayDay(value.slice(0, 10))) || '—'; }
   peppolLabel(value: string): string { return ({ done: 'Verstuurd', processing: 'In behandeling', ready: 'Klaar om te versturen', error: 'Mislukt', skipped: 'Overgeslagen' } as Record<string, string>)[value] ?? value; }
   private async load(): Promise<void> { await this.run(() => this.api.view(this.orderId())); }
   async refresh(): Promise<void> { await this.run(() => this.data()?.entry?.odooMoveId || this.uncertain() ? this.api.refresh(this.orderId()) : this.api.view(this.orderId())); }

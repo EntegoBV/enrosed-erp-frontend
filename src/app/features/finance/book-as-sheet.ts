@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { BankClassification, BankStatementLine } from '../../core/api/banking-api';
 import { BankingApi } from '../../core/api/banking-api';
@@ -276,5 +277,5 @@ export class BookAsSheet {
   signed(value: number): string { return `${value > 0 ? '+ ' : value < 0 ? '− ' : ''}${formatEuro(Math.abs(value))}`; }
   /** The line's clean title (bankTextOf), as its row on Transacties reads. */
   title(row: BankStatementLine): string { return bankTextOf(row).title; }
-  day(row: BankStatementLine): string { const day = this.state.lineDay(row); return `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`; }
+  day(row: BankStatementLine): string { const day = this.state.lineDay(row); return displayDay(day); }
 }

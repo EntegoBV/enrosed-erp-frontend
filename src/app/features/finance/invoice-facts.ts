@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { InvoiceLine, InvoiceReading } from '../../core/api/invoice-reading-api';
 import { AI_READS } from '../../shared/ai-fill-note';
@@ -20,7 +21,7 @@ const REGIME: Record<string, string> = { BE: 'België', EU_GOODS: 'Verlegd · EU
   FOREIGN_VAT: 'Buitenlandse btw', EXEMPT: 'Vrijgesteld', OUT_OF_SCOPE: 'Niet in de aangifte', NO_INVOICE: 'Bonnetje zonder factuur', IMPORT_VAT_PAID: 'Invoer-btw' };
 const CONFIDENCE: Record<string, string> = { HIGH: 'Goed leesbaar', MEDIUM: 'Redelijk leesbaar', LOW: 'Slecht leesbaar' };
 
-const day = (iso: string | null | undefined): string => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+const day = (iso: string | null | undefined): string => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? displayDay(iso.slice(0, 10)) : '');
 /** Two decimals; a printed price per piece with more ('0,1490') is rounded up (owner rule 2026-12-17). */
 export function moneyText(value: number | null | undefined, currency: string | null | undefined = 'EUR'): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '';

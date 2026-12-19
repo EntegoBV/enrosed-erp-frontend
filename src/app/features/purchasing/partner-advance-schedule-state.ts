@@ -18,6 +18,17 @@ export interface AdvanceScheduleDraft {
 
 export const cents = (value: number): number => Math.round(value * 100) / 100;
 
+/** Split the agreed cents as PartnerAdvanceScheduleService does. A percentage has at most
+ * four decimals. Keep the product integral so an exact half cent cannot fall below the tie.
+ * The last editable row still absorbs the remainder, and fixed invoices stay untouched. */
+function percentageAmount(agreedEur: number, percentage: number): number {
+  const total = Math.round(agreedEur * 100);
+  const rate = Math.round(percentage * 10_000);
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(rate)) return cents(agreedEur * percentage / 100);
+  const units = BigInt(total) * BigInt(rate);
+  return Number((units + (units < 0n ? -500_000n : 500_000n)) / 1_000_000n) / 100;
+}
+
 /**
  * A term is FIXED when its invoice is no longer a concept, has payment history
  * or a live credit note; a concept, also one issued and reopened, is not. The
@@ -119,7 +130,7 @@ export function schedulePreset(preset: '30_70' | 'THIRDS' | 'FULL', agreedEur: n
 
 export function scheduleRowAmount(row: AdvanceScheduleDraft, agreedEur: number): number {
   if (row.locked && row.fixedAmountEur != null) return row.fixedAmountEur;
-  return cents(row.mode === 'PERCENT' ? agreedEur * row.value / 100 : row.value);
+  return row.mode === 'PERCENT' ? percentageAmount(agreedEur, row.value) : cents(row.value);
 }
 
 /** A 100% percentage plan consumes the exact agreed cents; linked invoices stay fixed. */
@@ -191,7 +202,7 @@ export function resplitRemainder(rows: readonly AdvanceScheduleDraft[], agreedEu
   const count = Math.max(Math.floor(Number.isFinite(parts) ? parts : 0), withConcept, 1);
   const fixedEur = fixed.reduce((sum, row) => sum + scheduleRowAmount(row, agreedEur), 0);
   const rest = cents(agreedEur - (Number.isFinite(reservedOutsideEur) ? reservedOutsideEur : 0) - fixedEur);
-  const each = cents(rest / count);
+  const each = Math.round(Math.round(rest * 100) / count) / 100;
   // Terms with a concept come first, then the others in their order, so a shorter plan drops only plain terms.
   const reusable = [...open.filter((row) => row.conceptNumber != null), ...open.filter((row) => row.conceptNumber == null)]
     .slice(0, count).sort((left, right) => open.indexOf(left) - open.indexOf(right));

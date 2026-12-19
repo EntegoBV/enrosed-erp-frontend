@@ -1,7 +1,7 @@
 /**
  * The words of Analyses (redesign 2026-10-17): months as "mrt 2026", plurals
  * that say "1 factuur" and "5 facturen" (never "factuur/facturen"), the period
- * range "1 jan – 16 okt 2026" and short whole-euro amounts for the digest rows.
+ * range "1 jan – 16 okt 2026" and amounts in euro including cents for the digest rows.
  *
  * Pure and import-free (node-tested, tests/analyses-words.test.mts): no
  * runtime import, and today is always passed in, never read from Date.
@@ -22,11 +22,10 @@ export function plural(count: number, one: string, many: string): string {
   return `${wholeNumber(count)} ${Math.round(count) === 1 ? one : many}`;
 }
 
-/** "€ 3.621", "− € 3.621": whole euros, the minus before the sign as the rest of the app writes it. */
+const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function eurShort(value: number): string {
-  const rounded = Math.round(value);
-  const text = `€ ${WHOLE.format(Math.abs(rounded))}`;
-  return rounded < 0 ? `− ${text}` : text;
+  const cents = Math.max(0, Math.ceil(Math.abs(value) * 100 - 1e-5));
+  return (value < 0 && cents > 0 ? '− ' : '') + EURO.format(cents / 100);
 }
 
 function validDay(day: string | null | undefined): day is string {

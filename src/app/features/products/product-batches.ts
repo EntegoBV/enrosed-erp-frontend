@@ -8,16 +8,13 @@ import type { ProductStockBatches, StockBatch, StockBatchMove, StockBatchMoveKin
 import type { BatchFormat } from '../../core/api/stock-batch-units';
 
 const COUNT = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 });
-const DATE = new Intl.DateTimeFormat('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const DATE_UTC = new Intl.DateTimeFormat('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
 
-/** "20/08/2026" from a date ("2026-08-20") or an instant; '' without one. */
+/** "20 aug 2026" from a date ("2026-08-20") or an instant; '' without one. */
 export function batchDate(value: string | null | undefined): string {
   if (!value) return '';
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  const date = day ? new Date(Date.UTC(+day[1], +day[2] - 1, +day[3])) : new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return (day ? DATE_UTC : DATE).format(date);
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : DAY_LABEL.format(date).replaceAll('.', '').replace(/\bsept\b/, 'sep');
 }
 
 /** The container's Herkenbare naam (else its number); "Beginvoorraad"; "Telling". */
@@ -38,7 +35,7 @@ export function batchTags(b: StockBatch): string[] {
   return tags;
 }
 
-/** "20/08/2026 · nog 105 van 500"; Beginvoorraad "bij de start · nog 40 van 40"; Telling "{datum} · nog 4 van 4". */
+/** "20 aug 2026 · nog 105 van 500"; Beginvoorraad "bij de start · nog 40 van 40"; Telling "{datum} · nog 4 van 4". */
 export function batchSub(b: StockBatch, fmt: BatchFormat): string {
   const left = `nog ${fmt.count(b.piecesLeft, b.unitPieces)} van ${fmt.count(b.piecesIn, b.unitPieces)}`;
   const when = b.kind === 'OPENING' ? 'bij de start' : batchDate(b.receivedOn ?? b.bookedAt);
@@ -119,7 +116,7 @@ export function batchFigures(b: StockBatch, fmt: BatchFormat): { label: string; 
   return figures;
 }
 
-/** "Toegepast 23/08/2026" · "Berekend" · "Van de productkaart" · "Kost onbekend". */
+/** "Toegepast 23 aug 2026" · "Berekend" · "Van de productkaart" · "Kost onbekend". */
 export function batchStateWord(b: Pick<StockBatch, 'costState' | 'costAppliedAt'>): string {
   switch (b.costState) {
     case 'APPLIED': {
@@ -132,7 +129,7 @@ export function batchStateWord(b: Pick<StockBatch, 'costState' | 'costAppliedAt'
   }
 }
 
-/** The row's full text as a title: "€ 8,32 → 10,39 per display · Toegepast 23/08/2026". */
+/** The row's full text as a title: "€ 8,32 → 10,39 per display · Toegepast 23 aug 2026". */
 export function batchRowTitle(b: StockBatch, fmt: BatchFormat): string {
   return `${batchCostText(b, fmt)} per ${fmt.unit.singular} · ${batchStateWord(b)}`;
 }

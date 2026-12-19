@@ -319,7 +319,7 @@ const normalizeCategoryCode = (value: string): string => value
           <div class="workbook-actions">
             <button class="btn btn--primary" type="button" [disabled]="exportingWorkbook()"
                     (click)="exportWorkbook()">
-              {{ exportingWorkbook() ? 'Excel maken…' : 'Excel downloaden' }}
+              {{ exportingWorkbook() ? 'Excel maken…' : 'Bewaar Excel' }}
             </button>
             @if (workbookShare) { <button class="btn" type="button" (click)="shareWorkbook()">Delen</button> }
             <button class="btn" type="button" [disabled]="importingWorkbook()"
@@ -398,7 +398,7 @@ const normalizeCategoryCode = (value: string): string => value
         <section class="ios-section">
           <div class="ios-group">
             <button class="ios-cell ios-cell--action" type="button" [disabled]="exportingWorkbook()" (click)="exportWorkbook()">
-              {{ exportingWorkbook() ? 'Excel maken…' : 'Excel downloaden' }}</button>
+              {{ exportingWorkbook() ? 'Excel maken…' : 'Bewaar Excel' }}</button>
             @if (workbookShare) { <button class="ios-cell ios-cell--action" type="button" (click)="shareWorkbook()">Excel delen</button> }
             <button class="ios-cell ios-cell--action" type="button" [disabled]="importingWorkbook()" (click)="workbookFile.click()">Excel importeren…</button>
           </div>

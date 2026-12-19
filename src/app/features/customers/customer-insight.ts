@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ErpAiApi, type ErpExplainAnswer } from '../../core/api/erp-ai-api';
 import type { SalesOrderView } from '../../core/api/models';
@@ -27,10 +28,9 @@ function ordersOnce(sales: SalesApi): Promise<SalesOrderView[]> {
 
 const nl = (value: number): string => value.toLocaleString('nl-BE');
 
-/** "02/10", or "02/10/2025" in another year than today's. */
+/** "2 okt" or "2 okt 2025" in another year than today's. */
 function dayText(iso: string, today: string): string {
-  const short = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-  return iso.slice(0, 4) === today.slice(0, 4) ? short : `${short}/${iso.slice(0, 4)}`;
+  return displayDay(iso.slice(0, 10), 'nl-BE', iso.slice(0, 4) !== today.slice(0, 4));
 }
 
 function agoText(days: number): string {

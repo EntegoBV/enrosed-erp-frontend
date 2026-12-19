@@ -19,7 +19,8 @@ export interface MarketDrillContext {
 
 const STATUS: Record<string, string> = { CONCEPT: 'Concept', BESTELD: 'Besteld', ONDERWEG: 'Onderweg', ONTVANGEN: 'Ontvangen' };
 const rate = (value: number): string => value.toLocaleString('nl-BE', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const whole = (value: number): string => `€ ${Math.round(Math.abs(value)).toLocaleString('nl-BE')}`;
+const eurLabel = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const whole = (value: number): string => eurLabel.format(Math.max(0, Math.ceil(Math.abs(value) * 100 - 1e-5)) / 100);
 /** Up is the warning: the goods cost more euro today, the freight was above the market. */
 const toneOf = (value: number | null): DrillTone | null => (value === null || Math.abs(value) < 0.005 ? null : value > 0 ? 'warn' : 'ok');
 

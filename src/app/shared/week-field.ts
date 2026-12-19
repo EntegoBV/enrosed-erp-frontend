@@ -1,3 +1,4 @@
+import { displayDay } from './display-date';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, viewChild } from '@angular/core';
 
 /**
@@ -18,7 +19,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
   template: `
     <div class="weekfield">
       <div class="weekfield__pickwrap">
-        <span class="weekfield__pick" [id]="fieldId()">
+        <span class="weekfield__pick" aria-hidden="true">
           @if (label(); as text) {
             <span class="weekfield__label">{{ text }}</span>
           } @else {
@@ -28,9 +29,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
         </span>
         <!-- The real picker lies invisibly over the whole button: on iOS
              only a direct tap on the field itself opens the calendar. -->
-        <input #picker class="weekfield__native" type="date" [value]="anchor()"
+        <input #picker [attr.id]="fieldId() || null" class="weekfield__native" type="date" [value]="anchor()"
                (click)="openPicker()" (change)="onPick($any($event.target).value)"
-               aria-label="Leverweek kiezen" />
+               [attr.aria-label]="label() ? 'Leverweek kiezen, ' + label() : 'Leverweek kiezen'" />
       </div>
       @if (value()) {
         <button class="weekfield__clear" type="button" (click)="clear()">Wissen</button>
@@ -41,15 +42,16 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
     }
   `,
   styles: `
-    .weekfield { display: flex; align-items: center; gap: 8px; }
-    .weekfield__pickwrap { position: relative; flex: 1; display: flex; }
+    .weekfield { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .weekfield__pickwrap { position: relative; flex: 1 1 142px; min-width: 0; display: flex; }
     .weekfield__pick {
       flex: 1;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      min-height: 40px;
+      min-width: 0;
+      min-height: 44px;
       padding: 8px 12px;
       border: 1px solid var(--line-strong);
       border-radius: var(--r-sm);
@@ -59,7 +61,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
       text-align: left;
       cursor: pointer;
     }
-    .weekfield__pick:active { background: var(--surface-2); }
+    .weekfield__pickwrap:active .weekfield__pick { background: var(--surface-2); }
+    .weekfield__pickwrap:has(:focus-visible) .weekfield__pick { outline: 2px solid var(--action); outline-offset: 2px; }
     .weekfield__label--empty { color: var(--muted); }
     .weekfield__icon { color: var(--muted); }
     .weekfield__clear {
@@ -70,6 +73,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
       text-decoration: underline;
       cursor: pointer;
       padding: 4px;
+      min-width: 44px;
+      min-height: 44px;
     }
     .weekfield__native {
       position: absolute;
@@ -83,7 +88,6 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
       /* 16px stops iOS from zooming in the moment the field gains focus. */
       font-size: 16px;
     }
-    .weekfield__native:active ~ .weekfield__pick { background: var(--surface-2); }
   `,
 })
 export class WeekField {
@@ -109,7 +113,7 @@ export class WeekField {
     if (!monday) return '';
     const sunday = new Date(monday);
     sunday.setUTCDate(sunday.getUTCDate() + 6);
-    return `van ${toBelgian(monday)} tot ${toBelgian(sunday)}`;
+    return `van ${displayDay(toIso(monday))} tot ${displayDay(toIso(sunday))}`;
   });
 
   onPick(iso: string): void {
@@ -178,10 +182,4 @@ export function isoWeekOf(date: Date): string {
 
 function toIso(date: Date): string {
   return date.toISOString().slice(0, 10);
-}
-
-function toBelgian(date: Date): string {
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  return `${day}/${month}/${date.getUTCFullYear()}`;
 }

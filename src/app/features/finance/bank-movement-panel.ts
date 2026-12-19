@@ -1,3 +1,5 @@
+import { formatMoney, formatAmount, formatEur } from '../../shared/money';
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { BankingApi, BankMatch, BankStatementLine, ReceivedOdooInvoice, ReceivedOdooInvoicePreview } from '../../core/api/banking-api';
 import type { Currency, Payee, PurchaseDocument, PurchasePaymentRow, SalesOrderView, SalesPayment } from '../../core/api/models';
@@ -58,7 +60,6 @@ const PAYEE_PART: Readonly<Record<Payee, string>> = { SUPPLIER: 'goederen', SEPA
 const PAYEE_SEQUENCE: readonly Payee[] = ['SUPPLIER', 'SEPARATE', 'LOGISTICS', 'OTHER'];
 const cents = (amount: number): number => Math.round(amount * 100);
 const inactive = new Set(['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN']);
-const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const WEEKDAY = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** One dot colour per active account, in the order of the account list. */
 const ACCOUNT_TONES = ['tone-blue', 'tone-teal', 'tone-amber', 'tone-plum', 'tone-green', 'tone-grey'];
@@ -396,7 +397,7 @@ export class BankMovementPanel {
       const term = payment.instalmentDue ? terms.find(step => step.due === payment.instalmentDue)?.label ?? null : null;
       const short = term ? term.split(' bij ')[0] : payment.label || null;
       return [{ match: row, term: short, action: cents(row.amountEur) > line + 2 ? 'Deel koppelen' : 'Koppelen',
-        day: row.paidOn.split('-').reverse().join('/') }];
+        day: displayDay(row.paidOn) }];
     });
   });
   /** The inspection field shows for a supplier target when the container's inspection has an Afspraak or is paid via the supplier. */
@@ -480,7 +481,7 @@ export class BankMovementPanel {
       else if (paymentEur === null || differenceEur === null) explanation = 'Het bedrag van de geregistreerde betaling is niet beschikbaar. Vernieuw de gegevens voordat je een betaling kiest.';
       else if (!bankAmountsMatch(bank.amountEur, paymentEur)) explanation = Math.sign(bank.amountEur) !== Math.sign(paymentEur)
         ? 'De geregistreerde betaling heeft een andere betaalrichting dan de banktransactie. Deze betaling kan niet worden gekoppeld.'
-        : `De geregistreerde betaling van ${euro.format(Math.abs(paymentEur))} wijkt ${euro.format(Math.abs(differenceEur))} af van de banktransactie. Maximaal € 0,02 verschil is toegestaan; de bedragen blijven behouden.`;
+        : `De geregistreerde betaling van ${formatEur(Math.abs(paymentEur))} wijkt ${formatEur(Math.abs(differenceEur))} af van de banktransactie. Maximaal € 0,02 verschil is toegestaan; de bedragen blijven behouden.`;
       else if (paymentLinked) explanation = 'De geregistreerde betaling heeft al een bankkoppeling. Open die eerdere koppeling en maak ze eerst los als je deze betaling wilt hergebruiken.';
       else explanation = 'Deze kost is al betaald. De bestaande betaling wordt hergebruikt; er wordt geen extra betaling aangemaakt.';
       return { paymentEur, openEur: 0, remainingEur: 0, differenceEur, overpaidEur: 0, eligible: false,
@@ -714,7 +715,7 @@ export class BankMovementPanel {
       ++this.allocationVersion; this.selected.set(null); this.localSelectedKey.set(null);
       const rest = openOfLine(saved);
       this.ui.toast((inspection !== null ? 'Bankbetaling gekoppeld: goederen + inspectie' : `Bankbetaling gekoppeld aan ${target.title}`)
-        + (partlyLinked(saved) ? ` · nog ${euro.format(Math.abs(rest))} te koppelen` : ''), 'ok');
+        + (partlyLinked(saved) ? ` · nog ${formatEur(Math.abs(rest))} te koppelen` : ''), 'ok');
       await this.state.refreshBank(); await this.state.reload(['costs', 'payments', 'containers']);
     });
   }
@@ -744,7 +745,13 @@ export class BankMovementPanel {
   readonly visibleOutgoing = computed(() => {
     const search = this.outgoingSearch().trim().toLocaleLowerCase('nl-BE');
     const words = search.split(/\s+/).filter(Boolean);
-    return this.outgoingCandidates().filter(row => words.every(word => [row.title, row.detail, row.paidOn, row.paidOn.split('-').reverse().join('/'), row.amountEur.toFixed(2), row.amountEur.toFixed(2).replace('.', ',')].join(' ').toLocaleLowerCase('nl-BE').includes(word)));
+    const candidates = this.outgoingCandidates();
+    if (!words.length) return candidates;
+    return candidates.filter(row => {
+      const text = [row.title, row.detail, row.paidOn, displayDay(row.paidOn), row.paidOn.split('-').reverse().join('/'),
+        row.amountEur.toFixed(2), row.amountEur.toFixed(2).replace('.', ',')].join(' ').toLocaleLowerCase('nl-BE');
+      return words.every(word => text.includes(word));
+    });
   });
   readonly chosenOutgoing = computed(() => this.outgoingCandidates().filter(row => this.outgoingSelected().includes(row.key)));
   /**
@@ -865,7 +872,7 @@ export class BankMovementPanel {
     const companionsEur = this.chosenOutgoing().filter(row => part.withIds.includes(row.id)).reduce((sum, row) => sum + cents(row.amountEur), 0) / 100;
     if (part.refused) return [];
     return linkChange({ amount: payment?.amount ?? part.row.amountEur, currency: payment?.currency ?? 'EUR', amountEur: part.row.amountEur, paidOn: part.row.paidOn, proof: 'geen' },
-      { amountEur: line.amountEur, day, text: `${day.split('-').reverse().join('/')} · ${this.accountName(line.account)} · ${euro.format(Math.abs(line.amountEur))}` },
+      { amountEur: line.amountEur, day, text: `${displayDay(day)} · ${this.accountName(line.account)} · ${formatEur(Math.abs(line.amountEur))}` },
       { kind: 'part', lineId: line.id, whole: !part.carve, ...(part.amount != null ? { amount: part.amount } : {}),
         ...(part.higher ? { surplus: this.outgoingSurplus()! } : {}), ...(part.withIds.length ? { withPaymentIds: part.withIds } : {}) },
       companionsEur, part.foreign && !this.outgoingFeeInvalid() ? this.outgoingFee() ?? 0 : 0);
@@ -1005,8 +1012,8 @@ export class BankMovementPanel {
     if (preview?.existingCandidates.some(cost => cost.id === id)) void this.selectReceivedInvoice(preview.document, id);
   }
   receivedAmount(document: ReceivedOdooInvoice): string {
-    try { return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: document.currency || 'EUR' }).format(document.total); }
-    catch { return `${document.total.toFixed(2)} ${document.currency || ''}`; }
+    try { return formatMoney(document.total, document.currency || 'EUR'); }
+    catch { return `${formatAmount(document.total)} ${document.currency || ''}`; }
   }
   newBookingDifference(match: BankMatch): number | null {
     const bank = this.selected();
@@ -1023,7 +1030,7 @@ export class BankMovementPanel {
         ...(part ? { part: true, expectedOpenEur: openSeenEur(bank) } : {}) });
       this.state.bankStatements.update(lines => [result.line, ...lines.filter(row => row.id !== result.line.id)]);
       ++this.allocationVersion; this.selected.set(null); this.receivedPreview.set(null);
-      const rest = partlyLinked(result.line) ? ` · nog ${euro.format(Math.abs(openOfLine(result.line)))} te koppelen` : '';
+      const rest = partlyLinked(result.line) ? ` · nog ${formatEur(Math.abs(openOfLine(result.line)))} te koppelen` : '';
       this.ui.toast((result.alreadyRegistered ? 'Ontvangen factuur gekoppeld' : 'Ontvangen factuur geregistreerd en gekoppeld') + rest, 'ok', { label: 'Bekijken', run: () => this.state.inspectItem({ kind: 'cost', id: result.companyCostId }) });
       await this.state.refreshBank(); await this.state.reload(['costs', 'payments', 'attachments']);
     });
@@ -1156,11 +1163,11 @@ export class BankMovementPanel {
   movementStamp(row: BankStatementLine): string {
     if (!this.imported(row)) return this.stamp(row.bookedAt, row.timeZone);
     const day = paymentLocalDay({ receivedAt: row.bookedAt, timeZone: row.timeZone });
-    return `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
+    return displayDay(day);
   }
   clock(row: BankStatementLine): string {
     if (this.imported(row)) return 'Tijdstip niet beschikbaar';
-    try { return new Intl.DateTimeFormat('nl-BE', { hour: '2-digit', minute: '2-digit', timeZone: row.timeZone || 'Europe/Brussels' }).format(new Date(row.bookedAt)); }
+    try { return new Intl.DateTimeFormat('nl-BE', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', timeZone: row.timeZone || 'Europe/Brussels' }).format(new Date(row.bookedAt)); }
     catch { return ''; }
   }
   point(event: MouseEvent): { x: number; y: number } { const rect = (event.currentTarget as HTMLElement).getBoundingClientRect(); return { x: rect.left, y: rect.bottom + 6 }; }
@@ -1327,7 +1334,7 @@ export class BankMovementPanel {
       ...(!row.classification && (this.allocated(row) || documents.length) ? [{ id: 'document', label: documents.length > 1 ? 'Gekoppelde documenten openen' : 'Gekoppeld document openen', iconName: 'document' }] : []),
       ...(this.canRemove(row) ? [{ id: 'withdraw', label: 'Intrekken', iconName: 'trash', danger: true, divider: true }] : []),
     ];
-    this.state.openMenu({ title: `${this.titleOf(row)} · ${euro.format(row.amountEur)}`, anchor, cancelLabel: anchor ? '' : 'Annuleren', items,
+    this.state.openMenu({ title: `${this.titleOf(row)} · ${formatEur(row.amountEur)}`, anchor, cancelLabel: anchor ? '' : 'Annuleren', items,
       pick: id => {
         if (id === 'split') this.splitFromList(row);
         else if (id === 'open' || id === 'link') this.openLine(row);
@@ -1348,7 +1355,7 @@ export class BankMovementPanel {
   /** It carries something and a rest is still to link (2026-12-17). */
   partly(row: BankStatementLine): boolean { return partlyLinked(row); }
   /** "€ 75,50 te koppelen" under a partly linked row's whole amount. */
-  openText(row: BankStatementLine): string { return `${euro.format(Math.abs(openOfLine(row)))} te koppelen`; }
+  openText(row: BankStatementLine): string { return `${formatEur(Math.abs(openOfLine(row)))} te koppelen`; }
   /** "Netto − € 69.595,06": the sign before the euro, as the amounts of the rows. */
   netText(value: number): string { return signedEur(value); }
   statusLabel(row: BankStatementLine): string {
@@ -1459,7 +1466,7 @@ export class BankMovementPanel {
   captionText(): string {
     const n = this.filteredLines().length, totals = this.totals();
     const period = this.from() || this.to() ? `${this.from() ? this.dayMon(this.from()) : '…'}–${this.to() ? this.dayMon(this.to()) : '…'}` : '';
-    return [`${n} ${n === 1 ? 'transactie' : 'transacties'}`, `in ${euro.format(totals.incoming)}`, `uit ${euro.format(totals.outgoing)}`, `netto ${signedMoney(totals.net)}`,
+    return [`${n} ${n === 1 ? 'transactie' : 'transacties'}`, `in ${formatEur(totals.incoming)}`, `uit ${formatEur(totals.outgoing)}`, `netto ${signedMoney(totals.net)}`,
       totals.internal ? 'interne overboekingen niet meegeteld' : '', period].filter(Boolean).join(' · ');
   }
   /** "{clock} · {account} · {clean reference}": the clock only on a manual line, the account only with two or more active accounts. */
@@ -1471,13 +1478,13 @@ export class BankMovementPanel {
   saldoText(row: BankStatementLine): string {
     const balance = this.state.running().get(`bank:${row.id}`);
     const value = this.accountFilter() ? balance?.accountAfterEur : balance?.totalAfterEur;
-    if (value !== null && value !== undefined) return euro.format(value);
+    if (value !== null && value !== undefined) return formatEur(value);
     return balance?.unknownBefore ? `Saldo onbekend vóór ${balance.unknownBefore.slice(8, 10)}/${balance.unknownBefore.slice(5, 7)}` : '—';
   }
   /** "Saldo einde dag € x" of a day group (the chosen account, or every active account). */
   dayEndText(day: string): string {
     const value = this.state.dayEndEur(day, this.accountFilter() || null);
-    return value === null ? 'Saldo onbekend' : `Saldo einde dag ${euro.format(value)}`;
+    return value === null ? 'Saldo onbekend' : `Saldo einde dag ${formatEur(value)}`;
   }
   accountTone(account: string): string {
     const index = this.state.accountOptions().findIndex(option => option.key === this.state.canonicalAccount(account));
@@ -1595,19 +1602,19 @@ export class BankMovementPanel {
     if (this.busy() || !this.allocated(row)) return;
     if (!row.salesPaymentId) {
       this.ui.confirm({ title: 'Koppeling losmaken',
-        message: `${escapeHtml(this.titleOf(row))} · ${euro.format(row.amountEur)}. De betaling op je uitgave blijft bewaard. Alleen de koppeling met deze banktransactie verdwijnt.`,
+        message: `${escapeHtml(this.titleOf(row))} · ${formatEur(row.amountEur)}. De betaling op je uitgave blijft bewaard. Alleen de koppeling met deze banktransactie verdwijnt.`,
         confirmLabel: 'Koppeling losmaken', danger: true },
         () => this.run(async () => { await this.api.unlinkPayments(row.id); await this.state.refreshBank(); await this.state.reload(['costs', 'payments']); }));
       return;
     }
-    this.ui.confirm({ title: 'Koppeling losmaken', message: `${escapeHtml(this.titleOf(row))} · ${euro.format(row.amountEur)}. `
+    this.ui.confirm({ title: 'Koppeling losmaken', message: `${escapeHtml(this.titleOf(row))} · ${formatEur(row.amountEur)}. `
       + (row.allocationCreatedPayment ? 'De vanuit deze bankbeweging aangemaakte factuurbetaling wordt ingetrokken. De bankbeweging zelf blijft bewaard.' : 'De bestaande factuurbetaling blijft bewaard; alleen de koppeling met deze bankbeweging verdwijnt.'),
       confirmLabel: 'Koppeling losmaken', danger: true }, () => this.run(async () => { await this.api.unallocate(row.id); await this.state.refreshBank(); }));
   }
   remove(row: BankStatementLine): void {
     if (this.busy() || !this.canRemove(row)) return;
     const text = this.textOf(row);
-    const what = [row.account, euro.format(row.amountEur), text.title, text.sub || 'Geen referentie'].filter(Boolean).map(part => escapeHtml(part)).join(' · ');
+    const what = [row.account, formatEur(row.amountEur), text.title, text.sub || 'Geen referentie'].filter(Boolean).map(part => escapeHtml(part)).join(' · ');
     /* The outcome does not depend on where Intrekken was picked (the list's ⋯, the phone sheet's ⋯): a failure is a toast, and the open detail of the withdrawn line closes. */
     this.ui.confirm({ title: 'Transactie intrekken', message: `${what}. Ze telt niet meer mee in het saldo. Het logboek houdt de wijziging bij.`, confirmLabel: 'Intrekken', danger: true },
       () => this.run(async () => {

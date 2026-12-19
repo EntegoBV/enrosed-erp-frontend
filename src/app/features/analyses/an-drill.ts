@@ -1,3 +1,4 @@
+import { formatAmount, centUp } from '../../shared/money';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, linkedSignal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationStart, Router, RouterLink } from '@angular/router';
@@ -327,9 +328,9 @@ export class AnDrill {
       case 'eur2': return signedEur(value);
       case 'eurSigned': return signed(eurWhole(value), value).replace(/ /g, NBSP);
       case 'usd': {
-        const whole = Math.round(Math.abs(value));
-        const text = `$${NBSP}${INT.format(whole)}`;
-        return value < 0 && whole !== 0 ? `${MINUS}${NBSP}${text}` : text;
+        const amount = centUp(Math.abs(value));
+        const text = `$${NBSP}${formatAmount(amount)}`;
+        return value < 0 && amount > 0 ? `${MINUS}${NBSP}${text}` : text;
       }
       case 'int': return INT.format(value).replace('-', MINUS);
       case 'rate': return RATE.format(value);

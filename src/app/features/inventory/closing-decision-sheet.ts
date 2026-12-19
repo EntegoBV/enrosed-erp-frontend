@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import {
   ChangeDetectionStrategy, Component, Injector, OnInit, afterNextRender, computed, effect, inject, input, output, signal, untracked,
 } from '@angular/core';
@@ -210,7 +211,7 @@ export class ClosingDecisionSheet implements OnInit {
 
   belgian(date: string): string {
     const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-    return parts ? `${parts[3]}/${parts[2]}/${parts[1]}` : date;
+    return parts ? displayDay(date) : date;
   }
 
   submit(): void {

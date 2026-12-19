@@ -1,3 +1,4 @@
+import { formatMoney, formatAmount } from '../../shared/money';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { AuthImage } from '../../core/api/auth-image';
@@ -254,9 +255,6 @@ function money(total: string | null, currency: string | null): string | null {
   const value = total === null || total === '' ? NaN : Number(total);
   if (!Number.isFinite(value)) return null;
   const code = (currency || 'EUR').toUpperCase();
-  try {
-    return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
-  } catch {
-    return `${code} ${value.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
+  try { return formatMoney(value, code); }
+  catch { return code + ' ' + formatAmount(value); }
 }

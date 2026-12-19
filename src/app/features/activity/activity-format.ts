@@ -1,3 +1,4 @@
+import { displayDay, displayMoment } from '../../shared/display-date';
 import type { ActivityCategory, ActivityChange, ActivityEvent } from '../../core/api/models';
 import { centUp, formatAmount } from '../../shared/money';
 
@@ -174,10 +175,9 @@ export function activityValue(
   if (/^(ja|true)$/i.test(raw)) return 'Ja';
   if (/^(nee|false)$/i.test(raw)) return 'Nee';
   const date = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (date) return `${date[3]}/${date[2]}/${date[1]}`;
+  if (date) return displayDay(raw) || raw;
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) {
-    const at = new Date(raw);
-    if (!Number.isNaN(at.getTime())) return `${pad(at.getDate())}/${pad(at.getMonth() + 1)}/${at.getFullYear()} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+    return displayMoment(raw) || raw;
   }
   if (RAW_LABEL.test(label)) return raw;
   if (NUMBER.test(raw)) {

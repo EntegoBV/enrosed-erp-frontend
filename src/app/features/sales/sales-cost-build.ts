@@ -18,7 +18,7 @@ export interface SalesCostRow {
 export interface SalesCostBuild {
   /** The kept parts, when they explain the cost, then the frozen cost as the closing sum. */
   rows: SalesCostRow[];
-  /** Where the parts come from: "Opbouw uit PO-2026-005 · toegepast 23/08/2026"; null without parts. */
+  /** Where the parts come from: "Opbouw uit PO-2026-005 · toegepast 23 aug 2026"; null without parts. */
   source: string | null;
   /** No parts for this cost (or the history did not load): the muted line beside 'Historiek ›'; null when the parts show. */
   missing: string | null;
@@ -51,10 +51,12 @@ function hasParts(row: ProductCostHistoryEntry): boolean {
     .some((value) => value != null);
 }
 
-/** "23/08/2026" from an ISO date or timestamp; '' when it does not read as one. */
+const DAY_LABEL = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
+
+/** "23 aug 2026" from an ISO date or timestamp; '' when it does not read as one. */
 function day(iso: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+  return match && Number.isFinite(Date.parse(match[0])) ? DAY_LABEL.format(new Date(match[0])).replaceAll('.', '').replace(/\bsept\b/, 'sep') : '';
 }
 
 /**

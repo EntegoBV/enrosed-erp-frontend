@@ -233,11 +233,11 @@ export function defaultTaskDay(today: string, hour: number): 'today' | 'next' {
   return hour >= 18 || dow === 0 || dow === 6 ? 'next' : 'today';
 }
 
-const eurFormat = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-/** "€ 1.000", "− € 7.940". */
+const eurFormat = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** "€ 1.000,00", "− € 7.940,00". */
 export function eurText(value: number): string {
-  const rounded = Math.round(value);
-  return (rounded < 0 ? '− ' : '') + eurFormat.format(Math.abs(rounded));
+  const cents = Math.max(0, Math.ceil(Math.abs(value) * 100 - 1e-5));
+  return (value < 0 && cents > 0 ? '− ' : '') + eurFormat.format(cents / 100);
 }
 
 const dayFormat = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });

@@ -3,18 +3,18 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { Currency } from '../core/api/models';
 
-import { formatAmount, formatEur, formatMoney, formatWholeEur } from './money';
+import { formatAmount, formatEur, formatMoney } from './money';
+import { displayDay, displayMoment } from './display-date';
 
 export * from './money';
 
 const LOCALE = 'nl-BE';
 
-/** Amounts in euro: two decimals rounded up; `eur: 0` for whole-euro tiles. */
+/** Keep accepting the legacy precision argument. All amounts now show cents, including tiles. */
 @Pipe({ name: 'eur' })
 export class EurPipe implements PipeTransform {
-  transform(value: number | null | undefined, decimals: number = 2, locale = LOCALE): string {
-    /* Only 0 (whole euros) or 2: an amount never reads with three or four decimals. */
-    return decimals === 0 ? formatWholeEur(value, locale) : formatEur(value, locale);
+  transform(value: number | null | undefined, _decimals: number = 2, locale = LOCALE): string {
+    return formatEur(value, locale);
   }
 }
 
@@ -73,41 +73,26 @@ export class CbmPipe implements PipeTransform {
   }
 }
 
-/** Belgische datumnotatie: 25/05/2026. */
+/** Belgian Dutch date, e.g. 25 mei 2026. */
 @Pipe({ name: 'dateNl' })
 export class DateNlPipe implements PipeTransform {
   transform(value: string | null | undefined, locale = LOCALE): string {
     if (!value) return '—';
-    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    const d = dateOnly
-      ? new Date(Date.UTC(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3]))
-      : new Date(value);
-    if (isNaN(d.getTime())) return value;
-    return new Intl.DateTimeFormat(locale, {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      ...(dateOnly ? { timeZone: 'UTC' } : {}),
-    }).format(d);
+    return displayDay(value, locale) || value;
   }
 }
 
-/** Date with time, for a history: 17/08/2026 14:32. */
+/** Date with time, e.g. 17 aug 2026 14:32. */
 @Pipe({ name: 'dateTimeNl' })
 export class DateTimeNlPipe implements PipeTransform {
   transform(value: string | null | undefined): string {
     if (!value) return '—';
-    const d = new Date(value);
-    if (isNaN(d.getTime())) return value;
-    return new Intl.DateTimeFormat(LOCALE, {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-    }).format(d);
+    return displayMoment(value) || value;
   }
 }
 
 /**
- * Making an ISO week readable: 2026-W42 becomes "week 42 (12/10 - 18/10/2026)".
+ * Making an ISO week readable with its Monday and Sunday.
  *
  * The customer should not have to look up when week 42 falls, and
  * internally it prevents year-end misunderstandings.
@@ -138,9 +123,6 @@ export class WeekNlPipe implements PipeTransform {
     const sunday = new Date(monday);
     sunday.setUTCDate(monday.getUTCDate() + 6);
 
-    const formatter = new Intl.DateTimeFormat(locale, {
-      day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
-    });
-    return `${word} ${number} (${formatter.format(monday)} – ${formatter.format(sunday)})`;
+    return `${word} ${number} (${displayDay(monday, locale)} – ${displayDay(sunday, locale)})`;
   }
 }

@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { BankingApi } from '../../core/api/banking-api';
 import type { BankStatementLine, ReceivedOdooInvoicePreview } from '../../core/api/banking-api';
@@ -82,7 +83,7 @@ export class InvoiceRegisterSheet implements OnInit {
 
   eur(value: number): string { return eurText(value); }
   costLine(cost: ReceivedOdooInvoicePreview['existingCandidates'][number]): string {
-    return [cost.party, cost.date ? cost.date.split('-').reverse().join('/') : '', eurText(cost.totalEur)].filter(Boolean).join(' · ');
+    return [cost.party, cost.date ? displayDay(cost.date) : '', eurText(cost.totalEur)].filter(Boolean).join(' · ');
   }
 
   private moveId(): number | null {

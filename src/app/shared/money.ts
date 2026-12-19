@@ -5,7 +5,7 @@ const LOCALE = 'nl-BE';
 /**
  * Money (owner, 2026-12-17): every amount he can read shows exactly two decimals. An amount with more is
  * rounded UP at the third decimal (17.2763 → 17,28; 3.4205 → 3,43); below zero its size is rounded up
- * (−12.341 → −12,35). A stored 2-decimal amount never climbs a cent. Whole-euro tiles stay whole euros.
+ * (−12.341 → −12,35). A stored 2-decimal amount never climbs a cent. Summary tiles use the same two decimals.
  * Only what is shown changes: totals, VAT and stored values are never rounded here.
  */
 export const MONEY_DECIMALS = 2;
@@ -55,9 +55,9 @@ export function formatAmount(value: number | null | undefined, locale = LOCALE):
   return format(centUp(value), MONEY_DECIMALS, null, locale);
 }
 
-/** Whole euros for tiles that show no cents: "€ 1.235" (nearest euro, as before). */
+/** @deprecated Use formatEur. Older tiles keep the same cents as their document. */
 export function formatWholeEur(value: number | null | undefined, locale = LOCALE): string {
-  return format(Number(value) || 0, 0, 'EUR', locale);
+  return formatEur(value, locale);
 }
 
 /** Rounds the price to whole cents for a comparison: 3,4205 and 3,43 are the same figure on screen. */

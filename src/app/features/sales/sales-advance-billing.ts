@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import type {
   QuoteStatus, SalesAdvanceDeduction, SalesAdvanceInvoice, SalesAdvanceInvoiceRequest, SalesAdvanceReceipt, SalesOrderView,
 } from '../../core/api/models';
@@ -24,10 +25,10 @@ export function euroText(value: number): string {
   return `${finite(value) < 0 && centUp(abs) > 0 ? '− ' : ''}€ ${formatAmount(abs)}`;
 }
 
-/** 'dd/mm/jjjj' from '2026-04-05' or an ISO instant (its calendar date as written). */
+/** '5 apr 2026' from '2026-04-05' or an ISO instant (its calendar date as written). */
 export function dayText(value: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+  return match ? displayDay(match[0]) : '';
 }
 
 export function isLiveAdvance(advance: Pick<SalesAdvanceInvoice, 'status'>): boolean {

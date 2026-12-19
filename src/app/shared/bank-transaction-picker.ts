@@ -1,3 +1,4 @@
+import { displayDay } from './display-date';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { BankingApi, type BankAccount, type BankStatementLine } from '../core/api/banking-api';
 import { messageOf } from '../core/api/errors';
@@ -107,7 +108,7 @@ export class BankTransactionPicker implements OnInit {
     const amount = this.amount(), bank = this.openParts() ? openOfLine(row) : row.amountEur;
     return amount != null && amount > 0 ? bankAmountDifference(bank, Math.sign(row.amountEur) * amount) : null;
   }
-  day(row: BankStatementLine): string { return bankTransactionDay(row).split('-').reverse().join('/'); }
+  day(row: BankStatementLine): string { return displayDay(bankTransactionDay(row)); }
   toggle(): void { this.expanded.update(open => !open); if (this.expanded()) void this.load(); }
   choose(row: BankStatementLine): void { if (this.disabled() || this.allocated(row)) return; this.selectedChange.emit(row); if (!this.fixed()) this.expanded.set(false); }
   accountLabel(key: string): string { return this.labels().get(accountKey(key)) ?? key; }

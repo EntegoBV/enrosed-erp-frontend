@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import type { ContainerTracking } from '../../core/api/container-tracking-models';
 import type { PurchaseArrival, PurchaseArrivalRequest, PurchaseOrder, PurchaseOrderView } from '../../core/api/models';
@@ -8,12 +9,12 @@ import { DateNlPipe } from '../../shared/pipes';
 import { brusselsToday } from '../../shared/product-incoming';
 import { Sheet, Ui } from '../../shared/ui';
 
-/** "di 18/11/2026 · 14:00", "Nog niet gepland". */
+/** "wo 18 nov 2026 · 14:00", "Nog niet gepland". */
 export function arrivalText(day: string | null | undefined, hour: string | null | undefined, empty = 'Nog niet gepland'): string {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return empty;
   const [y, m, d] = day.split('-').map(Number);
   const weekday = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  const text = `${weekday} ${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
+  const text = `${weekday} ${displayDay(day)}`;
   return hour ? `${text} · ${hour}` : text;
 }
 

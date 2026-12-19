@@ -9,10 +9,7 @@ export interface UnitWords { singular: string; plural: string }
 
 const NUMBER = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 });
 const MINUS = '−';
-const EUR: Record<0 | 2, Intl.NumberFormat> = {
-  0: new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-  2: new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-};
+const EUR = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Whole units and loose pieces of an absolute piece count; a unit below 1 piece counts as 1. */
 function split(pieces: number, unitPieces: number): { negative: boolean; whole: number; loose: number } {
@@ -41,18 +38,11 @@ export function unitsText(pieces: number, unitPieces: number, unit: UnitWords): 
   return whole > 0 ? `${sign}${units}` : units;
 }
 
-/**
- * nl-BE euro: "€ 8,32" (2, default), "€ 12.341" (0); null/undefined → "—". Two decimals are rounded UP at the third,
- * as every amount in the ERP (8.3180 → "€ 8,32"; the size below zero too); whole euros round to the nearest euro.
- * Same rule as centUp in shared/pipes.ts, written out here so this file keeps zero imports.
- */
-export function eurText(value: number | null | undefined, decimals: 0 | 2 = 2): string {
+/** All stock tiles show two decimals. The legacy precision parameter is still accepted. */
+export function eurText(value: number | null | undefined, _decimals: 0 | 2 = 2): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const format = EUR[decimals] ?? EUR[2];
-  const rounded = decimals === 0 ? value : Math.sign(value) * Math.ceil(Math.abs(value) * 100 - 1e-5) / 100;
-  /* A value that rounds to zero reads "€ 0,00", never "€ -0,00". */
-  const shown = Math.abs(rounded) < 0.5 / 10 ** decimals ? 0 : rounded;
-  return format.format(shown);
+  const rounded = Math.sign(value) * Math.ceil(Math.abs(value) * 100 - 1e-5) / 100;
+  return EUR.format(rounded === 0 ? 0 : rounded);
 }
 
 /** What the pure batch modules need at runtime, passed in by the components. */

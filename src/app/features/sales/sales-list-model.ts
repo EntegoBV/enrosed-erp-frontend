@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 /*
  * The Verkoop list (Overzicht-rust, 2026-12-10): four tabs, rows flat inside
  * status sections with the customer as the row title, summary tiles instead
@@ -38,8 +39,7 @@ function docTypeOf(order: Pick<SalesOrder, 'docType'>): string {
 }
 
 function day(value: string | null | undefined): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : null;
+  return value ? displayDay(value.slice(0, 10)) || null : null;
 }
 
 /** '1 offerte', '3 offertes'. */
@@ -48,31 +48,17 @@ export function countText(count: number, one: string, many: string): string {
 }
 
 /** Euros as the eur pipe writes them ('€ 2.480,15'). */
-export function euro(value: number, decimals = 2): string {
-  if (decimals === 2) return formatEur(Number.isFinite(value) ? value : 0);
-  return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: decimals, minimumFractionDigits: decimals })
-    .format(Number.isFinite(value) ? value : 0);
+export function euro(value: number, _decimals = 2): string {
+  return formatEur(Number.isFinite(value) ? value : 0);
 }
 
-/** Whole euros, the way the subbar and the captions read ('€ 2.480'). */
-export function wholeEuro(value: number): string {
-  return euro(value, 0);
-}
+/** Keep the old public names but use the same figure in the register and the dossier. */
+export function wholeEuro(value: number): string { return euro(value); }
+export function trailEuro(value: number): string { return euro(value); }
 
-/**
- * An amount on a phone trail: whole euros, as Inkoop's trails and the
- * document totals read; under one euro it keeps its cents, so a small rest
- * never reads '€ 0 open'.
- */
-export function trailEuro(value: number): string {
-  const amount = cents(value);
-  return euro(amount / 100, amount !== 0 && Math.abs(amount) < 100 ? 2 : 0);
-}
-
-/** The trail gave up cents on this amount: the exact figure belongs in the menu's hint. */
+/** A secondary hint is only necessary when a stored amount has sub-cent precision. */
 export function roundedAway(value: number): boolean {
-  const amount = cents(value);
-  return Math.abs(amount) >= 100 && amount % 100 !== 0;
+  return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) > 1e-5;
 }
 
 /** Lowercase without accents: 'Café' finds 'cafe'. */
@@ -256,11 +242,9 @@ export function shortKind(tab: SalesTab, kind: string): string {
   return word;
 }
 
-/** '11/11' this year, '11/11/25' before. */
+/** Include the year for an older or future order. */
 export function shortDay(value: string | null | undefined, today: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
-  if (!match) return '';
-  return match[1] === today.slice(0, 4) ? `${match[3]}/${match[2]}` : `${match[3]}/${match[2]}/${match[1].slice(2)}`;
+  return value ? displayDay(value.slice(0, 10), 'nl-BE', value.slice(0, 4) !== today.slice(0, 4)) : '';
 }
 
 /** A server text with amounts in it: the euro sign never wraps away from its figure. */

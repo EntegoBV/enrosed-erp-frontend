@@ -16,7 +16,7 @@ function grouped(whole: number): string {
 }
 
 function centsOf(value: number): number {
-  return Math.round(value * 100);
+  return Math.sign(value) * Math.max(0, Math.ceil(Math.abs(value) * 100 - 1e-5));
 }
 
 function finite(value: number | null | undefined): value is number {
@@ -32,23 +32,13 @@ export function eur(value: number | null | undefined): string {
   return cents < 0 ? `${MINUS} ${text}` : text;
 }
 
-/** Whole euros: '€ 32.365', '− € 7.450'. */
+/** Older cards can request this alias but retain the same cents as their detail. */
 export function eurWhole(value: number | null | undefined): string {
-  if (!finite(value)) return '—';
-  const whole = Math.round(Math.abs(value));
-  const text = `€ ${grouped(whole)}`;
-  return value < 0 && whole !== 0 ? `${MINUS} ${text}` : text;
+  return eur(value);
 }
 
-/** Short amounts for the month strip: '€ 46,3k', '− € 20,4k'; under € 1.000 whole euros ('€ 640'). */
-export function eurK(value: number | null | undefined): string {
-  if (!finite(value)) return '—';
-  const abs = Math.abs(value);
-  if (Math.round(abs) < 1000) return eurWhole(value);
-  const tenths = Math.round(abs / 100);
-  const text = `€ ${grouped(Math.floor(tenths / 10))},${tenths % 10}k`;
-  return value < 0 ? `${MINUS} ${text}` : text;
-}
+/** Spoken values on the monthly chart include all cents. */
+export const eurK = eur;
 
 /** With its sign: '+ € 1.906,00', '− € 7.449,81', '€ 0,00'. */
 export function signedEur(value: number | null | undefined): string {

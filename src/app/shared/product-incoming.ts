@@ -38,7 +38,7 @@ export interface IncomingOrder {
    */
   due: string | null;
   partner: boolean;
-  /** "verwacht 20/11/2026", "verwacht sinds 02/11/2026", "datum nog open", "ontvangen 05/11/2026 · nog bij te boeken". */
+  /** "verwacht 20 nov 2026", "verwacht sinds 2 nov 2026", "datum nog open", "ontvangen 5 nov 2026 · nog bij te boeken". */
   when: string;
 }
 
@@ -71,7 +71,7 @@ export interface Incoming {
   detailed: boolean;
   /** One line per order, for a tooltip. */
   title: string;
-  /** Read aloud: "+240 Binnenkort, verwacht 20/11/2026, +3.000 op 15/01". */
+  /** Read aloud: "+240 Binnenkort, verwacht 20 nov 2026, +3.000 op 15/01". */
   label: string;
 }
 
@@ -92,14 +92,14 @@ function plusDays(day: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
 }
 
-/** yyyy-mm-dd as dd/mm/jjjj. */
+const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+
 function long(day: string): string {
-  return day.split('-').reverse().join('/');
+  return `${short(day)} ${day.slice(0, 4)}`;
 }
 
-/** yyyy-mm-dd as dd/mm. */
 function short(day: string): string {
-  return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+  return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 }
 
 function figure(value: number): string {

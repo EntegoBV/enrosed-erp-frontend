@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import type { Currency } from '../../core/api/models';
 import { formatEur, formatMoney } from '../../shared/money';
 
@@ -33,8 +34,8 @@ const cents = (value: number): number => Math.round(value * 100);
 const EURO = { format: (value: number): string => formatEur(value) };
 const eur = (value: number): string => EURO.format(value);
 const money = (amount: number, currency: Currency): string => formatMoney(amount, currency);
-/** '05/01/2026' of an ISO day. */
-const day = (iso: string): string => iso.slice(0, 10).split('-').reverse().join('/');
+/** '5 jan 2026' of an ISO day. */
+const day = (iso: string): string => displayDay(iso.slice(0, 10));
 
 /**
  * What happens with a transaction larger than the payment: the payment takes
@@ -194,7 +195,7 @@ export interface ShareEffectRow {
 /**
  * 'Verdelen over containers' (Emre, 2026-10-16): what the share does to one
  * row, said before it is saved (the server's rules in POST …/purchase-share):
- * 'wordt gekoppeld · betaald op 28/09/2026';
+ * 'wordt gekoppeld · betaald op 28 sep 2026';
  * '€ 2.000,00 op de bank; € 1.070,20 blijft open als tweede transactie';
  * 'betaling wordt € 3.801,13 (was € 3.070,20); de termijn komt € 789,48 boven de afspraak';
  * 'betaling in USD: gaat helemaal op deze transactie; de euro wordt € 3.700,00 (was € 3.680,00)';
@@ -296,7 +297,7 @@ export interface LinkSubject {
   currency: Currency;
   amountEur: number;
   paidOn: string;
-  /** 'geen', '1 bestand', 'KBC · 03/01/2026 · € 10.000,00': what proves it now. */
+  /** 'geen', '1 bestand', 'KBC · 3 jan 2026 · € 10.000,00': what proves it now. */
   proof: string;
 }
 
@@ -424,7 +425,7 @@ export function surplusQuestion(extraEur: number): string {
 /**
  * The short notice after a link: what followed the transaction, with what it
  * was. Null when nothing changed but the link itself.
- * 'Bedrag en datum gevolgd van de transactie: € 10.300,00 op 05/01/2026 (was € 10.250,00 op 03/01/2026).'
+ * 'Bedrag en datum gevolgd van de transactie: € 10.300,00 op 5 jan 2026 (was € 10.250,00 op 3 jan 2026).'
  */
 export function linkNotice(
   before: { amountEur: number; paidOn: string }, after: { amountEur: number; paidOn: string }, inspectionEur: number | null = null,
@@ -455,7 +456,7 @@ export function pendingAlreadyLinked(pending: readonly { id: number }[], parts: 
  * After a lost answer the refreshed payment already carries the picked
  * transactions: say so in the right number and what changed with it,
  * 'Transactie al gekoppeld · bedrag nu € 12.300,00 (was € 12.000,00) · betaald
- * op 05/10/2026 (was 02/10/2026)'. Without `before` only the first part.
+ * op 5 okt 2026 (was 2 okt 2026)'. Without `before` only the first part.
  */
 export function alreadyLinkedText(
   count: number, before: { amountEur: number; paidOn: string } | null, after: { amountEur: number; paidOn: string } | null,

@@ -22,7 +22,7 @@ import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { keyContext } from '../../shared/key-context';
 import { rovingRow } from './product-list-query';
-import { DateTimeNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
+import { DateTimeNlPipe, EurPipe, NumPipe, formatEur } from '../../shared/pipes';
 import { Sheet, Ui } from '../../shared/ui';
 import { salesPhotoUrl } from '../../shared/sales-photo';
 import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
@@ -904,7 +904,7 @@ export class StockPage {
   });
   readonly phoneCaption = computed(() => {
     const locations = this.activeLocations().length;
-    return `${this.totalValue().value.toLocaleString('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })} tegen kostprijs · ${locations} locatie${locations === 1 ? '' : 's'}`;
+    return `${formatEur(this.totalValue().value)} tegen kostprijs · ${locations} locatie${locations === 1 ? '' : 's'}`;
   });
 
   readonly locationOptions = computed<SegmentOption[]>(() => [
@@ -965,7 +965,7 @@ export class StockPage {
         .filter(entry => entry.quantity !== 0 || entry.loose !== 0);
       if (held.length >= 2) parts.push(...held.map(entry => `${entry.name} ${entry.quantity.toLocaleString('nl-BE')}${entry.loose ? ` + ${entry.loose.toLocaleString('nl-BE')} los` : ''}`));
     }
-    if (value !== null) parts.push(value.toLocaleString('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }));
+    if (value !== null) parts.push(formatEur(value));
     return parts.length ? parts : null;
   }
 

@@ -1,3 +1,4 @@
+import { displayDay, displayMoment } from '../../shared/display-date';
 /** TICA days and wall-clock sales times use Brussels, independent of the viewing device. */
 export function ticaToday(now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -27,7 +28,7 @@ export function ticaPreset(preset: 'today' | 'week' | 'month', today = ticaToday
 }
 
 export function ticaDate(value: string): string {
-  return validTicaDay(value) ? value.split('-').reverse().join('-') : '—';
+  return validTicaDay(value) ? displayDay(value) : '—';
 }
 
 export function ticaMoment(value: string | null): string {
@@ -37,10 +38,5 @@ export function ticaMoment(value: string | null): string {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value)) {
     return `${ticaDate(value.slice(0, 10))} · ${value.slice(11, 16)}`;
   }
-  const instant = new Date(value);
-  if (!Number.isFinite(instant.getTime())) return 'Onbekend tijdstip';
-  return new Intl.DateTimeFormat('nl-BE', {
-    timeZone: 'Europe/Brussels', day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  }).format(instant);
+  return displayMoment(value) || 'Onbekend tijdstip';
 }

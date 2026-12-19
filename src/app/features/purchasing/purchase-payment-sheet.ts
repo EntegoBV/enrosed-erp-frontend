@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { PurchasePaymentOriginEditor } from './purchase-payment-origin-editor';
 import { paymentOriginLabel } from './purchase-payment-origin';
 import { bankAmountsMatch } from '../../shared/bank-transaction-options';
@@ -1009,7 +1010,7 @@ export class PurchasePaymentSheet {
   /** '10/09/2026 · KBC · € 10.000,00'. */
   lineText(line: BankStatementLine): string {
     const account = this.accounts().find(option => option.key === line.account)?.label ?? line.account;
-    return `${bankTransactionDay(line).split('-').reverse().join('/')} · ${account} · ${formatEur(Math.abs(line.amountEur))}`;
+    return `${displayDay(bankTransactionDay(line))} · ${account} · ${formatEur(Math.abs(line.amountEur))}`;
   }
   dayShort(iso: string): string { return iso.slice(8, 10) + '/' + iso.slice(5, 7); }
   /**

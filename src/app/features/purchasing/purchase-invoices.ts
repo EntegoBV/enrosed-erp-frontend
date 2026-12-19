@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import type {
   DocumentKind, Payee, PurchaseDocument, PurchaseInvoice, PurchaseInvoiceFile, PurchaseOrder, PurchaseOrderView, PurchasePayment,
 } from '../../core/api/models';
@@ -35,9 +36,9 @@ export function paymentRoundOnServer(view: Pick<PurchaseOrderView, 'invoices'> |
   return !!view && view.invoices !== undefined;
 }
 
-/** '20/08/2026' of an ISO day. */
+/** '20 aug 2026' of an ISO day. */
 export function dayText(iso: string): string {
-  return iso.slice(0, 10).split('-').reverse().join('/');
+  return displayDay(iso.slice(0, 10));
 }
 
 /** An invoice number as the server compares it (trimmed, any case): 'CI-2026-118' and ' ci-2026-118' are the same invoice. */
@@ -226,17 +227,17 @@ function invoiceMoney(invoice: Pick<PurchaseInvoice, 'amount' | 'currency' | 'am
     : `${money(invoice.amount, invoice.currency)} (≈ ${eur(cents(invoice.amountEur))})`;
 }
 
-/** 'Factuur CI-2026-118 · 20/08/2026 · € 31.048,04', foreign '… · US$ 36.000,00 (≈ € 31.048,04)'. */
+/** 'Factuur CI-2026-118 · 20 aug 2026 · € 31.048,04', foreign '… · US$ 36.000,00 (≈ € 31.048,04)'. */
 export function invoiceLine(invoice: Pick<PurchaseInvoice, 'number' | 'invoiceDate' | 'amount' | 'currency' | 'amountEur'>): string {
   return `Factuur ${invoice.number} · ${dayText(invoice.invoiceDate)} · ${invoiceMoney(invoice)}`;
 }
 
-/** 'CI-2026-118 · 20/08/2026 · € 31.048,04': one option of the payment sheet's select. */
+/** 'CI-2026-118 · 20 aug 2026 · € 31.048,04': one option of the payment sheet's select. */
 export function invoiceOption(invoice: Pick<PurchaseInvoice, 'number' | 'invoiceDate' | 'amount' | 'currency' | 'amountEur'>): string {
   return `${invoice.number} · ${dayText(invoice.invoiceDate)} · ${invoiceMoney(invoice)}`;
 }
 
-/** '20/08/2026 · € 31.048,04 · gelijk aan de afspraak': the sub line of an invoice cell on the phone. */
+/** '20 aug 2026 · € 31.048,04 · gelijk aan de afspraak': the sub line of an invoice cell on the phone. */
 export function invoiceSub(invoice: Pick<PurchaseInvoice, 'invoiceDate' | 'amount' | 'currency' | 'amountEur'>, comparison: string | null): string {
   return [dayText(invoice.invoiceDate), invoiceMoney(invoice), comparison].filter(Boolean).join(' · ');
 }

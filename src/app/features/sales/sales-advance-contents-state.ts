@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import type { AdvanceContents, Product, SalesOrderView } from '../../core/api/models';
 import { isAdvanceDocument } from './sales-payment-state';
 
@@ -36,7 +37,7 @@ export function advanceProductPhoto(products: readonly Product[], productId: num
 export function advancePlanningHint(view: SalesOrderView | null | undefined): string {
   const delivery = advanceContentsFor(view)?.delivery;
   const date = delivery?.expectedArrival;
-  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date.split('-').reverse().join('/');
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return displayDay(date);
   if (delivery?.deliveryWeek) {
     const week = /^(\d{4})-W(\d{2})$/.exec(delivery.deliveryWeek);
     return week ? `Week ${Number(week[2])} · ${week[1]}` : delivery.deliveryWeek;

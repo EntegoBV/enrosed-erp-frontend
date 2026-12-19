@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { BankingApi, type BankPurchasePaymentPart, type BankPurchaseSharePart, type BankStatementLine } from '../../core/api/banking-api';
 import { BankAccountsStore } from '../../core/api/bank-accounts';
@@ -161,7 +162,7 @@ export class PurchaseBankLinkSheet implements OnInit {
   pick(line: BankStatementLine | null): void { this.line.set(line); }
 
   titleOf(line: BankStatementLine): string { return bankTextOf(line).title; }
-  dayOf(line: BankStatementLine): string { const day = bankTransactionDay(line); return `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`; }
+  dayOf(line: BankStatementLine): string { const day = bankTransactionDay(line); return displayDay(day); }
   accountOf(line: BankStatementLine): string { return this.accounts.options().find((option) => option.key === line.account)?.label ?? line.account; }
   amountOf(line: BankStatementLine): number { return Math.abs(line.amountEur); }
 

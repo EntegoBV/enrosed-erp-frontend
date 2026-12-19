@@ -33,7 +33,7 @@ import {
   fillTone, groupSums, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, sectionHint, shortSupplier, stageSections, statusLine,
   supplierMark, type ListPayment, type StageKey,
 } from './purchase-list-model';
-import { CbmPipe, DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
+import { CbmPipe, DateNlPipe, EurPipe, NumPipe, formatEur } from '../../shared/pipes';
 import { messageOf } from '../../core/api/errors';
 import { SupplierAddress } from '../../shared/supplier-address';
 import { Auth } from '../../core/api/auth';
@@ -80,9 +80,6 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
     status: filters.status === 'DUE' || filters.status === 'ONDERWEG' || filters.status === 'ATTENTION' ? filters.status : 'ALL',
   };
 }
-
-const EURO_0 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 });
-function euro0(value: number): string { return EURO_0.format(value); }
 
 @Component({
   selector: 'app-purchase-list',
@@ -872,7 +869,7 @@ export class PurchaseList {
   /** The phone sheet's rows: the tiles as a list. */
   readonly quickOptions = computed(() => {
     const tile = this.quick();
-    const euro = euro0(tile.nowEur);
+    const euro = formatEur(tile.nowEur);
     return [
       { key: 'ALL' as const, label: 'Alles', value: String(tile.all), warn: false },
       { key: 'DUE' as const, label: 'Nu te betalen', value: euro, warn: tile.nowEur > 0 },
@@ -905,7 +902,7 @@ export class PurchaseList {
     const parts = [count];
     const active = this.quickOptions().find(option => option.key === this.statusFilter());
     if (active && active.key !== 'ALL') parts.push(`${active.label} ${active.value}`);
-    else if (this.quick().nowEur > 0) parts.push(`${euro0(this.quick().nowEur)} nu te betalen`);
+    else if (this.quick().nowEur > 0) parts.push(`${formatEur(this.quick().nowEur)} nu te betalen`);
     const supplier = this.supplierFilter();
     if (supplier !== null) parts.push(shortSupplier(this.supplierName(supplier)));
     const term = this.query().trim();
@@ -917,7 +914,7 @@ export class PurchaseList {
     if (!this.ready()) return NOT_KNOWN_YET;
     if (this.query().trim() !== '' || this.filterCount()) return `${this.filtered().length} van ${this.pile().length}`;
     const now = groupSums(this.pile().map((row) => this.paymentOf(row))).nowEur;
-    if (now > 0) return `${euro0(now)} nu te betalen`;
+    if (now > 0) return `${formatEur(now)} nu te betalen`;
     return this.archiveTab() ? `${this.archivedOrders().length} in het archief` : `${this.activeOrders().length} containers`;
   });
 
@@ -1254,7 +1251,7 @@ export class PurchaseList {
   /** Openen names the container in a line (N11); Archiveren or Terugzetten; Verwijderen… unless received. */
   rowMenuItems(row: PurchaseOrderView): ContextMenuItem[] {
     const order = row.order;
-    const total = euro0(row.costing.totals.totalEur);
+    const total = formatEur(row.costing.totals.totalEur);
     const received = order.status === 'ONTVANGEN' && order.receivedOn ? ` · ontvangen ${new DateNlPipe().transform(order.receivedOn)}` : '';
     const maker = row.createdBy?.displayName ? ` · ${row.createdBy.displayName}` : '';
     const po = containerNumberHint(containerName(order), order.number) ? ` · ${order.number}` : '';

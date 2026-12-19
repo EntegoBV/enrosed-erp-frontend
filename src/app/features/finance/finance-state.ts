@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { Location } from '@angular/common';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -2267,7 +2268,7 @@ export class FinanceState {
     if (missed > 0) {
       this.ui.confirm({
         title: 'Vaste kost hervatten',
-        message: `Hervatten boekt meteen ${missed} gemiste ${missed === 1 ? 'periode' : 'periodes'} sinds ${escapeHtml(since.split('-').reverse().join('/'))}.`,
+        message: `Hervatten boekt meteen ${missed} gemiste ${missed === 1 ? 'periode' : 'periodes'} sinds ${escapeHtml(displayDay(since))}.`,
         confirmLabel: 'Hervatten',
       }, () => void this.persistRecurring(draft));
     } else void this.persistRecurring(draft);
@@ -2324,7 +2325,7 @@ export class FinanceState {
     if (missed > 0) {
       this.ui.confirm({
         title: 'Vaste kost hervatten',
-        message: `Hervatten boekt meteen ${missed} gemiste ${missed === 1 ? 'periode' : 'periodes'} sinds ${escapeHtml(definition.nextDate!.split('-').reverse().join('/'))}.`,
+        message: `Hervatten boekt meteen ${missed} gemiste ${missed === 1 ? 'periode' : 'periodes'} sinds ${escapeHtml(displayDay(definition.nextDate!))}.`,
         confirmLabel: 'Hervatten',
       }, () => void apply());
     } else void apply();

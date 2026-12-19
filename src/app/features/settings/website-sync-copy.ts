@@ -15,7 +15,7 @@ export interface WebsiteSyncCopy {
   label: string;
   /** At most 11 characters, for a narrow figure tile: "Bezig", "Actie nodig". */
   shortLabel: string;
-  /** Short, lower case: "sinds 16/10 23:40", "update geaccepteerd 23:41". */
+  /** Short, lower case: "sinds 16 okt 23:40", "update geaccepteerd 23:41". */
   moment: string | null;
   /** One sentence for the card, the Live card and Publicatie. */
   detail: string;
@@ -42,18 +42,24 @@ export const WEBSITE_SYNC_TECHNICAL = 'De backend kent nog geen Vercel Deploy Ho
   + 'aan in Vercel (project enrosed-website-frontend → Settings → Git → Deploy Hooks) en zet de URL op Railway '
   + 'als VERCEL_WEBSITE_DEPLOY_HOOK_URL. Daarna bouwt de website zichzelf opnieuw na elke opgeslagen wijziging.';
 
-const pad = (value: number) => String(value).padStart(2, '0');
+const syncDay = new Intl.DateTimeFormat('nl-BE', {
+  timeZone: 'Europe/Brussels', day: 'numeric', month: 'short', year: 'numeric',
+});
+const syncTime = new Intl.DateTimeFormat('nl-BE', {
+  timeZone: 'Europe/Brussels', hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
+});
 
-/** "23:40" today, "16/10 23:40" this year, "16/10/2025 23:40" before; null for a missing or broken time. */
+/** Time alone today. Include the year when the date lies outside this calendar year. */
 export function shortMoment(value: string | null | undefined, now: Date = new Date()): string | null {
   if (!value) return null;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
-  if (sameDay) return time;
-  const day = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
-  return date.getFullYear() === now.getFullYear() ? `${day} ${time}` : `${day}/${date.getFullYear()} ${time}`;
+  if (!Number.isFinite(date.getTime())) return null;
+  const time = syncTime.format(date);
+  const day = syncDay.format(date);
+  const today = syncDay.format(now);
+  if (day === today) return time;
+  const label = day.slice(-4) === today.slice(-4) ? day.slice(0, -4).trimEnd() : day;
+  return label.replaceAll('.', '').replace(/\bsept\b/, 'sep') + ' ' + time;
 }
 
 /** A rebuild that failed because required translations are missing: the input is kept, Te doen holds the work. */

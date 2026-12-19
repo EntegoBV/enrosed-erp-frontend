@@ -1,3 +1,4 @@
+import { displayDay, displayMoment } from '../../shared/display-date';
 import type { DeletedItemSummary, DeletedItemType, RestoredItem } from '../../core/api/deleted-items-api';
 import { formatEur } from '../../shared/money';
 
@@ -59,7 +60,6 @@ export function daysLeftText(days: number): string {
   return `nog ${days} ${days === 1 ? 'dag' : 'dagen'}`;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
 const decimal = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 6 });
 let regionNames: Intl.DisplayNames | null = null;
 function countryName(code: string): string | null {
@@ -93,12 +93,9 @@ export function deletedFieldValue(label: string, value: string | null | undefine
     return name ? `${name} (${raw})` : raw;
   }
   const date = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (date) return `${date[3]}/${date[2]}/${date[1]}`;
+  if (date) return displayDay(raw) || raw;
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) {
-    const at = new Date(raw);
-    if (!Number.isNaN(at.getTime())) {
-      return `${pad(at.getDate())}/${pad(at.getMonth() + 1)}/${at.getFullYear()}, ${pad(at.getHours())}:${pad(at.getMinutes())}`;
-    }
+    return displayMoment(raw) || raw;
   }
   return raw;
 }

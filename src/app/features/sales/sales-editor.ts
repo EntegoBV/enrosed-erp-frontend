@@ -363,7 +363,28 @@ function layoutKey(order: SalesOrder): string {
           }
         </section>
 
-        <!-- The state of a website order is the first thing to read: straight under the hero. Only its lead is the live
+        @if (deliveryAction(data); as term) {
+          <section class="term-action" aria-labelledby="term-heading">
+            @if (term === 'send') {
+              <div>
+                <strong id="term-heading">Levertermijn versturen</strong>
+                <span>Alle leverweken zijn ingevuld. Controleer de offerte en de ontvanger voor je verstuurt.</span>
+              </div>
+              <button type="button" class="btn btn--sm btn--primary" aria-haspopup="dialog"
+                      [disabled]="saving() || sending() || busy() || dirty() || !!saveError() || saveConflict()"
+                      (click)="openSend()">Mail controleren</button>
+            } @else {
+              <div>
+                <strong id="term-heading">Levertermijn invullen</strong>
+                <span>{{ term.line.description || term.line.sku || 'Product ' + term.line.productId }}</span>
+              </div>
+              <button type="button" class="btn btn--sm btn--primary"
+                      [disabled]="saving() || sending() || busy() || saveConflict()"
+                      (click)="openDeliveryWeek(term.line.productId)">Leverweek kiezen</button>
+            }
+          </section>
+        }
+        <!-- Keep the state of a website order next to the open promise. Only its lead is the live
              region; the compare line follows typing and saving and would be read out again each time. -->
         @if (webOrderNotice(); as notice) {
           <div class="web-order-banner">
@@ -910,16 +931,21 @@ function layoutKey(order: SalesOrder): string {
                     @if (canToggleLineAvailability(line.productId)) { <button class="btn btn--sm" type="button" (click)="toggleLineAvailability(line.productId)">Herstel@if (lineRequestedQuantity(line.productId); as requested) { {{ requested | num }} {{ lineUnit(line.productId).short }} }</button> }
                   </div>
                 } @else {
-                <!-- Three fields in one calm row: nothing folds, nothing jumps. -->
-                <div class="line-fields">
+                <!-- On a sent quote keep the full price visible even beside the Duo strip. -->
+                @let editable = mobileCommercialEditable();
+                <div class="line-fields" [class.line-fields--fixed]="!editable">
                   <div class="field">
                     <label [attr.for]="'q-' + line.productId">Aantal {{ entryUnit(line.productId) }}</label>
                     <!-- A line that counts per piece tints its number (a state on the figure, not a glyph) and shows its switch. -->
-                    <input class="input num" [class.input--per-piece]="perPieceOn(line.productId)" [id]="'q-' + line.productId" type="number"
-                           min="0" step="1" inputmode="numeric" [disabled]="!mobileCommercialEditable()"
-                           [attr.data-quantity-line]="line.productId" [ngModel]="entryQuantity(line)"
-                           (ngModelChange)="typeLineQuantity(line.productId, $event)"
-                           (blur)="flushPreview()" (keydown.enter)="flushPreview()" />
+                    @if (editable) {
+                      <input class="input num" [class.input--per-piece]="perPieceOn(line.productId)" [id]="'q-' + line.productId" type="number"
+                             min="0" step="1" inputmode="numeric"
+                             [attr.data-quantity-line]="line.productId" [ngModel]="entryQuantity(line)"
+                             (ngModelChange)="typeLineQuantity(line.productId, $event)"
+                             (blur)="flushPreview()" (keydown.enter)="flushPreview()" />
+                    } @else {
+                      <output [id]="'q-' + line.productId">{{ entryQuantity(line) | num }}</output>
+                    }
                     @if (entryByCarton()) { <span class="hint">= {{ currentQuantity(line.productId) | num }} {{ lineUnit(line.productId).plural }}</span> }
                     @if (perPieceSwitch(line.productId)) {
                       <app-segmented class="line-per" label="Aantal per" variant="ios" [options]="perPieceOptions(line.productId)"
@@ -947,23 +973,32 @@ function layoutKey(order: SalesOrder): string {
                     } @else {
                       <label [attr.for]="'p-' + line.productId">{{ lineUnit(line.productId).priceLabel }}</label>
                     }
-                    <div class="input-affix" [class.input-affix--agreed]="priceState?.source === 'CUSTOMER'">
-                      <input class="input num" [id]="'p-' + line.productId" type="number"
-                             min="0" step="0.01" inputmode="decimal" [disabled]="!mobileCommercialEditable()"
-                             [ngModel]="shownLinePrice(line)" (focus)="priceFocus.set(line.productId)"
-                             (ngModelChange)="setLinePrice(line, $event)"
-                             (blur)="creditPriceBlur(line.productId, $event)" />
-                      <!-- The discount hides behind its own vertical tab: two
-                           calm fields until you actually want a third. -->
-                      @if (!isCreditNoteDoc()) {
-                      <button class="input-affix__suffix discount-tab" type="button"
-                              [class.discount-tab--on]="discountShown(line)"
-                              [attr.aria-expanded]="discountShown(line)"
-                              (click)="toggleDiscountOpen(line.productId)">korting</button>
-                      }
-                    </div>
+                    @if (editable) {
+                      <div class="input-affix" [class.input-affix--agreed]="priceState?.source === 'CUSTOMER'">
+                        <input class="input num" [id]="'p-' + line.productId" type="number"
+                               min="0" step="0.01" inputmode="decimal"
+                               [ngModel]="shownLinePrice(line)" (focus)="priceFocus.set(line.productId)"
+                               (ngModelChange)="setLinePrice(line, $event)"
+                               (blur)="creditPriceBlur(line.productId, $event)" />
+                        <!-- The discount hides behind its own vertical tab: two
+                             calm fields until you actually want a third. -->
+                        @if (!isCreditNoteDoc()) {
+                        <button class="input-affix__suffix discount-tab" type="button"
+                                [class.discount-tab--on]="discountShown(line)"
+                                [attr.aria-expanded]="discountShown(line)"
+                                (click)="toggleDiscountOpen(line.productId)">korting</button>
+                        }
+                      </div>
+                    } @else {
+                      @let amount = unitPriceOf(line);
+                      <output [id]="'p-' + line.productId">{{ amount == null ? '—' : (amount | eur) }}</output>
+                    }
                     @if (creditPriceHint(line.productId); as hint) { <span class="hint danger-text" role="alert">{{ hint }}</span> }
                   </div>
+                  @if (!editable && !isCreditNoteDoc()) {
+                    <button class="fixed-discount" type="button" aria-label="Extra korting" title="Extra korting"
+                            [attr.aria-expanded]="discountShown(line)" (click)="toggleDiscountOpen(line.productId)">%</button>
+                  }
                   @if (discountShown(line)) {
                   <div class="field">
                     <label [attr.for]="'d-' + line.productId">Extra korting</label>
@@ -1016,7 +1051,7 @@ function layoutKey(order: SalesOrder): string {
                       @if (temp) {
                         <b>Tijdelijk {{ temp.count | num }} {{ lineUnit(line.productId).short }}</b>
                         <span [class.danger-text]="temp.short > 0">{{ temp.short ? (temp.short | num) + ' tekort' : 'Voldoende' }}@if (weekOf(line.productId)) { · {{ weekOf(line.productId) | weekNl: 'short' }} }</span>
-                      } @else if (!line.inventoryKnown) {
+                      } @else if (!line.inventoryKnown && !line.deliveryWeek) {
                         <b>Voorraad nog niet bevestigd</b>
                         <span>Vul de leverweek in zodra de beschikbaarheid is bevestigd.</span>
                       } @else if (line.inStock) {
@@ -1055,7 +1090,9 @@ function layoutKey(order: SalesOrder): string {
                   @if (editingDelivery() === line.productId) {
                     <div class="delivery-week" [id]="'delivery-week-' + line.productId">
                       <div class="field">
-                        <label [attr.for]="'w-' + line.productId">Beloofde leverweek <span class="opt"></span></label>
+                        <label [attr.for]="'w-' + line.productId">Beloofde leverweek
+                          @if (!needsWeek && data.order.deliveryTerms !== 'TE_BEPALEN') { <span class="opt"></span> }
+                        </label>
                         <app-week-field [fieldId]="'w-' + line.productId"
                                         [value]="weekOf(line.productId)"
                                         (valueChange)="setLine(line.productId, { deliveryWeek: $event })" />
@@ -1073,7 +1110,7 @@ function layoutKey(order: SalesOrder): string {
                 } @else if (showsMargin()) { <details class="line-internal">
                   <summary class="line-internal__summary">
                     <span class="line-internal__title">
-                      <strong>Rendabiliteit per {{ lineUnit(line.productId).singular }}</strong>
+                      <strong>Marge per {{ lineUnit(line.productId).singular }}</strong>
                     </span>
                     <span class="line-internal__profit"
                           [class.line-internal__profit--negative]="lineMarginPerUnit(line) < 0">
@@ -1971,7 +2008,7 @@ function layoutKey(order: SalesOrder): string {
       .quote-header-total strong { font-size:11px }
       .quote-header-button { padding-inline:7px;font-size:12px }
     }
-    @media(max-width:340px) {
+    @media(max-width:430px) {
       .quote-header-total { display:none }
     }
 
@@ -2002,6 +2039,14 @@ function layoutKey(order: SalesOrder): string {
     .quote-history .step+.step { border-color:rgb(255 255 255/.1) }
     .quote-history .step__meta,.quote-history .step__detail { color:rgb(255 255 255/.55) }
     .quote-history .step__dot { background:rgb(255 255 255/.42) }
+    .term-action {
+      display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;
+      border:1px solid var(--line);border-radius:18px;background:var(--surface);
+    }
+    .term-action > div { flex:1 1 190px;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere }
+    .term-action strong { color:var(--ink);font-size:15px;line-height:1.28 }
+    .term-action span { color:var(--muted);font-size:13px;line-height:1.4 }
+    .term-action .btn { flex:1 0 auto;min-height:44px;max-width:100%;white-space:normal }
     .reference-alert,.quote-lock { align-items:center;flex-wrap:wrap }
     .reference-alert .btn,.quote-lock .btn { min-height:44px;margin-left:auto }
     .quote-action-error { align-items:center;flex-wrap:wrap }
@@ -2017,6 +2062,7 @@ function layoutKey(order: SalesOrder): string {
     .website-review__head p { margin-top:5px;color:var(--muted);font-size:14px;line-height:1.45 }
     .web-order-banner { display:grid;gap:5px;margin:0 0 16px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));border-radius:14px;
       background:color-mix(in srgb,var(--gold-soft) 30%,var(--surface)) }
+    .web-order-banner p > span[aria-hidden] { margin-right:5px }
     .web-order-banner p { margin:0;color:var(--ink-2);font-size:13px;line-height:1.45;overflow-wrap:anywhere }
     .web-order-banner p.web-order-banner__gold { padding:7px 9px;border-left:3px solid var(--gold);border-radius:8px;background:var(--gold-soft);color:var(--ink) }
     .web-order-note { margin:0 0 16px }
@@ -2126,7 +2172,7 @@ function layoutKey(order: SalesOrder): string {
     .delivery-row { display:flex;align-items:center;gap:8px }
     .delivery-row__copy { min-width:0;flex:1;display:flex;flex-direction:column;font-size:11.5px }
     .delivery-row__copy b { font-size:12px }
-    .delivery-row__copy span { overflow:hidden;color:var(--muted);text-overflow:ellipsis;white-space:nowrap }
+    .delivery-row__copy span { color:var(--muted);white-space:normal;overflow-wrap:anywhere;line-height:1.35 }
     .coming-retry { align-self:flex-start;min-height:44px;padding:0;border:0;background:none;color:var(--rose-dark);font:inherit;font-weight:650;text-align:left;cursor:pointer }
     .coming-retry:disabled { color:var(--muted);cursor:default }
     .delivery-edit,.remove-line,.delete-draft { min-height:44px;padding:7px 9px;border:0;border-radius:10px;background:transparent;color:var(--rose-dark);font-size:11.5px;font-weight:680;cursor:pointer }
@@ -2134,6 +2180,12 @@ function layoutKey(order: SalesOrder): string {
     .delivery-week .field { margin:0 }
     .line-internal { margin-top:10px;border:1px solid #e8d3ae;border-radius:13px;background:var(--surface);overflow:hidden }
     .line-internal__summary { min-height:50px;padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:8px;align-items:center;background:var(--warn-soft);cursor:pointer;list-style:none }
+    .line-internal { container-type:inline-size }
+    @container (max-width: 245px) {
+      .line-internal__summary { grid-template-columns:minmax(0,1fr) 16px;gap:4px 8px }
+      .line-internal .line-internal__profit { grid-column:1;justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere }
+      .line-internal__summary::after { grid-area:1 / 2 / span 2 / 3 }
+    }
     .line-internal__summary::-webkit-details-marker { display:none }
     .line-internal__summary:after { content:'⌄';color:var(--muted);font-size:14px;transition:transform .18s }
     .line-internal[open] .line-internal__summary:after { transform:rotate(180deg) }
@@ -2162,7 +2214,8 @@ function layoutKey(order: SalesOrder): string {
     .order-line__head { padding-right:30px }
     .order-line__remove { position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted-2);font-size:17px;line-height:1;cursor:pointer }
     .order-line__remove:hover:not(:disabled) { background:var(--danger-soft);color:var(--danger) }
-    .order-line__remove:disabled { opacity:.35;cursor:default }
+    .order-line__remove:disabled { display:none }
+    .order-line__head:has(.order-line__remove:disabled) { padding-right:0 }
     .discount-flip { cursor:pointer;font-weight:700 }
     .check-lines { list-style:none;margin:0 0 14px;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);overflow:hidden }
     .check-lines li { display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);background:var(--surface) }
@@ -2205,6 +2258,22 @@ function layoutKey(order: SalesOrder): string {
     .receipt__row--total { margin-top:8px;padding-top:11px;border-top:2px solid var(--ink);font-size:15px;font-weight:800 }
     .receipt__note { margin:9px 0 0;color:var(--muted);font-size:11.5px;line-height:1.5 }
     .line-fields { display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px }
+    .line-fields .input { min-width:0 }
+    .line-fields.line-fields--fixed {
+      grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr) auto;gap:8px;align-items:center;
+      padding:7px 8px 7px 11px;border-radius:12px;background:var(--surface-2);
+    }
+    .line-fields--fixed .field { min-width:0;margin:0;gap:3px;overflow-wrap:anywhere }
+    .line-fields--fixed .field:nth-of-type(3) { grid-column:1 / -1 }
+    .line-fields--fixed output { font-size:15px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums }
+    .fixed-discount { min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--rose-dark);font:inherit;font-weight:650 }
+    .fixed-discount[aria-expanded=true] { color:white;background:var(--action) }
+    @media (max-width:500px) {
+      .order-line__identity h3,.order-line__index { white-space:normal;overflow-wrap:anywhere }
+      .line-fields .input { padding-inline:7px }
+      .line-fields input.num::-webkit-inner-spin-button { appearance:none }
+      .order-line__head,.order-line__head .order-line__link { gap:7px }
+    }
     .line-unit-context { margin:8px 0 0;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere }
     @media (min-width: 1024px), (min-width: 680px) and (hover: hover) { .line-fields { grid-template-columns:110px 130px minmax(150px,220px) } }
     .receipt__min { position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;
@@ -3115,7 +3184,7 @@ export class SalesEditor {
         ? Number(!this.workflowComplete('quote-setup')) + Number(!this.workflowComplete('order-lines'))
         : this.sendIssues().length;
       if (open) return `${open} open ${open === 1 ? 'punt' : 'punten'}`;
-      return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(data.priced.totals.total);
+      return euro(data.priced.totals.total);
     }
     return this.label(data.order.status);
   }
@@ -3594,9 +3663,15 @@ export class SalesEditor {
    * that week may still be filled in here: the next step then reads
    * 'Levertermijn invullen' instead of a resend that would leave without it.
    */
+  deliveryAction(data: SalesOrderView) {
+    if (!this.canEditTerms() || this.isClaimDoc() || isReportBacked(data) || data.invoicedAsId
+      || data.order.signedByName || data.order.paidAt || data.order.goodsShippedAt
+      || data.webOrder?.customerCancelledAt || !data.priced.lines.length) return null;
+    return openDeliveryTerm(data.order, data.priced.lines);
+  }
+
   termToFill(data: SalesOrderView): PricedLine | null {
-    if (!this.canEditTerms() || this.isCreditNoteDoc() || isReportBacked(data)) return null;
-    const open = openDeliveryTerm(data.order, data.priced.lines);
+    const open = this.deliveryAction(data);
     return open && open !== 'send' ? open.line : null;
   }
 
@@ -3606,7 +3681,9 @@ export class SalesEditor {
    * land here. On the phone the field sits in the Producten step.
    */
   openDeliveryWeek(productId: number): void {
-    if (!this.view()?.priced.lines.some((line) => line.productId === productId)) return;
+    const data = this.view();
+    if (!data || !this.canEditTerms() || this.reportLocked()
+      || !data.priced.lines.some((line) => line.productId === productId && !line.unavailable)) return;
     this.editingDelivery.set(productId);
     if (!this.desktop.active()) this.phoneStep.set(this.stepOf('order-lines'));
     afterNextRender(() => {
@@ -4156,9 +4233,11 @@ export class SalesEditor {
    * price must not fall back to the old one when he leaves the field.
    */
   readonly priceFocus = signal<number | null>(null);
+  unitPriceOf(line: PricedLine): number | null | undefined {
+    return this.view()?.order.lines.find((item) => item.productId === line.productId)?.unitPriceEur ?? line.unitPrice;
+  }
   shownLinePrice(line: PricedLine): number | string | null | undefined {
-    const own = this.view()?.order.lines.find((item) => item.productId === line.productId)?.unitPriceEur;
-    const price = own ?? line.unitPrice;
+    const price = this.unitPriceOf(line);
     return this.priceFocus() !== line.productId && price != null && hasSubCents(price) ? centUp(price).toFixed(2) : price;
   }
 

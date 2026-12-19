@@ -1,3 +1,4 @@
+import { displayDay, displayMoment } from '../../shared/display-date';
 import type { CatalogLayout } from '../../core/api/catalog-api';
 import type {
   CatalogExportPriceSource, CatalogExportSummary, CustomerPrice, CustomerPriceBasis, CustomerPriceHistoryEntry, CustomerPriceStatus,
@@ -24,17 +25,15 @@ export function euro(value: number): string {
   return formatEur(value);
 }
 
-/** 31/12/2026, for a date-only value. */
+/** 31 dec 2026, for a date-only value. */
 export function dayText(value: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+  return match ? displayDay(match[0]) : '';
 }
 
-/** "05/11/2026, 14:32", for a moment (as the dateTimeNl pipe writes it). */
+/** "5 nov 2026 14:32", for a moment (as the dateTimeNl pipe writes it). */
 export function momentText(value: string | null | undefined): string {
-  const date = value ? new Date(value) : null;
-  if (!date || isNaN(date.getTime())) return value ?? '';
-  return new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
+  return value ? displayMoment(value) || value : '';
 }
 
 /** Today in the device's own calendar, as the date field writes it. */
@@ -114,7 +113,7 @@ export function rowMeta(row: CustomerPrice, currentPer: string | null): string {
   return until ? `${main} · ${until}` : main;
 }
 
-/** rowMeta in two parts: what may give way on a narrow row, and the end date ("tot 31/12/2026"), which never does. */
+/** rowMeta in two parts: what may give way on a narrow row, and the end date ("tot 31 dec 2026"), which never does. */
 export function rowMetaParts(row: CustomerPrice, currentPer: string | null): { main: string; until: string | null } {
   if (row.status === 'PRODUCT_GONE') return { main: row.sku ? `${row.sku} · niet meer in de catalogus` : 'Niet meer in de catalogus', until: null };
   if (row.status === 'BASIS_CHANGED') return { main: currentPer ? `Prijsbasis nu ${currentPer}` : 'Prijsbasis gewijzigd', until: null };

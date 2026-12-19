@@ -1,3 +1,4 @@
+import { displayDay } from '../../shared/display-date';
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
 import { arrivalSavedRow, billAppliedRow, purchaseTrackedOrder, PurchaseTrackingBaseline } from './purchase-tracking-model';
@@ -1989,7 +1990,7 @@ export class PurchaseDesk extends PurchaseEditor {
         text: index >= 2 ? (order.trackingReference ?? '') : 'nog bij de leverancier' },
       { key: 'received', label: 'Ontvangen', done: index >= 3, date: order.receivedOn ?? null,
         text: index >= 3 ? this.receivingLocationName(order.receivingLocationId)
-          : (order.expectedArrival ? 'verwacht ' + order.expectedArrival.split('-').reverse().join('/') : 'nog onderweg') },
+          : (order.expectedArrival ? 'verwacht ' + displayDay(order.expectedArrival) : 'nog onderweg') },
       { key: 'booked', label: 'Voorraad bijgeboekt', done: booked, date: null as string | null,
         text: booked ? 'de stuks staan in de voorraad' : (index >= 3 ? 'nog bij te boeken' : 'na ontvangst') },
     ];
