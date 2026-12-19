@@ -36,7 +36,7 @@ const SHOWN = 4;
     } @else if (error(); as message) {
       <div class="alert alert--danger cc-error" role="alert"><span>{{ message }}</span><button class="btn btn--sm" type="button" (click)="reload()">Opnieuw proberen</button></div>
     } @else if (!rows().length) {
-      <p class="cc-empty">Nog geen mail met deze klant.</p>
+      <p class="cc-empty">Geen gesprekken in de gekoppelde mailbox.</p>
     } @else {
       @for (row of rows(); track row.id) {
         <a class="cc-row" [class.is-unread]="row.unread" [routerLink]="['/mail', row.id]">

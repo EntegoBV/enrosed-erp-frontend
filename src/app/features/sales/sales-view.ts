@@ -500,7 +500,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
         <!-- The customer record lacks the address an invoice needs: said where staff work on the document, with the
              delivery address of the order as the one-step fix. Renders nothing (and takes no room) otherwise. -->
         <app-sales-customer-address-notice [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="customerAddressTaken($event)" />
-        <app-dossier-mail kind="sales" [recordId]="data.order.id" [version]="mailVersion()" />
+        <app-dossier-mail kind="sales" [recordId]="data.order.id" [version]="mailVersion()" [sale]="data" [history]="history()" />
         <app-sales-advance-invoices [order]="data.order" [containerName]="containerLabel()" />
         @if (!wideQuote()) { <ng-container [ngTemplateOutlet]="advanceBilling" /> }
         @if (data.fulfillment) { <app-sales-fulfillment-card [view]="data" [blocked]="invoiceBusy() || sendingQuote()" (changed)="fulfillmentChanged($event)" /> }

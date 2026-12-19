@@ -2,9 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { RouterLink } from '@angular/router';
 import { Auth } from '../core/api/auth';
 import { ChatApi, chatKeyOfParty, type ChatMessage, type DocumentMailPage } from '../core/api/chat-api';
+import { InboxApi } from '../core/api/inbox-api';
+import type { QuoteEvent, SalesOrderView } from '../core/api/models';
+import { SalesApi } from '../core/api/sales-api';
+import { customerRecords, salesRecords, type MailRecord } from './dossier-mail-history';
 import { displayMoment } from './display-date';
 import { Icon } from './icon';
 import { DateTimeNlPipe } from './pipes';
+
+type MailPage = DocumentMailPage & { records?: MailRecord[]; history?: QuoteEvent[]; partial?: boolean };
 
 /** A chat page runs oldest first. Only messages count, never pending sends or manually changed ERP statuses. */
 function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
@@ -26,32 +32,52 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
       @let chat = customerChat();
       <section aria-label="Mail">
         <div class="head">
-          @if (page?.items?.length) {
+          @if (latest(); as mail) {
             <button type="button" class="toggle" [attr.aria-expanded]="open()" (click)="open.set(!open())">
-              <span class="label"><app-icon name="mail" [size]="17" />Mail <span class="count">{{ page.items.length }}{{ page.more ? '+' : '' }}</span></span>
-              @if (latest(); as mail) {
-                <span class="summary">
-                  <span>{{ mail.direction === 'OUT' ? 'Laatste uitgaande mail' : 'Laatste ontvangen mail' }}</span>
-                  <time [attr.datetime]="mail.sentAt">{{ compactDate(mail.sentAt) }}</time>
-                </span>
-                <span class="preview">{{ mail.subject?.trim() || 'Geen onderwerp' }}</span>
-              }
+              <span class="label"><app-icon name="mail" [size]="17" />Mail
+                @if (page?.items?.length && !records().length) { <span class="count">{{ page.items.length }}{{ page.more ? '+' : '' }}</span> }
+              </span>
+              <span class="summary">
+                <span>{{ mail.label }}</span>
+                <time [attr.datetime]="mail.sentAt">{{ compactDate(mail.sentAt) }}</time>
+              </span>
+              <span class="preview">{{ mail.subject?.trim() || 'Geen onderwerp' }}</span>
               <app-icon class="arrow" name="chevron-down" [size]="15" />
             </button>
           } @else {
             <div class="state" role="status">
               <span class="label"><app-icon name="mail" [size]="17" />Mail</span>
-              <span>{{ mails.isLoading() ? 'Laden…' : mails.error() ? 'Laden mislukt' : 'Geen gekoppelde mail' }}</span>
+              <span>{{ mails.isLoading() ? 'Laden…' : mails.error() || page?.partial ? 'Laden mislukt' : 'Geen gekoppelde mail' }}</span>
             </div>
           }
-          @if (!page?.items?.length || open()) {
+          @if (!latest() || open()) {
             <button type="button" class="refresh" title="Mail vernieuwen" aria-label="Mail vernieuwen"
                     [disabled]="mails.isLoading()" (click)="mails.reload()"><app-icon name="refresh" [size]="16" /></button>
           }
         </div>
-        @if (page?.items?.length && open()) {
+        @if (latest() && open()) {
           <div class="messages">
-            @for (mail of page.items; track mail.id) {
+            @if (records().length) {
+              <h3>Verzendingen volgens het ERP</h3>
+              @for (record of records(); track record.key) {
+                <div class="message">
+                  <span class="meta"><strong class="sent">Verstuurd</strong>
+                    <time [attr.datetime]="record.sentAt">{{ record.sentAt | dateTimeNl }}</time>
+                  </span>
+                  <b>
+                    @if (chat) {
+                      <a [routerLink]="['/sales', record.orderId]" target="_blank" rel="noopener">{{ record.subject }} <app-icon name="external" [size]="13" /></a>
+                    } @else { {{ record.subject }} }
+                  </b>
+                  @if (record.detail) { <span class="who">{{ record.detail }}</span> }
+                </div>
+              }
+              @if (page?.items?.length) {
+                <h3>In de mailbox · {{ page.items.length }}{{ page.more ? '+' : '' }}</h3>
+              }
+            }
+            @if (mails.error() || page?.partial) { <p role="status">Niet alle mailgegevens konden worden geladen.</p> }
+            @for (mail of page?.items; track mail.id) {
               @let sent = mail.direction === 'OUT';
               <a routerLink="/mail" [queryParams]="{ chat: chat, m: mail.id }" target="_blank" rel="noopener" class="message">
                 <span class="meta">
@@ -66,9 +92,9 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
               </a>
             }
           </div>
-          @if (page.more || chat) {
+          @if (page?.more || chat) {
             <footer>
-              @if (page.more) { <span>De {{ page.items.length }} recentste mails</span> }
+              @if (page?.more) { <span>De {{ page.items.length }} recentste mails</span> }
               @if (chat) {
                 <a routerLink="/mail" [queryParams]="{ chat: chat }" target="_blank" rel="noopener">
                   Alle mail met deze klant <app-icon name="external" [size]="14" />
@@ -104,6 +130,8 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
     .summary { display: flex; flex-wrap: wrap; column-gap: 5px; }
     .preview { display: none; }
     .messages { max-height: min(42dvh, 350px); overflow-y: auto; }
+    h3, p { margin: 0; padding: 8px 13px; font-size: 12px; color: var(--ink-2); background: var(--surface-2); border-top: 1px solid var(--line); }
+    b a { color: var(--rose-dark); text-underline-offset: 3px; }
     .message { display: grid; gap: 3px; padding: 11px 13px; line-height: 1.4; font-size: 12px; color: var(--muted);
       border-top: 1px solid var(--line); text-decoration: none; overflow-wrap: anywhere; }
     .meta { flex-wrap: wrap; gap: 3px 8px; }
@@ -130,12 +158,13 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
       .meta { display: contents; }
       strong, time { grid-column: 1; }
       .message b { grid-area: 1 / 2; }
+      .message:not(:has(small)) b { grid-row: 1 / 3; }
       small { grid-area: 2 / 2; }
       .who { grid-area: 1 / 3 / 3; }
       .meta app-icon { grid-area: 1 / 4 / 3; }
     }
     @media (hover: hover) {
-      .message:hover, button:enabled:hover { background: var(--rose-soft); }
+      a.message:hover, button:enabled:hover { background: var(--rose-soft); }
       footer a:hover { text-decoration: underline; }
     }
     @media (pointer: coarse) { .message b { font-size: 15px; } footer a { min-height: 44px; } }
@@ -144,8 +173,12 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
 export class DossierMail {
   private readonly auth = inject(Auth);
   private readonly api = inject(ChatApi);
+  private readonly inbox = inject(InboxApi);
+  private readonly sales = inject(SalesApi);
   readonly kind = input.required<'customer' | 'sales'>();
   readonly recordId = input.required<number>();
+  readonly sale = input<SalesOrderView>();
+  readonly history = input<readonly QuoteEvent[]>([]);
   /** A resend can leave both the invoice's status and its original sentAt unchanged. */
   readonly version = input(0);
   protected readonly customerChat = computed(() => this.kind() === 'customer' ? chatKeyOfParty('CUSTOMER', this.recordId()) : null);
@@ -155,20 +188,49 @@ export class DossierMail {
     params: () => this.auth.workspaceSession() && this.recordId() > 0
       ? { id: this.recordId(), chat: this.customerChat(), version: this.version() }
       : undefined,
-    loader: async ({ params, abortSignal }): Promise<DocumentMailPage> => {
-      if (!params.chat) return this.api.salesMails(params.id);
+    loader: async ({ params, abortSignal, previous }): Promise<MailPage> => {
+      if (!params.chat) {
+        // The parent already reads history when opening the document. Refresh after sends and on user request.
+        const [mail, history] = await Promise.all([
+          this.api.salesMails(params.id),
+          params.version || previous.status !== 'idle' ? this.sales.history(params.id).catch(() => undefined) : undefined,
+        ]);
+        return { ...mail, history };
+      }
       // Typing in the customer register can select a different first match on each keystroke.
       await new Promise(resolve => setTimeout(resolve, 150));
       abortSignal.throwIfAborted();
       const detail = await this.api.detail(params.chat, { limit: 20, bodies: 0, html: false });
-      return { items: detail.messages.map(customerMail).reverse(), more: !!detail.olderCursor };
+      // Chat moments span the messages on this page. With no conversation the server returns no moments at all.
+      // Read the customer's ERP history separately when the mailbox cannot account for a send.
+      let records = customerRecords(detail.moments);
+      let partial = false;
+      if (!records.length && !detail.messages.some(message => message.direction === 'OUT')) {
+        const moments = await this.inbox.moments({ type: 'CUSTOMER', id: params.id }).catch(() => null);
+        if (moments) records = customerRecords(moments.items);
+        else partial = true;
+      }
+      return { items: detail.messages.map(customerMail).reverse(), more: !!detail.olderCursor, records, partial };
     },
   });
   protected readonly result = computed(() => this.mails.hasValue() ? this.mails.value() : null);
-  protected readonly visible = computed(() => this.mails.status() !== 'idle' && (this.mails.error() as { status?: number })?.status !== 404);
+  protected readonly records = computed(() => {
+    const sale = this.sale();
+    const page = this.result();
+    const records = sale ? salesRecords(sale, page?.history ?? this.history()) : page?.records ?? [];
+    return records.slice().sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+  });
+  protected readonly visible = computed(() => this.mails.status() !== 'idle'
+    && (this.records().length > 0 || (this.mails.error() as { status?: number })?.status !== 404));
   protected readonly latest = computed(() => {
     const rows = this.result()?.items;
-    return rows?.find(mail => mail.direction === 'OUT') ?? rows?.[0];
+    const sent = rows?.find(mail => mail.direction === 'OUT');
+    const recorded = this.records()[0];
+    if (recorded && (!sent || Date.parse(recorded.sentAt) > Date.parse(sent.sentAt))) {
+      return { ...recorded, label: 'Verstuurd via ERP' };
+    }
+    const mail = sent ?? rows?.[0];
+    return mail && { ...mail, label: sent ? 'Laatste uitgaande mail' : 'Laatste ontvangen mail' };
   });
 
   protected compactDate(at: string): string {
