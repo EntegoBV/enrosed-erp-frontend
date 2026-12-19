@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
 import type { SalesOrderView } from './models';
+import type { AiTranslated } from './chat-api';
 
 /*
  * "Versturen met AI" (2026-12-11, backend be.enrosed.sales.quoteai, /api/quote-send-ai). On a quote's send sheet:
@@ -50,6 +51,13 @@ export interface QuoteAiWritten {
   model: string;
 }
 
+export type QuoteStyle = 'IMPROVE' | 'SHORTER' | 'FRIENDLY' | 'FORMAL';
+
+export interface QuoteText {
+  text: string;
+  truncated: boolean;
+}
+
 export interface QuoteMailPreview {
   to: string;
   cc: string | null;
@@ -71,6 +79,15 @@ export class QuoteSendAiApi {
 
   write(orderId: number, body: { facts: string[]; language: string; wish: string }): Promise<QuoteAiWritten> {
     return firstValueFrom(this.http.post<QuoteAiWritten>(api(`/api/quote-send-ai/${orderId}/message`), body));
+  }
+
+  /** Mail's standalone writing tools. Only the draft goes along, without a mailbox, recipient or thread. */
+  translate(text: string, to: string): Promise<AiTranslated> {
+    return firstValueFrom(this.http.post<AiTranslated>(api('/api/inbox/ai/translate-text'), { text, to }));
+  }
+
+  rewrite(text: string, to: string, style: QuoteStyle, wish?: string): Promise<QuoteText> {
+    return firstValueFrom(this.http.post<QuoteText>(api('/api/inbox/ai/rewrite-text'), { text, to, style, wish }));
   }
 
   preview(orderId: number, extraMessage: string): Promise<QuoteMailPreview> {
