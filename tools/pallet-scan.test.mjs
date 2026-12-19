@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cartonSight, gtin, matchCarton, nextPieces, totals } from '../src/app/features/sales/scan/pallet-scan-model.ts';
+import { activeUnit, canAddUnit, cartonSight, checklist, gtin, matchCarton, nextPieces, totals, undoPieces } from '../src/app/features/sales/scan/pallet-scan-model.ts';
 import { createCartonReader } from '../src/app/features/sales/scan/carton-reader.ts';
 
 const rose = { productId:1, outer:'2000000000015', inner:'2000000000053', article:'2000000000060',
@@ -29,6 +29,17 @@ test('Repeated frames are one carton. The same product is eligible after a clear
   assert.equal(see(white.outer,3450),white.outer);
 });
 
+test('A carton stays latched across a multiple-label warning or an inner code', () => {
+  const see = cartonSight(code => 'line' in matchCarton(state,a,code));
+  assert.equal(see(rose.outer, 100), rose.outer);
+  assert.equal(see('', 200), '');
+  assert.equal(see(rose.outer, 300), null);
+  assert.equal(see(rose.inner, 400), rose.inner);
+  assert.equal(see(rose.outer, 1200), null);
+  for (const t of [1300,1550,1810]) see(null,t);
+  assert.equal(see(rose.outer, 2000), rose.outer);
+});
+
 test('Only an outer label for this order counts. Never treat an inner code or an ambiguous label as a scan.', () => {
   assert.equal(matchCarton(state,a,rose.outer).line.productId,1);
   assert.match(matchCarton(state,a,rose.inner).issue,/Artikelcode/);
@@ -50,6 +61,49 @@ test('A part-filled outer carton is one carton with the exact remaining contents
   assert.equal(nextPieces(white),3);
   assert.equal(nextPieces({...white,scanned:0}),12);
   assert.deepEqual(totals(b),{scanned:1,expected:3,ready:false});
+});
+
+test('Self-loading keeps a local count, the remaining order, and the same revision across pallets', () => {
+  const first = { ...a, lines: [{ ...rose, expected:1, scanned:1 }, { ...white, expected:1, partials:[] }] };
+  const second = { ...b, lines:[] };
+  const two = { free:true, total:5, scanned:2, units:[first,second],
+    orderLines:[{ ...rose, expected:3, scanned:1, lastId:22 },{ ...white, lastId:29 }] };
+  const p1 = activeUnit(two,1), p2 = activeUnit(two,2);
+  assert.equal(p1.lines[0].scanned,1);
+  assert.equal(p2.lines[0].scanned,0);
+  assert.equal(p2.lines[0].expected,2);
+  for (const pallet of [p1,p2]) {
+    const match = matchCarton(two,pallet,white.outer);
+    assert.equal(match.line.lastId,29);
+    assert.equal(nextPieces(match.line),3);
+    assert.equal(match.line.expected - match.line.scanned,1);
+    assert.equal(matchCarton(two,pallet,rose.outer).line.lastId,22);
+  }
+  assert.equal(canAddUnit(two),false);
+  assert.equal(canAddUnit({...two, units:[first]}),true);
+  assert.equal(canAddUnit({...two, units:[first],scanned:5}),false);
+  assert.equal(canAddUnit({...two, units:[first],changed:true}),false);
+  assert.equal(activeUnit(two,3),undefined);
+  assert.equal(activeUnit(state,1),a);
+});
+
+test('An exhausted SKU on another pallet cannot slip through when self-loading', () => {
+  const finished = { ...rose, scanned:2 };
+  const s = { free:true, orderLines:[finished,white], units:[{...a,lines:[finished]},{...b,lines:[]}] };
+  const selected = activeUnit(s,2);
+  assert.equal(selected.lines.length,1);
+  assert.equal(matchCarton(s,selected,rose.outer).issue,'Alle dozen van dit artikel zijn geteld.');
+  assert.match(matchCarton(s,selected,rose.inner).issue,/Artikelcode/);
+  assert.ok(matchCarton(s,selected,white.outer).line);
+  assert.deepEqual(checklist(activeUnit(s,1),true,false).map(l=>l.productId),[2,1]);
+  assert.deepEqual(checklist(activeUnit(s,1),true,true).map(l=>l.productId),[1]);
+});
+
+test('A correction shows the contents of the actual carton being taken back', () => {
+  const load={free:true,units:[{...a,lines:[{...white,expected:1,scanned:1}]},{...b,lines:[{...white,expected:1,scanned:1,partials:[]}]}]};
+  assert.equal(undoPieces(load,1,2),3);
+  assert.equal(undoPieces(load,2,2),12);
+  assert.equal(undoPieces(load,2,1),undefined);
 });
 
 function frame(bits) {

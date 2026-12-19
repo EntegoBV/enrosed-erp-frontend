@@ -4,9 +4,10 @@ import { SalesApi } from '../../../core/api/sales-api';
 import { Auth } from '../../../core/api/auth';
 import { AuthImage } from '../../../core/api/auth-image';
 import { messageOf } from '../../../core/api/errors';
+import { saveBlob } from '../../../core/api/download';
 import { Sheet } from '../../../shared/ui';
 import { CartonCamera } from './carton-camera';
-import { cartonSight, matchCarton, nextPieces, totals, type ScanInput, type ScanLine, type ScanState, type ScanUnit } from './pallet-scan-model';
+import { activeUnit, canAddUnit, cartonSight, checklist, matchCarton, nextPieces, totals, undoPieces, type ScanInput, type ScanLine, type ScanState } from './pallet-scan-model';
 
 type Note = { text: string; error: boolean; target?: number };
 
@@ -27,10 +28,21 @@ export class PalletScanPanel implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly code = viewChild<ElementRef<HTMLInputElement>>('code');
   private readonly shelf = viewChild<ElementRef<HTMLElement>>('shelf');
-  private readonly sight = cartonSight();
+  private readonly sight = cartonSight(code => {
+    const state = this.state(), unit = this.current();
+    return !!state && !!unit && 'line' in matchCarton(state, unit, code);
+  });
   readonly state = signal<ScanState | null>(null);
   readonly number = signal(1);
-  readonly current = computed(() => this.state()?.units.find(u => u.position === this.number()));
+  readonly current = computed(() => {
+    const state = this.state();
+    return state ? activeUnit(state, this.number()) : undefined;
+  });
+  readonly canAdd = canAddUnit;
+  readonly articles = computed(() => {
+    const unit = this.current();
+    return unit ? checklist(unit, !!this.state()?.free, this.openOnly()) : [];
+  });
   readonly next = computed(() => {
     const others = this.state()?.units.filter(u => !totals(u).ready) ?? [];
     return others.find(u => u.position > this.number()) ?? others[0];
@@ -52,10 +64,12 @@ export class PalletScanPanel implements OnInit {
   readonly note = signal<Note | null>(null);
   readonly problem = signal('');
   readonly sending = signal(false);
+  readonly changing = signal(false);
+  readonly downloading = signal(false);
   readonly adjust = signal<ScanLine | null>(null);
   readonly prompt = signal<{ input: ScanInput; line?: ScanLine } | null>(null);
   readonly retry = signal<ScanInput | null>(null);
-  readonly locked = computed(() => this.sending() || !!this.retry() || !!this.prompt() || !!this.adjust());
+  readonly locked = computed(() => this.sending() || this.downloading() || !!this.retry() || !!this.prompt() || !!this.adjust());
   readonly totals = totals;
   readonly pieces = nextPieces;
   readonly queued = signal(0);
@@ -93,21 +107,23 @@ export class PalletScanPanel implements OnInit {
       if (read !== this.read || this.destroy.destroyed || this.orderId() !== id || this.locked()) return;
       if (!current?.units?.length || current.orderId !== id) throw new Error();
       const before = this.state();
-      if (before?.planId !== current.planId || before.round !== current.round || !current.units.some(unit => unit.position === this.number())) {
+      if (before?.planId !== current.planId || before.round !== current.round || before.free !== current.free ||
+          !current.units.some(unit => unit.position === this.number())) {
+        this.openOnly.set(false);
         const recent = PalletScanPanel.recent;
         const user = this.auth.user();
         const local = recent && recent.owner === user?.username && recent.plan === current.planId && recent.round === current.round
           ? recent.position : null;
         const target = local ?? (current.last?.by === user?.displayName ? current.last?.position : null);
         const unit = current.units.find(u => u.position === target);
-        this.number.set(unit && (!totals(unit).ready || current.scanned === current.total)
-          ? unit.position : current.units.find(u => !totals(u).ready)?.position ?? 1);
+        this.number.set(unit && (current.free || !totals(unit).ready || current.scanned === current.total)
+          ? unit.position : current.free ? current.units.length : current.units.find(u => !totals(u).ready)?.position ?? 1);
       }
       if (before?.revision !== current.revision || before?.planId !== current.planId) this.note.set(null);
       this.state.set(current);
       this.remember();
       this.problem.set('');
-      if (!before) this.reveal();
+      if (!before || before.free !== current.free || before.units.length !== current.units.length) this.reveal();
     } catch (error) {
       if (read === this.read && !this.destroy.destroyed && (!quiet || !this.state())) {
         this.problem.set(messageOf(error, 'De laadindeling kon niet worden opgehaald.'));
@@ -131,6 +147,10 @@ export class PalletScanPanel implements OnInit {
     requestAnimationFrame(() => {
       if (this.destroy.destroyed) return;
       const strip = this.shelf()?.nativeElement;
+      const body = strip?.closest('.sheet__body');
+      if (body) body.scrollTop = 0;
+      const list = strip?.closest('.scan-board')?.querySelector('.contents');
+      if (list) list.scrollTop = 0;
       const active = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
       if (strip && active) strip.scrollLeft += active.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - active.clientWidth) / 2;
     });
@@ -163,7 +183,7 @@ export class PalletScanPanel implements OnInit {
   }
 
   see(raw: string | null): void {
-    if (!this.cameraOn() || this.prompt() || this.adjust()) return;
+    if (!this.cameraOn() || this.changing() || this.prompt() || this.adjust()) return;
     const fresh = this.sight(raw, performance.now());
     if (fresh === '') this.warn('Houd één barcode in beeld.');
     else if (fresh) this.receive(fresh);
@@ -187,16 +207,44 @@ export class PalletScanPanel implements OnInit {
     navigator.vibrate?.([60, 55, 60]);
   }
 
+  describe(line: ScanLine): string {
+    return line.sku + ' · ' + line.scanned + (this.state()?.free
+      ? ' hier, nog ' + (line.expected - line.scanned) : ' van ' + line.expected);
+  }
+
+  async packingSlip(): Promise<void> {
+    const state = this.state();
+    if (!state || this.locked() || state.changed || state.total !== state.scanned) return;
+    this.downloading.set(true);
+    try {
+      const file = await this.api.scannedPackingSlip(state.orderId, state.revision);
+      if (await file.slice(0, 5).text() !== '%PDF-') throw new Error();
+      if (!this.destroy.destroyed) saveBlob(file, state.number.replace(/[^\w.-]/g, '-') + '-pakbon-scan.pdf');
+    } catch {
+      if (!this.destroy.destroyed) {
+        this.downloading.set(false);
+        await this.load();
+        this.warn('Geen pakbon gemaakt. Controleer de laatste telling en probeer opnieuw.');
+      }
+    } finally { this.downloading.set(false); }
+  }
+
   prepare(action: ScanInput['action'], line?: ScanLine, code?: string): void {
     const state = this.state();
-    if (this.locked() || !state || state.blocked) return;
-    const pieces = line && action !== 'UNDO' ? nextPieces(line) : undefined;
+    if (this.locked() || !state || state.blocked || (state.changed && action !== 'RESTART')) return;
+    if ((action === 'FREE' && state.free) || (action === 'PLAN' && !state.free) || (action === 'NEW' && !canAddUnit(state))) return;
+    if (action === 'PLAN' && !state.fitsPlan) {
+      this.warn('De getelde dozen wijken af van het plan. Corrigeer ze eerst of vul zelf verder.');
+      return;
+    }
+    const pieces = line && (action === 'UNDO' ? undoPieces(state, this.number(), line.productId) : nextPieces(line));
     const input: ScanInput = {
-      requestId: crypto.randomUUID(), action, planId: state.planId, round: state.round,
+      requestId: crypto.randomUUID(), action, planId: state.planId, round: state.round, free: state.free,
       position: line ? this.number() : 0, productId: line?.productId ?? 0, base: line?.lastId ?? state.revision, code,
-      confirmedPieces: line && pieces !== undefined && pieces < line.perCarton ? pieces : undefined,
+      confirmedPieces: line && pieces !== undefined && (action === 'UNDO' || pieces < line.perCarton) ? pieces : undefined,
     };
-    if (action === 'SCAN' && !input.confirmedPieces) void this.send(input);
+    if ((action === 'SCAN' && !input.confirmedPieces) || action === 'NEW' ||
+        (!state.scanned && (action === 'FREE' || action === 'PLAN'))) void this.send(input);
     else this.prompt.set({ input, line });
   }
 
@@ -209,7 +257,7 @@ export class PalletScanPanel implements OnInit {
     const state = this.state();
     if (!state || this.locked() || this.lastLine() !== line || !line.scanned) return;
     void this.send({ requestId: crypto.randomUUID(), action: 'UNDO', planId: state.planId, round: state.round,
-      position: this.number(), productId: line.productId, base: line.lastId });
+      free: state.free, position: this.number(), productId: line.productId, base: line.lastId, confirmedPieces: this.last()?.pieces });
   }
 
   async send(input: ScanInput): Promise<void> {
@@ -219,6 +267,7 @@ export class PalletScanPanel implements OnInit {
     this.prompt.set(null);
     this.retry.set(null);
     this.sending.set(true);
+    this.changing.set(!input.productId);
     ++this.read;
     const id = this.orderId();
     try {
@@ -226,12 +275,22 @@ export class PalletScanPanel implements OnInit {
       if (this.destroy.destroyed || this.orderId() !== id) return;
       if (!result?.units?.length || result.orderId !== id) throw new Error();
       this.state.set(result);
-      if (input.action === 'RESTART') { this.number.set(1); this.reveal(); }
+      if (!input.productId) {
+        this.number.set(input.action === 'RESTART' ? 1 : input.action === 'NEW'
+          ? result.units.length : Math.min(this.number(), result.units.length));
+        this.openOnly.set(false);
+      }
+      if (input.action !== 'SCAN' || result.scanned === result.total || this.current()?.lines.every(l => l.scanned === l.expected)) this.reveal();
       this.remember();
       const line = this.current()?.lines.find(l => l.productId === input.productId);
-      const text = retry ? 'Telling bijgewerkt' : !line ? 'Nieuwe telling gestart'
-        : line.sku + (input.action === 'UNDO' ? ' · 1 teruggenomen' : ' · ' + line.scanned + ' van ' + line.expected);
+      const text = retry ? 'Telling bijgewerkt'
+        : input.action === 'NEW' ? this.current()?.label + ' gestart'
+        : input.action === 'FREE' ? 'Zelf vullen · alle artikelen van de order'
+        : input.action === 'PLAN' ? 'Je volgt de pakbon weer'
+        : input.action === 'UNDO' ? (line?.sku ?? 'Doos') + ' · 1 teruggenomen'
+        : line ? this.describe(line) : 'Nieuwe telling gestart';
       this.note.set({ text, error: false });
+      this.changing.set(false);
       this.sending.set(false);
       navigator.vibrate?.(35);
       this.focus();
@@ -240,6 +299,7 @@ export class PalletScanPanel implements OnInit {
       if (code) this.receive(code);
       if (!this.sending()) this.stopQueue();
     } catch (error) {
+      this.changing.set(false);
       this.sending.set(false);
       if (this.destroy.destroyed) return;
       if (error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408) {

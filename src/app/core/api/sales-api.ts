@@ -468,6 +468,11 @@ export class SalesApi {
     return firstValueFrom(this.http.post<ScanState>(api('/api/sales-orders/' + id + '/pallet-scan'), input));
   }
 
+  scannedPackingSlip(id: number, revision: number): Promise<Blob> {
+    return firstValueFrom(this.http.get(
+      api(`/api/sales-orders/${id}/pallet-scan/packing-slip?revision=${revision}`), { responseType: 'blob' }));
+  }
+
   /**
    * Server-owned public URL, only present for a genuinely sent and currently
    * visible customer portal. Never derive this URL from a token in the UI.

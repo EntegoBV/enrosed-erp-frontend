@@ -1,4 +1,4 @@
-/** A pick follows the server's packing slip. Quantities are outer cartons, never pieces. */
+/** The plan and the actual load share a single order limit, in outer cartons. */
 export interface ScanLine {
   productId: number;
   sku: string;
@@ -28,12 +28,17 @@ export interface ScanState {
   total: number;
   scanned: number;
   previousScanned: number;
+  free: boolean;
+  planAvailable: boolean;
+  fitsPlan: boolean;
+  orderLines: ScanLine[];
   last: { action: string; position: number; productId: number; pieces: number; by: string; at: string } | null;
 }
 
 export interface ScanInput {
   requestId: string;
-  action: 'SCAN' | 'MANUAL' | 'UNDO' | 'RESTART';
+  action: 'SCAN' | 'MANUAL' | 'UNDO' | 'RESTART' | 'FREE' | 'PLAN' | 'NEW';
+  free: boolean;
   planId: string;
   round: number;
   position: number;
@@ -58,6 +63,41 @@ export function totals(unit: ScanUnit): { scanned: number; expected: number; rea
   return { scanned, expected, ready: expected > 0 && scanned === expected };
 }
 
+/** In free mode each pallet only contains actual placements. Combine these with *order-wide*
+ * remaining quantities, partial cartons and revision for the selected pallet's controls. */
+export function activeUnit(state: ScanState, position: number): ScanUnit | undefined {
+  const unit = state.units.find(u => u.position === position);
+  if (!unit || !state.free) return unit;
+  const here = new Map(unit.lines.map(line => [line.productId, line.scanned]));
+  const lines = state.orderLines.map(line => {
+    const scanned = here.get(line.productId) ?? 0;
+    return { ...line, scanned, expected: scanned + line.expected - line.scanned };
+  }).filter(line => line.expected > 0);
+  return { ...unit, lines };
+}
+
+export function canAddUnit(state: ScanState): boolean {
+  const last = state.units.at(-1);
+  return state.free && !state.changed && !state.blocked && state.scanned < state.total &&
+    state.units.length < 300 && !!last && totals(last).scanned > 0;
+}
+
+export function checklist(unit: ScanUnit, free: boolean, filtered: boolean): ScanLine[] {
+  if (totals(unit).ready) return unit.lines;
+  const pending = unit.lines.filter(line => line.scanned < line.expected);
+  if (filtered) return free ? unit.lines.filter(line => line.scanned > 0) : pending;
+  return pending.concat(unit.lines.filter(line => line.scanned === line.expected));
+}
+
+/** Undo uses the actual contents on this pallet. The displayed partials in free mode are order-wide. */
+export function undoPieces(state: ScanState, position: number, product: number): number | undefined {
+  const last = state.last;
+  if (last && last.action !== 'UNDO' && last.position === position && last.productId === product) return last.pieces;
+  const line = state.units.find(u => u.position === position)?.lines.find(l => l.productId === product);
+  if (!line?.scanned) return undefined;
+  return line.partials[line.scanned - 1 - (line.expected - line.partials.length)] ?? line.perCarton;
+}
+
 export function nextPieces(line: ScanLine): number {
   return line.partials[line.scanned - (line.expected - line.partials.length)] ?? line.perCarton;
 }
@@ -66,7 +106,7 @@ export type Match = { line: ScanLine; code: string } | { issue: string; target?:
 export function matchCarton(state: ScanState, unit: ScanUnit, raw: string): Match {
   const code = gtin(raw);
   if (!code) return { issue: 'Ongeldige omdooscode. Scan opnieuw.' };
-  const lines = state.units.flatMap(u => u.lines);
+  const lines = state.free ? state.orderLines : state.units.flatMap(u => u.lines);
   const matches = new Set(lines.filter(line => line.outer === code).map(line => line.productId));
   if (!matches.size) {
     const inner = lines.some(line => line.inner === code || line.article === code);
@@ -76,23 +116,26 @@ export function matchCarton(state: ScanState, unit: ScanUnit, raw: string): Matc
   const fits = (line: ScanLine) => matches.has(line.productId) && line.scanned < line.expected;
   const line = unit.lines.find(fits);
   if (line) return { line, code };
-  const other = state.units.find(u => u.lines.some(fits));
+  const other = !state.free && state.units.find(u => u.lines.some(fits));
   return other ? { issue: 'Deze doos hoort op ' + other.label + '.', target: other.position }
     : { issue: 'Alle dozen van dit artikel zijn geteld.' };
 }
 
 /** Repeated frames do not count as another carton. A fresh presentation must have a clear gap. */
-export function cartonSight() {
-  let held: string | null = null, clearedAt = 0, frames = 0, last = 0;
+export function cartonSight(accepts: (code: string) => boolean = code => !!gtin(code)) {
+  let held: string | null = null, rejected: string | null = null, clearedAt = 0, frames = 0, last = 0;
   return (raw: string | null, now: number): string | null => {
     if (raw === null) {
       if (!frames) clearedAt = now;
-      if (++frames >= 3 && now - clearedAt >= 420 && now - last >= 850) held = null;
+      if (++frames >= 3 && now - clearedAt >= 420 && now - last >= 850) held = rejected = null;
       return null;
     }
     frames = 0;
     const code = gtin(raw) ?? raw;
-    if (code === held) return null;
+    if (code === held || code === rejected) return null;
+    // Keep the accepted carton latched if a second label briefly crosses the finder.
+    if (!accepts(code)) { rejected = code; return code; }
+    rejected = null;
     held = code;
     last = now;
     return code;

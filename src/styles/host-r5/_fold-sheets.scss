@@ -58,6 +58,10 @@
   #{duo.$side} app-sheet.mo-leaving > .overlay > .sheet[style*='drag-y'] { animation-name: mo-fade-out; }
   #{duo.$side} .overlay > .sheet.sheet--span,
   #{duo.$side} app-customer-sheet .overlay > .sheet:has(> .sheet__body > [body] > .cl-followup) { max-width: none; }
+  #{duo.$side} app-pallet-scan-panel .overlay > .sheet.sheet--span > .sheet__head {
+    justify-content: flex-start;
+    padding-left: 17px;
+  }
   #{duo.$side} app-customer-sheet .overlay:has(> .sheet > .sheet__body > [body] > .cl-followup) { padding-left: calc(var(--safe-l, 0px) + 16px); }
 
   /* The toasts stand in the page of the press before them (Ui.toastSide): a page's width less 16 on each side. */

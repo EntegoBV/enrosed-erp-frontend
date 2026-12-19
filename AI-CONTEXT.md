@@ -8579,3 +8579,9 @@ of a label gives one scan. Identical cartons use the same GTIN, so allow a clear
 Ambiguous labels, an unexpected unit and extra cartons never update a local total. A lost response is retried
 using the same request ID. The last selected unit is only resumed for the same operator, plan and round.
 See `tools/pallet-scan.test.mjs` for executable label and carton examples.
+
+Volgens plan uses the effective packing slip. Zelf vullen preserves the counted cartons and lets staff add
+pallets or load any remaining order carton onto the selected pallet. A change of mode applies to the whole
+order. In free mode `activeUnit` combines physical placements with the order-wide remainder, part-filled
+boxes and revision. Hier geladen filters to the selected pallet. A completed order offers the packing slip
+for this exact scan revision. Downloading it leaves the original pallet arrangement intact.
