@@ -330,7 +330,7 @@ export interface InboxMailbox {
   /** False while older mail is still being read in. */
   backfillDone: boolean;
   threadCount: number;
-  /** Plain text put under every mail sent from the ERP. */
+  /** Custom text for forwarded messages and senders without the automatic ENROSED signature. */
   signature: string | null;
   /**
    * The ERP's customer mail (quotes, invoices, cancellations, website order mails) leaves through this mailbox, so a

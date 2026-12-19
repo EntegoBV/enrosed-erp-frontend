@@ -18,6 +18,9 @@ export interface OutboxDraft {
   clientId: string;
   key: ChatKey;
   body: string;
+  mailLanguage?: string | null;
+  /** Existing send adopted after a reload. New drafts use the server's default FULL. */
+  signature?: OutboxItem['signature'];
   threadId?: number | null;
   replyToMessageId?: number | null;
   subject?: string | null;
@@ -443,6 +446,7 @@ export class MailOutbox {
             fileNames: (item.files ?? []).map((file) => file.fileName), files: [], serverId: item.id,
             input: {
               clientId: item.clientId, key, body: item.body, threadId: item.threadId, replyToMessageId: item.replyToMessageId,
+              mailLanguage: item.mailLanguage, signature: item.signature, forwardOfMessageId: item.forwardOfMessageId,
               subject: item.threadId ? null : item.subject, to: (item.to ?? []).map((address) => address.email), cc: (item.cc ?? []).map((address) => address.email),
               bcc: (item.bcc ?? []).map((address) => address.email), from: item.from?.email ?? null, mailboxId: item.mailboxId,
             },
@@ -685,13 +689,14 @@ export class MailOutbox {
     if (!draft?.body.trim()) {
       this.drafts.set(entry.key, {
         body: entry.body, target: input.threadId ?? (input.subject !== undefined && input.subject !== null ? 'new' : null), held: draft?.held ?? null,
+        mailLanguage: input.mailLanguage,
         subject: input.threadId ? '' : input.subject ?? '', to: input.to?.length ? [...input.to] : null, cc: input.cc?.length ? [...input.cc] : null,
         from: draft?.from ?? null, lang: draft?.lang ?? null, aside: draft?.aside ?? null, picked: null, bcc: input.bcc?.length ? [...input.bcc] : null,
         reply: draft?.reply ?? null, fileNames: [...entry.fileNames],
       });
     } else if (!draft.body.includes(entry.body.trim())) {
       /* Something else is being written there: its own choices stay, the text that came back goes above it. */
-      this.drafts.set(entry.key, { ...draft, body: `${entry.body}\n\n${draft.body}`, fileNames: [...(draft.fileNames ?? []), ...entry.fileNames] });
+      this.drafts.set(entry.key, { ...draft, body: `${entry.body}\n\n${draft.body}`, mailLanguage: null, fileNames: [...(draft.fileNames ?? []), ...entry.fileNames] });
     }
     if (entry.files.length) this.drafts.setFiles(entry.key, [...this.drafts.filesOf(entry.key).filter((file) => !entry.files.includes(file)), ...entry.files]);
     this.lastReturn.set({ entry, code, message, details });
@@ -1005,6 +1010,7 @@ function readMirror(key: string): StoredEntry[] {
 /** The old synchronous call's input from a draft (no bcc, no reply target: the round-8 server has neither). */
 function sendInput(draft: OutboxDraft): ChatSendInput {
   const input: ChatSendInput = { key: draft.key, body: draft.body };
+  if (draft.mailLanguage) input.mailLanguage = draft.mailLanguage;
   if (draft.threadId) input.threadId = draft.threadId;
   if (draft.subject !== undefined && draft.subject !== null) input.subject = draft.subject;
   if (draft.to) input.to = draft.to;
@@ -1017,6 +1023,7 @@ function sendInput(draft: OutboxDraft): ChatSendInput {
 /** The server outbox's input from a draft (be-contract 4.2): only what was asked; the server's defaults for the rest. */
 function outboxInput(draft: OutboxDraft): OutboxInput {
   const input: OutboxInput = { clientId: draft.clientId, key: draft.key, body: draft.body };
+  if (draft.mailLanguage) input.mailLanguage = draft.mailLanguage;
   if (draft.threadId) input.threadId = draft.threadId;
   if (draft.replyToMessageId) input.replyToMessageId = draft.replyToMessageId;
   if (!draft.threadId && draft.subject !== undefined && draft.subject !== null) input.subject = draft.subject;

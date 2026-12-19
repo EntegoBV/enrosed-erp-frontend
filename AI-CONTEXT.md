@@ -8544,3 +8544,11 @@ an internal team notification never becomes a reply addressed to the customer. C
 internal notices. A send already represented by a message with the same erpDocumentId and corresponding
 timestamp is shown once. A recoverableId from the server offers a staff action to fetch an older original
 and reload the dossier without sending. In the chat, website requests remain visible beside their sent quote.
+
+## Mail app signatures (2026-12-19)
+
+The backend signs new mail and replies from ENROSED senders at send time. An optional `mailLanguage`
+on both outbox and direct chat requests describes only the outgoing words. An unchanged Claude draft
+can supply it even for a short answer. Edited text is assessed again and uncertainty falls back to the
+server. A pending message hides the old mailbox signature until the signed mail arrives. See
+`tools/mail-signature.test.mjs`.

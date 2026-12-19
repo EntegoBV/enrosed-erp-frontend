@@ -12,6 +12,7 @@ import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
 import { Ui, escapeHtml } from '../../shared/ui';
 import { rowTime } from '../inbox/inbox-model';
+import { usesEnrosedSignature } from '../inbox/data/mail-signature';
 
 /**
  * Mailboxen (the mail app's settings, /mail/instellingen): which mailboxes the app reads, and how each connection is doing.
@@ -104,7 +105,10 @@ import { rowTime } from '../inbox/inbox-model';
             <label class="smb-row smb-row--top">
               <span class="smb-label">Handtekening</span>
               <span class="smb-sign">
-                <textarea class="smb-text" rows="3" maxlength="2000" [attr.placeholder]="explain ? 'Komt onder elke mail die je vanuit de ERP verstuurt' : 'Onder je mail vanuit het ERP'"
+                @if (hasEnrosedSender(box)) {
+                  <small>Nieuwe mails en antwoorden vanaf een ENROSED-adres krijgen automatisch de ENROSED-handtekening in de taal van je bericht. De tekst hieronder geldt voor doorgestuurde mails en andere afzenders.</small>
+                }
+                <textarea class="smb-text" rows="3" maxlength="2000" placeholder="Eigen handtekening"
                           [value]="signatureOf(box)" (input)="signatures.set(with(signatures(), box.id, $any($event.target).value))"></textarea>
                 @if (signatureChanged(box)) {
                   <button [class]="desk ? 'wk-btn wk-btn--sm wk-btn--primary' : 'ios-capsule ios-capsule--accent'" type="button" [disabled]="busy() !== null"
@@ -177,6 +181,7 @@ import { rowTime } from '../inbox/inbox-model';
     .smb-label { color: var(--ink-2); font-size: 13px; font-weight: 600; }
     .smb-row app-segmented { justify-self: start; }
     .smb-sign { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+    .smb-sign small { color: var(--muted); font-size: 13px; line-height: 1.45; max-width: 560px; }
     .smb-text { width: 100%; max-width: 520px; min-height: 76px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface);
       color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45; resize: vertical; }
     .smb-text:focus { border-color: var(--rose); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 18%, transparent); }
@@ -350,6 +355,10 @@ export class SettingsMailboxes {
 
   with(map: Readonly<Record<number, string>>, id: number, value: string): Record<number, string> {
     return { ...map, [id]: value };
+  }
+
+  hasEnrosedSender(box: InboxMailbox): boolean {
+    return usesEnrosedSignature(box.email) || this.identitiesOf(box).some(sender => usesEnrosedSignature(sender.email));
   }
 
   signatureOf(box: InboxMailbox): string {

@@ -1,3 +1,5 @@
+import type { ComposerAside } from './data/chat-drafts';
+
 /*
  * A quick guess at the language a mail is written in, from its small words (the server's InboxInsights.language works
  * the same way). The chat uses it per mail: a mail that reads as Dutch offers no translation (also not in a chat whose
@@ -33,6 +35,24 @@ function words(list: string): ReadonlySet<string> {
 
 /** Two lower-case letters for the language a text reads as; null when its words do not tell (too short, a mix, another script). */
 export function guessLanguage(text: string | null | undefined): string | null {
+  return detectLanguage(text, false);
+}
+
+/**
+ * A generated draft knows its language, including very short replies. A changed or restored text must speak for
+ * itself. Leave uncertain manual messages to the server, which also knows the thread and the relation.
+ */
+export function outgoingLanguage(body: string, source?: Pick<ComposerAside, 'given' | 'language' | 'swapped'> | null): string | null {
+  const text = body.trim();
+  if (!text) return null;
+  const code = source?.language?.trim().toLowerCase();
+  if (code && !source?.swapped && source?.given?.trim() === text && (code === 'el' || Object.hasOwn(WORDS, code))) return code;
+  const history = /(?:^|\n)\s*(?:>|-{2,}\s*(?:original message|oorspronkelijk bericht|forwarded message|doorgestuurd bericht)|on .+ wrote:|op .+ schreef .+:)/i;
+  const ownWords = text.slice(0, 800).split(history, 1)[0];
+  return detectLanguage(ownWords.replace(/(?:https?:\/\/|www\.|\S+@)\S+/gi, ' '), true);
+}
+
+function detectLanguage(text: string | null | undefined, outgoing: boolean): string | null {
   const sample = (text ?? '').slice(0, 800).toLowerCase();
   if (!sample.trim()) return null;
   const letters = sample.match(/\p{L}/gu)?.length ?? 0;
@@ -58,6 +78,7 @@ export function guessLanguage(text: string | null | undefined): string | null {
     }
   }
   if (!best) return null;
+  if (outgoing) return top >= 3 && top * 2 >= second * 3 ? best : null;
   /* Clearly ahead of the runner-up, as the server asks; a short mail ("Bedankt!", "Merci") may say it with one word nobody else shares. */
   if (top >= (count < 14 ? 2 : 3) && top * 10 >= second * 13) return best;
   return count < 14 && second === 0 ? best : null;

@@ -396,6 +396,8 @@ export interface ChatSendInput {
   key: ChatKey;
   /** Plain text; the server adds the signature and, for an answer, the quoted mail. */
   body: string;
+  /** Language of the outgoing words, when known. The server chooses a fallback. */
+  mailLanguage?: string | null;
   /** Answer in this conversation; null or absent starts a new one. */
   threadId?: number | null;
   /** A new conversation's subject; empty lets the server make one from the first line. */
@@ -442,6 +444,7 @@ export interface OutboxInput {
   clientId: string;
   key: ChatKey;
   body: string;
+  mailLanguage?: string | null;
   threadId?: number | null;
   replyToMessageId?: number | null;
   subject?: string | null;
@@ -482,6 +485,7 @@ export interface OutboxItem {
   bcc: InboxAddress[];
   subject: string;
   body: string;
+  mailLanguage?: string | null;
   quote: boolean;
   signature: 'FULL' | 'NAME' | 'NONE';
   files: { id: number; fileName: string; mimeType: string; sizeBytes: number }[];

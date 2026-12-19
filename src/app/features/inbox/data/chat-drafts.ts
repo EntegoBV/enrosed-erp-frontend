@@ -52,6 +52,8 @@ export interface ChatDraft {
   from: string | null;
   /** The language "Vertaal" was last asked for in a chat whose own language is not known. */
   lang: string | null;
+  /** Language of a returned send, retained only while its body stays the same. */
+  mailLanguage?: string | null;
   aside: ComposerAside | null;
   /**
    * The chat's newest mail (its time) when the conversation, subject or address came with the start (a person picked

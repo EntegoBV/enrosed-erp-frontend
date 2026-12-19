@@ -15,6 +15,7 @@ import { HostBridge } from '../../core/platform/host-bridge';
 import { turned } from '../../core/platform/duo-canvas';
 import { formatBytes } from '../../shared/format-bytes';
 import { Ui } from '../../shared/ui';
+import { outgoingLanguage } from './chat-language';
 import { mentionsAttachment } from './composer/attachment-reminder';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
@@ -401,6 +402,8 @@ export class ChatComposer implements ClaudeWriter {
   readonly bccList = signal<string[]>([]);
   readonly fromOverride = signal<string | null>(null);
   private readonly lang = signal<string | null>(null);
+  /** A cancelled or failed send can come back without Claude's original draft. */
+  private readonly returnedLanguage = signal<{ given: string; language: string } | null>(null);
   /**
    * Where the answer goes came with this start (a person picked on a relation's card or in the picker, a reminder):
    * the chat's newest mail at that moment, else null. Such a pick holds for this start only: it is not kept when the
@@ -809,6 +812,7 @@ export class ChatComposer implements ClaudeWriter {
         this.bccList.set(draft?.bcc ?? []);
         this.fromOverride.set(draft?.from ?? null);
         this.lang.set(draft?.lang ?? null);
+        this.returnedLanguage.set(draft?.mailLanguage ? { given: draft.body, language: draft.mailLanguage } : null);
         this.aside.set(draft?.aside ?? null);
         this.pick.set(draft?.picked ?? null);
         this.reply.set(draft?.reply ?? null);
@@ -1175,6 +1179,7 @@ export class ChatComposer implements ClaudeWriter {
     this.sentWith.delete(entry.clientId);
     const typed = this.body().trim();
     this.body.set(typed && typed !== entry.body.trim() ? `${entry.body}\n\n${this.body()}` : entry.body);
+    this.returnedLanguage.set(input.mailLanguage ? { given: entry.body, language: input.mailLanguage } : null);
     const mail = input.replyToMessageId ? this.detail().messages.find((message) => message.id === input.replyToMessageId) : undefined;
     const answered = kept?.reply ?? (mail ? { id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) } : null);
     if (input.threadId) {
@@ -1200,7 +1205,8 @@ export class ChatComposer implements ClaudeWriter {
     this.forwarding.set(input.forwardOfMessageId
       ? kept?.forward ?? { id: input.forwardOfMessageId, subject: input.forwardSubject ?? '', words: '' } : null);
     if (input.dutch?.trim()) {
-      this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated', language: this.chatLanguage() });
+      this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated',
+        given: entry.body, language: input.mailLanguage });
     }
     if (entry.files.length) this.files.update((files) => [...files, ...entry.files.filter((file) => !files.includes(file))]);
     else if (entry.fileNames.length) this.lost.set([...entry.fileNames]);
@@ -1211,8 +1217,10 @@ export class ChatComposer implements ClaudeWriter {
   /** What the bar holds now, as a draft. */
   private snapshot(): ChatDraft {
     const files = this.files();
+    const returned = this.returnedLanguage();
     return {
       body: this.body(), target: this.target(), held: this.held(), subject: this.subject(), to: this.toOverride(), cc: this.ccOverride(),
+      mailLanguage: returned?.given === this.body() ? returned.language : null,
       from: this.fromOverride(), lang: this.lang(), aside: this.aside(), picked: this.pick(), bcc: this.bccList().length ? this.bccList() : null,
       reply: this.reply(), fileNames: files.length ? files.map((file) => file.name) : this.lost(),
     };
@@ -1741,9 +1749,11 @@ export class ChatComposer implements ClaudeWriter {
     if (this.bcc().length && this.canBcc()) draft.bcc = [...this.bcc()];
     if (sender) draft.from = sender.email;
     const aside = this.aside();
+    if (!forward) draft.mailLanguage = outgoingLanguage(draft.body, aside ?? this.returnedLanguage());
     if (aside?.kind === 'translated' && !aside.swapped && (aside.text || aside.restore)) draft.dutch = aside.text || aside.restore!;
     this.sentWith.set(draft.clientId, { reply, held: subject, forward });
     this.outbox.enqueue(draft, this.files());
+    this.returnedLanguage.set(null);
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */
     if (this.bridge.present) this.bridge.haptic('light');
     this.body.set('');

@@ -33,6 +33,7 @@ import { ContactSheet } from '../contacts/contact-sheet';
 import { CustomerSheet } from '../customers/customer-sheet';
 import { ChatComposer } from './chat-composer';
 import { guessLanguage, sameText } from './chat-language';
+import { usesEnrosedSignature } from './data/mail-signature';
 import { ChatFiles } from './chat/chat-files';
 import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
@@ -348,10 +349,7 @@ export class InboxChat {
       pictured: (file) => this.media.pictured(file), signatures: this.signatures(), signatureOf: (entry) => this.signatureOf(entry),
     });
   });
-  /**
-   * The signature a send on its way will carry (the server signs FULL by default with its mailbox's signature): the
-   * mailbox asked for, else the one the sender address belongs to, else the conversation's.
-   */
+  /** Wait for the server's translated ENROSED signature instead of briefly showing the mailbox's custom text. */
   private signatureOf(entry: OutboxEntry): string | null {
     const boxes = this.store.mailboxes() ?? [];
     const input = entry.input;
@@ -360,6 +358,7 @@ export class InboxChat {
     const boxId = input.mailboxId ?? (thread !== null ? this.mails().find((mail) => mail.threadId === thread)?.mailboxId : undefined);
     const box = (boxId !== undefined ? boxes.find((each) => each.id === boxId) : undefined)
       ?? (from ? boxes.find((each) => each.email.toLowerCase() === from || each.sendAs?.some((as) => as.email.toLowerCase() === from)) : undefined);
+    if (usesEnrosedSignature(from ?? box?.email, input.forwardOfMessageId, input.signature)) return null;
     return box?.signature ?? null;
   }
   /** Our mailboxes' signatures, each on one line (as the list reads them): used to recognise the closing. */
