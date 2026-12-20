@@ -6,6 +6,7 @@ import type { MenuPoint } from '../../shared/context-menu-position';
 import { Icon } from '../../shared/icon';
 import { MenuTrigger } from '../../shared/menu-trigger';
 import { EurPipe } from '../../shared/pipes';
+import { referenceSearchText } from '../../shared/structured-reference';
 import { bankAccountKey } from './bank-reconciliation';
 import { clockOf, dayHeading, dayMonth, signedEur } from './finance-format';
 import type { FinanceCommand } from './finance-shortcuts';
@@ -134,7 +135,7 @@ export class IncomingPaymentList {
         && (!location.dir || (location.dir === 'offset' ? isOffsetRow(row) : location.dir === 'in' ? row.amountEur > 0 && !isOffsetRow(row) : row.amountEur < 0 && !isOffsetRow(row)))
         && (!location.purpose || row.purpose === location.purpose)
         && (!location.account || (location.account === NO_ACCOUNT ? !key : key === bankAccountKey(location.account)))
-        && (!needle || [row.orderNumber, row.reference, this.customer(row), row.bankAccount].join(' ').toLocaleLowerCase('nl-BE').includes(needle));
+        && (!needle || [row.orderNumber, row.reference, referenceSearchText(row.reference), this.customer(row), row.bankAccount].join(' ').toLocaleLowerCase('nl-BE').includes(needle));
     });
   });
   readonly totals = computed(() => incomingMoneyTotals(this.filtered()));

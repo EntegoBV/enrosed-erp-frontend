@@ -1,5 +1,6 @@
 import type { BankAccount, BankStatementLine } from '../core/api/banking-api';
 import { openOfLine, settledLine } from './bank-open';
+import { referenceSearchText, structuredReferenceIn } from './structured-reference';
 
 export const bankTransactionAccountKey = (value: string): string => {
   const key = (value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -44,18 +45,22 @@ export function bankTransactionDay(row: BankStatementLine): string {
  * filtered on, and a free or partly linked one comes before a settled one.
  */
 export function bankTransactionOptions(rows: readonly BankStatementLine[], direction: BankDirection, query = '', amount: number | null = null, exact = false,
-  open = false): BankStatementLine[] {
+  open = false, expectedReference?: string | null): BankStatementLine[] {
   const cents = amount != null && Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null;
   const words = query.trim().toLocaleLowerCase('nl-BE').split(/\s+/).filter(Boolean);
   const size = (row: BankStatementLine): number => Math.round(Math.abs(open ? openOfLine(row) : row.amountEur) * 100);
   const taken = (row: BankStatementLine): boolean => open ? settledLine(row) : bankTransactionAllocated(row);
+  const preferred = new Set<number>();
   return rows.filter(row => {
     if ((direction === 'INCOMING' && row.amountEur <= 0) || (direction === 'OUTGOING' && row.amountEur >= 0)) return false;
     if (exact && cents !== null && Math.abs(size(row) - cents) > BANK_MATCH_TOLERANCE_CENTS) return false;
+    if (expectedReference && row.amountEur > 0 && structuredReferenceIn(row.reference)?.reference === expectedReference) preferred.add(row.id);
+    if (!words.length) return true;
     const day = bankTransactionDay(row);
-    const text = [row.reference, row.counterparty, row.account, row.amountEur.toFixed(2), Math.abs(row.amountEur).toLocaleString('nl-BE', { minimumFractionDigits: 2 }), day, day.split('-').reverse().join('/'), row.source === 'ODOO' ? 'Odoo' : 'Handmatig', row.allocationLabel].join(' ').toLocaleLowerCase('nl-BE');
+    const text = [row.reference, referenceSearchText(row.reference), row.counterparty, row.account, row.amountEur.toFixed(2), Math.abs(row.amountEur).toLocaleString('nl-BE', { minimumFractionDigits: 2 }), day, day.split('-').reverse().join('/'), row.source === 'ODOO' ? 'Odoo' : 'Handmatig', row.allocationLabel].join(' ').toLocaleLowerCase('nl-BE');
     return words.every(word => text.includes(word));
   }).sort((left, right) => Number(taken(left)) - Number(taken(right))
+    || Number(preferred.has(right.id)) - Number(preferred.has(left.id))
     || (cents === null ? 0 : Number(Math.abs(size(right) - cents) <= (open ? BANK_MATCH_TOLERANCE_CENTS : 0)) - Number(Math.abs(size(left) - cents) <= (open ? BANK_MATCH_TOLERANCE_CENTS : 0)))
     || right.bookedAt.localeCompare(left.bookedAt) || right.id - left.id);
 }

@@ -4591,6 +4591,13 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   closed.
 
 ### Transacties and the transaction detail
+- Belgian structured references (2026-12-20). The server supplies `SalesOrder.structuredReference` for newly issued
+  invoices. The invoice and receivables inspector let staff copy it. The receipt's own `reference` remains the text
+  actually received. `shared/structured-reference.ts` recognises standalone BBA numbers and checks the last two digits.
+  `sales-remittance.ts` resolves incoming references before scoring by amount or name. Unknown, conflicting or damaged
+  references stay for manual review and bypass AI. A matching existing receipt takes precedence over a new booking.
+  Repeated references and partial payments require review. The cash forecast only discounts the specific invoice
+  with an unambiguous receipt for its full outstanding amount. Matching itself never writes a payment.
 - One stream over every active account (newest first), day groups with
   "Saldo einde dag", a Saldo column (`FinanceState.running` =
   `runningBalances`: the total of the active accounts, or the account's own

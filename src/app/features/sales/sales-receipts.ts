@@ -19,6 +19,7 @@ import { companyReceiptAccount, receiptAccountChoices, receiptAccountValue, type
 import { creditNoteSettlement, isCreditNote, isOffsetPayment } from './sales-credit-note';
 import { leaveInvoice } from './sales-invoice-minimum';
 import { salesNumber } from '../../shared/sales-number';
+import { structuredReferenceIn } from '../../shared/structured-reference';
 
 /**
  * Money on a claim document. An invoice shows 'Ontvangen & open'; a credit
@@ -68,6 +69,12 @@ import { salesNumber } from '../../shared/sales-number';
         <header><div><span class="eyebrow">{{ partner() ? 'Partnerontvangsten' : 'Klantbetalingen' }}</span><h3>Ontvangen &amp; open</h3></div><span class="receipts__status">{{ statusLabel() }}</span></header>
         @if (summary(); as summary) {
           <div class="receipts__metrics"><div><span>Factuur incl. btw</span><b>{{ summary.invoiceTotalEur | eur }}</b></div><div><span>Netto ontvangen</span><b>{{ summary.receivedEur | eur }}</b></div><div><span>Nog te ontvangen</span><b>{{ summary.remainingEur | eur }}</b></div></div>
+          @if (structuredReference(); as reference) {
+            <div class="receipts__reference">
+              <div><span>Gestructureerde mededeling</span><b>{{ reference }}</b></div>
+              <button type="button" class="btn btn--sm" aria-label="Gestructureerde mededeling kopiëren" (click)="copyReference(reference)">Kopiëren</button>
+            </div>
+          }
           @if ((summary.refundedEur ?? 0) > 0) { <p class="receipts__hint">Bruto ontvangen {{ summary.grossReceivedEur | eur }} · terugbetaald {{ summary.refundedEur | eur }}</p> }
           @if (view().creditNotes?.length) {
             <div class="receipts__credit-links">
@@ -105,7 +112,8 @@ import { salesNumber } from '../../shared/sales-number';
         <div body>
           <p class="receipts__hint">{{ view().order.number || 'Concept' }} · noteer de werkelijk uitgevoerde bankbeweging. Een registratie voert zelf geen bankbetaling uit.</p>
           @if (summary()?.legacyPaidMarker) { <p class="receipts__warning">Een nieuwe ontvangst telt bovenop de historische betaling. Gebruik Corrigeren bij de bestaande ontvangst om het oorspronkelijke bedrag of tijdstip recht te zetten.</p> }
-          <app-bank-transaction-picker [direction]="draft.direction === 'REFUND' ? 'OUTGOING' : 'INCOMING'" [amount]="draft.amount" [selected]="selectedBank()" [disabled]="busy()" (selectedChange)="chooseBank($event)" />
+          <app-bank-transaction-picker [direction]="draft.direction === 'REFUND' ? 'OUTGOING' : 'INCOMING'" [expectedReference]="draft.direction === 'REFUND' ? null : structuredReference()" [amount]="draft.amount" [selected]="selectedBank()" [disabled]="busy()" (selectedChange)="chooseBank($event)" />
+          @if (differentReference()) { <p class="receipts__warning" role="alert">De gestructureerde mededeling is onduidelijk of hoort niet bij deze factuur. Controleer de transactie voordat je koppelt.</p> }
           @if (selectedBankDifference() !== null && selectedBankDifference() !== 0) { <p class="receipts__hint">Verschil bank − bestaande betaling: {{ selectedBankDifference()! | eur }}. De oorspronkelijke bedragen blijven behouden; maximaal € 0,02 is toegestaan.</p> }
           @if (selectedBank()) {
             @if (!draft.id && existingBankPayments().length) {
@@ -144,6 +152,9 @@ import { salesNumber } from '../../shared/sales-number';
     }
   `,
   styles: `
+    .receipts__reference{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
+    .receipts__reference span{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+    .receipts__reference b{font-size:14px;font-variant-numeric:tabular-nums;user-select:all;overflow-wrap:anywhere}
     :host{display:block;min-width:0}.receipts{padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}.receipts header{display:flex;align-items:start;justify-content:space-between;gap:8px}.eyebrow{font-size:10px;color:var(--rose-dark);text-transform:uppercase;font-weight:700}h3{font-size:16px;margin:4px 0 12px}.receipts__status{font-size:10px;color:var(--muted);padding:4px 7px;border-radius:999px;background:var(--surface-2)}.receipts__metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.receipts__metrics>div{display:grid;gap:5px}.receipts__metrics span{font-size:10px;color:var(--muted)}.receipts__metrics b{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.receipts__plan{padding:12px;margin:12px 0;border-radius:12px;background:var(--surface-2);font-size:12px}.receipts__plan>div{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}.receipts__plan small{display:block;font-size:10px;color:var(--muted);margin-top:3px}.receipts__plan>div>b{font-size:11px;white-space:nowrap}.receipts__trail{margin:10px 0}.receipts__trail article{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-top:1px solid var(--line)}.receipts__trail article>div{display:grid;gap:4px;min-width:0}.receipts__trail span{font-size:11px}.receipts__trail small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.receipts__warning{padding:10px;border-radius:10px;background:var(--warn-soft);font-size:11px;line-height:1.5;margin:10px 0}.receipts__hint{font-size:11px;color:var(--muted);line-height:1.5;margin:10px 0}.receipts__error{font-size:12px;color:var(--danger);line-height:1.5;margin-top:12px}.receipts__link{display:block;margin-top:12px;color:var(--rose-dark);font-size:11px}.field>span{font-size:12px;font-weight:650}.receipts__account{min-width:0}.receipts__account select{width:100%;max-width:100%;min-width:0;font-size:12px;min-height:44px;text-overflow:ellipsis}.receipts__account-error{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--danger);line-height:1.5;margin-top:8px}.receipts__account-error>span{flex:1 1 100%}.receipts__account-error>a{color:var(--rose-dark)}.receipts__account .receipts__hint{margin:5px 0 0}.receipts__account-selected{display:none}@media(max-width:520px){.receipts__account select{font-size:16px}.receipts__account-selected{display:block;font-size:11px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere;margin:6px 0}}.form-grid{margin-top:12px}
   `,
 })
@@ -206,6 +217,16 @@ export class SalesReceipts implements OnDestroy {
   readonly canSettle = computed(() => this.credit() && !['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(this.view().order.status) && (this.summary()?.creditEur ?? 0) > 0);
   readonly canRecord = computed(() => this.view().order.docType === 'FACTUUR'
     && !['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(this.view().order.status) && (this.summary()?.invoiceTotalEur ?? 0) > 0);
+  readonly structuredReference = computed(() => this.canRecord() ? this.view().order.structuredReference ?? null : null);
+  readonly differentReference = computed(() => {
+    const bank = this.selectedBank();
+    const found = bank && bank.amountEur > 0 ? structuredReferenceIn(bank.reference) : null;
+    return !!found && (!found.reference || found.reference !== this.structuredReference());
+  });
+  async copyReference(reference: string): Promise<void> {
+    try { await navigator.clipboard.writeText(reference); this.ui.toast('Mededeling gekopieerd'); }
+    catch { this.ui.toast('Kopiëren lukt niet in deze browser', 'err'); }
+  }
   readonly canRefund = computed(() => !['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(this.view().order.status) && (this.summary()?.refundableEur ?? 0) > 0);
   readonly statusLabel = computed(() => {
     const status = this.view().order.status;

@@ -1,6 +1,7 @@
 import type { CompanyCost, SalesOrderView } from '../../core/api/models';
 import type { ContainerPayable } from './payables';
 import { salesNumber } from '../../shared/sales-number';
+import { referenceSearchText, structuredReferenceIn } from '../../shared/structured-reference';
 
 /** A local document or agreed purchase term. EUR on a purchase term is a budget, not a supplier invoice. */
 export interface BankAllocationTarget {
@@ -30,7 +31,8 @@ export function bankAllocationTargets(bankAmount: number, costs: readonly Compan
     const total = view.paymentSummary?.invoiceTotalEur ?? view.priced?.totals?.totalInclVat ?? 0;
     const available = direction > 0 ? view.paymentSummary?.remainingEur ?? Math.max(0, total) : view.paymentSummary?.refundableEur ?? 0;
     if (direction < 0 && available <= 0 && !(view.paymentSummary?.payments ?? []).some(payment => payment.amountEur < 0 && payment.offsetPaymentId == null)) continue;
-    rows.push({ key: `sales:${order.id}`, kind: 'sales', id: order.id, title: salesNumber(order), party: customerName(order.customerId), reference: salesNumber(order), date: order.orderDate ?? '',
+    rows.push({ key: `sales:${order.id}`, kind: 'sales', id: order.id, title: salesNumber(order), party: customerName(order.customerId),
+      reference: direction > 0 && order.structuredReference ? order.structuredReference : salesNumber(order), date: order.orderDate ?? '',
       totalEur: total, openBankEur: direction * Math.max(0, available), paidEur: Math.max(0, Math.abs(total) - available),
       label: direction < 0 ? 'Terugbetaling klant' : 'Verkoopfactuur', estimated: false });
   }
@@ -49,13 +51,16 @@ const compact = (text: string): string => normal(text).replace(/[^a-z0-9]/g, '')
 export function filterBankAllocationTargets(rows: readonly BankAllocationTarget[], query: string, bank: { amountEur: number; counterparty?: string | null; reference?: string | null }): BankAllocationTarget[] {
   const terms = normal(query).split(/\s+/).filter(Boolean);
   const hint = normal([bank.counterparty, bank.reference].filter(Boolean).join(' '));
+  const structured = bank.amountEur > 0 ? structuredReferenceIn(bank.reference) : null;
   const score = (row: BankAllocationTarget): number => Number(row.openBankEur !== 0) * 10
     + Number(Math.abs(Math.round(row.openBankEur * 100) - Math.round(bank.amountEur * 100)) <= 2) * 40
-    + Number(row.reference.length > 3 && hint.includes(normal(row.reference))) * 30
+    + Number(row.kind === 'sales' && structured?.reference === row.reference) * 150
+    + Number(row.kind === 'sales' ? row.title.length > 3 && hint.includes(normal(row.title)) : row.reference.length > 3 && hint.includes(normal(row.reference))) * 30
     + Number(row.party.length > 3 && hint.includes(normal(row.party))) * 20
     + Number(!!row.invoiceNumber && row.invoiceNumber.length > 2 && compact(hint).includes(compact(row.invoiceNumber))) * 30;
   return rows.filter(row => {
-    const text = normal([row.label, row.title, row.party, row.reference, row.invoiceNumber ?? '', row.date, row.date.split('-').reverse().join('/'), row.openBankEur ? 'open' : 'betaald',
+    if (!terms.length) return true;
+    const text = normal([row.label, row.title, row.party, row.reference, referenceSearchText(row.reference), row.invoiceNumber ?? '', row.date, row.date.split('-').reverse().join('/'), row.openBankEur ? 'open' : 'betaald',
       Math.abs(row.totalEur).toFixed(2), Math.abs(row.totalEur).toFixed(2).replace('.', ','), Math.abs(row.openBankEur).toFixed(2), Math.abs(row.openBankEur).toFixed(2).replace('.', ',')].join(' '));
     return terms.every(term => text.includes(term));
   }).sort((a, b) => score(b) - score(a) || b.date.localeCompare(a.date) || a.key.localeCompare(b.key));

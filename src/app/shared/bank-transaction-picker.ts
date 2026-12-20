@@ -59,6 +59,7 @@ import { Skeleton } from './skeleton';
 export class BankTransactionPicker implements OnInit {
   private readonly api = inject(BankingApi);
   readonly direction = input<BankDirection>('ANY');
+  readonly expectedReference = input<string | null>(null);
   readonly amount = input<number | null>(null);
   readonly selected = input<BankStatementLine | null>(null);
   readonly disabled = input(false);
@@ -87,7 +88,7 @@ export class BankTransactionPicker implements OnInit {
   private readonly accounts = signal<readonly BankAccount[]>([]);
   readonly matches = computed(() => {
     const excluded = new Set(this.exclude());
-    return bankTransactionOptions(reconcilableBankTransactions(this.rows(), this.accounts()).filter(row => !excluded.has(row.id)), this.direction() === 'ANY' ? this.filterDirection() : this.direction(), this.query(), this.amount(), this.exact(), this.openParts());
+    return bankTransactionOptions(reconcilableBankTransactions(this.rows(), this.accounts()).filter(row => !excluded.has(row.id)), this.direction() === 'ANY' ? this.filterDirection() : this.direction(), this.query(), this.amount(), this.exact(), this.openParts(), this.expectedReference());
   });
   ngOnInit(): void { if (this.startOpen() || this.fixed()) { this.expanded.set(true); void this.load(); } }
   /** Taken: linked (or, with openParts, nothing left to link). */

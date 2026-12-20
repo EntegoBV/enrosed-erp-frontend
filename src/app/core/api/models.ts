@@ -2195,6 +2195,8 @@ export type SalesPaymentPlan = 'FULL' | 'THIRD_TWO_THIRDS_PRODUCTION';
 export type CreditReason = 'SHORT_DELIVERY' | 'DAMAGED' | 'RETURN' | 'PRICE_CORRECTION' | 'CANCELLATION' | 'PARTNER_SHORTFALL' | 'OTHER';
 
 export interface SalesOrder {
+  /** Issued by the server, independent of the invoice number and any actual bank statement text. */
+  structuredReference?: string | null;
   purpose?: SalesPurpose | null;
   sourcePurchaseOrderId?: number | null;
   paymentPlan?: SalesPaymentPlan | null;

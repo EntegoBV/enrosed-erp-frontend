@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, forwa
 import { Icon } from '../../shared/icon';
 import { MenuTrigger } from '../../shared/menu-trigger';
 import { EurPipe } from '../../shared/pipes';
+import { referenceSearchText } from '../../shared/structured-reference';
 import { dayMonth } from './finance-format';
 import { FINANCE_SECTION, FinanceSectionApi, StripItem } from './finance-section';
 import type { FinanceCommand } from './finance-shortcuts';
@@ -126,7 +127,7 @@ export class ReceivablesPanel implements FinanceSectionApi {
     const { kind, q } = this.state.location();
     const needle = q.trim().toLocaleLowerCase('nl-BE');
     return this.state.receivables().filter((row) => (!kind || row.kind === kind)
-      && (!needle || `${row.number} ${row.customer}`.toLocaleLowerCase('nl-BE').includes(needle)));
+      && (!needle || `${row.number} ${row.customer} ${referenceSearchText(row.view.order.structuredReference)}`.toLocaleLowerCase('nl-BE').includes(needle)));
   });
   readonly totals = computed(() => {
     const cents = (rows: readonly ReceivableRow[], pick: (row: ReceivableRow) => number = (row) => row.remainingEur): number => rows.reduce((sum, row) => sum + Math.round(pick(row) * 100), 0) / 100;

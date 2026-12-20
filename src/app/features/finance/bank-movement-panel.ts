@@ -7,6 +7,7 @@ import { messageOf } from '../../core/api/errors';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { saveBlob } from '../../core/api/download';
 import { bankAmountsMatch, bankAmountDifference } from '../../shared/bank-transaction-options';
+import { referenceSearchText, structuredReferenceIn } from '../../shared/structured-reference';
 import { isRest, openOfLine, openPart, openSeenEur, partlyLinked, settledLine } from '../../shared/bank-open';
 import { Icon } from '../../shared/icon';
 import { MenuTrigger } from '../../shared/menu-trigger';
@@ -1094,6 +1095,8 @@ export class BankMovementPanel {
   readonly existingMatches = computed<BankMatch[]>(() => {
     const row = this.selected(); if (!row || isRest(row)) return [];
     const linked = new Set(this.state.bankStatements().map(line => line.salesPaymentId));
+    const ref = row.amountEur > 0 ? structuredReferenceIn(row.reference)?.reference : null;
+    const preferred = (payment: SalesPayment) => Number(!!ref && this.invoiceMap().get(payment.salesOrderId)?.order.structuredReference === ref);
     return [...this.paymentMap().values()].filter(payment => {
       const invoice = this.invoiceMap().get(payment.salesOrderId);
       /* A verrekening is no bank movement: it never matches a line. */
@@ -1101,7 +1104,7 @@ export class BankMovementPanel {
       // The selected bank movement supplies the account; old receipts may only carry a label such as KBC.
       return !!invoice && this.active(invoice) && !linked.has(payment.id)
         && bankAmountsMatch(payment.amountEur, row.amountEur);
-    }).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt) || right.id - left.id)
+    }).sort((left, right) => preferred(right) - preferred(left) || Date.parse(right.receivedAt) - Date.parse(left.receivedAt) || right.id - left.id)
       .map(payment => ({ salesOrderId: payment.salesOrderId, number: this.invoiceNumber(payment.salesOrderId),
         existingPaymentId: payment.id, openEur: this.available(this.invoiceMap().get(payment.salesOrderId)!), score: 0,
         reason: 'Bestaande betaling koppelen', receivedAt: payment.receivedAt, reference: payment.reference }));
@@ -1110,7 +1113,13 @@ export class BankMovementPanel {
     && (this.canCreateOn(view) || this.existingMatches().some(match => match.salesOrderId === view.order.id))));
   readonly visibleExistingSales = computed(() => {
     const words = this.outgoingSearch().trim().toLocaleLowerCase('nl-BE').split(/\s+/).filter(Boolean);
-    return this.existingMatches().filter(match => words.every(word => [match.number, match.reference, this.matchStamp(match), this.existingSalesAmount(match).toFixed(2), this.existingSalesAmount(match).toFixed(2).replace('.', ',')].join(' ').toLocaleLowerCase('nl-BE').includes(word)));
+    if (!words.length) return this.existingMatches();
+    return this.existingMatches().filter(match => {
+      const ref = this.invoiceMap().get(match.salesOrderId)?.order.structuredReference;
+      const text = [match.number, match.reference, referenceSearchText(ref), this.matchStamp(match), this.existingSalesAmount(match).toFixed(2),
+        this.existingSalesAmount(match).toFixed(2).replace('.', ',')].join(' ').toLocaleLowerCase('nl-BE');
+      return words.every(word => text.includes(word));
+    });
   });
   existingSalesAmount(match: BankMatch): number { return match.existingPaymentId ? this.paymentMap().get(match.existingPaymentId)?.amountEur ?? 0 : 0; }
   toggleExistingPayment(payment: OutgoingMatch): void {

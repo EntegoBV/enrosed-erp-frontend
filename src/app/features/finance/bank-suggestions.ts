@@ -8,6 +8,8 @@ import type { LinkHistory, OdooBill } from './bank-match';
 import { bankTextOf } from './bank-text';
 import type { ContainerPayable } from './payables';
 import { salesNumber } from '../../shared/sales-number';
+import { structuredReferenceIn, referenceSearchText } from '../../shared/structured-reference';
+import { salesRemittances, type ReceiptMatch } from './sales-remittance';
 
 /*
  * What a bank transaction most likely pays (spec-bank-forecast §3.8): every
@@ -442,6 +444,32 @@ function aiPick(line: BankStatementLine, answer: BankAiAnswer | undefined, rows:
   return { ...row, reasons: ['AI', ...(signal ? [signal] : []), ...row.reasons.filter((reason) => reason === 'bedrag exact' || reason === 'bedrag bijna gelijk')] };
 }
 
+/** Reuse an unlinked receipt first. If that is ambiguous, never propose booking the amount a second time. */
+function receiptSuggestion(line: BankStatementLine, match: ReceiptMatch, input: SuggestionInput): LineSuggestion | null {
+  const { order, openEur, pending, repeated } = match;
+  const amount = cents(line.amountEur);
+  const open = cents(openEur);
+  const fitting = pending.filter((payment) => Math.abs(amount - cents(payment.amountEur)) <= TOLERANCE_CENTS);
+  if (pending.length && fitting.length !== 1) return null;
+  const payment = fitting[0];
+  if (!payment && (open <= 0 || amount > open + TOLERANCE_CENTS)) return null;
+  const recorded = structuredReferenceIn(payment?.reference);
+  if (recorded && recorded.reference !== order.structuredReference) return null;
+
+  const title = 'Factuur ' + salesNumber(order);
+  const target: LinkTarget = payment
+    ? { kind: 'sales-existing', salesOrderId: order.id, paymentId: payment.id, title, amountEur: payment.amountEur,
+      receivedOn: payment.receivedAt.slice(0, 10), account: payment.bankAccount ? input.accountLabel?.(payment.bankAccount) ?? payment.bankAccount : null }
+    : { kind: 'sales-new', salesOrderId: order.id, title, openEur };
+  const equal = amount === (payment ? cents(payment.amountEur) : open);
+  const reasons = ['gestructureerde mededeling', equal ? 'bedrag exact' : !payment && amount < open ? 'deelbetaling' : 'bedrag wijkt af'];
+  if (payment) reasons.push('bestaande ontvangst');
+  if (repeated) reasons.push('meerdere transacties');
+  const ambiguous = repeated || (payment && Math.abs(amount - open) <= TOLERANCE_CENTS);
+  return { lineId: line.id, target, score: 100, reasons, amountMatches: equal, changesAmount: false,
+    exact: equal && !ambiguous, others: [] };
+}
+
 /**
  * The best match per unlinked line: SUGGESTED from 70 points with a matching
  * amount, exact when one text signal backs it, no other candidate reaches 50
@@ -453,6 +481,8 @@ function aiPick(line: BankStatementLine, answer: BankAiAnswer | undefined, rows:
 export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggestion> {
   const result = new Map<number, LineSuggestion>();
   const linkedReceipts = new Set(input.lines.map((line) => line.salesPaymentId).filter((id): id is number => id != null));
+  const remittances = salesRemittances(input.lines, input.sales, linkedReceipts);
+  const namedInvoices = new Set([...remittances.values()].flatMap((match) => match ? [match.order.id] : []));
   const byId = new Map(input.lines.map((line) => [line.id, line]));
   const history = linkHistory(input);
   const parties = new Map<number, string>();
@@ -463,6 +493,12 @@ export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggest
   };
   for (const line of input.lines) {
     if (allocatedLine(line) || !line.amountEur || (input.only && !input.only.has(line.id))) continue;
+    const remittance = remittances.get(line.id);
+    if (remittance !== undefined) {
+      const suggestion = remittance && receiptSuggestion(line, remittance, input);
+      if (suggestion) result.set(line.id, suggestion);
+      continue;
+    }
     const day = input.lineDay ? input.lineDay(line) : line.bookedAt.slice(0, 10);
     const all = scoredCandidates(line, input, linkedReceipts, day, history);
     const ranked = all.filter((row) => row.score > 0).sort((a, b) => b.score - a.score || Number(b.amountMatches) - Number(a.amountMatches));
@@ -478,8 +514,11 @@ export function lineSuggestions(input: SuggestionInput): Map<number, LineSuggest
       // A payment reference in the mededeling names one invoice: rivals do not count, unless one carries the same reference.
       const payRef = best.reasons.includes(PAY_REF_REASON) && !ranked.slice(1).some((row) => row.reasons.includes(PAY_REF_REASON));
       const rival = !payRef && ranked.slice(1).some((row) => row.score - (ownReason ? row.widePoints : 0) >= AMBIGUOUS_SCORE);
+      // A weaker free-text line must not book the same invoice again in a batch of exact suggestions.
+      const competing = line.amountEur > 0 && (best.target.kind === 'sales-new' || best.target.kind === 'sales-existing')
+        && namedInvoices.has(best.target.salesOrderId);
       result.set(line.id, { lineId: line.id, target: best.target, score: best.score, reasons: best.reasons, amountMatches: true,
-        exact: isLinkTarget(best.target) && !rival && !best.changesAmount && best.reasons.some((reason) => TEXT_REASONS.has(reason)), changesAmount: best.changesAmount,
+        exact: isLinkTarget(best.target) && !competing && !rival && !best.changesAmount && best.reasons.some((reason) => TEXT_REASONS.has(reason)), changesAmount: best.changesAmount,
         others: linkRows(ranked.slice(1), 3) });
       continue;
     }
@@ -590,6 +629,7 @@ export function aiQuestions(input: SuggestionInput, suggestions: ReadonlyMap<num
   const linkedReceipts = new Set(input.lines.map((line) => line.salesPaymentId).filter((id): id is number => id != null));
   // The rest of a partly linked transaction (openPart's wholeEur) is never asked: the server compares with the whole transaction.
   const lines = input.lines.filter((line) => !allocatedLine(line) && line.wholeEur == null && !!line.amountEur && (!input.only || input.only.has(line.id)) && !suggestions.has(line.id)
+    && !(line.amountEur > 0 && structuredReferenceIn(line.reference))
     && !feeLike(line) && !skip(line.id)).sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt) || b.id - a.id);
   if (!lines.length) return [];
   const history = linkHistory(input);
@@ -636,7 +676,7 @@ export function searchAmount(term: string): number | null {
 export function bankSearchMatches(line: Pick<BankStatementLine, 'counterparty' | 'reference' | 'amountEur'>, query: string, extra: readonly (string | null | undefined)[] = []): boolean {
   const terms = query.trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
-  const text = normal([line.counterparty, line.reference, ...extra].filter(Boolean).join(' '));
+  const text = normal([line.counterparty, line.reference, referenceSearchText(line.reference), ...extra].filter(Boolean).join(' '));
   return terms.every((term) => {
     const amount = searchAmount(term);
     if (amount !== null && Math.abs(Math.abs(line.amountEur) - amount) < 0.005) return true;

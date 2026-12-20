@@ -68,6 +68,7 @@ import {
   type LinePart, type PaymentCell, type PhoneHead, type PhoneLines, type SalesDocsFilter, type SalesSection, type SalesTab, type SectionKey,
 } from './sales-list-model';
 import { salesNumber, salesNumberShort } from '../../shared/sales-number';
+import { referenceSearchText } from '../../shared/structured-reference';
 import { ErpAiAvailability } from '../../shared/erp-ai-availability';
 import { QuoteFromText } from './quote-from-text';
 
@@ -1434,7 +1435,7 @@ export class SalesList {
         : '';
       /* Every word must occur, accents folded: 'cafe 2026' finds Café Brel's ENR-2026-0041. */
       return matchesWords(this.customerName(row) + ' ' + salesNumber(row.order) + ' ' + container + ' ' + (row.creditedInvoiceNumber ?? '') + ' '
-        + (row.creditNotes ?? []).map((note) => note.number).join(' '), query);
+        + (row.creditNotes ?? []).map((note) => note.number).join(' ') + ' ' + referenceSearchText(row.order.structuredReference), query);
     };
   }
 

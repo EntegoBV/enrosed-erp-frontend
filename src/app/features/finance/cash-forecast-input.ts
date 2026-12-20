@@ -20,6 +20,7 @@ import type {
 } from './cash-forecast';
 import { salesNumber } from '../../shared/sales-number';
 import { openOfLine, settledLine } from '../../shared/bank-open';
+import { salesRemittances } from './sales-remittance';
 
 /*
  * Builds the cash forecast's input from the API data both pages load, with
@@ -185,6 +186,8 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     }
   }
   const lineById = new Map(statements.map((line) => [line.id, line]));
+  const remittances = salesRemittances(statements.filter(line => officialLine(line, sourceOf.get(keyOf(line.account)) ?? 'MANUAL')),
+    sources.salesOrders, linkedReceipts);
   const bankLines: ForecastBankLine[] = [];
   for (const line of statements) {
     const key = keyOf(line.account);
@@ -208,8 +211,11 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     }
     const day = paymentLocalDay({ receivedAt: line.bookedAt, timeZone: line.timeZone });
     if (!day) continue;
+    const remittance = remittances.get(line.id);
     bankLines.push({
       id: line.id, account: key, day, amountEur: eur(amount), counterparty: line.counterparty ?? '', reference: line.reference ?? '',
+      structuredInvoiceId: remittance === undefined ? undefined
+        : remittance && !remittance.repeated && !remittance.pending.length ? remittance.order.id : null,
       allocated: settledLine(line), openEur: eur(cents(openOfLine(line))), official: true,
       classification: line.classification ?? null, transferLineId: line.transferLineId ?? null,
       parts: parts.filter((part) => part.cents !== 0).map((part) => ({ kind: part.kind, amountEur: eur(part.cents) })),

@@ -63,6 +63,8 @@ export interface ForecastMovement { key: string /* 'bank:<id>' | 'payment:<id>' 
 export type BankLineKind = 'CONTAINERS' | 'CUSTOMERS' | 'VAT' | 'COSTS' | 'OTHER' | 'INTERNAL';
 export interface ForecastBankLine {
   id: number; account: string; day: Iso; amountEur: number; counterparty: string; reference: string;
+  /** An incoming OGM limits the forecast to one invoice. Null means review, absent means ordinary bank text. */
+  structuredInvoiceId?: number | null;
   /** Nothing left to link on it (bank-open.ts settledLine); a partly linked line is not. */
   allocated: boolean; official: boolean; classification: BankClassification | null; transferLineId: number | null;
   /** The money it stands for that is not explained yet, signed (2026-12-17): all of an unlinked line, the rest of a partly linked one, else 0. Missing = amountEur when not allocated. */
@@ -492,6 +494,10 @@ function quarterEndOf(source: ForecastSource): Iso | null {
 
 /** 2 = reference, 1 = party, 0 = no signal. */
 function signalOf(item: ForecastItem, line: ForecastBankLine): number {
+  if (line.structuredInvoiceId !== undefined) {
+    return item.source.type === 'invoice' && item.source.salesOrderId === line.structuredInvoiceId
+      && toCents(item.amountEur) === toCents(line.amountEur) ? 2 : 0;
+  }
   const counterparty = normalised(line.counterparty);
   if (item.kind === 'VAT') return TAX_OFFICE.some((word) => counterparty.includes(word)) ? 1 : 0;
   const text = compact(`${line.reference ?? ''} ${line.counterparty ?? ''}`);

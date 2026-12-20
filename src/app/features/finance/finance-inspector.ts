@@ -210,6 +210,11 @@ const DAY = 86_400_000;
                 } @else {
                   <div><dt>Ontvangen</dt><dd>{{ row.receivedEur | eur }}</dd></div>
                   <div><dt>Nog open</dt><dd>{{ row.remainingEur | eur }}</dd></div>
+                  @if (row.view.order.structuredReference; as reference) {
+                    <div><dt>Mededeling</dt><dd><span class="fin-insp-pay__value">{{ reference }}</span>
+                      <button class="fin-insp-copy" type="button" aria-label="Gestructureerde mededeling kopiëren" (click)="copy(reference, 'Mededeling gekopieerd')"><app-icon name="copy" [size]="15" /></button>
+                    </dd></div>
+                  }
                 }
               </dl>
             </section>
